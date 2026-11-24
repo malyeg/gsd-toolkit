@@ -902,6 +902,21 @@ describe('the fold in the finish', () => {
     has('both disputed on origin', gitOut(B, ['show', 'origin/main:.planning/domain/approval.md']), /disputed\] approval\.window — 30 days[\s\S]*disputed\] approval\.window — 60 days/);
   });
 
+  it('the main checkout stays behind (its own edits are in the way): the fold still reaches origin, the edits stay', () => {
+    const main = project(fresh('f4'), '', SEED);
+    const before = gitOut(main, ['rev-parse', 'main']);
+    keepPhase(main, 7, fact('30 days', 'src/a.ts:1'));
+    write(path.join(main, 'f7.txt'), 'someone else is editing\n');
+    const r = gsdt('wt-finish', ['7'], { cwd: main });
+    is('exit 0', r.status, 0, r.out);
+    has('the main checkout was left behind', r.out, 'the main checkout was not moved to the merge');
+    has('the fold line', r.out, /folded 1 phase file\(s\) into \.planning\/domain\/: 1 line\(s\) added, 0 changed, pushed/);
+    gitOk(main, ['fetch', '-q', 'origin']);
+    has('the fact is on origin', gitOut(main, ['show', 'origin/main:.planning/domain/approval.md']), 'approval.window — 30 days');
+    is('the local base did not move', gitOut(main, ['rev-parse', 'main']), before);
+    is('the edits stay', readLf(path.join(main, 'f7.txt')), 'someone else is editing\n');
+  });
+
   it('a remote that rejects the fold\'s push: the finish exits 0, base = origin, the phase file still unfolded', () => {
     const main = project(fresh('f3'), '', SEED);
     hook(`${main}.git`, 'pre-receive', 'while read old new ref; do case "$(git log -1 --format=%s "$new")" in "domain: fold"*) echo "no direct fold pushes" >&2; exit 1 ;; esac; done\nexit 0');

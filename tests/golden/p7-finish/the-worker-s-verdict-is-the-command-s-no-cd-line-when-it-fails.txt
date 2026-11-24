@@ -7,7 +7,7 @@ Already up to date.
 ▶ tests (false, in <T>/shop-worktrees/phase-1-catalog; before merge)…
 
 --- stderr
-✗ tests failed (before merge) — not pushing or removing the phase worktree. Any merge remains local.
+✗ tests failed (before merge) — not pushing or removing the phase worktree. Nothing was pushed.
   (skip with 'test = none' in .gsd.conf, or provide scripts/gsdt-premerge-check.sh)
 
 --- files left behind
@@ -139,7 +139,7 @@ Merge made by the 'ort' strategy.
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
-▶ tests (mkdir -p cov && echo a > cov/out, in <T>/shop; combined tree after phase merge)…
+▶ tests (mkdir -p cov && echo a > cov/out, in <T>/shop-worktrees/phase-1-catalog; combined tree after phase merge)…
 ▶ pushing 'main'…
 ▶ removing worktree + branch…
 • removing files the tests left in the worktree:
@@ -166,7 +166,6 @@ branch refs/heads/main
 
 
 ── status
-?? cov/
 
 ── .planning/ROADMAP.md
 # Roadmap
@@ -227,27 +226,20 @@ Already up to date.
 
 --- stderr
 To <T>/shop.git
- ! [remote rejected] main -> main (pre-receive hook declined)
+ ! [remote rejected] HEAD -> main (pre-receive hook declined)
 error: failed to push some refs to '<T>/shop.git'
-From <T>/shop
- * branch            main       -> FETCH_HEAD
 To <T>/shop.git
- ! [remote rejected] main -> main (pre-receive hook declined)
+ ! [remote rejected] HEAD -> main (pre-receive hook declined)
 error: failed to push some refs to '<T>/shop.git'
-From <T>/shop
- * branch            main       -> FETCH_HEAD
 To <T>/shop.git
- ! [remote rejected] main -> main (pre-receive hook declined)
+ ! [remote rejected] HEAD -> main (pre-receive hook declined)
 error: failed to push some refs to '<T>/shop.git'
-From <T>/shop
- * branch            main       -> FETCH_HEAD
-✗ could not push 'main' after 3 attempts — push manually, then re-run to clean up.
+✗ could not push 'main' after 3 attempts — nothing was pushed; re-run finish later.
 
 --- files left behind
 ── log
-Merge phase-1-catalog into main
-feature
 init
+feature
 
 ── branches
 main
@@ -307,7 +299,7 @@ Merge made by the 'ort' strategy.
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
-▶ tests (bash "$RACE_SH", in <T>/shop; combined tree after phase merge)…
+▶ tests (bash "$RACE_SH", in <T>/shop-worktrees/phase-1-catalog; combined tree after phase merge)…
 ▶ pushing 'main'…
   push rejected (parallel session moved 'main') — merging origin/main and retrying…
 Merge made by the 'ort' strategy.
@@ -316,7 +308,7 @@ Merge made by the 'ort' strategy.
  create mode 100644 other.txt
 ▶ reconciling .planning after the origin/main sync…
 ✔ .planning/ is consistent
-▶ tests (bash "$RACE_SH", in <T>/shop; combined tree after remote retry)…
+▶ tests (bash "$RACE_SH", in <T>/shop-worktrees/phase-1-catalog; combined tree after remote retry)…
 ▶ removing worktree + branch…
 Deleted branch phase-1-catalog (was 229b005).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
@@ -325,16 +317,13 @@ If your shell was inside the removed worktree:  cd <T>/shop
 
 --- stderr
 To <T>/shop.git
- ! [rejected]        main -> main (fetch first)
+ ! [rejected]        HEAD -> main (fetch first)
 error: failed to push some refs to '<T>/shop.git'
 hint: Updates were rejected because the remote contains work that you do not
 hint: have locally. This is usually caused by another repository pushing to
 hint: the same ref. If you want to integrate the remote changes, use
 hint: 'git pull' before pushing again.
 hint: See the 'Note about fast-forwards' in 'git push --help' for details.
-From <T>/shop
- * branch            main       -> FETCH_HEAD
-   c179caa..7477315  main       -> origin/main
 
 --- files left behind
 ── log

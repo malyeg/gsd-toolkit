@@ -170,13 +170,12 @@ Merge made by the 'ort' strategy.
 ✗ .planning is STILL self-contradictory after the repair — not pushing.
 stub: ROADMAP is self-contradictory
 stub check failed
-  The merge is committed locally only. Fix .planning, commit, then re-run finish.
+  Nothing was pushed. Fix .planning in the phase branch (merge origin/main into it, repair, commit), then re-run finish.
 
 --- files left behind
 ── log
-Merge phase-1-catalog into main
-feature
 init
+feature
 
 ── branches
 main
@@ -318,13 +317,12 @@ Merge made by the 'ort' strategy.
 --- stderr
 ✗ the .planning repair was not committed — not pushing.
  M .planning/ROADMAP.md
-  Commit it, then re-run finish.
+  Nothing was pushed. Re-run finish.
 
 --- files left behind
 ── log
-Merge phase-1-catalog into main
-feature
 init
+feature
 
 ── branches
 main
@@ -339,7 +337,6 @@ branch refs/heads/phase-1-catalog
 
 
 ── status
- M .planning/ROADMAP.md
 
 ── .planning/ROADMAP.md
 # Roadmap
@@ -353,7 +350,6 @@ branch refs/heads/phase-1-catalog
 | Phase | Plans | Status |
 |---|---|---|
 | 1. Catalog | 1/1 | Complete |
-x
 
 ── .planning/STATE.md
 (none)

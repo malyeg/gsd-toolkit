@@ -9,6 +9,13 @@
 // (pull, repair, validate after each) → cleanup. A failed merge or validation
 // leaves the remote base branch untouched.
 //
+// Where: the merge, the .planning repair, the combined-tree validation and the push all
+// happen in the phase worktree, switched (detached) to the base branch — never in the
+// main checkout, which other sessions may be editing: their uncommitted edits neither
+// block the finish nor get tested. The main checkout is fast-forwarded to the merge at
+// the end; when its edits are in the way it stays behind (a warning — the merge is on
+// origin). Any failure before the push puts the worktree back on its branch.
+//
 // Safety: refuses if the worktree has uncommitted changes or if the main checkout
 // isn't on the base branch. A conflicting merge is aborted — the base branch is
 // left clean and the resolution steps are printed. Parallel runs serialize on
@@ -24,9 +31,9 @@
 // in .gsd.conf; 'none' disables) runs from the main checkout AFTER the origin sync and
 // BEFORE the merge, as `<script> <branch> <base>`; nonzero aborts with nothing merged.
 // Without that script the project's tests run (`test = <cmd>`, 'none' disables, else
-// detected) in the checkout being validated. The validator runs again on the combined
-// main checkout after the phase merge and every remote retry, before pushing. Failure
-// keeps any local merge and the phase worktree.
+// detected) in the checkout being validated. The validator runs again on the merged
+// tree (in the phase worktree) after the phase merge and every remote retry, before
+// pushing. Failure pushes nothing and keeps the phase worktree.
 //
 // Gates (`finishGates`, common.ts): the UI steps (ui_gates) then, with flow = strict,
 // the test audit. A batch (batch-*) has no phase folder: none applies.
@@ -65,7 +72,8 @@ import { preserveApproval } from '../gallery.ts';
 import { DOMAIN_DIR, domainFold } from '../domain.ts';
 import { automaticAudit } from '../compact-audit.ts';
 import { deferredUatChecks } from '../uat.ts';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 
 /** Report explicitly skipped or deferred checks from the landed UAT evidence. */
 function reportDeferredUat(checkout: string, branch: string): void {
@@ -171,6 +179,12 @@ function run(argv: string[]): number {
       }
       fail(`error: ${DEST} has uncommitted changes — commit them in the worktree first${hint}`);
     }
+    // A finish killed half-way (Ctrl-C during the tests) leaves the folder detached on the merge. The gates and the tests
+    // would then read that tree, not the branch. Never switched back here: the detached commits may be someone's work.
+    const on = chomp(git(DEST, ['branch', '--show-current']).stdout);
+    if (on !== BRANCH) {
+      fail(`error: ${DEST} is not on '${BRANCH}' (${on === '' ? 'detached — an earlier finish was interrupted?' : `on '${on}'`}). Nothing was merged.\n  Put it back, then re-run finish: git -C "${DEST}" checkout ${BRANCH}`);
+    }
   }
   const cur = chomp(git(MAIN, ['branch', '--show-current'], { inheritStderr: true }).stdout);
   if (cur !== BASE) fail(`error: main checkout is on '${cur}', not '${BASE}' (git -C "${MAIN}" checkout ${BASE}), then re-run.`);
@@ -180,9 +194,17 @@ function run(argv: string[]): number {
   // (bash ran this under set -e: a failed `git config` ended the command. git's status is not kept; 255 is its lock-failure code.)
   if (!registerMergeDriver(MAIN)) return 255;
 
+  // Where the merge is made: the phase worktree, switched (detached) to the base branch — it has the project's installed
+  // dependencies and local files for the tests — else, when that folder is gone, a throwaway worktree. Never the main
+  // checkout: other sessions may have uncommitted edits there, and those must neither block the merge nor be tested.
+  let W = '';
+  /** what to tell the user to do when a merge of the base needs a human (in the phase worktree when there is one) */
+  const resolveIn = (what: string): string =>
+    isDir(DEST) ? `git -C ${DEST} merge ${what}, fix conflicts, commit, then re-run finish` : `git -C ${MAIN} pull --no-rebase origin ${what.replace(/^origin\//, '')}, fix, commit, push — then re-run finish to clean up`;
+
   /** repair_planning: false = refuse to go on (bash `return 1`, which set -e turns into exit 1) */
   const repairPlanning = (phrase: string): boolean => {
-    const pl = `${MAIN}/.planning`;
+    const pl = `${W}/.planning`;
     if (!isDir(pl)) return true;
     // No ROADMAP.md → nothing to reconcile (the repair tool exits 2 on this, which would read as "corrupt — not pushing").
     if (!isFile(`${pl}/ROADMAP.md`)) return true;
@@ -193,24 +215,24 @@ function run(argv: string[]): number {
     if (!onPath) out('▶ gsdt-planning-repair is not on PATH — running it from the toolkit package\n');
     out(`▶ reconciling .planning after ${phrase}…\n`);
     {
-      const [c, a] = repairCmd(['--repo', MAIN, '--commit']);
+      const [c, a] = repairCmd(['--repo', W, '--commit']);
       if (inherit(c, a) !== 0) err('⚠ .planning reconcile exited nonzero — verifying before we go on\n');
     }
     // Assert the guarantee rather than assume it, even when the repair itself failed: the files must be coherent, and the
     // repair must have been COMMITTED (--check reads the working tree).
-    const [cc, ca] = repairCmd(['--repo', MAIN, '--check']);
+    const [cc, ca] = repairCmd(['--repo', W, '--check']);
     if (inherit(cc, ca, { stdio: ['inherit', 'ignore', 'ignore'] }) !== 0) {
       err('✗ .planning is STILL self-contradictory after the repair — not pushing.\n');
       if (!onPath) err('  (gsdt-planning-repair is not on PATH and the package copy did not run it either — re-run gsdt-setup, or check Node >= 24.)\n');
       toStderr(cc, ca);
-      err('  The merge is committed locally only. Fix .planning, commit, then re-run finish.\n');
+      err(`  Nothing was pushed. Fix .planning in the ${KIND} branch (merge origin/${BASE} into it, repair, commit), then re-run finish.\n`);
       return false;
     }
     // tracked files only: an untracked note someone keeps in .planning/ is not an uncommitted repair
-    if (chomp(git(MAIN, ['status', '--porcelain', '--untracked-files=no', '--', '.planning']).stdout) !== '') {
+    if (chomp(git(W, ['status', '--porcelain', '--untracked-files=no', '--', '.planning']).stdout) !== '') {
       err('✗ the .planning repair was not committed — not pushing.\n');
-      toStderr('git', ['-C', MAIN, 'status', '--short', '--untracked-files=no', '--', '.planning']);
-      err('  Commit it, then re-run finish.\n');
+      toStderr('git', ['-C', W, 'status', '--short', '--untracked-files=no', '--', '.planning']);
+      err('  Nothing was pushed. Re-run finish.\n');
       return false;
     }
     return true;
@@ -220,16 +242,25 @@ function run(argv: string[]): number {
 
   if (HAS_ORIGIN) {
     out(`▶ syncing local '${BASE}' with origin…\n`);
-    const fetched = inherit('git', ['-C', MAIN, 'fetch', 'origin', BASE, '--quiet']) === 0;
-    const incoming = fetched && incomingInstructionProblem(MAIN, BASE);
-    if (incoming) fail(incoming);
-    if (!fetched || inherit('git', ['-C', MAIN, 'merge', '--ff-only', `origin/${BASE}`]) !== 0) {
+    const syncFail = (): never => {
       if (originLacks(MAIN, BASE)) {
         fail(`error: origin has no '${BASE}' branch — push it first (git -C "${MAIN}" push -u origin ${BASE}), or set base = <branch> in .gsd.conf. The ${KIND} worktree is kept.`);
       }
-      fail(`error: could not synchronize '${BASE}'; resolve remote connectivity or divergence, then retry finish. The ${KIND} worktree is kept.`);
+      return fail(`error: could not synchronize '${BASE}'; resolve remote connectivity or divergence, then retry finish. The ${KIND} worktree is kept.`);
+    };
+    if (inherit('git', ['-C', MAIN, 'fetch', 'origin', BASE, '--quiet']) !== 0) syncFail();
+    const incoming = incomingInstructionProblem(MAIN, BASE);
+    if (incoming) fail(incoming);
+    if (inherit('git', ['-C', MAIN, 'merge', '--ff-only', `origin/${BASE}`]) !== 0) {
+      // Not a divergence: the main checkout's own uncommitted edits are in the way. The merge does not need it.
+      if (git(MAIN, ['merge-base', '--is-ancestor', BASE, `origin/${BASE}`]).status !== 0) syncFail();
+      err(`⚠ the main checkout has uncommitted changes in the way — it stays behind origin/${BASE}; the finish goes on without it.\n`);
     }
   }
+  // The commit the merge starts from: the local base, or origin's when the main checkout could not catch up with it.
+  const startRef = HAS_ORIGIN && git(MAIN, ['merge-base', '--is-ancestor', `origin/${BASE}`, BASE]).status !== 0 ? `origin/${BASE}` : BASE;
+  const START = chomp(git(MAIN, ['rev-parse', '--verify', '--quiet', `${startRef}^{commit}`]).stdout);
+  if (START === '') fail(`error: could not resolve '${startRef}'. The ${KIND} worktree is kept.`);
 
   // ── UI steps of a phase with screens (ui_gates), then the test audit (flow = strict) ──
   // After the sync: a phase whose UI review is already on the base branch is left alone. A batch has no phase folder.
@@ -260,9 +291,12 @@ function run(argv: string[]): number {
   // ── pre-merge check hook (repo-specific validations) ─────────────────────
   // Runs after the sync so it sees the freshest base; nonzero exit aborts with nothing merged.
   const PREMERGE = confGet(MAIN, 'premerge') || 'scripts/gsdt-premerge-check.sh';
-  const PREMERGE_PATH = PREMERGE.startsWith('/') || (WIN && path.isAbsolute(PREMERGE)) ? PREMERGE : `${MAIN}/${PREMERGE}`;
-  /** validate_finish: false = bash `return 1` (set -e: the command ends with exit 1) */
+  const ABS_PREMERGE = PREMERGE.startsWith('/') || (WIN && path.isAbsolute(PREMERGE));
+  /** validate_finish: false = bash `return 1` (set -e: the command ends with exit 1). Before the merge the script runs in
+   *  the main checkout, as it always did; after it, in the merged tree, from that tree's own copy when it has one. */
   const validateFinish = (validationDir: string, stage: string): boolean => {
+    const scriptDir = stage === 'before merge' ? MAIN : validationDir;
+    const PREMERGE_PATH = ABS_PREMERGE ? PREMERGE : existsSync(`${scriptDir}/${PREMERGE}`) ? `${scriptDir}/${PREMERGE}` : `${MAIN}/${PREMERGE}`;
     // Windows has no exec bit: the script is run as `sh <script>` there
     if (!WIN && PREMERGE !== 'none' && existsSync(PREMERGE_PATH) && !isExec(PREMERGE_PATH)) {
       // Present but not runnable: falling through to tests (or to nothing under `test = none`) would merge code the repo meant to gate.
@@ -271,7 +305,7 @@ function run(argv: string[]): number {
     }
     if (PREMERGE !== 'none' && isExec(PREMERGE_PATH)) {
       out(`▶ pre-merge check (${PREMERGE})…\n`);
-      if ((WIN ? inherit('sh', [PREMERGE_PATH.replace(/\\/g, '/'), BRANCH, BASE], { cwd: MAIN }) : inherit(PREMERGE_PATH, [BRANCH, BASE], { cwd: MAIN })) !== 0) {
+      if ((WIN ? inherit('sh', [PREMERGE_PATH.replace(/\\/g, '/'), BRANCH, BASE], { cwd: scriptDir }) : inherit(PREMERGE_PATH, [BRANCH, BASE], { cwd: scriptDir })) !== 0) {
         err(`✗ validation failed (${stage}) — not pushing or removing the ${KIND} worktree.\n`);
         return false;
       }
@@ -287,7 +321,7 @@ function run(argv: string[]): number {
         rc = 1;
       } else rc = inherit(SH, ['-c', TEST_CMD], { cwd: validationDir });
       if (rc !== 0) {
-        err(`✗ tests failed (${stage}) — not pushing or removing the ${KIND} worktree. Any merge remains local.\n`);
+        err(`✗ tests failed (${stage}) — not pushing or removing the ${KIND} worktree. Nothing was pushed.\n`);
         err(`  (skip with 'test = none' in .gsd.conf, or provide ${PREMERGE})\n`);
         return false;
       }
@@ -296,65 +330,135 @@ function run(argv: string[]): number {
   };
   if (!validateFinish(DEST, 'before merge')) return 1;
 
-  out(`▶ merging '${BRANCH}' into '${BASE}'…\n`);
-  if (inherit('git', ['-C', MAIN, 'merge', '--no-ff', BRANCH, '-m', `Merge ${BRANCH} into ${BASE}`]) !== 0) {
-    const conflicts = conflictList(MAIN);
-    git(MAIN, ['merge', '--abort']);
-    err(`✗ merge conflict with '${BASE}' — aborted, '${BASE}' left clean. Conflicts: ${conflicts || '?'}\n`);
-    err(`  Resolve in the worktree: git -C ${DEST} merge ${BASE}, fix conflicts, commit, then re-run finish.\n`);
-    return 1;
+  // ── merge, repair, validate, push — all in W ─────────────────────────────
+  let TMP = '';
+  if (isDir(DEST)) {
+    // The worktree was clean when the finish began; tracked changes now came from the tests just run.
+    const changed = chomp(git(DEST, ['status', '--porcelain', '--untracked-files=no']).stdout);
+    if (changed !== '') {
+      err(`✗ the tests changed tracked files in ${DEST} — nothing was merged:\n`);
+      toStderr('git', ['-C', DEST, 'status', '--short', '--untracked-files=no']);
+      err('  Commit or undo them, then re-run finish.\n');
+      return 1;
+    }
+    W = DEST;
+    if (inherit('git', ['-C', W, 'checkout', '-q', '--detach', START]) !== 0) {
+      err(`✗ could not switch ${DEST} to '${BASE}' to merge there — nothing was merged.\n`);
+      return 1;
+    }
+  } else {
+    try {
+      TMP = mkdtempSync(path.join(tmpdir(), 'gsdt-finish.'));
+    } catch {
+      fail('error: could not make a temporary folder for the merge. Nothing was merged.');
+    }
+    W = `${TMP}/tree`;
+    if (git(MAIN, ['worktree', 'add', '-q', '--detach', W, START], { inheritStderr: true }).status !== 0) {
+      rmSync(TMP, { recursive: true, force: true });
+      fail(`error: could not make a temporary worktree of '${BASE}' to merge in. Nothing was merged.`);
+    }
   }
-  if (!repairPlanning('the phase merge')) return 1;
+
+  let landed = false;
+  let mainMoved = false;
+  let MERGED = '';
   const validateCombined = (stage: string): boolean => {
-    if (!validateFinish(MAIN, stage)) return false;
+    if (!validateFinish(W, stage)) return false;
     if (KIND === 'phase') {
-      const ui = uiFinishGate(MAIN, BRANCH, MAIN, Boolean(phaseNeedsUI));
+      const ui = uiFinishGate(MAIN, BRANCH, W, Boolean(phaseNeedsUI));
       if (ui.stderr && !reportedGateWarnings.includes(ui.stderr)) err(ui.stderr);
       reportedGateWarnings = ui.stderr;
       if (!ui.ok) {
-        err(`✗ UI evidence changed (${stage}). The merge is local and the phase worktree is kept. Sync the phase with ${BASE}, refresh its UI evidence, and retry finish.\n`);
+        err(`✗ UI evidence changed (${stage}). Nothing was pushed and the phase worktree is kept. Sync the phase with ${BASE}, refresh its UI evidence, and retry finish.\n`);
         return false;
       }
-      const warning = verificationFreshnessWarning(MAIN, BRANCH, stage);
+      const warning = verificationFreshnessWarning(W, BRANCH, stage);
       if (warning !== '') err(warning);
     }
     return true;
   };
-  if (!validateCombined('combined tree after phase merge')) return 1;
-
-  if (HAS_ORIGIN) {
-    out(`▶ pushing '${BASE}'…\n`);
-    let pushed = false;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      if (inherit('git', ['-C', MAIN, 'push', 'origin', BASE, '--quiet']) === 0) {
-        pushed = true;
-        break;
-      }
-      out(`  push rejected (parallel session moved '${BASE}') — merging origin/${BASE} and retrying…\n`);
-      if (inherit('git', ['-C', MAIN, 'pull', '--no-rebase', '--no-edit', 'origin', BASE]) !== 0) {
-        const conflicts = conflictList(MAIN);
-        git(MAIN, ['merge', '--abort']);
-        err(`✗ conflict syncing with origin/${BASE} — aborted, '${BASE}' left clean. Conflicts: ${conflicts || '?'}\n`);
-        err(`  Resolve manually: git -C ${MAIN} pull --no-rebase origin ${BASE}, fix, commit, push — then re-run finish to clean up.\n`);
-        return 1;
-      }
-      // This pull is the divergence case union handles worst — another session moved the base branch under us.
-      if (!repairPlanning(`the origin/${BASE} sync`)) return 1;
-      if (!validateCombined('combined tree after remote retry')) return 1;
-    }
-    if (!pushed) {
-      err(`✗ could not push '${BASE}' after 3 attempts — push manually, then re-run to clean up.\n`);
+  /** 0 = merged, pushed and the local base moved; else the exit code */
+  const mergeAndPush = (): number => {
+    out(`▶ merging '${BRANCH}' into '${BASE}'…\n`);
+    if (inherit('git', ['-C', W, 'merge', '--no-ff', BRANCH, '-m', `Merge ${BRANCH} into ${BASE}`]) !== 0) {
+      const conflicts = conflictList(W);
+      git(W, ['merge', '--abort']);
+      err(`✗ merge conflict with '${BASE}' — aborted, '${BASE}' left clean. Conflicts: ${conflicts || '?'}\n`);
+      err(`  Resolve in the worktree: git -C ${DEST} merge ${BASE}, fix conflicts, commit, then re-run finish.\n`);
       return 1;
     }
-  } else {
-    out("• no 'origin' remote — skipping push\n");
+    if (!repairPlanning('the phase merge')) return 1;
+    if (!validateCombined('combined tree after phase merge')) return 1;
+
+    if (HAS_ORIGIN) {
+      out(`▶ pushing '${BASE}'…\n`);
+      let pushed = false;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        if (inherit('git', ['-C', W, 'push', 'origin', `HEAD:refs/heads/${BASE}`, '--quiet']) === 0) {
+          pushed = true;
+          break;
+        }
+        out(`  push rejected (parallel session moved '${BASE}') — merging origin/${BASE} and retrying…\n`);
+        // fetch + merge rather than pull: on a detached HEAD pull would title the merge "… into HEAD"
+        const url = chomp(git(W, ['remote', 'get-url', 'origin']).stdout).replace(/\/$/, '').replace(/\.git$/, ''); // as git names it
+        if (
+          inherit('git', ['-C', W, 'fetch', '--quiet', 'origin', BASE]) !== 0 ||
+          inherit('git', ['-C', W, 'merge', '--no-ff', '--no-edit', '-m', `Merge branch '${BASE}' of ${url}`, `origin/${BASE}`]) !== 0
+        ) {
+          const conflicts = conflictList(W);
+          git(W, ['merge', '--abort']);
+          err(`✗ conflict syncing with origin/${BASE} — aborted, '${BASE}' left clean. Conflicts: ${conflicts || '?'}\n`);
+          err(`  Resolve: ${resolveIn(`origin/${BASE}`)}.\n`);
+          return 1;
+        }
+        // This pull is the divergence case union handles worst — another session moved the base branch under us.
+        if (!repairPlanning(`the origin/${BASE} sync`)) return 1;
+        if (!validateCombined('combined tree after remote retry')) return 1;
+      }
+      if (!pushed) {
+        err(`✗ could not push '${BASE}' after 3 attempts — nothing was pushed; re-run finish later.\n`);
+        return 1;
+      }
+    } else {
+      out("• no 'origin' remote — skipping push\n");
+    }
+
+    // Bring the local base (the main checkout) up to the merge. Its own uncommitted edits may be in the way: with an
+    // origin the merge is safe there and the main checkout catches up later; without one, the merge would be lost.
+    MERGED = chomp(git(W, ['rev-parse', 'HEAD']).stdout);
+    if (inherit('git', ['-C', MAIN, 'merge', '--ff-only', '-q', MERGED]) === 0) mainMoved = true;
+    else if (!HAS_ORIGIN) {
+      err(`✗ the main checkout has uncommitted changes in the way — commit or stash them, then re-run finish. Nothing was merged into '${BASE}'.\n`);
+      return 1;
+    } else {
+      err(`⚠ the main checkout was not moved to the merge: it has uncommitted changes in the way. '${BRANCH}' IS merged and pushed.\n`);
+      err(`  Once those changes are committed or put away: git -C "${MAIN}" pull --ff-only origin ${BASE}\n`);
+    }
+    landed = true;
+    if (KIND === 'phase') reportDeferredUat(W, BRANCH);
+
+    // ── the knowledge base: fold the landed <P>-DOMAIN.md (docs/plan-gsdt-domain.md §8) ──
+    // After the merge and the push, so it never holds a landing back; a failure only warns. In the main checkout, or in
+    // the merged tree when the main checkout stayed behind (its HEAD does not have the phase).
+    foldAfterLanding(mainMoved ? MAIN : W, BASE, BRANCH, HAS_ORIGIN);
+    return 0;
+  };
+  let mrc: number;
+  try {
+    mrc = mergeAndPush();
+  } finally {
+    if (TMP !== '') {
+      git(MAIN, ['worktree', 'remove', '--force', W]);
+      rmSync(TMP, { recursive: true, force: true });
+      git(MAIN, ['worktree', 'prune']);
+    } else if (!landed) {
+      // Nothing reached the base branch: put the phase worktree back on its branch, as it was.
+      if (git(W, ['checkout', '-q', BRANCH]).status !== 0) {
+        err(`  ${DEST} is left on the merge attempt (detached). Back to the branch: git -C "${DEST}" checkout -f ${BRANCH}\n`);
+      }
+    }
   }
-
-  if (KIND === 'phase') reportDeferredUat(MAIN, BRANCH);
-
-  // ── the knowledge base: fold the landed <P>-DOMAIN.md (docs/plan-gsdt-domain.md §8) ──
-  // After the merge and the push, so it never holds a landing back; a failure only warns.
-  foldAfterLanding(MAIN, BASE, BRANCH, HAS_ORIGIN);
+  if (mrc !== 0) return mrc;
 
   out('▶ removing worktree + branch…\n');
   if (isDir(DEST)) {
@@ -364,6 +468,7 @@ function run(argv: string[]): number {
     const left = chomp(git(DEST, ['status', '--porcelain']).stdout);
     const leftLines = left.split('\n');
     if (left !== '' && leftLines.some((l) => !l.startsWith('?? '))) {
+      git(DEST, ['checkout', '-q', BRANCH]); // back on its branch when the changes allow it; else it stays on the merge
       err(`⚠ ${DEST} has changes made while the finish ran — kept it and '${BRANCH}':\n`);
       toStderr('git', ['-C', DEST, 'status', '--short']);
       if (unverified !== undefined) err(`⚠ phase ${unverified} merged but not marked complete — /gsd-verify-work ${unverified}\n`);
@@ -396,7 +501,7 @@ function run(argv: string[]): number {
       inherit('git', ['-C', MAIN, 'worktree', 'prune']);
       if (isDir(DEST) || worktreeOf(MAIN, BRANCH) !== '') {
         err(`✗ ${DEST} is still there — is something still running in it? The phase IS merged and pushed. Stop it, then:\n`);
-        err(`    rm -rf "${DEST}" && git -C "${MAIN}" worktree prune && git -C "${MAIN}" branch -d ${BRANCH}\n`);
+        err(`    rm -rf "${DEST}" && git -C "${MAIN}" worktree prune && git -C "${MAIN}" branch -D ${BRANCH}\n`);
         return rc;
       }
     }
@@ -404,7 +509,9 @@ function run(argv: string[]): number {
     out('• worktree already removed — cleaning up the branch only\n');
     inherit('git', ['-C', MAIN, 'worktree', 'prune']);
   }
-  const rc = inherit('git', ['-C', MAIN, 'branch', '-d', BRANCH]);
+  // `branch -d` checks the main checkout's HEAD, which stays behind when its edits were in the way: then check the merge.
+  const merged = mainMoved || git(MAIN, ['merge-base', '--is-ancestor', BRANCH, MERGED]).status === 0;
+  const rc = inherit('git', ['-C', MAIN, 'branch', mainMoved || !merged ? '-d' : '-D', BRANCH]);
   if (rc !== 0) return rc;
 
   out(`✅ '${BRANCH}' merged into '${BASE}', pushed, and cleaned up.\n`);
@@ -415,13 +522,14 @@ function run(argv: string[]): number {
 /**
  * Fold the phase files that just landed into `.planning/domain/`, commit, push. A rejected push:
  * take the fold commit back, fast-forward, fold again — three tries; then take it back and warn,
- * so the base stays equal to origin and the next fold picks the files up. Never fails the finish.
+ * so the base stays equal to origin and the next fold picks the files up. `checkout` is the main checkout, or a
+ * detached worktree at the pushed merge. Never fails the finish.
  */
-export function foldAfterLanding(MAIN: string, BASE: string, BRANCH: string, hasOrigin: boolean): void {
-  if (git(MAIN, ['cat-file', '-e', `HEAD:${DOMAIN_DIR}/INDEX.md`]).status !== 0) return; // no knowledge base
-  const takeBack = (commit: string): boolean => chomp(git(MAIN, ['rev-parse', 'HEAD']).stdout) === commit && git(MAIN, ['reset', '-q', '--keep', 'HEAD~1']).status === 0;
+export function foldAfterLanding(checkout: string, BASE: string, BRANCH: string, hasOrigin: boolean): void {
+  if (git(checkout, ['cat-file', '-e', `HEAD:${DOMAIN_DIR}/INDEX.md`]).status !== 0) return; // no knowledge base
+  const takeBack = (commit: string): boolean => chomp(git(checkout, ['rev-parse', 'HEAD']).stdout) === commit && git(checkout, ['reset', '-q', '--keep', 'HEAD~1']).status === 0;
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const r = domainFold(MAIN, { message: `domain: fold what ${BRANCH} learned` });
+    const r = domainFold(checkout, { message: `domain: fold what ${BRANCH} learned` });
     for (const m of r.malformed) err(`⚠ the fold skipped a line that is not a fact line: ${m}\n`);
     if (!r.ok) {
       err(`⚠ fold failed — ${r.error}. ${DOMAIN_DIR}/ is as HEAD has it; in the main checkout: gsdt-domain fold\n`);
@@ -436,7 +544,7 @@ export function foldAfterLanding(MAIN: string, BASE: string, BRANCH: string, has
       report(false);
       return;
     }
-    if (git(MAIN, ['push', '-q', 'origin', BASE]).status === 0) {
+    if (git(checkout, ['push', '-q', 'origin', `HEAD:refs/heads/${BASE}`]).status === 0) {
       report(true);
       return;
     }
@@ -444,7 +552,7 @@ export function foldAfterLanding(MAIN: string, BASE: string, BRANCH: string, has
       err(`⚠ the fold's push was rejected and its commit could not be taken back — '${BASE}' has the fold commit ${r.commit.slice(0, 12)}, not pushed; push it, or reset it and run gsdt-domain fold\n`);
       return;
     }
-    if (attempt === 3 || git(MAIN, ['pull', '-q', '--ff-only', 'origin', BASE]).status !== 0) break;
+    if (attempt === 3 || git(checkout, ['pull', '-q', '--ff-only', 'origin', BASE]).status !== 0) break;
   }
   err(`⚠ the fold could not be pushed to '${BASE}' (taken back; '${BASE}' is as origin has it). The phase file stays unfolded: run gsdt-domain fold in the main checkout later\n`);
 }

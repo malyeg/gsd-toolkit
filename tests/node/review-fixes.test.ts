@@ -233,7 +233,7 @@ describe('finish: branch rejection, remote sync, push race, combined-tree valida
     commit(phase, 'feature');
     write(
       path.join(R, '.git', 'hooks', 'pre-push'),
-      '#!/bin/sh\nif [ ! -f "$RACE_MARKER" ]; then\n touch "$RACE_MARKER"\n git -C "$RACE_CHECKOUT" push -q origin main || exit 1\nfi\n',
+      '#!/bin/sh\nif [ ! -f "$RACE_MARKER" ]; then\n touch "$RACE_MARKER"\n unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\n git -C "$RACE_CHECKOUT" push -q origin main || exit 1\nfi\n',
       0o755,
     );
     const r = fails(

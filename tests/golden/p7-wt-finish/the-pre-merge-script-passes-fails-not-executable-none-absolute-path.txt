@@ -14,7 +14,7 @@ Merge made by the 'ort' strategy.
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
 ▶ pre-merge check (scripts/gsdt-premerge-check.sh)…
-check phase-1-catalog main in shop
+check phase-1-catalog main in phase-1-catalog
 ▶ pushing 'main'…
 ▶ removing worktree + branch…
 Deleted branch phase-1-catalog (was 259a7f0).
@@ -265,7 +265,7 @@ Already up to date.
 ▶ tests (false, in <T>/shop-worktrees/phase-1-catalog; before merge)…
 
 --- stderr
-✗ tests failed (before merge) — not pushing or removing the phase worktree. Any merge remains local.
+✗ tests failed (before merge) — not pushing or removing the phase worktree. Nothing was pushed.
   (skip with 'test = none' in .gsd.conf, or provide none)
 
 --- files left behind

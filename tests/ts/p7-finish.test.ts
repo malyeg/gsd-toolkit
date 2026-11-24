@@ -2,7 +2,7 @@
 // stdout, stderr, exit code and the files/commits/branches/worktrees left behind are compared with
 // the saved goldens in tests/golden/p7-finish/. Regenerate with UPDATE_GOLDEN=1 and review the diff.
 // Run: node --test tests/ts/p7-finish.test.ts
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -229,6 +229,18 @@ test('finish reports skipped and deferred UAT checks once after landing', () => 
   assert.equal(result.err.match(/merged with skipped or deferred UAT checks/g)?.length, 1);
   assert.ok(result.err.includes(`  - Resume the split on a phone\n  - Hear a correction and the settled share\n  See ${uat} for follow-up.\n`));
   assert.doesNotMatch(result.err, /First visit|Correct the number of people/);
+});
+
+test('finish reports deferred UAT checks when the main checkout stays behind', () => {
+  const s = makeSide('new');
+  tools(s);
+  const uat = '.planning/phases/03-tip-calculator/03-UAT.md';
+  phase(s, '3', 'tip-calculator', { 'f.txt': 'feature\n', [uat]: '---\nstatus: complete\n---\n\n## Tests\n\n### 1. Resume on a phone\nresult: deferred\n' });
+  writeFileSync(path.join(s.R, 'f.txt'), 'someone else is editing\n');
+  const result = runStep(s, fin(['3']));
+  assert.equal(result.rc, 0, result.err);
+  assert.match(result.err, /the main checkout was not moved to the merge/);
+  assert.ok(result.err.includes(`  - Resume on a phone\n  See ${uat} for follow-up.\n`), result.err);
 });
 
 test('roadmap bookkeeping: the doctor note, quiet when there is none', () => {

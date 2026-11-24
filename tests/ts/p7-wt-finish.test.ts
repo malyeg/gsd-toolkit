@@ -168,9 +168,13 @@ test('the pre-merge script: passes, fails, not executable, none, absolute path',
 
 test('the test command: passes, fails, in which dir, after the merge, a missing dir', () => {
   scenario({ conf: 'install = none\ntest = echo ran-here; pwd -P | sed "s|.*/||"\n' }, P, [wf(['1'], { rc: 0, out: /tests \(echo ran-here.*in .*phase-1-catalog; before merge\)…\nran-here\nphase-1-catalog\n.*combined tree after phase merge/s })]);
-  scenario({ conf: 'install = none\ntest = echo boom >&2; exit 3\n' }, P, [wf(['1'], { rc: 1, err: /boom\n✗ tests failed \(before merge\) — not pushing or removing the phase worktree\. Any merge remains local\.\n {2}\(skip with 'test = none' in \.gsd\.conf, or provide scripts\/gsdt-premerge-check\.sh\)/ })]);
-  // passes in the worktree (a .git file), fails in the main checkout (a .git dir): the merge is kept local
-  scenario({ conf: 'install = none\ntest = [ -f .git ]\n' }, P, [wf(['1'], { rc: 1, err: /tests failed \(combined tree after phase merge\)/ })]);
+  scenario({ conf: 'install = none\ntest = echo boom >&2; exit 3\n' }, P, [wf(['1'], { rc: 1, err: /boom\n✗ tests failed \(before merge\) — not pushing or removing the phase worktree\. Nothing was pushed\.\n {2}\(skip with 'test = none' in \.gsd\.conf, or provide scripts\/gsdt-premerge-check\.sh\)/ })]);
+  // passes on the branch, fails on the merge (a detached HEAD): nothing pushed, the worktree back on its branch
+  scenario({ conf: 'install = none\ntest = git symbolic-ref -q HEAD >/dev/null\n' }, P, [wf(['1'], { rc: 1, err: /tests failed \(combined tree after phase merge\)/ })]);
+  // the merged tree is tested in the phase worktree (a .git file), never in the main checkout (a .git dir)
+  scenario({ conf: 'install = none\ntest = [ -f .git ]\n' }, P, [wf(['1'], { rc: 0 })]);
+  // tests that change tracked files on the branch: nothing merged
+  scenario({ conf: 'install = none\ntest = echo more >> f.txt\n' }, P, [wf(['1'], { rc: 1, err: /the tests changed tracked files in .*phase-1-catalog — nothing was merged:\n M f\.txt\n/ })]);
   // the worktree dir is gone by hand and tests exist: cd fails (bash's own wording differs; checked on the new side below)
   scenario({ conf: 'install = none\ntest = none\n' }, both(P, (s) => rmSync(wt(s), { recursive: true })), [wf(['1'], { rc: 0, out: /worktree already removed/ })]);
 });
@@ -212,9 +216,9 @@ test('.planning: the driver reconciles a conflicting ROADMAP; the repair runs af
     write(path.join(d, '.planning/ROADMAP.md'), rm);
     commitAll(d, 'tick');
   }), [wf(['1'], { rc: 0 })]);
-  scenario({ roadmap: rm }, P, [wf(['1'], { rc: 1, env: E({ REPAIR_MODE: 'badcheck' }), err: /STILL self-contradictory after the repair — not pushing\.\nstub: ROADMAP is self-contradictory\nstub check failed\n {2}The merge is committed locally only/ })]);
+  scenario({ roadmap: rm }, P, [wf(['1'], { rc: 1, env: E({ REPAIR_MODE: 'badcheck' }), err: /STILL self-contradictory after the repair — not pushing\.\nstub: ROADMAP is self-contradictory\nstub check failed\n {2}Nothing was pushed\. Fix \.planning in the phase branch/ })]);
   scenario({ roadmap: rm }, P, [wf(['1'], { rc: 0, env: E({ REPAIR_MODE: 'failcommit' }), err: /stub repair broke\n⚠ \.planning reconcile exited nonzero — verifying before we go on/ })]);
-  scenario({ roadmap: rm }, P, [wf(['1'], { rc: 1, env: E({ REPAIR_MODE: 'dirty' }), err: /the \.planning repair was not committed — not pushing\.\n M \.planning\/ROADMAP\.md\n {2}Commit it, then re-run finish\./ })]);
+  scenario({ roadmap: rm }, P, [wf(['1'], { rc: 1, env: E({ REPAIR_MODE: 'dirty' }), err: /the \.planning repair was not committed — not pushing\.\n M \.planning\/ROADMAP\.md\n {2}Nothing was pushed\. Re-run finish\./ })]);
   // no repair tool on PATH: the package's own copy runs it; the finish is never pushed unrepaired
   scenario({ roadmap: rm }, both((s) => tools(s, { repair: false }), (s) => void phase(s)), [wf(['1'], { rc: 0, out: /gsdt-planning-repair is not on PATH — running it from the toolkit package\n▶ reconciling \.planning after the phase merge/ })]);
   // no ROADMAP at all: nothing to reconcile
@@ -228,13 +232,13 @@ test('.planning: the driver reconciles a conflicting ROADMAP; the repair runs af
 test('push: a competing session moved the base (retry), conflicts, a push that never works', () => {
   const rc = { conf: RACE_CONF };
   scenario(rc, both(T, racer, (s) => void phase(s)), [wf(['1'], { rc: 0, out: /push rejected \(parallel session moved 'main'\) — merging origin\/main and retrying…/ })]);
-  scenario(rc, both(T, racer, (s) => void phase(s)), [wf(['1'], { rc: 0, env: E({ RACE_MODE: 'conflict' }) })].map((st) => ({ ...st, rc: 1, err: /conflict syncing with origin\/main — aborted, 'main' left clean\. Conflicts: f\.txt \n {2}Resolve manually: git -C .* pull --no-rebase origin main/ })));
+  scenario(rc, both(T, racer, (s) => void phase(s)), [wf(['1'], { rc: 0, env: E({ RACE_MODE: 'conflict' }) })].map((st) => ({ ...st, rc: 1, err: /conflict syncing with origin\/main — aborted, 'main' left clean\. Conflicts: f\.txt \n {2}Resolve: git -C .*phase-1-catalog merge origin\/main, fix conflicts/ })));
   scenario({ conf: RACE_CONF, roadmap: ROADMAP_RICH }, both(T, racer, (s) => void phase(s)), [wf(['1'], { rc: 0, env: E({ RACE_MODE: 'roadmap' }) })]);
   // the race and the repair tool breaking: not pushed
   scenario(rc, both(T, racer, (s) => void phase(s)), [wf(['1'], { rc: 1, env: E({ REPAIR_MODE: 'badcheck' }), err: /not pushing/ })]);
   // origin refuses every push: three attempts
   scenario({}, both(P, (s) => write(path.join(s.origin, 'hooks/pre-receive'), '#!/bin/sh\necho "no pushes today" >&2\nexit 1\n', 0o755)), [
-    wf(['1'], { rc: 1, out: /(push rejected[^]*){3}/, err: /could not push 'main' after 3 attempts — push manually, then re-run to clean up\./ }),
+    wf(['1'], { rc: 1, out: /(push rejected[^]*){3}/, err: /could not push 'main' after 3 attempts — nothing was pushed; re-run finish later\./ }),
   ]);
   // the tests run again after the retry
   scenario({ conf: 'install = none\ntest = bash "$RACE_SH"; echo validated\n' }, both(T, racer, (s) => void phase(s)), [wf(['1'], { rc: 0, out: /validated\n[^]*after remote retry/ })]);
@@ -244,11 +248,11 @@ test('cleanup: files the tests left go, other changes keep the worktree (exit 0)
   scenario({ conf: 'install = none\ntest = mkdir -p cov && echo a > cov/out; echo b > leftover.txt\n' }, P, [
     wf(['1'], { rc: 0, out: /• removing files the tests left in the worktree:\n {4}cov\/\n {4}leftover\.txt\n/ }),
   ]);
-  scenario({ conf: 'install = none\ntest = [ -f .git ] && echo more >> f.txt; true\n' }, P, [
+  scenario({ conf: 'install = none\ntest = git symbolic-ref -q HEAD >/dev/null || echo more >> f.txt; true\n' }, P, [
     wf(['1'], { rc: 0, err: /has changes made while the finish ran — kept it and 'phase-1-catalog':\n M f\.txt\n {2}The phase IS merged and pushed\. Once you have looked at them:\n {4}git worktree remove --force ".*" && git branch -D phase-1-catalog\n/ }),
   ]);
   // untracked + modified: kept, with both listed
-  scenario({ conf: 'install = none\ntest = [ -f .git ] && { echo more >> f.txt; echo n > new.txt; }; true\n' }, P, [wf(['1'], { rc: 0, err: /\?\? new\.txt/ })]);
+  scenario({ conf: 'install = none\ntest = git symbolic-ref -q HEAD >/dev/null || { echo more >> f.txt; echo n > new.txt; }; true\n' }, P, [wf(['1'], { rc: 0, err: /\?\? new\.txt/ })]);
   // gitignored files are not "left"
   scenario({ conf: 'install = none\ntest = echo i > ignored.log\n' }, both(T, (s) => void phase(s, '1', 'catalog', { 'f.txt': 'x\n', '.gitignore': '*.log\n' })), [wf(['1'], { rc: 0 })]);
 });
@@ -279,6 +283,46 @@ exec "${realGit}" "$@"
   scenario({}, both(P, stubGit), [
     wf(['1'], { rc: 0, out: /• git could not delete the worktree folder — deleting it again…\n[^]*merged into 'main', pushed, and cleaned up/, err: /Directory not empty/ }),
   ]);
+});
+
+// The reason the merge left the main checkout: other sessions' uncommitted edits there blocked every finish.
+test('the main checkout has uncommitted edits: the finish lands anyway and leaves them alone', () => {
+  // edits to a file the merge changes: merged and pushed, the main checkout stays behind with its edits
+  scenario({}, both(P, (s) => onMain(s, { 'f.txt': 'base\n' }, {}), (s) => {
+    git(wt(s), 'merge', '-q', 'main');
+    write(path.join(wt(s), 'f.txt'), 'feature\n');
+    commitAll(wt(s), 'resolve');
+    write(sub(s, 'f.txt'), 'someone else is editing\n');
+  }), [
+    wf(['1'], { rc: 0, out: /merged into 'main', pushed, and cleaned up/, err: /⚠ the main checkout was not moved to the merge: it has uncommitted changes in the way\. 'phase-1-catalog' IS merged and pushed\./ }),
+  ]);
+  // origin moved and the edits block the catch-up: the merge starts from origin's base
+  scenario({}, both(P, racer, (s) => {
+    write(path.join(s.root, 'racer', 'o.txt'), 'o');
+    commitAll(path.join(s.root, 'racer'), 'theirs');
+    git(path.join(s.root, 'racer'), 'push', '-q', 'origin', 'main');
+    write(sub(s, 'o.txt'), 'mine, unsaved\n');
+  }), [wf(['1'], { rc: 0, err: /⚠ the main checkout has uncommitted changes in the way — it stays behind origin\/main/ })]);
+  // edits the merge does not touch: the main checkout moves, the edits stay
+  scenario({}, both(P, (s) => onMain(s, { 'notes.txt': 'a\n' }), (s) => write(sub(s, 'notes.txt'), 'edited\n')), [wf(['1'], { rc: 0, out: /cleaned up/ })]);
+  // no origin: the merge would live only in the main checkout, so the edits in the way stop it
+  scenario({ noOrigin: true }, both(P, (s) => write(sub(s, 'f.txt'), 'someone else is editing\n')), [
+    wf(['1'], { rc: 1, err: /the main checkout has uncommitted changes in the way — commit or stash them, then re-run finish/ }),
+  ]);
+});
+
+// A finish killed half-way (Ctrl-C during the tests) leaves the phase worktree detached on the merge.
+test('the phase folder is not on its branch: refused, nothing merged or removed', () => {
+  const s = makeSide('new');
+  P(s);
+  git(wt(s), 'checkout', '-q', '--detach', 'main');
+  const before = git(s.R, 'rev-parse', 'main');
+  const r = runStep(s, wf(['1']));
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /phase-1-catalog is not on 'phase-1-catalog'.*\n.*git -C ".*phase-1-catalog" checkout phase-1-catalog/);
+  assert.equal(git(s.R, 'rev-parse', 'main'), before);
+  git(wt(s), 'checkout', '-q', 'phase-1-catalog'); // the folder is still there, and the advice works
+  assert.equal(runStep(s, wf(['1'])).rc, 0);
 });
 
 test('worktree already removed: only the branch is cleaned up', () => {

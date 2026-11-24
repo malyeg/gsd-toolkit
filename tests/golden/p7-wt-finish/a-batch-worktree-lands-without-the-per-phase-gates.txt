@@ -70,7 +70,7 @@ Already up to date.
 ▶ tests (false, in <T>/shop-worktrees/batch-2026-11-09-fix; before merge)…
 
 --- stderr
-✗ tests failed (before merge) — not pushing or removing the batch worktree. Any merge remains local.
+✗ tests failed (before merge) — not pushing or removing the batch worktree. Nothing was pushed.
   (skip with 'test = none' in .gsd.conf, or provide scripts/gsdt-premerge-check.sh)
 
 --- files left behind

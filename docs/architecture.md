@@ -143,5 +143,10 @@ bootstrap updates only their span. The flow engine remains authoritative for
 order; skills explain how to interpret its output, not a separate state machine.
 
 Finish validates the phase before merging and the combined tree afterward,
-including each remote retry. Failed validation retains local commits/worktree
-and prevents push; failed initial sync aborts before the phase merge.
+including each remote retry. The merge, repair, validation and push happen in
+the phase worktree (detached at the base branch), never in the main checkout:
+other sessions' uncommitted edits there neither block the finish nor get
+tested. The main checkout is fast-forwarded at the end, or left behind with a
+warning when its edits are in the way. Failed validation pushes nothing and
+puts the worktree back on its branch; failed initial sync aborts before the
+phase merge.
