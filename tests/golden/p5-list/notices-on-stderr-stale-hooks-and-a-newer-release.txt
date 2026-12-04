@@ -183,6 +183,7 @@ USAGE
   gsdt-list [--repo <path>] [--compact]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact]
+  gsdt-list --json [--repo <path>] [--milestone <version>]
 
   By default long PHASE/WORKTREE cells wrap across lines to fit the screen
   (nothing truncated). Use --compact for the one-line-per-phase view.
@@ -197,6 +198,10 @@ OPTIONS
   --milestone <v> the phase table of one milestone (v1.0 or 1.0): an archived
                   one from .planning/milestones/<v>-ROADMAP.md and <v>-phases/;
                   the current one is the usual table
+  --json          the same facts as one JSON object (for programs, e.g.
+                  gsdt-board): repo, path, phases (n, title, plans
+                  {done,total}, stage, branch, worktree, next, sessions),
+                  batches, otherSessions, todos, at. No notices on stderr.
   -h, --help      show this help
 
 COLUMNS
