@@ -7,6 +7,11 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.13.6
+
+- **`gsdt-list` shows what is in flight.** Under the table, one line per open phase worktree: its next step (the same answer `gsdt-flow-next` gives) and the Claude session working in it. `◆` = it is your turn there (the session stopped or asks you something), `▶` = it is working, `·` = no session seen. Below a session that waits: the question it stopped on, or its last line. Sessions in the main checkout or in another worktree of the repo are listed under "other sessions". `gsdt-repos` adds "N session(s) waiting on you" to a repo's line.
+- **How it knows.** `gsdt-setup` registers three more Claude user hooks (`UserPromptSubmit`, `Stop`, `SessionEnd`) on `gsdt-notify --hook`. Each keeps one small note per session in `~/.config/gsd/sessions/`, on this machine only, never in a repo, and only for set-up repos. A session that ended or died is dropped. `GSD_NOTIFY=off` still mutes the desktop notification; the notes are kept. Run `gsdt-update` (or `gsdt-setup`) to get the hooks; a session shows from its next turn after that. Claude only: Codex sessions are not seen.
+
 ## 0.13.5
 
 - **A clean batch can land by itself.** `gsdt-batch --finish "<list or brief>"`, or `batch_finish = auto` in `.gsd.conf` for every batch in that repo (`--no-finish` = not this time). The batch session then runs `gsdt-finish <batch-branch>` as its last action, but only when the batch is clean: every build item was built and committed, none failed or was left for review, the helper skipped no check the brief asked for, no question is still open, and the tree is clean. Anything else and it says why and prints the `gsdt-finish` line, as before. `gsdt-finish` still runs the tests first and never pushes when they fail; a finish that stops is shown and left to you. Without the flag nothing changes: the batch never lands itself. `gsdt-doctor` knows the key (another value is T018).
