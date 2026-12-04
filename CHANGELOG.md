@@ -7,6 +7,10 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.13.5
+
+- **A clean batch can land by itself.** `gsdt-batch --finish "<list or brief>"`, or `batch_finish = auto` in `.gsd.conf` for every batch in that repo (`--no-finish` = not this time). The batch session then runs `gsdt-finish <batch-branch>` as its last action, but only when the batch is clean: every build item was built and committed, none failed or was left for review, the helper skipped no check the brief asked for, no question is still open, and the tree is clean. Anything else and it says why and prints the `gsdt-finish` line, as before. `gsdt-finish` still runs the tests first and never pushes when they fail; a finish that stops is shown and left to you. Without the flag nothing changes: the batch never lands itself. `gsdt-doctor` knows the key (another value is T018).
+
 ## 0.13.4
 
 - **Gemini can review your plans.** Set `review_provider = agy` in `.gsd.conf`. The plan review step in `gsdt-flow-next` then runs `/gsd-review --phase <N> --agy`: gsd-core's Antigravity reviewer (the `agy` CLI, Gemini models), from a Claude or Codex session. The review gate reads its `## Antigravity Review` section. `agy` is a reviewer only; it is not a provider you can start a session with.
