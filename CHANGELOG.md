@@ -7,6 +7,11 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Unreleased
+
+- **`gsdt-board`: every repo on one page.** Run `gsdt-board` and your browser opens a page with one card per GSD repo on this machine: how many phases are done, the phases in work with their next step, phases that ran but are not marked done, and on top the Claude sessions waiting on you. It refreshes itself every 15 seconds and changes nothing. It shows the repos `gsdt-repos` knows, plus any folder you give it. Served on 127.0.0.1 only; Ctrl-C stops it. `--json` prints the same once.
+- **`gsdt-list --json`.** The table's facts for a program: each phase with its plans, stage, branch, worktree, next step and sessions, the batches, the other sessions and the todos. The board is built on it.
+
 ## 0.13.6
 
 - **`gsdt-list` shows what is in flight.** Under the table, one line per open phase worktree: its next step (the same answer `gsdt-flow-next` gives) and the Claude session working in it. `◆` = it is your turn there (the session stopped or asks you something), `▶` = it is working, `·` = no session seen. Below a session that waits: the question it stopped on, or its last line. Sessions in the main checkout or in another worktree of the repo are listed under "other sessions". `gsdt-repos` adds "N session(s) waiting on you" to a repo's line.

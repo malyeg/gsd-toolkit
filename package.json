@@ -7,6 +7,7 @@
   "bin": {
     "gsdt-batch": "dist/bin/gsdt-batch.js",
     "gsdt-batch-report": "dist/bin/gsdt-batch-report.js",
+    "gsdt-board": "dist/bin/gsdt-board.js",
     "gsdt-bootstrap-repo": "dist/bin/gsdt-bootstrap-repo.js",
     "gsdt-codex-wait": "dist/bin/gsdt-codex-wait.js",
     "gsdt-derive-port": "dist/bin/gsdt-derive-port.js",

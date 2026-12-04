@@ -108,6 +108,8 @@ rc=1
 -> <W>/pkg/bin/gsdt-batch
 ### ibin/gsdt-batch-report
 -> <W>/pkg/bin/gsdt-batch-report
+### ibin/gsdt-board
+-> <W>/pkg/bin/gsdt-board
 ### ibin/gsdt-bootstrap-repo
 -> <W>/pkg/bin/gsdt-bootstrap-repo
 ### ibin/gsdt-codex-wait
