@@ -94,7 +94,7 @@ Flags and config keys are complete as of 2026-09-25; `<cmd> --help` is authorita
 
 | Feature | Where |
 |---|---|
-| Resumable step engine: ticket (only with a tracker) → discuss → ui-decision → design-system → layout → ui-phase → plan → review → replan → execute → verifier → gaps → verify-work → code-review → ui-check → ui-look → ui-approve → ui-review → validate → secure → done | `gsdt-flow-next` |
+| Resumable step engine: ticket (only with a tracker) → discuss → ui-decision → design-system → layout → ui-phase → plan → review → replan → execute → verifier → gaps → ui-check → ui-look → verify-work → code-review → ui-approve → ui-review → validate → secure → done | `gsdt-flow-next` |
 | Reads artifacts only, so it survives crashes and `/clear` | `gsdt-flow-next` |
 | Detects an unfolded review (`replan`) from commit times of REVIEWS vs PLAN | `gsdt-flow-next` |
 | `--all` preview, `--json`, `--ui` / `--no-ui` | `gsdt-flow-next` |

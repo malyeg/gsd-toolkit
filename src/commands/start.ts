@@ -534,13 +534,22 @@ function run(argv: string[]): number | Promise<number> {
     inheritSelf('planning-repair', ['--repo', MAIN], { stdio: ['inherit', 'ignore', 'ignore'] });
   };
 
-  const tddDefault = (): void => {
-    // TDD is the toolkit's default — turn GSD's tdd_mode on in the claim commit. Only an UNSET key is filled.
+  const workflowDefaults = (): void => {
+    // The toolkit's defaults, set in the claim commit. Only an UNSET key is filled:
+    // a project that chose false keeps it.
     if (!isFile(`${MAIN}/.planning/config.json`)) return;
-    if (workflowFlag(MAIN, 'tdd_mode') !== '') return;
-    const rc = inherit(GSD_RUN, ['query', 'config-set', 'workflow.tdd_mode', 'true', '--project-dir', MAIN], { stdio: ['inherit', 'ignore', 'ignore'] });
-    if (rc === 0) out('▶ TDD mode on for this project (workflow.tdd_mode; turn it off with /gsd-settings)\n');
-    else err('⚠ could not turn on TDD mode — set it with /gsd-settings\n');
+    const turnOn = (key: string, said: string, failed: string): void => {
+      if (workflowFlag(MAIN, key) !== '') return;
+      const rc = inherit(GSD_RUN, ['query', 'config-set', `workflow.${key}`, 'true', '--project-dir', MAIN], { stdio: ['inherit', 'ignore', 'ignore'] });
+      if (rc === 0) out(said);
+      else err(failed);
+    };
+    // TDD: GSD's tdd_mode.
+    turnOn('tdd_mode', '▶ TDD mode on for this project (workflow.tdd_mode; turn it off with /gsd-settings)\n', '⚠ could not turn on TDD mode — set it with /gsd-settings\n');
+    // Deep verify (gsd-core, off by default there): before /gsd-verify-work asks
+    // the user to try new screens, an agent clicks through them in a browser and
+    // hands the user only what it could not check.
+    turnOn('deep_verify', '▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)\n', '⚠ could not turn on deep verify — set workflow.deep_verify to true in .planning/config.json\n');
   };
 
   /** the STATE.md "Roadmap Evolution" note (the same one the /gsd-phase skill writes) */
@@ -573,7 +582,7 @@ function run(argv: string[]): number | Promise<number> {
     if (N === '') die(`claim did not add a '### Phase N:' heading to ROADMAP.md — inspect ${MAIN}/.planning/ROADMAP.md`);
     addRoadmapRows();
     stateNote(`Phase ${N} added: ${DESC}`);
-    tddDefault();
+    workflowDefaults();
     must(gitShow(MAIN, ['add', '.planning']));
     must(gitShow(MAIN, ['commit', '-q', '-m', `docs(gsd): claim phase ${N} — ${DESC}`]));
   };
@@ -598,7 +607,7 @@ function run(argv: string[]): number | Promise<number> {
     // Reuse the slug the SDK derived (avoids the '(INSERTED)' suffix leaking into the worktree name).
     if (SLUG === '') SLUG = pick('slug');
     stateNote(`Phase ${N} inserted after Phase ${INSERT}: ${DESC}`);
-    tddDefault();
+    workflowDefaults();
     must(gitShow(MAIN, ['add', '.planning']));
     must(gitShow(MAIN, ['commit', '-q', '-m', `docs(gsd): insert phase ${N} (after ${INSERT}) — ${DESC}`]));
   };

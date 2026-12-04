@@ -296,9 +296,14 @@
         </div>
         <div class="link"></div>
 
+        <div class="branch">
+          <span class="dash"></span>
+          <span class="opt"><span class="n-cmd">gsdt-ui check N → look</span><span class="n-sub">if it has screens: the agent checks the pages before you are asked to try them</span></span>
+        </div>
+
         <div class="node">
           <span class="n-cmd">/gsd-verify-work N</span>
-          <span class="n-sub">did it deliver?</span>
+          <span class="n-sub">did it deliver? the agent tries it first</span>
         </div>
         <div class="link"></div>
 
@@ -310,7 +315,7 @@
 
         <div class="branch">
           <span class="dash"></span>
-          <span class="opt"><span class="n-cmd">gsdt-ui check N → look → approve → /gsd-ui-review N</span><span class="n-sub">if it has screens, after code fixes</span></span>
+          <span class="opt"><span class="n-cmd">gsdt-ui approve N → /gsd-ui-review N</span><span class="n-sub">if it has screens, after code fixes</span></span>
         </div>
 
         <div class="node">
@@ -377,7 +382,7 @@
       <li class="step">
         <span class="num">7</span>
         <span class="cmd">/gsd-verify-work N</span>
-        <span class="why">Agent-driven UAT checks the phase promises and records the result. Ask for clarification when required, but do not add an unconditional fourth approval gate.</span>
+        <span class="why">Agent-driven UAT checks the phase promises and records the result. The agent starts the app and tries every item itself first (with <code>workflow.deep_verify</code> on, which <code>gsdt-start</code> sets, a helper clicks through the new screens in a browser); you are asked only what it could not check. With screens, <code>gsdt-ui check N</code> (app running) and <code>gsdt-ui look N</code> come before it: the pages are opened at phone, tablet and desktop size, measured and pictured, and the agent answers for every picture. Do not add an unconditional fourth approval gate.</span>
       </li>
 
       <li class="step">
@@ -389,7 +394,7 @@
       <li class="step">
         <span class="num">9</span>
         <span class="cmd">/gsd-ui-review N<span class="tag tag-fe">screens only</span></span>
-        <span class="why">First <code>gsdt-ui check N</code> (app running) opens each page at phone, tablet and desktop size, measures it and takes the pictures. <code>gsdt-ui look N</code> lists what the agent must answer for every picture. Then you look at the sheet and say yes (<code>gsdt-ui approve N</code>). Then the review scores the built screens and compares them with the chosen sketch. Do it after the code review, not before.</span>
+        <span class="why">The pages were checked and looked at before step 7 (a code fix since then means a new check). Now you look at the sheet and say yes (<code>gsdt-ui approve N</code>). Then the review scores the built screens and compares them with the chosen sketch. Do it after the code review, not before.</span>
       </li>
 
       <li class="step">

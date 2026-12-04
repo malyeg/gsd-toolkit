@@ -40,6 +40,7 @@ import {
   validationProblem,
   wtdir as confWtdir,
   readStdinLine,
+  workflowFlag,
 } from '../common.ts';
 import {
   CONTEXT_BIG_KIB,
@@ -100,6 +101,7 @@ import {
   uiHasScreens,
   uiPhaseScreens,
   uiPlaywrightInstalled,
+  uiPlaywrightMcp,
   uiStack,
 } from '../ui.ts';
 import { gsdVersion, installMode } from '../version.ts';
@@ -987,6 +989,13 @@ class Doctor {
             const hint = providerUiAddon(p, addon);
             if (hint !== null) tip(`optional for ${p} — ${hint}`);
           }
+        }
+        // Deep verify (gsd-core): an agent clicks through the new screens before
+        // /gsd-verify-work asks the user to try them. gsdt-start turns it on when unset.
+        if (workflowFlag(HERE, 'deep_verify') !== 'true') {
+          note('deep verify is off (workflow.deep_verify in .planning/config.json) — nobody clicks through new screens before you are asked to try them; set it to true');
+        } else if (splitComma(configuredList || 'claude').includes('claude') && !uiPlaywrightMcp(HERE, MAIN)) {
+          tip('deep verify is on, but Claude has no Playwright MCP server, so every screen check is handed to you — once per machine: claude mcp add -s user playwright -- npx -y @playwright/mcp@latest');
         }
         // The pictures are large and change on every run: they stay local.
         const ls = git(HERE, ['ls-files', '--', '.planning/phases']);

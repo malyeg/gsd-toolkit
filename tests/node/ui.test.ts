@@ -523,7 +523,9 @@ test('gsdt-bootstrap-repo: --no-ui and the instructions', () => {
   let rules = g('gsdt-rules', ['--repo', plain], W).out;
   has('the rules (gsdt-rules) carry the screens rule', rules, 'Screens: every screen uses the design system');
   has('the flow order names the UI steps', rules, 'design');
-  has('…the checks of the built pages', rules, 'UI check, UI look, UI approval, UI review');
+  has('…the checks of the built pages', rules, 'with screens: UI check, UI look → verify work');
+  has('…the approval after the code review', rules, 'with screens: UI approval, UI review');
+  has('…and try it before you show it', rules, 'Try it before you show it');
   has('…and the commands', rules, 'gsdt-ui check <N>');
   fileHasnt('.gsd.conf leaves ui_gates at the default', path.join(plain, '.gsd.conf'), /^ui_gates/m);
   ok('no .planning/ is created (ingest-docs would switch to merge mode)', !existsSync(path.join(plain, '.planning')));

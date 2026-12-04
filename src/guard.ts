@@ -11,7 +11,7 @@ import { WIN } from './spawn.ts';
 import path from 'node:path';
 import { chomp, confGet, findMain, git, installCmd, isDir, isFile, reviewsProblem, toolkitRepo, validationProblem } from './common.ts';
 import { unmarkedDone } from './roadmap.ts';
-import { uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiStepCmd } from './ui.ts';
+import { uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
 
 export type GuardResult = { rc: number; stdout: string; stderr: string };
 export type GuardOpts = {
@@ -367,6 +367,12 @@ export function guard(opts: GuardOpts): GuardResult {
       if (uiDesignState(dir) !== 'ok') return uiBlock('a filled .planning/design/DESIGN.md (the design system)', 'gsdt-ui design, then fill it with the user');
       const ls = pdir !== '' ? uiLayoutState(dir, pdir, P) : '';
       if (ls !== 'ok' && ls !== 'skip') return uiBlock(`${P}-LAYOUT.md with a chosen sketch and pages`, `gsdt-ui layout ${N}, /gsd-sketch, then fill sketch: and pages:`);
+    } else if (cmd === 'gsd-verify-work' && pdir !== '' && uiPhaseScreens(pdir, P) && !uiExempt(dir, pdir, P, env)) {
+      // The user is asked to try the pages only after the machine checked them
+      // and the agent looked at the pictures. The user's own yes (ui-approve) comes later.
+      const gate = uiGate(dir, pdir, P, '', env);
+      const step = gate.slice(0, gate.includes('|') ? gate.indexOf('|') : undefined);
+      if (step === 'ui-check' || step === 'ui-look') return uiBlock(`the pages checked first — ${gate.slice(gate.lastIndexOf('|') + 1)}`, uiStepCmd(step, N));
     } else if (cmd === 'gsd-ui-review') {
       // check → look → approval, each for the pages as they are now. A phase
       // whose UI review is already on the base branch predates these steps.

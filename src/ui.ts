@@ -602,6 +602,33 @@ export function uiAddonPresent(checkout: string, addon: string): boolean {
   }
 }
 
+/** true when Claude has a Playwright MCP server for this repo (deep verify drives it):
+ * the repo's .mcp.json, or ~/.claude.json's user-wide servers or this project's (files only) */
+export function uiPlaywrightMcp(checkout: string, main: string): boolean {
+  const home = (process.env.HOME ?? process.env.USERPROFILE ?? '');
+  const isPw = (servers: unknown): boolean =>
+    servers !== null && typeof servers === 'object' &&
+    Object.entries(servers as Record<string, unknown>).some(([k, v]) => k.includes('playwright') || JSON.stringify(v ?? '').includes('@playwright/mcp'));
+  const read = (f: string): Record<string, unknown> | null => {
+    const t = readText(f);
+    if (t === null) return null;
+    try {
+      const j: unknown = JSON.parse(t);
+      return j !== null && typeof j === 'object' ? (j as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+  for (const d of [checkout, main]) if (isPw(read(`${d}/.mcp.json`)?.mcpServers)) return true;
+  const cj = read(`${home}/.claude.json`);
+  if (cj === null) return false;
+  if (isPw(cj.mcpServers)) return true;
+  const projects = cj.projects;
+  if (projects === null || typeof projects !== 'object') return false;
+  for (const d of [checkout, main]) if (isPw((projects as Record<string, { mcpServers?: unknown } | undefined>)[d]?.mcpServers)) return true;
+  return false;
+}
+
 const DESIGN_STUB_TEXT = `# Design system
 
 <!-- gsd:design-stub — delete this line once the sections below are filled -->

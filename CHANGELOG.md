@@ -7,6 +7,12 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Unreleased
+
+- **New screens are tried before you are asked about them.** In a phase with screens, `gsdt-flow-next` now runs `ui-check` and `ui-look` (the machine opens the pages, the agent looks at every picture) before `verify-work`, not after the code review. The sheet for your yes (`ui-approve`) still comes after the code review. With `ui_gates = strict` the guard refuses `/gsd-verify-work` until the check and the look are done. The `verify-work` step says: start the app, try every item yourself, ask the user only what you could not check.
+- **Deep verify on by default.** `gsdt-start` turns on gsd-core's `workflow.deep_verify` when a project has not set it (like `tdd_mode`): before `/gsd-verify-work` asks you anything, an agent clicks through the new screens in a browser and hands you only what it could not check. It needs a Playwright MCP server for Claude; `gsdt-doctor` says when deep verify is off, or on with no such server.
+- **New rule: try it before you show it.** `gsdt-rules` tells every session (a phase, a quick task, a batch, plain chat) never to show the user a new or changed screen, or ask them to test one, before it has opened it in a headless browser and used its main path itself.
+
 ## 0.13.6
 
 - **`gsdt-list` shows what is in flight.** Under the table, one line per open phase worktree: its next step (the same answer `gsdt-flow-next` gives) and the Claude session working in it. `◆` = it is your turn there (the session stopped or asks you something), `▶` = it is working, `·` = no session seen. Below a session that waits: the question it stopped on, or its last line. Sessions in the main checkout or in another worktree of the repo are listed under "other sessions". `gsdt-repos` adds "N session(s) waiting on you" to a repo's line.

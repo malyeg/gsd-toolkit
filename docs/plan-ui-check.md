@@ -219,10 +219,12 @@ Defaults, defined once in `lib/ui.sh`. A project edits them in `DESIGN.md`
 
 ### 8. Flow, guard, finish, doctor `[#5][#6][#10]`
 
-Order for a phase with screens, after code review:
+Order for a phase with screens (since 0.13.7 check and look come before
+verify-work, so the agent checks the pages before the user is asked to try
+them; until then all four came after the code review):
 
 ```
-ui-check → ui-look → ui-approve → ui-review
+ui-check → ui-look → verify-work → code-review → ui-approve → ui-review
 ```
 
 | Step | Done when | Command |

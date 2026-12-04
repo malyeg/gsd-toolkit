@@ -5,6 +5,7 @@ rc=0
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 ▶ claiming phase: shopping cart
 ▶ TDD mode on for this project (workflow.tdd_mode; turn it off with /gsd-settings)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
 ✔ phase 2 claimed (committed on main)
 ✔ claim pushed to origin/main
 ▶ creating worktree: <T>/shop-worktrees/phase-2-shopping-cart   (branch 'phase-2-shopping-cart' off main)
@@ -69,7 +70,8 @@ branch refs/heads/phase-2-shopping-cart
 ── .planning/config.json
 {
   "workflow": {
-    "tdd_mode": true
+    "tdd_mode": true,
+    "deep_verify": true
   }
 }
 ── .git/info/exclude
@@ -192,7 +194,8 @@ branch refs/heads/phase-3-second-one
 ── .planning/config.json
 {
   "workflow": {
-    "tdd_mode": true
+    "tdd_mode": true,
+    "deep_verify": true
   }
 }
 ── .git/info/exclude
@@ -581,6 +584,7 @@ rc=0
 --- stdout
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 ▶ claiming phase: a
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
 ✔ phase 2 claimed (committed on main)
 ✔ claim pushed to origin/main
 ▶ creating worktree: <T>/shop-worktrees/phase-2-a   (branch 'phase-2-a' off main)
@@ -625,7 +629,12 @@ branch refs/heads/phase-2-a
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-{"workflow": {"tdd_mode": false}}
+{
+  "workflow": {
+    "tdd_mode": false,
+    "deep_verify": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -673,6 +682,7 @@ rc=0
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 ▶ claiming phase: a
 ▶ TDD mode on for this project (workflow.tdd_mode; turn it off with /gsd-settings)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
 ✔ phase 2 claimed (committed on main)
 ✔ claim pushed to origin/main
 ▶ creating worktree: <T>/shop-worktrees/phase-2-a   (branch 'phase-2-a' off main)
@@ -719,7 +729,8 @@ branch refs/heads/phase-2-a
 ── .planning/config.json
 {
   "workflow": {
-    "tdd_mode": true
+    "tdd_mode": true,
+    "deep_verify": true
   }
 }
 ── .git/info/exclude
