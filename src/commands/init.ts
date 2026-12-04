@@ -95,7 +95,8 @@ EXAMPLES
 AFTER INITIALIZATION
   gsdt-start -n "<description>"   begin each feature (claim + worktree + session).
                               The first claim also turns on GSD's TDD mode
-                              (workflow.tdd_mode) unless the project set it.
+                              (workflow.tdd_mode) and deep verify
+                              (workflow.deep_verify) unless the project set them.
   gsdt-finish                  land it (merge back, push, clean up)
 
 RELATED

@@ -255,6 +255,20 @@ test('ui_gates = strict — ui-review needs the check, the look and the approval
   assert.equal(r.status, 0, 'GSD_SKIP_GUARD=1 still escapes');
 });
 
+test('ui_gates = strict — verify-work needs the check and the look, not the approval', () => {
+  const blockedWhy = (label: string, text: string): void => {
+    const r = gsdt('worktree-guard', ['--command', 'gsd-verify-work', '--phase', '5', '--repo', REPO]);
+    assert.ok(r.status === 2 && r.out.includes(text), `${label}: exit ${r.status}: ${r.out}`);
+  };
+  blockedWhy('no UI-CHECK.md → blocked, run gsdt-ui check', 'Run: gsdt-ui check 5');
+  uiFixCheck(PDIR, '05', 'passed');
+  blockedWhy('check passed, no look → blocked', 'Run: gsdt-ui look 5');
+  uiFixLook(PDIR, '05');
+  allowed('check + look, no approval yet → allowed', 'gsd-verify-work', '5');
+  rm(path.join(PDIR, '05-UI-CHECK.md'), path.join(PDIR, '05-UI-LOOK.md'), path.join(PDIR, '05-LAYOUT.md'));
+  allowed('a phase without screens → allowed', 'gsd-verify-work', '5');
+});
+
 // ── rule 0 ───────────────────────────────────────────────────────────────────
 // gg <payload> [extra guard args] → exit code; no project dir in the env, so the payload's cwd
 // decides, as in a user hook

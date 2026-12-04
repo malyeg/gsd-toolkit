@@ -53,10 +53,10 @@ suggestion; `gsdt-flow-next` decides what comes next.
 | `replan` | Invoke/follow `gsd-plan-phase <N> --reviews`. |
 | `verifier` / `execute` | Invoke/follow `gsd-execute-phase <N>`; completed plans make it verifier-only. |
 | `gaps` | Plan with `--gaps`, then execute with `--gaps-only`. |
-| `verify-work` | Invoke/follow `gsd-verify-work <N>` and record agent-driven UAT. Drive the pages with headless Playwright (see Rules) — never the user's browser. |
-| `code-review` | Invoke/follow `gsd-code-review <N> --fix` when issues exist. |
 | `ui-check` | Start the app in this worktree (its dev script), then run `gsdt-ui check <N>`. It opens every page at 3 widths, measures it, and writes `<P>-UI-CHECK.md` plus the pictures. Exit 1 = problems: fix the page and run it again. Exit 2 = it could not run: fix what it names. Never add a `waive:` line or use `--skip "<reason>"` without asking the user. Commit `<P>-UI-CHECK.md`. |
 | `ui-look` | Run `gsdt-ui look <N>`. Open **every** picture named in `<P>-UI-LOOK.md` (read the image file) and answer every line: `ok — <what you saw>`, `fixed — …`, `bad — <what is wrong>`, `n/a — <why>`. Write what is in the picture, not what the code should produce. A `bad` line means: fix the page, run `gsdt-ui check <N>` again, then `gsdt-ui look <N>`. Commit the file. |
+| `verify-work` | Invoke/follow `gsd-verify-work <N>` and record agent-driven UAT. Start the app first and try every item yourself — drive the pages with headless Playwright (see Rules), never the user's browser. Ask the user only what you could not check, and say what you already saw. |
+| `code-review` | Invoke/follow `gsd-code-review <N> --fix` when issues exist. |
 | `ui-approve` | Run `gsdt-ui sheet <N>` and give the user the path of the sheet. **Stop** and ask for a yes. Only after it: `gsdt-ui approve <N>`, then commit. If the user does not want to look: `gsdt-ui approve <N> --waive "<their reason>"`. |
 | `ui-review` | Invoke/follow `gsd-ui-review <N>`; hold the pictures in `<P>-SHOTS/` and the look file against the chosen sketch and the layout rules, as `note=` says. |
 | `validate` | Invoke/follow `gsd-validate-phase <N>`: it finds requirements with no test and writes the missing tests (it never changes the implementation). Run it without asking first. A gap it cannot cover becomes manual-only only when the user agrees. |

@@ -50,12 +50,13 @@ Order:
   execute      a SUMMARY for every PLAN                   /gsd-execute-phase
   verifier     <P>-VERIFICATION.md exists                  (execute-phase re-run)
   gaps         <P>-VERIFICATION.md status gaps_found      --gaps / --gaps-only
-  verify-work  a <P>-*UAT.md not pending/partial          /gsd-verify-work
-  code-review  <P>-REVIEW.md; not clean → <P>-REVIEW-FIX  /gsd-code-review [--fix]
   ui-check     <P>-UI-CHECK.md passed, code unchanged     gsdt-ui check
                since (screens only)
   ui-look      <P>-UI-LOOK.md: every picture and rule     gsdt-ui look
                answered, for that capture
+  verify-work  a <P>-*UAT.md not pending/partial          /gsd-verify-work
+               (the pages are checked before the user is asked to try them)
+  code-review  <P>-REVIEW.md; not clean → <P>-REVIEW-FIX  /gsd-code-review [--fix]
   ui-approve   <P>-UI-APPROVAL.md names that capture      gsdt-ui sheet, gsdt-ui approve
   ui-review    <P>-UI-REVIEW.md (screens only)            /gsd-ui-review
   validate     <P>-VALIDATION.md nyquist_compliant: true,  /gsd-validate-phase
@@ -432,6 +433,36 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   if (fm('VERIFICATION.md', 'status') === 'gaps_found') {
     emit('gaps', `/gsd-plan-phase ${N} --gaps`, `/gsd-execute-phase ${N} --gaps-only`, '', 'VERIFICATION.md reports gaps');
   }
+  // 8b the rendered pages, checked by the machine and looked at by the agent
+  // BEFORE anyone asks the user to try them (verify-work) or to approve them.
+  // gsd_ui_gate (src/ui.ts uiGate) names the first open one; the guard and
+  // gsdt-finish ask it too. ui-approve, the user's yes, comes after the code review.
+  let gstep = '';
+  let gwhy = '';
+  if (UI === 'yes' && GATES !== 'off' && !uiExempt(REPO, pd, P)) {
+    const gate = uiGate(REPO, pd, P);
+    gstep = gate.includes('|') ? gate.slice(0, gate.indexOf('|')) : gate;
+    gwhy = gate.slice(gate.lastIndexOf('|') + 1);
+    let gstate = gate.includes('|') ? gate.slice(gate.indexOf('|') + 1) : gate;
+    if (gstate.includes('|')) gstate = gstate.slice(0, gstate.indexOf('|'));
+    const crel = `${relPd}/${P}-UI-CHECK.md`;
+    if (gstep === 'ui-check') {
+      switch (gstate) {
+        case 'failed':
+          emit('ui-check', `gsdt-ui check ${N}`, '', '', `${gwhy}: fix the pages, then check again. A finding the user accepts becomes a waive: line in ${P}-LAYOUT.md — never waive without asking`);
+          break;
+        case 'stale':
+          emit('ui-check', `gsdt-ui check ${N}`, '', '', `${gwhy}; start the app in this worktree first. Pages that look the same keep their look and approval`);
+          break;
+        default:
+          emit('ui-check', `gsdt-ui check ${N}`, '', '', `${gwhy}; start the app in this worktree first. It opens each page at 3 widths, measures it and writes ${crel} and the pictures. If the pages cannot be checked, ask the user, then: gsdt-ui check ${N} --skip "<reason>"`);
+      }
+    }
+    if (gstep === 'ui-check' || gstep === 'ui-look') {
+      const why = gstep === 'ui-look' ? gwhy : 'after the check';
+      emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A bad line means: fix the page and check again`);
+    }
+  }
   // 9 verify-work
   let uats = '';
   let open = '';
@@ -445,7 +476,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (st === 'pending' || st === 'partial') open += ` ${n}(${st})`;
   }
   if (uats === '') {
-    emit('verify-work', `/gsd-verify-work ${N}`, '', '', 'agent-driven UAT walk (Playwright/screenshots), recorded as agent-verified. Use headless Playwright (no window) — never the user\'s own browser (Claude in Chrome, the browser pane, open <url>)');
+    emit('verify-work', `/gsd-verify-work ${N}`, '', '', `agent-driven UAT walk (Playwright/screenshots), recorded as agent-verified: start the app in this worktree first and try every item yourself; ask the user only what you could not check, and say what you already saw. Use headless Playwright (no window) — never the user's own browser (Claude in Chrome, the browser pane, open <url>)${UI === 'yes' && workflowFlag(REPO, 'deep_verify') !== 'true' ? '. Deep verify is off (workflow.deep_verify): turn it on in .planning/config.json so an agent clicks through the new screens before the walk' : ''}`);
   } else if (open !== '') {
     emit('verify-work', `/gsd-verify-work ${N}`, '', '', `open UAT items:${open}`);
   }
@@ -458,37 +489,11 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('code-review', `/gsd-code-review ${N} --fix`, '', '', `REVIEW.md status: ${st}`);
     }
   }
-  // 11 the rendered pages: check → look → approve, then ui-review. gsd_ui_gate
-  // (src/ui.ts uiGate) names the first open one; the guard and gsdt-finish ask it too.
-  if (UI === 'yes' && GATES !== 'off') {
-    if (!uiExempt(REPO, pd, P)) {
-      const gate = uiGate(REPO, pd, P);
-      const gstep = gate.includes('|') ? gate.slice(0, gate.indexOf('|')) : gate;
-      let gwhy = gate.slice(gate.lastIndexOf('|') + 1);
-      let gstate = gate.includes('|') ? gate.slice(gate.indexOf('|') + 1) : gate;
-      if (gstate.includes('|')) gstate = gstate.slice(0, gstate.indexOf('|'));
-      const crel = `${relPd}/${P}-UI-CHECK.md`;
-      if (gstep === 'ui-check') {
-        switch (gstate) {
-          case 'failed':
-            emit('ui-check', `gsdt-ui check ${N}`, '', '', `${gwhy}: fix the pages, then check again. A finding the user accepts becomes a waive: line in ${P}-LAYOUT.md — never waive without asking`);
-            break;
-          case 'stale':
-            emit('ui-check', `gsdt-ui check ${N}`, '', '', `${gwhy}; start the app in this worktree first. Pages that look the same keep their look and approval`);
-            break;
-          default:
-            emit('ui-check', `gsdt-ui check ${N}`, '', '', `${gwhy}; start the app in this worktree first. It opens each page at 3 widths, measures it and writes ${crel} and the pictures. If the pages cannot be checked, ask the user, then: gsdt-ui check ${N} --skip "<reason>"`);
-        }
-      }
-      if (gstep === 'ui-check' || gstep === 'ui-look') {
-        if (gstep !== 'ui-look') gwhy = 'after the check';
-        emit('ui-look', `gsdt-ui look ${N}`, '', '', `${gwhy}: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A bad line means: fix the page and check again`);
-      }
-      if (gstep === 'ui-check' || gstep === 'ui-look' || gstep === 'ui-approve') {
-        if (gstep !== 'ui-approve') gwhy = 'after the look';
-        emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>"`, gwhy);
-      }
-    }
+  // 11 ui-approve — the user sees the sheet only after the agent checked,
+  // looked at and walked the pages (above) and the code review is done.
+  if (gstep === 'ui-check' || gstep === 'ui-look' || gstep === 'ui-approve') {
+    const why = gstep === 'ui-approve' ? gwhy : 'after the look';
+    emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>"`, why);
   }
   if (UI === 'yes' && !has('UI-REVIEW.md')) {
     let rvNote = 'phase has screens';

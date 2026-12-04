@@ -794,6 +794,23 @@ test('uiAddonPresent', () => {
   sameRc('no shadcn', () => U.uiAddonPresent(r3, 'shadcn-mcp'), { HOME: h3 });
 });
 
+test('uiPlaywrightMcp', () => {
+  const { r } = proj();
+  const home = tmp();
+  const pw = (): boolean => withEnv({ HOME: home }, () => U.uiPlaywrightMcp(r, r));
+  assert.equal(pw(), false, 'nothing');
+  write(`${home}/.claude.json`, JSON.stringify({ projects: { '/elsewhere': { mcpServers: { playwright: {} } } } }));
+  assert.equal(pw(), false, "another project's server does not count");
+  write(`${home}/.claude.json`, JSON.stringify({ projects: { [r]: { mcpServers: { pw: { command: 'npx', args: ['-y', '@playwright/mcp@latest'] } } } } }));
+  assert.equal(pw(), true, "this project's server (found by its package)");
+  write(`${home}/.claude.json`, JSON.stringify({ mcpServers: { playwright: {} } }));
+  assert.equal(pw(), true, 'a user-wide server');
+  write(`${home}/.claude.json`, 'not json');
+  assert.equal(pw(), false, 'a broken ~/.claude.json');
+  write(`${r}/.mcp.json`, '{"mcpServers":{"playwright":{"command":"npx"}}}');
+  assert.equal(pw(), true, "the repo's .mcp.json");
+});
+
 test('uiScaffoldDesign / uiLayoutTemplate — the files written, never overwrite', () => {
   // design
   const a = proj().r;

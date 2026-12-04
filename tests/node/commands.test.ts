@@ -26,7 +26,8 @@ setBaseEnv({ GSD_CLI: GSD_RUN, GH_LOG });
 const rmStub = (name: string): void => {
   for (const f of [name, `${name}.js`, `${name}.cmd`]) rmSync(path.join(STUB, f), { force: true });
 };
-const T = { tdd: (R: string): unknown => (JSON.parse(gitOut(R, ['show', 'HEAD:.planning/config.json'])) as { workflow: Record<string, unknown> }).workflow.tdd_mode };
+const cfgWorkflow = (R: string): Record<string, unknown> => (JSON.parse(gitOut(R, ['show', 'HEAD:.planning/config.json'])) as { workflow: Record<string, unknown> }).workflow;
+const T = { tdd: (R: string): unknown => cfgWorkflow(R).tdd_mode, deepVerify: (R: string): unknown => cfgWorkflow(R).deep_verify };
 const originShow = (R: string, spec: string): string => readLf2(git(W, ['--git-dir', `${R}.git`, 'show', spec]).stdout);
 const readLf2 = (s: string): string => s.replace(/\r\n/g, '\n');
 const start = (R: string, args: string[], env: Record<string, string | undefined> = {}): ReturnType<typeof gsdt> => gsdt('gsdt-start', args, { cwd: R, env });
@@ -143,6 +144,8 @@ describe('gsdt-start — TDD mode is the default', () => {
     is('tdd_mode unset → the claim commit turns it on', T.tdd(R), true);
     has('…and says so', r.out, 'TDD mode on');
     is('…in the pushed claim', countLines(originShow(R, 'main:.planning/config.json'), /"tdd_mode": true/), 1);
+    is('deep_verify unset → turned on too', T.deepVerify(R), true);
+    has('…and says so', r.out, 'deep verify on');
   });
   it('tdd_mode false (the project chose) → kept', () => {
     write(path.join(R, '.planning', 'config.json'), '{\n  "workflow": {\n    "tdd_mode": false\n  }\n}\n');
@@ -150,6 +153,7 @@ describe('gsdt-start — TDD mode is the default', () => {
     gitOk(R, ['push', '-q']);
     start(R, ['-n', 'after opting out', '--no-launch']);
     is('tdd_mode false (the project chose) → kept', T.tdd(R), false);
+    is('…and deep_verify, still unset, is turned on on its own', T.deepVerify(R), true);
   });
   it('--insert turns it on too', () => {
     write(path.join(R, '.planning', 'config.json'), '{\n  "workflow": {}\n}\n');
