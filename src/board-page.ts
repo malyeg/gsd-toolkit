@@ -45,6 +45,9 @@ export const BOARD_PAGE = `<!DOCTYPE html>
   .bar span { display: block; height: 100%; }
   .row { display: grid; grid-template-columns: 22px 44px 1fr auto; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
   .row .said { grid-column: 3 / -1; font-size: 13px; margin-top: -4px; }
+  .said b { font-style: normal; font-weight: 600; color: var(--ink); }
+  .said.you b { color: var(--you); }
+  .who { font-weight: 400; }
   .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
   .dot.you { background: var(--you); } .dot.work { background: var(--work); } .dot.idle { border: 2px solid var(--idle); }
   .step { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--work-bg); color: var(--work); white-space: nowrap; }
@@ -87,6 +90,12 @@ const stepName = (s) => STEP[s] ?? s;
 // the ticket tag (tk-<id>) at the end of a title is for the tools, not for reading
 const clean = (t) => String(t ?? '').replace(/\\s+tk-[a-z0-9]+$/i, '');
 const said = (s) => s.last || (s.state === 'asking' ? 'asks you something' : 'stopped');
+const STATE = { waiting: 'your turn', asking: 'asks you', working: 'working', background: 'background work' };
+// how long a session has been in its state: "now", "5 min", "2 h", "3 d"
+const dur = (ms) => { const m = Math.floor(Math.max(0, ms) / 60000); return m < 1 ? 'now' : m < 60 ? m + ' min' : m < 2880 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' d'; };
+const nameOf = (s) => s.title || 'a session with no name';
+// one line per session: its name, what it does, since when, and (your turn) what it stopped on
+const sessLine = (s) => '<span class="said' + (yours(s) ? ' you' : '') + '"><b>' + esc(nameOf(s)) + '</b> · ' + esc(STATE[s.state] ?? s.state) + ' · ' + dur(Date.now() - s.since) + (yours(s) ? ' — ' + esc(said(s)) : '') + '</span>';
 let data = [];
 let readAt = 0;
 
@@ -102,7 +111,7 @@ function drawWaiting() {
   el.className = 'banner waiting' + (rows.length ? '' : ' none');
   if (!rows.length) { el.innerHTML = '<h2>Nothing is waiting on you</h2>'; return; }
   el.innerHTML = '<h2>Waiting on you (' + rows.length + ')</h2>' + rows.map(({ where, s }) =>
-    '<div class="wait-row"><b>' + esc(where) + '</b><span class="said">' + esc(said(s)) + '</span><span class="muted small">' + ago(Date.now() - s.since) + '</span></div>').join('');
+    '<div class="wait-row"><b>' + esc(where) + ' <span class="who muted small">' + esc(nameOf(s)) + '</span></b><span class="said">' + esc(said(s)) + '</span><span class="muted small">' + ago(Date.now() - s.since) + '</span></div>').join('');
 }
 
 function card(r) {
@@ -112,16 +121,18 @@ function card(r) {
   const verify = r.phases.filter((p) => p.stage === 'verify' && !p.worktree);
   const pct = (x) => n ? (100 * x / n).toFixed(1) : 0;
   const line = (p, step, cls) => {
-    const you = p.sessions.find(yours);
     return '<div class="row"><i class="dot ' + dotOf(p.sessions) + '"></i><span class="muted">' + esc(p.n) + '</span><span class="title" title="' + esc(p.title) + '">' + esc(clean(p.title)) + '</span><span class="step ' + cls + '">' + esc(step) + '</span>'
-      + (you ? '<span class="said">' + esc(said(you)) + '</span>' : '') + '</div>';
+      + p.sessions.map(sessLine).join('') + '</div>';
   };
   const rows = live.map((p) => line(p, stepName(p.next ?? p.stage), '')).join('')
     + verify.map((p) => line(p, 'not marked done', 'verify')).join('')
-    + r.batches.filter((b) => b.worktree).map((b) => '<div class="row"><i class="dot ' + dotOf(b.sessions) + '"></i><span class="muted">batch</span><span class="title">' + esc(b.branch) + '</span><span class="step">batch</span></div>').join('');
+    + r.batches.filter((b) => b.worktree).map((b) => '<div class="row"><i class="dot ' + dotOf(b.sessions) + '"></i><span class="muted">batch</span><span class="title">' + esc(b.branch) + '</span><span class="step">batch</span>' + b.sessions.map(sessLine).join('') + '</div>').join('')
+    // the repo's sessions outside a phase or batch worktree (a planning session in the main checkout, side work): working ones too
+    + r.otherSessions.map((s) => '<div class="row"><i class="dot ' + dotOf([s]) + '"></i><span class="muted">·</span><span class="title">' + esc(s.where) + '</span><span></span>' + sessLine(s) + '</div>').join('');
   const all = r.phases.map((p) => '<tr><td class="n">' + esc(p.n) + '</td><td>' + esc(clean(p.title)) + '</td><td>' + (p.plans.total ? p.plans.done + '/' + p.plans.total : '—') + '</td><td>' + esc(p.stage) + '</td></tr>').join('');
   const facts = [live.length + ' in work'];
   if (verify.length) facts.push(verify.length + ' not marked done');
+  if (r.otherSessions.length) facts.push(r.otherSessions.length + (r.otherSessions.length === 1 ? ' other session' : ' other sessions'));
   if (r.todos.files) facts.push(r.todos.files + ' todos');
   return '<article class="card"><h3><span title="' + esc(r.path) + '">' + esc(r.repo) + (r.milestone ? ' <span class="muted small">' + esc(r.milestone) + '</span>' : '') + '</span><span class="muted small">' + done + '/' + n + ' done</span></h3>'
     + '<div class="bar"><span style="width:' + pct(done) + '%;background:var(--ok)"></span><span style="width:' + pct(live.length) + '%;background:var(--work)"></span></div>'
@@ -138,7 +149,7 @@ function draw() {
 }
 
 function tick() {
-  document.getElementById('when').textContent = readAt ? 'updated ' + ago(Date.now() - readAt) + ' · refreshes every ' + EVERY / 1000 + ' s' : 'loading…';
+  document.getElementById('when').textContent = readAt ? 'updated ' + ago(Date.now() - readAt) + ' · refreshes every ' + EVERY / 1000 + ' s while this tab is in view' : 'loading…';
 }
 
 async function load() {
@@ -155,7 +166,9 @@ async function load() {
   tick();
 }
 load();
-setInterval(load, EVERY);
+// a hidden tab asks for nothing: each refresh reads every repo
+setInterval(() => { if (!document.hidden) load(); }, EVERY);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - readAt >= EVERY) load(); });
 setInterval(tick, 5000);
 </script>
 </body>
