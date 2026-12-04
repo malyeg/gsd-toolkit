@@ -28,6 +28,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 2 @@@
@@ -56,6 +59,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 3 @@@
@@ -84,6 +90,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 4 @@@
@@ -116,6 +125,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 5 @@@
@@ -148,6 +160,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 6 @@@
@@ -180,6 +195,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 7 @@@
@@ -208,6 +226,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 8 @@@
@@ -236,6 +257,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 9 @@@
@@ -268,6 +292,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 10 @@@
@@ -300,6 +327,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 11 @@@
@@ -332,6 +362,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 12 @@@
@@ -360,6 +393,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 13 @@@
@@ -388,6 +424,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 14 @@@
@@ -420,6 +459,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 15 @@@
@@ -452,6 +494,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 16 @@@
@@ -483,6 +528,9 @@ rc=0
 │ 10.1 │ decimal hotfix             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 17 @@@
@@ -511,6 +559,9 @@ rc=0
 │ 10.1 │ decimal hotfix             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 18 @@@
@@ -539,6 +590,9 @@ rc=0
 │ 10.1 │ decimal hotfix             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 19 @@@
@@ -570,6 +624,9 @@ rc=0
 │ 10.1 │ decimal hotfix             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 20 @@@
@@ -601,6 +658,9 @@ rc=0
 │ 10.1 │ decimal hotfix             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 21 @@@
@@ -632,6 +692,9 @@ rc=0
 │ 10.1 │ decimal hotfix              │   0/1 │ plan    │ —            │
 └──────┴─────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 22 @@@
@@ -660,6 +723,9 @@ rc=0
 │ 10.1 │ decimal hotfix              │   0/1 │ plan    │ —            │
 └──────┴─────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 23 @@@
@@ -688,6 +754,9 @@ rc=0
 │ 10.1 │ decimal hotfix              │   0/1 │ plan    │ —            │
 └──────┴─────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 24 @@@
@@ -719,6 +788,9 @@ rc=0
 │ 10.1 │ decimal hotfix              │   0/1 │ plan    │ —            │
 └──────┴─────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 25 @@@
@@ -750,6 +822,9 @@ rc=0
 │ 10.1 │ decimal hotfix              │   0/1 │ plan    │ —            │
 └──────┴─────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 26 @@@
@@ -780,6 +855,9 @@ rc=0
 │ 10.1 │ decimal hotfix                       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 27 @@@
@@ -808,6 +886,9 @@ rc=0
 │ 10.1 │ decimal hotfix                       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 28 @@@
@@ -836,6 +917,9 @@ rc=0
 │ 10.1 │ decimal hotfix                       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 29 @@@
@@ -866,6 +950,9 @@ rc=0
 │ 10.1 │ decimal hotfix                       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 30 @@@
@@ -896,6 +983,9 @@ rc=0
 │ 10.1 │ decimal hotfix                       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 31 @@@
@@ -925,6 +1015,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                           │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 32 @@@
@@ -953,6 +1046,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                           │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 33 @@@
@@ -981,6 +1077,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                           │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 34 @@@
@@ -1010,6 +1109,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                           │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 35 @@@
@@ -1039,6 +1141,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                           │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 36 @@@
@@ -1068,6 +1173,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                               │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 37 @@@
@@ -1096,6 +1204,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                               │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 38 @@@
@@ -1124,6 +1235,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                               │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 39 @@@
@@ -1153,6 +1267,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                               │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 40 @@@
@@ -1182,6 +1299,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                               │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 41 @@@
@@ -1210,6 +1330,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                                             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 42 @@@
@@ -1238,6 +1361,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                                             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 43 @@@
@@ -1266,6 +1392,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                                             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 44 @@@
@@ -1294,6 +1423,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                                             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 45 @@@
@@ -1322,6 +1454,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                                             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 46 @@@
@@ -1350,6 +1485,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                                             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 47 @@@
@@ -1378,6 +1516,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                                             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 48 @@@
@@ -1406,6 +1547,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                                             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 49 @@@
@@ -1434,6 +1578,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                                             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 50 @@@
@@ -1462,6 +1609,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                                             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 51 @@@
@@ -1491,6 +1641,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                               │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 52 @@@
@@ -1519,6 +1672,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                               │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 53 @@@
@@ -1547,6 +1703,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                               │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 54 @@@
@@ -1576,6 +1735,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                               │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 55 @@@
@@ -1605,6 +1767,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                               │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 56 @@@
@@ -1635,6 +1800,9 @@ rc=0
 │ 10.1 │ decimal hotfix                       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 57 @@@
@@ -1663,6 +1831,9 @@ rc=0
 │ 10.1 │ decimal hotfix                       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 58 @@@
@@ -1691,6 +1862,9 @@ rc=0
 │ 10.1 │ decimal hotfix                       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 59 @@@
@@ -1721,6 +1895,9 @@ rc=0
 │ 10.1 │ decimal hotfix                       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 60 @@@
@@ -1751,6 +1928,9 @@ rc=0
 │ 10.1 │ decimal hotfix                       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 61 @@@
@@ -1781,6 +1961,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                 │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 62 @@@
@@ -1809,6 +1992,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                 │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 63 @@@
@@ -1837,6 +2023,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                 │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 64 @@@
@@ -1867,6 +2056,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                 │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 65 @@@
@@ -1897,6 +2089,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                 │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 66 @@@
@@ -1929,6 +2124,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 67 @@@
@@ -1957,6 +2155,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 68 @@@
@@ -1985,6 +2186,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 69 @@@
@@ -2017,6 +2221,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 70 @@@
@@ -2049,6 +2256,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 71 @@@
@@ -2081,6 +2291,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 72 @@@
@@ -2109,6 +2322,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 73 @@@
@@ -2137,6 +2353,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 74 @@@
@@ -2169,6 +2388,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 75 @@@
@@ -2201,6 +2423,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 76 @@@
@@ -2230,6 +2455,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                           │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 77 @@@
@@ -2258,6 +2486,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                           │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 78 @@@
@@ -2286,6 +2517,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                           │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 79 @@@
@@ -2315,6 +2549,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                           │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 80 @@@
@@ -2344,6 +2581,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                           │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 81 @@@
@@ -2376,6 +2616,9 @@ rc=0
 │ 10.1 │ decimal hotfix       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 82 @@@
@@ -2407,6 +2650,9 @@ rc=0
 │ 10.1 │ decimal hotfix             │   0/1 │ plan    │ —            │
 └──────┴────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 83 @@@
@@ -2437,6 +2683,9 @@ rc=0
 │ 10.1 │ decimal hotfix                       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 84 @@@
@@ -2465,6 +2714,9 @@ rc=0
 │ 10.1 │ decimal hotfix                                                               │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────────────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 
 @@@ 85 @@@
@@ -2495,5 +2747,8 @@ rc=0
 │ 10.1 │ decimal hotfix                       │   0/1 │ plan    │ —            │
 └──────┴──────────────────────────────────────┴───────┴─────────┴──────────────┘
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
+
+  in flight (◆ your turn · ▶ working · · no session seen):
+    · 7  next: discuss
 --- stderr
 

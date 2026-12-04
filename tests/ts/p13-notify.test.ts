@@ -91,6 +91,7 @@ test('noteFor: only a wait, only in a set-up repo', () => {
   assert.equal(n({ hook_event_name: 'Notification', notification_type: 'idle_prompt', cwd: R })?.body, 'is waiting for you');
   assert.equal(n({ hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', cwd: R })?.body, 'has a question for you');
   assert.equal(n({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: R }), null);
+  for (const e of ['Stop', 'UserPromptSubmit', 'SessionEnd', 'SessionStart']) assert.equal(n({ hook_event_name: e, cwd: R, message: 'x' }), null, e);
   for (const t of ['auth_success', 'agent_completed', 'elicitation_response', 'quota_auto_resume_fired']) {
     assert.equal(n({ hook_event_name: 'Notification', notification_type: t, cwd: R }), null, t);
   }
@@ -114,7 +115,8 @@ test('gsdt-notify --hook: silent, exit 0, runs the notifier once per session; GS
     spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'notify', '--hook'], {
       input,
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${stub}${path.delimiter}${process.env.PATH}`, TMPDIR: T, GSD_NOTIFY: '', ...env },
+      // XDG_CONFIG_HOME: the hook also writes the session's note (never into the real ~/.config)
+      env: { ...process.env, PATH: `${stub}${path.delimiter}${process.env.PATH}`, TMPDIR: T, GSD_NOTIFY: '', XDG_CONFIG_HOME: `${T}/config`, CLAUDE_PID: '', ...env },
     });
   const pay = (session: string) => JSON.stringify({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'needs you', cwd: R, session_id: session });
   const quiet = (r: ReturnType<typeof run>) => assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
@@ -126,4 +128,17 @@ test('gsdt-notify --hook: silent, exit 0, runs the notifier once per session; GS
   quiet(run(''));
   assert.equal(readFileSync(log, 'utf8'), 'GSD · hooked|needs you\nGSD · hooked|needs you\n');
   assert.ok(existsSync(log));
+  // the same hook keeps each session's note, GSD_NOTIFY=off or not; a turn's start, end and the session's end notify nobody
+  const notes = `${T}/config/gsd/sessions`;
+  const state = (id: string): string => (JSON.parse(readFileSync(`${notes}/${id}.json`, 'utf8')) as { state: string }).state;
+  assert.deepEqual([state('one'), state('two'), state('three')], ['asking', 'asking', 'asking']);
+  const ev = (event: string, more: Record<string, unknown> = {}) => JSON.stringify({ hook_event_name: event, cwd: R, session_id: 'one', ...more });
+  quiet(run(ev('UserPromptSubmit', { session_title: 'hooked-7-x' })));
+  assert.equal(state('one'), 'working');
+  quiet(run(ev('Stop', { last_assistant_message: 'Done.\n\n**Which one, 1 or 2?**\n\n1. a\n2. b', background_tasks: [] })));
+  const one = JSON.parse(readFileSync(`${notes}/one.json`, 'utf8')) as { state: string; last: string; title: string };
+  assert.deepEqual([one.state, one.last, one.title], ['waiting', 'Which one, 1 or 2?', 'hooked-7-x']);
+  quiet(run(ev('SessionEnd', { reason: 'other' })));
+  assert.ok(!existsSync(`${notes}/one.json`));
+  assert.equal(readFileSync(log, 'utf8').split('\n').length - 1, 2, 'no notification for UserPromptSubmit, Stop, SessionEnd');
 });

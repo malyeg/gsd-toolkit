@@ -3,11 +3,14 @@
 //
 // `--hook` runs as a Claude hook (Notification, and PreToolUse on
 // AskUserQuestion) and must never break or slow a session: nothing on stdout or
-// stderr, always exit 0, nothing outside a set-up repo.
+// stderr, always exit 0, nothing outside a set-up repo. The same hook, also on
+// UserPromptSubmit, Stop and SessionEnd, keeps the session's note
+// (src/sessions.ts) that gsdt-list shows: working, or your turn, and since when.
 import { closeSync, openSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { commandOnPath, findMain, git, toolkitRepo } from '../common.ts';
+import { NOT_WAITING, recordHook } from '../sessions.ts';
 import { spawnSyncX as spawnSync } from '../spawn.ts';
 
 export const HELP = `
@@ -22,7 +25,9 @@ Usage:
   gsdt-notify --hook       for the Claude hooks: reads the hook's JSON on
                            stdin; notifies when the session asks a question,
                            needs a permission, or has been idle for a minute;
-                           prints nothing; always exits 0.
+                           prints nothing; always exits 0. It also notes
+                           each session's state (working / your turn) on
+                           this machine, for gsdt-list.
   -h, --help               show this help
 
 macOS: osascript (the first one asks to allow notifications from "Script
@@ -37,18 +42,6 @@ const err = (s: string): void => {
   process.stderr.write(s);
 };
 
-/** Notification types that are news, not a session waiting for the user. */
-const NOT_WAITING = new Set([
-  'auth_success',
-  'auth_storage_failure',
-  'elicitation_complete',
-  'elicitation_response',
-  'agent_completed',
-  'quota_auto_resume_fired',
-  'quota_auto_resume_stale',
-  'quota_auto_resume_disabled',
-  'plugin_notification',
-]);
 
 /** two hooks can fire for one stop (the question, then its prompt): one notification per session in this many ms */
 const QUIET_MS = 5000;
@@ -81,10 +74,10 @@ export function noteFor(payload: unknown, fallbackCwd: string): Note | null {
   if (event === 'PreToolUse') {
     if (str('tool_name') !== 'AskUserQuestion') return null;
     body = 'has a question for you';
-  } else {
+  } else if (event === 'Notification' || event === '') {
     if (NOT_WAITING.has(str('notification_type'))) return null;
     body = str('message') || 'is waiting for you';
-  }
+  } else return null; // Stop, UserPromptSubmit, SessionEnd: for the session's note only
   const cwd = str('cwd') || fallbackCwd;
   const main = findMain(cwd);
   if (main === '' || !toolkitRepo(main)) return null;
@@ -153,8 +146,17 @@ export function main(argv: string[]): number {
   // Never let the hook break a session: no error output, exit 0.
   try {
     process.stderr.write = (() => true) as typeof process.stderr.write;
-    if ((process.env.GSD_NOTIFY ?? '') === 'off' || process.stdin.isTTY) return 0;
-    const note = noteFor(JSON.parse(readFileSync(0, 'utf8')), process.env.CLAUDE_PROJECT_DIR || process.cwd());
+    if (process.stdin.isTTY) return 0;
+    const payload: unknown = JSON.parse(readFileSync(0, 'utf8'));
+    const cwd = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+    // the session's note for gsdt-list (working / your turn); GSD_NOTIFY=off mutes the desktop only
+    try {
+      recordHook(payload, cwd);
+    } catch {
+      // a note that cannot be written is no reason to skip the notification
+    }
+    if ((process.env.GSD_NOTIFY ?? '') === 'off') return 0;
+    const note = noteFor(payload, cwd);
     if (note !== null && !recently(note.session)) notify(note.title, note.body);
   } catch {
     // nothing to say

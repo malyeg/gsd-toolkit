@@ -7,9 +7,12 @@
 // the roadmap decoded as UTF-8. Branch names and paths came into the Perl
 // through %ENV, undecoded, so a non-ASCII branch name was printed as latin1
 // mojibake; `bytes()` keeps that (never reached by ASCII names).
-import { WIN, spawnSyncX as spawnSync } from '../spawn.ts';
-import { readFileSync, readdirSync } from 'node:fs';
+import { WIN, normalizePath, spawnSyncX as spawnSync } from '../spawn.ts';
+import { readFileSync, readdirSync, realpathSync } from 'node:fs';
+import path from 'node:path';
 import { git, isDir, isFile, lf, pendingTodos } from '../common.ts';
+import { flowNext } from './flow-next.ts';
+import { ago, readSessions, type SessionNote, type SessionState } from '../sessions.ts';
 import { staleHooksNotice } from '../provider.ts';
 import { updateNotice } from '../version.ts';
 
@@ -49,7 +52,16 @@ COLUMNS
             (- [x] **Phase N): work done outside GSD, like a baseline.
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
-  Under the table: the batch-* branches of gsdt-batch runs not landed yet
+  Under the table, "in flight": one line per attached phase or batch
+  worktree — the phase's next flow step (what gsdt-flow-next says there)
+  and its Claude sessions: ◆ your turn (the session stopped or asks you
+  something; the line under it is what it last said), ▶ working, · no
+  session seen. "other sessions" are Claude sessions of this repo outside
+  those worktrees (the main checkout, a side worktree). Sessions are
+  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
+  their next turn on; Codex sessions are not seen.
+
+  Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
   Then how many gsd-core todos wait in .planning/todos/pending, if any.
 
@@ -188,6 +200,53 @@ function wrapWt(p: Phase, w: number): string[] {
   return out;
 }
 
+/** One Claude session, as the "in flight" section shows it. */
+export type FlightSession = { state: SessionState; since: number; title: string; last: string };
+/** Worktrees and sessions in flight (the section under the table). */
+export type Flight = {
+  /** ms since the epoch */
+  now: number;
+  /** attached phase-* and batch-* worktrees: the next flow step ('' = unknown, or a batch) and the sessions standing there */
+  rows: { branch: string; next: string; sessions: FlightSession[] }[];
+  /** sessions of this repo outside those worktrees */
+  others: (FlightSession & { where: string })[];
+};
+
+const STATE_TEXT: Record<SessionState, string> = { waiting: 'your turn', asking: 'asks you', working: 'working', background: 'background work' };
+const stateMark = (s: SessionState): string => (s === 'waiting' || s === 'asking' ? '◆' : '▶');
+
+/** The "in flight" section: '' when nothing is attached and no session is known. */
+export function renderFlight(f: Flight, idOf: (branch: string) => string, termcols: number): string {
+  if (f.rows.length === 0 && f.others.length === 0) return '';
+  const clipTo = (s: string, w: number): string => (len(s) <= w ? s : `${Array.from(s).slice(0, Math.max(1, w - 1)).join('')}…`);
+  const what = (s: FlightSession, id: string): string => `${STATE_TEXT[s.state]} ${ago(f.now - s.since)}${s.title !== '' && s.title !== id ? ` · ${s.title}` : ''}`;
+  const said = (s: FlightSession, indent: number): string => (s.last !== '' && (s.state === 'waiting' || s.state === 'asking') ? `${' '.repeat(indent)}${clipTo(s.last, Math.max(20, termcols - indent))}\n` : '');
+  let out = '';
+  if (f.rows.length > 0) {
+    const rows = f.rows.map((r) => ({ ...r, id: idOf(r.branch), nx: r.next !== '' ? `next: ${r.next}` : '' }));
+    const wI = Math.min(34, rows.reduce((w, r) => Math.max(w, len(r.id)), 0));
+    const wX = rows.reduce((w, r) => Math.max(w, len(r.nx)), 0);
+    out += '\n  in flight (◆ your turn · ▶ working · · no session seen):\n';
+    for (const r of rows) {
+      const head = `${padR(clipTo(r.id, wI), wI)}${wX > 0 ? `  ${padR(r.nx, wX)}` : ''}`;
+      if (r.sessions.length === 0) out += `    · ${head}`.replace(/ +$/, '') + '\n';
+      for (const s of r.sessions) {
+        out += `    ${stateMark(s.state)} ${head}  ${what(s, r.id)}\n`;
+        out += said(s, 6 + wI + (wX > 0 ? wX + 2 : 0) + 2);
+      }
+    }
+  }
+  if (f.others.length > 0) {
+    const wI = Math.min(34, f.others.reduce((w, s) => Math.max(w, len(s.where)), 0));
+    out += '\n  other sessions:\n';
+    for (const s of f.others) {
+      out += `    ${stateMark(s.state)} ${padR(clipTo(s.where, wI), wI)}  ${what(s, s.where)}\n`;
+      out += said(s, 6 + wI + 2);
+    }
+  }
+  return out;
+}
+
 export type ListInput = {
   roadmap: string; // path, printed in the "no phases" line
   text: string; // ROADMAP.md, decoded
@@ -203,6 +262,8 @@ export type ListInput = {
   milestone?: string;
   /** how a branch/path is shown (Perl's byte strings) */
   show?: (s: string) => string;
+  /** worktrees and sessions in flight (none: no section) */
+  flight?: Flight;
 };
 
 const escRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -315,11 +376,13 @@ export function renderList(inp: ListInput): string {
   }
 
   const cache = new Map<string, Map<string, string>>();
+  const phaseOf = new Map<string, string>(); // phase branch → N
   for (const p of phases) {
     // match the phase's feature branch; PR branches (/gsd-pr-branch, *-pr) don't count
     const prefix = `phase-${p.n}-`;
     const br = inp.branches.find((b) => b.startsWith(prefix) && !b.endsWith('-pr'));
     const wtroot = br !== undefined ? inp.wt.get(br) : undefined;
+    if (br !== undefined) phaseOf.set(br, p.n);
     const s = scan(cache, inp.phasesRoot, p.n, wtroot ? wtroot : undefined);
     // PLANS: executed/total from the files · ✔ all executed · — no plans yet
     p.plans = s.fp === 0 ? '—' : s.fs >= s.fp ? '✔' : `${s.fs}/${s.fp}`;
@@ -398,6 +461,7 @@ export function renderList(inp: ListInput): string {
     return out;
   }
   out += '  new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached\n';
+  if (inp.flight) out += renderFlight(inp.flight, (b) => phaseOf.get(b) ?? show(b), termcols);
   if (inp.batches.length > 0) {
     out += '\n  batches (gsdt-batch; land with gsdt-finish <branch>):\n';
     for (const b of inp.batches) out += `    ${inp.wt.has(b) ? '● ' : '  '}${show(b)}\n`;
@@ -417,6 +481,44 @@ function perlSubstr(s: string, n: number): string {
 }
 
 const lineList = (s: string): string[] => s.split('\n').filter((l) => l !== '');
+
+/** What is in flight in this repo: its attached phase/batch worktrees (with the phase's next flow step) and its Claude sessions. Read-only. */
+export function buildFlight(main: string, branches: string[], batches: string[], wt: Map<string, string>, notes: SessionNote[], now: number = Date.now()): Flight {
+  const real = (p: string): string => {
+    try {
+      return normalizePath(realpathSync(p));
+    } catch {
+      return normalizePath(p);
+    }
+  };
+  const view = (n: SessionNote): FlightSession => ({ state: n.state, since: n.since, title: n.title, last: n.last });
+  const mainReal = real(main);
+  const taken = new Set<string>();
+  const rows: Flight['rows'] = [];
+  for (const br of [...branches.filter((b) => !b.endsWith('-pr')), ...batches]) {
+    const dir = wt.get(br);
+    if (dir === undefined) continue;
+    const at = real(dir);
+    if (at === mainReal) continue; // a phase branch checked out in the main checkout is not a phase worktree
+    let next = '';
+    if (br.startsWith('phase-')) {
+      try {
+        // the one answer to "which step is open": gsdt-flow-next, asked in the phase's own worktree
+        const r = flowNext([], { ...process.env, PWD: dir }, dir);
+        next = (/^step=(.*)$/m.exec(r.stdout) ?? [])[1] ?? '';
+      } catch {
+        // no step to show
+      }
+    }
+    const here = notes.filter((n) => real(n.top) === at);
+    for (const n of here) taken.add(n.id);
+    rows.push({ branch: br, next, sessions: here.map(view) });
+  }
+  const others = notes
+    .filter((n) => !taken.has(n.id))
+    .map((n) => ({ ...view(n), where: real(n.top) === mainReal ? 'main checkout' : path.basename(n.top) }));
+  return { now, rows, others };
+}
 
 export function main(argv: string[]): number {
   const err = (s: string): void => void process.stderr.write(s);
@@ -527,6 +629,7 @@ export function main(argv: string[]): number {
         branches,
         batches,
         todos: ms ? undefined : pendingTodos(main),
+        ...(ms ? {} : { flight: buildFlight(main, branches, batches, wt, readSessions(main)) }),
         phasesRoot: ms ? ms.phasesRoot : `${planning}/phases`,
         termcols: cols === '' || cols === '0' ? 120 : num(cols), // Perl: `$ENV{TERMCOLS} || 120` (the string's truthiness)
         full,

@@ -38,7 +38,16 @@ COLUMNS
             (- [x] **Phase N): work done outside GSD, like a baseline.
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
-  Under the table: the batch-* branches of gsdt-batch runs not landed yet
+  Under the table, "in flight": one line per attached phase or batch
+  worktree — the phase's next flow step (what gsdt-flow-next says there)
+  and its Claude sessions: ◆ your turn (the session stopped or asks you
+  something; the line under it is what it last said), ▶ working, · no
+  session seen. "other sessions" are Claude sessions of this repo outside
+  those worktrees (the main checkout, a side worktree). Sessions are
+  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
+  their next turn on; Codex sessions are not seen.
+
+  Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
   Then how many gsd-core todos wait in .planning/todos/pending, if any.
 
@@ -88,7 +97,16 @@ COLUMNS
             (- [x] **Phase N): work done outside GSD, like a baseline.
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
-  Under the table: the batch-* branches of gsdt-batch runs not landed yet
+  Under the table, "in flight": one line per attached phase or batch
+  worktree — the phase's next flow step (what gsdt-flow-next says there)
+  and its Claude sessions: ◆ your turn (the session stopped or asks you
+  something; the line under it is what it last said), ▶ working, · no
+  session seen. "other sessions" are Claude sessions of this repo outside
+  those worktrees (the main checkout, a side worktree). Sessions are
+  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
+  their next turn on; Codex sessions are not seen.
+
+  Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
   Then how many gsd-core todos wait in .planning/todos/pending, if any.
 
@@ -138,7 +156,16 @@ COLUMNS
             (- [x] **Phase N): work done outside GSD, like a baseline.
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
-  Under the table: the batch-* branches of gsdt-batch runs not landed yet
+  Under the table, "in flight": one line per attached phase or batch
+  worktree — the phase's next flow step (what gsdt-flow-next says there)
+  and its Claude sessions: ◆ your turn (the session stopped or asks you
+  something; the line under it is what it last said), ▶ working, · no
+  session seen. "other sessions" are Claude sessions of this repo outside
+  those worktrees (the main checkout, a side worktree). Sessions are
+  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
+  their next turn on; Codex sessions are not seen.
+
+  Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
   Then how many gsd-core todos wait in .planning/todos/pending, if any.
 
@@ -195,7 +222,16 @@ COLUMNS
             (- [x] **Phase N): work done outside GSD, like a baseline.
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
-  Under the table: the batch-* branches of gsdt-batch runs not landed yet
+  Under the table, "in flight": one line per attached phase or batch
+  worktree — the phase's next flow step (what gsdt-flow-next says there)
+  and its Claude sessions: ◆ your turn (the session stopped or asks you
+  something; the line under it is what it last said), ▶ working, · no
+  session seen. "other sessions" are Claude sessions of this repo outside
+  those worktrees (the main checkout, a side worktree). Sessions are
+  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
+  their next turn on; Codex sessions are not seen.
+
+  Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
   Then how many gsd-core todos wait in .planning/todos/pending, if any.
 
@@ -245,7 +281,16 @@ COLUMNS
             (- [x] **Phase N): work done outside GSD, like a baseline.
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
-  Under the table: the batch-* branches of gsdt-batch runs not landed yet
+  Under the table, "in flight": one line per attached phase or batch
+  worktree — the phase's next flow step (what gsdt-flow-next says there)
+  and its Claude sessions: ◆ your turn (the session stopped or asks you
+  something; the line under it is what it last said), ▶ working, · no
+  session seen. "other sessions" are Claude sessions of this repo outside
+  those worktrees (the main checkout, a side worktree). Sessions are
+  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
+  their next turn on; Codex sessions are not seen.
+
+  Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
   Then how many gsd-core todos wait in .planning/todos/pending, if any.
 
@@ -358,7 +403,16 @@ COLUMNS
             (- [x] **Phase N): work done outside GSD, like a baseline.
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
-  Under the table: the batch-* branches of gsdt-batch runs not landed yet
+  Under the table, "in flight": one line per attached phase or batch
+  worktree — the phase's next flow step (what gsdt-flow-next says there)
+  and its Claude sessions: ◆ your turn (the session stopped or asks you
+  something; the line under it is what it last said), ▶ working, · no
+  session seen. "other sessions" are Claude sessions of this repo outside
+  those worktrees (the main checkout, a side worktree). Sessions are
+  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
+  their next turn on; Codex sessions are not seen.
+
+  Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
   Then how many gsd-core todos wait in .planning/todos/pending, if any.
 

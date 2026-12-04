@@ -1,0 +1,258 @@
+// Session notes (src/sessions.ts) and gsdt-list's "in flight" section (renderFlight, buildFlight in
+// src/commands/list.ts): what each hook event writes, what a reader shows, and the section's text.
+// Every note lives in a throwaway folder (XDG_CONFIG_HOME), never in the real ~/.config.
+// Run: node --test tests/ts/p13-sessions.test.ts
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import { buildFlight, renderFlight, type Flight } from '../../src/commands/list.ts';
+import { ago, lastLine, readSessions, recordHook, sessionsDir, yourTurn } from '../../src/sessions.ts';
+import { normalizePath } from '../../src/spawn.ts';
+import { tmp } from './helpers.ts';
+
+const PKG = path.resolve(import.meta.dirname, '../..');
+const T0 = 1_800_000_000_000;
+const MIN = 60_000;
+
+function repo(name: string, conf: string): string {
+  const R = `${tmp()}/${name}`;
+  mkdirSync(R, { recursive: true });
+  spawnSync('git', ['init', '-q', '-b', 'main', R]);
+  if (conf !== '') writeFileSync(`${R}/.gsd.conf`, conf);
+  return R;
+}
+/** an env whose notes folder is a new throwaway one; pid = the "Claude" of these sessions */
+const envWith = (pid: string): NodeJS.ProcessEnv => ({ XDG_CONFIG_HOME: `${tmp()}/config`, CLAUDE_PID: pid });
+const ME = String(process.pid);
+
+test('lastLine: the question when there is one, else the last line; markdown dropped; cut short', () => {
+  assert.equal(lastLine('Done.\n\n**Which one, 1 or 2?**\n\n1. **a** (recommended)\n2. b\n'), 'Which one, 1 or 2?');
+  assert.equal(lastLine('I fixed it.\n\nAll `tests` pass.\n'), 'All tests pass.');
+  assert.equal(lastLine('Is it?\n' + 'x\n'.repeat(20)), 'x', 'a question far above the end is not the wait');
+  assert.equal(lastLine(''), '');
+  assert.equal(lastLine('  \n\n'), '');
+  const long = lastLine(`${'word '.repeat(80)}?`);
+  assert.equal(Array.from(long).length, 160);
+  assert.ok(long.endsWith('…'));
+});
+
+test('ago', () => {
+  assert.deepEqual([0, 59_000, MIN, 59 * MIN, 60 * MIN, 47 * 60 * MIN, 48 * 60 * MIN, -5].map(ago), ['now', 'now', '1m', '59m', '1h', '47h', '2d', 'now']);
+});
+
+test('recordHook: a turn starts, ends, asks, and the session closes', () => {
+  const R = repo('shop', 'base = main\n');
+  const env = envWith(ME);
+  const ev = (event: string, more: Record<string, unknown> = {}, at = T0) => recordHook({ hook_event_name: event, session_id: 'abc-1', cwd: R, ...more }, '/', env, at);
+  const a = ev('UserPromptSubmit', { session_title: 'shop-4-more', transcript_path: '/nowhere/t.jsonl' });
+  assert.deepEqual(
+    [a?.state, a?.title, a?.since, a?.last, a?.pid, a?.main, a?.top, a?.transcript],
+    ['working', 'shop-4-more', T0, '', process.pid, normalizePath(R), normalizePath(R), '/nowhere/t.jsonl'],
+  );
+  // a second prompt in the same turn keeps "since"
+  assert.equal(ev('UserPromptSubmit', {}, T0 + MIN)?.since, T0);
+  const b = ev('Stop', { last_assistant_message: 'Built.\n\nShall I merge it?', background_tasks: [] }, T0 + 2 * MIN);
+  assert.deepEqual([b?.state, b?.since, b?.last, b?.title], ['waiting', T0 + 2 * MIN, 'Shall I merge it?', 'shop-4-more']);
+  assert.ok(b !== null && yourTurn(b));
+  // "Claude is waiting for your input" a minute later says nothing new
+  assert.equal(ev('Notification', { notification_type: 'idle_prompt', message: 'Claude is waiting for your input' }, T0 + 3 * MIN), null);
+  assert.equal(readSessions(R, env, T0 + 3 * MIN)[0]?.last, 'Shall I merge it?');
+  // the user answers; the next turn ends with background work still running
+  ev('UserPromptSubmit', {}, T0 + 10 * MIN);
+  const c = ev('Stop', { last_assistant_message: 'Tests are running.', background_tasks: [{ id: 'x' }] }, T0 + 11 * MIN);
+  assert.equal(c?.state, 'background');
+  assert.ok(c !== null && !yourTurn(c));
+  assert.equal(ev('Notification', { notification_type: 'idle_prompt' }, T0 + 12 * MIN), null);
+  // a question box, then its dialog's notification: one wait, the question kept
+  ev('UserPromptSubmit', {}, T0 + 20 * MIN);
+  const q = ev('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'One phase or two?' }] } }, T0 + 21 * MIN);
+  assert.deepEqual([q?.state, q?.last], ['asking', 'One phase or two?']);
+  const q2 = ev('Notification', { notification_type: 'permission_prompt', message: 'Claude needs your permission' }, T0 + 21 * MIN + 2000);
+  assert.deepEqual([q2?.state, q2?.last, q2?.since], ['asking', 'One phase or two?', T0 + 21 * MIN]);
+  assert.equal(ev('PreToolUse', { tool_name: 'Bash' }, T0 + 22 * MIN), null);
+  assert.equal(ev('Notification', { notification_type: 'agent_completed' }, T0 + 22 * MIN), null);
+  assert.equal(ev('SessionStart', {}, T0 + 22 * MIN), null);
+  // a permission prompt mid-turn
+  ev('UserPromptSubmit', {}, T0 + 30 * MIN);
+  assert.deepEqual(
+    ((n) => [n?.state, n?.last])(ev('Notification', { notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }, T0 + 31 * MIN)),
+    ['asking', 'Claude needs your permission to use Bash'],
+  );
+  assert.equal(readdirSync(sessionsDir(env)).length, 1);
+  assert.equal(ev('SessionEnd', { reason: 'other' }, T0 + 40 * MIN), null);
+  assert.deepEqual(readdirSync(sessionsDir(env)), []);
+  assert.deepEqual(readSessions(R, env, T0 + 40 * MIN), []);
+});
+
+test('recordHook: nothing outside a set-up repo, nothing without a session id, a hostile id is made safe', () => {
+  const env = envWith(ME);
+  const plain = repo('plain', '');
+  const trackerOnly = repo('tonly', 'tracker = clickup\n');
+  const R = repo('proj', 'base = main\n');
+  assert.equal(recordHook({ hook_event_name: 'UserPromptSubmit', session_id: 's', cwd: plain }, '/', env, T0), null);
+  assert.equal(recordHook({ hook_event_name: 'UserPromptSubmit', session_id: 's', cwd: trackerOnly }, '/', env, T0), null);
+  assert.equal(recordHook({ hook_event_name: 'UserPromptSubmit', cwd: R }, '/', env, T0), null);
+  assert.equal(recordHook('nonsense', R, env, T0), null);
+  assert.equal(recordHook(null, R, env, T0), null);
+  assert.ok(!existsSync(sessionsDir(env)));
+  const n = recordHook({ hook_event_name: 'UserPromptSubmit', session_id: '../../x y', cwd: R }, '/', env, T0);
+  assert.equal(n?.id, 'xy');
+  assert.deepEqual(readdirSync(sessionsDir(env)), ['xy.json']);
+  // the cwd falls back to the hook's own folder
+  assert.equal(recordHook({ hook_event_name: 'UserPromptSubmit', session_id: 'f' }, R, env, T0)?.main, normalizePath(R));
+});
+
+test('readSessions: one repo only, a dead session is skipped, then forgotten; no pid = shown for 3 days', () => {
+  const R = repo('one', 'base = main\n');
+  const R2 = repo('two', 'base = main\n');
+  const env = envWith(ME);
+  const dead = { ...env, CLAUDE_PID: '2147483646' };
+  const nopid = { ...env, CLAUDE_PID: '' };
+  const put = (id: string, cwd: string, e: NodeJS.ProcessEnv, at: number) => recordHook({ hook_event_name: 'Stop', session_id: id, cwd, last_assistant_message: id }, '/', e, at);
+  put('late', R, env, T0 + 5 * MIN);
+  put('early', R, env, T0);
+  put('else', R2, env, T0);
+  put('gone', R, dead, T0);
+  put('unknown', R, nopid, T0);
+  const ids = (repoDir: string, at: number) => readSessions(repoDir, env, at).map((n) => n.id);
+  assert.deepEqual(ids(R, T0 + 6 * MIN), ['early', 'unknown', 'late'], 'oldest wait first; the dead one skipped');
+  assert.deepEqual(ids(R2, T0 + 6 * MIN), ['else']);
+  assert.deepEqual(ids(R, T0 + 4 * 24 * 60 * MIN), ['early', 'late'], 'no pid and 4 days old: not shown');
+  assert.deepEqual(ids(`${R}-nope`, T0), []);
+  assert.ok(existsSync(`${sessionsDir(env)}/gone.json`), 'a reader removes nothing');
+  // the next turn of any session forgets the dead one
+  recordHook({ hook_event_name: 'UserPromptSubmit', session_id: 'late', cwd: R }, '/', env, T0 + 7 * MIN);
+  assert.ok(!existsSync(`${sessionsDir(env)}/gone.json`));
+  assert.ok(existsSync(`${sessionsDir(env)}/early.json`));
+  // a note that is not JSON is skipped
+  writeFileSync(`${sessionsDir(env)}/bad.json`, '{nope');
+  assert.deepEqual(ids(R, T0 + 8 * MIN), ['early', 'unknown', 'late']);
+  assert.deepEqual(readSessions(R, { XDG_CONFIG_HOME: `${tmp()}/none` }, T0), []);
+});
+
+test('readSessions: a prompt that was answered (the transcript moved on) reads as working', () => {
+  const R = repo('ans', 'base = main\n');
+  const env = envWith(ME);
+  const tr = `${tmp()}/t.jsonl`;
+  writeFileSync(tr, '{}\n');
+  const at = (ms: number) => utimesSync(tr, new Date(ms), new Date(ms));
+  at(T0);
+  recordHook({ hook_event_name: 'UserPromptSubmit', session_id: 'p', cwd: R, transcript_path: tr }, '/', env, T0);
+  recordHook({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'needs you', session_id: 'p', cwd: R }, '/', env, T0 + MIN);
+  assert.deepEqual(readSessions(R, env, T0 + 2 * MIN).map((n) => [n.state, n.last]), [['asking', 'needs you']]);
+  at(T0 + 5 * MIN); // the tool ran after the user said yes
+  const n = readSessions(R, env, T0 + 6 * MIN)[0];
+  assert.deepEqual([n?.state, n?.since, n?.last], ['working', T0 + 5 * MIN, '']);
+  // …and asks again: a new wait, timed from now
+  const again = recordHook({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'needs you again', session_id: 'p', cwd: R }, '/', env, T0 + 9 * MIN);
+  assert.deepEqual([again?.state, again?.since, again?.last], ['asking', T0 + 9 * MIN, 'needs you again']);
+});
+
+test('renderFlight: marks, next step, age, name, what it last said; nothing in flight = no section', () => {
+  const now = T0 + 60 * MIN;
+  const f: Flight = {
+    now,
+    rows: [
+      { branch: 'phase-55-arduino', next: 'layout', sessions: [] },
+      { branch: 'phase-64-resume', next: 'execute', sessions: [{ state: 'working', since: now - 3 * MIN, title: 'shop-64-resume', last: '' }] },
+      {
+        branch: 'phase-65-help',
+        next: 'layout',
+        sessions: [
+          { state: 'waiting', since: now - 20 * MIN, title: 'shop-65-help', last: 'Which look for the help panel?' },
+          { state: 'background', since: now - MIN, title: '', last: 'Tests are running.' },
+        ],
+      },
+      { branch: 'batch-2026-12-04-fix-a', next: '', sessions: [{ state: 'asking', since: now, title: 'batch-2026-12-04-fix-a', last: 'Claude needs your permission to use Bash' }] },
+    ],
+    others: [
+      { where: 'main checkout', state: 'waiting', since: now - 3 * 60 * MIN, title: 'lab-planning', last: `${'long '.repeat(40)}?` },
+      { where: 'hvac-poc', state: 'working', since: now - 2 * MIN, title: 'hvac-poc', last: '' },
+    ],
+  };
+  const idOf = (b: string): string => (/^phase-([0-9]+)-/.exec(b) ?? [])[1] ?? b;
+  assert.equal(
+    renderFlight(f, idOf, 80),
+    [
+      '',
+      '  in flight (◆ your turn · ▶ working · · no session seen):',
+      '    · 55                      next: layout',
+      '    ▶ 64                      next: execute  working 3m · shop-64-resume',
+      '    ◆ 65                      next: layout   your turn 20m · shop-65-help',
+      '                                             Which look for the help panel?',
+      '    ▶ 65                      next: layout   background work 1m',
+      '    ◆ batch-2026-12-04-fix-a                 asks you now',
+      '                                             Claude needs your permission to us…',
+      '',
+      '  other sessions:',
+      '    ◆ main checkout  your turn 3h · lab-planning',
+      `                     ${'long '.repeat(11)}lon…`,
+      '    ▶ hvac-poc       working 2m',
+      '',
+    ].join('\n'),
+  );
+  assert.equal(renderFlight({ now, rows: [], others: [] }, idOf, 80), '');
+  // no next step anywhere: no empty column
+  assert.equal(renderFlight({ now, rows: [{ branch: 'batch-x', next: '', sessions: [] }], others: [] }, idOf, 80), '\n  in flight (◆ your turn · ▶ working · · no session seen):\n    · batch-x\n');
+});
+
+test('buildFlight: a session belongs to the worktree it stands in; the rest are "other sessions"', () => {
+  const R = repo('flight', 'base = main\n');
+  const g = (...a: string[]) => assert.equal(spawnSync('git', ['-C', R, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]).status, 0, a.join(' '));
+  g('commit', '-q', '--allow-empty', '-m', 'init');
+  const W = `${path.dirname(R)}/wt`;
+  g('worktree', 'add', '-q', '-b', 'phase-3-cart', `${W}/phase-3-cart`);
+  g('worktree', 'add', '-q', '-b', 'batch-2026-12-04-x', `${W}/batch-2026-12-04-x`);
+  g('worktree', 'add', '-q', '-b', 'side-poc', `${W}/side-poc`);
+  g('branch', 'phase-9-not-attached');
+  const env = envWith(ME);
+  const stop = (id: string, cwd: string, at: number) => recordHook({ hook_event_name: 'Stop', session_id: id, cwd, session_title: id, last_assistant_message: `${id}?` }, '/', env, at);
+  stop('in-phase', `${W}/phase-3-cart`, T0);
+  stop('in-batch', `${W}/batch-2026-12-04-x`, T0 + MIN);
+  stop('in-main', R, T0 + 2 * MIN);
+  stop('in-side', `${W}/side-poc`, T0 + 3 * MIN);
+  const wt = new Map([
+    ['main', R],
+    ['phase-3-cart', `${W}/phase-3-cart`],
+    ['batch-2026-12-04-x', `${W}/batch-2026-12-04-x`],
+    ['side-poc', `${W}/side-poc`],
+  ]);
+  const f = buildFlight(R, ['phase-3-cart', 'phase-9-not-attached'], ['batch-2026-12-04-x'], wt, readSessions(R, env, T0 + 5 * MIN), T0 + 5 * MIN);
+  assert.deepEqual(
+    f.rows.map((r) => [r.branch, r.sessions.map((s) => s.title)]),
+    [
+      ['phase-3-cart', ['in-phase']],
+      ['batch-2026-12-04-x', ['in-batch']],
+    ],
+  );
+  assert.deepEqual(
+    f.others.map((s) => [s.where, s.title, s.last]),
+    [
+      ['main checkout', 'in-main', 'in-main?'],
+      ['side-poc', 'in-side', 'in-side?'],
+    ],
+  );
+  assert.equal(f.now, T0 + 5 * MIN);
+});
+
+test('gsdt-list shows the section from the notes on this machine', () => {
+  const R = repo('listed', 'base = main\n');
+  const g = (...a: string[]) => assert.equal(spawnSync('git', ['-C', R, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]).status, 0, a.join(' '));
+  mkdirSync(`${R}/.planning`, { recursive: true });
+  writeFileSync(`${R}/.planning/ROADMAP.md`, '# Roadmap\n\n### Phase 3: Cart\n\n- [ ] **Phase 3: Cart**\n');
+  g('add', '-A');
+  g('commit', '-q', '-m', 'init');
+  const env = envWith(ME);
+  recordHook({ hook_event_name: 'Stop', session_id: 's', cwd: R, session_title: 'listed-planning', last_assistant_message: 'What next?' }, '/', env);
+  const run = (e: NodeJS.ProcessEnv) =>
+    spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'list', '--repo', R], { encoding: 'utf8', env: { ...process.env, ...e, COLUMNS: '100', GSD_NO_UPDATE_CHECK: '1', HOME: tmp() } });
+  const r = run(env);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /\n {2}other sessions:\n {4}◆ main checkout {2}your turn now · listed-planning\n {21}What next\?\n/);
+  assert.ok(!r.stdout.includes('in flight'));
+  // another machine (no notes): the table alone
+  const none = run({ XDG_CONFIG_HOME: `${tmp()}/config` });
+  assert.ok(!none.stdout.includes('other sessions') && !none.stdout.includes('in flight'), none.stdout);
+});

@@ -279,6 +279,10 @@ export function userHook(provider: string, mode: 'on' | 'off', binDir: string): 
     // a session that waits for the user says so on the desktop (set-up repos only)
     ['Notification', null, notifyCmd],
     ['PreToolUse', 'AskUserQuestion', notifyCmd],
+    // …and notes its state for gsdt-list: a turn starts, ends, the session closes (src/sessions.ts)
+    ['UserPromptSubmit', null, notifyCmd],
+    ['Stop', null, notifyCmd],
+    ['SessionEnd', null, notifyCmd],
   ];
   const ours = (h: JVal): boolean => {
     const c = h instanceof Map ? h.get('command') : undefined;

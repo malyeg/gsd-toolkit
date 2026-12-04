@@ -3,6 +3,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { readRepos, reposPath, scanFolder } from './repos.ts';
+import { readSessions, yourTurn } from './sessions.ts';
 import { selfArgv, spawnSyncX } from './spawn.ts';
 import { err, out } from './stdio.ts';
 
@@ -71,7 +72,9 @@ export function doctorAll(folders: string[], json: boolean): number {
     if (r.findings.length > 0) parts.push(`${r.findings.length} finding${r.findings.length === 1 ? '' : 's'}: ${codes(r.findings)}`);
     if (r.warnings.length > 0) parts.push(`${r.warnings.length} warning${r.warnings.length === 1 ? '' : 's'}: ${codes(r.warnings)}`);
     const what = r.error !== undefined ? `doctor failed: ${r.error}` : parts.length === 0 ? 'ok' : parts.join(', ');
-    out(`${mark} ${r.repo.padEnd(w)}  ${what}  \x1b[2m${r.path}\x1b[0m\n`);
+    // Claude sessions of this repo where it is the user's move (noted on this machine by the gsdt-notify hooks)
+    const turn = readSessions(r.path).filter(yourTurn).length;
+    out(`${mark} ${r.repo.padEnd(w)}  ${what}${turn > 0 ? ` · ${turn} session${turn === 1 ? '' : 's'} waiting on you (gsdt-list)` : ''}  \x1b[2m${r.path}\x1b[0m\n`);
   }
   out(`\n${rows.length} repo${rows.length === 1 ? '' : 's'}, ${bad} with findings${warned > 0 ? `, ${warned} with warnings only` : ''} — run gsdt-doctor in a repo for details\n`);
   if (folders.length > 0) out('(repos are added to the list automatically by gsdt-start / gsdt-init; --all never writes it)\n');

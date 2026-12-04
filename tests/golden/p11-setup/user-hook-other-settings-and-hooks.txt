@@ -31,7 +31,6 @@
         ]
       }
     ],
-    "Stop": [],
     "UserPromptExpansion": [
       {
         "matcher": "gsd.*",
@@ -54,6 +53,36 @@
       }
     ],
     "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x '<TMP>/bin/gsdt-notify' ] || exec '<TMP>/bin/gsdt-notify' --hook"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x '<TMP>/bin/gsdt-notify' ] || exec '<TMP>/bin/gsdt-notify' --hook"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x '<TMP>/bin/gsdt-notify' ] || exec '<TMP>/bin/gsdt-notify' --hook"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
       {
         "hooks": [
           {
