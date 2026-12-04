@@ -90,7 +90,7 @@ base = develop
 ### Phase 2: Two
 
 ### skills/gsdt-batch/SKILL.md
-<10550 chars sha1 547732ff4f0d6cd765da72d172e7dac4b8c8eb85>
+<12133 chars sha1 1b8033c671c02bf6e677a3646470baa4564ba846>
 ### skills/gsdt-doctor/SKILL.md
 <4676 chars sha1 dd6e347f746ece1f75cd904ab8de6181224744b9>
 ### skills/gsdt-flow/SKILL.md

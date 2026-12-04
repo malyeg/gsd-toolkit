@@ -51,7 +51,8 @@ Either of these, inline or `--file <path>`:
   don't build them". The user never has to write a special format.
 
 Flags for gsd-quick-batch (`--validate`, `--research`, `--jobs N`) are passed
-on to it unchanged in step 7.
+on to it unchanged in step 7. `--confirm` (step 5) and `--finish` (step 11)
+are this skill's own flags: never pass them on.
 
 Check the planner's model once:
 
@@ -229,14 +230,46 @@ For a brief, repeat the recommendations last: they are the user's calls.
 Then say where each later and recommend item was filed (backlog phase
 number, todo file).
 
-## 11. Landing — the user's step
+## 11. Landing — the user's step, unless `--finish`
 
-Never merge, push or finish the batch yourself. Print the command that
-lands it (tests → merge → push → remove the worktree), with this
-worktree's branch (`git branch --show-current`):
+Without the flag `--finish` in the user's input: never merge, push or
+finish the batch yourself. Print the command that lands it (tests → merge →
+push → remove the worktree), with this worktree's branch
+(`git branch --show-current`):
 
 ```
 gsdt-finish <batch-branch>
 ```
 
 or `gsdt-finish <batch-branch> --pr` to open a pull request instead.
+
+With `--finish` (the user typed it, or the repo's `.gsd.conf` has
+`batch_finish = auto` and the `gsdt-batch` command added it): the user has
+said yes in advance to landing a CLEAN batch. Clean means ALL of these:
+
+- every build item was built and committed: `gsd-quick-batch` / `gsd-quick`
+  / `gsd-fast` reported no failed item, none left for review, no resume
+  command, and nothing was cancelled or skipped by you;
+- the helper skipped no check the brief asked for (step 2);
+- nobody was asked a question in this batch that is still open;
+- `git status --porcelain` prints nothing (step 9's commit is done).
+
+Recommend, later and dropped items do not make a batch unclean: they were
+never meant to be built, and step 9 filed them.
+
+Clean → say in one line that the batch is clean and you are landing it,
+then run this as the session's LAST action (it removes the directory this
+session stands in):
+
+```
+Bash: gsdt-finish <batch-branch>
+```
+
+Show its last lines. It runs the tests first; when it stops (a failed
+test, a merge conflict, a push that was refused), show what it printed and
+end there: no retry, no `GSD_SKIP_GUARD`, no merge or push by hand. The
+worktree and its commits are kept, and the user decides.
+
+Not clean → do not land. Say which of the points above failed, then print
+the `gsdt-finish <batch-branch>` line as without the flag. Never use
+`--pr` here unless the user asked for a pull request.

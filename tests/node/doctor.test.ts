@@ -263,6 +263,15 @@ describe('T009 by skills + the context section (lib/context.sh)', () => {
     has("planning_max_kib = 'big' is not a size in KiB");
     conf(R, 'base = develop\n');
   });
+  it('batch_finish: auto and manual are values, anything else → T018', () => {
+    conf(R, 'base = develop\nbatch_finish = always\n');
+    json(R);
+    has("batch_finish = 'always' is not a value (use auto or manual)");
+    conf(R, 'base = develop\nbatch_finish = auto\n');
+    json(R);
+    hasnt('batch_finish');
+    conf(R, 'base = develop\n');
+  });
   it('no gsd-core skills: no context entry', () => {
     gitOk(R, ['checkout', '-q', '--', '.planning/ROADMAP.md']);
     rmSync(SKILLS, { recursive: true, force: true });

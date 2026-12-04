@@ -1425,6 +1425,11 @@ Usage (from anywhere inside the repo):
   Everything that is not an option below goes to the skill unchanged.
   The skill shows the sorted list and goes on without asking; add
   --confirm to make it wait for your OK first.
+  The skill never lands the batch: it prints the gsdt-finish line. With
+  --finish (or `batch_finish = auto` in .gsd.conf) it runs gsdt-finish
+  itself as its last action, but only for a CLEAN batch: every item built
+  and committed, none failed or left for review, no check skipped.
+  gsdt-finish still runs the tests first and never pushes when they fail.
 
 Options:
   --provider <p>      claude (default: the repo's provider), codex or custom
@@ -1437,6 +1442,8 @@ Options:
   --name <slug>       the batch's name (default: the first words of the
                       list or brief, or the --file name)
   --repo <path>       the repo (default: the main checkout of the cwd)
+  --finish            land a clean batch without asking (see above)
+  --no-finish         not this time, whatever .gsd.conf says
   --print             print the worktree and command; make nothing
 
 The batch runs in its OWN worktree: gsdt-batch makes a

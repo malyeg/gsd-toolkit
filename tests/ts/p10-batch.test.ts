@@ -203,6 +203,25 @@ test('the argument split: flags, then the list', () => {
   ]);
 });
 
+test('--finish, --no-finish and batch_finish: the skill gets --finish once, first', () => {
+  scenario({}, null, [
+    { ...P('--finish', '- fix a', '- fix b'), out: /--finish\\n- fix a\\n- fix b/ },
+    { ...P('--validate', '- fix a', '--finish'), out: /--finish --validate\\n- fix a/ },
+    { ...P('--no-finish', '- fix a'), out: /^(?![\s\S]*--finish)/ },
+    { ...P('--', '--finish', '- fix a'), out: /--finish\\n- fix a/ },
+  ]);
+  scenario({ conf: 'install = none\ntest = none\nbatch_finish = auto\n' }, null, [
+    { ...P('- fix a'), out: /--finish\\n- fix a/ },
+    { ...P('--no-finish', '- fix a'), out: /^(?![\s\S]*--finish)/ },
+    { ...P('--finish', '- fix a'), out: /^(?![\s\S]*--finish[\s\S]*--finish)/ },
+  ]);
+  scenario({ conf: 'install = none\ntest = none\nbatch_finish = manual\n' }, null, [{ ...P('- fix a'), out: /^(?![\s\S]*--finish)/ }]);
+  scenario({ conf: 'install = none\ntest = none\nbatch_finish = always\n' }, null, [
+    { ...P('- fix a'), rc: 64, err: /batch_finish = 'always' is not a value \(use auto or manual\)/ },
+    { ...P('--no-finish', '- fix a'), rc: 0 },
+  ]);
+});
+
 test('names: derived, list marker, long text, --name, --file', () => {
   const long = 'Fix the INVOICE rounding bug in the totals; and then some more words that go on and on';
   scenario({ files: { 'briefs/Fix Notes v2.md': 'x\n', 'a.md': 'a\n' } }, null, [

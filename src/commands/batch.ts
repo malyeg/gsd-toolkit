@@ -8,7 +8,7 @@ import { WIN, normalizePath, selfArgv, spawnSyncX as spawnSync } from '../spawn.
 import { realpathSync } from 'node:fs';
 import { isatty } from 'node:tty';
 import path from 'node:path';
-import { base, chomp, commandOnPath, findMain, git, gsdPkg, isDir, isFile, wtdir } from '../common.ts';
+import { base, chomp, commandOnPath, confGet, findMain, git, gsdPkg, isDir, isFile, wtdir } from '../common.ts';
 import { GSD_GEMINI_GONE, modelResolve, modelValidate, providerArgv, providerGone, providerPrompt, providerRender, providerResolve, sessionResolve } from '../provider.ts';
 import { err, out, runSession } from '../stdio.ts';
 
@@ -31,6 +31,11 @@ Usage (from anywhere inside the repo):
   Everything that is not an option below goes to the skill unchanged.
   The skill shows the sorted list and goes on without asking; add
   --confirm to make it wait for your OK first.
+  The skill never lands the batch: it prints the gsdt-finish line. With
+  --finish (or \`batch_finish = auto\` in .gsd.conf) it runs gsdt-finish
+  itself as its last action, but only for a CLEAN batch: every item built
+  and committed, none failed or left for review, no check skipped.
+  gsdt-finish still runs the tests first and never pushes when they fail.
 
 Options:
   --provider <p>      claude (default: the repo's provider), codex or custom
@@ -43,6 +48,8 @@ Options:
   --name <slug>       the batch's name (default: the first words of the
                       list or brief, or the --file name)
   --repo <path>       the repo (default: the main checkout of the cwd)
+  --finish            land a clean batch without asking (see above)
+  --no-finish         not this time, whatever .gsd.conf says
   --print             print the worktree and command; make nothing
 
 The batch runs in its OWN worktree: gsdt-batch makes a
@@ -102,6 +109,7 @@ function run(argv: string[]): number | Promise<number> {
   let ADVISOR = '';
   let REPO = '';
   let PRINT = false;
+  let FINISH = ''; // '' = what .gsd.conf says, 'yes' = --finish, 'no' = --no-finish
   let NAME = '';
   let FILE = '';
   let FILE_AT = -1;
@@ -144,6 +152,12 @@ function run(argv: string[]): number | Promise<number> {
       case '--print':
         PRINT = true;
         break;
+      case '--finish':
+        FINISH = 'yes';
+        break;
+      case '--no-finish':
+        FINISH = 'no';
+        break;
       case '-h':
       case '--help':
         out(HELP);
@@ -168,6 +182,14 @@ function run(argv: string[]): number | Promise<number> {
   if (chomp(git(MAIN, ['ls-tree', '-d', BASE, '--', '.planning']).stdout) === '') {
     die(`'.planning/' is not committed on '${BASE}': the batch worktree would have none, and gsd-core would then run the batch in the main checkout. Commit .planning/ first (GSD's commit_docs = true).`);
   }
+
+  // Landing a clean batch without asking: --finish / --no-finish, else batch_finish.
+  if (FINISH === '') {
+    const bf = confGet(MAIN, 'batch_finish');
+    if (!['', 'auto', 'manual'].includes(bf)) die(`batch_finish = '${bf}' is not a value (use auto or manual) — edit ${MAIN}/.gsd.conf`);
+    if (bf === 'auto') FINISH = 'yes';
+  }
+  const AUTO_FINISH = FINISH === 'yes' && !REST.includes('--finish');
 
   // Where the session runs: the current batch-* worktree, or a new one.
   const hereDir = REPO || process.cwd();
@@ -264,7 +286,8 @@ function run(argv: string[]): number | Promise<number> {
 
   // Flags first, then the task list on lines of its own: a flag typed after
   // the list must not become part of its last item.
-  let FLAGS = '';
+  // --finish is the skill's own flag (never gsd-quick-batch's): it goes first.
+  let FLAGS = AUTO_FINISH ? '--finish' : '';
   let LIST = '';
   for (const a of REST) {
     if (isListItem(a)) LIST = LIST !== '' ? `${LIST}\n${a}` : a;
@@ -306,7 +329,8 @@ function run(argv: string[]): number | Promise<number> {
   }
   if (commandOnPath(AGENT) === null) die(`${AGENT} not found on PATH`, 69);
   out(`▶ opening a ${P} batch session${MODEL !== '' ? ` on ${MODEL}` : ''}${ADVISOR !== '' ? ` (advisor: ${ADVISOR})` : ''} in ${DEST}…\n`);
-  out(`  land it afterwards: gsdt-finish ${BR}\n`);
+  if (FINISH === 'yes') out(`  a clean batch lands by itself (--finish); if it does not: gsdt-finish ${BR}\n`);
+  else out(`  land it afterwards: gsdt-finish ${BR}\n`);
   if (!isDir(DEST)) die(`cannot enter ${DEST}`, 1);
   return runSession(ARGV[0] as string, ARGV.slice(1), DEST);
 }

@@ -1281,7 +1281,7 @@ class Doctor {
     const known = new Set([
       ...'base wtdir install test premerge flow flow_since flow_skip providers provider agent_command review_provider start_mode compact_at session_name session_prefix remote_control'.split(' '),
       ...'tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '),
-      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib'.split(' '),
+      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish'.split(' '),
       ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model'.split(' '),
     ]);
     const trim = (s: string): string => s.replace(new RegExp(`^${SP}+`), '').replace(new RegExp(`${SP}+$`), '');
@@ -1312,6 +1312,8 @@ class Doctor {
     if (!['', 'warn', 'strict', 'off'].includes(v)) fail(`ui_gates = '${v}' is not a value (use warn, strict or off)`, 'edit .gsd.conf', 'T018');
     v = confGet(MAIN, 'planning_size');
     if (!['', 'warn', 'strict', 'off'].includes(v)) fail(`planning_size = '${v}' is not a value (use warn, strict or off)`, 'edit .gsd.conf', 'T018');
+    v = confGet(MAIN, 'batch_finish');
+    if (!['', 'auto', 'manual'].includes(v)) fail(`batch_finish = '${v}' is not a value (use auto or manual)`, 'edit .gsd.conf', 'T018');
     v = confGet(MAIN, 'planning_max_kib');
     if (v !== '' && !(/^[0-9]+$/.test(v) && Number.parseInt(v, 10) > 0)) {
       fail(`planning_max_kib = '${v}' is not a size in KiB`, 'edit .gsd.conf (e.g. planning_max_kib = 64)', 'T018');

@@ -123,7 +123,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 
 | Command | What it does |
 |---|---|
-| `gsdt-batch` | Runs several quick tasks as one batch, in its own `batch-*` worktree and a fresh session. Scouts files first, sends tiny items to `gsd-fast`, and reports the cost. Land it with `gsdt-finish batch-…`. Use it instead of `/gsd-quick-batch`. |
+| `gsdt-batch` | Runs several quick tasks as one batch, in its own `batch-*` worktree and a fresh session. Scouts files first, sends tiny items to `gsd-fast`, and reports the cost. Land it with `gsdt-finish batch-…`, or let a clean batch land by itself (`--finish`, or `batch_finish = auto` in `.gsd.conf`). Use it instead of `/gsd-quick-batch`. |
 | `gsdt-batch-report` | Tokens a batch used, per role and per item (read-only, from Claude Code's transcripts). |
 | `gsdt-ui` | UI quality steps for phases with screens: design, layout, browser check, review, approval. |
 | `gsdt-tracker` | Reads and updates tickets ([docs/trackers.md](docs/trackers.md)). Works in any repo, GSD or not. |

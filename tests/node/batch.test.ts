@@ -406,6 +406,10 @@ test('the skill and the instructions', () => {
   fileHas('it prints the done line the report and the mod read', SK, 'gsdt-batch: done items=');
   fileHas('in the main checkout it stops and prints the gsdt-batch command', SK, 'MAIN checkout: STOP');
   fileHas('it never lands the batch itself: it prints gsdt-finish', SK, 'gsdt-finish <batch-branch>');
+  fileHas('…unless --finish was given', SK, 'Without the flag `--finish` in the user\'s input: never merge, push or\nfinish the batch yourself');
+  fileHas('--finish lands only a clean batch', SK, 'landing a CLEAN batch');
+  fileHas('a finish that stops is left to the user', SK, 'no retry, no `GSD_SKIP_GUARD`, no merge or push by hand');
+  fileHas('--finish is never passed on to gsd-quick-batch', SK, 'are this skill\'s own flags: never pass them on');
   fileHasnt('provider-neutral: no literal Skill() calls', SK, 'Skill(');
   const canon = rulesText('off');
   has('the toolkit rules (gsdt-rules) point at the gsdt-batch script', canon, "`gsdt-batch '<task list or brief>'` in a terminal (the script, not the skill)");
