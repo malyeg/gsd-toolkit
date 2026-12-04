@@ -22,6 +22,7 @@ USAGE
   gsdt-list [--repo <path>] [--compact]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact]
+  gsdt-list --json [--repo <path>] [--milestone <version>]
 
   By default long PHASE/WORKTREE cells wrap across lines to fit the screen
   (nothing truncated). Use --compact for the one-line-per-phase view.
@@ -36,6 +37,10 @@ OPTIONS
   --milestone <v> the phase table of one milestone (v1.0 or 1.0): an archived
                   one from .planning/milestones/<v>-ROADMAP.md and <v>-phases/;
                   the current one is the usual table
+  --json          the same facts as one JSON object (for programs, e.g.
+                  gsdt-board): repo, path, phases (n, title, plans
+                  {done,total}, stage, branch, worktree, next, sessions),
+                  batches, otherSessions, todos, at. No notices on stderr.
   -h, --help      show this help
 
 COLUMNS
@@ -364,36 +369,60 @@ export function renderMilestones(planning: string, ms: Milestone[], read: (f: st
 }
 
 /** The table and the lines under it, as the Perl printed them. */
-export function renderList(inp: ListInput): string {
-  const show = inp.show ?? ((s: string): string => s);
-  const phases: Phase[] = phaseHeadings(inp.text, inp.milestone).map((h) => ({ ...h, plans: '', stage: '', wt: '', wtmark: '' }));
-  if (phases.length === 0) return `no phases found in ${show(inp.roadmap)}\n`;
+/** One phase as the table (and `--json`) knows it. */
+export type PhaseRow = {
+  n: string;
+  title: string;
+  /** plans with a SUMMARY / plan files */
+  plans: { done: number; total: number };
+  /** furthest lifecycle step: spec, discuss, ui, plan, execute, verify, done, or — */
+  stage: string;
+  /** the phase-<N>-* branch (none: null) */
+  branch: string | null;
+  /** its attached worktree (none: null) */
+  worktree: string | null;
+};
+
+/** The phase rows and which branch is which phase: the one reading behind the table and `--json`. */
+export function listPhases(inp: Pick<ListInput, 'text' | 'wt' | 'branches' | 'phasesRoot' | 'milestone'>): { phases: PhaseRow[]; phaseOf: Map<string, string> } {
   // phases ticked "- [x] **Phase N" in the checklist: one done outside GSD has no plan files to count
   const ticked = new Set<string>();
   for (const line of inp.text.split('\n')) {
     const m = /^- \[[xX]\] \*\*Phase ([0-9]+(?:\.[0-9]+)?)(?![0-9.])/.exec(line);
     if (m) ticked.add(norm(m[1] as string));
   }
-
   const cache = new Map<string, Map<string, string>>();
   const phaseOf = new Map<string, string>(); // phase branch → N
-  for (const p of phases) {
+  const phases = phaseHeadings(inp.text, inp.milestone).map((h): PhaseRow => {
     // match the phase's feature branch; PR branches (/gsd-pr-branch, *-pr) don't count
-    const prefix = `phase-${p.n}-`;
+    const prefix = `phase-${h.n}-`;
     const br = inp.branches.find((b) => b.startsWith(prefix) && !b.endsWith('-pr'));
     const wtroot = br !== undefined ? inp.wt.get(br) : undefined;
-    if (br !== undefined) phaseOf.set(br, p.n);
-    const s = scan(cache, inp.phasesRoot, p.n, wtroot ? wtroot : undefined);
-    // PLANS: executed/total from the files · ✔ all executed · — no plans yet
-    p.plans = s.fp === 0 ? '—' : s.fs >= s.fp ? '✔' : `${s.fs}/${s.fp}`;
+    if (br !== undefined) phaseOf.set(br, h.n);
+    const s = scan(cache, inp.phasesRoot, h.n, wtroot ? wtroot : undefined);
     // STAGE: furthest lifecycle step reached; 'verify' once every plan is executed, 'done' once ROADMAP ticks it
-    p.stage =
-      s.fp > 0 ? (s.fs >= s.fp ? (ticked.has(norm(p.n)) ? 'done' : 'verify') : s.fs > 0 ? 'execute' : 'plan') : ticked.has(norm(p.n)) ? 'done' : s.planning ? 'plan' : s.ui ? 'ui' : s.discuss ? 'discuss' : s.spec ? 'spec' : '—';
+    const stage =
+      s.fp > 0 ? (s.fs >= s.fp ? (ticked.has(norm(h.n)) ? 'done' : 'verify') : s.fs > 0 ? 'execute' : 'plan') : ticked.has(norm(h.n)) ? 'done' : s.planning ? 'plan' : s.ui ? 'ui' : s.discuss ? 'discuss' : s.spec ? 'spec' : '—';
+    return { n: h.n, title: h.title, plans: { done: s.fs, total: s.fp }, stage, branch: br ?? null, worktree: wtroot ? wtroot : null };
+  });
+  return { phases, phaseOf };
+}
+
+export function renderList(inp: ListInput): string {
+  const show = inp.show ?? ((s: string): string => s);
+  const { phases: rows, phaseOf } = listPhases(inp);
+  if (rows.length === 0) return `no phases found in ${show(inp.roadmap)}\n`;
+  const phases: Phase[] = rows.map((r) => ({
+    n: r.n,
+    title: r.title,
+    // PLANS: executed/total from the files · ✔ all executed · — no plans yet
+    plans: r.plans.total === 0 ? '—' : r.plans.done >= r.plans.total ? '✔' : `${r.plans.done}/${r.plans.total}`,
+    stage: r.stage,
     // keep the branch name and the ● attached-marker apart so clipping a long
     // branch never eats the marker (it lives at the end of the cell)
-    p.wt = br !== undefined ? show(br) : '—';
-    p.wtmark = br !== undefined && inp.wt.has(br) ? ' ●' : '';
-  }
+    wt: r.branch !== null ? show(r.branch) : '—',
+    wtmark: r.branch !== null && inp.wt.has(r.branch) ? ' ●' : '',
+  }));
 
   const max = (...xs: string[]): number => xs.reduce((w, x) => Math.max(w, len(x)), 0);
   const termcols = inp.termcols;
@@ -520,6 +549,72 @@ export function buildFlight(main: string, branches: string[], batches: string[],
   return { now, rows, others };
 }
 
+/** What gsdt-list reads from a repo, before any rendering. Throws Die when the ROADMAP is missing. */
+export type Gathered = Omit<ListInput, 'termcols' | 'full' | 'show'>;
+
+export function gather(main: string, ms?: Milestone): Gathered {
+  const planning = `${main}/.planning`;
+  const roadmap = ms ? ms.roadmap : `${planning}/ROADMAP.md`;
+  if (!isFile(roadmap)) die(`${roadmap} not found — is GSD initialized here?`);
+  // phase-* branches and which of them are attached as worktrees
+  const refs = (pat: string): string[] => lineList(git(main, ['for-each-ref', '--format=%(refname:short)', pat]).stdout);
+  // an archived milestone's phases have landed: no branches, no batches
+  const branches = ms ? [] : refs('refs/heads/phase-*');
+  // gsdt-batch runs: batch-* branches, listed under the table
+  const batches = ms ? [] : refs('refs/heads/batch-*');
+  const wt = new Map<string, string>();
+  let cur = '';
+  for (const l of git(main, ['worktree', 'list', '--porcelain']).stdout.split('\n')) {
+    if (l.startsWith('worktree ')) cur = l.slice(9);
+    if (l.startsWith('branch ')) wt.set(l.slice(7).replace('refs/heads/', ''), cur);
+  }
+  const text = lf(readFileSync(roadmap, 'utf8'));
+  return {
+    roadmap,
+    text,
+    wt,
+    branches,
+    batches,
+    todos: ms ? undefined : pendingTodos(main),
+    ...(ms ? {} : { flight: buildFlight(main, branches, batches, wt, readSessions(main)) }),
+    phasesRoot: ms ? ms.phasesRoot : `${planning}/phases`,
+    ...(ms ? { milestone: ms.version } : {}),
+  };
+}
+
+/** `gsdt-list --json` and gsdt-board: the same facts as the table, for a program to read. */
+export type RepoStatus = {
+  repo: string;
+  path: string;
+  /** an archived milestone's version, when --milestone named one */
+  milestone?: string;
+  phases: (PhaseRow & { next: string | null; sessions: FlightSession[] })[];
+  batches: { branch: string; worktree: string | null; sessions: FlightSession[] }[];
+  /** Claude sessions of this repo outside the phase and batch worktrees */
+  otherSessions: (FlightSession & { where: string })[];
+  todos: { files: number; boxes: number };
+  /** when this was read, ms since the epoch */
+  at: number;
+};
+
+export function repoStatus(main: string, g: Gathered): RepoStatus {
+  const { phases } = listPhases(g);
+  const rowOf = new Map((g.flight?.rows ?? []).map((r) => [r.branch, r]));
+  return {
+    repo: path.basename(main),
+    path: main,
+    ...(g.milestone !== undefined ? { milestone: g.milestone } : {}),
+    phases: phases.map((p) => {
+      const r = p.branch !== null ? rowOf.get(p.branch) : undefined;
+      return { ...p, next: r !== undefined && r.next !== '' ? r.next : null, sessions: r?.sessions ?? [] };
+    }),
+    batches: g.batches.map((b) => ({ branch: b, worktree: g.wt.get(b) ?? null, sessions: rowOf.get(b)?.sessions ?? [] })),
+    otherSessions: g.flight?.others ?? [],
+    todos: g.todos ?? { files: 0, boxes: 0 },
+    at: g.flight?.now ?? Date.now(),
+  };
+}
+
 export function main(argv: string[]): number {
   const err = (s: string): void => void process.stderr.write(s);
   try {
@@ -527,6 +622,7 @@ export function main(argv: string[]): number {
     let full = true; // wrap-to-screen is the default; --compact opts out
     let listMilestones = false;
     let milestone: string | undefined;
+    let json = false;
     for (let i = 0; i < argv.length; ) {
       const a = argv[i] as string;
       if (a === '-h' || a === '--help') {
@@ -547,15 +643,21 @@ export function main(argv: string[]): number {
         if (argv.length - i < 2 || (argv[i + 1] as string) === '') die('--milestone needs a version (e.g. v1.0; see gsdt-list --milestones)');
         milestone = argv[i + 1] as string;
         i += 2;
+      } else if (a === '--json') {
+        json = true;
+        i++;
       } else if (a === '--full') {
         full = true; // accepted for back-compat (now the default)
         i++;
       } else die(`unknown argument: ${a} (see gsdt-list --help)`);
     }
     if (listMilestones && milestone !== undefined) die('use --milestones or --milestone <version>, not both');
+    if (listMilestones && json) die('--json is for the phase table, not --milestones');
 
-    updateNotice();
-    for (const l of staleHooksNotice()) err(`${l}\n`);
+    if (!json) {
+      updateNotice();
+      for (const l of staleHooksNotice()) err(`${l}\n`);
+    }
 
     // ── locate the main checkout (same detection as gsdt-start) ──
     let main: string;
@@ -590,20 +692,18 @@ export function main(argv: string[]): number {
       const cur = ms ? null : currentMilestone(planning, readOrNull);
       if (!ms && !(cur !== null && cur.version.replace(/^v/, '') === want)) die(`no archived milestone ${milestone} in ${planning}/milestones (${all.length > 0 ? `there: ${all.map((m) => m.version).join(', ')}` : 'none archived yet'})`);
     }
-    const roadmap = ms ? ms.roadmap : `${planning}/ROADMAP.md`;
-    if (!isFile(roadmap)) die(`${roadmap} not found — is GSD initialized here?`);
-
-    // phase-* branches and which of them are attached as worktrees
-    const refs = (pat: string): string[] => lineList(git(main, ['for-each-ref', '--format=%(refname:short)', pat]).stdout);
-    // an archived milestone's phases have landed: no branches, no batches
-    const branches = ms ? [] : refs('refs/heads/phase-*');
-    // gsdt-batch runs: batch-* branches, listed under the table
-    const batches = ms ? [] : refs('refs/heads/batch-*');
-    const wt = new Map<string, string>();
-    let cur = '';
-    for (const l of git(main, ['worktree', 'list', '--porcelain']).stdout.split('\n')) {
-      if (l.startsWith('worktree ')) cur = l.slice(9);
-      if (l.startsWith('branch ')) wt.set(l.slice(7).replace('refs/heads/', ''), cur);
+    let g: Gathered;
+    try {
+      g = gather(main, ms);
+    } catch (e) {
+      if (e instanceof Die) throw e;
+      const f = ms ? ms.roadmap : `${planning}/ROADMAP.md`;
+      err(`cannot read ${f}\n`);
+      return (e as NodeJS.ErrnoException).code === 'EACCES' ? 13 : 255;
+    }
+    if (json) {
+      process.stdout.write(`${JSON.stringify(repoStatus(main, g))}\n`);
+      return 0;
     }
     // COLUMNS first: without a terminal (pipes, CI) tput cannot know the width.
     let cols = process.env.COLUMNS ?? '';
@@ -613,28 +713,12 @@ export function main(argv: string[]): number {
       const t = spawnSync('tput', ['cols'], { encoding: 'utf8', stdio: ['inherit', 'pipe', 'ignore'] });
       cols = t.error || t.status !== 0 ? '120' : t.stdout.replace(/\n+$/, '');
     }
-
-    let text: string;
-    try {
-      text = lf(readFileSync(roadmap, 'utf8'));
-    } catch (e) {
-      err(`cannot read ${roadmap}\n`);
-      return (e as NodeJS.ErrnoException).code === 'EACCES' ? 13 : 255;
-    }
     process.stdout.write(
       renderList({
-        roadmap,
-        text,
-        wt,
-        branches,
-        batches,
-        todos: ms ? undefined : pendingTodos(main),
-        ...(ms ? {} : { flight: buildFlight(main, branches, batches, wt, readSessions(main)) }),
-        phasesRoot: ms ? ms.phasesRoot : `${planning}/phases`,
+        ...g,
         termcols: cols === '' || cols === '0' ? 120 : num(cols), // Perl: `$ENV{TERMCOLS} || 120` (the string's truthiness)
         full,
         show: bytes,
-        ...(ms ? { milestone: ms.version } : {}),
       }),
     );
     return 0;

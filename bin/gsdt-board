@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#
+# gsdt-board — a page in your browser with every GSD repo's phases. Read-only.
+set -euo pipefail
+
+SELF=$0
+while [ -L "$SELF" ]; do t=$(readlink "$SELF"); case "$t" in /*) SELF=$t ;; *) SELF="$(dirname "$SELF")/$t" ;; esac; done
+if ! command -v node >/dev/null 2>&1; then
+  echo "gsdt-board: needs Node.js >= 24 (node not found on PATH)" >&2
+  exit 1
+fi
+exec node "$(cd "$(dirname "$SELF")/.." && pwd)/src/launch.mjs" board "$@"
