@@ -448,7 +448,17 @@ test('gsdt-ui: src/commands/ui.ts, step by step', async () => {
       rc: 0,
       expect: /walking 1 job\(s\) at[\s\S]*report: <W>\/walk-out\/UX-WALK\.md\n {2}sheet: {2}<W>\/walk-out\/index\.html/,
     },
-    { label: 'walk: the runner cannot run', argv: ['walk', '__WALK__', '--out', '__OUT__'], env: { ...RUNNER_ENV, STUB_MODE: 'cannot' }, rc: 2, expect: /Playwright not found in this project/ },
+    { label: 'walk: the runner cannot run (the earlier pass does not stay)', argv: ['walk', '__WALK__', '--out', '__OUT__'], env: { ...RUNNER_ENV, STUB_MODE: 'cannot' }, rc: 2, expect: /Playwright not found in this project\n {2}recorded in <W>\/walk-out\/UX-WALK\.md \(status: error\)/ },
+    { label: 'walk: again after the error', argv: ['walk', '__WALK__', '--out', '__OUT__'], env: { ...RUNNER_ENV, STUB_MODE: 'walks' }, rc: 0 },
+    {
+      label: 'walk: the app is down',
+      argv: ['walk', '__WALK__', '--out', '__OUT__'],
+      pre: (w) => write(path.join(w.root, 'audit.md'), 'user: a shopper\nurl: http://localhost:1\n\n## Tasks\n\n### T1: Buy a thing\nstart: /\nbudget: 1\n- click: Buy\n'),
+      env: RUNNER_ENV,
+      rc: 2,
+      expect: /nothing answers at http:\/\/localhost:1[\s\S]*status: error/,
+    },
+    { label: 'walk: --out with files no walk wrote', argv: ['walk', '__WALK__', '--out', '__APP__'], rc: 1, expect: /is not empty and no walk wrote it/ },
   ];
 
   let ran = 0;

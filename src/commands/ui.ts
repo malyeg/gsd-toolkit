@@ -14,7 +14,7 @@
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
-import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
 import { commandOnPath, confGet, git, gsdPkg, isDir, isFile } from '../common.ts';
@@ -344,16 +344,42 @@ function run(argv: string[]): number {
     if (t.problems.length > 0) die(`${path.basename(file)} cannot be walked:\n${t.problems.map((x) => `  - ${x}`).join('\n')}`);
     const pages = layoutPages(file);
     if (t.tasks.length === 0 && pages.length === 0) die(`${path.basename(file)} has nothing to walk: add a ## Tasks section (### T1: <job>, start:, budget:, steps) or pages:`);
-    const RUNNER = process.env.GSD_UI_RUNNER ?? '';
-    if (RUNNER === '' && commandOnPath('node') === null) die("node is not installed — gsdt-ui walk runs the project's Playwright with Node");
-    const u = resolveUrl(repoDir, file, 0);
-    if (!u.ok) die(u.error);
-    const URL = (u as { ok: true; url: string }).url;
+    // A walk replaces the pictures in its folder: only a new or empty folder, or one an earlier walk wrote.
+    if (OUT !== '') {
+      let had: string[] = [];
+      try {
+        had = readdirSync(path.resolve(OUT));
+      } catch {
+        had = [];
+      }
+      if (had.length > 0 && !had.includes('UX-WALK.md')) die(`--out ${OUT} is not empty and no walk wrote it — give a new folder (a walk replaces the pictures in its folder)`);
+    }
     const name = path.basename(file).replace(/\.md$/i, '').replace(/[^A-Za-z0-9._-]+/g, '-') || 'walk';
-    const outDir = OUT !== '' ? path.resolve(OUT) : mkdtempSync(path.join(tmpdir(), `gsdt-ux-${name}-`));
+    // Exit 2 = the walk could not run. An older walk in --out must not stay as if it were this one:
+    // its pictures go and UX-WALK.md records the error.
+    const walkCannot = (dir: string, msg: string): number => {
+      if (dir !== '' && isDir(dir)) {
+        removePictures(dir);
+        rmSync(`${dir}/.run`, { recursive: true, force: true });
+        writeFileSync(`${dir}/UX-WALK.md`, `---\nstatus: error\ntaken: ${now()}\nerror: ${oneLine(msg)}\n---\n\n# UX walk: ${name}\n\nThe walk could not run, so nothing is known about these screens.\n`);
+      }
+      err(`✖ ${msg}\n`);
+      if (dir !== '' && isDir(dir)) err(`  recorded in ${dir}/UX-WALK.md (status: error)\n`);
+      return 2;
+    };
+    const given = OUT !== '' ? path.resolve(OUT) : '';
+    const RUNNER = process.env.GSD_UI_RUNNER ?? '';
+    if (RUNNER === '' && commandOnPath('node') === null) return walkCannot(given, "node is not installed — gsdt-ui walk runs the project's Playwright with Node");
+    const u = resolveUrl(repoDir, file, 0);
+    if (!u.ok) return walkCannot(given, u.error);
+    const URL = (u as { ok: true; url: string }).url;
+    let outDir = OUT !== '' ? path.resolve(OUT) : mkdtempSync(path.join(tmpdir(), `gsdt-ux-${name}-`));
     mkdirSync(outDir, { recursive: true });
+    outDir = realpathSync(outDir);
     // a folder inside the repo stays local, like <P>-SHOTS/
-    const inRepo = !path.relative(repoDir, outDir).startsWith('..') && !path.isAbsolute(path.relative(repoDir, outDir));
+    const relOut = path.relative(repoDir, outDir);
+    if (relOut === '') die('--out cannot be the repo itself — give a folder for the pictures');
+    const inRepo = relOut !== '..' && !relOut.startsWith(`..${path.sep}`) && !path.isAbsolute(relOut);
     if (inRepo && !isFile(`${outDir}/.gitignore`)) writeFileSync(`${outDir}/.gitignore`, '*\n');
     const RUN = `${outDir}/.run`;
     rmSync(RUN, { recursive: true, force: true });
@@ -384,9 +410,7 @@ function run(argv: string[]): number {
     if (rc !== 0 && rc !== 1) {
       let why = readTrim(`${RUN}/error.txt`) ?? '';
       if (why === '') why = tail3(`${RUN}/err.txt`);
-      rmSync(RUN, { recursive: true, force: true });
-      err(`✖ ${why !== '' ? why : `the runner stopped (exit ${rc}) and wrote no report`}\n`);
-      return 2;
+      return walkCannot(outDir, why !== '' ? why : `the runner stopped (exit ${rc}) and wrote no report`);
     }
     removePictures(outDir);
     for (const e of readdirSync(RUN, { withFileTypes: true })) {

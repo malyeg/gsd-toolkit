@@ -208,6 +208,51 @@
  ]
 }
 @@@ 6 @@@
+# a comment beside a step, a heading inside Sign in
+{
+ "signin": {
+  "id": "sign-in",
+  "name": "Sign in",
+  "start": "/login",
+  "budget": null,
+  "at": [],
+  "steps": [
+   {
+    "verb": "click",
+    "arg": "Sign in"
+   }
+  ]
+ },
+ "tasks": [
+  {
+   "id": "T1",
+   "name": "A",
+   "start": "/",
+   "budget": 2,
+   "at": [
+    375,
+    1440
+   ],
+   "steps": [
+    {
+     "verb": "click",
+     "arg": "Save"
+    },
+    {
+     "verb": "click",
+     "arg": "Go"
+    },
+    {
+     "verb": "see",
+     "arg": "Done"
+    }
+   ]
+  }
+ ],
+ "none": "",
+ "problems": []
+}
+@@@ 7 @@@
 # inside a comment nothing counts
 {
  "signin": null,

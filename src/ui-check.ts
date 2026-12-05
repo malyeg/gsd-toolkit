@@ -499,7 +499,9 @@ export function envSecrets(tasks: Task[], env: NodeJS.ProcessEnv = process.env):
 }
 const withEnv = (s: string, secrets: Array<[string, string]>): string => s.replace(/\{env:([A-Za-z_][A-Za-z0-9_]*)\}/g, (all, n) => (secrets.find(([k]) => k === n) ?? ['', all])[1]);
 /** a typed secret never reaches a report */
-export const redact = (s: string, secrets: Array<[string, string]>): string => secrets.reduce((t, [n, v]) => (v.length >= 3 ? t.split(v).join(`{env:${n}}`) : t), s);
+export const redact = (s: string, secrets: Array<[string, string]>): string =>
+  // the longest first: a secret that contains another one must not leave its tail behind
+  [...secrets].sort((a, b) => b[1].length - a[1].length).reduce((t, [n, v]) => (v.length >= 3 ? t.split(v).join(`{env:${n}}`) : t), s);
 
 // Runs in the browser: count what changes in the document from now on.
 function watch(): void {
@@ -595,8 +597,8 @@ async function doStep(page: PwPage, step: Step, secrets: Array<[string, string]>
 
 /** open a task's start page in a new context; '' = loaded, else why not */
 async function openStart(page: PwPage, job: Job, start: string): Promise<string> {
-  const target = new URL(job.url.replace(/\/$/, '') + start);
   try {
+    const target = new URL(job.url.replace(/\/$/, '') + start);
     const res = await page.goto(target.href, { waitUntil: 'load', timeout: job.budget });
     const now = new URL(page.url());
     if (res && res.status() >= 400) return `HTTP ${res.status()}`;

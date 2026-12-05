@@ -202,16 +202,26 @@ export function uiTasks(file: string): Tasks {
   let cur: TaskDef | null = null;
   let comment = false;
   for (const raw of lines(text)) {
-    // an HTML comment may hold examples: none of its lines count
+    // an HTML comment may hold examples: nothing inside one counts, the text around it does
+    let l0 = raw;
     if (comment) {
-      if (raw.includes('-->')) comment = false;
-      continue;
+      const e = l0.indexOf('-->');
+      if (e < 0) continue;
+      l0 = l0.slice(e + 3);
+      comment = false;
     }
-    if (raw.includes('<!--')) {
-      if (!raw.slice(raw.indexOf('<!--')).includes('-->')) comment = true;
-      continue;
+    for (;;) {
+      const a = l0.indexOf('<!--');
+      if (a < 0) break;
+      const e = l0.indexOf('-->', a + 4);
+      if (e < 0) {
+        l0 = l0.slice(0, a);
+        comment = true;
+        break;
+      }
+      l0 = l0.slice(0, a) + l0.slice(e + 3);
     }
-    const l = raw.replace(TRAIL_SP, '');
+    const l = l0.replace(TRAIL_SP, '');
     const none = /^tasks:[ \t]*none(?:[ \t]+(.*))?$/.exec(l);
     if (none) {
       out.none = (none[1] ?? '').trim();
@@ -231,8 +241,8 @@ export function uiTasks(file: string): Tasks {
     }
     if (section === '') continue;
     if (/^### /.test(l)) {
+      if (section !== 'tasks') continue; // a sub-heading inside ## Sign in changes nothing
       cur = null;
-      if (section !== 'tasks') continue;
       const m = /^### (T[0-9]+):[ \t]*(.*)$/.exec(l);
       if (!m || (m[2] as string) === '') {
         bad(`a task heading must be "### T<n>: <name>": ${l}`);

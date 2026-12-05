@@ -913,6 +913,11 @@ test('uiTasks — the jobs in a LAYOUT: sign in, tasks, problems', () => {
   assert.ok(bad.problems.length >= 10);
   assert.equal(show('tasks: none with a reason', 'tasks: none a page to read\n').none, 'a page to read');
   assert.equal(show('tasks: none without one', 'tasks: none\n').problems.length, 1);
+  // text around a comment on the same line still counts; a sub-heading inside ## Sign in changes nothing
+  const mixed = show('a comment beside a step, a heading inside Sign in', '## Sign in\nstart: /login\n### The form\n- click: Sign in <!-- the green one -->\n\n## Tasks\n### T1: A\nstart: /\nbudget: 2\n- click: Save <!-- note -->\n<!-- one -->- click: Go <!-- two\n- click: still a comment\n-->- see: Done\n');
+  assert.deepEqual(mixed.problems, []);
+  assert.deepEqual(mixed.signin?.steps, [{ verb: 'click', arg: 'Sign in' }]);
+  assert.deepEqual(mixed.tasks[0]?.steps, [{ verb: 'click', arg: 'Save' }, { verb: 'click', arg: 'Go' }, { verb: 'see', arg: 'Done' }]);
   assert.equal(show('inside a comment nothing counts', '<!-- tasks: none x -->\n<!--\n## Tasks\n### T1: A\n-->\n## Tasks\n<!-- ### T2: B -->\n').tasks.length, 0);
 });
 

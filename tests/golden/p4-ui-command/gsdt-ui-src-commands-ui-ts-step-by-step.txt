@@ -26382,13 +26382,1100 @@ user	a shopper
 task	{"id":"T1","name":"Buy a thing","start":"/","budget":1,"at":[375,1440],"steps":[{"verb":"click","arg":"Buy"},{"verb":"see","arg":"Paid"}]}
 
 @@@ 126 @@@
-### walk: the runner cannot run: walk __WALK__ --out __OUT__
+### walk: the runner cannot run (the earlier pass does not stay): walk __WALK__ --out __OUT__
 rc=2
 --- stdout
 ▶ walking 1 job(s) at http://localhost:<PORT>…
 
 --- stderr
 ✖ Playwright not found in this project
+  recorded in <W>/walk-out/UX-WALK.md (status: error)
+
+--- file .gsd.conf
+base = develop
+install = none
+ui_gates = strict
+
+--- file .planning/
+
+--- file .planning/ROADMAP.md
+# Roadmap
+
+### Phase 5: Shop
+
+--- file .planning/design/
+
+--- file .planning/design/DESIGN.md
+# Design
+
+filled
+
+--- file .planning/design/refs/
+
+--- file .planning/design/refs/.gitkeep
+
+--- file .planning/phases/
+
+--- file .planning/phases/04-x/
+
+--- file .planning/phases/05-shop/
+
+--- file .planning/phases/05-shop/05-LAYOUT.md
+user: a shopper on a phone
+sketch: skip a test
+pages: /
+url: http://localhost:<PORT>
+
+## Sign in
+
+start: /login
+- fill: Password = {env:UI_PASSWORD}
+- click: Sign in
+
+## Tasks
+
+### T1: Buy a thing
+start: /
+budget: 2
+- click: Buy
+- click: Pay
+- see: Paid
+
+--- file .planning/phases/05-shop/05-SHOTS.md
+# Phase 5 screenshots
+
+skipped: a & b | c "d"
+
+--- file .planning/phases/05-shop/05-SHOTS/
+
+--- file .planning/phases/05-shop/05-SHOTS/.gitignore
+*
+
+--- file .planning/phases/05-shop/05-SHOTS/home-375-aaaaaa.png
+png capA
+
+--- file .planning/phases/05-shop/05-SHOTS/index.html
+html
+
+--- file .planning/phases/05-shop/05-UI-APPROVAL.md
+---
+status: waived
+reason: w
+by: unknown
+approved: <TS>
+capture: 
+---
+
+# Phase 5 UI approval
+
+The user chose not to look at the pages of this phase.
+
+--- file .planning/phases/05-shop/05-UI-CHECK.md
+---
+status: passed
+capture: capA
+code: <H>+<H>
+failures: 0
+waived: 0
+questions: 1
+unchecked: 0
+---
+
+## Failures
+
+None.
+
+## Questions
+
+- Q1 | / | 375 | C2 | possible clipped text in 1 element(s): div.box "long | text"
+- Q2 | T1 | 375 | C9 | step 1 (click: Buy): nothing changed on the page after it
+
+## Shots
+
+- / | 375 | home-375-aaaaaa.png
+
+## Walks
+
+- T1 | 375 | Buy a thing | 2 | 2 | done
+- T1 | 1440 | Buy a thing | 2 | 2 | done
+
+## Walk shots
+
+- T1 | 375 | 0 | start / | task-t1-375-0.png
+- T1 | 375 | 1 | click: Buy | task-t1-375-1.png
+- T1 | 1440 | 0 | start / | task-t1-1440-0.png
+
+--- file .planning/phases/05-shop/05-UI-LOOK.md
+---
+capture: capA
+---
+
+# Phase 5 UI look
+
+Open each picture below and answer every line after its colon with one of:
+
+    ok — <what you saw>          fixed — <what was wrong, what changed>
+    bad — <what is wrong>        n/a — <why the rule does not apply>
+
+An answer needs its text. `bad` keeps the step open: fix the page, run
+`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+
+## Rules
+
+R1 — One main focus per screen
+R2 — The main button is on the first screen, never covered
+R3 — More than ~12 items → search, filters or tabs
+R4 — One alignment system per page
+R5 — Consistent title casing
+R6 — Header and footer are lighter than the content
+R7 — No large empty areas; cards in a row have equal structure
+R8 — Images: same shape and treatment; no blank or near-empty images
+R9 — Nothing wraps alone onto its own row at any size
+R10 — Matches the chosen sketch: same sections, same order
+
+## Ease rules
+
+E1 — A first-time user finds each next action without help
+E2 — Plain words the user would say; no inside or tech terms
+E3 — Every action shows a result the user can see
+E4 — An error says what is wrong and how to fix it, and keeps what was typed
+E5 — Asks only what the job needs: no extra fields, steps or choices
+
+Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
+person in `user:` meets them — not from the code.
+E1 needs fresh eyes: you built these screens and know where everything is. Give a
+helper that has not seen the code only the `user:` line, the name of the job and the
+pictures one at a time, without the step labels. At each picture it says what it would
+do next and how sure it is. Write where it guessed another thing, hesitated or gave up
+(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
+pictures alone, and say so in the answer.
+
+## / at 375px
+
+picture: 05-SHOTS/home-375-aaaaaa.png
+
+- R1: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R2: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R3: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R4: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R5: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R6: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R7: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R8: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R9: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R10: ok — looks right in the picture
+  was: ok — looks right in the picture
+- Q1: fixed — the title wraps now
+  was: fixed — the title wraps now
+  asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+## T1 at 375px
+
+job: Buy a thing — 2 action(s), agreed 2
+user: a shopper on a phone
+pictures, in order:
+  0. start / — 05-SHOTS/task-t1-375-0.png
+  1. click: Buy — 05-SHOTS/task-t1-375-1.png
+
+- E1: ok — clear in the pictures
+- E2: ok — clear in the pictures
+- E3: ok — clear in the pictures
+- E4: ok — clear in the pictures
+- E5: ok — clear in the pictures
+- Q2: fixed — a message shows now
+  asks (C9): step 1 (click: Buy): nothing changed on the page after it
+
+## T1 at 1440px
+
+job: Buy a thing — 2 action(s), agreed 2
+user: a shopper on a phone
+pictures, in order:
+  0. start / — 05-SHOTS/task-t1-1440-0.png
+
+- E1: ok — clear in the pictures
+- E2: ok — clear in the pictures
+- E3: ok — clear in the pictures
+- E4: ok — clear in the pictures
+- E5: ok — clear in the pictures
+
+--- file .planning/phases/05.1-patch/
+
+--- file .planning/phases/05.1-patch/.keep
+
+--- file .planning/phases/05.1-patch/05.1-LAYOUT.md
+# Phase 5.1 layout
+
+<!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
+     reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
+     - user: one line — who uses these screens, how often, on what, and what
+       they already know. Agreed with the user BEFORE the sketch.
+     - url (optional): the app to open when the project has several, e.g.
+       http://localhost:{port:3100} ({port:<base>} = this phase's port).
+     - app (optional): the folder where Playwright is installed, e.g. apps/web.
+     - main_button: one line per page — "/path = Button text", or
+       "/path = css=<selector>", or "/path = none". Without "/path =" the
+       line holds for every page.
+     - expect (optional): "/path = text that must be visible on that page".
+     - waive (only with the user's yes), one line per accepted finding:
+       "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - tasks: none <reason> — only when these screens have no job to do and
+       the user agrees. -->
+
+user:
+sketch:
+pages:
+url:
+app:
+template:
+reference:
+main_button:
+expect:
+
+## Tasks
+
+<!-- The 1–3 jobs the user comes here to do, the most common first; one should
+     be the way the main job most often goes wrong. Agreed with the user BEFORE
+     the sketch (the gsdt-ux skill says how). gsdt-ui check walks each job and
+     takes a picture after every step. One block per job, like this:
+
+### T1: <the job, in the user's words>
+start: /path
+budget: 3
+- click: New visit
+- fill: Patient = Ada Lovelace
+- click: Save
+- see: Visit booked
+
+     Steps: click: <name> · fill: <field> = <value> · select: <field> = <option>
+     · press: <key> · see: <text>. A name is the text the user reads; use
+     css=<selector> only when there is none. budget: is the number of actions
+     (every step but see:) the user agreed to, from the chosen sketch.
+     at: 375 (or 1440) walks the job at one width only; default: both.
+
+     Screens behind a login: add a "## Sign in" section above this one, with
+     start: and the steps that sign a test user in. It runs once, first.
+     {env:NAME} in a value is read from the environment, never written down. -->
+
+## Sections, top to bottom
+
+1.
+
+## Main focus
+
+## Main button
+
+## Notes
+
+--- file package.json
+{ "scripts": { "dev": "gsdt-derive-port.sh <BASE>" } }
+
+--- file stub:calls.log
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://127.0.0.1:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://127.0.0.1:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://127.0.0.1:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://127.0.0.1:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://127.0.0.1:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://127.0.0.1:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/a/b-c <W>/app/.planning/phases/05-shop/05-SHOTS/a-b-c-375-b1e455.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/a/b-c <W>/app/.planning/phases/05-shop/05-SHOTS/a-b-c-768-b1e455.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/a/b-c <W>/app/.planning/phases/05-shop/05-SHOTS/a-b-c-1440-b1e455.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/d <W>/app/.planning/phases/05-shop/05-SHOTS/d-375-5bfe3d.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/d <W>/app/.planning/phases/05-shop/05-SHOTS/d-768-5bfe3d.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/d <W>/app/.planning/phases/05-shop/05-SHOTS/d-1440-5bfe3d.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/e <W>/app/.planning/phases/05-shop/05-SHOTS/e-375-c1f357.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/e <W>/app/.planning/phases/05-shop/05-SHOTS/e-768-c1f357.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/e <W>/app/.planning/phases/05-shop/05-SHOTS/e-1440-c1f357.png
+
+--- file stub:job.last
+repo	<W>/app
+out	<W>/walk-out/.run
+publish	<W>/walk-out
+phase	audit
+prefix	audit
+url	http://localhost:<PORT>
+layout	audit.md
+shots	walk-out
+minfont	12
+strict	0
+code	
+sketch	
+globalroot	<W>/global/node_modules
+axe	<PKG>/lib/vendor/axe-core/axe.min.js
+axever	4.13.0
+mode	walk
+user	a shopper
+task	{"id":"T1","name":"Buy a thing","start":"/","budget":1,"at":[375,1440],"steps":[{"verb":"click","arg":"Buy"},{"verb":"see","arg":"Paid"}]}
+
+@@@ 127 @@@
+### walk: again after the error: walk __WALK__ --out __OUT__
+rc=0
+--- stdout
+▶ walking 1 job(s) at http://localhost:<PORT>…
+✔ every job could be done — 1 question(s)
+  ? Q1 | / | 375 | C2 | possible clipped text in 1 element(s): div.box "long | text"
+  ? Q2 | T1 | 375 | C9 | step 1 (click: Buy): nothing changed on the page after it
+  report: <W>/walk-out/UX-WALK.md
+  sheet:  <W>/walk-out/index.html
+
+--- stderr
+
+--- file .gsd.conf
+base = develop
+install = none
+ui_gates = strict
+
+--- file .planning/
+
+--- file .planning/ROADMAP.md
+# Roadmap
+
+### Phase 5: Shop
+
+--- file .planning/design/
+
+--- file .planning/design/DESIGN.md
+# Design
+
+filled
+
+--- file .planning/design/refs/
+
+--- file .planning/design/refs/.gitkeep
+
+--- file .planning/phases/
+
+--- file .planning/phases/04-x/
+
+--- file .planning/phases/05-shop/
+
+--- file .planning/phases/05-shop/05-LAYOUT.md
+user: a shopper on a phone
+sketch: skip a test
+pages: /
+url: http://localhost:<PORT>
+
+## Sign in
+
+start: /login
+- fill: Password = {env:UI_PASSWORD}
+- click: Sign in
+
+## Tasks
+
+### T1: Buy a thing
+start: /
+budget: 2
+- click: Buy
+- click: Pay
+- see: Paid
+
+--- file .planning/phases/05-shop/05-SHOTS.md
+# Phase 5 screenshots
+
+skipped: a & b | c "d"
+
+--- file .planning/phases/05-shop/05-SHOTS/
+
+--- file .planning/phases/05-shop/05-SHOTS/.gitignore
+*
+
+--- file .planning/phases/05-shop/05-SHOTS/home-375-aaaaaa.png
+png capA
+
+--- file .planning/phases/05-shop/05-SHOTS/index.html
+html
+
+--- file .planning/phases/05-shop/05-UI-APPROVAL.md
+---
+status: waived
+reason: w
+by: unknown
+approved: <TS>
+capture: 
+---
+
+# Phase 5 UI approval
+
+The user chose not to look at the pages of this phase.
+
+--- file .planning/phases/05-shop/05-UI-CHECK.md
+---
+status: passed
+capture: capA
+code: <H>+<H>
+failures: 0
+waived: 0
+questions: 1
+unchecked: 0
+---
+
+## Failures
+
+None.
+
+## Questions
+
+- Q1 | / | 375 | C2 | possible clipped text in 1 element(s): div.box "long | text"
+- Q2 | T1 | 375 | C9 | step 1 (click: Buy): nothing changed on the page after it
+
+## Shots
+
+- / | 375 | home-375-aaaaaa.png
+
+## Walks
+
+- T1 | 375 | Buy a thing | 2 | 2 | done
+- T1 | 1440 | Buy a thing | 2 | 2 | done
+
+## Walk shots
+
+- T1 | 375 | 0 | start / | task-t1-375-0.png
+- T1 | 375 | 1 | click: Buy | task-t1-375-1.png
+- T1 | 1440 | 0 | start / | task-t1-1440-0.png
+
+--- file .planning/phases/05-shop/05-UI-LOOK.md
+---
+capture: capA
+---
+
+# Phase 5 UI look
+
+Open each picture below and answer every line after its colon with one of:
+
+    ok — <what you saw>          fixed — <what was wrong, what changed>
+    bad — <what is wrong>        n/a — <why the rule does not apply>
+
+An answer needs its text. `bad` keeps the step open: fix the page, run
+`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+
+## Rules
+
+R1 — One main focus per screen
+R2 — The main button is on the first screen, never covered
+R3 — More than ~12 items → search, filters or tabs
+R4 — One alignment system per page
+R5 — Consistent title casing
+R6 — Header and footer are lighter than the content
+R7 — No large empty areas; cards in a row have equal structure
+R8 — Images: same shape and treatment; no blank or near-empty images
+R9 — Nothing wraps alone onto its own row at any size
+R10 — Matches the chosen sketch: same sections, same order
+
+## Ease rules
+
+E1 — A first-time user finds each next action without help
+E2 — Plain words the user would say; no inside or tech terms
+E3 — Every action shows a result the user can see
+E4 — An error says what is wrong and how to fix it, and keeps what was typed
+E5 — Asks only what the job needs: no extra fields, steps or choices
+
+Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
+person in `user:` meets them — not from the code.
+E1 needs fresh eyes: you built these screens and know where everything is. Give a
+helper that has not seen the code only the `user:` line, the name of the job and the
+pictures one at a time, without the step labels. At each picture it says what it would
+do next and how sure it is. Write where it guessed another thing, hesitated or gave up
+(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
+pictures alone, and say so in the answer.
+
+## / at 375px
+
+picture: 05-SHOTS/home-375-aaaaaa.png
+
+- R1: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R2: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R3: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R4: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R5: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R6: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R7: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R8: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R9: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R10: ok — looks right in the picture
+  was: ok — looks right in the picture
+- Q1: fixed — the title wraps now
+  was: fixed — the title wraps now
+  asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+## T1 at 375px
+
+job: Buy a thing — 2 action(s), agreed 2
+user: a shopper on a phone
+pictures, in order:
+  0. start / — 05-SHOTS/task-t1-375-0.png
+  1. click: Buy — 05-SHOTS/task-t1-375-1.png
+
+- E1: ok — clear in the pictures
+- E2: ok — clear in the pictures
+- E3: ok — clear in the pictures
+- E4: ok — clear in the pictures
+- E5: ok — clear in the pictures
+- Q2: fixed — a message shows now
+  asks (C9): step 1 (click: Buy): nothing changed on the page after it
+
+## T1 at 1440px
+
+job: Buy a thing — 2 action(s), agreed 2
+user: a shopper on a phone
+pictures, in order:
+  0. start / — 05-SHOTS/task-t1-1440-0.png
+
+- E1: ok — clear in the pictures
+- E2: ok — clear in the pictures
+- E3: ok — clear in the pictures
+- E4: ok — clear in the pictures
+- E5: ok — clear in the pictures
+
+--- file .planning/phases/05.1-patch/
+
+--- file .planning/phases/05.1-patch/.keep
+
+--- file .planning/phases/05.1-patch/05.1-LAYOUT.md
+# Phase 5.1 layout
+
+<!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
+     reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
+     - user: one line — who uses these screens, how often, on what, and what
+       they already know. Agreed with the user BEFORE the sketch.
+     - url (optional): the app to open when the project has several, e.g.
+       http://localhost:{port:3100} ({port:<base>} = this phase's port).
+     - app (optional): the folder where Playwright is installed, e.g. apps/web.
+     - main_button: one line per page — "/path = Button text", or
+       "/path = css=<selector>", or "/path = none". Without "/path =" the
+       line holds for every page.
+     - expect (optional): "/path = text that must be visible on that page".
+     - waive (only with the user's yes), one line per accepted finding:
+       "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - tasks: none <reason> — only when these screens have no job to do and
+       the user agrees. -->
+
+user:
+sketch:
+pages:
+url:
+app:
+template:
+reference:
+main_button:
+expect:
+
+## Tasks
+
+<!-- The 1–3 jobs the user comes here to do, the most common first; one should
+     be the way the main job most often goes wrong. Agreed with the user BEFORE
+     the sketch (the gsdt-ux skill says how). gsdt-ui check walks each job and
+     takes a picture after every step. One block per job, like this:
+
+### T1: <the job, in the user's words>
+start: /path
+budget: 3
+- click: New visit
+- fill: Patient = Ada Lovelace
+- click: Save
+- see: Visit booked
+
+     Steps: click: <name> · fill: <field> = <value> · select: <field> = <option>
+     · press: <key> · see: <text>. A name is the text the user reads; use
+     css=<selector> only when there is none. budget: is the number of actions
+     (every step but see:) the user agreed to, from the chosen sketch.
+     at: 375 (or 1440) walks the job at one width only; default: both.
+
+     Screens behind a login: add a "## Sign in" section above this one, with
+     start: and the steps that sign a test user in. It runs once, first.
+     {env:NAME} in a value is read from the environment, never written down. -->
+
+## Sections, top to bottom
+
+1.
+
+## Main focus
+
+## Main button
+
+## Notes
+
+--- file package.json
+{ "scripts": { "dev": "gsdt-derive-port.sh <BASE>" } }
+
+--- file stub:calls.log
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://127.0.0.1:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://127.0.0.1:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://127.0.0.1:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://127.0.0.1:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://127.0.0.1:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://127.0.0.1:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/a/b-c <W>/app/.planning/phases/05-shop/05-SHOTS/a-b-c-375-b1e455.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/a/b-c <W>/app/.planning/phases/05-shop/05-SHOTS/a-b-c-768-b1e455.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/a/b-c <W>/app/.planning/phases/05-shop/05-SHOTS/a-b-c-1440-b1e455.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/d <W>/app/.planning/phases/05-shop/05-SHOTS/d-375-5bfe3d.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/d <W>/app/.planning/phases/05-shop/05-SHOTS/d-768-5bfe3d.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/d <W>/app/.planning/phases/05-shop/05-SHOTS/d-1440-5bfe3d.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/e <W>/app/.planning/phases/05-shop/05-SHOTS/e-375-c1f357.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/e <W>/app/.planning/phases/05-shop/05-SHOTS/e-768-c1f357.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/e <W>/app/.planning/phases/05-shop/05-SHOTS/e-1440-c1f357.png
+
+--- file stub:job.last
+repo	<W>/app
+out	<W>/walk-out/.run
+publish	<W>/walk-out
+phase	audit
+prefix	audit
+url	http://localhost:<PORT>
+layout	audit.md
+shots	walk-out
+minfont	12
+strict	0
+code	
+sketch	
+globalroot	<W>/global/node_modules
+axe	<PKG>/lib/vendor/axe-core/axe.min.js
+axever	4.13.0
+mode	walk
+user	a shopper
+task	{"id":"T1","name":"Buy a thing","start":"/","budget":1,"at":[375,1440],"steps":[{"verb":"click","arg":"Buy"},{"verb":"see","arg":"Paid"}]}
+
+@@@ 128 @@@
+### walk: the app is down: walk __WALK__ --out __OUT__
+rc=2
+--- stdout
+
+--- stderr
+✖ nothing answers at http://localhost:1 — start the app (e.g. npm run dev in this worktree), then re-run
+  recorded in <W>/walk-out/UX-WALK.md (status: error)
+
+--- file .gsd.conf
+base = develop
+install = none
+ui_gates = strict
+
+--- file .planning/
+
+--- file .planning/ROADMAP.md
+# Roadmap
+
+### Phase 5: Shop
+
+--- file .planning/design/
+
+--- file .planning/design/DESIGN.md
+# Design
+
+filled
+
+--- file .planning/design/refs/
+
+--- file .planning/design/refs/.gitkeep
+
+--- file .planning/phases/
+
+--- file .planning/phases/04-x/
+
+--- file .planning/phases/05-shop/
+
+--- file .planning/phases/05-shop/05-LAYOUT.md
+user: a shopper on a phone
+sketch: skip a test
+pages: /
+url: http://localhost:<PORT>
+
+## Sign in
+
+start: /login
+- fill: Password = {env:UI_PASSWORD}
+- click: Sign in
+
+## Tasks
+
+### T1: Buy a thing
+start: /
+budget: 2
+- click: Buy
+- click: Pay
+- see: Paid
+
+--- file .planning/phases/05-shop/05-SHOTS.md
+# Phase 5 screenshots
+
+skipped: a & b | c "d"
+
+--- file .planning/phases/05-shop/05-SHOTS/
+
+--- file .planning/phases/05-shop/05-SHOTS/.gitignore
+*
+
+--- file .planning/phases/05-shop/05-SHOTS/home-375-aaaaaa.png
+png capA
+
+--- file .planning/phases/05-shop/05-SHOTS/index.html
+html
+
+--- file .planning/phases/05-shop/05-UI-APPROVAL.md
+---
+status: waived
+reason: w
+by: unknown
+approved: <TS>
+capture: 
+---
+
+# Phase 5 UI approval
+
+The user chose not to look at the pages of this phase.
+
+--- file .planning/phases/05-shop/05-UI-CHECK.md
+---
+status: passed
+capture: capA
+code: <H>+<H>
+failures: 0
+waived: 0
+questions: 1
+unchecked: 0
+---
+
+## Failures
+
+None.
+
+## Questions
+
+- Q1 | / | 375 | C2 | possible clipped text in 1 element(s): div.box "long | text"
+- Q2 | T1 | 375 | C9 | step 1 (click: Buy): nothing changed on the page after it
+
+## Shots
+
+- / | 375 | home-375-aaaaaa.png
+
+## Walks
+
+- T1 | 375 | Buy a thing | 2 | 2 | done
+- T1 | 1440 | Buy a thing | 2 | 2 | done
+
+## Walk shots
+
+- T1 | 375 | 0 | start / | task-t1-375-0.png
+- T1 | 375 | 1 | click: Buy | task-t1-375-1.png
+- T1 | 1440 | 0 | start / | task-t1-1440-0.png
+
+--- file .planning/phases/05-shop/05-UI-LOOK.md
+---
+capture: capA
+---
+
+# Phase 5 UI look
+
+Open each picture below and answer every line after its colon with one of:
+
+    ok — <what you saw>          fixed — <what was wrong, what changed>
+    bad — <what is wrong>        n/a — <why the rule does not apply>
+
+An answer needs its text. `bad` keeps the step open: fix the page, run
+`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+
+## Rules
+
+R1 — One main focus per screen
+R2 — The main button is on the first screen, never covered
+R3 — More than ~12 items → search, filters or tabs
+R4 — One alignment system per page
+R5 — Consistent title casing
+R6 — Header and footer are lighter than the content
+R7 — No large empty areas; cards in a row have equal structure
+R8 — Images: same shape and treatment; no blank or near-empty images
+R9 — Nothing wraps alone onto its own row at any size
+R10 — Matches the chosen sketch: same sections, same order
+
+## Ease rules
+
+E1 — A first-time user finds each next action without help
+E2 — Plain words the user would say; no inside or tech terms
+E3 — Every action shows a result the user can see
+E4 — An error says what is wrong and how to fix it, and keeps what was typed
+E5 — Asks only what the job needs: no extra fields, steps or choices
+
+Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
+person in `user:` meets them — not from the code.
+E1 needs fresh eyes: you built these screens and know where everything is. Give a
+helper that has not seen the code only the `user:` line, the name of the job and the
+pictures one at a time, without the step labels. At each picture it says what it would
+do next and how sure it is. Write where it guessed another thing, hesitated or gave up
+(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
+pictures alone, and say so in the answer.
+
+## / at 375px
+
+picture: 05-SHOTS/home-375-aaaaaa.png
+
+- R1: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R2: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R3: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R4: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R5: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R6: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R7: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R8: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R9: ok — looks right in the picture
+  was: ok — looks right in the picture
+- R10: ok — looks right in the picture
+  was: ok — looks right in the picture
+- Q1: fixed — the title wraps now
+  was: fixed — the title wraps now
+  asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+## T1 at 375px
+
+job: Buy a thing — 2 action(s), agreed 2
+user: a shopper on a phone
+pictures, in order:
+  0. start / — 05-SHOTS/task-t1-375-0.png
+  1. click: Buy — 05-SHOTS/task-t1-375-1.png
+
+- E1: ok — clear in the pictures
+- E2: ok — clear in the pictures
+- E3: ok — clear in the pictures
+- E4: ok — clear in the pictures
+- E5: ok — clear in the pictures
+- Q2: fixed — a message shows now
+  asks (C9): step 1 (click: Buy): nothing changed on the page after it
+
+## T1 at 1440px
+
+job: Buy a thing — 2 action(s), agreed 2
+user: a shopper on a phone
+pictures, in order:
+  0. start / — 05-SHOTS/task-t1-1440-0.png
+
+- E1: ok — clear in the pictures
+- E2: ok — clear in the pictures
+- E3: ok — clear in the pictures
+- E4: ok — clear in the pictures
+- E5: ok — clear in the pictures
+
+--- file .planning/phases/05.1-patch/
+
+--- file .planning/phases/05.1-patch/.keep
+
+--- file .planning/phases/05.1-patch/05.1-LAYOUT.md
+# Phase 5.1 layout
+
+<!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
+     reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
+     - user: one line — who uses these screens, how often, on what, and what
+       they already know. Agreed with the user BEFORE the sketch.
+     - url (optional): the app to open when the project has several, e.g.
+       http://localhost:{port:3100} ({port:<base>} = this phase's port).
+     - app (optional): the folder where Playwright is installed, e.g. apps/web.
+     - main_button: one line per page — "/path = Button text", or
+       "/path = css=<selector>", or "/path = none". Without "/path =" the
+       line holds for every page.
+     - expect (optional): "/path = text that must be visible on that page".
+     - waive (only with the user's yes), one line per accepted finding:
+       "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - tasks: none <reason> — only when these screens have no job to do and
+       the user agrees. -->
+
+user:
+sketch:
+pages:
+url:
+app:
+template:
+reference:
+main_button:
+expect:
+
+## Tasks
+
+<!-- The 1–3 jobs the user comes here to do, the most common first; one should
+     be the way the main job most often goes wrong. Agreed with the user BEFORE
+     the sketch (the gsdt-ux skill says how). gsdt-ui check walks each job and
+     takes a picture after every step. One block per job, like this:
+
+### T1: <the job, in the user's words>
+start: /path
+budget: 3
+- click: New visit
+- fill: Patient = Ada Lovelace
+- click: Save
+- see: Visit booked
+
+     Steps: click: <name> · fill: <field> = <value> · select: <field> = <option>
+     · press: <key> · see: <text>. A name is the text the user reads; use
+     css=<selector> only when there is none. budget: is the number of actions
+     (every step but see:) the user agreed to, from the chosen sketch.
+     at: 375 (or 1440) walks the job at one width only; default: both.
+
+     Screens behind a login: add a "## Sign in" section above this one, with
+     start: and the steps that sign a test user in. It runs once, first.
+     {env:NAME} in a value is read from the environment, never written down. -->
+
+## Sections, top to bottom
+
+1.
+
+## Main focus
+
+## Main button
+
+## Notes
+
+--- file package.json
+{ "scripts": { "dev": "gsdt-derive-port.sh <BASE>" } }
+
+--- file stub:calls.log
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://127.0.0.1:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://127.0.0.1:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://127.0.0.1:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://127.0.0.1:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://127.0.0.1:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://127.0.0.1:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-375-a34fcb.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-768-a34fcb.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/cart <W>/app/.planning/phases/05-shop/05-SHOTS/cart-1440-a34fcb.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-375-35ec3b.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-768-35ec3b.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/ <W>/app/.planning/phases/05-shop/05-SHOTS/home-1440-35ec3b.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/a/b-c <W>/app/.planning/phases/05-shop/05-SHOTS/a-b-c-375-b1e455.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/a/b-c <W>/app/.planning/phases/05-shop/05-SHOTS/a-b-c-768-b1e455.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/a/b-c <W>/app/.planning/phases/05-shop/05-SHOTS/a-b-c-1440-b1e455.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/d <W>/app/.planning/phases/05-shop/05-SHOTS/d-375-5bfe3d.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/d <W>/app/.planning/phases/05-shop/05-SHOTS/d-768-5bfe3d.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/d <W>/app/.planning/phases/05-shop/05-SHOTS/d-1440-5bfe3d.png
+screenshot --viewport-size=375,812 --full-page http://localhost:<PORT>/e <W>/app/.planning/phases/05-shop/05-SHOTS/e-375-c1f357.png
+screenshot --viewport-size=768,1024 --full-page http://localhost:<PORT>/e <W>/app/.planning/phases/05-shop/05-SHOTS/e-768-c1f357.png
+screenshot --viewport-size=1440,900 --full-page http://localhost:<PORT>/e <W>/app/.planning/phases/05-shop/05-SHOTS/e-1440-c1f357.png
+
+--- file stub:job.last
+repo	<W>/app
+out	<W>/walk-out/.run
+publish	<W>/walk-out
+phase	audit
+prefix	audit
+url	http://localhost:<PORT>
+layout	audit.md
+shots	walk-out
+minfont	12
+strict	0
+code	
+sketch	
+globalroot	<W>/global/node_modules
+axe	<PKG>/lib/vendor/axe-core/axe.min.js
+axever	4.13.0
+mode	walk
+user	a shopper
+task	{"id":"T1","name":"Buy a thing","start":"/","budget":1,"at":[375,1440],"steps":[{"verb":"click","arg":"Buy"},{"verb":"see","arg":"Paid"}]}
+
+@@@ 129 @@@
+### walk: --out with files no walk wrote: walk __WALK__ --out __APP__
+rc=1
+--- stdout
+
+--- stderr
+✖ --out <W>/app is not empty and no walk wrote it — give a new folder (a walk replaces the pictures in its folder)
 
 --- file .gsd.conf
 base = develop
