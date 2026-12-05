@@ -2,92 +2,119 @@
 # missing
 missing
 @@@ 2 @@@
+# nouser
+nouser
+@@@ 3 @@@
+# empty user
+nouser
+@@@ 4 @@@
+# notasks
+notasks
+@@@ 5 @@@
+# a task inside a comment is no task
+notasks
+@@@ 6 @@@
+# tasks: none without a reason
+notasks
+@@@ 7 @@@
+# a drafted task is enough before the sketch
+nosketch
+@@@ 8 @@@
 # nosketch
 nosketch
-@@@ 3 @@@
+@@@ 9 @@@
 # skip
 skip
-@@@ 4 @@@
+@@@ 10 @@@
 # skip reason
 skip
-@@@ 5 @@@
+@@@ 11 @@@
 # skipper is a path
 badsketch
-@@@ 6 @@@
+@@@ 12 @@@
 # badsketch
 badsketch
-@@@ 7 @@@
+@@@ 13 @@@
 # no README → nowinner
 nowinner
-@@@ 8 @@@
+@@@ 14 @@@
 # winner "---\nwinner: v2\n---\n"
 v2
-@@@ 9 @@@
+@@@ 15 @@@
 # readme "---\nwinner: v2\n---\n"
 ok
-@@@ 10 @@@
+@@@ 16 @@@
 # winner "---\nwinner: \"v2\"\n---\n"
 v2
-@@@ 11 @@@
+@@@ 17 @@@
 # readme "---\nwinner: \"v2\"\n---\n"
 ok
-@@@ 12 @@@
+@@@ 18 @@@
 # winner "---\nwinner: null\n---\n"
 
-@@@ 13 @@@
+@@@ 19 @@@
 # readme "---\nwinner: null\n---\n"
 nowinner
-@@@ 14 @@@
+@@@ 20 @@@
 # winner "---\nwinner: ~\n---\n"
 
-@@@ 15 @@@
+@@@ 21 @@@
 # readme "---\nwinner: ~\n---\n"
 nowinner
-@@@ 16 @@@
+@@@ 22 @@@
 # winner "---\nwinner: none\n---\n"
 
-@@@ 17 @@@
+@@@ 23 @@@
 # readme "---\nwinner: none\n---\n"
 nowinner
-@@@ 18 @@@
+@@@ 24 @@@
 # winner "---\nwinner:\n---\n"
 
-@@@ 19 @@@
+@@@ 25 @@@
 # readme "---\nwinner:\n---\n"
 nowinner
-@@@ 20 @@@
+@@@ 26 @@@
 # winner "winner: v2\n"
 
-@@@ 21 @@@
+@@@ 27 @@@
 # readme "winner: v2\n"
 nowinner
-@@@ 22 @@@
+@@@ 28 @@@
 # winner "---\ntitle: x\n---\nwinner: v2\n"
 
-@@@ 23 @@@
+@@@ 29 @@@
 # readme "---\ntitle: x\n---\nwinner: v2\n"
 nowinner
-@@@ 24 @@@
+@@@ 30 @@@
 # winner "---\nwinner: 'a b'\n---\n"
 ab
-@@@ 25 @@@
+@@@ 31 @@@
 # readme "---\nwinner: 'a b'\n---\n"
 ok
-@@@ 26 @@@
+@@@ 32 @@@
 # nopages
 nopages
-@@@ 27 @@@
+@@@ 33 @@@
 # ok
 ok
-@@@ 28 @@@
+@@@ 34 @@@
+# badtasks: no start, no budget
+badtasks
+@@@ 35 @@@
+# ok with a task
+ok
+@@@ 36 @@@
+# badtasks: no action
+badtasks
+@@@ 37 @@@
 # shots
 missing
-@@@ 29 @@@
+@@@ 38 @@@
 # shots
 ok
-@@@ 30 @@@
+@@@ 39 @@@
 # shots
 skip
-@@@ 31 @@@
+@@@ 40 @@@
 # shots
 ok

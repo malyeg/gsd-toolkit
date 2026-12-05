@@ -3,9 +3,11 @@
 //   node src/launch.mjs ui-check <job file>
 //
 // Opens every page of a phase at three widths in the PROJECT's Playwright,
-// measures it (C1–C8), takes the pictures, and writes into the job's `out`
-// folder: the PNGs, index.html (the sheet) and UI-CHECK.md. bin/gsdt-ui
-// publishes that folder only when this finished.
+// measures it (C1–C8), takes the pictures, then walks every job of the phase
+// (`## Tasks` in the LAYOUT: C9, C10; docs/plan-ux.md) with a picture after
+// each step, and writes into the job's `out` folder: the PNGs, index.html (the
+// sheet) and UI-CHECK.md. bin/gsdt-ui publishes that folder only when this
+// finished.
 //
 // Exit: 0 passed, 1 failed checks, 2 could not run (the reason is in
 // <out>/error.txt and on stderr).
@@ -14,8 +16,9 @@
 // project code with the user's rights — like the project's test suite. It
 // uses the library API only and never loads a Playwright config file.
 //
-// The job file is `key<TAB>value` lines; page, main_button, expect and waive
-// may repeat (bin/gsdt-ui writes it from <P>-LAYOUT.md and .gsd.conf).
+// The job file is `key<TAB>value` lines; page, main_button, expect, waive and
+// task may repeat (bin/gsdt-ui writes it from <P>-LAYOUT.md and .gsd.conf).
+// `task` and `signin` hold one JSON object each (src/ui.ts TaskDef).
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -35,6 +38,9 @@ const BUDGET_MS = 30000; // per page and width: load, fonts, images, expect
 const CUT = 200; // longest message in the committed report
 const MAX_PER_CHECK = 50; // findings of one check in one picture
 const WAIVABLE = ['C1', 'C3', 'C4', 'C5', 'C6', 'C7'];
+const STEP_MS = 8000; // one step of a walked job: finding its target, doing it
+const QUIET_MS = 3000; // after an action: the longest wait for the page to come to rest
+const SLOW_MS = 1000; // an action the page answers later than this is a question: did the user see it working?
 
 // The few Playwright members used (no playwright dependency).
 interface PwLocator {
@@ -47,6 +53,9 @@ interface PwHandle {
   isVisible(): Promise<boolean>;
   boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null>;
   evaluate(fn: (node: any) => unknown): Promise<unknown>;
+  click(o: { timeout: number }): Promise<void>;
+  fill(value: string, o: { timeout: number }): Promise<void>;
+  selectOption(value: { label: string }, o: { timeout: number }): Promise<unknown>;
 }
 interface PwRequest { resourceType(): string }
 interface PwResponse { request(): PwRequest; status(): number; url(): string }
@@ -58,10 +67,14 @@ interface PwPage {
   evaluate(fn: any, arg?: any): Promise<any>;
   getByText(t: string): PwLocator;
   getByRole(role: string, o: { name: string; exact: boolean }): PwLocator;
+  getByLabel(t: string, o: { exact: boolean }): PwLocator;
+  getByPlaceholder(t: string, o: { exact: boolean }): PwLocator;
   locator(sel: string): PwLocator;
   screenshot(o: { path: string; fullPage: boolean; animations: string }): Promise<unknown>;
+  waitForLoadState(state: string, o: { timeout: number }): Promise<void>;
+  keyboard: { press(key: string): Promise<void> };
 }
-interface PwContext { newPage(): Promise<PwPage>; close(): Promise<void> }
+interface PwContext { newPage(): Promise<PwPage>; close(): Promise<void>; storageState(): Promise<unknown> }
 interface PwBrowser {
   newContext(o: Record<string, unknown>): Promise<PwContext>;
   close(): Promise<void>;
@@ -90,19 +103,28 @@ export interface Job {
   publish?: string; layout?: string; shots?: string; code?: string; sketch?: string;
   globalroot?: string; approot?: string; approot_from?: string;
   axe?: string; axever?: string; axeSource?: string;
+  /** the jobs to walk, the sign-in steps, who the screens are for, why there is no job */
+  task: string[]; tasks: Task[]; signin?: string; signIn?: Task; user?: string; tasksnone?: string;
+  /** `walk` = gsdt-ui walk: no phase, pages are optional */
+  mode?: string;
 }
+export interface Step { verb: string; arg: string }
+export interface Task { id: string; name: string; start: string; budget: number | null; at: number[]; steps: Step[] }
 export interface Waiver { check: string; page: string; size: string; target: string; reason: string; used?: boolean }
-export interface Conf { button: Record<string, string>; expect: Record<string, string>; waivers: Waiver[] }
+export interface Conf { button: Record<string, string>; expect: Record<string, string>; waivers: Waiver[]; state?: unknown; secrets?: Array<[string, string]> }
 interface Finding { check: string; target: string; msg: string }
 interface Note { check: string; msg: string }
 export interface Shot { page: string; width: number; file: string; found: Finding[]; asked: Note[]; listed: Note[]; unchecked: Note[] }
+export interface WalkStep { n: number; label: string; file: string }
+/** one job walked at one width */
+export interface Walk { id: string; name: string; width: number; start: string; actions: number; budget: number | null; done: boolean; steps: WalkStep[]; found: Finding[]; asked: Note[]; listed: Note[] }
 export interface Playwright {
   name: string; version: string; dir: string; root: string; global?: boolean;
   load: () => { chromium?: PwChromium };
 }
 
 export function readJob(file: string): Job {
-  const j: Record<string, any> = { page: [], main_button: [], expect: [], waive: [] };
+  const j: Record<string, any> = { page: [], main_button: [], expect: [], waive: [], task: [] };
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
     const i = line.indexOf('\t');
     if (i < 1) continue;
@@ -110,7 +132,15 @@ export function readJob(file: string): Job {
     if (Array.isArray(j[k])) j[k].push(v); else j[k] = v;
   }
   for (const k of ['repo', 'out', 'url', 'phase', 'prefix']) if (!j[k]) cannot(`the job file has no ${k}`);
-  if (!j.page.length) cannot('the job file lists no page');
+  const task = (text: string, what: string): Task => {
+    let t: any;
+    try { t = JSON.parse(text); } catch { return cannot(`the job file's ${what} is not JSON`); }
+    if (!t || typeof t.id !== 'string' || typeof t.start !== 'string' || !Array.isArray(t.steps)) cannot(`the job file's ${what} has no id, start or steps`);
+    return { id: t.id, name: String(t.name ?? ''), start: t.start, budget: typeof t.budget === 'number' ? t.budget : null, at: Array.isArray(t.at) ? t.at.map(Number) : [], steps: t.steps.map((x: any) => ({ verb: String(x.verb), arg: String(x.arg) })) };
+  };
+  j.tasks = j.task.map((t: string) => task(t, 'task'));
+  if (j.signin) j.signIn = task(j.signin, 'signin');
+  if (!j.page.length && !(j.mode === 'walk' && j.tasks.length)) cannot(j.mode === 'walk' ? 'the file has no task to walk and no page' : 'the job file lists no page');
   j.pages = j.page.map((p: string) => (p.startsWith('/') ? p : '/' + p));
   j.minfont = Number(j.minfont || 12);
   j.budget = Number(j.budget) >= 1000 ? Number(j.budget) : BUDGET_MS;
@@ -356,6 +386,12 @@ async function mainButton(page: PwPage, want: string, width: number, height: num
 }
 
 // ── one picture ─────────────────────────────────────────────────────────────
+function contextOptions(conf: Conf, width: number, height: number): Record<string, unknown> {
+  const o: Record<string, unknown> = { viewport: { width, height }, deviceScaleFactor: 1, bypassCSP: true, reducedMotion: 'reduce' };
+  if (conf.state !== undefined) o.storageState = conf.state; // signed in (## Sign in)
+  return o;
+}
+
 async function shoot(browser: PwBrowser, job: Job, conf: Conf, pagePath: string, [width, height]: readonly [number, number], file: string): Promise<Shot> {
   const found: Finding[] = [];
   const asked: Note[] = [];
@@ -365,7 +401,7 @@ async function shoot(browser: PwBrowser, job: Job, conf: Conf, pagePath: string,
     if (found.filter((f) => f.check === check).length < MAX_PER_CHECK) found.push({ check, target: cell(target), msg: cell(msg) });
   };
 
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, bypassCSP: true, reducedMotion: 'reduce' });
+  const context = await browser.newContext(contextOptions(conf, width, height));
   const page = await context.newPage();
   const okImages: string[] = [];
   page.on('pageerror', (e) => add('C6', 'page error', e && e.message ? e.message : String(e)));
@@ -436,11 +472,254 @@ async function shoot(browser: PwBrowser, job: Job, conf: Conf, pagePath: string,
   return { page: pagePath, width, file: shot ? file : '', found, asked, listed, unchecked };
 }
 
+// ── a walked job (docs/plan-ux.md) ──────────────────────────────────────────
+// A task is the steps a user takes to get one job done. The walk does them in
+// the real page and takes a picture of the screen after each one.
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const unq = (s: string): string => s.trim().replace(/^(["'“”‘’])(.*)(["'“”‘’])$/, '$2').trim();
+class StepFail extends Error {}
+const stepFail = (msg: string): never => { throw new StepFail(msg); };
+export const stepLabel = (s: Step): string => `${s.verb}: ${s.arg}`;
+
+/** `<field> = <value>` → [field, value]; the first ` = ` splits */
+export function fieldValue(arg: string): [string, string] {
+  const m = /^(.*?[^ \t])[ \t]+=[ \t]*(.*)$/.exec(arg);
+  return m ? [unq(m[1] as string), unq(m[2] as string)] : [unq(arg), ''];
+}
+
+/** the `{env:NAME}` slots of every step: the values to type, and what to hide in a report */
+export function envSecrets(tasks: Task[], env: NodeJS.ProcessEnv = process.env): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const t of tasks) for (const s of t.steps) for (const m of s.arg.matchAll(/\{env:([A-Za-z_][A-Za-z0-9_]*)\}/g)) {
+    const name = m[1] as string;
+    const v = env[name];
+    if (v === undefined || v === '') cannot(`${t.id === 'sign-in' ? 'Sign in' : t.id} needs the environment variable ${name} ({env:${name}} in "${stepLabel(s)}") — set it, then run again`);
+    if (!out.some(([n]) => n === name)) out.push([name, v as string]);
+  }
+  return out;
+}
+const withEnv = (s: string, secrets: Array<[string, string]>): string => s.replace(/\{env:([A-Za-z_][A-Za-z0-9_]*)\}/g, (all, n) => (secrets.find(([k]) => k === n) ?? ['', all])[1]);
+/** a typed secret never reaches a report */
+export const redact = (s: string, secrets: Array<[string, string]>): string =>
+  // the longest first: a secret that contains another one must not leave its tail behind
+  [...secrets].sort((a, b) => b[1].length - a[1].length).reduce((t, [n, v]) => (v.length >= 3 ? t.split(v).join(`{env:${n}}`) : t), s);
+
+// Runs in the browser: count what changes in the document from now on.
+function watch(): void {
+  const w = window;
+  w.__gsdtM = 0;
+  if (w.__gsdtO) w.__gsdtO.disconnect();
+  w.__gsdtO = new w.MutationObserver((l: any[]) => { w.__gsdtM += l.length; });
+  w.__gsdtO.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+}
+
+/** wait until the page is at rest; the number of changes since `watch`, or null when it is another document now.
+ *  `mark.last` moves to the time of the last thing the user could see: a later change, or another document loaded. */
+async function quiet(page: PwPage, live: Set<unknown>, maxMs: number, mark?: { last: number; nav?: boolean }): Promise<number | null> {
+  const until = Date.now() + maxMs;
+  let last: number | null | undefined, since = Date.now();
+  for (;;) {
+    let n: number | null;
+    try { n = await page.evaluate(() => (typeof window.__gsdtM === 'number' ? window.__gsdtM : null)); }
+    catch {
+      n = null;
+      await page.waitForLoadState('load', { timeout: Math.max(500, until - Date.now()) }).catch(() => {});
+      if (mark && !mark.nav) { mark.nav = true; mark.last = Date.now(); }
+    }
+    if (n !== last) { if (mark && last !== undefined) mark.last = Date.now(); last = n; since = Date.now(); }
+    if ((Date.now() - since >= 300 && live.size === 0) || Date.now() >= until) return n;
+    await sleep(75);
+  }
+}
+
+async function visibleOnes(loc: PwLocator, ms: number): Promise<PwHandle[]> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const seen: PwHandle[] = [];
+    for (const h of await loc.all().catch(() => [] as PwHandle[])) if (await h.isVisible().catch(() => false)) seen.push(h);
+    if (seen.length || Date.now() >= until) return seen;
+    await sleep(100);
+  }
+}
+
+const CLICK_ROLES = ['button', 'link', 'tab', 'menuitem', 'checkbox', 'radio', 'switch', 'option'];
+function clickTarget(page: PwPage, name: string): PwLocator {
+  if (name.startsWith('css=')) return page.locator(name.slice(4));
+  let loc = page.getByRole(CLICK_ROLES[0] as string, { name, exact: true });
+  for (const r of CLICK_ROLES.slice(1)) loc = loc.or(page.getByRole(r, { name, exact: true }));
+  return loc;
+}
+function fieldTarget(page: PwPage, name: string): PwLocator {
+  if (name.startsWith('css=')) return page.locator(name.slice(4));
+  return page.getByLabel(name, { exact: true }).or(page.getByPlaceholder(name, { exact: true }))
+    .or(page.getByRole('textbox', { name, exact: true })).or(page.getByRole('combobox', { name, exact: true }));
+}
+
+/** do one step; throws StepFail with the reason in the user's words. Returns notes for the look, and whether "nothing changed" may be asked. */
+async function doStep(page: PwPage, step: Step, secrets: Array<[string, string]>, ms: number): Promise<{ notes: string[]; plain: boolean }> {
+  const notes: string[] = [];
+  const one = async (loc: PwLocator, name: string, what: string): Promise<PwHandle> => {
+    const seen = await visibleOnes(loc, ms);
+    if (!seen.length) stepFail(name.startsWith('css=') ? `nothing on the screen matches ${name}` : `nothing on the screen is ${what} "${name}"`);
+    if (seen.length > 1) notes.push(`${seen.length} things on this screen are ${what} "${name}"; the first one was used`);
+    return seen[0] as PwHandle;
+  };
+  const tried = async (act: Promise<unknown>, how: string, hint = ''): Promise<void> => {
+    try { await act; } catch (e) { stepFail(`${how}: ${redact(firstLine(e), secrets)}${hint}`); }
+  };
+  switch (step.verb) {
+    case 'click': {
+      const name = unq(step.arg);
+      const h = await one(clickTarget(page, name), name, 'called');
+      const tag = String(await h.evaluate((n: any) => n.tagName).catch(() => ''));
+      await tried(h.click({ timeout: ms }), 'it could not be clicked (covered, or disabled?)');
+      // a native checkbox, radio or option changes no markup: never ask "nothing changed" for it
+      return { notes, plain: !['INPUT', 'LABEL', 'SELECT', 'OPTION'].includes(tag) };
+    }
+    case 'fill': {
+      const [field, value] = fieldValue(step.arg);
+      const h = await one(fieldTarget(page, field), field, 'a field called');
+      await tried(h.fill(withEnv(value, secrets), { timeout: ms }), 'it could not be typed into');
+      return { notes, plain: false };
+    }
+    case 'select': {
+      const [field, value] = fieldValue(step.arg);
+      const h = await one(fieldTarget(page, field), field, 'a field called');
+      await tried(h.selectOption({ label: withEnv(value, secrets) }, { timeout: ms }), `"${value}" could not be chosen`, ' (a drop-down that is not a <select>: use two click: steps)');
+      return { notes, plain: false };
+    }
+    case 'press':
+      await tried(page.keyboard.press(unq(step.arg)), 'the key could not be pressed');
+      return { notes, plain: true };
+    case 'see': {
+      const text = unq(step.arg);
+      if (!(await visibleOnes(page.getByText(text), ms)).length) stepFail(`the text "${text}" did not show`);
+      return { notes, plain: false };
+    }
+    default:
+      return stepFail(`"${step.verb}" is not a step`);
+  }
+}
+
+/** open a task's start page in a new context; '' = loaded, else why not */
+async function openStart(page: PwPage, job: Job, start: string): Promise<string> {
+  try {
+    const target = new URL(job.url.replace(/\/$/, '') + start);
+    const res = await page.goto(target.href, { waitUntil: 'load', timeout: job.budget });
+    const now = new URL(page.url());
+    if (res && res.status() >= 400) return `HTTP ${res.status()}`;
+    if (now.origin !== target.origin || now.pathname.replace(/\/+$/, '') !== target.pathname.replace(/\/+$/, '')) return `landed on ${now.pathname} (another page — a login or a redirect?)`;
+  } catch (e) {
+    return `could not open the page: ${firstLine(e)}`;
+  }
+  return '';
+}
+
+function trackRequests(page: PwPage): Set<unknown> {
+  const live = new Set<unknown>();
+  page.on('request', (r: PwRequest) => { if (['xhr', 'fetch', 'document'].includes(r.resourceType())) live.add(r); });
+  page.on('requestfinished', (r) => { live.delete(r); });
+  page.on('requestfailed', (r) => { live.delete(r); });
+  return live;
+}
+
+/** `## Sign in`: do the steps once and return the browser state every later context starts from */
+async function signIn(browser: PwBrowser, job: Job, conf: Conf, t: Task): Promise<unknown> {
+  const secrets = conf.secrets ?? [];
+  const ms = Math.min(STEP_MS, job.budget);
+  const context = await browser.newContext(contextOptions(conf, 1440, 900));
+  try {
+    const page = await context.newPage();
+    const live = trackRequests(page);
+    const bad = await openStart(page, job, t.start);
+    if (bad) cannot(`Sign in: ${t.start} did not open: ${bad}`);
+    for (const [i, s] of t.steps.entries()) {
+      await page.evaluate(watch).catch(() => {});
+      try { await doStep(page, s, secrets, ms); } catch (e) {
+        if (e instanceof StepFail) cannot(`Sign in stopped at step ${i + 1} (${cell(stepLabel(s))}): ${e.message} — nothing was checked`);
+        throw e;
+      }
+      if (s.verb !== 'see') await quiet(page, live, Math.min(QUIET_MS, job.budget));
+    }
+    return await context.storageState();
+  } finally { await context.close(); }
+}
+
+async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, height]: readonly [number, number]): Promise<Walk> {
+  const secrets = conf.secrets ?? [];
+  const w: Walk = { id: t.id, name: t.name, width, start: t.start, actions: t.steps.filter((s) => s.verb !== 'see').length, budget: t.budget, done: false, steps: [], found: [], asked: [], listed: [] };
+  const add = (check: string, target: string, msg: string) => {
+    if (w.found.filter((f) => f.check === check).length < MAX_PER_CHECK) w.found.push({ check, target: cell(target), msg: cell(redact(msg, secrets)) });
+  };
+  const ms = Math.min(STEP_MS, job.budget);
+  const rest = Math.min(QUIET_MS, job.budget);
+  const context = await browser.newContext(contextOptions(conf, width, height));
+  const page = await context.newPage();
+  const live = trackRequests(page);
+  let at = 'start';
+  page.on('pageerror', (e) => add('C6', at, e && e.message ? e.message : String(e)));
+  page.on('console', (m) => { if (m.type() === 'error' && w.listed.length < 20) w.listed.push({ check: 'C6', msg: cell(redact(`console error at ${at}: ${m.text()}`, secrets)) }); });
+  let lastHash = '';
+  const picture = async (n: number, label: string, dropSame: boolean): Promise<void> => {
+    const file = `task-${t.id.toLowerCase()}-${width}-${n}.png`;
+    try {
+      await page.addStyleTag({ content: NO_MOTION }).catch(() => {});
+      await page.screenshot({ path: path.join(job.out, file), fullPage: false, animations: 'disabled' });
+      const h = createHash('sha256').update(fs.readFileSync(path.join(job.out, file))).digest('hex');
+      if (dropSame && h === lastHash) { fs.rmSync(path.join(job.out, file), { force: true }); return; }
+      lastHash = h;
+      w.steps.push({ n, label: cell(label), file });
+    } catch (e) {
+      w.listed.push({ check: 'C9', msg: cell(`no picture of step ${n}: ${firstLine(e)}`) });
+    }
+  };
+  try {
+    const bad = await openStart(page, job, t.start);
+    if (bad) {
+      add('C9', 'start', `${t.start} did not open: ${bad}`);
+      await picture(0, `stopped: start ${t.start}`, false);
+      return w;
+    }
+    await page.addStyleTag({ content: NO_MOTION }).catch(() => {});
+    await page.evaluate(watch).catch(() => {});
+    await quiet(page, live, rest);
+    await picture(0, `start ${t.start}`, false);
+    for (const [i, s] of t.steps.entries()) {
+      const n = i + 1;
+      at = `step ${n} ${stepLabel(s)}`;
+      const urlBefore = page.url();
+      await page.evaluate(watch).catch(() => {});
+      let r: { notes: string[]; plain: boolean };
+      try { r = await doStep(page, s, secrets, ms); } catch (e) {
+        if (!(e instanceof StepFail)) throw e;
+        add('C9', at, e.message);
+        await picture(n, `stopped: ${stepLabel(s)}`, false);
+        return w;
+      }
+      for (const note of r.notes) w.asked.push({ check: 'C9', msg: cell(`step ${n} (${stepLabel(s)}): ${note}`) });
+      if (s.verb !== 'see') {
+        const acted = Date.now(), mark = { last: acted };
+        const changes = await quiet(page, live, rest, mark);
+        if (changes === null) await page.evaluate(watch).catch(() => {}); // another document: let it come to rest too
+        if (changes === null) await quiet(page, live, rest, mark);
+        const took = mark.last - acted;
+        if (took >= SLOW_MS) w.asked.push({ check: 'C9', msg: cell(`step ${n} (${stepLabel(s)}): the page took ${(took / 1000).toFixed(1)} s to answer — does the user see that it is working?`) });
+        if (r.plain && changes === 0 && page.url() === urlBefore) w.asked.push({ check: 'C9', msg: cell(`step ${n} (${stepLabel(s)}): nothing changed on the page after it — does the user see a result?`) });
+      }
+      await picture(n, stepLabel(s), s.verb === 'see');
+    }
+    w.done = true;
+    if (w.budget !== null && w.actions > w.budget) add('C10', 'budget', `the job takes ${w.actions} actions; the agreed budget is ${w.budget} — fewer steps, or a new budget: with the user's yes`);
+    return w;
+  } finally { await context.close(); }
+}
+
 // ── the report ──────────────────────────────────────────────────────────────
 export interface Report { status: string; capture: string; failures: string[]; waived: string[]; questions: string[]; unchecked: string[] }
 
-export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[]): Report {
+export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[], walks: Walk[] = []): Report {
   const failures: string[] = [], waived: string[] = [], questions: string[] = [], unchecked: string[] = [], listed: string[] = [], lines: string[] = [];
+  const walkLines: string[] = [], walkShots: string[] = [];
   for (const s of shots) {
     for (const f of s.found) {
       const w = conf.waivers.find((x) => x.check === f.check && (x.page === '*' || x.page === s.page)
@@ -453,12 +732,30 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[]): Rep
     for (const l of s.listed) listed.push(`${l.check} | ${s.page} | ${s.width} | ${l.msg}`);
     if (s.file) lines.push(`${s.page} | ${s.width} | ${s.file}`);
   }
+  // the walked jobs: a broken step (C9) or a job over its budget (C10) is never waived
+  for (const w of walks) {
+    for (const f of w.found) {
+      const wv = f.check === 'C9' || f.check === 'C10' ? undefined : conf.waivers.find((x) => x.check === f.check && x.page === '*'
+        && (x.size === '*' || x.size === String(w.width)) && (x.target === '*' || f.target.includes(x.target)));
+      const line = `${f.check} | ${w.id} | ${w.width} | ${f.target} | ${f.msg}`;
+      if (wv) { wv.used = true; waived.push(`${line} — waived: ${cell(wv.reason)}`); } else failures.push(line);
+    }
+    for (const q of w.asked) questions.push(`Q${questions.length + 1} | ${w.id} | ${w.width} | ${q.check} | ${q.msg}`);
+    for (const l of w.listed) listed.push(`${l.check} | ${w.id} | ${w.width} | ${l.msg}`);
+    const last = w.steps[w.steps.length - 1];
+    walkLines.push(`${w.id} | ${w.width} | ${cell(w.name)} | ${w.actions} | ${w.budget ?? '-'} | ${w.done ? 'done' : `stopped at step ${last ? last.n : 0}`}`);
+    for (const st of w.steps) walkShots.push(`${w.id} | ${w.width} | ${st.n} | ${st.label} | ${st.file}`);
+  }
+  const tasks = job.tasks ?? [];
+  for (const t of tasks) if (t.budget === null) unchecked.push(`C10 | ${t.id} | * | budget: is not set for this job in ${job.layout || 'LAYOUT.md'} (the number of actions the user agreed to)`);
+  if (!tasks.length && !job.tasksnone) unchecked.push(`C9 | * | * | no job was walked: ${job.layout || 'LAYOUT.md'} has no ## Tasks (the jobs the user comes to do, or tasks: none <reason>)`);
   for (const p of job.pages) if (!conf.button[p]) unchecked.push(`C7 | ${p} | * | main_button: is not set for this page in ${job.layout || 'LAYOUT.md'} (a text, css=<selector>, or none)`);
   for (const w of conf.waivers) if (!w.used) listed.push(`waive | ${w.page} | ${w.size} | matched nothing: ${w.check} ${cell(w.target)}`);
 
   const h = createHash('sha256');
-  for (const s of [...shots].filter((x) => x.file).sort((a, b) => (a.file < b.file ? -1 : 1))) {
-    h.update(s.file + '\0' + createHash('sha256').update(fs.readFileSync(path.join(job.out, s.file))).digest('hex') + '\n');
+  const pictured = [...shots.filter((x) => x.file).map((x) => x.file), ...walks.flatMap((w) => w.steps.map((st) => st.file))];
+  for (const file of pictured.sort((a, b) => (a < b ? -1 : 1))) {
+    h.update(file + '\0' + createHash('sha256').update(fs.readFileSync(path.join(job.out, file))).digest('hex') + '\n');
   }
   const capture = h.digest('hex').slice(0, 12);
   const failed = failures.length > 0 || (job.strict && unchecked.length > 0);
@@ -471,27 +768,39 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[]): Rep
     '---',
     `status: ${status}`, `capture: ${capture}`, `taken: ${taken}`, `code: ${job.code || ''}`,
     `url: ${job.url}`, `runner: ${runner}`, `axe: ${job.axever || 'none'}`,
-    `failures: ${failures.length}`, `waived: ${waived.length}`, `questions: ${questions.length}`, `unchecked: ${unchecked.length}`,
+    `failures: ${failures.length}`, `waived: ${waived.length}`, `questions: ${questions.length}`, `unchecked: ${unchecked.length}`, `walks: ${walks.length}`,
     '---', '',
-    `# Phase ${job.phase} UI check`, '',
-    `Written by \`gsdt-ui check ${job.phase}\` — do not edit. The pictures and the sheet are in`,
-    `\`${job.shots || 'SHOTS'}/\` (local, not committed). Fields: check | page | width | target | what.`, '',
+    job.mode === 'walk' ? `# UX walk: ${job.phase}` : `# Phase ${job.phase} UI check`, '',
+    job.mode === 'walk' ? `Written by \`gsdt-ui walk\`. The pictures and the sheet (index.html) are beside this file.`
+      : `Written by \`gsdt-ui check ${job.phase}\` — do not edit. The pictures and the sheet are in`,
+    job.mode === 'walk' ? 'Fields: check | page or job | width | target | what.'
+      : `\`${job.shots || 'SHOTS'}/\` (local, not committed). Fields: check | page or job | width | target | what.`, '',
+    ...(job.user ? [`For: ${cut(job.user)}`, ''] : []),
     section('Failures', failures, 'None.'),
     section('Waived', waived, 'None.'),
     section('Questions', questions, 'None.'),
     section('Not checked', unchecked, 'None.'),
     section('Listed', listed, 'None.'),
     section('Shots', lines, 'None.'),
+    section('Walks', walkLines, job.tasksnone ? `None: ${cut(job.tasksnone)}` : 'None.'),
+    section('Walk shots', walkShots, 'None.'),
   ].join('\n');
   fs.writeFileSync(path.join(job.out, 'UI-CHECK.md'), md);
 
   const group = (p: string) => shots.filter((s) => s.page === p);
   const sketch = job.sketch && !/^skip/.test(job.sketch)
     ? `<p>Chosen sketch: <a href="${esc(path.relative(job.publish || job.out, path.resolve(job.repo, job.sketch)))}/">${esc(job.sketch)}</a></p>` : '';
+  const pic = (file: string, alt: string) => `<a href="${encodeURIComponent(file)}"><img loading="lazy" src="${encodeURIComponent(file)}" alt="${esc(alt)}"></a>`;
+  const jobs = tasks.map((t) => {
+    const mine = walks.filter((w) => w.id === t.id);
+    return `<h2>${esc(t.id)} — ${esc(t.name)}</h2>` + mine.map((w) => `<h3>${w.width}px · ${w.actions} action${w.actions === 1 ? '' : 's'}${w.budget !== null ? ` (agreed ${w.budget})` : ''}${w.done ? '' : ' · <span class="stop">stopped</span>'}`
+      + ` · <a href="${esc(job.url.replace(/\/$/, '') + t.start)}">try it yourself</a></h3>`
+      + `<div class="row">${w.steps.map((st) => `<figure class="s${w.width}"><figcaption>${st.n} · ${esc(st.label)}</figcaption>${pic(st.file, `${t.id} step ${st.n} at ${w.width}px`)}</figure>`).join('')}</div>`).join('');
+  }).join('\n');
   const ul = (title: string, list: string[]) => (list.length ? `<h3>${esc(title)} (${list.length})</h3><ul>${list.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '');
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Phase ${esc(job.phase)} — pictures</title>
+<title>${job.mode === 'walk' ? esc(job.phase) : `Phase ${esc(job.phase)}`} — pictures</title>
 <style>
 body{font:15px/1.5 system-ui,sans-serif;margin:0;padding:24px;background:#f4f4f5;color:#18181b}
 h1{margin:0 0 4px}h2{margin:40px 0 12px;padding-top:16px;border-top:1px solid #d4d4d8}h3{margin:16px 0 4px;font-size:15px}
@@ -500,14 +809,20 @@ h1{margin:0 0 4px}h2{margin:40px 0 12px;padding-top:16px;border-top:1px solid #d
 figure{margin:0;flex:none}figcaption{font-weight:600;margin-bottom:4px}
 img{display:block;border:1px solid #d4d4d8;background:#fff;max-height:1400px;width:auto}
 .w375 img{max-width:280px}.w768 img{max-width:420px}.w1440 img{max-width:760px}
+.s375 img{max-width:220px}.s768 img{max-width:320px}.s1440 img{max-width:560px}
+.s375 figcaption,.s768 figcaption,.s1440 figcaption{font-weight:500;max-width:560px}.s375 figcaption{max-width:220px}.s768 figcaption{max-width:320px}
+.stop{color:#b91c1c;font-weight:600}.part{margin:48px 0 0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#52525b}
 ul{margin:0;padding-left:20px}li{word-break:break-word}
 </style></head><body>
-<h1>Phase ${esc(job.phase)} — pictures</h1>
+<h1>${job.mode === 'walk' ? esc(job.phase) : `Phase ${esc(job.phase)}`} — pictures</h1>
 <p><span class="status">${esc(status)}</span> <span class="meta">capture ${esc(capture)} · ${esc(taken)} · ${esc(job.url)}</span></p>
+${job.user ? `<p>For: ${esc(job.user)}</p>` : ''}
 ${sketch}
 ${ul('Failures', failures)}${ul('Questions for the look', questions)}${ul('Not checked', unchecked)}${ul('Waived', waived)}
+${jobs ? `<p class="part">The jobs, step by step</p>\n${jobs}` : ''}
+${jobs && job.pages.length ? '<p class="part">The pages, as they open</p>' : ''}
 ${job.pages.map((p) => `<h2>${esc(p)}</h2><div class="row">${group(p).map((s) => (s.file
-    ? `<figure class="w${s.width}"><figcaption>${s.width}px</figcaption><a href="${encodeURIComponent(s.file)}"><img loading="lazy" src="${encodeURIComponent(s.file)}" alt="${esc(p)} at ${s.width}px"></a></figure>`
+    ? `<figure class="w${s.width}"><figcaption>${s.width}px</figcaption>${pic(s.file, `${p} at ${s.width}px`)}</figure>`
     : `<figure><figcaption>${s.width}px</figcaption><p>no picture</p></figure>`)).join('')}</div>`).join('\n')}
 </body></html>
 `;
@@ -528,6 +843,8 @@ export async function runJob(jobFile: string): Promise<number> {
       waivers: readWaivers(j.waive, j.pages),
     };
     if (j.axe && fs.existsSync(j.axe)) j.axeSource = fs.readFileSync(j.axe, 'utf8');
+    // every {env:NAME} must be set before a browser starts
+    conf.secrets = envSecrets([...(j.signIn ? [j.signIn] : []), ...j.tasks]);
     const pw = findPlaywright(j);
     const { chromium } = pw.load();
     if (!chromium) return cannot(`${pw.name} in ${pw.root} has no chromium export`);
@@ -539,15 +856,21 @@ export async function runJob(jobFile: string): Promise<number> {
       return 2;
     }
     const shots: Shot[] = [];
+    const walks: Walk[] = [];
     try {
+      if (j.signIn) conf.state = await signIn(browser, j, conf, j.signIn);
       for (const p of j.pages) {
         const slug = p.replace(/^\//, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/-$/, '') || 'home';
         for (const size of SIZES) shots.push(await shoot(browser, j, conf, p, size, `${slug}-${size[0]}-${gitHash(p).slice(0, 6)}.png`));
       }
+      // the jobs come after the pages: a walk changes the app's data
+      for (const t of j.tasks) {
+        for (const size of SIZES) if ((t.at.length ? t.at : [375, 1440]).includes(size[0])) walks.push(await walk(browser, j, conf, t, size));
+      }
     } finally { await browser.close(); }
-    if (!shots.some((s) => s.file)) cannot('no picture could be taken');
-    const r = report(j, conf, pw, shots);
-    process.stdout.write(`status=${r.status}\ncapture=${r.capture}\nfailures=${r.failures.length}\nwaived=${r.waived.length}\nquestions=${r.questions.length}\nunchecked=${r.unchecked.length}\n`);
+    if (!shots.some((s) => s.file) && !walks.some((w) => w.steps.length)) cannot('no picture could be taken');
+    const r = report(j, conf, pw, shots, walks);
+    process.stdout.write(`status=${r.status}\ncapture=${r.capture}\nfailures=${r.failures.length}\nwaived=${r.waived.length}\nquestions=${r.questions.length}\nunchecked=${r.unchecked.length}\nwalks=${walks.length}\n`);
     return r.status === 'passed' ? 0 : 1;
   } catch (e) {
     const msg = e instanceof CannotRun ? e.message : `the runner crashed: ${String((e instanceof Error && e.stack) || e).split('\n').slice(0, 3).join(' ')}`;

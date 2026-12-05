@@ -428,7 +428,7 @@ group('rule 5: ui_gates = strict', (add) => {
     mk({ conf: `base = develop\ninstall = none\nui_gates = strict\n${extra}`, branch, files });
   const STUB = '<!-- gsd:design-stub';
   const sketchReadme = '---\nwinner: a\n---\n';
-  const layoutOk = 'sketch: .planning/sketches/s1\npages: /home\nurl: http://localhost:3000\n';
+  const layoutOk = 'user: a shopper\ntasks: none a page to read\nsketch: .planning/sketches/s1\npages: /home\nurl: http://localhost:3000\n';
   const sets: Record<string, Record<string, string>> = {
     none: {},
     stub_design: { '.planning/design/DESIGN.md': `${STUB}\n` },

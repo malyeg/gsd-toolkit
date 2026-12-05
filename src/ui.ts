@@ -35,6 +35,20 @@ R7|No large empty areas; cards in a row have equal structure
 R8|Images: same shape and treatment; no blank or near-empty images
 R9|Nothing wraps alone onto its own row at any size
 R10|Matches the chosen sketch: same sections, same order`;
+/** `E<n>|<rule>` lines — the ease rules a walked job is held against (docs/plan-ux.md) */
+export const UX_RULES = `E1|A first-time user finds each next action without help
+E2|Plain words the user would say; no inside or tech terms
+E3|Every action shows a result the user can see
+E4|An error says what is wrong and how to fix it, and keeps what was typed
+E5|Asks only what the job needs: no extra fields, steps or choices
+E6|The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7|Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8|The same thing has the same name, look and place on every screen
+E9|A wait shows that something is happening`;
+/** the step verbs of a task (`- <verb>: <what>`); every verb but `see` is an action */
+export const TASK_VERBS = ['click', 'fill', 'select', 'press', 'see'];
+/** the widths a task is walked at when it has no `at:` line */
+export const TASK_WIDTHS = [375, 1440];
 
 // ── small helpers ───────────────────────────────────────────────────────────
 
@@ -102,6 +116,9 @@ function splitPipe(s: string): string[] {
   return s.split(' | ');
 }
 
+/** the widths of UI_WIDTHS as numbers */
+const SIZES_W: number[] = UI_WIDTHS.split(' ').map(Number);
+
 // ── gates, design, layout ───────────────────────────────────────────────────
 
 /** gsd_ui_gates — any checkout → warn | strict | off */
@@ -140,19 +157,148 @@ export function uiWinner(sketchDir: string): string {
   return w === '' || w === 'null' || w === '~' || w === 'none' ? '' : w;
 }
 
-export type LayoutState = 'missing' | 'nosketch' | 'badsketch' | 'nowinner' | 'nopages' | 'skip' | 'ok';
+export type LayoutState = 'missing' | 'nosketch' | 'badsketch' | 'nowinner' | 'nopages' | 'skip' | 'nouser' | 'notasks' | 'badtasks' | 'ok';
 
-/** gsd_ui_layout_state */
+/** gsd_ui_layout_state — the user and the jobs come before the sketch (docs/plan-ux.md) */
 export function uiLayoutState(checkout: string, pdir: string, p: string): LayoutState {
   const f = `${pdir}/${p}-LAYOUT.md`;
   if (!isFile(f)) return 'missing';
   const s = uiField(f, 'sketch');
-  if (s === '') return 'nosketch';
   if (s === 'skip' || new RegExp(`^skip${SP}`).test(s)) return 'skip';
+  const t = uiTasks(f);
+  if (uiField(f, 'user') === '') return 'nouser';
+  if (t.none === '' && t.tasks.length === 0) return 'notasks';
+  if (s === '') return 'nosketch';
   if (!isDir(`${checkout}/${s}`)) return 'badsketch';
   if (uiWinner(`${checkout}/${s}`) === '') return 'nowinner';
   if (uiField(f, 'pages') === '') return 'nopages';
+  if (t.problems.length > 0) return 'badtasks';
   return 'ok';
+}
+
+// ── the jobs of a phase: `## Sign in` and `## Tasks` in <P>-LAYOUT.md ─────────
+
+export interface TaskStep { verb: string; arg: string }
+export interface TaskDef { id: string; name: string; start: string; budget: number | null; at: number[]; steps: TaskStep[] }
+export interface Tasks {
+  /** `## Sign in` — run once before the pages and the tasks (null = none) */
+  signin: TaskDef | null;
+  tasks: TaskDef[];
+  /** the reason of a `tasks: none <reason>` line ('' = no such line) */
+  none: string;
+  /** why the jobs cannot be walked as written, one line each */
+  problems: string[];
+}
+
+/** the number of actions in a task: every step but `see` */
+export function taskActions(t: TaskDef): number {
+  return t.steps.filter((x) => x.verb !== 'see').length;
+}
+
+/** the jobs written in a LAYOUT (or a `gsdt-ui walk` file). Lines inside an HTML comment are skipped. */
+export function uiTasks(file: string): Tasks {
+  const out: Tasks = { signin: null, tasks: [], none: '', problems: [] };
+  const text = readText(file);
+  if (text === null || !isFile(file)) return out;
+  const bad = (m: string): void => void out.problems.push(m);
+  const widths = SIZES_W;
+  let section: '' | 'signin' | 'tasks' = '';
+  let cur: TaskDef | null = null;
+  let comment = false;
+  for (const raw of lines(text)) {
+    // an HTML comment may hold examples: nothing inside one counts, the text around it does
+    let l0 = raw;
+    if (comment) {
+      const e = l0.indexOf('-->');
+      if (e < 0) continue;
+      l0 = l0.slice(e + 3);
+      comment = false;
+    }
+    for (;;) {
+      const a = l0.indexOf('<!--');
+      if (a < 0) break;
+      const e = l0.indexOf('-->', a + 4);
+      if (e < 0) {
+        l0 = l0.slice(0, a);
+        comment = true;
+        break;
+      }
+      l0 = l0.slice(0, a) + l0.slice(e + 3);
+    }
+    const l = l0.replace(TRAIL_SP, '');
+    const none = /^tasks:[ \t]*none(?:[ \t]+(.*))?$/.exec(l);
+    if (none) {
+      out.none = (none[1] ?? '').trim();
+      if (out.none === '') bad('tasks: none needs a reason (tasks: none <why these screens have no job>)');
+      continue;
+    }
+    if (/^## /.test(l)) {
+      const h = l.slice(3).trim().toLowerCase();
+      section = h === 'sign in' ? 'signin' : h === 'tasks' ? 'tasks' : '';
+      cur = null;
+      if (section === 'signin') {
+        if (out.signin !== null) bad('two ## Sign in sections');
+        cur = { id: 'sign-in', name: 'Sign in', start: '', budget: null, at: [], steps: [] };
+        out.signin = cur;
+      }
+      continue;
+    }
+    if (section === '') continue;
+    if (/^### /.test(l)) {
+      if (section !== 'tasks') continue; // a sub-heading inside ## Sign in changes nothing
+      cur = null;
+      const m = /^### (T[0-9]+):[ \t]*(.*)$/.exec(l);
+      if (!m || (m[2] as string) === '') {
+        bad(`a task heading must be "### T<n>: <name>": ${l}`);
+        continue;
+      }
+      const id = m[1] as string;
+      if (out.tasks.some((x) => x.id === id)) bad(`two tasks are called ${id}`);
+      cur = { id, name: m[2] as string, start: '', budget: null, at: [], steps: [] };
+      out.tasks.push(cur);
+      continue;
+    }
+    if (cur === null) continue;
+    const who = cur.id === 'sign-in' ? 'Sign in' : cur.id;
+    const kv = /^(start|budget|at):[ \t]*(.*)$/.exec(l);
+    if (kv) {
+      const v = kv[2] as string;
+      if (kv[1] === 'start') cur.start = v;
+      else if (kv[1] === 'budget') {
+        if (/^[0-9]+$/.test(v) && Number(v) >= 1) cur.budget = Number(v);
+        else bad(`${who}: budget: must be a number of actions (1 or more), not "${v}"`);
+      } else {
+        for (const w of v.replace(/,/g, ' ').split(/[ \t]+/).filter((x) => x !== '')) {
+          const n = Number(w.replace(/px$/, ''));
+          if (widths.includes(n)) { if (!cur.at.includes(n)) cur.at.push(n); } else bad(`${who}: at: ${w} is not a width (${widths.join(', ')})`);
+        }
+      }
+      continue;
+    }
+    const st = /^- ([A-Za-z]+):[ \t]*(.*)$/.exec(l);
+    if (!st) continue;
+    const verb = (st[1] as string).toLowerCase();
+    const arg = st[2] as string;
+    const n = cur.steps.length + 1;
+    if (!TASK_VERBS.includes(verb)) bad(`${who} step ${n}: "${verb}" is not a step (${TASK_VERBS.join(', ')})`);
+    else if (arg === '') bad(`${who} step ${n}: ${verb}: needs a name`);
+    else if ((verb === 'fill' || verb === 'select') && !/[^ \t][ \t]+=[ \t]*/.test(arg)) bad(`${who} step ${n}: ${verb}: needs "<field> = <value>"`);
+    cur.steps.push({ verb, arg });
+  }
+  const whole = (t: TaskDef, signin: boolean): void => {
+    const who = signin ? 'Sign in' : t.id;
+    if (t.start === '') bad(`${who} has no start: (the URL path where it begins, e.g. start: /visits)`);
+    else if (!t.start.startsWith('/')) bad(`${who}: start: must be a URL path that begins with / (not "${t.start}")`);
+    if (taskActions(t) === 0) bad(`${who} has no action (a "- click: …", "- fill: … = …", "- select: … = …" or "- press: …" line)`);
+    if (!signin) {
+      if (t.budget === null && !out.problems.some((x) => x.startsWith(`${who}: budget:`))) bad(`${who} has no budget: (the number of actions the user agreed to, from the chosen sketch)`);
+      if (t.at.length === 0) t.at = [...TASK_WIDTHS];
+      t.at.sort((a, b) => a - b);
+    }
+  };
+  if (out.signin !== null) whole(out.signin, true);
+  for (const t of out.tasks) whole(t, false);
+  return out;
 }
 
 /** gsd_ui_shots_state — missing | skip | ok */
@@ -225,18 +371,28 @@ export function uiPlaywrightInstalled(checkout: string): 'project' | 'global' | 
 
 // ── the rendered-page check (gsdt-ui check / look / approve) ────────────────
 
-/** gsd_ui_rules — `R<n>|<rule>` lines: the project's (DESIGN.md `- R<n>: …`), else the defaults */
-export function uiRules(checkout: string): string[] {
+/** `<letter><n>|<rule>` lines from DESIGN.md (`- R<n>: …`), else the defaults */
+function designRules(checkout: string, letter: string, defaults: string): string[] {
   const t = readText(uiDesignFile(checkout));
   const out: string[] = [];
   if (t !== null) {
-    const re = new RegExp(`^- (R[0-9]+):${SP}*([^\\n]*[^ \\t\\n\\r\\f\\v])${SP}*$`);
+    const re = new RegExp(`^- (${letter}[0-9]+):${SP}*([^\\n]*[^ \\t\\n\\r\\f\\v])${SP}*$`);
     for (const l of lines(t)) {
       const m = re.exec(l);
       if (m) out.push(`${m[1]}|${m[2]}`);
     }
   }
-  return out.length > 0 ? out : UI_RULES.split('\n');
+  return out.length > 0 ? out : defaults.split('\n');
+}
+
+/** gsd_ui_rules — `R<n>|<rule>` lines: the project's (DESIGN.md `- R<n>: …`), else the defaults */
+export function uiRules(checkout: string): string[] {
+  return designRules(checkout, 'R', UI_RULES);
+}
+
+/** `E<n>|<rule>` lines — the ease rules: the project's (DESIGN.md `- E<n>: …`), else the defaults */
+export function uxRules(checkout: string): string[] {
+  return designRules(checkout, 'E', UX_RULES);
 }
 
 /** gsd_ui_fm — the value of `key` in the file's frontmatter */
@@ -402,6 +558,18 @@ export function uiLookKeys(checkout: string, pdir: string, p: string): string[] 
       if (awkEq(qp[1] ?? '', page) && awkEq(qp[2] ?? '', w)) out.push(`${page}|${w}|${qp[0] ?? ''}`);
     }
   }
+  // a walked job (`## Walks`: T1 | 375 | …) is held against the ease rules, once per walk
+  const ease = uxRules(checkout).map((r) => r.split('|')[0] as string);
+  for (const line of uiCheckList(f, 'Walks')) {
+    const parts = splitPipe(line);
+    const id = parts[0] ?? '';
+    const w = parts[1] ?? '';
+    for (const e of ease) if (e !== '') out.push(`${id}|${w}|${e}`);
+    for (const q of questions) {
+      const qp = splitPipe(q);
+      if (awkEq(qp[1] ?? '', id) && awkEq(qp[2] ?? '', w)) out.push(`${id}|${w}|${qp[0] ?? ''}`);
+    }
+  }
   return out;
 }
 
@@ -423,10 +591,10 @@ export function uiLookAnswers(file: string): string[] {
       }
       continue;
     }
-    if (page !== '' && /^- [RQ][0-9]+:/.test(l)) {
+    if (page !== '' && /^- [RQE][0-9]+:/.test(l)) {
       const f = l.replace(/^[ \t\n]+/, '').replace(/[ \t\n]+$/, '').split(/[ \t\n]+/);
       const id = (f[1] ?? '').replace(/:$/, '');
-      const rest = l.replace(/^- [RQ][0-9]+:[ \t]*/, '');
+      const rest = l.replace(/^- [RQE][0-9]+:[ \t]*/, '');
       const verdict = rest.replace(/[ \t].*$/, '');
       let text = rest.replace(/^[^ \t]+[ \t]*/, '');
       text = text.replace(/^(—|--|-|:)[ \t]*/, '').replace(/[ \t]+$/, '');
@@ -672,6 +840,15 @@ them for this project; keep the \`- R<n>: \` form.
 
 `;
 
+const DESIGN_EASE_TEXT = `
+## Ease rules
+
+Every job \`gsdt-ui check\` walks (\`## Tasks\` in \`<P>-LAYOUT.md\`) is held
+against these, from the pictures of its steps. Edit them for this project's
+users; keep the \`- E<n>: \` form.
+
+`;
+
 /** gsd_ui_scaffold_design — create the DESIGN.md stub + refs/ when missing; never overwrites */
 export function uiScaffoldDesign(checkout: string): void {
   const d = `${checkout}/.planning/design`;
@@ -682,7 +859,10 @@ export function uiScaffoldDesign(checkout: string): void {
     const rules = UI_RULES.split('\n')
       .map((l) => l.replace(/^(R[0-9]+)\|/, '- $1: '))
       .join('\n');
-    writeFileSync(`${d}/DESIGN.md`, `${DESIGN_STUB_TEXT}${rules}\n`);
+    const ease = UX_RULES.split('\n')
+      .map((l) => l.replace(/^(E[0-9]+)\|/, '- $1: '))
+      .join('\n');
+    writeFileSync(`${d}/DESIGN.md`, `${DESIGN_STUB_TEXT}${rules}\n${DESIGN_EASE_TEXT}${ease}\n`);
   } catch {
     // bash: mkdir/cat errors go to stderr and the function carries on
   }
@@ -697,7 +877,9 @@ export function uiLayoutTemplate(file: string, n: string): void {
       `# Phase ${n} layout
 
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
-     reads sketch: and pages:; gsdt-ui check reads the rest.
+     reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
+     - user: one line — who uses these screens, how often, on what, and what
+       they already know. Agreed with the user BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -706,8 +888,11 @@ export function uiLayoutTemplate(file: string, n: string): void {
        line holds for every page.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
-       "<check> | <page> | <width> | <target> | <reason>"  (* = any). -->
+       "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - tasks: none <reason> — only when these screens have no job to do and
+       the user agrees. -->
 
+user:
 sketch:
 pages:
 url:
@@ -716,6 +901,31 @@ template:
 reference:
 main_button:
 expect:
+
+## Tasks
+
+<!-- The 1–3 jobs the user comes here to do, the most common first; one should
+     be the way the main job most often goes wrong. Agreed with the user BEFORE
+     the sketch (the gsdt-ux skill says how). gsdt-ui check walks each job and
+     takes a picture after every step. One block per job, like this:
+
+### T1: <the job, in the user's words>
+start: /path
+budget: 3
+- click: New visit
+- fill: Patient = Ada Lovelace
+- click: Save
+- see: Visit booked
+
+     Steps: click: <name> · fill: <field> = <value> · select: <field> = <option>
+     · press: <key> · see: <text>. A name is the text the user reads; use
+     css=<selector> only when there is none. budget: is the number of actions
+     (every step but see:) the user agreed to, from the chosen sketch.
+     at: 375 (or 1440) walks the job at one width only; default: both.
+
+     Screens behind a login: add a "## Sign in" section above this one, with
+     start: and the steps that sign a test user in. It runs once, first.
+     {env:NAME} in a value is read from the environment, never written down. -->
 
 ## Sections, top to bottom
 

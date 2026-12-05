@@ -1,0 +1,262 @@
+@@@ 1 @@@
+# sign in + two tasks
+{
+ "signin": {
+  "id": "sign-in",
+  "name": "Sign in",
+  "start": "/login",
+  "budget": null,
+  "at": [],
+  "steps": [
+   {
+    "verb": "fill",
+    "arg": "Email = {env:UI_USER}"
+   },
+   {
+    "verb": "click",
+    "arg": "Sign in"
+   },
+   {
+    "verb": "see",
+    "arg": "Today"
+   }
+  ]
+ },
+ "tasks": [
+  {
+   "id": "T1",
+   "name": "Book a visit",
+   "start": "/visits",
+   "budget": 3,
+   "at": [
+    375,
+    1440
+   ],
+   "steps": [
+    {
+     "verb": "click",
+     "arg": "New visit"
+    },
+    {
+     "verb": "fill",
+     "arg": "Patient = Ada = B"
+    },
+    {
+     "verb": "click",
+     "arg": "Save"
+    },
+    {
+     "verb": "see",
+     "arg": "Visit booked"
+    }
+   ]
+  },
+  {
+   "id": "T2",
+   "name": "Name missing",
+   "start": "/visits",
+   "budget": 2,
+   "at": [
+    375,
+    1440
+   ],
+   "steps": [
+    {
+     "verb": "click",
+     "arg": "New visit"
+    },
+    {
+     "verb": "press",
+     "arg": "Enter"
+    }
+   ]
+  }
+ ],
+ "none": "",
+ "problems": []
+}
+@@@ 2 @@@
+# CRLF reads the same
+{
+ "signin": null,
+ "tasks": [
+  {
+   "id": "T1",
+   "name": "A",
+   "start": "/",
+   "budget": 1,
+   "at": [
+    375,
+    1440
+   ],
+   "steps": [
+    {
+     "verb": "click",
+     "arg": "Go"
+    }
+   ]
+  }
+ ],
+ "none": "",
+ "problems": []
+}
+@@@ 3 @@@
+# every problem
+{
+ "signin": {
+  "id": "sign-in",
+  "name": "Sign in",
+  "start": "",
+  "budget": null,
+  "at": [],
+  "steps": []
+ },
+ "tasks": [
+  {
+   "id": "T1",
+   "name": "A",
+   "start": "",
+   "budget": null,
+   "at": [
+    375,
+    1440
+   ],
+   "steps": [
+    {
+     "verb": "tap",
+     "arg": "x"
+    },
+    {
+     "verb": "fill",
+     "arg": "nothing"
+    },
+    {
+     "verb": "click",
+     "arg": ""
+    }
+   ]
+  },
+  {
+   "id": "T1",
+   "name": "Twice",
+   "start": "visits",
+   "budget": null,
+   "at": [
+    375,
+    1440
+   ],
+   "steps": [
+    {
+     "verb": "see",
+     "arg": "only"
+    }
+   ]
+  },
+  {
+   "id": "T2",
+   "name": "No budget",
+   "start": "/",
+   "budget": null,
+   "at": [
+    375,
+    1440
+   ],
+   "steps": [
+    {
+     "verb": "click",
+     "arg": "Go"
+    }
+   ]
+  }
+ ],
+ "none": "",
+ "problems": [
+  "two ## Sign in sections",
+  "a task heading must be \"### T<n>: <name>\": ### Book",
+  "a task heading must be \"### T<n>: <name>\": ### T1:",
+  "T1 step 1: \"tap\" is not a step (click, fill, select, press, see)",
+  "T1 step 2: fill: needs \"<field> = <value>\"",
+  "T1 step 3: click: needs a name",
+  "T1: budget: must be a number of actions (1 or more), not \"zero\"",
+  "T1: at: 500 is not a width (375, 768, 1440)",
+  "two tasks are called T1",
+  "T1: budget: must be a number of actions (1 or more), not \"0\"",
+  "Sign in has no start: (the URL path where it begins, e.g. start: /visits)",
+  "Sign in has no action (a \"- click: …\", \"- fill: … = …\", \"- select: … = …\" or \"- press: …\" line)",
+  "T1 has no start: (the URL path where it begins, e.g. start: /visits)",
+  "T1: start: must be a URL path that begins with / (not \"visits\")",
+  "T1 has no action (a \"- click: …\", \"- fill: … = …\", \"- select: … = …\" or \"- press: …\" line)",
+  "T2 has no budget: (the number of actions the user agreed to, from the chosen sketch)"
+ ]
+}
+@@@ 4 @@@
+# tasks: none with a reason
+{
+ "signin": null,
+ "tasks": [],
+ "none": "a page to read",
+ "problems": []
+}
+@@@ 5 @@@
+# tasks: none without one
+{
+ "signin": null,
+ "tasks": [],
+ "none": "",
+ "problems": [
+  "tasks: none needs a reason (tasks: none <why these screens have no job>)"
+ ]
+}
+@@@ 6 @@@
+# a comment beside a step, a heading inside Sign in
+{
+ "signin": {
+  "id": "sign-in",
+  "name": "Sign in",
+  "start": "/login",
+  "budget": null,
+  "at": [],
+  "steps": [
+   {
+    "verb": "click",
+    "arg": "Sign in"
+   }
+  ]
+ },
+ "tasks": [
+  {
+   "id": "T1",
+   "name": "A",
+   "start": "/",
+   "budget": 2,
+   "at": [
+    375,
+    1440
+   ],
+   "steps": [
+    {
+     "verb": "click",
+     "arg": "Save"
+    },
+    {
+     "verb": "click",
+     "arg": "Go"
+    },
+    {
+     "verb": "see",
+     "arg": "Done"
+    }
+   ]
+  }
+ ],
+ "none": "",
+ "problems": []
+}
+@@@ 7 @@@
+# inside a comment nothing counts
+{
+ "signin": null,
+ "tasks": [],
+ "none": "",
+ "problems": []
+}

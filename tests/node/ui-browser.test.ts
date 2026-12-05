@@ -232,4 +232,124 @@ test('the sheet escapes what it shows', { skip: NO_BROWSER }, async () => {
   fileHas('…it is shown as text', sheet, '&lt;img src=x onerror=alert(2)&gt;');
 });
 
+// ── the jobs: `## Tasks` walked step by step (docs/plan-ux.md) ──────────────────
+const SHOTS = path.join(PD, '07-SHOTS');
+const SHEET = path.join(SHOTS, 'index.html');
+const checkWith = (env: Env): number => { const r = g(['check', '7'], { GSD_PLAYWRIGHT_ROOT: PWROOT, ...env }); OUT = r.out; return r.status; };
+const pictures = (re: RegExp): number => files(SHOTS).filter((f) => re.test(f)).length;
+
+test('a job is walked: a picture after each step, a strip on the sheet, ease lines in the look', { skip: NO_BROWSER }, () => {
+  layout('user: a receptionist on a phone, 30 times a day', 'pages: /flow.html', 'main_button: New visit', '', '## Tasks', '',
+    '### T1: Book a visit', 'start: /flow.html', 'budget: 4',
+    '- click: New visit', '- fill: Patient = Ada Lovelace', '- select: Kind = Follow-up', '- click: "Save"', '- see: Visit booked: Follow-up');
+  const rc = check();
+  is('exit 0', rc, 0);
+  is('status: passed, nothing open, two walks (375 and 1440)', `${fmv('status')}/${fmv('failures')}/${fmv('unchecked')}/${fmv('questions')}/${fmv('walks')}`, 'passed/0/0/0/2');
+  is('the walk is recorded with its actions and budget', finds('Walks', 'T1 | 375 | Book a visit | 4 | 4 | done'), 1);
+  is('…at the wide width too', finds('Walks', 'T1 | 1440 | Book a visit | 4 | 4 | done'), 1);
+  is('a picture of the start and one after each action (see: adds none when nothing changed)', finds('Walk shots', 'T1 | 375 | '), 5);
+  is('…named by its step', finds('Walk shots', 'T1 | 375 | 2 | fill: Patient = Ada Lovelace | task-t1-375-2.png'), 1);
+  is('…and on disk', `${pictures(/^task-t1-375-[0-9]\.png$/)}/${pictures(/^task-t1-1440-[0-9]\.png$/)}`, '5/5');
+  is('the pages are still pictured', finds('Shots', '/flow.html | '), 3);
+  fileHas('the sheet shows the job first', SHEET, '<h2>T1 — Book a visit</h2>');
+  fileHas('…with its count against the budget', SHEET, '4 actions (agreed 4)');
+  fileHas('…a link to try it', SHEET, `<a href="http://127.0.0.1:${PORT}/flow.html">try it yourself</a>`);
+  fileHas('…each step labelled', SHEET, '<figcaption>4 · click: &quot;Save&quot;</figcaption>');
+  fileHas('…and who it is for', SHEET, 'For: a receptionist on a phone, 30 times a day');
+  ok('the jobs come before the pages', read(SHEET).indexOf('<h2>T1 — Book a visit</h2>') < read(SHEET).indexOf('<h2>/flow.html</h2>'));
+  const cap = fmv('capture');
+  check();
+  is('the same walk gives the same capture id', fmv('capture'), cap);
+  const r = g(['look', '7']);
+  is('look: exit 0', r.status, 0);
+  const LOOK = path.join(PD, '07-UI-LOOK.md');
+  fileHas('the look has a block per walk', LOOK, /^## T1 at 375px\n\njob: Book a visit — 4 action\(s\), agreed 4\nuser: a receptionist on a phone, 30 times a day\npictures, in order:\n {2}0\. start \/flow\.html — 07-SHOTS\/task-t1-375-0\.png$/m);
+  is('…with one line per ease rule and walk', lf(read(LOOK)).split('\n').filter((l) => /^- E[1-5]: $/.test(l)).length, 10);
+  is('…beside the layout lines of the pages', lf(read(LOOK)).split('\n').filter((l) => /^- R[0-9]+: $/.test(l)).length, 30);
+  has('status: the ease lines are open', g(['status', '7']).out, 'open        ui-look');
+});
+
+test('a step that cannot be done, a job over its budget, and the questions', { skip: NO_BROWSER }, () => {
+  const jobs = ['', '## Tasks', '',
+    '### T1: Broken', 'start: /flow.html', 'budget: 3', 'at: 375', '- click: New visit', '- click: Submit now', '- see: never',
+    '### T2: Too long', 'start: /flow.html', 'budget: 1', 'at: 1440', '- click: Remind me', '- click: Export', '- see: Exported',
+    '### T3: Gone', 'start: /nope.html', 'budget: 1', 'at: 375', '- click: X',
+    '### T4: Name missing', 'start: /flow.html', 'budget: 2', 'at: 375', '- click: New visit', '- click: Save', "- see: Enter the patient's name",
+    '### T5: Never shows', 'start: /flow.html', 'budget: 1', 'at: 375', '- click: New visit', '- see: Text that never comes',
+    '### T6: Print', 'start: /flow.html', 'budget: 1', 'at: 375', '- click: Print list', '- see: Printed'];
+  layout('user: a receptionist', 'pages: /flow.html', 'main_button: none', ...jobs);
+  const rc = check();
+  is('exit 1', rc, 1);
+  is('C9 nothing on the screen has that name', finds('Failures', 'C9 | T1 | 375 | step 2 click: Submit now | nothing on the screen is called "Submit now"'), 1);
+  is('…the walk stops there', finds('Walks', 'T1 | 375 | Broken | 2 | 3 | stopped at step 2'), 1);
+  is('…with a picture of where', finds('Walk shots', 'T1 | 375 | 2 | stopped: click: Submit now | task-t1-375-2.png'), 1);
+  is('at: 375 walks one width only', finds('Walks', 'T1 | '), 1);
+  is('C10 more actions than the budget', finds('Failures', 'C10 | T2 | 1440 | budget | the job takes 2 actions; the agreed budget is 1'), 1);
+  is('a click that changes nothing is a question', finds('Questions', 'Q[0-9]* | T2 | 1440 | C9 | step 1 (click: Remind me): nothing changed on the page after it'), 1);
+  is('…a click that changes something is not', finds('Questions', 'Q[0-9]* | T2 | 1440 | C9 | step 2 (click: Export): nothing changed'), 0);
+  is('two things with one name is a question', finds('Questions', 'Q[0-9]* | T2 | 1440 | C9 | step 2 (click: Export): 2 things on this screen are called "Export"; the first one was used'), 1);
+  is('a slow answer is a question', finds('Questions', 'Q[0-9]* | T6 | 375 | C9 | step 1 (click: Print list): the page took [12].[0-9] s to answer'), 1);
+  is('…the walk waited for it', finds('Walks', 'T6 | 375 | Print | 1 | 1 | done'), 1);
+  is('…a quick answer is not', finds('Questions', 'Q[0-9]* | T[1-5] | [0-9]* | C9 | step [0-9] (.*): the page took'), 0);
+  is('C9 the start page did not open', finds('Failures', 'C9 | T3 | 375 | start | /nope.html did not open: HTTP 404'), 1);
+  is('the error path of a job is a job too', `${finds('Failures', 'C[0-9]* | T4 | ')}/${finds('Walks', 'T4 | 375 | Name missing | 2 | 2 | done')}`, '0/1');
+  is('C9 the expected text never showed', finds('Failures', 'C9 | T5 | 375 | step 2 see: Text that never comes | the text "Text that never comes" did not show'), 1);
+  has('the output lists the findings', OUT, 'C9 | T1 | 375 | step 2 click: Submit now');
+  fileHas('the sheet marks a stopped walk', SHEET, '<span class="stop">stopped</span>');
+  has('look after a failed walk is refused', g(['look', '7']).out, 'the check failed');
+  layout('user: a receptionist', 'pages: /flow.html', 'main_button: none', 'waive: C9 | * | * | * | we know', ...jobs);
+  is('a broken step cannot be waived → exit 2', check(), 2);
+  has('…says so', OUT, 'C9 is not a check that can be waived');
+});
+
+test('## Sign in: pages and jobs behind a login, and the secret stays out of the report', { skip: NO_BROWSER }, () => {
+  const page = ['user: a nurse', 'pages: /private.html', 'main_button: Add note', 'expect: /private.html = Signed in.'];
+  const job = ['', '## Tasks', '', '### T1: Add a note', 'start: /private.html', 'budget: 1', 'at: 375', '- click: Add note', '- see: Note added'];
+  const signin = ['', '## Sign in', '', 'start: /login.html', '- fill: Email = nurse@example.test', '- fill: Password = {env:UI_PASSWORD}', '- click: Sign in', '- see: Today'];
+  layout(...page, ...job);
+  is('without sign-in the page is another page → exit 1', check(), 1);
+  is('…C8 on the page', finds('Failures', 'C8 | /private.html | 375 | load | landed on /login.html'), 1);
+  is('…C9 on the job', finds('Failures', 'C9 | T1 | 375 | start | /private.html did not open: landed on /login.html'), 1);
+  layout(...page, ...signin, ...job);
+  is('{env:NAME} not set → exit 2', checkWith({ UI_PASSWORD: undefined }), 2);
+  has('…names the variable', OUT, 'Sign in needs the environment variable UI_PASSWORD');
+  is('…recorded as an error, never a pass', fmv('status'), 'error');
+  is('a wrong password → exit 2', checkWith({ UI_PASSWORD: 'wrong-pass-123' }), 2);
+  has('…names the step that stopped', OUT, 'Sign in stopped at step 4 (see: Today): the text "Today" did not show — nothing was checked');
+  ok('…the typed value is not in the output or the record', !OUT.includes('wrong-pass-123') && !read(CHECK).includes('wrong-pass-123'));
+  is('signed in → exit 0', checkWith({ UI_PASSWORD: 's3cret-pass' }), 0);
+  is('status: passed, the page and the job were reached', `${fmv('status')}/${fmv('failures')}/${finds('Walks', 'T1 | 375 | Add a note | 1 | 1 | done')}`, 'passed/0/1');
+  ok('the secret is in no file of the run', !read(CHECK).includes('s3cret-pass') && !read(SHEET).includes('s3cret-pass') && !OUT.includes('s3cret-pass'));
+});
+
+test('no job in the LAYOUT is "not checked", never a silent pass', { skip: NO_BROWSER }, () => {
+  const L = path.join(PD, '07-LAYOUT.md');
+  w(L, `user: a reader\nurl: http://127.0.0.1:${PORT}\npages: /good.html\nmain_button: Get started\n`);
+  is('warn: exit 0', check(), 0);
+  is('…listed under Not checked', finds('Not checked', 'C9 | [*] | [*] | no job was walked: 07-LAYOUT.md has no ## Tasks'), 1);
+  conf('ui_gates = strict\n');
+  is('strict: exit 1', check(), 1);
+  add(L, 'tasks: none a page to read\n');
+  is('tasks: none <reason> settles it', `${check()}/${fmv('unchecked')}`, '0/0');
+  fileHas('…and the report says why', CHECK, /^## Walks\n\nNone: a page to read$/m);
+  conf();
+});
+
+test('gsdt-ui walk: the jobs of a file, with no phase and nothing written to the repo', { skip: NO_BROWSER }, () => {
+  const audit = path.join(W, 'visits.md');
+  const outDir = path.join(W, 'walk-out');
+  w(audit, `user: a receptionist\nurl: http://127.0.0.1:${PORT}\n\n## Tasks\n\n### T1: Book a visit\nstart: /flow.html\nbudget: 2\n- click: New visit\n- fill: Patient = Ada\n- click: Save\n- see: Visit booked\n`);
+  const before = gitOut(ENV, R, ['status', '--porcelain']);
+  const r = g(['walk', audit, '--out', outDir], { GSD_PLAYWRIGHT_ROOT: PWROOT });
+  is('over the budget → exit 1', r.status, 1);
+  has('…the gap is the finding', r.out, 'C10 | T1 | 375 | budget | the job takes 3 actions; the agreed budget is 2');
+  has('…it says where the sheet is', r.out, `sheet:  ${outDir}/index.html`);
+  const REPORT = path.join(outDir, 'UX-WALK.md');
+  fileHas('the report is a walk, not a phase check', REPORT, '# UX walk: visits');
+  is('pictures, the sheet and the report are in --out', `${files(outDir).filter((f) => /^task-t1-(375|1440)-[0-9]\.png$/.test(f)).length}/${existsSync(path.join(outDir, 'index.html')) ? 'sheet' : ''}`, '8/sheet');
+  is('the repo is untouched', gitOut(ENV, R, ['status', '--porcelain']), before);
+  w(audit, read(audit).replace('budget: 2', 'budget: 3'));
+  is('within the budget → exit 0', g(['walk', audit, '--out', outDir], { GSD_PLAYWRIGHT_ROOT: PWROOT }).status, 0);
+});
+
 test.after(() => { for (const s of servers) s.stop(); });

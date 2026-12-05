@@ -276,7 +276,7 @@
 
         <div class="branch">
           <span class="dash"></span>
-          <span class="opt"><span class="n-cmd">UI decision → design system → /gsd-sketch → /gsd-ui-phase N</span><span class="n-sub">ask whether it has screens; if yes: DESIGN.md filled once, pick a sketch, approve the screens</span></span>
+          <span class="opt"><span class="n-cmd">UI decision → design system → user + jobs → /gsd-sketch → /gsd-ui-phase N</span><span class="n-sub">ask whether it has screens; if yes: DESIGN.md filled once, agree who uses them and the jobs they do, try the sketches of the job and pick one, approve the screens</span></span>
         </div>
 
         <div class="node">
@@ -298,7 +298,7 @@
 
         <div class="branch">
           <span class="dash"></span>
-          <span class="opt"><span class="n-cmd">gsdt-ui check N → look</span><span class="n-sub">if it has screens: the agent checks the pages before you are asked to try them</span></span>
+          <span class="opt"><span class="n-cmd">gsdt-ui check N → look</span><span class="n-sub">if it has screens: the agent checks the pages and walks each job step by step before you are asked to try them</span></span>
         </div>
 
         <div class="node">
@@ -364,7 +364,7 @@
       <li class="step">
         <span class="num">4</span>
         <span class="cmd">/gsd-ui-phase N<span class="tag tag-fe">screens only</span></span>
-        <span class="why">First ask whether the phase has screens. If yes: the project's design system (<code>.planning/design/DESIGN.md</code>, filled once), then <code>/gsd-sketch</code> and pick the winner into <code>&lt;P&gt;-LAYOUT.md</code>, then screen approval before planning. Otherwise pass --no-ui to the engine.</span>
+        <span class="why">First ask whether the phase has screens. If yes: the project's design system (<code>.planning/design/DESIGN.md</code>, filled once), then who uses the screens and the 1–3 jobs they come to do (<code>user:</code> and <code>## Tasks</code> in <code>&lt;P&gt;-LAYOUT.md</code>; the <code>gsdt-ux</code> skill says how), then <code>/gsd-sketch</code> of the main job as a click-through: you try the variants and pick the winner. Then screen approval before planning. Otherwise pass --no-ui to the engine.</span>
       </li>
 
       <li class="step">
@@ -394,7 +394,7 @@
       <li class="step">
         <span class="num">9</span>
         <span class="cmd">/gsd-ui-review N<span class="tag tag-fe">screens only</span></span>
-        <span class="why">The pages were checked and looked at before step 7 (a code fix since then means a new check). Now you look at the sheet and say yes (<code>gsdt-ui approve N</code>). Then the review scores the built screens and compares them with the chosen sketch. Do it after the code review, not before.</span>
+        <span class="why">The pages were checked and looked at before step 7 (a code fix since then means a new check). Now you look at the sheet (the jobs first, as strips of pictures, each with a link to try it) and say yes (<code>gsdt-ui approve N</code>). Then the review scores the built screens and compares them with the chosen sketch. Do it after the code review, not before.</span>
       </li>
 
       <li class="step">

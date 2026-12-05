@@ -122,7 +122,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs a phase folder with th
 design_ok gsd-ui-phase 5 
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with a chosen sketch and pages.\nRun: gsdt-ui layout 5, /gsd-sketch, then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with the user, the jobs, a chosen sketch and pages.\nRun: gsdt-ui layout 5; agree user: and ## Tasks with the user; /gsd-sketch; then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 26 @@@
 design_ok gsd-ui-review 5 
 rc=2
@@ -152,7 +152,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs a phase folder with th
 design_ok gsd-ui-phase 5 --global
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with a chosen sketch and pages.\nRun: gsdt-ui layout 5, /gsd-sketch, then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with the user, the jobs, a chosen sketch and pages.\nRun: gsdt-ui layout 5; agree user: and ## Tasks with the user; /gsd-sketch; then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 32 @@@
 design_ok gsd-ui-review 5 --global
 rc=2
@@ -182,7 +182,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs a phase folder with th
 design_ok_layout_missing_sketch gsd-ui-phase 5 
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with a chosen sketch and pages.\nRun: gsdt-ui layout 5, /gsd-sketch, then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with the user, the jobs, a chosen sketch and pages.\nRun: gsdt-ui layout 5; agree user: and ## Tasks with the user; /gsd-sketch; then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 38 @@@
 design_ok_layout_missing_sketch gsd-ui-review 5 
 rc=2
@@ -212,7 +212,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 design_ok_layout_missing_sketch gsd-ui-phase 5 --global
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with a chosen sketch and pages.\nRun: gsdt-ui layout 5, /gsd-sketch, then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with the user, the jobs, a chosen sketch and pages.\nRun: gsdt-ui layout 5; agree user: and ## Tasks with the user; /gsd-sketch; then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 44 @@@
 design_ok_layout_missing_sketch gsd-ui-review 5 --global
 rc=2
@@ -242,7 +242,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 design_ok_layout_nowinner gsd-ui-phase 5 
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with a chosen sketch and pages.\nRun: gsdt-ui layout 5, /gsd-sketch, then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with the user, the jobs, a chosen sketch and pages.\nRun: gsdt-ui layout 5; agree user: and ## Tasks with the user; /gsd-sketch; then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 50 @@@
 design_ok_layout_nowinner gsd-ui-review 5 
 rc=2
@@ -272,7 +272,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 design_ok_layout_nowinner gsd-ui-phase 5 --global
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with a chosen sketch and pages.\nRun: gsdt-ui layout 5, /gsd-sketch, then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with the user, the jobs, a chosen sketch and pages.\nRun: gsdt-ui layout 5; agree user: and ## Tasks with the user; /gsd-sketch; then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 56 @@@
 design_ok_layout_nowinner gsd-ui-review 5 --global
 rc=2
@@ -302,7 +302,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 design_ok_layout_nopages gsd-ui-phase 5 
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with a chosen sketch and pages.\nRun: gsdt-ui layout 5, /gsd-sketch, then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with the user, the jobs, a chosen sketch and pages.\nRun: gsdt-ui layout 5; agree user: and ## Tasks with the user; /gsd-sketch; then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 62 @@@
 design_ok_layout_nopages gsd-ui-review 5 
 rc=2
@@ -332,7 +332,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 design_ok_layout_nopages gsd-ui-phase 5 --global
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with a chosen sketch and pages.\nRun: gsdt-ui layout 5, /gsd-sketch, then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with the user, the jobs, a chosen sketch and pages.\nRun: gsdt-ui layout 5; agree user: and ## Tasks with the user; /gsd-sketch; then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 68 @@@
 design_ok_layout_nopages gsd-ui-review 5 --global
 rc=2

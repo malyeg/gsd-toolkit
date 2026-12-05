@@ -366,7 +366,7 @@ export function guard(opts: GuardOpts): GuardResult {
     if (cmd === 'gsd-ui-phase') {
       if (uiDesignState(dir) !== 'ok') return uiBlock('a filled .planning/design/DESIGN.md (the design system)', 'gsdt-ui design, then fill it with the user');
       const ls = pdir !== '' ? uiLayoutState(dir, pdir, P) : '';
-      if (ls !== 'ok' && ls !== 'skip') return uiBlock(`${P}-LAYOUT.md with a chosen sketch and pages`, `gsdt-ui layout ${N}, /gsd-sketch, then fill sketch: and pages:`);
+      if (ls !== 'ok' && ls !== 'skip') return uiBlock(`${P}-LAYOUT.md with the user, the jobs, a chosen sketch and pages`, `gsdt-ui layout ${N}; agree user: and ## Tasks with the user; /gsd-sketch; then fill sketch: and pages:`);
     } else if (cmd === 'gsd-verify-work' && pdir !== '' && uiPhaseScreens(pdir, P) && !uiExempt(dir, pdir, P, env)) {
       // The user is asked to try the pages only after the machine checked them
       // and the agent looked at the pictures. The user's own yes (ui-approve) comes later.

@@ -2,7 +2,7 @@
 // (port of the bash bin/gsdt-ui; the help text is the header comment of
 // bin/gsdt-ui, read at run time like the bash `usage` did).
 //
-// Subcommands: design, layout, check, look, approve, sheet, shots, status.
+// Subcommands: design, layout, check, look, approve, sheet, shots, status, walk.
 // `check` runs the browser runner as a child process (GSD_UI_RUNNER, else
 // `node src/launch.mjs ui-check job.tsv`) and publishes its run folder only
 // when the run finished — see the invariant in CLAUDE.md: a check that could
@@ -14,8 +14,8 @@
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
-import { closeSync, copyFileSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { constants as osConstants } from 'node:os';
+import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
 import { commandOnPath, confGet, git, gsdPkg, isDir, isFile } from '../common.ts';
 import {
@@ -43,7 +43,10 @@ import {
   uiRules,
   uiScaffoldDesign,
   uiShotsState,
+  uiTasks,
+  uxRules,
 } from '../ui.ts';
+import type { TaskDef } from '../ui.ts';
 
 class Quit extends Error {
   code: number;
@@ -53,7 +56,7 @@ class Quit extends Error {
   }
 }
 
-const SUBS = 'design, layout, check, look, approve, sheet, shots, status';
+const SUBS = 'design, layout, check, look, approve, sheet, shots, status, walk';
 const out = (s: string): void => void process.stdout.write(s);
 const err = (s: string): void => void process.stderr.write(s);
 const echo = (s: string): void => out(`${s}\n`);
@@ -182,6 +185,7 @@ export function jobText(o: {
   minFont: number; strict: boolean; code: string; sketch: string; budget: string; globalRoot: string;
   approot: string; approotFrom: string; axe: string; axeVer: string; pages: string[];
   mainButton: string[]; expect: string[]; waive: string[];
+  user?: string; tasks?: TaskDef[]; signin?: TaskDef | null; tasksNone?: string; mode?: string;
 }): string {
   let t = `repo\t${o.repo}\nout\t${o.run}\npublish\t${o.shotsDir}\nphase\t${o.n}\nprefix\t${o.p}\nurl\t${o.url}\n`;
   t += `layout\t${path.basename(o.layout)}\nshots\t${path.basename(o.shotsDir)}\nminfont\t${o.minFont}\nstrict\t${o.strict ? 1 : 0}\n`;
@@ -194,6 +198,12 @@ export function jobText(o: {
     const v = k === 'page' ? o.pages : k === 'main_button' ? o.mainButton : k === 'expect' ? o.expect : o.waive;
     for (const x of v) t += `${k}\t${x}\n`;
   }
+  // the jobs to walk (docs/plan-ux.md): one JSON object per line, no tab or newline inside
+  if (o.mode !== undefined && o.mode !== '') t += `mode\t${o.mode}\n`;
+  if (o.user !== undefined && o.user !== '') t += `user\t${oneLine(o.user)}\n`;
+  if (o.tasksNone !== undefined && o.tasksNone !== '') t += `tasksnone\t${oneLine(o.tasksNone)}\n`;
+  if (o.signin) t += `signin\t${JSON.stringify(o.signin)}\n`;
+  for (const x of o.tasks ?? []) t += `task\t${JSON.stringify(x)}\n`;
   return t;
 }
 
@@ -259,6 +269,7 @@ function run(argv: string[]): number {
     case 'sheet':
     case 'shots':
     case 'status':
+    case 'walk':
       break;
     case '':
       err(usage());
@@ -272,6 +283,7 @@ function run(argv: string[]): number {
   let skipping = false;
   let WAIVE = '';
   let waiving = false;
+  let OUT = '';
   for (let i = 0; i < args.length; i++) {
     const a = args[i] as string;
     switch (a) {
@@ -283,6 +295,10 @@ function run(argv: string[]): number {
         if (args.length - i < 2 || args[i + 1] === '') die('--skip needs a reason');
         SKIP = args[++i] as string;
         skipping = true;
+        break;
+      case '--out':
+        if (args.length - i < 2 || args[i + 1] === '') die('--out needs a folder');
+        OUT = args[++i] as string;
         break;
       case '--waive':
         if (args.length - i < 2 || args[i + 1] === '') die('--waive needs a reason');
@@ -300,6 +316,7 @@ function run(argv: string[]): number {
   }
   if (sub !== 'check' && sub !== 'shots' && skipping) die('--skip goes with check or shots');
   if (waiving && sub !== 'approve') die('--waive goes with approve');
+  if (OUT !== '' && sub !== 'walk') die('--out goes with walk');
   const top = git(REPO !== '' ? REPO : process.cwd(), ['rev-parse', '--show-toplevel']);
   if (top.status !== 0) die('not inside a git repo');
   const repoDir = top.stdout.replace(/\n+$/, '');
@@ -316,6 +333,98 @@ function run(argv: string[]): number {
       echo('✔ .planning/design/DESIGN.md is filled');
     }
     return 0;
+  }
+
+  // ── walk: the runner without a phase (docs/plan-ux.md) ─────────────────────
+  if (sub === 'walk') {
+    if (N === '') die('walk needs a file: gsdt-ui walk <file.md>  (url:, user:, ## Tasks — like a LAYOUT)');
+    const file = path.resolve(N);
+    if (!isFile(file)) die(`no such file: ${N}`);
+    const t = uiTasks(file);
+    if (t.problems.length > 0) die(`${path.basename(file)} cannot be walked:\n${t.problems.map((x) => `  - ${x}`).join('\n')}`);
+    const pages = layoutPages(file);
+    if (t.tasks.length === 0 && pages.length === 0) die(`${path.basename(file)} has nothing to walk: add a ## Tasks section (### T1: <job>, start:, budget:, steps) or pages:`);
+    // A walk replaces the pictures in its folder: only a new or empty folder, or one an earlier walk wrote.
+    if (OUT !== '') {
+      let had: string[] = [];
+      try {
+        had = readdirSync(path.resolve(OUT));
+      } catch {
+        had = [];
+      }
+      if (had.length > 0 && !had.includes('UX-WALK.md')) die(`--out ${OUT} is not empty and no walk wrote it — give a new folder (a walk replaces the pictures in its folder)`);
+    }
+    const name = path.basename(file).replace(/\.md$/i, '').replace(/[^A-Za-z0-9._-]+/g, '-') || 'walk';
+    // Exit 2 = the walk could not run. An older walk in --out must not stay as if it were this one:
+    // its pictures go and UX-WALK.md records the error.
+    const walkCannot = (dir: string, msg: string): number => {
+      if (dir !== '' && isDir(dir)) {
+        removePictures(dir);
+        rmSync(`${dir}/.run`, { recursive: true, force: true });
+        writeFileSync(`${dir}/UX-WALK.md`, `---\nstatus: error\ntaken: ${now()}\nerror: ${oneLine(msg)}\n---\n\n# UX walk: ${name}\n\nThe walk could not run, so nothing is known about these screens.\n`);
+      }
+      err(`✖ ${msg}\n`);
+      if (dir !== '' && isDir(dir)) err(`  recorded in ${dir}/UX-WALK.md (status: error)\n`);
+      return 2;
+    };
+    const given = OUT !== '' ? path.resolve(OUT) : '';
+    const RUNNER = process.env.GSD_UI_RUNNER ?? '';
+    if (RUNNER === '' && commandOnPath('node') === null) return walkCannot(given, "node is not installed — gsdt-ui walk runs the project's Playwright with Node");
+    const u = resolveUrl(repoDir, file, 0);
+    if (!u.ok) return walkCannot(given, u.error);
+    const URL = (u as { ok: true; url: string }).url;
+    let outDir = OUT !== '' ? path.resolve(OUT) : mkdtempSync(path.join(tmpdir(), `gsdt-ux-${name}-`));
+    mkdirSync(outDir, { recursive: true });
+    outDir = realpathSync(outDir);
+    // a folder inside the repo stays local, like <P>-SHOTS/
+    const relOut = path.relative(repoDir, outDir);
+    if (relOut === '') die('--out cannot be the repo itself — give a folder for the pictures');
+    const inRepo = relOut !== '..' && !relOut.startsWith(`..${path.sep}`) && !path.isAbsolute(relOut);
+    if (inRepo && !isFile(`${outDir}/.gitignore`)) writeFileSync(`${outDir}/.gitignore`, '*\n');
+    const RUN = `${outDir}/.run`;
+    rmSync(RUN, { recursive: true, force: true });
+    mkdirSync(RUN, { recursive: true });
+    let approot = process.env.GSD_PLAYWRIGHT_ROOT ?? '';
+    let approotFrom = 'GSD_PLAYWRIGHT_ROOT';
+    if (approot === '') {
+      approot = uiField(file, 'app');
+      approotFrom = `app: in ${path.basename(file)}`;
+    }
+    const axe = `${pkg}/lib/vendor/axe-core/axe.min.js`;
+    const axeOn = isFile(axe);
+    writeFileSync(
+      `${RUN}/job.tsv`,
+      jobText({
+        repo: repoDir, run: RUN, shotsDir: outDir, n: name, p: name, url: URL, layout: file,
+        minFont: uiMinFont(repoDir), strict: false, code: '', sketch: '',
+        budget: process.env.GSD_UI_BUDGET_MS ?? '', globalRoot: uiGlobalRoot(), approot, approotFrom,
+        axe: axeOn ? axe : '',
+        axeVer: axeOn ? (readTrim(`${pkg}/lib/vendor/axe-core/VERSION`) ?? '').replace(/[ \t\n\r\f\v]/g, '') : '',
+        pages, mainButton: uiFields(file, 'main_button'), expect: uiFields(file, 'expect'), waive: uiFields(file, 'waive'),
+        user: uiField(file, 'user'), tasks: t.tasks, signin: t.signin, tasksNone: t.none, mode: 'walk',
+      }),
+    );
+    echo(`▶ walking ${t.tasks.length} job(s)${pages.length > 0 ? ` and ${pages.length} page(s)` : ''} at ${URL}…`);
+    let rc = runRunner(RUNNER, RUN, pkg);
+    if ((rc === 0 || rc === 1) && !isFile(`${RUN}/UI-CHECK.md`)) rc = 2;
+    if (rc !== 0 && rc !== 1) {
+      let why = readTrim(`${RUN}/error.txt`) ?? '';
+      if (why === '') why = tail3(`${RUN}/err.txt`);
+      return walkCannot(outDir, why !== '' ? why : `the runner stopped (exit ${rc}) and wrote no report`);
+    }
+    removePictures(outDir);
+    for (const e of readdirSync(RUN, { withFileTypes: true })) {
+      if (e.isFile() && (e.name.endsWith('.png') || e.name === 'index.html')) move(`${RUN}/${e.name}`, `${outDir}/${e.name}`);
+    }
+    const REPORT = `${outDir}/UX-WALK.md`;
+    move(`${RUN}/UI-CHECK.md`, REPORT);
+    rmSync(RUN, { recursive: true, force: true });
+    echo(rc === 0 ? `✔ every job could be done — ${uiFm(REPORT, 'questions')} question(s)` : `✖ ${uiFm(REPORT, 'failures')} problem(s):`);
+    if (rc !== 0) for (const l of uiCheckList(REPORT, 'Failures').slice(0, 20)) echo(`  - ${l}`);
+    for (const l of uiCheckList(REPORT, 'Questions').slice(0, 20)) echo(`  ? ${l}`);
+    echo(`  report: ${REPORT}`);
+    echo(`  sheet:  ${outDir}/index.html`);
+    return rc;
   }
 
   // ── per-phase subcommands ─────────────────────────────────────────────────
@@ -385,9 +494,13 @@ function run(argv: string[]): number {
       }
       uiLayoutTemplate(LAYOUT, N);
       echo(`✔ ${rel(LAYOUT)} created`);
-      echo('  Next: /gsd-sketch the main screen, let the user pick the winner, then fill');
+      echo('  Next: agree with the user who uses these screens and the 1–3 jobs they come to do');
+      echo('        (the gsdt-ux skill says how); write them in user: and under ## Tasks.');
+      echo('  Then: /gsd-sketch the main job as a click-through, let the user try the variants');
+      echo('        and pick the winner, then fill');
       echo('        sketch: .planning/sketches/<NNN-name>   and   pages: /path, /other/path');
       echo('        main_button: /path = <button text>      (one line per page; or none)');
+      echo('        and make each task exact: start:, budget:, the steps as the winner has them.');
       return 0;
 
     case 'status': {
@@ -438,6 +551,10 @@ function run(argv: string[]): number {
     }
     const pages = layoutPages(LAYOUT);
     if (pages.length === 0) die(`no pages: in ${rel(LAYOUT)} — list the URL paths to check (run: gsdt-ui layout ${N})`);
+    const jobs = uiTasks(LAYOUT);
+    const sketch = uiField(LAYOUT, 'sketch');
+    // a skipped sketch (a small change on an existing page) covers the jobs too
+    const tasksNone = jobs.none !== '' ? jobs.none : jobs.tasks.length === 0 && /^skip([ \t]|$)/.test(sketch) ? 'the sketch was skipped' : '';
     mkdirSync(SHOTS_DIR, { recursive: true });
     // The pictures stay local (large, change every run); UI-CHECK.md is the record.
     if (!isFile(`${SHOTS_DIR}/.gitignore`)) writeFileSync(`${SHOTS_DIR}/.gitignore`, '*\n');
@@ -449,6 +566,7 @@ function run(argv: string[]): number {
       if (commandOnPath('node') === null) cannotRun("node is not installed — gsdt-ui check runs the project's Playwright with Node");
       if (!isFile(`${pkg}/src/commands/ui-check.ts`) && !isFile(`${pkg}/dist/commands/ui-check.js`)) cannotRun('src/commands/ui-check.ts is missing from the toolkit — reinstall it (gsdt-update)');
     }
+    if (jobs.problems.length > 0) cannotRun(`the jobs in ${path.basename(LAYOUT)} cannot be walked: ${jobs.problems.join('; ')}`);
     const u = resolveUrl(repoDir, LAYOUT, int);
     if (!u.ok) cannotRun(u.error);
     const URL = (u as { ok: true; url: string }).url;
@@ -469,15 +587,16 @@ function run(argv: string[]): number {
       `${RUN}/job.tsv`,
       jobText({
         repo: repoDir, run: RUN, shotsDir: SHOTS_DIR, n: N, p: P, url: URL, layout: LAYOUT,
-        minFont: uiMinFont(repoDir), strict, code: uiInputsState(repoDir, PD, P), sketch: uiField(LAYOUT, 'sketch'),
+        minFont: uiMinFont(repoDir), strict, code: uiInputsState(repoDir, PD, P), sketch,
         budget: process.env.GSD_UI_BUDGET_MS ?? '', globalRoot: uiGlobalRoot(), approot, approotFrom,
         axe: axeOn ? axe : '',
         axeVer: axeOn ? (readTrim(`${pkg}/lib/vendor/axe-core/VERSION`) ?? '').replace(/[ \t\n\r\f\v]/g, '') : '',
         pages, mainButton: uiFields(LAYOUT, 'main_button'), expect: uiFields(LAYOUT, 'expect'), waive: uiFields(LAYOUT, 'waive'),
+        user: uiField(LAYOUT, 'user'), tasks: jobs.tasks, signin: jobs.signin, tasksNone,
       }),
     );
 
-    echo(`▶ checking ${pages.length} page(s) at ${URL} (3 widths each)…`);
+    echo(`▶ checking ${pages.length} page(s) at ${URL} (3 widths each)${jobs.tasks.length > 0 ? `, then walking ${jobs.tasks.length} job(s)` : ''}…`);
     const rc0 = runRunner(RUNNER, RUN, pkg);
     let rc = rc0;
     if ((rc === 0 || rc === 1) && !isFile(`${RUN}/UI-CHECK.md`)) rc = 2;
@@ -495,7 +614,8 @@ function run(argv: string[]): number {
     rmSync(RUN, { recursive: true, force: true });
     const fm = (k: string): string => uiFm(CHECK_MD, k);
     if (rc === 0) {
-      echo(`✔ passed — capture ${fm('capture')}: ${fm('waived')} waived, ${fm('questions')} question(s), ${fm('unchecked')} not checked`);
+      const walked = uiCheckList(CHECK_MD, 'Walks').length;
+      echo(`✔ passed — capture ${fm('capture')}: ${fm('waived')} waived, ${fm('questions')} question(s), ${fm('unchecked')} not checked${walked > 0 ? `, ${walked} walk(s) of ${jobs.tasks.length} job(s)` : ''}`);
       echo(`  report: ${rel(CHECK_MD)}    sheet: ${rel(SHOTS_DIR)}/index.html`);
       echo(`  Next: gsdt-ui look ${N}`);
     } else {
@@ -549,19 +669,11 @@ function run(argv: string[]): number {
     t += '## Rules\n\n';
     for (const r of rules) t += `${r.replace(/^(R[0-9]+)\|/, '$1 — ')}\n`;
     const questions = uiCheckList(CHECK_MD, 'Questions').map((l) => l.split(' | '));
-    for (const line of uiCheckList(CHECK_MD, 'Shots')) {
-      const f = line.split(' | ');
-      const page = f[0] ?? '';
-      const w = f[1] ?? '';
-      const file = f[2] ?? '';
-      t += `\n## ${page} at ${w}px\n\npicture: ${shotsBase}/${file}\n\n`;
-      for (const r of rules.map((x) => x.split('|')[0] as string)) {
-        t += `- ${r}: \n`;
-        const w0 = was(`${page}|${w}|${r}`);
-        if (w0 !== '') t += `  was: ${w0}\n`;
-      }
+    /** the question lines of one picture or walk (`key` = a page or a job id) */
+    const asked = (key: string, w: string): string => {
+      let o = '';
       for (const q of questions) {
-        if (q[1] !== page || q[2] !== w) continue;
+        if (q[1] !== key || q[2] !== w) continue;
         const tx = q.slice(4).join(' | ');
         // `IFS=$'\t' read -r q qc qt`: tabs collapse, the last name keeps the rest
         let rest = `${q[0] ?? ''}\t${q[3] ?? ''}\t${tx}`.replace(/^\t+/, '');
@@ -574,11 +686,62 @@ function run(argv: string[]): number {
         const qid = take();
         const qc = take();
         const qt = rest.replace(/\t+$/, '');
-        t += `- ${qid}: \n`;
-        const w0 = was(`${page}|${w}|${qid}`);
-        if (w0 !== '') t += `  was: ${w0}\n`;
-        t += `  asks (${qc}): ${qt}\n`;
+        o += `- ${qid}: \n`;
+        const w0 = was(`${key}|${w}|${qid}`);
+        if (w0 !== '') o += `  was: ${w0}\n`;
+        o += `  asks (${qc}): ${qt}\n`;
       }
+      return o;
+    };
+    // the walked jobs: held against the ease rules, once per walk (docs/plan-ux.md)
+    const walks = uiCheckList(CHECK_MD, 'Walks').map((l) => l.split(' | '));
+    const walkShots = uiCheckList(CHECK_MD, 'Walk shots').map((l) => l.split(' | '));
+    const ease = uxRules(repoDir);
+    if (walks.length > 0) {
+      t += '\n## Ease rules\n\n';
+      for (const r of ease) t += `${r.replace(/^(E[0-9]+)\|/, '$1 — ')}\n`;
+      t += '\nEach job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the\n';
+      t += 'person in `user:` meets them — not from the code.\n';
+      t += 'E1 needs fresh eyes: you built these screens and know where everything is. Give a\n';
+      t += 'helper that has not seen the code only the `user:` line, the name of the job and the\n';
+      t += 'pictures one at a time, without the step labels. At each picture it says what it would\n';
+      t += 'do next and how sure it is. Write where it guessed another thing, hesitated or gave up\n';
+      t += '(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the\n';
+      t += 'pictures alone, and say so in the answer.\n';
+    }
+    for (const line of uiCheckList(CHECK_MD, 'Shots')) {
+      const f = line.split(' | ');
+      const page = f[0] ?? '';
+      const w = f[1] ?? '';
+      const file = f[2] ?? '';
+      t += `\n## ${page} at ${w}px\n\npicture: ${shotsBase}/${file}\n\n`;
+      for (const r of rules.map((x) => x.split('|')[0] as string)) {
+        t += `- ${r}: \n`;
+        const w0 = was(`${page}|${w}|${r}`);
+        if (w0 !== '') t += `  was: ${w0}\n`;
+      }
+      t += asked(page, w);
+    }
+    const user = uiField(LAYOUT, 'user');
+    for (const wk of walks) {
+      const id = wk[0] ?? '';
+      const w = wk[1] ?? '';
+      const actions = wk[3] ?? '';
+      const budget = wk[4] ?? '-';
+      t += `\n## ${id} at ${w}px\n\njob: ${wk[2] ?? ''} — ${actions} action(s)${budget !== '-' && budget !== '' ? `, agreed ${budget}` : ''}\n`;
+      if (user !== '') t += `user: ${user}\n`;
+      t += 'pictures, in order:\n';
+      for (const ws of walkShots) {
+        if (ws[0] !== id || ws[1] !== w) continue;
+        t += `  ${ws[2] ?? ''}. ${ws.slice(3, -1).join(' | ')} — ${shotsBase}/${ws[ws.length - 1] ?? ''}\n`;
+      }
+      t += '\n';
+      for (const r of ease.map((x) => x.split('|')[0] as string)) {
+        t += `- ${r}: \n`;
+        const w0 = was(`${id}|${w}|${r}`);
+        if (w0 !== '') t += `  was: ${w0}\n`;
+      }
+      t += asked(id, w);
     }
     writeFileSync(LOOK_MD, t);
     echo(`✔ ${rel(LOOK_MD)} created for capture ${cap}: ${uiLookKeys(repoDir, PD, P).length} line(s) to answer`);

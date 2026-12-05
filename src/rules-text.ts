@@ -42,12 +42,15 @@ only about what you could not check.
 export const RULES_SCREENS = `
 Screens: every screen uses the design system in \`.planning/design/DESIGN.md\`
 (tokens, components, page templates) — don't invent new styles. In a new
-project with screens, make the first phase "Design system". Each phase with
-screens picks a layout with \`/gsd-sketch\` before its UI-SPEC and records it in
-\`<P>-LAYOUT.md\`. Before verify work, look at the built pages, not only the
-code: \`gsdt-ui check <N>\` opens them in a browser, measures them and takes the
-pictures; \`gsdt-ui look <N>\` lists what to answer for every picture — open each
-one and write what you saw. After the code review, show the user the sheet
+project with screens, make the first phase "Design system". The job comes
+before the screen: each phase with screens first agrees with the user who uses
+them and the 1–3 jobs they come to do (\`user:\` and \`## Tasks\` in
+\`<P>-LAYOUT.md\`; the \`gsdt-ux\` skill says how), then picks a layout with
+\`/gsd-sketch\` — the job as a click-through — before its UI-SPEC. Before verify
+work, look at the built pages, not only the code: \`gsdt-ui check <N>\` opens
+them in a browser, measures them, walks every job step by step and takes the
+pictures; \`gsdt-ui look <N>\` lists what to answer for every picture and job —
+open each one and write what you saw. After the code review, show the user the sheet
 (\`gsdt-ui sheet <N>\`) and run \`gsdt-ui approve <N>\` only after their yes. Never waive a finding or
 skip a step without asking. \`gsdt-flow-next\` asks for each step (\`ui_gates\` in
 \`.gsd.conf\`).

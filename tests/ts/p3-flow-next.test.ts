@@ -186,21 +186,30 @@ group('tickets', (add) => {
 group('UI: design system, layout, gates', (add) => {
   const design = (extra: Record<string, string> = {}): Record<string, string> => ({ '/.planning/design/DESIGN.md': '# Design\n', ...extra });
   const sketch = (w: string): Record<string, string> => ({ '/.planning/sketches/001-shop/README.md': `---\nwinner: ${w}\n---\n` });
-  const lay = (s: string, pages = '/, /cart'): string => `---\nsketch: ${s}\npages: ${pages}\n---\n`;
+  // WHO = the user and "no job": the cases below it test the sketch states alone
+  const WHO = 'user: a shopper on a phone\ntasks: none a page to read\n';
+  const lay = (s: string, pages = '/, /cart'): string => `---\n${WHO}sketch: ${s}\npages: ${pages}\n---\n`;
+  const TASK = '\n## Tasks\n\n### T1: Buy a thing\n';
   const ctx = P7(['CONTEXT.md']);
   const c: [string, Record<string, string>][] = [
     ['no design', ctx],
     ['design stub', { ...ctx, '/.planning/design/DESIGN.md': '<!-- gsd:design-stub -->\n' }],
     ['design ok, layout missing', { ...ctx, ...design() }],
-    ['layout empty sketch', { ...ctx, ...design(), '07-LAYOUT.md': '---\nsketch:\n---\n' }],
+    ['layout empty sketch', { ...ctx, ...design(), '07-LAYOUT.md': `---\n${WHO}sketch:\n---\n` }],
     ['layout badsketch', { ...ctx, ...design(), '07-LAYOUT.md': lay('.planning/sketches/nope') }],
     ['layout nowinner', { ...ctx, ...design(), ...sketch('null'), '07-LAYOUT.md': lay('.planning/sketches/001-shop') }],
     ['layout winner none', { ...ctx, ...design(), ...sketch('none'), '07-LAYOUT.md': lay('.planning/sketches/001-shop') }],
-    ['layout nopages', { ...ctx, ...design(), ...sketch('"B"'), '07-LAYOUT.md': '---\nsketch: .planning/sketches/001-shop\n---\n' }],
+    ['layout nopages', { ...ctx, ...design(), ...sketch('"B"'), '07-LAYOUT.md': `---\n${WHO}sketch: .planning/sketches/001-shop\n---\n` }],
     ['layout ok', { ...ctx, ...design(), ...sketch('"B"'), '07-LAYOUT.md': lay('.planning/sketches/001-shop') }],
     ['layout skip', { ...ctx, ...design(), '07-LAYOUT.md': lay('skip tiny change') }],
     ['layout skip, no design', { ...ctx, '07-LAYOUT.md': lay('skip') }],
     ['ui-spec present', { ...ctx, '07-UI-SPEC.md': '' }],
+    // the job comes before the sketch (docs/plan-ux.md)
+    ['layout nouser', { ...ctx, ...design(), '07-LAYOUT.md': 'sketch:\npages: /\n' }],
+    ['layout notasks', { ...ctx, ...design(), '07-LAYOUT.md': 'user: a shopper\nsketch:\npages: /\n' }],
+    ['layout drafted task, no sketch', { ...ctx, ...design(), '07-LAYOUT.md': `user: a shopper\nsketch:\n${TASK}- click: Buy\n` }],
+    ['layout badtasks', { ...ctx, ...design(), ...sketch('"B"'), '07-LAYOUT.md': `user: a shopper\nsketch: .planning/sketches/001-shop\npages: /\n${TASK}- tap: Buy\n` }],
+    ['layout ok with a task', { ...ctx, ...design(), ...sketch('"B"'), '07-LAYOUT.md': `user: a shopper\nsketch: .planning/sketches/001-shop\npages: /\n${TASK}start: /\nbudget: 1\n- click: Buy\n- see: Bought\n` }],
   ];
   for (const g of ['', 'ui_gates = off\n', 'ui_gates = strict\n']) {
     for (const [label, files] of c.slice(0, g === 'ui_gates = strict\n' ? 6 : c.length)) {

@@ -100,6 +100,52 @@ Q1 | /cart | 375 | C2 | possible clipped text in 1 element(s): div.box "long"
 /a|375|Q1
 /a|375|Q2
 @@@ 9 @@@
+# look_keys with walks (R1, R12 for the page; E1–E9 for each walk)
+/a|375|R1
+/a|375|R12
+/a|375|Q1
+T1|375|E1
+T1|375|E2
+T1|375|E3
+T1|375|E4
+T1|375|E5
+T1|375|E6
+T1|375|E7
+T1|375|E8
+T1|375|E9
+T1|375|Q2
+T1|1440|E1
+T1|1440|E2
+T1|1440|E3
+T1|1440|E4
+T1|1440|E5
+T1|1440|E6
+T1|1440|E7
+T1|1440|E8
+T1|1440|E9
+T1|1440|Q3
+T2|375|E1
+T2|375|E2
+T2|375|E3
+T2|375|E4
+T2|375|E5
+T2|375|E6
+T2|375|E7
+T2|375|E8
+T2|375|E9
+@@@ 10 @@@
+# look_keys with the project's ease rules
+/a|375|R1
+/a|375|Q1
+T1|375|E1
+T1|375|E7
+T1|375|Q2
+T1|1440|E1
+T1|1440|E7
+T1|1440|Q3
+T2|375|E1
+T2|375|E7
+@@@ 11 @@@
 # look_answers "## / at 375px\n- R1: ok — seen\n- R2: fixe"
 /|375|R1|ok|seen
 /|375|R2|fixed|did it
@@ -110,24 +156,29 @@ Q1 | /cart | 375 | C2 | possible clipped text in 1 element(s): div.box "long"
 /|375|R8|ok|colon
 /|375|R9|ok|| pipe | in text
 /|375|R10|ok|ünï
-@@@ 10 @@@
+@@@ 12 @@@
 # look_answers "## /cart at 375px\n- R1: ok — a\n## /cart "
 /cart|375|R1|ok|a
 /x|12|R3|ok|c
 /z|800|Q3|ok|e
-@@@ 11 @@@
+@@@ 13 @@@
 # look_answers "- R1: ok — before any heading\n## a  at  "
 a|9|R1|ok|spaces
-@@@ 12 @@@
+@@@ 14 @@@
 # look_answers CRLF
 /|375|R1|ok|crlf
 /|375|R2|ok|
-@@@ 13 @@@
+@@@ 15 @@@
 # look_answers "## / at 375px\n- R1:\tok\tTAB\n-   R2: ok — "
 /|375|R1|ok|TAB
-@@@ 14 @@@
+@@@ 16 @@@
+# look_answers "## T1 at 375px\n\njob: Buy a thing — 2 act"
+T1|375|E1|ok|the helper went straight to Buy
+T1|375|E2|bad|"SKU" is not a word a shopper says
+T1|375|Q2|fixed|a message shows now
+@@@ 17 @@@
 # look_answers ""
 
-@@@ 15 @@@
+@@@ 18 @@@
 # look_answers missing
 

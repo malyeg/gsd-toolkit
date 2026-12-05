@@ -157,7 +157,7 @@ test('gsdt-ui shots --skip and status', () => {
   statusR();
   has('status: gates', OUT.v, 'ui_gates    warn');
   has('status: design', OUT.v, 'design      ok');
-  has('status: layout', OUT.v, 'layout      nosketch');
+  has('status: layout (the user comes first)', OUT.v, 'layout      nouser');
   has('status: screenshots', OUT.v, 'screenshots skip');
   is('--skip needs a reason', g('gsdt-ui', ['shots', '5', '--skip'], R).status, 1);
 });

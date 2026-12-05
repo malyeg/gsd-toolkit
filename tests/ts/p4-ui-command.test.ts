@@ -62,7 +62,10 @@ echo "png \${STUB_CAP:-capA}" > "$out/home-375-aaaaaa.png"; echo html > "$out/in
   [ "$n" = 0 ] && printf 'None.\\n' || printf -- '- C4 | / | 375 | span.x | text at 10px\\n'
   [ "\${STUB_MODE:-pass}" = failns ] && printf '\\n## Not checked\\n\\n- C3 | / | 768 | axe did not load\\n'
   printf '\\n## Questions\\n\\n- Q1 | / | 375 | C2 | possible clipped text in 1 element(s): div.box "long | text"\\n'
-  printf '\\n## Shots\\n\\n- / | 375 | home-375-aaaaaa.png\\n'; } > "$out/UI-CHECK.md"
+  [ "\${STUB_MODE:-pass}" = walks ] && printf -- '- Q2 | T1 | 375 | C9 | step 1 (click: Buy): nothing changed on the page after it\\n'
+  printf '\\n## Shots\\n\\n- / | 375 | home-375-aaaaaa.png\\n'
+  [ "\${STUB_MODE:-pass}" = walks ] && printf '\\n## Walks\\n\\n- T1 | 375 | Buy a thing | 2 | 2 | done\\n- T1 | 1440 | Buy a thing | 2 | 2 | done\\n\\n## Walk shots\\n\\n- T1 | 375 | 0 | start / | task-t1-375-0.png\\n- T1 | 375 | 1 | click: Buy | task-t1-375-1.png\\n- T1 | 1440 | 0 | start / | task-t1-1440-0.png\\n'
+  true; } > "$out/UI-CHECK.md"
 exit $rc
 `;
 const PLAYWRIGHT = `#!/bin/sh
@@ -211,7 +214,7 @@ test('gsdt-ui: src/commands/ui.ts, step by step', async () => {
       expect: /^ui_gates    warn/m,
     },
     { label: 'layout from a phase branch', argv: ['layout'], rc: 0 },
-    { label: 'status', argv: ['status', '5'], rc: 0, expect: /layout      nosketch/ },
+    { label: 'status', argv: ['status', '5'], rc: 0, expect: /layout      nouser/ },
     // ── shots ────────────────────────────────────────────────────────────
     { label: 'shots with no pages', argv: ['shots', '5'], rc: 1, expect: /no pages: in/ },
     { label: 'check with no pages', argv: ['check', '5'], rc: 1, expect: /no pages: in/ },
@@ -397,6 +400,65 @@ test('gsdt-ui: src/commands/ui.ts, step by step', async () => {
     { label: 'shots --skip with a symbol reason', argv: ['shots', '5', '--skip', 'a & b | c "d"'], rc: 0 },
     { label: 'approve with no user.name', argv: ['approve', '5', '--waive', 'w'], pre: (w) => void git(w.app, 'config', '--unset', 'user.name'), env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' }, rc: 0 },
     { label: '--repo from elsewhere (status)', argv: ['status', '5', '--repo', '__APP__'], cwd: (w) => w.root, rc: 0 },
+    // ── the jobs: tasks in the LAYOUT, the walk blocks of the look, gsdt-ui walk (docs/plan-ux.md) ──
+    {
+      label: 'check: a task that cannot be walked',
+      argv: ['check', '5'],
+      pre: layout(`user: a shopper on a phone\nsketch: skip a test\npages: /\nurl: http://localhost:${PORT}\n\n## Tasks\n\n### T1: Buy a thing\n- tap: Buy\n`),
+      env: RUNNER_ENV,
+      rc: 2,
+      expect: /the jobs in 05-LAYOUT\.md cannot be walked: T1 step 1: "tap" is not a step/,
+    },
+    {
+      label: 'check: with a sign-in and a job (the job file names them)',
+      argv: ['check', '5'],
+      pre: layout(`user: a shopper on a phone\nsketch: skip a test\npages: /\nurl: http://localhost:${PORT}\n\n## Sign in\n\nstart: /login\n- fill: Password = {env:UI_PASSWORD}\n- click: Sign in\n\n## Tasks\n\n### T1: Buy a thing\nstart: /\nbudget: 2\n- click: Buy\n- click: Pay\n- see: Paid\n`),
+      env: { ...RUNNER_ENV, STUB_MODE: 'walks', UI_PASSWORD: 'never-in-a-file' },
+      rc: 0,
+      expect: /then walking 1 job\(s\)…[\s\S]*2 walk\(s\) of 1 job\(s\)/,
+    },
+    { label: 'look: a block per walk with the ease lines', argv: ['look', '5'], rc: 0, expect: /30 line\(s\) to answer/ },
+    { label: 'status: the ease lines are open', argv: ['status', '5'], expect: /open        ui-look/ },
+    {
+      label: 'status: every line answered, the ease lines too',
+      argv: ['status', '5'],
+      pre: (w) => {
+        answerAll(w);
+        const f = path.join(w.pd, '05-UI-LOOK.md');
+        writeFileSync(f, readFileSync(f, 'utf8').replace(/^- (E[0-9]+): $/gm, '- $1: ok — clear in the pictures').replace(/^- Q2: $/m, '- Q2: fixed — a message shows now'));
+      },
+      expect: /look        complete/,
+    },
+    { label: '--out with check', argv: ['check', '5', '--out', 'x'], rc: 1, expect: /--out goes with walk/ },
+    { label: 'walk without a file', argv: ['walk'], rc: 1, expect: /walk needs a file/ },
+    { label: 'walk: no such file', argv: ['walk', 'nope.md'], rc: 1, expect: /no such file: nope\.md/ },
+    {
+      label: 'walk: a file that cannot be walked',
+      argv: ['walk', '__WALK__'],
+      pre: (w) => write(path.join(w.root, 'audit.md'), 'user: a shopper\n\n## Tasks\n\n### T1: Buy\n- click: Buy\n'),
+      rc: 1,
+      expect: /audit\.md cannot be walked:\n {2}- T1 has no start:/,
+    },
+    { label: 'walk: nothing to walk', argv: ['walk', '__WALK__'], pre: (w) => write(path.join(w.root, 'audit.md'), 'user: a shopper\n'), rc: 1, expect: /has nothing to walk/ },
+    {
+      label: 'walk: the jobs of a file, into --out (nothing in the repo)',
+      argv: ['walk', '__WALK__', '--out', '__OUT__'],
+      pre: (w) => write(path.join(w.root, 'audit.md'), `user: a shopper\nurl: http://localhost:${PORT}\n\n## Tasks\n\n### T1: Buy a thing\nstart: /\nbudget: 1\n- click: Buy\n- see: Paid\n`),
+      env: { ...RUNNER_ENV, STUB_MODE: 'walks' },
+      rc: 0,
+      expect: /walking 1 job\(s\) at[\s\S]*report: <W>\/walk-out\/UX-WALK\.md\n {2}sheet: {2}<W>\/walk-out\/index\.html/,
+    },
+    { label: 'walk: the runner cannot run (the earlier pass does not stay)', argv: ['walk', '__WALK__', '--out', '__OUT__'], env: { ...RUNNER_ENV, STUB_MODE: 'cannot' }, rc: 2, expect: /Playwright not found in this project\n {2}recorded in <W>\/walk-out\/UX-WALK\.md \(status: error\)/ },
+    { label: 'walk: again after the error', argv: ['walk', '__WALK__', '--out', '__OUT__'], env: { ...RUNNER_ENV, STUB_MODE: 'walks' }, rc: 0 },
+    {
+      label: 'walk: the app is down',
+      argv: ['walk', '__WALK__', '--out', '__OUT__'],
+      pre: (w) => write(path.join(w.root, 'audit.md'), 'user: a shopper\nurl: http://localhost:1\n\n## Tasks\n\n### T1: Buy a thing\nstart: /\nbudget: 1\n- click: Buy\n'),
+      env: RUNNER_ENV,
+      rc: 2,
+      expect: /nothing answers at http:\/\/localhost:1[\s\S]*status: error/,
+    },
+    { label: 'walk: --out with files no walk wrote', argv: ['walk', '__WALK__', '--out', '__APP__'], rc: 1, expect: /is not empty and no walk wrote it/ },
   ];
 
   let ran = 0;
@@ -410,7 +472,7 @@ test('gsdt-ui: src/commands/ui.ts, step by step', async () => {
   for (const s of all) {
     if (s.label === 'restart the server') await restart();
     s.pre?.(w);
-    const sx: Step = { ...s, argv: s.argv.map((a) => (a === '__APP__' ? w.app : a)) };
+    const sx: Step = { ...s, argv: s.argv.map((a) => (a === '__APP__' ? w.app : a === '__WALK__' ? path.join(w.root, 'audit.md') : a === '__OUT__' ? path.join(w.root, 'walk-out') : a)) };
     const n = { w, r: await run(w, sx) };
     ran++;
     // Windows has no exec bit, so the "not executable" message (bash's own) cannot be the golden there
