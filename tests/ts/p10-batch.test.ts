@@ -143,7 +143,7 @@ test('--print per provider, and the model rules', () => {
   scenario({}, null, [
     P('- fix a\n- fix b'),
     P('Read plan/FIX-BRIEF-7.md. Validate every item.'),
-    P('--model', 'opus', 'x'),
+    P('--model', 'sonnet', 'x'),
     P('--model', 'default', 'x'),
     P('--model', 'sonnet', 'x'),
     P('--model', 'bad model', 'x'),
@@ -348,9 +348,9 @@ function withStubs(s: Side): void {
 
 test('a terminal: the session opens in the worktree (argv + cwd logged), exit code passes through', () => {
   scenario({ files: { 'brief.md': 'b\n' } }, withStubs, [
-    { args: ['- fix a', '- fix b'], tty: true, rc: 5, out: /▶ opening a claude batch session on sonnet in .*batch-.*-fix-a…\r?\n {2}land it afterwards: gsdt-finish batch-/ },
+    { args: ['- fix a', '- fix b'], tty: true, rc: 5, out: /▶ opening a claude batch session on opus in .*batch-.*-fix-a…\r?\n {2}land it afterwards: gsdt-finish batch-/ },
     { args: ['--model', 'default', '- fix a'], tty: true, rc: 5, out: /▶ opening a claude batch session in / },
-    { args: ['--model', 'opus', '--file', 'brief.md'], tty: true, rc: 5 },
+    { args: ['--model', 'sonnet', '--file', 'brief.md'], tty: true, rc: 5 },
     { args: ['--name', 'twice', 'x'], tty: true, rc: 5 },
     { args: ['--name', 'twice', 'x'], tty: true, rc: 5 }, // reused
     { args: ['--provider', 'custom', '--agent-command', 'myagent', 'x'], tty: true, rc: 5, out: /▶ opening a custom batch session in / },
@@ -377,7 +377,7 @@ test('non-ASCII task text: the batch name and the quoted command', () => {
   const n = mk({});
   const r = runStep(n, P('Ünïcode ÀÉ stuff 123'));
   assert.equal(r.rc, 0);
-  assert.match(r.out, /batch-\d{4}-\d{2}-\d{2}-n-code-stuff-123 && claude --model sonnet /);
+  assert.match(r.out, /batch-\d{4}-\d{2}-\d{2}-n-code-stuff-123 && claude --model opus /);
   assert.ok(r.out.includes('Ünïcode'));
 });
 

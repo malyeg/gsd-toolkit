@@ -123,8 +123,8 @@ ways, and run `tsc --noEmit` in CI.
 | `bin/gsdt-derive-port` | 22 | small entry |
 
 Not ported: `shims/` (frozen, shipped as files for bootstrap to copy),
-`lib/vendor/axe-core/` (shipped as-is), `mods/gsdt-batch-sonnet/` (already
-TypeScript, separate).
+`lib/vendor/axe-core/` (shipped as-is). (`mods/gsdt-batch-sonnet/`, already
+TypeScript, was removed later: batches run on Opus.)
 
 Every command keeps its **name, flags, output and exit codes**. `--help` text
 stays the same.

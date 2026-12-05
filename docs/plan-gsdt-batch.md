@@ -1,5 +1,7 @@
 # Build `gsdt-batch` in gsd-toolkit (skill + report + launcher + mod)
 
+> Later change (2026-12-05): the batch session now runs on Opus, not Sonnet, and the `gsdt-batch-sonnet` mod was removed. On Sonnet the session fixed failing items badly.
+
 Work in this repo on a new branch (e.g. `feat/gsdt-batch`). Do not release. Follow this repo's CLAUDE.md (tests, CI list, docs, CHANGELOG, provider-neutral skills, no `gsd-*` skill names).
 
 ## Why

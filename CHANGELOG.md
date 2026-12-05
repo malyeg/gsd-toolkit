@@ -9,6 +9,7 @@ becomes its release notes.
 
 ## Unreleased
 
+- **`gsdt-batch` now runs on Opus, not Sonnet.** On Sonnet the batch session handled a failing item badly: it is the one that fixes what goes wrong mid-batch. `gsdt-batch` now starts `claude --model opus`; `--model sonnet` still gives the old, cheaper run. The `gsdt-batch-sonnet` mod is gone.
 - **New screens are tried before you are asked about them.** In a phase with screens, `gsdt-flow-next` now runs `ui-check` and `ui-look` (the machine opens the pages, the agent looks at every picture) before `verify-work`, not after the code review. The sheet for your yes (`ui-approve`) still comes after the code review. With `ui_gates = strict` the guard refuses `/gsd-verify-work` until the check and the look are done. The `verify-work` step says: start the app, try every item yourself, ask the user only what you could not check.
 - **Deep verify on by default.** `gsdt-start` turns on gsd-core's `workflow.deep_verify` when a project has not set it (like `tdd_mode`): before `/gsd-verify-work` asks you anything, an agent clicks through the new screens in a browser and hands you only what it could not check. It needs a Playwright MCP server for Claude; `gsdt-doctor` says when deep verify is off, or on with no such server.
 - **New rule: try it before you show it.** `gsdt-rules` tells every session (a phase, a quick task, a batch, plain chat) never to show the user a new or changed screen, or ask them to test one, before it has opened it in a headless browser and used its main path itself.

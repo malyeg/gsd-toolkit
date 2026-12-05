@@ -10,7 +10,7 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/batch-<DATE>-fix-a   (batch)
-▶ opening a claude batch session on sonnet in <T>/shop-worktrees/batch-<DATE>-fix-a…
+▶ opening a claude batch session on opus in <T>/shop-worktrees/batch-<DATE>-fix-a…
   land it afterwards: gsdt-finish batch-<DATE>-fix-a
 
 --- stderr
@@ -77,7 +77,7 @@ skipped
 }
 
 ── agent.log
-argv: [--model] [sonnet] [--name] [shop-batch-<DATE>-fix-a] [--remote-control] [shop-batch-<DATE>-fix-a] [/gsdt-batch - fix a
+argv: [--model] [opus] [--name] [shop-batch-<DATE>-fix-a] [--remote-control] [shop-batch-<DATE>-fix-a] [/gsdt-batch - fix a
 - fix b]
 cwd: <T>/shop-worktrees/batch-<DATE>-fix-a
 
@@ -190,7 +190,7 @@ cwd: <T>/shop-worktrees/batch-<DATE>-fix-a-2
 ── merge driver
 
 @@@ 3 @@@
-step 3 (gsdt-batch --model opus --file brief.md)
+step 3 (gsdt-batch --model sonnet --file brief.md)
 rc=5
 --- stdout
 ▶ creating worktree: <T>/shop-worktrees/batch-<DATE>-brief   (branch 'batch-<DATE>-brief' off main)
@@ -201,7 +201,7 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/batch-<DATE>-brief   (batch)
-▶ opening a claude batch session on opus in <T>/shop-worktrees/batch-<DATE>-brief…
+▶ opening a claude batch session on sonnet in <T>/shop-worktrees/batch-<DATE>-brief…
   land it afterwards: gsdt-finish batch-<DATE>-brief
 
 --- stderr
@@ -312,7 +312,7 @@ skipped
 }
 
 ── agent.log
-argv: [--model] [opus] [--name] [shop-batch-<DATE>-brief] [--remote-control] [shop-batch-<DATE>-brief] [/gsdt-batch --file <T>/shop-worktrees/batch-<DATE>-brief/brief.md]
+argv: [--model] [sonnet] [--name] [shop-batch-<DATE>-brief] [--remote-control] [shop-batch-<DATE>-brief] [/gsdt-batch --file <T>/shop-worktrees/batch-<DATE>-brief/brief.md]
 cwd: <T>/shop-worktrees/batch-<DATE>-brief
 
 ── merge driver
@@ -329,7 +329,7 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/batch-<DATE>-twice   (batch)
-▶ opening a claude batch session on sonnet in <T>/shop-worktrees/batch-<DATE>-twice…
+▶ opening a claude batch session on opus in <T>/shop-worktrees/batch-<DATE>-twice…
   land it afterwards: gsdt-finish batch-<DATE>-twice
 
 --- stderr
@@ -462,7 +462,7 @@ skipped
 }
 
 ── agent.log
-argv: [--model] [sonnet] [--name] [shop-batch-<DATE>-twice] [--remote-control] [shop-batch-<DATE>-twice] [/gsdt-batch x]
+argv: [--model] [opus] [--name] [shop-batch-<DATE>-twice] [--remote-control] [shop-batch-<DATE>-twice] [/gsdt-batch x]
 cwd: <T>/shop-worktrees/batch-<DATE>-twice
 
 ── merge driver
@@ -474,7 +474,7 @@ rc=5
 • branch 'batch-<DATE>-twice' already has a worktree — reusing it.
 
 ✅ worktree ready: <T>/shop-worktrees/batch-<DATE>-twice   (batch)
-▶ opening a claude batch session on sonnet in <T>/shop-worktrees/batch-<DATE>-twice…
+▶ opening a claude batch session on opus in <T>/shop-worktrees/batch-<DATE>-twice…
   land it afterwards: gsdt-finish batch-<DATE>-twice
 
 --- stderr
@@ -607,7 +607,7 @@ skipped
 }
 
 ── agent.log
-argv: [--model] [sonnet] [--name] [shop-batch-<DATE>-twice] [--remote-control] [shop-batch-<DATE>-twice] [/gsdt-batch x]
+argv: [--model] [opus] [--name] [shop-batch-<DATE>-twice] [--remote-control] [shop-batch-<DATE>-twice] [/gsdt-batch x]
 cwd: <T>/shop-worktrees/batch-<DATE>-twice
 
 ── merge driver
@@ -616,7 +616,7 @@ cwd: <T>/shop-worktrees/batch-<DATE>-twice
 step 6 (gsdt-batch --provider custom --agent-command myagent x)
 rc=5
 --- stdout
-gsdt-batch: the switch to Sonnet is Claude-only; custom runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; custom runs with its usual model.
 ▶ creating worktree: <T>/shop-worktrees/batch-<DATE>-x   (branch 'batch-<DATE>-x' off main)
 Preparing worktree (new branch 'batch-<DATE>-x')
 HEAD is now at <sha> init
@@ -789,7 +789,7 @@ cwd: <T>/shop-worktrees/batch-<DATE>-x
 step 7 (gsdt-batch --provider custom --agent-command /nonexistent/agent x)
 rc=69
 --- stdout
-gsdt-batch: the switch to Sonnet is Claude-only; custom runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; custom runs with its usual model.
 ▶ creating worktree: <T>/shop-worktrees/batch-<DATE>-x-2   (branch 'batch-<DATE>-x-2' off main)
 Preparing worktree (new branch 'batch-<DATE>-x-2')
 HEAD is now at <sha> init
@@ -983,7 +983,7 @@ cwd: <T>/shop-worktrees/batch-<DATE>-x
 step 8 (gsdt-batch --provider codex x)
 rc=69
 --- stdout
-gsdt-batch: the switch to Sonnet is Claude-only; codex runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
 ▶ creating worktree: <T>/shop-worktrees/batch-<DATE>-x-3   (branch 'batch-<DATE>-x-3' off main)
 Preparing worktree (new branch 'batch-<DATE>-x-3')
 HEAD is now at <sha> init
@@ -1200,7 +1200,7 @@ step 9 (gsdt-batch --print x)
 rc=0
 --- stdout
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x-4 (branch 'batch-<DATE>-x-4' off main)
-cd <T>/shop-worktrees/batch-<DATE>-x-4 && claude --model sonnet --name shop-batch-<DATE>-x-4 --remote-control shop-batch-<DATE>-x-4 /gsdt-batch\ x
+cd <T>/shop-worktrees/batch-<DATE>-x-4 && claude --model opus --name shop-batch-<DATE>-x-4 --remote-control shop-batch-<DATE>-x-4 /gsdt-batch\ x
 
 --- stderr
 
@@ -1409,8 +1409,9 @@ rc=0
 --- stdout
 
 gsdt-batch — run several quick tasks as one batch, in a FRESH session with
-the gsdt-batch skill already running. On Claude the session runs on Sonnet:
-a small, fresh context makes every coordinator turn cheaper. The planners
+the gsdt-batch skill already running. On Claude the session runs on Opus: the
+coordinator fixes what goes wrong mid-batch, and a weaker model there
+costs more in failed items than it saves in tokens. The planners
 keep the model gsd-core gives them (it never follows the session's model
 unless GSD's settings say `inherit` — the skill checks that first).
 
@@ -1434,7 +1435,7 @@ Usage (from anywhere inside the repo):
 Options:
   --provider <p>      claude (default: the repo's provider), codex or custom
   --agent-command <c> the provider's executable
-  --model <m>         the session's model (Claude default: sonnet; others:
+  --model <m>         the session's model (Claude default: opus; others:
                       their configured model). `default` = the CLI's own
   --advisor <m>       Claude only, experimental: a stronger model the session
                       asks for advice at hard spots (`claude --advisor <m>`),
@@ -1453,7 +1454,7 @@ branch, never on the base branch; `gsdt-finish batch-…` merges it (tests →
 merge → push → cleanup, like a phase). Run from inside a batch-* worktree,
 it starts the session there instead. A taken name gets -2, -3, … (unless
 --name named it: then that worktree is reused). Without a terminal the
-worktree is made and the command printed. The Sonnet switch is Claude-only:
+worktree is made and the command printed. The Opus default is Claude-only:
 other providers launch with their usual model, and gsdt-batch says so.
 
 --- stderr
@@ -1661,7 +1662,7 @@ cwd: <T>/shop-worktrees/batch-<DATE>-x
 step 1 (gsdt-batch --name in x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-in && claude --model sonnet --name shop-batch-<DATE>-in --remote-control shop-batch-<DATE>-in /gsdt-batch\ x
+cd <T>/shop-worktrees/batch-<DATE>-in && claude --model opus --name shop-batch-<DATE>-in --remote-control shop-batch-<DATE>-in /gsdt-batch\ x
 
 --- stderr
 ▶ creating worktree: <T>/shop-worktrees/batch-<DATE>-in   (branch 'batch-<DATE>-in' off main)
@@ -1739,7 +1740,7 @@ skipped
 step 2 (gsdt-batch - here)
 rc=5
 --- stdout
-▶ opening a claude batch session on sonnet in <T>/shop-worktrees/batch-<DATE>-in…
+▶ opening a claude batch session on opus in <T>/shop-worktrees/batch-<DATE>-in…
   land it afterwards: gsdt-finish batch-<DATE>-in
 
 --- stderr
@@ -1805,7 +1806,7 @@ skipped
 }
 
 ── agent.log
-argv: [--model] [sonnet] [--name] [shop-batch-<DATE>-in] [--remote-control] [shop-batch-<DATE>-in] [/gsdt-batch - here]
+argv: [--model] [opus] [--name] [shop-batch-<DATE>-in] [--remote-control] [shop-batch-<DATE>-in] [/gsdt-batch - here]
 cwd: <T>/shop-worktrees/batch-<DATE>-in
 
 ── merge driver
