@@ -7,7 +7,7 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
-## Unreleased
+## 0.14.0
 
 - **`gsdt-batch` now runs on Opus, not Sonnet.** On Sonnet the batch session handled a failing item badly: it is the one that fixes what goes wrong mid-batch. `gsdt-batch` now starts `claude --model opus`; `--model sonnet` still gives the old, cheaper run. The `gsdt-batch-sonnet` mod is gone.
 - **New screens are tried before you are asked about them.** In a phase with screens, `gsdt-flow-next` now runs `ui-check` and `ui-look` (the machine opens the pages, the agent looks at every picture) before `verify-work`, not after the code review. The sheet for your yes (`ui-approve`) still comes after the code review. With `ui_gates = strict` the guard refuses `/gsd-verify-work` until the check and the look are done. The `verify-work` step says: start the app, try every item yourself, ask the user only what you could not check.
