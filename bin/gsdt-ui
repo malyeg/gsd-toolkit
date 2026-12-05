@@ -6,15 +6,19 @@
 #   gsdt-ui design                 create .planning/design/DESIGN.md (a stub to
 #                                 fill with the user) and .planning/design/refs/
 #   gsdt-ui layout [<N>]           create <P>-LAYOUT.md (the layout contract) in
-#                                 the phase folder; fill sketch: and pages:
+#                                 the phase folder; fill user:, the tasks,
+#                                 sketch: and pages:
 #   gsdt-ui check [<N>]            open every LAYOUT pages: entry at 375, 768 and
-#                                 1440 px, measure it, take the pictures, write
-#                                 <P>-UI-CHECK.md and the sheet (the app must be
-#                                 running). Exit 0 passed, 1 failed, 2 could not run
+#                                 1440 px, measure it, take the pictures, then
+#                                 walk every job under ## Tasks step by step;
+#                                 write <P>-UI-CHECK.md and the sheet (the app
+#                                 must be running). Exit 0 passed, 1 failed,
+#                                 2 could not run
 #   gsdt-ui check [<N>] --skip "<reason>"
 #                                 record that the pages cannot be checked
 #   gsdt-ui look [<N>]             create <P>-UI-LOOK.md: one line to answer per
-#                                 picture and layout rule
+#                                 picture and layout rule, and per walked job
+#                                 and ease rule
 #   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
 #   gsdt-ui approve [<N>] --waive "<reason>"
 #                                 record that the user chose not to look
@@ -22,6 +26,12 @@
 #   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
 #                                 checks, no Node script); --skip "<reason>"
 #   gsdt-ui status [<N>]           design / layout / check / look / approval state
+#   gsdt-ui walk <file.md> [--out <dir>]
+#                                 no phase: walk the jobs written in <file.md>
+#                                 (url:, user:, ## Sign in, ## Tasks — like a
+#                                 LAYOUT) and write the pictures, the sheet and
+#                                 UX-WALK.md into <dir> (default: a new temp
+#                                 folder). For screens that already exist
 #
 #   <N>       phase number; default: from the current phase-<N>-* branch
 #   --repo    checkout to work in (default: the current one)
@@ -36,6 +46,24 @@
 #   C4  text under ui_min_font (12px)            below the first screen or covered
 #                                            C8  the page did not load, or is
 #                                                another page (a login)
+#   C9  a step of a job could not be done    C10 a job takes more actions than
+#       (C9 and C10 are never waived)            its budget:
+#
+# The jobs (docs/plan-ux.md). In <P>-LAYOUT.md: `user: <who uses the screens>`
+# and, under `## Tasks`, one block per job:
+#   ### T1: Book a visit
+#   start: /visits
+#   budget: 3                      the actions the user agreed to (not see:)
+#   at: 375                        optional: one width only (default 375 1440)
+#   - click: New visit             a button, link, tab, … by the text on it
+#   - fill: Patient = Ada          a field by its label or placeholder
+#   - select: Kind = Follow-up     a <select> by its label
+#   - press: Enter
+#   - see: Visit booked            text that must show (not an action)
+# css=<selector> names a thing with no text. `tasks: none <reason>` when the
+# screens have no job. A `## Sign in` section (start: and steps) runs once,
+# before the pages and the jobs; {env:NAME} in a value is read from the
+# environment and never written to a report.
 # In <P>-LAYOUT.md: `main_button: /path = Text` (or css=<selector>, or none),
 # `expect: /path = text on the page`, `app: <folder with Playwright>`, and
 # `waive: <check> | <page> | <width> | <target> | <reason>` for a finding the

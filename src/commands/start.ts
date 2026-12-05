@@ -550,6 +550,11 @@ function run(argv: string[]): number | Promise<number> {
     // the user to try new screens, an agent clicks through them in a browser and
     // hands the user only what it could not check.
     turnOn('deep_verify', '▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)\n', '⚠ could not turn on deep verify — set workflow.deep_verify to true in .planning/config.json\n');
+    // Interaction capture (gsd-core, off by default there): /gsd-ui-review also
+    // pictures the screens after clicks, so its Experience Design score rests on
+    // what the user meets, not on the first load. Needs Chrome; without one
+    // gsd-core says so and reviews as before.
+    turnOn('ui_interaction_capture', '▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)\n', '⚠ could not turn on interaction capture — set workflow.ui_interaction_capture to true in .planning/config.json\n');
   };
 
   /** the STATE.md "Roadmap Evolution" note (the same one the /gsd-phase skill writes) */

@@ -20,7 +20,7 @@ import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, providerGone, providerReviewFlag, reviewerKnown } from '../provider.ts';
-import { uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState } from '../ui.ts';
+import { uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiTasks } from '../ui.ts';
 
 export const HELP = `
 gsdt-flow-next — which phase-flow step comes next, read from the phase folder.
@@ -344,27 +344,42 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('design-system', 'gsdt-ui design', '', 'agree the design system with the user and fill .planning/design/DESIGN.md (references, tokens, components, page templates), then delete its stub line. Start from real systems: offer the user the 3 closest from styles.refero.design, and chosen fonts, not the default', 'one design system for every phase with screens; it is filled once, usually by the first such phase. ui_gates = off in .gsd.conf turns the UI gates off');
     }
     const lrel = `${relPd}/${P}-LAYOUT.md`;
+    // The job comes before the screen (docs/plan-ux.md): who the user is and what
+    // they come to do, then a sketch of that job, then the pages.
+    const sketchRun = '/gsd-sketch <the main job of this phase, as a click-through>';
+    const sketchStop = `each sketch variant is the whole job from its start to done, and the variants differ in the steps, not only in looks; the user tries each one and picks the winner; then write its folder in sketch: of ${lrel}`;
     switch (uiLayoutState(REPO, pd, P)) {
       case 'missing':
-        emit('layout', `gsdt-ui layout ${N}`, "/gsd-sketch <this phase's main screen>", `the user picks the winning sketch variant; then write its folder in sketch:, the pages (URL paths) in pages:, and each page's main button in main_button: of ${lrel}`, 'sketch: skip <reason> only when the user agrees (e.g. a small change on an existing page)');
+        emit('layout', `gsdt-ui layout ${N}`, '', `agree with the user who uses these screens and the 1–3 jobs they come to do, one of them the way the main job most often goes wrong; write them in user: and under ## Tasks of ${lrel} (the gsdt-ux skill says how)`, 'the job is designed before the screen: the sketch comes next. sketch: skip <reason> only when the user agrees (e.g. a small change on an existing page)');
+        break;
+      case 'nouser':
+        emit('layout', '', '', `${lrel} does not say who uses these screens: agree it with the user and write one line in user: (who, how often, on what, what they already know) — the gsdt-ux skill says how`, 'the job is designed before the screen. sketch: skip <reason> only when the user agrees');
+        break;
+      case 'notasks':
+        emit('layout', '', '', `${lrel} names no job: agree with the user the 1–3 jobs people come to these screens to do, one of them the way the main job most often goes wrong, and write each under ## Tasks (### T1: <the job>, then its steps) — the gsdt-ux skill says how`, 'tasks: none <reason> only when these screens have no job and the user agrees');
         break;
       case 'nosketch':
-        emit('layout', "/gsd-sketch <this phase's main screen>", '', `the user picks the winning sketch variant; then write its folder in sketch: of ${lrel}`, 'sketch: skip <reason> only when the user agrees');
+        emit('layout', sketchRun, '', sketchStop, 'sketch: skip <reason> only when the user agrees');
         break;
       case 'badsketch':
         emit('layout', '', '', `sketch: in ${lrel} does not name a sketch folder — fix it (e.g. .planning/sketches/003-catalog)`, '');
         break;
       case 'nowinner':
-        emit('layout', '', '', `the sketch in ${lrel} has no winner yet — ask the user to pick a variant and mark winner: in its README.md`, '');
+        emit('layout', '', '', `the sketch in ${lrel} has no winner yet — ask the user to try each variant and pick one, and mark winner: in its README.md`, '');
         break;
       case 'nopages':
-        emit('layout', '', '', `list the pages this phase builds (URL paths) in pages: of ${lrel} — gsdt-ui check opens them`, '');
+        emit('layout', '', '', `list the pages this phase builds (URL paths) in pages: of ${lrel} and each page's main button in main_button: — gsdt-ui check opens them`, '');
         break;
+      case 'badtasks': {
+        const probs = uiTasks(`${pd}/${P}-LAYOUT.md`).problems;
+        emit('layout', '', '', `make the jobs under ## Tasks of ${lrel} exact, as the winning sketch has them, so gsdt-ui check can walk them: ${probs[0] ?? ''}${probs.length > 1 ? ` (and ${probs.length - 1} more)` : ''}`, 'budget: is the number of actions the user agreed to by picking that sketch; raising it later needs their yes');
+        break;
+      }
     }
   }
   // 4 ui-phase
   if (UI === 'yes' && !has('UI-SPEC.md')) {
-    const uiNote = GATES === 'off' ? '' : `follow .planning/design/DESIGN.md and ${relPd}/${P}-LAYOUT.md (the chosen sketch); add the layout: sections top to bottom, the one main focus, the main button`;
+    const uiNote = GATES === 'off' ? '' : `follow .planning/design/DESIGN.md and ${relPd}/${P}-LAYOUT.md (the user, the jobs under ## Tasks, the chosen sketch); add the layout: sections top to bottom, the one main focus, the main button; the words on the screens are the user's own words for the job`;
     emit('ui-phase', `/gsd-ui-phase ${N}`, '', 'run it now, without asking first; when it is done, the user must agree the screens before planning', uiNote);
   }
   // 5 plan — always settle the research question, or plan-phase stops to ask
@@ -455,12 +470,12 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
           emit('ui-check', `gsdt-ui check ${N}`, '', '', `${gwhy}; start the app in this worktree first. Pages that look the same keep their look and approval`);
           break;
         default:
-          emit('ui-check', `gsdt-ui check ${N}`, '', '', `${gwhy}; start the app in this worktree first. It opens each page at 3 widths, measures it and writes ${crel} and the pictures. If the pages cannot be checked, ask the user, then: gsdt-ui check ${N} --skip "<reason>"`);
+          emit('ui-check', `gsdt-ui check ${N}`, '', '', `${gwhy}; start the app in this worktree first. It opens each page at 3 widths, measures it, then walks every job in ${P}-LAYOUT.md step by step, and writes ${crel} and the pictures. If the pages cannot be checked, ask the user, then: gsdt-ui check ${N} --skip "<reason>"`);
       }
     }
     if (gstep === 'ui-check' || gstep === 'ui-look') {
       const why = gstep === 'ui-look' ? gwhy : 'after the check';
-      emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A bad line means: fix the page and check again`);
+      emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says how). A bad line means: fix the page and check again`);
     }
   }
   // 9 verify-work
@@ -493,12 +508,12 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // looked at and walked the pages (above) and the code review is done.
   if (gstep === 'ui-check' || gstep === 'ui-look' || gstep === 'ui-approve') {
     const why = gstep === 'ui-approve' ? gwhy : 'after the look';
-    emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>"`, why);
+    emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet (the jobs come first, step by step, each with a link to try it) and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>"`, why);
   }
   if (UI === 'yes' && !has('UI-REVIEW.md')) {
     let rvNote = 'phase has screens';
     if (GATES !== 'off' && uiCheckState(REPO, pd, P, 'nostale') === 'passed') {
-      rvNote = `phase has screens: hold the pictures in ${P}-SHOTS/ and ${P}-UI-LOOK.md against the chosen sketch and the layout rules in ${P}-LAYOUT.md / DESIGN.md, not only the code`;
+      rvNote = `phase has screens: hold the pictures in ${P}-SHOTS/ and ${P}-UI-LOOK.md against the chosen sketch and the layout rules in ${P}-LAYOUT.md / DESIGN.md, and the walked jobs against the ease rules, not only the code`;
     }
     emit('ui-review', `/gsd-ui-review ${N}`, '', '', rvNote);
   }
