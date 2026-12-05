@@ -3,7 +3,7 @@ step 1 (gsdt-batch --print - fix a
 - fix b)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model sonnet --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch - fix a\n- fix b'
+cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model opus --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch - fix a\n- fix b'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-fix-a (branch 'batch-<DATE>-fix-a' off main)
@@ -50,7 +50,7 @@ init
 step 2 (gsdt-batch --print Read plan/FIX-BRIEF-7.md. Validate every item.)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-read-plan-fix-brief-7 && claude --model sonnet --name shop-batch-<DATE>-read-plan-fix-brief-7 --remote-control shop-batch-<DATE>-read-plan-fix-brief-7 /gsdt-batch\ Read\ plan/FIX-BRIEF-7.md.\ Validate\ every\ item.
+cd <T>/shop-worktrees/batch-<DATE>-read-plan-fix-brief-7 && claude --model opus --name shop-batch-<DATE>-read-plan-fix-brief-7 --remote-control shop-batch-<DATE>-read-plan-fix-brief-7 /gsdt-batch\ Read\ plan/FIX-BRIEF-7.md.\ Validate\ every\ item.
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-read-plan-fix-brief-7 (branch 'batch-<DATE>-read-plan-fix-brief-7' off main)
@@ -94,10 +94,10 @@ init
 ── merge driver
 
 @@@ 3 @@@
-step 3 (gsdt-batch --print --model opus x)
+step 3 (gsdt-batch --print --model sonnet x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && claude --model opus --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && claude --model sonnet --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
@@ -377,7 +377,7 @@ init
 step 9 (gsdt-batch --print --advisor opus x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && claude --model sonnet --advisor opus --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && claude --model opus --advisor opus --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
@@ -565,7 +565,7 @@ rc=64
 --- stdout
 
 --- stderr
-gsdt-batch: the switch to Sonnet is Claude-only; codex runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
 --advisor is Claude-only
 
 --- files left behind
@@ -610,7 +610,7 @@ init
 step 14 (gsdt-batch --print --provider claude x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && claude --model sonnet --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && claude --model opus --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
@@ -660,7 +660,7 @@ rc=0
 cd <T>/shop-worktrees/batch-<DATE>-x && codex Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ x
 
 --- stderr
-gsdt-batch: the switch to Sonnet is Claude-only; codex runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
 
 --- files left behind
@@ -708,7 +708,7 @@ rc=0
 cd <T>/shop-worktrees/batch-<DATE>-x && codex --model gpt-5 Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ x
 
 --- stderr
-gsdt-batch: the switch to Sonnet is Claude-only; codex runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
 
 --- files left behind
@@ -756,7 +756,7 @@ rc=0
 cd <T>/shop-worktrees/batch-<DATE>-x && codex Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ x
 
 --- stderr
-gsdt-batch: the switch to Sonnet is Claude-only; codex runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
 
 --- files left behind
@@ -850,7 +850,7 @@ rc=0
 cd <T>/shop-worktrees/batch-<DATE>-x && myagent Run\ this\ task\ list\ or\ brief\ as\ one\ batch\,\ following\ the\ gsdt-batch\ skill\ steps\ \(scout\,\ sort\,\ gsd-quick-batch\,\ gsd-fast\,\ gsdt-batch-report\):\ x
 
 --- stderr
-gsdt-batch: the switch to Sonnet is Claude-only; custom runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; custom runs with its usual model.
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
 
 --- files left behind
@@ -944,7 +944,7 @@ rc=0
 cd <T>/shop-worktrees/batch-<DATE>-x && myagent Run\ this\ task\ list\ or\ brief\ as\ one\ batch\,\ following\ the\ gsdt-batch\ skill\ steps\ \(scout\,\ sort\,\ gsd-quick-batch\,\ gsd-fast\,\ gsdt-batch-report\):\ x
 
 --- stderr
-gsdt-batch: the switch to Sonnet is Claude-only; custom runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; custom runs with its usual model.
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
 
 --- files left behind
@@ -1173,7 +1173,7 @@ init
 step 26 (gsdt-batch --print --agent-command cl$ude x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && cl\$ude --model sonnet --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && cl\$ude --model opus --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
@@ -1220,7 +1220,7 @@ init
 step 27 (gsdt-batch --print --agent-command  x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && claude --model sonnet --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && claude --model opus --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
@@ -1270,7 +1270,7 @@ rc=0
 cd <T>/shop-worktrees/batch-<DATE>-x && codex --model gpt-x Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ x
 
 --- stderr
-gsdt-batch: the switch to Sonnet is Claude-only; codex runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
 
 --- files left behind
@@ -1315,7 +1315,7 @@ init
 step 2 (gsdt-batch --print --provider claude x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && claude --model sonnet --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && claude --model opus --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
@@ -1365,7 +1365,7 @@ rc=0
 cd <T>/shop-worktrees/batch-<DATE>-x && codex Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ x
 
 --- stderr
-gsdt-batch: the switch to Sonnet is Claude-only; codex runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
 
 --- files left behind
@@ -1456,7 +1456,7 @@ init
 step 1 (gsdt-batch --print x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && claude --model sonnet --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && claude --model opus --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
@@ -1506,7 +1506,7 @@ rc=0
 cd <T>/shop-worktrees/batch-<DATE>-x && codex --model zz Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ x
 
 --- stderr
-gsdt-batch: the switch to Sonnet is Claude-only; codex runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
 
 --- files left behind
@@ -1554,7 +1554,7 @@ rc=0
 cd <T>/shop-worktrees/batch-<DATE>-x && mine Run\ this\ task\ list\ or\ brief\ as\ one\ batch\,\ following\ the\ gsdt-batch\ skill\ steps\ \(scout\,\ sort\,\ gsd-quick-batch\,\ gsd-fast\,\ gsdt-batch-report\):\ x
 
 --- stderr
-gsdt-batch: the switch to Sonnet is Claude-only; custom runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; custom runs with its usual model.
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
 
 --- files left behind
@@ -1602,7 +1602,7 @@ rc=0
 cd <T>/shop-worktrees/batch-<DATE>-x && weird-agent Run\ this\ task\ list\ or\ brief\ as\ one\ batch\,\ following\ the\ gsdt-batch\ skill\ steps\ \(scout\,\ sort\,\ gsd-quick-batch\,\ gsd-fast\,\ gsdt-batch-report\):\ x
 
 --- stderr
-gsdt-batch: the switch to Sonnet is Claude-only; custom runs with its usual model.
+gsdt-batch: the Opus default is Claude-only; custom runs with its usual model.
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)
 
 --- files left behind
@@ -1647,7 +1647,7 @@ init
 step 4 (gsdt-batch --print x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && claude --model sonnet --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && claude --model opus --name shop-batch-<DATE>-x --remote-control shop-batch-<DATE>-x /gsdt-batch\ x
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-x (branch 'batch-<DATE>-x' off main)

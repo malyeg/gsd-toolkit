@@ -326,12 +326,12 @@ test('gsdt-batch — the launcher', () => {
   is('no task list → 64', GB(['--repo', L, '--print']).status, 64);
   is('not a repo → 64', GB(['--repo', path.join(WORK, 'nope'), '--print', 'x']).status, 64);
   r = GB(['--repo', L, '--print', '- fix a\n- fix b', '--validate']);
-  is('claude: a fresh Sonnet session in the batch worktree, flags before the list', lf(r.stdout).replace(/\n+$/, ''),
-    `cd ${shellQuote(fwd(path.join(LW(), `batch-${D}-fix-a`)))} && claude --model sonnet --name launch-batch-${D}-fix-a --remote-control launch-batch-${D}-fix-a $'/gsdt-batch --validate\\n- fix a\\n- fix b'`);
+  is('claude: a fresh Opus session in the batch worktree, flags before the list', lf(r.stdout).replace(/\n+$/, ''),
+    `cd ${shellQuote(fwd(path.join(LW(), `batch-${D}-fix-a`)))} && claude --model opus --name launch-batch-${D}-fix-a --remote-control launch-batch-${D}-fix-a $'/gsdt-batch --validate\\n- fix a\\n- fix b'`);
   has('--print says which worktree it would make', r.stderr, new RegExp(`would make worktree .*batch-${D}-fix-a \\(branch 'batch-${D}-fix-a' off main\\)`));
   is('--print makes nothing', gitOut(ENV, L, ['branch', '--list', 'batch-*']).split('\n').filter((x) => x !== '').length, 0);
-  r = GB(['--print', '--model', 'opus', '--file', 'a.md'], { cwd: L });
-  has('claude: --model wins', r.out, /claude --model opus --name launch-batch-\S+ --remote-control launch-batch-\S+ \/gsdt-batch.*--file.*a\.md/);
+  r = GB(['--print', '--model', 'sonnet', '--file', 'a.md'], { cwd: L });
+  has('claude: --model wins', r.out, /claude --model sonnet --name launch-batch-\S+ --remote-control launch-batch-\S+ \/gsdt-batch.*--file.*a\.md/);
   has('--file: the name of the file is the slug', r.out, `batch-${D}-a `);
   has('--file not committed: read from the main checkout, by absolute path', r.out, new RegExp(`file.*${fwd(LP()).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[/\\\\]a\\.md`));
   r = GB(['--print', '--file', 'brief.md'], { cwd: L });
@@ -342,7 +342,7 @@ test('gsdt-batch — the launcher', () => {
   hasnt("claude: --model default → the CLI's own", r.out, '--model');
   r = GB(['--print', '--provider', 'codex', '--file', 'a.md'], { cwd: L });
   has('codex: launched with the skill named', r.stdout, /codex Use.*gsdt-batch.*skill/);
-  hasnt('codex: no --model sonnet', r.stdout, 'sonnet');
+  hasnt('codex: no --model opus', r.stdout, 'opus');
   has('codex: says the switch is Claude-only', r.stderr, 'Claude-only');
   r = GB(['--repo', L, '--print', '--provider', 'custom', '--agent-command', 'myagent', 'x']);
   has('custom: its own executable', r.stdout, 'myagent Run');

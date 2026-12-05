@@ -2,7 +2,7 @@
 step 1 (gsdt-batch --print --finish - fix a - fix b)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model sonnet --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch --finish\n- fix a\n- fix b'
+cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model opus --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch --finish\n- fix a\n- fix b'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-fix-a (branch 'batch-<DATE>-fix-a' off main)
@@ -49,7 +49,7 @@ init
 step 2 (gsdt-batch --print --validate - fix a --finish)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model sonnet --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch --finish --validate\n- fix a'
+cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model opus --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch --finish --validate\n- fix a'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-fix-a (branch 'batch-<DATE>-fix-a' off main)
@@ -96,7 +96,7 @@ init
 step 3 (gsdt-batch --print --no-finish - fix a)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model sonnet --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a /gsdt-batch\ -\ fix\ a
+cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model opus --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a /gsdt-batch\ -\ fix\ a
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-fix-a (branch 'batch-<DATE>-fix-a' off main)
@@ -143,7 +143,7 @@ init
 step 4 (gsdt-batch --print -- --finish - fix a)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model sonnet --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch --finish\n- fix a'
+cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model opus --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch --finish\n- fix a'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-fix-a (branch 'batch-<DATE>-fix-a' off main)
@@ -190,7 +190,7 @@ init
 step 1 (gsdt-batch --print - fix a)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model sonnet --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch --finish\n- fix a'
+cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model opus --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch --finish\n- fix a'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-fix-a (branch 'batch-<DATE>-fix-a' off main)
@@ -237,7 +237,7 @@ init
 step 2 (gsdt-batch --print --no-finish - fix a)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model sonnet --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a /gsdt-batch\ -\ fix\ a
+cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model opus --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a /gsdt-batch\ -\ fix\ a
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-fix-a (branch 'batch-<DATE>-fix-a' off main)
@@ -284,7 +284,7 @@ init
 step 3 (gsdt-batch --print --finish - fix a)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model sonnet --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch --finish\n- fix a'
+cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model opus --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch --finish\n- fix a'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-fix-a (branch 'batch-<DATE>-fix-a' off main)
@@ -331,7 +331,7 @@ init
 step 1 (gsdt-batch --print - fix a)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model sonnet --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a /gsdt-batch\ -\ fix\ a
+cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model opus --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a /gsdt-batch\ -\ fix\ a
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-fix-a (branch 'batch-<DATE>-fix-a' off main)
@@ -424,7 +424,7 @@ init
 step 2 (gsdt-batch --print --no-finish - fix a)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model sonnet --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a /gsdt-batch\ -\ fix\ a
+cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model opus --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a /gsdt-batch\ -\ fix\ a
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-fix-a (branch 'batch-<DATE>-fix-a' off main)

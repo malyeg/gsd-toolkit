@@ -14,10 +14,10 @@ Start it through the active provider's skill mechanism (Claude:
 **Start it with `gsdt-batch <task list or --file …>`** in a terminal. It
 makes the batch its own worktree (`batch-<date>-<slug>`, off the base
 branch) and opens a FRESH session there with this skill running — on Claude,
-on Sonnet (a small context makes every coordinator turn cheaper). Every
+on Opus (the coordinator fixes what goes wrong mid-batch). Every
 commit of the batch lands on that branch; `gsdt-finish` merges it later.
 Typing `/gsdt-batch` in a session inside a batch worktree works too; it runs
-on that session's model unless the `gsdt-batch-sonnet` mod is on. Planners
+on that session's model. Planners
 keep the model gsd-core gives them.
 
 ## 0. Where it runs — check first
@@ -36,8 +36,7 @@ gsdt-batch '<the task list or brief>'      or      gsdt-batch --file /abs/path.m
 ```
 
 It makes the batch worktree and starts this skill there. Then print
-`gsdt-batch: done items=0 real=0 tiny=0` on a line of its own (it turns the
-`gsdt-batch-sonnet` mod off) and end. Anywhere else (a batch worktree): go
+`gsdt-batch: done items=0 real=0 tiny=0` on a line of its own and end. Anywhere else (a batch worktree): go
 on.
 
 ## 1. Input
@@ -61,7 +60,7 @@ Bash: gsd_run query resolve-model gsd-planner --raw
 ```
 
 If it prints `inherit` or nothing, say so: the planners would run on THIS
-session's model (Sonnet when started with `gsdt-batch`). Ask whether to go on
+session's model (Opus when started with `gsdt-batch`). Ask whether to go on
 or stop and set the planner model in GSD's settings first.
 
 ## 2. Scout — ONE helper agent
@@ -211,8 +210,7 @@ leftovers <slug>"`. Dropped items are not filed.
 ## 10. Report
 
 Print this line exactly, on a line of its own (the counts are of THIS
-batch, items BUILT only: not the recommended or dropped ones). It marks the end of the batch for the report, and turns the
-`gsdt-batch-sonnet` mod off:
+batch, items BUILT only: not the recommended or dropped ones). It marks the end of the batch for the report:
 
 ```
 gsdt-batch: done items=<all> real=<real> tiny=<tiny>

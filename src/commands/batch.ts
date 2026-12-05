@@ -15,8 +15,9 @@ import { err, out, runSession } from '../stdio.ts';
 // The header comment of bin/gsdt-batch before the port = the --help text.
 const HELP = `
 gsdt-batch — run several quick tasks as one batch, in a FRESH session with
-the gsdt-batch skill already running. On Claude the session runs on Sonnet:
-a small, fresh context makes every coordinator turn cheaper. The planners
+the gsdt-batch skill already running. On Claude the session runs on Opus: the
+coordinator fixes what goes wrong mid-batch, and a weaker model there
+costs more in failed items than it saves in tokens. The planners
 keep the model gsd-core gives them (it never follows the session's model
 unless GSD's settings say \`inherit\` — the skill checks that first).
 
@@ -40,7 +41,7 @@ Usage (from anywhere inside the repo):
 Options:
   --provider <p>      claude (default: the repo's provider), codex or custom
   --agent-command <c> the provider's executable
-  --model <m>         the session's model (Claude default: sonnet; others:
+  --model <m>         the session's model (Claude default: opus; others:
                       their configured model). \`default\` = the CLI's own
   --advisor <m>       Claude only, experimental: a stronger model the session
                       asks for advice at hard spots (\`claude --advisor <m>\`),
@@ -59,7 +60,7 @@ branch, never on the base branch; \`gsdt-finish batch-…\` merges it (tests →
 merge → push → cleanup, like a phase). Run from inside a batch-* worktree,
 it starts the session there instead. A taken name gets -2, -3, … (unless
 --name named it: then that worktree is reused). Without a terminal the
-worktree is made and the command printed. The Sonnet switch is Claude-only:
+worktree is made and the command printed. The Opus default is Claude-only:
 other providers launch with their usual model, and gsdt-batch says so.
 `;
 
@@ -267,7 +268,7 @@ function run(argv: string[]): number | Promise<number> {
   const P = pr.value.provider;
   const AGENT = pr.value.command;
   if (P === 'claude') {
-    if (!MODEL_SET) MODEL = 'sonnet';
+    if (!MODEL_SET) MODEL = 'opus';
     const bad = modelValidate(P, MODEL);
     if (bad) {
       if (bad.message !== '') err(`${bad.message}\n`);
@@ -281,7 +282,7 @@ function run(argv: string[]): number | Promise<number> {
       return 64;
     }
     MODEL = mr.value;
-    say(`the switch to Sonnet is Claude-only; ${P} runs with its usual model.`);
+    say(`the Opus default is Claude-only; ${P} runs with its usual model.`);
   }
 
   // Flags first, then the task list on lines of its own: a flag typed after
