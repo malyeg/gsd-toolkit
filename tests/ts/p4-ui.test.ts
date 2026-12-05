@@ -131,15 +131,30 @@ test('uiWinner / uiLayoutState — every state', () => {
     return U.uiLayoutState(r, pd, '05');
   };
   assert.equal(st('missing'), 'missing');
+  // the user and the jobs come before the sketch (docs/plan-ux.md)
   write(lay, 'sketch:\npages: /\n');
+  assert.equal(st('nouser'), 'nouser');
+  write(lay, 'user:\nsketch:\npages: /\n## Tasks\n### T1: Buy\n');
+  assert.equal(st('empty user'), 'nouser');
+  write(lay, 'user: a shopper\nsketch:\npages: /\n');
+  assert.equal(st('notasks'), 'notasks');
+  write(lay, 'user: a shopper\nsketch:\npages: /\n## Tasks\n\n<!--\n### T1: only an example\n-->\n');
+  assert.equal(st('a task inside a comment is no task'), 'notasks');
+  write(lay, 'user: a shopper\ntasks: none\nsketch:\n');
+  assert.equal(st('tasks: none without a reason'), 'notasks');
+  write(lay, 'user: a shopper\nsketch:\npages: /\n## Tasks\n### T1: Buy a thing\n- click: Buy\n');
+  assert.equal(st('a drafted task is enough before the sketch'), 'nosketch');
+  // U = the user and "no job", so the lines below test the sketch states alone
+  const U_ = 'user: a shopper\ntasks: none a page to read\n';
+  write(lay, `${U_}sketch:\npages: /\n`);
   assert.equal(st('nosketch'), 'nosketch');
   write(lay, 'sketch: skip\n');
   assert.equal(st('skip'), 'skip');
   write(lay, 'sketch: skip because small\n');
   assert.equal(st('skip reason'), 'skip');
-  write(lay, 'sketch: skipper\n');
+  write(lay, `${U_}sketch: skipper\n`);
   assert.equal(st('skipper is a path'), 'badsketch');
-  write(lay, 'sketch: .planning/sketches/001-a\npages: /\n');
+  write(lay, `${U_}sketch: .planning/sketches/001-a\npages: /\n`);
   assert.equal(st('badsketch'), 'badsketch');
   const sk = `${r}/.planning/sketches/001-a`;
   mkdirSync(sk, { recursive: true });
@@ -161,10 +176,18 @@ test('uiWinner / uiLayoutState — every state', () => {
     assert.equal(st(`readme ${JSON.stringify(readme)}`), want === 'ok' ? 'ok' : want);
   }
   write(`${sk}/README.md`, '---\nwinner: v2\n---\n');
-  write(lay, 'sketch: .planning/sketches/001-a\npages:\n');
+  write(lay, `${U_}sketch: .planning/sketches/001-a\npages:\n`);
   assert.equal(st('nopages'), 'nopages');
-  write(lay, 'sketch: .planning/sketches/001-a\npages: /, /cart\n');
+  write(lay, `${U_}sketch: .planning/sketches/001-a\npages: /, /cart\n`);
   assert.equal(st('ok'), 'ok');
+  // after the winner the tasks must be exact
+  const T = 'user: a shopper\nsketch: .planning/sketches/001-a\npages: /\n## Tasks\n### T1: Buy a thing\n';
+  write(lay, `${T}- click: Buy\n`);
+  assert.equal(st('badtasks: no start, no budget'), 'badtasks');
+  write(lay, `${T}start: /\nbudget: 1\n- click: Buy\n- see: Bought\n`);
+  assert.equal(st('ok with a task'), 'ok');
+  write(lay, `${T}start: /\nbudget: 1\n- see: Bought\n`);
+  assert.equal(st('badtasks: no action'), 'badtasks');
   assert.equal(U.uiWinner(`${r}/nodir`), '');
   // shots
   const sh1 = (): void => same('shots', () => U.uiShotsState(pd, '05'));
@@ -526,6 +549,16 @@ test('uiCheckList / uiLookKeys / uiLookAnswers', () => {
   U.uiScaffoldDesign(r);
   writeFileSync(`${r}/.planning/design/DESIGN.md`, '- R1: a\n- R12: b\n');
   same('look_keys custom rules', () => U.uiLookKeys(r, pd, '05').join('\n'));
+  // a walked job is held against the ease rules, once per walk, plus its questions
+  write(
+    chk,
+    '---\nstatus: passed\ncapture: c\n---\n\n## Questions\n\n- Q1 | /a | 375 | C2 | x\n- Q2 | T1 | 375 | C9 | step 1 (click: Go): nothing changed\n- Q3 | T1 | 1440 | C9 | y\n\n## Shots\n\n- /a | 375 | a.png\n\n## Walks\n\n- T1 | 375 | Buy a thing | 2 | 2 | done\n- T1 | 1440 | Buy a thing | 2 | 2 | done\n- T2 | 375 | Other | 1 | - | done\n\n## Walk shots\n\n- T1 | 375 | 0 | start / | task-t1-375-0.png\n',
+  );
+  same('look_keys with walks (R1, R12 for the page; E1–E5 for each walk)', () => U.uiLookKeys(r, pd, '05').join('\n'));
+  assert.equal(U.uiLookKeys(r, pd, '05').length, 2 + 1 + 3 * 5 + 2);
+  writeFileSync(`${r}/.planning/design/DESIGN.md`, '- R1: a\n- E1: easy\n- E7: plain\n');
+  same('look_keys with the project\'s ease rules', () => U.uiLookKeys(r, pd, '05').join('\n'));
+  writeFileSync(`${r}/.planning/design/DESIGN.md`, '- R1: a\n- R12: b\n');
   // answers
   const look = `${pd}/05-UI-LOOK.md`;
   const looks = [
@@ -534,6 +567,7 @@ test('uiCheckList / uiLookKeys / uiLookAnswers', () => {
     '- R1: ok — before any heading\n## a  at   9px\n- R1: ok — spaces\n',
     '## / at 375px\r\n- R1: ok — crlf\r\n- R2: ok\r\n',
     '## / at 375px\n- R1:\tok\tTAB\n-   R2: ok — x\n- R3 : ok — x\n- RR1: ok — x\n',
+    '## T1 at 375px\n\njob: Buy a thing — 2 action(s), agreed 2\npictures, in order:\n  0. start / — 05-SHOTS/task-t1-375-0.png\n\n- E1: ok — the helper went straight to Buy\n- E2: bad — "SKU" is not a word a shopper says\n- Q2: fixed — a message shows now\n- X1: ok — not a line\n',
     '',
   ];
   for (const t of looks) {
@@ -830,6 +864,7 @@ test('uiScaffoldDesign / uiLayoutTemplate — the files written, never overwrite
   U.uiScaffoldDesign(d);
   assert.equal(U.uiDesignState(d), 'stub');
   assert.deepEqual(U.uiRules(d), U.UI_RULES.split('\n'));
+  assert.deepEqual(U.uxRules(d), U.UX_RULES.split('\n'));
   // layout template
   const t = tmp();
   for (const n of ['5', '07', '7.1']) {
@@ -845,10 +880,43 @@ test('uiScaffoldDesign / uiLayoutTemplate — the files written, never overwrite
   const { r, pd } = proj();
   U.uiLayoutTemplate(`${pd}/05-LAYOUT.md`, '5');
   same('template state', () => U.uiLayoutState(r, pd, '05'));
-  assert.equal(U.uiLayoutState(r, pd, '05'), 'nosketch');
+  assert.equal(U.uiLayoutState(r, pd, '05'), 'nouser');
+  // its commented example is no task
+  assert.deepEqual(U.uiTasks(`${pd}/05-LAYOUT.md`), { signin: null, tasks: [], none: '', problems: [] });
   chmodSync(`${pd}/05-LAYOUT.md`, 0o644);
+});
+
+test('uiTasks — the jobs in a LAYOUT: sign in, tasks, problems', () => {
+  const t = tmp();
+  const f = `${t}/L.md`;
+  const show = (label: string, text: string): U.Tasks => {
+    write(f, text);
+    same(label, () => JSON.stringify(U.uiTasks(f), null, 1));
+    return U.uiTasks(f);
+  };
+  assert.deepEqual(U.uiTasks(`${t}/none.md`), { signin: null, tasks: [], none: '', problems: [] });
+  const full = show(
+    'sign in + two tasks',
+    'user: x\n\n## Sign in\n\nstart: /login\n- fill: Email = {env:UI_USER}\n- click: Sign in\n- see: Today\n\n## Tasks\n\nfree text is fine\n\n### T1: Book a visit\nstart: /visits\nbudget: 3\nat: 1440, 375\n- click: New visit\n- fill: Patient = Ada = B\n- Click: Save\n- see: Visit booked\n\n### T2: Name missing\nstart: /visits\nbudget: 2\n- click: New visit\n- press: Enter\n\n## Notes\n\n### T9: not a task here\n- click: ignored\n',
+  );
+  assert.deepEqual(full.problems, []);
+  assert.equal(full.tasks.length, 2);
+  assert.deepEqual(full.tasks[0]?.at, [375, 1440]);
+  assert.deepEqual(full.tasks[1]?.at, U.TASK_WIDTHS);
+  assert.equal(U.taskActions(full.tasks[0] as U.TaskDef), 3);
+  assert.equal(full.signin?.start, '/login');
+  show('CRLF reads the same', 'user: x\r\n## Tasks\r\n### T1: A\r\nstart: /\r\nbudget: 1\r\n- click: Go\r\n');
+  const bad = show(
+    'every problem',
+    '## Sign in\n- see: Today\n## Sign in\n\n## Tasks\n### Book\n### T1: \n### T1: A\n- tap: x\n- fill: nothing\n- click:\nbudget: zero\nat: 500\n### T1: Twice\nstart: visits\nbudget: 0\n- see: only\n### T2: No budget\nstart: /\n- click: Go\n',
+  );
+  assert.ok(bad.problems.length >= 10);
+  assert.equal(show('tasks: none with a reason', 'tasks: none a page to read\n').none, 'a page to read');
+  assert.equal(show('tasks: none without one', 'tasks: none\n').problems.length, 1);
+  assert.equal(show('inside a comment nothing counts', '<!-- tasks: none x -->\n<!--\n## Tasks\n### T1: A\n-->\n## Tasks\n<!-- ### T2: B -->\n').tasks.length, 0);
 });
 
 test('constants', () => {
   gold(`${U.UI_STUB}\n${U.UI_WIDTHS}\n${U.UI_RULES}`);
+  gold(`${U.UX_RULES}\n${U.TASK_VERBS.join(' ')}\n${U.TASK_WIDTHS.join(' ')}`);
 });

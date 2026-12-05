@@ -212,12 +212,15 @@ test('ui_gates = strict — ui-phase needs the design system and a chosen layout
   blocked('stub DESIGN.md → blocked', 'gsd-ui-phase', '5');
   write(design, '# Design\ntokens\n');
   blocked('filled DESIGN.md, no LAYOUT → blocked', 'gsd-ui-phase', '5');
-  write(path.join(PDIR, '05-LAYOUT.md'), 'sketch: .planning/sketches/001-shop\npages: /\n');
+  write(path.join(PDIR, '05-LAYOUT.md'), 'user: a shopper\ntasks: none a page to read\nsketch: .planning/sketches/001-shop\npages: /\n');
   const readme = path.join(REPO, '.planning', 'sketches', '001-shop', 'README.md');
   write(readme, '---\nwinner: null\n---\n');
   blocked('sketch without a winner → blocked', 'gsd-ui-phase', '5');
   write(readme, '---\nwinner: A\n---\n');
-  allowed('design + chosen sketch + pages → allowed', 'gsd-ui-phase', '5');
+  allowed('design + the user + chosen sketch + pages → allowed', 'gsd-ui-phase', '5');
+  write(path.join(PDIR, '05-LAYOUT.md'), 'sketch: .planning/sketches/001-shop\npages: /\n');
+  blocked('no user:, no job → blocked', 'gsd-ui-phase', '5');
+  assert.ok(lastErr.includes('the user, the jobs'), `…the message names the user and the jobs: ${lastErr}`);
   write(path.join(PDIR, '05-LAYOUT.md'), 'sketch: skip one button\n');
   allowed('sketch: skip <reason> → allowed', 'gsd-ui-phase', '5');
 });

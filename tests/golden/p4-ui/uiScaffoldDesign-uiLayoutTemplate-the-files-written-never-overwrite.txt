@@ -52,12 +52,26 @@ them for this project; keep the `- R<n>: ` form.
 - R9: Nothing wraps alone onto its own row at any size
 - R10: Matches the chosen sketch: same sections, same order
 
+## Ease rules
+
+Every job `gsdt-ui check` walks (`## Tasks` in `<P>-LAYOUT.md`) is held
+against these, from the pictures of its steps. Edit them for this project's
+users; keep the `- E<n>: ` form.
+
+- E1: A first-time user finds each next action without help
+- E2: Plain words the user would say; no inside or tech terms
+- E3: Every action shows a result the user can see
+- E4: An error says what is wrong and how to fix it, and keeps what was typed
+- E5: Asks only what the job needs: no extra fields, steps or choices
+
 @@@ 2 @@@
 # layout template 5
 # Phase 5 layout
 
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
-     reads sketch: and pages:; gsdt-ui check reads the rest.
+     reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
+     - user: one line — who uses these screens, how often, on what, and what
+       they already know. Agreed with the user BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -66,8 +80,11 @@ them for this project; keep the `- R<n>: ` form.
        line holds for every page.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
-       "<check> | <page> | <width> | <target> | <reason>"  (* = any). -->
+       "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - tasks: none <reason> — only when these screens have no job to do and
+       the user agrees. -->
 
+user:
 sketch:
 pages:
 url:
@@ -76,6 +93,31 @@ template:
 reference:
 main_button:
 expect:
+
+## Tasks
+
+<!-- The 1–3 jobs the user comes here to do, the most common first; one should
+     be the way the main job most often goes wrong. Agreed with the user BEFORE
+     the sketch (the gsdt-ux skill says how). gsdt-ui check walks each job and
+     takes a picture after every step. One block per job, like this:
+
+### T1: <the job, in the user's words>
+start: /path
+budget: 3
+- click: New visit
+- fill: Patient = Ada Lovelace
+- click: Save
+- see: Visit booked
+
+     Steps: click: <name> · fill: <field> = <value> · select: <field> = <option>
+     · press: <key> · see: <text>. A name is the text the user reads; use
+     css=<selector> only when there is none. budget: is the number of actions
+     (every step but see:) the user agreed to, from the chosen sketch.
+     at: 375 (or 1440) walks the job at one width only; default: both.
+
+     Screens behind a login: add a "## Sign in" section above this one, with
+     start: and the steps that sign a test user in. It runs once, first.
+     {env:NAME} in a value is read from the environment, never written down. -->
 
 ## Sections, top to bottom
 
@@ -92,7 +134,9 @@ expect:
 # Phase 07 layout
 
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
-     reads sketch: and pages:; gsdt-ui check reads the rest.
+     reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
+     - user: one line — who uses these screens, how often, on what, and what
+       they already know. Agreed with the user BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -101,8 +145,11 @@ expect:
        line holds for every page.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
-       "<check> | <page> | <width> | <target> | <reason>"  (* = any). -->
+       "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - tasks: none <reason> — only when these screens have no job to do and
+       the user agrees. -->
 
+user:
 sketch:
 pages:
 url:
@@ -111,6 +158,31 @@ template:
 reference:
 main_button:
 expect:
+
+## Tasks
+
+<!-- The 1–3 jobs the user comes here to do, the most common first; one should
+     be the way the main job most often goes wrong. Agreed with the user BEFORE
+     the sketch (the gsdt-ux skill says how). gsdt-ui check walks each job and
+     takes a picture after every step. One block per job, like this:
+
+### T1: <the job, in the user's words>
+start: /path
+budget: 3
+- click: New visit
+- fill: Patient = Ada Lovelace
+- click: Save
+- see: Visit booked
+
+     Steps: click: <name> · fill: <field> = <value> · select: <field> = <option>
+     · press: <key> · see: <text>. A name is the text the user reads; use
+     css=<selector> only when there is none. budget: is the number of actions
+     (every step but see:) the user agreed to, from the chosen sketch.
+     at: 375 (or 1440) walks the job at one width only; default: both.
+
+     Screens behind a login: add a "## Sign in" section above this one, with
+     start: and the steps that sign a test user in. It runs once, first.
+     {env:NAME} in a value is read from the environment, never written down. -->
 
 ## Sections, top to bottom
 
@@ -127,7 +199,9 @@ expect:
 # Phase 7.1 layout
 
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
-     reads sketch: and pages:; gsdt-ui check reads the rest.
+     reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
+     - user: one line — who uses these screens, how often, on what, and what
+       they already know. Agreed with the user BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -136,8 +210,11 @@ expect:
        line holds for every page.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
-       "<check> | <page> | <width> | <target> | <reason>"  (* = any). -->
+       "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - tasks: none <reason> — only when these screens have no job to do and
+       the user agrees. -->
 
+user:
 sketch:
 pages:
 url:
@@ -146,6 +223,31 @@ template:
 reference:
 main_button:
 expect:
+
+## Tasks
+
+<!-- The 1–3 jobs the user comes here to do, the most common first; one should
+     be the way the main job most often goes wrong. Agreed with the user BEFORE
+     the sketch (the gsdt-ux skill says how). gsdt-ui check walks each job and
+     takes a picture after every step. One block per job, like this:
+
+### T1: <the job, in the user's words>
+start: /path
+budget: 3
+- click: New visit
+- fill: Patient = Ada Lovelace
+- click: Save
+- see: Visit booked
+
+     Steps: click: <name> · fill: <field> = <value> · select: <field> = <option>
+     · press: <key> · see: <text>. A name is the text the user reads; use
+     css=<selector> only when there is none. budget: is the number of actions
+     (every step but see:) the user agreed to, from the chosen sketch.
+     at: 375 (or 1440) walks the job at one width only; default: both.
+
+     Screens behind a login: add a "## Sign in" section above this one, with
+     start: and the steps that sign a test user in. It runs once, first.
+     {env:NAME} in a value is read from the environment, never written down. -->
 
 ## Sections, top to bottom
 
@@ -159,4 +261,4 @@ expect:
 
 @@@ 5 @@@
 # template state
-nosketch
+nouser

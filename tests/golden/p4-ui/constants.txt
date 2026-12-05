@@ -11,3 +11,11 @@ R7|No large empty areas; cards in a row have equal structure
 R8|Images: same shape and treatment; no blank or near-empty images
 R9|Nothing wraps alone onto its own row at any size
 R10|Matches the chosen sketch: same sections, same order
+@@@ 2 @@@
+E1|A first-time user finds each next action without help
+E2|Plain words the user would say; no inside or tech terms
+E3|Every action shows a result the user can see
+E4|An error says what is wrong and how to fix it, and keeps what was typed
+E5|Asks only what the job needs: no extra fields, steps or choices
+click fill select press see
+375 1440

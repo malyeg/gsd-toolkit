@@ -227,10 +227,16 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   edit(DESIGN, (l) => (l.includes('gsd:design-stub') ? null : l));
   assert.equal(ustep('--ui'), 'layout', 'filled DESIGN.md → layout');
   assert.equal(urun('--ui'), 'gsdt-ui layout 5', '…run= gsdt-ui layout 5');
-  assert.equal(join(vals(out('5', U, '--ui'), 'then')).slice(0, 11), '/gsd-sketch', '…then= /gsd-sketch');
+  assert.equal(count(out('5', U, '--ui'), /^stop=agree with the user who uses these screens and the 1–3 jobs/), 1, '…stop= the user and the jobs come first');
   gsdt('ui', ['layout', '5', '--repo', U]);
   assert.equal(ustep(), 'layout', 'LAYOUT settles screens (no --ui needed)');
-  assert.equal(urun().slice(0, 11), '/gsd-sketch', 'empty sketch: → run= /gsd-sketch');
+  // the job comes before the sketch: who, then what for, then the sketch
+  assert.equal(`${urun()}/${count(out('5', U), /^stop=.*does not say who uses these screens/)}`, '/1', 'empty user: → layout, no run=, asks who');
+  edit(LAYOUT, (l) => (/^user:/.test(l) ? 'user: a shopper on a phone, once a week' : l));
+  assert.equal(`${urun()}/${count(out('5', U), /^stop=.*names no job/)}`, '/1', 'no task → layout, asks for the jobs');
+  edit(LAYOUT, (l) => (l === '## Tasks' ? '## Tasks\n\n### T1: Buy a thing\n- click: Buy' : l));
+  assert.equal(urun().slice(0, 11), '/gsd-sketch', 'user + a drafted job, empty sketch: → run= /gsd-sketch');
+  assert.equal(count(out('5', U), /^stop=each sketch variant is the whole job/), 1, '…the sketch is of the job');
   edit(LAYOUT, (l) => (/^sketch:/.test(l) ? 'sketch: .planning/sketches/001-shop' : l));
   assert.equal(`${ustep()}/${urun()}`, 'layout/', 'sketch folder missing → layout, no run=');
   const README = path.join(U, '.planning', 'sketches', '001-shop', 'README.md');
@@ -239,7 +245,9 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   write(README, '---\nwinner: "B"\n---\n');
   assert.equal(count(out('5', U), /pages:/), 1, 'winner, no pages → layout (pages)');
   edit(LAYOUT, (l) => (/^pages:/.test(l) ? 'pages: /, /cart' : l));
-  assert.equal(ustep(), 'ui-phase', 'sketch chosen + pages → ui-phase');
+  assert.equal(`${ustep()}/${count(out('5', U), /^stop=make the jobs under ## Tasks .* exact.*T1 has no start:.*\(and 1 more\)/)}`, 'layout/1', 'the drafted job is not exact yet → layout, names what is missing');
+  edit(LAYOUT, (l) => (l === '- click: Buy' ? 'start: /\nbudget: 1\n- click: Buy\n- see: Bought' : l));
+  assert.equal(ustep(), 'ui-phase', 'user + exact jobs + sketch chosen + pages → ui-phase');
   assert.equal(
     count(out('5', U), /^note=follow \.planning\/design\/DESIGN\.md and \.planning\/phases\/05-shop\/05-LAYOUT\.md/),
     1,
