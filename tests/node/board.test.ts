@@ -6,6 +6,8 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
+import vm from 'node:vm';
+import { BOARD_PAGE } from '../../src/board-page.ts';
 import { LAUNCH, envWith, gitOk, gsdt, tmp, write } from './g2-helpers.ts';
 import type { Env } from './g2-helpers.ts';
 
@@ -51,6 +53,88 @@ describe('gsdt-board --json', () => {
     assert.equal(gsdt('board', ['--port', 'x'], { env }).status, 2);
     assert.equal(gsdt('board', ['--bogus'], { env }).status, 2);
     assert.equal(gsdt('board', ['--help'], { env }).status, 0);
+  });
+});
+
+// The page's own script, run against a stand-in document: what it draws from /api/status.
+describe('the board page', () => {
+  const now = Date.now();
+  const sess = (state: string, title: string, last = '', min = 5) => ({ state, title, last, since: now - min * 60_000 });
+  const DATA = [
+    {
+      repo: 'shop',
+      path: '/r/shop',
+      phases: [
+        { n: '1', title: 'Catalog', plans: { done: 1, total: 1 }, stage: 'done', branch: null, worktree: null, next: null, sessions: [] },
+        { n: '2', title: 'Cart tk-abc123', plans: { done: 0, total: 1 }, stage: 'plan', branch: 'phase-2-cart', worktree: '/r/shop-wt', next: 'execute', sessions: [sess('working', 'shop-2-cart'), sess('asking', 'shop-2-<b>', 'One phase or two?')] },
+      ],
+      batches: [{ branch: 'batch-1-fixes', worktree: '/r/b', sessions: [sess('background', 'fixes')] }],
+      otherSessions: [{ ...sess('working', 'shop-planning', '', 130), where: 'main checkout' }, { ...sess('waiting', '', 'Done. Shall I publish?'), where: 'poc' }],
+      todos: { files: 2, boxes: 3 },
+      at: now,
+    },
+    { repo: 'broken', path: '/r/broken', error: 'no ROADMAP' },
+  ];
+  type El = { innerHTML: string; textContent: string; className: string };
+  const run = async (hidden: boolean): Promise<{ els: Record<string, El>; fetches: number; timers: (() => void)[]; events: Record<string, () => void>; doc: { hidden: boolean } }> => {
+    const script = (/<script>([\s\S]*)<\/script>/.exec(BOARD_PAGE) ?? [])[1] as string;
+    const els: Record<string, El> = {};
+    const timers: (() => void)[] = [];
+    const events: Record<string, () => void> = {};
+    const st = { fetches: 0 };
+    const doc = {
+      hidden,
+      getElementById: (id: string): El => (els[id] ??= { innerHTML: '', textContent: '', className: '' }),
+      addEventListener: (name: string, fn: () => void): void => void (events[name] = fn),
+    };
+    const ctx = {
+      document: doc,
+      setInterval: (fn: () => void): number => timers.push(fn),
+      fetch: async (): Promise<unknown> => {
+        st.fetches++;
+        return { ok: true, status: 200, json: async () => DATA };
+      },
+      Date,
+      Math,
+      String,
+      Error,
+    };
+    vm.runInNewContext(script, ctx);
+    await new Promise((r) => setTimeout(r, 20));
+    return { els, timers, events, doc, get fetches() { return st.fetches; } };
+  };
+
+  it('names every session: on top the ones that wait, in the card the working ones and the ones outside a phase', async () => {
+    const { els } = await run(false);
+    const top = els.waiting?.innerHTML ?? '';
+    assert.match(top, /Waiting on you \(2\)/);
+    assert.match(top, /shop · phase 2 <span class="who muted small">shop-2-&lt;b&gt;<\/span>/, 'the name, escaped');
+    assert.match(top, /shop · poc <span class="who muted small">a session with no name<\/span>.*Done\. Shall I publish\?/);
+    assert.doesNotMatch(top, /shop-planning|shop-2-cart/, 'a working session does not wait on you');
+    const cards = els.repos?.innerHTML ?? '';
+    assert.match(cards, /<b>shop-2-cart<\/b> · working · 5 min<\/span>/, 'a working session of a phase, by name');
+    assert.match(cards, /<span class="said you"><b>shop-2-&lt;b&gt;<\/b> · asks you · 5 min — One phase or two\?<\/span>/);
+    assert.match(cards, /batch-1-fixes.*<b>fixes<\/b> · background work · 5 min/);
+    assert.match(cards, /<span class="title">main checkout<\/span><span><\/span><span class="said"><b>shop-planning<\/b> · working · 2 h<\/span>/, 'a working session outside a phase is on the card');
+    assert.match(cards, /1 in work · 2 other sessions · 2 todos/);
+    assert.match(cards, />Cart<\/span>/, 'the ticket tag is hidden');
+    assert.match(cards, /Could not read it: no ROADMAP/);
+  });
+  it('a hidden tab reads nothing; it reads again when it is looked at', async () => {
+    const r = await run(false);
+    assert.equal(r.fetches, 1, 'the first load');
+    r.doc.hidden = true;
+    for (const t of r.timers) t();
+    await new Promise((x) => setTimeout(x, 10));
+    assert.equal(r.fetches, 1, 'hidden: the timer asks for nothing');
+    r.doc.hidden = false;
+    (r.timers[0] as () => void)();
+    await new Promise((x) => setTimeout(x, 10));
+    assert.equal(r.fetches, 2, 'in view: the timer reads');
+    assert.equal(typeof r.events.visibilitychange, 'function');
+    r.events.visibilitychange?.();
+    await new Promise((x) => setTimeout(x, 10));
+    assert.equal(r.fetches, 2, 'just read: coming back into view does not read twice');
   });
 });
 

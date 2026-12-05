@@ -20,8 +20,9 @@ Usage:
 One card per repo: how many phases are done, the phases in work with their
 next step (what gsdt-flow-next says in that worktree), phases that ran but
 are not marked done, and on top what is waiting on you (Claude sessions that
-stopped or ask you something). It is gsdt-list for all repos at once, and it
-refreshes itself every 15 seconds. Read-only.
+stopped or ask you something), each session by its name. It is gsdt-list for
+all repos at once. It refreshes itself every 15 seconds while its tab is in
+view (a hidden tab reads nothing). Read-only.
 
 Repos come from ~/.config/gsd/repos (gsdt-init, gsdt-bootstrap-repo,
 gsdt-start and gsdt-finish add the repo they run in) plus each <folder>

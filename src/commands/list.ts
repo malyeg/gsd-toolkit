@@ -696,8 +696,9 @@ export function main(argv: string[]): number {
     try {
       g = gather(main, ms);
     } catch (e) {
-      if (e instanceof Die) throw e;
       const f = ms ? ms.roadmap : `${planning}/ROADMAP.md`;
+      // only a ROADMAP that cannot be read is reported as one; anything else keeps its own reason
+      if (e instanceof Die || (e as NodeJS.ErrnoException).path !== f) throw e;
       err(`cannot read ${f}\n`);
       return (e as NodeJS.ErrnoException).code === 'EACCES' ? 13 : 255;
     }
