@@ -1,6 +1,6 @@
 ---
 name: gsdt-ux
-description: "Make screens easy for the people who use them. Three uses. design: before a screen is sketched, agree with the user who uses it and the 1–3 jobs they come to do, write them into <P>-LAYOUT.md and sketch the job as a click-through. review: after the build, judge each walked job against the ease rules, with a fresh helper as the first-time user. audit: on screens that already exist, walk their jobs with gsdt-ui walk and turn what is hard into a fix list. Use when gsdt-flow-next's layout or ui-look step names it, when the user says a screen or flow is hard to use, confusing, clunky or has bad UX, or asks to review, audit or improve the UX or usability of a screen."
+description: "Make screens easy for the people who use them. Three uses. design: before a screen is sketched, agree with the user who uses it and the 1–3 jobs they come to do, write them into <P>-LAYOUT.md and sketch the job as a click-through, and choose the pattern for each part (popup or own page, dropdown or search, confirm or undo, table or cards). review: after the build, judge each walked job against the ease rules, with a fresh helper as the first-time user. audit: on screens that already exist, walk their jobs with gsdt-ui walk and turn what is hard into a fix list. Use when gsdt-flow-next's layout or ui-look step names it, when the user says a screen or flow is hard to use, confusing, clunky or has bad UX, asks to review, audit or improve the UX or usability of a screen, or asks which UI pattern to use (a popup or a full page, tabs or one page, a wizard or one form)."
 ---
 
 # gsdt-ux — screens that are easy to use
@@ -35,6 +35,72 @@ Defaults; a project may change them in `.planning/design/DESIGN.md`
 | E3 | Every action shows a result the user can see | Save, and the form just sits there | "Visit booked" beside what changed; the new row is in the list |
 | E4 | An error says what is wrong and how to fix it, and keeps what was typed | "Error 422"; the form is emptied | the message at the field, in plain words; the rest untouched |
 | E5 | Asks only what the job needs | 9 fields, 6 never used; a confirm for a thing that can be undone | defaults, the last choice remembered, the rest under "More" |
+| E6 | The user can go back, cancel or undo at every step; a wrong click loses nothing | no Cancel; Back empties the form; Delete is final at once | Cancel beside Save; "Visit deleted · Undo"; a draft is kept |
+| E7 | Mistakes are stopped before they happen | a date typed as free text; a slot offered that is already taken | a date picker; taken slots are not shown, or say why |
+| E8 | The same thing has the same name, look and place on every screen | "Visit" here, "Appointment" there; Save left on one form, right on the next | one word per thing; the main action always in the same place |
+| E9 | A wait shows that something is happening | Save, and two seconds of nothing | the button says "Saving…" and cannot be pressed twice |
+
+## Pick the pattern
+
+Most "popup or page?" questions have a known answer. Use these defaults; the
+project's DESIGN.md and its design system win where they say otherwise. On a
+phone a dialog or a side panel becomes a full screen.
+
+**Where a job happens**
+
+| Use | When | Not when |
+|---|---|---|
+| In place (edit in the row, open in the list) | 1–3 fields; the user needs what is around it; done many times a day | it pushes the list around or needs room |
+| Dialog (popup) | a short job with one outcome (up to about 5 fields); the page behind is the context and the user goes straight back to it; a last question before something that cannot be undone | long forms; the user must look something up elsewhere; it would open a second dialog; it needs its own address |
+| Side panel | one item's details while the list stays in view; the user goes item after item | the item needs the full width, or has parts of its own |
+| Own page | long or in parts (more than about 6 fields); the user may leave and come back; others need a link to it; it has its own tabs | a quick add: the user loses their place in the list |
+| Steps (a wizard) | the order matters; later questions depend on earlier answers; done rarely | done daily: one form is faster |
+
+**Picking a value**
+
+| Choices | Use |
+|---|---|
+| yes / no | a checkbox; a switch only when it takes effect at once, with no Save |
+| 2–5 | all visible: radio buttons or a row of buttons |
+| 6–15 | a dropdown |
+| more, or not known ahead | a search box that suggests as the user types |
+| several of a few (up to about 7) | checkboxes; more: a multi-select with search |
+| a date | a picker the user can also type into; a birth date is typed |
+
+The most likely value is filled in already.
+
+**Showing many things**
+
+- A **table** when the user compares or sorts across columns; **cards** when
+  each thing is a picture and a few facts. On a phone a table becomes a list:
+  two or three key facts per row, the rest behind a tap.
+- **Pages** when the user looks for one item or comes back to a place;
+  **"Load more"** for browsing; endless scroll only for a feed. More than
+  about 20 items: search or filters.
+- **Tabs** for 2–6 views of the same thing, used one at a time. Never tabs
+  for steps in an order, and not when the user compares across them: then
+  sections on one page.
+
+**Telling the user**
+
+- **The result of an action** shows where it happened. A message that goes
+  away by itself (a toast) only for "it worked", never for an error.
+- **Undo or confirm.** If it can be undone, do it and offer Undo. A confirm
+  only for what cannot be undone: it names the thing ("Delete Ada Lovelace's
+  visit?") and its button is the verb ("Delete visit"), never "OK".
+- **A field error** sits at the field, in words, shown when the user leaves
+  the field or saves, not while they type. Typed values stay.
+- **A button that cannot work yet**: keep it pressable and say what is
+  missing, or put the reason beside it. A grey button with no reason is a
+  dead end.
+- **Save.** A form has a Save button. A setting that is one switch saves at
+  once and says "Saved". Never both kinds on one screen.
+- **Nothing to show yet**: say what will be here and offer the first action.
+- **A wait**: under a second, nothing; longer, a sign of work at the place
+  the result will appear; over ten seconds, progress, and the user can go on.
+- **A label** stays above its field; grey text inside a field is a hint, not
+  the label. One main action per screen, named verb + thing ("Save visit");
+  an action that destroys is not beside it and not in its colour.
 
 ## design — before the sketch (the `layout` step)
 
@@ -79,9 +145,13 @@ They are agreed with the user. Never write them alone.
    can we? What is left is the job.
 6. **Sketch the job, not a screen.** Run the sketch step on the main job. Each
    variant is the whole job, clickable from start to done, with its error and
-   its empty state. The variants differ in the steps (in the list, in a
-   dialog, on its own page), not in colours: the look comes from the design
-   system. Write the number of actions under each variant.
+   its empty state. First take each choice "Pick the pattern" settles (where
+   the job happens, how a value is picked, undo or confirm) and say it in one
+   line with its reason; do not make a variant of what the table decides. The
+   variants are for what stays open (two rows fit, or the user doubts the
+   default): they differ in the steps (in the list, in a dialog, on its own
+   page), not in colours: the look comes from the design system. Write the
+   number of actions under each variant.
 7. **The user tries each variant and picks.** Then make the tasks exact, as
    the winner has them: the names on its buttons and fields, `start:`, and
    `budget:` = the winner's number of actions. That number is what the user
@@ -112,6 +182,8 @@ it is read from the environment and never written to a report.
 - **"Nothing changed on the page after …"** The user clicked and saw nothing.
   Give the action a visible result.
 - **"2 things are called …"** The user cannot tell them apart. Rename one.
+- **"The page took … s to answer"** The pictures show only the end. Do the
+  step yourself (headless) and watch the wait: that is the answer to E9.
 
 **The ease lines (`- E1:` … under `## T1 at 375px`)**. Open the job's pictures
 in order and answer from them alone.
@@ -132,6 +204,20 @@ in order and answer from them alone.
 - **E4**: only in a walk that meets an error (else `n/a`): does the message
   name the field and the fix, and is what they typed still there?
 - **E5**: for each field and each choice: what breaks if it is gone?
+- **E6**: in each picture, where is the way out (Cancel, Back, close)? After
+  the last step, how would the user take it back? A job that ends in something
+  that cannot be undone: was there one clear question before it?
+- **E7**: for each thing typed or chosen: could the user get it wrong? Could
+  the screen have offered only what works?
+- **E8**: one word per thing across the pictures, and the same as on the
+  screens the app already has; the main action in the same place each time.
+- **E9**: only where the check asked about a slow answer, or a picture shows
+  a wait (else `n/a`): what showed the user it was working, and could they
+  press twice?
+- **The pattern**: a job that sits in the wrong one (a long form in a popup,
+  a daily job in a wizard, a confirm where Undo would do) is `bad` under the
+  rule it breaks, most often E5 or E6, and names the row of "Pick the
+  pattern".
 
 A walk shows one path. If the phase builds an empty list, a long wait or a
 "not allowed" screen that no task meets, open it and say what you saw in the
@@ -156,6 +242,8 @@ nothing to the repo and changes no code.
    there too): note it, change the file to get past it, run again.
 5. **Judge each walk** with the ease rules, E1 by a fresh helper as above, and
    count: actions against the budget, fields asked, choices to make, dead ends.
+   Hold each part against "Pick the pattern" too: a wrong pattern is a finding
+   of size "flow".
 6. **Write the findings**, the most painful first. Each one: what the user
    meets (name the picture), why it is hard for this user, the change, and its
    size (words · layout · flow). Show the user the sheet and the list.

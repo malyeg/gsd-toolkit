@@ -554,8 +554,8 @@ test('uiCheckList / uiLookKeys / uiLookAnswers', () => {
     chk,
     '---\nstatus: passed\ncapture: c\n---\n\n## Questions\n\n- Q1 | /a | 375 | C2 | x\n- Q2 | T1 | 375 | C9 | step 1 (click: Go): nothing changed\n- Q3 | T1 | 1440 | C9 | y\n\n## Shots\n\n- /a | 375 | a.png\n\n## Walks\n\n- T1 | 375 | Buy a thing | 2 | 2 | done\n- T1 | 1440 | Buy a thing | 2 | 2 | done\n- T2 | 375 | Other | 1 | - | done\n\n## Walk shots\n\n- T1 | 375 | 0 | start / | task-t1-375-0.png\n',
   );
-  same('look_keys with walks (R1, R12 for the page; E1–E5 for each walk)', () => U.uiLookKeys(r, pd, '05').join('\n'));
-  assert.equal(U.uiLookKeys(r, pd, '05').length, 2 + 1 + 3 * 5 + 2);
+  same('look_keys with walks (R1, R12 for the page; E1–E9 for each walk)', () => U.uiLookKeys(r, pd, '05').join('\n'));
+  assert.equal(U.uiLookKeys(r, pd, '05').length, 2 + 1 + 3 * 9 + 2);
   writeFileSync(`${r}/.planning/design/DESIGN.md`, '- R1: a\n- E1: easy\n- E7: plain\n');
   same('look_keys with the project\'s ease rules', () => U.uiLookKeys(r, pd, '05').join('\n'));
   writeFileSync(`${r}/.planning/design/DESIGN.md`, '- R1: a\n- R12: b\n');

@@ -236,7 +236,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   assert.equal(`${urun()}/${count(out('5', U), /^stop=.*names no job/)}`, '/1', 'no task → layout, asks for the jobs');
   edit(LAYOUT, (l) => (l === '## Tasks' ? '## Tasks\n\n### T1: Buy a thing\n- click: Buy' : l));
   assert.equal(urun().slice(0, 11), '/gsd-sketch', 'user + a drafted job, empty sketch: → run= /gsd-sketch');
-  assert.equal(count(out('5', U), /^stop=each sketch variant is the whole job/), 1, '…the sketch is of the job');
+  assert.equal(count(out('5', U), /^stop=first choose the pattern for each part of the job .*each sketch variant is the whole job/), 1, '…the pattern is chosen first, and the sketch is of the job');
   edit(LAYOUT, (l) => (/^sketch:/.test(l) ? 'sketch: .planning/sketches/001-shop' : l));
   assert.equal(`${ustep()}/${urun()}`, 'layout/', 'sketch folder missing → layout, no run=');
   const README = path.join(U, '.planning', 'sketches', '001-shop', 'README.md');

@@ -347,7 +347,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     // The job comes before the screen (docs/plan-ux.md): who the user is and what
     // they come to do, then a sketch of that job, then the pages.
     const sketchRun = '/gsd-sketch <the main job of this phase, as a click-through>';
-    const sketchStop = `each sketch variant is the whole job from its start to done, and the variants differ in the steps, not only in looks; the user tries each one and picks the winner; then write its folder in sketch: of ${lrel}`;
+    const sketchStop = `first choose the pattern for each part of the job (a popup or its own page, a dropdown or a search, undo or a confirm: the gsdt-ux skill, "Pick the pattern") and sketch only what that leaves open; each sketch variant is the whole job from its start to done, and the variants differ in the steps, not only in looks; the user tries each one and picks the winner; then write its folder in sketch: of ${lrel}`;
     switch (uiLayoutState(REPO, pd, P)) {
       case 'missing':
         emit('layout', `gsdt-ui layout ${N}`, '', `agree with the user who uses these screens and the 1–3 jobs they come to do, one of them the way the main job most often goes wrong; write them in user: and under ## Tasks of ${lrel} (the gsdt-ux skill says how)`, 'the job is designed before the screen: the sketch comes next. sketch: skip <reason> only when the user agrees (e.g. a small change on an existing page)');

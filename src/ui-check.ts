@@ -40,6 +40,7 @@ const MAX_PER_CHECK = 50; // findings of one check in one picture
 const WAIVABLE = ['C1', 'C3', 'C4', 'C5', 'C6', 'C7'];
 const STEP_MS = 8000; // one step of a walked job: finding its target, doing it
 const QUIET_MS = 3000; // after an action: the longest wait for the page to come to rest
+const SLOW_MS = 1000; // an action the page answers later than this is a question: did the user see it working?
 
 // The few Playwright members used (no playwright dependency).
 interface PwLocator {
@@ -512,15 +513,20 @@ function watch(): void {
   w.__gsdtO.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
 }
 
-/** wait until the page is at rest; the number of changes since `watch`, or null when it is another document now */
-async function quiet(page: PwPage, live: Set<unknown>, maxMs: number): Promise<number | null> {
+/** wait until the page is at rest; the number of changes since `watch`, or null when it is another document now.
+ *  `mark.last` moves to the time of the last thing the user could see: a later change, or another document loaded. */
+async function quiet(page: PwPage, live: Set<unknown>, maxMs: number, mark?: { last: number; nav?: boolean }): Promise<number | null> {
   const until = Date.now() + maxMs;
   let last: number | null | undefined, since = Date.now();
   for (;;) {
     let n: number | null;
     try { n = await page.evaluate(() => (typeof window.__gsdtM === 'number' ? window.__gsdtM : null)); }
-    catch { n = null; await page.waitForLoadState('load', { timeout: Math.max(500, until - Date.now()) }).catch(() => {}); }
-    if (n !== last) { last = n; since = Date.now(); }
+    catch {
+      n = null;
+      await page.waitForLoadState('load', { timeout: Math.max(500, until - Date.now()) }).catch(() => {});
+      if (mark && !mark.nav) { mark.nav = true; mark.last = Date.now(); }
+    }
+    if (n !== last) { if (mark && last !== undefined) mark.last = Date.now(); last = n; since = Date.now(); }
     if ((Date.now() - since >= 300 && live.size === 0) || Date.now() >= until) return n;
     await sleep(75);
   }
@@ -692,9 +698,12 @@ async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, h
       }
       for (const note of r.notes) w.asked.push({ check: 'C9', msg: cell(`step ${n} (${stepLabel(s)}): ${note}`) });
       if (s.verb !== 'see') {
-        const changes = await quiet(page, live, rest);
+        const acted = Date.now(), mark = { last: acted };
+        const changes = await quiet(page, live, rest, mark);
         if (changes === null) await page.evaluate(watch).catch(() => {}); // another document: let it come to rest too
-        if (changes === null) await quiet(page, live, rest);
+        if (changes === null) await quiet(page, live, rest, mark);
+        const took = mark.last - acted;
+        if (took >= SLOW_MS) w.asked.push({ check: 'C9', msg: cell(`step ${n} (${stepLabel(s)}): the page took ${(took / 1000).toFixed(1)} s to answer — does the user see that it is working?`) });
         if (r.plain && changes === 0 && page.url() === urlBefore) w.asked.push({ check: 'C9', msg: cell(`step ${n} (${stepLabel(s)}): nothing changed on the page after it — does the user see a result?`) });
       }
       await picture(n, stepLabel(s), s.verb === 'see');

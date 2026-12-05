@@ -17,5 +17,9 @@ E2|Plain words the user would say; no inside or tech terms
 E3|Every action shows a result the user can see
 E4|An error says what is wrong and how to fix it, and keeps what was typed
 E5|Asks only what the job needs: no extra fields, steps or choices
+E6|The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7|Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8|The same thing has the same name, look and place on every screen
+E9|A wait shows that something is happening
 click fill select press see
 375 1440

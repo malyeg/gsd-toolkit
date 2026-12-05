@@ -275,7 +275,8 @@ test('a step that cannot be done, a job over its budget, and the questions', { s
     '### T2: Too long', 'start: /flow.html', 'budget: 1', 'at: 1440', '- click: Remind me', '- click: Export', '- see: Exported',
     '### T3: Gone', 'start: /nope.html', 'budget: 1', 'at: 375', '- click: X',
     '### T4: Name missing', 'start: /flow.html', 'budget: 2', 'at: 375', '- click: New visit', '- click: Save', "- see: Enter the patient's name",
-    '### T5: Never shows', 'start: /flow.html', 'budget: 1', 'at: 375', '- click: New visit', '- see: Text that never comes'];
+    '### T5: Never shows', 'start: /flow.html', 'budget: 1', 'at: 375', '- click: New visit', '- see: Text that never comes',
+    '### T6: Print', 'start: /flow.html', 'budget: 1', 'at: 375', '- click: Print list', '- see: Printed'];
   layout('user: a receptionist', 'pages: /flow.html', 'main_button: none', ...jobs);
   const rc = check();
   is('exit 1', rc, 1);
@@ -287,6 +288,9 @@ test('a step that cannot be done, a job over its budget, and the questions', { s
   is('a click that changes nothing is a question', finds('Questions', 'Q[0-9]* | T2 | 1440 | C9 | step 1 (click: Remind me): nothing changed on the page after it'), 1);
   is('…a click that changes something is not', finds('Questions', 'Q[0-9]* | T2 | 1440 | C9 | step 2 (click: Export): nothing changed'), 0);
   is('two things with one name is a question', finds('Questions', 'Q[0-9]* | T2 | 1440 | C9 | step 2 (click: Export): 2 things on this screen are called "Export"; the first one was used'), 1);
+  is('a slow answer is a question', finds('Questions', 'Q[0-9]* | T6 | 375 | C9 | step 1 (click: Print list): the page took [12].[0-9] s to answer'), 1);
+  is('…the walk waited for it', finds('Walks', 'T6 | 375 | Print | 1 | 1 | done'), 1);
+  is('…a quick answer is not', finds('Questions', 'Q[0-9]* | T[1-5] | [0-9]* | C9 | step [0-9] (.*): the page took'), 0);
   is('C9 the start page did not open', finds('Failures', 'C9 | T3 | 375 | start | /nope.html did not open: HTTP 404'), 1);
   is('the error path of a job is a job too', `${finds('Failures', 'C[0-9]* | T4 | ')}/${finds('Walks', 'T4 | 375 | Name missing | 2 | 2 | done')}`, '0/1');
   is('C9 the expected text never showed', finds('Failures', 'C9 | T5 | 375 | step 2 see: Text that never comes | the text "Text that never comes" did not show'), 1);

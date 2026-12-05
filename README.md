@@ -154,7 +154,7 @@ words instead of typing commands:
 | `gsdt-tracker` | Read, update, create or search tickets. |
 | `gsdt-batch` | Run a batch of small tasks (started with `gsdt-batch`). |
 | `gsdt-idea` | Start from an idea, a rough requirement or a thin ticket: talk it through, then get the ticket and the `gsdt-start` line. Claims nothing until you run that line. |
-| `gsdt-ux` | Make screens easy to use: agree the user and their jobs before a sketch, judge the built jobs with fresh eyes, or audit a screen you already have and get a fix list. |
+| `gsdt-ux` | Make screens easy to use: agree the user and their jobs before a sketch, pick the right pattern (a popup or its own page, a dropdown or a search), judge the built jobs with fresh eyes, or audit a screen you already have and get a fix list. |
 
 ## Providers
 

@@ -1114,6 +1114,10 @@ users; keep the `- E<n>: ` form.
 - E3: Every action shows a result the user can see
 - E4: An error says what is wrong and how to fix it, and keeps what was typed
 - E5: Asks only what the job needs: no extra fields, steps or choices
+- E6: The user can go back, cancel or undo at every step; a wrong click loses nothing
+- E7: Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+- E8: The same thing has the same name, look and place on every screen
+- E9: A wait shows that something is happening
 
 --- file .planning/design/refs/
 
@@ -1215,6 +1219,10 @@ users; keep the `- E<n>: ` form.
 - E3: Every action shows a result the user can see
 - E4: An error says what is wrong and how to fix it, and keeps what was typed
 - E5: Asks only what the job needs: no extra fields, steps or choices
+- E6: The user can go back, cancel or undo at every step; a wrong click loses nothing
+- E7: Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+- E8: The same thing has the same name, look and place on every screen
+- E9: A wait shows that something is happening
 
 --- file .planning/design/refs/
 
@@ -1316,6 +1324,10 @@ users; keep the `- E<n>: ` form.
 - E3: Every action shows a result the user can see
 - E4: An error says what is wrong and how to fix it, and keeps what was typed
 - E5: Asks only what the job needs: no extra fields, steps or choices
+- E6: The user can go back, cancel or undo at every step; a wrong click loses nothing
+- E7: Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+- E8: The same thing has the same name, look and place on every screen
+- E9: A wait shows that something is happening
 
 --- file .planning/design/refs/
 
@@ -23115,7 +23127,7 @@ task	{"id":"T1","name":"Buy a thing","start":"/","budget":2,"at":[375,1440],"ste
 ### look: a block per walk with the ease lines: look 5
 rc=0
 --- stdout
-✔ .planning/phases/05-shop/05-UI-LOOK.md created for capture capA: 22 line(s) to answer
+✔ .planning/phases/05-shop/05-UI-LOOK.md created for capture capA: 30 line(s) to answer
   Open each picture in .planning/phases/05-shop/05-SHOTS/ and answer every line; then commit the file.
 
 --- stderr
@@ -23269,6 +23281,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -23320,6 +23336,10 @@ pictures, in order:
 - E3: 
 - E4: 
 - E5: 
+- E6: 
+- E7: 
+- E8: 
+- E9: 
 - Q2: 
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -23335,6 +23355,10 @@ pictures, in order:
 - E3: 
 - E4: 
 - E5: 
+- E6: 
+- E7: 
+- E8: 
+- E9: 
 
 --- file .planning/phases/05.1-patch/
 
@@ -23637,6 +23661,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -23688,6 +23716,10 @@ pictures, in order:
 - E3: 
 - E4: 
 - E5: 
+- E6: 
+- E7: 
+- E8: 
+- E9: 
 - Q2: 
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -23703,6 +23735,10 @@ pictures, in order:
 - E3: 
 - E4: 
 - E5: 
+- E6: 
+- E7: 
+- E8: 
+- E9: 
 
 --- file .planning/phases/05.1-patch/
 
@@ -24005,6 +24041,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -24056,6 +24096,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -24071,6 +24115,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -24366,6 +24414,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -24417,6 +24469,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -24432,6 +24488,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -24727,6 +24787,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -24778,6 +24842,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -24793,6 +24861,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -25088,6 +25160,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -25139,6 +25215,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -25154,6 +25234,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -25451,6 +25535,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -25502,6 +25590,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -25517,6 +25609,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -25812,6 +25908,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -25863,6 +25963,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -25878,6 +25982,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -26178,6 +26286,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -26229,6 +26341,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -26244,6 +26360,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -26540,6 +26660,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -26591,6 +26715,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -26606,6 +26734,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -26905,6 +27037,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -26956,6 +27092,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -26971,6 +27111,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -27266,6 +27410,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -27317,6 +27465,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -27332,6 +27484,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -27626,6 +27782,10 @@ E2 — Plain words the user would say; no inside or tech terms
 E3 — Every action shows a result the user can see
 E4 — An error says what is wrong and how to fix it, and keeps what was typed
 E5 — Asks only what the job needs: no extra fields, steps or choices
+E6 — The user can go back, cancel or undo at every step; a wrong click loses nothing
+E7 — Mistakes are stopped before they happen: pick instead of type; what cannot work is not offered
+E8 — The same thing has the same name, look and place on every screen
+E9 — A wait shows that something is happening
 
 Each job below (`## T<n> at <width>px`) is judged from its pictures, in order, as the
 person in `user:` meets them — not from the code.
@@ -27677,6 +27837,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -27692,6 +27856,10 @@ pictures, in order:
 - E3: ok — clear in the pictures
 - E4: ok — clear in the pictures
 - E5: ok — clear in the pictures
+- E6: ok — clear in the pictures
+- E7: ok — clear in the pictures
+- E8: ok — clear in the pictures
+- E9: ok — clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 

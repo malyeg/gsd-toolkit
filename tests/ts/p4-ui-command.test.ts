@@ -417,7 +417,7 @@ test('gsdt-ui: src/commands/ui.ts, step by step', async () => {
       rc: 0,
       expect: /then walking 1 job\(s\)…[\s\S]*2 walk\(s\) of 1 job\(s\)/,
     },
-    { label: 'look: a block per walk with the ease lines', argv: ['look', '5'], rc: 0, expect: /22 line\(s\) to answer/ },
+    { label: 'look: a block per walk with the ease lines', argv: ['look', '5'], rc: 0, expect: /30 line\(s\) to answer/ },
     { label: 'status: the ease lines are open', argv: ['status', '5'], expect: /open        ui-look/ },
     {
       label: 'status: every line answered, the ease lines too',

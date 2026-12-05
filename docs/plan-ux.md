@@ -95,6 +95,16 @@ the steps, and the user picks by trying them.
 - E3 — Every action shows a result the user can see.
 - E4 — An error says what is wrong and how to fix it, and keeps what was typed.
 - E5 — Asks only what the job needs: no extra fields, steps or choices.
+- E6 — The user can go back, cancel or undo at every step; a wrong click loses
+  nothing.
+- E7 — Mistakes are stopped before they happen: pick instead of type; what
+  cannot work is not offered.
+- E8 — The same thing has the same name, look and place on every screen.
+- E9 — A wait shows that something is happening.
+
+E1–E5 were the first set; E6–E9 fill the gaps against the usual ten usability
+rules (a way back, stopping mistakes, sameness, a sign of work). Not covered:
+use with the keyboard only (the walker clicks), and tests with real people.
 
 ### 3. `gsdt-ui check` walks each job
 
@@ -107,7 +117,9 @@ context: open `start:`, do each step, take a picture of the screen after it.
 - **C10** (failure, not waivable) — the job takes more actions than `budget:`.
   The fix is fewer steps, or a new budget with the user's yes.
 - Questions for the look: "nothing changed on the page after `click: X`"
-  (no DOM change and the same address), "2 things are called X".
+  (no DOM change and the same address), "2 things are called X", "the page
+  took 2.4 s to answer" (the last change the user could see came more than a
+  second after the action; for E9).
 - Uncaught page errors during a walk are C6, as on a page.
 - No tasks and no `tasks: none` → listed under "Not checked" (fails under
   `ui_gates = strict`, like an unset `main_button:`).
@@ -143,8 +155,15 @@ It needs Chrome; without one gsd-core says so and goes on as before.
 `skills/gsdt-ux/SKILL.md`, provider-neutral, three uses:
 
 - **design** — in the layout step: agree the user and the jobs, write them,
-  sketch the job as a click-through, count the actions into `budget:`.
-- **review** — in the look step: how to answer E1–E5, the fresh-helper recipe.
+  choose the pattern for each part, sketch the job as a click-through, count
+  the actions into `budget:`.
+- **Pick the pattern** — defaults for the choices that decide how a screen
+  feels: in place / dialog / side panel / own page / steps; checkbox / buttons
+  / dropdown / search; table or cards; pages or "load more"; tabs or sections;
+  undo or confirm; where a result, an error, a wait and an empty list show.
+  The sketch step settles these first and sketches only what stays open. No
+  gate checks the choice; a wrong one is a finding of the look and the audit.
+- **review** — in the look step: how to answer E1–E9, the fresh-helper recipe.
 - **audit** — by hand, on screens that already exist, in any repo: write the
   user and tasks to a file, `gsdt-ui walk <file>`, judge, and hand the findings
   to `gsdt-batch` as a fix list.
