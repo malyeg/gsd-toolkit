@@ -483,6 +483,7 @@ rc=0
 ▶ inserting phase after 1: x
 ▶ TDD mode on for this project (workflow.tdd_mode; turn it off with /gsd-settings)
 ▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
 ✔ phase 01.1 inserted after phase 1 (committed on main)
 ✔ claim pushed to origin/main
 ▶ creating worktree: <T>/shop-worktrees/phase-01.1-x   (branch 'phase-01.1-x' off main)
@@ -530,7 +531,8 @@ branch refs/heads/phase-01.1-x
 {
   "workflow": {
     "tdd_mode": true,
-    "deep_verify": true
+    "deep_verify": true,
+    "ui_interaction_capture": true
   }
 }
 ── .git/info/exclude

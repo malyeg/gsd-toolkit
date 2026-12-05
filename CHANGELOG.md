@@ -7,6 +7,20 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.15.0
+
+Screens that are easy to use, not only good to look at ([docs/plan-ux.md](docs/plan-ux.md)).
+
+- **The job comes before the screen.** In a phase with screens the `layout` step now starts with two things, agreed with you: who uses the screens (`user:` in `<P>-LAYOUT.md`) and the 1–3 jobs they come to do (`## Tasks`), one of them the way the main job most often goes wrong. Only then comes the sketch, and it is a sketch of the job: each variant is the whole job as a click-through, the variants differ in the steps, and you pick by trying them. The number of actions of the winner is written down as the job's `budget:`.
+- **`gsdt-ui check` walks each job.** After the pages it does every step of every task in a real browser (`click:`, `fill:`, `select:`, `press:`, `see:`), at 375 and 1440 px, and takes a picture after each step. New checks: **C9** a step could not be done (nothing on the screen has that name, the result never showed), **C10** the job takes more actions than its budget. Neither can be waived. It also asks, for the look: "nothing changed on the page after this click" and "two things have this name".
+- **Screens behind a login can be checked.** A `## Sign in` section in the LAYOUT (a start page and steps) runs once, before the pages and the jobs. Write a secret as `{env:NAME}`: it is read from the environment and never written to a report. Phases no longer need `--skip "the tool has no login"`.
+- **The look judges ease.** `<P>-UI-LOOK.md` gets a block per walked job with five ease lines: E1 a first-time user finds each next action, E2 plain words, E3 every action shows a result, E4 errors say how to fix them, E5 asks only what is needed (change them in DESIGN.md with `- E<n>:` lines). E1 is answered by a fresh helper that saw only the user, the job and the pictures, not by the agent that built the screen.
+- **The sheet you approve shows the jobs first**: one strip of pictures per job, each step labelled, the action count against the budget, and a link to try it yourself.
+- **New skill `gsdt-ux`.** The know-how behind the steps above (design, review), and an **audit** for screens you already have: say "this screen is hard to use" in any repo; it agrees the user and the jobs with you, walks them, and gives you the sheet and a fix list (small fixes for `gsdt-batch`, a changed flow as a phase).
+- **`gsdt-ui walk <file.md>`.** The same walker without a phase, for the audit: it writes the pictures, the sheet and `UX-WALK.md` into a temp folder (`--out <dir>`), never into the repo.
+- **Interaction capture on by default.** `gsdt-start` turns on gsd-core's `workflow.ui_interaction_capture` when a project has not set it: `/gsd-ui-review` then also looks at the screens after clicks. It needs Chrome; without one gsd-core says so and reviews as before.
+- **For a phase already in work:** one that is past its UI-SPEC is not asked for the user or the jobs. Its next `gsdt-ui check` lists "no job was walked" under Not checked (a failure only with `ui_gates = strict`; `tasks: none <reason>` in the LAYOUT settles it, with your yes). A LAYOUT with `sketch: skip` is not asked at all.
+
 ## 0.14.0
 
 - **`gsdt-batch` now runs on Opus, not Sonnet.** On Sonnet the batch session handled a failing item badly: it is the one that fixes what goes wrong mid-batch. `gsdt-batch` now starts `claude --model opus`; `--model sonnet` still gives the old, cheaper run. The `gsdt-batch-sonnet` mod is gone.

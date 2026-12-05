@@ -46,9 +46,10 @@ commands.
 - **The whole phase, in order.** `gsdt-flow-next` reads the phase folder and
   says which step is next: discuss, plan, cross-AI review, execute, verify,
   UI checks, and finish. It can resume at any point.
-- **UI quality gates.** For phases with screens: a design file, a layout
-  contract, a real-browser check at three widths, a visual review and your
-  sign-off, before the phase can land.
+- **UI quality gates.** For phases with screens: a design file, who the
+  user is and the jobs they come to do, a sketch of that job, a real-browser
+  check at three widths that also walks each job step by step, a review of
+  looks and of ease, and your sign-off, before the phase can land.
 - **Cheaper small tasks.** `gsdt-batch` runs a list of quick tasks in one
   batch worktree, and `gsdt-batch-report` shows what it cost.
 - **Ticket sync.** Phases link to ClickUp tickets (or any tracker, through a
@@ -126,7 +127,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 |---|---|
 | `gsdt-batch` | Runs several quick tasks as one batch, in its own `batch-*` worktree and a fresh session. Scouts files first, sends tiny items to `gsd-fast`, and reports the cost. Land it with `gsdt-finish batch-…`, or let a clean batch land by itself (`--finish`, or `batch_finish = auto` in `.gsd.conf`). Use it instead of `/gsd-quick-batch`. |
 | `gsdt-batch-report` | Tokens a batch used, per role and per item (read-only, from Claude Code's transcripts). |
-| `gsdt-ui` | UI quality steps for phases with screens: design, layout, browser check, review, approval. |
+| `gsdt-ui` | UI quality steps for phases with screens: design, layout (the user, the jobs, the sketch), browser check and job walk, review, approval. `gsdt-ui walk <file>` walks the jobs of screens you already have. |
 | `gsdt-tracker` | Reads and updates tickets ([docs/trackers.md](docs/trackers.md)). Works in any repo, GSD or not. |
 | `gsdt-planning-repair` | Fixes `ROADMAP.md` / `STATE.md` after a bad merge. `--check` for CI. |
 | `gsdt-bootstrap-repo` | Writes the repo files (config, shims, instruction blocks). Called by `gsdt-init`; safe to re-run. |
@@ -153,6 +154,7 @@ words instead of typing commands:
 | `gsdt-tracker` | Read, update, create or search tickets. |
 | `gsdt-batch` | Run a batch of small tasks (started with `gsdt-batch`). |
 | `gsdt-idea` | Start from an idea, a rough requirement or a thin ticket: talk it through, then get the ticket and the `gsdt-start` line. Claims nothing until you run that line. |
+| `gsdt-ux` | Make screens easy to use: agree the user and their jobs before a sketch, judge the built jobs with fresh eyes, or audit a screen you already have and get a fix list. |
 
 ## Providers
 
