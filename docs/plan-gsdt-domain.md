@@ -242,9 +242,10 @@ hash is the draft's, and it does not carry a usage-limit message. **A reviewer
 that hit its usage limit exits 0 with an empty answer** (seen in the test with
 Codex) — that is never a pass.
 
-When the reviewer cannot run (usage limit, not installed), the step says so and
-offers the fallback: a fresh helper of the working agent that has not seen the
-draft's making, recorded as `reviewer: <agent> (fallback: <why>)`. See "Open".
+When the reviewer cannot run (usage limit, not installed), the step falls back
+at once, without waiting: a fresh helper of the working agent that has not seen
+the draft's making reviews it with the same brief, and the file says so
+(`reviewer: <agent> (fallback: <why>)`). The test's reviewer was exactly that.
 
 Then the writer **checks each finding against its source** — real, partly real
 or wrong, never accepted on trust — fixes the draft, and turns what it cannot
@@ -457,16 +458,11 @@ which need the built code and are tests in §9.
 - A clash warns and marks both facts disputed; it never blocks the finish.
 - A project switches on when it is seeded. Old phases are left alone. A missing
   briefing or draft blocks nothing.
+- When the reviewer cannot run, a fresh helper of the working agent reviews at
+  once and the file says so; the phase does not wait for a usage limit.
 - The name is `gsdt-domain`.
 - A Fable session wrote this plan and the skill text; an Opus session builds
   the code from it.
-
-## Open
-
-- **The fallback reviewer.** When `review_provider` cannot run, fall back to a
-  fresh helper of the working agent at once (the test's reviewer was exactly
-  that, and it was good), or wait for the limit to reset (`gsdt-codex-wait`)?
-  Recommended: fall back at once, and say so in the review file.
 
 ## Not built
 
