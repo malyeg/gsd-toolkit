@@ -37,7 +37,7 @@ Five rules carry all of it:
 .planning/domain/<topic>.md   the facts of one topic
 <phase folder>/<P>-BRIEFING.md      study
 <phase folder>/<P>-REQS-DRAFT.md    draft   (never name it <P>-SPEC.md: gsd-core would treat it as approved)
-<phase folder>/<P>-GAP-REVIEW.md    written by `gsdt-domain review <N>`; you add `## Answers`
+<phase folder>/<P>-GAP-REVIEW.md    written by `gsdt-domain review <N>` (two reviews on a `full` phase); you add `## Answers`
 <phase folder>/<P>-REQS-SHEET.md    what the owner reads; you add `## Your answers`
 <phase folder>/<P>-SPEC.md          the draft, renamed by `gsdt-domain approve <N>` after his yes
 <phase folder>/<P>-SPEC-APPROVAL.md written by `gsdt-domain approve <N>`
@@ -216,12 +216,33 @@ Commit it. Then run `gsdt-domain review <N>`.
   If you cannot start a helper, say so to the user and leave the step open.
   You never review your own draft.
 
+**A `full` phase gets two reviewers.** Two reviewers of one draft agree on
+about half; each finds real gaps the other misses. So when the briefing says
+`level: full`:
+
+1. Start a fresh helper that has not seen you make the draft, on your strong
+   model. Give it the text of `gsdt-domain review <N> --print-brief` and
+   nothing of the first review. You may start it while `gsdt-domain review <N>`
+   runs. Save its answer to a file.
+2. **Do not touch the draft until both reviews are in.**
+3. After the first review is published, hand the second in:
+   `gsdt-domain review <N> --from <file> --second --reviewer "<your agent> helper"`.
+   The command puts it under the first and renumbers its findings to go on
+   after the first's, so you answer one list.
+4. No second review? Say so, never skip it silently:
+   `gsdt-domain review <N> --no-second "<why>"` — you cannot start a helper,
+   its answer came after the draft changed, or the user said one is enough.
+   When the first review was itself the fallback, the command writes that line
+   for you: you do not start a second helper.
+
 ## review — find what is missing (you did not write it)
 
-This part is for the second reviewer. `gsdt-domain review <N>` runs it with the
-repo's `review_provider`; its brief is printed by
-`gsdt-domain review <N> --print-brief`. If you are asked to be the fallback
-reviewer, you must not have seen the draft being made.
+This part is for whoever reviews the draft: the repo's reviewer, a fallback
+helper, or the second reviewer of a `full` phase. `gsdt-domain review <N>` runs
+it with the repo's `review_provider`; its brief is printed by
+`gsdt-domain review <N> --print-brief`. If you are asked to be the fallback or
+the second reviewer, you must not have seen the draft being made, and you do
+not read another reviewer's findings.
 
 - Your only job is to find what is missing or wrong for the business. Do not
   edit. Do not praise.
@@ -252,9 +273,11 @@ decisions at 10 or fewer.
 
 Then write one line per finding under `## Answers` in `<P>-GAP-REVIEW.md`:
 `- G<n>: real | partly | wrong — <what you changed, or why it is wrong>`.
-The step is done when every finding has its line. Commit the draft and the
-review. One review per draft: your fixes do not need a second one (the owner
-sees them in the sheet), unless the user asks for it.
+A finding both reviewers made is answered once; the later one gets
+`- G<m>: same as G<n>`. The step is done when every finding has its line.
+Commit the draft and the review. One round of review per draft: your fixes do
+not need another one (the owner sees them in the sheet), unless the user asks
+for it.
 
 ## The sheet and the yes
 
@@ -270,7 +293,8 @@ it tired: short plain words, no code names, no file paths, about 900 words.
    user sees. One line each, with what it rests on.
 4. **Your decisions** — numbered, lettered options, "I recommend … because …",
    "If you pick the other: …", who else must agree. Biggest first.
-5. **Checked and closed** — what the reviewer found that is fixed now.
+5. **Checked and closed** — who reviewed (one reviewer or two; if a `full`
+   phase had only one, say why), and what they found that is fixed now.
 6. **Needs a real expert** — what, and who.
 
 End with how to answer ("1a 2b … or: all recommended"). This one page with one

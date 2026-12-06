@@ -197,7 +197,7 @@ The files of a phase:
 |---|---|---|
 | `<P>-BRIEFING.md` | the agent (study) | first lines `level: light\|targeted\|full\|skip` (+ `reason:` for a skip); `## The ask`; the rest |
 | `<P>-REQS-DRAFT.md` | the agent (draft) | the requirements, before the yes |
-| `<P>-GAP-REVIEW.md` | `gsdt-domain review` | header, the ten checklist lines, the findings; then the writer's `## Answers` |
+| `<P>-GAP-REVIEW.md` | `gsdt-domain review` | header, the ten checklist lines, the findings; on a `full` phase a second review under it; then the writer's `## Answers` |
 | `<P>-REQS-SHEET.md` | the agent (approve) | what the owner reads; then `## Your answers` |
 | `<P>-SPEC-APPROVAL.md` | `gsdt-domain approve` | `spec:`, `sheet:`, `review:` hashes, `date:` |
 | `<P>-SPEC.md` | `gsdt-domain approve` | the approved requirements (the draft, renamed) |
@@ -219,8 +219,8 @@ in the phase folder with no `<P>-SPEC-APPROVAL.md` and no draft (the user ran
 | 6 | a PLAN exists | go to row 11 |
 | 7 | SPEC with a matching approval, or an own SPEC | go to row 11 |
 | 8 | no draft, no CONTEXT.md | `draft` |
-| 9 | draft; no review, or `gapReviewProblem` says it does not count, or a finding has no answer line | `gap-review` |
-| 10 | draft, a counting review, every finding answered | `approve` |
+| 9 | draft; no review, or `gapReviewProblem` says it does not count, or the briefing says `level: full` and the review has no `second:` line, or a finding has no answer line | `gap-review` |
+| 10 | draft, a counting review (with its `second:` line on a `full` phase), every finding answered | `approve` |
 | 11 | CONTEXT.md, and no `<P>-DOMAIN.md` (or it has a malformed line, or it is git-ignored) | `keep` |
 | 12 | otherwise | none |
 
@@ -241,7 +241,7 @@ What each step prints (`emit`):
 |---|---|---|
 | `study` | — | note: the gsdt-domain skill, part study → `<P>-BRIEFING.md`; then: commit it |
 | `draft` | — | note: part draft → `<P>-REQS-DRAFT.md`; then: commit it |
-| `gap-review` | `gsdt-domain review <N>` (not printed once a review counts) | then: check each finding, fix the draft, write `## Answers`, commit |
+| `gap-review` | `gsdt-domain review <N>` (not printed once a review counts) | note, on a `full` phase with no `second:` line: a second review by a fresh helper, handed in with `--from <file> --second`; then: check each finding, fix the draft, write `## Answers`, commit |
 | `approve` | — | stop: show `<P>-REQS-SHEET.md` to the user and wait for the yes; then `gsdt-domain approve <N>` and commit |
 | `keep` | — | note: part keep → `<P>-DOMAIN.md`; then: commit it |
 
@@ -352,6 +352,8 @@ Besides the SPEC sections the draft has:
 gsdt-domain review <N>                      # run the repo's reviewer
 gsdt-domain review <N> --print-brief        # the reviewer's brief, as text
 gsdt-domain review <N> --from <file> --reviewer "<who> (fallback: <why>)"   # hand in a review made another way
+gsdt-domain review <N> --from <file> --second --reviewer "<who>"            # a `full` phase: add the second review
+gsdt-domain review <N> --no-second "<why>"                                  # a `full` phase: say why there is no second
 ```
 
 Only in the `phase-<N>-*` worktree, and only with a draft.
@@ -422,15 +424,57 @@ that. An agent that cannot start a helper leaves the step open and tells the
 user: run the command later, or have another session review it and hand it in.
 The writer never reviews its own draft.
 
+**Two reviewers on a `full` phase.** In the test two reviewers of one draft
+agreed on about half, and each found real gaps the other missed. So when the
+briefing says `level: full`, two read the draft: the repo's reviewer (the run
+above) and a fresh helper of the working agent that has not seen the draft
+being made. `light` and `targeted` phases keep one.
+
+- The helper gets the same brief (`--print-brief`) and does not see the first
+  review. The agent may start it while `gsdt-domain review <N>` runs. It runs
+  on the agent's strong model, not on the lookup model: this is judging, not
+  searching.
+- Both review **the same draft**: the writer does not touch the draft until
+  both are in.
+- `--from <file> --second` adds the helper's answer to the file the first run
+  published. It needs that file to count, checks the answer with the same
+  rules, and refuses with exit 3 `reason=draft-changed` when the draft's hash
+  is no longer the file's `draft:` line. It writes the header line
+  `second: <who>` and puts the answer under a line
+  `## Second review — <who>`, before any `## Answers`.
+- **One list of findings.** The command renumbers the second review's
+  findings to go on after the first's: every `G<n>` in the second answer, in
+  headings and in text, becomes `G<n + the first review's count>`. The
+  writer then answers one list, `G1` to the last.
+- A finding both made is answered once: the later one gets
+  `- G<m>: same as G<n>`.
+- **No second review** is always said, never silent: the header then has
+  `second: none — <why>`. The command writes it by itself when the first review
+  is a fallback (`--from` without `--second`: the repo's reviewer could not
+  run, and two helpers of one agent are not two different readers). The agent
+  writes it with `--no-second "<why>"` when it cannot start a helper, when the
+  second answer came after the draft changed, or when the user says one is
+  enough. The sheet then tells the owner that one reviewer read the draft, and
+  why.
+- `gapReviewProblem` checks both parts: a `second:` line that names a reviewer
+  needs a second part with its own ten lines. Whether a `second:` line is
+  needed at all is the gate's question (row 9), because it depends on the
+  level.
+- Measured once, with two different models (Codex and Claude). When the repo's
+  reviewer and the working agent are the same model, the gain is not known.
+- Cost, on that one phase: about 260k more tokens. Run side by side with the
+  first review, it adds little time.
+
 **Back with the writer.** It checks each finding against its source — real,
 partly real or wrong, never accepted on trust — fixes the draft, and turns what
 it cannot fix into an owner decision or a "needs a real expert" line. It writes
 one line per finding under `## Answers` in the review file:
-`- G<n>: real | partly | wrong — <what changed, or why it is wrong>`. The step
-closes when every `G<n>` has its line.
+`- G<n>: real | partly | wrong — <what changed, or why it is wrong>` (or
+`same as G<m>`). The step closes when every `G<n>` has its line.
 
-**One review per draft.** The writer's fixes and the owner's answers come after
-it, and they do not need a second review: the owner sees them in the sheet
+**One round of review per draft** (one reviewer, or the two of a `full`
+phase). The writer's fixes and the owner's answers come after it, and they do
+not need another round: the owner sees them in the sheet
 ("checked and closed", "what changed"). The `draft:` hash is a record of what
 was reviewed, not a lock. The user can always say "review it again".
 
@@ -448,7 +492,8 @@ plain words, no code names:
 3. **The guesses that matter** (not all of them).
 4. **Your decisions**: numbered, 2–3 lettered options, the recommended one, one
    line on what happens the other way, who else must agree.
-5. **Checked and closed**: what the reviewer found that is now fixed.
+5. **Checked and closed**: who reviewed (one reviewer or two; if a `full`
+   phase had only one, why), and what they found that is now fixed.
 6. **Needs a real expert.**
 
 The sheet is one page with one answer line ("1a 2b …" or "all recommended").
@@ -468,7 +513,8 @@ Only in the `phase-<N>-*` worktree. It never asks the user itself: the agent
 asks first, as with `gsdt-ui approve`.
 
 **First approval** (a draft, no SPEC). It refuses when the review does not
-count or a finding has no answer; when the phase folder holds another plain
+count, when a `full` phase's review has no `second:` line, or a finding has no
+answer; when the phase folder holds another plain
 `*-SPEC.md` (gsd-core would pick one by name); when the draft or the sheet is
 git-ignored. Then, in this order:
 
@@ -607,7 +653,8 @@ Change them together.
 - **`src/commands/domain.ts`** + `bin/gsdt-domain` + the `package.json` `bin`
   entry (the 26th; `package-lock.json` too): `seed [--resume]`,
   `status [--json]`, `sources`, `facts [--base] [--topic <t>]`, `skill`,
-  `review <N> [--print-brief | --from <file> --reviewer <who>]`, `approve <N>`,
+  `review <N> [--print-brief | --from <file> [--second] --reviewer <who> |
+  --no-second <why>]`, `approve <N>`,
   `fold`, `resolve <key> [--keep <n>]`.
 - **`src/provider.ts`** — the one-shot reviewer run (`codex`, `claude`), and
   the `domain-seed` prompt kind.
@@ -657,12 +704,23 @@ executables (`codex`, `claude`) and `gh` are stubs on a test PATH.
     claim; a new topic; a source already listed; a malformed line; a fold after
     `resolve` does not bring the clash back; a failed write puts the folder back;
   - `gapReviewProblem`: no file, empty, usage-limit text, a missing checklist
-    number, a number twice, no `draft:` line.
+    number, a number twice, no `draft:` line; a `second:` line that names a
+    reviewer with no second part, or with a second part that lacks a number;
+    `second: none — <why>` counts.
 - `tests/node/domain.test.ts`:
   - `review` with a stub reviewer: its argv, stdin and working directory; exit
     0 and the header; exit 3 for an empty answer with exit 0, for a usage
     limit, for a provider with no run, for a draft changed during the run —
     nothing published each time; `--from` hands a review in;
+  - the second review: `--from --second` adds it under the first, renumbers
+    its `G<n>` (headings and text) after the first's, and writes `second:`;
+    it refuses with no first review, and with `draft-changed` after the draft
+    was edited; a fallback first review on a `full` phase gets
+    `second: none — …` by itself; `--no-second` writes the line and needs a
+    reason;
+  - the gate on a `full` phase: one review and no `second:` line →
+    `gap-review`; with the line → on to the answers; a `light` phase never
+    asks for a second; `approve` refuses a `full` phase without the line;
   - `approve`: the happy path **with** a reviewer finding that changed the
     draft and an owner who picked a non-recommended option; refuses without
     answers; refuses beside an own SPEC or a second plain SPEC; a stop after
@@ -782,7 +840,8 @@ not put through the writer.
   decisions" joined the reviewer's list: both produced real findings.
 - Codex hit its usage limit and returned an empty answer with exit 0 →
   `gapReviewProblem`, and the fallback reviewer (§6).
-- Two different reviewers overlap only by about half → the open question below.
+- Two different reviewers overlap only by about half → two reviewers on a
+  `full` phase (§6).
 
 **Cost of this one `full` phase** (helper totals as the harness reported them):
 the writer about 630k tokens over three turns and 25 minutes (study 283k, draft
@@ -887,6 +946,10 @@ Each was checked against the code before anything changed.
 - The gap review runs on every phase that has a draft, with the repo's
   `review_provider`. It gets the evidence, not the writer's conclusions; its own
   study only in a heavy field.
+- On a `full` phase two reviewers read the draft: the repo's reviewer and a
+  fresh helper of the working agent, in one review file. About 260k more
+  tokens on that phase. (Asked after the test showed the two agree on only
+  about half.)
 - The knowledge base is `.planning/domain/`, with named sources; another
   project's knowledge base may be a source, read only.
 - A clash warns and marks both facts disputed; it never blocks the finish.
@@ -898,18 +961,17 @@ Each was checked against the code before anything changed.
 - A Fable session wrote this plan and the skill text; an Opus session builds
   the code from it.
 
-Added by the plan review, not yet seen by the owner (all are how, not what):
-one review per draft with an answer per finding; the SPEC is the draft renamed;
-the fold runs after the push; `gsdt-domain resolve` settles a clash;
-`gsdt-domain review --from` hands in a fallback review.
+Added by the plan review and reported to the owner the same day (all are how,
+not what): one round of review per draft with an answer per finding; the SPEC
+is the draft renamed; the fold runs after the push; `gsdt-domain resolve`
+settles a clash; `gsdt-domain review --from` hands in a fallback review.
 
-## Open (one question for the owner)
+How the second review is done (§6: `--second`, one numbered list,
+`second: none — <why>`) was written after his yes; it is how, not what.
 
-**On a `full` phase, should two reviewers read the draft?** In the test the two
-reviewers agreed on about half and each found real gaps the other missed. Two
-on a heavy phase: the repo's reviewer and a fresh helper, one merged review
-file, about 260k more tokens and 7 minutes on that phase. One reviewer is what
-this plan builds; a second is a small add (`--from` already takes a review).
+## Open
+
+Nothing.
 
 ## Not built
 
@@ -927,8 +989,8 @@ this plan builds; a second is a small add (`--from` already takes a review).
    `gapReviewProblem` + their tests. The skill text is already on this branch
    and matches this plan.
 2. `gsdt-domain`: `status`, `sources`, `facts`, `skill`; `review` with the
-   reviewer run, the brief and `--from`; `approve`; `seed` with its launch
-   prompt.
+   reviewer run, the brief, `--from`, `--second` and `--no-second`; `approve`;
+   `seed` with its launch prompt.
 3. `gsdt-flow-next` steps, the guard rule, the finish gate, the flow skill
    rows, the `gsdt-start` line.
 4. The rules text, doctor, `gsdt-list`, `gsdt-repos`.
