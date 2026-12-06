@@ -81,8 +81,11 @@ export function roadmapAuditBytes(file: string): string {
   const phases = [...new Set(detail)];
   let out = '';
   for (const p of phases) {
-    if (!rowFor.has(p)) out += `NOROW|${p}\n`;
-    if (!progress.has(p)) out += `NOPROG|${p}\n`;
+    // 999.x = gsd-core's backlog (`/gsd-capture --backlog`): written under
+    // `## Backlog` with no checklist or Progress row, by design.
+    const backlog = parseInt(p.split('.')[0] as string, 10) === 999;
+    if (!backlog && !rowFor.has(p)) out += `NOROW|${p}\n`;
+    if (!backlog && !progress.has(p)) out += `NOPROG|${p}\n`;
     const mine = boxes.find((x) => x.own !== null && x.own === p);
     if (mine && mine.tick === 'x') continue;
     const re = new RegExp(`-${S}*\\[ \\]${S}*[^\\n]*Phase${S}+0*${p.replace(/\./g, '\\.')}[:${SC}]`, 'i');
