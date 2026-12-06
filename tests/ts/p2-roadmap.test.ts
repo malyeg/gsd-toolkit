@@ -66,6 +66,8 @@ const audits: Record<string, string> = {
   'missing checklist row': clean.replace('- [ ] **Phase 2: Second** - next\n', ''),
   'missing progress row': clean.replace('| 2. Second | v1 | 0/2 | In progress | - |\n', ''),
   'no progress table': clean.split('## Progress')[0] as string,
+  // gsd-core's backlog (999.x): no checklist or Progress row, by design — no finding
+  'backlog 999.x phases': `${clean}\n## Backlog\n\n### Phase 999.1: Later idea (BACKLOG)\n\n### Phase 999.12: Another (BACKLOG)\n`,
   // T021: the greedy tick lands on another phase's row
   'row mentions another phase': `- [ ] **Phase 12: Twelve** - blocks Phase 13 (M1)
 - [ ] **Phase 13: Thirteen**
@@ -198,6 +200,7 @@ test('audit: expected findings (sanity on the fixtures)', () => {
   assert.deepEqual(lines(clean), []);
   assert.deepEqual(lines(audits['missing checklist row'] as string), ['NOROW|2']);
   assert.deepEqual(lines(audits['missing progress row'] as string), ['NOPROG|2']);
+  assert.deepEqual(lines(audits['backlog 999.x phases'] as string), []);
   assert.ok(lines(audits['row mentions another phase'] as string).some((l) => l.startsWith('TICK|13|Phase 12')));
   assert.ok(lines(audits['tbd placeholder steals the tick'] as string).some((l) => l.startsWith('TICK|29|a non-phase line')));
 });

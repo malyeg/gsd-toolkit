@@ -15,7 +15,6 @@ rc=1
   [31m✖[0m Phase 1 is missing from the Progress table [2m→ edit .planning/ROADMAP.md [T023][0m
   [31m✖[0m Phase 2 has no checklist row — completing it ticks nothing, silently [2m→ edit .planning/ROADMAP.md [T022][0m
   [31m✖[0m Phase 2 is missing from the Progress table [2m→ edit .planning/ROADMAP.md [T023][0m
-  • cross-references in a checklist row must read 'phase-13', never 'Phase 13'
   [32m✔[0m 20 checks passed (--verbose to list them)
 
 [1m--fix will run (in <W>/repo):[0m
@@ -38,7 +37,6 @@ Checking again:
   [31m✖[0m Phase 1 is missing from the Progress table [2m→ edit .planning/ROADMAP.md [T023][0m
   [31m✖[0m Phase 2 has no checklist row — completing it ticks nothing, silently [2m→ edit .planning/ROADMAP.md [T022][0m
   [31m✖[0m Phase 2 is missing from the Progress table [2m→ edit .planning/ROADMAP.md [T023][0m
-  • cross-references in a checklist row must read 'phase-13', never 'Phase 13'
   [32m✔[0m 20 checks passed (--verbose to list them)
 
 [31m8 finding(s).[0m Run:
