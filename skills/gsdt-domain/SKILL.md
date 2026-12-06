@@ -37,23 +37,44 @@ Five rules carry all of it:
 .planning/domain/<topic>.md   the facts of one topic
 <phase folder>/<P>-BRIEFING.md      study
 <phase folder>/<P>-REQS-DRAFT.md    draft   (never name it <P>-SPEC.md: gsd-core would treat it as approved)
-<phase folder>/<P>-GAP-REVIEW.md    written by `gsdt-domain review <N>`
-<phase folder>/<P>-REQS-SHEET.md    what the owner reads
-<phase folder>/<P>-SPEC.md          written by `gsdt-domain approve <N>`, after his yes
+<phase folder>/<P>-GAP-REVIEW.md    written by `gsdt-domain review <N>`; you add `## Answers`
+<phase folder>/<P>-REQS-SHEET.md    what the owner reads; you add `## Your answers`
+<phase folder>/<P>-SPEC.md          the draft, renamed by `gsdt-domain approve <N>` after his yes
+<phase folder>/<P>-SPEC-APPROVAL.md written by `gsdt-domain approve <N>`
 <phase folder>/<P>-DOMAIN.md        keep
 ```
+
+**Commit what a step wrote before you go on.** Another session, or another
+agent, must find everything in the phase folder and nothing in a chat.
 
 A fact is one line:
 
 ```
-- [kind·state] key — the fact, in one plain sentence. (source, date; verify: who)
+- [kind·state] key — the fact, in one plain sentence. (source, YYYY-MM-DD; verify: who)
 ```
 
+- It is exactly one line and starts with `- [`. Between kind and state: `·`.
+  After the key: space, a long dash (—), space. The line ends with the bracket.
 - kind: `decision` (the owner's call) · `rule` (a law or a rule of the field) ·
   `product` (how a named product behaves) · `code` (what the code does today)
 - state: `confirmed` · `not-confirmed` · `disputed` · `replaced`
-- key: `topic.short-name`, lower case. Before you make a new key, look for the
-  one that is already there for the same thing, and reuse it.
+- key: `topic.short-name` — lower case, letters, digits and `-`, at least one
+  dot. The part before the first dot is the topic file. Before you make a new
+  key, look for the one that is already there for the same thing, and reuse it.
+- In the bracket: the source, a comma, the date. Then, when they apply and
+  split by `; `: `verify: <who can check it>`, `replaces: <the old source>`,
+  `from: <project>`.
+- `gsdt-domain status` names every line that does not fit. Fix it; a line that
+  does not fit is not kept.
+
+When a fact is `confirmed`:
+
+- a `decision`: the owner said yes;
+- `code`: you name the file and line;
+- a `rule` or a `product` fact: a source in `SOURCES.md` says it, or a named
+  person checked it. The owner's yes alone does not, and a web find or another
+  project's fact stays `not-confirmed` until then. What he chooses to do about
+  a rule is its own `decision` fact.
 
 `gsdt-domain status` shows what the project knows; `gsdt-domain sources` lists
 the sources with the full path of each. Read a source from the path it prints:
@@ -78,7 +99,7 @@ Runs in the worktree `gsdt-domain seed` made. Never in a phase.
 4. **Ask the user for sources**, once: "Which documents, sites or products
    should I trust for this field?" Write each into `SOURCES.md` with one line
    on what it is for. Another project's `.planning/domain/` may be a source:
-   read only; a fact from it is `not-confirmed` and says `from <project>`.
+   read only; a fact from it is `not-confirmed` and carries `from: <project>`.
 5. **The web, last and little**: only for what is still missing and matters
    (see study, step 4).
 6. Write `INDEX.md`: one line per topic file, the pointers, a line for
@@ -90,10 +111,14 @@ Runs in the worktree `gsdt-domain seed` made. Never in a phase.
 
 Output: `<P>-BRIEFING.md`. You run alone; you do not stop for the user.
 
-1. **Read what is agreed and known — no web yet.** The ticket (or the
-   `gsdt-idea` brief), `INDEX.md` and the topics that fit, the sources that
-   fit, the `*-CONTEXT.md` of the earlier phases this feature touches, and the
-   code it will touch.
+1. **Read what is agreed and known — no web yet.** The ask, `INDEX.md` and the
+   topics that fit, the sources that fit, the `*-CONTEXT.md` of the earlier
+   phases this feature touches, and the code it will touch.
+
+   The ask is `<P>-TICKET.md` when there is one. If not, it is what the user
+   pasted or said (the `gsdt-idea` brief) and the ROADMAP row: copy it word for
+   word into the briefing under `## The ask`, so the next session has it. A
+   bare title is not enough: ask once for two or three lines.
 2. **Write how the job is done today**: who does what, in what order, the
    workarounds, the handoffs. And what outcome would justify the change.
 3. **List every unknown**: a thing you need in order to write complete
@@ -130,7 +155,7 @@ Output: `<P>-BRIEFING.md`. You run alone; you do not stop for the user.
    You decide what to look for and you judge what comes back. A web quote is
    "as reported" (a fetch tool may hand back a summary): a web find is
    `not-confirmed`. "Not found" is a result: it becomes "I don't know — ask …".
-7. **Write the briefing:** `level:` first; how the job is done today; the
+7. **Write the briefing:** `level:` first; `## The ask`; how the job is done today; the
    existing rules the feature touches (each with its source); the facts, each
    with its kind and source; what comparable products do; the common mistakes;
    the unknown list with its kinds. Commit it. Show a five-line "what I
@@ -138,11 +163,21 @@ Output: `<P>-BRIEFING.md`. You run alone; you do not stop for the user.
 
 ## draft — write the requirements
 
-Output: `<P>-REQS-DRAFT.md`. Use gsd-core's spec format (its
-`templates/spec.md`): Goal, Background, Requirements, Boundaries, Constraints,
-Acceptance Criteria, Edge Coverage, Prohibitions. Leave out the Ambiguity
-Report and the Interview Log. Every requirement says what is true today, what
-must be true after, and how a tester sees it.
+Output: `<P>-REQS-DRAFT.md`. Use gsd-core's spec format — open its
+`templates/spec.md` and follow it: Goal, Background, Requirements, Boundaries,
+Constraints, Acceptance Criteria, Edge Coverage, Prohibitions. Leave out the
+Ambiguity Report and the Interview Log.
+
+The planner reads the form, not only the headings:
+
+- Requirements are numbered, `1. **Label**: statement`, each with `Current:`,
+  `Target:` and `Acceptance:` lines: what is true today, what must be true
+  after, how a tester sees it.
+- Acceptance Criteria are `- [ ]` lines that are pass or fail.
+- Edge Coverage and Prohibitions are the template's tables, with its columns
+  and its status words. If you have nothing valid for one of them, **leave the
+  whole section out**: a table in another form switches the planner's own
+  safety net off.
 
 Cover, by name: every kind of user; every state; wrong, late and twice; money;
 permissions and privacy (who may open what, with which key, and whether the
@@ -171,6 +206,16 @@ Then add:
 
 Commit it. Then run `gsdt-domain review <N>`.
 
+- Exit 0: `<P>-GAP-REVIEW.md` is there. Commit it and go to "Back with the
+  writer".
+- Exit 3: the reviewer could not run, or its answer does not count; the line
+  says why. Do not wait. Start a fresh helper that has not seen you make the
+  draft, give it the text of `gsdt-domain review <N> --print-brief`, save its
+  answer to a file, and hand it in:
+  `gsdt-domain review <N> --from <file> --reviewer "<your agent> (fallback: <why>)"`.
+  If you cannot start a helper, say so to the user and leave the step open.
+  You never review your own draft.
+
 ## review — find what is missing (you did not write it)
 
 This part is for the second reviewer. `gsdt-domain review <N>` runs it with the
@@ -180,15 +225,19 @@ reviewer, you must not have seen the draft being made.
 
 - Your only job is to find what is missing or wrong for the business. Do not
   edit. Do not praise.
-- You get the draft and the evidence (the ticket, the knowledge base, the
-  sources, the code), **not** the briefing. In a heavy field, study first and
+- You work from the draft and the evidence (the ticket, the knowledge base,
+  the sources, the code). Do **not** open the briefing: it holds the writer's
+  conclusions. In a heavy field, study first and
   write your own list of what complete requirements must cover; then read the
   draft and compare.
-- Walk the ten lines and answer each with "checked — found …" or "checked —
-  nothing missing": users · states · wrong/late/twice · money · permissions
-  and privacy · messages · reports and audit · clashes with existing rules
-  (and: does a recommendation contradict a decision the owner already made?) ·
-  automatic decisions · laws and field rules.
+- Under `## A. Checklist`, answer the ten lines of the brief, numbered `1.` to
+  `10.`, each `N. checked — found: …` or `N. checked — nothing missing`: users ·
+  states · wrong/late/twice · money · permissions and privacy · messages ·
+  reports and audit · clashes with existing rules (and: does a recommendation
+  contradict a decision the owner already made?) · automatic decisions · laws
+  and field rules.
+- Under `## B. Findings`, give each finding its own heading,
+  `### G<n> — <high|medium|low> — <one line>`, most serious first.
 - Every finding names its source: a file and line, a decision id, a quote, a
   source file, or a worked example with numbers that breaks the draft.
   No source → label it `OPINION`.
@@ -200,6 +249,12 @@ real, partly real, or wrong (say why). Never accept one because the reviewer
 said so, and never defend the draft out of pride. Fix the draft. A finding you
 cannot fix becomes an owner decision or a "needs a real expert" line. Keep the
 decisions at 10 or fewer.
+
+Then write one line per finding under `## Answers` in `<P>-GAP-REVIEW.md`:
+`- G<n>: real | partly | wrong — <what you changed, or why it is wrong>`.
+The step is done when every finding has its line. Commit the draft and the
+review. One review per draft: your fixes do not need a second one (the owner
+sees them in the sheet), unless the user asks for it.
 
 ## The sheet and the yes
 
@@ -218,15 +273,32 @@ it tired: short plain words, no code names, no file paths, about 900 words.
 5. **Checked and closed** — what the reviewer found that is fixed now.
 6. **Needs a real expert** — what, and who.
 
-End with how to answer ("1a 2b … or: all recommended").
+End with how to answer ("1a 2b … or: all recommended"). This one page with one
+answer line is the exception to "one question at a time"; a follow-up question
+goes one at a time again.
 
-Show it. He may ask "what about X?": answer from the briefing and fix the
-draft. Settle the big unknowns before you ask for a blanket yes. After his
-answers, update the draft, then run `gsdt-domain approve <N>`. It writes
-`<P>-SPEC.md`; discuss reads that as the locked requirements and only asks
-what is left.
+Commit it, then show it. He may ask "what about X?": answer from the briefing
+and fix the draft. Settle the big unknowns before you ask for a blanket yes.
 
-If discuss changes a rule, change the SPEC and its checks together.
+After his answers:
+
+1. Write them under `## Your answers` in the sheet, in his words, with the
+   date. Update the draft. Commit.
+2. Run `gsdt-domain approve <N>`. It writes `<P>-SPEC-APPROVAL.md` and renames
+   the draft to `<P>-SPEC.md`. Commit.
+
+Discuss reads the SPEC as the locked requirements and only asks what is left.
+
+If a session stopped and there is no `<P>-SPEC-APPROVAL.md`, show the sheet
+again and ask again. Never take a yes from memory.
+
+**If discuss changes a rule**, change `<P>-SPEC.md` and its checks together,
+and bring the discussion's decisions in line with it. The flow then opens
+`approve` again: show the user what changed since his yes
+(`git diff` of the SPEC), ask, and run `gsdt-domain approve <N>` once more.
+
+A phase whose folder already has a SPEC the user wrote himself
+(`/gsd-spec-phase`) gets no draft: that SPEC stands.
 
 ## keep — save what was learned
 
@@ -235,15 +307,18 @@ After discuss, write `<P>-DOMAIN.md` in the phase folder:
 - The lasting facts this phase adds or changes, in the one-line format. What
   the owner decided is `decision·confirmed` (source: the SPEC or CONTEXT id).
   A web find he did not confirm stays `not-confirmed`.
-- First read the knowledge base as it is on the base branch. Reuse the key of
-  a fact that is already there. If your fact says something else than the one
-  there, say so to the user now and ask which holds.
+- First read the knowledge base as it is on the base branch now:
+  `gsdt-domain facts --base`. Reuse the key of a fact that is already there. If
+  your fact says something else than the one there, say so to the user now and
+  ask which holds. If the new one holds, add `replaces: <the old source>` in
+  its bracket; without it the two would clash.
 - A new source he named: one line under `## Sources`.
-- Nothing to keep is written down too: `nothing: <why>`.
+- Nothing to keep is written down too, as the one line `nothing: <why>`.
 
-Never write `.planning/domain/` from a phase. The finish folds the phase files
-in, one writer at a time. A clash it finds marks both facts `disputed`; the
-user picks one later.
+Commit it. Never write `.planning/domain/` from a phase. The finish folds the
+phase files in, one writer at a time. A clash it finds marks both facts
+`disputed` and hides both; ask the user which holds, then
+`gsdt-domain resolve <key> --keep <n>` in the main checkout.
 
 ## What this skill never does
 
