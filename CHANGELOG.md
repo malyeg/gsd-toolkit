@@ -7,7 +7,7 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
-## Unreleased
+## 0.15.1
 
 - **`gsdt-doctor` no longer flags backlog phases.** gsd-core writes a `/gsd-capture --backlog` idea as a `999.x` phase under `## Backlog`, with no checklist or Progress row on purpose. Doctor reported each one as T022 and T023. It now skips `999.x` for those two checks. The note "cross-references … must read 'phase-13'" now shows only next to a wrong-tick finding (T021), the one it explains.
 
