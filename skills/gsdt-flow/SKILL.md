@@ -14,8 +14,9 @@ named GSD skill is installed. If it has no direct skill-chaining interface,
 follow the `run=` text as a natural-language phase instruction and clearly
 print the next step when a capability is unavailable. Never invent a universal
 provider-native invocation API. Run steps in order. The planned approval
-gates are discussion, the design system and sketch plus screen approval when
-the phase has screens, and independent review;
+gates are the requirements (in a repo with a knowledge base), discussion, the
+design system and sketch plus screen approval when the phase has screens, and
+independent review;
 the ticket and the UI/no-UI choice may also need a user answer.
 The order comes from `gsdt-flow-next`, which reads the phase folder — so the
 same command resumes a half-finished phase after a crash or a `/clear`.
@@ -43,7 +44,12 @@ suggestion; `gsdt-flow-next` decides what comes next.
 | step | what you do |
 |---|---|
 | `ticket` | Only when the repo sets a tracker. With `run=`: run that `gsdt-tracker snapshot … --out …` command, then commit the file. Without `run=`: the phase has no ticket — ask the user for its id (product words, no tech), then snapshot it. Never invent product intent. |
-| `discuss` | First read `<P>-TICKET.md` in the phase folder when it is there (also when resuming): it is the agreed scope. Carry it into discuss and do not ask again what it already answers. Then invoke or follow `gsd-discuss-phase <N>` live; the user answers. If `then=` says so, update the ticket to the agreed scope: show the user the new text first, and never remove text someone else wrote (add below it, or comment). |
+| `study` | The `gsdt-domain` skill, part study (`gsdt-domain skill` prints the file's path if you have no skill folder): learn the field and write `<P>-BRIEFING.md` with `level:` on its first lines. It runs alone, without stopping for the user; then commit it and show a five-line "what I learned". The user changes the level with a word ("study this fully", "light", "skip"). |
+| `draft` | The `gsdt-domain` skill, part draft: write `<P>-REQS-DRAFT.md` yourself, in gsd-core's SPEC format, with marked guesses and at most 10 owner decisions. Never name it `<P>-SPEC.md`. Commit it. |
+| `gap-review` | Run `run=` (`gsdt-domain review <N>`) when there is one. Exit 3 = the reviewer could not run or its answer does not count: do not wait — a fresh helper that has not seen you make the draft reviews it (`--print-brief`, then `--from <file> --reviewer "<agent> (fallback: <why>)"`). A `full` phase gets a second review by a fresh helper, handed in with `--from <file> --second` (or `--no-second "<why>"`), and the draft is not touched until both are in. Then check each finding against its source, fix the draft, write one line per finding under `## Answers`, commit. You never review your own draft. |
+| `approve` | Write `<P>-REQS-SHEET.md` (the skill, "The sheet and the yes"), commit it, and **stop**: show it to the user and wait for the yes. After the answers: write them under `## Your answers` in the sheet, in their words with the date, update the draft, commit; then `gsdt-domain approve <N>` and commit. With no `<P>-SPEC-APPROVAL.md`, a new session shows the sheet again and asks again: never take a yes from memory. A reopened `approve` (the SPEC changed after the yes): show what changed (`git diff` of the SPEC), ask, approve again. |
+| `discuss` | First read `<P>-TICKET.md` in the phase folder when it is there (also when resuming): it is the agreed scope. With a knowledge base, also read `<P>-BRIEFING.md` and `<P>-SPEC.md` first: gsd-core takes the SPEC as the locked requirements and asks only what is left; do not ask again what they answer. Carry it into discuss and do not ask again what it already answers. Then invoke or follow `gsd-discuss-phase <N>` live; the user answers. If `then=` says so, update the ticket to the agreed scope: show the user the new text first, and never remove text someone else wrote (add below it, or comment). |
+| `keep` | The `gsdt-domain` skill, part keep: run `gsdt-domain facts --base`, then write `<P>-DOMAIN.md` — the lasting facts this phase adds or changes (reuse the keys that are there; a fact that says something else than the one there: ask the user which holds, and add `replaces:`), new sources under `## Sources`, or `nothing: <why>`. Commit it. Never write `.planning/domain/` from a phase. |
 | `ui-decision` | If the user already said whether this phase has screens (in discuss, the ticket, or earlier in this session), use that answer — do not ask again. Otherwise ask once. Re-run `gsdt-flow-next` with `--ui` or `--no-ui` and keep passing that flag for the rest of this session. |
 | `design-system` | Run `gsdt-ui design` (creates the stub). Agree the design system with the user — references, tokens, components, page templates — fill `.planning/design/DESIGN.md`, delete its stub line, commit. |
 | `layout` | The job comes before the screen. Run `run=` when there is one (`gsdt-ui layout <N>`, later `gsd-sketch`), then do what `stop=` asks, in this order: agree with the user who uses the screens and the 1–3 jobs they come to do, and write them in `user:` and under `## Tasks` of `<P>-LAYOUT.md` (the `gsdt-ux` skill, part "design", says how); sketch the main job as a click-through; the user tries the variants and picks the winner; write its folder in `sketch:`, the URL paths in `pages:` (plus `url:` for the app, e.g. `http://localhost:{port:3100}`, when the project has several apps), and make each task exact (`start:`, `budget:`, the steps as the winner has them); then commit. `sketch: skip <reason>` and `tasks: none <reason>` only when the user agrees. |
@@ -71,13 +77,15 @@ steps; use a normal `gsdt-flow-next` call at each step.
 
 ## Planned approval gates
 
-1. discuss — the user answers the questions.
-2. design-system and layout (phases with screens) — the user agrees the design
+1. approve (a repo with a knowledge base) — the user reads the requirements
+   sheet and says yes; the gap reviewer's findings are already in it.
+2. discuss — the user answers the questions.
+3. design-system and layout (phases with screens) — the user agrees the design
    system once per project; for each phase, who uses the screens and the jobs
    they come to do, then the sketch of that job.
-3. ui-phase — the user agrees the screens.
-4. review — the user sees the configured reviewer's findings before the replan.
-5. ui-approve (phases with screens) — the user looks at the sheet of the built
+4. ui-phase — the user agrees the screens.
+5. review — the user sees the configured reviewer's findings before the replan.
+6. ui-approve (phases with screens) — the user looks at the sheet of the built
    pages and says yes. Waivers and skips in the UI steps are the user's too.
 
 The ticket may require clarification, and `ui-decision` asks whether the phase
@@ -112,7 +120,10 @@ nothing. This is the safe way to answer "what is left on phase N".
   never make it sound routine. Put everything needed to answer in the
   question itself, not in text printed before it. Review findings: a short
   list in plain words (what is wrong, what you would do), then the one
-  question. If the user does not understand, ask again shorter.
+  question. If the user does not understand, ask again shorter. The one
+  stated exception: the requirements sheet (`approve`) is one page with one
+  answer line ("1a 2b …" or "all recommended"); a follow-up question goes one
+  at a time again.
 - Any browser work (UAT, screenshots, checking a page) runs in a browser of
   its own: headless Playwright, which opens no window. Never use the user's
   browser — Claude in Chrome, the in-app browser pane, or `open <url>` — it

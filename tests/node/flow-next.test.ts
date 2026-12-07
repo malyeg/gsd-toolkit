@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { uiCodeState } from '../../src/ui.ts';
 import {
-  count, env, git, gitAt, gsdt, lf, lines, tmp, touch, vals, write,
+  count, env, git, gitAt, gsdt, lf, lines, run, tmp, touch, vals, write,
 } from './g1-helpers.ts';
 import type { Run } from './g1-helpers.ts';
 import { uiFixApproval, uiFixCheck, uiFixLook } from './ui-fixture.ts';
@@ -357,4 +357,163 @@ test('from a subfolder of the worktree, and with a zero-padded decimal phase dir
   assert.equal(r.status, 0, `exit ${r.status}: ${r.out}`);
   assert.doesNotMatch(r.out, /no \.planning\/phases/, r.out);
   assert.match(r.stdout, /step=/, 'prints a step');
+});
+
+// ── the business-analyst steps (docs/plan-gsdt-domain.md §3, §11) ──────────
+// From a real fresh claim (gsdt-start with a gsd_run stub that, like gsd-core,
+// makes the phase folder with a .gitkeep), in a repo whose base branch has
+// .planning/domain/INDEX.md BEFORE the phase is branched.
+const DSTUB = tmp('dstub');
+const GSD_RUN_DOMAIN = ((): string => {
+  const js = path.join(DSTUB, 'gsd_run.js');
+  write(
+    js,
+    `const fs = require('fs'); const path = require('path');
+const a = process.argv.slice(2);
+if (a[0] === 'runtime-identity') { console.log('{"packageName":"@opengsd/gsd-core","version":"1.18.0"}'); process.exit(0); }
+if (a[0] === 'query' && a[1] === 'phase.add') {
+  const dir = a[a.indexOf('--project-dir') + 1];
+  const rm = path.join(dir, '.planning', 'ROADMAP.md');
+  let n = 0;
+  for (const l of fs.readFileSync(rm, 'utf8').split('\\n')) { const m = /^### Phase ([0-9]+):/.exec(l); if (m && Number(m[1]) > n) n = Number(m[1]); }
+  fs.appendFileSync(rm, '\\n### Phase ' + (n + 1) + ': ' + a[2] + '\\n');
+  const pd = path.join(dir, '.planning', 'phases', String(n + 1).padStart(2, '0') + '-' + a[2].toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+  fs.mkdirSync(pd, { recursive: true });
+  fs.writeFileSync(path.join(pd, '.gitkeep'), '');
+  process.exit(0);
+}
+console.error('stub gsd_run: unsupported ' + a.join(' ')); process.exit(1);
+`,
+  );
+  if (process.platform === 'win32') return write(path.join(DSTUB, 'gsd_run.cmd'), `@"${process.execPath}" "%~dp0gsd_run.js" %*\r\n`);
+  const f = write(path.join(DSTUB, 'gsd_run'), `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`);
+  run('chmod', ['+x', f]);
+  return f;
+})();
+const denv = { GSD_CLI: GSD_RUN_DOMAIN, GSD_TRACKER: undefined };
+
+/** a project on main with an origin; seeded (INDEX.md on main, pushed) unless seed = false */
+function dproject(o: { seed?: boolean; conf?: string } = {}): string {
+  const R = tmp('dp');
+  git(path.dirname(R), 'init', '-q', '--bare', '-b', 'main', `${R}.git`);
+  git(R, 'init', '-q', '-b', 'main');
+  write(path.join(R, '.planning', 'ROADMAP.md'), '# Roadmap\n\n### Phase 1: catalog\n');
+  write(path.join(R, '.gsd.conf'), `install = none\ntest = none\n${o.conf ?? ''}`);
+  if (o.seed !== false) write(path.join(R, '.planning', 'domain', 'INDEX.md'), '# Index\n\n- approval.md — approvals\n');
+  git(R, 'add', '-A');
+  git(R, 'commit', '-q', '-m', 'init');
+  git(R, 'remote', 'add', 'origin', `${R}.git`);
+  git(R, 'push', '-q', '-u', 'origin', 'main');
+  return R;
+}
+/** claim phase 2 with gsdt-start (not launched: no terminal) → its worktree and phase folder */
+function claim(R: string, desc = 'open approvals', extra: string[] = []): { wt: string; pd: string; start: Run } {
+  const start = gsdt('start', ['-n', desc, ...extra], { cwd: R, env: denv });
+  assert.equal(start.status, 0, start.out);
+  const list = git(R, 'worktree', 'list', '--porcelain').stdout;
+  let w = '';
+  let wt = '';
+  for (const l of lines(list)) {
+    if (l.startsWith('worktree ')) w = l.slice(9);
+    if (l.startsWith('branch refs/heads/phase-2-')) wt = w;
+  }
+  assert.notEqual(wt, '', list);
+  const pd = path.join(wt, '.planning', 'phases', '02-open-approvals');
+  assert.ok(readFileSync(path.join(pd, '.gitkeep'), 'utf8') === '', 'the claim made the phase folder');
+  return { wt, pd, start };
+}
+const dn = (wt: string, ...a: string[]): Run => gsdt('flow-next', ['2', '--repo', wt, ...a], { env: denv });
+const dstep = (wt: string, ...a: string[]): string => join(vals(dn(wt, ...a).stdout, 'step'));
+const TEN = (): string => `## A. Checklist\n\n${Array.from({ length: 10 }, (_, i) => `${i + 1}. checked — nothing missing\n`).join('')}\n## B. Findings\n\n### G1 — high — a gap\n\nsrc/a.ts:1\n`;
+
+test('domain steps: every step in order from a fresh claim; --all', () => {
+  const R = dproject();
+  const { wt, pd } = claim(R);
+  const p = (f: string): string => path.join(pd, `02-${f}`);
+  assert.equal(dstep(wt), 'study', 'a fresh claim in a seeded repo → study');
+  assert.equal(dstep(wt, '--all'), 'study\ndraft\ngap-review\napprove\ndiscuss\nkeep\nui-decision\nplan\nreview\nverify-work\ncode-review\nvalidate\nsecure\ndone', '--all: every domain step to come, in order');
+  const o = dn(wt).stdout;
+  assert.match(o, /^then=commit \.planning\/phases\/02-open-approvals\/02-BRIEFING\.md$/m);
+  assert.match(o, /^note=.*the gsdt-domain skill, part study/m);
+  assert.match(o, /gsdt-domain skill prints the path/, 'each note names gsdt-domain skill');
+  assert.equal(count(o, /^run=/), 0, 'study: no run=');
+  write(p('BRIEFING.md'), 'level: targeted\n\n## The ask\n\nOpen approvals.\n');
+  assert.equal(dstep(wt), 'draft');
+  write(p('REQS-DRAFT.md'), '# reqs\n');
+  assert.equal(dstep(wt), 'gap-review');
+  assert.equal(join(vals(dn(wt).stdout, 'run')), 'gsdt-domain review 2', 'gap-review: run= the review');
+  git(wt, 'add', '-A');
+  git(wt, 'commit', '-q', '-m', 'study + draft');
+  const rv = gsdt('domain', ['review', '2', '--from', write(path.join(tmp('a'), 'a.md'), TEN()), '--reviewer', 'helper (fallback: test)'], { cwd: wt, env: denv });
+  assert.equal(rv.status, 0, rv.out);
+  assert.equal(dstep(wt), 'gap-review', 'a finding without its answer');
+  assert.equal(count(dn(wt).stdout, /^run=/), 0, 'run= is not printed once a review counts');
+  assert.match(dn(wt).stdout, /^note=finding\(s\) without an answer line under ## Answers: G1/m);
+  writeFileSync(p('GAP-REVIEW.md'), `${readFileSync(p('GAP-REVIEW.md'), 'utf8')}\n## Answers\n\n- G1: partly — the rule is narrower; fixed\n`);
+  assert.equal(dstep(wt), 'approve');
+  const ap = dn(wt).stdout;
+  assert.match(ap, /^stop=show \.planning\/phases\/02-open-approvals\/02-REQS-SHEET\.md to the user and wait for the yes/m);
+  assert.match(ap, /^then=gsdt-domain approve 2, then commit$/m);
+  write(p('REQS-SHEET.md'), '# sheet\n\n## Your answers\n\nall recommended — the owner, 2026-12-07\n');
+  const a = gsdt('domain', ['approve', '2'], { cwd: wt, env: denv });
+  assert.equal(a.status, 0, a.out);
+  assert.equal(dstep(wt), 'discuss', 'approved → discuss');
+  assert.match(dn(wt).stdout, /^note=.*First read .*02-BRIEFING\.md and .*02-SPEC\.md/m, 'discuss reads the briefing and the SPEC');
+  assert.equal(dstep(wt, '--all'), 'discuss\nkeep\nui-decision\nplan\nreview\nverify-work\ncode-review\nvalidate\nsecure\ndone');
+  write(p('CONTEXT.md'), '# ctx\n');
+  assert.equal(dstep(wt), 'keep', 'discuss → keep');
+  assert.match(dn(wt).stdout, /gsdt-domain facts --base/);
+  write(p('DOMAIN.md'), 'nothing: no lasting fact\n');
+  assert.equal(dstep(wt), 'ui-decision', 'keep → the rest as today');
+});
+
+test('domain steps: none when not seeded, in a worktree branched before the seed, with study = off', () => {
+  const n = dproject({ seed: false });
+  const c = claim(n);
+  assert.equal(dstep(c.wt), 'discuss', 'not seeded: discuss');
+  // seeded AFTER the phase was branched
+  write(path.join(n, '.planning', 'domain', 'INDEX.md'), '# Index\n');
+  git(n, 'add', '-A');
+  git(n, 'commit', '-q', '-m', 'seed');
+  git(n, 'push', '-q');
+  assert.equal(dstep(c.wt), 'discuss', 'a worktree branched before the seed: nothing');
+  const off = dproject({ conf: 'study = off\n' });
+  assert.equal(dstep(claim(off).wt), 'discuss', 'study = off: nothing');
+  // study = off read from the MAIN checkout, also for a worktree branched before it was set
+  const later = dproject();
+  const lc = claim(later);
+  assert.equal(dstep(lc.wt), 'study');
+  write(path.join(later, '.gsd.conf'), 'install = none\ntest = none\nstudy = off\n');
+  assert.equal(dstep(lc.wt), 'discuss', 'policy from the main checkout');
+});
+
+test('domain steps: a phase whose discuss started before a briefing is left alone; level: skip', () => {
+  for (const [f, text, want] of [
+    ['CONTEXT.md', '# c\n', 'plan'],
+    ['DISCUSS-CHECKPOINT.json', '{}', 'discuss'],
+    ['01-PLAN.md', '# p\n', 'discuss'],
+  ] as const) {
+    const R = dproject();
+    const { wt, pd } = claim(R);
+    write(path.join(pd, `02-${f}`), text);
+    assert.equal(dstep(wt, '--no-ui'), want, `${f}, no briefing: no domain step`);
+    assert.doesNotMatch(dn(wt, '--all', '--no-ui').stdout, /step=(study|draft|gap-review|approve|keep)/, `${f}: none in --all either`);
+  }
+  const R = dproject();
+  const { wt, pd } = claim(R);
+  write(path.join(pd, '02-BRIEFING.md'), 'level: skip\nreason: a one-line fix\n');
+  assert.equal(dstep(wt), 'discuss', 'skip → discuss');
+  assert.doesNotMatch(dn(wt, '--all').stdout, /step=(draft|gap-review|approve|keep)/, 'skip: no draft, no keep');
+  write(path.join(pd, '02-CONTEXT.md'), '# c\n');
+  assert.equal(dstep(wt), 'ui-decision', 'skip: no keep after discuss');
+});
+
+test('domain steps: gsdt-start --no-flow in a seeded repo says the flow would study first', () => {
+  const R = dproject();
+  const { start } = claim(R, 'open approvals', ['--no-flow']);
+  assert.match(start.out, /this repo has a knowledge base: \/gsdt-flow 2 would study first/);
+  const n = dproject({ seed: false });
+  assert.doesNotMatch(claim(n, 'open approvals', ['--no-flow']).start.out, /knowledge base/, 'not seeded: no line');
+  const f = dproject();
+  assert.doesNotMatch(claim(f).start.out, /knowledge base/, 'the flow mode: no line');
 });

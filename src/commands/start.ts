@@ -24,6 +24,7 @@ import {
   eolOf,
   findMain,
   git,
+  phaseDir,
   GsdExit,
   gsdPkg,
   isDir,
@@ -52,6 +53,7 @@ import {
   startModeResolve,
 } from '../provider.ts';
 import type { Session } from '../provider.ts';
+import { domainBeforeDiscuss, domainGate, domainOn } from '../domain.ts';
 import { roadmapRows } from '../roadmap.ts';
 import { err, inherit, inheritSelf, out, runSession } from '../stdio.ts';
 import { updateNotice } from '../version.ts';
@@ -777,6 +779,14 @@ function run(argv: string[]): number | Promise<number> {
   if (g.stdout !== '') out(g.stdout);
   if (g.stderr !== '') err(g.stderr);
   if (g.rc !== 0) return g.rc;
+  // --no-flow / start_mode = discuss opens discuss directly, on purpose: in a repo with a
+  // knowledge base say once that the flow would study first (docs/plan-gsdt-domain.md §4).
+  if (START_MODE === 'discuss' && domainOn(DEST)) {
+    const ph = phaseDir(DEST, chomp(git(DEST, ['branch', '--show-current']).stdout));
+    if (ph === null || domainBeforeDiscuss(domainGate(DEST, ph.pd, ph.p).step)) {
+      out(`• this repo has a knowledge base: /gsdt-flow ${N} would study first (the requirements before discuss); opening discuss as asked\n`);
+    }
+  }
   if (START_MODE === 'flow') {
     // Fresh claims may not have a phase directory yet. Existing phases must pass the current step's checks before
     // a session is printed or opened.

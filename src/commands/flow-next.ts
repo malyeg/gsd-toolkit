@@ -21,6 +21,8 @@ import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, providerGone, providerReviewFlag, reviewerKnown } from '../provider.ts';
 import { uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiTasks } from '../ui.ts';
+import { domainBeforeDiscuss, domainGate } from '../domain.ts';
+import type { DomainStep } from '../domain.ts';
 
 export const HELP = `
 gsdt-flow-next — which phase-flow step comes next, read from the phase folder.
@@ -36,7 +38,15 @@ rule and a repo's pre-merge gate, so what this considers done, they accept.
 Order:
   ticket       <P>-TICKET.md (legacy: STORY.md, cu_<id>)   gsdt-tracker snapshot
                only when .gsd.conf sets tracker = clickup|custom
+  study        <P>-BRIEFING.md (level: light|targeted|     the gsdt-domain skill
+               full|skip)
+  draft        <P>-REQS-DRAFT.md                          the gsdt-domain skill
+  gap-review   <P>-GAP-REVIEW.md counts, every finding    gsdt-domain review
+               answered (two reviews on a full phase)
+  approve      <P>-SPEC.md + <P>-SPEC-APPROVAL.md          the user's yes, then
+               (the owner's yes to <P>-REQS-SHEET.md)     gsdt-domain approve
   discuss      <P>-CONTEXT.md                             /gsd-discuss-phase
+  keep         <P>-DOMAIN.md (the facts to keep)          the gsdt-domain skill
   ui-decision  no UI-SPEC and no PLAN yet → the skill asks "screens?"
   design-system .planning/design/DESIGN.md filled (screens,   gsdt-ui design
                before the UI-SPEC; one per project)
@@ -72,6 +82,12 @@ Usage:
     --ui      this phase has screens (settles ui-decision without a UI-SPEC)
     --all     print every remaining step, not just the next one
     --json    one JSON object per step
+
+study, draft, gap-review, approve and keep are the business-analyst steps
+(src/domain.ts domainGate); they run only in a repo whose base branch has
+.planning/domain/INDEX.md (gsdt-domain seed), in a worktree branched after
+it, and not with \`study = off\` in .gsd.conf. A phase whose discuss started
+before a briefing, or whose briefing says level: skip, has none.
 
 design-system, layout, ui-check, ui-look and ui-approve are the UI gates
 (lib/ui.sh); \`ui_gates = off\` in .gsd.conf drops them. Phases whose UI-SPEC
@@ -322,9 +338,47 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('ticket', '', '', `phase ${N} has no ticket: ask the user for its ${TRACKER} id, then run gsdt-tracker snapshot <id> --out ${rel} and commit it (or write ${rel} by hand)`, 'a ticket holds the product intent, in product words');
     }
   }
+  // 1b the business-analyst steps (study → draft → gap-review → approve), then
+  // discuss, then keep. domainGate (src/domain.ts) is the one answer; --all
+  // lists every domain step still to come by the same table.
+  const DG = domainGate(REPO, pd, P, env);
+  const skillNote = 'gsdt-domain skill prints the path of the skill file, for an agent with no skill folder';
+  const domainEmit = (s: DomainStep, open: boolean): void => {
+    const why = open ? `${DG.why}. ` : '';
+    const rel = (suffix: string): string => `${relPd}/${P}-${suffix}`;
+    switch (s) {
+      case 'study':
+        emit('study', '', `commit ${rel('BRIEFING.md')}`, '', `${why}the gsdt-domain skill, part study → ${rel('BRIEFING.md')} (level: light, targeted, full or skip, on its first lines; the ask under ## The ask). It runs alone; then a five-line "what I learned". ${skillNote}`);
+        break;
+      case 'draft':
+        emit('draft', '', `commit ${rel('REQS-DRAFT.md')}`, '', `${why}the gsdt-domain skill, part draft → ${rel('REQS-DRAFT.md')} (never named ${P}-SPEC.md). ${skillNote}`);
+        break;
+      case 'gap-review': {
+        let note = `${why}the gsdt-domain skill, parts draft and review. Exit 3 = the reviewer could not run: a fresh helper reviews at once (gsdt-domain review ${N} --print-brief, then --from <file> --reviewer "<agent> (fallback: <why>)"); the writer never reviews its own draft.`;
+        if (open && DG.needSecond) note = `${why}a second review by a fresh helper that has not seen the draft being made, on the strong model, with the brief of gsdt-domain review ${N} --print-brief, handed in with gsdt-domain review ${N} --from <file> --second --reviewer "<who>" (or --no-second "<why>"). Do not touch the draft until both are in.`;
+        if (!open && DG.level === 'full') note += ' A full phase gets two reviewers (the gsdt-domain skill says how).';
+        emit('gap-review', open && DG.reviewCounts ? '' : `gsdt-domain review ${N}`, `check each finding against its source, fix ${rel('REQS-DRAFT.md')}, write one line per finding under ## Answers in ${rel('GAP-REVIEW.md')}, commit`, '', `${note} ${skillNote}`);
+        break;
+      }
+      case 'approve':
+        emit('approve', '', `gsdt-domain approve ${N}, then commit`, `show ${rel('REQS-SHEET.md')} to the user and wait for the yes; write the answers under ## Your answers in the sheet, in their words with the date, and commit before gsdt-domain approve. Never take a yes from memory`, `${why}the gsdt-domain skill, "The sheet and the yes": the one page with one answer line is the exception to one question at a time. ${skillNote}`);
+        break;
+      case 'keep':
+        emit('keep', '', `commit ${rel('DOMAIN.md')}`, '', `${why}the gsdt-domain skill, part keep → ${rel('DOMAIN.md')}: the lasting facts (read gsdt-domain facts --base first and reuse its keys), or nothing: <why>. Never write .planning/domain/ from a phase. ${skillNote}`);
+        break;
+    }
+  };
+  if (ALL) {
+    for (const s of DG.rest) if (domainBeforeDiscuss(s)) domainEmit(s, s === DG.step);
+  } else if (domainBeforeDiscuss(DG.step)) domainEmit(DG.step as DomainStep, true);
   // 2 discuss
   const discussThen = TRACKER === 'none' ? '' : `update the ${TRACKER} ticket to the agreed scope`;
-  if (!has('CONTEXT.md')) emit('discuss', `/gsd-discuss-phase ${N}`, discussThen, 'discuss asks the user the open questions', 'run it live — never auto-answer');
+  // a phase that studied: discuss starts from the briefing and the approved SPEC
+  const reads = DG.level === '' ? [] : [`${relPd}/${P}-BRIEFING.md`, ...(has('SPEC.md') || DG.rest.includes('approve') ? [`${relPd}/${P}-SPEC.md (gsd-core takes it as the locked requirements and asks only what is left)`] : [])];
+  const discussNote = reads.length > 0 ? `run it live — never auto-answer. First read ${reads.join(' and ')}` : 'run it live — never auto-answer';
+  if (!has('CONTEXT.md')) emit('discuss', `/gsd-discuss-phase ${N}`, discussThen, 'discuss asks the user the open questions', discussNote);
+  // 2b keep — right after discuss, its own checked step (a then= line would disappear with CONTEXT.md)
+  if (DG.rest.includes('keep')) domainEmit('keep', DG.step === 'keep');
   // 3 screens?
   const planFiles = (): string[] => {
     const re = new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);

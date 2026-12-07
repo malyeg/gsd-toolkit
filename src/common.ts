@@ -44,6 +44,7 @@ import { baserefState } from './claude-settings.ts';
 import { WIN, relUnder, resolveWin, spawnSyncX as spawnSync } from './spawn.ts';
 import { allPlansRan, rowUnticked } from './roadmap.ts'; // import cycle too: call-time only
 import { uiFinishGate } from './ui.ts'; // import cycle: ui.ts uses common.ts too; both only call at run time
+import { domainGate } from './domain.ts'; // import cycle too: call-time only
 
 /** A bash `exit N` inside a library function. */
 export class GsdExit extends Error {
@@ -689,17 +690,39 @@ export function gateTreeDone(mainCheckout: string, g: GateTree): void {
 
 export type Gate = { ok: boolean; stderr: string; /** phase number merged without verification (verifyDebtGate) */ unverified?: string };
 
-/** gsd_flow_finish_gate — ok = false: refuse the finish (flow = strict, no test audit); `stderr` is what bash printed. */
+/**
+ * gsd_flow_finish_gate — ok = false: refuse the finish; `stderr` is what it printed.
+ * flow = strict: no test audit → refused. The requirements (docs/plan-gsdt-domain.md §9):
+ * a draft that waits (domainGate = gap-review or approve) is refused under strict and a
+ * warning otherwise; an open `keep` is a warning, never a refusal.
+ */
 export function flowFinishGate(mainCheckout: string, branch: string, worktree: string): Gate {
-  if (confGet(mainCheckout, 'flow') !== 'strict') return { ok: true, stderr: '' };
-  if (process.env.GSD_SKIP_GUARD === '1') return { ok: true, stderr: '' };
+  const strict = confGet(mainCheckout, 'flow') === 'strict';
+  const skip = process.env.GSD_SKIP_GUARD === '1';
   const pd = phaseDir(worktree, branch);
   if (pd === null) return { ok: true, stderr: '' };
+  let stderr = '';
+  const dg = domainGate(worktree, pd.pd, pd.p);
+  if (dg.step === 'gap-review' || dg.step === 'approve') {
+    if (strict && !skip) {
+      return {
+        ok: false,
+        stderr:
+          `✗ phase ${pd.n}'s requirements draft waits (flow = strict): ${dg.step} — ${dg.why}.\n` +
+          `  In the phase worktree: gsdt-flow-next ${pd.n} (the gsdt-domain skill)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n`,
+      };
+    }
+    stderr += `⚠ phase ${pd.n}'s requirements draft waits: ${dg.step} — ${dg.why}${strict ? ' (GSD_SKIP_GUARD=1 — finishing anyway)' : ''}\n`;
+  } else if (dg.step === 'keep') {
+    stderr += `⚠ phase ${pd.n} kept nothing for the knowledge base: ${dg.why} — the gsdt-domain skill, part keep (finishing anyway)\n`;
+  }
+  if (!strict || skip) return { ok: true, stderr };
   const why = validationProblem(pd.pd, pd.p, worktree);
-  if (why === null) return { ok: true, stderr: '' };
+  if (why === null) return { ok: true, stderr };
   return {
     ok: false,
     stderr:
+      stderr +
       `✗ phase ${pd.n} has no test audit (flow = strict): ${why}.\n` +
       `  In the phase worktree: /gsd-validate-phase ${pd.n}   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n`,
   };

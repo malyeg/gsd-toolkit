@@ -347,3 +347,86 @@ describe('gsdt-domain status, sources, facts, skill', () => {
     has('skill: the path', gsdt('domain', ['skill']).stdout, path.join('skills', 'gsdt-domain', 'SKILL.md'));
   });
 });
+
+const step = (ph: Ph, ...a: string[]): string => {
+  const r = gsdt('flow-next', ['7', '--repo', ph.wt, ...a]);
+  return (/^step=(.*)$/m.exec(r.stdout)?.[1] ?? `rc=${r.status} ${r.out}`) as string;
+};
+const guard = (ph: Ph, cmd: string, args = '7'): ReturnType<typeof gsdt> => gsdt('worktree-guard', ['--command', cmd, '--args', args, '--repo', ph.wt]);
+
+describe('the gate on a full phase (gsdt-flow-next)', () => {
+  it('one review and no second: line → gap-review; with the line → the answers; a light phase never asks', () => {
+    const f = phase('full');
+    is('review', dom(f, ['review', '7']).status, 0);
+    is('one review, no second: line', step(f), 'gap-review');
+    has('…the note asks for the second review', gsdt('flow-next', ['7', '--repo', f.wt]).stdout, '--second');
+    is('--no-second', dom(f, ['review', '7', '--no-second', 'the user said one is enough']).status, 0);
+    is('with the line → still gap-review: the answers', step(f), 'gap-review');
+    has('…the note names the findings', gsdt('flow-next', ['7', '--repo', f.wt]).stdout, 'G1, G2');
+    answerAll(f, 2);
+    is('answered → approve', step(f), 'approve');
+    const l = phase('light');
+    is('review', dom(l, ['review', '7']).status, 0);
+    answerAll(l, 2);
+    is('a light phase never asks for a second', step(l), 'approve');
+  });
+});
+
+describe('stopped half-way, and a hand-off', () => {
+  it('a draft with no review → gap-review; with flow = strict the guard refuses discuss and plan, and the finish refuses', () => {
+    const ph = phase('targeted', 'flow = strict\n');
+    is('gap-review', step(ph), 'gap-review');
+    ok('no SPEC', !exists(path.join(ph.pd, '07-SPEC.md')));
+    const d = guard(ph, 'gsd-discuss-phase');
+    is('guard refuses discuss (exit 2)', d.status, 2);
+    has('…names the open step', d.stderr, 'gap-review is open');
+    is('guard refuses plan (exit 2)', guard(ph, 'gsd-plan-phase').status, 2);
+    is('…but not plan --prd', guard(ph, 'gsd-plan-phase', '7 --prd docs/prd.md').status, 0);
+    is('GSD_SKIP_GUARD=1 lets it through', gsdt('worktree-guard', ['--command', 'gsd-discuss-phase', '--args', '7', '--repo', ph.wt], { env: { GSD_SKIP_GUARD: '1' } }).status, 0);
+    write(path.join(ph.wt, 'f.txt'), 'feature\n');
+    commit(ph.wt, 'feature');
+    const before = gitOut(ph.main, ['rev-parse', 'HEAD']);
+    const fin = gsdt('wt-finish', ['7'], { cwd: ph.main });
+    ok('the finish refuses', fin.status !== 0, fin.out);
+    has('…names the draft', fin.out, "requirements draft waits (flow = strict)");
+    is('…nothing merged', gitOut(ph.main, ['rev-parse', 'HEAD']), before);
+    const pr = gsdt('finish', ['7', '--pr'], { cwd: ph.main });
+    ok('--pr refuses too', pr.status !== 0, pr.out);
+  });
+
+  it('a draft with a review and its answers and no approval → approve; the guard and the finish still refuse', () => {
+    const ph = phase('targeted', 'flow = strict\n');
+    is('review', dom(ph, ['review', '7']).status, 0);
+    answerAll(ph, 2);
+    commit(ph.wt, 'review + answers');
+    is('approve', step(ph), 'approve');
+    ok('no SPEC', !exists(path.join(ph.pd, '07-SPEC.md')));
+    is('guard refuses discuss', guard(ph, 'gsd-discuss-phase').status, 2);
+    is('guard refuses plan', guard(ph, 'gsd-plan-phase').status, 2);
+    const fin = gsdt('wt-finish', ['7'], { cwd: ph.main });
+    ok('the finish refuses', fin.status !== 0, fin.out);
+    has('…approve', fin.out, 'approve');
+  });
+
+  it('without flow = strict the finish warns and the guard allows', () => {
+    const ph = phase();
+    is('guard allows discuss', guard(ph, 'gsd-discuss-phase').status, 0);
+    const pr = gsdt('finish', ['7', '--pr'], { cwd: ph.main, env: { GH_LOG: path.join(W, 'gh.log') } });
+    has('the finish warns', pr.out, "requirements draft waits: gap-review");
+  });
+
+  it('a hand-off after the sheet: another provider finds approve, the sheet in the folder, nothing approved', () => {
+    const ph = phase('targeted', 'providers = claude,codex\n');
+    is('review', dom(ph, ['review', '7']).status, 0);
+    answerAll(ph, 2);
+    write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET('').replace('## Your answers\n\n\n', ''));
+    commit(ph.wt, 'the sheet');
+    // the session stops; a codex session starts on the same worktree
+    const r = gsdt('flow-next', ['7', '--repo', ph.wt, '--json']);
+    has('the step is approve', r.stdout, '"step":"approve"');
+    has('…the sheet is named', r.stdout, '07-REQS-SHEET.md');
+    ok('the sheet is in the folder', exists(path.join(ph.pd, '07-REQS-SHEET.md')));
+    ok('nothing approved', !exists(path.join(ph.pd, '07-SPEC-APPROVAL.md')) && !exists(path.join(ph.pd, '07-SPEC.md')));
+    fails('approve without the answers is refused', dom(ph, ['approve', '7']));
+  });
+});

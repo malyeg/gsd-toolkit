@@ -12,6 +12,7 @@ import path from 'node:path';
 import { chomp, confGet, findMain, git, installCmd, isDir, isFile, reviewsProblem, toolkitRepo, validationProblem } from './common.ts';
 import { unmarkedDone } from './roadmap.ts';
 import { uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
+import { domainGate } from './domain.ts';
 
 export type GuardResult = { rc: number; stdout: string; stderr: string };
 export type GuardOpts = {
@@ -387,11 +388,28 @@ export function guard(opts: GuardOpts): GuardResult {
     }
   }
   if (!FLOW_STRICT) return done(0);
+  // A requirements draft waits (its gap review or the owner's yes): discuss and plan
+  // come after it. domainGate (src/domain.ts) is the one answer.
+  const draftWaits = (): GuardResult | null => {
+    if (pdir === '') return null;
+    const dg = domainGate(dir, pdir, P, env);
+    if (dg.step !== 'gap-review' && dg.step !== 'approve') return null;
+    return block(
+      `BLOCKED (flow = strict): /${shown} ${N} comes after the requirements — ${dg.step} is open: ${dg.why}.`,
+      `Run: gsdt-flow-next ${N} and do the ${dg.step} step first (the gsdt-domain skill)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+    );
+  };
   let r: GuardResult | null;
   switch (cmd) {
+    case 'gsd-discuss-phase': {
+      if ((r = draftWaits())) return r;
+      break;
+    }
     case 'gsd-plan-phase': {
       const sp = ` ${args} `;
-      if (!sp.includes(' --prd ') && !sp.includes(' --prd=') && (r = need('CONTEXT.md', 'discuss-phase', `/gsd-discuss-phase ${N}`))) return r;
+      const prd = sp.includes(' --prd ') || sp.includes(' --prd=');
+      if (!prd && (r = draftWaits())) return r;
+      if (!prd && (r = need('CONTEXT.md', 'discuss-phase', `/gsd-discuss-phase ${N}`))) return r;
       break;
     }
     case 'gsd-execute-phase': {
