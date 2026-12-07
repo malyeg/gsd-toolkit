@@ -15,7 +15,8 @@ follow the `run=` text as a natural-language phase instruction and clearly
 print the next step when a capability is unavailable. Never invent a universal
 provider-native invocation API. Run steps in order. The planned approval
 gates are the requirements (in a repo with a knowledge base), discussion, the
-design system and sketch plus screen approval when the phase has screens, and
+design system (the user picks one of three style options) and sketch plus
+screen approval when the phase has screens, and
 independent review;
 the ticket and the UI/no-UI choice may also need a user answer.
 The order comes from `gsdt-flow-next`, which reads the phase folder — so the
@@ -51,7 +52,7 @@ suggestion; `gsdt-flow-next` decides what comes next.
 | `discuss` | First read `<P>-TICKET.md` in the phase folder when it is there (also when resuming): it is the agreed scope. With a knowledge base, also read `<P>-BRIEFING.md` and `<P>-SPEC.md` first: gsd-core takes the SPEC as the locked requirements and asks only what is left; do not ask again what they answer. Carry it into discuss and do not ask again what it already answers. Then invoke or follow `gsd-discuss-phase <N>` live; the user answers. If `then=` says so, update the ticket to the agreed scope: show the user the new text first, and never remove text someone else wrote (add below it, or comment). |
 | `keep` | The `gsdt-domain` skill, part keep: run `gsdt-domain facts --base`, then write `<P>-DOMAIN.md` — the lasting facts this phase adds or changes (reuse the keys that are there; a fact that says something else than the one there: ask the user which holds, and add `replaces:`), new sources under `## Sources`, or `nothing: <why>`. Commit it. Never write `.planning/domain/` from a phase. |
 | `ui-decision` | If the user already said whether this phase has screens (in discuss, the ticket, or earlier in this session), use that answer — do not ask again. Otherwise ask once. Re-run `gsdt-flow-next` with `--ui` or `--no-ui` and keep passing that flag for the rest of this session. |
-| `design-system` | Run `gsdt-ui design` (creates the stub). Agree the design system with the user — references, tokens, components, page templates — fill `.planning/design/DESIGN.md`, delete its stub line, commit. |
+| `design-system` | The look is picked by eye first, then written down. Run `run=` when there is one (`gsdt-ui design` makes the stub; `/gsd-sketch` builds the options) and do what `stop=` asks: build one sample screen of the product three times, in three clearly different styles (the `gsdt-ux` skill, part "style", says how), write the sketch folder in `style:` of `.planning/design/DESIGN.md`, and **stop**: the user opens them and picks one or names the parts to mix (a mix is a new option, shown again); mark `winner:` in the sketch's README. A look the project already has: `style: existing <where>`. Then fill DESIGN.md from the winner with the user — references, tokens, components, page templates, and `style_page:` (the page this phase builds to show it all) — delete its stub line, commit. |
 | `layout` | The job comes before the screen. Run `run=` when there is one (`gsdt-ui layout <N>`, later `gsd-sketch`), then do what `stop=` asks, in this order: agree with the user who uses the screens and the 1–3 jobs they come to do, and write them in `user:` and under `## Tasks` of `<P>-LAYOUT.md` (the `gsdt-ux` skill, part "design", says how); sketch the main job as a click-through; the user tries the variants and picks the winner; write its folder in `sketch:`, the URL paths in `pages:` (plus `url:` for the app, e.g. `http://localhost:{port:3100}`, when the project has several apps), and make each task exact (`start:`, `budget:`, the steps as the winner has them); then commit. `sketch: skip <reason>` and `tasks: none <reason>` only when the user agrees. |
 | `ui-phase` | Invoke/follow `gsd-ui-phase <N>`, following `note=` (DESIGN.md and the chosen sketch). Start it at once — never ask whether to run it. When it is done, stop for screen approval. |
 | `plan` | Invoke/follow the `run=` command exactly, flags included. `--research` / `--skip-research` answers the research question up front so planning does not stop to ask; never add `--auto` (it chains into execute and skips the review). |
@@ -80,9 +81,10 @@ steps; use a normal `gsdt-flow-next` call at each step.
 1. approve (a repo with a knowledge base) — the user reads the requirements
    sheet and says yes; the gap reviewer's findings are already in it.
 2. discuss — the user answers the questions.
-3. design-system and layout (phases with screens) — the user agrees the design
-   system once per project; for each phase, who uses the screens and the jobs
-   they come to do, then the sketch of that job.
+3. design-system and layout (phases with screens) — once per project the user
+   picks the look out of three built style options and agrees the design
+   system; for each phase, who uses the screens and the jobs they come to do,
+   then the sketch of that job.
 4. ui-phase — the user agrees the screens.
 5. review — the user sees the configured reviewer's findings before the replan.
 6. ui-approve (phases with screens) — the user looks at the sheet of the built

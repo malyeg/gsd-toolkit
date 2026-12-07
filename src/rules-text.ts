@@ -72,7 +72,8 @@ them and the 1–3 jobs they come to do (\`user:\` and \`## Tasks\` in
 work, look at the built pages, not only the code: \`gsdt-ui check <N>\` opens
 them in a browser, measures them, walks every job step by step and takes the
 pictures; \`gsdt-ui look <N>\` lists what to answer for every picture and job —
-open each one and write what you saw. After the code review, show the user the sheet
+open each one and write what you saw. A color or font that is not on the
+style page is a finding (C11). After the code review, show the user the sheet
 (\`gsdt-ui sheet <N>\`) and run \`gsdt-ui approve <N>\` only after their yes. Never waive a finding or
 skip a step without asking. \`gsdt-flow-next\` asks for each step (\`ui_gates\` in
 \`.gsd.conf\`).
@@ -95,8 +96,10 @@ base data model, the test setup and CI, the pre-merge check
 `;
 export const RULES_RESERVED_DESIGN = `"Design system" (only when the project has screens; with none, set
 \`ui_gates = off\` in \`.gsd.conf\` and leave it out) =
-\`.planning/design/DESIGN.md\` filled with the user, and its tokens and base
-components in code. In a repo that already has screens: written down from them.
+\`.planning/design/DESIGN.md\` filled from the look the user picked out of
+three built style options, its tokens and base components in code, and a style
+page that shows them all (\`style_page:\`). In a repo that already has screens:
+written down from them.
 `;
 
 export const RULES_ASKING = `

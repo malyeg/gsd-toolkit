@@ -1,6 +1,6 @@
 ---
 name: gsdt-ux
-description: "Make screens easy for the people who use them. Three uses. design: before a screen is sketched, agree with the user who uses it and the 1–3 jobs they come to do, write them into <P>-LAYOUT.md and sketch the job as a click-through, and choose the pattern for each part (popup or own page, dropdown or search, confirm or undo, table or cards). review: after the build, judge each walked job against the ease rules, with a fresh helper as the first-time user. audit: on screens that already exist, walk their jobs with gsdt-ui walk and turn what is hard into a fix list. Use when gsdt-flow-next's layout or ui-look step names it, when the user says a screen or flow is hard to use, confusing, clunky or has bad UX, asks to review, audit or improve the UX or usability of a screen, or asks which UI pattern to use (a popup or a full page, tabs or one page, a wizard or one form)."
+description: "Make screens easy for the people who use them, in a look the user picked. Four uses. style: build one sample screen in three clearly different styles for the user to pick from, then the style page. design: before a screen is sketched, agree with the user who uses it and the 1–3 jobs they come to do, write them into <P>-LAYOUT.md, sketch the job as a click-through, and choose the pattern for each part (popup or own page, dropdown or search, confirm or undo). review: after the build, judge each walked job against the ease rules, with a fresh helper as the first-time user. audit: walk the jobs of screens that already exist with gsdt-ui walk and turn what is hard into a fix list. Use when gsdt-flow-next's design-system, layout or ui-look step names it, when the user wants style options, says a screen or flow is hard to use, confusing or has bad UX, asks to review, audit or improve the UX of a screen, or asks which UI pattern to use (a popup or a full page, tabs or one page, a wizard or one form)."
 ---
 
 # gsdt-ux — screens that are easy to use
@@ -12,7 +12,7 @@ the design system and the layout rules; "does it work" belongs to the tests and
 the verify walk.
 
 Start it through the active provider's skill mechanism (Claude:
-`/gsdt-ux design | review | audit …`; Codex: `$gsdt-ux …`), or read the part
+`/gsdt-ux style | design | review | audit …`; Codex: `$gsdt-ux …`), or read the part
 the flow step names.
 
 Four ideas carry all of it:
@@ -101,6 +101,63 @@ The most likely value is filled in already.
 - **A label** stays above its field; grey text inside a field is a hint, not
   the label. One main action per screen, named verb + thing ("Save visit");
   an action that destroys is not beside it and not in its colour.
+
+## style — the look, picked by eye (the `design-system` step)
+
+Once per project, before `.planning/design/DESIGN.md` is filled. The user
+picks the look from built pages, not from words. The step's states come from
+`gsdt-flow-next`; this part says how to do them well.
+
+1. **One sample screen, three times.** Take the product's main screen, the
+   one its main job happens on, with real words and real-looking data, never
+   lorem ipsum. Build it three times with `/gsd-sketch`, one variant per
+   style. gsd-core's sketch may offer two: make three. Its README lists them
+   under `## Variants` (`- **A: name** — …`); the step counts them there.
+2. **Make them really differ.** Three shades of one look is not a choice.
+   Move each option along these axes, and say in one line per option where
+   it sits:
+   - color mood: calm and muted, bright and bold, dark, warm or cool;
+   - type personality: a neutral sans, a sans with character, a serif for
+     headings, a mono touch;
+   - density and spacing: airy, with large type, or compact, many rows on a
+     screen;
+   - shape and corners: square and sharp, softly rounded, pill buttons;
+   - depth: flat with lines, or cards with shadows.
+3. **Start each from a real system.** Take each one from a real design system
+   (https://styles.refero.design has them written for AI: colors, type,
+   spacing), not a blank page. Choose the fonts on purpose
+   (https://www.fontshare.com, Google Fonts), never the default stack.
+4. **Look at each at 375 and 1440 px** before you show them. An option that
+   breaks on a phone is not an option yet.
+5. **The user opens them and picks** one, or names the parts to mix ("the
+   colors of A, the type of C"). A mix is built as a new option and shown
+   again: never mix in words. Mark `winner:` in the sketch's README, and write
+   the folder in `style:` of DESIGN.md. A look the project already has (a
+   brand book, a UI kit, screens in the code): `style: existing <where it
+   is>`, and no options.
+6. **Fill DESIGN.md from the winner**, with the user: references, tokens,
+   components, page templates; then delete its stub line.
+
+**The style page.** The phase builds one page of the app that shows the whole
+design system, and names it in `style_page:` of DESIGN.md (a path like
+`/style`). It holds every color (with its token name), the type scale, the
+spacing steps, the radius and the shadows; and each base component in its
+states: buttons (main, second, the one that destroys, disabled), inputs with
+a label, a hint and their error state, a select, a checkbox, a card, a list or
+table row, an empty state, and a message (it worked, it failed). List the
+page in `pages:` of the phase's LAYOUT so it is checked like any page.
+
+**C11, held to the style page.** From then on `gsdt-ui check` reads the colors
+and fonts every page paints and holds them against the style page: a color
+or font that is not on it is a finding. It reads text colors, backgrounds
+that are not see-through, borders with a width, and the first font of each
+stack; any color syntax is turned into `#rrggbb`, and a see-through color
+counts as its solid one. It does not read pictures, SVG, gradients, shadows,
+`::before` / `::after`, or states the page is not in (hover, focus): look at
+those yourself. In a walked job it reads every step, so a popup or an error
+counts too. The fix is to use a color or font of the design system, or to add
+the new one to DESIGN.md and the style page. A `waive:` (it names the color or
+the font as the target) needs the user's yes, like every waiver.
 
 ## design — before the sketch (the `layout` step)
 
@@ -255,5 +312,7 @@ nothing to the repo and changes no code.
 
 - It never decides the user or the jobs alone, and never raises a `budget:`
   or writes `tasks: none` without the user's yes.
+- It never picks the look for the user, and never waives a C11 finding or
+  adds a color or font to the design system without the user's yes.
 - It never lets the builder answer E1 when a fresh helper is available.
 - It never opens the user's own browser, and in an audit never edits code.
