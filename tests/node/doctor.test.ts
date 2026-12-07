@@ -591,6 +591,14 @@ describe('the knowledge base (gsdt-domain): study, T091, T040, the "domain" fiel
     rmSync(path.join(NR, '.planning', 'ROADMAP.md'));
     json(NR);
     hasnt('"T092"');
+    // .planning/ not committed on the base (commit_docs = false): the seed would refuse, so it is not named
+    const NC = path.join(WORK, 'kb-nocommit');
+    mkrepo(NC);
+    gitOk(NC, ['rm', '-r', '-q', '--cached', '.planning']);
+    gitOk(NC, ['commit', '-qm', 'planning is not committed']);
+    gitOk(NC, ['push', '-q', 'origin', 'develop']);
+    json(NC);
+    hasnt('"T092"');
     gitOk(K, ['branch', 'batch-2026-12-07-domain-seed']);
     json(K);
     hasnt('"T092"');

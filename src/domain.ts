@@ -358,13 +358,17 @@ export const SEED_FIX = 'gsdt-domain seed  (once, in the main checkout; or study
 
 /**
  * Does this repo still need its seed? THE answer for doctor (T092), gsdt-start and gsdt-init:
- * `seed` = it has a `.planning/ROADMAP.md`, the base is not seeded, `study` is not `off` and no seed
+ * `seed` = it has a `.planning/ROADMAP.md` that is committed on the base, the base is not seeded, `study` is not `off` and no seed
  * is in flight; `resume` = all that, but a seed is in flight; null = nothing to say.
  */
 export function domainSeedNeed(main: string, env?: NodeJS.ProcessEnv): ({ need: 'seed' } | ({ need: 'resume' } & SeedInFlight)) | null {
   if (main === '' || !isFile(`${main}/.planning/ROADMAP.md`)) return null;
   if (confGet(main, 'study') === 'off') return null;
   if (domainSeeded(main, env)) return null;
+  // `.planning/` is not committed on the base (GSD's commit_docs = false): the seed would refuse, so
+  // naming it helps nobody
+  const b = base(main, env);
+  if (b === '' || ![`refs/remotes/origin/${b}`, `refs/heads/${b}`].some((ref) => git(main, ['cat-file', '-e', `${ref}:.planning/ROADMAP.md`], { env }).status === 0)) return null;
   const f = domainSeedInFlight(main, env);
   return f === null ? { need: 'seed' } : { need: 'resume', ...f };
 }
