@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { rulesFor } from '../../src/commands/rules.ts';
 import { reservedRules, rulesText } from '../../src/provider.ts';
+import { RULES_SOURCES } from '../../src/rules-text.ts';
 import { repoHasCode, reservedList, reservedPhases, reservedProblems, roadmapPhaseTitles } from '../../src/reserved.ts';
 import { repo, tmp, write } from './helpers.ts';
 
@@ -84,4 +85,23 @@ test('the rules paragraph: only for the reserved phases, and only before a roadm
   assert.ok(!rulesFor(r, true).text.includes('New project:'), 'with a roadmap the paragraph is gone');
   // Claude Code cuts a hook output over ~10 KB to a file: the longest form must stay well under it
   assert.ok(Buffer.byteLength(rulesFor(fresh('size'), true).text) < 8000);
+});
+
+test('the source-documents paragraph: only before a roadmap exists, with or without reserved phases', () => {
+  assert.ok(rulesText('on', false, [], true).includes(RULES_SOURCES));
+  assert.ok(!rulesText('on', false, []).includes('Source documents'));
+  assert.ok(!rulesText('on').includes('Source documents'));
+
+  const r = fresh('sources');
+  const text = rulesFor(r, true).text;
+  assert.ok(text.includes('Source documents (') && text.includes('`docs/BRIEF.md`'));
+  write(path.join(r, '.planning/ROADMAP.md'), ROADMAP('Catalog'));
+  assert.ok(!rulesFor(r, true).text.includes('Source documents'), 'with a roadmap the paragraph is gone');
+
+  // code (no Foundation) and no screens (no Design system): no reserved phase, still the paragraph
+  const none = fresh('sources-none', 'providers = claude\nui_gates = off\n');
+  write(path.join(none, 'package.json'), '{}\n');
+  assert.deepEqual(reservedPhases(none), []);
+  const t = rulesFor(none, true).text;
+  assert.ok(t.includes('Source documents (') && !t.includes('New project:'));
 });
