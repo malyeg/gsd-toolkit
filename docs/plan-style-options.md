@@ -1,8 +1,7 @@
 # Plan: style options, the style page, the color and font check (0.18.0)
 
-Status: built on branch `style-options`: the core in `fd5c090`, then items
-1–8 of "Left to do" (tests, goldens, skills, rules text, docs, the doctor
-warning). Merging and the 0.18.0 release wait for the owner's yes.
+Status: built and released in 0.18.0. This file is kept as the record of why
+and of the decisions; "Left to do" below is done.
 
 ## Why
 
@@ -199,7 +198,3 @@ Rules that bit before:
 - A regenerated golden is read with `git diff` before it is committed.
 - Tests never touch the real `~/.claude`, `~/.codex`, `~/.config` or the
   global npm prefix.
-
-## Not part of this
-
-Merging to `main` and releasing 0.18.0 wait for the owner's yes.

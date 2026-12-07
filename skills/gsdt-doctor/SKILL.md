@@ -83,8 +83,10 @@ A design system that is missing or not ready (T080; a warning, a finding with
 screens (the message says why) but no shared look, so each phase will make its
 own styles and they will clash. Give them the command in `fix` and say what it
 does: in the main checkout `gsdt-start -n "Design system"` claims a phase of
-its own, where they pick one of three built style options. Never run that
-command yourself (it claims a phase), and ask once; if the user says the
+its own, where they pick one of three built style options; when the roadmap
+already has a "Design system" phase that is not done, it is
+`gsdt-start -p <N>`, which starts that one. Never run that command yourself
+(it claims or starts a phase), and ask once; if the user says the
 project has no screens, the fix is `ui_gates = off` in `.gsd.conf`, on their
 yes.
 
