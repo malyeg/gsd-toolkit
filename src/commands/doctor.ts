@@ -79,7 +79,8 @@ import {
 import { doctorAll } from '../doctor-all.ts';
 import { localFiles, missingIn } from '../local-files.ts';
 import { roadmapAudit, unmarkedDone } from '../roadmap.ts';
-import { roadmapDesignPhase } from '../reserved.ts';
+import { repoHasCode, roadmapDesignPhase, roadmapFoundationPhase } from '../reserved.ts';
+import { STACK_FILE, stackState, stackWhat } from '../stack.ts';
 import {
   coreUpdateHow,
   gsdCached,
@@ -1042,6 +1043,9 @@ class Doctor {
 
       // ── the knowledge base (gsdt-domain) ────────────────────────────────────
       if (isDir(`${MAIN}/.planning`)) this.knowledgeBase(MAIN, confBase(MAIN));
+
+      // ── the tech stack: the owner's choice (gsdt-stack) ─────────────────────
+      if (isDir(`${MAIN}/.planning`)) this.techStack(MAIN, HERE, BR);
     }
 
     // ── context ─────────────────────────────────────────────────────────────
@@ -1496,6 +1500,39 @@ class Doctor {
     }
     if (skipped !== '') this.tip(`not checked (flow_skip in .gsd.conf):${skipped}`);
     if (debt === 0) this.pass(`every merged phase since ${SINCE} carries its mandatory artifacts (${checked} checked)`);
+  }
+
+  /**
+   * T093 (a warning; docs/plan-stack-choice.md): a new project (a ROADMAP, no code on the base)
+   * whose tech stack the owner has not approved, or — in any repo — a STACK-CHOICE.md changed
+   * after the owner's yes. Read from the main checkout, or from the Foundation phase's own
+   * worktree when doctor runs there (the file is made there). Read-only.
+   */
+  techStack(MAIN: string, HERE: string, BR: string): void {
+    const nNorm = (x: string): string => x.split('.').map((d) => String(Number.parseInt(d, 10))).join('.');
+    const roadmap = readFileText(`${MAIN}/.planning/ROADMAP.md`);
+    const foundation = roadmap === null ? '' : roadmapFoundationPhase(roadmap);
+    const pm = /^phase-([0-9]+(?:\.[0-9]+)?)-/.exec(BR);
+    const inFoundation = HERE !== MAIN && pm !== null && foundation !== '' && nNorm(pm[1] as string) === nNorm(foundation);
+    const where = inFoundation ? HERE : MAIN;
+    const st = stackState(where);
+    if (st === 'ok') {
+      this.section('tech stack');
+      this.pass(`tech stack: ${STACK_FILE} approved by the owner`);
+      return;
+    }
+    if (st === 'changed') {
+      this.section('tech stack');
+      this.warn(`the stack changed after the owner approved it (${STACK_FILE}: the parts no longer match hash:)`, "gsdt-stack status, then gsdt-stack approve after the owner's yes", 'T093');
+      return;
+    }
+    if (roadmap === null || repoHasCode(MAIN)) return;
+    let fix: string;
+    if (inFoundation) fix = `gsdt-flow-next ${pm?.[1] ?? foundation} (its stack step asks you first)`;
+    else if (foundation !== '') fix = `gsdt-start -p ${foundation} (the roadmap's "Foundation" phase: its stack step asks you first)`;
+    else fix = "gsdt-stack init, fill it with the owner (the gsdt-stack skill), then gsdt-stack approve after the owner's yes";
+    this.section('tech stack');
+    this.warn(`the tech stack is not the owner's choice yet: ${STACK_FILE} is ${stackWhat(st)}`, fix, 'T093');
   }
 
   /**

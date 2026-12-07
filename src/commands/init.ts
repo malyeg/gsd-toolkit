@@ -28,7 +28,8 @@ import type { Session } from '../provider.ts';
 import { selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
 import { err, out, runSession } from '../stdio.ts';
 import { uiGates } from '../ui.ts';
-import { RESERVED_DESIGN, reservedList, reservedPhases, reservedProblems } from '../reserved.ts';
+import { RESERVED_DESIGN, repoHasCode, reservedList, reservedPhases, reservedProblems } from '../reserved.ts';
+import { STACK_FILE, stackState, stackWhat } from '../stack.ts';
 import { SEED_FIX, SEED_MISSING, domainSeedInFlight, domainSeedReport, domainSeeded } from '../domain.ts';
 import { updateNotice } from '../version.ts';
 import { die, guarded, main as bootstrap, Stop, stopOn } from './bootstrap-repo.ts';
@@ -50,7 +51,9 @@ A new project's roadmap starts with reserved phases, before any feature:
 "Foundation" in a repo with no code yet (stack, folders, tests, CI: what
 every phase builds on), then "Design system" in a project with screens.
 The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
-when the session closes.
+when the session closes. The tech stack is the owner's choice: the session
+asks before the requirements (gsdt-stack), and the Foundation phase starts
+with it when it is not approved yet.
 
 Then the knowledge base: when you said yes to the study question (the
 default), gsdt-init runs gsdt-domain seed once the plan is ready. The agent
@@ -561,6 +564,12 @@ function run(argv: string[]): number | Promise<number> {
     else if (existsSync(`${MAINCO}/.planning/ROADMAP.md`)) say(`⚠ ${SEED_MISSING} — run: ${SEED_FIX}`);
     else say(`⚠ ${SEED_MISSING} — once the plan is committed, run: ${SEED_FIX}`);
   };
+  // A new project (no code yet) whose tech stack the owner has not approved: one line; the
+  // Foundation phase's `stack` step asks first (src/stack.ts). Exit code unchanged.
+  const stackLine = (): void => {
+    if (repoHasCode(DEST) || stackState(DEST) === 'ok') return;
+    say(`⚠ the tech stack is not approved by the owner yet (${STACK_FILE} is ${stackWhat(stackState(DEST))}) — the Foundation phase asks first (its stack step)`);
+  };
   // After the plan: gsdt-domain seed, run as the command with this terminal (it makes the
   // batch-<date>-domain-seed worktree and opens the session there; a clean seed lands itself).
   // It never changes init's exit code; when it could not start it said why on stderr.
@@ -673,12 +682,14 @@ function run(argv: string[]): number | Promise<number> {
         say('  Fix the roadmap before the first gsdt-start. Open the agent here and say:');
         say(`    "make ${reservedList(RESERVED)} in the roadmap and renumber the rest"`);
         if (RESERVED.includes(RESERVED_DESIGN)) say('  No screens after all? Set ui_gates = off in .gsd.conf instead.');
+        stackLine();
         uiNotice();
         trackerNotice();
         if (!seeding) seedLine();
         return 0;
       }
       say(`✔ plan ready: ${phases} phase(s) in .planning/ROADMAP.md`);
+      stackLine();
       uiNotice();
       trackerNotice();
       if (!seeding) seedLine();

@@ -77,12 +77,18 @@ export function roadmapPhaseTitles(roadmap: string): { n: string; title: string 
   return phases;
 }
 
-/** The number of the roadmap's "Design system" phase while its checklist row is not ticked ('' = none): what doctor's T080 fix starts. */
-export function roadmapDesignPhase(roadmap: string): string {
+/** true when a roadmap title names the reserved phase (`RESERVED_FOUNDATION`, `RESERVED_DESIGN`) */
+export function isReservedTitle(name: string, title: string): boolean {
+  const re = TITLE_RE[name];
+  return re !== undefined && re.test(title);
+}
+
+/** The number of the roadmap's reserved phase `name` while its checklist row is not ticked ('' = none). */
+export function roadmapReservedPhase(roadmap: string, name: string): string {
   const norm = (k: string): string => k.replace(/^0+(?=\d)/, '');
   const lines = roadmap.split('\n');
   for (const p of roadmapPhaseTitles(roadmap)) {
-    if (!(TITLE_RE[RESERVED_DESIGN] as RegExp).test(p.title)) continue;
+    if (!isReservedTitle(name, p.title)) continue;
     const ticked = lines.some((l) => {
       const m = /^- \[[xX]\] \*\*Phase (\d+(?:\.\d+)?)(?![\d.])/.exec(l);
       return m !== null && norm(m[1] as string) === norm(p.n);
@@ -90,6 +96,16 @@ export function roadmapDesignPhase(roadmap: string): string {
     if (!ticked) return p.n;
   }
   return '';
+}
+
+/** The number of the roadmap's "Design system" phase while its checklist row is not ticked ('' = none): what doctor's T080 fix starts. */
+export function roadmapDesignPhase(roadmap: string): string {
+  return roadmapReservedPhase(roadmap, RESERVED_DESIGN);
+}
+
+/** The roadmap's "Foundation" phase while its checklist row is not ticked ('' = none): what doctor's T093 fix starts. */
+export function roadmapFoundationPhase(roadmap: string): string {
+  return roadmapReservedPhase(roadmap, RESERVED_FOUNDATION);
 }
 
 /** One line per reserved phase the roadmap does not have in its place ([] = the roadmap is right). */

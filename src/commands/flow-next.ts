@@ -23,6 +23,7 @@ import { GSD_GEMINI_GONE, REVIEWER_CHOICES, providerGone, providerReviewFlag, re
 import { uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiTasks } from '../ui.ts';
 import { domainBeforeDiscuss, domainGate } from '../domain.ts';
 import type { DomainStep } from '../domain.ts';
+import { STACK_FILE, stackStep, stackWhat } from '../stack.ts';
 
 export const HELP = `
 gsdt-flow-next — which phase-flow step comes next, read from the phase folder.
@@ -45,6 +46,9 @@ Order:
                answered (two reviews on a full phase)
   approve      <P>-SPEC.md + <P>-SPEC-APPROVAL.md          the user's yes, then
                (the owner's yes to <P>-REQS-SHEET.md)     gsdt-reqs approve
+  stack        .planning/STACK-CHOICE.md approved by the   the gsdt-stack skill,
+               owner (the Foundation phase of a repo     the owner's yes, then
+               with no code; before the plan)            gsdt-stack approve
   discuss      <P>-CONTEXT.md                             /gsd-discuss-phase
   keep         <P>-DOMAIN.md (the facts to keep)          the gsdt-domain skill
   ui-decision  no UI-SPEC and no PLAN yet → the skill asks "screens?"
@@ -82,6 +86,10 @@ Usage:
     --ui      this phase has screens (settles ui-decision without a UI-SPEC)
     --all     print every remaining step, not just the next one
     --json    one JSON object per step
+
+stack is the owner's choice of the tech stack (src/stack.ts stackStep): only
+in the roadmap's "Foundation" phase, while the main checkout has no code and
+the phase has run nothing (no SUMMARY). Every other phase has none.
 
 study, draft, gap-review, approve and keep are the business-analyst steps
 (src/domain.ts domainGate); they run only in a repo whose base branch has
@@ -371,6 +379,29 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   if (ALL) {
     for (const s of DG.rest) if (domainBeforeDiscuss(s)) domainEmit(s, s === DG.step);
   } else if (domainBeforeDiscuss(DG.step)) domainEmit(DG.step as DomainStep, true);
+  // 1c stack — the Foundation phase of a repo with no code starts with the owner's choice of the
+  // tech stack (.planning/STACK-CHOICE.md, src/stack.ts stackStep), before discuss; with a
+  // CONTEXT.md already there it is still open, before the plan.
+  const SS = stackStep(REPO, pd, N);
+  if (SS.open) {
+    const sf = STACK_FILE;
+    const snote = `the Foundation phase builds the stack; the owner chooses it, part by part, before discuss and the plan. .planning/research/STACK.md is a proposal, never the decision; where they differ, ${sf} wins`;
+    const givens = `use the gsdt-stack skill: first ask the owner for their givens in one question (accounts and clouds they already pay for, what they or their team can maintain, budget per month, deadline, where the data must live); then for each part 2–3 options in plain words with your pick first, the hard-to-change parts one question at a time; write one line per part in ${sf}`;
+    switch (SS.state) {
+      case 'missing':
+        emit('stack', 'gsdt-stack init', `commit ${sf}`, `the owner chooses the stack — ${givens}, then delete its stub line`, snote);
+        break;
+      case 'stub':
+        emit('stack', '', `commit ${sf}`, `${sf} is ${stackWhat(SS.state)}; the owner chooses the stack — ${givens}, then delete its stub line`, snote);
+        break;
+      case 'unapproved':
+        emit('stack', '', `gsdt-stack approve --by "<who / the owner's words>", then commit ${sf}`, `show the owner the filled choices in ${sf} (each part, the pick, why, what is still open) and wait for the yes; never take a yes from memory, never approve for the owner`, `${snote}. After the yes, record the choice in this phase's CONTEXT.md as locked decisions (discuss)`);
+        break;
+      case 'changed':
+        emit('stack', '', `gsdt-stack approve, then commit ${sf}`, `${sf} changed after the owner approved it: show the owner what changed (git diff -- ${sf}: old → new, and what switching costs) and wait for the yes`, snote);
+        break;
+    }
+  }
   // 2 discuss
   const discussThen = TRACKER === 'none' ? '' : `update the ${TRACKER} ticket to the agreed scope`;
   // a phase that studied: discuss starts from the briefing and the approved SPEC

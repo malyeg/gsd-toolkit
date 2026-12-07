@@ -13,6 +13,7 @@ import { chomp, confGet, findMain, git, installCmd, isDir, isFile, reviewsProble
 import { unmarkedDone } from './roadmap.ts';
 import { uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
 import { domainGate } from './domain.ts';
+import { STACK_FILE, stackStep, stackWhat } from './stack.ts';
 
 export type GuardResult = { rc: number; stdout: string; stderr: string };
 export type GuardOpts = {
@@ -399,21 +400,34 @@ export function guard(opts: GuardOpts): GuardResult {
       `Run: gsdt-flow-next ${N} and do the ${dg.step} step first (the gsdt-domain skill)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
     );
   };
+  // The Foundation phase's stack is the owner's choice: discuss, plan and execute come after it.
+  // stackStep (src/stack.ts) is the one answer.
+  const stackWaits = (): GuardResult | null => {
+    const ss = stackStep(dir, pdir, N, main);
+    if (!ss.open) return null;
+    return block(
+      `BLOCKED (flow = strict): /${shown} ${N} comes after the owner's choice of the tech stack — ${STACK_FILE} is ${stackWhat(ss.state)}.`,
+      `Run: gsdt-flow-next ${N} and do the stack step first (the gsdt-stack skill; gsdt-stack approve only after the owner's yes)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+    );
+  };
   let r: GuardResult | null;
   switch (cmd) {
     case 'gsd-discuss-phase': {
       if ((r = draftWaits())) return r;
+      if ((r = stackWaits())) return r;
       break;
     }
     case 'gsd-plan-phase': {
       const sp = ` ${args} `;
       const prd = sp.includes(' --prd ') || sp.includes(' --prd=');
       if (!prd && (r = draftWaits())) return r;
+      if ((r = stackWaits())) return r;
       if (!prd && (r = need('CONTEXT.md', 'discuss-phase', `/gsd-discuss-phase ${N}`))) return r;
       break;
     }
     case 'gsd-execute-phase': {
       if (` ${args} `.includes(' --gaps-only ')) break;
+      if ((r = stackWaits())) return r;
       if ((r = need('REVIEWS.md', 'the cross-AI plan review', `/gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews`))) return r;
       const rp = confGet(main, 'review_provider');
       const why = reviewsProblem(`${pdir}/${P}-REVIEWS.md`, rp || 'codex');

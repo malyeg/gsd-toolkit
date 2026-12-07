@@ -114,6 +114,17 @@ page that shows them all (\`style_page:\`). In a repo that already has screens:
 written down from them.
 `;
 
+// Only with "Foundation" reserved (a repo with no code, no ROADMAP.md yet): the stack is the owner's.
+export const RULES_STACK = `
+Tech stack: the research's stack (\`research/STACK.md\`) is a proposal, never
+the decision. Before REQUIREMENTS.md and the roadmap: \`gsdt-stack init\`, show
+the owner the options per part in plain words with your pick (the
+\`gsdt-stack\` skill), fill \`.planning/STACK-CHOICE.md\`, and run
+\`gsdt-stack approve\` only after the owner's yes. Record the choice in
+PROJECT.md's Key Decisions; where it differs from \`research/STACK.md\`, the
+choice file wins.
+`;
+
 export const RULES_ASKING = `
 Asking the user (a decision, an approval, a discuss question): one question
 at a time, in plain words — say what changes for the product or its users,

@@ -18,6 +18,7 @@ import {
   RULES_RESERVED,
   RULES_RESERVED_DESIGN,
   RULES_RESERVED_FOUNDATION,
+  RULES_STACK,
   RULES_DOMAIN,
   RULES_HUMAN_DOMAIN,
   RULES_HUMAN_PLAIN,
@@ -360,13 +361,14 @@ export function rulesText(ui = 'on', domain = false, reserved: string[] = [], fr
   return `${base}${domain ? RULES_DOMAIN : ''}${ui === 'off' ? '' : RULES_SCREENS}${fresh ? RULES_SOURCES : ''}${reservedRules(reserved)}${RULES_ASKING}${RULES_RECORDING}\n`;
 }
 
-/** The "New project" paragraph for the reserved phases (`reservedPhases`); '' for none. */
+/** The "New project" paragraph for the reserved phases (`reservedPhases`), and with "Foundation" the tech-stack one; '' for none. */
 export function reservedRules(reserved: string[]): string {
   if (reserved.length === 0) return '';
   return (
     RULES_RESERVED.replace('@@LIST@@', () => reservedList(reserved)) +
     (reserved.includes(RESERVED_FOUNDATION) ? RULES_RESERVED_FOUNDATION : '') +
-    (reserved.includes(RESERVED_DESIGN) ? RULES_RESERVED_DESIGN : '')
+    (reserved.includes(RESERVED_DESIGN) ? RULES_RESERVED_DESIGN : '') +
+    (reserved.includes(RESERVED_FOUNDATION) ? RULES_STACK : '')
   );
 }
 

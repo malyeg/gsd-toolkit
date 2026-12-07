@@ -25,6 +25,7 @@
     "gsdt-reqs": "dist/bin/gsdt-reqs.js",
     "gsdt-rules": "dist/bin/gsdt-rules.js",
     "gsdt-setup": "dist/bin/gsdt-setup.js",
+    "gsdt-stack": "dist/bin/gsdt-stack.js",
     "gsdt-start": "dist/bin/gsdt-start.js",
     "gsdt-tracker": "dist/bin/gsdt-tracker.js",
     "gsdt-ui": "dist/bin/gsdt-ui.js",
