@@ -329,7 +329,8 @@ sys.exit(os.waitstatus_to_exitcode(st))
       is('exit 0', r.rc, 0);
       hasnt('no run waited for more', r.out, '<<TIMEOUT>>');
       has('the menu line', r.out, '2) clickup  ClickUp (asks for your token when this machine has none)');
-      has('line 1: no token yet, with the file', r.out, `this machine has no ClickUp token yet (${path.join(h, '.config', 'gsd', 'clickup.env')})`);
+      has('line 1: no token yet', r.out, 'this machine has no ClickUp token yet.');
+      hasnt('…and no file is named: login says where it saved', r.out, 'ClickUp token yet (');
       has('line 2: where to get one; Enter skips', r.out, 'ClickUp → Settings → Apps and paste it below; Enter skips');
       has('login\'s prompt', r.out, 'typing is hidden): ');
       has('login\'s ✔ line', r.out, 'ClickUp token OK — saved');

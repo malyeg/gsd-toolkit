@@ -151,7 +151,7 @@ const LOGIN_REFUSED = 2;
  */
 function clickupLogin(repo: string, t: TokenState): void {
   const prof = t.profile !== '' ? [t.profile] : [];
-  say(`• tracker = clickup, but this machine has no ClickUp token yet (${t.file}).`);
+  say('• tracker = clickup, but this machine has no ClickUp token yet.'); // no file named: login picks it (a profile's own file)
   say('  Get one in ClickUp → Settings → Apps and paste it below; Enter skips.');
   // Ctrl-C at the prompt stops the login, not init (login restores the terminal and exits 130)
   const ignore = (): void => {};
