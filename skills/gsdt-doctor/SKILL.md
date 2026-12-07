@@ -78,6 +78,16 @@ that, show the command and let the user decide. Missing gsd-core skills
 (T009): the fix names `/gsd-surface enable <group>` or the gsd-core installer;
 run it on a yes.
 
+A design system that is missing or not ready (T080; a warning, a finding with
+`ui_gates = strict`): tell the user in plain words that the project has
+screens (the message says why) but no shared look, so each phase will make its
+own styles and they will clash. Give them the command in `fix` and say what it
+does: in the main checkout `gsdt-start -n "Design system"` claims a phase of
+its own, where they pick one of three built style options. Never run that
+command yourself (it claims a phase), and ask once; if the user says the
+project has no screens, the fix is `ui_gates = off` in `.gsd.conf`, on their
+yes.
+
 ## 6. The agent's own context (Claude only)
 
 Claude's built-in checks see what gsdt-doctor does not: CLAUDE.md files,

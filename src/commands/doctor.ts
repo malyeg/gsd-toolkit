@@ -101,6 +101,7 @@ import {
   uiGates,
   uiHasScreens,
   uiPhaseScreens,
+  uiProjectScreens,
   uiPlaywrightInstalled,
   uiPlaywrightMcp,
   uiStack,
@@ -971,15 +972,29 @@ class Doctor {
 
       // ── UI gates ──────────────────────────────────────────────────────────
       UI_GATES = uiGates(HERE);
-      if (UI_GATES !== 'off' && uiHasScreens(HERE)) {
+      // T080 — the design system: for a project with screens, wider than "a phase has screens"
+      // (ui_gates set, a UI framework in the code). The rest of this section needs a phase with screens.
+      const screensWhy = UI_GATES !== 'off' ? uiProjectScreens(HERE) : '';
+      if (screensWhy !== '') {
         section(`UI (ui_gates = ${UI_GATES})`);
         const ds = uiDesignState(HERE);
         if (ds === 'ok') pass('design system: .planning/design/DESIGN.md');
-        else if (UI_GATES === 'strict') {
-          fail(`phases have screens but .planning/design/DESIGN.md is ${uiDesignWhat(ds)} — each phase invents its own styles`, 'gsdt-ui design, then fill it with the user (in the next phase with screens)', 'T080');
-        } else {
-          note(`phases have screens but .planning/design/DESIGN.md is ${uiDesignWhat(ds)} — gsdt-ui design, then fill it (ui_gates = strict makes this a finding)`);
+        else {
+          const msg = ds === 'missing'
+            ? `this project has screens (${screensWhy}) but no design system: .planning/design/DESIGN.md is missing — each phase invents its own styles`
+            : `this project has screens (${screensWhy}) but its design system is not ready: .planning/design/DESIGN.md is ${uiDesignWhat(ds)} — each phase invents its own styles`;
+          let fix: string;
+          if (HERE === MAIN) {
+            fix = `gsdt-start -n "Design system"${this.tracker !== 'none' ? ' --ticket <id>' : ''} (a phase of its own: the user picks one of three built style options, or style: existing <where> for the look the screens already have; no screens after all: ui_gates = off in .gsd.conf)`;
+          } else {
+            const pm = /^phase-([0-9]+(?:\.[0-9]+)?)-/.exec(BR);
+            fix = `${pm ? `gsdt-flow-next ${pm[1]}` : 'gsdt-ui design'} (its design-system step: three style options, then fill DESIGN.md)`;
+          }
+          if (UI_GATES === 'strict') fail(msg, fix, 'T080');
+          else this.warn(msg, fix, 'T080');
         }
+      }
+      if (UI_GATES !== 'off' && uiHasScreens(HERE)) {
         if (uiPlaywrightInstalled(HERE) === null) {
           tip('no Playwright for gsdt-ui check (looked in the project and the global npm folder) — once per machine: npm i -g playwright && npx playwright install chromium');
         }

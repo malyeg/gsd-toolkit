@@ -421,9 +421,9 @@ test('gsdt-doctor UI checks', () => {
   git(D, 'add', '-A'); git(D, 'commit', '-qm', 'init');
   const doc = (...a: string[]): string => g('gsdt-doctor', [...a, '--repo', D], W).out;
   OUT.v = doc();
-  has('warn: a stub/missing DESIGN.md is a note', OUT.v, 'DESIGN.md is missing');
+  has('warn: a missing DESIGN.md is a warning', OUT.v, 'DESIGN.md is missing');
   OUT.v = doc('--json');
-  hasnt('…not a finding', OUT.v, '"T080"');
+  has('…under "warnings", not a finding', OUT.v, /"findings":\[(?:(?!"T080").)*\],"warnings":\[\{"code":"T080"/);
   add(path.join(D, '.gsd.conf'), 'ui_gates = strict\nui_url = http://localhost:{port}\n');
   OUT.v = doc('--json');
   has('strict: T080', OUT.v, '"T080"');
@@ -444,8 +444,8 @@ test('gsdt-doctor UI checks', () => {
   conf(D, 'ui_min_font = 14\n');
   OUT.v = doc('--json');
   hasnt('ui_min_font = 14 is fine', OUT.v, /"T01[78]"/);
-  has('--json lists the notes', OUT.v, /"notes":\[".*DESIGN.md is missing/);
-  has('…the missing Playwright among them', OUT.v, 'no Playwright for gsdt-ui check');
+  has('--json lists the warnings', OUT.v, /"warnings":\[.*DESIGN.md is missing/);
+  has('…and the missing Playwright among the notes', OUT.v, /"notes":\[.*no Playwright for gsdt-ui check/);
   has('…it says install it once per machine', OUT.v, 'npm i -g playwright');
   w(path.join(W, 'global/node_modules/playwright/package.json'), '{}\n');
   hasnt('a global Playwright → no note', doc('--json'), 'no Playwright for');
@@ -519,6 +519,86 @@ test('gsdt-doctor UI checks', () => {
   w(path.join(B, '.planning/ROADMAP.md'), '# Roadmap\n');
   git(B, 'add', '-A'); git(B, 'commit', '-qm', 'init');
   hasnt('a project without screens gets no UI notes', g('gsdt-doctor', ['--repo', B], W).out, 'DESIGN.md');
+});
+
+test('gsdt-doctor T080: a project with screens and no design system', () => {
+  const D = path.join(W, 'doc80');
+  initRepo(ENV, D);
+  w(path.join(D, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 3: Web\n');
+  mkdirSync(path.join(D, '.planning/phases/03-web'), { recursive: true });
+  w(path.join(D, '.planning/phases/03-web/03-CONTEXT.md'), '');
+  conf(D);
+  git(D, 'add', '-A'); git(D, 'commit', '-qm', 'init');
+  const doc = (repo: string, ...a: string[]): Run => g('gsdt-doctor', [...a, '--repo', repo], W);
+  type Item = { code: string; message: string; fix: string };
+  const json = (repo: string): { rc: number; findings: Item[]; warnings: Item[] } => {
+    const r = doc(repo, '--json');
+    const j = JSON.parse(r.out) as { findings: Item[]; warnings: Item[] };
+    return { rc: r.status, findings: j.findings, warnings: j.warnings };
+  };
+  const t080 = (items: Item[]): Item[] => items.filter((x) => x.code === 'T080');
+  const START = 'gsdt-start -n "Design system" (a phase of its own: the user picks one of three built style options';
+
+  // (c) a backend: no phase with screens, no ui_gates key, no UI framework
+  w(path.join(D, 'package.json'), '{"dependencies":{"express":"4"}}\n');
+  OUT.v = doc(D).out;
+  hasnt('a backend repo → no T080', OUT.v, 'T080');
+  hasnt('…and no UI section', OUT.v, 'design system');
+  const rcBackend = json(D).rc; // this bare repo has setup findings of its own: the warning must not change the status
+
+  // (a) a UI framework in the code
+  w(path.join(D, 'package.json'), '{"dependencies":{"express":"4","react":"19"}}\n');
+  OUT.v = doc(D).out;
+  has('react in package.json → a warning', OUT.v, '⚠');
+  has('…that says why and what is missing', OUT.v, 'this project has screens (the code has a UI (react)) but no design system: .planning/design/DESIGN.md is missing — each phase invents its own styles');
+  has('…and names the command, from the main checkout', OUT.v, `→ ${START}`);
+  // (h) --json: under "warnings", the exit status unchanged
+  let j = json(D);
+  is('--json: T080 is a warning', `${t080(j.warnings).length}/${t080(j.findings).length}`, '1/0');
+  is('…the exit status unchanged', j.rc, rcBackend);
+  has('…with the fix', t080(j.warnings)[0]?.fix ?? '', START);
+  rmSync(path.join(D, 'package.json'));
+
+  // (b) the key that gsdt-init writes when the owner says the project has screens
+  conf(D, 'ui_gates = warn\n');
+  j = json(D);
+  has('ui_gates = warn, nothing else → the warning', t080(j.warnings)[0]?.message ?? '', 'this project has screens (ui_gates is set) but no design system');
+  // a tracker is set: a claim needs a ticket
+  conf(D, 'ui_gates = warn\ntracker = clickup\n');
+  has('a tracker → the claim names --ticket', t080(json(D).warnings)[0]?.fix ?? '', 'gsdt-start -n "Design system" --ticket <id> (a phase of its own');
+
+  // (e) strict: a finding, the same fix
+  conf(D, 'ui_gates = strict\n');
+  j = json(D);
+  is('strict → finding T080, not a warning', `${t080(j.findings).length}/${t080(j.warnings).length}`, '1/0');
+  has('…with the same fix', t080(j.findings)[0]?.fix ?? '', START);
+  ok('…and doctor exits nonzero', j.rc !== 0);
+
+  // a design system on its way: the message says what is open
+  conf(D, 'ui_gates = warn\n');
+  g('gsdt-ui', ['design'], D);
+  has('the stub → not ready, no style chosen', t080(json(D).warnings)[0]?.message ?? '', 'but its design system is not ready: .planning/design/DESIGN.md is without a chosen style');
+
+  // (f) inside a phase worktree: the flow's design-system step
+  rmSync(path.join(D, '.planning/design'), { recursive: true, force: true });
+  git(D, 'add', '-A'); git(D, 'commit', '-qm', 'warn');
+  const WT = path.join(W, 'doc80-wt');
+  git(D, 'worktree', 'add', '-q', '-b', 'phase-3-web', WT);
+  has('in a phase worktree → gsdt-flow-next <N>', t080(json(WT).warnings)[0]?.fix ?? '', 'gsdt-flow-next 3 (its design-system step: three style options, then fill DESIGN.md)');
+
+  // (g) a filled DESIGN.md: the pass line, no warning
+  w(path.join(D, '.planning/design/DESIGN.md'), '# filled\n');
+  OUT.v = doc(D, '--verbose').out;
+  has('a filled DESIGN.md → the pass line', OUT.v, 'design system: .planning/design/DESIGN.md');
+  hasnt('…no T080', OUT.v, 'T080');
+
+  // (d) ui_gates = off: nothing, even with a UI framework
+  rmSync(path.join(D, '.planning/design'), { recursive: true, force: true });
+  conf(D, 'ui_gates = off\n');
+  w(path.join(D, 'package.json'), '{"dependencies":{"vue":"3"}}\n');
+  OUT.v = doc(D).out;
+  hasnt('ui_gates = off → nothing', OUT.v, 'T080');
+  git(D, 'worktree', 'remove', '--force', WT);
 });
 
 test('gsdt-bootstrap-repo: --no-ui and the instructions', () => {

@@ -251,6 +251,7 @@ ui-check → ui-look → verify-work → code-review → ui-approve → ui-revie
   | `gsdt-finish` | nothing | prints a warning | refuses (`GSD_SKIP_GUARD=1` is the escape) |
   | `gsdt-doctor`, merged phases | nothing | nothing | T040: `ui-check`, `ui-approve` |
   | `gsdt-doctor`, committed pictures | nothing | note | T081 `[#22]` |
+  | `gsdt-doctor`, a project with screens and no design system (0.18.0) | nothing | warning T080 | T080 |
 
 - Doctor's UI debt no longer needs `flow = strict`; `flow_since` and
   `flow_skip` still limit it. A phase merged with a 0.3.x `<P>-SHOTS.md` is

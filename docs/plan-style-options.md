@@ -1,8 +1,8 @@
 # Plan: style options, the style page, the color and font check (0.18.0)
 
-Status: the core is built (commit `fd5c090` on branch `style-options`). The
-tests, the skills, the rules text and the docs are left. This file is the
-brief for whoever finishes it.
+Status: built on branch `style-options`: the core in `fd5c090`, then items
+1–8 of "Left to do" (tests, goldens, skills, rules text, docs, the doctor
+warning). Merging and the 0.18.0 release wait for the owner's yes.
 
 ## Why
 
@@ -100,7 +100,7 @@ In the "Design system" phase (or the first phase with screens):
 | `src/ui.ts` | `DesignState`, `uiDesignState` (style states, the legacy rule), `uiDesignKey`, `uiDesignWhat`, `uiSketchVariants`, `UI_STYLE_OPTIONS`; the stub text: `style:`, `style_page:`, a `## Style` section |
 | `src/commands/flow-next.ts` | the `design-system` step: one text per state |
 | `src/guard.ts` | rule 5's text for `gsd-ui-phase` |
-| `src/commands/doctor.ts` | T080 / the note say what is open (`uiDesignWhat`) |
+| `src/commands/doctor.ts` | T080 / the note say what is open (`uiDesignWhat`); item 8 below makes it a warning |
 | `src/commands/ui.ts` | `gsdt-ui design` prints the next thing per state; `jobText` passes `stylepage` (both `check` and `walk`) |
 | `src/ui-check.ts` | `palette` (in the browser), `stylePalette`, `drift`, `styleUrl`, `samePage`; C11 in `shoot` and at each walk step; `job.c11` → the report; `WAIVABLE` has C11 |
 | `tests/fixtures/ui/style.html`, `drift.html` | a style page; a page with one color and one font outside it, plus things that must NOT be findings (another syntax, a see-through color, a hidden element) |
@@ -158,6 +158,26 @@ In the "Design system" phase (or the first phase with screens):
    `README.md` if it lists the checks, `CLAUDE.md` (the `src/ui.ts` and
    `src/ui-check.ts` bullets, the test table: `p16-style`), and
    `CHANGELOG.md`: a new `## 0.18.0` section above `## 0.17.0`.
+8. **Doctor warns when a project with screens has no design system** (asked
+   by the owner after the first seven).
+   - T080 becomes a warning (`this.warn`: ⚠ with its fix, in `--json` under
+     `warnings`, exit status unchanged, never in `--fix`) with
+     `ui_gates = warn`; it stays a finding with `strict`; `off`: nothing.
+   - "Has screens" is wider for this one line: `uiProjectScreens` in
+     `src/ui.ts` says why, first match wins: a phase with screens
+     (`uiHasScreens`), `ui_gates` set to `warn` or `strict` in `.gsd.conf`,
+     or a UI framework as a dependency key in a `package.json` (root,
+     `apps/*`, `packages/*`) or `sdk: flutter` in `pubspec.yaml`.
+     `uiHasScreens` and `uiStack` stay as they are; the rest of doctor's UI
+     section keeps `uiHasScreens`.
+   - The message says what is open (`uiDesignWhat`); the fix names the
+     command: `gsdt-start -n "Design system"` (+ `--ticket <id>` with a
+     tracker) in the main checkout, `gsdt-flow-next <N>` in a phase worktree,
+     else `gsdt-ui design`.
+   - Tests: `p16-style` (`uiProjectScreens`), `tests/node/ui.test.ts` (cases
+     a–h), `tests/node/doctor-all.test.ts` (the warning on the repo's row),
+     `p5-doctor` goldens. Docs: `features.md`, the `gsdt-doctor` skill,
+     `CLAUDE.md`, `CHANGELOG.md`.
 
 ## How to check
 
@@ -167,7 +187,7 @@ node --test tests/ts/p16-style.test.ts
 node --test --test-name-pattern='the workflow still runs every node test' tests/ts/p2-planning.test.ts
 GSD_PLAYWRIGHT_ROOT=/Users/siminds-ops/.nvm/versions/node/v24.22.1/lib node --test tests/node/ui-browser.test.ts
 GSD_TEST_MAX_FAILS=5 node --test tests/ts/p3-*.test.ts tests/ts/p4-*.test.ts tests/ts/p5-*.test.ts tests/ts/p8-init.test.ts tests/ts/p15-*.test.ts \
-  tests/node/flow-next.test.ts tests/node/ui.test.ts tests/node/worktree-guard.test.ts tests/node/doctor.test.ts tests/node/providers.test.ts tests/node/commands.test.ts
+  tests/node/flow-next.test.ts tests/node/ui.test.ts tests/node/worktree-guard.test.ts tests/node/doctor.test.ts tests/node/doctor-all.test.ts tests/node/providers.test.ts tests/node/commands.test.ts
 ```
 
 Rules that bit before:

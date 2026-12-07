@@ -11,10 +11,10 @@ import { jobText } from '../../src/commands/ui.ts';
 import { drift, readJob, report } from '../../src/ui-check.ts';
 import type { Conf, Job, Palette, Playwright } from '../../src/ui-check.ts';
 import {
-  UI_STUB, UI_STYLE_OPTIONS, uiDesignKey, uiDesignState, uiDesignWhat, uiScaffoldDesign, uiSketchVariants,
+  UI_STUB, UI_STYLE_OPTIONS, uiDesignKey, uiDesignState, uiDesignWhat, uiHasScreens, uiProjectScreens, uiScaffoldDesign, uiSketchVariants, uiStack,
 } from '../../src/ui.ts';
 import type { DesignState } from '../../src/ui.ts';
-import { tmp, write } from './helpers.ts';
+import { repo, tmp, write } from './helpers.ts';
 
 const designFile = (r: string): string => path.join(r, '.planning/design/DESIGN.md');
 const design = (r: string, text: string): string => write(designFile(r), text);
@@ -205,4 +205,36 @@ test('report: C11 that could not run is "Not checked"; a file from before it is 
   assert.deepEqual(ls.unchecked, []);
   assert.ok(section(ls.md, 'Listed').includes('- C11 | * | * | not run: .planning/design/DESIGN.md has no style_page: line'));
   assert.ok(!section(ls.md, 'Not checked').includes('C11'));
+});
+
+test('uiProjectScreens: why the project has screens, first match wins', () => {
+  const r = repo();
+  assert.equal(uiProjectScreens(r), '', 'an empty repo');
+  write(path.join(r, 'package.json'), '{"name":"api","dependencies":{"express":"4","react-query-like":"1"},"description":"no \\"react\\" here"}\n');
+  assert.equal(uiProjectScreens(r), '', 'a backend: only dependency keys count, not text');
+  write(path.join(r, 'package.json'), '{not json');
+  assert.equal(uiProjectScreens(r), '', 'a package.json that does not parse is skipped');
+  write(path.join(r, 'package.json'), '{"dependencies":{"express":"4"},"devDependencies":{"react":"19"}}\n');
+  assert.equal(uiProjectScreens(r), 'the code has a UI (react)', 'a dev dependency counts');
+  assert.equal(uiStack(r), 'react', 'uiStack is not changed');
+  write(path.join(r, 'package.json'), '{}\n');
+  for (const [dir, dep] of [['apps/web', '@angular/core'], ['packages/ui', 'svelte']]) {
+    write(path.join(r, dir, 'package.json'), `{"dependencies":{"${dep}":"1"}}\n`);
+    assert.equal(uiProjectScreens(r), `the code has a UI (${dep})`, `${dir}/package.json`);
+    rmSync(path.join(r, dir), { recursive: true });
+  }
+  write(path.join(r, 'pubspec.yaml'), 'name: app\ndependencies:\n  flutter:\n    sdk: flutter\n');
+  assert.equal(uiProjectScreens(r), 'the code has a UI (flutter)');
+  rmSync(path.join(r, 'pubspec.yaml'));
+
+  for (const [gates, why] of [['warn', 'ui_gates is set'], ['strict', 'ui_gates is set'], ['off', ''], ['', '']]) {
+    write(path.join(r, '.gsd.conf'), gates === '' ? 'providers = claude\n' : `ui_gates = ${gates}\n`);
+    assert.equal(uiProjectScreens(r), why, `ui_gates = ${gates || '(unset)'}`);
+  }
+  write(path.join(r, '.gsd.conf'), 'ui_gates = warn\n');
+  write(path.join(r, 'package.json'), '{"dependencies":{"vue":"3"}}\n');
+  assert.equal(uiProjectScreens(r), 'ui_gates is set', 'the key comes before the code');
+  write(path.join(r, '.planning/phases/03-x/03-LAYOUT.md'), 'user: x\n');
+  assert.equal(uiHasScreens(r), true);
+  assert.equal(uiProjectScreens(r), 'phases have screens', 'a phase with screens comes first');
 });

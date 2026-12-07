@@ -375,6 +375,43 @@ export function uiHasScreens(checkout: string): boolean {
   return false;
 }
 
+/** the UI frameworks whose name as a package.json dependency says the code has screens */
+const UI_FRAMEWORKS = ['react', 'react-dom', 'vue', 'svelte', '@angular/core', 'next', 'nuxt', 'solid-js', 'preact', 'astro', 'react-native', 'expo'];
+
+/**
+ * Why the PROJECT has screens, in words ('' = it does not), for doctor's design-system line (T080).
+ * Wider than uiHasScreens (a phase with screens): `ui_gates` set to warn or strict (gsdt-init writes
+ * it when the owner says the project has screens), or a UI framework in the code. First match wins.
+ */
+export function uiProjectScreens(checkout: string): string {
+  if (uiHasScreens(checkout)) return 'phases have screens';
+  const gates = confGet(findMain(checkout), 'ui_gates');
+  if (gates === 'warn' || gates === 'strict') return 'ui_gates is set';
+  const dirs = [checkout];
+  for (const n of globDir(`${checkout}/apps`)) dirs.push(`${checkout}/apps/${n}`);
+  for (const n of globDir(`${checkout}/packages`)) dirs.push(`${checkout}/packages/${n}`);
+  for (const d of dirs) {
+    const t = isFile(`${d}/package.json`) ? readText(`${d}/package.json`) : null;
+    if (t === null) continue;
+    let pkg: Record<string, unknown>;
+    try {
+      pkg = JSON.parse(t) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    if (pkg === null || typeof pkg !== 'object') continue;
+    for (const k of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+      const deps = pkg[k];
+      if (deps === null || typeof deps !== 'object') continue;
+      const found = UI_FRAMEWORKS.find((f) => Object.hasOwn(deps, f));
+      if (found !== undefined) return `the code has a UI (${found})`;
+    }
+  }
+  const pub = readText(`${checkout}/pubspec.yaml`);
+  if (pub !== null && /^\s*sdk:\s*["']?flutter["']?\s*$/m.test(pub)) return 'the code has a UI (flutter)';
+  return '';
+}
+
 /** gsd_ui_phase_screens — true when this phase has screens */
 export function uiPhaseScreens(pdir: string, p: string): boolean {
   return isFile(`${pdir}/${p}-UI-SPEC.md`) || isFile(`${pdir}/${p}-LAYOUT.md`);

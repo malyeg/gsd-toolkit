@@ -234,4 +234,22 @@ describe('gsdt-repos', () => {
     assert.deepEqual(j[0]?.warnings, ['T027']);
     assert.deepEqual(j[0]?.findings, []);
   });
+
+  it('a project with screens and no design system (T080): a warning on its row, exit 0', () => {
+    rmSync(path.join(GOOD, '.planning', 'phases', '01-one'), { recursive: true, force: true });
+    write(path.join(GOOD, 'package.json'), '{"dependencies":{"react":"19"}}\n');
+    writeFileSync(REG, `${GOOD}\n`);
+    const r = gsdt('repos', [], { env: env() });
+    const o = strip(r.out);
+    assert.equal(r.status, 0, o);
+    assert.match(o, /⚠ good\s+1 warning: T080/);
+    const d = gsdt('doctor', ['--json', '--repo', GOOD], { env: env() });
+    assert.equal(d.status, 0, d.out);
+    const j = JSON.parse(d.stdout) as { findings: { code: string }[]; warnings: { code: string; message: string; fix: string }[] };
+    assert.deepEqual(j.findings, []);
+    assert.equal(j.warnings[0]?.code, 'T080');
+    assert.match(j.warnings[0]?.message ?? '', /this project has screens \(the code has a UI \(react\)\) but no design system/);
+    assert.match(j.warnings[0]?.fix ?? '', /^gsdt-start -n "Design system" \(a phase of its own/);
+    rmSync(path.join(GOOD, 'package.json'));
+  });
 });
