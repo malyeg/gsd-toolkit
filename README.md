@@ -46,11 +46,14 @@ commands.
 - **The whole phase, in order.** `gsdt-flow-next` reads the phase folder and
   says which step is next: discuss, plan, cross-AI review, execute, verify,
   UI checks, and finish. It can resume at any point.
-- **An analyst before the questions.** In a repo with a knowledge base
-  (`gsdt-domain seed`, once), each phase first studies its field, writes the
-  requirements itself, has a second agent check them, and asks you one sheet
-  of decisions. What it learned is kept in `.planning/domain/` for the next
-  phase.
+- **An analyst before the questions.** In a repo with a knowledge base,
+  each phase first studies its field, writes the requirements itself, has a
+  second agent check them, and asks you one sheet of decisions. What it
+  learned is kept in `.planning/domain/` for the next phase. `gsdt-init` asks
+  whether you want this; on yes it fills the knowledge base right after the
+  plan (`gsdt-domain seed`), lands it by itself when clean, and leaves a short
+  report of what the roadmap misses, what is wrong and what would make it
+  better.
 - **UI quality gates.** For phases with screens: a design system whose look
   you pick from three built style options, who the user is and the jobs they
   come to do, a sketch of that job, a real-browser check at three widths that
@@ -77,7 +80,8 @@ curl -fsSL https://raw.githubusercontent.com/malyeg/gsd-toolkit/main/install.sh 
 
 # 2. Set up a repo and make its plan
 cd ~/projects/my-app
-gsdt-init
+gsdt-init                # asks: tickets, screens, study the business;
+                         # then the plan, then (on yes) the knowledge base
 
 # 3. Work on a phase
 gsdt-start -p 1          # an existing phase; or: gsdt-start -n "description" for new work
@@ -122,7 +126,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 
 | Command | What it does |
 |---|---|
-| `gsdt-init` | Sets up a repo from zero, then opens the session that writes the plan (`/gsd-new-project`, or `/gsd-ingest-docs` when docs exist). It asks whether the project has screens. A new project's roadmap starts with reserved phases: "Foundation" in a repo with no code yet, then "Design system" in a project with screens. The session is told, and `gsdt-init` checks the roadmap when it closes. |
+| `gsdt-init` | Sets up a repo from zero, then opens the session that writes the plan (`/gsd-new-project`, or `/gsd-ingest-docs` when docs exist). It asks whether the project has screens and whether the agent should study the business before each phase (on yes it seeds the knowledge base right after the plan). A new project's roadmap starts with reserved phases: "Foundation" in a repo with no code yet, then "Design system" in a project with screens. The session is told, and `gsdt-init` checks the roadmap when it closes. |
 | `gsdt-start` | Claims a phase and opens a session in its worktree. `-n "desc"` for a new phase, `-p <N>` for an existing one, `--insert <N>` for a hotfix, `--ticket <id>` to link a ticket, `--provider <name>` to pick the agent. |
 | `gsdt-list` | Shows every phase: number, plans done, stage, worktree. Under the table, what is in flight: each attached phase's next step, and each Claude session of the repo — working, or your turn (with the question it stopped on). Read-only. `--milestones` lists the milestones (archived ones, then the current one); `--milestone v1.0` shows one's phases. |
 | `gsdt-board` | A page in your browser with every GSD repo: one card each with how many phases are done, the phases in work and their next step, and on top what is waiting on you. Refreshes itself every 15 s. Read-only; Ctrl-C stops it. |
@@ -136,7 +140,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 |---|---|
 | `gsdt-batch` | Runs several quick tasks as one batch, in its own `batch-*` worktree and a fresh session. Scouts files first, sends tiny items to `gsd-fast`, and reports the cost. Land it with `gsdt-finish batch-…`, or let a clean batch land by itself (`--finish`, or `batch_finish = auto` in `.gsd.conf`). Use it instead of `/gsd-quick-batch`. |
 | `gsdt-batch-report` | Tokens a batch used, per role and per item (read-only, from Claude Code's transcripts). |
-| `gsdt-domain` | The project's knowledge base (`.planning/domain/`): `seed` fills it once (in its own batch worktree); `status`, `facts`, `sources`, `skill` show it; `fold` and `resolve <key>` care for it in the main checkout. |
+| `gsdt-domain` | The project's knowledge base (`.planning/domain/`): `seed` fills it once (in its own batch worktree; `gsdt-init` runs it after the plan, and a clean seed lands itself); `status`, `facts`, `sources`, `skill` show it; `fold` and `resolve <key>` care for it in the main checkout. |
 | `gsdt-reqs` | A phase's requirements: `review N` runs the gap reviewer on the phase's requirements draft, `approve N` turns the draft into the phase's SPEC after your yes. Runs in the phase worktree. |
 | `gsdt-ui` | UI quality steps for phases with screens: design, layout (the user, the jobs, the sketch), browser check and job walk, review, approval. `gsdt-ui walk <file>` walks the jobs of screens you already have. |
 | `gsdt-tracker` | Reads and updates tickets ([docs/trackers.md](docs/trackers.md)). Works in any repo, GSD or not. |

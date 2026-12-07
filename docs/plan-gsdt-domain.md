@@ -174,6 +174,9 @@ landing meets an ordinary merge conflict on `INDEX.md` and is resolved by hand.
   5. the web, only for what is still missing and matters.
 - It ends with a short summary for the user: the topics, the number of facts by
   kind, what it was unsure about. The user looks once, then `gsdt-finish`.
+  (Since 2026-12-07 `gsdt-init` runs the seed after the plan, a clean seed
+  lands itself, and it ends with a report on the roadmap: see "The seed runs
+  by itself" below.)
 
 **A project switches on when it is seeded.** Two tests, both in `src/domain.ts`:
 
@@ -978,6 +981,67 @@ settles a clash; `gsdt-domain review --from` hands in a fallback review.
 
 How the second review is done (§6: `--second`, one numbered list,
 `second: none — <why>`) was written after his yes; it is how, not what.
+
+## The seed runs by itself (2026-12-07)
+
+**The problem.** The steps run only in a repo whose base has
+`.planning/domain/INDEX.md`, and only `gsdt-domain seed`, typed by hand, made
+it. Nothing ran it or named it: `gsdt-init` and `gsdt-start` said nothing and
+doctor had a quiet note. So in a new project the flow skipped the steps
+without a word, while the owner expected them to run.
+
+**The decision.** The seed stays after the roadmap (it needs `.planning/` on
+the base, and the planning interview, `PROJECT.md` and `REQUIREMENTS.md` are
+its best input), but it now happens by itself, before the first phase.
+
+1. **`gsdt-init` asks a third question**, next to the tracker and the
+   screens: should the agent study the business before each phase? Default
+   yes. Asked like the screens question: in a terminal, for a project with no
+   plan yet, while `.gsd.conf` has no `study` key and the base is not seeded.
+   `--study` / `--no-study` answer it; `GSD_STUDY_ASK=always` in tests. No
+   writes `study = off` (through `gsdt-bootstrap-repo --no-study`; a set
+   `study` is kept); yes writes nothing.
+2. **After the plan, the seed.** When the planning session closes with a
+   roadmap (also when the reserved-phases warning was printed) and the answer
+   was yes, `gsdt-init` prints `▶ next: the knowledge base …` and runs
+   `gsdt-domain seed` as a command, with the terminal. If it cannot start, it
+   says why and `gsdt-init` prints `later: gsdt-domain seed`. The seed never
+   changes `gsdt-init`'s exit code; its "Next:" lines follow.
+3. **A clean seed lands itself.** `gsdt-domain seed` has `--finish` (the
+   default) and `--no-finish`, built like `gsdt-batch`'s. With `--finish` the
+   session runs `gsdt-finish <its branch>` as its last action, only when clean:
+   the knowledge base is committed, `gsdt-domain status` names no line that
+   does not fit, nothing is uncommitted, no question is open. Not clean: it
+   prints the `gsdt-finish` line and why. `--resume` carries the same choice.
+4. **The seed ends with a report: missing, wrong, better.** The session holds
+   `ROADMAP.md` and `REQUIREMENTS.md` against what it learned and writes three
+   groups: **Missing** (a feature, rule or phase the business needs that no
+   phase covers), **Wrong** (a requirement or assumption the facts
+   contradict), **Better** (recommendations and enhancements, not needed to
+   ship). At most about 5 items each, each with its source and what to do
+   (`gsdt-start -n "…"`, the `gsdt-idea` skill, or the requirement to fix); an
+   empty group says "nothing found". It never edits the roadmap or the
+   requirements, never creates a ticket, never claims a phase. The report is
+   the session's last message and a committed file,
+   `.planning/domain/SEED-REPORT.md`. That path is safe: only lower-case
+   `<topic>.md` files are topic files (`isTopicFile`), so the fact parser,
+   `gsdt-domain status`' "lines that do not fit", the fold and the sources
+   list never read it. `gsdt-domain status` names it; `gsdt-init` prints its
+   path after the seed (on the base when it landed, in the seed worktree when
+   it did not). The report never blocks the landing; an open question does.
+5. **A set-up repo that is not seeded says so** (a `ROADMAP.md`, the base not
+   seeded, `study` not `off`, no seed in flight; `domainSeedNeed`, the one
+   answer): doctor warns with **T092** ("no knowledge base: phases skip the
+   business steps (study, draft, review, approve, keep)", fix `gsdt-domain
+   seed  (once, in the main checkout; or study = off in .gsd.conf to never)`;
+   in `--json` under `warnings`; the exit status is unchanged; never in
+   `--fix`). A seed in flight is a note naming `gsdt-domain seed --resume`.
+   `gsdt-start` prints the same as one stderr line and never blocks.
+   `gsdt-init` prints it at its end when it did not seed. `gsdt-repos` shows
+   T092 on the row, next to "no knowledge base".
+
+Nothing else changed: `domainOn`, `domainGate`, the file names, `study = off`
+and the seed's refusals are as before.
 
 ## Open
 

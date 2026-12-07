@@ -254,6 +254,13 @@
       <code>--all</code> previews remaining steps, not permission to skip gates.
       Slash names below identify external planning skills; use your provider's
       supported invocation mechanism. Missing capability means handoff, not completion.</p>
+    <p><strong>Before the first phase, once per project:</strong>
+      <code>gsdt-init</code> → the plan (<code>/gsd-new-project</code> or <code>/gsd-ingest-docs</code>) →
+      the knowledge base (<code>gsdt-domain seed</code>: <code>gsdt-init</code> runs it right after the plan
+      when you said yes to the study question; it lands itself when clean and leaves a report of what the
+      roadmap misses, what is wrong and what would make it better) → the first <code>gsdt-start</code>.
+      Without the seed every phase skips the study steps; <code>gsdt-doctor</code> (T092) and
+      <code>gsdt-start</code> say so.</p>
     <div class="diagram">
       <div class="flow">
 
@@ -437,6 +444,7 @@
           <tr><th>Command</th><th>Use it when</th></tr>
         </thead>
         <tbody>
+          <tr><td><code>gsdt-domain seed</code></td><td>Once, after the plan and before the first phase, in the main checkout: fills the knowledge base so each phase studies its field first. <code>gsdt-init</code> runs it for you after a yes; run it by hand when it says so. <code>--resume</code> reopens a seed in flight; <code>--no-finish</code> keeps the landing to you.</td></tr>
           <tr><td><code>/gsd-quick</code></td><td>A small job that does not deserve a whole phase. Still commits properly.</td></tr>
           <tr><td><code>/gsd-fast</code></td><td>Truly tiny — a typo, one line. Three file edits at most.</td></tr>
           <tr><td><code>/gsd-debug</code></td><td>Hunting a bug. Keeps its notes so you can stop and come back.</td></tr>
