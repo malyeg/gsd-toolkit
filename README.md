@@ -46,6 +46,11 @@ commands.
 - **The whole phase, in order.** `gsdt-flow-next` reads the phase folder and
   says which step is next: discuss, plan, cross-AI review, execute, verify,
   UI checks, and finish. It can resume at any point.
+- **An analyst before the questions.** In a repo with a knowledge base
+  (`gsdt-domain seed`, once), each phase first studies its field, writes the
+  requirements itself, has a second agent check them, and asks you one sheet
+  of decisions. What it learned is kept in `.planning/domain/` for the next
+  phase.
 - **UI quality gates.** For phases with screens: a design file, who the
   user is and the jobs they come to do, a sketch of that job, a real-browser
   check at three widths that also walks each job step by step, a review of
@@ -127,6 +132,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 |---|---|
 | `gsdt-batch` | Runs several quick tasks as one batch, in its own `batch-*` worktree and a fresh session. Scouts files first, sends tiny items to `gsd-fast`, and reports the cost. Land it with `gsdt-finish batch-…`, or let a clean batch land by itself (`--finish`, or `batch_finish = auto` in `.gsd.conf`). Use it instead of `/gsd-quick-batch`. |
 | `gsdt-batch-report` | Tokens a batch used, per role and per item (read-only, from Claude Code's transcripts). |
+| `gsdt-domain` | The knowledge base and the requirements steps: `seed` fills `.planning/domain/` once (in its own batch worktree), `review N` runs the gap reviewer on a phase's requirements draft, `approve N` turns the draft into the phase's SPEC after your yes, `status`, `facts`, `sources`, `fold`, `resolve <key>`. |
 | `gsdt-ui` | UI quality steps for phases with screens: design, layout (the user, the jobs, the sketch), browser check and job walk, review, approval. `gsdt-ui walk <file>` walks the jobs of screens you already have. |
 | `gsdt-tracker` | Reads and updates tickets ([docs/trackers.md](docs/trackers.md)). Works in any repo, GSD or not. |
 | `gsdt-planning-repair` | Fixes `ROADMAP.md` / `STATE.md` after a bad merge. `--check` for CI. |
@@ -154,6 +160,7 @@ words instead of typing commands:
 | `gsdt-tracker` | Read, update, create or search tickets. |
 | `gsdt-batch` | Run a batch of small tasks (started with `gsdt-batch`). |
 | `gsdt-idea` | Start from an idea, a rough requirement or a thin ticket: talk it through, then get the ticket and the `gsdt-start` line. Claims nothing until you run that line. |
+| `gsdt-domain` | Be the business analyst: learn the project's field once (the seed), then for each phase study, write the requirements, get them reviewed, and ask you only what the owner must decide. |
 | `gsdt-ux` | Make screens easy to use: agree the user and their jobs before a sketch, pick the right pattern (a popup or its own page, a dropdown or a search), judge the built jobs with fresh eyes, or audit a screen you already have and get a fix list. |
 
 ## Providers
@@ -186,6 +193,7 @@ review_provider = codex       # who does the cross-AI plan review: claude, codex
 flow = strict                 # enforce the phase step order
 tracker = clickup             # none (default), clickup or custom
 compact_at = 300000           # compact agent sessions at this many tokens (default)
+study = off                   # no study / requirements steps, even with a knowledge base
 ```
 
 Base branch, worktree folder, install and test commands, models, UI gates

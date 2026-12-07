@@ -130,6 +130,7 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 | `tracker_status_start`, `tracker_status_finish` | Ticket status set by `gsdt-start` / `gsdt-finish` |
 | `tracker_list` | Where a new ticket is created (ClickUp: a list id). The `gsdt-idea` skill reads it from `gsdt-tracker config` (`list=`); `git config gsdt-tracker.list <id>` sets it for one clone |
 | `ui_gates` | UI quality gates: `warn` (default), `strict` (the guard and `gsdt-finish` enforce), `off` |
+| `study` | The requirements steps (study, draft, gap review, approval, keep) in a repo with a knowledge base (`.planning/domain/INDEX.md` on the base, made by `gsdt-domain seed`): `on` (default) or `off` (no steps, the plain rules). Read from the main checkout |
 | `copy_files` | Gitignored files `gsdt-start` copies into a new worktree besides the default ones: a comma list of paths/globs (`config/*.yml, apps/api/.env.staging`; copied as named, even a production env). `none` = no env files. Default: `.env` and `.env.<x>` where every part is `local`, `dev`, `develop`, `development`, `e2e` or `test` (any folder, not `node_modules`); prod, staging and other names are left out and listed |
 | `ui_min_font` | Smallest text size `gsdt-ui check` accepts, in px: 8–32, default `12` |
 | `planning_size` | What to do when `.planning/ROADMAP.md`, `STATE.md`, `REQUIREMENTS.md` or `PROJECT.md` is over `planning_max_kib` (GSD reads them at nearly every step): `warn` (default: a warning in `gsdt-start` and `gsdt-flow-next`, doctor T028) / `strict` (`gsdt-start` refuses a NEW phase; `-p` still attaches; doctor T028 is a finding) / `off` |
@@ -138,6 +139,15 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 | `ui_url` | App address for `gsdt-ui check` / `shots`; default `http://localhost:{port}`; `{port}` / `{port:<base>}` = the phase's derived port. A phase's `url:` in `<P>-LAYOUT.md` wins (projects with several apps) |
 
 `gsdt-doctor` reports any other key as a likely typo (T017).
+
+For the requirements' gap review (`gsdt-domain review <N>`) the toolkit does run
+the reviewer itself, once, read-only, in the phase worktree, with the brief on
+stdin: `codex exec --ephemeral -s read-only -C <worktree> --skip-git-repo-check -o <file> -`
+for `codex`, `claude --tools Read,Grep,Glob -p -` (with `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`
+and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) for `claude`. `agy` and `custom` have no run:
+exit 3 `reason=no-run-for-provider`, and a fresh helper reviews with `--print-brief` /
+`--from`. The seed session's prompt per provider: `/gsdt-domain seed` (Claude), a
+plain request naming the skill (Codex), the skill file (custom).
 
 `review_provider` selects a request, not a built-in subprocess runner. The external
 `gsd-review` skill supports the named flags (`--claude`, `--codex`, `--agy`); its installation and CLI access

@@ -7,6 +7,19 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.16.0
+
+Claude as the business analyst the project does not have ([docs/plan-gsdt-domain.md](docs/plan-gsdt-domain.md)). Off until a project is seeded; nothing changes for a repo that never runs `gsdt-domain seed`.
+
+- **A knowledge base per project.** `.planning/domain/` holds what the project knows about its field: `INDEX.md` first, one file per topic, `SOURCES.md` (where the truth lives: the code, a folder of reference screens, a law). Each fact is one line with its kind (`decision`, `rule`, `product`, `code`), its state (`confirmed`, `not-confirmed`, `disputed`, `replaced`), its source and its date. `gsdt-domain seed` fills it once, in its own batch worktree and session; you look once and land it with `gsdt-finish`.
+- **Requirements before discuss.** In a seeded repo each phase now starts with four steps before `/gsd-discuss-phase`: **study** (the agent learns the field and writes `<P>-BRIEFING.md` with a level: light, targeted, full or skip), **draft** (it writes the requirements itself, `<P>-REQS-DRAFT.md`, in gsd-core's SPEC format, with its guesses marked and at most ten decisions only you can make), **gap review** (a second agent that did not write them checks them against a ten-line checklist: `gsdt-domain review <N>` runs Codex or Claude once, read-only; a `full` phase gets two reviewers) and **approve** (you read one sheet and answer in one line; `gsdt-domain approve <N>` turns the draft into `<P>-SPEC.md`, which discuss and the planner take as the locked requirements). Discuss then asks only what is left.
+- **Keep what was learned.** After discuss, the **keep** step writes `<P>-DOMAIN.md`: the lasting facts the phase found, or `nothing: <why>`. `gsdt-finish` folds it into `.planning/domain/` after the phase is merged and pushed, in its own commit, so it never holds a landing back. Two phases that say different things about one fact: both lines become `disputed`, the finish says so, and `gsdt-domain resolve <key>` settles it with your answer.
+- **The rules know it.** In a seeded repo `gsdt-rules` prints the new order (`ticket → study → requirements draft → gap review → requirements approval → discuss → keep → …`), names the requirements among your decisions, and tells every session to read `INDEX.md` before a product choice.
+- **Enforced like the other steps.** With `flow = strict` the guard refuses `/gsd-discuss-phase` and `/gsd-plan-phase` while a draft waits for its review or your yes, and `gsdt-finish` refuses such a phase; without it the finish warns. An open keep step only warns.
+- **Doctor, list and repos.** `study` is a `.gsd.conf` key (`off` = no steps). Doctor: T091 for disputed facts (a warning), notes for a big `INDEX.md`, lines that do not parse and phase files not folded yet, T040 for a merged phase whose requirements or keep step is open, and a `"domain"` field in `--json`. `gsdt-repos` adds "no knowledge base" or "N disputed" to a repo's row; `gsdt-list` adds a line for disputed facts.
+- **Not changed for phases in work.** A phase whose discuss started before this release (or before the seed), a worktree branched before the seed, and a batch get no new step. `gsdt-start --no-flow` in a seeded repo says once that the flow would study first.
+- **New command `gsdt-domain`, new skill `gsdt-domain`** (26 commands).
+
 ## 0.15.1
 
 - **`gsdt-doctor` no longer flags backlog phases.** gsd-core writes a `/gsd-capture --backlog` idea as a `999.x` phase under `## Backlog`, with no checklist or Progress row on purpose. Doctor reported each one as T022 and T023. It now skips `999.x` for those two checks. The note "cross-references … must read 'phase-13'" now shows only next to a wrong-tick finding (T021), the one it explains.

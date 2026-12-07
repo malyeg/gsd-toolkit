@@ -94,7 +94,7 @@ Flags and config keys are complete as of 2026-09-25; `<cmd> --help` is authorita
 
 | Feature | Where |
 |---|---|
-| Resumable step engine: ticket (only with a tracker) → discuss → ui-decision → design-system → layout → ui-phase → plan → review → replan → execute → verifier → gaps → ui-check → ui-look → verify-work → code-review → ui-approve → ui-review → validate → secure → done | `gsdt-flow-next` |
+| Resumable step engine: ticket (only with a tracker) → with a knowledge base: study → draft → gap-review → approve → discuss → keep (with a knowledge base) → ui-decision → design-system → layout → ui-phase → plan → review → replan → execute → verifier → gaps → ui-check → ui-look → verify-work → code-review → ui-approve → ui-review → validate → secure → done | `gsdt-flow-next` |
 | Reads artifacts only, so it survives crashes and `/clear` | `gsdt-flow-next` |
 | Detects an unfolded review (`replan`) from commit times of REVIEWS vs PLAN | `gsdt-flow-next` |
 | `--all` preview, `--json`, `--ui` / `--no-ui` | `gsdt-flow-next` |
@@ -106,6 +106,23 @@ Flags and config keys are complete as of 2026-09-25; `<cmd> --help` is authorita
 | Agent-facing driver skill with human stop points (discuss, design system + sketch, screens, review, UI approval) | `skills/gsdt-flow` |
 | Discuss starts from the saved ticket (`<P>-TICKET.md`): its scope is carried in and not asked again | `skills/gsdt-flow` |
 | Doctor report of merged phases that skipped a mandatory step (T040: flow steps with `flow = strict`, `ui-check` / `ui-approve` with `ui_gates = strict`; `flow_since` cutoff, `flow_skip` single phases shown as a note) | `gsdt-doctor` |
+
+## 6a. The requirements and the knowledge base ([plan-gsdt-domain.md](plan-gsdt-domain.md))
+
+| Feature | Where |
+|---|---|
+| A knowledge base per project: `.planning/domain/` (`INDEX.md` first, one file per topic, `SOURCES.md`, `FOLDED`), fact lines `- [<kind>·<state>] <key> — <fact> (<source>, <date>)`, kinds `decision`, `rule`, `product`, `code`, states `confirmed`, `not-confirmed`, `disputed`, `replaced` | `src/domain.ts` |
+| Filled once by `gsdt-domain seed`: its own `batch-<date>-domain-seed` worktree and session, landed with `gsdt-finish`; a project is on once `INDEX.md` is on the base branch (`domainSeeded`), a worktree once its HEAD has it (`domainOn`); `study = off` turns it off | `gsdt-domain`, `src/domain.ts` |
+| Five steps, one table (`domainGate`, the one answer): study (`<P>-BRIEFING.md`, `level: light / targeted / full / skip`) → draft (`<P>-REQS-DRAFT.md`, gsd-core's SPEC format, never named `-SPEC.md`) → gap-review (`<P>-GAP-REVIEW.md`: ten checklist lines, findings `G<n>`, one answer line each; two reviewers on a `full` phase) → approve (`<P>-REQS-SHEET.md`, your yes, `<P>-SPEC-APPROVAL.md` with the hashes; the draft becomes `<P>-SPEC.md`) → after discuss, keep (`<P>-DOMAIN.md`) | `gsdt-flow-next`, `src/domain.ts` |
+| A phase whose discuss started before a briefing, a worktree branched before the seed, a batch: no domain step | `src/domain.ts` |
+| The gap reviewer runs once, read-only, in the phase worktree: `codex exec` (sandbox read-only) or `claude -p` (read tools, no CLAUDE.md); exit 3 with `reason=` when it cannot run or its answer does not count, then a fresh helper reviews (`--print-brief`, `--from`) | `gsdt-domain review`, `src/provider.ts` (`reviewerRun`), `src/domain-text.ts` |
+| A review counts only when `gapReviewProblem` finds nothing (all ten lines checked, no usage-limit text, the draft's hash) | `src/common.ts` |
+| `flow = strict`: the guard refuses `/gsd-discuss-phase` and `/gsd-plan-phase` while a draft waits (`--prd` and `GSD_SKIP_GUARD=1` excepted), the finish refuses; otherwise the finish warns. An open `keep` only warns | `gsdt-worktree-guard`, `flowFinishGate` |
+| The fold: after a finish has merged and pushed, the landed `<P>-DOMAIN.md` files go into the topic files (same claim: nothing; `replaces:` retires the old line; another claim: both `disputed`), one commit of `.planning/domain/` only, pushed with three tries (taken back on a rejected push); never blocks a landing | `gsdt-wt-finish`, `domainFold` |
+| `gsdt-domain resolve <key> [--keep <n>]` settles a disputed fact with the user's answer | `gsdt-domain` |
+| The rules every session loads name the new order and the knowledge base in a seeded repo | `gsdt-rules` |
+| Doctor: `study` key, T091 disputed facts (a warning), notes (not seeded, a big `INDEX.md`, lines that do not parse, files not folded), T040 for a merged phase whose requirements or keep step is open, `--json` `"domain"`; `gsdt-repos` adds "no knowledge base" / "N disputed"; `gsdt-list` a line for disputed facts | `gsdt-doctor`, `gsdt-repos`, `gsdt-list` |
+| The know-how (study, draft, review, the sheet, keep, the seed) | `skills/gsdt-domain` |
 
 ## 6b. UI quality gates ([ui-quality-plan.md](ui-quality-plan.md))
 
@@ -223,6 +240,7 @@ Flags and config keys are complete as of 2026-09-25; `<cmd> --help` is authorita
 | `src/spawn.ts` | the process and path layer: PATHEXT lookup, `.cmd` and `sh` scripts on Windows, path normalizing |
 | `src/ticket.ts` | GSD side of tickets: `tk-<id>` tags (parse, extract, match), `trackerWhich` |
 | `src/tracker/` | gsdt-tracker's own settings, id parsing, ClickUp and custom adapters (standalone: imports only `node:*` and each other) |
+| `src/domain.ts`, `src/domain-text.ts` | the knowledge base (fact parser, sources, `domainSeeded`, `domainOn`, `domainGate`, the fold, resolve); the gap reviewer's brief |
 | `src/ui.ts`, `src/ui-check.ts` | UI gates (`ui_gates`, DESIGN.md / LAYOUT / SHOTS state, sketch winner, Playwright lookup, the DESIGN and LAYOUT templates); the browser runner behind `gsdt-ui check` |
 | `src/commands/` | one file per command, each exporting `main(argv)` |
 | `src/launch.mjs` | the entry every command goes through: checks Node >= 24, loads the TypeScript (from a checkout) or the compiled `dist/` (from npm) |
