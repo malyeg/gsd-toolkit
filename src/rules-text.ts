@@ -79,6 +79,18 @@ skip a step without asking. \`gsdt-flow-next\` asks for each step (\`ui_gates\` 
 \`.gsd.conf\`).
 `;
 
+// Only while the repo has no ROADMAP.md (the session that makes it): read the project's source documents through a helper.
+export const RULES_SOURCES = `
+Source documents (a new project's notes, decks, specs, call write-ups; files
+or links): don't read them in this session, where each one stays in the
+context until the end. Start one helper (a subagent) that reads them all and
+writes one brief, \`docs/BRIEF.md\`: the scope, the decisions, the numbers and
+the open questions, each with the file or link it came from. Read only the
+brief; for one more detail, search the source for it, never read it whole,
+and never read the same source twice. An agent with no helpers reads each
+source once, in parts, and writes the brief before it goes on.
+`;
+
 // Only while the repo has no ROADMAP.md (\`reservedPhases\`, src/reserved.ts): what the roadmap of a
 // new project starts with. @@LIST@@ = \`reservedList\`; the two "=" lines are added per reserved phase.
 export const RULES_RESERVED = `

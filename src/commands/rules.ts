@@ -78,9 +78,11 @@ export function rulesFor(repo: string, hook: boolean): Rules {
   }
   const ui = uiGates(m);
   const providers = confProviders(m);
+  // no roadmap yet = the session that makes it: it is told what the roadmap starts with
+  // and how to read the project's source documents
+  const fresh = !isFile(`${m}/.planning/ROADMAP.md`);
   const text = chomp(
-    // no roadmap yet = the session that makes it: it is told what the roadmap starts with
-    rulesText(ui === 'off' ? 'off' : 'on', confGet(m, 'study') !== 'off' && domainSeeded(m), isFile(`${m}/.planning/ROADMAP.md`) ? [] : reservedPhases(m)) +
+    rulesText(ui === 'off' ? 'off' : 'on', confGet(m, 'study') !== 'off' && domainSeeded(m), fresh ? reservedPhases(m) : [], fresh) +
       repoValues(providers, providers.split(',')[0] as string, base(m), wtdir(m), ui, flowMode(m)),
   );
   return { text: `${hook ? `GSD toolkit rules (gsdt-rules, gsd-toolkit ${gsdVersion()}) — follow them in this repo; .gsd/INSTRUCTIONS.md has its settings.\n\n` : ''}${text}\n`, exit: 0, stderr: '' };

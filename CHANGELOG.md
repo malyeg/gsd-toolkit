@@ -7,6 +7,10 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.18.1
+
+- **A new project's planning session reads its source documents through a helper.** While the repo has no `ROADMAP.md`, `gsdt-rules` now tells the session: don't read the notes, decks, specs and call write-ups yourself. Start one helper that reads them all and writes one brief, `docs/BRIEF.md` (the scope, the decisions, the numbers and the open questions, each with where it came from), then read only the brief. For one more detail, search the source; never read a whole source again. Why: in one real session the documents, some read twice, took the context from 64k to 220k tokens in two prompts, and each one stays in the context to the end.
+
 ## 0.18.0
 
 - **The user picks the look from three built style options.** The design-system step no longer starts with words. The agent builds one sample screen of the product (its main job, with real words) three times, in three clearly different styles, with `/gsd-sketch`. The user opens them and picks one, or names the parts to mix; a mix is built as a new option and shown again. `DESIGN.md` is then filled from the winner. The new `style:` line in `DESIGN.md` names the sketch folder (`style: existing <where>` for a look the project already has), and `gsdt-flow-next` says what is open: no style yet, a folder that is not there, fewer than three options, no winner, then the stub. A `DESIGN.md` from before this release (no `style:` line) is judged as before: a filled one never fails.
