@@ -60,7 +60,9 @@ commands.
 - **Cheaper small tasks.** `gsdt-batch` runs a list of quick tasks in one
   batch worktree, and `gsdt-batch-report` shows what it cost.
 - **Ticket sync.** Phases link to ClickUp tickets (or any tracker, through a
-  script) and move them along as work starts and lands.
+  script) and move them along as work starts and lands. `gsdt-init` asks
+  where the tickets live, and for your ClickUp token when this machine has
+  none.
 - **A health check.** `gsdt-doctor` finds setup problems and names the
   command that fixes each one. It also shows what GSD adds to your context,
   and what you could hide.

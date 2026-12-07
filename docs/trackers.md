@@ -101,6 +101,15 @@ none). A script passes `gsdt-init --tracker none|clickup|custom`
 (`--tracker-command <script>` for custom); `gsdt-bootstrap-repo` takes the same
 flags.
 
+With `tracker = clickup` (picked, passed, or already there) `gsdt-init` asks
+`gsdt-tracker config` whether this machine has a token. When it has none, and
+`gsdt-init` runs in a terminal, it says so and runs `gsdt-tracker login` before
+the planning session: you paste the token (typing is hidden), ClickUp checks
+it, and it is saved. A token ClickUp refuses is asked again, three tries in
+all. Enter skips; then, as with no terminal (a script, `gsdt-doctor --fix`),
+the end of `gsdt-init` says to run `gsdt-tracker login` later. It never stops
+`gsdt-init`, and `gsdt-bootstrap-repo` never asks.
+
 A tracker failure is only a note. It never blocks a claim or a merge.
 With `tracker = none` the `ticket` flow step is skipped.
 
