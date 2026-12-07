@@ -114,6 +114,11 @@ describe('configuration and rendering', () => {
   it('Claude flow prompt is explicit', () => assert.ok(argLines('claude', 'flow').includes('/gsdt-flow 7')));
   it('Codex discuss prompt is natural language', () => assert.ok(argLines('codex', 'discuss').some((l) => l.includes('Discuss GSD phase 7'))));
   it('Codex flow prompt is natural language', () => assert.ok(argLines('codex', 'flow').some((l) => l.includes('gsdt-flow skill'))));
+  it('the domain-seed prompt per provider', () => {
+    assert.equal(providerPrompt('claude', 'domain-seed', '/pkg/skills/gsdt-domain/SKILL.md'), '/gsdt-domain seed');
+    assert.match(providerPrompt('codex', 'domain-seed', '/pkg/skills/gsdt-domain/SKILL.md'), /^Use the gsdt-domain skill, part seed/);
+    assert.match(providerPrompt('custom', 'domain-seed', '/pkg/skills/gsdt-domain/SKILL.md'), /the part "seed" of the gsdt-domain skill, the file \/pkg\/skills\/gsdt-domain\/SKILL\.md/);
+  });
   it('rendering shell-quotes cwd and prompt', () => assert.ok(providerRender('/tmp/a b', 'fake', 'quote " and $ safe').includes('/tmp/a\\ b')));
   it('missing executable still renders in print-only mode', () => {
     assert.equal(commandOnPath('provider-does-not-exist'), null);

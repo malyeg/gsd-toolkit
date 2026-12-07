@@ -608,7 +608,7 @@ export function sessionResolve(repo: string, what: string): Result<Session> {
 
 // ── prompts, argv, rendering ────────────────────────────────────────────────
 
-/** gsd_provider_prompt — provider, kind (discuss|flow|batch|new|ingest), phase-or-text ('' for an unknown kind) */
+/** gsd_provider_prompt — provider, kind (discuss|flow|batch|domain-seed|new|ingest), phase-or-text ('' for an unknown kind) */
 export function providerPrompt(p: string, kind: string, n = ''): string {
   switch (kind) {
     case 'discuss':
@@ -632,6 +632,16 @@ export function providerPrompt(p: string, kind: string, n = ''): string {
       if (p === 'codex') return `Use the gsdt-batch skill to run this task list or brief as one batch: ${n}`;
       if (p === 'custom') {
         return `Run this task list or brief as one batch, following the gsdt-batch skill steps (scout, sort, gsd-quick-batch, gsd-fast, gsdt-batch-report): ${n}`;
+      }
+      return '';
+    case 'domain-seed':
+      // n = the path of the packaged skill file (gsdt-domain skill): custom has no skill folder
+      if (p === 'claude') return '/gsdt-domain seed';
+      if (p === 'codex') {
+        return "Use the gsdt-domain skill, part seed: fill this project's knowledge base (.planning/domain/) once, from its past decisions, its own notes and the sources the user names. Commit, then show the user the short summary.";
+      }
+      if (p === 'custom') {
+        return `Fill this project's knowledge base (.planning/domain/) once: follow the part "seed" of the gsdt-domain skill, the file ${n} (gsdt-domain skill prints its path). Commit, then show the user the short summary.`;
       }
       return '';
     case 'new':
@@ -673,6 +683,29 @@ export function providerArgv(p: string, c: string, prompt: string, model = '', c
   if (named && session.remote) argv.push('--remote-control', session.name);
   argv.push(prompt);
   return { ok: true, value: argv };
+}
+
+/**
+ * The one-shot, read-only gap-review run of a reviewer (gsdt-domain review): the program, its argv,
+ * the extra environment, and where the answer comes out. The prompt goes in on stdin. null = this
+ * build has no run for the reviewer (agy, custom: the working agent's fallback helper reviews).
+ * Codex writes its last message to the file (-o) and its stdout is dropped (gsd-core's codex lane);
+ * Claude prints the answer, with only the read tools and without CLAUDE.md or memory (gsd-core's claude lane).
+ */
+export type ReviewerRun = { cmd: string; args: string[]; env: Record<string, string>; output: 'file' | 'stdout' };
+export function reviewerRun(rp: string, worktree: string, outFile: string): ReviewerRun | null {
+  if (rp === 'codex') {
+    return { cmd: 'codex', args: ['exec', '--ephemeral', '-s', 'read-only', '-C', worktree, '--skip-git-repo-check', '-o', outFile, '-'], env: {}, output: 'file' };
+  }
+  if (rp === 'claude') {
+    return {
+      cmd: 'claude',
+      args: ['--tools', 'Read,Grep,Glob', '-p', '-'],
+      env: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+      output: 'stdout',
+    };
+  }
+  return null;
 }
 
 // bash's `printf %q` (bash 5, and 3.2 with a locale set): a string holding a

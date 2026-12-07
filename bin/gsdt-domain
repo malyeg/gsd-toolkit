@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+#
+# gsdt-domain — the business-analyst steps of a phase: the knowledge base of
+# the field (.planning/domain/), the gap review of the requirements draft, the
+# owner's yes, and the fold of what each phase learned.
+#
+# Usage:
+#   gsdt-domain seed [--resume]       fill the knowledge base once (main checkout)
+#   gsdt-domain status [--json]       what the project knows
+#   gsdt-domain sources               the trusted sources, with their full paths
+#   gsdt-domain facts [--base] [--topic <t>]
+#   gsdt-domain skill                 the path of the skill file
+#   gsdt-domain review [<N>] [--print-brief | --from <file> [--second] --reviewer <who> | --no-second <why>]
+#   gsdt-domain approve [<N>]         after the owner's yes
+#   gsdt-domain fold                  fold the phases' <P>-DOMAIN.md files in
+#   gsdt-domain resolve <key> [--keep <n>]
+#
+# What each one does: gsdt-domain --help.
+set -uo pipefail
+
+# Written in TypeScript (src/commands/domain.ts, which holds the --help text);
+# this launcher only finds the package.
+SELF=$0
+while [ -L "$SELF" ]; do t=$(readlink "$SELF"); case "$t" in /*) SELF=$t ;; *) SELF="$(dirname "$SELF")/$t" ;; esac; done
+if ! command -v node >/dev/null 2>&1; then
+  echo "gsdt-domain: needs Node.js >= 24 (node not found on PATH)" >&2
+  exit 1
+fi
+exec node "$(cd "$(dirname "$SELF")/.." && pwd)/src/launch.mjs" domain "$@"

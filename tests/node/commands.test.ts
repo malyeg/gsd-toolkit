@@ -801,3 +801,30 @@ describe('the gsdt-idea skill — the step before gsdt-start', () => {
     has('the toolkit rules (gsdt-rules) send an idea to the skill', rulesText('off'), 'run the `gsdt-idea` skill on it first');
   });
 });
+
+describe('gsdt-domain — the 26th command and its skill', () => {
+  it('is a command: package.json bin, the launcher, --help', () => {
+    const pkg = JSON.parse(read(path.join(PKG, 'package.json'))) as { bin: Record<string, string> };
+    is('package.json bin', pkg.bin['gsdt-domain'], 'dist/bin/gsdt-domain.js');
+    is('26 commands', Object.keys(pkg.bin).length, 26);
+    const lock = JSON.parse(read(path.join(PKG, 'package-lock.json'))) as { packages: Record<string, { bin?: Record<string, string> }> };
+    is('package-lock.json bin', lock.packages['']?.bin?.['gsdt-domain'], 'dist/bin/gsdt-domain.js');
+    const launcher = read(path.join(PKG, 'bin', 'gsdt-domain'));
+    has('the launcher runs launch.mjs domain', launcher, /launch\.mjs" domain "\$@"$/m);
+    for (const [name] of Object.entries(pkg.bin)) ok(`${name}: a bin/ launcher`, exists(path.join(PKG, 'bin', name)));
+    const h = gsdt('gsdt-domain', ['--help']);
+    is('--help: exit 0', h.status, 0);
+    for (const sub of ['seed', 'status', 'sources', 'facts', 'skill', 'review', 'approve', 'fold', 'resolve']) has(`--help names ${sub}`, h.stdout, `gsdt-domain ${sub}`);
+    is('no subcommand: exit 64', gsdt('gsdt-domain', []).status, 64);
+    is('an unknown subcommand: exit 64', gsdt('gsdt-domain', ['nope']).status, 64);
+  });
+  it('the skill matches the command', () => {
+    const sk = read(path.join(PKG, 'skills/gsdt-domain/SKILL.md'));
+    has('its name', sk, /^name: gsdt-domain$/);
+    hasnt('provider-neutral: no literal Skill() calls', sk, 'Skill(');
+    for (const c of ['gsdt-domain review <N> --print-brief', 'gsdt-domain review <N> --from <file>', '--second --reviewer', 'gsdt-domain review <N> --no-second', 'gsdt-domain approve <N>', 'gsdt-domain facts --base', 'gsdt-domain resolve <key> --keep <n>', 'gsdt-domain status', 'gsdt-domain sources']) {
+      has(`the skill names ${c}`, sk, c);
+    }
+    has('the draft is never named SPEC', sk, 'never name it <P>-SPEC.md');
+  });
+});
