@@ -294,19 +294,26 @@ test('a promoted SPEC fixture is the phase spec to the real gsd-core; its two ta
   write(path.join(P, '.planning', 'ROADMAP.md'), '# Roadmap\n\n### Phase 7: open approvals\n\n**Goal:** out-of-network approvals\n');
   const draft = readLF(path.join(PKG, 'tests', 'fixtures', 'domain', '07-REQS-DRAFT.md'));
   write(path.join(pd, '07-REQS-DRAFT.md'), draft);
+  // gsd-core reports the spec in its init facts (has_spec, spec_path) in newer releases; an older one
+  // (CI pins 1.18.0) finds it in the plan-phase workflow with `ls <phase>/*-SPEC.md` minus -AI-/-UI-SPEC.
   const init = (q: string): { has_spec?: boolean; spec_path?: string } => {
     const r = run(GSD_RUN as string, ['query', q, '7', '--project-dir', P]);
     ok(`gsd_run query ${q} runs: ${r.out.slice(0, 300)}`, r.status === 0);
     return JSON.parse(r.stdout) as { has_spec?: boolean; spec_path?: string };
   };
-  ok('a draft is not a spec (init.plan-phase has_spec = false)', init('init.plan-phase').has_spec === false);
+  const reports = 'has_spec' in init('init.plan-phase');
+  const oldRule = (): string[] => readdirSync(pd).filter((n) => /-SPEC\.md$/.test(n) && !/-(AI|UI)-SPEC\.md$/.test(n));
+  if (reports) ok('a draft is not a spec (init.plan-phase has_spec = false)', init('init.plan-phase').has_spec === false);
+  else ok(`a draft is not a spec (the plan-phase workflow's ls finds: ${oldRule().join(', ') || 'nothing'})`, oldRule().length === 0);
   write(path.join(pd, '07-SPEC.md'), draft); // what gsdt-domain approve does: the draft, renamed
   rmSync(path.join(pd, '07-REQS-DRAFT.md'));
-  for (const q of ['init.plan-phase', 'init.phase-op']) {
-    const j = init(q);
-    ok(`${q}: has_spec`, j.has_spec === true);
-    ok(`${q}: spec_path is 07-SPEC.md (${j.spec_path})`, (j.spec_path ?? '').endsWith('/07-open-approvals/07-SPEC.md'));
-  }
+  if (reports) {
+    for (const q of ['init.plan-phase', 'init.phase-op']) {
+      const j = init(q);
+      ok(`${q}: has_spec`, j.has_spec === true);
+      ok(`${q}: spec_path is 07-SPEC.md (${j.spec_path})`, (j.spec_path ?? '').endsWith('/07-open-approvals/07-SPEC.md'));
+    }
+  } else ok(`the promoted SPEC is what the plan-phase workflow's ls finds (${oldRule().join(', ')})`, oldRule().join() === '07-SPEC.md');
   const lib = path.join(path.dirname(realpathSync(GSD_RUN as string)), 'lib', 'spec-section.cjs');
   ok(`gsd-core's spec-section reader is there (${lib})`, existsSync(lib));
   for (const [key, rows] of [['edges', 2], ['prohibitions', 1]] as const) {

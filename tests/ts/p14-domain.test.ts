@@ -20,6 +20,9 @@ import {
 } from '../../src/domain.ts';
 import { repo, sh, tmp, write } from './helpers.ts';
 
+// The fold commits in-process (domainFold): give git an identity, as a CI runner has none.
+for (const [k, v] of [['GIT_AUTHOR_NAME', 't'], ['GIT_AUTHOR_EMAIL', 't@t'], ['GIT_COMMITTER_NAME', 't'], ['GIT_COMMITTER_EMAIL', 't@t']] as const) process.env[k] ??= v;
+
 const WIN = process.platform === 'win32';
 const G = (dir: string, ...args: string[]): string => sh(dir, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args]);
 const commitAll = (dir: string, msg = 'c'): void => {
