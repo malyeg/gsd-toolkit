@@ -51,10 +51,12 @@ commands.
   requirements itself, has a second agent check them, and asks you one sheet
   of decisions. What it learned is kept in `.planning/domain/` for the next
   phase.
-- **UI quality gates.** For phases with screens: a design file, who the
-  user is and the jobs they come to do, a sketch of that job, a real-browser
-  check at three widths that also walks each job step by step, a review of
-  looks and of ease, and your sign-off, before the phase can land.
+- **UI quality gates.** For phases with screens: a design system whose look
+  you pick from three built style options, who the user is and the jobs they
+  come to do, a sketch of that job, a real-browser check at three widths that
+  also walks each job step by step and holds every color and font to the
+  style page, a review of looks and of ease, and your sign-off, before the
+  phase can land.
 - **Cheaper small tasks.** `gsdt-batch` runs a list of quick tasks in one
   batch worktree, and `gsdt-batch-report` shows what it cost.
 - **Ticket sync.** Phases link to ClickUp tickets (or any tracker, through a

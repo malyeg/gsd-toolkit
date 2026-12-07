@@ -126,6 +126,9 @@ waive: C3 | /blog | 375 | .brand-tag | brand color, agreed with <user> [#31]
   | C6 | uncaught page errors = failure; console errors are listed only `[#16]` | failure / listed |
   | C7 | the page's `main_button:`: exactly one match, inside the first screen, not covered (5 points) `[#17]` | failure; `none` = not applicable; no line = **not checked** |
   | C8 | load failed, HTTP >= 400, landed on another address (login redirect), or the `expect:` text is missing `[#18]` | failure |
+  | C9 | a walked job: a step could not be done (0.15.0, `docs/plan-ux.md`) | failure, not waivable |
+  | C10 | a walked job: more actions than `budget:` (0.15.0, `docs/plan-ux.md`) | failure, not waivable |
+  | C11 | a color or font that the style page (`style_page:` of DESIGN.md) does not show; also at every step of a walked job, once per value per walk (0.18.0, `docs/plan-style-options.md`). Reads text colors, backgrounds that are not see-through, borders with a width, the first font of each stack; not pictures, SVG, gradients, shadows, `::before`/`::after`, hover or focus | failure, waivable by color or font; `style_page:` empty or the page does not open = **not checked**; no `style_page:` line = listed |
 
 - "Not checked" is never a pass: it is counted in `unchecked:`, and under
   `ui_gates = strict` the status is `failed`.
@@ -135,7 +138,7 @@ waive: C3 | /blog | 375 | .brand-tag | brand color, agreed with <user> [#31]
   could not finish records `status: error` and removes the old pictures, so
   an old pass never stays in place.
 - **Waivers `[#31]`.** `waive: <check> | <page> | <size> | <target> | <reason>`
-  in LAYOUT; `*` matches any page, size or target. A waived finding is
+  in LAYOUT (C1, C3–C7, C11); `*` matches any page, size or target. A waived finding is
   listed, not counted. A malformed line stops the run. No expiry: a waiver
   lives and ends with its phase.
 - `<P>-UI-CHECK.md`:
