@@ -140,7 +140,7 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 
 `gsdt-doctor` reports any other key as a likely typo (T017).
 
-For the requirements' gap review (`gsdt-domain review <N>`) the toolkit does run
+For the requirements' gap review (`gsdt-reqs review <N>`) the toolkit does run
 the reviewer itself, once, read-only, in the phase worktree, with the brief on
 stdin: `codex exec --ephemeral -s read-only -C <worktree> --skip-git-repo-check -o <file> -`
 for `codex`, `claude --tools Read,Grep,Glob -p -` (with `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`

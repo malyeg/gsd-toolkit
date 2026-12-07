@@ -7,6 +7,13 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.19.0
+
+- **A phase's requirements have their own command: `gsdt-reqs`.** `gsdt-domain` did two jobs under one name. Now `gsdt-reqs review [<N>]` runs the gap review of the requirements draft and `gsdt-reqs approve [<N>]` records the owner's yes. They work exactly as `gsdt-domain review` / `approve` did: the same flags (`--print-brief`, `--from <file>`, `--second`, `--reviewer`, `--no-second`, `--repo`), the same output, the same exit codes (3 with `reason=…` when the review does not count), and only in the phase's own worktree. `gsdt-flow-next`, the skills and every message now name `gsdt-reqs`.
+- **`gsdt-domain` keeps the knowledge base**: `seed`, `status`, `sources`, `facts`, `skill`, `fold`, `resolve`. Its help is grouped by when you use it: once per project, look at it, care in the main checkout.
+- **No alias.** `gsdt-domain review …` and `gsdt-domain approve …` do nothing and print one line with the new command and the same arguments, for example `gsdt-domain review moved: run  gsdt-reqs review 7` (on stderr, exit 64). An agent with an older skill text reads it and goes on.
+- **Nothing in a phase's files changed.** The file names (`<P>-REQS-DRAFT.md`, `<P>-GAP-REVIEW.md`, `<P>-REQS-SHEET.md`, `<P>-SPEC-APPROVAL.md`, `<P>-SPEC.md`, `<P>-DOMAIN.md`), the step names and the `.gsd.conf` keys are the same, so a phase in work keeps going. The skill is still `gsdt-domain`. 27 commands.
+
 ## 0.18.0
 
 - **The user picks the look from three built style options.** The design-system step no longer starts with words. The agent builds one sample screen of the product (its main job, with real words) three times, in three clearly different styles, with `/gsd-sketch`. The user opens them and picks one, or names the parts to mix; a mix is built as a new option and shown again. `DESIGN.md` is then filled from the winner. The new `style:` line in `DESIGN.md` names the sketch folder (`style: existing <where>` for a look the project already has), and `gsdt-flow-next` says what is open: no style yet, a folder that is not there, fewer than three options, no winner, then the stub. A `DESIGN.md` from before this release (no `style:` line) is judged as before: a filled one never fails.

@@ -4,6 +4,12 @@ Status: agreed 2026-12-06 (shape), tested by hand the same day on one real
 phase (see "The test"), then reviewed by Codex against the code (see "The plan
 review"). Not built. Branch `gsdt-domain`.
 
+Since 0.19.0 the work is two commands: `gsdt-domain` keeps the knowledge base
+(`seed`, `status`, `sources`, `facts`, `skill`, `fold`, `resolve`), and
+`gsdt-reqs` holds a phase's requirements (`review`, `approve`). The text below
+uses the new names; the history sections at the end keep the names of their
+day. No file name, step name or `.gsd.conf` key changed.
+
 ## The problem
 
 Most projects that use the toolkit have no business analyst. Nobody hands over
@@ -197,10 +203,10 @@ The files of a phase:
 |---|---|---|
 | `<P>-BRIEFING.md` | the agent (study) | first lines `level: light\|targeted\|full\|skip` (+ `reason:` for a skip); `## The ask`; the rest |
 | `<P>-REQS-DRAFT.md` | the agent (draft) | the requirements, before the yes |
-| `<P>-GAP-REVIEW.md` | `gsdt-domain review` | header, the ten checklist lines, the findings; on a `full` phase a second review under it; then the writer's `## Answers` |
+| `<P>-GAP-REVIEW.md` | `gsdt-reqs review` | header, the ten checklist lines, the findings; on a `full` phase a second review under it; then the writer's `## Answers` |
 | `<P>-REQS-SHEET.md` | the agent (approve) | what the owner reads; then `## Your answers` |
-| `<P>-SPEC-APPROVAL.md` | `gsdt-domain approve` | `spec:`, `sheet:`, `review:` hashes, `date:` |
-| `<P>-SPEC.md` | `gsdt-domain approve` | the approved requirements (the draft, renamed) |
+| `<P>-SPEC-APPROVAL.md` | `gsdt-reqs approve` | `spec:`, `sheet:`, `review:` hashes, `date:` |
+| `<P>-SPEC.md` | `gsdt-reqs approve` | the approved requirements (the draft, renamed) |
 | `<P>-DOMAIN.md` | the agent (keep) | the facts to keep, or `nothing: <why>` |
 
 The gate, first match wins. "Discuss started" = a `<P>-CONTEXT.md`, a
@@ -214,7 +220,7 @@ in the phase folder with no `<P>-SPEC-APPROVAL.md` and no draft (the user ran
 | 1 | no briefing, discuss started | none (the phase does not take part; never pulled back) |
 | 2 | no briefing | `study` |
 | 3 | briefing says `level: skip` | none, for good (no draft, no keep) |
-| 4 | approval file and draft, no SPEC | `approve` (the publish was cut short: run `gsdt-domain approve <N>` again) |
+| 4 | approval file and draft, no SPEC | `approve` (the publish was cut short: run `gsdt-reqs approve <N>` again) |
 | 5 | SPEC and approval file, the SPEC's hash differs, no PLAN yet | `approve` (reopened: show what changed, ask again) — even when CONTEXT.md exists |
 | 6 | a PLAN exists | go to row 11 |
 | 7 | SPEC with a matching approval, or an own SPEC | go to row 11 |
@@ -241,8 +247,8 @@ What each step prints (`emit`):
 |---|---|---|
 | `study` | — | note: the gsdt-domain skill, part study → `<P>-BRIEFING.md`; then: commit it |
 | `draft` | — | note: part draft → `<P>-REQS-DRAFT.md`; then: commit it |
-| `gap-review` | `gsdt-domain review <N>` (not printed once a review counts) | note, on a `full` phase with no `second:` line: a second review by a fresh helper, handed in with `--from <file> --second`; then: check each finding, fix the draft, write `## Answers`, commit |
-| `approve` | — | stop: show `<P>-REQS-SHEET.md` to the user and wait for the yes; then `gsdt-domain approve <N>` and commit |
+| `gap-review` | `gsdt-reqs review <N>` (not printed once a review counts) | note, on a `full` phase with no `second:` line: a second review by a fresh helper, handed in with `--from <file> --second`; then: check each finding, fix the draft, write `## Answers`, commit |
+| `approve` | — | stop: show `<P>-REQS-SHEET.md` to the user and wait for the yes; then `gsdt-reqs approve <N>` and commit |
 | `keep` | — | note: part keep → `<P>-DOMAIN.md`; then: commit it |
 
 Each note also names `gsdt-domain skill` (it prints the path of the skill
@@ -349,11 +355,11 @@ Besides the SPEC sections the draft has:
 ### 6. `gap-review` — a second reviewer, before the user reads anything
 
 ```sh
-gsdt-domain review <N>                      # run the repo's reviewer
-gsdt-domain review <N> --print-brief        # the reviewer's brief, as text
-gsdt-domain review <N> --from <file> --reviewer "<who> (fallback: <why>)"   # hand in a review made another way
-gsdt-domain review <N> --from <file> --second --reviewer "<who>"            # a `full` phase: add the second review
-gsdt-domain review <N> --no-second "<why>"                                  # a `full` phase: say why there is no second
+gsdt-reqs review <N>                      # run the repo's reviewer
+gsdt-reqs review <N> --print-brief        # the reviewer's brief, as text
+gsdt-reqs review <N> --from <file> --reviewer "<who> (fallback: <why>)"   # hand in a review made another way
+gsdt-reqs review <N> --from <file> --second --reviewer "<who>"            # a `full` phase: add the second review
+gsdt-reqs review <N> --no-second "<why>"                                  # a `full` phase: say why there is no second
 ```
 
 Only in the `phase-<N>-*` worktree, and only with a draft.
@@ -431,7 +437,7 @@ above) and a fresh helper of the working agent that has not seen the draft
 being made. `light` and `targeted` phases keep one.
 
 - The helper gets the same brief (`--print-brief`) and does not see the first
-  review. The agent may start it while `gsdt-domain review <N>` runs. It runs
+  review. The agent may start it while `gsdt-reqs review <N>` runs. It runs
   on the agent's strong model, not on the lookup model: this is judging, not
   searching.
 - Both review **the same draft**: the writer does not touch the draft until
@@ -506,7 +512,7 @@ After his answers the agent writes them, in his words and with the date, under
 `## Your answers` in the sheet, updates the draft, commits, then:
 
 ```sh
-gsdt-domain approve <N>
+gsdt-reqs approve <N>
 ```
 
 Only in the `phase-<N>-*` worktree. It never asks the user itself: the agent
@@ -533,7 +539,7 @@ command refuses.
 rule, the agent changes `<P>-SPEC.md` and its checks together and brings the
 discussion's decisions in line with it. Until the first PLAN, a SPEC whose hash
 is not the approved one reopens the step (row 5): the agent shows the user what
-changed since the approval, asks, and `gsdt-domain approve <N>` then writes the
+changed since the approval, asks, and `gsdt-reqs approve <N>` then writes the
 new `spec:` hash and a `changed: <date>` line. No new gap review: the change
 came from the owner. After the first PLAN the step is never reopened.
 
@@ -639,7 +645,7 @@ Change them together.
   exits and exemptions (`flow_since`, `flow_skip`, `--prd`, `GSD_SKIP_GUARD=1`,
   exit 2, nothing outside a set-up repo).
 - A batch has no phase: no domain step, no gate.
-- `gsdt-domain review` and `approve` check their own place (the
+- `gsdt-reqs review` and `approve` check their own place (the
   `phase-<N>-*` worktree of that phase); `seed` and `resolve` need the main
   checkout on the base; `fold` runs on the base, in the main checkout or a
   batch worktree. `status`, `sources`, `facts`, `skill` run anywhere.
@@ -651,11 +657,15 @@ Change them together.
   `domainFold`, the hash helper. `gapReviewProblem` is in `src/common.ts`.
 - **`src/domain-text.ts`** — the reviewer's brief. Nothing else.
 - **`src/commands/domain.ts`** + `bin/gsdt-domain` + the `package.json` `bin`
-  entry (the 26th; `package-lock.json` too): `seed [--resume]`,
-  `status [--json]`, `sources`, `facts [--base] [--topic <t>]`, `skill`,
-  `review <N> [--print-brief | --from <file> [--second] --reviewer <who> |
-  --no-second <why>]`, `approve <N>`,
-  `fold`, `resolve <key> [--keep <n>]`.
+  entry (the 26th; `package-lock.json` too): the knowledge base —
+  `seed [--resume]`, `status [--json]`, `sources`,
+  `facts [--base] [--topic <t>]`, `skill`, `fold`, `resolve <key> [--keep <n>]`.
+- **`src/commands/reqs.ts`** + `bin/gsdt-reqs` (the 27th, since 0.19.0): a
+  phase's requirements — `review <N> [--print-brief | --from <file> [--second]
+  --reviewer <who> | --no-second <why>]`, `approve <N>`. Until 0.18.0 these
+  were `gsdt-domain review` / `approve`; those now only print the new command
+  line (exit 64). What both commands share (the exit, the error line, the
+  place) is `src/domain-cli.ts`.
 - **`src/provider.ts`** — the one-shot reviewer run (`codex`, `claude`), and
   the `domain-seed` prompt kind.
 - **`src/commands/flow-next.ts`** — the steps, from `domainGate`.
