@@ -101,6 +101,18 @@ seed yourself without the user's yes: it opens a session that asks them
 questions. A note "the knowledge base is being seeded" means a seed is in
 flight: the command is `gsdt-domain seed --resume`.
 
+The tech stack is not the owner's choice yet (T093, a warning): a new project
+(a roadmap, no code yet) has no approved `.planning/STACK-CHOICE.md`, so the
+Foundation phase would build what the research picked without asking. Tell
+the user that in plain words and give the command in `fix`: in the main
+checkout `gsdt-start -p <N>` starts the roadmap's "Foundation" phase, whose
+`stack` step asks them first; in that phase's worktree it is
+`gsdt-flow-next <N>`. With no Foundation phase: `gsdt-stack init`, fill it
+with them (the `gsdt-stack` skill), then `gsdt-stack approve`. "The stack
+changed after the owner approved it": run `gsdt-stack status`, show the user
+what changed and what switching costs, and ask. Never run `gsdt-stack approve`
+for the owner: only after their own yes to the choices.
+
 ## 6. The agent's own context (Claude only)
 
 Claude's built-in checks see what gsdt-doctor does not: CLAUDE.md files,

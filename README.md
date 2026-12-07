@@ -54,6 +54,12 @@ commands.
   plan (`gsdt-domain seed`), lands it by itself when clean, and leaves a short
   report of what the roadmap misses, what is wrong and what would make it
   better.
+- **The tech stack is your choice.** In a new project the research only
+  proposes a stack. Before the requirements and the roadmap, the agent shows
+  you the options for each part (database, hosting, sign-in, …) in plain
+  words, with its pick, and writes down your choice in
+  `.planning/STACK-CHOICE.md` after your yes (`gsdt-stack approve`). The
+  Foundation phase asks first when that did not happen.
 - **UI quality gates.** For phases with screens: a design system whose look
   you pick from three built style options, who the user is and the jobs they
   come to do, a sketch of that job, a real-browser check at three widths that
@@ -81,7 +87,8 @@ curl -fsSL https://raw.githubusercontent.com/malyeg/gsd-toolkit/main/install.sh 
 # 2. Set up a repo and make its plan
 cd ~/projects/my-app
 gsdt-init                # asks: tickets, screens, study the business;
-                         # then the plan, then (on yes) the knowledge base
+                         # then the plan (you choose the tech stack first),
+                         # then (on yes) the knowledge base
 
 # 3. Work on a phase
 gsdt-start -p 1          # an existing phase; or: gsdt-start -n "description" for new work
@@ -142,6 +149,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 | `gsdt-batch-report` | Tokens a batch used, per role and per item (read-only, from Claude Code's transcripts). |
 | `gsdt-domain` | The project's knowledge base (`.planning/domain/`): `seed` fills it once (in its own batch worktree; `gsdt-init` runs it after the plan, and a clean seed lands itself); `status`, `facts`, `sources`, `skill` show it; `fold` and `resolve <key>` care for it in the main checkout. |
 | `gsdt-reqs` | A phase's requirements: `review N` runs the gap reviewer on the phase's requirements draft, `approve N` turns the draft into the phase's SPEC after your yes. Runs in the phase worktree. |
+| `gsdt-stack` | The project's tech stack, your choice: `init` writes the stub of `.planning/STACK-CHOICE.md`, `status` shows the parts and what is open, `approve` records your yes (the agent runs it only after you said yes). Main checkout or a phase worktree. |
 | `gsdt-ui` | UI quality steps for phases with screens: design, layout (the user, the jobs, the sketch), browser check and job walk, review, approval. `gsdt-ui walk <file>` walks the jobs of screens you already have. |
 | `gsdt-tracker` | Reads and updates tickets ([docs/trackers.md](docs/trackers.md)). Works in any repo, GSD or not. |
 | `gsdt-planning-repair` | Fixes `ROADMAP.md` / `STATE.md` after a bad merge. `--check` for CI. |
@@ -170,6 +178,7 @@ words instead of typing commands:
 | `gsdt-batch` | Run a batch of small tasks (started with `gsdt-batch`). |
 | `gsdt-idea` | Start from an idea, a rough requirement or a thin ticket: talk it through, then get the ticket and the `gsdt-start` line. Claims nothing until you run that line. |
 | `gsdt-domain` | Be the business analyst: learn the project's field once (the seed), then for each phase study, write the requirements, get them reviewed, and ask you only what the owner must decide. |
+| `gsdt-stack` | Choose the tech stack with you: your givens first (accounts you pay for, who maintains it, budget, deadline, where the data lives), then 2–3 options per part in plain words with a pick, the hard-to-change ones one question at a time. |
 | `gsdt-ux` | Make screens easy to use: agree the user and their jobs before a sketch, pick the right pattern (a popup or its own page, a dropdown or a search), judge the built jobs with fresh eyes, or audit a screen you already have and get a fix list. |
 
 ## Providers

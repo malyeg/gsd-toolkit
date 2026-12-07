@@ -129,6 +129,20 @@ Flags and config keys are complete as of 2026-09-25; `<cmd> --help` is authorita
 | Doctor: `study` key, T091 disputed facts (a warning), T092 a repo with a roadmap and no knowledge base (a warning: "phases skip the business steps", fix `gsdt-domain seed`; not with `study = off`; a seed in flight is a note naming `--resume`), `gsdt-start` prints the same as one stderr line before it launches (never blocks), notes ( a big `INDEX.md`, lines that do not parse, files not folded), T040 for a merged phase whose requirements or keep step is open, `--json` `"domain"`; `gsdt-repos` adds "no knowledge base" / "N disputed"; `gsdt-list` a line for disputed facts | `gsdt-doctor`, `gsdt-repos`, `gsdt-list` |
 | The know-how (study, draft, review, the sheet, keep, the seed) | `skills/gsdt-domain` |
 
+## 6a2. The tech stack, the owner's choice ([plan-stack-choice.md](plan-stack-choice.md))
+
+| Feature | Where |
+|---|---|
+| One file per project, `.planning/STACK-CHOICE.md`: a line per part (`- <part>: <choice> — <why> (options: <a> \| <b>)`), `## Open` for what is still to prove (a spike and its fallback), `approved:` (the date and who) and `hash:` (of the parts at the yes). gsd-core's `research/STACK.md` is a proposal, never the decision; where they differ, the choice file wins | `src/stack.ts` (`stackParse`, `stackState`, `stackWhat`) |
+| States, one answer (`stackState`): missing → stub → unapproved → changed (an edit to the parts after the yes; spacing does not count) → ok | `src/stack.ts` |
+| `gsdt-stack init` (the stub; never over a filled file; needs `.planning/`), `status [--json]`, `approve [--by "<who>"]` (only after the owner's yes; refuses a missing file, the stub, a bad part line; approving again after a change records the new hash). Main checkout or a phase worktree | `gsdt-stack` |
+| The planning session asks first: while the repo has no code and no `ROADMAP.md`, `gsdt-rules` says to fill and approve the file with the owner before REQUIREMENTS.md and the roadmap, and to record it in PROJECT.md's Key Decisions | `gsdt-rules` (`RULES_STACK`) |
+| The Foundation phase starts with it: the flow step `stack` (after the requirements steps, before discuss; with a CONTEXT.md before the plan) while the phase's title is "Foundation", the main checkout has no code, the file is not `ok`, and nothing ran (no SUMMARY). Every other phase, a repo with code, a roadmap with no Foundation: no step | `gsdt-flow-next`, `stackStep` |
+| `flow = strict`: the guard refuses `/gsd-discuss-phase`, `/gsd-plan-phase` and `/gsd-execute-phase` of that phase while the step is open, and the finish refuses it; otherwise the finish warns | `gsdt-worktree-guard`, `flowFinishGate` |
+| `gsdt-init`'s end, for a new project whose stack is not approved: one line, "the Foundation phase asks first" (exit code unchanged) | `gsdt-init` |
+| Doctor T093 (a warning): a new project (a roadmap, no code) whose stack is not the owner's choice yet (fix: `gsdt-start -p <N>` of the Foundation phase, `gsdt-flow-next <N>` in its worktree, or `gsdt-stack init` … `approve`); in any repo, a choice changed after the yes. On the repo's row in `gsdt-repos` | `gsdt-doctor` |
+| The know-how: the owner's givens first, the parts the product has, 2–3 options each in plain words (cost, speed, risk, leaving, who maintains it), hard-to-change parts one question at a time, `## Open` for what is not proven, where to record the choice | `skills/gsdt-stack` |
+
 ## 6b. UI quality gates ([ui-quality-plan.md](ui-quality-plan.md))
 
 | Feature | Where |
@@ -246,6 +260,7 @@ Flags and config keys are complete as of 2026-09-25; `<cmd> --help` is authorita
 | `src/ticket.ts` | GSD side of tickets: `tk-<id>` tags (parse, extract, match), `trackerWhich` |
 | `src/tracker/` | gsdt-tracker's own settings, id parsing, ClickUp and custom adapters (standalone: imports only `node:*` and each other) |
 | `src/domain.ts`, `src/domain-text.ts`, `src/domain-cli.ts` | the knowledge base (fact parser, sources, `domainSeeded`, `domainOn`, `domainGate`, the fold, resolve); the gap reviewer's brief; what `gsdt-domain` and `gsdt-reqs` share (the exit, the error line, the place) |
+| `src/stack.ts` | the tech stack, the owner's choice: the parser of `.planning/STACK-CHOICE.md`, `stackState` / `stackWhat`, `stackStep` (the Foundation phase's `stack` step) |
 | `src/ui.ts`, `src/ui-check.ts` | UI gates (`ui_gates`, DESIGN.md / LAYOUT / SHOTS state, sketch winner, Playwright lookup, the DESIGN and LAYOUT templates); the browser runner behind `gsdt-ui check` |
 | `src/commands/` | one file per command, each exporting `main(argv)` |
 | `src/launch.mjs` | the entry every command goes through: checks Node >= 24, loads the TypeScript (from a checkout) or the compiled `dist/` (from npm) |
