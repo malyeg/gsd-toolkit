@@ -1095,3 +1095,78 @@ describe('gsdt-setup keeps recorded agents', () => {
   it('codex is added', () => assert.ok(`,${prov},`.includes(',codex,'), `providers: ${prov}`));
   it('codex skills installed', () => assert.ok(existsSync(path.join(CODEX_SK, 'gsdt-flow', 'SKILL.md'))));
 });
+
+describe('the tech stack, the owner\'s choice (T093, a warning)', () => {
+  const S = path.join(WORK, 'stackrepo');
+  const FILE = path.join(S, '.planning', 'STACK-CHOICE.md');
+  const roadmap = (titles: string[], ticked = false): void => {
+    write(path.join(S, '.planning', 'ROADMAP.md'), `# Roadmap\n\n${titles.map((t, i) => `- [${ticked && i === 0 ? 'x' : ' '}] **Phase ${i + 1}: ${t}**`).join('\n')}\n\n${titles.map((t, i) => `### Phase ${i + 1}: ${t}\n`).join('\n')}`);
+  };
+  const warnings = (): { code: string; message: string; fix: string }[] =>
+    (JSON.parse(OUT.split('\n').filter((l) => l.startsWith('{')).pop() ?? '{}') as { warnings: { code: string; message: string; fix: string }[] }).warnings.filter((w) => w.code === 'T093');
+  it('a new project with no approved stack: the Foundation phase is the fix; exit status unchanged; never in --fix', () => {
+    mkrepo(S);
+    conf(S, 'base = develop\nstudy = off\n');
+    roadmap(['Foundation', 'Catalog']);
+    json(S);
+    assert.deepEqual(warnings(), [{ code: 'T093', message: "the tech stack is not the owner's choice yet: .planning/STACK-CHOICE.md is missing", fix: 'gsdt-start -p 1 (the roadmap\'s "Foundation" phase: its stack step asks you first)' }]);
+    hasnt(/"findings":\[[^\]]*T093/);
+    const withIt = gsdt('doctor', ['--repo', S], { env: baseEnv() });
+    has(/⚠.*the tech stack is not the owner's choice yet.*\[T093\]/, withIt.out);
+    write(FILE, '# Tech stack\n\n<!-- gsd:stack-stub -->\n\n## Parts\n');
+    json(S);
+    assert.match(warnings()[0]?.message ?? '', /is not filled yet/);
+    doctorWith(['--fix'], S);
+    hasnt(/▶ gsdt-stack/);
+    // the exit status is what the findings make it
+    write(path.join(S, 'app.py'), 'print(1)\n');
+    const withoutIt = gsdt('doctor', ['--repo', S], { env: baseEnv() });
+    hasnt('T093', withoutIt.out);
+    assert.equal(withIt.status, withoutIt.status, 'T093 does not change the exit status');
+    rmSync(path.join(S, 'app.py'));
+  });
+  it('no Foundation phase, or it is ticked: gsdt-stack init … approve', () => {
+    roadmap(['Catalog']);
+    json(S);
+    assert.equal(warnings()[0]?.fix, "gsdt-stack init, fill it with the owner (the gsdt-stack skill), then gsdt-stack approve after the owner's yes");
+    roadmap(['Foundation', 'Catalog'], true);
+    json(S);
+    assert.match(warnings()[0]?.fix ?? '', /^gsdt-stack init/);
+  });
+  it('in the Foundation phase\'s worktree: gsdt-flow-next, and its own file counts', () => {
+    roadmap(['Foundation', 'Catalog']);
+    rmSync(FILE, { force: true });
+    gitOk(S, ['add', '-A']);
+    gitOk(S, ['commit', '-qm', 'roadmap']);
+    const wt = path.join(WORK, 'stackrepo-phase-1');
+    gitOk(S, ['worktree', 'add', '-q', '-b', 'phase-1-foundation', wt]);
+    json(wt);
+    assert.equal(warnings()[0]?.fix, 'gsdt-flow-next 1 (its stack step asks you first)');
+    const parts = '## Parts\n- database: Postgres — SQL\n';
+    const h = gsdt('stack', ['status', '--json', '--repo', wt], { env: baseEnv() });
+    assert.equal(h.status, 0);
+    write(path.join(wt, '.planning', 'STACK-CHOICE.md'), `# Tech stack\n\napproved:\nhash:\n\n${parts}`);
+    assert.equal(gsdt('stack', ['approve', '--repo', wt], { env: baseEnv() }).status, 0);
+    json(wt);
+    assert.deepEqual(warnings(), [], 'approved in the worktree');
+    json(S);
+    assert.equal(warnings().length, 1, 'the main checkout has no file yet');
+    gitOk(S, ['worktree', 'remove', '--force', wt]);
+    gitOk(S, ['branch', '-D', 'phase-1-foundation']);
+  });
+  it('approved: a pass line with --verbose; changed after the yes: T093 in any repo, also with code', () => {
+    write(FILE, '# Tech stack\n\napproved:\nhash:\n\n## Parts\n- database: Postgres — SQL\n');
+    assert.equal(gsdt('stack', ['approve', '--repo', S], { env: baseEnv() }).status, 0);
+    json(S);
+    assert.deepEqual(warnings(), []);
+    doc(S);
+    has('tech stack: .planning/STACK-CHOICE.md approved by the owner');
+    write(path.join(S, 'app.py'), 'print(1)\n');
+    write(FILE, readFileSync(FILE, 'utf8').replace('Postgres', 'MySQL'));
+    json(S);
+    assert.deepEqual(warnings(), [{ code: 'T093', message: 'the stack changed after the owner approved it (.planning/STACK-CHOICE.md: the parts no longer match hash:)', fix: "gsdt-stack status, then gsdt-stack approve after the owner's yes" }]);
+    rmSync(FILE);
+    json(S);
+    assert.deepEqual(warnings(), [], 'a repo with code and no file: nothing');
+  });
+});

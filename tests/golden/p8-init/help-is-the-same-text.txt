@@ -19,7 +19,9 @@ A new project's roadmap starts with reserved phases, before any feature:
 "Foundation" in a repo with no code yet (stack, folders, tests, CI: what
 every phase builds on), then "Design system" in a project with screens.
 The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
-when the session closes.
+when the session closes. The tech stack is the owner's choice: the session
+asks before the requirements (gsdt-stack), and the Foundation phase starts
+with it when it is not approved yet.
 
 Then the knowledge base: when you said yes to the study question (the
 default), gsdt-init runs gsdt-domain seed once the plan is ready. The agent
@@ -171,7 +173,9 @@ A new project's roadmap starts with reserved phases, before any feature:
 "Foundation" in a repo with no code yet (stack, folders, tests, CI: what
 every phase builds on), then "Design system" in a project with screens.
 The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
-when the session closes.
+when the session closes. The tech stack is the owner's choice: the session
+asks before the requirements (gsdt-stack), and the Foundation phase starts
+with it when it is not approved yet.
 
 Then the knowledge base: when you said yes to the study question (the
 default), gsdt-init runs gsdt-domain seed once the plan is ready. The agent
@@ -384,7 +388,9 @@ A new project's roadmap starts with reserved phases, before any feature:
 "Foundation" in a repo with no code yet (stack, folders, tests, CI: what
 every phase builds on), then "Design system" in a project with screens.
 The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
-when the session closes.
+when the session closes. The tech stack is the owner's choice: the session
+asks before the requirements (gsdt-stack), and the Foundation phase starts
+with it when it is not approved yet.
 
 Then the knowledge base: when you said yes to the study question (the
 default), gsdt-init runs gsdt-domain seed once the plan is ready. The agent
@@ -753,7 +759,9 @@ A new project's roadmap starts with reserved phases, before any feature:
 "Foundation" in a repo with no code yet (stack, folders, tests, CI: what
 every phase builds on), then "Design system" in a project with screens.
 The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
-when the session closes.
+when the session closes. The tech stack is the owner's choice: the session
+asks before the requirements (gsdt-stack), and the Foundation phase starts
+with it when it is not approved yet.
 
 Then the knowledge base: when you said yes to the study question (the
 default), gsdt-init runs gsdt-domain seed once the plan is ready. The agent

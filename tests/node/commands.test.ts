@@ -625,6 +625,13 @@ if (process.env.PLAN === '1' || process.env.PLAN === '2') {
   const reserved = process.env.PLAN === '1' ? '### Phase 1: Foundation\\n\\n### Phase 2: Design system\\n\\n' : '';
   fs.writeFileSync('.planning/ROADMAP.md', '# Roadmap\\n\\n' + reserved + '### Phase 3: catalog\\n\\n### Phase 4: cart\\n');
 }
+if (process.env.STACK === '1') {
+  const cp = require('child_process');
+  cp.execFileSync('gsdt-stack', ['init']);
+  const f = '.planning/STACK-CHOICE.md';
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^<!-- gsd:stack-stub.*\\n/m, '').replace('## Parts\\n', '## Parts\\n- database: Postgres — SQL\\n'));
+  cp.execFileSync('gsdt-stack', ['approve', '--by', 'test']);
+}
 `,
       );
     };
@@ -637,6 +644,13 @@ if (process.env.PLAN === '1' || process.env.PLAN === '2') {
       has('…it says what the roadmap starts with', r.out, 'the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"');
       has('…it says the plan is ready', r.out, 'plan ready: 4 phase');
       has('…and names the first phase', r.out, 'gsdt-start -p 1');
+      has('…a new project whose stack is not approved: one line', r.out, '⚠ the tech stack is not approved by the owner yet (.planning/STACK-CHOICE.md is missing) — the Foundation phase asks first (its stack step)');
+      // the session filled and approved the stack: no line
+      const S = plain('plan-stack', { 'a.txt': 'x\n' });
+      const s2 = inTty(`cd '${S}' && PLAN=1 STACK=1 gsdt-init --provider claude --tracker none --no-study --ui; echo rc=$?`);
+      has('…approved in the session: exit 0', s2.out, 'rc=0');
+      has('…plan ready', s2.out, 'plan ready: 4 phase');
+      hasnt('…and no stack line', s2.out, 'the tech stack is not approved');
     });
     it('a roadmap without the reserved phases → a warning with the fix, not "plan ready"', { skip: NO_PTY }, () => {
       agent();
@@ -653,6 +667,7 @@ if (process.env.PLAN === '1' || process.env.PLAN === '2') {
       r = inTty(`cd '${C}' && PLAN=2 gsdt-init --provider claude --tracker none --no-study --no-ui`);
       hasnt('code and no screens: nothing reserved', r.out, 'the roadmap starts with');
       has('…so the plan is ready', r.out, 'plan ready: 2 phase');
+      hasnt('…and a repo with code gets no stack line', r.out, 'the tech stack is not approved');
     });
     it('a session closed with no ROADMAP → exit 1; --no-launch only prints', { skip: NO_PTY }, () => {
       agent();
@@ -1165,12 +1180,26 @@ describe('the gsdt-idea skill — the step before gsdt-start', () => {
   });
 });
 
+describe('gsdt-stack — the tech stack, the owner\'s choice: the skill matches the command', () => {
+  it('the skill', () => {
+    const sk = read(path.join(PKG, 'skills/gsdt-stack/SKILL.md'));
+    has('its name', sk, /^name: gsdt-stack$/m);
+    hasnt('provider-neutral: no literal Skill() calls', sk, 'Skill(');
+    for (const c of ['gsdt-stack init', 'gsdt-stack status [--json]', 'gsdt-stack approve --by', '.planning/STACK-CHOICE.md', '## Open', 'research/STACK.md', 'Key Decisions', 'hard to change later', 'easy to change later', 'one at a time']) has(`the skill names ${c}`, sk, c);
+    has('never before the yes', sk, 'never run `approve` before');
+    const h = gsdt('gsdt-stack', ['--help']).stdout;
+    for (const c of ['gsdt-stack init', 'gsdt-stack status [--json]', 'gsdt-stack approve [--by']) has(`--help names ${c}`, h, c);
+    has('the flow skill has the stack row', read(path.join(PKG, 'skills/gsdt-flow/SKILL.md')), '| `stack` |');
+    has('the doctor skill knows T093', read(path.join(PKG, 'skills/gsdt-doctor/SKILL.md')), 'T093');
+  });
+});
+
 describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requirements, one skill', () => {
   it('are commands: package.json bin, the launchers, --help', () => {
     const pkg = JSON.parse(read(path.join(PKG, 'package.json'))) as { bin: Record<string, string> };
-    is('27 commands', Object.keys(pkg.bin).length, 27);
+    is('28 commands', Object.keys(pkg.bin).length, 28);
     const lock = JSON.parse(read(path.join(PKG, 'package-lock.json'))) as { packages: Record<string, { bin?: Record<string, string> }> };
-    for (const [c, sub] of [['gsdt-domain', 'domain'], ['gsdt-reqs', 'reqs']] as const) {
+    for (const [c, sub] of [['gsdt-domain', 'domain'], ['gsdt-reqs', 'reqs'], ['gsdt-stack', 'stack']] as const) {
       is(`${c}: package.json bin`, pkg.bin[c], `dist/bin/${c}.js`);
       is(`${c}: package-lock.json bin`, lock.packages['']?.bin?.[c], `dist/bin/${c}.js`);
       has(`${c}: the launcher runs launch.mjs ${sub}`, read(path.join(PKG, 'bin', c)), new RegExp(`launch\\.mjs" ${sub} "\\$@"$`, 'm'));

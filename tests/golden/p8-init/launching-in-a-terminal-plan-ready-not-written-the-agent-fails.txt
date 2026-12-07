@@ -38,6 +38,7 @@ Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
 
 
 ✔ plan ready: 5 phase(s) in .planning/ROADMAP.md
+⚠ the tech stack is not approved by the owner yet (.planning/STACK-CHOICE.md is missing) — the Foundation phase asks first (its stack step)
 Next:  gsdt-start -p 1   (one per phase; each gets its own worktree and session)
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
 
@@ -319,6 +320,7 @@ Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
   Fix the roadmap before the first gsdt-start. Open the agent here and say:
     "make phase 1 "Foundation" and phase 2 "Design system" in the roadmap and renumber the rest"
   No screens after all? Set ui_gates = off in .gsd.conf instead.
+⚠ the tech stack is not approved by the owner yet (.planning/STACK-CHOICE.md is missing) — the Foundation phase asks first (its stack step)
 
 --- stderr
 
@@ -583,6 +585,7 @@ Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
 
 
 ✔ plan ready: 5 phase(s) in .planning/ROADMAP.md
+⚠ the tech stack is not approved by the owner yet (.planning/STACK-CHOICE.md is missing) — the Foundation phase asks first (its stack step)
 Next:  gsdt-start -p 1   (one per phase; each gets its own worktree and session)
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
 
@@ -858,6 +861,7 @@ Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
 
 
 ✔ plan ready: 5 phase(s) in .planning/ROADMAP.md
+⚠ the tech stack is not approved by the owner yet (.planning/STACK-CHOICE.md is missing) — the Foundation phase asks first (its stack step)
 Next:  gsdt-start -p 1   (one per phase; each gets its own worktree and session)
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
 
@@ -2140,6 +2144,7 @@ Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
 
 
 ✔ plan ready: 5 phase(s) in .planning/ROADMAP.md
+⚠ the tech stack is not approved by the owner yet (.planning/STACK-CHOICE.md is missing) — the Foundation phase asks first (its stack step)
 Next:  gsdt-start -p 1   (one per phase; each gets its own worktree and session)
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
 

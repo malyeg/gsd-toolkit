@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { PKG, gsdt, gitOk, hostPath, joinPath, stubExe, tmp, write } from './g2-helpers.ts';
+import { stackParse } from '../../src/stack.ts';
 import type { Env } from './g2-helpers.ts';
 
 const WORK = tmp('gsd-docall-');
@@ -34,8 +35,12 @@ const env = (): Env => ({
   PATH: joinPath([path.join(PKG, 'bin'), ...hostPath(), STUB]),
 });
 
-const mkrepo = (dir: string, conf = 'base = develop\n'): void => {
+// an approved tech stack: these repos have no code, and test other things (T093 has its own test below)
+const STACK_PARTS = '## Parts\n- database: Postgres — SQL\n';
+const STACK = `# Tech stack — the owner's choice\n\napproved: 2026-12-07 t\nhash: ${stackParse(STACK_PARTS).partsHash}\n\n${STACK_PARTS}`;
+const mkrepo = (dir: string, conf = 'base = develop\n', stack = true): void => {
   gitOk(WORK, ['init', '-q', '-b', 'develop', dir]);
+  if (stack) write(path.join(dir, '.planning', 'STACK-CHOICE.md'), STACK);
   write(path.join(dir, '.planning', 'ROADMAP.md'), '# Roadmap\n\n- [ ] **Phase 1: One**\n\n### Phase 1: One\n\n## Progress\n\n| Phase | Plans | Status | Date |\n|---|---|---|---|\n| 1. One | 0/0 | Not started | - |\n');
   write(path.join(dir, '.gsd.conf'), conf);
   gitOk(dir, ['add', '-A']);
@@ -239,6 +244,28 @@ describe('gsdt-repos', () => {
     // (a bare worktree adds its own finding, T034: only the knowledge-base part matters here)
     assert.doesNotMatch(o, /T092/, o);
     assert.match(o, /noseed .*· no knowledge base\s+/, o);
+  });
+
+  it('a new project whose stack is not the owner\'s choice (T093): a warning on its row; a change after the yes too', () => {
+    const NS = path.join(WORK, 'nostack');
+    mkrepo(NS, 'base = develop\nstudy = off\n', false);
+    gsdt('init', ['--no-launch', '--no-commit'], { env: env(), cwd: NS });
+    writeFileSync(REG, `${NS}\n`);
+    let r = gsdt('repos', [], { env: env() });
+    let o = strip(r.out);
+    assert.equal(r.status, 0, o);
+    assert.match(o, /⚠ nostack\s+1 warning: T093\s+/, o);
+    const j = JSON.parse(gsdt('repos', ['--json'], { env: env() }).stdout) as { warnings: string[]; findings: string[] }[];
+    assert.deepEqual(j[0]?.warnings, ['T093']);
+    assert.deepEqual(j[0]?.findings, []);
+    // approved: the row is clean; changed after the yes: T093 again, also in a repo with code
+    write(path.join(NS, '.planning', 'STACK-CHOICE.md'), STACK);
+    assert.match(strip(gsdt('repos', [], { env: env() }).out), /✔ nostack\s+ok\s+/);
+    write(path.join(NS, '.planning', 'STACK-CHOICE.md'), STACK.replace('Postgres', 'MySQL'));
+    write(path.join(NS, 'app.py'), 'print(1)\n');
+    r = gsdt('repos', [], { env: env() });
+    o = strip(r.out);
+    assert.match(o, /⚠ nostack\s+1 warning: T093\s+/, o);
   });
 
   it('a repo with only warnings (T027): ⚠, counted apart, exit 0', () => {
