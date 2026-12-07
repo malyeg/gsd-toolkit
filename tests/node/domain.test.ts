@@ -430,3 +430,105 @@ describe('stopped half-way, and a hand-off', () => {
     fails('approve without the answers is refused', dom(ph, ['approve', '7']));
   });
 });
+
+// ── the fold in the finish (docs/plan-gsdt-domain.md §8, §11) ─────────────────
+const SEED = {
+  '.planning/domain/INDEX.md': '# Index\n\n- approval.md — approvals\n',
+  '.planning/domain/approval.md': '# approval\n\n- [decision·confirmed] approval.reserve-size — An open approval holds the highest price. (3-CONTEXT D-1, 2026-09-15)\n',
+};
+const fact = (text: string, src: string): string => `- [rule·confirmed] approval.window — ${text} (${src}, 2026-12-01)\n`;
+/** a phase-<n> worktree of `main` whose phase folder holds only <P>-DOMAIN.md (no briefing: the gate is quiet) */
+function keepPhase(main: string, n: number, domain: string): string {
+  const wt = path.join(path.dirname(main), `${path.basename(main)}-wt${n}`);
+  gitOk(main, ['worktree', 'add', '-q', '-b', `phase-${n}-p${n}`, wt]);
+  write(path.join(wt, '.planning', 'phases', `0${n}-p${n}`, `0${n}-DOMAIN.md`), domain);
+  write(path.join(wt, `f${n}.txt`), `feature ${n}\n`);
+  commit(wt, `phase ${n}`);
+  return wt;
+}
+const topic = (dir: string): string => readLf(path.join(dir, '.planning', 'domain', 'approval.md'));
+const folded = (dir: string): string => {
+  const f = path.join(dir, '.planning', 'domain', 'FOLDED');
+  return exists(f) ? readLf(f) : '';
+};
+/** a sh hook (Git for Windows runs it with its sh) */
+const hook = (gitDir: string, name: string, body: string): void => {
+  write(path.join(gitDir, 'hooks', name), `#!/bin/sh\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\n${body}\n`, 0o755);
+};
+
+describe('the fold in the finish', () => {
+  it('one phase: folded after the push, committed and pushed; the worktree goes', () => {
+    const main = project(fresh('f1'), '', SEED);
+    keepPhase(main, 7, `${fact('30 days', 'src/a.ts:1')}\n## Sources\n\n- docs/rules.pdf — the rule book\n`);
+    const r = gsdt('wt-finish', ['7'], { cwd: main });
+    is('exit 0', r.status, 0);
+    has('the fold line', r.out, /folded 1 phase file\(s\) into \.planning\/domain\/: 1 line\(s\) added, 0 changed, pushed/);
+    has('the fact is in the topic', topic(main), 'approval.window — 30 days');
+    has('the source is in SOURCES.md', readLf(path.join(main, '.planning', 'domain', 'SOURCES.md')), 'docs/rules.pdf');
+    has('FOLDED names the file', folded(main), '.planning/phases/07-p7/07-DOMAIN.md');
+    gitOk(main, ['fetch', '-q', 'origin']);
+    is('pushed: base = origin', gitOut(main, ['rev-parse', 'main']), gitOut(main, ['rev-parse', 'origin/main']));
+    is('the fold commit is the last one', gitOut(main, ['log', '-1', '--format=%s']), 'domain: fold what phase-7-p7 learned');
+    is('…and touched only .planning/domain/', gitOut(main, ['show', '--name-only', '--format=', 'HEAD']).split('\n').every((f) => f.startsWith('.planning/domain/')), true);
+  });
+
+  it('two phases at once (two worktrees of one clone): both exit 0, the second prints the clash, both facts disputed', () => {
+    const main = project(fresh('f2'), '', SEED);
+    keepPhase(main, 7, fact('30 days', 'src/a.ts:1'));
+    keepPhase(main, 8, fact('60 days', 'src/b.ts:1'));
+    const a = gsdt('wt-finish', ['7'], { cwd: main });
+    is('the first: exit 0', a.status, 0);
+    hasnt('…no clash', a.out, 'a clash');
+    const b = gsdt('wt-finish', ['8'], { cwd: main });
+    is('the second: exit 0', b.status, 0);
+    has('…prints the clash', b.out, 'a clash in the knowledge base: approval.window');
+    has('…names resolve', b.out, 'gsdt-domain resolve approval.window');
+    const t = topic(main);
+    has('30 days disputed', t, '- [rule·disputed] approval.window — 30 days');
+    has('60 days disputed', t, '- [rule·disputed] approval.window — 60 days');
+    has('gsdt-domain status shows it', gsdt('domain', ['status'], { cwd: main }).out, 'approval.window');
+    has('gsdt-list shows it', gsdt('list', ['--repo', main]).out, 'disputed facts in .planning/domain/: approval.window');
+    // resolved, a later fold does not bring the clash back
+    is('resolve --keep 2', gsdt('domain', ['resolve', 'approval.window', '--keep', '2'], { cwd: main }).status, 0);
+    is('fold: nothing to fold', gsdt('domain', ['fold'], { cwd: main }).status, 0);
+    hasnt('…no disputed line left', topic(main), 'disputed');
+  });
+
+  it('two clones racing one remote: the losing fold is taken back, pulled and redone', () => {
+    const A = project(fresh('fa'), '', SEED);
+    const B = fresh('fb');
+    gitOk(W, ['clone', '-q', `${A}.git`, B]);
+    keepPhase(A, 7, fact('30 days', 'src/a.ts:1'));
+    keepPhase(B, 8, fact('60 days', 'src/b.ts:1'));
+    is('A lands its phase first', gsdt('wt-finish', ['7'], { cwd: A }).status, 0);
+    // B's fold push races: just before it, A pushes another commit (once)
+    const mark = path.join(W, 'raced');
+    hook(path.join(B, '.git'), 'pre-push', `case "$(git -C '${B.replace(/\\/g, '/')}' log -1 --format=%s)" in "domain: fold"*) [ -e '${mark.replace(/\\/g, '/')}' ] || { : > '${mark.replace(/\\/g, '/')}'; git -C '${A.replace(/\\/g, '/')}' pull -q --ff-only origin main && git -C '${A.replace(/\\/g, '/')}' commit -q --allow-empty -m race && git -C '${A.replace(/\\/g, '/')}' push -q origin main; } ;; esac\nexit 0`);
+    const b = gsdt('wt-finish', ['8'], { cwd: B });
+    is('B: exit 0', b.status, 0, b.out);
+    ok('the race happened', exists(mark));
+    has('B folded and pushed', b.out, /folded [0-9]+ phase file\(s\).*pushed/);
+    has('…and saw the clash', b.out, 'a clash in the knowledge base: approval.window');
+    gitOk(B, ['fetch', '-q', 'origin']);
+    is('B = origin', gitOut(B, ['rev-parse', 'main']), gitOut(B, ['rev-parse', 'origin/main']));
+    const subj = gitOut(B, ['log', '--format=%s', 'origin/main']).split('\n');
+    ok('origin has the race commit, and the fold was redone on top of it', subj.indexOf('race') > subj.indexOf('domain: fold what phase-8-p8 learned') && subj.indexOf('domain: fold what phase-8-p8 learned') >= 0);
+    is('one fold commit of B on origin', gitOut(B, ['log', '--format=%s', 'origin/main']).split('\n').filter((s) => s === 'domain: fold what phase-8-p8 learned').length, 1);
+    has('both disputed on origin', gitOut(B, ['show', 'origin/main:.planning/domain/approval.md']), /disputed\] approval\.window — 30 days[\s\S]*disputed\] approval\.window — 60 days/);
+  });
+
+  it('a remote that rejects the fold\'s push: the finish exits 0, base = origin, the phase file still unfolded', () => {
+    const main = project(fresh('f3'), '', SEED);
+    hook(`${main}.git`, 'pre-receive', 'while read old new ref; do case "$(git log -1 --format=%s "$new")" in "domain: fold"*) echo "no direct fold pushes" >&2; exit 1 ;; esac; done\nexit 0');
+    keepPhase(main, 7, fact('30 days', 'src/a.ts:1'));
+    const r = gsdt('wt-finish', ['7'], { cwd: main });
+    is('exit 0', r.status, 0, r.out);
+    has('the warning', r.out, /the fold could not be pushed to 'main' \(taken back/);
+    gitOk(main, ['fetch', '-q', 'origin']);
+    is('base = origin', gitOut(main, ['rev-parse', 'main']), gitOut(main, ['rev-parse', 'origin/main']));
+    hasnt('the phase file is not in FOLDED', folded(main), '07-DOMAIN.md');
+    hasnt('no fact folded', topic(main), 'approval.window');
+    ok('the phase landed', exists(path.join(main, 'f7.txt')));
+    has('gsdt-domain status: unfolded', gsdt('domain', ['status'], { cwd: main }).out, '07-DOMAIN.md');
+  });
+});

@@ -14,7 +14,7 @@
 // Run it after any change to start / finish / guard / flow / planning code.
 // Skipped without gsd-core (npm i -g @opengsd/gsd-core); GSD_TEST_REQUIRE_GSD=1 (CI)
 // turns the skip into a failure.
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -281,4 +281,37 @@ test('end to end: the whole journey in a fake project', { skip: SKIP }, async (t
     ok('doctor after finishing: only cart\'s flow debt',
       bad.every((l) => new RegExp(`Phase ${CART_N} merged without:.*T040`).test(l)) && /T040/.test(d1.out), lines(d1.out).filter((l) => /✖|T0/.test(l)).join('\n'));
   });
+});
+
+// gsdt-domain (docs/plan-gsdt-domain.md §5, §11): the toolkit writes the requirements in gsd-core's SPEC
+// format. A draft is NOT a spec to gsd-core; once promoted (approve renames it to <P>-SPEC.md) it is
+// found as the phase's spec, and its Edge Coverage and Prohibitions tables read as supplied (so
+// gsd-core drops its own fallback probes and takes the rows as they are).
+test('a promoted SPEC fixture is the phase spec to the real gsd-core; its two tables read as supplied', { skip: SKIP }, () => {
+  const P = mkTmp('gsdt-e2e-spec-');
+  const pd = mkdirp(path.join(P, '.planning', 'phases', '07-open-approvals'));
+  gitOk(P, ['init', '-q', '-b', 'main']);
+  write(path.join(P, '.planning', 'ROADMAP.md'), '# Roadmap\n\n### Phase 7: open approvals\n\n**Goal:** out-of-network approvals\n');
+  const draft = readLF(path.join(PKG, 'tests', 'fixtures', 'domain', '07-REQS-DRAFT.md'));
+  write(path.join(pd, '07-REQS-DRAFT.md'), draft);
+  const init = (q: string): { has_spec?: boolean; spec_path?: string } => {
+    const r = run(GSD_RUN as string, ['query', q, '7', '--project-dir', P]);
+    ok(`gsd_run query ${q} runs: ${r.out.slice(0, 300)}`, r.status === 0);
+    return JSON.parse(r.stdout) as { has_spec?: boolean; spec_path?: string };
+  };
+  ok('a draft is not a spec (init.plan-phase has_spec = false)', init('init.plan-phase').has_spec === false);
+  write(path.join(pd, '07-SPEC.md'), draft); // what gsdt-domain approve does: the draft, renamed
+  rmSync(path.join(pd, '07-REQS-DRAFT.md'));
+  for (const q of ['init.plan-phase', 'init.phase-op']) {
+    const j = init(q);
+    ok(`${q}: has_spec`, j.has_spec === true);
+    ok(`${q}: spec_path is 07-SPEC.md (${j.spec_path})`, (j.spec_path ?? '').endsWith('/07-open-approvals/07-SPEC.md'));
+  }
+  const lib = path.join(path.dirname(realpathSync(GSD_RUN as string)), 'lib', 'spec-section.cjs');
+  ok(`gsd-core's spec-section reader is there (${lib})`, existsSync(lib));
+  for (const [key, rows] of [['edges', 2], ['prohibitions', 1]] as const) {
+    const r = run(process.execPath, [lib, path.join(pd, '07-SPEC.md'), key]);
+    const st = JSON.parse(r.stdout) as { present: boolean; dataRows: number; supplied: boolean };
+    ok(`${key}: supplied, ${rows} row(s) as written (${r.stdout.trim()})`, st.present && st.supplied && st.dataRows === rows);
+  }
 });

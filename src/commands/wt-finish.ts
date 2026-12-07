@@ -57,6 +57,7 @@ import {
 } from '../common.ts';
 import { err, inherit, out } from '../stdio.ts';
 import { grepq, worktreeOf } from './wt-new.ts';
+import { DOMAIN_DIR, domainFold } from '../domain.ts';
 import { existsSync, rmSync } from 'node:fs';
 
 /** bash `exit N` after the output so far */
@@ -284,6 +285,10 @@ function run(argv: string[]): number {
     out("• no 'origin' remote — skipping push\n");
   }
 
+  // ── the knowledge base: fold the landed <P>-DOMAIN.md (docs/plan-gsdt-domain.md §8) ──
+  // After the merge and the push, so it never holds a landing back; a failure only warns.
+  foldAfterLanding(MAIN, BASE, BRANCH, HAS_ORIGIN);
+
   out('▶ removing worktree + branch…\n');
   if (isDir(DEST)) {
     // The worktree was clean when the finish began, so new files in it now came from the finish's own test run (coverage,
@@ -338,4 +343,41 @@ function run(argv: string[]): number {
   out(`✅ '${BRANCH}' merged into '${BASE}', pushed, and cleaned up.\n`);
   if (unverified !== undefined) err(`⚠ phase ${unverified} merged but not marked complete — /gsd-verify-work ${unverified}\n`);
   return 0;
+}
+
+/**
+ * Fold the phase files that just landed into `.planning/domain/`, commit, push. A rejected push:
+ * take the fold commit back, fast-forward, fold again — three tries; then take it back and warn,
+ * so the base stays equal to origin and the next fold picks the files up. Never fails the finish.
+ */
+export function foldAfterLanding(MAIN: string, BASE: string, BRANCH: string, hasOrigin: boolean): void {
+  if (git(MAIN, ['cat-file', '-e', `HEAD:${DOMAIN_DIR}/INDEX.md`]).status !== 0) return; // no knowledge base
+  const takeBack = (commit: string): boolean => chomp(git(MAIN, ['rev-parse', 'HEAD']).stdout) === commit && git(MAIN, ['reset', '-q', '--keep', 'HEAD~1']).status === 0;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const r = domainFold(MAIN, { message: `domain: fold what ${BRANCH} learned` });
+    for (const m of r.malformed) err(`⚠ the fold skipped a line that is not a fact line: ${m}\n`);
+    if (!r.ok) {
+      err(`⚠ fold failed — ${r.error}. ${DOMAIN_DIR}/ is as HEAD has it; in the main checkout: gsdt-domain fold\n`);
+      return;
+    }
+    if (r.commit === '') return; // nothing to fold
+    const report = (pushed: boolean): void => {
+      out(`• folded ${r.files.length} phase file(s) into ${DOMAIN_DIR}/: ${r.added} line(s) added, ${r.changed} changed${pushed ? ', pushed' : ' (not pushed: no origin)'}\n`);
+      for (const k of r.clashes) err(`⚠ a clash in the knowledge base: ${k} — two phases said different things; both are disputed now. Ask the user which holds, then in the main checkout: gsdt-domain resolve ${k}\n`);
+    };
+    if (!hasOrigin) {
+      report(false);
+      return;
+    }
+    if (git(MAIN, ['push', '-q', 'origin', BASE]).status === 0) {
+      report(true);
+      return;
+    }
+    if (!takeBack(r.commit)) {
+      err(`⚠ the fold's push was rejected and its commit could not be taken back — '${BASE}' has the fold commit ${r.commit.slice(0, 12)}, not pushed; push it, or reset it and run gsdt-domain fold\n`);
+      return;
+    }
+    if (attempt === 3 || git(MAIN, ['pull', '-q', '--ff-only', 'origin', BASE]).status !== 0) break;
+  }
+  err(`⚠ the fold could not be pushed to '${BASE}' (taken back; '${BASE}' is as origin has it). The phase file stays unfolded: run gsdt-domain fold in the main checkout later\n`);
 }
