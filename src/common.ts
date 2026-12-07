@@ -389,6 +389,157 @@ export function reviewsProblem(file: string, reviewProvider = ''): string | null
   return null;
 }
 
+// ── the gap review (<P>-GAP-REVIEW.md, docs/plan-gsdt-domain.md §6) ────────
+
+/** A reviewer's usage-limit message: such an answer is never a pass (Codex exits 0 with it). */
+export const GAP_USAGE_LIMIT_RE = /hit your usage limit|usage limit reached|reached your usage limit/i;
+
+/** One reviewer's part of a gap review: the text, and the ids of its `### G<n>` findings. */
+export type GapPart = { who: string; text: string; findings: number[] };
+
+/** A gap review file, read: its header lines, its one or two reviews, the writer's answers per finding. */
+export type GapReview = {
+  header: Map<string, string>;
+  parts: GapPart[];
+  /** G<n> → real | partly | wrong | same */
+  answers: Map<number, string>;
+  /** the line `## Second review — <who>` was found (parts[1] is that review) */
+  hasSecondPart: boolean;
+};
+
+const GAP_SECOND_RE = /^## Second review — (.*)$/;
+const GAP_ANSWERS_RE = /^## Answers[ \t]*$/;
+const GAP_FINDING_RE = /^###[ \t]+G([0-9]+)\b/;
+const GAP_ANSWER_RE = /^-[ \t]+G([0-9]+):[ \t]*(real|partly|wrong|same as G[0-9]+)\b/i;
+
+/** The `### G<n>` ids of a text, in order, once each. */
+export function gapFindings(text: string): number[] {
+  const ids: number[] = [];
+  for (const l of lf(text).split('\n')) {
+    const m = GAP_FINDING_RE.exec(l);
+    if (m) {
+      const n = parseInt(m[1] as string, 10);
+      if (!ids.includes(n)) ids.push(n);
+    }
+  }
+  return ids;
+}
+
+/** Read a gap review's text (the one parser of the format; the gate, the checks and gsdt-domain use it). */
+export function gapReviewParse(text: string): GapReview {
+  const ls = lf(text).split('\n');
+  const header = new Map<string, string>();
+  let i = 0;
+  // the header: `key: value` lines at the top, up to the first other line
+  for (; i < ls.length; i++) {
+    const m = /^([a-z]+):[ \t]*(.*?)[ \t]*$/.exec(ls[i] as string);
+    if (!m) break;
+    if (!header.has(m[1] as string)) header.set(m[1] as string, m[2] as string);
+  }
+  const first: string[] = [];
+  const second: string[] = [];
+  const answers = new Map<number, string>();
+  let secondWho = '';
+  let hasSecondPart = false;
+  let where: 'first' | 'second' | 'answers' | 'after' = 'first';
+  for (; i < ls.length; i++) {
+    const l = ls[i] as string;
+    const sm = GAP_SECOND_RE.exec(l);
+    if (sm && where !== 'answers' && where !== 'after') {
+      where = 'second';
+      hasSecondPart = true;
+      secondWho = (sm[1] as string).trim();
+      continue;
+    }
+    if (GAP_ANSWERS_RE.test(l)) {
+      where = 'answers';
+      continue;
+    }
+    if (where === 'answers' && /^## /.test(l)) where = 'after';
+    if (where === 'first') first.push(l);
+    else if (where === 'second') second.push(l);
+    else if (where === 'answers') {
+      const am = GAP_ANSWER_RE.exec(l);
+      if (am) {
+        const n = parseInt(am[1] as string, 10);
+        const w = (am[2] as string).toLowerCase();
+        if (!answers.has(n)) answers.set(n, w.startsWith('same as') ? 'same' : w);
+      }
+    }
+  }
+  const parts: GapPart[] = [{ who: header.get('reviewer') ?? '', text: first.join('\n'), findings: gapFindings(first.join('\n')) }];
+  if (hasSecondPart) parts.push({ who: secondWho, text: second.join('\n'), findings: gapFindings(second.join('\n')) });
+  return { header, parts, answers, hasSecondPart };
+}
+
+/**
+ * Why the ten-line checklist of one review does not count, or null. Under `## A. Checklist`
+ * each number 1–10 must appear exactly once, on a line that says `checked`.
+ */
+export function gapChecklistProblem(text: string): string | null {
+  const ls = lf(text).split('\n');
+  const start = ls.findIndex((l) => /^##[ \t]+A\.[ \t]*Checklist\b/i.test(l));
+  if (start < 0) return 'no "## A. Checklist" section';
+  const seen = new Map<number, string[]>();
+  for (let i = start + 1; i < ls.length; i++) {
+    const l = ls[i] as string;
+    if (/^##? /.test(l)) break;
+    const m = /^[ \t]*([0-9]{1,2})\.[ \t]+(.*)$/.exec(l);
+    if (!m) continue;
+    const n = parseInt(m[1] as string, 10);
+    seen.set(n, [...(seen.get(n) ?? []), m[2] as string]);
+  }
+  for (let n = 1; n <= 10; n++) {
+    const got = seen.get(n) ?? [];
+    if (got.length === 0) return `checklist line ${n} is missing`;
+    if (got.length > 1) return `checklist line ${n} is there ${got.length} times`;
+    const t = got[0] as string;
+    if (!/\bchecked\b/i.test(t) || /\b(not|never)[ \t]+checked\b/i.test(t)) return `checklist line ${n} does not say checked`;
+  }
+  return null;
+}
+
+/** Why one reviewer's answer (before the command adds the header) does not count, or null. */
+export function gapAnswerProblem(text: string): string | null {
+  if (text.trim() === '') return 'the answer is empty';
+  if (GAP_USAGE_LIMIT_RE.test(text)) return 'the reviewer hit its usage limit';
+  return gapChecklistProblem(text);
+}
+
+/**
+ * Why <P>-GAP-REVIEW.md does not count (the reason), or null when it does.
+ * Unlike reviewsProblem, a missing or unreadable file IS a problem. It counts when it is not empty, has a
+ * `draft:` line, each review in it has its ten checklist lines, and it carries no usage-limit message.
+ * A `second:` line that names a reviewer needs a second review with its own ten lines; `second: none — <why>`
+ * counts. Whether a `second:` line is needed at all is domainGate's question (it depends on the level).
+ */
+export function gapReviewProblem(file: string): string | null {
+  const name = basenameOf(file);
+  if (!isFile(file)) return `no ${name}`;
+  const text = readUtf8(file);
+  if (text === null) return `${name} cannot be read`;
+  if (text.trim() === '') return `${name} is empty`;
+  if (GAP_USAGE_LIMIT_RE.test(text)) return `${name}: the reviewer hit its usage limit`;
+  const r = gapReviewParse(text);
+  if ((r.header.get('draft') ?? '') === '') return `${name} has no draft: line`;
+  const p1 = gapChecklistProblem((r.parts[0] as GapPart).text);
+  if (p1 !== null) return `${name}: ${p1}`;
+  const sec = r.header.get('second');
+  if (sec !== undefined) {
+    if (/^none\b/.test(sec)) {
+      if (!/^none[ \t]+—[ \t]+\S/.test(sec)) return `${name}: second: none needs a reason (second: none — <why>)`;
+    } else if (sec === '') {
+      return `${name}: second: names no reviewer`;
+    } else {
+      const p2 = r.parts[1];
+      if (p2 === undefined) return `${name}: second: names ${sec}, but there is no "## Second review" part`;
+      const pr = gapChecklistProblem(p2.text);
+      if (pr !== null) return `${name}: the second review: ${pr}`;
+    }
+  }
+  return null;
+}
+
 /** gsd_workflow_flag — "true" | "false" | "" for workflow.<key> in .planning/config.json */
 export function workflowFlag(checkout: string, key: string): string {
   // bash asks python (and answers '' without one); parsing in-process gives the same answer.
