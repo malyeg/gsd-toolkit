@@ -174,6 +174,21 @@ test('C11: colors and fonts are held against the style page', { skip: NO_BROWSER
   rmSync(DESIGN);
 });
 
+// C11 in a walked job: a step can show a color the page did not have when it opened
+test('C11 at every step of a walked job, one finding per value per walk', { skip: NO_BROWSER }, () => {
+  w(DESIGN, '# Design system\n\nstyle: existing a test\nstyle_page: /style.html\n');
+  const job = ['', '## Tasks', '', '### T1: See the alert', 'start: /reveal.html', 'budget: 2', '- click: Show alert', '- click: Load more', '- see: Four orders.'];
+  layout('pages: /reveal.html', 'main_button: Show alert', ...job);
+  is('exit 1', check(), 1);
+  is('the page as it opens is inside the design system', finds('Failures', 'C11 | /reveal.html'), 0);
+  is('the color the first step shows is a finding of the job, at each width, with its step', `${finds('Failures', 'C11 | T1 | 375 | #c2185b · p.alert (step 1) | the color #c2185b is not on the style page /style.html')}/${finds('Failures', 'C11 | T1 | 1440 | #c2185b · p.alert (step 1) | ')}`, '1/1');
+  is('…once per walk, although the next step still shows it', finds('Failures', 'C11 | T1 | '), 2);
+  is('…and nothing else fails', `${fmv('failures')}/${fmv('walks')}`, '2/2');
+  layout('pages: /reveal.html', 'main_button: Show alert', 'waive: C11 | * | * | #c2185b | the error red, agreed with the user', ...job);
+  is('waived by its color → exit 0', `${check()}/${fmv('waived')}`, '0/2');
+  rmSync(DESIGN);
+});
+
 test('waivers, strict, the minimum font', { skip: NO_BROWSER }, () => {
   layout('pages: /contrast.html, /small.html', 'main_button: none',
     'waive: C3 | /contrast.html | * | .faint | the brand grey, agreed with the user',

@@ -70,9 +70,19 @@ test('gsdt-ui design', () => {
   fileHas('stub: pick fonts on purpose', design, 'fontshare.com');
   fileHas('stub: take tested parts', design, '21st.dev');
   fileHas('stub: the layout rules R1–R10', design, /^- R10: Matches the chosen sketch/m);
+  has('…next: three style options to pick from', OUT.v, 'show the user 3 style options');
+  fileHas('stub: an empty style: line', design, /^style:$/m);
+  fileHas('stub: an empty style_page: line', design, /^style_page:$/m);
+  OUT.v = g('gsdt-ui', ['design'], R).out;
+  has('run again: no chosen style yet', OUT.v, 'DESIGN.md has no chosen style');
+  has('…an existing look is named', OUT.v, 'style: existing <where it is>');
+  w(design, '## Tokens: ours\nstyle: existing the screens in src/\nstyle_page:\n');
+  OUT.v = g('gsdt-ui', ['design'], R).out;
+  has('a filled DESIGN.md with an empty style_page: asks for the page', OUT.v, 'style_page: is empty');
   w(design, '## Tokens: ours\n');
   OUT.v = g('gsdt-ui', ['design'], R).out;
   has('a filled DESIGN.md is left alone', OUT.v, 'is filled');
+  hasnt('…a file from before style_page: is not asked for it', OUT.v, 'style_page');
   is('…and not overwritten', lf(read(design)).replace(/\n+$/, ''), '## Tokens: ours');
 });
 

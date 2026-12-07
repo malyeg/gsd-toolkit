@@ -193,7 +193,7 @@ test('gsdt-ui: src/commands/ui.ts, step by step', async () => {
     { label: 'no phase folder', argv: ['layout', '9'], rc: 1, expect: /no \.planning\/phases\/<9>-\* folder/ },
     // ── design ───────────────────────────────────────────────────────────
     { label: 'design: creates the stub', argv: ['design'], rc: 0, expect: /DESIGN\.md \(stub\)/ },
-    { label: 'design: still the stub', argv: ['design'], expect: /still the stub/ },
+    { label: 'design: again, no style chosen yet', argv: ['design'], expect: /has no chosen style/ },
     { label: 'design --repo from elsewhere', argv: ['design', '--repo', '__APP__'], cwd: (w) => w.root, pre: undefined },
     {
       label: 'design: filled',
@@ -469,21 +469,25 @@ test('gsdt-ui: src/commands/ui.ts, step by step', async () => {
     const files = Object.keys(sn).sort().map((k) => `--- file ${k}\n${sn[k]}`).join('\n');
     return `### ${label}: ${argv.join(' ')}\nrc=${x.r.rc}\n--- stdout\n${x.r.out}\n--- stderr\n${x.r.err}\n${files}`;
   };
-  for (const s of all) {
-    if (s.label === 'restart the server') await restart();
-    s.pre?.(w);
-    const sx: Step = { ...s, argv: s.argv.map((a) => (a === '__APP__' ? w.app : a === '__WALK__' ? path.join(w.root, 'audit.md') : a === '__OUT__' ? path.join(w.root, 'walk-out') : a)) };
-    const n = { w, r: await run(w, sx) };
-    ran++;
-    // Windows has no exec bit, so the "not executable" message (bash's own) cannot be the golden there
-    if (process.platform === 'win32' && s.label === 'check: runner not executable') goldenSkip();
-    else golden(PN(text(s.label, s.argv, n)));
-    const diffs: string[] = [];
-    if (s.rc !== undefined && n.r.rc !== s.rc) diffs.push(`sanity: expected rc ${s.rc}, got ${n.r.rc} (${JSON.stringify(n.r.err + n.r.out)})`);
-    if (s.expect && !s.expect.test(n.r.out + n.r.err)) diffs.push(`sanity: output does not match ${s.expect}: ${JSON.stringify(n.r.out + n.r.err)}`);
-    if (diffs.length > 0) bad.push(`[${s.label}] ${s.argv.join(' ')}\n  ${diffs.join('\n  ')}`);
+  // a golden that does not match throws: close the server anyway, or the file never ends
+  try {
+    for (const s of all) {
+      if (s.label === 'restart the server') await restart();
+      s.pre?.(w);
+      const sx: Step = { ...s, argv: s.argv.map((a) => (a === '__APP__' ? w.app : a === '__WALK__' ? path.join(w.root, 'audit.md') : a === '__OUT__' ? path.join(w.root, 'walk-out') : a)) };
+      const n = { w, r: await run(w, sx) };
+      ran++;
+      // Windows has no exec bit, so the "not executable" message (bash's own) cannot be the golden there
+      if (process.platform === 'win32' && s.label === 'check: runner not executable') goldenSkip();
+      else golden(PN(text(s.label, s.argv, n)));
+      const diffs: string[] = [];
+      if (s.rc !== undefined && n.r.rc !== s.rc) diffs.push(`sanity: expected rc ${s.rc}, got ${n.r.rc} (${JSON.stringify(n.r.err + n.r.out)})`);
+      if (s.expect && !s.expect.test(n.r.out + n.r.err)) diffs.push(`sanity: output does not match ${s.expect}: ${JSON.stringify(n.r.out + n.r.err)}`);
+      if (diffs.length > 0) bad.push(`[${s.label}] ${s.argv.join(' ')}\n  ${diffs.join('\n  ')}`);
+    }
+  } finally {
+    server.close();
   }
-  server.close();
   assert.ok(ran > 100, `ran ${ran} steps`);
   assert.equal(bad.length, 0, `${bad.length} of ${ran} steps fail:\n${bad.join('\n')}`);
 });

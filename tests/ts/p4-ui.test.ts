@@ -84,7 +84,7 @@ test('uiGates / design file + state', () => {
   assert.equal(U.uiDesignState(r2), 'missing');
   U.uiScaffoldDesign(r2);
   same('design stub', () => U.uiDesignState(r2));
-  assert.equal(U.uiDesignState(r2), 'stub');
+  assert.equal(U.uiDesignState(r2), 'nostyle', 'the new stub: no style chosen yet (tests/ts/p16-style.test.ts walks every state)');
   writeFileSync(`${r2}/.planning/design/DESIGN.md`, '# Design\n\nfilled\n');
   same('design ok', () => U.uiDesignState(r2));
   assert.equal(U.uiDesignState(r2), 'ok');
@@ -859,10 +859,11 @@ test('uiScaffoldDesign / uiLayoutTemplate — the files written, never overwrite
   U.uiScaffoldDesign(a);
   assert.equal(readFileSync(`${a}/.planning/design/DESIGN.md`, 'utf8'), 'mine\n');
   assert.equal(readFileSync(`${a}/.planning/design/refs/.gitkeep`, 'utf8'), 'keep\n');
-  // the scaffolded file is a stub and its R-lines are the defaults
+  // the scaffolded file is a stub (its first open step: no style chosen) and its R-lines are the defaults
   const d = proj().r;
   U.uiScaffoldDesign(d);
-  assert.equal(U.uiDesignState(d), 'stub');
+  assert.equal(U.uiDesignState(d), 'nostyle');
+  assert.ok(readFileSync(`${d}/.planning/design/DESIGN.md`, 'utf8').includes(U.UI_STUB));
   assert.deepEqual(U.uiRules(d), U.UI_RULES.split('\n'));
   assert.deepEqual(U.uxRules(d), U.UX_RULES.split('\n'));
   // layout template

@@ -2,7 +2,7 @@
 none gsd-ui-phase 5 
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 2 @@@
 none gsd-ui-review 5 
 rc=2
@@ -32,7 +32,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs a phase folder with th
 none gsd-ui-phase 5 --global
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 8 @@@
 none gsd-ui-review 5 --global
 rc=2
@@ -62,7 +62,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs a phase folder with th
 stub_design gsd-ui-phase 5 
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 14 @@@
 stub_design gsd-ui-review 5 
 rc=2
@@ -92,7 +92,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs a phase folder with th
 stub_design gsd-ui-phase 5 --global
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 20 @@@
 stub_design gsd-ui-review 5 --global
 rc=2
@@ -482,7 +482,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 layout_nodesign gsd-ui-phase 5 
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 98 @@@
 layout_nodesign gsd-ui-review 5 
 rc=2
@@ -512,7 +512,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 layout_nodesign gsd-ui-phase 5 --global
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 104 @@@
 layout_nodesign gsd-ui-review 5 --global
 rc=2
@@ -542,7 +542,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 phasedir_only gsd-ui-phase 5 
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 110 @@@
 phasedir_only gsd-ui-review 5 
 rc=2
@@ -572,7 +572,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 phasedir_only gsd-ui-phase 5 --global
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 116 @@@
 phasedir_only gsd-ui-review 5 --global
 rc=2
@@ -662,7 +662,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 skipped_check gsd-ui-phase 5 
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 134 @@@
 skipped_check gsd-ui-review 5 
 rc=2
@@ -692,7 +692,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 skipped_check gsd-ui-phase 5 --global
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 140 @@@
 skipped_check gsd-ui-review 5 --global
 rc=2
@@ -722,7 +722,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 check_only gsd-ui-phase 5 
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 146 @@@
 check_only gsd-ui-review 5 
 rc=2
@@ -752,7 +752,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 check_only gsd-ui-phase 5 --global
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 152 @@@
 check_only gsd-ui-review 5 --global
 rc=2
@@ -782,7 +782,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 look_no_approval gsd-ui-phase 5 
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 158 @@@
 look_no_approval gsd-ui-review 5 
 rc=2
@@ -812,7 +812,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 look_no_approval gsd-ui-phase 5 --global
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 164 @@@
 look_no_approval gsd-ui-review 5 --global
 rc=2
@@ -842,7 +842,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 exempt_review_on_base gsd-ui-phase 5 
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 170 @@@
 exempt_review_on_base gsd-ui-review 5 
 rc=2
@@ -872,7 +872,7 @@ err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it
 exempt_review_on_base gsd-ui-phase 5 --global
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 176 @@@
 exempt_review_on_base gsd-ui-review 5 --global
 rc=2
@@ -907,7 +907,7 @@ err=""
 exempt: ui-phase
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 183 @@@
 ui_gates=warn ui-phase
 rc=0
@@ -932,7 +932,7 @@ err=""
 ui_gates=strict ui-phase
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 188 @@@
 ui_gates=strict ui-review
 rc=2
@@ -977,7 +977,7 @@ err="BLOCKED (flow = strict): /gsd-secure-phase 5 needs 05-REVIEW.md — the cod
 flow+ui gsd-ui-phase
 rc=2
 out=""
-err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs a filled .planning/design/DESIGN.md (the design system, from a style the user chose).\nRun: gsdt-ui design, then fill it with the user   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 197 @@@
 flow+ui gsd-ui-review
 rc=2

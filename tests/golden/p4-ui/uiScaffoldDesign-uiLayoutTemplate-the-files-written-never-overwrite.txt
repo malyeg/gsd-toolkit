@@ -7,15 +7,35 @@
 Every screen in this project uses what is listed here. Don't invent new
 styles: add to this file first, then use it.
 
+<!-- The look is chosen by eye, before anything below is filled.
+     - style: the /gsd-sketch folder with three style options (its README
+       lists them under "## Variants" and holds the winner:), for example
+       .planning/sketches/001-style. A look the project already has (a brand
+       book, a UI kit, screens in the code): "existing <where it is>".
+     - style_page: the page of the app that shows this design system — every
+       color, the type scale, the spacing and each base component with its
+       states — for example /style. The phase that builds the design system
+       builds it. gsdt-ui check holds the colors and fonts of every other
+       page against this one (check C11). -->
+
+style:
+style_page:
+
+## Style
+
+The user picks the look by eye. Build one sample screen of this product (its
+main job, with real words) three times, in three clearly different styles —
+each with its own colors, type, spacing, shape and feel, not three shades of
+one — with `/gsd-sketch`. Start each from a real design system, not a blank
+page: https://styles.refero.design (real systems written for AI: colors,
+type, spacing). The user opens them, picks one, or says which parts to mix
+(build the mix as a new option and show it again). Then name the folder in
+`style:` above and write here which option won and why.
+
 ## References
 
 3–5 screenshots of real apps whose look you want, in `.planning/design/refs/`
 (Mobbin, Refero, or apps you use). One line each: what to take from it.
-
-Start from a real design system, not a blank page: ask the agent to browse
-https://styles.refero.design (real systems written for AI: colors, type,
-spacing) and pick the 3 closest to this product; the user chooses one, or
-which parts of each to mix. Name it here.
 
 ## Tokens
 

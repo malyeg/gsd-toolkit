@@ -223,7 +223,20 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   assert.equal(urun('--ui'), 'gsdt-ui design', '…run= gsdt-ui design');
   assert.equal(count(out('5', U, '--ui'), /^stop=.*styles\.refero\.design/), 1, '…stop= offers real design systems');
   gsdt('ui', ['design', '--repo', U]);
-  assert.equal(ustep('--ui'), 'design-system', 'stub DESIGN.md → still design-system');
+  // the look is picked by eye first: three built style options, one winner, then DESIGN.md is filled
+  const ustop = (): string => join(vals(out('5', U, '--ui'), 'stop'));
+  assert.equal(`${ustep('--ui')}/${urun('--ui').slice(0, 11)}`, 'design-system//gsd-sketch', 'stub DESIGN.md, no style chosen → design-system, run= /gsd-sketch');
+  assert.equal(count(ustop(), /three times in three clearly different styles.*style: existing <where it is>/), 1, '…stop= three built options, or an existing look');
+  edit(DESIGN, (l) => (l === 'style:' ? 'style: .planning/sketches/001-style' : l));
+  assert.equal(`${ustep('--ui')}/${urun('--ui')}/${count(ustop(), /does not name a sketch folder/)}`, 'design-system//1', 'style: names no folder → design-system, no run=');
+  const SREADME = path.join(U, '.planning', 'sketches', '001-style', 'README.md');
+  const variants = (n: number, winner: string): void => write(SREADME, `---\nwinner: ${winner}\n---\n\n## Variants\n\n${['A: Calm', 'B: Bold', 'C: Dense'].slice(0, n).map((v) => `- **${v}** — a look`).join('\n')}\n`);
+  variants(2, 'null');
+  assert.equal(`${ustep('--ui')}/${count(ustop(), /fewer than three options/)}`, 'design-system/1', 'two options → design-system, asks for three');
+  variants(3, 'null');
+  assert.equal(`${ustep('--ui')}/${count(ustop(), /has no winner yet — ask the user to open the three options/)}`, 'design-system/1', 'three options, no winner → design-system, the user picks');
+  variants(3, '"B"');
+  assert.equal(`${ustep('--ui')}/${urun('--ui')}/${count(ustop(), /^fill .*from the chosen style .*style_page:/)}`, 'design-system/gsdt-ui design/1', 'a winner, still the stub → fill it, name the style page');
   edit(DESIGN, (l) => (l.includes('gsd:design-stub') ? null : l));
   assert.equal(ustep('--ui'), 'layout', 'filled DESIGN.md → layout');
   assert.equal(urun('--ui'), 'gsdt-ui layout 5', '…run= gsdt-ui layout 5');

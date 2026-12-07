@@ -40,7 +40,7 @@ strict
 missing
 @@@ 13 @@@
 # design stub
-stub
+nostyle
 @@@ 14 @@@
 # design ok
 ok
