@@ -38,6 +38,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-ingest-docs
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -304,6 +305,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -566,6 +568,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -835,6 +838,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-ingest-docs
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -1105,6 +1109,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -1378,6 +1383,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-ingest-docs
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -1644,6 +1650,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -1902,6 +1909,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -2166,6 +2174,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • tracker = clickup but no ClickUp token on this machine — run: gsdt-tracker login   (gsdt-start then needs --ticket <id>)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -2425,6 +2434,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • tracker = clickup but no ClickUp token on this machine — run: gsdt-tracker login   (gsdt-start then needs --ticket <id>)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -2690,6 +2700,7 @@ Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • tracker = custom — write scripts/tracker.sh (see docs/trackers.md) before the first gsdt-start
 • gsdt-start now needs --ticket <id> (or --no-ticket for a chore)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -2951,6 +2962,7 @@ Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • tracker = custom — write scripts/tracker.sh (see docs/trackers.md) before the first gsdt-start
 • gsdt-start now needs --ticket <id> (or --no-ticket for a chore)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -3216,6 +3228,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • gsdt-start now needs --ticket <id> (or --no-ticket for a chore)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -3497,6 +3510,7 @@ Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • tracker = custom — write scripts/t.sh (see docs/trackers.md) before the first gsdt-start
 • gsdt-start now needs --ticket <id> (or --no-ticket for a chore)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -3768,6 +3782,7 @@ Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • tracker = custom — write scripts/tracker.sh (see docs/trackers.md) before the first gsdt-start
 • gsdt-start now needs --ticket <id> (or --no-ticket for a chore)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -4038,6 +4053,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • tracker = clickup but no ClickUp token on this machine — run: gsdt-tracker login   (gsdt-start then needs --ticket <id>)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -4306,6 +4322,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -4574,6 +4591,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -4843,6 +4861,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • tracker = clickup but no ClickUp token on this machine — run: gsdt-tracker login   (gsdt-start then needs --ticket <id>)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -5113,6 +5132,7 @@ Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • tracker = custom — write x.sh (see docs/trackers.md) before the first gsdt-start
 • gsdt-start now needs --ticket <id> (or --no-ticket for a chore)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -5382,6 +5402,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -5653,6 +5674,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • tracker = clickup but no ClickUp token on this machine — run: gsdt-tracker login   (gsdt-start then needs --ticket <id>)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -5921,6 +5943,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -6189,6 +6212,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -6457,6 +6481,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -6727,6 +6752,7 @@ Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • tracker = custom — write scripts/tracker.sh (see docs/trackers.md) before the first gsdt-start
 • gsdt-start now needs --ticket <id> (or --no-ticket for a chore)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -6991,6 +7017,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -7254,6 +7281,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • tracker = clickup but no ClickUp token on this machine — run: gsdt-tracker login   (gsdt-start then needs --ticket <id>)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -7514,6 +7542,7 @@ Also set, and NOT visible to git diff (per clone, not versioned):
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -7780,6 +7809,7 @@ Also set, and NOT visible to git diff (per clone, not versioned):
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -8054,6 +8084,7 @@ Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
   • codex: add the Playwright MCP server (npx @playwright/mcp@latest) to the codex config
 • tracker = clickup but no ClickUp token on this machine — run: gsdt-tracker login   (gsdt-start then needs --ticket <id>)
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -8339,6 +8370,7 @@ Also set, and NOT visible to git diff (per clone, not versioned):
   • git config merge.gsd-planning.driver
   • .git/hooks/post-merge (not versioned)
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -8608,6 +8640,7 @@ Also set, and NOT visible to git diff (per clone, not versioned):
   • git config merge.gsd-planning.driver
   • .git/hooks/post-merge (not versioned)
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -8886,6 +8919,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -9153,6 +9187,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -9427,6 +9462,7 @@ Also set, and NOT visible to git diff (per clone, not versioned):
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -9708,6 +9744,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
@@ -9970,6 +10007,7 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
 TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.

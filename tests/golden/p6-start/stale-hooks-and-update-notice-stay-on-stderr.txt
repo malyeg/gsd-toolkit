@@ -15,6 +15,7 @@ Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WIN
 
 --- stderr
 ⚠ 1 GSD hook(s) in <T>/home/.claude/settings.json run a file that is gone, so they fail silently — run gsdt-doctor
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind

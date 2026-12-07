@@ -4,6 +4,7 @@ rc=1
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 ✖ main checkout is on 'side', not 'main' — checkout main first (claims serialize through main)
 
 --- files left behind
@@ -51,6 +52,7 @@ rc=1
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 ✖ main checkout has uncommitted .planning/ changes — commit or stash them first (the claim commit must be clean)
 ✖ if they are only recomputed counters (from the post-merge hook): gsdt-planning-repair --commit
 
@@ -98,6 +100,7 @@ rc=1
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 hint: Diverging branches can't be fast-forwarded, you need to either:
 hint:
 hint: 	git merge --no-ff
@@ -158,6 +161,7 @@ rc=1
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 fatal: '<T>/nowhere.git' does not appear to be a git repository
 fatal: Could not read from remote repository.
 
@@ -210,6 +214,7 @@ rc=1
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 fatal: couldn't find remote ref main
 ✖ origin has no 'main' branch — push it first: git -C "<T>/shop" push -u origin main
 ✖ (or set base = <branch> in .gsd.conf)

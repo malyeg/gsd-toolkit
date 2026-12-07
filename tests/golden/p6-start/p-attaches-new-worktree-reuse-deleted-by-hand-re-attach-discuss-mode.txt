@@ -14,6 +14,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind
@@ -105,6 +106,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -199,6 +201,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-2-second-thing && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-2-second-thing --remote-control shop-2-second-thing /gsd-discuss-phase\ 2
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-2-second-thing')
 
 --- files left behind
@@ -318,6 +321,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-3.1-decimal && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-3.1-decimal --remote-control shop-3.1-decimal /gsdt-flow\ 3.1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-3.1-decimal')
 
 --- files left behind
@@ -457,6 +461,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-2-second-thing && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-2-second-thing --remote-control shop-2-second-thing /gsdt-flow\ 2
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -599,6 +604,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind
@@ -678,6 +684,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -761,6 +768,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (checking out 'phase-1-catalog')
 
 --- files left behind
@@ -844,6 +852,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (checking out 'phase-1-catalog')
 
 --- files left behind
@@ -918,6 +927,7 @@ rc=1
 ▶ attaching to existing phase 1: catalog
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 error: <T>/shop-worktrees/phase-1-catalog already exists but is not a registered worktree — remove it or run 'git worktree prune'
 
 --- files left behind
@@ -976,6 +986,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsd-discuss-phase\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind
@@ -1055,6 +1066,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -1137,6 +1149,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind
@@ -1223,6 +1236,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind
@@ -1302,6 +1316,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -1380,6 +1395,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log

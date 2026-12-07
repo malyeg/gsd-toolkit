@@ -90,6 +90,17 @@ already has a "Design system" phase that is not done, it is
 project has no screens, the fix is `ui_gates = off` in `.gsd.conf`, on their
 yes.
 
+No knowledge base (T092, a warning): the repo has a roadmap but its
+knowledge base was never filled, so every phase skips the business steps
+(study, draft, review, approve, keep). Tell the user that in plain words and
+give the command in `fix`: `gsdt-domain seed` in the main checkout fills it
+once, in its own worktree and session (it lands itself when clean, and ends
+with a short report of what the roadmap misses). If they never want those
+steps, the fix is `study = off` in `.gsd.conf`, on their yes. Never run the
+seed yourself without the user's yes: it opens a session that asks them
+questions. A note "the knowledge base is being seeded" means a seed is in
+flight: the command is `gsdt-domain seed --resume`.
+
 ## 6. The agent's own context (Claude only)
 
 Claude's built-in checks see what gsdt-doctor does not: CLAUDE.md files,

@@ -154,7 +154,8 @@ test('T027: a merged phase whose plans all ran but whose checklist row is not ti
   assert.match(t, /⚠ Phase 1 is merged and every plan ran, but its ROADMAP checklist row is not ticked[^\n]*\/gsd-verify-work 1[^\n]*\[T027\]/);
   assert.doesNotMatch(t, /Phase 2 is merged/);
   const j = JSON.parse(run(['--json']).out) as { findings: { code: string }[]; warnings: { code: string }[] };
-  assert.deepEqual(j.warnings.map((w) => w.code), ['T027']);
+  // (T092 = this repo has no knowledge base: its own test in tests/node/doctor.test.ts)
+  assert.deepEqual(j.warnings.map((w) => w.code).filter((c) => c !== 'T092'), ['T027']);
   assert.ok(!j.findings.some((f) => f.code === 'T027'));
   // gsdt-finish reads doctor's bookkeeping lines with this filter (src/commands/finish.ts)
   assert.ok(t.split('\n').some((l) => !/^ {2}• /.test(l) && /checklist row|Progress table|tick/.test(l) && /T027/.test(l)));

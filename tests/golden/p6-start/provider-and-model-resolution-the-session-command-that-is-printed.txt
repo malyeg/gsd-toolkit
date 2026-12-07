@@ -14,6 +14,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-1-catalog && codex -c model_auto_compact_token_limit=300000 Use\ the\ gsdt-flow\ skill\ to\ drive\ phase\ 1.\ Start\ by\ running\ gsdt-flow-next\ 1\ and\ obey\ every\ reported\ gate.
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind
@@ -93,6 +94,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && codex -c model_auto_compact_token_limit=300000 --model gpt-5 Use\ the\ gsdt-flow\ skill\ to\ drive\ phase\ 1.\ Start\ by\ running\ gsdt-flow-next\ 1\ and\ obey\ every\ reported\ gate.
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -171,6 +173,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --model sonnet --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -249,6 +252,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -327,6 +331,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && mycli Drive\ GSD\ phase\ 1\ by\ running\ gsdt-flow-next\ 1\ before\ every\ phase\ step\;\ obey\ every\ gate\ in\ .gsd/INSTRUCTIONS.md.
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -405,6 +410,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && codex -c model_auto_compact_token_limit=300000 Use\ the\ gsdt-flow\ skill\ to\ drive\ phase\ 1.\ Start\ by\ running\ gsdt-flow-next\ 1\ and\ obey\ every\ reported\ gate.
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -477,6 +483,7 @@ rc=64
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 agent command must be one executable path/name, not a shell template
 
 --- files left behind
@@ -556,6 +563,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && wrapper Drive\ GSD\ phase\ 1\ by\ running\ gsdt-flow-next\ 1\ before\ every\ phase\ step\;\ obey\ every\ gate\ in\ .gsd/INSTRUCTIONS.md.
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -638,6 +646,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-1-catalog && codex -c model_auto_compact_token_limit=200000 --model o3 Use\ the\ gsdt-flow\ skill\ to\ drive\ phase\ 1.\ Start\ by\ running\ gsdt-flow-next\ 1\ and\ obey\ every\ reported\ gate.
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind
@@ -717,6 +726,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -795,6 +805,7 @@ rc=0
 Next:  cd <T>/shop-worktrees/phase-1-catalog && claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
 --- files left behind
 ── log
@@ -864,6 +875,7 @@ rc=64
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 invalid compact_at '5' (expected tokens 100000-1000000, or default)
 
 --- files left behind
@@ -910,6 +922,7 @@ rc=64
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 invalid start_mode 'bogus' (expected discuss or flow)
 
 --- files left behind
@@ -956,6 +969,7 @@ rc=64
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Gemini is no longer supported (gsd-core, the new GSD, dropped it) — drop it from this repo with: gsdt-init --no-launch
 
 --- files left behind
@@ -1012,6 +1026,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind

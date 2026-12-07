@@ -15,7 +15,7 @@ rc=1
   [31m✖[0m Phase 1 is missing from the Progress table [2m→ edit .planning/ROADMAP.md [T023][0m
   [31m✖[0m Phase 2 has no checklist row — completing it ticks nothing, silently [2m→ edit .planning/ROADMAP.md [T022][0m
   [31m✖[0m Phase 2 is missing from the Progress table [2m→ edit .planning/ROADMAP.md [T023][0m
-  • no knowledge base (.planning/domain/INDEX.md is not on 'develop') — gsdt-domain seed fills it once, then each phase studies its field first (study = off in .gsd.conf: never)
+  [33m⚠[0m no knowledge base: phases skip the business steps (study, draft, review, approve, keep) [2m→ gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never) [T092][0m
   [32m✔[0m 19 checks passed (--verbose to list them)
 
 [1m--fix will run (in <W>/repo):[0m
@@ -57,6 +57,7 @@ Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
   • codex: add the Playwright MCP server (npx @playwright/mcp@latest) to the codex config
 • no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -74,7 +75,7 @@ Checking again:
   [31m✖[0m Phase 1 is missing from the Progress table [2m→ edit .planning/ROADMAP.md [T023][0m
   [31m✖[0m Phase 2 has no checklist row — completing it ticks nothing, silently [2m→ edit .planning/ROADMAP.md [T022][0m
   [31m✖[0m Phase 2 is missing from the Progress table [2m→ edit .planning/ROADMAP.md [T023][0m
-  • no knowledge base (.planning/domain/INDEX.md is not on 'develop') — gsdt-domain seed fills it once, then each phase studies its field first (study = off in .gsd.conf: never)
+  [33m⚠[0m no knowledge base: phases skip the business steps (study, draft, review, approve, keep) [2m→ gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never) [T092][0m
   [32m✔[0m 20 checks passed (--verbose to list them)
 
 [31m8 finding(s).[0m Run:

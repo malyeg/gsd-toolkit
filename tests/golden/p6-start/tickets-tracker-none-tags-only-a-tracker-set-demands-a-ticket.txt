@@ -5,6 +5,7 @@ rc=1
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 ✖ phase 1 already tracks ticket ABC-1 — attach to it instead: gsdt-start -p 1
   (to add a hotfix under it anyway: gsdt-start --insert 1 "<desc>")
 
@@ -66,6 +67,7 @@ HEAD is now at <sha> docs(gsd): claim phase 2 — new work tk-PROJ-42
 Next:  cd <T>/shop-worktrees/phase-2-new-work-tk-proj-42 && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-2-new-work --remote-control shop-2-new-work /gsdt-flow\ 2
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-2-new-work-tk-proj-42')
 
 --- files left behind
@@ -156,6 +158,7 @@ HEAD is now at <sha> docs(gsd): claim phase 3 — tagged tk-ZZ-9
 Next:  cd <T>/shop-worktrees/phase-3-tagged-tk-zz-9 && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-3-tagged --remote-control shop-3-tagged /gsdt-flow\ 3
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-3-tagged-tk-zz-9')
 
 --- files left behind
@@ -275,6 +278,7 @@ HEAD is now at <sha> docs(gsd): claim phase 4 — more tk-abc123
 Next:  cd <T>/shop-worktrees/phase-4-more-tk-abc123 && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-4-more --remote-control shop-4-more /gsdt-flow\ 4
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-4-more-tk-abc123')
 
 --- files left behind
@@ -422,6 +426,7 @@ HEAD is now at <sha> docs(gsd): claim phase 5 — with slug tk-T-7
 Next:  cd <T>/shop-worktrees/phase-5-my-slug-tk-T-7 && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-5-my-slug --remote-control shop-5-my-slug /gsdt-flow\ 5
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-5-my-slug-tk-T-7')
 
 --- files left behind
@@ -593,6 +598,7 @@ HEAD is now at <sha> docs(gsd): claim phase 5 — with slug tk-T-7
 Next:  cd <T>/shop-worktrees/phase-1-catalog-tk-abc-1 && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog-tk-abc-1')
 
 --- files left behind
@@ -778,6 +784,7 @@ rc=1
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 ✖ tracker = clickup is set, but this phase has no ticket.
 ✖   Claim it with its ticket:  add --ticket <id>   (an id, tk-<id> or the ticket's URL)
 ✖   Work no ticket covers:     add --no-ticket
@@ -839,6 +846,7 @@ HEAD is now at <sha> docs(gsd): claim phase 2 — chore
 Next:  cd <T>/shop-worktrees/phase-2-chore && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-2-chore --remote-control shop-2-chore /gsdt-flow\ 2
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-2-chore')
 
 --- files left behind
@@ -927,6 +935,7 @@ HEAD is now at <sha> docs(gsd): claim phase 2 — chore
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind
@@ -1028,6 +1037,7 @@ rc=1
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 ✖ tracker = bogus is set, but this phase has no ticket.
 ✖   Claim it with its ticket:  add --ticket <id>   (an id, tk-<id> or the ticket's URL)
 ✖   Work no ticket covers:     add --no-ticket

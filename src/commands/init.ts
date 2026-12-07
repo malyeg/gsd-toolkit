@@ -29,6 +29,7 @@ import { selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
 import { err, out, runSession } from '../stdio.ts';
 import { uiGates } from '../ui.ts';
 import { RESERVED_DESIGN, reservedList, reservedPhases, reservedProblems } from '../reserved.ts';
+import { SEED_FIX, SEED_MISSING, domainSeedInFlight, domainSeedReport, domainSeeded } from '../domain.ts';
 import { updateNotice } from '../version.ts';
 import { die, guarded, main as bootstrap, Stop, stopOn } from './bootstrap-repo.ts';
 
@@ -51,6 +52,12 @@ every phase builds on), then "Design system" in a project with screens.
 The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
 when the session closes.
 
+Then the knowledge base: when you said yes to the study question (the
+default), gsdt-init runs gsdt-domain seed once the plan is ready. The agent
+studies the business once (.planning/domain/), tells you where the roadmap
+misses something it learned, and lands it by itself when clean. Each phase
+then studies its field before it asks you anything.
+
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
 exists), the workflow files are still repaired/synced from the source, but the
 planning state is never touched — you're just pointed back to gsdt-start.
@@ -68,6 +75,11 @@ OPTIONS
   --no-ui          the project has no screens (backend, CLI): ui_gates = off.
                    Without either, gsdt-init asks (in a terminal) when
                    .gsd.conf sets no ui_gates
+  --study          study the business before each phase: after the plan,
+                   gsdt-init seeds the knowledge base (gsdt-domain seed)
+  --no-study       never: study = off. Without either, gsdt-init asks (in a
+                   terminal) when .gsd.conf sets no study and the base has no
+                   knowledge base yet
   --tracker <t>    where the tickets live: none, clickup or custom. Without it,
                    gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
   --tracker-command <path>  with --tracker custom: the repo's tracker script
@@ -214,6 +226,7 @@ function run(argv: string[]): number | Promise<number> {
   const PROVIDER_COMMAND_ARGS: string[] = [];
   let AGENT_COMMAND_CLI = '';
   let UI_CLI = ''; // yes | no: does the project have screens (--ui / --no-ui, else asked)
+  let STUDY_CLI = ''; // yes | no: study the business before each phase (--study / --no-study, else asked)
   let MODEL_CLI = '';
   let LAUNCH = true; // open the planning session (in a terminal); --no-launch prints it
   let LAUNCH_ASKED = false; // --launch/--agent named: a missing executable is an error
@@ -255,6 +268,14 @@ function run(argv: string[]): number | Promise<number> {
         break;
       case '--no-ui':
         UI_CLI = 'no';
+        i += 1;
+        break;
+      case '--study':
+        STUDY_CLI = 'yes';
+        i += 1;
+        break;
+      case '--no-study':
+        STUDY_CLI = 'no';
         i += 1;
         break;
       case '--tracker':
@@ -319,6 +340,7 @@ function run(argv: string[]): number | Promise<number> {
   // --no-launch always wins, whatever order it appeared in.
   if (FORCE_NOLAUNCH) LAUNCH = false;
   if (argv.includes('--ui') && argv.includes('--no-ui')) die('--ui and --no-ui cannot both be given');
+  if (argv.includes('--study') && argv.includes('--no-study')) die('--study and --no-study cannot both be given');
   const top = git('.', ['rev-parse', '--show-toplevel']);
   if (top.status !== 0) die('run this from inside the target git repo');
   const DEST = chomp(top.stdout);
@@ -431,6 +453,33 @@ function run(argv: string[]): number | Promise<number> {
   if (UI_CLI === '' && !ALREADY && confGet(DEST, 'ui_gates') === '' && (process.env.GSD_UI_ASK === 'always' || (isatty(0) && isatty(1)))) askUi(); // tests: GSD_UI_ASK=always
   if (UI_CLI !== '') BOOT_ARGS.push(UI_CLI === 'yes' ? '--ui' : '--no-ui');
 
+  // ── study the business? ────────────────────────────────────────────────────
+  // Yes (the default) = the knowledge base is seeded right after the plan, so every phase studies its
+  // field first; no = study = off. Asked like the screens: only in a terminal, only for a project with
+  // no plan yet, only while .gsd.conf has no study key and the base has no knowledge base.
+  const askStudy = (): void => {
+    say('Should the agent study the business before each phase?');
+    say('  1) yes  a knowledge base of the field, filled once after the plan; each phase reads it,');
+    say('          then writes its requirements for you to approve (study = on, the default)');
+    say('  2) no   phases go straight to the discussion (study = off)');
+    for (;;) {
+      out('Study [1]: ');
+      const a = (readLine() ?? '1').toLowerCase();
+      if (a === '' || a === '1' || a === 'y' || a === 'yes') STUDY_CLI = 'yes';
+      else if (a === '2' || a === 'n' || a === 'no') STUDY_CLI = 'no';
+      else {
+        say('  type 1 or 2');
+        continue;
+      }
+      break;
+    }
+    say();
+  };
+  if (STUDY_CLI === '' && !ALREADY && confGet(DEST, 'study') === '' && !domainSeeded(DEST) && (process.env.GSD_STUDY_ASK === 'always' || (isatty(0) && isatty(1)))) askStudy(); // tests: GSD_STUDY_ASK=always
+  if (STUDY_CLI === 'no') BOOT_ARGS.push('--no-study');
+  // seed after the plan: the answer was yes (or --study), or .gsd.conf already says study = on
+  const SEED = STUDY_CLI === 'yes' || (STUDY_CLI === '' && confGet(DEST, 'study') === 'on');
+
   // ── step 1: install the workflow files (idempotent — also repairs/syncs) ───
   if (COMMIT) BOOT_ARGS.push('--commit');
   say('▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…');
@@ -502,6 +551,39 @@ function run(argv: string[]): number | Promise<number> {
     say(h.versioned ? `  • ${h.label}   (versioned — this one IS in the diff)` : `  • ${h.label}`);
   };
 
+  // A set-up repo with no knowledge base: one line (doctor T092 and gsdt-start say the same). Nothing
+  // when study = off, when the base is seeded; a seed in flight is named with --resume.
+  const MAINCO = findMain(DEST) || DEST;
+  const seedLine = (): void => {
+    if (confGet(MAINCO, 'study') === 'off' || domainSeeded(MAINCO)) return;
+    const f = domainSeedInFlight(MAINCO);
+    if (f !== null) say(`• the knowledge base is being seeded (branch ${f.br}) — finish it: gsdt-domain seed --resume`);
+    else if (existsSync(`${MAINCO}/.planning/ROADMAP.md`)) say(`⚠ ${SEED_MISSING} — run: ${SEED_FIX}`);
+    else say(`⚠ ${SEED_MISSING} — once the plan is committed, run: ${SEED_FIX}`);
+  };
+  // After the plan: gsdt-domain seed, run as the command with this terminal (it makes the
+  // batch-<date>-domain-seed worktree and opens the session there; a clean seed lands itself).
+  // It never changes init's exit code; when it could not start it said why on stderr.
+  const autoSeed = async (provider: string): Promise<void> => {
+    if (!SEED) return;
+    if (confGet(MAINCO, 'study') === 'off' || domainSeeded(MAINCO)) return;
+    say();
+    say('▶ next: the knowledge base (the agent studies the business once; it lands by itself when done)');
+    say();
+    const [cmd, args] = selfArgv('domain', ['seed', '--provider', provider]);
+    await runSession(cmd, args, DEST);
+    say();
+    if (domainSeeded(MAINCO)) say('✔ knowledge base seeded: each phase studies its field first');
+    else {
+      const f = domainSeedInFlight(MAINCO);
+      if (f !== null) say(`• the knowledge base is not landed yet (branch ${f.br}) — later: gsdt-domain seed --resume, then gsdt-finish ${f.br}`);
+      else say('  later: gsdt-domain seed');
+    }
+    // what the roadmap misses, what is wrong, what would make it better: kept in a file, named here
+    const report = domainSeedReport(MAINCO);
+    if (report !== '') say(`• the seed's report (missing, wrong, better): ${report}`);
+  };
+
   if (ALREADY) {
     say(`• ${DEST} already has GSD planning state (.planning/ROADMAP.md) —`);
     say('  workflow files were repaired/synced, planning state left untouched.');
@@ -509,6 +591,7 @@ function run(argv: string[]): number | Promise<number> {
     reviewNotice();
     uiNotice();
     trackerNotice();
+    seedLine();
     say();
     say('  Health check:  gsdt-doctor');
     say('  Start features with:  gsdt-start -n "<description>"');
@@ -565,10 +648,13 @@ function run(argv: string[]): number | Promise<number> {
     say(`▶ opening ${PROVIDER} in ${DEST} to make the plan (/gsd-${MODE === 'ingest' ? 'ingest-docs' : 'new-project'})…`);
     say('  Answer its questions; close the session when it has written the roadmap.');
     say();
-    return runSession(ARGV[0] as string, ARGV.slice(1), DEST).then((rc) => {
+    return runSession(ARGV[0] as string, ARGV.slice(1), DEST).then(async (rc) => {
     say();
     const roadmap = `${DEST}/.planning/ROADMAP.md`;
     if (existsSync(roadmap)) {
+      // the plan is there: the knowledge base next (asked yes), before the closing lines
+      const seeding = SEED && confGet(MAINCO, 'study') !== 'off' && !domainSeeded(MAINCO);
+      if (seeding) await autoSeed(PROVIDER);
       const ls = lf(readFileSync(roadmap, 'latin1')).split('\n');
       const phases = ls.filter((l) => /^#{2,4} Phase [0-9]/.test(l)).length;
       let first = '';
@@ -589,11 +675,13 @@ function run(argv: string[]): number | Promise<number> {
         if (RESERVED.includes(RESERVED_DESIGN)) say('  No screens after all? Set ui_gates = off in .gsd.conf instead.');
         uiNotice();
         trackerNotice();
+        if (!seeding) seedLine();
         return 0;
       }
       say(`✔ plan ready: ${phases} phase(s) in .planning/ROADMAP.md`);
       uiNotice();
       trackerNotice();
+      if (!seeding) seedLine();
       if (first !== '') say(`Next:  gsdt-start -p ${first}   (one per phase; each gets its own worktree and session)`);
       else say('Next:  gsdt-start -n "<description>"   (one per feature)');
       say('TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.');
@@ -614,6 +702,7 @@ function run(argv: string[]): number | Promise<number> {
   }
   uiNotice();
   trackerNotice();
+  seedLine();
   say(`Next:  ${NEXT}`);
   say('Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish');
   say('TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.');

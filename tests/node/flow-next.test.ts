@@ -526,7 +526,8 @@ test('domain steps: gsdt-start --no-flow in a seeded repo says the flow would st
   const { start } = claim(R, 'open approvals', ['--no-flow']);
   assert.match(start.out, /this repo has a knowledge base: \/gsdt-flow 2 would study first/);
   const n = dproject({ seed: false });
-  assert.doesNotMatch(claim(n, 'open approvals', ['--no-flow']).start.out, /knowledge base/, 'not seeded: no line');
+  // (not seeded: the T092 line "no knowledge base: …" is there instead — tests/node/commands.test.ts)
+  assert.doesNotMatch(claim(n, 'open approvals', ['--no-flow']).start.out, /this repo has a knowledge base/, 'not seeded: no line');
   const f = dproject();
   assert.doesNotMatch(claim(f).start.out, /knowledge base/, 'the flow mode: no line');
 });

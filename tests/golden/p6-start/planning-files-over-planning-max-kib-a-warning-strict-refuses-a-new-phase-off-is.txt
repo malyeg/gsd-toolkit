@@ -17,6 +17,7 @@ Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WIN
 ⚠ planning files over 1 KiB: .planning/ROADMAP.md 1 KiB (~288 tokens) — GSD reads them at nearly every step, so every session pays for them.
   Archive what has shipped: /gsd-complete-milestone (a milestone can end at any phase: put a "## vX.Y <name>" heading above its first phase in ROADMAP.md).
   .gsd.conf: planning_max_kib = <KiB> moves the limit; planning_size = strict makes gsdt-start refuse a new phase, off silences this.
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind
@@ -222,6 +223,7 @@ Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WIN
 ⚠ planning files over 1 KiB: .planning/ROADMAP.md 1 KiB (~288 tokens) — GSD reads them at nearly every step, so every session pays for them.
   Archive what has shipped: /gsd-complete-milestone (a milestone can end at any phase: put a "## vX.Y <name>" heading above its first phase in ROADMAP.md).
   .gsd.conf: planning_max_kib = <KiB> moves the limit; planning_size = strict makes gsdt-start refuse a new phase, off silences this.
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind
@@ -340,6 +342,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind
@@ -458,6 +461,7 @@ HEAD is now at <sha> init
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind

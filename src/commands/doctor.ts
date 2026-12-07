@@ -107,7 +107,7 @@ import {
   uiPlaywrightMcp,
   uiStack,
 } from '../ui.ts';
-import { DOMAIN_DIR, domainGate, domainOn, domainSeeded, domainStatus } from '../domain.ts';
+import { DOMAIN_DIR, SEED_FIX, SEED_MISSING, domainGate, domainOn, domainSeedNeed, domainSeeded, domainStatus } from '../domain.ts';
 import { gsdVersion, installMode } from '../version.ts';
 import { ticketExtract } from '../ticket.ts';
 
@@ -1499,8 +1499,8 @@ class Doctor {
   }
 
   /**
-   * the knowledge base (docs/plan-gsdt-domain.md §10): T091 = disputed facts (a warning);
-   * notes: not seeded, a big INDEX.md, malformed fact lines, phase files not folded yet, and
+   * the knowledge base (docs/plan-gsdt-domain.md §10): T091 = disputed facts (a warning); T092 = a
+   * set-up repo that is not seeded (a warning; a seed in flight is a note); notes: a big INDEX.md, malformed fact lines, phase files not folded yet, and
    * (without flow = strict, which makes them T040) merged phases whose requirements or keep
    * step is open. Read-only.
    */
@@ -1510,7 +1510,10 @@ class Doctor {
     const off = confGet(MAIN, 'study') === 'off';
     this.domainJson = { seeded, on, disputed: [], unfolded: [] };
     if (!seeded && !isFile(`${MAIN}/${DOMAIN_DIR}/INDEX.md`)) {
-      if (!off) this.note(`no knowledge base (${DOMAIN_DIR}/INDEX.md is not on '${BASE}') — gsdt-domain seed fills it once, then each phase studies its field first (study = off in .gsd.conf: never)`);
+      // T092: a set-up repo (a ROADMAP) not seeded — the phases skip the business steps without a word
+      const need = domainSeedNeed(MAIN);
+      if (need?.need === 'seed') this.warn(SEED_MISSING, SEED_FIX, 'T092');
+      else if (need?.need === 'resume') this.note(`the knowledge base is being seeded (branch ${need.br}, not landed yet) — finish it: gsdt-domain seed --resume`);
       return;
     }
     this.section('knowledge base');

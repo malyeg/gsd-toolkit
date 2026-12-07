@@ -187,6 +187,7 @@ rc=1
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 ✖ GSD (gsd-core) not found — install it:  npx @opengsd/gsd-core@latest --claude --global --profile=full
 
 --- files left behind

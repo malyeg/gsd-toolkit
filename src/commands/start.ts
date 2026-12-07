@@ -53,7 +53,7 @@ import {
   startModeResolve,
 } from '../provider.ts';
 import type { Session } from '../provider.ts';
-import { domainBeforeDiscuss, domainGate, domainOn } from '../domain.ts';
+import { SEED_FIX, SEED_MISSING, domainBeforeDiscuss, domainGate, domainOn, domainSeedNeed } from '../domain.ts';
 import { roadmapRows } from '../roadmap.ts';
 import { err, inherit, inheritSelf, out, runSession } from '../stdio.ts';
 import { updateNotice } from '../version.ts';
@@ -434,6 +434,8 @@ function run(argv: string[]): number | Promise<number> {
     die(...sizeLines.map((l, i) => (i === 0 ? l.replace(/^⚠ /, '') : l)), '  Nothing was claimed (planning_size = strict).');
   }
   for (const l of sizeLines) err(`${l}\n`);
+  // No knowledge base yet: the phase skips the business steps. One line, never blocks (doctor: T092).
+  if (domainSeedNeed(MAIN)?.need === 'seed') err(`⚠ ${SEED_MISSING} — run: ${SEED_FIX}\n`);
   let GSD_RUN = '';
   if (ATTACH === '') {
     const c = cli();

@@ -20,6 +20,7 @@ HEAD is now at <sha> docs(gsd): claim phase 2 — shopping cart
 Next:  cd <T>/shop-worktrees/phase-2-shopping-cart && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-2-shopping-cart --remote-control shop-2-shopping-cart /gsdt-flow\ 2
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-2-shopping-cart')
 
 --- files left behind
@@ -135,6 +136,7 @@ HEAD is now at <sha> docs(gsd): claim phase 3 — second one
 Next:  cd <T>/shop-worktrees/phase-3-second-one && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-3-second-one --remote-control shop-3-second-one /gsdt-flow\ 3
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-3-second-one')
 
 --- files left behind
@@ -282,6 +284,7 @@ HEAD is now at <sha> docs(gsd): claim phase 2 — shopping cart
 Next:  cd <T>/shop-worktrees/phase-2-shopping-cart && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-2-shopping-cart --remote-control shop-2-shopping-cart /gsdt-flow\ 2
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-2-shopping-cart')
 
 --- files left behind
@@ -378,6 +381,7 @@ HEAD is now at <sha> docs(gsd): claim phase 2 — a
 Next:  cd <T>/shop-worktrees/phase-2-a && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-2-a --remote-control shop-2-a /gsdt-flow\ 2
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-2-a')
 
 --- files left behind
@@ -474,6 +478,7 @@ HEAD is now at <sha> docs(gsd): claim phase 3 — b
 Next:  cd <T>/shop-worktrees/phase-3-b && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-3-b --remote-control shop-3-b /gsdt-flow\ 3
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-3-b')
 
 --- files left behind
@@ -602,6 +607,7 @@ HEAD is now at <sha> docs(gsd): claim phase 2 — a
 Next:  cd <T>/shop-worktrees/phase-2-a && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-2-a --remote-control shop-2-a /gsdt-flow\ 2
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-2-a')
 
 --- files left behind
@@ -702,6 +708,7 @@ HEAD is now at <sha> docs(gsd): claim phase 2 — a
 Next:  cd <T>/shop-worktrees/phase-2-a && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-2-a --remote-control shop-2-a /gsdt-flow\ 2
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-2-a')
 
 --- files left behind
@@ -799,6 +806,7 @@ HEAD is now at <sha> docs(gsd): claim phase 2 — café $1 $& \n %s 100% ünï
 Next:  cd <T>/shop-worktrees/phase-2-caf-1-n-s-100-n && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-2-caf-1-n-s-100-n --remote-control shop-2-caf-1-n-s-100-n /gsdt-flow\ 2
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-2-caf-1-n-s-100-n')
 
 --- files left behind

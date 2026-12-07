@@ -1218,6 +1218,7 @@ rc=1
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 ✖ phase 9 not found in .planning/ROADMAP.md — omit -p/--phase to claim a new phase
 
 --- files left behind
@@ -1275,6 +1276,7 @@ Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WIN
 
 --- stderr
 ⚠ ignoring "some words" — -p/--phase attaches to phase 1 as titled in ROADMAP.md
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Preparing worktree (new branch 'phase-1-catalog')
 
 --- files left behind
@@ -1349,6 +1351,7 @@ rc=1
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 ✖ phase 1 already has this exact description — attach to it instead: gsdt-start -p 1
 
 --- files left behind
@@ -1423,6 +1426,7 @@ rc=1
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 ✖ phase 1 already has this exact description — attach to it instead: gsdt-start -p 1
 
 --- files left behind
@@ -1496,6 +1500,7 @@ rc=64
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Gemini is no longer supported (gsd-core, the new GSD, dropped it) — use claude, codex, or custom
 
 --- files left behind
@@ -1569,6 +1574,7 @@ rc=64
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 unknown provider 'nope' (expected claude, codex, or custom)
 
 --- files left behind
@@ -1642,6 +1648,7 @@ rc=64
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 provider 'custom' requires an explicit agent command
 
 --- files left behind
@@ -1715,6 +1722,7 @@ rc=64
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 model must be one model ID or alias, without whitespace or a leading '-'
 
 --- files left behind
@@ -1788,6 +1796,7 @@ rc=64
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 agent command must be one executable path/name, not a shell template
 
 --- files left behind
@@ -1861,6 +1870,7 @@ rc=1
 --- stdout
 
 --- stderr
+⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 ✖ --ticket doesn't look like a ticket id (letters/digits, '-' between): 
 
 --- files left behind

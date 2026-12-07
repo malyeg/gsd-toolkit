@@ -56,6 +56,8 @@ OPTIONS
   --commit                 commit only the installed integration files
   --no-ui                  no screens in this project: ui_gates = off
   --ui                     the project has screens: ui_gates = warn (a set strict is kept)
+  --no-study               no business study before each phase: study = off
+                           (a study value already set is kept)
   --tracker <t>            ticket tracker: none, clickup or custom (tracker = in .gsd.conf)
   --tracker-command <path> with --tracker custom: the repo's tracker script
   --src <path>             deprecated; ignored
@@ -180,6 +182,7 @@ function run(argv: string[]): number {
   let COMMIT = false;
   let NO_UI = false;
   let UI_YES = false;
+  let NO_STUDY = false; // --no-study: study = off (an existing study value is kept)
   let AGENT_COMMAND = '';
   let SELECTED = '';
   let COMMAND_PROVIDERS = '';
@@ -250,6 +253,10 @@ function run(argv: string[]): number {
         break;
       case '--ui':
         UI_YES = true;
+        i += 1;
+        break;
+      case '--no-study':
+        NO_STUDY = true;
         i += 1;
         break;
       case '--tracker':
@@ -359,6 +366,7 @@ function run(argv: string[]): number {
     if (COMMAND.custom !== '') c += `custom_command = ${COMMAND.custom}\n`;
     c += '# start_mode = discuss  # optional; default is flow (gsdt-start opens /gsdt-flow)\n# flow = strict\n';
     c += NO_UI ? 'ui_gates = off\n' : UI_YES ? 'ui_gates = warn\n' : '# ui_gates = strict  # UI gates: warn (default), strict, off\n';
+    if (NO_STUDY) c += 'study = off\n';
     writeFileSync(CONF, c);
     say('✔ .gsd.conf (created)');
   } else {
@@ -373,6 +381,7 @@ function run(argv: string[]): number {
     if (BASE_EXPLICIT) setConfKey(CONF, 'base', BASE);
     if (NO_UI) setConfKey(CONF, 'ui_gates', 'off');
     else if (UI_YES && confGet(DEST, 'ui_gates') !== 'strict') setConfKey(CONF, 'ui_gates', 'warn');
+    if (NO_STUDY && confGet(DEST, 'study') === '') setConfKey(CONF, 'study', 'off');
     say('✔ .gsd.conf (provider configuration updated; other keys preserved)');
   }
   if (TRACKER !== '') {

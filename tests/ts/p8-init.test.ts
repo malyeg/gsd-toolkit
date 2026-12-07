@@ -284,7 +284,7 @@ exit "\${AGENT_RC:-0}"
 test('launching in a terminal: plan ready / not written / the agent fails', { skip: NOPTY || (only !== null && !only.test('launching in a terminal: plan ready / not written / the agent fails')) }, () => {
   const withAgent = (s: Side): void => write(path.join(s.stub, 'agentplan'), AGENT_PLAN, 0o755);
   const mk = (rc: string, extra: string[] = [], env: Record<string, string> = {}): Step =>
-    init((s) => ['--tracker', 'none', '--ui', '--agent', path.join(s.stub, 'agentplan'), ...extra], { tty: true, env: { AGENT_RC: rc, ...env } });
+    init((s) => ['--tracker', 'none', '--ui', '--no-study', '--agent', path.join(s.stub, 'agentplan'), ...extra], { tty: true, env: { AGENT_RC: rc, ...env } });
   sc(FRESH, withAgent, [mk('0')]);
   sc(FRESH, withAgent, [mk('0', [], { AGENT_UNRESERVED: '1' })]); // the roadmap does not start with the reserved phases: a warning
   sc(FRESH, withAgent, [mk('0', ['--ingest'])]);
@@ -292,7 +292,7 @@ test('launching in a terminal: plan ready / not written / the agent fails', { sk
   sc(FRESH, (s) => write(path.join(s.stub, 'agentplan'), '#!/bin/sh\nexit "${AGENT_RC:-0}"\n', 0o755), [mk('0'), mk('7')]);
   sc(FRESH, (s) => write(path.join(s.stub, 'agentplan'), '#!/bin/sh\nmkdir -p .planning; printf "# Roadmap\\n" > .planning/ROADMAP.md\\n', 0o755), [mk('0')]);
   sc(withFiles({ 'adr-0.md': 'x' }), withAgent, [mk('0')]);
-  sc(FRESH, withAgent, [init(['--tracker', 'none', '--ui', '--no-launch', '--agent', '/bin/true'], { tty: true })]);
+  sc(FRESH, withAgent, [init(['--tracker', 'none', '--ui', '--no-study', '--no-launch', '--agent', '/bin/true'], { tty: true })]);
   sc({ conf: null }, withAgent, [mk('0')]); // already initialized: no session
 });
 

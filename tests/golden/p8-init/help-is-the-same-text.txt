@@ -21,6 +21,12 @@ every phase builds on), then "Design system" in a project with screens.
 The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
 when the session closes.
 
+Then the knowledge base: when you said yes to the study question (the
+default), gsdt-init runs gsdt-domain seed once the plan is ready. The agent
+studies the business once (.planning/domain/), tells you where the roadmap
+misses something it learned, and lands it by itself when clean. Each phase
+then studies its field before it asks you anything.
+
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
 exists), the workflow files are still repaired/synced from the source, but the
 planning state is never touched — you're just pointed back to gsdt-start.
@@ -38,6 +44,11 @@ OPTIONS
   --no-ui          the project has no screens (backend, CLI): ui_gates = off.
                    Without either, gsdt-init asks (in a terminal) when
                    .gsd.conf sets no ui_gates
+  --study          study the business before each phase: after the plan,
+                   gsdt-init seeds the knowledge base (gsdt-domain seed)
+  --no-study       never: study = off. Without either, gsdt-init asks (in a
+                   terminal) when .gsd.conf sets no study and the base has no
+                   knowledge base yet
   --tracker <t>    where the tickets live: none, clickup or custom. Without it,
                    gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
   --tracker-command <path>  with --tracker custom: the repo's tracker script
@@ -162,6 +173,12 @@ every phase builds on), then "Design system" in a project with screens.
 The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
 when the session closes.
 
+Then the knowledge base: when you said yes to the study question (the
+default), gsdt-init runs gsdt-domain seed once the plan is ready. The agent
+studies the business once (.planning/domain/), tells you where the roadmap
+misses something it learned, and lands it by itself when clean. Each phase
+then studies its field before it asks you anything.
+
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
 exists), the workflow files are still repaired/synced from the source, but the
 planning state is never touched — you're just pointed back to gsdt-start.
@@ -179,6 +196,11 @@ OPTIONS
   --no-ui          the project has no screens (backend, CLI): ui_gates = off.
                    Without either, gsdt-init asks (in a terminal) when
                    .gsd.conf sets no ui_gates
+  --study          study the business before each phase: after the plan,
+                   gsdt-init seeds the knowledge base (gsdt-domain seed)
+  --no-study       never: study = off. Without either, gsdt-init asks (in a
+                   terminal) when .gsd.conf sets no study and the base has no
+                   knowledge base yet
   --tracker <t>    where the tickets live: none, clickup or custom. Without it,
                    gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
   --tracker-command <path>  with --tracker custom: the repo's tracker script
@@ -364,6 +386,12 @@ every phase builds on), then "Design system" in a project with screens.
 The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
 when the session closes.
 
+Then the knowledge base: when you said yes to the study question (the
+default), gsdt-init runs gsdt-domain seed once the plan is ready. The agent
+studies the business once (.planning/domain/), tells you where the roadmap
+misses something it learned, and lands it by itself when clean. Each phase
+then studies its field before it asks you anything.
+
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
 exists), the workflow files are still repaired/synced from the source, but the
 planning state is never touched — you're just pointed back to gsdt-start.
@@ -381,6 +409,11 @@ OPTIONS
   --no-ui          the project has no screens (backend, CLI): ui_gates = off.
                    Without either, gsdt-init asks (in a terminal) when
                    .gsd.conf sets no ui_gates
+  --study          study the business before each phase: after the plan,
+                   gsdt-init seeds the knowledge base (gsdt-domain seed)
+  --no-study       never: study = off. Without either, gsdt-init asks (in a
+                   terminal) when .gsd.conf sets no study and the base has no
+                   knowledge base yet
   --tracker <t>    where the tickets live: none, clickup or custom. Without it,
                    gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
   --tracker-command <path>  with --tracker custom: the repo's tracker script
@@ -498,6 +531,8 @@ OPTIONS
   --commit                 commit only the installed integration files
   --no-ui                  no screens in this project: ui_gates = off
   --ui                     the project has screens: ui_gates = warn (a set strict is kept)
+  --no-study               no business study before each phase: study = off
+                           (a study value already set is kept)
   --tracker <t>            ticket tracker: none, clickup or custom (tracker = in .gsd.conf)
   --tracker-command <path> with --tracker custom: the repo's tracker script
   --src <path>             deprecated; ignored
@@ -574,6 +609,8 @@ OPTIONS
   --commit                 commit only the installed integration files
   --no-ui                  no screens in this project: ui_gates = off
   --ui                     the project has screens: ui_gates = warn (a set strict is kept)
+  --no-study               no business study before each phase: study = off
+                           (a study value already set is kept)
   --tracker <t>            ticket tracker: none, clickup or custom (tracker = in .gsd.conf)
   --tracker-command <path> with --tracker custom: the repo's tracker script
   --src <path>             deprecated; ignored
@@ -718,6 +755,12 @@ every phase builds on), then "Design system" in a project with screens.
 The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
 when the session closes.
 
+Then the knowledge base: when you said yes to the study question (the
+default), gsdt-init runs gsdt-domain seed once the plan is ready. The agent
+studies the business once (.planning/domain/), tells you where the roadmap
+misses something it learned, and lands it by itself when clean. Each phase
+then studies its field before it asks you anything.
+
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
 exists), the workflow files are still repaired/synced from the source, but the
 planning state is never touched — you're just pointed back to gsdt-start.
@@ -735,6 +778,11 @@ OPTIONS
   --no-ui          the project has no screens (backend, CLI): ui_gates = off.
                    Without either, gsdt-init asks (in a terminal) when
                    .gsd.conf sets no ui_gates
+  --study          study the business before each phase: after the plan,
+                   gsdt-init seeds the knowledge base (gsdt-domain seed)
+  --no-study       never: study = off. Without either, gsdt-init asks (in a
+                   terminal) when .gsd.conf sets no study and the base has no
+                   knowledge base yet
   --tracker <t>    where the tickets live: none, clickup or custom. Without it,
                    gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
   --tracker-command <path>  with --tracker custom: the repo's tracker script
@@ -852,6 +900,8 @@ OPTIONS
   --commit                 commit only the installed integration files
   --no-ui                  no screens in this project: ui_gates = off
   --ui                     the project has screens: ui_gates = warn (a set strict is kept)
+  --no-study               no business study before each phase: study = off
+                           (a study value already set is kept)
   --tracker <t>            ticket tracker: none, clickup or custom (tracker = in .gsd.conf)
   --tracker-command <path> with --tracker custom: the repo's tracker script
   --src <path>             deprecated; ignored

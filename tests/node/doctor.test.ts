@@ -558,19 +558,45 @@ describe('flow debt: flow_skip leaves out single phases (T040)', () => {
 describe('the knowledge base (gsdt-domain): study, T091, T040, the "domain" field', () => {
   const K = path.join(WORK, 'kb');
   const dj = (): { seeded: boolean; on: boolean; disputed: string[]; unfolded: string[] } => (JSON.parse(OUT.split('\n').filter((l) => l.startsWith('{')).pop() ?? '{}') as { domain: { seeded: boolean; on: boolean; disputed: string[]; unfolded: string[] } }).domain;
-  it('not seeded: "domain" says so; no T091; a note, also without --verbose', () => {
+  it('not seeded: "domain" says so; no T091; T092 (a warning), also without --verbose', () => {
     mkrepo(K);
     json(K);
     assert.deepEqual(dj(), { seeded: false, on: false, disputed: [], unfolded: [] });
     hasnt('"T091"');
+    has('"code":"T092","message":"no knowledge base: phases skip the business steps (study, draft, review, approve, keep)","fix":"gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)"');
+    hasnt(/"findings":\[[^\]]*T092/);
+    // a warning: the exit status is what the findings make it, with or without T092
+    const withT092 = gsdt('doctor', ['--repo', K], { env: baseEnv() });
+    conf(K, 'base = develop\nstudy = off\n');
+    const without = gsdt('doctor', ['--repo', K], { env: baseEnv() });
+    assert.equal(withT092.status, without.status, 'T092 does not change the exit status');
+    conf(K, 'base = develop\n');
+    OUT = withT092.out;
+    has(/⚠.*no knowledge base: phases skip the business steps \(study, draft, review, approve, keep\).*→ gsdt-domain seed  \(once, in the main checkout; or study = off in \.gsd\.conf to never\) \[T092\]/);
     doc(K);
-    has('no knowledge base (.planning/domain/INDEX.md is not on \'develop\')');
-    OUT = gsdt('doctor', ['--repo', K], { env: baseEnv() }).out;
-    has('no knowledge base');
+    has('[T092]');
+    // never in --fix: not a safe fix
+    doctorWith(['--fix'], K);
+    hasnt(/▶ gsdt-domain seed/);
+    // study = off: nothing
     conf(K, 'base = develop\nstudy = off\n');
     OUT = gsdt('doctor', ['--verbose', '--repo', K], { env: baseEnv() }).out;
     hasnt('no knowledge base');
+    hasnt('T092');
     conf(K, 'base = develop\n');
+  });
+  it('T092 is absent with no ROADMAP.md, and a seed in flight is a note naming --resume', () => {
+    const NR = path.join(WORK, 'kb-noroadmap');
+    mkrepo(NR);
+    rmSync(path.join(NR, '.planning', 'ROADMAP.md'));
+    json(NR);
+    hasnt('"T092"');
+    gitOk(K, ['branch', 'batch-2026-12-07-domain-seed']);
+    json(K);
+    hasnt('"T092"');
+    doc(K);
+    has('the knowledge base is being seeded (branch batch-2026-12-07-domain-seed, not landed yet) — finish it: gsdt-domain seed --resume');
+    gitOk(K, ['branch', '-D', 'batch-2026-12-07-domain-seed']);
   });
   it('study = on and off are values; anything else → T018; study is a known key', () => {
     conf(K, 'base = develop\nstudy = off\n');
@@ -596,6 +622,7 @@ describe('the knowledge base (gsdt-domain): study, T091, T040, the "domain" fiel
     assert.deepEqual(d.unfolded, ['.planning/phases/02-two/02-DOMAIN.md']);
     has('"code":"T091"');
     hasnt(/"findings":\[[^\]]*T091/);
+    hasnt('"T092"'); // seeded: no T092
     has('gsdt-domain resolve approval.window');
     doc(K);
     has('1 phase file(s) not folded');

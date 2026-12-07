@@ -77,6 +77,33 @@ describe('gsdt-start — refusals', () => {
   });
 });
 
+describe('gsdt-start — the knowledge-base warning (one stderr line, never blocks)', () => {
+  const W1 = '⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)';
+  it('present when not seeded; absent when seeded, study = off, a seed in flight; no ROADMAP is refused before it', () => {
+    const R = project(path.join(W, 'kbwarn'));
+    let r = start(R, ['-p', '1', '--no-launch']);
+    is('not seeded: exit 0', r.status, 0);
+    has('…the warning on stderr', r.stderr, W1);
+    is('…once', countLines(r.stderr, /no knowledge base/), 1);
+    gitOk(R, ['branch', 'batch-2026-12-07-domain-seed']);
+    hasnt('a seed in flight: no warning', start(R, ['-p', '1', '--no-launch']).stderr, 'no knowledge base');
+    gitOk(R, ['branch', '-D', 'batch-2026-12-07-domain-seed']);
+    write(path.join(R, '.gsd.conf'), 'install = none\ntest = none\nstudy = off\n');
+    commit(R, 'study off');
+    hasnt('study = off: no warning', start(R, ['-p', '1', '--no-launch']).stderr, 'no knowledge base');
+    write(path.join(R, '.gsd.conf'), 'install = none\ntest = none\n');
+    write(path.join(R, '.planning', 'domain', 'INDEX.md'), '# Index\n');
+    commit(R, 'seed');
+    hasnt('seeded: no warning', start(R, ['-p', '1', '--no-launch']).stderr, 'no knowledge base');
+    const N = path.join(W, 'kbwarn-noroadmap');
+    mkdirSync(N, { recursive: true });
+    gitOk(N, ['init', '-qb', 'main']);
+    write(path.join(N, 'a.txt'), 'x\n');
+    commit(N, 'init');
+    hasnt('no ROADMAP: refused, no warning', fails('no ROADMAP is refused', start(N, ['-n', 'x', '--no-launch'])).out, 'no knowledge base');
+  });
+});
+
 describe('gsdt-start — claim, attach, insert, flow mode', () => {
   const R = path.join(W, 'shop');
   const hasWt = (n: string): boolean => gitOut(R, ['worktree', 'list']).includes(`phase-${n}-`);
@@ -316,7 +343,7 @@ sys.exit(os.waitstatus_to_exitcode(st))
     const envFor = (h: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv =>
       envOf({ HOME: h, USERPROFILE: h, XDG_CONFIG_HOME: path.join(h, '.config'), PATH: `${CURL_DIR}${path.delimiter}${envOf().PATH ?? ''}`, ...extra });
     const ptyInit = (R: string, h: string, steps: [string, string][], args: string[], extra: Record<string, string> = {}): { out: string; rc: number } => {
-      const r = spawnSync('python3', ['-I', PTY, R, JSON.stringify(steps), process.execPath, LAUNCH, 'init', '--provider', 'claude', '--no-ui', '--no-launch', ...args], { env: envFor(h, extra), encoding: 'utf8', timeout: 120000 });
+      const r = spawnSync('python3', ['-I', PTY, R, JSON.stringify(steps), process.execPath, LAUNCH, 'init', '--provider', 'claude', '--no-ui', '--no-study', '--no-launch', ...args], { env: envFor(h, extra), encoding: 'utf8', timeout: 120000 });
       return { out: r.stdout ?? '', rc: r.status ?? -1 };
     };
     const TOKEN = 'pk_good123';
@@ -453,6 +480,136 @@ sys.exit(os.waitstatus_to_exitcode(st))
     });
   });
 
+  describe('gsdt-init — asks whether to study the business; the seed after the plan', () => {
+    const env = { GSD_STUDY_ASK: 'always' };
+    const Q = 'Should the agent study the business before each phase?';
+    const base = ['--provider', 'claude', '--tracker', 'none', '--no-ui', '--no-launch'];
+    it('no → study = off, committed, no line; Enter = yes → no key, the seed line; not asked again', () => {
+      const N = plain('study-no', { 'a.txt': 'x\n' });
+      let r = gsdt('gsdt-init', base, { cwd: N, input: '2\n', env });
+      has('the question is asked', r.out, Q);
+      is('no → study = off', confGet(N, 'study'), 'off');
+      is('…committed with the bootstrap', gitOut(N, ['status', '--porcelain', '--', '.gsd.conf']), '');
+      hasnt('…and no knowledge-base line', r.out, 'no knowledge base');
+      const Y = plain('study-yes', { 'a.txt': 'x\n' });
+      r = gsdt('gsdt-init', base, { cwd: Y, input: '\n', env });
+      has('the question is asked', r.out, Q);
+      is('Enter = yes → no study key', confGet(Y, 'study'), '');
+      has('…the one line (no plan yet)', r.out, '⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)');
+      r = gsdt('gsdt-init', base, { cwd: N, input: '', env });
+      hasnt('a set study is not asked again', r.out, Q);
+    });
+    it('not asked: a flag, a seeded base, a plan, no terminal; --no-study keeps a set study; both flags refused', () => {
+      const F = plain('study-flag', { 'a.txt': 'x\n' });
+      let r = gsdt('gsdt-init', [...base, '--study'], { cwd: F, input: '', env });
+      hasnt('--study: no question', r.out, Q);
+      is('--study writes nothing', confGet(F, 'study'), '');
+      r = gsdt('gsdt-init', [...base, '--no-study'], { cwd: plain('study-flag-no', { 'a.txt': 'x\n' }), input: '', env });
+      hasnt('--no-study: no question', r.out, Q);
+      const K = plain('study-on', { 'a.txt': 'x\n', '.gsd.conf': 'study = on\n' });
+      r = gsdt('gsdt-init', [...base, '--no-study'], { cwd: K, input: '', env });
+      is('--no-study keeps a set study = on', confGet(K, 'study'), 'on');
+      r = gsdt('gsdt-init', base, { cwd: plain('study-key', { 'a.txt': 'x\n', '.gsd.conf': 'study = on\n' }), input: '', env });
+      hasnt('a study key: no question', r.out, Q);
+      r = gsdt('gsdt-init', base, { cwd: plain('study-seeded', { 'a.txt': 'x\n', '.planning/domain/INDEX.md': '# Index\n' }), input: '', env });
+      hasnt('a seeded base: no question', r.out, Q);
+      hasnt('…and no line', r.out, 'no knowledge base');
+      r = gsdt('gsdt-init', base, { cwd: plain('study-plan', { 'a.txt': 'x\n', '.planning/ROADMAP.md': '# Roadmap\n\n### Phase 1: one\n' }), input: '', env });
+      hasnt('a plan: no question', r.out, Q);
+      has('…but the line, with the command', r.out, '⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once');
+      r = gsdt('gsdt-init', base, { cwd: plain('study-notty', { 'a.txt': 'x\n' }), input: '' });
+      hasnt('no terminal, no switch: no question', r.out, Q);
+      has('…the line', r.out, 'no knowledge base');
+      fails('--study with --no-study is refused', gsdt('gsdt-init', [...base, '--study', '--no-study'], { cwd: F }));
+    });
+
+    // a fake agent: the planning session writes (and with COMMIT=1 commits) a roadmap; the seed session
+    // (on a batch-*-domain-seed branch) writes the knowledge base and the report (SEED=report), and with
+    // SEED=land also puts them on main, as a landed seed would
+    const agentLog = path.join(W, 'seed-agent.log');
+    const seedAgent = (): void => {
+      stubNode(
+        STUB,
+        'claude',
+        `const fs = require('fs'); const cp = require('child_process');
+const g = (...a) => cp.execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).trim();
+const br = g('branch', '--show-current');
+fs.appendFileSync(${JSON.stringify(agentLog)}, 'argv: ' + process.argv.slice(2).join(' ') + '\\ncwd: ' + process.cwd() + '\\nbranch: ' + br + '\\n');
+if (br.endsWith('-domain-seed')) {
+  if (process.env.SEED === 'report' || process.env.SEED === 'land') {
+    fs.mkdirSync('.planning/domain', { recursive: true });
+    fs.writeFileSync('.planning/domain/INDEX.md', '# Index\\n');
+    fs.writeFileSync('.planning/domain/SEED-REPORT.md', '# Seed report\\n\\n## Missing\\n\\nnothing found\\n');
+    g('add', '-A'); g('commit', '-qm', 'seed');
+  }
+  if (process.env.SEED === 'land') {
+    const main = g('worktree', 'list', '--porcelain').split('\\n')[0].slice(9);
+    cp.execFileSync('git', ['-C', main, 'merge', '-q', '--ff-only', br]);
+  }
+} else {
+  fs.mkdirSync('.planning', { recursive: true });
+  fs.writeFileSync('.planning/ROADMAP.md', '# Roadmap\\n\\n### Phase 1: Foundation\\n\\n### Phase 2: catalog\\n');
+  if (process.env.COMMIT === '1') { g('add', '-A', '.planning'); g('commit', '-qm', 'plan'); }
+}
+`,
+      );
+    };
+    const seedOf = (R: string): string => gitOut(R, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/batch-*-domain-seed']);
+    it('yes, in a terminal: the plan, then the seed in its own worktree (lands itself when clean), its report named', { skip: NO_PTY }, () => {
+      seedAgent();
+      rmSync(agentLog, { force: true });
+      const R = plain('seed-auto', { 'package.json': '{}\n' });
+      const r = inTty(`cd '${R}' && COMMIT=1 SEED=report gsdt-init --provider claude --tracker none --no-ui --study; echo rc=$?`);
+      has('exit 0', r.out, 'rc=0');
+      has('the line before the seed', r.out, '▶ next: the knowledge base (the agent studies the business once; it lands by itself when done)');
+      const br = seedOf(R);
+      has('a batch-<date>-domain-seed worktree', br, /^batch-\d{4}-\d{2}-\d{2}-domain-seed$/);
+      const log = readLf(agentLog);
+      has('the seed session got /gsdt-domain seed --finish', log, /^argv: .*\/gsdt-domain seed --finish$/m);
+      has('…in the seed worktree', log, `branch: ${br}`);
+      has('the launch line', r.out, `a clean seed lands by itself (--finish); if it does not: gsdt-finish ${br}`);
+      has('not landed (the fake agent did not finish)', r.out, `the knowledge base is not landed yet (branch ${br}) — later: gsdt-domain seed --resume, then gsdt-finish ${br}`);
+      has("the report, in the seed's worktree", r.out, new RegExp(`• the seed's report \\(missing, wrong, better\\): .*${br}/\\.planning/domain/SEED-REPORT\\.md`));
+      has('then the closing lines', r.out, 'plan ready: 2 phase');
+      has('…and Next', r.out, 'gsdt-start -p 1');
+      ok('the seed comes before the closing lines', r.out.indexOf('▶ next: the knowledge base') < r.out.indexOf('plan ready'));
+    });
+    it('a seed that landed: "seeded", the report on the base', { skip: NO_PTY }, () => {
+      seedAgent();
+      const R = plain('seed-land', { 'package.json': '{}\n' });
+      const r = inTty(`cd '${R}' && COMMIT=1 SEED=land gsdt-init --provider claude --tracker none --no-ui --study; echo rc=$?`);
+      has('exit 0', r.out, 'rc=0');
+      has('seeded', r.out, '✔ knowledge base seeded: each phase studies its field first');
+      has('the report, in the main checkout', r.out, `• the seed's report (missing, wrong, better): ${R}/.planning/domain/SEED-REPORT.md`);
+      hasnt('no warning line', r.out, '⚠ no knowledge base');
+    });
+    it('the seed cannot start (.planning/ not committed): its reason, "later", exit 0; no report line', { skip: NO_PTY }, () => {
+      seedAgent();
+      const R = plain('seed-refused', { 'package.json': '{}\n' });
+      const r = inTty(`cd '${R}' && SEED=report gsdt-init --provider claude --tracker none --no-ui --study; echo rc=$?`);
+      has('exit 0', r.out, 'rc=0');
+      has('the reason', r.out, "'.planning/' is not committed");
+      has('…later', r.out, '  later: gsdt-domain seed\n');
+      is('no seed worktree', seedOf(R), '');
+      hasnt('no report line', r.out, "seed's report");
+      has('the closing lines', r.out, 'plan ready');
+    });
+    it('--no-launch or --no-study in a terminal: no seed; --no-launch prints the line', { skip: NO_PTY }, () => {
+      seedAgent();
+      const R = plain('seed-nolaunch', { 'package.json': '{}\n' });
+      let r = inTty(`cd '${R}' && COMMIT=1 SEED=report gsdt-init --provider claude --tracker none --no-ui --study --no-launch; echo rc=$?`);
+      has('exit 0', r.out, 'rc=0');
+      is('no seed', seedOf(R), '');
+      has('the line', r.out, '⚠ no knowledge base: phases skip the business steps');
+      const N = plain('seed-nostudy', { 'package.json': '{}\n' });
+      r = inTty(`cd '${N}' && COMMIT=1 SEED=report gsdt-init --provider claude --tracker none --no-ui --no-study; echo rc=$?`);
+      has('exit 0', r.out, 'rc=0');
+      is('no seed', seedOf(N), '');
+      hasnt('no line', r.out, 'no knowledge base');
+      rmStub('claude');
+    });
+  });
+
   describe('gsdt-init — opens the planning session, then checks the plan', () => {
     const initArgs = path.join(W, 'init-args');
     // a fake agent: records its argv; with PLAN=1 it writes a roadmap that starts with the reserved
@@ -474,7 +631,7 @@ if (process.env.PLAN === '1' || process.env.PLAN === '2') {
     it('in a terminal it runs the session, and the plan is there → exit 0', { skip: NO_PTY }, () => {
       agent();
       const R = plain('plan', { 'a.txt': 'x\n' });
-      const r = inTty(`cd '${R}' && PLAN=1 gsdt-init --provider claude --tracker none --ui`);
+      const r = inTty(`cd '${R}' && PLAN=1 gsdt-init --provider claude --tracker none --no-study --ui`);
       is('in a terminal it runs the session, and the plan is there → exit 0', r.status, 0);
       has('…the session got /gsd-new-project', read(initArgs), 'gsd-new-project');
       has('…it says what the roadmap starts with', r.out, 'the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"');
@@ -484,7 +641,7 @@ if (process.env.PLAN === '1' || process.env.PLAN === '2') {
     it('a roadmap without the reserved phases → a warning with the fix, not "plan ready"', { skip: NO_PTY }, () => {
       agent();
       const R = plain('unreserved', { 'a.txt': 'x\n' });
-      let r = inTty(`cd '${R}' && PLAN=2 gsdt-init --provider claude --tracker none --ui; echo rc=$?`);
+      let r = inTty(`cd '${R}' && PLAN=2 gsdt-init --provider claude --tracker none --no-study --ui; echo rc=$?`);
       has('an empty repo with screens: both phases are missed', r.out, 'phase 1 should be "Foundation" — it is "catalog"');
       has('…the second too', r.out, 'phase 2 should be "Design system" — it is "cart"');
       has('…with what to tell the agent', r.out, 'make phase 1 "Foundation" and phase 2 "Design system" in the roadmap');
@@ -493,18 +650,18 @@ if (process.env.PLAN === '1' || process.env.PLAN === '2') {
       has('…a warning: exit 0', r.out, 'rc=0');
       // a repo that has a project and no screens reserves nothing: the same roadmap is ready
       const C = plain('unreserved-code', { 'package.json': '{}\n' });
-      r = inTty(`cd '${C}' && PLAN=2 gsdt-init --provider claude --tracker none --no-ui`);
+      r = inTty(`cd '${C}' && PLAN=2 gsdt-init --provider claude --tracker none --no-study --no-ui`);
       hasnt('code and no screens: nothing reserved', r.out, 'the roadmap starts with');
       has('…so the plan is ready', r.out, 'plan ready: 2 phase');
     });
     it('a session closed with no ROADMAP → exit 1; --no-launch only prints', { skip: NO_PTY }, () => {
       agent();
       const R = plain('quit', { 'a.txt': 'x\n' });
-      let r = inTty(`cd '${R}' && gsdt-init --provider claude --tracker none --ui; echo rc=$?`);
+      let r = inTty(`cd '${R}' && gsdt-init --provider claude --tracker none --no-study --ui; echo rc=$?`);
       has('a session closed with no ROADMAP → exit 1', r.out, 'rc=1');
       has('…saying to run gsdt-init again', r.out, 'Run gsdt-init again');
       rmSync(initArgs, { force: true });
-      r = inTty(`cd '${R}' && gsdt-init --provider claude --tracker none --ui --no-launch`);
+      r = inTty(`cd '${R}' && gsdt-init --provider claude --tracker none --no-study --ui --no-launch`);
       ok('--no-launch only prints', !exists(initArgs));
       has('…the command', r.out, 'Next:');
       rmStub('claude');

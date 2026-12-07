@@ -35,6 +35,7 @@ Five rules carry all of it:
 .planning/domain/INDEX.md     one line per topic; pointers to the project's own knowledge files
 .planning/domain/SOURCES.md   the trusted sources the user named
 .planning/domain/<topic>.md   the facts of one topic
+.planning/domain/SEED-REPORT.md the seed's report: what the roadmap misses, what is wrong, what is better
 <phase folder>/<P>-BRIEFING.md      study
 <phase folder>/<P>-REQS-DRAFT.md    draft   (never name it <P>-SPEC.md: gsd-core would treat it as approved)
 <phase folder>/<P>-GAP-REVIEW.md    written by `gsdt-reqs review <N>` (two reviews on a `full` phase); you add `## Answers`
@@ -46,7 +47,7 @@ Five rules carry all of it:
 
 Two commands do the file work; this skill holds the know-how:
 
-- `gsdt-domain` — the knowledge base: `seed`, `status`, `sources`,
+- `gsdt-domain` — the knowledge base: `seed [--resume] [--no-finish]`, `status`, `sources`,
   `facts [--base] [--topic <t>] [--all]`, `skill` (the path of this file),
   `fold`, `resolve <key> [--keep <n>]`.
 - `gsdt-reqs` — a phase's requirements, in the phase worktree:
@@ -94,7 +95,9 @@ Do not read `disputed` or `replaced` facts as facts.
 
 ## seed — fill the knowledge base once
 
-Runs in the worktree `gsdt-domain seed` made. Never in a phase.
+Runs in the worktree `gsdt-domain seed` made (`gsdt-init` runs it right after
+the plan, when the owner said yes to the study question). Never in a phase.
+Its input may carry `--finish` (step 10).
 
 1. **Past decisions first.** Read every `*-CONTEXT.md` (and its
    `<decisions>`). Each lasting product decision becomes a
@@ -114,8 +117,56 @@ Runs in the worktree `gsdt-domain seed` made. Never in a phase.
    (see study, step 4).
 6. Write `INDEX.md`: one line per topic file, the pointers, a line for
    `SOURCES.md`. Keep it under about 2 KB — every session reads it.
-7. Commit, then show the user a short summary: the topics, how many facts of
-   each kind, what you were unsure about. He looks once; `gsdt-finish` lands it.
+7. **Hold the roadmap against what you learned.** Read `.planning/ROADMAP.md`
+   and `.planning/REQUIREMENTS.md` (when there is one) and write
+   `.planning/domain/SEED-REPORT.md`, in three groups:
+   - `## Missing` — a feature, rule or whole phase the business needs that no
+     phase or requirement covers: what people in this field expect, a legal or
+     money rule, a role nobody planned for, a step of the job with no screen.
+   - `## Wrong` — a requirement or an assumption the facts contradict.
+   - `## Better` — recommendations and enhancements: not needed to ship, but
+     worth it. A simpler way the field usually does it, something to do
+     earlier or later, a risk to check first, a feature users of such
+     products ask for.
+
+   Each item is one or two plain lines: what it is, where it comes from (the
+   fact key or the source) and what to do. New work: `gsdt-start -n
+   "<description>"`, or, when it needs talking through first, the
+   `gsdt-idea` skill with the item's text. A wrong requirement: name the
+   requirement to fix (its id). At most about 5 items per group, the most
+   important first, no padding: an empty group says "nothing found". A guess
+   is marked as a guess.
+
+   **Never** edit the roadmap or the requirements, never create a ticket,
+   never claim a phase. The owner decides what to do with the report.
+   (The file's upper-case name keeps it out of the facts: no command reads it
+   as a topic file.)
+8. Commit everything (`.planning/domain/`, the report too), then run
+   `gsdt-domain status` and fix every line it names as not fitting; commit
+   again.
+9. Your final message: a short summary (the topics, how many facts of each
+   kind, what you were unsure about), then the report's three groups, as in
+   the file, and the file's path.
+10. **Landing.** Without `--finish` in your input: print the line that lands
+    it, with this worktree's branch (`git branch --show-current`):
+    `gsdt-finish <seed-branch>`. With `--finish` (what `gsdt-domain seed`
+    and `gsdt-init` pass unless the user said `--no-finish`): the user said
+    yes in advance to landing a CLEAN seed. Clean means ALL of these:
+    - the knowledge base is written and committed in this worktree
+      (`INDEX.md` at least);
+    - `gsdt-domain status` here names no line that does not fit;
+    - `git status --porcelain` prints nothing;
+    - no question to the user is still open (the sources question was
+      answered, or he said there are none).
+
+    The report's items do not make a seed unclean: they are for the owner.
+    Clean → say in one line that the seed is clean and you are landing it,
+    then run `gsdt-finish <seed-branch>` as the session's LAST action (it
+    removes the directory this session stands in). Show its last lines. When
+    it stops (a failed test, a conflict, a refused push), show what it
+    printed and end there: no retry, no `GSD_SKIP_GUARD`, no merge or push by
+    hand. Not clean → do not land: say which point failed and print the
+    `gsdt-finish <seed-branch>` line.
 
 ## study — learn before anyone is asked
 
@@ -364,3 +415,5 @@ phase files in, one writer at a time. A clash it finds marks both facts
 - It never copies a source into the repo, and never sends project names to a
   web search.
 - It never edits `.planning/domain/` from a phase worktree.
+- The seed never edits the roadmap or the requirements, never creates a
+  ticket and never claims a phase: it reports, the owner decides.

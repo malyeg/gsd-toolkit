@@ -52,11 +52,12 @@ const GOOD = path.join(PROJ, 'good');
 const BAD = path.join(PROJ, 'bad');
 const GONE = path.join(WORK, 'gone');
 mkdirSync(PROJ, { recursive: true });
-mkrepo(GOOD);
+// study = off: these repos test other things; the knowledge-base warning (T092) has its own test below
+mkrepo(GOOD, 'base = develop\nstudy = off\n');
 // make GOOD fully set up (gsdt-init --no-launch --no-commit writes the shims and instructions)
 const init = gsdt('init', ['--no-launch', '--no-commit'], { env: env(), cwd: GOOD });
 rmSync(REG, { force: true }); // the init above registered GOOD; the tests start from no registry
-mkrepo(BAD,'base = develop\nbogus_key = 1\n');
+mkrepo(BAD, 'base = develop\nbogus_key = 1\nstudy = off\n');
 // a phase worktree inside the scanned folder must not be listed
 gitOk(BAD, ['worktree', 'add', '-q', '-b', 'phase-1-x', path.join(PROJ, 'bad-wt')]);
 mkdirSync(path.join(PROJ, 'node_modules', 'dep'), { recursive: true });
@@ -219,6 +220,25 @@ describe('gsdt-repos', () => {
     // gsdt-list: one line under the table
     const l = gsdt('list', ['--repo', KB], { env: env() }).out;
     assert.match(l, /disputed facts in \.planning\/domain\/: approval\.days — ask the user which holds, then gsdt-domain resolve <key>/, l);
+  });
+
+  it('set up, not seeded: T092 makes the row a warning, next to "no knowledge base"; not with a seed in flight', () => {
+    const NS = path.join(WORK, 'noseed');
+    mkrepo(NS);
+    gsdt('init', ['--no-launch', '--no-commit'], { env: env(), cwd: NS });
+    writeFileSync(REG, `${NS}\n`);
+    let r = gsdt('repos', [], { env: env() });
+    let o = strip(r.out);
+    assert.equal(r.status, 0, o);
+    assert.match(o, /⚠ noseed\s+1 warning: T092 · no knowledge base\s+/, o);
+    const j = JSON.parse(gsdt('repos', ['--json'], { env: env() }).stdout) as { warnings: string[]; findings: string[] }[];
+    assert.deepEqual(j[0]?.warnings, ['T092']);
+    assert.deepEqual(j[0]?.findings, []);
+    gitOk(NS, ['worktree', 'add', '-q', '-b', 'batch-2026-12-07-domain-seed', path.join(WORK, 'noseed-seed')]);
+    o = strip(gsdt('repos', [], { env: env() }).out);
+    // (a bare worktree adds its own finding, T034: only the knowledge-base part matters here)
+    assert.doesNotMatch(o, /T092/, o);
+    assert.match(o, /noseed .*· no knowledge base\s+/, o);
   });
 
   it('a repo with only warnings (T027): ⚠, counted apart, exit 0', () => {
