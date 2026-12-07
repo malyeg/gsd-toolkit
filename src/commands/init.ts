@@ -25,6 +25,7 @@ import {
   providerValidate,
 } from '../provider.ts';
 import type { Session } from '../provider.ts';
+import { selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
 import { err, out, runSession } from '../stdio.ts';
 import { uiGates } from '../ui.ts';
 import { RESERVED_DESIGN, reservedList, reservedPhases, reservedProblems } from '../reserved.ts';
@@ -122,6 +123,50 @@ const say = (s = ''): void => out(`${s}\n`);
 
 function readLine(): string | null {
   return readStdinLine();
+}
+
+/** What gsdt-tracker config says of the ClickUp token here; null when it cannot run (then nothing new is said). */
+type TokenState = { token: string; file: string; profile: string };
+function clickupToken(repo: string): TokenState | null {
+  // Asked of the command, as doctor and trackerWhich do: init never imports src/tracker/ (standalone).
+  const r = spawnSync(...selfArgv('tracker', ['--repo', repo, 'config']), { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  if (r.error || r.status !== 0) return null;
+  const lines = lf(r.stdout ?? '').split('\n');
+  const get = (k: string): string => {
+    const l = lines.find((x) => x.startsWith(`${k}=`));
+    return l === undefined ? '' : l.slice(k.length + 1);
+  };
+  const token = get('token');
+  if (token === '') return null;
+  return { token, file: get('token_file'), profile: get('profile') };
+}
+
+/** ClickUp did not accept the typed token: gsdt-tracker login's exit code for it (src/tracker/clickup.ts) */
+const LOGIN_REFUSED = 2;
+
+/**
+ * gsdt-tracker login as a child with this terminal: it prompts (hidden), checks the token with
+ * ClickUp and saves it. Refused → up to three tries in all; anything else that is not a success
+ * (Enter, Ctrl-D, Ctrl-C) → one line saying how to do it later. The token never passes through init.
+ */
+function clickupLogin(repo: string, t: TokenState): void {
+  const prof = t.profile !== '' ? [t.profile] : [];
+  say(`• tracker = clickup, but this machine has no ClickUp token yet (${t.file}).`);
+  say('  Get one in ClickUp → Settings → Apps and paste it below; Enter skips.');
+  // Ctrl-C at the prompt stops the login, not init (login restores the terminal and exits 130)
+  const ignore = (): void => {};
+  process.on('SIGINT', ignore);
+  try {
+    for (let i = 1; i <= 3; i++) {
+      const r = spawnSync(...selfArgv('tracker', ['login', ...prof]), { cwd: repo, stdio: 'inherit' });
+      if (r.status === 0) return;
+      if (r.status !== LOGIN_REFUSED || i === 3) break;
+    }
+  } finally {
+    // a Ctrl-C taken while login ran is handled on the next turn of the event loop: keep it caught till then
+    setImmediate(() => process.off('SIGINT', ignore));
+  }
+  say(`• no ClickUp token saved — later: gsdt-tracker login${prof.length > 0 ? ` ${t.profile}` : ''}`);
 }
 
 const DOC_NAME = [/^.*adr.*\.md$/i, /^.*prd.*\.md$/i, /^.*rfc.*\.md$/i, /^spec.*\.md$/i, /^requirements.*\.md$/i, /^architecture.*\.md$/i, /^design.*\.md$/i];
@@ -334,7 +379,7 @@ function run(argv: string[]): number | Promise<number> {
   const askTracker = (): void => {
     say("Where do this project's tickets live?");
     say('  1) none     no tracker — phases are not linked to tickets');
-    say('  2) clickup  ClickUp (token in ~/.config/gsd/clickup.env)');
+    say('  2) clickup  ClickUp (asks for your token when this machine has none)');
     say('  3) custom   your own script in this repo');
     for (;;) {
       out('Tracker [1]: ');
@@ -396,6 +441,19 @@ function run(argv: string[]): number | Promise<number> {
   }
   say();
 
+  // ── the ClickUp token ──────────────────────────────────────────────────────
+  // tracker = clickup and no token on this machine: in a terminal, gsdt-tracker login asks for one
+  // (typing hidden), checks it with ClickUp and saves it — before the planning session, so tickets
+  // work from the first gsdt-start. Never without a terminal, never fails init.
+  let TOKEN = confGet(DEST, 'tracker') === 'clickup' ? clickupToken(DEST) : null;
+  // tests: GSD_TRACKER_LOGIN_ASK=always (not GSD_TRACKER_ASK: its tests pipe answers on stdin, and
+  // login would take the next line as a token and send it to ClickUp)
+  if (TOKEN !== null && TOKEN.token === 'missing' && (process.env.GSD_TRACKER_LOGIN_ASK === 'always' || (isatty(0) && isatty(1)))) {
+    clickupLogin(DEST, TOKEN);
+    TOKEN = clickupToken(DEST);
+    say();
+  }
+
   const trackerNotice = (): void => {
     const t = confGet(DEST, 'tracker');
     switch (t || 'none') {
@@ -403,7 +461,10 @@ function run(argv: string[]): number | Promise<number> {
         if (t === '') say('• no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom');
         break;
       case 'clickup':
-        say('• tracker = clickup — check the login: gsdt-tracker check   (gsdt-start then needs --ticket <id>)');
+        if (TOKEN !== null && TOKEN.token === 'missing') {
+          say(`• tracker = clickup but no ClickUp token on this machine — run: gsdt-tracker login${TOKEN.profile !== '' ? ` ${TOKEN.profile}` : ''}   (gsdt-start then needs --ticket <id>)`);
+        } else if (TOKEN !== null) say('• tracker = clickup — gsdt-start then needs --ticket <id>   (check the login: gsdt-tracker check)');
+        else say('• tracker = clickup — check the login: gsdt-tracker check   (gsdt-start then needs --ticket <id>)');
         break;
       case 'custom': {
         const c = confGet(DEST, 'tracker_command');

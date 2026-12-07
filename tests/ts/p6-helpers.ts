@@ -195,6 +195,8 @@ export function envFor(s: Side, extra: Record<string, string | undefined> = {}):
     GSD_TEST_AGENT_LOG: path.join(s.root, 'agent.log'),
     ...LOCALE_ENV,
   };
+  // this machine's tracker settings never reach a test (gsdt-init asks for a ClickUp token when there is none)
+  for (const k of Object.keys(e)) if (/^(CLICKUP_|GSD_TRACKER|GSD_CLICKUP_)/.test(k)) delete e[k];
   for (const [k, v] of Object.entries(extra)) {
     if (v === undefined) delete e[k];
     else e[k] = v;
