@@ -24,6 +24,8 @@ import {
   uiCheckList,
   uiCheckState,
   uiDesignState,
+  uiDesignKey,
+  UI_STYLE_OPTIONS,
   uiExempt,
   uiFields,
   uiFm,
@@ -186,6 +188,8 @@ export function jobText(o: {
   approot: string; approotFrom: string; axe: string; axeVer: string; pages: string[];
   mainButton: string[]; expect: string[]; waive: string[];
   user?: string; tasks?: TaskDef[]; signin?: TaskDef | null; tasksNone?: string; mode?: string;
+  /** `style_page:` of DESIGN.md: '' = the line is empty, null/undefined = there is no such line (check C11 is not run) */
+  stylePage?: string | null;
 }): string {
   let t = `repo\t${o.repo}\nout\t${o.run}\npublish\t${o.shotsDir}\nphase\t${o.n}\nprefix\t${o.p}\nurl\t${o.url}\n`;
   t += `layout\t${path.basename(o.layout)}\nshots\t${path.basename(o.shotsDir)}\nminfont\t${o.minFont}\nstrict\t${o.strict ? 1 : 0}\n`;
@@ -202,6 +206,7 @@ export function jobText(o: {
   if (o.mode !== undefined && o.mode !== '') t += `mode\t${o.mode}\n`;
   if (o.user !== undefined && o.user !== '') t += `user\t${oneLine(o.user)}\n`;
   if (o.tasksNone !== undefined && o.tasksNone !== '') t += `tasksnone\t${oneLine(o.tasksNone)}\n`;
+  if (o.stylePage !== undefined && o.stylePage !== null) t += `stylepage\t${oneLine(o.stylePage)}\n`;
   if (o.signin) t += `signin\t${JSON.stringify(o.signin)}\n`;
   for (const x of o.tasks ?? []) t += `task\t${JSON.stringify(x)}\n`;
   return t;
@@ -324,13 +329,25 @@ function run(argv: string[]): number {
   if (sub === 'design') {
     const had = uiDesignState(repoDir);
     uiScaffoldDesign(repoDir);
+    const now = uiDesignState(repoDir);
     if (had === 'missing') {
       echo('✔ .planning/design/DESIGN.md (stub) and .planning/design/refs/ created');
-      echo('  Next: agree the design system with the user, fill each section, then delete the stub line.');
-    } else if (had === 'stub') {
+      echo(`  Next: show the user ${UI_STYLE_OPTIONS} style options (/gsd-sketch: one sample screen, ${UI_STYLE_OPTIONS} clearly different styles), write the`);
+      echo('  sketch folder in style:, fill each section from the one they pick, then delete the stub line.');
+    } else if (now === 'nostyle') {
+      echo(`• .planning/design/DESIGN.md has no chosen style — show the user ${UI_STYLE_OPTIONS} style options (/gsd-sketch), then write the sketch folder in style:`);
+      echo('  (a look the project already has: style: existing <where it is>)');
+    } else if (now === 'badstyle') {
+      echo('• style: in .planning/design/DESIGN.md does not name a sketch folder — fix it (e.g. .planning/sketches/001-style)');
+    } else if (now === 'fewstyles') {
+      echo(`• the style sketch shows fewer than ${UI_STYLE_OPTIONS} options (## Variants in its README) — the user chooses from ${UI_STYLE_OPTIONS}`);
+    } else if (now === 'nowinner') {
+      echo('• the style sketch has no winner — ask the user to pick one of the options, then mark winner: in its README.md');
+    } else if (now === 'stub') {
       echo('• .planning/design/DESIGN.md is still the stub — fill it with the user, then delete the stub line');
     } else {
       echo('✔ .planning/design/DESIGN.md is filled');
+      if (uiDesignKey(repoDir, 'style_page') === '') echo('  style_page: is empty — name the page that shows the design system, so gsdt-ui check can hold every page against it (C11)');
     }
     return 0;
   }
@@ -402,6 +419,7 @@ function run(argv: string[]): number {
         axeVer: axeOn ? (readTrim(`${pkg}/lib/vendor/axe-core/VERSION`) ?? '').replace(/[ \t\n\r\f\v]/g, '') : '',
         pages, mainButton: uiFields(file, 'main_button'), expect: uiFields(file, 'expect'), waive: uiFields(file, 'waive'),
         user: uiField(file, 'user'), tasks: t.tasks, signin: t.signin, tasksNone: t.none, mode: 'walk',
+        stylePage: uiDesignKey(repoDir, 'style_page'),
       }),
     );
     echo(`▶ walking ${t.tasks.length} job(s)${pages.length > 0 ? ` and ${pages.length} page(s)` : ''} at ${URL}…`);
@@ -593,6 +611,7 @@ function run(argv: string[]): number {
         axeVer: axeOn ? (readTrim(`${pkg}/lib/vendor/axe-core/VERSION`) ?? '').replace(/[ \t\n\r\f\v]/g, '') : '',
         pages, mainButton: uiFields(LAYOUT, 'main_button'), expect: uiFields(LAYOUT, 'expect'), waive: uiFields(LAYOUT, 'waive'),
         user: uiField(LAYOUT, 'user'), tasks: jobs.tasks, signin: jobs.signin, tasksNone,
+        stylePage: uiDesignKey(repoDir, 'style_page'),
       }),
     );
 

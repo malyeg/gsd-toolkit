@@ -37,7 +37,7 @@ export const SIZES: ReadonlyArray<readonly [number, number]> = [[375, 812], [768
 const BUDGET_MS = 30000; // per page and width: load, fonts, images, expect
 const CUT = 200; // longest message in the committed report
 const MAX_PER_CHECK = 50; // findings of one check in one picture
-const WAIVABLE = ['C1', 'C3', 'C4', 'C5', 'C6', 'C7'];
+const WAIVABLE = ['C1', 'C3', 'C4', 'C5', 'C6', 'C7', 'C11'];
 const STEP_MS = 8000; // one step of a walked job: finding its target, doing it
 const QUIET_MS = 3000; // after an action: the longest wait for the page to come to rest
 const SLOW_MS = 1000; // an action the page answers later than this is a question: did the user see it working?
@@ -107,11 +107,17 @@ export interface Job {
   task: string[]; tasks: Task[]; signin?: string; signIn?: Task; user?: string; tasksnone?: string;
   /** `walk` = gsdt-ui walk: no phase, pages are optional */
   mode?: string;
+  /** `style_page:` of DESIGN.md — the page that shows the design system (C11). '' = the line is empty; undefined = no such line */
+  stylepage?: string;
+  /** why C11 did not run: `unchecked` counts as not checked, `listed` is a note (a DESIGN.md with no style_page: line) */
+  c11?: { unchecked?: string; listed?: string };
 }
 export interface Step { verb: string; arg: string }
 export interface Task { id: string; name: string; start: string; budget: number | null; at: number[]; steps: Step[] }
 export interface Waiver { check: string; page: string; size: string; target: string; reason: string; used?: boolean }
-export interface Conf { button: Record<string, string>; expect: Record<string, string>; waivers: Waiver[]; state?: unknown; secrets?: Array<[string, string]> }
+/** what a page paints: each color (#rrggbb) and each font (the first family asked for), with one element that uses it */
+export interface Palette { colors: Record<string, { target: string; count: number }>; fonts: Record<string, { target: string; count: number }> }
+export interface Conf { button: Record<string, string>; expect: Record<string, string>; waivers: Waiver[]; state?: unknown; secrets?: Array<[string, string]>; style?: Palette }
 interface Finding { check: string; target: string; msg: string }
 interface Note { check: string; msg: string }
 export interface Shot { page: string; width: number; file: string; found: Finding[]; asked: Note[]; listed: Note[]; unchecked: Note[] }
@@ -342,6 +348,141 @@ function measure({ minfont, okImages }: { minfont: number; okImages: string[] })
   return out;
 }
 
+// ── C11: the colors and fonts of a page, held against the style page ─────────
+// Runs in the browser (serialized by page.evaluate: keep it self-contained).
+// A color is what the user sees painted: the text color of an element with its own text, a
+// background that is not see-through, a border that has a width. Any CSS color syntax is turned
+// into #rrggbb by a canvas, with the alpha left out (a see-through black is still the black of the
+// design system). A font is the first family of the stack, as the page asks for it. Not looked at:
+// pictures, SVG, gradients, shadows, ::before/::after, and states the page is not in (hover, focus).
+function palette(): Palette {
+  const out: Palette = { colors: {}, fonts: {} };
+  const name = (el: any): string => {
+    const one = (e: any): string => {
+      if (e.id) return '#' + CSS.escape(e.id);
+      const cls = [...e.classList].slice(0, 2).map((c: any) => '.' + CSS.escape(c)).join('');
+      return e.tagName.toLowerCase() + cls;
+    };
+    const parts = [one(el)];
+    for (let e = el.parentElement, i = 0; e && e !== document.body && i < 2 && !(parts[0] as string).startsWith('#'); e = e.parentElement, i++) parts.unshift(one(e));
+    return parts.join(' > ');
+  };
+  const hiddenBox = new WeakMap();
+  const boxHidden = (el: any): boolean => {
+    if (hiddenBox.has(el)) return hiddenBox.get(el);
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    let h = cs.display === 'none' || parseFloat(cs.opacity) < 0.05
+      || (cs.overflow !== 'visible' && (r.width <= 1 || r.height <= 1))
+      || /inset\(\s*(50|100)%/.test(cs.clipPath || '')
+      || /rect\(\s*0(px)?[\s,]+0(px)?[\s,]+0(px)?[\s,]+0(px)?\s*\)/.test(cs.clip || '');
+    if (!h && el.parentElement) h = boxHidden(el.parentElement);
+    hiddenBox.set(el, h);
+    return h;
+  };
+  const painted = (el: any): boolean => {
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    if (cs.visibility !== 'visible' || r.width < 1 || r.height < 1) return false;
+    return !boxHidden(el);
+  };
+  const cv = document.createElement('canvas');
+  cv.width = 1; cv.height = 1;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const memo = new Map<string, string>();
+  const alpha = (a: string): number => (a.endsWith('%') ? parseFloat(a) / 100 : parseFloat(a));
+  // '' = see-through, or a value the browser cannot paint
+  const hex = (color: string): string => {
+    const known = memo.get(color);
+    if (known !== undefined) return known;
+    let c = String(color).trim(), a = 1, m;
+    if ((m = /^(rgb|hsl)a\((.*),\s*([0-9.]+%?)\s*\)$/i.exec(c))) { a = alpha(m[3] as string); c = `${m[1]}(${m[2]})`; }
+    else if ((m = /^(.*?)\s*\/\s*([0-9.]+%?)\s*\)$/.exec(c))) { a = alpha(m[2] as string); c = `${m[1]})`; }
+    let h = '';
+    if (ctx && a > 0.02) {
+      ctx.fillStyle = '#010203';
+      ctx.fillStyle = c;
+      if (ctx.fillStyle !== '#010203' || /^#?010203$|^rgb\(1, 2, 3\)$/.test(c)) {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillRect(0, 0, 1, 1);
+        const d = ctx.getImageData(0, 0, 1, 1).data;
+        h = '#' + [d[0], d[1], d[2]].map((n: number) => n.toString(16).padStart(2, '0')).join('');
+      }
+    }
+    memo.set(color, h);
+    return h;
+  };
+  const put = (map: Record<string, { target: string; count: number }>, key: string, el: any): void => {
+    if (!key) return;
+    const e = map[key];
+    if (e) e.count++; else map[key] = { target: name(el), count: 1 };
+  };
+  const ownText = (el: any): boolean => {
+    for (const n of el.childNodes) if (n.nodeType === 3 && /\S/.test(n.nodeValue)) return true;
+    return false;
+  };
+  for (const el of [document.body, ...document.body.querySelectorAll('*')]) {
+    if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue; // SVG, MathML
+    if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'OPTION', 'HEAD', 'BR'].includes(el.tagName)) continue;
+    if (!painted(el)) continue;
+    const cs = getComputedStyle(el);
+    if (ownText(el)) {
+      put(out.colors, hex(cs.color), el);
+      put(out.fonts, (String(cs.fontFamily).split(',')[0] ?? '').trim().replace(/^["']|["']$/g, '').toLowerCase(), el);
+    }
+    put(out.colors, hex(cs.backgroundColor), el);
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      const st = cs[`border${side}Style`];
+      if (parseFloat(cs[`border${side}Width`]) > 0 && st !== 'none' && st !== 'hidden') put(out.colors, hex(cs[`border${side}Color`]), el);
+    }
+  }
+  return out;
+}
+
+/** The address of the style page: `style_page:` is a path of the app, or a whole URL. */
+const styleUrl = (job: Job): string => (/^https?:\/\//.test(job.stylepage ?? '') ? (job.stylepage as string) : job.url.replace(/\/$/, '') + '/' + (job.stylepage ?? '').replace(/^\//, ''));
+const samePage = (job: Job, pagePath: string): boolean => {
+  try { return new URL(styleUrl(job)).pathname.replace(/\/+$/, '') === new URL(job.url.replace(/\/$/, '') + pagePath).pathname.replace(/\/+$/, ''); } catch { return false; }
+};
+
+/** What the style page paints, at every width: the colors and fonts the design system allows. Throws when it cannot be read. */
+async function stylePalette(browser: PwBrowser, job: Job, conf: Conf): Promise<Palette> {
+  const all: Palette = { colors: {}, fonts: {} };
+  const url = new URL(styleUrl(job));
+  for (const [width, height] of SIZES) {
+    const context = await browser.newContext(contextOptions(conf, width, height));
+    try {
+      const page = await context.newPage();
+      const started = Date.now();
+      const res = await page.goto(url.href, { waitUntil: 'load', timeout: job.budget });
+      if (res && res.status() >= 400) throw new Error(`HTTP ${res.status()}`);
+      const now = new URL(page.url());
+      if (now.origin !== url.origin || now.pathname.replace(/\/+$/, '') !== url.pathname.replace(/\/+$/, '')) throw new Error(`landed on ${now.pathname} (another page — a login or a redirect?)`);
+      await page.addStyleTag({ content: NO_MOTION }).catch(() => {});
+      await settle(page, () => Math.max(1000, job.budget - (Date.now() - started))).catch(() => {});
+      const p: Palette = await page.evaluate(palette);
+      for (const k of ['colors', 'fonts'] as const) for (const [v, e] of Object.entries(p[k])) if (!(v in all[k])) all[k][v] = e;
+    } finally { await context.close(); }
+  }
+  if (Object.keys(all.colors).length === 0) throw new Error('it shows no color (an empty page?)');
+  return all;
+}
+
+/** C11 findings: what this page paints that the style page does not. `seen` keeps one finding per value. */
+export function drift(page: Palette, style: Palette, where: string, seen: Set<string> = new Set()): Finding[] {
+  const out: Finding[] = [];
+  const many = (n: number): string => (n === 1 ? '1 element uses it' : `${n} elements use it`);
+  for (const [c, e] of Object.entries(page.colors)) {
+    if (c in style.colors || seen.has(c)) continue;
+    seen.add(c);
+    out.push({ check: 'C11', target: `${c} · ${e.target}`, msg: `the color ${c} is not on the style page ${where} — ${many(e.count)} here. Use a color of the design system, or add this one to it (DESIGN.md and the style page) with the user's yes` });
+  }
+  for (const [f, e] of Object.entries(page.fonts)) {
+    if (f in style.fonts || seen.has(`font ${f}`)) continue;
+    seen.add(`font ${f}`);
+    out.push({ check: 'C11', target: `${f} · ${e.target}`, msg: `the font "${f}" is not on the style page ${where} — ${many(e.count)} here. Use a font of the design system, or add this one to it with the user's yes` });
+  }
+  return out;
+}
+
 interface AxeNode { target: string; ratio?: number; need?: string | number; fg?: string; bg?: string }
 
 async function contrast(page: PwPage, axeSource: string): Promise<{ violations: AxeNode[]; incomplete: AxeNode[] }> {
@@ -457,6 +598,14 @@ async function shoot(browser: PwBrowser, job: Job, conf: Conf, pagePath: string,
     if (want && want !== 'none') {
       const wrong = await mainButton(page, want, width, height).catch((e) => `could not be tested: ${firstLine(e)}`);
       if (wrong) add('C7', want, `the main button is ${wrong}`);
+    }
+    // C11 — colors and fonts that are not in the design system (the style page itself is the measure)
+    if (conf.style && !samePage(job, pagePath)) {
+      try {
+        for (const f of drift(await page.evaluate(palette), conf.style, job.stylepage ?? '')) add(f.check, f.target, f.msg);
+      } catch (e) {
+        unchecked.push({ check: 'C11', msg: cell(`the colors and fonts could not be read: ${firstLine(e)}`) });
+      }
     }
   }
 
@@ -660,6 +809,7 @@ async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, h
   page.on('pageerror', (e) => add('C6', at, e && e.message ? e.message : String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && w.listed.length < 20) w.listed.push({ check: 'C6', msg: cell(redact(`console error at ${at}: ${m.text()}`, secrets)) }); });
   let lastHash = '';
+  const drifted = new Set<string>();
   const picture = async (n: number, label: string, dropSame: boolean): Promise<void> => {
     const file = `task-${t.id.toLowerCase()}-${width}-${n}.png`;
     try {
@@ -669,6 +819,10 @@ async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, h
       if (dropSame && h === lastHash) { fs.rmSync(path.join(job.out, file), { force: true }); return; }
       lastHash = h;
       w.steps.push({ n, label: cell(label), file });
+      // C11 at every step: a popup, an error or a result shows colors the page did not have when it opened
+      if (conf.style) {
+        try { for (const f of drift(await page.evaluate(palette), conf.style, job.stylepage ?? '', drifted)) add(f.check, `${f.target} (step ${n})`, f.msg); } catch { /* the page is navigating: the next step reads it */ }
+      }
     } catch (e) {
       w.listed.push({ check: 'C9', msg: cell(`no picture of step ${n}: ${firstLine(e)}`) });
     }
@@ -750,6 +904,8 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[], walk
   for (const t of tasks) if (t.budget === null) unchecked.push(`C10 | ${t.id} | * | budget: is not set for this job in ${job.layout || 'LAYOUT.md'} (the number of actions the user agreed to)`);
   if (!tasks.length && !job.tasksnone) unchecked.push(`C9 | * | * | no job was walked: ${job.layout || 'LAYOUT.md'} has no ## Tasks (the jobs the user comes to do, or tasks: none <reason>)`);
   for (const p of job.pages) if (!conf.button[p]) unchecked.push(`C7 | ${p} | * | main_button: is not set for this page in ${job.layout || 'LAYOUT.md'} (a text, css=<selector>, or none)`);
+  if (job.c11?.unchecked) unchecked.push(`C11 | * | * | ${cell(job.c11.unchecked, 400)}`);
+  if (job.c11?.listed) listed.push(`C11 | * | * | ${cell(job.c11.listed, 400)}`);
   for (const w of conf.waivers) if (!w.used) listed.push(`waive | ${w.page} | ${w.size} | matched nothing: ${w.check} ${cell(w.target)}`);
 
   const h = createHash('sha256');
@@ -859,6 +1015,14 @@ export async function runJob(jobFile: string): Promise<number> {
     const walks: Walk[] = [];
     try {
       if (j.signIn) conf.state = await signIn(browser, j, conf, j.signIn);
+      // C11: the style page is the measure. Not read is said in the report, never passed over.
+      if (j.stylepage === undefined) j.c11 = { listed: 'not run: .planning/design/DESIGN.md has no style_page: line (the page that shows the design system)' };
+      else if (j.stylepage === '') j.c11 = { unchecked: 'style_page: in .planning/design/DESIGN.md is empty — name the page that shows the design system (every color, the fonts, each base component); the colors and fonts of these pages were held against nothing' };
+      else {
+        try { conf.style = await stylePalette(browser, j, conf); } catch (e) {
+          j.c11 = { unchecked: `the style page ${j.stylepage} could not be read: ${firstLine(e)} — the colors and fonts of these pages were held against nothing` };
+        }
+      }
       for (const p of j.pages) {
         const slug = p.replace(/^\//, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/-$/, '') || 'home';
         for (const size of SIZES) shots.push(await shoot(browser, j, conf, p, size, `${slug}-${size[0]}-${gitHash(p).slice(0, 6)}.png`));

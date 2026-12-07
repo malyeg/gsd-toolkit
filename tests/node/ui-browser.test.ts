@@ -136,6 +136,44 @@ test('one page per check', { skip: NO_BROWSER }, () => {
   fileHas('the sheet shows a page path', path.join(PD, '07-SHOTS/index.html'), '<h2>/wide.html</h2>');
 });
 
+// C11: the style page is the measure of the colors and fonts of every other page
+const DESIGN = path.join(R, '.planning/design/DESIGN.md');
+test('C11: colors and fonts are held against the style page', { skip: NO_BROWSER }, () => {
+  w(DESIGN, '# Design system\n\nstyle: existing a test\nstyle_page: /style.html\n');
+  layout('pages: /good.html, /drift.html', 'main_button: none');
+  is('exit 1', check(), 1);
+  is('a color that is not on the style page, at each width', finds('Failures', 'C11 | /drift.html | [0-9]* | #c2185b · p.off | the color #c2185b is not on the style page /style.html — 1 element uses it here'), 3);
+  is('a font that is not on the style page', finds('Failures', 'C11 | /drift.html | 375 | courier new · p.code | the font "courier new" is not on the style page'), 1);
+  is('nothing else on that page: another syntax, a see-through color and a hidden element are not drift', finds('Failures', 'C11 | /drift.html | 375 | '), 2);
+  is('a page inside the design system has no finding', finds('Failures', 'C11 | /good.html'), 0);
+  is('…and no other check fails', `${fmv('failures')}`, '6');
+
+  layout('pages: /good.html, /drift.html', 'main_button: none', 'waive: C11 | /drift.html | * | #c2185b | the brand pink, agreed', 'waive: C11 | /drift.html | * | courier new | code samples');
+  is('waived by its color or font, with a reason → exit 0', check(), 0);
+  is('…and listed as waived', `${fmv('status')}/${fmv('failures')}/${fmv('waived')}`, 'passed/0/6');
+
+  // the style page itself is not held against itself
+  layout('pages: /style.html', 'main_button: none');
+  is('the style page is its own measure', `${check()}/${fmv('failures')}/${fmv('unchecked')}`, '0/0/0');
+
+  // not checked is said, never passed over
+  layout('pages: /drift.html', 'main_button: none');
+  w(DESIGN, '# Design system\n\nstyle_page:\n');
+  is('an empty style_page: → exit 0 without strict', check(), 0);
+  is('…but C11 is "not checked"', finds('Not checked', 'C11 | [*] | [*] | style_page: in .planning/design/DESIGN.md is empty'), 1);
+  conf('ui_gates = strict\n');
+  is('…and with ui_gates = strict the check fails', `${check()}/${fmv('status')}`, '1/failed');
+  conf();
+  w(DESIGN, '# Design system\n\nstyle_page: /nope.html\n');
+  check();
+  is('a style page that does not open is "not checked"', finds('Not checked', 'C11 | [*] | [*] | the style page /nope.html could not be read: HTTP 404'), 1);
+  is('…and no page is held against it', finds('Failures', 'C11'), 0);
+  w(DESIGN, '# Design system\n\nNo style page line: a file from before the check.\n');
+  check();
+  is('a DESIGN.md with no style_page: line: C11 is listed as not run, and is not "not checked"', `${finds('Listed', 'C11 | [*] | [*] | not run')}/${fmv('unchecked')}`, '1/0');
+  rmSync(DESIGN);
+});
+
 test('waivers, strict, the minimum font', { skip: NO_BROWSER }, () => {
   layout('pages: /contrast.html, /small.html', 'main_button: none',
     'waive: C3 | /contrast.html | * | .faint | the brand grey, agreed with the user',

@@ -133,11 +133,67 @@ export function uiDesignFile(checkout: string): string {
   return `${checkout}/.planning/design/DESIGN.md`;
 }
 
-/** gsd_ui_design_state — missing | stub | ok */
-export function uiDesignState(checkout: string): 'missing' | 'stub' | 'ok' {
+/**
+ * The design system's state. The look is chosen by eye before it is written down: `style:` in
+ * DESIGN.md names a /gsd-sketch folder with three style options and a winner (or says
+ * `existing <where>` for a look the project already has). The style states come before `stub`:
+ * the user picks first, then the file is filled from the winner. A DESIGN.md with no `style:` line
+ * at all is from before 0.18.0 and is judged as it was: stub or ok.
+ */
+export type DesignState = 'missing' | 'nostyle' | 'badstyle' | 'fewstyles' | 'nowinner' | 'stub' | 'ok';
+
+/** how many style options the user chooses from */
+export const UI_STYLE_OPTIONS = 3;
+
+/** gsd_ui_design_state */
+export function uiDesignState(checkout: string): DesignState {
   const t = readText(uiDesignFile(checkout));
   if (t === null) return isFile(uiDesignFile(checkout)) ? 'ok' : 'missing'; // unreadable file: grep fails → ok in bash
+  const style = uiDesignKey(checkout, 'style');
+  if (style !== null && !/^existing(\s|$)/.test(style)) {
+    if (style === '') return 'nostyle';
+    if (!isDir(`${checkout}/${style}`)) return 'badstyle';
+    if (uiSketchVariants(`${checkout}/${style}`) < UI_STYLE_OPTIONS) return 'fewstyles';
+    if (uiWinner(`${checkout}/${style}`) === '') return 'nowinner';
+  }
   return t.includes(UI_STUB) ? 'stub' : 'ok';
+}
+
+/** The value of the first `key:` line of DESIGN.md; '' = the line is empty, null = there is no such line (or no file). */
+export function uiDesignKey(checkout: string, key: string): string | null {
+  const t = readText(uiDesignFile(checkout));
+  if (t === null) return null;
+  const m = keyMatches(lines(t), key);
+  return m.length > 0 ? (m[0] as string).replace(TRAIL_SP, '') : null;
+}
+
+/** What is open in the design system, in words, for a message that starts "DESIGN.md is …". */
+export function uiDesignWhat(state: DesignState): string {
+  switch (state) {
+    case 'nostyle':
+      return `without a chosen style (style: is empty — the user picks one of ${UI_STYLE_OPTIONS} built style options first)`;
+    case 'badstyle':
+      return 'naming a style sketch that is not there (style:)';
+    case 'fewstyles':
+      return `short of ${UI_STYLE_OPTIONS} style options in its style sketch`;
+    case 'nowinner':
+      return 'waiting for the user to pick one of the style options';
+    default:
+      return state;
+  }
+}
+
+/** The variants a /gsd-sketch folder's README lists under `## Variants` (`- **A: name** — …`). */
+export function uiSketchVariants(sketchDir: string): number {
+  const t = readText(`${sketchDir}/README.md`);
+  if (t === null) return 0;
+  let on = false;
+  let n = 0;
+  for (const l of lines(t)) {
+    if (/^##\s/.test(l)) on = /^##\s+Variants\s*$/i.test(l);
+    else if (on && /^\s*[-*]\s+\*\*[^*]+\*\*/.test(l)) n++;
+  }
+  return n;
 }
 
 /** gsd_ui_field — the value of the first `key: value` line ('' = none) */
@@ -804,15 +860,35 @@ const DESIGN_STUB_TEXT = `# Design system
 Every screen in this project uses what is listed here. Don't invent new
 styles: add to this file first, then use it.
 
+<!-- The look is chosen by eye, before anything below is filled.
+     - style: the /gsd-sketch folder with three style options (its README
+       lists them under "## Variants" and holds the winner:), for example
+       .planning/sketches/001-style. A look the project already has (a brand
+       book, a UI kit, screens in the code): "existing <where it is>".
+     - style_page: the page of the app that shows this design system — every
+       color, the type scale, the spacing and each base component with its
+       states — for example /style. The phase that builds the design system
+       builds it. gsdt-ui check holds the colors and fonts of every other
+       page against this one (check C11). -->
+
+style:
+style_page:
+
+## Style
+
+The user picks the look by eye. Build one sample screen of this product (its
+main job, with real words) three times, in three clearly different styles —
+each with its own colors, type, spacing, shape and feel, not three shades of
+one — with \`/gsd-sketch\`. Start each from a real design system, not a blank
+page: https://styles.refero.design (real systems written for AI: colors,
+type, spacing). The user opens them, picks one, or says which parts to mix
+(build the mix as a new option and show it again). Then name the folder in
+\`style:\` above and write here which option won and why.
+
 ## References
 
 3–5 screenshots of real apps whose look you want, in \`.planning/design/refs/\`
 (Mobbin, Refero, or apps you use). One line each: what to take from it.
-
-Start from a real design system, not a blank page: ask the agent to browse
-https://styles.refero.design (real systems written for AI: colors, type,
-spacing) and pick the 3 closest to this product; the user chooses one, or
-which parts of each to mix. Name it here.
 
 ## Tokens
 

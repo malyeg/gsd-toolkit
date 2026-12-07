@@ -394,8 +394,30 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // 3b design system + layout — decided before the UI-SPEC, so the spec (and
   // ui-review, which checks code against it) has a layout to hold the screens to.
   if (UI === 'yes' && GATES !== 'off' && !has('UI-SPEC.md')) {
-    if (uiDesignState(REPO) !== 'ok') {
-      emit('design-system', 'gsdt-ui design', '', 'agree the design system with the user and fill .planning/design/DESIGN.md (references, tokens, components, page templates), then delete its stub line. Start from real systems: offer the user the 3 closest from styles.refero.design, and chosen fonts, not the default', 'one design system for every phase with screens; it is filled once, usually by the first such phase. ui_gates = off in .gsd.conf turns the UI gates off');
+    // The look is chosen by eye first (three built style options, one winner), then written down.
+    const dnote = 'one design system for every phase with screens; it is filled once, usually by the first such phase. ui_gates = off in .gsd.conf turns the UI gates off';
+    const dfile = '.planning/design/DESIGN.md';
+    const styleRun = '/gsd-sketch <one sample screen of this product, in three clearly different styles>';
+    const styleStop = `the user picks the look by eye before anything is written down: build the product's main screen, with real words, three times in three clearly different styles (each its own colors, type, spacing, shape and feel — not three shades of one; start each from a real system on styles.refero.design, with chosen fonts, not the default); the user opens them and picks one, or names the parts to mix (build the mix as a new option and show it again); then write the sketch folder in style: of ${dfile}. A look the project already has (a brand book, a UI kit, screens in the code): style: existing <where it is>`;
+    switch (uiDesignState(REPO)) {
+      case 'missing':
+        emit('design-system', 'gsdt-ui design', '', `it makes ${dfile}; then ${styleStop}`, dnote);
+        break;
+      case 'nostyle':
+        emit('design-system', styleRun, '', styleStop, dnote);
+        break;
+      case 'badstyle':
+        emit('design-system', '', '', `style: in ${dfile} does not name a sketch folder — fix it (e.g. .planning/sketches/001-style), or style: existing <where it is> for a look the project already has`, dnote);
+        break;
+      case 'fewstyles':
+        emit('design-system', '', '', `the style sketch named in ${dfile} shows fewer than three options (its README lists them under ## Variants): add clearly different ones until the user has three to choose from`, dnote);
+        break;
+      case 'nowinner':
+        emit('design-system', '', '', `the style sketch named in ${dfile} has no winner yet — ask the user to open the three options and pick one (or name the parts to mix), and mark winner: in its README.md`, dnote);
+        break;
+      case 'stub':
+        emit('design-system', 'gsdt-ui design', '', `fill ${dfile} with the user from the chosen style (references, tokens, components, page templates), name the page that will show it all in style_page: (this phase, or the first one with screens, builds that page), then delete its stub line`, dnote);
+        break;
     }
     const lrel = `${relPd}/${P}-LAYOUT.md`;
     // The job comes before the screen (docs/plan-ux.md): who the user is and what

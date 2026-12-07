@@ -365,7 +365,7 @@ export function guard(opts: GuardOpts): GuardResult {
     block(`BLOCKED (ui_gates = strict): /${shown} ${N} needs ${what}.`, `Run: ${fix}   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`);
   if (UI_STRICT) {
     if (cmd === 'gsd-ui-phase') {
-      if (uiDesignState(dir) !== 'ok') return uiBlock('a filled .planning/design/DESIGN.md (the design system)', 'gsdt-ui design, then fill it with the user');
+      if (uiDesignState(dir) !== 'ok') return uiBlock('a filled .planning/design/DESIGN.md (the design system, from a style the user chose)', 'gsdt-ui design, then fill it with the user');
       const ls = pdir !== '' ? uiLayoutState(dir, pdir, P) : '';
       if (ls !== 'ok' && ls !== 'skip') return uiBlock(`${P}-LAYOUT.md with the user, the jobs, a chosen sketch and pages`, `gsdt-ui layout ${N}; agree user: and ## Tasks with the user; /gsd-sketch; then fill sketch: and pages:`);
     } else if (cmd === 'gsd-verify-work' && pdir !== '' && uiPhaseScreens(pdir, P) && !uiExempt(dir, pdir, P, env)) {

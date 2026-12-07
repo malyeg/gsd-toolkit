@@ -97,6 +97,7 @@ import {
   uiApprovalState,
   uiCheckState,
   uiDesignState,
+  uiDesignWhat,
   uiGates,
   uiHasScreens,
   uiPhaseScreens,
@@ -975,9 +976,9 @@ class Doctor {
         const ds = uiDesignState(HERE);
         if (ds === 'ok') pass('design system: .planning/design/DESIGN.md');
         else if (UI_GATES === 'strict') {
-          fail(`phases have screens but .planning/design/DESIGN.md is ${ds} — each phase invents its own styles`, 'gsdt-ui design, then fill it with the user (in the next phase with screens)', 'T080');
+          fail(`phases have screens but .planning/design/DESIGN.md is ${uiDesignWhat(ds)} — each phase invents its own styles`, 'gsdt-ui design, then fill it with the user (in the next phase with screens)', 'T080');
         } else {
-          note(`phases have screens but .planning/design/DESIGN.md is ${ds} — gsdt-ui design, then fill it (ui_gates = strict makes this a finding)`);
+          note(`phases have screens but .planning/design/DESIGN.md is ${uiDesignWhat(ds)} — gsdt-ui design, then fill it (ui_gates = strict makes this a finding)`);
         }
         if (uiPlaywrightInstalled(HERE) === null) {
           tip('no Playwright for gsdt-ui check (looked in the project and the global npm folder) — once per machine: npm i -g playwright && npx playwright install chromium');
