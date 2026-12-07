@@ -37,12 +37,22 @@ Five rules carry all of it:
 .planning/domain/<topic>.md   the facts of one topic
 <phase folder>/<P>-BRIEFING.md      study
 <phase folder>/<P>-REQS-DRAFT.md    draft   (never name it <P>-SPEC.md: gsd-core would treat it as approved)
-<phase folder>/<P>-GAP-REVIEW.md    written by `gsdt-domain review <N>` (two reviews on a `full` phase); you add `## Answers`
+<phase folder>/<P>-GAP-REVIEW.md    written by `gsdt-reqs review <N>` (two reviews on a `full` phase); you add `## Answers`
 <phase folder>/<P>-REQS-SHEET.md    what the owner reads; you add `## Your answers`
-<phase folder>/<P>-SPEC.md          the draft, renamed by `gsdt-domain approve <N>` after his yes
-<phase folder>/<P>-SPEC-APPROVAL.md written by `gsdt-domain approve <N>`
+<phase folder>/<P>-SPEC.md          the draft, renamed by `gsdt-reqs approve <N>` after his yes
+<phase folder>/<P>-SPEC-APPROVAL.md written by `gsdt-reqs approve <N>`
 <phase folder>/<P>-DOMAIN.md        keep
 ```
+
+Two commands do the file work; this skill holds the know-how:
+
+- `gsdt-domain` — the knowledge base: `seed`, `status`, `sources`,
+  `facts [--base] [--topic <t>] [--all]`, `skill` (the path of this file),
+  `fold`, `resolve <key> [--keep <n>]`.
+- `gsdt-reqs` — a phase's requirements, in the phase worktree:
+  `review <N>` (`--print-brief`; `--from <file> --reviewer "<who>"`;
+  `--from <file> --second --reviewer "<who>"`; `--no-second "<why>"`) and
+  `approve <N>`.
 
 **Commit what a step wrote before you go on.** Another session, or another
 agent, must find everything in the phase folder and nothing in a chat.
@@ -204,15 +214,15 @@ Then add:
 - **Needs a real expert** — the legal, medical and money points where the
   sources are thin, and who to ask.
 
-Commit it. Then run `gsdt-domain review <N>`.
+Commit it. Then run `gsdt-reqs review <N>`.
 
 - Exit 0: `<P>-GAP-REVIEW.md` is there. Commit it and go to "Back with the
   writer".
 - Exit 3: the reviewer could not run, or its answer does not count; the line
   says why. Do not wait. Start a fresh helper that has not seen you make the
-  draft, give it the text of `gsdt-domain review <N> --print-brief`, save its
+  draft, give it the text of `gsdt-reqs review <N> --print-brief`, save its
   answer to a file, and hand it in:
-  `gsdt-domain review <N> --from <file> --reviewer "<your agent> (fallback: <why>)"`.
+  `gsdt-reqs review <N> --from <file> --reviewer "<your agent> (fallback: <why>)"`.
   If you cannot start a helper, say so to the user and leave the step open.
   You never review your own draft.
 
@@ -221,16 +231,16 @@ about half; each finds real gaps the other misses. So when the briefing says
 `level: full`:
 
 1. Start a fresh helper that has not seen you make the draft, on your strong
-   model. Give it the text of `gsdt-domain review <N> --print-brief` and
-   nothing of the first review. You may start it while `gsdt-domain review <N>`
+   model. Give it the text of `gsdt-reqs review <N> --print-brief` and
+   nothing of the first review. You may start it while `gsdt-reqs review <N>`
    runs. Save its answer to a file.
 2. **Do not touch the draft until both reviews are in.**
 3. After the first review is published, hand the second in:
-   `gsdt-domain review <N> --from <file> --second --reviewer "<your agent> helper"`.
+   `gsdt-reqs review <N> --from <file> --second --reviewer "<your agent> helper"`.
    The command puts it under the first and renumbers its findings to go on
    after the first's, so you answer one list.
 4. No second review? Say so, never skip it silently:
-   `gsdt-domain review <N> --no-second "<why>"` — you cannot start a helper,
+   `gsdt-reqs review <N> --no-second "<why>"` — you cannot start a helper,
    its answer came after the draft changed, or the user said one is enough.
    When the first review was itself the fallback, the command writes that line
    for you: you do not start a second helper.
@@ -238,9 +248,9 @@ about half; each finds real gaps the other misses. So when the briefing says
 ## review — find what is missing (you did not write it)
 
 This part is for whoever reviews the draft: the repo's reviewer, a fallback
-helper, or the second reviewer of a `full` phase. `gsdt-domain review <N>` runs
+helper, or the second reviewer of a `full` phase. `gsdt-reqs review <N>` runs
 it with the repo's `review_provider`; its brief is printed by
-`gsdt-domain review <N> --print-brief`. If you are asked to be the fallback or
+`gsdt-reqs review <N> --print-brief`. If you are asked to be the fallback or
 the second reviewer, you must not have seen the draft being made, and you do
 not read another reviewer's findings.
 
@@ -308,7 +318,7 @@ After his answers:
 
 1. Write them under `## Your answers` in the sheet, in his words, with the
    date. Update the draft. Commit.
-2. Run `gsdt-domain approve <N>`. It writes `<P>-SPEC-APPROVAL.md` and renames
+2. Run `gsdt-reqs approve <N>`. It writes `<P>-SPEC-APPROVAL.md` and renames
    the draft to `<P>-SPEC.md`. Commit.
 
 Discuss reads the SPEC as the locked requirements and only asks what is left.
@@ -319,7 +329,7 @@ again and ask again. Never take a yes from memory.
 **If discuss changes a rule**, change `<P>-SPEC.md` and its checks together,
 and bring the discussion's decisions in line with it. The flow then opens
 `approve` again: show the user what changed since his yes
-(`git diff` of the SPEC), ask, and run `gsdt-domain approve <N>` once more.
+(`git diff` of the SPEC), ask, and run `gsdt-reqs approve <N>` once more.
 
 A phase whose folder already has a SPEC the user wrote himself
 (`/gsd-spec-phase`) gets no draft: that SPEC stands.
@@ -347,7 +357,7 @@ phase files in, one writer at a time. A clash it finds marks both facts
 ## What this skill never does
 
 - It never writes a guess as a fact, and never writes the owner's intent for him.
-- It never names the draft `<P>-SPEC.md`, and never runs `gsdt-domain approve`
+- It never names the draft `<P>-SPEC.md`, and never runs `gsdt-reqs approve`
   before the owner's yes.
 - It never lets the writer be its own gap reviewer.
 - It never treats a web find, or another project's fact, as confirmed.

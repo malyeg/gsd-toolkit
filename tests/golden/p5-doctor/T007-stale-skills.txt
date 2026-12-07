@@ -95,9 +95,9 @@ base = develop
 ### skills/gsdt-doctor/SKILL.md
 <5422 chars sha1 33aa5eb0829d568a472f7be3ce5f2d3852c653ab>
 ### skills/gsdt-domain/SKILL.md
-<19791 chars sha1 d07b7d99556ab017c71acd362cf9364aa8b41af8>
+<20234 chars sha1 dc575527645491a2e2eb7026ca1e36cae6f83e35>
 ### skills/gsdt-flow/SKILL.md
-<15080 chars sha1 aaca3b0c55c4f4065de3a41406f803e0cf9a8419>
+<15076 chars sha1 b2b614966f51ac2f8da381db804f7a09cd3695c2>
 ### skills/gsdt-idea/SKILL.md
 <6556 chars sha1 e88c99e653baf34005b0020e275c62fef6428501>
 ### skills/gsdt-tracker/SKILL.md

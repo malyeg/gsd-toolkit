@@ -426,7 +426,7 @@ export function gapFindings(text: string): number[] {
   return ids;
 }
 
-/** Read a gap review's text (the one parser of the format; the gate, the checks and gsdt-domain use it). */
+/** Read a gap review's text (the one parser of the format; the gate, the checks and gsdt-reqs use it). */
 export function gapReviewParse(text: string): GapReview {
   const ls = lf(text).split('\n');
   const header = new Map<string, string>();

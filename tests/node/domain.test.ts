@@ -1,4 +1,4 @@
-// gsdt-domain, black box (docs/plan-gsdt-domain.md §2, §6, §7, §11): the gap
+// gsdt-domain and gsdt-reqs, black box (docs/plan-gsdt-domain.md §2, §6, §7, §11): the gap
 // review with stub reviewers, the second review, the approval, the place
 // checks, the seed. Run: node --test tests/node/domain.test.ts
 import { readFileSync, rmSync } from 'node:fs';
@@ -54,8 +54,8 @@ function phase(level = 'targeted', conf = ''): Ph {
   commit(wt, 'study + draft');
   return { main, wt, pd };
 }
-const dom = (ph: Ph, args: string[], env: Record<string, string> = {}): ReturnType<typeof gsdt> =>
-  gsdt('domain', args, { cwd: ph.wt, env: { REVIEW_LOG: LOG, REVIEW_ANSWER: ANSWER, REVIEW_DRAFT: path.join(ph.pd, '07-REQS-DRAFT.md'), ...env } });
+const reqs = (ph: Ph, args: string[], env: Record<string, string> = {}): ReturnType<typeof gsdt> =>
+  gsdt('reqs', args, { cwd: ph.wt, env: { REVIEW_LOG: LOG, REVIEW_ANSWER: ANSWER, REVIEW_DRAFT: path.join(ph.pd, '07-REQS-DRAFT.md'), ...env } });
 const reviewOf = (ph: Ph): string => readLf(path.join(ph.pd, '07-GAP-REVIEW.md'));
 const log = (): { name: string; argv: string[]; cwd: string; input: string; env: { md: string } } => JSON.parse(readFileSync(LOG, 'utf8'));
 const answerAll = (ph: Ph, n: number): void => {
@@ -66,11 +66,11 @@ const answerAll = (ph: Ph, n: number): void => {
 const pathWithout = (name: string): string =>
   (process.env.PATH ?? '').split(path.delimiter).filter((d) => d !== '' && !['', '.cmd', '.exe'].some((x) => exists(path.join(d, `${name}${x}`)))).join(path.delimiter);
 
-describe('gsdt-domain review', () => {
+describe('gsdt-reqs review', () => {
   it('runs the repo\'s reviewer (codex): argv, stdin, working directory; exit 0 and the header', () => {
     const ph = phase();
     rmSync(LOG, { force: true });
-    const r = dom(ph, ['review', '7']);
+    const r = reqs(ph, ['review', '7']);
     is('exit 0', r.status, 0);
     const l = log();
     is('codex', l.name, 'codex');
@@ -90,12 +90,12 @@ describe('gsdt-domain review', () => {
     has('header: date', t, /^date: \d{4}-\d{2}-\d{2}$/);
     has('the answer under it', t, '### G1 — high');
     hasnt('no second: line on a targeted phase', t, /^second:/);
-    fails('a counting review is not run again', dom(ph, ['review', '7']));
+    fails('a counting review is not run again', reqs(ph, ['review', '7']));
   });
 
   it('claude as the reviewer: read tools only, no CLAUDE.md', () => {
     const ph = phase('light', 'review_provider = claude\n');
-    const r = dom(ph, ['review']);
+    const r = reqs(ph, ['review']);
     is('exit 0 (phase from the branch)', r.status, 0);
     const l = log();
     is('claude', l.name, 'claude');
@@ -115,15 +115,16 @@ describe('gsdt-domain review', () => {
     ];
     for (const [what, env, conf, re] of cases) {
       const ph = phase('targeted', conf);
-      const r = dom(ph, ['review', '7'], env);
+      const r = reqs(ph, ['review', '7'], env);
       is(`${what}: exit 3`, r.status, 3);
       has(`${what}: the reason`, r.stderr, re);
       has(`${what}: the fallback is named`, r.stderr, what === 'draft changed' ? 'again' : '--print-brief');
+      has(`${what}: the next line names gsdt-reqs`, r.stderr, /next: .*gsdt-reqs review 7/);
       ok(`${what}: nothing published`, !exists(path.join(ph.pd, '07-GAP-REVIEW.md')));
     }
     const ph = phase();
     write(path.join(ph.pd, '07-GAP-REVIEW.md'), 'an older review that does not count\n');
-    const r = gsdt('domain', ['review', '7'], { cwd: ph.wt, env: { PATH: pathWithout('codex') } });
+    const r = gsdt('reqs', ['review', '7'], { cwd: ph.wt, env: { PATH: pathWithout('codex') } });
     is('not installed: exit 3', r.status, 3);
     has('not installed: the reason', r.stderr, 'reason=not-installed');
     is('a review file already there is left as it is', reviewOf(ph), 'an older review that does not count\n');
@@ -131,13 +132,13 @@ describe('gsdt-domain review', () => {
 
   it('--print-brief and --from (the fallback reviewer)', () => {
     const ph = phase();
-    const b = dom(ph, ['review', '7', '--print-brief']);
+    const b = reqs(ph, ['review', '7', '--print-brief']);
     is('--print-brief: exit 0', b.status, 0);
     has('--print-brief: the brief', b.stdout, '## A. Checklist');
-    fails('--from needs --reviewer', dom(ph, ['review', '7', '--from', ANSWER]));
+    fails('--from needs --reviewer', reqs(ph, ['review', '7', '--from', ANSWER]));
     const bad = write(path.join(W, 'bad.md'), TEN().replace(/^3\. .*$/m, '3. not checked'));
-    is('--from: an answer that does not count → exit 3', dom(ph, ['review', '7', '--from', bad, '--reviewer', 'x']).status, 3);
-    const r = dom(ph, ['review', '7', '--from', ANSWER, '--reviewer', 'claude (fallback: codex hit its usage limit)']);
+    is('--from: an answer that does not count → exit 3', reqs(ph, ['review', '7', '--from', bad, '--reviewer', 'x']).status, 3);
+    const r = reqs(ph, ['review', '7', '--from', ANSWER, '--reviewer', 'claude (fallback: codex hit its usage limit)']);
     is('--from: exit 0', r.status, 0);
     has('--from: the header names the fallback', reviewOf(ph), /^reviewer: claude \(fallback: codex hit its usage limit\)$/);
     hasnt('…a targeted phase gets no second: line', reviewOf(ph), /^second:/);
@@ -145,10 +146,10 @@ describe('gsdt-domain review', () => {
 
   it('a full phase: the second review renumbered under the first; refusals; --no-second', () => {
     const ph = phase('full');
-    fails('--second with no first review', dom(ph, ['review', '7', '--from', ANSWER, '--second', '--reviewer', 'claude helper']));
-    is('first review', dom(ph, ['review', '7']).status, 0);
+    fails('--second with no first review', reqs(ph, ['review', '7', '--from', ANSWER, '--second', '--reviewer', 'claude helper']));
+    is('first review', reqs(ph, ['review', '7']).status, 0);
     const second = write(path.join(W, 'second.md'), TEN());
-    const r = dom(ph, ['review', '7', '--from', second, '--second', '--reviewer', 'claude helper']);
+    const r = reqs(ph, ['review', '7', '--from', second, '--second', '--reviewer', 'claude helper']);
     is('--second: exit 0', r.status, 0);
     const t = reviewOf(ph);
     has('second: line in the header', t, /^second: claude helper$/);
@@ -158,57 +159,57 @@ describe('gsdt-domain review', () => {
     has('text renumbered too', t, 'G4 follows from it');
     has('the checklist too', t, 'found: G3, G4');
     ok('the first review keeps its numbers', t.indexOf('### G1 — high') < t.indexOf('## Second review'));
-    fails('a third is refused', dom(ph, ['review', '7', '--from', second, '--second', '--reviewer', 'x']));
+    fails('a third is refused', reqs(ph, ['review', '7', '--from', second, '--second', '--reviewer', 'x']));
     // the draft changed after the first review
     const p2 = phase('full');
-    is('first review', dom(p2, ['review', '7']).status, 0);
+    is('first review', reqs(p2, ['review', '7']).status, 0);
     write(path.join(p2.pd, '07-REQS-DRAFT.md'), 'changed\n');
-    const c = dom(p2, ['review', '7', '--from', second, '--second', '--reviewer', 'claude helper']);
+    const c = reqs(p2, ['review', '7', '--from', second, '--second', '--reviewer', 'claude helper']);
     is('draft changed: exit 3', c.status, 3);
     has('draft changed: the reason', c.stderr, 'reason=draft-changed');
     hasnt('nothing added', reviewOf(p2), /^second:/);
-    fails('--no-second needs a reason', dom(p2, ['review', '7', '--no-second', '']));
-    is('--no-second', dom(p2, ['review', '7', '--no-second', 'the second answer came after the draft changed']).status, 0);
+    fails('--no-second needs a reason', reqs(p2, ['review', '7', '--no-second', '']));
+    is('--no-second', reqs(p2, ['review', '7', '--no-second', 'the second answer came after the draft changed']).status, 0);
     has('second: none — <why>', reviewOf(p2), /^second: none — the second answer came after the draft changed$/);
     // a fallback first review on a full phase: second: none by itself
     const p3 = phase('full');
-    is('--from on a full phase', dom(p3, ['review', '7', '--from', ANSWER, '--reviewer', 'claude (fallback: codex not installed)']).status, 0);
+    is('--from on a full phase', reqs(p3, ['review', '7', '--from', ANSWER, '--reviewer', 'claude (fallback: codex not installed)']).status, 0);
     has('second: none — the first review is a fallback', reviewOf(p3), /^second: none — the first review is a fallback/);
   });
 
   it('review and approve refuse outside the phase\'s own worktree', () => {
     const ph = phase();
-    const onMain = gsdt('domain', ['review', '7'], { cwd: ph.main });
+    const onMain = gsdt('reqs', ['review', '7'], { cwd: ph.main });
     is('review on main: exit 1', onMain.status, 1);
     has('…names the worktree', onMain.stderr, 'runs only in the phase-7-* worktree');
-    is('approve on main: exit 1', gsdt('domain', ['approve', '7'], { cwd: ph.main }).status, 1);
-    is('review of another phase: exit 1', dom(ph, ['review', '8']).status, 1);
-    is('review 07 = 7', dom(ph, ['review', '07', '--print-brief']).status, 0);
+    is('approve on main: exit 1', gsdt('reqs', ['approve', '7'], { cwd: ph.main }).status, 1);
+    is('review of another phase: exit 1', reqs(ph, ['review', '8']).status, 1);
+    is('review 07 = 7', reqs(ph, ['review', '07', '--print-brief']).status, 0);
     const nod = phase();
     rmSync(path.join(nod.pd, '07-REQS-DRAFT.md'));
-    is('no draft: exit 1', dom(nod, ['review', '7']).status, 1);
+    is('no draft: exit 1', reqs(nod, ['review', '7']).status, 1);
   });
 });
 
 const SHEET = (answers = '1b 2a — Mohamed, 2026-12-07'): string =>
   `# Phase 7 — what you are agreeing to\n\n## The story\n\n1. Sara at the desk…\n\n## Your decisions\n\n1. a) … b) …\n\n## Your answers\n\n${answers}\n`;
 
-describe('gsdt-domain approve', () => {
+describe('gsdt-reqs approve', () => {
   it('happy path: a reviewer finding changed the draft, the owner picked a non-recommended option', () => {
     const ph = phase();
-    is('review', dom(ph, ['review', '7']).status, 0);
+    is('review', reqs(ph, ['review', '7']).status, 0);
     // the writer fixes the draft after the finding, answers it, writes the sheet with the owner's pick
     write(path.join(ph.pd, '07-REQS-DRAFT.md'), `${readLf(path.join(ph.pd, '07-REQS-DRAFT.md'))}2. **Release**: only the used part is released (G1).\n`);
-    fails('no answers yet → refused', dom(ph, ['approve', '7']));
+    fails('no answers yet → refused', reqs(ph, ['approve', '7']));
     answerAll(ph, 2);
-    fails('no sheet → refused', dom(ph, ['approve', '7']));
+    fails('no sheet → refused', reqs(ph, ['approve', '7']));
     write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET(''));
-    const noAns = dom(ph, ['approve', '7']);
+    const noAns = reqs(ph, ['approve', '7']);
     is('a sheet with no answers → refused', noAns.status, 1);
     has('…says so', noAns.stderr, '## Your answers');
     write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET('1b (not the recommended 1a) — the owner, 2026-12-07'));
     const draftText = readLf(path.join(ph.pd, '07-REQS-DRAFT.md'));
-    const r = dom(ph, ['approve', '7']);
+    const r = reqs(ph, ['approve', '7']);
     is('approve: exit 0', r.status, 0);
     ok('the draft is gone', !exists(path.join(ph.pd, '07-REQS-DRAFT.md')));
     is('the SPEC is the draft, renamed', readLf(path.join(ph.pd, '07-SPEC.md')), draftText);
@@ -217,57 +218,57 @@ describe('gsdt-domain approve', () => {
     has('sheet: hash', a, /^sheet: [0-9a-f]{64}$/);
     has('review: hash', a, /^review: [0-9a-f]{64}$/);
     has('date:', a, /^date: \d{4}-\d{2}-\d{2}$/);
-    is('again: nothing to do', dom(ph, ['approve', '7']).status, 0);
+    is('again: nothing to do', reqs(ph, ['approve', '7']).status, 0);
   });
 
   it('refuses beside an own SPEC or a second plain SPEC; a full phase without the second: line', () => {
     const ph = phase();
-    is('review', dom(ph, ['review', '7']).status, 0);
+    is('review', reqs(ph, ['review', '7']).status, 0);
     answerAll(ph, 2);
     write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET());
     write(path.join(ph.pd, '07-SPEC.md'), 'mine\n');
-    const r = dom(ph, ['approve', '7']);
+    const r = reqs(ph, ['approve', '7']);
     is('beside a plain SPEC: exit 1', r.status, 1);
     has('…says why', r.stderr, '07-SPEC.md');
     is('the own SPEC is untouched', readLf(path.join(ph.pd, '07-SPEC.md')), 'mine\n');
     rmSync(path.join(ph.pd, '07-SPEC.md'));
     write(path.join(ph.pd, '07-OTHER-SPEC.md'), 'x\n');
-    is('a second plain *-SPEC.md: exit 1', dom(ph, ['approve', '7']).status, 1);
+    is('a second plain *-SPEC.md: exit 1', reqs(ph, ['approve', '7']).status, 1);
     rmSync(path.join(ph.pd, '07-OTHER-SPEC.md'));
     write(path.join(ph.pd, '07-AI-SPEC.md'), 'x\n');
-    is('an AI-SPEC does not count as a SPEC', dom(ph, ['approve', '7']).status, 0);
+    is('an AI-SPEC does not count as a SPEC', reqs(ph, ['approve', '7']).status, 0);
     const f = phase('full');
-    is('review', dom(f, ['review', '7']).status, 0);
+    is('review', reqs(f, ['review', '7']).status, 0);
     answerAll(f, 2);
     write(path.join(f.pd, '07-REQS-SHEET.md'), SHEET());
-    const nf = dom(f, ['approve', '7']);
+    const nf = reqs(f, ['approve', '7']);
     is('full phase, no second: line → refused', nf.status, 1);
     has('…says why', nf.stderr, 'second review');
-    is('--no-second', dom(f, ['review', '7', '--no-second', 'the user said one is enough']).status, 0);
-    is('then approve', dom(f, ['approve', '7']).status, 0);
+    is('--no-second', reqs(f, ['review', '7', '--no-second', 'the user said one is enough']).status, 0);
+    is('then approve', reqs(f, ['approve', '7']).status, 0);
     const own = phase();
     rmSync(path.join(own.pd, '07-REQS-DRAFT.md'));
     write(path.join(own.pd, '07-SPEC.md'), 'mine\n');
-    const o = dom(own, ['approve', '7']);
+    const o = reqs(own, ['approve', '7']);
     is('an own SPEC alone: exit 1, never overwritten', o.status, 1);
     has('…says it stands', o.stderr, 'stands as it is');
   });
 
   it('a stop between the approval and the rename, then a retry; a SPEC edited after the yes reopens it; CRLF', () => {
     const ph = phase();
-    is('review', dom(ph, ['review', '7']).status, 0);
+    is('review', reqs(ph, ['review', '7']).status, 0);
     answerAll(ph, 2);
     write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET());
     // the approval written, the rename not done (a stop half-way)
     write(path.join(ph.pd, '07-SPEC-APPROVAL.md'), 'spec: 0000\nsheet: x\nreview: y\ndate: 2026-01-01\n');
-    const r = dom(ph, ['approve', '7']);
+    const r = reqs(ph, ['approve', '7']);
     is('the retry finishes the job', r.status, 0);
     ok('…renamed', exists(path.join(ph.pd, '07-SPEC.md')) && !exists(path.join(ph.pd, '07-REQS-DRAFT.md')));
     const a1 = readLf(path.join(ph.pd, '07-SPEC-APPROVAL.md'));
     hasnt('…the approval rewritten for the draft as it is', a1, 'spec: 0000');
     // a later change (discuss changed a rule)
     write(path.join(ph.pd, '07-SPEC.md'), `${readLf(path.join(ph.pd, '07-SPEC.md'))}3. **New**: changed in discuss.\n`);
-    const c = dom(ph, ['approve', '7']);
+    const c = reqs(ph, ['approve', '7']);
     is('a changed SPEC: approve records it', c.status, 0);
     const a2 = readLf(path.join(ph.pd, '07-SPEC-APPROVAL.md'));
     has('…a new spec: hash', a2, /^spec: [0-9a-f]{64}$/);
@@ -276,7 +277,34 @@ describe('gsdt-domain approve', () => {
     // CRLF: the same hash
     const t = readLf(path.join(ph.pd, '07-SPEC.md'));
     write(path.join(ph.pd, '07-SPEC.md'), t.replace(/\n/g, '\r\n'));
-    has('CRLF text gives the same hash: nothing to do', dom(ph, ['approve', '7']).stdout, 'approved as it is');
+    has('CRLF text gives the same hash: nothing to do', reqs(ph, ['approve', '7']).stdout, 'approved as it is');
+  });
+});
+
+describe('gsdt-domain review|approve moved to gsdt-reqs (no alias)', () => {
+  it('one line on stderr names the new command with the same arguments; exit 64; nothing done', () => {
+    const ph = phase();
+    const cases: [string[], string][] = [
+      [['review', '7'], 'gsdt-domain review moved: run  gsdt-reqs review 7'],
+      [['review'], 'gsdt-domain review moved: run  gsdt-reqs review'],
+      [['approve', '7'], 'gsdt-domain approve moved: run  gsdt-reqs approve 7'],
+      [['approve'], 'gsdt-domain approve moved: run  gsdt-reqs approve'],
+      [['review', '7', '--print-brief'], 'gsdt-domain review moved: run  gsdt-reqs review 7 --print-brief'],
+      [['review', '7', '--from', 'my answer.md', '--reviewer', 'claude (fallback: x)'], 'gsdt-domain review moved: run  gsdt-reqs review 7 --from my\\ answer.md --reviewer claude\\ \\(fallback:\\ x\\)'],
+    ];
+    for (const [args, line] of cases) {
+      const r = gsdt('domain', args, { cwd: ph.wt, env: { REVIEW_LOG: LOG, REVIEW_ANSWER: ANSWER } });
+      is(`${args.join(' ')}: exit 64`, r.status, 64);
+      is(`${args.join(' ')}: the one line on stderr`, r.stderr, `${line}\n`);
+      is(`${args.join(' ')}: nothing on stdout`, r.stdout, '');
+    }
+    ok('nothing published', !exists(path.join(ph.pd, '07-GAP-REVIEW.md')));
+    ok('the draft is where it was', exists(path.join(ph.pd, '07-REQS-DRAFT.md')));
+    // the command it names works as printed
+    const moved = gsdt('domain', ['review', '7'], { cwd: ph.wt }).stderr.trim().split('  ')[1] as string;
+    const r = reqs(ph, moved.split(' ').slice(1));
+    is(`${moved}: exit 0`, r.status, 0);
+    ok('…published', exists(path.join(ph.pd, '07-GAP-REVIEW.md')));
   });
 });
 
@@ -357,16 +385,16 @@ const guard = (ph: Ph, cmd: string, args = '7'): ReturnType<typeof gsdt> => gsdt
 describe('the gate on a full phase (gsdt-flow-next)', () => {
   it('one review and no second: line → gap-review; with the line → the answers; a light phase never asks', () => {
     const f = phase('full');
-    is('review', dom(f, ['review', '7']).status, 0);
+    is('review', reqs(f, ['review', '7']).status, 0);
     is('one review, no second: line', step(f), 'gap-review');
     has('…the note asks for the second review', gsdt('flow-next', ['7', '--repo', f.wt]).stdout, '--second');
-    is('--no-second', dom(f, ['review', '7', '--no-second', 'the user said one is enough']).status, 0);
+    is('--no-second', reqs(f, ['review', '7', '--no-second', 'the user said one is enough']).status, 0);
     is('with the line → still gap-review: the answers', step(f), 'gap-review');
     has('…the note names the findings', gsdt('flow-next', ['7', '--repo', f.wt]).stdout, 'G1, G2');
     answerAll(f, 2);
     is('answered → approve', step(f), 'approve');
     const l = phase('light');
-    is('review', dom(l, ['review', '7']).status, 0);
+    is('review', reqs(l, ['review', '7']).status, 0);
     answerAll(l, 2);
     is('a light phase never asks for a second', step(l), 'approve');
   });
@@ -396,7 +424,7 @@ describe('stopped half-way, and a hand-off', () => {
 
   it('a draft with a review and its answers and no approval → approve; the guard and the finish still refuse', () => {
     const ph = phase('targeted', 'flow = strict\n');
-    is('review', dom(ph, ['review', '7']).status, 0);
+    is('review', reqs(ph, ['review', '7']).status, 0);
     answerAll(ph, 2);
     commit(ph.wt, 'review + answers');
     is('approve', step(ph), 'approve');
@@ -417,7 +445,7 @@ describe('stopped half-way, and a hand-off', () => {
 
   it('a hand-off after the sheet: another provider finds approve, the sheet in the folder, nothing approved', () => {
     const ph = phase('targeted', 'providers = claude,codex\n');
-    is('review', dom(ph, ['review', '7']).status, 0);
+    is('review', reqs(ph, ['review', '7']).status, 0);
     answerAll(ph, 2);
     write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET('').replace('## Your answers\n\n\n', ''));
     commit(ph.wt, 'the sheet');
@@ -427,7 +455,7 @@ describe('stopped half-way, and a hand-off', () => {
     has('…the sheet is named', r.stdout, '07-REQS-SHEET.md');
     ok('the sheet is in the folder', exists(path.join(ph.pd, '07-REQS-SHEET.md')));
     ok('nothing approved', !exists(path.join(ph.pd, '07-SPEC-APPROVAL.md')) && !exists(path.join(ph.pd, '07-SPEC.md')));
-    fails('approve without the answers is refused', dom(ph, ['approve', '7']));
+    fails('approve without the answers is refused', reqs(ph, ['approve', '7']));
   });
 });
 

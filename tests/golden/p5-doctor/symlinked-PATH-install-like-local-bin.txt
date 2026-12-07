@@ -138,6 +138,8 @@ rc=1
 -> <W>/pkg/bin/gsdt-planning-repair
 ### ibin/gsdt-repos
 -> <W>/pkg/bin/gsdt-repos
+### ibin/gsdt-reqs
+-> <W>/pkg/bin/gsdt-reqs
 ### ibin/gsdt-rules
 -> <W>/pkg/bin/gsdt-rules
 ### ibin/gsdt-setup

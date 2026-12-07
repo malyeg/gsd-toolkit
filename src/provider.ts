@@ -707,7 +707,7 @@ export function providerArgv(p: string, c: string, prompt: string, model = '', c
 }
 
 /**
- * The one-shot, read-only gap-review run of a reviewer (gsdt-domain review): the program, its argv,
+ * The one-shot, read-only gap-review run of a reviewer (gsdt-reqs review): the program, its argv,
  * the extra environment, and where the answer comes out. The prompt goes in on stdin. null = this
  * build has no run for the reviewer (agy, custom: the working agent's fallback helper reviews).
  * Codex writes its last message to the file (-o) and its stdout is dropped (gsd-core's codex lane);

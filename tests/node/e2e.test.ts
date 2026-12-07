@@ -305,7 +305,7 @@ test('a promoted SPEC fixture is the phase spec to the real gsd-core; its two ta
   const oldRule = (): string[] => readdirSync(pd).filter((n) => /-SPEC\.md$/.test(n) && !/-(AI|UI)-SPEC\.md$/.test(n));
   if (reports) ok('a draft is not a spec (init.plan-phase has_spec = false)', init('init.plan-phase').has_spec === false);
   else ok(`a draft is not a spec (the plan-phase workflow's ls finds: ${oldRule().join(', ') || 'nothing'})`, oldRule().length === 0);
-  write(path.join(pd, '07-SPEC.md'), draft); // what gsdt-domain approve does: the draft, renamed
+  write(path.join(pd, '07-SPEC.md'), draft); // what gsdt-reqs approve does: the draft, renamed
   rmSync(path.join(pd, '07-REQS-DRAFT.md'));
   if (reports) {
     for (const q of ['init.plan-phase', 'init.phase-op']) {

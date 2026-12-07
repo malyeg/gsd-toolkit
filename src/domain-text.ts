@@ -1,5 +1,5 @@
 // src/domain-text.ts — the gap reviewer's brief (docs/plan-gsdt-domain.md §6).
-// Nothing else lives here. `gsdt-domain review <N>` gives it to the repo's
+// Nothing else lives here. `gsdt-reqs review <N>` gives it to the repo's
 // reviewer on stdin; `--print-brief` prints it for a fallback or second helper.
 
 /** The ten lines every review answers, numbered 1–10 (gapChecklistProblem checks the numbers). */

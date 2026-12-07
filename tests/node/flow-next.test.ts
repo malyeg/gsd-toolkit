@@ -454,10 +454,10 @@ test('domain steps: every step in order from a fresh claim; --all', () => {
   assert.equal(dstep(wt), 'draft');
   write(p('REQS-DRAFT.md'), '# reqs\n');
   assert.equal(dstep(wt), 'gap-review');
-  assert.equal(join(vals(dn(wt).stdout, 'run')), 'gsdt-domain review 2', 'gap-review: run= the review');
+  assert.equal(join(vals(dn(wt).stdout, 'run')), 'gsdt-reqs review 2', 'gap-review: run= the review');
   git(wt, 'add', '-A');
   git(wt, 'commit', '-q', '-m', 'study + draft');
-  const rv = gsdt('domain', ['review', '2', '--from', write(path.join(tmp('a'), 'a.md'), TEN()), '--reviewer', 'helper (fallback: test)'], { cwd: wt, env: denv });
+  const rv = gsdt('reqs', ['review', '2', '--from', write(path.join(tmp('a'), 'a.md'), TEN()), '--reviewer', 'helper (fallback: test)'], { cwd: wt, env: denv });
   assert.equal(rv.status, 0, rv.out);
   assert.equal(dstep(wt), 'gap-review', 'a finding without its answer');
   assert.equal(count(dn(wt).stdout, /^run=/), 0, 'run= is not printed once a review counts');
@@ -466,9 +466,9 @@ test('domain steps: every step in order from a fresh claim; --all', () => {
   assert.equal(dstep(wt), 'approve');
   const ap = dn(wt).stdout;
   assert.match(ap, /^stop=show \.planning\/phases\/02-open-approvals\/02-REQS-SHEET\.md to the user and wait for the yes/m);
-  assert.match(ap, /^then=gsdt-domain approve 2, then commit$/m);
+  assert.match(ap, /^then=gsdt-reqs approve 2, then commit$/m);
   write(p('REQS-SHEET.md'), '# sheet\n\n## Your answers\n\nall recommended — the owner, 2026-12-07\n');
-  const a = gsdt('domain', ['approve', '2'], { cwd: wt, env: denv });
+  const a = gsdt('reqs', ['approve', '2'], { cwd: wt, env: denv });
   assert.equal(a.status, 0, a.out);
   assert.equal(dstep(wt), 'discuss', 'approved → discuss');
   assert.match(dn(wt).stdout, /^note=.*First read .*02-BRIEFING\.md and .*02-SPEC\.md/m, 'discuss reads the briefing and the SPEC');

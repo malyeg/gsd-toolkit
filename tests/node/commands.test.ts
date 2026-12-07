@@ -857,29 +857,48 @@ describe('the gsdt-idea skill — the step before gsdt-start', () => {
   });
 });
 
-describe('gsdt-domain — the 26th command and its skill', () => {
-  it('is a command: package.json bin, the launcher, --help', () => {
+describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requirements, one skill', () => {
+  it('are commands: package.json bin, the launchers, --help', () => {
     const pkg = JSON.parse(read(path.join(PKG, 'package.json'))) as { bin: Record<string, string> };
-    is('package.json bin', pkg.bin['gsdt-domain'], 'dist/bin/gsdt-domain.js');
-    is('26 commands', Object.keys(pkg.bin).length, 26);
+    is('27 commands', Object.keys(pkg.bin).length, 27);
     const lock = JSON.parse(read(path.join(PKG, 'package-lock.json'))) as { packages: Record<string, { bin?: Record<string, string> }> };
-    is('package-lock.json bin', lock.packages['']?.bin?.['gsdt-domain'], 'dist/bin/gsdt-domain.js');
-    const launcher = read(path.join(PKG, 'bin', 'gsdt-domain'));
-    has('the launcher runs launch.mjs domain', launcher, /launch\.mjs" domain "\$@"$/m);
+    for (const [c, sub] of [['gsdt-domain', 'domain'], ['gsdt-reqs', 'reqs']] as const) {
+      is(`${c}: package.json bin`, pkg.bin[c], `dist/bin/${c}.js`);
+      is(`${c}: package-lock.json bin`, lock.packages['']?.bin?.[c], `dist/bin/${c}.js`);
+      has(`${c}: the launcher runs launch.mjs ${sub}`, read(path.join(PKG, 'bin', c)), new RegExp(`launch\\.mjs" ${sub} "\\$@"$`, 'm'));
+    }
     for (const [name] of Object.entries(pkg.bin)) ok(`${name}: a bin/ launcher`, exists(path.join(PKG, 'bin', name)));
     const h = gsdt('gsdt-domain', ['--help']);
-    is('--help: exit 0', h.status, 0);
-    for (const sub of ['seed', 'status', 'sources', 'facts', 'skill', 'review', 'approve', 'fold', 'resolve']) has(`--help names ${sub}`, h.stdout, `gsdt-domain ${sub}`);
-    is('no subcommand: exit 64', gsdt('gsdt-domain', []).status, 64);
-    is('an unknown subcommand: exit 64', gsdt('gsdt-domain', ['nope']).status, 64);
+    is('gsdt-domain --help: exit 0', h.status, 0);
+    for (const sub of ['seed', 'status', 'sources', 'facts', 'skill', 'fold', 'resolve']) has(`gsdt-domain --help names ${sub}`, h.stdout, `gsdt-domain ${sub}`);
+    for (const sub of ['review', 'approve']) hasnt(`gsdt-domain --help no longer offers ${sub}`, h.stdout, `gsdt-domain ${sub}`);
+    for (const g of ['Once per project:', 'Look at it (anywhere):', 'Care, in the main checkout:']) has(`gsdt-domain --help: the group ${g}`, h.stdout, g);
+    has('gsdt-domain --help: the closing line names gsdt-reqs', h.stdout, /gsdt-reqs review[\s\S]*gsdt-reqs approve/);
+    is('gsdt-domain: no subcommand: exit 64', gsdt('gsdt-domain', []).status, 64);
+    is('gsdt-domain: an unknown subcommand: exit 64', gsdt('gsdt-domain', ['nope']).status, 64);
+    const m = gsdt('gsdt-domain', ['approve', '3']);
+    is('gsdt-domain approve: exit 64', m.status, 64);
+    is('gsdt-domain approve: the moved line', m.stderr, 'gsdt-domain approve moved: run  gsdt-reqs approve 3\n');
+    const r = gsdt('gsdt-reqs', ['--help']);
+    is('gsdt-reqs --help: exit 0', r.status, 0);
+    for (const c of ['gsdt-reqs review [<N>]', '--print-brief', '--from <file> --reviewer', '--from <file> --second --reviewer', '--no-second', 'gsdt-reqs approve [<N>]', '--repo', 'reason=usage-limit']) has(`gsdt-reqs --help names ${c}`, r.stdout, c);
+    hasnt('gsdt-reqs --help: no knowledge-base subcommand', r.stdout, /gsdt-reqs (seed|status|sources|facts|fold|resolve)/);
+    is('gsdt-reqs -h: exit 0', gsdt('gsdt-reqs', ['-h']).status, 0);
+    is('gsdt-reqs: no subcommand: exit 64', gsdt('gsdt-reqs', []).status, 64);
+    const u = gsdt('gsdt-reqs', ['seed']);
+    is('gsdt-reqs: an unknown subcommand: exit 64', u.status, 64);
+    has('…names the two', u.stderr, 'unknown subcommand: seed (review, approve)');
+    is('gsdt-reqs: an unknown option: exit 64', gsdt('gsdt-reqs', ['review', '--json']).status, 64);
   });
-  it('the skill matches the command', () => {
+  it('the skill matches the commands', () => {
     const sk = read(path.join(PKG, 'skills/gsdt-domain/SKILL.md'));
     has('its name', sk, /^name: gsdt-domain$/);
     hasnt('provider-neutral: no literal Skill() calls', sk, 'Skill(');
-    for (const c of ['gsdt-domain review <N> --print-brief', 'gsdt-domain review <N> --from <file>', '--second --reviewer', 'gsdt-domain review <N> --no-second', 'gsdt-domain approve <N>', 'gsdt-domain facts --base', 'gsdt-domain resolve <key> --keep <n>', 'gsdt-domain status', 'gsdt-domain sources']) {
+    for (const c of ['gsdt-reqs review <N> --print-brief', 'gsdt-reqs review <N> --from <file>', '--second --reviewer', 'gsdt-reqs review <N> --no-second', 'gsdt-reqs approve <N>', 'gsdt-domain facts --base', 'gsdt-domain resolve <key> --keep <n>', 'gsdt-domain status', 'gsdt-domain sources']) {
       has(`the skill names ${c}`, sk, c);
     }
+    for (const c of ['gsdt-domain review', 'gsdt-domain approve']) hasnt(`the skill no longer names ${c}`, sk, c);
+    hasnt('the flow skill no longer names gsdt-domain review|approve', read(path.join(PKG, 'skills/gsdt-flow/SKILL.md')), /gsdt-domain (review|approve)/);
     has('the draft is never named SPEC', sk, 'never name it <P>-SPEC.md');
   });
 });

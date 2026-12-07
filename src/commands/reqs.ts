@@ -1,0 +1,385 @@
+// gsdt-reqs — a phase's requirements (docs/plan-gsdt-domain.md §6, §7): the gap
+// review of the requirements draft by a second reader (review) and the owner's
+// yes (approve). Both run only in the phase's own phase-<N>-* worktree. The
+// know-how is the gsdt-domain skill; which step is open is src/domain.ts
+// domainGate. The knowledge base itself is gsdt-domain (src/commands/domain.ts).
+// Launcher: bin/gsdt-reqs -> src/launch.mjs reqs.
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { commandOnPath, confGet, gapAnswerProblem, GAP_USAGE_LIMIT_RE, gapReviewParse, gapReviewProblem, isFile, lf, phaseDir } from '../common.ts';
+import { briefingLevel, DOMAIN_DIR, domainGate, domainHashFile, domainSources, domainToday, fileKey, gitIgnored, plainSpecs } from '../domain.ts';
+import { cli, place, Quit, readText, runCli, say } from '../domain-cli.ts';
+import type { Place } from '../domain-cli.ts';
+import { reviewBrief } from '../domain-text.ts';
+import { reviewerRun } from '../provider.ts';
+import { relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
+import { err, out } from '../stdio.ts';
+
+export const HELP = `
+gsdt-reqs — a phase's requirements: the gap review of the draft the agent wrote
+(<P>-REQS-DRAFT.md) by a second reader, and the owner's yes.
+
+The know-how is the gsdt-domain skill; gsdt-flow-next says which step is open.
+
+Usage:
+  gsdt-reqs review [<N>]
+                     run the repo's reviewer (review_provider) on the draft;
+                     publishes <P>-GAP-REVIEW.md only when the answer counts
+  gsdt-reqs review [<N>] --print-brief
+                     the reviewer's brief, as text (for a fallback helper)
+  gsdt-reqs review [<N>] --from <file> --reviewer "<who> (fallback: <why>)"
+                     hand in a review made another way
+  gsdt-reqs review [<N>] --from <file> --second --reviewer "<who>"
+                     a full phase: add the second review under the first
+  gsdt-reqs review [<N>] --no-second "<why>"
+                     a full phase: say why there is no second review
+  gsdt-reqs approve [<N>]
+                     after the owner's yes: write <P>-SPEC-APPROVAL.md and
+                     rename the draft to <P>-SPEC.md (or record a changed SPEC)
+
+  <N>      phase number; default: from the current phase-<N>-* branch
+  --repo   the checkout to work in (default: the current one)
+
+Both run only in the phase's own phase-<N>-* worktree.
+
+Exit: 0 done; 1 wrong place, missing file or refused; 3 (review) the reviewer
+could not run or its answer does not count — reason=usage-limit | not-installed
+| no-run-for-provider | empty | incomplete | draft-changed — nothing published;
+64 usage.
+
+\`study = off\` in .gsd.conf turns the steps off for the repo. The project's
+knowledge base (.planning/domain/) is gsdt-domain.
+`;
+
+const C = cli('gsdt-reqs');
+const { die, usage } = C;
+
+/** phase numbers compared as numbers (08 = 8, 02.1 = 2.1) */
+const normN = (s: string): string =>
+  s
+    .split('.')
+    .map((x) => String(parseInt(x, 10)))
+    .join('.');
+
+type PhasePlace = Place & { n: string; pd: string; p: string; rel: (f: string) => string };
+/** review and approve: only in the phase's own phase-<N>-* worktree */
+function phasePlace(repo: string, n0: string, sub: string): PhasePlace {
+  const pl = place(C, repo);
+  const m = /^phase-([0-9]+(?:\.[0-9]+)?)-/.exec(pl.branch);
+  const n = n0 !== '' ? n0 : m ? (m[1] as string) : '';
+  if (n === '') die(`gsdt-reqs ${sub} needs a phase number, or run it in the phase-<N>-* worktree`);
+  if (!/^[0-9]+(\.[0-9]+)?$/.test(n)) usage(`invalid phase number: ${n}`);
+  if (m === null || normN(m[1] as string) !== normN(n)) {
+    die(`gsdt-reqs ${sub} ${n} runs only in the phase-${n}-* worktree (you are on '${pl.branch || 'a detached HEAD'}'). Open it with: gsdt-start -p ${n}`);
+  }
+  const ph = phaseDir(pl.top, pl.branch);
+  if (ph === null) die(`no .planning/phases/ folder for phase ${n} in ${pl.top}`);
+  const pd = (ph as { pd: string }).pd;
+  return { ...pl, n, pd, p: (ph as { p: string }).p, rel: (f: string) => relUnder(pl.top, f) };
+}
+
+// ── review ──────────────────────────────────────────────────────────────────
+
+const header = (lines: [string, string][]): string => lines.map(([k, v]) => `${k}: ${v}`).join('\n');
+
+/** exit 3: nothing published */
+function notCounted(reason: string, detail: string, next: string): never {
+  err(`✖ gsdt-reqs review: nothing published — reason=${reason}: ${detail}\n`);
+  if (next !== '') err(`  next: ${next}\n`);
+  throw new Quit(3);
+}
+
+function answerReason(text: string, stderr = ''): [string, string] | null {
+  if (GAP_USAGE_LIMIT_RE.test(text) || (text.trim() === '' && GAP_USAGE_LIMIT_RE.test(stderr))) return ['usage-limit', 'the reviewer hit its usage limit'];
+  const why = gapAnswerProblem(text);
+  if (why === null) return null;
+  if (text.trim() === '') return ['empty', why];
+  return ['incomplete', why];
+}
+
+type ReviewOpts = { from: string; second: boolean; reviewer: string; noSecond: string; noSecondSet: boolean; printBrief: boolean };
+
+function doReview(repo: string, n0: string, o: ReviewOpts): number {
+  const ph = phasePlace(repo, n0, 'review');
+  const { top, main, n, pd, p, rel } = ph;
+  const draft = `${pd}/${p}-REQS-DRAFT.md`;
+  const reviewFile = `${pd}/${p}-GAP-REVIEW.md`;
+  if (!isFile(draft)) die(`no ${rel(draft)}: the review reads the requirements draft (the draft step comes first)`);
+  const level = briefingLevel(`${pd}/${p}-BRIEFING.md`).level;
+  const brief = (): string =>
+    reviewBrief({
+      n,
+      relPd: rel(pd),
+      p,
+      ticket: isFile(`${pd}/${p}-TICKET.md`),
+      index: isFile(`${top}/${DOMAIN_DIR}/INDEX.md`),
+      sources: domainSources(top).map((s) => `${s.target}${s.what !== '' ? ` — ${s.what}` : ''} → ${s.resolved}${s.kind === 'path' && !s.exists ? ' (missing here)' : ''}`),
+    });
+  if (o.printBrief) {
+    out(brief());
+    return 0;
+  }
+  const fallbackNext = `start a fresh helper that has not seen the draft being made, give it the text of gsdt-reqs review ${n} --print-brief, save its answer to a file, then: gsdt-reqs review ${n} --from <file> --reviewer "<your agent> (fallback: <why>)"`;
+
+  // --no-second: a full phase says why there is no second review
+  if (o.noSecondSet) {
+    if (o.noSecond.trim() === '') usage('--no-second needs a reason: gsdt-reqs review <N> --no-second "<why>"');
+    const why = gapReviewProblem(reviewFile);
+    if (why !== null) die(`${rel(reviewFile)} does not count yet (${why}): the first review comes first`);
+    const r = gapReviewParse(readText(reviewFile));
+    const sec = r.header.get('second');
+    if (sec !== undefined && !sec.startsWith('none')) die(`${rel(reviewFile)} already has a second review (second: ${sec})`);
+    writeFileSync(reviewFile, setHeader(readText(reviewFile), 'second', `none — ${o.noSecond.trim()}`));
+    say(`✔ ${rel(reviewFile)}: second: none — ${o.noSecond.trim()} — commit it`);
+    return 0;
+  }
+
+  // --from --second: the second review of a full phase, under the first
+  if (o.second) {
+    if (o.from === '') usage('--second goes with --from <file>');
+    if (o.reviewer.trim() === '') usage('--from needs --reviewer "<who>"');
+    const why = gapReviewProblem(reviewFile);
+    if (why !== null) die(`the second review goes under a first one that counts — ${why}. Run gsdt-reqs review ${n} first`);
+    const text = readText(reviewFile);
+    const r = gapReviewParse(text);
+    const sec = r.header.get('second');
+    if (sec !== undefined) die(`${rel(reviewFile)} already says second: ${sec}`);
+    if ((r.header.get('draft') ?? '') !== domainHashFile(draft)) {
+      notCounted('draft-changed', `${rel(draft)} changed after the first review: both reviews must read the same draft`, `gsdt-reqs review ${n} --no-second "the second answer came after the draft changed"`);
+    }
+    const answer = readFromFile(o.from);
+    const bad = answerReason(answer);
+    if (bad !== null) notCounted(bad[0], bad[1], 'have the helper answer in the brief\'s form, then hand it in again');
+    const offset = Math.max(0, ...(r.parts[0]?.findings ?? []));
+    const renumbered = answer.replace(/\bG([0-9]+)\b/g, (_m, d: string) => `G${parseInt(d, 10) + offset}`);
+    const who = o.reviewer.trim();
+    let t = setHeader(text, 'second', who);
+    const part = `## Second review — ${who}\n\n${renumbered.trim()}\n`;
+    const am = /^## Answers[ \t]*$/m.exec(t);
+    if (am) t = `${t.slice(0, am.index)}${part}\n${t.slice(am.index)}`;
+    else t = `${t.replace(/\n*$/, '\n\n')}${part}`;
+    writeFileSync(reviewFile, t);
+    const ids = gapReviewParse(t).parts.flatMap((x) => x.findings);
+    say(`✔ ${rel(reviewFile)}: the second review is in (${who})${offset > 0 ? `; its findings are numbered after the first's (G${offset + 1}…)` : ''} — ${ids.length} finding(s) in all. Commit it, then check each finding and write ## Answers`);
+    return 0;
+  }
+
+  // a review that counts is already there
+  if (isFile(reviewFile) && gapReviewProblem(reviewFile) === null) {
+    die(`${rel(reviewFile)} is already there and counts. To review again (the user asked), delete it first`);
+  }
+
+  const draftHash = domainHashFile(draft);
+  let answer: string;
+  let reviewer: string;
+  let fallback = false;
+  if (o.from !== '') {
+    if (o.reviewer.trim() === '') usage('--from needs --reviewer "<who> (fallback: <why>)"');
+    answer = readFromFile(o.from);
+    reviewer = o.reviewer.trim();
+    fallback = true;
+  } else {
+    const rp = confGet(main, 'review_provider') || 'codex';
+    const tmp = mkdtempSync(path.join(tmpdir(), 'gsdt-reqs-'));
+    try {
+      const outFile = path.join(tmp, 'answer.md');
+      const runSpec = reviewerRun(rp, top, outFile);
+      if (runSpec === null) notCounted('no-run-for-provider', `review_provider = ${rp} has no run in this build`, fallbackNext);
+      const rs = runSpec as NonNullable<typeof runSpec>;
+      if (commandOnPath(rs.cmd) === null) notCounted('not-installed', `${rs.cmd} is not on PATH`, fallbackNext);
+      say(`▶ ${rp} reviews ${rel(draft)} (read-only, one shot)…`);
+      const r = spawnSync(rs.cmd, rs.args, {
+        cwd: top,
+        input: brief(),
+        env: { ...process.env, ...rs.env },
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: 45 * 60 * 1000,
+      });
+      const stderr = r.stderr ?? '';
+      answer = rs.output === 'file' ? readText(outFile) : lf(r.stdout ?? '');
+      if (r.error && answer.trim() === '') notCounted('empty', `${rs.cmd} did not run: ${r.error.message}`, fallbackNext);
+      const bad = answerReason(answer, stderr);
+      if (bad !== null) notCounted(bad[0], `${rp}: ${bad[1]}${r.status !== 0 && r.status !== null ? ` (exit ${r.status})` : ''}`, fallbackNext);
+      reviewer = rp;
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+  const bad = answerReason(answer);
+  if (bad !== null) notCounted(bad[0], bad[1], fallback ? 'have the helper answer in the brief\'s form, then hand it in again' : fallbackNext);
+  if (domainHashFile(draft) !== draftHash) {
+    notCounted('draft-changed', `${rel(draft)} changed while it was reviewed`, `gsdt-reqs review ${n} again (do not touch the draft while it is reviewed)`);
+  }
+  const head: [string, string][] = [
+    ['draft', draftHash],
+    ['reviewer', reviewer],
+    ['date', domainToday()],
+  ];
+  if (fallback && level === 'full') {
+    head.push(['second', "none — the first review is a fallback: the repo's reviewer could not run, and two helpers of one agent are not two different readers"]);
+  }
+  const text = `${header(head)}\n\n${answer.trim()}\n`;
+  // checked in full before it is published
+  const tmpReview = `${reviewFile}.tmp-${process.pid}`;
+  writeFileSync(tmpReview, text);
+  const why = gapReviewProblem(tmpReview);
+  if (why !== null) {
+    rmSync(tmpReview, { force: true });
+    notCounted('incomplete', why, fallbackNext);
+  }
+  renameSync(tmpReview, reviewFile);
+  const ids = gapReviewParse(text).parts.flatMap((x) => x.findings);
+  say(`✔ ${rel(reviewFile)} published (${reviewer}): ${ids.length} finding(s). Commit it.`);
+  if (level === 'full' && !fallback) say(`  a full phase: hand in the second review with gsdt-reqs review ${n} --from <file> --second --reviewer "<who>" (or --no-second "<why>")`);
+  say('  then check each finding against its source, fix the draft, and write one line per finding under ## Answers');
+  return 0;
+}
+
+/** the header line `key: value` set (replaced, or added after the last header line) */
+function setHeader(text: string, key: string, value: string): string {
+  const ls = lf(text).split('\n');
+  let last = -1;
+  for (let i = 0; i < ls.length; i++) {
+    const m = /^([a-z]+):/.exec(ls[i] as string);
+    if (!m) break;
+    if (m[1] === key) {
+      ls[i] = `${key}: ${value}`;
+      return ls.join('\n');
+    }
+    last = i;
+  }
+  ls.splice(last + 1, 0, `${key}: ${value}`);
+  return ls.join('\n');
+}
+
+function readFromFile(f: string): string {
+  if (!isFile(f)) die(`--from: no such file: ${f}`);
+  return readText(f);
+}
+
+// ── approve ─────────────────────────────────────────────────────────────────
+
+function doApprove(repo: string, n0: string): number {
+  const ph = phasePlace(repo, n0, 'approve');
+  const { top, n, pd, p, rel } = ph;
+  const f = (s: string): string => `${pd}/${p}-${s}`;
+  const draft = f('REQS-DRAFT.md');
+  const spec = f('SPEC.md');
+  const approval = f('SPEC-APPROVAL.md');
+  const sheet = f('REQS-SHEET.md');
+  const review = f('GAP-REVIEW.md');
+
+  if (!isFile(draft)) {
+    if (isFile(spec) && isFile(approval)) {
+      // a later change: the SPEC itself was changed (discuss changed a rule)
+      const now = domainHashFile(spec);
+      if (now === fileKey(approval, 'spec')) {
+        say(`✔ ${rel(spec)} is approved as it is — nothing to do`);
+        return 0;
+      }
+      let t = readText(approval);
+      t = setKey(t, 'spec', now);
+      t = setKey(t, 'changed', domainToday());
+      writeFileSync(approval, t);
+      say(`✔ ${rel(approval)} records the change to ${rel(spec)} (spec ${now.slice(0, 12)}…, changed ${domainToday()}) — commit it`);
+      return 0;
+    }
+    if (isFile(spec)) die(`${rel(spec)} was written by hand (no ${p}-SPEC-APPROVAL.md): it stands as it is, nothing to approve`);
+    die(`no ${rel(draft)}: nothing to approve`);
+  }
+  // first approval (or finishing one that was cut short)
+  const others = plainSpecs(pd);
+  if (others.length > 0) die(`the phase folder already holds ${others.join(', ')}: gsd-core would take one by name, and an own SPEC is never overwritten`);
+  const gate = domainGate(top, pd, p);
+  if (gate.step !== 'approve') {
+    die(`not ready for the yes — ${gate.step !== '' ? `${gate.step}: ` : ''}${gate.why || 'the domain steps are not on here'}`);
+  }
+  for (const x of [draft, sheet]) {
+    if (gitIgnored(top, x)) die(`${rel(x)} is git-ignored: it would be lost with the worktree`);
+  }
+  if (!isFile(sheet)) die(`no ${rel(sheet)}: write the sheet, show it to the user, and write the answers under ## Your answers first`);
+  const sm = /^## Your answers[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(readText(sheet));
+  if (sm === null || (sm[1] as string).trim() === '') {
+    die(`${rel(sheet)} has no answers under ## Your answers: show the sheet to the user, write the answers in their words with the date, then approve`);
+  }
+  // 1. the approval, 2. the rename (the last write, one atomic rename)
+  writeFileSync(approval, `spec: ${domainHashFile(draft)}\nsheet: ${domainHashFile(sheet)}\nreview: ${domainHashFile(review)}\ndate: ${domainToday()}\n`);
+  renameSync(draft, spec);
+  say(`✔ approved: ${rel(spec)} (the draft, renamed) and ${rel(approval)} — commit both. Discuss reads the SPEC as the locked requirements: /gsd-discuss-phase ${n}`);
+  return 0;
+}
+
+function setKey(text: string, key: string, value: string): string {
+  const re = new RegExp(`^${key}:.*$`, 'm');
+  if (re.test(text)) return text.replace(re, `${key}: ${value}`);
+  return `${text.replace(/\n*$/, '\n')}${key}: ${value}\n`;
+}
+
+// ── main ────────────────────────────────────────────────────────────────────
+
+function run(argv: string[]): number {
+  const sub = argv[0] ?? '';
+  if (sub === '' || sub === '-h' || sub === '--help' || sub === 'help') {
+    out(HELP);
+    return sub === '' ? 64 : 0;
+  }
+  const args = argv.slice(1);
+  let repo = '';
+  let n = '';
+  const ro: ReviewOpts = { from: '', second: false, reviewer: '', noSecond: '', noSecondSet: false, printBrief: false };
+  const need = (i: number, what: string): string => {
+    const v = args[i + 1];
+    if (v === undefined) usage(`${args[i]} needs ${what}`);
+    return v as string;
+  };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] as string;
+    switch (a) {
+      case '--repo':
+        repo = need(i++, 'a path');
+        break;
+      case '--from':
+        ro.from = need(i++, 'a file');
+        break;
+      case '--second':
+        ro.second = true;
+        break;
+      case '--reviewer':
+        ro.reviewer = need(i++, 'a name');
+        break;
+      case '--no-second':
+        ro.noSecond = need(i++, 'a reason');
+        ro.noSecondSet = true;
+        break;
+      case '--print-brief':
+        ro.printBrief = true;
+        break;
+      case '-h':
+      case '--help':
+        out(HELP);
+        return 0;
+      default:
+        if (a.startsWith('-')) usage(`unknown option: ${a}`);
+        if (n !== '') usage(`one phase number only (got '${n}' and '${a}')`);
+        n = a;
+    }
+  }
+  switch (sub) {
+    case 'review': {
+      const modes = [ro.printBrief, ro.noSecondSet, ro.from !== ''].filter(Boolean).length;
+      if (modes > 1) usage('--print-brief, --from and --no-second do not go together');
+      return doReview(repo, n, ro);
+    }
+    case 'approve':
+      return doApprove(repo, n);
+    default:
+      return usage(`unknown subcommand: ${sub} (review, approve)`);
+  }
+}
+
+export function main(argv: string[]): number | Promise<number> {
+  return runCli(() => run(argv));
+}

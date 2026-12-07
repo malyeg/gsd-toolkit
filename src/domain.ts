@@ -3,7 +3,7 @@
 // fact-line parser `domainFacts`, the sources, the fold), the two switches
 // (`domainSeeded`, `domainOn`) and `domainGate`, the ONE answer to "which
 // domain step is open". gsdt-flow-next, the guard, the finish gates,
-// gsdt-list (through flowNext), doctor and gsdt-domain ask it; no caller
+// gsdt-list (through flowNext), doctor and gsdt-reqs approve ask it; no caller
 // re-derives it. `gapReviewProblem` and the gap-review parser are in
 // src/common.ts, next to reviewsProblem.
 //
@@ -465,7 +465,7 @@ export function domainGate(checkout: string, pd: string, P: string, env?: NodeJS
   const approval = present('SPEC-APPROVAL.md');
   const spec = present('SPEC.md');
   // row 4: the publish was cut short
-  if (approval && draft && !spec) return open(4, 'approve', `${P}-SPEC-APPROVAL.md is written but the draft was not renamed to ${P}-SPEC.md: run gsdt-domain approve again`);
+  if (approval && draft && !spec) return open(4, 'approve', `${P}-SPEC-APPROVAL.md is written but the draft was not renamed to ${P}-SPEC.md: run gsdt-reqs approve again`);
   // row 5: the SPEC changed after the yes, before the first PLAN
   if (spec && approval && !hasPlan && domainHashFile(f('SPEC.md')) !== fileKey(f('SPEC-APPROVAL.md'), 'spec')) {
     return open(5, 'approve', `${P}-SPEC.md changed after the approval: show the user what changed and ask again`, keepProblem !== '' ? ['approve', 'keep'] : ['approve']);
@@ -486,7 +486,7 @@ export function domainGate(checkout: string, pd: string, P: string, env?: NodeJS
   // rows 9 and 10: a draft waits
   const reviewFile = f('GAP-REVIEW.md');
   let reviewWhy = '';
-  if (!present('GAP-REVIEW.md')) reviewWhy = isFile(reviewFile) ? `${P}-GAP-REVIEW.md is git-ignored` : `no ${P}-GAP-REVIEW.md: run gsdt-domain review`;
+  if (!present('GAP-REVIEW.md')) reviewWhy = isFile(reviewFile) ? `${P}-GAP-REVIEW.md is git-ignored` : `no ${P}-GAP-REVIEW.md: run gsdt-reqs review`;
   else reviewWhy = gapReviewProblem(reviewFile) ?? '';
   if (reviewWhy !== '') return open(9, 'gap-review', reviewWhy);
   g.reviewCounts = true;

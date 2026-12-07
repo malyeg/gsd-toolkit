@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#
+# gsdt-reqs — a phase's requirements: the gap review of the requirements draft
+# by a second reader, and the owner's yes. Runs in the phase's own worktree.
+#
+# Usage:
+#   gsdt-reqs review [<N>] [--print-brief | --from <file> [--second] --reviewer <who> | --no-second <why>]
+#   gsdt-reqs approve [<N>]           after the owner's yes
+#
+# What each one does: gsdt-reqs --help. The knowledge base is gsdt-domain.
+set -uo pipefail
+
+# Written in TypeScript (src/commands/reqs.ts, which holds the --help text);
+# this launcher only finds the package.
+SELF=$0
+while [ -L "$SELF" ]; do t=$(readlink "$SELF"); case "$t" in /*) SELF=$t ;; *) SELF="$(dirname "$SELF")/$t" ;; esac; done
+if ! command -v node >/dev/null 2>&1; then
+  echo "gsdt-reqs: needs Node.js >= 24 (node not found on PATH)" >&2
+  exit 1
+fi
+exec node "$(cd "$(dirname "$SELF")/.." && pwd)/src/launch.mjs" reqs "$@"

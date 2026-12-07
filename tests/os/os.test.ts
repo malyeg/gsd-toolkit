@@ -18,8 +18,8 @@ before(() => installPackage());
 after(() => cleanup());
 
 describe('the installed package', () => {
-  it('ships 26 commands, each a shim in the prefix', () => {
-    assert.equal(COMMANDS.length, 26);
+  it('ships 27 commands, each a shim in the prefix', () => {
+    assert.equal(COMMANDS.length, 27);
     for (const c of COMMANDS) assert.ok(existsSync(path.join(BIN, WIN ? `${c}.cmd` : c)), c);
   });
   for (const c of COMMANDS) {
