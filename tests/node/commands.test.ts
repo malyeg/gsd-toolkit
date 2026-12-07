@@ -266,18 +266,56 @@ describe('gsdt-init — picks ingest when planning docs exist', () => {
     });
   });
 
+  describe('gsdt-init — asks whether the project has screens', () => {
+    const env = { GSD_UI_ASK: 'always' };
+    it('no → ui_gates = off; yes → ui_gates = warn; neither is asked again', () => {
+      const N = plain('ui-no', { 'a.txt': 'x\n' });
+      let r = gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'none', '--no-launch'], { cwd: N, input: '2\n', env });
+      has('the question is asked', r.out, 'Does this project have screens');
+      is('no → ui_gates = off', confGet(N, 'ui_gates'), 'off');
+      has('…so only Foundation is reserved', r.out, 'the roadmap starts with phase 1 "Foundation"\n');
+      const Y = plain('ui-yes', { 'a.txt': 'x\n' });
+      r = gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'none', '--no-launch'], { cwd: Y, input: '\n', env });
+      is('Enter = yes → ui_gates = warn', confGet(Y, 'ui_gates'), 'warn');
+      has('…both phases are reserved', r.out, 'the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"');
+      is('…committed with the bootstrap', gitOut(Y, ['status', '--porcelain', '--', '.gsd.conf']), '');
+      r = gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'none', '--no-launch'], { cwd: Y, input: '', env });
+      hasnt('a set ui_gates is not asked again', r.out, 'Does this project have screens');
+    });
+    it('--ui / --no-ui answer it; both together are refused; --ui keeps a strict', () => {
+      const R = plain('ui-flag', { 'a.txt': 'x\n' });
+      let r = gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'none', '--no-ui', '--no-launch'], { cwd: R, input: '', env });
+      hasnt('--no-ui: no question', r.out, 'Does this project have screens');
+      is('--no-ui → off', confGet(R, 'ui_gates'), 'off');
+      gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'none', '--ui', '--no-launch'], { cwd: R });
+      is('--ui turns an off back on', confGet(R, 'ui_gates'), 'warn');
+      writeFileSync(path.join(R, '.gsd.conf'), read(path.join(R, '.gsd.conf')).replace('ui_gates = warn', 'ui_gates = strict'));
+      gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'none', '--ui', '--no-launch', '--no-commit'], { cwd: R });
+      is('--ui keeps a strict', confGet(R, 'ui_gates'), 'strict');
+      r = gsdt('gsdt-init', ['--provider', 'claude', '--ui', '--no-ui', '--no-launch'], { cwd: R });
+      fails('--ui with --no-ui is refused', r);
+    });
+    it('no terminal, no flag → no question and no ui_gates key', () => {
+      const R = plain('ui-noask', { 'a.txt': 'x\n' });
+      const r = gsdt('gsdt-init', ['--provider', 'claude', '--no-launch'], { cwd: R, input: '' });
+      is('no question, no key', `${countLines(r.out, /Does this project have screens/)}:${confGet(R, 'ui_gates')}`, '0:');
+    });
+  });
+
   describe('gsdt-init — opens the planning session, then checks the plan', () => {
     const initArgs = path.join(W, 'init-args');
-    // a fake agent: records its argv; with PLAN=1 it writes a two-phase roadmap, as /gsd-new-project would
+    // a fake agent: records its argv; with PLAN=1 it writes a roadmap that starts with the reserved
+    // phases, as /gsd-new-project would; with PLAN=2 one that does not
     const agent = (): void => {
       stubNode(
         STUB,
         'claude',
         `const fs = require('fs');
 fs.writeFileSync(${JSON.stringify(initArgs)}, process.argv.slice(2).join(' ') + '\\n');
-if (process.env.PLAN === '1') {
+if (process.env.PLAN === '1' || process.env.PLAN === '2') {
   fs.mkdirSync('.planning', { recursive: true });
-  fs.writeFileSync('.planning/ROADMAP.md', '# Roadmap\\n\\n### Phase 1: catalog\\n\\n### Phase 2: cart\\n');
+  const reserved = process.env.PLAN === '1' ? '### Phase 1: Foundation\\n\\n### Phase 2: Design system\\n\\n' : '';
+  fs.writeFileSync('.planning/ROADMAP.md', '# Roadmap\\n\\n' + reserved + '### Phase 3: catalog\\n\\n### Phase 4: cart\\n');
 }
 `,
       );
@@ -285,20 +323,37 @@ if (process.env.PLAN === '1') {
     it('in a terminal it runs the session, and the plan is there → exit 0', { skip: NO_PTY }, () => {
       agent();
       const R = plain('plan', { 'a.txt': 'x\n' });
-      const r = inTty(`cd '${R}' && PLAN=1 gsdt-init --provider claude --tracker none`);
+      const r = inTty(`cd '${R}' && PLAN=1 gsdt-init --provider claude --tracker none --ui`);
       is('in a terminal it runs the session, and the plan is there → exit 0', r.status, 0);
       has('…the session got /gsd-new-project', read(initArgs), 'gsd-new-project');
-      has('…it says the plan is ready', r.out, 'plan ready: 2 phase');
+      has('…it says what the roadmap starts with', r.out, 'the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"');
+      has('…it says the plan is ready', r.out, 'plan ready: 4 phase');
       has('…and names the first phase', r.out, 'gsdt-start -p 1');
+    });
+    it('a roadmap without the reserved phases → a warning with the fix, not "plan ready"', { skip: NO_PTY }, () => {
+      agent();
+      const R = plain('unreserved', { 'a.txt': 'x\n' });
+      let r = inTty(`cd '${R}' && PLAN=2 gsdt-init --provider claude --tracker none --ui; echo rc=$?`);
+      has('an empty repo with screens: both phases are missed', r.out, 'phase 1 should be "Foundation" — it is "catalog"');
+      has('…the second too', r.out, 'phase 2 should be "Design system" — it is "cart"');
+      has('…with what to tell the agent', r.out, 'make phase 1 "Foundation" and phase 2 "Design system" in the roadmap');
+      hasnt('…and no "plan ready"', r.out, 'plan ready');
+      hasnt('…nor the line that starts the wrong phase 1', r.out, 'gsdt-start -p');
+      has('…a warning: exit 0', r.out, 'rc=0');
+      // a repo that has a project and no screens reserves nothing: the same roadmap is ready
+      const C = plain('unreserved-code', { 'package.json': '{}\n' });
+      r = inTty(`cd '${C}' && PLAN=2 gsdt-init --provider claude --tracker none --no-ui`);
+      hasnt('code and no screens: nothing reserved', r.out, 'the roadmap starts with');
+      has('…so the plan is ready', r.out, 'plan ready: 2 phase');
     });
     it('a session closed with no ROADMAP → exit 1; --no-launch only prints', { skip: NO_PTY }, () => {
       agent();
       const R = plain('quit', { 'a.txt': 'x\n' });
-      let r = inTty(`cd '${R}' && gsdt-init --provider claude --tracker none; echo rc=$?`);
+      let r = inTty(`cd '${R}' && gsdt-init --provider claude --tracker none --ui; echo rc=$?`);
       has('a session closed with no ROADMAP → exit 1', r.out, 'rc=1');
       has('…saying to run gsdt-init again', r.out, 'Run gsdt-init again');
       rmSync(initArgs, { force: true });
-      r = inTty(`cd '${R}' && gsdt-init --provider claude --tracker none --no-launch`);
+      r = inTty(`cd '${R}' && gsdt-init --provider claude --tracker none --ui --no-launch`);
       ok('--no-launch only prints', !exists(initArgs));
       has('…the command', r.out, 'Next:');
       rmStub('claude');

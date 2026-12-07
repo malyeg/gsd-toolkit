@@ -1019,7 +1019,7 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
     assert.ok(seeded.includes('ticket (with a tracker) → study → requirements draft → gap review →\nrequirements approval → discuss → keep → UI decision'), seeded);
     assert.ok(seeded.includes('The human decisions are the\nrequirements (the sheet), discuss,'), seeded);
     assert.ok(/^Knowledge base: /m.test(seeded) && seeded.includes('A fact marked `disputed` is not a fact'), seeded);
-    assert.equal(seeded.replace(/^GSD toolkit rules[^\n]*\n\n/, '').replace(/\nProviders:[\s\S]*$/, '\n'), lf(rulesText('off', true)), 'the same text as rulesText(ui, true)');
+    assert.equal(seeded.replace(/^GSD toolkit rules[^\n]*\n\n/, '').replace(/\nProviders:[\s\S]*$/, '\n'), lf(rulesText('off', true, ['Foundation'])), 'the same text as rulesText(ui, true, reserved): this repo has no code and no roadmap yet');
   });
   it('seeded: still well under the 10 KB cut', () => assert.ok(Buffer.byteLength(seeded) < 6000, String(Buffer.byteLength(seeded))));
   it('seeded but study = off: the plain rules', () => {

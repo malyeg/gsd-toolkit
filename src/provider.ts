@@ -14,6 +14,9 @@ import {
   RULES_RECORDING,
   RULES_BASE,
   RULES_SCREENS,
+  RULES_RESERVED,
+  RULES_RESERVED_DESIGN,
+  RULES_RESERVED_FOUNDATION,
   RULES_DOMAIN,
   RULES_HUMAN_DOMAIN,
   RULES_HUMAN_PLAIN,
@@ -26,6 +29,7 @@ import { WIN } from './spawn.ts';
 import { chomp, confGet, eolOf, git, gsdPkg, isExec, isFile, lf, toEol } from './common.ts';
 import type { Failure, Result } from './common.ts';
 import { hookPaths } from './hook-paths.ts';
+import { RESERVED_DESIGN, RESERVED_FOUNDATION, reservedList } from './reserved.ts';
 
 const fail = (message: string, code = 64): Failure => ({ ok: false, code, message });
 const SPACE = /[ \t\n\r\f\v]/;
@@ -346,9 +350,19 @@ export function providerInstructionIntegrated(repo: string, provider: string): b
 
 /** gsd_rules_text — ui 'on'|'off' (off leaves out the screens paragraph); ends with a newline */
 /** the toolkit's rules; `domain` = the repo has a knowledge base (domainSeeded, study not off) */
-export function rulesText(ui = 'on', domain = false): string {
+export function rulesText(ui = 'on', domain = false, reserved: string[] = []): string {
   const base = domain ? RULES_BASE.replace(RULES_ORDER_PLAIN, () => RULES_ORDER_DOMAIN).replace(RULES_HUMAN_PLAIN, () => RULES_HUMAN_DOMAIN) : RULES_BASE;
-  return `${base}${domain ? RULES_DOMAIN : ''}${ui === 'off' ? '' : RULES_SCREENS}${RULES_ASKING}${RULES_RECORDING}\n`;
+  return `${base}${domain ? RULES_DOMAIN : ''}${ui === 'off' ? '' : RULES_SCREENS}${reservedRules(reserved)}${RULES_ASKING}${RULES_RECORDING}\n`;
+}
+
+/** The "New project" paragraph for the reserved phases (`reservedPhases`); '' for none. */
+export function reservedRules(reserved: string[]): string {
+  if (reserved.length === 0) return '';
+  return (
+    RULES_RESERVED.replace('@@LIST@@', () => reservedList(reserved)) +
+    (reserved.includes(RESERVED_FOUNDATION) ? RULES_RESERVED_FOUNDATION : '') +
+    (reserved.includes(RESERVED_DESIGN) ? RULES_RESERVED_DESIGN : '')
+  );
 }
 
 /** gsd_repo_values — providers, default provider, base, worktree dir, [ui_gates, flow]; ends with a newline */

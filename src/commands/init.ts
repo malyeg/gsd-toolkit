@@ -27,6 +27,7 @@ import {
 import type { Session } from '../provider.ts';
 import { err, out, runSession } from '../stdio.ts';
 import { uiGates } from '../ui.ts';
+import { RESERVED_DESIGN, reservedList, reservedPhases, reservedProblems } from '../reserved.ts';
 import { updateNotice } from '../version.ts';
 import { die, guarded, main as bootstrap, Stop, stopOn } from './bootstrap-repo.ts';
 
@@ -43,6 +44,12 @@ project context comes from), so gsdt-init opens that session for you and,
 when you close it, checks that .planning/ROADMAP.md was written. With no
 terminal (a script, an agent's shell) or --no-launch it prints the command.
 
+A new project's roadmap starts with reserved phases, before any feature:
+"Foundation" in a repo with no code yet (stack, folders, tests, CI: what
+every phase builds on), then "Design system" in a project with screens.
+The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
+when the session closes.
+
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
 exists), the workflow files are still repaired/synced from the source, but the
 planning state is never touched — you're just pointed back to gsdt-start.
@@ -56,7 +63,10 @@ OPTIONS
   --src <path>     deprecated compatibility flag; bootstrap ignores it
   --base <branch>  base branch override (passed to gsdt-bootstrap-repo)
   --no-commit      don't commit the bootstrap files (default: commit)
-  --no-ui          the project has no screens (backend, CLI): ui_gates = off
+  --ui             the project has screens (web, mobile): the UI steps run
+  --no-ui          the project has no screens (backend, CLI): ui_gates = off.
+                   Without either, gsdt-init asks (in a terminal) when
+                   .gsd.conf sets no ui_gates
   --tracker <t>    where the tickets live: none, clickup or custom. Without it,
                    gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
   --tracker-command <path>  with --tracker custom: the repo's tracker script
@@ -158,6 +168,7 @@ function run(argv: string[]): number | Promise<number> {
   let PROVIDERS_CLI = '';
   const PROVIDER_COMMAND_ARGS: string[] = [];
   let AGENT_COMMAND_CLI = '';
+  let UI_CLI = ''; // yes | no: does the project have screens (--ui / --no-ui, else asked)
   let MODEL_CLI = '';
   let LAUNCH = true; // open the planning session (in a terminal); --no-launch prints it
   let LAUNCH_ASKED = false; // --launch/--agent named: a missing executable is an error
@@ -193,8 +204,12 @@ function run(argv: string[]): number | Promise<number> {
         COMMIT = false;
         i += 1;
         break;
+      case '--ui':
+        UI_CLI = 'yes';
+        i += 1;
+        break;
       case '--no-ui':
-        BOOT_ARGS.push('--no-ui');
+        UI_CLI = 'no';
         i += 1;
         break;
       case '--tracker':
@@ -258,6 +273,7 @@ function run(argv: string[]): number | Promise<number> {
   }
   // --no-launch always wins, whatever order it appeared in.
   if (FORCE_NOLAUNCH) LAUNCH = false;
+  if (argv.includes('--ui') && argv.includes('--no-ui')) die('--ui and --no-ui cannot both be given');
   const top = git('.', ['rev-parse', '--show-toplevel']);
   if (top.status !== 0) die('run this from inside the target git repo');
   const DEST = chomp(top.stdout);
@@ -345,6 +361,30 @@ function run(argv: string[]): number | Promise<number> {
     BOOT_ARGS.push('--tracker', TRACKER_CLI);
     if (TRACKER_COMMAND_CLI !== '') BOOT_ARGS.push('--tracker-command', TRACKER_COMMAND_CLI);
   }
+
+  // ── screens? ───────────────────────────────────────────────────────────────
+  // The answer decides the UI steps of every phase and whether the roadmap starts with a
+  // "Design system" phase, so it is asked, not guessed. Like the tracker: only in a terminal, only
+  // for a project with no plan yet, and only while .gsd.conf has no ui_gates.
+  const askUi = (): void => {
+    say('Does this project have screens (a web or mobile UI)?');
+    say('  1) yes  the UI steps run in each phase with screens: design system, sketch, browser check');
+    say('  2) no   backend, CLI, library: the UI steps are off (ui_gates = off)');
+    for (;;) {
+      out('Screens [1]: ');
+      const a = (readLine() ?? '1').toLowerCase();
+      if (a === '' || a === '1' || a === 'y' || a === 'yes') UI_CLI = 'yes';
+      else if (a === '2' || a === 'n' || a === 'no') UI_CLI = 'no';
+      else {
+        say('  type 1 or 2');
+        continue;
+      }
+      break;
+    }
+    say();
+  };
+  if (UI_CLI === '' && !ALREADY && confGet(DEST, 'ui_gates') === '' && (process.env.GSD_UI_ASK === 'always' || (isatty(0) && isatty(1)))) askUi(); // tests: GSD_UI_ASK=always
+  if (UI_CLI !== '') BOOT_ARGS.push(UI_CLI === 'yes' ? '--ui' : '--no-ui');
 
   // ── step 1: install the workflow files (idempotent — also repairs/syncs) ───
   if (COMMIT) BOOT_ARGS.push('--commit');
@@ -447,6 +487,14 @@ function run(argv: string[]): number | Promise<number> {
   const ARGV = (av as { ok: true; value: string[] }).value;
   const NEXT = providerRender(DEST, ...ARGV);
 
+  // What the roadmap must start with (src/reserved.ts). Taken now, before the session: the session
+  // is told the same list by gsdt-rules, and the check below holds the roadmap to it.
+  const RESERVED = reservedPhases(DEST);
+  if (RESERVED.length > 0) {
+    say(`▶ a new project: the roadmap starts with ${reservedList(RESERVED)}`);
+    say('  (the planning session is told; gsdt-init checks the roadmap when it closes)');
+  }
+
   // ── step 3: the planning session (the plan itself is a conversation) ───────
   // The adapter builds an argv array; no shell template expansion is used. Run as a child: when the
   // session closes, say whether the plan is there.
@@ -469,6 +517,18 @@ function run(argv: string[]): number | Promise<number> {
           first = m[1] as string;
           break;
         }
+      }
+      const wrong = reservedProblems(ls.join('\n'), RESERVED);
+      if (wrong.length > 0) {
+        say(`⚠ plan written (${phases} phase(s) in .planning/ROADMAP.md), but it does not start with the reserved phases:`);
+        for (const w of wrong) say(`    ${w}`);
+        say('  Every later phase builds on them; without them, phases that run side by side each make their own.');
+        say('  Fix the roadmap before the first gsdt-start. Open the agent here and say:');
+        say(`    "make ${reservedList(RESERVED)} in the roadmap and renumber the rest"`);
+        if (RESERVED.includes(RESERVED_DESIGN)) say('  No screens after all? Set ui_gates = off in .gsd.conf instead.');
+        uiNotice();
+        trackerNotice();
+        return 0;
       }
       say(`✔ plan ready: ${phases} phase(s) in .planning/ROADMAP.md`);
       uiNotice();

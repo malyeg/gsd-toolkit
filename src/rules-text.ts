@@ -63,7 +63,8 @@ and the finish folds it in. The \`gsdt-domain\` skill says how
 export const RULES_SCREENS = `
 Screens: every screen uses the design system in \`.planning/design/DESIGN.md\`
 (tokens, components, page templates) — don't invent new styles. In a new
-project with screens, make the first phase "Design system". The job comes
+project with screens, "Design system" is a phase of its own, before any phase
+with screens. The job comes
 before the screen: each phase with screens first agrees with the user who uses
 them and the 1–3 jobs they come to do (\`user:\` and \`## Tasks\` in
 \`<P>-LAYOUT.md\`; the \`gsdt-ux\` skill says how), then picks a layout with
@@ -75,6 +76,27 @@ open each one and write what you saw. After the code review, show the user the s
 (\`gsdt-ui sheet <N>\`) and run \`gsdt-ui approve <N>\` only after their yes. Never waive a finding or
 skip a step without asking. \`gsdt-flow-next\` asks for each step (\`ui_gates\` in
 \`.gsd.conf\`).
+`;
+
+// Only while the repo has no ROADMAP.md (\`reservedPhases\`, src/reserved.ts): what the roadmap of a
+// new project starts with. @@LIST@@ = \`reservedList\`; the two "=" lines are added per reserved phase.
+export const RULES_RESERVED = `
+New project: the roadmap starts with @@LIST@@, in that
+order, before any feature phase. Later phases build on them; without them,
+phases that run side by side each make their own and clash. gsd-core's
+roadmapper derives phases from the requirements: give each of these its own
+group in REQUIREMENTS.md, name them and their order when you start the
+roadmapper, and check the roadmap before you ask the user to approve it.
+\`gsdt-init\` checks it again when the session closes.
+`;
+export const RULES_RESERVED_FOUNDATION = `"Foundation" = what every phase needs: the stack and the folder layout, the
+base data model, the test setup and CI, the pre-merge check
+(\`scripts/gsdt-premerge-check.sh\`), and how the app runs in a worktree.
+`;
+export const RULES_RESERVED_DESIGN = `"Design system" (only when the project has screens; with none, set
+\`ui_gates = off\` in \`.gsd.conf\` and leave it out) =
+\`.planning/design/DESIGN.md\` filled with the user, and its tokens and base
+components in code. In a repo that already has screens: written down from them.
 `;
 
 export const RULES_ASKING = `

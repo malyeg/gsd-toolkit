@@ -29,6 +29,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -285,6 +287,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -544,6 +548,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -801,6 +807,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -1058,6 +1066,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -1315,6 +1325,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -1572,6 +1584,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -1829,6 +1843,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -2086,6 +2102,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -2343,6 +2361,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -2599,6 +2619,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -2856,6 +2878,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -3112,6 +3136,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -3365,6 +3391,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -3618,6 +3646,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -3878,6 +3908,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -4134,6 +4166,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -4371,6 +4405,8 @@ Providers   : codex (default: codex)
 Next: gsdt-init --no-launch (preserves codex), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):
@@ -4611,6 +4647,8 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 ▶ no planning docs found — will initialize with the project interview
+▶ a new project: the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"
+  (the planning session is told; gsdt-init checks the roadmap when it closes)
 
 
 Optional, for better screens (the UI gates work without them):

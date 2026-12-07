@@ -55,6 +55,7 @@ OPTIONS
   --base <branch>          base branch (auto-detected by default)
   --commit                 commit only the installed integration files
   --no-ui                  no screens in this project: ui_gates = off
+  --ui                     the project has screens: ui_gates = warn (a set strict is kept)
   --tracker <t>            ticket tracker: none, clickup or custom (tracker = in .gsd.conf)
   --tracker-command <path> with --tracker custom: the repo's tracker script
   --src <path>             deprecated; ignored
@@ -178,6 +179,7 @@ function run(argv: string[]): number {
   let BASE_EXPLICIT = false;
   let COMMIT = false;
   let NO_UI = false;
+  let UI_YES = false;
   let AGENT_COMMAND = '';
   let SELECTED = '';
   let COMMAND_PROVIDERS = '';
@@ -244,6 +246,10 @@ function run(argv: string[]): number {
         break;
       case '--no-ui':
         NO_UI = true;
+        i += 1;
+        break;
+      case '--ui':
+        UI_YES = true;
         i += 1;
         break;
       case '--tracker':
@@ -352,7 +358,7 @@ function run(argv: string[]): number {
     if (COMMAND.codex !== '') c += `codex_command = ${COMMAND.codex}\n`;
     if (COMMAND.custom !== '') c += `custom_command = ${COMMAND.custom}\n`;
     c += '# start_mode = discuss  # optional; default is flow (gsdt-start opens /gsdt-flow)\n# flow = strict\n';
-    c += NO_UI ? 'ui_gates = off\n' : '# ui_gates = strict  # UI gates: warn (default), strict, off\n';
+    c += NO_UI ? 'ui_gates = off\n' : UI_YES ? 'ui_gates = warn\n' : '# ui_gates = strict  # UI gates: warn (default), strict, off\n';
     writeFileSync(CONF, c);
     say('✔ .gsd.conf (created)');
   } else {
@@ -366,6 +372,7 @@ function run(argv: string[]): number {
     if (COMMAND.custom !== '') setConfKey(CONF, 'custom_command', COMMAND.custom as string);
     if (BASE_EXPLICIT) setConfKey(CONF, 'base', BASE);
     if (NO_UI) setConfKey(CONF, 'ui_gates', 'off');
+    else if (UI_YES && confGet(DEST, 'ui_gates') !== 'strict') setConfKey(CONF, 'ui_gates', 'warn');
     say('✔ .gsd.conf (provider configuration updated; other keys preserved)');
   }
   if (TRACKER !== '') {

@@ -7,6 +7,12 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.17.0
+
+- **A new project's roadmap starts with reserved phases.** Phases run side by side, each in its own worktree. Without a shared base, each one makes its own skeleton and its own styles, and they clash at the merge. So the roadmap of a new project now starts with "Foundation" (a repo with no code yet: the stack, the folder layout, the base data model, the tests, CI, the pre-merge check) and then "Design system" (a project with screens), before any feature phase. gsd-core still writes the roadmap: `gsdt-rules` tells the planning session what it starts with (only while the repo has no `ROADMAP.md`), and `gsdt-init` checks the roadmap when the session closes. A roadmap that starts with something else gets a warning with the words to tell the agent, not "plan ready".
+- **`gsdt-init` asks whether the project has screens.** In a terminal, for a project with no plan yet, while `.gsd.conf` has no `ui_gates`. Yes writes `ui_gates = warn`, no writes `ui_gates = off`. `--ui` and `--no-ui` answer it in a script. Before, a backend project had to know about `--no-ui`.
+- The rule "make the first phase Design system" now says "Design system is a phase of its own, before any phase with screens".
+
 ## 0.16.0
 
 Claude as the business analyst the project does not have ([docs/plan-gsdt-domain.md](docs/plan-gsdt-domain.md)). Off until a project is seeded; nothing changes for a repo that never runs `gsdt-domain seed`.

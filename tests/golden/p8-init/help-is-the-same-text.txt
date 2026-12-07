@@ -15,6 +15,12 @@ project context comes from), so gsdt-init opens that session for you and,
 when you close it, checks that .planning/ROADMAP.md was written. With no
 terminal (a script, an agent's shell) or --no-launch it prints the command.
 
+A new project's roadmap starts with reserved phases, before any feature:
+"Foundation" in a repo with no code yet (stack, folders, tests, CI: what
+every phase builds on), then "Design system" in a project with screens.
+The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
+when the session closes.
+
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
 exists), the workflow files are still repaired/synced from the source, but the
 planning state is never touched — you're just pointed back to gsdt-start.
@@ -28,7 +34,10 @@ OPTIONS
   --src <path>     deprecated compatibility flag; bootstrap ignores it
   --base <branch>  base branch override (passed to gsdt-bootstrap-repo)
   --no-commit      don't commit the bootstrap files (default: commit)
-  --no-ui          the project has no screens (backend, CLI): ui_gates = off
+  --ui             the project has screens (web, mobile): the UI steps run
+  --no-ui          the project has no screens (backend, CLI): ui_gates = off.
+                   Without either, gsdt-init asks (in a terminal) when
+                   .gsd.conf sets no ui_gates
   --tracker <t>    where the tickets live: none, clickup or custom. Without it,
                    gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
   --tracker-command <path>  with --tracker custom: the repo's tracker script
@@ -147,6 +156,12 @@ project context comes from), so gsdt-init opens that session for you and,
 when you close it, checks that .planning/ROADMAP.md was written. With no
 terminal (a script, an agent's shell) or --no-launch it prints the command.
 
+A new project's roadmap starts with reserved phases, before any feature:
+"Foundation" in a repo with no code yet (stack, folders, tests, CI: what
+every phase builds on), then "Design system" in a project with screens.
+The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
+when the session closes.
+
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
 exists), the workflow files are still repaired/synced from the source, but the
 planning state is never touched — you're just pointed back to gsdt-start.
@@ -160,7 +175,10 @@ OPTIONS
   --src <path>     deprecated compatibility flag; bootstrap ignores it
   --base <branch>  base branch override (passed to gsdt-bootstrap-repo)
   --no-commit      don't commit the bootstrap files (default: commit)
-  --no-ui          the project has no screens (backend, CLI): ui_gates = off
+  --ui             the project has screens (web, mobile): the UI steps run
+  --no-ui          the project has no screens (backend, CLI): ui_gates = off.
+                   Without either, gsdt-init asks (in a terminal) when
+                   .gsd.conf sets no ui_gates
   --tracker <t>    where the tickets live: none, clickup or custom. Without it,
                    gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
   --tracker-command <path>  with --tracker custom: the repo's tracker script
@@ -340,6 +358,12 @@ project context comes from), so gsdt-init opens that session for you and,
 when you close it, checks that .planning/ROADMAP.md was written. With no
 terminal (a script, an agent's shell) or --no-launch it prints the command.
 
+A new project's roadmap starts with reserved phases, before any feature:
+"Foundation" in a repo with no code yet (stack, folders, tests, CI: what
+every phase builds on), then "Design system" in a project with screens.
+The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
+when the session closes.
+
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
 exists), the workflow files are still repaired/synced from the source, but the
 planning state is never touched — you're just pointed back to gsdt-start.
@@ -353,7 +377,10 @@ OPTIONS
   --src <path>     deprecated compatibility flag; bootstrap ignores it
   --base <branch>  base branch override (passed to gsdt-bootstrap-repo)
   --no-commit      don't commit the bootstrap files (default: commit)
-  --no-ui          the project has no screens (backend, CLI): ui_gates = off
+  --ui             the project has screens (web, mobile): the UI steps run
+  --no-ui          the project has no screens (backend, CLI): ui_gates = off.
+                   Without either, gsdt-init asks (in a terminal) when
+                   .gsd.conf sets no ui_gates
   --tracker <t>    where the tickets live: none, clickup or custom. Without it,
                    gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
   --tracker-command <path>  with --tracker custom: the repo's tracker script
@@ -470,6 +497,7 @@ OPTIONS
   --base <branch>          base branch (auto-detected by default)
   --commit                 commit only the installed integration files
   --no-ui                  no screens in this project: ui_gates = off
+  --ui                     the project has screens: ui_gates = warn (a set strict is kept)
   --tracker <t>            ticket tracker: none, clickup or custom (tracker = in .gsd.conf)
   --tracker-command <path> with --tracker custom: the repo's tracker script
   --src <path>             deprecated; ignored
@@ -545,6 +573,7 @@ OPTIONS
   --base <branch>          base branch (auto-detected by default)
   --commit                 commit only the installed integration files
   --no-ui                  no screens in this project: ui_gates = off
+  --ui                     the project has screens: ui_gates = warn (a set strict is kept)
   --tracker <t>            ticket tracker: none, clickup or custom (tracker = in .gsd.conf)
   --tracker-command <path> with --tracker custom: the repo's tracker script
   --src <path>             deprecated; ignored
@@ -683,6 +712,12 @@ project context comes from), so gsdt-init opens that session for you and,
 when you close it, checks that .planning/ROADMAP.md was written. With no
 terminal (a script, an agent's shell) or --no-launch it prints the command.
 
+A new project's roadmap starts with reserved phases, before any feature:
+"Foundation" in a repo with no code yet (stack, folders, tests, CI: what
+every phase builds on), then "Design system" in a project with screens.
+The planning session is told (gsdt-rules), and gsdt-init checks the roadmap
+when the session closes.
+
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
 exists), the workflow files are still repaired/synced from the source, but the
 planning state is never touched — you're just pointed back to gsdt-start.
@@ -696,7 +731,10 @@ OPTIONS
   --src <path>     deprecated compatibility flag; bootstrap ignores it
   --base <branch>  base branch override (passed to gsdt-bootstrap-repo)
   --no-commit      don't commit the bootstrap files (default: commit)
-  --no-ui          the project has no screens (backend, CLI): ui_gates = off
+  --ui             the project has screens (web, mobile): the UI steps run
+  --no-ui          the project has no screens (backend, CLI): ui_gates = off.
+                   Without either, gsdt-init asks (in a terminal) when
+                   .gsd.conf sets no ui_gates
   --tracker <t>    where the tickets live: none, clickup or custom. Without it,
                    gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
   --tracker-command <path>  with --tracker custom: the repo's tracker script
@@ -813,6 +851,7 @@ OPTIONS
   --base <branch>          base branch (auto-detected by default)
   --commit                 commit only the installed integration files
   --no-ui                  no screens in this project: ui_gates = off
+  --ui                     the project has screens: ui_gates = warn (a set strict is kept)
   --tracker <t>            ticket tracker: none, clickup or custom (tracker = in .gsd.conf)
   --tracker-command <path> with --tracker custom: the repo's tracker script
   --src <path>             deprecated; ignored

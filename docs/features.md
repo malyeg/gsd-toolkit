@@ -10,6 +10,7 @@ Flags and config keys are complete as of 2026-09-25; `<cmd> --help` is authorita
 | One-command setup of a repo from zero: bootstrap, then open the `/gsd-new-project` or `/gsd-ingest-docs` session (the default in a terminal; `--no-launch` prints it), and when it closes check that `.planning/ROADMAP.md` exists (exit 1 if not, "run gsdt-init again") | `gsdt-init` |
 | Auto-picks new-project vs ingest by scanning for ADR/PRD/RFC/spec/architecture docs (`--new` / `--ingest` force it) | `gsdt-init` |
 | Idempotent re-run: with an existing `.planning/ROADMAP.md` it only repairs workflow files, never planning state | `gsdt-init` |
+| Reserved phases: a new project's roadmap starts with "Foundation" (a repo with no code yet: the stack, the folders, the base data model, tests, CI, the pre-merge check) and then "Design system" (screens, and `.planning/design/DESIGN.md` not filled), before any feature phase — phases that run side by side would otherwise each make their own. gsd-core writes the roadmap, so the toolkit never writes these phases: `gsdt-rules` tells the planning session while there is no `ROADMAP.md`, and `gsdt-init` checks the roadmap when the session closes (a warning with the words to tell the agent, no "plan ready"; exit 0) | `src/reserved.ts` (`reservedPhases`, `reservedProblems`), `gsdt-rules`, `gsdt-init` |
 | Writes `.gsd.conf` (base, wtdir, install, providers, per-provider commands); migrates legacy `provider` / `agent_command` keys | `gsdt-bootstrap-repo` |
 | Installs the frozen shims into `scripts/` and `scripts/hooks/`, self-checked with `sh -n` (Git for Windows' `sh` on Windows) | `gsdt-bootstrap-repo` |
 | Generated instructions: a small canonical `.gsd/INSTRUCTIONS.md` (repo values, a core that holds without the toolkit, a pointer to `gsdt-rules`) + marked entrypoints in `CLAUDE.md` / `AGENTS.md`; text outside markers preserved; markers validated before any write | `gsdt-bootstrap-repo`, `src/provider.ts` |
@@ -149,7 +150,7 @@ Flags and config keys are complete as of 2026-09-25; `<cmd> --help` is authorita
 | Screenshots only, with the Playwright CLI (no checks), recorded in `<P>-SHOTS.md`; `--skip "<reason>"` | `gsdt-ui shots` |
 | App address: `url:` in `<P>-LAYOUT.md` (per phase — projects with several apps), else `ui_url` in `.gsd.conf`, else `http://localhost:{port}`; `{port}` = the phase's derived port, base from the `gsdt-derive-port.sh <base>` dev script or `{port:<base>}` | `gsdt-ui check`, `gsdt-ui shots` |
 | `ui_gates = warn` (default: flow steps, a warning at finish, doctor notes) / `strict` (guard blocks ui-phase and ui-review, finish refuses, doctor T080 / T081 / T040 `ui-check`, `ui-approve`) / `off` | `src/ui.ts`, guard, finish, doctor |
-| `gsdt-init --no-ui` for projects without screens (`ui_gates = off`) | `gsdt-init`, `gsdt-bootstrap-repo` |
+| Screens or not: `gsdt-init` asks (in a terminal, for a project with no plan yet, while `.gsd.conf` has no `ui_gates`); `--ui` = yes (`ui_gates = warn`; a set `strict` is kept), `--no-ui` = no (`ui_gates = off`) | `gsdt-init`, `gsdt-bootstrap-repo` |
 | Optional provider tools printed by `gsdt-init` (Claude: `frontend-design` plugin, Playwright MCP) — never required | `src/provider.ts` |
 
 ## 7. AI providers

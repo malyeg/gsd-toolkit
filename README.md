@@ -118,7 +118,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 
 | Command | What it does |
 |---|---|
-| `gsdt-init` | Sets up a repo from zero, then opens the session that writes the plan (`/gsd-new-project`, or `/gsd-ingest-docs` when docs exist). |
+| `gsdt-init` | Sets up a repo from zero, then opens the session that writes the plan (`/gsd-new-project`, or `/gsd-ingest-docs` when docs exist). It asks whether the project has screens. A new project's roadmap starts with reserved phases: "Foundation" in a repo with no code yet, then "Design system" in a project with screens. The session is told, and `gsdt-init` checks the roadmap when it closes. |
 | `gsdt-start` | Claims a phase and opens a session in its worktree. `-n "desc"` for a new phase, `-p <N>` for an existing one, `--insert <N>` for a hotfix, `--ticket <id>` to link a ticket, `--provider <name>` to pick the agent. |
 | `gsdt-list` | Shows every phase: number, plans done, stage, worktree. Under the table, what is in flight: each attached phase's next step, and each Claude session of the repo — working, or your turn (with the question it stopped on). Read-only. `--milestones` lists the milestones (archived ones, then the current one); `--milestone v1.0` shows one's phases. |
 | `gsdt-board` | A page in your browser with every GSD repo: one card each with how many phases are done, the phases in work and their next step, and on top what is waiting on you. Refreshes itself every 15 s. Read-only; Ctrl-C stops it. |

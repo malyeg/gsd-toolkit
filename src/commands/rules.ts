@@ -10,6 +10,7 @@ import { uiGates } from '../ui.ts';
 import { domainSeeded } from '../domain.ts';
 import { confGet } from '../common.ts';
 import { gsdVersion } from '../version.ts';
+import { reservedPhases } from '../reserved.ts';
 
 // What `gsdt-rules --help` prints: the comment block at the top of the bash
 // script (lines 2.. up to `set -uo`, "# " stripped). Kept verbatim.
@@ -78,7 +79,8 @@ export function rulesFor(repo: string, hook: boolean): Rules {
   const ui = uiGates(m);
   const providers = confProviders(m);
   const text = chomp(
-    rulesText(ui === 'off' ? 'off' : 'on', confGet(m, 'study') !== 'off' && domainSeeded(m)) +
+    // no roadmap yet = the session that makes it: it is told what the roadmap starts with
+    rulesText(ui === 'off' ? 'off' : 'on', confGet(m, 'study') !== 'off' && domainSeeded(m), isFile(`${m}/.planning/ROADMAP.md`) ? [] : reservedPhases(m)) +
       repoValues(providers, providers.split(',')[0] as string, base(m), wtdir(m), ui, flowMode(m)),
   );
   return { text: `${hook ? `GSD toolkit rules (gsdt-rules, gsd-toolkit ${gsdVersion()}) — follow them in this repo; .gsd/INSTRUCTIONS.md has its settings.\n\n` : ''}${text}\n`, exit: 0, stderr: '' };

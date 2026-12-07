@@ -104,4 +104,4 @@ base = develop
 ### skills/gsdt-ux/SKILL.md
 <15276 chars sha1 fa1031a4f8507614870bd6a767613902254025df>
 ### skills/gsdt-worktrees/SKILL.md
-<10497 chars sha1 c843babdbdd05d3a05a26e3bc33d7197daca237c>
+<10718 chars sha1 b4e8863ac78cadb5134e2f1145e88e08c051bd5a>
