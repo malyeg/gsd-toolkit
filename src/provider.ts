@@ -634,8 +634,11 @@ export function sessionResolve(repo: string, what: string): Result<Session> {
 
 // ── prompts, argv, rendering ────────────────────────────────────────────────
 
-/** gsd_provider_prompt — provider, kind (discuss|flow|batch|domain-seed|new|ingest), phase-or-text ('' for an unknown kind) */
-export function providerPrompt(p: string, kind: string, n = ''): string {
+/**
+ * gsd_provider_prompt — provider, kind (discuss|flow|batch|domain-seed|new|ingest), phase-or-text ('' for an unknown kind);
+ * finish: domain-seed only, the seed lands itself when clean (gsdt-domain seed --finish)
+ */
+export function providerPrompt(p: string, kind: string, n = '', finish = false): string {
   switch (kind) {
     case 'discuss':
       if (p === 'claude') return `/gsd-discuss-phase ${n}`;
@@ -660,16 +663,21 @@ export function providerPrompt(p: string, kind: string, n = ''): string {
         return `Run this task list or brief as one batch, following the gsdt-batch skill steps (scout, sort, gsd-quick-batch, gsd-fast, gsdt-batch-report): ${n}`;
       }
       return '';
-    case 'domain-seed':
-      // n = the path of the packaged skill file (gsdt-domain skill): custom has no skill folder
-      if (p === 'claude') return '/gsdt-domain seed';
+    case 'domain-seed': {
+      // n = the path of the packaged skill file (gsdt-domain skill): custom has no skill folder.
+      // finish = gsdt-domain seed --finish (its default): the skill lands a CLEAN seed itself.
+      const land = finish
+        ? ' The user said yes in advance to landing a clean seed (--finish): when it is clean, as the skill says, run gsdt-finish <this branch> as your last action; otherwise print that line and why.'
+        : '';
+      if (p === 'claude') return finish ? '/gsdt-domain seed --finish' : '/gsdt-domain seed';
       if (p === 'codex') {
-        return "Use the gsdt-domain skill, part seed: fill this project's knowledge base (.planning/domain/) once, from its past decisions, its own notes and the sources the user names. Commit, then show the user the short summary.";
+        return `Use the gsdt-domain skill, part seed: fill this project's knowledge base (.planning/domain/) once, from its past decisions, its own notes and the sources the user names. Commit, then show the user the short summary and the gaps it found in the roadmap.${land}`;
       }
       if (p === 'custom') {
-        return `Fill this project's knowledge base (.planning/domain/) once: follow the part "seed" of the gsdt-domain skill, the file ${n} (gsdt-domain skill prints its path). Commit, then show the user the short summary.`;
+        return `Fill this project's knowledge base (.planning/domain/) once: follow the part "seed" of the gsdt-domain skill, the file ${n} (gsdt-domain skill prints its path). Commit, then show the user the short summary and the gaps it found in the roadmap.${land}`;
       }
       return '';
+    }
     case 'new':
       return p === 'claude'
         ? '/gsd-new-project'

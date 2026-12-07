@@ -9,7 +9,8 @@
 import { isatty } from 'node:tty';
 import path from 'node:path';
 import { acquireLock, base, chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, releaseLock } from '../common.ts';
-import { DOMAIN_DIR, domainDisputed, domainFold, domainRead, domainResolveWrite, domainSeeded, domainSources, domainStatus, domainToday } from '../domain.ts';
+import { DOMAIN_DIR, domainDisputed, domainFold, domainRead, domainResolveWrite, domainSeeded, domainSeedInFlight, domainSources, SEED_REPORT, domainStatus, domainToday } from '../domain.ts';
+import type { SeedInFlight } from '../domain.ts';
 import { cli, place as placeOf, runCli, say } from '../domain-cli.ts';
 import type { Place } from '../domain-cli.ts';
 import { GSD_GEMINI_GONE, modelResolve, providerArgv, providerGone, providerPrompt, providerRender, providerResolve, sessionResolve, shellQuote } from '../provider.ts';
@@ -24,11 +25,17 @@ phases themselves.
 The know-how is the gsdt-domain skill; gsdt-flow-next says which step is open.
 
 Once per project:
-  gsdt-domain seed [--resume] [--provider <p>] [--print]
+  gsdt-domain seed [--resume] [--provider <p>] [--print] [--no-finish]
                      fill the knowledge base once: in the main checkout, makes
                      a batch-<date>-domain-seed worktree and opens a session
-                     there (land it with gsdt-finish). --resume: open a session
-                     in the seed that is already in flight
+                     there. --resume: open a session in the seed that is
+                     already in flight. gsdt-init runs it after the plan.
+                     A CLEAN seed lands itself (the session runs gsdt-finish
+                     as its last action; --finish, the default): the
+                     knowledge base is committed, its lines all parse,
+                     nothing is left uncommitted, no question is open.
+                     Otherwise it prints the gsdt-finish line and why.
+                     --no-finish: never; it prints the gsdt-finish line
 
 Look at it (anywhere):
   gsdt-domain status [--json]
@@ -101,6 +108,7 @@ function doStatus(repo: string, json: boolean): number {
   for (const m of s.malformed) say(`  ✖ ${m}`);
   for (const k of s.disputed) say(`  ⚠ disputed: ${k} — ask the user which holds, then gsdt-domain resolve ${k} (main checkout)`);
   for (const u of s.unfolded) say(`  · not folded yet: ${u}`);
+  if (isFile(`${pl.top}/${SEED_REPORT}`)) say(`  the seed's report (missing, wrong, better): ${SEED_REPORT}`);
   return 0;
 }
 
@@ -148,23 +156,12 @@ export const skillFile = (pkg: string = gsdPkg()): string => path.join(pkg, 'ski
 
 // ── seed ────────────────────────────────────────────────────────────────────
 
-function doSeed(repo: string, resume: boolean, providerOpt: string, print: boolean): number | Promise<number> {
+function doSeed(repo: string, resume: boolean, providerOpt: string, print: boolean, finish: boolean): number | Promise<number> {
   const pl = place(repo);
   const MAIN = pl.main;
   const BASE = base(MAIN);
   if (BASE === '') die(`could not tell the base branch — set 'base = <branch>' in ${MAIN}/.gsd.conf`);
-  const inFlight = (): { br: string; wt: string } | null => {
-    const r = git(MAIN, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/batch-*-domain-seed']);
-    const br = chomp(r.stdout).split('\n').filter((b) => b !== '')[0];
-    if (br === undefined) return null;
-    let w = '';
-    let wt = '';
-    for (const line of git(MAIN, ['worktree', 'list', '--porcelain']).stdout.split('\n')) {
-      if (line.startsWith('worktree ')) w = line.slice(9);
-      if (line === `branch refs/heads/${br}`) wt = w;
-    }
-    return { br, wt };
-  };
+  const inFlight = (): SeedInFlight | null => domainSeedInFlight(MAIN);
   if (providerGone(providerOpt)) die(GSD_GEMINI_GONE, 64);
   const pr = providerResolve(MAIN, providerOpt, '');
   if (!pr.ok) die(pr.message, 64);
@@ -173,7 +170,8 @@ function doSeed(repo: string, resume: boolean, providerOpt: string, print: boole
   const mr = modelResolve(MAIN, P, '');
   if (!mr.ok) die(mr.message, 64);
   const launch = (dest: string): number | Promise<number> => {
-    const prompt = providerPrompt(P, 'domain-seed', skillFile());
+    // --finish (the default): the skill lands a CLEAN seed itself, as gsdt-batch --finish does
+    const prompt = providerPrompt(P, 'domain-seed', skillFile(), finish);
     const sn = sessionResolve(MAIN, path.basename(dest));
     if (!sn.ok) die(sn.message, 64);
     const av = providerArgv(P, AGENT, prompt, (mr as { value: string }).value, '', (sn as { value: { name: string; remote: boolean } }).value);
@@ -185,7 +183,9 @@ function doSeed(repo: string, resume: boolean, providerOpt: string, print: boole
     }
     if (commandOnPath(AGENT) === null) die(`${AGENT} not found on PATH`, 69);
     say(`▶ opening a ${P} session that seeds the knowledge base in ${dest}…`);
-    say(`  land it afterwards: gsdt-finish ${path.basename(dest)}`);
+    const br = chomp(git(dest, ['branch', '--show-current']).stdout) || path.basename(dest);
+    if (finish) say(`  a clean seed lands by itself (--finish); if it does not: gsdt-finish ${br}`);
+    else say(`  land it afterwards: gsdt-finish ${br}`);
     return runSession(argv[0] as string, argv.slice(1), dest);
   };
 
@@ -311,6 +311,7 @@ function run(argv: string[]): number | Promise<number> {
   let print = false;
   let provider = '';
   let keep = '';
+  let finish = true; // the seed lands itself when clean; --no-finish keeps the gsdt-finish line
   const need = (i: number, what: string): string => {
     const v = args[i + 1];
     if (v === undefined) usage(`${args[i]} needs ${what}`);
@@ -343,6 +344,12 @@ function run(argv: string[]): number | Promise<number> {
       case '--provider':
         provider = need(i++, 'a name');
         break;
+      case '--finish':
+        finish = true;
+        break;
+      case '--no-finish':
+        finish = false;
+        break;
       case '--keep':
         keep = need(i++, 'a number');
         break;
@@ -367,7 +374,7 @@ function run(argv: string[]): number | Promise<number> {
       say(skillFile());
       return 0;
     case 'seed':
-      return doSeed(repo, resume, provider, print);
+      return doSeed(repo, resume, provider, print, finish);
     case 'fold':
       return doFold(repo);
     case 'resolve':

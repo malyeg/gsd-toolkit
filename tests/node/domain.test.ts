@@ -348,6 +348,50 @@ describe('gsdt-domain seed', () => {
     has('custom prompt: names the skill file', cu.stdout, 'skills/gsdt-domain/SKILL.md');
     is('seed only in the main checkout on the base: from a phase worktree', gsdt('domain', ['seed'], { cwd: phase().wt }).status, 1);
   });
+  it('lands itself when clean by default (--finish in the prompt); --no-finish does not; --resume carries the choice', () => {
+    const m = plain();
+    const d = gsdt('domain', ['seed'], { cwd: m });
+    is('default: exit 0', d.status, 0);
+    has('default: claude /gsdt-domain seed --finish', d.stdout, /claude .*\/gsdt-domain\\? seed\\? --finish/);
+    const r = gsdt('domain', ['seed', '--resume', '--no-finish'], { cwd: m });
+    is('--resume --no-finish: exit 0', r.status, 0);
+    has('…the plain prompt', r.stdout, /\/gsdt-domain\\? seed$/m);
+    hasnt('…no --finish', r.stdout, '--finish');
+    has('--resume: --finish by default', gsdt('domain', ['seed', '--resume'], { cwd: m }).stdout, /seed\\? --finish/);
+    has('--resume --finish', gsdt('domain', ['seed', '--resume', '--finish'], { cwd: m }).stdout, /seed\\? --finish/);
+    const n = gsdt('domain', ['seed', '--no-finish', '--print'], { cwd: plain() });
+    is('--no-finish --print: exit 0', n.status, 0);
+    hasnt('…no --finish', n.stdout, '--finish');
+    const cx = gsdt('domain', ['seed', '--provider', 'codex', '--print'], { cwd: plain('providers = claude,codex\n') });
+    has('codex: the clean seed lands itself, in words', cx.stdout, /gsdt-finish/);
+    const cxn = gsdt('domain', ['seed', '--provider', 'codex', '--print', '--no-finish'], { cwd: plain('providers = claude,codex\n') });
+    hasnt('codex --no-finish: no landing words', cxn.stdout, 'gsdt-finish');
+    has('the help names --no-finish', gsdt('domain', ['--help']).stdout, '--no-finish');
+  });
+});
+
+describe('the seed report (.planning/domain/SEED-REPORT.md)', () => {
+  it('is never read as facts: status and the fold leave it alone; status names it', () => {
+    const ph = phase();
+    const s0 = JSON.parse(gsdt('domain', ['status', '--json'], { cwd: ph.main }).stdout);
+    hasnt('no report: no line', gsdt('domain', ['status'], { cwd: ph.main }).stdout, 'SEED-REPORT');
+    const report = '# Seed report\n\n## Missing\n\n- [rule·confirmed] approval.refund — a line that looks like a fact (s, 2026-12-07)\n- refunds: no phase covers them. Do: gsdt-start -n "refunds"\n\n## Wrong\n\nnothing found\n\n## Better\n\n- (a guess) approve in bulk\n';
+    write(path.join(ph.main, '.planning', 'domain', 'SEED-REPORT.md'), report);
+    commit(ph.main, 'report');
+    const s1 = JSON.parse(gsdt('domain', ['status', '--json'], { cwd: ph.main }).stdout);
+    is('same counts', `${s1.facts}/${s1.topics}`, `${s0.facts}/${s0.topics}`);
+    is('no malformed lines', JSON.stringify(s1.malformed), JSON.stringify(s0.malformed));
+    const st = gsdt('domain', ['status'], { cwd: ph.main });
+    has('status names it', st.stdout, "the seed's report (missing, wrong, better): .planning/domain/SEED-REPORT.md");
+    hasnt('…and it is no fact', gsdt('domain', ['facts', '--all'], { cwd: ph.main }).stdout, 'approval.refund');
+    // a phase file to fold: the fold writes the topic files, never the report
+    write(path.join(ph.main, '.planning', 'phases', '03-x', '03-DOMAIN.md'), '## Facts\n\n- [decision·confirmed] approval.limit — 5 a day (03-CONTEXT D-2, 2026-12-07)\n');
+    commit(ph.main, 'phase 3');
+    const f = gsdt('domain', ['fold'], { cwd: ph.main });
+    is('fold: exit 0', f.status, 0);
+    is('the report is as it was', readLf(path.join(ph.main, '.planning', 'domain', 'SEED-REPORT.md')), report);
+    hasnt('…and not in the fold commit', gitOut(ph.main, ['show', '--name-only', '--format=', 'HEAD']), 'SEED-REPORT');
+  });
 });
 
 describe('gsdt-domain status, sources, facts, skill', () => {

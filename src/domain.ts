@@ -309,6 +309,66 @@ export function domainOn(checkout: string, env?: NodeJS.ProcessEnv): boolean {
   return git(checkout, ['cat-file', '-e', `HEAD:${DOMAIN_DIR}/INDEX.md`], { env }).status === 0;
 }
 
+// ── the seed: in flight, or still to do ─────────────────────────────────────
+
+/** A seed in flight: its `batch-*-domain-seed` branch and that branch's worktree ('' = none here). */
+export type SeedInFlight = { br: string; wt: string };
+
+/** The seed that is in flight (one at a time: gsdt-domain seed refuses a second), or null. */
+export function domainSeedInFlight(main: string, env?: NodeJS.ProcessEnv): SeedInFlight | null {
+  const r = git(main, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/batch-*-domain-seed'], { env });
+  const br = chomp(r.stdout).split('\n').filter((b) => b !== '')[0];
+  if (br === undefined) return null;
+  let w = '';
+  let wt = '';
+  for (const line of git(main, ['worktree', 'list', '--porcelain'], { env }).stdout.split('\n')) {
+    if (line.startsWith('worktree ')) w = line.slice(9);
+    if (line === `branch refs/heads/${br}`) wt = w;
+  }
+  return { br, wt };
+}
+
+/**
+ * The seed's report (missing, wrong, better: the roadmap held against what the seed learned), committed
+ * with the seed. Its upper-case name is never a topic file (`isTopicFile`), so the fact parser, status'
+ * "lines that do not fit", the fold and the sources never read it.
+ */
+export const SEED_REPORT = `${DOMAIN_DIR}/SEED-REPORT.md`;
+
+/**
+ * Where the seed's report is: on the base (the seed landed; the path in the main checkout), else in the
+ * worktree of the seed in flight (it did not land); '' = none.
+ */
+export function domainSeedReport(main: string, env?: NodeJS.ProcessEnv): string {
+  const b = base(main, env);
+  if (b !== '') {
+    for (const ref of [`refs/remotes/origin/${b}`, `refs/heads/${b}`]) {
+      if (git(main, ['cat-file', '-e', `${ref}:${SEED_REPORT}`], { env }).status === 0) return `${main}/${SEED_REPORT}`;
+    }
+  }
+  const f = domainSeedInFlight(main, env);
+  if (f !== null && f.wt !== '' && isFile(`${f.wt}/${SEED_REPORT}`)) return `${f.wt}/${SEED_REPORT}`;
+  return '';
+}
+
+/** The warning of a set-up repo that is not seeded (doctor T092, gsdt-start, gsdt-init's end): what is lost … */
+export const SEED_MISSING = 'no knowledge base: phases skip the business steps (study, draft, review, approve, keep)';
+/** … and the fix */
+export const SEED_FIX = 'gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)';
+
+/**
+ * Does this repo still need its seed? THE answer for doctor (T092), gsdt-start and gsdt-init:
+ * `seed` = it has a `.planning/ROADMAP.md`, the base is not seeded, `study` is not `off` and no seed
+ * is in flight; `resume` = all that, but a seed is in flight; null = nothing to say.
+ */
+export function domainSeedNeed(main: string, env?: NodeJS.ProcessEnv): ({ need: 'seed' } | ({ need: 'resume' } & SeedInFlight)) | null {
+  if (main === '' || !isFile(`${main}/.planning/ROADMAP.md`)) return null;
+  if (confGet(main, 'study') === 'off') return null;
+  if (domainSeeded(main, env)) return null;
+  const f = domainSeedInFlight(main, env);
+  return f === null ? { need: 'seed' } : { need: 'resume', ...f };
+}
+
 // ── the gate (docs/plan-gsdt-domain.md §3) ──────────────────────────────────
 
 export type DomainStep = 'study' | 'draft' | 'gap-review' | 'approve' | 'keep';
