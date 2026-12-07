@@ -33,7 +33,7 @@ shellcheck -x bin/* install.sh lib/install.sh shims/scripts/*.sh shims/scripts/h
 
 Install = a GitHub release (`curl -fsSL …/main/install.sh | bash`, then `gsdt-update`). Edits here never reach an installed command until a release: try them with `<checkout>/bin` first on `PATH`. Release (maintainer): add "## X.Y.Z" to CHANGELOG.md, commit, then `tools/release.sh X.Y.Z --push`.
 
-Test files (a new one needs no list: the globs find it; keep this table current):
+Test files (the local globs find a new one; CI runs the groups in `tests/shards.json`, so a new `tests/ts/pNN-` number needs a line there — a test in `p2-planning` fails when a file is in no shard, so run it after adding a test file; keep this table current):
 
 | Folder | Covers |
 |---|---|
