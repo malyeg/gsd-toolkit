@@ -1488,7 +1488,7 @@ class Doctor {
     const off = confGet(MAIN, 'study') === 'off';
     this.domainJson = { seeded, on, disputed: [], unfolded: [] };
     if (!seeded && !isFile(`${MAIN}/${DOMAIN_DIR}/INDEX.md`)) {
-      if (!off) this.tip(`no knowledge base (${DOMAIN_DIR}/INDEX.md is not on '${BASE}') — gsdt-domain seed fills it once, then each phase studies its field first (study = off in .gsd.conf: never)`);
+      if (!off) this.note(`no knowledge base (${DOMAIN_DIR}/INDEX.md is not on '${BASE}') — gsdt-domain seed fills it once, then each phase studies its field first (study = off in .gsd.conf: never)`);
       return;
     }
     this.section('knowledge base');

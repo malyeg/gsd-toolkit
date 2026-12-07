@@ -558,7 +558,7 @@ describe('flow debt: flow_skip leaves out single phases (T040)', () => {
 describe('the knowledge base (gsdt-domain): study, T091, T040, the "domain" field', () => {
   const K = path.join(WORK, 'kb');
   const dj = (): { seeded: boolean; on: boolean; disputed: string[]; unfolded: string[] } => (JSON.parse(OUT.split('\n').filter((l) => l.startsWith('{')).pop() ?? '{}') as { domain: { seeded: boolean; on: boolean; disputed: string[]; unfolded: string[] } }).domain;
-  it('not seeded: "domain" says so; no T091; the tip only with --verbose', () => {
+  it('not seeded: "domain" says so; no T091; a note, also without --verbose', () => {
     mkrepo(K);
     json(K);
     assert.deepEqual(dj(), { seeded: false, on: false, disputed: [], unfolded: [] });
@@ -566,7 +566,11 @@ describe('the knowledge base (gsdt-domain): study, T091, T040, the "domain" fiel
     doc(K);
     has('no knowledge base (.planning/domain/INDEX.md is not on \'develop\')');
     OUT = gsdt('doctor', ['--repo', K], { env: baseEnv() }).out;
+    has('no knowledge base');
+    conf(K, 'base = develop\nstudy = off\n');
+    OUT = gsdt('doctor', ['--verbose', '--repo', K], { env: baseEnv() }).out;
     hasnt('no knowledge base');
+    conf(K, 'base = develop\n');
   });
   it('study = on and off are values; anything else → T018; study is a known key', () => {
     conf(K, 'base = develop\nstudy = off\n');
