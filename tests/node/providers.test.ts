@@ -1004,4 +1004,27 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
     assert.ok(hook.includes('gsd-toolkit '), hook.slice(0, 200));
   });
   it('the hook output stays well under the 10 KB cut', () => assert.ok(Buffer.byteLength(hook) < 6000));
+  it('not seeded: the plain order, no knowledge-base paragraph', () => {
+    assert.ok(hook.includes('ticket (with a tracker) → discuss → UI decision') && !hook.includes('Knowledge base:'), hook);
+  });
+  it('a dirty INDEX.md in the main checkout does not count', () => {
+    write(path.join(R, '.planning', 'domain', 'INDEX.md'), '# Index\n');
+    assert.ok(!run('rules', ['--repo', R]).stdout.includes('Knowledge base:'));
+  });
+  let seeded = '';
+  it('seeded (INDEX.md on the base): the new order, the requirements as a human decision, the paragraph', () => {
+    gitOk(R, ['add', '-A']);
+    gitOk(R, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'seed']);
+    seeded = run('rules', ['--hook'], { cwd: OUTSIDE, input: '{}\n', env: { CLAUDE_PROJECT_DIR: R } }).stdout;
+    assert.ok(seeded.includes('ticket (with a tracker) → study → requirements draft → gap review →\nrequirements approval → discuss → keep → UI decision'), seeded);
+    assert.ok(seeded.includes('The human decisions are the\nrequirements (the sheet), discuss,'), seeded);
+    assert.ok(/^Knowledge base: /m.test(seeded) && seeded.includes('A fact marked `disputed` is not a fact'), seeded);
+    assert.equal(seeded.replace(/^GSD toolkit rules[^\n]*\n\n/, '').replace(/\nProviders:[\s\S]*$/, '\n'), lf(rulesText('off', true)), 'the same text as rulesText(ui, true)');
+  });
+  it('seeded: still well under the 10 KB cut', () => assert.ok(Buffer.byteLength(seeded) < 6000, String(Buffer.byteLength(seeded))));
+  it('seeded but study = off: the plain rules', () => {
+    appendConf(R, 'study = off\n');
+    const o = run('rules', ['--repo', R]).stdout;
+    assert.ok(!o.includes('Knowledge base:') && o.includes('→ discuss → UI decision'), o);
+  });
 });

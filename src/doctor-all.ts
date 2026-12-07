@@ -7,7 +7,9 @@ import { readSessions, yourTurn } from './sessions.ts';
 import { selfArgv, spawnSyncX } from './spawn.ts';
 import { err, out } from './stdio.ts';
 
-type Row = { repo: string; path: string; findings: string[]; warnings: string[]; error?: string };
+/** doctor --json "domain" (docs/plan-gsdt-domain.md §10) */
+type Domain = { seeded: boolean; on: boolean; disputed: string[]; unfolded: string[] };
+type Row = { repo: string; path: string; findings: string[]; warnings: string[]; domain?: Domain; error?: string };
 
 function check(p: string): Row {
   const [cmd, args] = selfArgv('doctor', ['--repo', p, '--json']);
@@ -16,8 +18,10 @@ function check(p: string): Row {
   const line = (r.stdout ?? '').split('\n').filter((l) => l.startsWith('{')).pop();
   if (line !== undefined) {
     try {
-      const j = JSON.parse(line) as { findings?: { code: string }[]; warnings?: { code: string }[] };
-      return { repo: name, path: p, findings: (j.findings ?? []).map((f) => f.code), warnings: (j.warnings ?? []).map((f) => f.code) };
+      const j = JSON.parse(line) as { findings?: { code: string }[]; warnings?: { code: string }[]; domain?: Domain };
+      const row: Row = { repo: name, path: p, findings: (j.findings ?? []).map((f) => f.code), warnings: (j.warnings ?? []).map((f) => f.code) };
+      if (j.domain !== undefined) row.domain = j.domain;
+      return row;
     } catch {
       /* fall through */
     }
@@ -61,7 +65,7 @@ export function doctorAll(folders: string[], json: boolean): number {
   const bad = rows.filter((r) => r.findings.length > 0 || r.error !== undefined).length;
   const warned = rows.filter((r) => r.findings.length === 0 && r.error === undefined && r.warnings.length > 0).length;
   if (json) {
-    out(`${JSON.stringify(rows.map((r) => ({ repo: r.repo, path: r.path, findings: r.findings, warnings: r.warnings, ...(r.error !== undefined ? { error: r.error } : {}) })))}\n`);
+    out(`${JSON.stringify(rows.map((r) => ({ repo: r.repo, path: r.path, findings: r.findings, warnings: r.warnings, ...(r.domain !== undefined ? { domain: r.domain } : {}), ...(r.error !== undefined ? { error: r.error } : {}) })))}\n`);
     return bad === 0 ? 0 : 1;
   }
   const w = Math.max(0, ...rows.map((r) => r.repo.length));
@@ -72,9 +76,12 @@ export function doctorAll(folders: string[], json: boolean): number {
     if (r.findings.length > 0) parts.push(`${r.findings.length} finding${r.findings.length === 1 ? '' : 's'}: ${codes(r.findings)}`);
     if (r.warnings.length > 0) parts.push(`${r.warnings.length} warning${r.warnings.length === 1 ? '' : 's'}: ${codes(r.warnings)}`);
     const what = r.error !== undefined ? `doctor failed: ${r.error}` : parts.length === 0 ? 'ok' : parts.join(', ');
+    // the knowledge base: words only, never a mark of its own (T091 already warns)
+    const d = r.domain;
+    const kb = d === undefined || r.error !== undefined ? '' : !d.seeded ? ' · no knowledge base' : d.disputed.length > 0 ? ` · ${d.disputed.length} disputed` : '';
     // Claude sessions of this repo where it is the user's move (noted on this machine by the gsdt-notify hooks)
     const turn = readSessions(r.path).filter(yourTurn).length;
-    out(`${mark} ${r.repo.padEnd(w)}  ${what}${turn > 0 ? ` · ${turn} session${turn === 1 ? '' : 's'} waiting on you (gsdt-list)` : ''}  \x1b[2m${r.path}\x1b[0m\n`);
+    out(`${mark} ${r.repo.padEnd(w)}  ${what}${kb}${turn > 0 ? ` · ${turn} session${turn === 1 ? '' : 's'} waiting on you (gsdt-list)` : ''}  \x1b[2m${r.path}\x1b[0m\n`);
   }
   out(`\n${rows.length} repo${rows.length === 1 ? '' : 's'}, ${bad} with findings${warned > 0 ? `, ${warned} with warnings only` : ''} — run gsdt-doctor in a repo for details\n`);
   if (folders.length > 0) out('(repos are added to the list automatically by gsdt-start / gsdt-init; --all never writes it)\n');

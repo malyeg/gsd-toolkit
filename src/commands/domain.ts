@@ -35,13 +35,12 @@ import {
   domainGate,
   domainHash,
   domainHashFile,
-  domainOn,
   domainRead,
   domainResolveWrite,
   domainSeeded,
   domainSources,
+  domainStatus,
   domainToday,
-  domainUnfolded,
   fileKey,
   gitIgnored,
   plainSpecs,
@@ -176,53 +175,6 @@ function readText(f: string): string {
 }
 
 // ── status, sources, facts, skill ───────────────────────────────────────────
-
-export type DomainStatus = {
-  seeded: boolean;
-  on: boolean;
-  topics: number;
-  facts: number;
-  byKind: Record<string, number>;
-  byState: Record<string, number>;
-  malformed: string[];
-  disputed: string[];
-  unfolded: string[];
-  indexBytes: number;
-};
-
-/** what `status` reports (the checkout's knowledge base as it is on disk) */
-export function domainStatus(top: string, main: string): DomainStatus {
-  const st = domainRead(top);
-  const byKind: Record<string, number> = {};
-  const byState: Record<string, number> = {};
-  for (const f of st.facts) {
-    byKind[f.kind] = (byKind[f.kind] ?? 0) + 1;
-    byState[f.state] = (byState[f.state] ?? 0) + 1;
-  }
-  const disputed = [...new Set(st.facts.filter((f) => f.state === 'disputed').map((f) => f.key))].sort();
-  const malformed = [
-    ...st.malformed.map((m) => `${m.file}:${m.lineNo} — ${m.why}`),
-    ...st.misplaced.map((f) => `${f.file}:${f.lineNo} — the key ${f.key} belongs in ${DOMAIN_DIR}/${f.topic}.md`),
-  ];
-  let indexBytes = 0;
-  try {
-    indexBytes = readFileSync(`${top}/${DOMAIN_DIR}/INDEX.md`).length;
-  } catch {
-    indexBytes = 0;
-  }
-  return {
-    seeded: domainSeeded(main),
-    on: domainOn(top),
-    topics: new Set(st.facts.map((f) => f.file)).size,
-    facts: st.facts.length,
-    byKind,
-    byState,
-    malformed,
-    disputed,
-    unfolded: isDir(`${top}/${DOMAIN_DIR}`) ? domainUnfolded(top, 'HEAD').map(([p]) => p) : [],
-    indexBytes,
-  };
-}
 
 function doStatus(repo: string, json: boolean): number {
   const pl = place(repo);

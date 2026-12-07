@@ -104,6 +104,7 @@ import {
   uiPlaywrightMcp,
   uiStack,
 } from '../ui.ts';
+import { DOMAIN_DIR, domainGate, domainOn, domainSeeded, domainStatus } from '../domain.ts';
 import { gsdVersion, installMode } from '../version.ts';
 import { ticketExtract } from '../ticket.ts';
 
@@ -284,6 +285,8 @@ class Doctor {
   jsonItems: string[] = [];
   warnItems: string[] = [];
   warnCount = 0;
+  /** --json "domain": the knowledge base (knowledgeBase fills it in a repo with .planning/) */
+  domainJson: { seeded: boolean; on: boolean; disputed: string[]; unfolded: string[] } = { seeded: false, on: false, disputed: [], unfolded: [] };
   pmAbs = '';
   basereFix: string[] = [];
   base = '';
@@ -1014,6 +1017,9 @@ class Doctor {
 
       // ── phase flow (opt-in: flow = strict, ui_gates = strict) ─────────────
       this.phaseFlow(MAIN, UI_GATES);
+
+      // ── the knowledge base (gsdt-domain) ────────────────────────────────────
+      if (isDir(`${MAIN}/.planning`)) this.knowledgeBase(MAIN, confBase(MAIN));
     }
 
     // ── context ─────────────────────────────────────────────────────────────
@@ -1215,6 +1221,9 @@ class Doctor {
       let s = `{"session_model":"${jstr(DOCTOR_MODEL)}",`;
       s += `"gsd_repo":${IS_GSD_REPO ? 'true' : 'false'},`;
       s += `"context":{"agents":[${ctxAgentsJson}],"big_files":[${ctxFilesJson}]},`;
+      const dj = this.domainJson;
+      const jl = (a: string[]): string => a.map((x) => `"${jstr(x)}"`).join(',');
+      s += `"domain":{"seeded":${dj.seeded},"on":${dj.on},"disputed":[${jl(dj.disputed)}],"unfolded":[${jl(dj.unfolded)}]},`;
       s += `"safe":[${this.safeList.map((a) => `"${a}"`).join(',')}],`;
       s += `"repo":"${jstr(MAIN)}","configured":[${configuredJson}],"provider":{"name":"${jstr(DOCTOR_PROVIDER)}","command":"${jstr(DOCTOR_COMMAND)}","available":${PROVIDER_AVAILABLE},"instruction_file":"${jstr(instructionFile)}","instruction_integrated":${instructionIntegrated},"skill_installed":${skillInstalled},"command_guard":${commandGuard},"native_hook":"${jstr(nativeHook)}"},"count":${this.findings},"findings":[${this.jsonItems.join(',')}],"warnings":[${this.warnItems.join(',')}],"updates":[${this.updatesJson.join(',')}],"notes":[${this.notesJson.join(',')}]}\n`;
       out(s);
@@ -1290,7 +1299,7 @@ class Doctor {
     const known = new Set([
       ...'base wtdir install test premerge flow flow_since flow_skip providers provider agent_command review_provider start_mode compact_at session_name session_prefix remote_control'.split(' '),
       ...'tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '),
-      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish'.split(' '),
+      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study'.split(' '),
       ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model'.split(' '),
     ]);
     const trim = (s: string): string => s.replace(new RegExp(`^${SP}+`), '').replace(new RegExp(`${SP}+$`), '');
@@ -1321,6 +1330,8 @@ class Doctor {
     if (!['', 'warn', 'strict', 'off'].includes(v)) fail(`ui_gates = '${v}' is not a value (use warn, strict or off)`, 'edit .gsd.conf', 'T018');
     v = confGet(MAIN, 'planning_size');
     if (!['', 'warn', 'strict', 'off'].includes(v)) fail(`planning_size = '${v}' is not a value (use warn, strict or off)`, 'edit .gsd.conf', 'T018');
+    v = confGet(MAIN, 'study');
+    if (!['', 'on', 'off'].includes(v)) fail(`study = '${v}' is not a value (use on or off)`, 'edit .gsd.conf', 'T018');
     v = confGet(MAIN, 'batch_finish');
     if (!['', 'auto', 'manual'].includes(v)) fail(`batch_finish = '${v}' is not a value (use auto or manual)`, 'edit .gsd.conf', 'T018');
     v = confGet(MAIN, 'planning_max_kib');
@@ -1427,6 +1438,17 @@ class Doctor {
           fix += ` /gsd-ui-review ${n};`;
         }
       }
+      if (FLOW_ON) {
+        // the requirements (docs/plan-gsdt-domain.md §9): domainGate is the one answer
+        const dg = domainGate(MAIN, pd, p);
+        if (dg.step === 'gap-review' || dg.step === 'approve') {
+          miss += ` requirements(${dg.step})`;
+          fix += ` the gsdt-domain skill, ${dg.step} (${p}-REQS-DRAFT.md is not approved);`;
+        } else if (dg.step === 'keep') {
+          miss += ' keep';
+          fix += ` the gsdt-domain skill, part keep → ${p}-DOMAIN.md;`;
+        }
+      }
       if (UI_ON && uiPhaseScreens(pd, p)) {
         if (flowHas('UI-CHECK.md')) {
           const cs = uiCheckState(MAIN, pd, p, 'nostale');
@@ -1452,6 +1474,52 @@ class Doctor {
     }
     if (skipped !== '') this.tip(`not checked (flow_skip in .gsd.conf):${skipped}`);
     if (debt === 0) this.pass(`every merged phase since ${SINCE} carries its mandatory artifacts (${checked} checked)`);
+  }
+
+  /**
+   * the knowledge base (docs/plan-gsdt-domain.md §10): T091 = disputed facts (a warning);
+   * notes: not seeded, a big INDEX.md, malformed fact lines, phase files not folded yet, and
+   * (without flow = strict, which makes them T040) merged phases whose requirements or keep
+   * step is open. Read-only.
+   */
+  knowledgeBase(MAIN: string, BASE: string): void {
+    const seeded = domainSeeded(MAIN);
+    const on = domainOn(MAIN);
+    const off = confGet(MAIN, 'study') === 'off';
+    this.domainJson = { seeded, on, disputed: [], unfolded: [] };
+    if (!seeded && !isFile(`${MAIN}/${DOMAIN_DIR}/INDEX.md`)) {
+      if (!off) this.tip(`no knowledge base (${DOMAIN_DIR}/INDEX.md is not on '${BASE}') — gsdt-domain seed fills it once, then each phase studies its field first (study = off in .gsd.conf: never)`);
+      return;
+    }
+    this.section('knowledge base');
+    const st = domainStatus(MAIN, MAIN);
+    this.domainJson = { seeded, on, disputed: st.disputed, unfolded: st.unfolded };
+    if (!seeded) this.note(`${DOMAIN_DIR}/INDEX.md is in the main checkout but not on '${BASE}' — commit it (a seed that did not land: gsdt-domain seed --resume)`);
+    else this.pass(`knowledge base: ${st.facts} fact(s) in ${st.topics} topic file(s)${off ? ' (study = off: the phases do not use it)' : ''}`);
+    if (st.disputed.length > 0) {
+      const keys = st.disputed.join(', ');
+      this.warn(`${st.disputed.length} disputed fact(s) in ${DOMAIN_DIR}/: ${keys} — two phases said different things; later phases do not see them`, `ask the user which holds, then in the main checkout: gsdt-domain resolve ${st.disputed[0]}`, 'T091');
+    }
+    if (st.indexBytes > 2048) this.note(`${DOMAIN_DIR}/INDEX.md is ${Math.ceil(st.indexBytes / 1024)} KiB (over ~2 KiB): every phase reads it first — keep it a short list of topics`);
+    if (st.malformed.length > 0) this.note(`${st.malformed.length} line(s) in ${DOMAIN_DIR}/ look like facts but do not parse (the fold skips them): ${st.malformed[0]}${st.malformed.length > 1 ? ' …' : ''}`);
+    if (st.unfolded.length > 0) this.note(`${st.unfolded.length} phase file(s) not folded into ${DOMAIN_DIR}/ yet: ${st.unfolded.join(', ')} — gsdt-domain fold (main checkout on '${BASE}')`);
+    if (confGet(MAIN, 'flow') === 'strict' || !on) return;
+    const rm = readFileText(`${MAIN}/.planning/ROADMAP.md`) ?? '';
+    for (const l of lineList(rm)) {
+      const mm = /^- \[x\] \*\*Phase ([0-9]+(\.[0-9]+)?):.*/.exec(l);
+      if (!mm) continue;
+      const n = mm[1] as string;
+      const ni = asInt64(n.split('.')[0] as string);
+      const nd = n.includes('.') ? `.${n.slice(n.indexOf('.') + 1)}` : '';
+      for (const c of [`${ni.toString().padStart(2, '0')}${nd}`, `${ni}${nd}`]) {
+        const name = sortedNames(`${MAIN}/.planning/phases`).find((x) => x.startsWith(`${c}-`) && isDir(`${MAIN}/.planning/phases/${x}`));
+        if (name === undefined) continue;
+        const dg = domainGate(MAIN, `${MAIN}/.planning/phases/${name}`, c);
+        if (dg.step === 'gap-review' || dg.step === 'approve') this.note(`Phase ${n} merged with its requirements not approved (${dg.step}: ${dg.why}) — flow = strict makes this a finding`);
+        else if (dg.step === 'keep') this.note(`Phase ${n} merged without its keep step (${c}-DOMAIN.md) — what it learned is not in the knowledge base`);
+        break;
+      }
+    }
   }
 
   safeLabel(a: string): string {

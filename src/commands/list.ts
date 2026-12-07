@@ -12,6 +12,7 @@ import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { git, isDir, isFile, lf, pendingTodos } from '../common.ts';
 import { flowNext } from './flow-next.ts';
+import { DOMAIN_DIR, domainStatus } from '../domain.ts';
 import { ago, readSessions, type SessionNote, type SessionState } from '../sessions.ts';
 import { staleHooksNotice } from '../provider.ts';
 import { updateNotice } from '../version.ts';
@@ -269,6 +270,8 @@ export type ListInput = {
   show?: (s: string) => string;
   /** worktrees and sessions in flight (none: no section) */
   flight?: Flight;
+  /** the keys of disputed facts in .planning/domain/ (none: no line) */
+  disputed?: string[];
 };
 
 const escRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -500,6 +503,8 @@ export function renderList(inp: ListInput): string {
     const boxes = t.boxes > 0 ? ` (${t.boxes} open checkbox${t.boxes === 1 ? '' : 'es'})` : '';
     out += `\n  todos waiting: ${t.files} in .planning/todos/pending${boxes} — /gsd-capture --list;\n  a phase-sized one → /gsd-capture --backlog, then /gsd-review-backlog\n`;
   }
+  const d = inp.disputed ?? [];
+  if (d.length > 0) out += `\n  disputed facts in .planning/domain/: ${d.join(', ')} — ask the user which holds, then gsdt-domain resolve <key>\n`;
   return out;
 }
 
@@ -576,6 +581,7 @@ export function gather(main: string, ms?: Milestone): Gathered {
     branches,
     batches,
     todos: ms ? undefined : pendingTodos(main),
+    disputed: ms || !isDir(`${main}/${DOMAIN_DIR}`) ? [] : domainStatus(main, main).disputed,
     ...(ms ? {} : { flight: buildFlight(main, branches, batches, wt, readSessions(main)) }),
     phasesRoot: ms ? ms.phasesRoot : `${planning}/phases`,
     ...(ms ? { milestone: ms.version } : {}),
@@ -593,6 +599,8 @@ export type RepoStatus = {
   /** Claude sessions of this repo outside the phase and batch worktrees */
   otherSessions: (FlightSession & { where: string })[];
   todos: { files: number; boxes: number };
+  /** the keys of disputed facts in .planning/domain/ (only when there are some) */
+  disputed?: string[];
   /** when this was read, ms since the epoch */
   at: number;
 };
@@ -611,6 +619,7 @@ export function repoStatus(main: string, g: Gathered): RepoStatus {
     batches: g.batches.map((b) => ({ branch: b, worktree: g.wt.get(b) ?? null, sessions: rowOf.get(b)?.sessions ?? [] })),
     otherSessions: g.flight?.others ?? [],
     todos: g.todos ?? { files: 0, boxes: 0 },
+    ...((g.disputed ?? []).length > 0 ? { disputed: g.disputed } : {}),
     at: g.flight?.now ?? Date.now(),
   };
 }

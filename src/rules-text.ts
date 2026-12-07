@@ -39,6 +39,27 @@ phase, a quick task, a batch and plain chat. Then say what you checked, and ask
 only about what you could not check.
 `;
 
+// In a repo with a knowledge base (gsdt-domain seed; `rulesText(ui, true)`):
+// the order and the human decisions name the requirements steps, and
+// RULES_DOMAIN is added. Each pair is swapped whole in RULES_BASE.
+export const RULES_ORDER_PLAIN = `ticket (with a tracker) → discuss → UI decision → with screens: design`;
+export const RULES_ORDER_DOMAIN = `ticket (with a tracker) → study → requirements draft → gap review →
+requirements approval → discuss → keep → UI decision → with screens: design`;
+export const RULES_HUMAN_PLAIN = `The human decisions are discuss,
+the design system and sketch,`;
+export const RULES_HUMAN_DOMAIN = `The human decisions are the
+requirements (the sheet), discuss, the design system and sketch,`;
+
+export const RULES_DOMAIN = `
+Knowledge base: this repo keeps what it knows about its field in
+\`.planning/domain/\` (\`INDEX.md\` first). Read \`INDEX.md\` and the topic it
+points to before a product choice, a requirement or an answer about how the
+business works. A fact marked \`disputed\` is not a fact: ask the user. A phase
+never writes \`.planning/domain/\`; its \`keep\` step writes \`<P>-DOMAIN.md\`
+and the finish folds it in. The \`gsdt-domain\` skill says how
+(\`gsdt-domain skill\` prints its path).
+`;
+
 export const RULES_SCREENS = `
 Screens: every screen uses the design system in \`.planning/design/DESIGN.md\`
 (tokens, components, page templates) — don't invent new styles. In a new

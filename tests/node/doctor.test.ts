@@ -10,6 +10,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, r
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { rulesText } from '../../src/provider.ts';
+import { domainHash } from '../../src/domain.ts';
 import { PKG, WIN, count, exec, farm, fwd, git, gitOk, gitTry, gsdt, hostPath, joinPath, read, slashes, stubExe, tmp, winSkip, write } from './g2-helpers.ts';
 import type { Env } from './g2-helpers.ts';
 
@@ -551,6 +552,83 @@ describe('flow debt: flow_skip leaves out single phases (T040)', () => {
     conf(S, 'base = develop\nflow = strict\nflow_skip = 3, four\n');
     json(S);
     has("flow_skip has 'four'");
+  });
+});
+
+describe('the knowledge base (gsdt-domain): study, T091, T040, the "domain" field', () => {
+  const K = path.join(WORK, 'kb');
+  const dj = (): { seeded: boolean; on: boolean; disputed: string[]; unfolded: string[] } => (JSON.parse(OUT.split('\n').filter((l) => l.startsWith('{')).pop() ?? '{}') as { domain: { seeded: boolean; on: boolean; disputed: string[]; unfolded: string[] } }).domain;
+  it('not seeded: "domain" says so; no T091; the tip only with --verbose', () => {
+    mkrepo(K);
+    json(K);
+    assert.deepEqual(dj(), { seeded: false, on: false, disputed: [], unfolded: [] });
+    hasnt('"T091"');
+    doc(K);
+    has('no knowledge base (.planning/domain/INDEX.md is not on \'develop\')');
+    OUT = gsdt('doctor', ['--repo', K], { env: baseEnv() }).out;
+    hasnt('no knowledge base');
+  });
+  it('study = on and off are values; anything else → T018; study is a known key', () => {
+    conf(K, 'base = develop\nstudy = off\n');
+    json(K);
+    hasnt('"T017"');
+    hasnt('"T018"');
+    conf(K, 'base = develop\nstudy = maybe\n');
+    json(K);
+    has("study = 'maybe' is not a value");
+    conf(K, 'base = develop\n');
+  });
+  it('seeded with a disputed fact and an unfolded phase file → T091 (a warning), notes, the field', () => {
+    write(path.join(K, '.planning', 'domain', 'INDEX.md'), '# Index\n\n- approval.md — approvals\n');
+    write(path.join(K, '.planning', 'domain', 'approval.md'), '# approval\n\n- [rule·disputed] approval.window — 30 days (a.ts:1, 2026-12-01)\n- [rule·disputed] approval.window — 60 days (b.ts:1, 2026-12-02)\n- [rule·confirmed] approval.bad — no source\n');
+    write(path.join(K, '.planning', 'phases', '02-two', '02-DOMAIN.md'), 'nothing: nothing lasting\n');
+    gitOk(K, ['add', '-A']);
+    gitOk(K, ['commit', '-qm', 'seed']);
+    json(K);
+    const d = dj();
+    assert.equal(d.seeded, true);
+    assert.equal(d.on, true);
+    assert.deepEqual(d.disputed, ['approval.window']);
+    assert.deepEqual(d.unfolded, ['.planning/phases/02-two/02-DOMAIN.md']);
+    has('"code":"T091"');
+    hasnt(/"findings":\[[^\]]*T091/);
+    has('gsdt-domain resolve approval.window');
+    doc(K);
+    has('1 phase file(s) not folded');
+    has('do not parse');
+  });
+  it('a big INDEX.md is a note', () => {
+    appendTo(path.join(K, '.planning', 'domain', 'INDEX.md'), `${'- x.md — a topic that goes on and on\n'.repeat(80)}`);
+    doc(K);
+    has(/INDEX\.md is [0-9]+ KiB/);
+    gitOk(K, ['checkout', '--', '.planning/domain/INDEX.md']);
+  });
+  it('a merged phase whose draft waits: T040 under flow = strict, a note otherwise; keep open the same', () => {
+    const pd = path.join(K, '.planning', 'phases', '03-three');
+    write(path.join(pd, '03-BRIEFING.md'), 'level: targeted\n');
+    write(path.join(pd, '03-REQS-DRAFT.md'), '# reqs\n');
+    write(path.join(pd, '03-CONTEXT.md'), '# c\n');
+    writeFileSync(path.join(K, '.planning', 'ROADMAP.md'), '# Roadmap\n\n- [x] **Phase 3: Three**\n\n### Phase 1: One\n\n### Phase 2: Two\n\n### Phase 3: Three\n');
+    gitOk(K, ['add', '-A']);
+    gitOk(K, ['commit', '-qm', 'phase 3 merged']);
+    doc(K);
+    has('Phase 3 merged with its requirements not approved (gap-review');
+    hasnt('"T040"');
+    conf(K, 'base = develop\nflow = strict\n');
+    json(K);
+    has(/Phase 3 merged without:[^"]*requirements\(gap-review\)/);
+    // approved, no keep → keep
+    write(path.join(pd, '03-SPEC.md'), '# spec\n');
+    rmSync(path.join(pd, '03-REQS-DRAFT.md'));
+    write(path.join(pd, '03-SPEC-APPROVAL.md'), `spec: ${domainHash('# spec\n')}\n`);
+    gitOk(K, ['add', '-A']);
+    gitOk(K, ['commit', '-qm', 'approved']);
+    json(K);
+    has(/Phase 3 merged without:[^"]* keep/);
+    hasnt('requirements(');
+    conf(K, 'base = develop\n');
+    doc(K);
+    has('Phase 3 merged without its keep step (03-DOMAIN.md)');
   });
 });
 

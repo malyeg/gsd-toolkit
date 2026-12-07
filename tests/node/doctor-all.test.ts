@@ -82,7 +82,7 @@ describe('doctor --all', () => {
     const r = all([]);
     const o = strip(r.out);
     assert.equal(r.status, 1, o);
-    assert.match(o, /✔ good\s+ok\s+/);
+    assert.match(o, /✔ good\s+ok · no knowledge base\s+/);
     assert.match(o, /✖ bad\s+\d+ findings?: T0\d\d/);
     assert.match(o, new RegExp(`${GONE.replace(/\\/g, '/').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} no longer exists`));
     assert.match(o, /2 repos, 1 with findings — run gsdt-doctor in a repo for details/);
@@ -196,6 +196,29 @@ describe('gsdt-repos', () => {
     assert.equal(np.status, 2, np.out + np.stderr);
     assert.match(np.out + np.stderr, /no \.gsd\.conf with GSD settings \(only tracker keys\)/);
     assert.equal(guard('gsd-autonomous').status, 0);
+  });
+
+  it('the knowledge base: "N disputed" on the row, the "domain" field in --json; no mark of its own', () => {
+    const KB = path.join(WORK, 'kbrepo');
+    mkrepo(KB);
+    gsdt('init', ['--no-launch', '--no-commit'], { env: env(), cwd: KB });
+    write(path.join(KB, '.planning', 'domain', 'INDEX.md'), '# Index\n\n- approval.md — approvals\n');
+    write(path.join(KB, '.planning', 'domain', 'approval.md'), '# approval\n\n- [rule·confirmed] approval.days — 30 days (a.ts:1, 2026-12-01)\n');
+    gitOk(KB, ['add', '-A']);
+    gitOk(KB, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'seed']);
+    writeFileSync(REG, `${KB}\n`);
+    let o = strip(gsdt('repos', [], { env: env() }).out);
+    assert.match(o, /kbrepo\s+ok\s+/, 'seeded, nothing disputed: no words');
+    assert.doesNotMatch(o, /knowledge base|disputed/);
+    write(path.join(KB, '.planning', 'domain', 'approval.md'), '# approval\n\n- [rule·disputed] approval.days — 30 days (a.ts:1, 2026-12-01)\n- [rule·disputed] approval.days — 60 days (b.ts:1, 2026-12-02)\n');
+    o = strip(gsdt('repos', [], { env: env() }).out);
+    assert.match(o, /⚠ kbrepo\s+1 warning: T091 · 1 disputed\s+/, o);
+    const j = JSON.parse(gsdt('repos', ['--json'], { env: env() }).stdout) as { domain?: { seeded: boolean; disputed: string[] } }[];
+    assert.equal(j[0]?.domain?.seeded, true);
+    assert.deepEqual(j[0]?.domain?.disputed, ['approval.days']);
+    // gsdt-list: one line under the table
+    const l = gsdt('list', ['--repo', KB], { env: env() }).out;
+    assert.match(l, /disputed facts in \.planning\/domain\/: approval\.days — ask the user which holds, then gsdt-domain resolve <key>/, l);
   });
 
   it('a repo with only warnings (T027): ⚠, counted apart, exit 0', () => {

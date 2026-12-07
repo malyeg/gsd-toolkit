@@ -14,6 +14,11 @@ import {
   RULES_RECORDING,
   RULES_BASE,
   RULES_SCREENS,
+  RULES_DOMAIN,
+  RULES_HUMAN_DOMAIN,
+  RULES_HUMAN_PLAIN,
+  RULES_ORDER_DOMAIN,
+  RULES_ORDER_PLAIN,
 } from './rules-text.ts';
 import { claudeEnv, parseJson } from './claude-settings.ts';
 import type { JVal } from './claude-settings.ts';
@@ -340,8 +345,10 @@ export function providerInstructionIntegrated(repo: string, provider: string): b
 // ── the generated text (one definition; byte-identical with the bash) ───────
 
 /** gsd_rules_text — ui 'on'|'off' (off leaves out the screens paragraph); ends with a newline */
-export function rulesText(ui = 'on'): string {
-  return `${RULES_BASE}${ui === 'off' ? '' : RULES_SCREENS}${RULES_ASKING}${RULES_RECORDING}\n`;
+/** the toolkit's rules; `domain` = the repo has a knowledge base (domainSeeded, study not off) */
+export function rulesText(ui = 'on', domain = false): string {
+  const base = domain ? RULES_BASE.replace(RULES_ORDER_PLAIN, () => RULES_ORDER_DOMAIN).replace(RULES_HUMAN_PLAIN, () => RULES_HUMAN_DOMAIN) : RULES_BASE;
+  return `${base}${domain ? RULES_DOMAIN : ''}${ui === 'off' ? '' : RULES_SCREENS}${RULES_ASKING}${RULES_RECORDING}\n`;
 }
 
 /** gsd_repo_values — providers, default provider, base, worktree dir, [ui_gates, flow]; ends with a newline */
