@@ -926,7 +926,7 @@ class Doctor {
             else if (kind === 'NOROW') fail(`Phase ${a} has no checklist row — completing it ticks nothing, silently`, EDIT, 'T022');
             else if (kind === 'NOPROG') fail(`Phase ${a} is missing from the Progress table`, EDIT, 'T023');
           }
-          note("cross-references in a checklist row must read 'phase-13', never 'Phase 13'");
+          if (/^TICK\|/m.test(audit)) note("cross-references in a checklist row must read 'phase-13', never 'Phase 13'");
           if (BR !== '') note(`these may all clear with:  git merge ${confBase(MAIN)}`);
         }
         // T027 — merged with every plan run, but never marked complete (main checkout only: a worktree's copy is in flight)
