@@ -126,7 +126,8 @@ test('uiDesignWhat: what is open, in words', () => {
   assert.match(uiDesignWhat('badstyle'), /style sketch that is not there/);
   assert.match(uiDesignWhat('fewstyles'), /short of 3 style options/);
   assert.match(uiDesignWhat('nowinner'), /waiting for the user to pick/);
-  for (const s of ['missing', 'stub', 'ok'] as const) assert.equal(uiDesignWhat(s), s, 'the old states keep their word');
+  for (const s of ['missing', 'ok'] as const) assert.equal(uiDesignWhat(s), s, 'these states keep their word');
+  assert.equal(uiDesignWhat('stub'), 'not filled yet (still the stub)');
 });
 
 const JOB = {

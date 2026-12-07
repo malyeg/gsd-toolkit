@@ -178,6 +178,8 @@ export function uiDesignWhat(state: DesignState): string {
       return `short of ${UI_STYLE_OPTIONS} style options in its style sketch`;
     case 'nowinner':
       return 'waiting for the user to pick one of the style options';
+    case 'stub':
+      return 'not filled yet (still the stub)';
     default:
       return state;
   }

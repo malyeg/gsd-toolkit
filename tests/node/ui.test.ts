@@ -567,6 +567,14 @@ test('gsdt-doctor T080: a project with screens and no design system', () => {
   conf(D, 'ui_gates = warn\ntracker = clickup\n');
   has('a tracker → the claim names --ticket', t080(json(D).warnings)[0]?.fix ?? '', 'gsdt-start -n "Design system" --ticket <id> (a phase of its own');
 
+  // a roadmap that already has the phase (gsdt-init reserves it): start that one, not a second
+  conf(D, 'ui_gates = warn\n');
+  w(path.join(D, '.planning/ROADMAP.md'), '# Roadmap\n\n- [x] **Phase 1: Foundation**\n- [ ] **Phase 02: Design system**\n\n### Phase 1: Foundation\n### Phase 02: Design system\n### Phase 3: Web\n');
+  has('a "Design system" phase on the roadmap, not ticked → gsdt-start -p <N>', t080(json(D).warnings)[0]?.fix ?? '', 'gsdt-start -p 02 (the roadmap\'s "Design system" phase: the user picks one of three built style options');
+  w(path.join(D, '.planning/ROADMAP.md'), '# Roadmap\n\n- [x] **Phase 2: Design system**\n\n### Phase 2: Design system\n### Phase 3: Web\n');
+  has('…ticked (done, yet no DESIGN.md) → a new phase', t080(json(D).warnings)[0]?.fix ?? '', START);
+  w(path.join(D, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 3: Web\n');
+
   // (e) strict: a finding, the same fix
   conf(D, 'ui_gates = strict\n');
   j = json(D);

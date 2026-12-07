@@ -79,6 +79,7 @@ import {
 import { doctorAll } from '../doctor-all.ts';
 import { localFiles, missingIn } from '../local-files.ts';
 import { roadmapAudit, unmarkedDone } from '../roadmap.ts';
+import { roadmapDesignPhase } from '../reserved.ts';
 import {
   coreUpdateHow,
   gsdCached,
@@ -985,7 +986,12 @@ class Doctor {
             : `this project has screens (${screensWhy}) but its design system is not ready: .planning/design/DESIGN.md is ${uiDesignWhat(ds)} — each phase invents its own styles`;
           let fix: string;
           if (HERE === MAIN) {
-            fix = `gsdt-start -n "Design system"${this.tracker !== 'none' ? ' --ticket <id>' : ''} (a phase of its own: the user picks one of three built style options, or style: existing <where> for the look the screens already have; no screens after all: ui_gates = off in .gsd.conf)`;
+            // a roadmap that already has the phase (gsdt-init reserves it): start that one, never a second
+            const onRoadmap = roadmapDesignPhase(readFileText(`${HERE}/.planning/ROADMAP.md`) ?? '');
+            const how = 'the user picks one of three built style options, or style: existing <where> for the look the screens already have; no screens after all: ui_gates = off in .gsd.conf)';
+            fix = onRoadmap !== ''
+              ? `gsdt-start -p ${onRoadmap} (the roadmap's "Design system" phase: ${how}`
+              : `gsdt-start -n "Design system"${this.tracker !== 'none' ? ' --ticket <id>' : ''} (a phase of its own: ${how}`;
           } else {
             const pm = /^phase-([0-9]+(?:\.[0-9]+)?)-/.exec(BR);
             fix = `${pm ? `gsdt-flow-next ${pm[1]}` : 'gsdt-ui design'} (its design-system step: three style options, then fill DESIGN.md)`;
