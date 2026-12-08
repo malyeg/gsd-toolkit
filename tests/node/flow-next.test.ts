@@ -14,6 +14,8 @@ import { uiFixAccept, uiFixApproval, uiFixCheck, uiFixLook } from './ui-fixture.
 const REPO = tmp('r');
 const PD = path.join(REPO, '.planning', 'phases', '07-thing');
 mkdirSync(PD, { recursive: true });
+// the phase's requirements: without a SPEC (or a roadmap section) the owner test has nothing to test against
+write(path.join(PD, '07-SPEC.md'), '# Requirements\n\n1. A thing works.\n');
 git(REPO, 'init', '-q', '-b', 'develop');
 git(REPO, 'commit', '-q', '--allow-empty', '-m', 'init');
 git(REPO, 'checkout', '-q', '-b', 'phase-7-thing');
@@ -210,6 +212,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   const U = tmp('u');
   const UPD = path.join(U, '.planning', 'phases', '05-shop');
   mkdirSync(UPD, { recursive: true });
+  write(path.join(UPD, '05-SPEC.md'), '# Requirements\n\n1. A shopper buys a thing.\n');
   git(U, 'init', '-q', '-b', 'develop');
   git(U, 'commit', '-q', '--allow-empty', '-m', 'init');
   git(U, 'checkout', '-q', '-b', 'phase-5-shop');

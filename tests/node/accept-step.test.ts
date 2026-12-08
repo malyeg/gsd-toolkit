@@ -240,3 +240,51 @@ describe('gsdt-ui sheet: the owner test on top', () => {
     assert.equal(h, page, 'a test of other pictures is not shown');
   });
 });
+
+describe('doctor T040: the owner test of a merged phase', () => {
+  it('only a file that says it failed (a fail with no owner line, or status: error) — never missing or stale', () => {
+    const { main, wt, pd } = phase('doctor', 'base = develop\ninstall = none\nflow = strict\n');
+    write(path.join(wt, '.planning/ROADMAP.md'), '# Roadmap\n\n- [x] **Phase 5: Shop**\n\n### Phase 5: Shop\n\n**Goal**: buy things\n');
+    const land = (): void => {
+      git(wt, 'add', '-A');
+      git(wt, 'commit', '-qm', 'landed', '--allow-empty');
+      git(main, 'merge', '-q', '--ff-only', 'phase-5-shop');
+    };
+    type F = { code: string; message: string; fix: string };
+    const t040 = (): F | undefined => {
+      const r = gsdt('doctor', ['--json', '--repo', main], { env: { GSD_TRACKER: undefined } });
+      const j = JSON.parse(r.stdout) as { findings: F[] };
+      return j.findings.find((f) => f.code === 'T040' && f.message.startsWith('Phase 5 '));
+    };
+    // landed with no owner test (before the step existed): no acceptance debt
+    land();
+    let f = t040();
+    hasnt('no file: not listed', f?.message ?? '', 'acceptance');
+    hasnt('…no run fix', f?.fix ?? '', 'gsdt-accept');
+    // a fail line with no owner line: listed, with the overrule and the audit
+    uiFixAccept(wt, pd, '05', { results: FAIL });
+    land();
+    f = t040();
+    has('failed: listed', f?.message ?? '', 'acceptance(failed)');
+    has('…the overrule on the base, or an audit', f?.fix ?? '', 'the owner test failed (A3): with the owner\'s yes, in the main checkout, gsdt-accept overrule 5 <A-id> --by "<who>: <why>"; or fix the screen and look again with gsdt-accept audit --phase 5');
+    hasnt('…never gsdt-accept run', f?.fix ?? '', 'gsdt-accept run');
+    // stale (another capture) but failed: still listed
+    uiFixAccept(wt, pd, '05', { results: FAIL, capture: 'cap0' });
+    land();
+    has('stale and failed: listed', t040()?.message ?? '', 'acceptance(failed)');
+    // stale and passed: not listed
+    uiFixAccept(wt, pd, '05', { capture: 'cap0' });
+    land();
+    hasnt('stale, no fail: not listed', t040()?.message ?? '', 'acceptance');
+    // the owner's word: not listed
+    uiFixAccept(wt, pd, '05', { results: FAIL, owner: [{ id: 'A3', text: 'accepted 2026-12-08 Mo: fine' }] });
+    land();
+    hasnt('overruled: not listed', t040()?.message ?? '', 'acceptance');
+    // could not run: listed, with the audit
+    uiFixAccept(wt, pd, '05', { error: 'nothing answers' });
+    land();
+    f = t040();
+    has('error: listed', f?.message ?? '', 'acceptance(failed)');
+    has('…look again with an audit', f?.fix ?? '', 'the last owner test could not run: look again with gsdt-accept audit --phase 5');
+  });
+});

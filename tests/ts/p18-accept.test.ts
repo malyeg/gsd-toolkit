@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
-  ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptFiles, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
+  ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptAuditInputs, acceptFiles, acceptFixesText, acceptMergedFailed, acceptUrlLocal, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
   acceptSecretNames, acceptSpec, acceptStatusOf, acceptStep, acceptTestsRead, acceptTestsText, acceptText, acceptUnclear,
   acceptWalkFromReport, acceptWalkRead, acceptWalkText, acceptWidth, checkPictures, layoutJobs, layoutPagesOf, roadmapPhaseSection, scenarioHash,
 } from '../../src/accept.ts';
@@ -623,4 +623,175 @@ test('the sheet: the owner test on top, escaped, only for this capture', () => {
   assert.equal(acceptSheetApply(one, `${ACCEPT_SHEET_START}\nB\n${ACCEPT_SHEET_END}\n`), one.replace('\nA\n', '\nB\n'));
   assert.equal(acceptSheetApply(one, ''), page);
   assert.equal(acceptSheetApply('<html><body>\n<p>x</p>', `${ACCEPT_SHEET_START}\n`), `<html><body>\n${ACCEPT_SHEET_START}\n<p>x</p>`, 'no status line: right after <body>');
+});
+
+// ── nothing to test against (the step could never become ok) ────────────────
+
+test('acceptStep: no <P>-SPEC.md and no roadmap section → none (no-requirements), never a loop', () => {
+  const main = repo(path.join(tmp(), 'noreqs'), 'base = develop\n');
+  const pd = path.join(main, '.planning/phases/07-visits');
+  write(path.join(pd, '07-LAYOUT.md'), 'user: the receptionist\npages: /visits\n');
+  write(path.join(pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: cap1\n---\n');
+  // no ROADMAP.md at all
+  let s = acceptStep(main, pd, '07', main);
+  assert.deepEqual([s.state, s.open, s.noRequirements], ['none', false, true]);
+  assert.equal(s.why, 'nothing to test against: no 07-SPEC.md and no section for the phase in .planning/ROADMAP.md');
+  // a roadmap without the phase's section: still none
+  write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n- [ ] **Phase 7: Visits**\n\n### Phase 8: Other\n\n**Goal**: x\n');
+  assert.equal(acceptStep(main, pd, '07', main).state, 'none');
+  // an empty SPEC is no requirements either
+  write(path.join(pd, '07-SPEC.md'), '\n');
+  assert.equal(acceptStep(main, pd, '07', main).noRequirements, true);
+  // the section: missing (the step opens)
+  write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 7: Visits\n\n**Goal**: book visits\n');
+  s = acceptStep(main, pd, '07', main);
+  assert.equal(s.state, 'missing');
+  assert.equal(s.noRequirements, undefined);
+  // a SPEC alone: missing too
+  rmSync(path.join(main, '.planning/ROADMAP.md'));
+  write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. A visit date is today or later.\n');
+  assert.equal(acceptStep(main, pd, '07', main).state, 'missing');
+  // the conditions before it still answer first (no screens)
+  rmSync(path.join(pd, '07-SPEC.md'));
+  rmSync(path.join(pd, '07-LAYOUT.md'));
+  assert.match(acceptStep(main, pd, '07', main).why, /no screens/);
+});
+
+// ── doctor T040 for a merged phase: only a file that says it failed ─────────
+
+test('acceptMergedFailed: a fail line with no owner line, or status: error; never missing or stale', () => {
+  const main = repo(path.join(tmp(), 'merged'), 'base = develop\n');
+  const pd = path.join(main, '.planning/phases/07-visits');
+  write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 7: Visits\n\n**Goal**: book visits\n');
+  write(path.join(pd, '07-LAYOUT.md'), 'user: the receptionist\npages: /visits\n');
+  write(path.join(pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: cap1\n---\n');
+  write(path.join(pd, '07-UI-REVIEW.md'), 'review\n');
+  const F = acceptFiles(pd, '07');
+  const spec = acceptSpec(main, pd, '07').hash;
+  assert.equal(acceptMergedFailed(main, pd, '07', main), null, 'no file: landed before the step — no debt');
+  write(F.acc, acceptText({ ...W0, spec, capture: 'cap0' }));
+  assert.deepEqual(acceptMergedFailed(main, pd, '07', main), { error: false, ids: ['A2'], why: 'failed: A2 A visit cannot be booked in the past' }, 'a fail line, even when stale');
+  write(F.acc, acceptText({ ...W0, spec, owner: [{ id: 'A2', text: 'accepted 2026-12-09 Mo: fine' }] }));
+  assert.equal(acceptMergedFailed(main, pd, '07', main), null, 'the owner accepted it');
+  write(F.acc, acceptText({ ...W0, status: 'error', reason: 'walk', error: 'sign-in failed', results: [] }));
+  assert.deepEqual(acceptMergedFailed(main, pd, '07', main), { error: true, ids: [], why: 'the last owner test could not run: sign-in failed' });
+  write(F.acc, acceptText({ ...W0, spec, status: 'passed', results: RESULTS.filter((r) => r.verdict !== 'fail') }));
+  assert.equal(acceptMergedFailed(main, pd, '07', main), null, 'passed');
+  write(F.acc, 'status: retry\n');
+  assert.equal(acceptMergedFailed(main, pd, '07', main), null, 'a file that does not count (missing) is no debt');
+  write(F.acc, acceptText({ ...W0, spec }));
+  write(path.join(main, '.gsd.conf'), 'base = develop\nacceptance = off\n');
+  assert.equal(acceptMergedFailed(main, pd, '07', main), null, 'acceptance = off');
+});
+
+// ── the audit (docs/plan-acceptance.md §8) ──────────────────────────────────
+
+test('acceptUrlLocal: this machine by its host (new URL), never a prefix', () => {
+  const local = ['http://localhost', 'http://localhost:3000/', 'https://LOCALHOST:8443/x', 'http://127.0.0.1', 'http://127.0.0.1:5173/app', 'http://[::1]', 'http://[::1]:3000/'];
+  for (const u of local) assert.equal(acceptUrlLocal(u).local, true, u);
+  const remote = [
+    'http://localhost.example.com', 'http://localhost.example.com:3000', 'http://127.0.0.1.example.com', 'http://127.0.0.1.nip.io',
+    'https://app.example.com', 'http://localhost@evil.example.com/', 'http://evil.example.com/?localhost', 'http://evil.example.com/#127.0.0.1',
+    'http://10.0.0.5:3000', 'http://192.168.1.2', 'http://[::2]', 'http://localhost.', 'ftp://localhost/', 'file:///tmp/x', 'localhost:3000', 'not a url', '',
+  ];
+  for (const u of remote) assert.equal(acceptUrlLocal(u).local, false, u);
+  assert.equal(acceptUrlLocal('http://localhost.example.com:3000').host, 'localhost.example.com');
+  assert.equal(acceptUrlLocal('http://[::1]:3000').host, '[::1]');
+  assert.equal(acceptUrlLocal('nope').host, '');
+});
+
+test('acceptAuditInputs: the three forms, and each refused combination', () => {
+  const main = repo(path.join(tmp(), 'audit'), 'base = develop\n');
+  const pd = path.join(main, '.planning/phases/07-visits');
+  write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 7: Visits\n\n**Goal**: book visits\n\n### Phase 8: Old\n\n**Goal**: old screens\n');
+  const LAYOUT = 'user: the receptionist\npages: /visits\nurl: http://localhost:3000\n\n## Sign in\nstart: /login\n- fill: Password = {env:UAT_PW}\n- click: Sign in\n';
+  write(path.join(pd, '07-LAYOUT.md'), LAYOUT);
+  write(path.join(main, '.planning/phases/08-old/08-PLAN.md'), 'x\n');
+  const elsewhere = tmp();
+  const pages = write(path.join(elsewhere, 'pages.md'), LAYOUT);
+  const reqs = write(path.join(elsewhere, 'reqs.md'), '# What we want\n\n1. A visit is booked for today or later.\n');
+  const ask = (o: Partial<Parameters<typeof acceptAuditInputs>[0]>): ReturnType<typeof acceptAuditInputs> => acceptAuditInputs({ checkout: main, phase: '', file: '', reqs: '', cwd: elsewhere, ...o });
+  const no = (o: Partial<Parameters<typeof acceptAuditInputs>[0]>, code: number, reason: string, msg: RegExp): void => {
+    const r = ask(o);
+    assert.equal(r.ok, false, JSON.stringify(o));
+    if (r.ok) return;
+    assert.deepEqual([r.code, r.reason], [code, reason], `${JSON.stringify(o)}: ${r.error}`);
+    assert.match(r.error, msg);
+  };
+  // --phase <N>: its roadmap section (no SPEC), its own LAYOUT
+  let r = ask({ phase: '7' });
+  assert.ok(r.ok);
+  if (r.ok) {
+    assert.deepEqual([r.form, r.n, r.p, r.label, r.pages], ['phase', '7', '07', 'phase 7', path.join(pd, '07-LAYOUT.md')]);
+    assert.match(r.spec.text, /book visits/);
+    assert.equal(r.spec.thin, true);
+  }
+  write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. A visit date is today or later.\n');
+  r = ask({ phase: '07' });
+  assert.ok(r.ok && r.spec.read === '07-SPEC.md' && r.spec.thin === false, 'the SPEC first; 07 = 7');
+  // <file> --reqs <file>: no phase, any folder (relative to cwd)
+  r = ask({ checkout: '', file: 'pages.md', reqs: 'reqs.md' });
+  assert.ok(r.ok);
+  if (r.ok) {
+    assert.deepEqual([r.form, r.n, r.p, r.pd, r.label, r.pages], ['file', '', '', '', 'these screens', pages]);
+    assert.deepEqual([r.spec.read, r.spec.thin], ['reqs.md', false]);
+    assert.match(r.spec.hash, /^[0-9a-f]{64}$/);
+  }
+  // --phase <N> <file>: the phase's requirements, the page file
+  r = ask({ phase: '7', file: pages });
+  assert.ok(r.ok && r.form === 'phase+file' && r.pages === pages && r.spec.read === '07-SPEC.md');
+  // a closed phase older than the UI gates: no LAYOUT → its own page file
+  no({ phase: '8' }, 3, 'no-pages', /phase 8 has no 08-LAYOUT\.md \(it is older than the UI gates\): write a page file .* gsdt-accept audit --phase 8 <file>/);
+  r = ask({ phase: '8', file: pages });
+  assert.ok(r.ok && r.spec.read.startsWith('.planning/ROADMAP.md'), 'then the roadmap section, the page file');
+  // refused: the command line (64)
+  no({}, 64, 'usage', /audit needs --phase <N>, or a page file and --reqs <reqs-file>/);
+  no({ reqs: reqs }, 64, 'usage', /--reqs needs a page file/);
+  no({ file: pages }, 64, 'usage', /a page file needs the requirements to test against/);
+  no({ phase: '7', reqs: reqs }, 64, 'usage', /--reqs and --phase do not go together/);
+  no({ phase: '7', file: pages, reqs: reqs }, 64, 'usage', /--reqs and --phase do not go together/);
+  no({ phase: '7x' }, 64, 'usage', /invalid phase number: 7x/);
+  // refused: it cannot run (3)
+  no({ phase: '9' }, 3, 'no-phase', /no \.planning\/phases\/ folder for phase 9/);
+  no({ checkout: '', phase: '7' }, 3, 'no-phase', /needs the project's checkout/);
+  no({ file: pages, reqs: 'nope.md' }, 3, 'no-requirements', /--reqs: no such file: nope\.md/);
+  no({ file: pages, reqs: write(path.join(elsewhere, 'empty.md'), '\n') }, 3, 'no-requirements', /is empty/);
+  no({ file: 'nope.md', reqs: reqs }, 3, 'no-pages', /no such page file: nope\.md/);
+  write(path.join(main, '.planning/phases/09-none/09-LAYOUT.md'), LAYOUT);
+  no({ phase: '9' }, 3, 'no-requirements', /phase 9: nothing to test against: no 09-SPEC\.md and no section/);
+  no({ file: write(path.join(elsewhere, 'bad.md'), 'url: http://localhost:3000\npages: /a\n\n## Tasks\n\n### T1: x\n- click: y\n'), reqs }, 3, 'pages', /bad\.md cannot be walked/);
+  no({ file: write(path.join(elsewhere, 'none.md'), 'url: http://localhost:3000\nuser: x\n'), reqs }, 3, 'pages', /names no page/);
+});
+
+test('acceptFixesText: one item per fail line (requirement, what was seen, picture); none says so; an error has no item', () => {
+  const tests = acceptScenariosParse(ANSWER1);
+  const fx = acceptFixesText({ label: 'phase 7', cmd: 'gsdt-accept audit --phase 7 --out /tmp/x', date: '2026-12-09', results: RESULTS, tests, picDir: 'walk' });
+  assert.match(fx, /^# Fixes from the owner test: phase 7\n\nWritten by `gsdt-accept audit --phase 7 --out \/tmp\/x` on 2026-12-09\./);
+  const items = fx.split('\n').filter((l) => /^- /.test(l));
+  assert.deepEqual(items, ['- A2 A visit cannot be booked in the past — requirement: "A visit date is today or later" — seen: 2020-01-01 was saved — picture: walk/a2-4.png']);
+  assert.match(fx, /gsdt-batch --file/);
+  const none = acceptFixesText({ label: 'these screens', cmd: 'c', date: 'd', results: RESULTS.filter((r) => r.verdict !== 'fail'), tests, picDir: 'walk' });
+  assert.match(none, /No fail line: the reviewer saw nothing to fix \(1 pass, 1 unclear/);
+  assert.equal(none.split('\n').filter((l) => /^[-*] |^[0-9]+\. /.test(l)).length, 0, 'no item: a batch takes nothing');
+  const e = acceptFixesText({ label: 'x', cmd: 'c', date: 'd', results: [], tests: null, picDir: 'walk', error: 'reason=app: nothing answers' });
+  assert.match(e, /could not run \(reason=app: nothing answers\), so nothing is known/);
+  assert.equal(e.split('\n').filter((l) => /^[-*] |^[0-9]+\. /.test(l)).length, 0);
+});
+
+test('an audit\'s files: they name the audit, no owner section, no phase prefix', () => {
+  const t = acceptText({ ...W0, by: 'gsdt-accept audit pages.md --reqs reqs.md --out /tmp/a', label: 'these screens', n: '', p: '' });
+  assert.match(t, /^# Owner test \(audit\): these screens$/m);
+  assert.match(t, /Written by `gsdt-accept audit pages\.md --reqs reqs\.md --out \/tmp\/a` — an audit: it gates nothing/);
+  assert.match(t, /scenarios in ACCEPTANCE-TESTS\.md/);
+  assert.doesNotMatch(t, /## Owner|overrule|gsdt-accept run/);
+  assert.equal(acceptanceProblem(write(path.join(tmp(), 'ACCEPTANCE.md'), t)), null, 'it counts as a result file');
+  const e = acceptText({ ...W0, status: 'error', reason: 'app', error: 'nothing answers', results: [], by: 'gsdt-accept audit --phase 7', label: 'phase 7' });
+  assert.match(e, /Fix the cause, then run `gsdt-accept audit --phase 7` again\./);
+  const tt = acceptTestsText({ n: '', spec: 's', reviewer: 'codex', date: 'd', scenarios: acceptScenariosParse(ANSWER1).scenarios, cannot: [], by: 'gsdt-accept audit x', label: 'these screens' });
+  assert.match(tt, /^# Owner test \(audit\): these screens — the scenarios$/m);
+  assert.match(tt, /in a browser by `gsdt-accept audit x`/);
+  // the briefs: an audit with no phase is not "phase "
+  assert.match(testsBrief({ n: '', label: 'these screens', read: 'reqs.md', thin: false, domain: false, room: '', max: ACCEPT_MAX }), /^You are the business owner of a product, and these screens are yours to test\./);
+  assert.match(testsBrief({ n: '7', read: '07-SPEC.md', thin: false, domain: false, room: '', max: ACCEPT_MAX }), /^You are the business owner of phase 7 of a product\./, 'run: unchanged');
+  assert.match(judgeBrief({ n: '', label: 'these screens', ids: ['A1'], cannot: [], retry: true, room: '' }), /^You are the business owner of a product, and these screens/);
 });

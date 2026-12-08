@@ -13,8 +13,13 @@ export const ACCEPT_STEPS = [
   '- see: <a text that must show on the screen>',
 ];
 
-const who = (n: string): string => `You are the business owner of phase ${n} of a product. You have never seen its code, and you
-will not: you test it the way an owner does before saying yes — against what was agreed.`;
+/** `label` = what is tested ("phase 7"; an audit with no phase: "these screens") */
+const who = (n: string, label?: string): string =>
+  label === undefined || /^phase /.test(label)
+    ? `You are the business owner of ${label ?? `phase ${n}`} of a product. You have never seen its code, and you
+will not: you test it the way an owner does before saying yes — against what was agreed.`
+    : `You are the business owner of a product, and ${label} are yours to test. You have never seen its
+code, and you will not: you test it the way an owner does before saying yes — against what was agreed.`;
 
 const where = (room: string): string =>
   room !== ''
@@ -24,6 +29,8 @@ const where = (room: string): string =>
 export type TestsBriefInput = {
   /** the phase number as typed */
   n: string;
+  /** what is tested: "phase 7" (the default), or "these screens" for an audit with no phase */
+  label?: string;
   /** what the requirements were read from (acceptSpec().read) */
   read: string;
   /** the SPEC was missing: the requirements are the roadmap's goal and success criteria */
@@ -39,7 +46,7 @@ export type TestsBriefInput = {
 export function testsBrief(b: TestsBriefInput): string {
   const kb = b.domain ? '\n- domain/ — the project\'s knowledge base. A fact marked `disputed` or `replaced` is not a fact.' : '';
   const thin = b.thin ? '\nThe requirements are thin (no agreed requirements file, only the goal and success criteria):\ntest what they say, and say under "Cannot test" what they leave open.\n' : '';
-  return `${who(b.n)}
+  return `${who(b.n, b.label)}
 
 ${where(b.room)} It holds:
 - REQUIREMENTS.md — what was agreed (read from: ${b.read})
@@ -87,6 +94,7 @@ Write "None." under "## Cannot test on a screen" when every requirement has a sc
 
 export type JudgeBriefInput = {
   n: string;
+  label?: string;
   /** the ids to judge, in order: the scenarios, then the "cannot test" lines */
   ids: string[];
   /** the ids that are "cannot test" lines */
@@ -115,7 +123,7 @@ start: /<path>
 Write "None." under "## Retry" when no line says retry.`
     : '';
   const cannot = b.cannot.length > 0 ? `\n${b.cannot.join(', ')} ${b.cannot.length === 1 ? 'is a "cannot test" line' : 'are "cannot test" lines'}: judge ${b.cannot.length === 1 ? 'it' : 'them'} from what any picture shows; mostly unclear.` : '';
-  return `${who(b.n)}
+  return `${who(b.n, b.label)}
 
 You wrote the test scenarios in SCENARIOS.md from the requirements. The toolkit walked each one
 in a browser, signed in, and took a picture after each step.

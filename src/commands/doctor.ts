@@ -81,7 +81,7 @@ import { localFiles, missingIn } from '../local-files.ts';
 import { roadmapAudit, unmarkedDone } from '../roadmap.ts';
 import { repoHasCode, roadmapDesignPhase, roadmapFoundationPhase } from '../reserved.ts';
 import { STACK_FILE, stackState, stackWhat } from '../stack.ts';
-import { acceptStep } from '../accept.ts';
+import { acceptMergedFailed } from '../accept.ts';
 import {
   coreUpdateHow,
   gsdCached,
@@ -1428,6 +1428,8 @@ class Doctor {
       const flowHas = (name: string): boolean => isFile(`${pd}/${p}-${name}`);
       let miss = '';
       let fix = '';
+      /** what is fixed outside a phase worktree (the owner test of a landed phase) */
+      let fixMain = '';
       if (FLOW_ON) {
         if (this.tracker !== 'none' && !flowHas('TICKET.md') && !flowHas('STORY.md')) {
           if (!pd.includes('cu_')) {
@@ -1466,11 +1468,15 @@ class Doctor {
           miss += ' ui-review';
           fix += ` /gsd-ui-review ${n};`;
         }
-        // the owner test (src/accept.ts acceptStep, read as merged: its own UI review is on the base)
-        const as = acceptStep(MAIN, pd, p, MAIN, undefined, true);
-        if (as.open) {
-          miss += ` acceptance(${as.state})`;
-          fix += ` gsdt-accept run ${n};`;
+        // the owner test of a landed phase (src/accept.ts acceptMergedFailed): only a file that says it
+        // failed — never missing or stale: under flow = strict the finish refuses an open step, so a
+        // merged phase without the file was landed before the step existed, and cannot run it now
+        const af = acceptMergedFailed(MAIN, pd, p, MAIN);
+        if (af !== null) {
+          miss += ' acceptance(failed)';
+          fixMain = af.error
+            ? `the last owner test could not run: look again with gsdt-accept audit --phase ${n}`
+            : `the owner test failed (${af.ids.join(', ')}): with the owner's yes, in the main checkout, gsdt-accept overrule ${n} <A-id> --by "<who>: <why>"; or fix the screen and look again with gsdt-accept audit --phase ${n}`;
         }
       }
       if (FLOW_ON) {
@@ -1504,7 +1510,8 @@ class Doctor {
       }
       if (miss !== '') {
         debt++;
-        this.fail(`Phase ${n} merged without:${miss}`, `in a phase-${n} worktree:${fix.replace(/;$/, '')}`, 'T040');
+        const fixes = [...(fix !== '' ? [`in a phase-${n} worktree:${fix.replace(/;$/, '')}`] : []), ...(fixMain !== '' ? [fixMain] : [])];
+        this.fail(`Phase ${n} merged without:${miss}`, fixes.join('; '), 'T040');
       }
     }
     if (skipped !== '') this.tip(`not checked (flow_skip in .gsd.conf):${skipped}`);

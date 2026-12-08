@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { acceptanceProblem, commandOnPath, confGet, findMain, GAP_USAGE_LIMIT_RE, isDir, isFile, lf } from './common.ts';
+import { acceptanceProblem, commandOnPath, confGet, findMain, GAP_USAGE_LIMIT_RE, isDir, isFile, lf, phaseDir } from './common.ts';
 import { judgeBrief, sendBack, testsBrief } from './accept-text.ts';
 import { domainToday } from './domain.ts';
 import { reviewerRun } from './provider.ts';
@@ -167,6 +167,14 @@ export type AcceptWrite = {
   date: string;
   results: AcceptResult[];
   owner: AcceptOwner[];
+  /**
+   * an audit (`gsdt-accept audit`, docs/plan-acceptance.md §8): the command line that wrote it. The
+   * files are then named without the phase prefix, the text names this command, and there is no
+   * ## Owner section (nothing is gated, so there is nothing to overrule). Unset = `gsdt-accept run <n>`.
+   */
+  by?: string;
+  /** with `by`: what was tested ("phase 7", "these screens") */
+  label?: string;
 };
 
 /** The text of <P>-ACCEPTANCE.md (the one writer). Ends with a newline. */
@@ -183,6 +191,15 @@ export function acceptText(w: AcceptWrite): string {
     h.push(['error', acceptCell(w.error ?? '')]);
   }
   h.push(['date', w.date]);
+  if (w.by !== undefined) {
+    const intro =
+      w.status === 'error'
+        ? `The owner test could not run, so nothing is known about these screens.\nFix the cause, then run \`${w.by}\` again.`
+        : `The reviewer (${w.reviewer}) read the requirements, wrote the scenarios in ACCEPTANCE-TESTS.md, and judged the\npictures of the walk. It never saw the code. Written by \`${w.by}\` — an audit: it gates nothing,\nso it has no owner lines. FIXES.md beside it lists each fail line as a fix.` +
+          (w.status === 'retry' ? '\n\nSome scenarios wait for their retry: the next stage of the audit walks and judges them.' : '');
+    const res = w.results.length > 0 ? w.results.map(acceptResultLine).join('\n') : 'None.';
+    return `${h.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n# Owner test (audit): ${w.label ?? `phase ${w.n}`}\n\n${intro}\n\n## Results\n\n${res}\n`;
+  }
   const tests = `${w.p}-ACCEPTANCE-TESTS.md`;
   const intro =
     w.status === 'error'
@@ -210,7 +227,8 @@ export function acceptUnclear(pd: string, p: string): string[] {
 
 // ── the requirements the reviewer reads ─────────────────────────────────────
 
-export type AcceptSpec = { text: string; hash: string; read: string };
+/** `thin` = only a goal and success criteria, no agreed requirements file (unset: read does not end in -SPEC.md) */
+export type AcceptSpec = { text: string; hash: string; read: string; thin?: boolean };
 
 const normN = (s: string): string =>
   s
@@ -251,11 +269,11 @@ export function roadmapPhaseSection(roadmap: string, n: string): string {
 export function acceptSpec(checkout: string, pd: string, p: string): AcceptSpec {
   const spec = `${pd}/${p}-SPEC.md`;
   const t = isFile(spec) ? readText(spec) : null;
-  if (t !== null && t.trim() !== '') return { text: t, hash: sha(t), read: `${p}-SPEC.md` };
+  if (t !== null && t.trim() !== '') return { text: t, hash: sha(t), read: `${p}-SPEC.md`, thin: false };
   const rm = readText(`${checkout}/.planning/ROADMAP.md`) ?? '';
   const sec = roadmapPhaseSection(rm, p);
   if (sec.trim() === '') return { text: '', hash: '', read: '' };
-  return { text: `${sec}\n`, hash: sha(`${sec}\n`), read: `.planning/ROADMAP.md, the phase's goal and success criteria (no ${p}-SPEC.md)` };
+  return { text: `${sec}\n`, hash: sha(`${sec}\n`), read: `.planning/ROADMAP.md, the phase's goal and success criteria (no ${p}-SPEC.md)`, thin: true };
 }
 
 // ── <P>-ACCEPTANCE-TESTS.md: the scenarios ──────────────────────────────────
@@ -306,9 +324,10 @@ export function scenarioHash(s: TaskDef): string {
 }
 
 /** The text of <P>-ACCEPTANCE-TESTS.md. Ends with a newline. */
-export function acceptTestsText(o: { n: string; spec: string; reviewer: string; date: string; scenarios: TaskDef[]; cannot: { id: string; text: string }[] }): string {
+export function acceptTestsText(o: { n: string; spec: string; reviewer: string; date: string; scenarios: TaskDef[]; cannot: { id: string; text: string }[]; by?: string; label?: string }): string {
   const cannot = o.cannot.length > 0 ? o.cannot.map((c) => `- ${c.id}: ${acceptCell(c.text)}`).join('\n') : 'None.';
-  return `spec: ${o.spec}\nreviewer: ${o.reviewer}\ndate: ${o.date}\n\n# Phase ${o.n} owner test — the scenarios\n\nWritten by the reviewer (${o.reviewer}) from the requirements alone, never from the code; walked\nin a browser by \`gsdt-accept run ${o.n}\`. The results are in the ACCEPTANCE file beside this one.\n\n## Scenarios\n\n${o.scenarios.map(scenarioText).join('\n\n')}\n\n## Cannot test on a screen\n\n${cannot}\n`;
+  const title = o.by !== undefined ? `Owner test (audit): ${o.label ?? `phase ${o.n}`}` : `Phase ${o.n} owner test`;
+  return `spec: ${o.spec}\nreviewer: ${o.reviewer}\ndate: ${o.date}\n\n# ${title} — the scenarios\n\nWritten by the reviewer (${o.reviewer}) from the requirements alone, never from the code; walked\nin a browser by \`${o.by ?? `gsdt-accept run ${o.n}`}\`. The results are in the ACCEPTANCE file beside this one.\n\n## Scenarios\n\n${o.scenarios.map(scenarioText).join('\n\n')}\n\n## Cannot test on a screen\n\n${cannot}\n`;
 }
 
 /** read <P>-ACCEPTANCE-TESTS.md (null = no file) */
@@ -433,10 +452,10 @@ export function acceptWalkFromReport(report: string, hashes: Map<string, string>
 }
 
 /** The text of WALK.md. Ends with a newline. */
-export function acceptWalkText(o: { capture: string; width: number; taken: string; walks: AcceptWalked[] }): string {
+export function acceptWalkText(o: { capture: string; width: number; taken: string; walks: AcceptWalked[]; by?: string }): string {
   const walks = o.walks.map((w) => `- ${w.id} | ${w.hash} | ${w.done ? 'done' : 'stopped'} | ${acceptCell(w.done ? `${w.pictures.length} picture(s)` : w.stopped)}`);
   const pics = o.walks.flatMap((w) => w.pictures.map((x) => `- ${w.id} | ${x.n} | ${acceptCell(x.label)} | ${x.file}`));
-  return `capture: ${o.capture}\nwidth: ${o.width}\ntaken: ${o.taken}\n\n# The owner test's walk\n\nWritten by gsdt-accept run. One line per scenario, then each picture with the step it follows.\n\n## Walks\n\n${walks.join('\n') || 'None.'}\n\n## Pictures\n\n${pics.join('\n') || 'None.'}\n`;
+  return `capture: ${o.capture}\nwidth: ${o.width}\ntaken: ${o.taken}\n\n# The owner test's walk\n\nWritten by ${o.by !== undefined ? 'gsdt-accept audit' : 'gsdt-accept run'}. One line per scenario, then each picture with the step it follows.\n\n## Walks\n\n${walks.join('\n') || 'None.'}\n\n## Pictures\n\n${pics.join('\n') || 'None.'}\n`;
 }
 
 /** read WALK.md (null = none) */
@@ -728,7 +747,33 @@ export type AcceptStep = {
   unclear: string[];
   /** state failed because the last run could not run (`status: error`), not because a line failed */
   error: boolean;
+  /** state none because there is nothing to test against: no <P>-SPEC.md and no roadmap section */
+  noRequirements?: boolean;
 };
+
+/** why a phase has no owner test when it has no requirements (acceptStep's none, gsdt-accept run's exit 3) */
+export function acceptNoRequirements(p: string): string {
+  return `nothing to test against: no ${p}-SPEC.md and no section for the phase in .planning/ROADMAP.md`;
+}
+
+/**
+ * Doctor T040 for a phase already merged (docs/plan-acceptance.md §6): debt only when its
+ * <P>-ACCEPTANCE.md exists and says it failed — a fail line with no ## Owner line, or status: error.
+ * Never missing or stale: under `flow = strict` the finish refuses an open step, so a merged phase
+ * without the file was landed before the step existed. null = no debt.
+ */
+export function acceptMergedFailed(checkout: string, pd: string, p: string, main: string = findMain(checkout) || checkout): { error: boolean; ids: string[]; why: string } | null {
+  if (acceptStep(checkout, pd, p, main, undefined, true).state === 'none') return null;
+  const t = readText(acceptFiles(pd, p).acc);
+  if (t === null) return null;
+  const d = acceptParse(t);
+  if (d.header.get('status') === 'error') return { error: true, ids: [], why: `the last owner test could not run: ${d.header.get('error') || 'no reason given'}` };
+  if (acceptanceProblem(acceptFiles(pd, p).acc) !== null) return null;
+  const over = new Set(d.owner.map((o) => o.id));
+  const failed = d.results.filter((r) => r.verdict === 'fail' && !over.has(r.id));
+  if (failed.length === 0) return null;
+  return { error: false, ids: failed.map((r) => r.id), why: `failed: ${failed.map((r) => `${r.id} ${r.name}`).join('; ')}` };
+}
 
 /** `acceptance = off` in .gsd.conf (main checkout first, like ui_gates) */
 export function acceptanceOff(checkout: string, main: string = findMain(checkout) || checkout): boolean {
@@ -739,9 +784,10 @@ export function acceptanceOff(checkout: string, main: string = findMain(checkout
 
 /**
  * THE answer to "is the acceptance step open" (docs/plan-acceptance.md §6). States, in order:
- * none (no screens, ui_gates = off, acceptance = off, the phase's UI review is on the base, or the
+ * none (no screens, ui_gates = off, acceptance = off, the phase's UI review is on the base, the
  * user agreed the pages cannot be checked: a skipped UI check leaves no app and no pictures to test
- * on) → missing (no file, or one that does not count) → stale (another capture or other
+ * on, or there is nothing to test against: no <P>-SPEC.md and no section for the phase in
+ * .planning/ROADMAP.md — the step could never become ok) → missing (no file, or one that does not count) → stale (another capture or other
  * requirements) → failed (status: error, or a fail line with no ## Owner line) → ok.
  *
  * `merged` = the phase is already on the base (doctor T040 reads the main checkout): its own UI
@@ -757,6 +803,8 @@ export function acceptStep(checkout: string, pd: string, p: string, main: string
   if (!merged && uiExempt(checkout, pd, p, env)) return none(`the UI review of this phase (${p}-UI-REVIEW.md) is already on the base branch`);
   const F = acceptFiles(pd, p);
   if (uiFm(F.check, 'status') === 'skipped') return none(`the user agreed the pages cannot be checked (${path.basename(F.check)}: skipped)`);
+  const spec = acceptSpec(checkout, pd, p);
+  if (spec.text.trim() === '') return { ...none(acceptNoRequirements(p)), noRequirements: true };
   const name = path.basename(F.acc);
   if (!isFile(F.acc)) return open('missing', `the owner test never ran (no ${name})`);
   const doc = acceptParse(readText(F.acc) ?? '');
@@ -765,7 +813,7 @@ export function acceptStep(checkout: string, pd: string, p: string, main: string
   if (problem !== null) return open('missing', problem);
   const cap = uiFm(F.check, 'capture');
   if ((doc.header.get('capture') ?? '') !== cap) return open('stale', `${name} tested other pictures (capture ${doc.header.get('capture') || '?'}, now ${cap || 'none'})`);
-  if ((doc.header.get('spec') ?? '') !== acceptSpec(checkout, pd, p).hash) return open('stale', 'the requirements changed after the owner test');
+  if ((doc.header.get('spec') ?? '') !== spec.hash) return open('stale', 'the requirements changed after the owner test');
   const over = new Set(doc.owner.map((o) => o.id));
   const failed = doc.results.filter((r) => r.verdict === 'fail' && !over.has(r.id));
   if (failed.length > 0) return open('failed', `failed: ${failed.map((r) => `${r.id} ${r.name}`).join('; ')}`);
@@ -886,6 +934,8 @@ export type AcceptRun = {
   cmd: string;
   note: (s: string) => void;
   print: (s: string) => void;
+  /** an audit (`gsdt-accept audit`): the files name `cmd` and carry no owner lines */
+  audit?: boolean;
 };
 export type AcceptOutcome = { kind: 'done'; results: AcceptResult[]; owner: AcceptOwner[] } | { kind: 'waiting'; what: string } | { kind: 'printed' };
 
@@ -925,8 +975,10 @@ export function acceptOwnerLines(acc: string): AcceptOwner[] {
 }
 
 /** record status: error — never an older pass left in place; the owner lines are kept */
-export function acceptRecordError(paths: AcceptPaths, o: { n: string; p: string; who: string; reason: string; detail: string }): void {
-  writeFileSync(paths.acc, acceptText({ n: o.n, p: o.p, reviewer: o.who, status: 'error', reason: o.reason, error: o.detail, date: domainToday(), results: [], owner: acceptOwnerLines(paths.acc) }));
+export function acceptRecordError(paths: AcceptPaths, o: { n: string; p: string; who: string; reason: string; detail: string; by?: string; label?: string }): void {
+  mkdirSync(path.dirname(paths.acc), { recursive: true });
+  const owner = o.by !== undefined ? [] : acceptOwnerLines(paths.acc);
+  writeFileSync(paths.acc, acceptText({ n: o.n, p: o.p, reviewer: o.who, status: 'error', reason: o.reason, error: o.detail, date: domainToday(), results: [], owner, by: o.by, label: o.label }));
 }
 
 /** run the reviewer once in the room; the answer, or AcceptCannot */
@@ -972,6 +1024,8 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
   };
   let fromLeft = r.from;
   if (fromLeft !== null) dropOldRoom();
+  // an audit's files name its own command and what it tested
+  const by: { by?: string; label?: string } = r.audit ? { by: r.cmd, label: r.label } : {};
 
   /** one reviewer stage: the automatic run (with one send-back), the fallback's answer, or the printed brief */
   const answerFor = (room: string, brief: (roomPath: string) => string, parse: (a: string) => string[]): string | null => {
@@ -1021,11 +1075,11 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       const room = roomOf();
       const hasDomain = isDir(`${room}/domain`);
       if (!fallback) r.note(`▶ ${r.rp} writes the owner test of ${r.label} (in a room with no code)…`);
-      const a = answerFor(room, (x) => testsBrief({ n: r.n, read: r.spec.read, thin: !r.spec.read.endsWith('-SPEC.md'), domain: hasDomain, room: x, max: ACCEPT_MAX }), (x) => acceptScenariosParse(x).problems);
+      const a = answerFor(room, (x) => testsBrief({ n: r.n, label: r.label, read: r.spec.read, thin: r.spec.thin ?? !r.spec.read.endsWith('-SPEC.md'), domain: hasDomain, room: x, max: ACCEPT_MAX }), (x) => acceptScenariosParse(x).problems);
       if (a === null) return r.printBrief ? { kind: 'printed' } : { kind: 'waiting', what: 'the scenarios' };
       const t = acceptScenariosParse(a);
       mkdirSync(path.dirname(P.tests), { recursive: true });
-      writeFileSync(P.tests, acceptTestsText({ n: r.n, spec: r.spec.hash, reviewer: r.who, date: domainToday(), scenarios: t.scenarios, cannot: t.cannot }));
+      writeFileSync(P.tests, acceptTestsText({ n: r.n, spec: r.spec.hash, reviewer: r.who, date: domainToday(), scenarios: t.scenarios, cannot: t.cannot, ...by }));
       // new scenarios: the old results and the owner's word on them no longer hold
       rmSync(P.acc, { force: true });
       rmSync(P.walk, { force: true });
@@ -1044,7 +1098,7 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
         : [];
       const walks = [...keep, ...now].sort((x, y) => parseInt(x.id.slice(1), 10) - parseInt(y.id.slice(1), 10));
       mkdirSync(P.walkDir, { recursive: true });
-      writeFileSync(P.walk, acceptWalkText({ capture: r.capture, width: r.width, taken: isoNow(), walks }));
+      writeFileSync(P.walk, acceptWalkText({ capture: r.capture, width: r.width, taken: isoNow(), walks, by: by.by }));
       const stopped = now.filter((x) => !x.done).length;
       r.note(`  ${now.length - stopped} walked to the end${stopped > 0 ? `, ${stopped} stopped (the judge sees where and why)` : ''}`);
     } else {
@@ -1055,18 +1109,18 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       const pictures = new Set(s.walk.walks.flatMap((w) => w.pictures.map((x) => x.file)));
       const opts = { ids: s.ids, cannot: cannotIds, retry: !retryRound, pictures };
       if (!fallback) r.note(`▶ ${r.rp} judges the pictures of ${s.ids.length} line(s)${retryRound ? ' (the retried scenarios)' : ''}…`);
-      const a = answerFor(room, (x) => judgeBrief({ n: r.n, ids: s.ids, cannot: cannotIds, retry: !retryRound, room: x }), (x) => acceptJudgeParse(x, opts).problems);
+      const a = answerFor(room, (x) => judgeBrief({ n: r.n, label: r.label, ids: s.ids, cannot: cannotIds, retry: !retryRound, room: x }), (x) => acceptJudgeParse(x, opts).problems);
       if (a === null) return r.printBrief ? { kind: 'printed' } : { kind: 'waiting', what: retryRound ? 'the judging of the retried scenarios' : 'the judging' };
       const j = acceptJudgeParse(a, opts);
       const nameOf = (id: string): string => s.tests.scenarios.find((x) => x.id === id)?.name ?? s.tests.cannot.find((c) => c.id === id)?.text ?? id;
       const got: AcceptResult[] = j.results.map((x) => ({ id: x.id, verdict: x.verdict, name: nameOf(x.id), saw: x.saw, picture: x.picture }));
       const results = s.stage === 'judge-retry' ? s.prior.map((x) => got.find((y) => y.id === x.id) ?? x) : got;
-      const owner = acceptOwnerLines(P.acc);
-      const base = { n: r.n, p: r.p, reviewer: r.who, capture: r.capture, spec: r.spec.hash, read: r.spec.read, date: domainToday(), results, owner };
+      const owner = r.audit ? [] : acceptOwnerLines(P.acc);
+      const base = { n: r.n, p: r.p, reviewer: r.who, capture: r.capture, spec: r.spec.hash, read: r.spec.read, date: domainToday(), results, owner, ...by };
       if (j.retries.length > 0) {
         // the retried scenarios replace the old ones; they are walked and judged once more
         const scen = s.tests.scenarios.map((x) => j.retries.find((y) => y.id === x.id) ?? x);
-        writeFileSync(P.tests, acceptTestsText({ n: r.n, spec: r.spec.hash, reviewer: s.tests.header.get('reviewer') ?? r.who, date: domainToday(), scenarios: scen, cannot: s.tests.cannot }));
+        writeFileSync(P.tests, acceptTestsText({ n: r.n, spec: r.spec.hash, reviewer: s.tests.header.get('reviewer') ?? r.who, date: domainToday(), scenarios: scen, cannot: s.tests.cannot, ...by }));
         writeFileSync(P.acc, acceptText({ ...base, status: 'retry' }));
         r.note(`  ${j.retries.length} scenario(s) with new steps (${j.retries.map((y) => y.id).join(', ')}): walked and judged once more`);
       } else {
@@ -1079,4 +1133,134 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
   if (st.stage !== 'done') throw new AcceptCannot('incomplete', 'the owner test went round without an end', `${r.cmd} again`);
   const d = acceptParse(readText(P.acc) ?? '');
   return { kind: 'done', results: d.results, owner: d.owner };
+}
+
+// ── the audit: a closed phase, or no phase at all (docs/plan-acceptance.md §8) ──
+// `gsdt-accept audit` runs the same pipeline with no gate: the inputs from a closed phase of the
+// checkout or from files, fresh pictures, the results and FIXES.md in a folder outside the repo.
+// acceptStep, the flow, the guard, the finish and doctor never read an audit.
+
+/** the hosts that are this machine: an audit writes to the app, so any other needs --remote */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+/**
+ * Is the app at `url` on this machine? Read with `new URL` (never a prefix check), so
+ * `localhost.example.com`, `127.0.0.1.example.com` and `localhost@host` are not. `host` = the host
+ * the URL names ('' = it cannot be read).
+ */
+export function acceptUrlLocal(url: string): { local: boolean; host: string } {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return { local: false, host: '' };
+  }
+  const host = u.hostname.toLowerCase();
+  return { local: (u.protocol === 'http:' || u.protocol === 'https:') && LOCAL_HOSTS.has(host), host };
+}
+
+/** what an audit tests: the requirements and the page file (LAYOUT-shaped) */
+export type AuditInputs =
+  | {
+    ok: true;
+    /** which of the three forms */
+    form: 'phase' | 'file' | 'phase+file';
+    /** the phase number as typed, and its file prefix ('' = no phase) */
+    n: string;
+    p: string;
+    /** the phase folder ('' = no phase) */
+    pd: string;
+    /** "phase 7", or "these screens" */
+    label: string;
+    spec: AcceptSpec;
+    /** the page file: url:, user:, pages:, ## Sign in, ## Tasks */
+    pages: string;
+  }
+  | { ok: false; code: 3 | 64; reason: string; error: string };
+
+/**
+ * Gather an audit's inputs (no phase folder is written, nothing is gated):
+ *   --phase <N>                that phase's <P>-SPEC.md, else its roadmap section; its <P>-LAYOUT.md
+ *   <file> --reqs <reqs-file>  any text file as the requirements; the page file
+ *   --phase <N> <file>         the phase's requirements; the page file
+ * `checkout` '' = not in a git repo (only the file form works). code 64 = the command line is wrong,
+ * 3 = it cannot run (`reason`: no-phase, no-requirements, no-pages, pages).
+ */
+export function acceptAuditInputs(a: { checkout: string; phase: string; file: string; reqs: string; cwd?: string }): AuditInputs {
+  const usage = (error: string): AuditInputs => ({ ok: false, code: 64, reason: 'usage', error });
+  const cannot = (reason: string, error: string): AuditInputs => ({ ok: false, code: 3, reason, error });
+  const cwd = a.cwd ?? process.cwd();
+  if (a.phase === '' && a.file === '') {
+    return usage(a.reqs !== '' ? '--reqs needs a page file: gsdt-accept audit <file> --reqs <reqs-file>' : 'audit needs --phase <N>, or a page file and --reqs <reqs-file>');
+  }
+  if (a.phase !== '' && a.reqs !== '') return usage('--reqs and --phase do not go together: --phase <N> reads that phase\'s requirements (gsdt-accept audit <file> --reqs <reqs-file> for no phase)');
+  if (a.phase === '' && a.reqs === '') return usage(`a page file needs the requirements to test against: gsdt-accept audit ${a.file} --reqs <reqs-file>, or --phase <N> for a phase's`);
+  if (a.phase !== '' && !/^[0-9]+(\.[0-9]+)?$/.test(a.phase)) return usage(`invalid phase number: ${a.phase}`);
+  let n = '';
+  let p = '';
+  let pd = '';
+  let spec: AcceptSpec;
+  if (a.phase !== '') {
+    if (a.checkout === '') return cannot('no-phase', `--phase ${a.phase} needs the project's checkout: run it in the repo (or --repo <path>)`);
+    n = a.phase;
+    const ph = phaseDir(a.checkout, `phase-${n}-`);
+    if (ph === null) return cannot('no-phase', `no .planning/phases/ folder for phase ${n} in ${a.checkout}`);
+    pd = ph.pd;
+    p = ph.p;
+    spec = acceptSpec(a.checkout, pd, p);
+    if (spec.text.trim() === '') return cannot('no-requirements', `phase ${n}: ${acceptNoRequirements(p)}`);
+  } else {
+    const rf = path.resolve(cwd, a.reqs);
+    if (!isFile(rf)) return cannot('no-requirements', `--reqs: no such file: ${a.reqs}`);
+    const t = readText(rf) ?? '';
+    if (t.trim() === '') return cannot('no-requirements', `--reqs ${a.reqs} is empty: nothing to test against`);
+    spec = { text: t, hash: sha(t), read: path.basename(rf), thin: false };
+  }
+  let pages: string;
+  if (a.file !== '') {
+    pages = path.resolve(cwd, a.file);
+    if (!isFile(pages)) return cannot('no-pages', `no such page file: ${a.file}`);
+  } else {
+    pages = acceptFiles(pd, p).layout;
+    if (!isFile(pages)) {
+      return cannot('no-pages', `phase ${n} has no ${p}-LAYOUT.md (it is older than the UI gates): write a page file — url:, user:, pages:, and ## Sign in / ## Tasks when needed, as for gsdt-ui walk — then: gsdt-accept audit --phase ${n} <file>`);
+    }
+  }
+  const t = uiTasks(pages);
+  if (t.problems.length > 0) return cannot('pages', `${path.basename(pages)} cannot be walked: ${t.problems.join('; ')}`);
+  if (layoutPagesOf(pages).length === 0 && t.tasks.length === 0) return cannot('pages', `${path.basename(pages)} names no page: add pages: (and ## Tasks when there are jobs to walk)`);
+  return {
+    ok: true,
+    form: a.phase === '' ? 'file' : a.file === '' ? 'phase' : 'phase+file',
+    n, p, pd,
+    label: a.phase !== '' ? `phase ${n}` : 'these screens',
+    spec,
+    pages,
+  };
+}
+
+/**
+ * The text of an audit's FIXES.md: one item per `fail` line — the requirement, what the reviewer
+ * saw, the picture — as a task list `gsdt-batch --file` or the gsdt-idea skill takes. With no fail
+ * it says so (and has no item). `error` = the audit could not run: nothing to fix from it.
+ */
+export function acceptFixesText(o: { label: string; cmd: string; date: string; results: AcceptResult[]; tests: AcceptTests | null; picDir: string; error?: string }): string {
+  const head = `# Fixes from the owner test: ${o.label}\n\nWritten by \`${o.cmd}\` on ${o.date}.`;
+  if (o.error !== undefined) return `${head}\n\nThe owner test could not run (${acceptCell(o.error)}), so nothing is known and there is nothing\nto fix from it.\n`;
+  const fails = o.results.filter((r) => r.verdict === 'fail');
+  if (fails.length === 0) {
+    const n = (v: string): number => o.results.filter((r) => r.verdict === v).length;
+    return `${head}\n\nNo fail line: the reviewer saw nothing to fix (${n('pass')} pass, ${n('unclear')} unclear — the unclear lines are\nin ACCEPTANCE.md, for the owner to try).\n`;
+  }
+  const reqOf = (id: string): string => {
+    const s = o.tests?.scenarios.find((x) => x.id === id);
+    if (s !== undefined) return (s.req ?? '').replace(/^"(.*)"$/, '$1');
+    return o.tests?.cannot.find((c) => c.id === id)?.text ?? '';
+  };
+  const items = fails.map((r) => {
+    const req = acceptCell(reqOf(r.id));
+    const pic = r.picture !== '' ? ` — picture: ${o.picDir}/${r.picture}` : '';
+    return `- ${r.id} ${acceptCell(r.name)} — requirement: "${req !== '' ? req : r.name}" — seen: ${acceptCell(r.saw)}${pic}`;
+  });
+  return `${head}\n\nOne item per fail line of ACCEPTANCE.md: the requirement, what the reviewer saw, the picture.\nA task list for gsdt-batch (gsdt-batch --file <this file>) or the gsdt-idea skill. A reviewer can be\nwrong: check the picture before you fix.\n\n${items.join('\n')}\n`;
 }

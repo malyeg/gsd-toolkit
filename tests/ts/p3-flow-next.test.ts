@@ -259,6 +259,11 @@ group('UI: check, look, approve, ui-review', (add) => {
   const k = mk({ files: { ...base, '07-UI-CHECK.md': uiCheck('passed', 'cap1', 'deadbeef') } });
   write(path.join(k.r, 'app.js'), 'x');
   states(add, 'new code file', k.r, '7', []);
+  // the owner test: the step needs something to test against (the phase's roadmap section, or its SPEC);
+  // with neither it is none — the cases above have neither, so it is not there
+  const looked = { ...base, '07-UI-CHECK.md': uiCheck(), '07-UI-LOOK.md': uiLook() };
+  states(add, 'acceptance: requirements in the roadmap', mk({ files: { ...looked, '/.planning/ROADMAP.md': '# Roadmap\n\n### Phase 7: thing\n\n**Goal**: a thing\n' } }).r, '7', []);
+  states(add, 'acceptance: a SPEC', mk({ files: { ...looked, '07-SPEC.md': '# Requirements\n\n1. A thing works.\n' } }).r, '7', []);
 });
 
 group('review providers and unusable REVIEWS.md', (add) => {

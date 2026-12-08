@@ -12,7 +12,7 @@ import {
   has, hasnt, initRepo, is, linkProgram, lf, mkWork, mkexec, ok, pathWith, read, run, startServer, w,
 } from './g4-env.ts';
 import type { Env, Run, Server } from './g4-env.ts';
-import { uiFixAll, uiFixApproval, uiFixCheck } from './ui-fixture.ts';
+import { ACCEPT_LINES, uiFixAccept, uiFixAll, uiFixApproval, uiFixCheck } from './ui-fixture.ts';
 
 const W = mkWork('g4ui-');
 const ENV: Env = baseEnv(W, { GSD_CLAUDE_SKILL_DIR: path.join(W, 'skills'), GSD_NPM_GLOBAL_ROOT: path.join(W, 'global', 'node_modules') });
@@ -494,12 +494,18 @@ test('gsdt-doctor UI checks', () => {
   OUT.v = doc('--json');
   has('flow = strict alone: the flow steps…', OUT.v, /Phase 3 merged without:.* ui-review/);
   hasnt('…but not the UI checks', OUT.v, 'ui-check');
-  has('…the owner test of a merged phase with screens (its own UI review on the base exempts nothing)', OUT.v, /Phase 3 merged without:[^"]* acceptance\(missing\)/);
-  has('…its fix', OUT.v, 'gsdt-accept run 3');
+  hasnt('…a merged phase with no owner-test file landed before the step: no debt', OUT.v, 'acceptance(');
+  hasnt('…and never gsdt-accept run for a landed phase', OUT.v, 'gsdt-accept run');
+  uiFixAccept(D, DP, '03', { results: [...ACCEPT_LINES, { id: 'A3', verdict: 'fail', name: 'A page opens', saw: 'it did not', picture: 'a3-1.png' }] });
+  OUT.v = doc('--json');
+  has('…its owner test failed: debt (its own UI review on the base exempts nothing)', OUT.v, /Phase 3 merged without:[^"]* acceptance\(failed\)/);
+  has('…its fix: the overrule, or an audit', OUT.v, 'gsdt-accept overrule 3 <A-id>');
+  has('…', OUT.v, 'gsdt-accept audit --phase 3');
   hasnt('…a phase without screens has none', OUT.v, /Phase 4 merged without:[^"]*acceptance/);
   conf(D, 'flow = strict\nacceptance = off\n');
   OUT.v = doc('--json');
   hasnt('acceptance = off: no owner-test debt', OUT.v, 'acceptance(');
+  rmSync(path.join(DP, '03-ACCEPTANCE.md'));
   hasnt('…and acceptance is a known key', OUT.v, '"T017"');
   conf(D, 'flow = strict\nacceptance = maybe\n');
   has('a bad value → T018', doc('--json'), "acceptance = 'maybe' is not a value (use on or off)");

@@ -655,7 +655,15 @@ for (const t of tasks) {
   walks.push('- ' + t.id + ' | ' + w + ' | ' + t.name + ' | ' + n + ' | - | ' + (n === t.steps.length ? 'done' : 'stopped at step 1'));
   if (n !== t.steps.length) fails.push('- C9 | ' + t.id + ' | ' + w + ' | step 2 | no button "Save"');
 }
-let md = '---\\nstatus: ' + (fails.length ? 'failed' : 'passed') + '\\ncapture: walk1\\nmode: ' + val('mode') + '\\n---\\n\\n## Failures\\n\\n' + (fails.join('\\n') || 'None.') + '\\n\\n';
+const pageShots = [];
+for (const pg of rows.filter((r) => r[0] === 'page').map((r) => r[1])) {
+  const f = (pg.replace(/[^A-Za-z0-9]+/g, '') || 'home') + '-375-abcdef.png';
+  fs.writeFileSync(path.join(out, f), 'png page ' + pg + '\\n');
+  pageShots.push('- ' + pg + ' | 375 | ' + f);
+}
+if (val('mode') === 'walk') fs.writeFileSync(path.join(out, 'index.html'), '<html></html>\\n');
+let md = '---\\nstatus: ' + (fails.length ? 'failed' : 'passed') + '\\ncapture: walk1\\nmode: ' + val('mode') + '\\nfailures: ' + fails.length + '\\n---\\n\\n## Failures\\n\\n' + (fails.join('\\n') || 'None.') + '\\n\\n';
+md += '## Shots\\n\\n' + (pageShots.join('\\n') || 'None.') + '\\n\\n';
 md += '## Walks\\n\\n' + walks.join('\\n') + '\\n\\n## Walk shots\\n\\n' + shots.join('\\n') + '\\n';
 fs.writeFileSync(path.join(out, 'UI-CHECK.md'), md);
 process.exit(fails.length ? 1 : 0);
@@ -917,5 +925,317 @@ describe('gsdt-accept', () => {
     const off = accPhase('acceptance = off\n');
     is('acceptance = off: exit 1', accept(off, ['run', '7']).status, 1);
     is('…no reviewer run', calls(off).length, 0);
+  });
+});
+
+// ── gsdt-accept audit: a closed phase, or no phase at all (docs/plan-acceptance.md §8) ──
+
+/** every file under a folder, with its text */
+const filesOf = (d: string): { f: string; text: string }[] => {
+  const list = (x: string): string[] => readdirSync(x, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? list(path.join(x, e.name)) : [path.join(x, e.name)]));
+  return exists(d) ? list(d).map((f) => ({ f, text: readFileSync(f, 'utf8') })) : [];
+};
+
+describe('gsdt-accept audit', () => {
+  let WWW: Server | null = null;
+  before(async () => {
+    WWW = await startServer(fresh('www-audit'));
+  });
+  after(() => WWW?.stop());
+  const url = (): string => `http://127.0.0.1:${(WWW as Server).port}`;
+  const LAYOUT = (u: string, pages = '/visits'): string =>
+    `user: the receptionist\npages: ${pages}\nurl: ${u}\n\n## Sign in\nstart: /login\n- fill: Email = uat@example.com\n- fill: Password = {env:UAT_PASSWORD}\n- click: Sign in\n\n## Tasks\n\n### T1: Book a visit\nstart: /visits\nat: 375\nbudget: 3\n- click: New visit\n- click: Save\n`;
+  const SPEC7 = '# Phase 7 requirements\n\n1. A visit can be booked for today or later.\n2. The receptionist is told by text message.\n';
+  type Aud = { main: string; dir: string; walkLog: string; tmp: string };
+  /** a project whose phase 7 landed (its folder on main, no branch) and phase 8 older than the UI gates */
+  function landed(conf = ''): Aud {
+    const main = project(fresh('aud'), conf, {
+      '.planning/domain/INDEX.md': '# Index\n\n- visits.md — visits\n',
+      '.planning/domain/visits.md': '# visits\n\n- [decision·confirmed] visits.past — No visit is booked in the past. (3-CONTEXT D-1, 2026-09-15)\n',
+      '.planning/phases/07-visits/07-SPEC.md': SPEC7,
+      '.planning/phases/07-visits/07-LAYOUT.md': LAYOUT(url()),
+      '.planning/phases/08-old/08-01-PLAN.md': 'x\n',
+    });
+    write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 7: Visits\n\n**Goal**: book visits\n\n### Phase 8: Old\n\n**Goal**: the old list of visits\n');
+    commit(main, 'roadmap');
+    const dir = fresh('auddir');
+    write(path.join(dir, 'tests.md'), SCEN());
+    write(path.join(dir, 'judge.md'), JUDGE);
+    write(path.join(dir, 'judge2.md'), JUDGE.replace(/\n## Retry[\s\S]*$/, '\n'));
+    const tmp = fresh('audtmp');
+    write(path.join(tmp, '.keep'), '');
+    return { main, dir, walkLog: path.join(dir, 'walk.log'), tmp };
+  }
+  const audit = (a: Aud, args: string[], env: Record<string, string> = {}, cwd = a.main): ReturnType<typeof gsdt> =>
+    gsdt('accept', ['audit', ...args], { cwd, env: { ACCEPT_DIR: a.dir, GSD_UI_RUNNER: WALKER, WALK_LOG: a.walkLog, UAT_PASSWORD: 'hunter2-secret', TMPDIR: a.tmp, ...env } });
+  const acalls = (a: Aud): Call[] => (exists(path.join(a.dir, 'log.jsonl')) ? readLf(path.join(a.dir, 'log.jsonl')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as Call) : []);
+  const outOf = (a: Aud): string => {
+    const d = readdirSync(a.tmp).filter((x) => x.startsWith('gsdt-audit-'));
+    is('one audit folder in the temp dir', d.length, 1);
+    return path.join(a.tmp, d[0] as string);
+  };
+  const clean = (a: Aud): void => is('nothing written into the repo', gitOut(a.main, ['status', '--porcelain', '--untracked-files=all']), '');
+  const noSecret = (what: string, d: string): void => {
+    for (const x of filesOf(d)) hasnt(`${what}: ${path.basename(x.f)} has no {env:} value`, x.text, 'hunter2-secret');
+  };
+  const modes = (a: Aud): string[] => (exists(a.walkLog) ? readLf(a.walkLog).split('\n').filter((l) => l.startsWith('mode\t')).map((l) => l.slice(5)) : []);
+
+  it('--phase <N> of a landed phase: fresh pictures, the room, the walk, the judging; the files in a temp folder, none in the repo', () => {
+    const a = landed();
+    const r = audit(a, ['--phase', '7']);
+    is('exit 0', r.status, 0, r.out);
+    const out = outOf(a);
+    ok('the folder is named for the phase', path.basename(out).startsWith('gsdt-audit-7-07-LAYOUT-'), out);
+    is('the pictures first (walk mode), then the scenarios (accept mode)', modes(a).join(','), 'walk,accept');
+    const cs = acalls(a);
+    is('two reviewer runs', cs.map((c) => c.stage).join(','), 'tests,judge');
+    const [t, j] = cs as [Call, Call];
+    for (const c of cs) {
+      ok(`${c.stage}: the room is outside the repo`, path.basename(c.cwd).startsWith('gsdt-room-') && !c.cwd.startsWith(a.main), c.cwd);
+      has(`${c.stage}: the permission profile`, c.argv.join(' '), 'default_permissions="gsdt_room"');
+      hasnt(`${c.stage}: no path to the repo in the room`, c.text, a.main);
+      hasnt(`${c.stage}: …nor in the brief`, c.input, a.main);
+      hasnt(`${c.stage}: …nor the audit's folder`, c.text + c.input, out);
+      hasnt(`${c.stage}: no sign-in in the room`, c.text, /## Sign in|uat@example\.com|UAT_PASSWORD/);
+      is(`${c.stage}: the secret is not in the reviewer's env`, c.secret, '');
+      ok(`${c.stage}: the room is removed after`, !exists(c.cwd));
+    }
+    has('run 1: the fresh pictures of the page', t.files.join(' '), 'pictures/visits-375-abcdef.png');
+    has('run 1: …and of the walked job', t.files.join(' '), 'pictures/t1-1.png');
+    has("run 1: the phase's requirements", t.text, 'A visit can be booked for today or later.');
+    ok('run 1: the knowledge base', t.files.includes('domain/visits.md'));
+    has('run 1: the brief names the phase', t.input, 'You are the business owner of phase 7 of a product.');
+    has('run 2: the walk', j.files.join(' '), 'walk/a1-4.png');
+    // the files
+    const acc = readLf(path.join(out, 'ACCEPTANCE.md'));
+    has('ACCEPTANCE.md: capture: audit', acc, /^capture: audit$/m);
+    has('…status: passed', acc, /^status: passed$/m);
+    has('…read the SPEC', acc, /^read: 07-SPEC\.md$/m);
+    has('…names the audit', acc, /^# Owner test \(audit\): phase 7$/m);
+    has('…written by the audit', acc, `Written by \`gsdt-accept audit --phase 7 --out ${out}\``);
+    hasnt('…no owner section', acc, '## Owner');
+    has('ACCEPTANCE-TESTS.md', readLf(path.join(out, 'ACCEPTANCE-TESTS.md')), '### A1: A visit can be booked');
+    has('FIXES.md: nothing to fix', readLf(path.join(out, 'FIXES.md')), 'No fail line');
+    ok('the pictures, the sheet, the walk', exists(path.join(out, 'pictures', 'SHOTS.md')) && exists(path.join(out, 'pictures', 'index.html')) && exists(path.join(out, 'walk', 'WALK.md')) && exists(path.join(out, 'walk', 'a1-4.png')));
+    has('the result line', r.stdout, '2 pass, 0 fail, 1 unclear');
+    has('…where the files are', r.stdout, path.join(out, 'ACCEPTANCE.md'));
+    ok('no run folder left', !exists(path.join(out, 'pictures', '.run')) && !exists(path.join(out, 'walk', '.run')));
+    noSecret('the audit', out);
+    hasnt('the walks: never the value', readLf(a.walkLog), 'hunter2-secret');
+    has('the sign-in reaches the runner as a slot', readLf(a.walkLog), /^signin\t.*\{env:UAT_PASSWORD\}/m);
+    clean(a);
+    ok('nothing reads an audit: no phase file', !exists(path.join(a.main, '.planning/phases/07-visits/07-ACCEPTANCE.md')));
+  });
+
+  it('a fail: exit 0, FIXES.md lists it (the requirement, what was seen, the picture)', () => {
+    const a = landed();
+    write(path.join(a.dir, 'judge.md'), JUDGE.replace('- A2 | pass | the form says the date is in the past | a2-4.png', '- A2 | fail | the visit was booked for yesterday | a2-4.png'));
+    const r = audit(a, ['--phase', '7']);
+    is('a fail is a result: exit 0', r.status, 0, r.out);
+    const out = outOf(a);
+    has('failed', readLf(path.join(out, 'ACCEPTANCE.md')), /^status: failed$/m);
+    has('said', r.stdout, '✖ A2 A date in the past is refused: the visit was booked for yesterday (walk/a2-4.png)');
+    has('…the fixes', r.stdout, `gsdt-batch --file ${path.join(out, 'FIXES.md')}`);
+    const fx = readLf(path.join(out, 'FIXES.md'));
+    is('one item, the fail line', fx.split('\n').filter((l) => l.startsWith('- ')).join('\n'), '- A2 A date in the past is refused — requirement: "A visit can be booked for today or later." — seen: the visit was booked for yesterday — picture: walk/a2-4.png');
+    clean(a);
+  });
+
+  it('<file> --reqs <file> in any folder: no phase, codex by default; --reviewer claude; gemini and unknown refused', () => {
+    const a = landed();
+    const any = fresh('anyfolder');
+    write(path.join(any, 'pages.md'), LAYOUT(url()));
+    write(path.join(any, 'reqs.md'), '# What the clinic wants\n\n1. A visit can be booked for today or later.\n');
+    const out = path.join(any, 'out');
+    const r = audit(a, ['pages.md', '--reqs', 'reqs.md', '--out', out], {}, any);
+    is('exit 0', r.status, 0, r.out);
+    const cs = acalls(a);
+    is('codex by default', cs.map((c) => c.name).join(','), 'codex,codex');
+    has('the brief: no phase', (cs[0] as Call).input, 'You are the business owner of a product, and these screens are yours to test.');
+    has('the requirements file', (cs[0] as Call).text, 'What the clinic wants');
+    ok('no knowledge base (no repo)', !(cs[0] as Call).files.some((f) => f.startsWith('domain/')));
+    hasnt('no path of the folder in the room', (cs[0] as Call).text + (cs[0] as Call).input, any);
+    const acc = readLf(path.join(out, 'ACCEPTANCE.md'));
+    has('read: the file', acc, /^read: reqs\.md$/m);
+    has('…these screens', acc, /^# Owner test \(audit\): these screens$/m);
+    noSecret('the audit', out);
+    // --reviewer claude, into the same folder (an audit wrote it): it starts over
+    const c = audit(a, ['pages.md', '--reqs', 'reqs.md', '--out', out, '--reviewer', 'claude'], {}, any);
+    is('claude: exit 0', c.status, 0, c.out);
+    is('claude ran', acalls(a).slice(2).map((x) => x.name).join(','), 'claude,claude');
+    has('…the header names it', readLf(path.join(out, 'ACCEPTANCE.md')), /^reviewer: claude$/m);
+    is('gemini: 64', audit(a, ['pages.md', '--reqs', 'reqs.md', '--reviewer', 'gemini'], {}, any).status, 64);
+    is('unknown: 64', audit(a, ['pages.md', '--reqs', 'reqs.md', '--reviewer', 'nope'], {}, any).status, 64);
+    // agy has no run: exit 3, the fallback is named
+    const g = audit(a, ['pages.md', '--reqs', 'reqs.md', '--out', out, '--reviewer', 'agy'], {}, any);
+    is('agy: exit 3', g.status, 3, g.out);
+    has('…reason', g.stderr, 'reason=no-run-for-provider');
+    has('…the fallback, with the same folder', g.stderr, `--out ${out} --print-brief`);
+    has('…recorded', readLf(path.join(out, 'ACCEPTANCE.md')), /^status: error$/m);
+    has('…FIXES.md says so', readLf(path.join(out, 'FIXES.md')), 'could not run');
+  });
+
+  it("--phase <N> <file>: the phase's requirements, your page file; a phase older than the UI gates", () => {
+    const a = landed();
+    const pf = write(path.join(fresh('pf'), 'old-pages.md'), LAYOUT(url(), '/old-visits'));
+    const n = audit(a, ['--phase', '8']);
+    is('no LAYOUT: exit 3', n.status, 3, n.out);
+    has('…reason, and the file to write', n.stderr, /reason=no-pages: phase 8 has no 08-LAYOUT\.md \(it is older than the UI gates\): write a page file/);
+    is('…no folder made', readdirSync(a.tmp).filter((x) => x.startsWith('gsdt-audit-')).length, 0);
+    const r = audit(a, ['--phase', '8', pf]);
+    is('with a page file: exit 0', r.status, 0, r.out);
+    const t = acalls(a)[0] as Call;
+    has('the roadmap section of phase 8', t.text, 'the old list of visits');
+    has('the pages of the file', t.text, '/old-visits');
+    has('read: the roadmap', readLf(path.join(outOf(a), 'ACCEPTANCE.md')), /^read: \.planning\/ROADMAP\.md/m);
+    clean(a);
+  });
+
+  it('the out folder: never in the repo, never a folder no audit wrote; a run that could not run leaves no older result', () => {
+    const a = landed();
+    const inRepo = audit(a, ['--phase', '7', '--out', path.join(a.main, 'audit')]);
+    is('inside the repo: 64', inRepo.status, 64, inRepo.out);
+    has('…why', inRepo.stderr, 'is inside the repo');
+    is('the repo itself: 64', audit(a, ['--phase', '7', '--out', a.main]).status, 64);
+    clean(a);
+    const theirs = fresh('theirs');
+    write(path.join(theirs, 'notes.txt'), 'mine\n');
+    const t = audit(a, ['--phase', '7', '--out', theirs]);
+    is('not empty, not an audit: 64', t.status, 64, t.out);
+    ok('…untouched', readdirSync(theirs).join(',') === 'notes.txt');
+    is('no reviewer run yet', acalls(a).length, 0);
+    // an audit, then one that could not run in the same folder: the old result does not stay
+    const out = fresh('auditout');
+    is('a pass first', audit(a, ['--phase', '7', '--out', out]).status, 0);
+    has('…passed', readLf(path.join(out, 'ACCEPTANCE.md')), /^status: passed$/m);
+    const c = audit(a, ['--phase', '7', '--out', out], { WALK_MODE: 'cannot' });
+    is('the pictures could not be taken: exit 3', c.status, 3, c.out);
+    has('…reason=pictures', c.stderr, /reason=pictures: .*Playwright not found/);
+    const acc = readLf(path.join(out, 'ACCEPTANCE.md'));
+    has('…status: error', acc, /^status: error$/m);
+    hasnt('…no pass left', acc, /\| pass \|/);
+    has('…FIXES.md says it could not run', readLf(path.join(out, 'FIXES.md')), 'could not run');
+    ok('…no old walk or pictures', !exists(path.join(out, 'walk', 'a1-4.png')) && !exists(path.join(out, 'pictures', 'visits-375-abcdef.png')));
+    // the usage limit in the middle
+    const l = audit(a, ['--phase', '7', '--out', out], { ACCEPT_MODE: 'limit' });
+    is('usage limit: exit 3', l.status, 3, l.out);
+    has('…reason', l.stderr, 'reason=usage-limit');
+    has('…status: error', readLf(path.join(out, 'ACCEPTANCE.md')), /^status: error$/m);
+    clean(a);
+  });
+
+  it('--remote: a url: that is not this machine is refused without it (look-alikes too)', () => {
+    const a = landed();
+    const any = fresh('remote');
+    write(path.join(any, 'reqs.md'), '1. A visit can be booked.\n');
+    const port = (WWW as Server).port;
+    for (const u of ['https://clinic.example.com', `http://localhost.example.com:${port}`, `http://127.0.0.1.example.com:${port}`]) {
+      write(path.join(any, 'pages.md'), LAYOUT(u));
+      const r = audit(a, ['pages.md', '--reqs', 'reqs.md'], {}, any);
+      is(`${u}: exit 3`, r.status, 3, r.out);
+      has(`${u}: reason=remote`, r.stderr, 'reason=remote');
+      has(`${u}: …the way`, r.stderr, 'add --remote');
+    }
+    is('no reviewer run, no walk', acalls(a).length + modes(a).length, 0);
+    is('no folder made', readdirSync(a.tmp).filter((x) => x.startsWith('gsdt-audit-')).length, 0);
+    // an older audit in --out is marked
+    const out = fresh('remoteout');
+    write(path.join(any, 'pages.md'), LAYOUT(url()));
+    is('a pass first', audit(a, ['pages.md', '--reqs', 'reqs.md', '--out', out], {}, any).status, 0);
+    write(path.join(any, 'pages.md'), LAYOUT('https://clinic.example.com'));
+    is('refused: exit 3', audit(a, ['pages.md', '--reqs', 'reqs.md', '--out', out], {}, any).status, 3);
+    has('…the old pass is not left', readLf(path.join(out, 'ACCEPTANCE.md')), /^status: error\nreason: remote$/m);
+    // with --remote it is tried (and here nothing answers)
+    write(path.join(any, 'pages.md'), LAYOUT('http://127.0.0.1.example.invalid'));
+    const r = audit(a, ['pages.md', '--reqs', 'reqs.md', '--remote'], {}, any);
+    is('--remote: tried', r.status, 3, r.out);
+    has('…not refused for the host', r.stderr, 'reason=app');
+  });
+
+  it('a fallback helper: --print-brief and --from, one stage at a time in the same --out', () => {
+    const a = landed('review_provider = agy\n');
+    const out = fresh('fbout');
+    const n = audit(a, ['--phase', '7', '--out', out]);
+    is('agy: exit 3', n.status, 3, n.out);
+    is('…before any picture is taken', modes(a).length, 0);
+    has('…the fallback lines', n.stderr, `gsdt-accept audit --phase 7 --out ${out} --print-brief`);
+    const b = audit(a, ['--phase', '7', '--out', out, '--print-brief']);
+    is('--print-brief: exit 0', b.status, 0, b.out);
+    has('…the brief', b.stdout, 'Write the test scenarios');
+    has('…the folder on stderr', b.stderr, `--out ${out} --from <file>`);
+    const from = (f: string): ReturnType<typeof gsdt> => audit(a, ['--phase', '7', '--out', out, '--from', path.join(a.dir, f), '--reviewer', 'claude (fallback: agy has no run)']);
+    const f1 = from('tests.md');
+    is('--from (scenarios): exit 0', f1.status, 0, f1.out);
+    has('…walked, waits for the judging', f1.stdout, 'Next, the judging');
+    is('…the pictures once (for the brief), then the walk', modes(a).join(','), 'walk,accept');
+    const b2 = audit(a, ['--phase', '7', '--out', out, '--print-brief']);
+    has('the judging brief', b2.stdout, '## Results');
+    is('…no new pictures', modes(a).join(','), 'walk,accept');
+    const f2 = from('judge.md');
+    is('--from (judging): exit 0', f2.status, 0, f2.out);
+    has('passed, by the helper', readLf(path.join(out, 'ACCEPTANCE.md')), /^reviewer: claude \(fallback: agy has no run\)$/m);
+    ok('FIXES.md', exists(path.join(out, 'FIXES.md')));
+    is('never a reviewer run', acalls(a).length, 0);
+    is('done: --from has no brief waiting → 64', from('judge.md').status, 64);
+    clean(a);
+  });
+
+  it('usage: the forms, the flags that go with audit only; review_provider; --reviewer in a set-up repo', () => {
+    const a = landed();
+    const u = (args: string[], what: string): void => is(`${what}: 64`, audit(a, args).status, 64);
+    u([], 'nothing');
+    u(['--phase', '7', '--reqs', 'x.md'], '--phase and --reqs');
+    u(['pages.md'], 'a file without --reqs');
+    u(['--reqs', 'x.md'], '--reqs alone');
+    u(['--phase', '7', 'a.md', 'b.md'], 'two files');
+    u(['--phase', '7', '--by', 'Mo: x'], '--by');
+    u(['--phase', '7', '--fresh'], '--fresh');
+    u(['--phase', '7', '--reviewer', 'claude'], '--reviewer in a set-up repo');
+    u(['--phase', '7', '--from', 'x.md'], '--from without --reviewer');
+    u(['--phase', '7', '--print-brief', '--from', 'x.md', '--reviewer', 'c'], '--print-brief with --from');
+    is('--phase with run: 64', gsdt('accept', ['run', '7', '--phase', '7'], { cwd: a.main }).status, 64);
+    is('--remote with status: 64', gsdt('accept', ['status', '7', '--remote'], { cwd: a.main }).status, 64);
+    const g = landed('review_provider = gemini\n');
+    is('review_provider = gemini: 64', audit(g, ['--phase', '7']).status, 64);
+    is('no reviewer run', acalls(a).length + acalls(g).length, 0);
+    clean(a);
+  });
+});
+
+describe('gsdt-accept overrule on the base (a landed phase)', () => {
+  before(async () => {
+    SERVER = await startServer(fresh('www-ov'));
+  });
+  after(() => SERVER?.stop());
+  it('in the main checkout on the base, once the branch is gone: the owner line, the commit line, no commit', () => {
+    const ph = accPhase();
+    write(path.join(ph.dir, 'judge.md'), JUDGE.replace('- A2 | pass | the form says the date is in the past | a2-4.png', '- A2 | fail | the visit was booked for yesterday | a2-4.png'));
+    is('a fail', accept(ph, ['run', '7']).status, 1);
+    commit(ph.wt, 'owner test');
+    const ov = (args: string[]): ReturnType<typeof gsdt> => gsdt('accept', ['overrule', ...args], { cwd: ph.main });
+    // not landed yet: the branch is here
+    const early = ov(['7', 'A2', '--by', 'Mo: fine']);
+    is('the branch is still here: exit 1', early.status, 1, early.out);
+    has('…why', early.stderr, 'has not landed');
+    // land it: merge, remove the worktree and the branch
+    gitOk(ph.main, ['merge', '-q', '--no-edit', 'phase-7-open-approvals']);
+    gitOk(ph.main, ['worktree', 'remove', '--force', ph.wt]);
+    gitOk(ph.main, ['branch', '-qD', 'phase-7-open-approvals']);
+    const head = gitOut(ph.main, ['rev-parse', 'HEAD']);
+    is('a phase number is needed', ov(['A2', '--by', 'Mo: fine']).status, 1);
+    const r = ov(['7', 'A2', '--by', 'Mo: yesterday is fine for walk-ins']);
+    is('overrule: exit 0', r.status, 0, r.out);
+    const f = path.join(ph.main, '.planning/phases/07-open-approvals/07-ACCEPTANCE.md');
+    has('the owner line', readLf(f), /^- A2: accepted \d{4}-\d{2}-\d{2} Mo: yesterday is fine for walk-ins$/m);
+    has('the commit line', r.stdout, "git add .planning/phases/07-open-approvals/07-ACCEPTANCE.md && git commit -m \"accept: phase 7 A2 accepted by the owner\"");
+    is('never commits', gitOut(ph.main, ['rev-parse', 'HEAD']), head);
+    is('…the file is changed, not committed', gitOut(ph.main, ['status', '--porcelain']), ' M .planning/phases/07-open-approvals/07-ACCEPTANCE.md');
+    is('twice: refused', ov(['7', 'A2', '--by', 'Mo: again']).status, 1);
+    // not on the base: refused
+    gitOk(ph.main, ['checkout', '-q', '--', '.']);
+    gitOk(ph.main, ['checkout', '-qb', 'other']);
+    const off = ov(['7', 'A2', '--by', 'Mo: fine']);
+    is('another branch: exit 1', off.status, 1, off.out);
+    has('…where it runs', off.stderr, 'in the main checkout on main');
   });
 });
