@@ -1475,7 +1475,7 @@ class Doctor {
         const af = acceptMergedFailed(MAIN, pd, p, MAIN);
         if (af !== null) {
           miss += ' acceptance(failed)';
-          fixMain = `the owner test failed (${af.ids.join(', ')}): with the owner's yes, in the main checkout, gsdt-accept overrule ${n} <A-id> --by "<who>: <why>"; or fix the screen and look again with gsdt-accept audit --phase ${n}`;
+          fixMain = `the owner test failed (${af.ids.join(', ')}): with the owner's yes, in the main checkout, gsdt-accept overrule ${n} <A-id> --by "<who>: <why>"; after a fix, gsdt-accept audit --phase ${n} shows the result and the overrule records it`;
         }
       }
       if (FLOW_ON) {

@@ -239,8 +239,8 @@ Order: … `ui-check` → `ui-look` → **`acceptance`** → `verify-work` →
   (`status: error`) never ran, and nothing could clear it (`overrule` needs a
   `fail` line; an audit never writes the phase file): no debt. The fix: the
   owner's yes with `gsdt-accept overrule N <A-id> --by "<who>: <why>"` in the
-  main checkout, or fix the screen and look again with
-  `gsdt-accept audit --phase N`. In an open phase worktree `status: error`
+  main checkout; after a fix, `gsdt-accept audit --phase N` shows the result
+  and the overrule records it. In an open phase worktree `status: error`
   still keeps the step open (`failed`).
 - `agy` / `custom` as reviewer have no one-shot run: a fresh helper of the
   working agent takes the room (`--print-brief`, `--from <file>`), as in the

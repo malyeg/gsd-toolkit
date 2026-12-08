@@ -261,12 +261,12 @@ describe('doctor T040: the owner test of a merged phase', () => {
     let f = t040();
     hasnt('no file: not listed', f?.message ?? '', 'acceptance');
     hasnt('…no run fix', f?.fix ?? '', 'gsdt-accept');
-    // a fail line with no owner line: listed, with the overrule and the audit
+    // a fail line with no owner line: listed, with the overrule (an audit shows the result, the overrule records it)
     uiFixAccept(wt, pd, '05', { results: FAIL });
     land();
     f = t040();
     has('failed: listed', f?.message ?? '', 'acceptance(failed)');
-    has('…the overrule on the base, or an audit', f?.fix ?? '', 'the owner test failed (A3): with the owner\'s yes, in the main checkout, gsdt-accept overrule 5 <A-id> --by "<who>: <why>"; or fix the screen and look again with gsdt-accept audit --phase 5');
+    has('…the overrule on the base; an audit only shows the result', f?.fix ?? '', 'the owner test failed (A3): with the owner\'s yes, in the main checkout, gsdt-accept overrule 5 <A-id> --by "<who>: <why>"; after a fix, gsdt-accept audit --phase 5 shows the result and the overrule records it');
     hasnt('…never gsdt-accept run', f?.fix ?? '', 'gsdt-accept run');
     // stale (another capture) but failed: still listed
     uiFixAccept(wt, pd, '05', { results: FAIL, capture: 'cap0' });
