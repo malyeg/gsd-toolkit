@@ -399,45 +399,11 @@ function run(argv: string[]): number {
     if (relOut === '') die('--out cannot be the repo itself — give a folder for the pictures');
     const inRepo = relOut !== '..' && !relOut.startsWith(`..${path.sep}`) && !path.isAbsolute(relOut);
     if (inRepo && !isFile(`${outDir}/.gitignore`)) writeFileSync(`${outDir}/.gitignore`, '*\n');
-    const RUN = `${outDir}/.run`;
-    rmSync(RUN, { recursive: true, force: true });
-    mkdirSync(RUN, { recursive: true });
-    let approot = process.env.GSD_PLAYWRIGHT_ROOT ?? '';
-    let approotFrom = 'GSD_PLAYWRIGHT_ROOT';
-    if (approot === '') {
-      approot = uiField(file, 'app');
-      approotFrom = `app: in ${path.basename(file)}`;
-    }
-    const axe = `${pkg}/lib/vendor/axe-core/axe.min.js`;
-    const axeOn = isFile(axe);
-    writeFileSync(
-      `${RUN}/job.tsv`,
-      jobText({
-        repo: repoDir, run: RUN, shotsDir: outDir, n: name, p: name, url: URL, layout: file,
-        minFont: uiMinFont(repoDir), strict: false, code: '', sketch: '',
-        budget: process.env.GSD_UI_BUDGET_MS ?? '', globalRoot: uiGlobalRoot(), approot, approotFrom,
-        axe: axeOn ? axe : '',
-        axeVer: axeOn ? (readTrim(`${pkg}/lib/vendor/axe-core/VERSION`) ?? '').replace(/[ \t\n\r\f\v]/g, '') : '',
-        pages, mainButton: uiFields(file, 'main_button'), expect: uiFields(file, 'expect'), waive: uiFields(file, 'waive'),
-        user: uiField(file, 'user'), tasks: t.tasks, signin: t.signin, tasksNone: t.none, mode: 'walk',
-        stylePage: uiDesignKey(repoDir, 'style_page'),
-      }),
-    );
     echo(`▶ walking ${t.tasks.length} job(s)${pages.length > 0 ? ` and ${pages.length} page(s)` : ''} at ${URL}…`);
-    let rc = runRunner(RUNNER, RUN, pkg);
-    if ((rc === 0 || rc === 1) && !isFile(`${RUN}/UI-CHECK.md`)) rc = 2;
-    if (rc !== 0 && rc !== 1) {
-      let why = readTrim(`${RUN}/error.txt`) ?? '';
-      if (why === '') why = tail3(`${RUN}/err.txt`);
-      return walkCannot(outDir, why !== '' ? why : `the runner stopped (exit ${rc}) and wrote no report`);
-    }
-    removePictures(outDir);
-    for (const e of readdirSync(RUN, { withFileTypes: true })) {
-      if (e.isFile() && (e.name.endsWith('.png') || e.name === 'index.html')) move(`${RUN}/${e.name}`, `${outDir}/${e.name}`);
-    }
-    const REPORT = `${outDir}/UX-WALK.md`;
-    move(`${RUN}/UI-CHECK.md`, REPORT);
-    rmSync(RUN, { recursive: true, force: true });
+    const w = pagesWalk({ repoDir, file, url: URL, outDir, name, reportName: 'UX-WALK.md' });
+    if (!w.ok) return walkCannot(outDir, w.error);
+    const rc = w.rc;
+    const REPORT = w.report;
     echo(rc === 0 ? `✔ every job could be done — ${uiFm(REPORT, 'questions')} question(s)` : `✖ ${uiFm(REPORT, 'failures')} problem(s):`);
     if (rc !== 0) for (const l of uiCheckList(REPORT, 'Failures').slice(0, 20)) echo(`  - ${l}`);
     for (const l of uiCheckList(REPORT, 'Questions').slice(0, 20)) echo(`  ? ${l}`);
@@ -840,6 +806,65 @@ function run(argv: string[]): number {
     echo(`✔ ${n} screenshot(s) in ${rel(SHOTS_DIR)}/, recorded in ${rel(SHOTS_MD)}`);
     return 0;
   }
+}
+
+/** what a walk of a page file gives back: its exit (0 every job could be done, 1 problems) and report, or why it could not run */
+export type PagesWalkRun = { ok: true; rc: number; report: string } | { ok: false; error: string };
+
+/**
+ * The runner of `gsdt-ui check` in its walk mode over a LAYOUT-shaped file (url:, user:, pages:,
+ * ## Sign in, ## Tasks): the pages pictured and the jobs walked at `url` (the sign-in first), into
+ * `outDir` — its earlier pictures and sheet replaced — and the report moved to
+ * `<outDir>/<reportName>`. `gsdt-ui walk` and `gsdt-accept audit` (its fresh pictures). `{env:NAME}`
+ * values stay in the runner. Never throws for a walk that could not run: `ok: false` with the reason.
+ */
+export function pagesWalk(o: { repoDir: string; file: string; url: string; outDir: string; name: string; reportName: string }): PagesWalkRun {
+  const pkg = gsdPkg();
+  const RUNNER = process.env.GSD_UI_RUNNER ?? '';
+  if (RUNNER === '' && commandOnPath('node') === null) return { ok: false, error: "node is not installed — the walk runs the project's Playwright with Node" };
+  const t = uiTasks(o.file);
+  const pages = layoutPages(o.file);
+  mkdirSync(o.outDir, { recursive: true });
+  const RUN = `${o.outDir}/.run`;
+  rmSync(RUN, { recursive: true, force: true });
+  mkdirSync(RUN, { recursive: true });
+  let approot = process.env.GSD_PLAYWRIGHT_ROOT ?? '';
+  let approotFrom = 'GSD_PLAYWRIGHT_ROOT';
+  if (approot === '') {
+    approot = uiField(o.file, 'app');
+    approotFrom = `app: in ${path.basename(o.file)}`;
+  }
+  const axe = `${pkg}/lib/vendor/axe-core/axe.min.js`;
+  const axeOn = isFile(axe);
+  writeFileSync(
+    `${RUN}/job.tsv`,
+    jobText({
+      repo: o.repoDir, run: RUN, shotsDir: o.outDir, n: o.name, p: o.name, url: o.url, layout: o.file,
+      minFont: uiMinFont(o.repoDir), strict: false, code: '', sketch: '',
+      budget: process.env.GSD_UI_BUDGET_MS ?? '', globalRoot: uiGlobalRoot(), approot, approotFrom,
+      axe: axeOn ? axe : '',
+      axeVer: axeOn ? (readTrim(`${pkg}/lib/vendor/axe-core/VERSION`) ?? '').replace(/[ \t\n\r\f\v]/g, '') : '',
+      pages, mainButton: uiFields(o.file, 'main_button'), expect: uiFields(o.file, 'expect'), waive: uiFields(o.file, 'waive'),
+      user: uiField(o.file, 'user'), tasks: t.tasks, signin: t.signin, tasksNone: t.none, mode: 'walk',
+      stylePage: uiDesignKey(o.repoDir, 'style_page'),
+    }),
+  );
+  let rc = runRunner(RUNNER, RUN, pkg);
+  if ((rc === 0 || rc === 1) && !isFile(`${RUN}/UI-CHECK.md`)) rc = 2;
+  if (rc !== 0 && rc !== 1) {
+    let why = readTrim(`${RUN}/error.txt`) ?? '';
+    if (why === '') why = tail3(`${RUN}/err.txt`);
+    rmSync(RUN, { recursive: true, force: true });
+    return { ok: false, error: why !== '' ? why : `the runner stopped (exit ${rc}) and wrote no report` };
+  }
+  removePictures(o.outDir);
+  for (const e of readdirSync(RUN, { withFileTypes: true })) {
+    if (e.isFile() && (e.name.endsWith('.png') || e.name === 'index.html')) move(`${RUN}/${e.name}`, `${o.outDir}/${e.name}`);
+  }
+  const report = `${o.outDir}/${o.reportName}`;
+  move(`${RUN}/UI-CHECK.md`, report);
+  rmSync(RUN, { recursive: true, force: true });
+  return { ok: true, rc, report };
 }
 
 /** what the owner test's walk gives back: the runner's report, or why it could not run */
