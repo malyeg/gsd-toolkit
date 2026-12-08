@@ -835,6 +835,84 @@ function run(argv: string[]): number {
   }
 }
 
+/** what the owner test's walk gives back: the runner's report, or why it could not run */
+export type AcceptWalkRun = { ok: true; report: string } | { ok: false; error: string };
+
+/**
+ * The owner test's walk (gsdt-accept run, docs/plan-acceptance.md §3): the runner of `gsdt-ui check`
+ * in its `accept` mode walks the scenarios against the app at `url` (the sign-in steps first) at one
+ * width, a picture after each step. Every input is a parameter: nothing here reads a phase folder.
+ * The pictures go to `outDir`, replacing only those of the scenarios walked now. `{env:NAME}` values
+ * stay in the runner. Never throws for a walk that could not run: `ok: false` with the reason.
+ */
+export function acceptWalk(o: {
+  /** the project (the runner's repo:, where the project's Playwright is found) */
+  repoDir: string;
+  /** the app, as resolveUrl gives it */
+  url: string;
+  signin: TaskDef | null;
+  user: string;
+  /** `app:` (where the app's Playwright is), and where that came from */
+  approot: string;
+  approotFrom: string;
+  /** the name the runner's report carries (the phase number) */
+  label: string;
+  scenarios: TaskDef[];
+  width: number;
+  outDir: string;
+}): AcceptWalkRun {
+  const pkg = gsdPkg();
+  const fail = (error: string): AcceptWalkRun => ({ ok: false, error });
+  if (o.scenarios.length === 0) return fail('no scenario to walk');
+  const RUNNER = process.env.GSD_UI_RUNNER ?? '';
+  if (RUNNER === '') {
+    if (commandOnPath('node') === null) return fail("node is not installed — the walk runs the project's Playwright with Node");
+    if (!isFile(`${pkg}/src/commands/ui-check.ts`) && !isFile(`${pkg}/dist/commands/ui-check.js`)) return fail('src/commands/ui-check.ts is missing from the toolkit — reinstall it (gsdt-update)');
+  }
+  mkdirSync(o.outDir, { recursive: true });
+  const RUN = `${o.outDir}/.run`;
+  rmSync(RUN, { recursive: true, force: true });
+  mkdirSync(RUN, { recursive: true });
+  let approot = process.env.GSD_PLAYWRIGHT_ROOT ?? '';
+  let approotFrom = 'GSD_PLAYWRIGHT_ROOT';
+  if (approot === '') {
+    approot = o.approot;
+    approotFrom = o.approotFrom;
+  }
+  writeFileSync(
+    `${RUN}/job.tsv`,
+    jobText({
+      repo: o.repoDir, run: RUN, shotsDir: o.outDir, n: o.label, p: o.label, url: o.url, layout: '',
+      minFont: uiMinFont(o.repoDir), strict: false, code: '', sketch: '',
+      budget: process.env.GSD_UI_BUDGET_MS ?? '', globalRoot: uiGlobalRoot(), approot, approotFrom,
+      axe: '', axeVer: '', pages: [], mainButton: [], expect: [], waive: [],
+      user: o.user,
+      tasks: o.scenarios.map((s) => ({ ...s, budget: null, at: [o.width] })),
+      signin: o.signin, mode: 'accept',
+    }),
+  );
+  let rc = runRunner(RUNNER, RUN, pkg);
+  if ((rc === 0 || rc === 1) && !isFile(`${RUN}/UI-CHECK.md`)) rc = 2;
+  if (rc !== 0 && rc !== 1) {
+    let why = readTrim(`${RUN}/error.txt`) ?? '';
+    if (why === '') why = tail3(`${RUN}/err.txt`);
+    rmSync(RUN, { recursive: true, force: true });
+    return fail(why !== '' ? why : `the runner stopped (exit ${rc}) and wrote no report`);
+  }
+  // only the pictures of the scenarios walked now are replaced
+  const mine = new Set(o.scenarios.map((s) => s.id.toLowerCase()));
+  for (const e of readdirSync(o.outDir, { withFileTypes: true })) {
+    const m = /^(a[0-9]+)-[0-9]+\.png$/.exec(e.name);
+    if (e.isFile() && m && mine.has(m[1] as string)) rmSync(`${o.outDir}/${e.name}`, { force: true });
+  }
+  for (const e of readdirSync(RUN, { withFileTypes: true })) {
+    if (e.isFile() && e.name.endsWith('.png')) move(`${RUN}/${e.name}`, `${o.outDir}/${e.name}`);
+  }
+  const report = readFileSync(`${RUN}/UI-CHECK.md`, 'utf8');
+  rmSync(RUN, { recursive: true, force: true });
+  return { ok: true, report };
+}
+
 /** run the runner with stdout/stderr in the run folder; returns its exit code (bash `$?`) */
 function runRunner(runner: string, runDir: string, pkg: string): number {
   const outFd = openSync(`${runDir}/out.txt`, 'w');

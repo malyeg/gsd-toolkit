@@ -105,7 +105,8 @@ export interface Job {
   axe?: string; axever?: string; axeSource?: string;
   /** the jobs to walk, the sign-in steps, who the screens are for, why there is no job */
   task: string[]; tasks: Task[]; signin?: string; signIn?: Task; user?: string; tasksnone?: string;
-  /** `walk` = gsdt-ui walk: no phase, pages are optional */
+  /** `walk` = gsdt-ui walk: no phase, pages are optional. `accept` = the owner test's scenarios
+   *  (gsdt-accept run, docs/plan-acceptance.md §3): no pages, one width, no budget, no C11, pictures `<id>-<n>.png` */
   mode?: string;
   /** `style_page:` of DESIGN.md — the page that shows the design system (C11). '' = the line is empty; undefined = no such line */
   stylepage?: string;
@@ -146,7 +147,7 @@ export function readJob(file: string): Job {
   };
   j.tasks = j.task.map((t: string) => task(t, 'task'));
   if (j.signin) j.signIn = task(j.signin, 'signin');
-  if (!j.page.length && !(j.mode === 'walk' && j.tasks.length)) cannot(j.mode === 'walk' ? 'the file has no task to walk and no page' : 'the job file lists no page');
+  if (!j.page.length && !((j.mode === 'walk' || j.mode === 'accept') && j.tasks.length)) cannot(j.mode === 'walk' ? 'the file has no task to walk and no page' : j.mode === 'accept' ? 'the job file lists no scenario' : 'the job file lists no page');
   j.pages = j.page.map((p: string) => (p.startsWith('/') ? p : '/' + p));
   j.minfont = Number(j.minfont || 12);
   j.budget = Number(j.budget) >= 1000 ? Number(j.budget) : BUDGET_MS;
@@ -811,7 +812,7 @@ async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, h
   let lastHash = '';
   const drifted = new Set<string>();
   const picture = async (n: number, label: string, dropSame: boolean): Promise<void> => {
-    const file = `task-${t.id.toLowerCase()}-${width}-${n}.png`;
+    const file = job.mode === 'accept' ? `${t.id.toLowerCase()}-${n}.png` : `task-${t.id.toLowerCase()}-${width}-${n}.png`;
     try {
       await page.addStyleTag({ content: NO_MOTION }).catch(() => {});
       await page.screenshot({ path: path.join(job.out, file), fullPage: false, animations: 'disabled' });
@@ -901,8 +902,9 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[], walk
     for (const st of w.steps) walkShots.push(`${w.id} | ${w.width} | ${st.n} | ${st.label} | ${st.file}`);
   }
   const tasks = job.tasks ?? [];
-  for (const t of tasks) if (t.budget === null) unchecked.push(`C10 | ${t.id} | * | budget: is not set for this job in ${job.layout || 'LAYOUT.md'} (the number of actions the user agreed to)`);
-  if (!tasks.length && !job.tasksnone) unchecked.push(`C9 | * | * | no job was walked: ${job.layout || 'LAYOUT.md'} has no ## Tasks (the jobs the user comes to do, or tasks: none <reason>)`);
+  const accept = job.mode === 'accept';
+  for (const t of tasks) if (t.budget === null && !accept) unchecked.push(`C10 | ${t.id} | * | budget: is not set for this job in ${job.layout || 'LAYOUT.md'} (the number of actions the user agreed to)`);
+  if (!tasks.length && !job.tasksnone && !accept) unchecked.push(`C9 | * | * | no job was walked: ${job.layout || 'LAYOUT.md'} has no ## Tasks (the jobs the user comes to do, or tasks: none <reason>)`);
   for (const p of job.pages) if (!conf.button[p]) unchecked.push(`C7 | ${p} | * | main_button: is not set for this page in ${job.layout || 'LAYOUT.md'} (a text, css=<selector>, or none)`);
   if (job.c11?.unchecked) unchecked.push(`C11 | * | * | ${cell(job.c11.unchecked, 400)}`);
   if (job.c11?.listed) listed.push(`C11 | * | * | ${cell(job.c11.listed, 400)}`);
@@ -926,10 +928,10 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[], walk
     `url: ${job.url}`, `runner: ${runner}`, `axe: ${job.axever || 'none'}`,
     `failures: ${failures.length}`, `waived: ${waived.length}`, `questions: ${questions.length}`, `unchecked: ${unchecked.length}`, `walks: ${walks.length}`,
     '---', '',
-    job.mode === 'walk' ? `# UX walk: ${job.phase}` : `# Phase ${job.phase} UI check`, '',
-    job.mode === 'walk' ? `Written by \`gsdt-ui walk\`. The pictures and the sheet (index.html) are beside this file.`
+    job.mode === 'walk' ? `# UX walk: ${job.phase}` : accept ? `# Phase ${job.phase} owner test walk` : `# Phase ${job.phase} UI check`, '',
+    job.mode === 'walk' || accept ? `Written by \`${accept ? `gsdt-accept run ${job.phase}` : 'gsdt-ui walk'}\`. The pictures and the sheet (index.html) are beside this file.`
       : `Written by \`gsdt-ui check ${job.phase}\` — do not edit. The pictures and the sheet are in`,
-    job.mode === 'walk' ? 'Fields: check | page or job | width | target | what.'
+    job.mode === 'walk' || accept ? 'Fields: check | page or job | width | target | what.'
       : `\`${job.shots || 'SHOTS'}/\` (local, not committed). Fields: check | page or job | width | target | what.`, '',
     ...(job.user ? [`For: ${cut(job.user)}`, ''] : []),
     section('Failures', failures, 'None.'),
@@ -1016,7 +1018,8 @@ export async function runJob(jobFile: string): Promise<number> {
     try {
       if (j.signIn) conf.state = await signIn(browser, j, conf, j.signIn);
       // C11: the style page is the measure. Not read is said in the report, never passed over.
-      if (j.stylepage === undefined) j.c11 = { listed: 'not run: .planning/design/DESIGN.md has no style_page: line (the page that shows the design system)' };
+      if (j.mode === 'accept') { /* the owner test judges what was agreed, not the colors: no C11 */ }
+      else if (j.stylepage === undefined) j.c11 = { listed: 'not run: .planning/design/DESIGN.md has no style_page: line (the page that shows the design system)' };
       else if (j.stylepage === '') j.c11 = { unchecked: 'style_page: in .planning/design/DESIGN.md is empty — name the page that shows the design system (every color, the fonts, each base component); the colors and fonts of these pages were held against nothing' };
       else {
         try { conf.style = await stylePalette(browser, j, conf); } catch (e) {

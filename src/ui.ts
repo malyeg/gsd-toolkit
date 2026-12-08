@@ -237,7 +237,11 @@ export function uiLayoutState(checkout: string, pdir: string, p: string): Layout
 // ── the jobs of a phase: `## Sign in` and `## Tasks` in <P>-LAYOUT.md ─────────
 
 export interface TaskStep { verb: string; arg: string }
-export interface TaskDef { id: string; name: string; start: string; budget: number | null; at: number[]; steps: TaskStep[] }
+export interface TaskDef {
+  id: string; name: string; start: string; budget: number | null; at: number[]; steps: TaskStep[];
+  /** accept mode only: the requirement a scenario tests (`req:`) */
+  req?: string;
+}
 export interface Tasks {
   /** `## Sign in` — run once before the pages and the tasks (null = none) */
   signin: TaskDef | null;
@@ -255,12 +259,25 @@ export function taskActions(t: TaskDef): number {
 
 /** the jobs written in a LAYOUT (or a `gsdt-ui walk` file). Lines inside an HTML comment are skipped. */
 export function uiTasks(file: string): Tasks {
-  const out: Tasks = { signin: null, tasks: [], none: '', problems: [] };
   const text = readText(file);
-  if (text === null || !isFile(file)) return out;
+  if (text === null || !isFile(file)) return { signin: null, tasks: [], none: '', problems: [] };
+  return uiTasksText(text);
+}
+
+/**
+ * The jobs of a text. `accept` = the owner test's scenarios (docs/plan-acceptance.md §2): headings
+ * `### A<n>: <name>` from the first line on (or under `## Scenarios`), a `req:` line, no `budget:`
+ * (one is ignored, never checked), no `at:` (the caller gives the one width), no `## Sign in` and no
+ * `{env:NAME}` (the reviewer never signs in), and a scenario of `see:` steps only is fine. The
+ * LAYOUT's own rules (a budget for every job, an action in every job) do not loosen: they hold
+ * whenever `accept` is not set.
+ */
+export function uiTasksText(text: string, opts: { accept?: boolean } = {}): Tasks {
+  const out: Tasks = { signin: null, tasks: [], none: '', problems: [] };
+  const accept = opts.accept === true;
   const bad = (m: string): void => void out.problems.push(m);
   const widths = SIZES_W;
-  let section: '' | 'signin' | 'tasks' = '';
+  let section: '' | 'signin' | 'tasks' = accept ? 'tasks' : '';
   let cur: TaskDef | null = null;
   let comment = false;
   for (const raw of lines(text)) {
@@ -284,7 +301,7 @@ export function uiTasks(file: string): Tasks {
       l0 = l0.slice(0, a) + l0.slice(e + 3);
     }
     const l = l0.replace(TRAIL_SP, '');
-    const none = /^tasks:[ \t]*none(?:[ \t]+(.*))?$/.exec(l);
+    const none = accept ? null : /^tasks:[ \t]*none(?:[ \t]+(.*))?$/.exec(l);
     if (none) {
       out.none = (none[1] ?? '').trim();
       if (out.none === '') bad('tasks: none needs a reason (tasks: none <why these screens have no job>)');
@@ -292,8 +309,13 @@ export function uiTasks(file: string): Tasks {
     }
     if (/^## /.test(l)) {
       const h = l.slice(3).trim().toLowerCase();
-      section = h === 'sign in' ? 'signin' : h === 'tasks' ? 'tasks' : '';
       cur = null;
+      if (accept) {
+        if (h === 'sign in') bad('a scenario answer has no ## Sign in: the toolkit signs in before the walk');
+        section = h === 'scenarios' || h === 'tasks' ? 'tasks' : '';
+        continue;
+      }
+      section = h === 'sign in' ? 'signin' : h === 'tasks' ? 'tasks' : '';
       if (section === 'signin') {
         if (out.signin !== null) bad('two ## Sign in sections');
         cur = { id: 'sign-in', name: 'Sign in', start: '', budget: null, at: [], steps: [] };
@@ -305,24 +327,27 @@ export function uiTasks(file: string): Tasks {
     if (/^### /.test(l)) {
       if (section !== 'tasks') continue; // a sub-heading inside ## Sign in changes nothing
       cur = null;
-      const m = /^### (T[0-9]+):[ \t]*(.*)$/.exec(l);
+      const m = (accept ? /^### (A[0-9]+):[ \t]*(.*)$/ : /^### (T[0-9]+):[ \t]*(.*)$/).exec(l);
       if (!m || (m[2] as string) === '') {
-        bad(`a task heading must be "### T<n>: <name>": ${l}`);
+        bad(accept ? `a scenario heading must be "### A<n>: <name>": ${l}` : `a task heading must be "### T<n>: <name>": ${l}`);
         continue;
       }
       const id = m[1] as string;
-      if (out.tasks.some((x) => x.id === id)) bad(`two tasks are called ${id}`);
+      if (out.tasks.some((x) => x.id === id)) bad(accept ? `two scenarios are called ${id}` : `two tasks are called ${id}`);
       cur = { id, name: m[2] as string, start: '', budget: null, at: [], steps: [] };
+      if (accept) cur.req = '';
       out.tasks.push(cur);
       continue;
     }
     if (cur === null) continue;
     const who = cur.id === 'sign-in' ? 'Sign in' : cur.id;
-    const kv = /^(start|budget|at):[ \t]*(.*)$/.exec(l);
+    const kv = (accept ? /^(start|budget|at|req):[ \t]*(.*)$/ : /^(start|budget|at):[ \t]*(.*)$/).exec(l);
     if (kv) {
       const v = kv[2] as string;
       if (kv[1] === 'start') cur.start = v;
-      else if (kv[1] === 'budget') {
+      else if (accept) {
+        if (kv[1] === 'req') cur.req = v.trim();
+      } else if (kv[1] === 'budget') {
         if (/^[0-9]+$/.test(v) && Number(v) >= 1) cur.budget = Number(v);
         else bad(`${who}: budget: must be a number of actions (1 or more), not "${v}"`);
       } else {
@@ -341,12 +366,18 @@ export function uiTasks(file: string): Tasks {
     if (!TASK_VERBS.includes(verb)) bad(`${who} step ${n}: "${verb}" is not a step (${TASK_VERBS.join(', ')})`);
     else if (arg === '') bad(`${who} step ${n}: ${verb}: needs a name`);
     else if ((verb === 'fill' || verb === 'select') && !/[^ \t][ \t]+=[ \t]*/.test(arg)) bad(`${who} step ${n}: ${verb}: needs "<field> = <value>"`);
+    else if (accept && /\{env:/.test(arg)) bad(`${who} step ${n}: no {env:…} in a scenario — you are signed in already, and nothing secret is typed`);
     cur.steps.push({ verb, arg });
   }
   const whole = (t: TaskDef, signin: boolean): void => {
     const who = signin ? 'Sign in' : t.id;
     if (t.start === '') bad(`${who} has no start: (the URL path where it begins, e.g. start: /visits)`);
     else if (!t.start.startsWith('/')) bad(`${who}: start: must be a URL path that begins with / (not "${t.start}")`);
+    if (accept) {
+      if (t.steps.length === 0) bad(`${who} has no step (a "- click: …", "- fill: … = …", "- select: … = …", "- press: …" or "- see: …" line)`);
+      if ((t.req ?? '') === '') bad(`${who} has no req: (the requirement it tests, quoted)`);
+      return;
+    }
     if (taskActions(t) === 0) bad(`${who} has no action (a "- click: …", "- fill: … = …", "- select: … = …" or "- press: …" line)`);
     if (!signin) {
       if (t.budget === null && !out.problems.some((x) => x.startsWith(`${who}: budget:`))) bad(`${who} has no budget: (the number of actions the user agreed to, from the chosen sketch)`);
