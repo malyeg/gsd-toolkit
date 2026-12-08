@@ -46,6 +46,7 @@ import { allPlansRan, rowUnticked } from './roadmap.ts'; // import cycle too: ca
 import { uiFinishGate } from './ui.ts'; // import cycle: ui.ts uses common.ts too; both only call at run time
 import { domainGate } from './domain.ts'; // import cycle too: call-time only
 import { STACK_FILE, stackStep, stackWhat } from './stack.ts'; // import cycle too: call-time only
+import { acceptParse, acceptStatusOf } from './accept.ts'; // import cycle too: call-time only
 
 /** A bash `exit N` inside a library function. */
 export class GsdExit extends Error {
@@ -539,6 +540,41 @@ export function gapReviewProblem(file: string): string | null {
       if (pr !== null) return `${name}: the second review: ${pr}`;
     }
   }
+  return null;
+}
+
+/**
+ * Why <P>-ACCEPTANCE.md (the owner test, docs/plan-acceptance.md §5) does not count, or null when it
+ * does. Like gapReviewProblem, a missing or unreadable file IS a problem. It counts when it carries no
+ * usage-limit message, says `status: passed` or `status: failed` (error = the test could not run;
+ * retry = scenarios wait for their retry), names the reviewer, the capture and the requirements hash,
+ * has at least one result line, every result line reads (pass, fail or unclear — a retry is never a
+ * result), and the status matches the lines. A `failed` file counts: whether the step is open is
+ * acceptStep's question (src/accept.ts), which also holds it against the current capture.
+ */
+export function acceptanceProblem(file: string): string | null {
+  const name = basenameOf(file);
+  if (!isFile(file)) return `no ${name}`;
+  const text = readUtf8(file);
+  if (text === null) return `${name} cannot be read`;
+  if (text.trim() === '') return `${name} is empty`;
+  if (GAP_USAGE_LIMIT_RE.test(text)) return `${name}: the reviewer hit its usage limit`;
+  const d = acceptParse(text);
+  const st = d.header.get('status') ?? '';
+  if (st === 'error') return `${name}: the owner test could not run: ${d.header.get('error') || 'no reason given'}`;
+  if (st === 'retry') return `${name}: ${d.results.filter((r) => r.verdict === 'retry').length} scenario(s) wait for their retry`;
+  if (st !== 'passed' && st !== 'failed') return `${name} has no status: passed or failed`;
+  for (const k of ['reviewer', 'capture', 'spec']) if ((d.header.get(k) ?? '') === '') return `${name} has no ${k}: line`;
+  if (d.bad.length > 0) return `${name}: a result line cannot be read: ${d.bad[0]}`;
+  if (d.results.length === 0) return `${name} has no result line under ## Results`;
+  const retry = d.results.find((r) => r.verdict === 'retry');
+  if (retry) return `${name}: ${retry.id} still says retry`;
+  const ids = new Set<string>();
+  for (const r of d.results) {
+    if (ids.has(r.id)) return `${name}: ${r.id} has two result lines`;
+    ids.add(r.id);
+  }
+  if (acceptStatusOf(d.results) !== st) return `${name}: status: ${st} does not match the result lines`;
   return null;
 }
 

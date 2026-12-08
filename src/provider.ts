@@ -729,14 +729,41 @@ export function providerArgv(p: string, c: string, prompt: string, model = '', c
  * Claude prints the answer, with only the read tools and without CLAUDE.md or memory (gsd-core's claude lane).
  */
 export type ReviewerRun = { cmd: string; args: string[]; env: Record<string, string>; output: 'file' | 'stdout' };
-export function reviewerRun(rp: string, worktree: string, outFile: string): ReviewerRun | null {
+/**
+ * `room` = run in a room (gsdt-accept run, docs/plan-acceptance.md §1): `dir` is the room and the
+ * caller starts the program there. The wall is harder than the gap review's: Codex gets a permission
+ * profile that may read only the room, `:minimal` (what common tools need) and `readRoots` (its own
+ * program folder: its file helper re-runs it), with no network — or, when the user's config sets
+ * `sandbox_mode` (Codex then ignores profiles), `-s read-only` as in the gap review; Claude runs
+ * `--restricted` (the file tools stay in the working folder), with no MCP server and no prompt.
+ * Without `room` the run is the gap review's, unchanged.
+ */
+export type ReviewerRoom = { readRoots: string[]; codexLegacy: boolean };
+export const ROOM_PROFILE = 'gsdt_room';
+export function reviewerRun(rp: string, dir: string, outFile: string, room?: ReviewerRoom): ReviewerRun | null {
   if (rp === 'codex') {
-    return { cmd: 'codex', args: ['exec', '--ephemeral', '-s', 'read-only', '-C', worktree, '--skip-git-repo-check', '-o', outFile, '-'], env: {}, output: 'file' };
+    if (room === undefined || room.codexLegacy) {
+      return { cmd: 'codex', args: ['exec', '--ephemeral', '-s', 'read-only', '-C', dir, '--skip-git-repo-check', '-o', outFile, '-'], env: {}, output: 'file' };
+    }
+    // TOML basic strings: JSON's escaping is valid TOML
+    const fs = [':minimal', dir, ...room.readRoots.filter((r) => r !== '' && r !== dir)].map((k) => `${JSON.stringify(k)}=${JSON.stringify('read')}`).join(', ');
+    return {
+      cmd: 'codex',
+      args: [
+        'exec', '--ephemeral',
+        '-c', `default_permissions=${JSON.stringify(ROOM_PROFILE)}`,
+        '-c', `permissions.${ROOM_PROFILE}.filesystem={${fs}}`,
+        '-c', `permissions.${ROOM_PROFILE}.network.enabled=false`,
+        '-C', dir, '--skip-git-repo-check', '-o', outFile, '-',
+      ],
+      env: {},
+      output: 'file',
+    };
   }
   if (rp === 'claude') {
     return {
       cmd: 'claude',
-      args: ['--tools', 'Read,Grep,Glob', '-p', '-'],
+      args: room === undefined ? ['--tools', 'Read,Grep,Glob', '-p', '-'] : ['--restricted', '--strict-mcp-config', '--permission-prompts', 'none', '--tools', 'Read,Grep,Glob', '-p', '-'],
       env: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
       output: 'stdout',
     };

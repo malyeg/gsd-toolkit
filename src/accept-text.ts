@@ -1,0 +1,170 @@
+// src/accept-text.ts — the two briefs of the owner test (docs/plan-acceptance.md §2, §4).
+// Nothing else lives here. `gsdt-accept run <N>` gives them to the repo's reviewer on stdin, in
+// the room; `--print-brief` prints the one the test waits for, for a fallback helper.
+// The answer formats are strict so they parse: acceptScenariosParse (src/accept.ts) reads the
+// first, acceptJudgeParse the second.
+
+/** the step verbs a scenario may use, with what each takes (the `gsdt-ui walk` format, docs/plan-ux.md) */
+export const ACCEPT_STEPS = [
+  '- click: <the words on a button, link, tab or checkbox, as the screen shows them>',
+  '- fill: <the label of a field> = <what to type>',
+  '- select: <the label of a drop-down> = <the option, as shown>',
+  '- press: <a key, e.g. Enter or Escape>',
+  '- see: <a text that must show on the screen>',
+];
+
+const who = (n: string): string => `You are the business owner of phase ${n} of a product. You have never seen its code, and you
+will not: you test it the way an owner does before saying yes — against what was agreed.`;
+
+const where = (room: string): string =>
+  room !== ''
+    ? `Everything you may read is in the folder ${room}. Work only there; open no other path.`
+    : 'Everything you may read is in your working folder. Work only there; open no other path.';
+
+export type TestsBriefInput = {
+  /** the phase number as typed */
+  n: string;
+  /** what the requirements were read from (acceptSpec().read) */
+  read: string;
+  /** the SPEC was missing: the requirements are the roadmap's goal and success criteria */
+  thin: boolean;
+  /** the knowledge base is in the room */
+  domain: boolean;
+  /** the room's path, for a fallback helper whose working folder is elsewhere ('' = the working folder) */
+  room: string;
+  max: number;
+};
+
+/** Run 1: write the tests. Ends with a newline. */
+export function testsBrief(b: TestsBriefInput): string {
+  const kb = b.domain ? '\n- domain/ — the project\'s knowledge base. A fact marked `disputed` or `replaced` is not a fact.' : '';
+  const thin = b.thin ? '\nThe requirements are thin (no agreed requirements file, only the goal and success criteria):\ntest what they say, and say under "Cannot test" what they leave open.\n' : '';
+  return `${who(b.n)}
+
+${where(b.room)} It holds:
+- REQUIREMENTS.md — what was agreed (read from: ${b.read})
+- JOBS.md — who uses these screens, and the jobs they come to do
+- PAGES.md — the pages and their paths
+- PICTURES.md and pictures/ — pictures of the screens as they are now: what is on each screen,
+  and what the buttons and fields are called${kb}
+${thin}
+Do not edit or create any file. Do not praise. Do not guess how the code works.
+
+Write the test scenarios you would walk before saying yes:
+- Every requirement gets at least one scenario, or a line under "## Cannot test on a screen".
+- For each rule, one scenario walks the way it most often goes wrong (a date in the past, an
+  empty field, the same thing twice, a value over a limit, the wrong kind of user).
+- At most ${b.max} scenarios. Fewer is fine when the requirements are few.
+- Name everything by the words the screen shows (the pictures show them). Never a code name,
+  a CSS selector or a guess at a hidden field.
+- Made-up data starts with UAT (e.g. UAT Ada Lovelace): the test really changes the app's data.
+- Each scenario starts fresh on a page (a path from PAGES.md or one the pictures show), already
+  signed in. Never write a password, a key, or {env:…}.
+- A step that checks a result is a "see:" line with the text the screen must show.
+
+The steps, one per line, these verbs only:
+${ACCEPT_STEPS.join('\n')}
+
+Answer in exactly this form, with nothing before it:
+
+## Scenarios
+
+### A1: <what must hold, in the owner's words>
+req: "<the requirement it tests, quoted from REQUIREMENTS.md>"
+start: /<path>
+- click: <…>
+- see: <…>
+
+### A2: <…>
+
+## Cannot test on a screen
+
+- "<the requirement>" — <why no screen shows it>
+
+Write "None." under "## Cannot test on a screen" when every requirement has a scenario.
+`;
+}
+
+export type JudgeBriefInput = {
+  n: string;
+  /** the ids to judge, in order: the scenarios, then the "cannot test" lines */
+  ids: string[];
+  /** the ids that are "cannot test" lines */
+  cannot: string[];
+  /** a retry may be asked for (not in the retry round: a second miss is unclear) */
+  retry: boolean;
+  room: string;
+};
+
+/** Run 2: judge the pictures. Ends with a newline. */
+export function judgeBrief(b: JudgeBriefInput): string {
+  const retryRule = b.retry
+    ? `- retry — your steps were wrong (a wrong name, a wrong page), and the thing may well be there.
+  Write the new steps under "## Retry". Only for a scenario, once; a second miss is unclear.`
+    : '- (no retry now: these scenarios were already walked a second time — a miss is unclear)';
+  const retrySection = b.retry
+    ? `
+
+## Retry
+
+### A2: <the same name>
+req: "<the same requirement>"
+start: /<path>
+- <the new steps>
+
+Write "None." under "## Retry" when no line says retry.`
+    : '';
+  const cannot = b.cannot.length > 0 ? `\n${b.cannot.join(', ')} ${b.cannot.length === 1 ? 'is a "cannot test" line' : 'are "cannot test" lines'}: judge ${b.cannot.length === 1 ? 'it' : 'them'} from what any picture shows; mostly unclear.` : '';
+  return `${who(b.n)}
+
+You wrote the test scenarios in SCENARIOS.md from the requirements. The toolkit walked each one
+in a browser, signed in, and took a picture after each step.
+
+${where(b.room)} It holds:
+- REQUIREMENTS.md — what was agreed
+- SCENARIOS.md — your scenarios, and the requirements you said no screen shows
+- WALK.md — for each scenario: walked to the end, or where it stopped and why; then each picture
+  with the step it follows
+- walk/ — the pictures
+- JOBS.md, PAGES.md — who uses the screens, and the pages
+
+Open the pictures and look at them yourself. Judge only what they show. Never "it probably works".
+Do not edit or create any file.
+
+Write exactly one line for each of: ${b.ids.join(', ')}.${cannot}
+
+- pass — the pictures show the requirement holds
+- fail — they show it does not, or a step could not be done because the thing is not there
+${retryRule}
+- unclear — it cannot be seen on a screen, or the pictures do not settle it
+
+Each line says what you saw and names the picture that shows it (a file in walk/; "-" only for
+unclear or retry).
+
+Answer in exactly this form, with nothing before it:
+
+## Results
+
+- A1 | pass | <what the picture shows> | a1-4.png
+- A2 | fail | <what the picture shows> | a2-3.png
+- A3 | unclear | <why the pictures do not settle it> | -${retrySection}
+`;
+}
+
+/** the send-back: the answer could not be used; the reviewer answers once more */
+export function sendBack(brief: string, answer: string, problems: string[]): string {
+  return `${brief}
+---
+
+Your last answer could not be used:
+${problems.slice(0, 20).map((p) => `- ${p}`).join('\n')}
+
+Your last answer was:
+
+${answer.trim()}
+
+---
+
+Answer again, in exactly the form asked above, with nothing before it.
+`;
+}

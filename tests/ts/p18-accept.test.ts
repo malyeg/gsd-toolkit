@@ -1,0 +1,484 @@
+// src/accept.ts — the owner's test (docs/plan-acceptance.md): the parser and writer of
+// <P>-ACCEPTANCE.md, acceptanceProblem (src/common.ts), every state of acceptStep with each
+// condition flipped, the scenarios and the judge's answer, the walk record, the briefs' fixed
+// parts, the room (no code, no path to the repo), and the reviewer's run in the room.
+// Run: node --test tests/ts/p18-accept.test.ts
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import {
+  ACCEPT_MAX, acceptFiles, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
+  acceptSecretNames, acceptSpec, acceptStatusOf, acceptStep, acceptTestsRead, acceptTestsText, acceptText, acceptUnclear,
+  acceptWalkFromReport, acceptWalkRead, acceptWalkText, acceptWidth, checkPictures, layoutJobs, layoutPagesOf, roadmapPhaseSection, scenarioHash,
+} from '../../src/accept.ts';
+import type { AcceptResult, AcceptWrite } from '../../src/accept.ts';
+import { ACCEPT_STEPS, judgeBrief, sendBack, testsBrief } from '../../src/accept-text.ts';
+import { acceptanceProblem } from '../../src/common.ts';
+import { reviewerRun } from '../../src/provider.ts';
+import { uiTasksText } from '../../src/ui.ts';
+import { repo, sh, tmp, write } from './helpers.ts';
+
+const git = (cwd: string, ...a: string[]): string => sh(cwd, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+
+// ── the scenarios ───────────────────────────────────────────────────────────
+
+const ANSWER1 = `## Scenarios
+
+### A1: A visit is booked for a known patient
+req: "The receptionist can book a visit in three steps"
+start: /visits
+- click: New visit
+- fill: Patient = UAT Ada Lovelace
+- click: Save
+- see: Visit booked
+
+### A2: A visit cannot be booked in the past
+req: "A visit date is today or later"
+start: /visits
+- click: New visit
+- fill: Date = 2020-01-01
+- click: Save
+- see: The date must be today or later
+
+## Cannot test on a screen
+
+- "The patient gets a text message" — nothing on a screen shows it
+`;
+
+test('the scenarios: the plan\'s example parses, no budget:, cannot lines numbered after them', () => {
+  const t = acceptScenariosParse(ANSWER1);
+  assert.deepEqual(t.problems, []);
+  assert.deepEqual(t.scenarios.map((s) => s.id), ['A1', 'A2']);
+  assert.equal(t.scenarios[0]?.req, '"The receptionist can book a visit in three steps"');
+  assert.equal(t.scenarios[0]?.budget, null, 'no budget');
+  assert.deepEqual(t.scenarios[0]?.at, [], 'no width: the caller gives the one width');
+  assert.equal(t.scenarios[1]?.steps.length, 4);
+  assert.deepEqual(t.cannot, [{ id: 'A3', text: '"The patient gets a text message" — nothing on a screen shows it' }]);
+  // without the ## Scenarios heading (as in the plan's example) it reads the same
+  assert.deepEqual(acceptScenariosParse(ANSWER1.replace('## Scenarios\n\n', '')).scenarios.map((s) => s.id), ['A1', 'A2']);
+  // "None." is no cannot line; a budget: line is ignored, never checked
+  const t2 = acceptScenariosParse(ANSWER1.replace(/- "The patient[^\n]*/, 'None.').replace('start: /visits\n', 'start: /visits\nbudget: many\n'));
+  assert.deepEqual(t2.cannot, []);
+  assert.deepEqual(t2.problems, []);
+  // a scenario of see: steps only is a scenario
+  assert.deepEqual(acceptScenariosParse('### A1: The price shows\nreq: "a price"\nstart: /cart\n- see: Total\n').problems, []);
+});
+
+test('the scenarios: what cannot be walked', () => {
+  const cases: [string, string, RegExp][] = [
+    ['no scenario', '## Cannot test on a screen\n\n- "x" — y\n', /no scenario/],
+    ['a T heading', ANSWER1.replace('### A1:', '### T1:'), /must be "### A<n>: <name>"/],
+    ['no req:', ANSWER1.replace(/req: "The receptionist[^\n]*\n/, ''), /A1 has no req:/],
+    ['no start:', ANSWER1.replace('start: /visits\n', ''), /A1 has no start:/],
+    ['a start that is not a path', ANSWER1.replace('start: /visits\n', 'start: visits\n'), /must be a URL path/],
+    ['an {env:} slot', ANSWER1.replace('UAT Ada Lovelace', '{env:SECRET}'), /no \{env:…\}/],
+    ['a sign-in section', `## Sign in\nstart: /login\n- fill: Email = a\n\n${ANSWER1}`, /no ## Sign in/],
+    ['an unknown verb', ANSWER1.replace('- click: Save\n- see: Visit', '- tap: Save\n- see: Visit'), /"tap" is not a step/],
+    ['a fill with no value', ANSWER1.replace('- fill: Patient = UAT Ada Lovelace', '- fill: Patient'), /needs "<field> = <value>"/],
+    ['twice the same id', ANSWER1.replace('### A2:', '### A1:'), /two scenarios are called A1/],
+    ['no step', '### A1: x\nreq: "y"\nstart: /a\n', /A1 has no step/],
+  ];
+  for (const [what, text, re] of cases) {
+    const p = acceptScenariosParse(text).problems;
+    assert.ok(p.some((x) => re.test(x)), `${what}: ${JSON.stringify(p)}`);
+  }
+  const many = Array.from({ length: ACCEPT_MAX + 1 }, (_, i) => `### A${i + 1}: s${i}\nreq: "r"\nstart: /a\n- see: x\n`).join('\n');
+  assert.ok(acceptScenariosParse(many).problems.some((x) => x.includes(`at most ${ACCEPT_MAX}`)), 'at most 15');
+  assert.deepEqual(acceptScenariosParse(many.split('### A16')[0] as string).problems, [], '15 is fine');
+});
+
+test('the LAYOUT\'s own rules do not loosen: a job still needs a budget and an action', () => {
+  const layout = '## Tasks\n\n### T1: Book a visit\nstart: /visits\n- see: Visits\n';
+  const p = uiTasksText(layout).problems;
+  assert.ok(p.some((x) => /T1 has no budget:/.test(x)), JSON.stringify(p));
+  assert.ok(p.some((x) => /T1 has no action/.test(x)), JSON.stringify(p));
+  assert.ok(uiTasksText('### A1: x\nreq: "y"\nstart: /a\n- see: z\n').tasks.length === 0, 'an A heading outside accept mode is nothing');
+});
+
+test('<P>-ACCEPTANCE-TESTS.md: written, read back, the same scenarios and hashes', () => {
+  const t = acceptScenariosParse(ANSWER1);
+  const text = acceptTestsText({ n: '7', spec: 'abc', reviewer: 'codex', date: '2026-12-08', scenarios: t.scenarios, cannot: t.cannot });
+  const f = write(path.join(tmp(), '07-ACCEPTANCE-TESTS.md'), text);
+  const r = acceptTestsRead(f);
+  assert.ok(r !== null);
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.header.get('spec'), 'abc');
+  assert.equal(r.header.get('reviewer'), 'codex');
+  assert.deepEqual(r.scenarios.map(scenarioHash), t.scenarios.map(scenarioHash));
+  assert.deepEqual(r.cannot, t.cannot);
+  assert.match(text, /^- A3: "The patient gets a text message"/m);
+  assert.notEqual(scenarioHash(t.scenarios[0] as never), scenarioHash({ ...(t.scenarios[0] as never), start: '/other' } as never), 'a changed scenario has another hash');
+  assert.equal(acceptTestsRead(path.join(tmp(), 'none.md')), null);
+});
+
+// ── <P>-ACCEPTANCE.md ───────────────────────────────────────────────────────
+
+const RESULTS: AcceptResult[] = [
+  { id: 'A1', verdict: 'pass', name: 'A visit is booked for a known patient', saw: '"Visit booked" shows', picture: 'a1-4.png' },
+  { id: 'A2', verdict: 'fail', name: 'A visit cannot be booked in the past', saw: '2020-01-01 was saved', picture: 'a2-4.png' },
+  { id: 'A3', verdict: 'unclear', name: 'The patient gets a text message', saw: 'not on a screen', picture: '' },
+];
+const W0: AcceptWrite = { n: '7', p: '07', reviewer: 'codex', status: 'failed', capture: 'cap1', spec: 'spec1', read: '07-SPEC.md', date: '2026-12-08', results: RESULTS, owner: [] };
+
+test('<P>-ACCEPTANCE.md: the plan\'s result lines, written and read back', () => {
+  const text = acceptText(W0);
+  assert.match(text, /^reviewer: codex\ncapture: cap1\nspec: spec1\nread: 07-SPEC.md\nstatus: failed\ndate: 2026-12-08\n/);
+  assert.match(text, /^- A1 \| pass \| A visit is booked for a known patient \| "Visit booked" shows \(a1-4\.png\)$/m);
+  assert.match(text, /^- A3 \| unclear \| The patient gets a text message \| not on a screen$/m);
+  assert.doesNotMatch(text, /UAT\.md/, 'never a UAT file name');
+  const d = acceptParse(text);
+  assert.deepEqual(d.results, RESULTS);
+  assert.deepEqual(d.bad, []);
+  assert.deepEqual(d.owner, []);
+  const owned = acceptParse(acceptText({ ...W0, owner: [{ id: 'A2', text: 'accepted 2026-12-09 Mohamed: past dates are for back-office entry' }] }));
+  assert.deepEqual(owned.owner, [{ id: 'A2', text: 'accepted 2026-12-09 Mohamed: past dates are for back-office entry' }]);
+  // a | inside a text cannot break the line
+  assert.equal(acceptResultLine({ ...RESULTS[0] as AcceptResult, saw: 'a | b' }), '- A1 | pass | A visit is booked for a known patient | a / b (a1-4.png)');
+  // a line that cannot be read is kept as bad
+  assert.deepEqual(acceptParse(text.replace('\n## Owner\n', '\n- A9 | maybe | x | y\n\n## Owner\n')).bad, ['- A9 | maybe | x | y']);
+  assert.equal(acceptStatusOf(RESULTS), 'failed');
+  assert.equal(acceptStatusOf(RESULTS.filter((r) => r.verdict !== 'fail')), 'passed');
+  // an error file: no capture, no spec, the reason
+  const e = acceptText({ ...W0, status: 'error', reason: 'walk', error: 'nothing answers at http://localhost:3005', results: [] });
+  assert.match(e, /^status: error\nreason: walk\nerror: nothing answers/m);
+  assert.doesNotMatch(e, /^capture:/m);
+});
+
+test('acceptanceProblem: the one check', () => {
+  const d = tmp();
+  const f = path.join(d, '07-ACCEPTANCE.md');
+  const at = (text: string): string | null => acceptanceProblem(write(f, text));
+  assert.equal(acceptanceProblem(f), 'no 07-ACCEPTANCE.md');
+  assert.equal(at(''), '07-ACCEPTANCE.md is empty');
+  assert.equal(at(acceptText(W0)), null, 'a failed file counts (acceptStep says failed)');
+  assert.equal(at(acceptText({ ...W0, status: 'passed', results: RESULTS.filter((r) => r.verdict !== 'fail') })), null);
+  assert.match(at(`${acceptText(W0)}\nYou've hit your usage limit. Try again at 3:00 PM.\n`) ?? '', /usage limit/, 'a run cut short by a usage limit is never a pass');
+  assert.match(at(acceptText({ ...W0, status: 'error', reason: 'walk', error: 'sign-in failed', results: [] })) ?? '', /could not run: sign-in failed/);
+  assert.match(at(acceptText({ ...W0, status: 'retry', results: [...RESULTS.slice(0, 1), { ...RESULTS[1] as AcceptResult, verdict: 'retry' }] })) ?? '', /1 scenario\(s\) wait for their retry/);
+  assert.match(at(acceptText(W0).replace('status: failed', 'status: done')) ?? '', /no status: passed or failed/);
+  for (const k of ['reviewer', 'capture', 'spec']) assert.match(at(acceptText(W0).replace(new RegExp(`^${k}: .*$`, 'm'), `${k}:`)) ?? '', new RegExp(`no ${k}: line`), k);
+  assert.match(at(acceptText({ ...W0, results: [] })) ?? '', /no result line/);
+  assert.match(at(acceptText(W0).replace('- A3 | unclear', '- A3 | perhaps')) ?? '', /cannot be read/);
+  assert.match(at(acceptText({ ...W0, results: [...RESULTS, { ...RESULTS[0] as AcceptResult, verdict: 'retry', id: 'A4' }] })) ?? '', /A4 still says retry/);
+  assert.match(at(acceptText({ ...W0, results: [...RESULTS, RESULTS[0] as AcceptResult] })) ?? '', /A1 has two result lines/);
+  assert.match(at(acceptText({ ...W0, status: 'passed' })) ?? '', /does not match the result lines/);
+  assert.match(at(acceptText({ ...W0, results: RESULTS.filter((r) => r.verdict !== 'fail') })) ?? '', /status: failed does not match/);
+});
+
+// ── acceptStep ──────────────────────────────────────────────────────────────
+
+test('acceptStep: none → missing → stale → failed → ok, each condition flipped', () => {
+  const main = repo(path.join(tmp(), 'step'), 'base = develop\n');
+  const pd = path.join(main, '.planning/phases/07-visits');
+  write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 7: Visits\n\n**Goal**: book visits\n');
+  const step = (): ReturnType<typeof acceptStep> => acceptStep(main, pd, '07', main);
+  // none: no screens
+  assert.equal(step().state, 'none');
+  assert.match(step().why, /no screens/);
+  write(path.join(pd, '07-LAYOUT.md'), 'user: the receptionist\npages: /visits\n');
+  write(path.join(pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: cap1\n---\n');
+  // missing
+  assert.equal(step().state, 'missing');
+  assert.equal(step().open, true);
+  // none: ui_gates = off, acceptance = off (each flipped back)
+  write(path.join(main, '.gsd.conf'), 'base = develop\nui_gates = off\n');
+  assert.equal(step().state, 'none');
+  write(path.join(main, '.gsd.conf'), 'base = develop\nacceptance = off\n');
+  assert.equal(step().state, 'none');
+  assert.match(step().why, /acceptance = off/);
+  write(path.join(main, '.gsd.conf'), 'base = develop\n');
+  assert.equal(step().state, 'missing');
+  // none: the phase's UI review is on the base (the UI exemption); written only here, it exempts nothing
+  write(path.join(pd, '07-UI-REVIEW.md'), 'review\n');
+  assert.equal(step().state, 'missing', 'a UI review that is not on the base exempts nothing');
+  git(main, 'add', '-A');
+  git(main, 'commit', '-qm', 'review');
+  assert.equal(step().state, 'none');
+  git(main, 'rm', '-q', path.join(pd, '07-UI-REVIEW.md'));
+  git(main, 'commit', '-qm', 'no review');
+  assert.equal(step().state, 'missing');
+
+  const spec = acceptSpec(main, pd, '07').hash;
+  const F = acceptFiles(pd, '07');
+  const put = (w: Partial<AcceptWrite>): void => void write(F.acc, acceptText({ ...W0, spec, ...w }));
+  // a file that does not count is missing
+  put({ status: 'passed' });
+  assert.equal(step().state, 'missing');
+  assert.match(step().why, /does not match/);
+  // failed: status error (whatever else the file says)
+  put({ status: 'error', reason: 'walk', error: 'sign-in failed', results: [] });
+  assert.equal(step().state, 'failed');
+  assert.match(step().why, /could not run: sign-in failed/);
+  // stale: another capture
+  put({ capture: 'cap0' });
+  assert.equal(step().state, 'stale');
+  assert.match(step().why, /capture cap0, now cap1/);
+  // stale: other requirements
+  put({ spec: 'old' });
+  assert.equal(step().state, 'stale');
+  assert.match(step().why, /requirements changed/);
+  // failed: a fail line with no owner line
+  put({});
+  assert.equal(step().state, 'failed');
+  assert.match(step().why, /A2 A visit cannot be booked in the past/);
+  // ok: the owner accepted the fail line; the unclear lines are listed for verify-work
+  put({ owner: [{ id: 'A2', text: 'accepted 2026-12-09 Mohamed: back-office' }] });
+  const ok = step();
+  assert.equal(ok.state, 'ok');
+  assert.equal(ok.open, false);
+  assert.deepEqual(ok.unclear, ['A3 — The patient gets a text message: not on a screen']);
+  assert.deepEqual(acceptUnclear(pd, '07'), ok.unclear);
+  // ok: all pass
+  put({ status: 'passed', results: RESULTS.filter((r) => r.verdict === 'pass') });
+  assert.equal(step().state, 'ok');
+  assert.deepEqual(step().unclear, []);
+  // a new check (another capture) makes it stale again; a changed SPEC too
+  write(path.join(pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: cap2\n---\n');
+  assert.equal(step().state, 'stale');
+  write(path.join(pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: cap1\n---\n');
+  write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. A visit date is today or later.\n');
+  assert.equal(step().state, 'stale', 'a SPEC replaces the roadmap as the requirements');
+  // a UI-SPEC alone also means screens
+  rmSync(path.join(pd, '07-LAYOUT.md'));
+  write(path.join(pd, '07-UI-SPEC.md'), 'spec\n');
+  assert.notEqual(step().state, 'none');
+});
+
+// ── the requirements ────────────────────────────────────────────────────────
+
+test('the requirements: the SPEC, else the roadmap\'s phase section without plans', () => {
+  const main = repo(path.join(tmp(), 'spec'));
+  const pd = path.join(main, '.planning/phases/07-visits');
+  const rm = '# Roadmap\n\n## Phases\n\n### Phase 6: Before\n\nx\n\n### Phase 7: Visits\n\n**Goal**: book visits\n**Success Criteria**:\n1. A visit is booked\n**Plans**: 2 plans\n- [ ] 07-01-PLAN.md — the form\n\n### Phase 8: After\n\ny\n';
+  write(path.join(main, '.planning/ROADMAP.md'), rm);
+  assert.equal(roadmapPhaseSection(rm, '07'), '### Phase 7: Visits\n\n**Goal**: book visits\n**Success Criteria**:\n1. A visit is booked');
+  assert.equal(roadmapPhaseSection(rm, '9'), '');
+  const s1 = acceptSpec(main, pd, '07');
+  assert.match(s1.read, /ROADMAP\.md.*no 07-SPEC\.md/);
+  assert.match(s1.text, /book visits/);
+  assert.match(s1.hash, /^[0-9a-f]{64}$/);
+  write(path.join(pd, '07-SPEC.md'), '# Requirements\n');
+  const s2 = acceptSpec(main, pd, '07');
+  assert.equal(s2.read, '07-SPEC.md');
+  assert.notEqual(s2.hash, s1.hash);
+  rmSync(path.join(pd, '07-SPEC.md'));
+  write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n');
+  assert.equal(acceptSpec(main, pd, '07').text, '', 'nothing to test against');
+});
+
+// ── the judge's answer ──────────────────────────────────────────────────────
+
+const PICS = new Set(['a1-0.png', 'a1-4.png', 'a2-4.png']);
+const JUDGE = `## Results
+
+- A1 | pass | "Visit booked" shows | a1-4.png
+- A2 | fail | 2020-01-01 was saved | walk/a2-4.png
+- A3 | unclear | not on a screen | -
+
+## Retry
+
+None.
+`;
+const jopts = { ids: ['A1', 'A2', 'A3'], cannot: ['A3'], retry: true, pictures: PICS };
+
+test('the judge\'s answer: one line per id, a picture for pass and fail, retry with new steps', () => {
+  const j = acceptJudgeParse(JUDGE, jopts);
+  assert.deepEqual(j.problems, []);
+  assert.deepEqual(j.results, [
+    { id: 'A1', verdict: 'pass', saw: '"Visit booked" shows', picture: 'a1-4.png' },
+    { id: 'A2', verdict: 'fail', saw: '2020-01-01 was saved', picture: 'a2-4.png' },
+    { id: 'A3', verdict: 'unclear', saw: 'not on a screen', picture: '' },
+  ]);
+  const probs = (text: string, o = jopts): string[] => acceptJudgeParse(text, o).problems;
+  assert.ok(probs(JUDGE.replace(/- A3[^\n]*\n/, '')).includes('A3 has no result line'));
+  assert.ok(probs(`${JUDGE.replace('## Retry', '- A9 | pass | x y z | a1-4.png\n\n## Retry')}`).some((x) => /A9 is not one of the lines/.test(x)));
+  assert.ok(probs(JUDGE.replace('| a1-4.png', '| -')).some((x) => /A1: a pass names the picture/.test(x)));
+  assert.ok(probs(JUDGE.replace('| a1-4.png', '| zz.png')).some((x) => /there is no zz\.png/.test(x)));
+  assert.ok(probs(JUDGE.replace('| pass |', '| ok |')).some((x) => /"ok" is not a verdict/.test(x)));
+  assert.ok(probs(JUDGE.replace('- A2 | fail', '- A1 | fail')).some((x) => /A1 has two result lines/.test(x)));
+  assert.ok(probs(JUDGE.replace('| unclear | not on a screen |', '| retry | wrong words |')).some((x) => /A3 is a "cannot test" line/.test(x)));
+  // a retry with its new steps
+  const retry = JUDGE.replace('| fail | 2020-01-01 was saved | walk/a2-4.png', '| retry | the button is called Book | -').replace('None.', '### A2: A visit cannot be booked in the past\nreq: "A visit date is today or later"\nstart: /visits\n- click: Book\n');
+  const r = acceptJudgeParse(retry, jopts);
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.retries.map((x) => `${x.id} ${x.steps.map((s) => s.arg).join(',')}`), ['A2 Book']);
+  assert.ok(probs(JUDGE.replace('| fail | 2020-01-01 was saved | walk/a2-4.png', '| retry | wrong | -')).some((x) => /A2 says retry, but there are no new steps/.test(x)));
+  // the retry round: a second miss is unclear, never a retry
+  const second = acceptJudgeParse(retry, { ...jopts, retry: false });
+  assert.deepEqual(second.problems, []);
+  assert.deepEqual(second.retries, []);
+  assert.equal(second.results.find((x) => x.id === 'A2')?.verdict, 'unclear');
+  assert.match(second.results.find((x) => x.id === 'A2')?.saw ?? '', /^a second miss: /);
+});
+
+// ── the walk record ─────────────────────────────────────────────────────────
+
+test('the walk: read from the runner\'s report, written, read back', () => {
+  const report = `---\nstatus: failed\n---\n\n## Failures\n\n- C9 | A2 | 375 | step 3 click: Save | nothing on the screen is called "Save"\n\n## Walks\n\n- A1 | 375 | Booked | 3 | - | done\n- A2 | 375 | Past | 3 | - | stopped at step 3\n\n## Walk shots\n\n- A1 | 375 | 0 | start /visits | a1-0.png\n- A1 | 375 | 4 | see: Visit booked | a1-4.png\n- A2 | 375 | 3 | stopped: click: Save | a2-3.png\n`;
+  const w = acceptWalkFromReport(report, new Map([['A1', 'h1'], ['A2', 'h2'], ['A3', 'h3']]));
+  assert.deepEqual(w.map((x) => [x.id, x.done, x.stopped, x.pictures.map((p) => p.file).join(',')]), [
+    ['A1', true, '', 'a1-0.png,a1-4.png'],
+    ['A2', false, 'step 3 click: Save: nothing on the screen is called "Save"', 'a2-3.png'],
+    ['A3', false, 'not walked', ''],
+  ]);
+  const f = write(path.join(tmp(), 'WALK.md'), acceptWalkText({ capture: 'cap1', width: 375, taken: 'now', walks: w }));
+  const r = acceptWalkRead(f);
+  assert.ok(r !== null);
+  assert.equal(r.header.get('capture'), 'cap1');
+  assert.equal(r.header.get('width'), '375');
+  assert.deepEqual(r.walks.map((x) => [x.id, x.hash, x.done, x.pictures.length]), [['A1', 'h1', true, 2], ['A2', 'h2', false, 1], ['A3', 'h3', false, 0]]);
+  assert.equal(r.walks[1]?.pictures[0]?.label, 'stopped: click: Save');
+});
+
+test('the width: the first of the phase\'s first job, else 375; the secret names of the LAYOUT', () => {
+  const d = tmp();
+  const lay = (t: string): string => write(path.join(d, '07-LAYOUT.md'), t);
+  assert.equal(acceptWidth(lay('user: x\n')), 375);
+  assert.equal(acceptWidth(lay('## Tasks\n\n### T1: a\nstart: /a\nbudget: 2\nat: 1440, 768\n- click: x\n')), 768);
+  lay('## Sign in\nstart: /login\n- fill: Email = {env:UAT_EMAIL}\n- fill: Password = {env:UAT_PASSWORD}\n\n## Tasks\n\n### T1: a\nstart: /a\nbudget: 1\n- fill: Key = {env:API_KEY}\n');
+  assert.deepEqual(acceptSecretNames(path.join(d, '07-LAYOUT.md')).sort(), ['API_KEY', 'UAT_EMAIL', 'UAT_PASSWORD']);
+});
+
+// ── the briefs ──────────────────────────────────────────────────────────────
+
+test('the briefs: a business owner who never saw the code; the strict answer forms', () => {
+  const t = testsBrief({ n: '7', read: '07-SPEC.md', thin: false, domain: true, room: '', max: ACCEPT_MAX });
+  for (const s of ['business owner of phase 7', 'never seen its code', 'REQUIREMENTS.md', 'JOBS.md', 'PAGES.md', 'pictures/', 'domain/',
+    'Work only there; open no other path', 'At most 15 scenarios', 'starts with UAT', 'never', '{env:…}', '## Scenarios', '### A1:', 'req: "', 'start: /',
+    '## Cannot test on a screen', 'the way it most often goes wrong', 'Do not edit or create any file']) assert.ok(t.includes(s), s);
+  for (const s of ACCEPT_STEPS) assert.ok(t.includes(s), s);
+  assert.ok(!t.includes('requirements are thin'), 'a SPEC is not thin');
+  assert.ok(testsBrief({ n: '7', read: 'ROADMAP', thin: true, domain: false, room: '/x/room', max: 15 }).includes('The requirements are thin'));
+  assert.ok(testsBrief({ n: '7', read: 'ROADMAP', thin: true, domain: false, room: '/x/room', max: 15 }).includes('in the folder /x/room'));
+  assert.ok(!testsBrief({ n: '7', read: 'x', thin: false, domain: false, room: '', max: 15 }).includes('domain/'), 'no knowledge base, no line');
+  // the brief's own example parses
+  const ex = t.slice(t.indexOf('## Scenarios'));
+  assert.ok(acceptScenariosParse(ex).scenarios.length >= 1);
+
+  const j = judgeBrief({ n: '7', ids: ['A1', 'A2', 'A3'], cannot: ['A3'], retry: true, room: '' });
+  for (const s of ['business owner of phase 7', 'SCENARIOS.md', 'WALK.md', 'walk/', 'Never "it probably works"', 'A1, A2, A3', 'A3 is a "cannot test" line',
+    '- pass —', '- fail —', '- retry —', '- unclear —', '## Results', '## Retry', '| a1-4.png']) assert.ok(j.includes(s), s);
+  const j2 = judgeBrief({ n: '7', ids: ['A2'], cannot: [], retry: false, room: '' });
+  assert.ok(!j2.includes('## Retry'), 'the retry round has no retry');
+  assert.ok(j2.includes('a miss is unclear'));
+  const sb = sendBack('BRIEF', 'my answer', ['A1 has no result line']);
+  assert.ok(sb.startsWith('BRIEF'));
+  assert.ok(sb.includes('- A1 has no result line') && sb.includes('my answer') && sb.includes('Answer again'));
+});
+
+// ── the room ────────────────────────────────────────────────────────────────
+
+function allFiles(d: string): string[] {
+  const out: string[] = [];
+  for (const e of readdirSync(d, { withFileTypes: true })) {
+    const f = path.join(d, e.name);
+    if (e.isDirectory()) out.push(...allFiles(f));
+    else out.push(f);
+  }
+  return out;
+}
+
+test('the room: the requirements, the jobs, the pages, the knowledge base and the pictures — no code, no path to the repo', () => {
+  const main = repo(path.join(tmp(), 'room'));
+  const pd = path.join(main, '.planning/phases/07-visits');
+  write(path.join(main, 'src/app.ts'), 'export const secret = 1;\n');
+  write(path.join(main, 'package.json'), '{}\n');
+  write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 7: Visits\n\n**Goal**: book visits\n');
+  write(path.join(main, '.planning/domain/INDEX.md'), `# Index\n\n- visits.md — visits (see ${main}/docs)\n`);
+  write(path.join(main, '.planning/domain/notes/visits.md'), '# visits\n');
+  write(path.join(pd, '07-SPEC.md'), `# Requirements\n\n1. A visit date is today or later. (from ${main}/docs/brief.md)\n`);
+  write(path.join(pd, '07-01-PLAN.md'), 'the plan\n');
+  write(path.join(pd, '07-01-SUMMARY.md'), 'the summary\n');
+  write(path.join(pd, '07-LAYOUT.md'), 'user: the receptionist\npages: /visits, cart\nurl: http://localhost:{port:3000}\napp: apps/web\nsketch: .planning/sketches/001\n\n## Sign in\nstart: /login\n- fill: Password = {env:UAT_PASSWORD}\n\n## Tasks\n\n### T1: Book a visit\nstart: /visits\nbudget: 3\n- click: New visit\n');
+  write(path.join(pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: cap1\n---\n\n## Shots\n\n- /visits | 375 | visits-375-aaaaaa.png\n- /cart | 375 | ../escape.png\n\n## Walk shots\n\n- T1 | 375 | 1 | click: New visit | task-t1-375-1.png\n');
+  write(path.join(pd, '07-SHOTS/visits-375-aaaaaa.png'), 'png1');
+  write(path.join(pd, '07-SHOTS/task-t1-375-1.png'), 'png2');
+  write(path.join(pd, '07-SHOTS/other.png'), 'not listed');
+  const spec = acceptSpec(main, pd, '07');
+  // the inputs, gathered from the phase as gsdt-accept run does; the room itself reads no phase folder
+  const lay = path.join(pd, '07-LAYOUT.md');
+  const jobs = layoutJobs(lay);
+  const inputs = {
+    label: 'phase 7', spec, user: jobs.user, jobs: jobs.jobs, pages: layoutPagesOf(lay), domainDir: path.join(main, '.planning/domain'),
+    pictures: { dir: path.join(pd, '07-SHOTS'), list: checkPictures(path.join(pd, '07-UI-CHECK.md')) }, hide: [main],
+  };
+  const room = acceptRoomBuild(inputs);
+  try {
+    assert.ok(!path.relative(main, room).match(/^[^.]/), 'the room is outside the repo');
+    const files = allFiles(room).map((f) => path.relative(room, f).split(path.sep).join('/')).sort();
+    assert.deepEqual(files, ['JOBS.md', 'PAGES.md', 'PICTURES.md', 'REQUIREMENTS.md', 'domain/INDEX.md', 'domain/notes/visits.md', 'pictures/task-t1-375-1.png', 'pictures/visits-375-aaaaaa.png']);
+    const text = allFiles(room).filter((f) => f.endsWith('.md')).map((f) => readFileSync(f, 'utf8')).join('\n');
+    assert.ok(!text.includes(main), 'no path to the repo in any text');
+    assert.ok(!text.includes('secret = 1') && !text.includes('the plan') && !text.includes('the summary'), 'no code, no plan, no summary');
+    assert.ok(!/## Sign in|UAT_PASSWORD|\/login/.test(text), 'no sign-in');
+    assert.ok(!/^url:|^app:|^sketch:|^budget:/m.test(text), 'no url, app, sketch or budget');
+    const req = readFileSync(path.join(room, 'REQUIREMENTS.md'), 'utf8');
+    assert.match(req, /Read from: 07-SPEC\.md/);
+    assert.match(req, /today or later\. \(from <the project>\/docs\/brief\.md\)/);
+    assert.match(req, /^# What was agreed for phase 7$/m);
+    const jobs = readFileSync(path.join(room, 'JOBS.md'), 'utf8');
+    assert.match(jobs, /^user: the receptionist$/m);
+    assert.match(jobs, /### T1: Book a visit/);
+    assert.match(readFileSync(path.join(room, 'PAGES.md'), 'utf8'), /^- \/visits\n- \/cart$/m);
+    const pics = readFileSync(path.join(room, 'PICTURES.md'), 'utf8');
+    assert.match(pics, /pictures\/visits-375-aaaaaa\.png — the page \/visits at 375px/);
+    assert.match(pics, /pictures\/task-t1-375-1\.png — job T1 at 375px, after step 1 \(click: New visit\)/);
+    assert.ok(!pics.includes('escape'), 'a picture name that leaves the folder is not copied');
+  } finally {
+    acceptRoomRemove(room);
+  }
+  assert.throws(() => statSync(room), 'the room is removed');
+  // acceptRoomRemove never removes another folder
+  acceptRoomRemove(main);
+  assert.ok(statSync(main).isDirectory());
+
+  // the judge's room: the scenarios, the walk and its pictures, no check pictures
+  const t = acceptScenariosParse(ANSWER1);
+  const walkDir = path.join(pd, '07-SHOTS/accept');
+  write(path.join(walkDir, 'a1-4.png'), 'p');
+  write(path.join(walkDir, 'a2-3.png'), 'p');
+  const walk = acceptWalkRead(write(path.join(walkDir, 'WALK.md'), acceptWalkText({
+    capture: 'cap1', width: 375, taken: 'now',
+    walks: [
+      { id: 'A1', hash: 'h', done: true, stopped: '', pictures: [{ n: 4, label: 'see: Visit booked', file: 'a1-4.png' }] },
+      { id: 'A2', hash: 'h', done: false, stopped: 'step 3 click: Save: nothing is called "Save"', pictures: [{ n: 3, label: 'stopped: click: Save', file: 'a2-3.png' }] },
+    ],
+  })));
+  assert.ok(walk !== null);
+  const room2 = acceptRoomBuild({ ...inputs, judge: { tests: t, walk, walkDir } });
+  try {
+    const files = allFiles(room2).map((f) => path.relative(room2, f).split(path.sep).join('/')).sort();
+    assert.deepEqual(files, ['JOBS.md', 'PAGES.md', 'REQUIREMENTS.md', 'SCENARIOS.md', 'WALK.md', 'domain/INDEX.md', 'domain/notes/visits.md', 'walk/a1-4.png', 'walk/a2-3.png']);
+    const w = readFileSync(path.join(room2, 'WALK.md'), 'utf8');
+    assert.match(w, /## A2\n\nStopped: step 3 click: Save/);
+    assert.match(w, /- walk\/a1-4\.png — after step 4: see: Visit booked/);
+    assert.match(readFileSync(path.join(room2, 'SCENARIOS.md'), 'utf8'), /- A3: "The patient gets a text message"/);
+    assert.ok(!allFiles(room2).filter((f) => f.endsWith('.md')).some((f) => readFileSync(f, 'utf8').includes(main)));
+  } finally {
+    acceptRoomRemove(room2);
+  }
+});
+
+// ── the reviewer's run ──────────────────────────────────────────────────────
+
+test('reviewerRun: the gap review is unchanged; in a room the wall is harder', () => {
+  assert.deepEqual(reviewerRun('codex', '/wt', '/o.md'), { cmd: 'codex', args: ['exec', '--ephemeral', '-s', 'read-only', '-C', '/wt', '--skip-git-repo-check', '-o', '/o.md', '-'], env: {}, output: 'file' });
+  assert.deepEqual(reviewerRun('claude', '/wt', '/o.md')?.args, ['--tools', 'Read,Grep,Glob', '-p', '-']);
+  assert.equal(reviewerRun('agy', '/wt', '/o.md'), null);
+  assert.equal(reviewerRun('custom', '/room', '/o.md', { readRoots: [], codexLegacy: false }), null);
+  const c = reviewerRun('codex', '/tmp/gsdt-room-x', '/o.md', { readRoots: ['/opt/codex/bin'], codexLegacy: false });
+  assert.deepEqual(c?.args, [
+    'exec', '--ephemeral',
+    '-c', 'default_permissions="gsdt_room"',
+    '-c', 'permissions.gsdt_room.filesystem={":minimal"="read", "/tmp/gsdt-room-x"="read", "/opt/codex/bin"="read"}',
+    '-c', 'permissions.gsdt_room.network.enabled=false',
+    '-C', '/tmp/gsdt-room-x', '--skip-git-repo-check', '-o', '/o.md', '-',
+  ]);
+  assert.ok(!c?.args.includes('-s'), 'no -s: Codex would take the old sandbox over the profile');
+  // the user's config sets sandbox_mode: Codex ignores profiles, so read-only as in the gap review
+  assert.deepEqual(reviewerRun('codex', '/room', '/o.md', { readRoots: [], codexLegacy: true })?.args.slice(0, 4), ['exec', '--ephemeral', '-s', 'read-only']);
+  const cl = reviewerRun('claude', '/room', '/o.md', { readRoots: [], codexLegacy: false });
+  assert.deepEqual(cl?.args, ['--restricted', '--strict-mcp-config', '--permission-prompts', 'none', '--tools', 'Read,Grep,Glob', '-p', '-']);
+  assert.deepEqual(cl?.env, { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' });
+});
