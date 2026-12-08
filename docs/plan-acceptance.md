@@ -1,8 +1,10 @@
 # Plan: the owner's test, by a reviewer who never saw the code (`acceptance`)
 
 Status: agreed 2026-12-08. Building: part 1 (the room, the command `gsdt-accept`, the walk, the
-files, `acceptStep`) and part 2 (the flow step, the guard and finish gate, doctor T040, the sheet,
-the board label, the rules line) are built; the skills and the docs follow.
+files, `acceptStep`), part 2 (the flow step, the guard and finish gate, doctor T040, the sheet,
+the board label, the rules line) and part 4 (`gsdt-accept audit`, §8; `overrule` for a landed
+phase; T040 for merged phases; the `none` with nothing to test against) are built; part 3 (the
+skills and the docs) follows.
 
 ## The problem
 
@@ -172,8 +174,10 @@ to `gapReviewProblem`) is the one check. A run cut short by a usage limit is
 never a pass. A run that could not start (no app, sign-in failed, no reviewer)
 writes `status: error` with `reason:` and `error:` lines (no capture, no
 results) and never leaves an older pass in place; exit 3 `reason=…`. A
-fallback answer that does not count records nothing (exit 3). A `fail` with no
-`## Owner` line exits 1.
+fallback answer that does not count records nothing (exit 3), and so does a
+phase with nothing to test against (no `<P>-SPEC.md`, no roadmap section: exit 3
+`reason=no-requirements`; the step is `none`, §6). A `fail` with no `## Owner`
+line exits 1.
 
 `## Owner` lines are written only by
 `gsdt-accept overrule <N> A2 --by "<who>: <why>"`, after the owner's yes (only
@@ -182,11 +186,17 @@ lines are kept while the scenarios hold (a new walk, a new capture); new
 scenarios (`--fresh`, changed requirements) drop them.
 
 The command (`src/commands/accept.ts`, `bin/gsdt-accept`; exit 1 refused, 3
-`reason=…`, 64 usage; the phase worktree only):
+`reason=…`, 64 usage; the phase worktree only — `overrule` of a landed phase also
+in the main checkout, below):
 
 - `gsdt-accept run <N> [--fresh] [--print-brief] [--from <file> --reviewer "<who>"]`
-- `gsdt-accept overrule <N> <A-id> --by "<who>: <why>"`
+- `gsdt-accept overrule <N> <A-id> --by "<who>: <why>"` — for a landed phase
+  (its branch and worktree gone, its `<P>-ACCEPTANCE.md` on the base) in the
+  main checkout on the base branch: it writes the `## Owner` line and prints the
+  `git add` / `git commit` line; it never commits. This clears the debt doctor
+  T040 lists for a merged phase.
 - `gsdt-accept status <N>` (read-only: the step's state and the result lines)
+- `gsdt-accept audit …` (§8: no phase step, no gate)
 
 ### 6. The step and the gates
 
@@ -195,9 +205,12 @@ open" (as `stackStep` is for the stack). States: `none` → `missing` → `stale
 → `failed` → `ok`.
 
 - `none`: no screens, `ui_gates = off`, `acceptance = off` in `.gsd.conf`,
-  the phase's `<P>-UI-REVIEW.md` is already on the base (the UI exemption), or
+  the phase's `<P>-UI-REVIEW.md` is already on the base (the UI exemption),
   the UI check is `skipped` (the user agreed the pages cannot be checked: no
-  app and no pictures to test on).
+  app and no pictures to test on), or there is nothing to test against: no
+  `<P>-SPEC.md` and no section for the phase in `.planning/ROADMAP.md`
+  (otherwise the step could never become `ok`: a loop in the flow).
+  `gsdt-accept run` there exits 3 `reason=no-requirements` and writes nothing.
 - `stale`: the file names another capture or another requirements hash. A
   changed capture re-runs the walk and run 2 with the kept scenarios; changed
   requirements re-run everything (`--fresh` forces that).
@@ -214,10 +227,18 @@ Order: … `ui-check` → `ui-look` → **`acceptance`** → `verify-work` →
   pages is given with them in view.
 - Default: the flow orders the step and the finish warns. With
   `flow = strict`: the guard refuses `/gsd-verify-work` while the step is open,
-  and `flowFinishGate` refuses the finish. Doctor T040 lists it as debt
-  (`acceptance(<state>)`, read as merged: a landed phase's own UI review is on
-  the base, so the UI exemption is not asked; `flow_since` / `flow_skip` leave
-  out phases from before the step).
+  and `flowFinishGate` refuses the finish. Doctor T040 lists a merged phase's
+  owner test (`acceptMergedFailed`; read as merged: a landed phase's own UI
+  review is on the base, so the UI exemption is not asked) only when its
+  `<P>-ACCEPTANCE.md` exists and says it failed — a `fail` line with no
+  `## Owner` line, or `status: error` — as `acceptance(failed)`; never
+  `missing` or `stale`. Doctor runs T040 only with `flow = strict`, where the
+  finish already refuses an open step, so a merged phase without the file was
+  landed before the step existed, and `gsdt-accept run` cannot run for it. The
+  fix: the owner's yes with `gsdt-accept overrule N <A-id> --by "<who>: <why>"`
+  in the main checkout, or fix the screen and look again with
+  `gsdt-accept audit --phase N`; for `status: error`, only the audit is named
+  (there is no `fail` line to overrule).
 - `agy` / `custom` as reviewer have no one-shot run: a fresh helper of the
   working agent takes the room (`--print-brief`, `--from <file>`), as in the
   gap review, and the file says so: `gsdt-accept run <N> --print-brief`, then
@@ -269,6 +290,37 @@ gsdt-accept audit --phase <N> <file>           the phase's requirements, your pa
   could not run, 64 usage. `acceptStep`, the flow, the guard, the finish and
   doctor never read an audit.
 
+As built (part 4):
+
+- `--remote` refused: exit 3 `reason=remote` (not 64), so an older audit in
+  `--out` is marked `status: error` like any run that could not run. The host
+  is read with `new URL` (`acceptUrlLocal`): `localhost.example.com`,
+  `127.0.0.1.example.com` and `localhost@host` are not this machine.
+- 64 for the command line: the form (`--phase` with `--reqs`, a file without
+  `--reqs`, two files), `--out` inside the repo (also the repo itself) or a
+  non-empty folder no audit wrote (an audit leaves `.gsdt-audit` in it),
+  `--reviewer` in a set-up repo (there it is `review_provider`; with `--from`
+  it names the helper, as for `run`), `gemini` or an unknown `--reviewer`, a
+  `review_provider = gemini`, `--fresh` / `--by` (run / overrule only), and
+  `--from` when the audit in `--out` is done.
+- 3 `reason=`: `no-phase`, `no-requirements`, `no-pages` (a phase older than
+  the UI gates: the text names the page file to write), `pages` (the page file
+  cannot be walked), `app`, `remote`, `pictures` (the fresh pictures could not
+  be taken), and the pipeline's own (`walk`, `usage-limit`, `not-installed`,
+  `no-run-for-provider`, `empty`, `incomplete`). A reviewer with no run here,
+  or not on PATH, is said before the pictures are taken.
+- The folder: `ACCEPTANCE.md`, `ACCEPTANCE-TESTS.md`, `FIXES.md`,
+  `pictures/` (the fresh pictures, `SHOTS.md` = the runner's report, the
+  sheet), `walk/` (`WALK.md` and the scenario pictures). Files carry no phase
+  prefix and no `## Owner` section; they name the audit's own command line. A
+  new audit removes these from the folder first; on exit 3 `ACCEPTANCE.md`
+  says `status: error` and `FIXES.md` says it could not run (no item). A
+  fallback helper's stages stay in the same `--out` (the printed lines carry
+  it); any other run starts over.
+- The fresh pictures are `gsdt-ui walk`'s runner (`pagesWalk`, shared with
+  `gsdt-ui walk`); the room's requirements for `--reqs` are read as agreed
+  (not "thin"), and the briefs say "these screens" when there is no phase.
+
 ## Where it lands
 
 | File | Change |
@@ -279,7 +331,7 @@ gsdt-accept audit --phase <N> <file>           the phase's requirements, your pa
 | `src/provider.ts` | `reviewerRun` takes the folder to run in (the room) and its wall |
 | `src/ui.ts`, `src/ui-check.ts`, `src/commands/ui.ts` | scenarios without `budget:` (`uiTasksText` accept mode), the `accept` run mode, `acceptWalk`; the sheet's result lines (part 2) |
 | `src/commands/accept.ts` (new), `bin/gsdt-accept` (new), `package.json` | `gsdt-accept run` / `overrule` / `status`; gathers the phase's inputs for the pipeline |
-| `src/commands/accept.ts`, `src/accept.ts` (part 4) | `gsdt-accept audit`: the inputs from a closed phase or from files, fresh pictures, `FIXES.md`, the `--remote` rule |
+| `src/commands/accept.ts`, `src/accept.ts`, `src/commands/ui.ts` (part 4) | `gsdt-accept audit`: the inputs from a closed phase or from files (`acceptAuditInputs`), fresh pictures (`pagesWalk`, shared with `gsdt-ui walk`), `FIXES.md` (`acceptFixesText`), the `--remote` rule (`acceptUrlLocal`); `overrule` on the base; T040 for merged phases (`acceptMergedFailed`) |
 | `src/domain-cli.ts` | `phasePlace`, `readFromFile`, shared by `gsdt-reqs` and `gsdt-accept` |
 | `src/commands/flow-next.ts` | the step, the `verify-work` text |
 | `src/guard.ts`, `src/common.ts` | `flow = strict`: the guard rule, `flowFinishGate` |
