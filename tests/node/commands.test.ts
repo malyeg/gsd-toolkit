@@ -1197,9 +1197,9 @@ describe('gsdt-stack — the tech stack, the owner\'s choice: the skill matches 
 describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requirements, one skill', () => {
   it('are commands: package.json bin, the launchers, --help', () => {
     const pkg = JSON.parse(read(path.join(PKG, 'package.json'))) as { bin: Record<string, string> };
-    is('28 commands', Object.keys(pkg.bin).length, 28);
+    is('29 commands', Object.keys(pkg.bin).length, 29);
     const lock = JSON.parse(read(path.join(PKG, 'package-lock.json'))) as { packages: Record<string, { bin?: Record<string, string> }> };
-    for (const [c, sub] of [['gsdt-domain', 'domain'], ['gsdt-reqs', 'reqs'], ['gsdt-stack', 'stack']] as const) {
+    for (const [c, sub] of [['gsdt-domain', 'domain'], ['gsdt-reqs', 'reqs'], ['gsdt-stack', 'stack'], ['gsdt-accept', 'accept']] as const) {
       is(`${c}: package.json bin`, pkg.bin[c], `dist/bin/${c}.js`);
       is(`${c}: package-lock.json bin`, lock.packages['']?.bin?.[c], `dist/bin/${c}.js`);
       has(`${c}: the launcher runs launch.mjs ${sub}`, read(path.join(PKG, 'bin', c)), new RegExp(`launch\\.mjs" ${sub} "\\$@"$`, 'm'));

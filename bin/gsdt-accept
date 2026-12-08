@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#
+# gsdt-accept — the owner test of a phase with screens: the repo's reviewer,
+# who never sees the code, writes test scenarios from the requirements, the
+# toolkit walks them in a browser, the reviewer judges the pictures.
+#
+# Usage:
+#   gsdt-accept run [<N>] [--fresh]                      run the test
+#   gsdt-accept run [<N>] --print-brief | --from <file>  the fallback helper
+#   gsdt-accept overrule [<N>] <A-id> --by "<who>: <why>"  the owner's word
+#   gsdt-accept status [<N>]                             the state, read-only
+#
+# What each one does: gsdt-accept --help.
+set -uo pipefail
+
+# Written in TypeScript (src/commands/accept.ts, which holds the --help text);
+# this launcher only finds the package.
+SELF=$0
+while [ -L "$SELF" ]; do t=$(readlink "$SELF"); case "$t" in /*) SELF=$t ;; *) SELF="$(dirname "$SELF")/$t" ;; esac; done
+if ! command -v node >/dev/null 2>&1; then
+  echo "gsdt-accept: needs Node.js >= 24 (node not found on PATH)" >&2
+  exit 1
+fi
+exec node "$(cd "$(dirname "$SELF")/.." && pwd)/src/launch.mjs" accept "$@"

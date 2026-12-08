@@ -1,6 +1,7 @@
 # Plan: the owner's test, by a reviewer who never saw the code (`acceptance`)
 
-Status: drafted 2026-12-08. Not agreed, not built.
+Status: agreed 2026-12-08. Building: part 1 (the room, the command `gsdt-accept`, the walk, the
+files, `acceptStep`) is built; the flow, the gates, doctor, the sheet, the skills and the docs follow.
 
 ## The problem
 
@@ -30,9 +31,25 @@ when the phase that gives it screens is.
 
 ### 1. The room: what the reviewer sees
 
-`gsdt-reqs accept <N>` builds a throwaway folder outside the repo (the room)
-and runs the reviewer there (`codex exec -s read-only -C <room>`; Claude with
-the read tools only, in the room). The room holds copies of:
+`gsdt-accept run <N>` (its own command, in the phase worktree only) builds a
+throwaway folder outside the repo (the room, `$TMPDIR/gsdt-room-*`) and runs the
+reviewer there:
+
+- Codex: a permission profile given with `-c` (`default_permissions="gsdt_room"`,
+  the filesystem `:minimal` + the room + Codex's own program folder read-only,
+  the network off) and `-C <room>`. Checked with codex-cli 0.170.0: it reads the
+  room and opens the pictures there (no `-i` needed); the repo, `~` and other
+  temp folders are "Operation not permitted"; writes and the network are
+  refused. A user config that sets `sandbox_mode` makes Codex ignore profiles:
+  then `-s read-only` (the old wall).
+- Claude: `--restricted --strict-mcp-config --permission-prompts none --tools
+  Read,Grep,Glob`, run in the room. Checked with Claude Code 2.1.339: it reads
+  the room's pictures; a read of the repo is refused as "outside the working
+  directory".
+- What is left: Codex still loads the MCP servers of the user's own
+  `~/.codex/config.toml` (a profile does not cover them).
+
+The room holds copies of:
 
 - the requirements: `<P>-SPEC.md`; with none, the phase's goal and success
   criteria from `.planning/ROADMAP.md`;
@@ -43,7 +60,10 @@ the read tools only, in the room). The room holds copies of:
   buttons are called;
 - the list of pages (name and path).
 
-No code, no plan, no SUMMARY, no path to the repo. The room is deleted after
+No code, no plan, no SUMMARY, no path to the repo: every text copied in has
+the checkout's path replaced by `<the project>`. The env names the LAYOUT's
+`{env:NAME}` slots use are taken out of the reviewer's environment. The room is
+deleted after
 the run. This is the same wall as E1 of the look (a helper that saw only the
 user, the job and the pictures), but for the whole phase and by another
 provider.
@@ -76,15 +96,25 @@ start: /visits
 
 - Every requirement gets at least one scenario or a "cannot test" line. One
   scenario should be the way the rule most often goes wrong.
-- At most 15 scenarios. No `budget:` (the look already counts the steps).
-- `uiTasks` parses it. A scenario that cannot be parsed is sent back once.
+- At most 15 scenarios. No `budget:` (the look already counts the steps). A
+  scenario may only look (`see:` steps); no `{env:…}`, no `## Sign in`.
+- `uiTasksText` parses it in its accept mode (`req:` needed, `budget:` not);
+  the LAYOUT's own `## Tasks` keep every rule (a job still needs `budget:`).
+  An answer that cannot be used is sent back once; a second → `status: error`,
+  `reason=incomplete`.
+- The "cannot test" lines get the ids after the scenarios (A3, …) and are
+  judged in run 2 too (mostly `unclear`; never `retry`).
 
 ### 3. The toolkit walks them
 
 The runner of `gsdt-ui check` walks each scenario against the app in the
-worktree: the phase's `url:` / `app:`, its `## Sign in` first, one width (the
-first of the phase), a picture after each step. The pictures go to
-`<P>-SHOTS/accept/` (git-ignored, like the others).
+worktree (job mode `accept`): the phase's `url:` / `app:`, its `## Sign in`
+first, one width (the first `at:` of the phase's first job, else 375), a picture
+after each step (`a1-1.png`, `a1-2.png`, …). The pictures go to
+`<P>-SHOTS/accept/` (git-ignored, like the others), with `WALK.md` beside them:
+the capture, the width, and per scenario its hash, done or where it stopped,
+and its pictures. A scenario whose text did not change is not walked again for
+the same capture and width.
 
 A `{env:NAME}` value stays in the runner. The reviewer never gets `## Sign in`.
 
@@ -100,7 +130,13 @@ one line per scenario and per "cannot test" line:
   and judged once more; a second miss is `unclear`;
 - `unclear` — it cannot be seen on a screen, or the pictures do not settle it.
 
-Each line says what the reviewer saw and names the picture.
+Each line says what the reviewer saw and names the picture (a `pass` or `fail`
+must name a picture the walk took). While the retried scenarios wait, the file
+says `status: retry`.
+
+A run that stops at a reviewer stage with a fallback helper (`--print-brief`,
+`--from`) records what it has and goes on from there next time: the scenarios
+are kept in `<P>-ACCEPTANCE-TESTS.md`, the walk in `WALK.md`.
 
 ### 5. The file: `<P>-ACCEPTANCE.md`
 
@@ -111,7 +147,9 @@ verify-work's file.
 reviewer: codex
 capture: 7c2e…        (the check it ran against)
 spec: 91ab…           (hash of the requirements it read)
+read: .planning/phases/07-visits/07-SPEC.md
 status: failed
+date: 2026-12-09
 
 ## Results
 - A1 | pass | A visit is booked for a known patient | "Visit booked" shows (a1-4.png)
@@ -126,11 +164,23 @@ The toolkit writes it from the reviewer's answers; the scenarios are kept next
 to it in `<P>-ACCEPTANCE-TESTS.md`. `acceptanceProblem` (`src/common.ts`, next
 to `gapReviewProblem`) is the one check. A run cut short by a usage limit is
 never a pass. A run that could not start (no app, sign-in failed, no reviewer)
-writes `status: error` and never leaves an older pass in place.
+writes `status: error` with `reason:` and `error:` lines (no capture, no
+results) and never leaves an older pass in place; exit 3 `reason=…`. A
+fallback answer that does not count records nothing (exit 3). A `fail` with no
+`## Owner` line exits 1.
 
 `## Owner` lines are written only by
-`gsdt-reqs accept <N> --overrule A2 --by "<who>: <why>"`, after the owner's
-yes. A reviewer can be wrong; the owner has the last word.
+`gsdt-accept overrule <N> A2 --by "<who>: <why>"`, after the owner's yes (only
+for a `fail` line). A reviewer can be wrong; the owner has the last word. The
+lines are kept while the scenarios hold (a new walk, a new capture); new
+scenarios (`--fresh`, changed requirements) drop them.
+
+The command (`src/commands/accept.ts`, `bin/gsdt-accept`; exit 1 refused, 3
+`reason=…`, 64 usage; the phase worktree only):
+
+- `gsdt-accept run <N> [--fresh] [--print-brief] [--from <file> --reviewer "<who>"]`
+- `gsdt-accept overrule <N> <A-id> --by "<who>: <why>"`
+- `gsdt-accept status <N>` (read-only: the step's state and the result lines)
 
 ### 6. The step and the gates
 
@@ -144,6 +194,8 @@ open" (as `stackStep` is for the stack). States: `none` → `missing` → `stale
   changed capture re-runs the walk and run 2 with the kept scenarios; changed
   requirements re-run everything (`--fresh` forces that).
 - `failed`: a `fail` line with no `## Owner` line, or `status: error`.
+- `missing` also when the file does not count (`acceptanceProblem`: a usage
+  limit, `status: retry`, a bad line).
 
 Order: … `ui-check` → `ui-look` → **`acceptance`** → `verify-work` →
 `code-review` → `ui-approve` …
@@ -157,7 +209,9 @@ Order: … `ui-check` → `ui-look` → **`acceptance`** → `verify-work` →
   and `flowFinishGate` refuses the finish. Doctor T040 lists it as debt.
 - `agy` / `custom` as reviewer have no one-shot run: a fresh helper of the
   working agent takes the room (`--print-brief`, `--from <file>`), as in the
-  gap review, and the file says so.
+  gap review, and the file says so: `gsdt-accept run <N> --print-brief`, then
+  `gsdt-accept run <N> --from <file> --reviewer "<who> (fallback: <why>)"`,
+  once per reviewer stage.
 
 ### 7. The skill
 
@@ -171,29 +225,29 @@ file). `skills/gsdt-flow/SKILL.md` gets the step.
 
 | File | Change |
 |---|---|
-| `src/accept.ts` (new) | the room, `acceptStep`, the states, the file's parser and writer |
-| `src/accept-text.ts` (new) | the two briefs (write the tests, judge) |
+| `src/accept.ts` (new) | the room, the pipeline (`acceptPipeline`: every input a parameter, no phase folder read), `acceptStep`, the states, the files' parsers and writers |
+| `src/accept-text.ts` (new) | the two briefs (write the tests, judge) and the send-back |
 | `src/common.ts` | `acceptanceProblem` |
-| `src/provider.ts` | `reviewerRun` takes the folder to run in (the room) |
-| `src/ui.ts`, `src/ui-check.ts` | scenarios without `budget:`, the `accept` run mode, the sheet's result lines |
-| `src/commands/reqs.ts` | `accept <N>` (`--fresh`, `--overrule`, `--print-brief`, `--from`) |
+| `src/provider.ts` | `reviewerRun` takes the folder to run in (the room) and its wall |
+| `src/ui.ts`, `src/ui-check.ts`, `src/commands/ui.ts` | scenarios without `budget:` (`uiTasksText` accept mode), the `accept` run mode, `acceptWalk`; the sheet's result lines (part 2) |
+| `src/commands/accept.ts` (new), `bin/gsdt-accept` (new), `package.json` | `gsdt-accept run` / `overrule` / `status`; gathers the phase's inputs for the pipeline |
+| `src/domain-cli.ts` | `phasePlace`, `readFromFile`, shared by `gsdt-reqs` and `gsdt-accept` |
 | `src/commands/flow-next.ts` | the step, the `verify-work` text |
 | `src/guard.ts`, `src/common.ts` | `flow = strict`: the guard rule, `flowFinishGate` |
 | `src/commands/doctor.ts` | T040 |
 | `src/board-page.ts` | the step's label ("owner test") |
 | `src/rules-text.ts` | one line in the screens paragraph (keep the hook small) |
 | skills | `gsdt-domain` (accept), `gsdt-flow` |
-| tests | `tests/ts/p18-accept.test.ts` (+ a line in `tests/shards.json`), `p3-flow-next`, `p3-guard`, `p5-doctor` goldens; `tests/node/domain.test.ts` (stub reviewers), `ui-browser.test.ts` (a real walk of a scenario) |
+| tests | `tests/ts/p18-accept.test.ts` (+ a line in `tests/shards.json`), `p3-flow-next`, `p3-guard`, `p5-doctor` goldens; `tests/node/domain.test.ts` (`gsdt-accept` with a stub reviewer and a stub walk), `tests/node/commands.test.ts` and `tests/os/os.test.ts` (29 commands), `ui-browser.test.ts` (a real walk of a scenario) |
 | docs | `CLAUDE.md`, `README.md`, `docs/features.md`, `docs/providers.md` (`acceptance` key), `docs/command-order.html`, `CHANGELOG.md` |
 
-## To check before the build
+## Checked before the build (2026-12-08)
 
-- Can `codex exec -s read-only` open the picture files in its folder? If not,
-  they go in with `-i`.
-- Can the reviewer be kept inside the room? Both reviewers can read a path
-  they are given. The room gives none, and the brief says to stay in it; a
-  harder wall (a sandbox profile, a permission rule) is used if the provider
-  has one.
+- Codex opens the picture files in its folder: a real `codex exec` in a room
+  with one picture named its colour. `-i` is not needed.
+- The wall: a Codex permission profile (see §1) and Claude's `--restricted`
+  keep the reviewer in the room; both refused a read of the repo. Left: the
+  user's Codex MCP servers.
 
 ## Not in this build
 

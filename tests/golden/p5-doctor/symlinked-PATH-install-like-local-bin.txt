@@ -108,6 +108,8 @@ rc=1
 --- stderr
 
 @@@ 4 @@@
+### ibin/gsdt-accept
+-> <W>/pkg/bin/gsdt-accept
 ### ibin/gsdt-batch
 -> <W>/pkg/bin/gsdt-batch
 ### ibin/gsdt-batch-report

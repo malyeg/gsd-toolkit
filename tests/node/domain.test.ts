@@ -1,9 +1,12 @@
-// gsdt-domain and gsdt-reqs, black box (docs/plan-gsdt-domain.md §2, §6, §7, §11): the gap
-// review with stub reviewers, the second review, the approval, the place
-// checks, the seed. Run: node --test tests/node/domain.test.ts
-import { readFileSync, rmSync } from 'node:fs';
+// gsdt-domain, gsdt-reqs and gsdt-accept, black box (docs/plan-gsdt-domain.md §2, §6, §7, §11;
+// docs/plan-acceptance.md): the gap review with stub reviewers, the second review, the approval,
+// the place checks, the seed; the owner test with a stub reviewer and a stub walk.
+// Run: node --test tests/node/domain.test.ts
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
+import { startServer } from './g4-env.ts';
+import type { Server } from './g4-env.ts';
 import {
   commit, exists, fails, fresh, git, gitOk, gitOut, gsdt, has, hasnt, is, ok, project, readLf, setStubDirs, stubNode, W, write,
 } from './g3-helpers.ts';
@@ -11,10 +14,31 @@ import {
 const STUBS = path.join(W, 'stubs');
 const LOG = path.join(W, 'review-log.json');
 // The reviewers: record argv, cwd and stdin; answer by REVIEW_MODE.
+// With ACCEPT_DIR set it is the owner test's reviewer: it answers by the brief it gets (the
+// scenarios, the judging, the judging of the retry round), logs each call as a JSON line with the
+// room's files, and ACCEPT_MODE bends the answers.
 const REVIEWER_JS = (name: string): string => `
 const fs = require('fs');
+const path = require('path');
 const a = process.argv.slice(2);
 const input = fs.readFileSync(0, 'utf8');
+if (process.env.ACCEPT_DIR) {
+  const D = process.env.ACCEPT_DIR;
+  const list = (d, pre) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? list(path.join(d, e.name), pre + e.name + '/') : [pre + e.name]);
+  const files = list(process.cwd(), '');
+  const text = files.filter((f) => f.endsWith('.md')).map((f) => fs.readFileSync(path.join(process.cwd(), f), 'utf8')).join('\\n');
+  const stage = input.includes('Write the test scenarios') ? 'tests' : input.includes('no retry now') ? 'judge2' : 'judge';
+  const calls = fs.existsSync(path.join(D, 'log.jsonl')) ? fs.readFileSync(path.join(D, 'log.jsonl'), 'utf8').split('\\n').filter(Boolean).length : 0;
+  fs.appendFileSync(path.join(D, 'log.jsonl'), JSON.stringify({ name: ${JSON.stringify(name)}, argv: a, cwd: process.cwd(), stage, files, text, input, secret: process.env.UAT_PASSWORD || '' }) + '\\n');
+  const mode = process.env.ACCEPT_MODE || 'ok';
+  let answer = fs.readFileSync(path.join(D, stage + '.md'), 'utf8');
+  if (mode === 'limit') answer = "You've hit your usage limit. Try again at 3:00 PM.";
+  if (mode === 'badonce' && calls === 0) answer = 'I think it is fine.';
+  if (mode === 'badtwice' && stage === 'tests') answer = 'I think it is fine.';
+  if (${JSON.stringify(name)} === 'codex') { const o = a[a.indexOf('-o') + 1]; fs.writeFileSync(o, answer); }
+  else process.stdout.write(answer);
+  process.exit(0);
+}
 fs.writeFileSync(process.env.REVIEW_LOG, JSON.stringify({ name: ${JSON.stringify(name)}, argv: a, cwd: process.cwd(), input, env: { md: process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS || '' } }));
 const mode = process.env.REVIEW_MODE || 'ok';
 let answer = mode === 'ok' ? fs.readFileSync(process.env.REVIEW_ANSWER, 'utf8') : '';
@@ -602,5 +626,296 @@ describe('the fold in the finish', () => {
     hasnt('no fact folded', topic(main), 'approval.window');
     ok('the phase landed', exists(path.join(main, 'f7.txt')));
     has('gsdt-domain status: unfolded', gsdt('domain', ['status'], { cwd: main }).out, '07-DOMAIN.md');
+  });
+});
+
+// ── gsdt-accept: the owner test (docs/plan-acceptance.md) ───────────────────
+
+// The walk: stands in for src/ui-check.ts in its accept mode. One picture per step; a scenario
+// named in WALK_STOP stops at its first step. Logs the ids it walked.
+const WALKER = stubNode(STUBS, 'walker', `
+const fs = require('fs'), path = require('path');
+const job = process.argv[2];
+const rows = fs.readFileSync(job, 'utf8').split('\\n').map((l) => l.split('\\t'));
+const val = (k) => (rows.find((r) => r[0] === k) || [])[1];
+const out = val('out');
+if (process.env.WALK_LOG) fs.appendFileSync(process.env.WALK_LOG, fs.readFileSync(job, 'utf8') + '\\n=====\\n');
+if (process.env.WALK_MODE === 'cannot') { fs.writeFileSync(path.join(out, 'error.txt'), 'Playwright not found in this project\\n'); process.exit(2); }
+const stop = (process.env.WALK_STOP || '').split(',');
+const tasks = rows.filter((r) => r[0] === 'task').map((r) => JSON.parse(r[1]));
+const walks = [], shots = [], fails = [];
+for (const t of tasks) {
+  const w = t.at[0];
+  const n = stop.includes(t.id) ? 1 : t.steps.length;
+  for (let i = 1; i <= n; i++) {
+    const f = t.id.toLowerCase() + '-' + i + '.png';
+    fs.writeFileSync(path.join(out, f), 'png ' + t.id + ' ' + i + '\\n');
+    shots.push('- ' + t.id + ' | ' + w + ' | ' + i + ' | ' + t.steps[i - 1].verb + ': ' + t.steps[i - 1].arg + ' | ' + f);
+  }
+  walks.push('- ' + t.id + ' | ' + w + ' | ' + t.name + ' | ' + n + ' | - | ' + (n === t.steps.length ? 'done' : 'stopped at step 1'));
+  if (n !== t.steps.length) fails.push('- C9 | ' + t.id + ' | ' + w + ' | step 2 | no button "Save"');
+}
+let md = '---\\nstatus: ' + (fails.length ? 'failed' : 'passed') + '\\ncapture: walk1\\nmode: ' + val('mode') + '\\n---\\n\\n## Failures\\n\\n' + (fails.join('\\n') || 'None.') + '\\n\\n';
+md += '## Walks\\n\\n' + walks.join('\\n') + '\\n\\n## Walk shots\\n\\n' + shots.join('\\n') + '\\n';
+fs.writeFileSync(path.join(out, 'UI-CHECK.md'), md);
+process.exit(fails.length ? 1 : 0);
+`);
+
+const SCEN = (a2 = '- click: New visit\n- fill: Date = yesterday\n- click: Save\n- see: The date is in the past'): string =>
+  `## Scenarios\n\n### A1: A visit can be booked\nreq: "A visit can be booked for today or later."\nstart: /visits\n- click: New visit\n- fill: Name = UAT Ada Lovelace\n- click: Save\n- see: Booked\n\n### A2: A date in the past is refused\nreq: "A visit can be booked for today or later."\nstart: /visits\n${a2}\n\n## Cannot test on a screen\n\n- "The receptionist is told by text message." — no screen shows a text message\n`;
+const JUDGE = '## Results\n\n- A1 | pass | the list shows UAT Ada Lovelace, booked | a1-4.png\n- A2 | pass | the form says the date is in the past | a2-4.png\n- A3 | unclear | no picture shows a text message | -\n\n## Retry\n\nNone.\n';
+
+type Acc = { main: string; wt: string; pd: string; dir: string; walkLog: string };
+let SERVER: Server | null = null;
+/** a project with screens and a phase-7 worktree: the SPEC, the LAYOUT, a passed check with its picture */
+function accPhase(conf = ''): Acc {
+  const main = project(fresh('acc'), conf, {
+    '.planning/domain/INDEX.md': '# Index\n\n- visits.md — visits\n',
+    '.planning/domain/visits.md': '# visits\n\n- [decision·confirmed] visits.past — No visit is booked in the past. (3-CONTEXT D-1, 2026-09-15)\n',
+  });
+  const wt = path.join(path.dirname(main), `${path.basename(main)}-wt7`);
+  gitOk(main, ['worktree', 'add', '-q', '-b', 'phase-7-open-approvals', wt]);
+  const pd = path.join(wt, '.planning', 'phases', '07-open-approvals');
+  write(path.join(pd, '07-SPEC.md'), `# Phase 7 requirements\n\n1. A visit can be booked for today or later.\n2. The receptionist is told by text message.\n\nSee ${wt}/docs/brief.md.\n`);
+  write(path.join(pd, '07-LAYOUT.md'), `user: the receptionist\npages: /visits\nurl: http://127.0.0.1:${(SERVER as Server).port}\n\n## Sign in\nstart: /login\n- fill: Email = uat@example.com\n- fill: Password = {env:UAT_PASSWORD}\n- click: Sign in\n\n## Tasks\n\n### T1: Book a visit\nstart: /visits\nat: 375\nbudget: 3\n- click: New visit\n- click: Save\n`);
+  write(path.join(pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: capA\n---\n\n## Shots\n\n- /visits | 375 | visits-375-aaaaaa.png\n');
+  write(path.join(pd, '07-SHOTS', 'visits-375-aaaaaa.png'), 'png visits\n');
+  commit(wt, 'spec, layout, check');
+  const dir = fresh('accdir');
+  write(path.join(dir, 'tests.md'), SCEN());
+  write(path.join(dir, 'judge.md'), JUDGE);
+  write(path.join(dir, 'judge2.md'), JUDGE.replace(/\n## Retry[\s\S]*$/, '\n'));
+  return { main, wt, pd, dir, walkLog: path.join(dir, 'walk.log') };
+}
+const accept = (ph: Acc, args: string[], env: Record<string, string> = {}): ReturnType<typeof gsdt> =>
+  gsdt('accept', args, { cwd: ph.wt, env: { ACCEPT_DIR: ph.dir, GSD_UI_RUNNER: WALKER, WALK_LOG: ph.walkLog, UAT_PASSWORD: 'hunter2-secret', ...env } });
+type Call = { name: string; argv: string[]; cwd: string; stage: string; files: string[]; text: string; input: string; secret: string };
+const calls = (ph: Acc): Call[] => (exists(path.join(ph.dir, 'log.jsonl')) ? readLf(path.join(ph.dir, 'log.jsonl')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as Call) : []);
+const accOf = (ph: Acc): string => readLf(path.join(ph.pd, '07-ACCEPTANCE.md'));
+const testsOf = (ph: Acc): string => readLf(path.join(ph.pd, '07-ACCEPTANCE-TESTS.md'));
+const walkedIds = (ph: Acc): string[] => (exists(ph.walkLog) ? readLf(ph.walkLog).split('\n').filter((l) => l.startsWith('task\t')).map((l) => (JSON.parse(l.slice(5)) as { id: string }).id) : []);
+
+describe('gsdt-accept', () => {
+  before(async () => {
+    SERVER = await startServer(fresh('www'));
+  });
+  after(() => SERVER?.stop());
+
+  it('run: scenarios in a room with no code, the walk, the judging; the two files; status', () => {
+    const ph = accPhase();
+    const r = accept(ph, ['run', '7']);
+    is('exit 0', r.status, 0, r.out);
+    const cs = calls(ph);
+    is('two reviewer runs: the scenarios, then the judging', cs.map((c) => c.stage).join(','), 'tests,judge');
+    for (const c of cs) {
+      is(`${c.stage}: codex`, c.name, 'codex');
+      ok(`${c.stage}: the room is outside the repo`, !c.cwd.startsWith(ph.wt) && !c.cwd.startsWith(ph.main) && path.basename(c.cwd).startsWith('gsdt-room-'), c.cwd);
+      has(`${c.stage}: the permission profile`, c.argv.join(' '), 'default_permissions="gsdt_room"');
+      has(`${c.stage}: …the room readable`, c.argv.join(' '), `"${c.cwd}"="read"`);
+      has(`${c.stage}: …no network`, c.argv.join(' '), 'permissions.gsdt_room.network.enabled=false');
+      is(`${c.stage}: -C = the room`, c.argv[c.argv.indexOf('-C') + 1], c.cwd);
+      hasnt(`${c.stage}: no path to the repo in the room`, c.text, ph.wt);
+      hasnt(`${c.stage}: …nor the main checkout`, c.text, ph.main);
+      hasnt(`${c.stage}: no path to the repo in the brief`, c.input, ph.wt);
+      hasnt(`${c.stage}: no sign-in in the room`, c.text, /## Sign in|uat@example\.com|UAT_PASSWORD/);
+      is(`${c.stage}: the secret's value is not in the reviewer's env`, c.secret, '');
+      ok(`${c.stage}: the room is removed after`, !exists(c.cwd));
+    }
+    const [t, j] = cs as [Call, Call];
+    is('run 1: the room', t.files.filter((f) => !f.startsWith('domain/')).sort().join(' '), 'JOBS.md PAGES.md PICTURES.md REQUIREMENTS.md pictures/visits-375-aaaaaa.png');
+    ok('run 1: the knowledge base', t.files.includes('domain/visits.md'));
+    has('run 1: the requirements', t.text, 'A visit can be booked for today or later.');
+    has('run 1: the jobs without a budget', t.text, '### T1: Book a visit');
+    hasnt('…no budget', t.text, 'budget:');
+    has('run 2: the walk and its pictures', j.files.join(' '), 'walk/a1-4.png');
+    ok('run 2: no pictures of the check', !j.files.some((f) => f.startsWith('pictures/')));
+    has('run 2: SCENARIOS.md', j.files.join(' '), 'SCENARIOS.md');
+    // the walk: one width, after the sign-in, in the accept mode, never the env value
+    const jl = readLf(ph.walkLog);
+    has('walk: mode accept', jl, /^mode\taccept$/m);
+    has('walk: the sign-in steps go to the runner', jl, /^signin\t.*\{env:UAT_PASSWORD\}/m);
+    hasnt('walk: never the value', jl, 'hunter2-secret');
+    is('walk: both scenarios', walkedIds(ph).join(','), 'A1,A2');
+    has('walk: one width (the first of the phase)', jl, '"at":[375]');
+    ok('pictures in <P>-SHOTS/accept/', exists(path.join(ph.pd, '07-SHOTS', 'accept', 'a1-4.png')));
+    // the files
+    const tt = testsOf(ph);
+    has('TESTS: the spec hash', tt, /^spec: [0-9a-f]{64}$/m);
+    has('TESTS: reviewer', tt, /^reviewer: codex$/m);
+    has('TESTS: A1', tt, '### A1: A visit can be booked');
+    has('TESTS: the cannot line got the next id', tt, /A3: .*text message/);
+    const a = accOf(ph);
+    has('ACC: passed', a, /^status: passed$/m);
+    has('ACC: the capture of the check', a, /^capture: capA$/m);
+    has('ACC: read the SPEC', a, /^read: .*07-SPEC\.md/m);
+    has('ACC: A1 pass with its picture', a, /^- A1 \| pass \| .* \(a1-4\.png\)$/m);
+    has('ACC: A3 unclear', a, /^- A3 \| unclear \|/m);
+    has('the result line', r.stdout, '2 pass, 0 fail, 1 unclear');
+    // done: nothing to do; status reads
+    const again = accept(ph, ['run', '7']);
+    is('again: exit 0', again.status, 0, again.out);
+    has('again: nothing to do', again.stdout, 'nothing to do');
+    is('again: no reviewer run', calls(ph).length, 2);
+    const s = accept(ph, ['status', '7']);
+    is('status: exit 0', s.status, 0, s.out);
+    has('status: the state', s.stdout, 'ok');
+    has('status: the lines', s.stdout, 'A3');
+    is('status changes nothing', accOf(ph), a);
+  });
+
+  it('a fail: exit 1; the owner overrules with a reason; a new check walks the kept scenarios again', () => {
+    const ph = accPhase();
+    write(path.join(ph.dir, 'judge.md'), JUDGE.replace('- A2 | pass | the form says the date is in the past | a2-4.png', '- A2 | fail | the visit was booked for yesterday | a2-4.png'));
+    const r = accept(ph, ['run', '7']);
+    is('a fail → exit 1', r.status, 1, r.out);
+    has('…names the line', r.stdout, 'A2');
+    has('…and the overrule', r.stdout, 'gsdt-accept overrule 7');
+    has('failed', accOf(ph), /^status: failed$/m);
+    is('run again without a change: refused, no reviewer run', accept(ph, ['run', '7']).status, 1);
+    is('…no reviewer run', calls(ph).length, 2);
+    fails('overrule needs --by "<who>: <why>"', accept(ph, ['overrule', '7', 'A2', '--by', 'Mohamed']));
+    fails('overrule: an unknown line', accept(ph, ['overrule', '7', 'A9', '--by', 'Mohamed: fine']));
+    fails('overrule: a line that passed', accept(ph, ['overrule', '7', 'A1', '--by', 'Mohamed: fine']));
+    const o = accept(ph, ['overrule', '7', 'A2', '--by', 'Mohamed: yesterday is fine for walk-ins']);
+    is('overrule: exit 0', o.status, 0, o.out);
+    has('the owner line, dated', accOf(ph), /^- A2: accepted \d{4}-\d{2}-\d{2} Mohamed: yesterday is fine for walk-ins$/m);
+    has('status: ok now', accept(ph, ['status', '7']).stdout, 'ok');
+    // a new check (a new capture): the kept scenarios are walked and judged again; the owner line stays
+    write(path.join(ph.pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: capB\n---\n\n## Shots\n\n- /visits | 375 | visits-375-aaaaaa.png\n');
+    has('status: stale', accept(ph, ['status', '7']).stdout, 'stale');
+    rmSync(ph.walkLog, { force: true });
+    const n = accept(ph, ['run', '7']);
+    is('rerun: exit 0 (the fail is overruled)', n.status, 0, n.out);
+    is('rerun: no new scenarios, only the judging', calls(ph).map((c) => c.stage).join(','), 'tests,judge,judge');
+    is('rerun: both walked again', walkedIds(ph).join(','), 'A1,A2');
+    has('rerun: the new capture', accOf(ph), /^capture: capB$/m);
+    has('rerun: the owner line kept', accOf(ph), /^- A2: accepted .* Mohamed:/m);
+  });
+
+  it('the retry round: new steps walked and judged once more; a second miss is unclear', () => {
+    const ph = accPhase();
+    write(path.join(ph.dir, 'judge.md'), '## Results\n\n- A1 | pass | booked | a1-4.png\n- A2 | retry | there is no Date field; it is called Day | -\n- A3 | unclear | no text message | -\n\n## Retry\n\n### A2: A date in the past is refused\nreq: "A visit can be booked for today or later."\nstart: /visits\n- click: New visit\n- fill: Day = yesterday\n- click: Save\n- see: The date is in the past\n');
+    write(path.join(ph.dir, 'judge2.md'), '## Results\n\n- A2 | retry | still not there | -\n');
+    const r = accept(ph, ['run', '7']);
+    is('exit 0', r.status, 0, r.out);
+    is('the reviewer: scenarios, judging, the retry round', calls(ph).map((c) => c.stage).join(','), 'tests,judge,judge2');
+    is('only the retried scenario is walked again', walkedIds(ph).join(','), 'A1,A2,A2');
+    has('the new steps are kept', testsOf(ph), 'fill: Day = yesterday');
+    has('a second miss is unclear', accOf(ph), /^- A2 \| unclear \| A date in the past is refused \| a second miss: still not there$/m);
+    has('A1 kept', accOf(ph), /^- A1 \| pass \|/m);
+  });
+
+  it('an answer that cannot be used is sent back once; twice → exit 3, status: error', () => {
+    const ph = accPhase();
+    const r = accept(ph, ['run', '7'], { ACCEPT_MODE: 'badonce' });
+    is('sent back once, then it counts: exit 0', r.status, 0, r.out);
+    has('…said', r.stdout, 'sent back once');
+    const cs = calls(ph);
+    is('three runs', cs.map((c) => c.stage).join(','), 'tests,tests,judge');
+    has('the send-back names the problems', (cs[1] as Call).input, 'Your last answer could not be used');
+    const p2 = accPhase();
+    const b = accept(p2, ['run', '7'], { ACCEPT_MODE: 'badtwice' });
+    is('twice: exit 3', b.status, 3, b.out);
+    has('reason=incomplete', b.stderr, 'reason=incomplete');
+    has('status: error', accOf(p2), /^status: error$/m);
+  });
+
+  it('could not run: exit 3, status: error, never an older pass left in place', () => {
+    const passed = (): Acc => {
+      const ph = accPhase();
+      is('a pass first', accept(ph, ['run', '7']).status, 0);
+      return ph;
+    };
+    // the usage limit
+    let ph = passed();
+    let r = accept(ph, ['run', '7', '--fresh'], { ACCEPT_MODE: 'limit' });
+    is('usage limit: exit 3', r.status, 3, r.out);
+    has('…reason', r.stderr, 'reason=usage-limit');
+    has('…the fallback is named', r.stderr, '--print-brief');
+    has('…status: error', accOf(ph), /^status: error$/m);
+    hasnt('…no pass left', accOf(ph), /\| pass \|/);
+    has('status says failed', accept(ph, ['status', '7']).stdout, 'failed');
+    // the walk could not run
+    ph = passed();
+    write(path.join(ph.pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: capC\n---\n');
+    r = accept(ph, ['run', '7'], { WALK_MODE: 'cannot' });
+    is('walk: exit 3', r.status, 3, r.out);
+    has('…reason=walk', r.stderr, /reason=walk: .*Playwright not found/);
+    has('…status: error', accOf(ph), /^status: error$/m);
+    // nothing answers at the app's address
+    ph = accPhase();
+    write(path.join(ph.pd, '07-LAYOUT.md'), readLf(path.join(ph.pd, '07-LAYOUT.md')).replace(/^url: .*$/m, 'url: http://127.0.0.1:1'));
+    r = accept(ph, ['run', '7']);
+    is('no app: exit 3', r.status, 3, r.out);
+    has('…nothing answers', r.stderr, 'nothing answers at');
+    // no passed check
+    ph = passed();
+    write(path.join(ph.pd, '07-UI-CHECK.md'), '---\nstatus: failed\ncapture: capA\n---\n');
+    r = accept(ph, ['run', '7']);
+    is('no passed check: exit 3', r.status, 3, r.out);
+    has('…reason=no-check', r.stderr, 'reason=no-check');
+    hasnt('…no pass left', accOf(ph), /\| pass \|/);
+    // no reviewer on PATH
+    ph = accPhase();
+    r = accept(ph, ['run', '7'], { PATH: pathWithout('codex') });
+    is('not installed: exit 3', r.status, 3, r.out);
+    has('…reason', r.stderr, 'reason=not-installed');
+  });
+
+  it('--print-brief and --from: a fallback helper, one stage at a time', () => {
+    const ph = accPhase();
+    const b = accept(ph, ['run', '7', '--print-brief']);
+    is('--print-brief: exit 0', b.status, 0, b.out);
+    has('…the brief', b.stdout, 'Write the test scenarios');
+    const room = /Everything you may read is in the folder (\S+?)\. /.exec(b.stdout)?.[1] ?? '';
+    ok('…names its room, kept for the helper', room !== '' && exists(path.join(room, 'REQUIREMENTS.md')), b.stdout.slice(0, 400));
+    is('…no reviewer run', calls(ph).length, 0);
+    fails('--from needs --reviewer', accept(ph, ['run', '7', '--from', path.join(ph.dir, 'tests.md')]));
+    const bad = write(path.join(ph.dir, 'bad.md'), 'I think it is fine.\n');
+    const nb = accept(ph, ['run', '7', '--from', bad, '--reviewer', 'claude (fallback: codex is out)']);
+    is('--from: an answer that does not count → exit 3', nb.status, 3, nb.out);
+    ok('…nothing recorded', !exists(path.join(ph.pd, '07-ACCEPTANCE.md')) && !exists(path.join(ph.pd, '07-ACCEPTANCE-TESTS.md')));
+    const f1 = accept(ph, ['run', '7', '--from', path.join(ph.dir, 'tests.md'), '--reviewer', 'claude (fallback: codex is out)']);
+    is('--from (scenarios): exit 0', f1.status, 0, f1.out);
+    ok('…the old room is gone', !exists(room));
+    has('…the scenarios recorded with the helper', testsOf(ph), /^reviewer: claude \(fallback: codex is out\)$/m);
+    has('…walked, then waits for the judging', f1.stdout, 'Next, the judging');
+    is('…both walked', walkedIds(ph).join(','), 'A1,A2');
+    const b2 = accept(ph, ['run', '7', '--print-brief']);
+    has('the judging brief', b2.stdout, '## Results');
+    const f2 = accept(ph, ['run', '7', '--from', path.join(ph.dir, 'judge.md'), '--reviewer', 'claude (fallback: codex is out)']);
+    is('--from (judging): exit 0', f2.status, 0, f2.out);
+    has('passed', accOf(ph), /^status: passed$/m);
+    has('the header names the helper', accOf(ph), /^reviewer: claude \(fallback: codex is out\)$/m);
+    is('never the repo\'s reviewer', calls(ph).length, 0);
+    fails('done: no brief waits', accept(ph, ['run', '7', '--print-brief']));
+  });
+
+  it('claude as the reviewer: restricted to the room, no MCP servers', () => {
+    const ph = accPhase('review_provider = claude\n');
+    is('exit 0', accept(ph, ['run', '7']).status, 0);
+    const c = calls(ph)[0] as Call;
+    is('claude', c.name, 'claude');
+    is('argv', JSON.stringify(c.argv), JSON.stringify(['--restricted', '--strict-mcp-config', '--permission-prompts', 'none', '--tools', 'Read,Grep,Glob', '-p', '-']));
+    ok('cwd = the room', path.basename(c.cwd).startsWith('gsdt-room-'));
+  });
+
+  it('refusals: not in a phase worktree, no screens, acceptance = off; usage → 64', () => {
+    const ph = accPhase();
+    const m = gsdt('accept', ['run', '7'], { cwd: ph.main, env: { ACCEPT_DIR: ph.dir } });
+    is('the main checkout: exit 1', m.status, 1, m.out);
+    has('…names the phase worktree', m.stderr, 'phase');
+    is('another phase\'s number: exit 1', accept(ph, ['run', '8']).status, 1);
+    is('no subcommand: 64', accept(ph, []).status, 64);
+    is('an unknown subcommand: 64', accept(ph, ['judge', '7']).status, 64);
+    is('an unknown flag: 64', accept(ph, ['run', '7', '--nope']).status, 64);
+    is('--help: 0', accept(ph, ['--help']).status, 0);
+    rmSync(path.join(ph.pd, '07-LAYOUT.md'));
+    const n = accept(ph, ['run', '7']);
+    is('no screens: exit 1', n.status, 1, n.out);
+    has('…why', n.stderr, 'no owner test');
+    const off = accPhase('acceptance = off\n');
+    is('acceptance = off: exit 1', accept(off, ['run', '7']).status, 1);
+    is('…no reviewer run', calls(off).length, 0);
   });
 });

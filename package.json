@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
+    "gsdt-accept": "dist/bin/gsdt-accept.js",
     "gsdt-batch": "dist/bin/gsdt-batch.js",
     "gsdt-batch-report": "dist/bin/gsdt-batch-report.js",
     "gsdt-board": "dist/bin/gsdt-board.js",

@@ -7,13 +7,13 @@
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { commandOnPath, confGet, gapAnswerProblem, GAP_USAGE_LIMIT_RE, gapReviewParse, gapReviewProblem, isFile, lf, phaseDir } from '../common.ts';
+import { commandOnPath, confGet, gapAnswerProblem, GAP_USAGE_LIMIT_RE, gapReviewParse, gapReviewProblem, isFile, lf } from '../common.ts';
 import { briefingLevel, DOMAIN_DIR, domainGate, domainHashFile, domainSources, domainToday, fileKey, gitIgnored, plainSpecs } from '../domain.ts';
-import { cli, place, Quit, readText, runCli, say } from '../domain-cli.ts';
-import type { Place } from '../domain-cli.ts';
+import { cli, phasePlace as cliPhasePlace, Quit, readText, runCli, say } from '../domain-cli.ts';
+import type { PhasePlace as DomainPhasePlace } from '../domain-cli.ts';
 import { reviewBrief } from '../domain-text.ts';
 import { reviewerRun } from '../provider.ts';
-import { relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
+import { spawnSyncX as spawnSync } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
 
 export const HELP = `
@@ -55,29 +55,9 @@ knowledge base (.planning/domain/) is gsdt-domain.
 const C = cli('gsdt-reqs');
 const { die, usage } = C;
 
-/** phase numbers compared as numbers (08 = 8, 02.1 = 2.1) */
-const normN = (s: string): string =>
-  s
-    .split('.')
-    .map((x) => String(parseInt(x, 10)))
-    .join('.');
-
-type PhasePlace = Place & { n: string; pd: string; p: string; rel: (f: string) => string };
+type PhasePlace = DomainPhasePlace;
 /** review and approve: only in the phase's own phase-<N>-* worktree */
-function phasePlace(repo: string, n0: string, sub: string): PhasePlace {
-  const pl = place(C, repo);
-  const m = /^phase-([0-9]+(?:\.[0-9]+)?)-/.exec(pl.branch);
-  const n = n0 !== '' ? n0 : m ? (m[1] as string) : '';
-  if (n === '') die(`gsdt-reqs ${sub} needs a phase number, or run it in the phase-<N>-* worktree`);
-  if (!/^[0-9]+(\.[0-9]+)?$/.test(n)) usage(`invalid phase number: ${n}`);
-  if (m === null || normN(m[1] as string) !== normN(n)) {
-    die(`gsdt-reqs ${sub} ${n} runs only in the phase-${n}-* worktree (you are on '${pl.branch || 'a detached HEAD'}'). Open it with: gsdt-start -p ${n}`);
-  }
-  const ph = phaseDir(pl.top, pl.branch);
-  if (ph === null) die(`no .planning/phases/ folder for phase ${n} in ${pl.top}`);
-  const pd = (ph as { pd: string }).pd;
-  return { ...pl, n, pd, p: (ph as { p: string }).p, rel: (f: string) => relUnder(pl.top, f) };
-}
+const phasePlace = (repo: string, n0: string, sub: string): PhasePlace => cliPhasePlace(C, repo, n0, sub);
 
 // ── review ──────────────────────────────────────────────────────────────────
 
