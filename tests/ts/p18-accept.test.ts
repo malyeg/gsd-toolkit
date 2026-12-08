@@ -659,7 +659,7 @@ test('acceptStep: no <P>-SPEC.md and no roadmap section → none (no-requirement
 
 // ── doctor T040 for a merged phase: only a file that says it failed ─────────
 
-test('acceptMergedFailed: a fail line with no owner line, or status: error; never missing or stale', () => {
+test('acceptMergedFailed: only a fail line with no owner line; never status: error, missing or stale', () => {
   const main = repo(path.join(tmp(), 'merged'), 'base = develop\n');
   const pd = path.join(main, '.planning/phases/07-visits');
   write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 7: Visits\n\n**Goal**: book visits\n');
@@ -670,11 +670,11 @@ test('acceptMergedFailed: a fail line with no owner line, or status: error; neve
   const spec = acceptSpec(main, pd, '07').hash;
   assert.equal(acceptMergedFailed(main, pd, '07', main), null, 'no file: landed before the step — no debt');
   write(F.acc, acceptText({ ...W0, spec, capture: 'cap0' }));
-  assert.deepEqual(acceptMergedFailed(main, pd, '07', main), { error: false, ids: ['A2'], why: 'failed: A2 A visit cannot be booked in the past' }, 'a fail line, even when stale');
+  assert.deepEqual(acceptMergedFailed(main, pd, '07', main), { ids: ['A2'], why: 'failed: A2 A visit cannot be booked in the past' }, 'a fail line, even when stale');
   write(F.acc, acceptText({ ...W0, spec, owner: [{ id: 'A2', text: 'accepted 2026-12-09 Mo: fine' }] }));
   assert.equal(acceptMergedFailed(main, pd, '07', main), null, 'the owner accepted it');
   write(F.acc, acceptText({ ...W0, status: 'error', reason: 'walk', error: 'sign-in failed', results: [] }));
-  assert.deepEqual(acceptMergedFailed(main, pd, '07', main), { error: true, ids: [], why: 'the last owner test could not run: sign-in failed' });
+  assert.equal(acceptMergedFailed(main, pd, '07', main), null, 'status: error: a test that could not run never ran — no debt');
   write(F.acc, acceptText({ ...W0, spec, status: 'passed', results: RESULTS.filter((r) => r.verdict !== 'fail') }));
   assert.equal(acceptMergedFailed(main, pd, '07', main), null, 'passed');
   write(F.acc, 'status: retry\n');

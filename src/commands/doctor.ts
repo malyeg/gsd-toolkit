@@ -1468,15 +1468,14 @@ class Doctor {
           miss += ' ui-review';
           fix += ` /gsd-ui-review ${n};`;
         }
-        // the owner test of a landed phase (src/accept.ts acceptMergedFailed): only a file that says it
-        // failed — never missing or stale: under flow = strict the finish refuses an open step, so a
-        // merged phase without the file was landed before the step existed, and cannot run it now
+        // the owner test of a landed phase (src/accept.ts acceptMergedFailed): only a fail line with no
+        // owner line — never status: error, missing or stale: under flow = strict the finish refuses
+        // an open step, so a merged phase without the file was landed before the step existed, and
+        // cannot run it now; a test that could not run never ran
         const af = acceptMergedFailed(MAIN, pd, p, MAIN);
         if (af !== null) {
           miss += ' acceptance(failed)';
-          fixMain = af.error
-            ? `the last owner test could not run: look again with gsdt-accept audit --phase ${n}`
-            : `the owner test failed (${af.ids.join(', ')}): with the owner's yes, in the main checkout, gsdt-accept overrule ${n} <A-id> --by "<who>: <why>"; or fix the screen and look again with gsdt-accept audit --phase ${n}`;
+          fixMain = `the owner test failed (${af.ids.join(', ')}): with the owner's yes, in the main checkout, gsdt-accept overrule ${n} <A-id> --by "<who>: <why>"; or fix the screen and look again with gsdt-accept audit --phase ${n}`;
         }
       }
       if (FLOW_ON) {

@@ -242,7 +242,7 @@ describe('gsdt-ui sheet: the owner test on top', () => {
 });
 
 describe('doctor T040: the owner test of a merged phase', () => {
-  it('only a file that says it failed (a fail with no owner line, or status: error) — never missing or stale', () => {
+  it('only a fail line with no owner line — never status: error, missing or stale', () => {
     const { main, wt, pd } = phase('doctor', 'base = develop\ninstall = none\nflow = strict\n');
     write(path.join(wt, '.planning/ROADMAP.md'), '# Roadmap\n\n- [x] **Phase 5: Shop**\n\n### Phase 5: Shop\n\n**Goal**: buy things\n');
     const land = (): void => {
@@ -280,11 +280,11 @@ describe('doctor T040: the owner test of a merged phase', () => {
     uiFixAccept(wt, pd, '05', { results: FAIL, owner: [{ id: 'A3', text: 'accepted 2026-12-08 Mo: fine' }] });
     land();
     hasnt('overruled: not listed', t040()?.message ?? '', 'acceptance');
-    // could not run: listed, with the audit
+    // could not run: a test that never ran is no debt (nothing could clear it)
     uiFixAccept(wt, pd, '05', { error: 'nothing answers' });
     land();
     f = t040();
-    has('error: listed', f?.message ?? '', 'acceptance(failed)');
-    has('…look again with an audit', f?.fix ?? '', 'the last owner test could not run: look again with gsdt-accept audit --phase 5');
+    hasnt('error: not listed', f?.message ?? '', 'acceptance');
+    hasnt('…no owner-test fix', f?.fix ?? '', 'gsdt-accept');
   });
 });

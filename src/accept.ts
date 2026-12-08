@@ -758,21 +758,22 @@ export function acceptNoRequirements(p: string): string {
 
 /**
  * Doctor T040 for a phase already merged (docs/plan-acceptance.md §6): debt only when its
- * <P>-ACCEPTANCE.md exists and says it failed — a fail line with no ## Owner line, or status: error.
- * Never missing or stale: under `flow = strict` the finish refuses an open step, so a merged phase
- * without the file was landed before the step existed. null = no debt.
+ * <P>-ACCEPTANCE.md has a fail line with no ## Owner line. Never status: error (a test that could
+ * not run never ran, and nothing could clear it: overrule needs a fail line, an audit never writes
+ * the phase file), never missing or stale: under `flow = strict` the finish refuses an open step,
+ * so a merged phase without the file was landed before the step existed. null = no debt.
  */
-export function acceptMergedFailed(checkout: string, pd: string, p: string, main: string = findMain(checkout) || checkout): { error: boolean; ids: string[]; why: string } | null {
+export function acceptMergedFailed(checkout: string, pd: string, p: string, main: string = findMain(checkout) || checkout): { ids: string[]; why: string } | null {
   if (acceptStep(checkout, pd, p, main, undefined, true).state === 'none') return null;
   const t = readText(acceptFiles(pd, p).acc);
   if (t === null) return null;
-  const d = acceptParse(t);
-  if (d.header.get('status') === 'error') return { error: true, ids: [], why: `the last owner test could not run: ${d.header.get('error') || 'no reason given'}` };
   if (acceptanceProblem(acceptFiles(pd, p).acc) !== null) return null;
+  const d = acceptParse(t);
+  if (d.header.get('status') === 'error') return null;
   const over = new Set(d.owner.map((o) => o.id));
   const failed = d.results.filter((r) => r.verdict === 'fail' && !over.has(r.id));
   if (failed.length === 0) return null;
-  return { error: false, ids: failed.map((r) => r.id), why: `failed: ${failed.map((r) => `${r.id} ${r.name}`).join('; ')}` };
+  return { ids: failed.map((r) => r.id), why: `failed: ${failed.map((r) => `${r.id} ${r.name}`).join('; ')}` };
 }
 
 /** `acceptance = off` in .gsd.conf (main checkout first, like ui_gates) */
