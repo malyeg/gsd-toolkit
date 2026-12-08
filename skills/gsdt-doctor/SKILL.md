@@ -113,6 +113,20 @@ changed after the owner approved it": run `gsdt-stack status`, show the user
 what changed and what switching costs, and ask. Never run `gsdt-stack approve`
 for the owner: only after their own yes to the choices.
 
+A merged phase with `acceptance(failed)` (T040, `flow = strict`): the phase
+landed while its owner test had a `fail` line the owner never accepted. It is
+listed only for that — never for a test that could not run, a missing one
+(the phase landed before the step) or an old one. Show the user the lines
+(`<P>-ACCEPTANCE.md`: what was agreed, what the reviewer saw, the picture) and
+the two ways in `fix`: the owner accepts the line —
+`gsdt-accept overrule <N> <A-id> --by "<who>: <why>"` in the main checkout on
+the base; it writes the line and prints the `git add` / `git commit` line, and
+never commits — or the screen is fixed (a new phase or a `gsdt-batch`), and
+`gsdt-accept audit --phase <N>` shows that it holds now. An audit writes
+nothing into the phase folder, so the line goes only with the owner's word
+(after a fix, for example `--by "<who>: fixed in phase 9, audit passed"`).
+Never run `overrule` without the owner's yes.
+
 ## 6. The agent's own context (Claude only)
 
 Claude's built-in checks see what gsdt-doctor does not: CLAUDE.md files,

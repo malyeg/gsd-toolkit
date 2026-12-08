@@ -9,7 +9,8 @@ A screen can look right and work, and still be hard: the user does not know
 where to start, meets words they never use, is asked for things the app could
 know, clicks and sees nothing happen. This skill is about that. Looks belong to
 the design system and the layout rules; "does it work" belongs to the tests and
-the verify walk.
+the verify walk; "does it do what was agreed" to the owner test after the look
+(`gsdt-accept`, the `gsdt-domain` skill, part accept).
 
 Start it through the active provider's skill mechanism (Claude:
 `/gsdt-ux style | design | review | audit …`; Codex: `$gsdt-ux …`), or read the part
@@ -307,6 +308,10 @@ nothing to the repo and changes no code.
 7. **After the user's yes**: small fixes (words, a default, a missing result)
    go to `gsdt-batch` as a list; a changed flow is a phase (`gsdt-idea`, then
    `gsdt-start`), because it needs a sketch the user can try.
+
+Whether the screens do what was agreed, not how easy they are, is the owner
+test: `gsdt-accept audit` takes the same kind of walk file and a requirements
+file (the `gsdt-domain` skill, part accept, "audit").
 
 ## What it never does
 

@@ -1,6 +1,6 @@
 ---
 name: gsdt-domain
-description: "Be the business analyst a project does not have. Five uses. seed: fill the project's knowledge base (.planning/domain/) once, from its past decisions, its own notes and the sources the user names. study: before a phase is discussed, learn its field — what is agreed, how the job is done today, what is still unknown — and write <P>-BRIEFING.md. draft: write the detailed requirements yourself (<P>-REQS-DRAFT.md) with marked guesses and the few decisions only the owner can make. review: check a draft for business gaps as a second reviewer who did not write it. keep: after discuss, save the lasting facts. The flow steps study, draft, gap-review, approve and keep name the part to read. Use when the user wants requirements written, asks what a feature is missing, wants the agent to know the field before asking, or names a document or site to learn from."
+description: "Be the business analyst a project does not have. Six uses. seed: fill the project's knowledge base (.planning/domain/) once, from its past decisions, its own notes and the sources the user names. study: before a phase is discussed, learn its field and write <P>-BRIEFING.md. draft: write the detailed requirements yourself (<P>-REQS-DRAFT.md) with marked guesses and the few decisions only the owner can make. review: check a draft for business gaps as a second reviewer who did not write it. keep: after discuss, save the lasting facts. accept: the owner test of built screens against what was agreed (gsdt-accept run, a fail, the owner's overrule), and gsdt-accept audit for closed phases and old apps. The flow steps study, draft, gap-review, approve, keep and acceptance name the part to read. Use when the user wants requirements written, asks what a feature is missing or whether the app still does what was agreed, wants the agent to know the field first, or names a document or site to learn from."
 ---
 
 # gsdt-domain — the business analyst the project does not have
@@ -10,9 +10,11 @@ requirements of a feature. This skill makes you that person: you **learn the
 field first**, then you **write the requirements for the owner to approve** —
 he corrects a draft, he is not interviewed. A second reviewer hunts for gaps
 before he reads anything, and what he confirms is kept for the next phase.
+When the screens are built, a reviewer who never saw the code tests them
+against what was agreed, as he would before saying yes.
 
 Start it through the active provider's skill mechanism (Claude:
-`/gsdt-domain seed | study | draft | review | keep …`; Codex: `$gsdt-domain …`),
+`/gsdt-domain seed | study | draft | review | keep | accept …`; Codex: `$gsdt-domain …`),
 or read the part the flow step names.
 
 Five rules carry all of it:
@@ -43,9 +45,11 @@ Five rules carry all of it:
 <phase folder>/<P>-SPEC.md          the draft, renamed by `gsdt-reqs approve <N>` after his yes
 <phase folder>/<P>-SPEC-APPROVAL.md written by `gsdt-reqs approve <N>`
 <phase folder>/<P>-DOMAIN.md        keep
+<phase folder>/<P>-ACCEPTANCE-TESTS.md  the reviewer's scenarios, written by `gsdt-accept run <N>`
+<phase folder>/<P>-ACCEPTANCE.md    accept: one line per scenario (pass, fail, unclear); `## Owner` lines only by `gsdt-accept overrule`
 ```
 
-Two commands do the file work; this skill holds the know-how:
+Three commands do the file work; this skill holds the know-how:
 
 - `gsdt-domain` — the knowledge base: `seed [--resume] [--no-finish]`, `status`, `sources`,
   `facts [--base] [--topic <t>] [--all]`, `skill` (the path of this file),
@@ -54,6 +58,10 @@ Two commands do the file work; this skill holds the know-how:
   `review <N>` (`--print-brief`; `--from <file> --reviewer "<who>"`;
   `--from <file> --second --reviewer "<who>"`; `--no-second "<why>"`) and
   `approve <N>`.
+- `gsdt-accept` — the owner test, in the phase worktree: `run <N>`
+  (`--fresh`; `--print-brief`; `--from <file> --reviewer "<who> (fallback: <why>)"`),
+  `overrule <N> <A-id> --by "<who>: <why>"`, `status <N>`; and `audit`, for a
+  closed phase or an app with no phase (`gsdt-accept --help`).
 
 **Commit what a step wrote before you go on.** Another session, or another
 agent, must find everything in the phase folder and nothing in a chat.
@@ -405,6 +413,129 @@ phase files in, one writer at a time. A clash it finds marks both facts
 `disputed` and hides both; ask the user which holds, then
 `gsdt-domain resolve <key> --keep <n>` in the main checkout.
 
+## accept — the owner test (the `acceptance` step)
+
+The builder tests what it built, so its test follows the code. Here the
+repo's reviewer (`review_provider`) plays the business owner who never saw
+the code. `gsdt-accept run <N>` puts it in a room outside the repo with only
+the requirements (`<P>-SPEC.md`; with none, the phase's goal and success
+criteria from the roadmap), the user and the jobs of `<P>-LAYOUT.md`, the
+knowledge base and the pictures of the last passed UI check. It writes test
+scenarios in plain words, the toolkit walks them in a browser, and it judges
+the pictures. You never write the scenarios and never judge: you built the
+screens.
+
+**When the step comes up** (after `ui-look`, before `verify-work`): start the
+app in the worktree, run `gsdt-accept run <N>`, and read what it says.
+
+- Exit 0: every line is `pass` or `unclear`. Commit `<P>-ACCEPTANCE.md` and
+  `<P>-ACCEPTANCE-TESTS.md`. The `unclear` lines are what `verify-work` asks
+  the user ("of what was agreed, ask only these"): do not ask them now.
+- Exit 1: a `fail` line (or a refusal: the line says which). Commit the
+  files, then see "A fail" below.
+- Exit 3 `reason=…`: the test could not run, and `<P>-ACCEPTANCE.md` says
+  `status: error` with the reason. Fix what it names (`no-check`: the UI check
+  first; `walk`: start the app, fix the sign-in; `not-installed`,
+  `no-run-for-provider`, `usage-limit`: the fallback below) and run it again.
+  `reason=no-requirements` writes nothing: the phase has no `<P>-SPEC.md` and
+  no roadmap section, so there is nothing to test against and the step is
+  none.
+
+The reviewer may ask for one retry of a scenario whose steps were wrong (a
+wrong name); the command walks it again by itself. A new capture (after a
+fix and a new check) walks and judges the kept scenarios again; changed
+requirements, or `--fresh`, start over. `gsdt-accept status <N>` shows the
+state and the lines.
+
+**A fail.** The reviewer says the pictures show a requirement does not hold.
+Check the picture it names first. Then one of two:
+
+1. The screen is wrong: fix it, then `gsdt-ui check <N>`, `gsdt-ui look <N>`,
+   and `gsdt-accept run <N>` again. The flow has no command to run while a
+   fail is open: these three are the way out.
+2. The line is the owner's call (the reviewer misread the requirement, or the
+   owner wants it this way): take it to the owner in plain words — what was
+   agreed, what the reviewer expected, what the picture shows — and, only
+   after their yes, record it:
+   `gsdt-accept overrule <N> <A-id> --by "<who>: <why>"`, then commit.
+
+Never argue with the reviewer in the file, never edit a result line, never
+overrule without the owner's yes. A requirement that was wrong is changed in
+`<P>-SPEC.md` with the owner (the flow opens `approve` again), not by an
+overrule.
+
+**A reviewer with no run here** (`agy`, `custom`, or one that is not
+installed or hit its limit): a fresh helper that has not seen the code or
+this session takes the reviewer's place.
+`gsdt-accept run <N> --print-brief` builds the room, keeps it, and prints the
+brief the test waits for (it names the room's folder). Give the helper that
+text and nothing else; it reads only the room. Save its answer to a file and
+hand it in: `gsdt-accept run <N> --from <file> --reviewer "<your agent> (fallback: <why>)"`.
+Do this once per stage — the scenarios, then the judging, then a retry round
+when a line asked for one; after each answer the command says what waits
+next. An answer that is not in the brief's form records nothing (exit 3
+`reason=incomplete`): have the helper answer again. If you cannot start a
+helper, say so to the user and leave the step open.
+
+### When you are the reviewer (a fallback helper)
+
+You test the way a business owner does before saying yes, not the way a
+developer checks a feature.
+
+- **Every requirement gets a scenario**, or a line under "Cannot test on a
+  screen" that says why. Then, for each rule, the way it most often goes
+  wrong: a date in the past, an empty field, the same thing twice, a value
+  over a limit, the wrong kind of user.
+- **Made-up data starts with `UAT`** (`UAT Ada Lovelace`): the test really
+  writes to the app.
+- **A name is the text the user reads** on the screen — the pictures show
+  it. Never a code name, a selector or a guess at a hidden field.
+- **Judge only what the pictures show.** Never "it probably works". `pass`
+  and `fail` name the picture that shows it. When the pictures do not settle
+  it, or no screen shows it, say `unclear` — the user is asked in
+  verify-work. A step that could not be done because the thing is not there
+  is a `fail`; a step you named wrong is a `retry`, once.
+- Do not open, ask for or guess at the code. Do not praise.
+
+## accept, audit — closed phases and old apps
+
+`gsdt-accept audit` is the same test with no phase step and no gate: for a
+phase that has landed, for an app built before the step, or when the user
+asks "does this app still do what we agreed?". Nothing reads an audit: it
+clears no step and no doctor line.
+
+- `gsdt-accept audit --phase <N>` — a closed phase of this checkout: its
+  `<P>-SPEC.md` (else its roadmap section) and its `<P>-LAYOUT.md`. A phase
+  older than the UI gates has no LAYOUT: the command says so (exit 3
+  `reason=no-pages`) and names the page file to write.
+- `gsdt-accept audit <file> --reqs <reqs-file>` — no phase at all, in any
+  folder: a page file and a text file of what was agreed (a ticket, a brief).
+- `gsdt-accept audit --phase <N> <file>` — the phase's requirements, your
+  page file.
+
+The page file is shaped like a `<P>-LAYOUT.md`, as for `gsdt-ui walk`:
+`url:`, `user:`, `pages:`, optional `## Sign in` (`{env:NAME}` values stay in
+the runner) and `## Tasks`. Write it in a temp folder, never in the repo.
+Start the app first: the audit takes fresh pictures of the pages, then runs
+the room, the scenarios, the walk and the judging.
+
+- **It writes to the app** (it really books the visit). A `url:` that is not
+  this machine is refused (exit 3 `reason=remote`); `--remote` only with the
+  owner's yes, knowing the test writes there.
+- **The reviewer**: the repo's `review_provider`. Outside a set-up repo,
+  `--reviewer <claude|codex|agy|custom>` (default `codex`). `agy` / `custom`:
+  `--print-brief`, then `--from <file> --reviewer "<who> (fallback: <why>)"`,
+  as above — keep the same `--out <dir>` for every stage.
+- **The result** is in `--out` (default a new folder in the temp dir, never
+  inside the repo): `ACCEPTANCE.md`, `ACCEPTANCE-TESTS.md`, `FIXES.md`,
+  `pictures/`, `walk/`. Exit 0 = it ran, also with fail lines: read the
+  report. Exit 3 `reason=…` = it could not run; the files say so.
+- Show the user the fails (with their pictures) and the unclear lines as
+  questions. `FIXES.md` holds one item per fail line. After the user's yes:
+  small fixes go to `gsdt-batch --file <out>/FIXES.md`; a missing feature or
+  a changed flow goes to the `gsdt-idea` skill. A reviewer can be wrong:
+  check the picture before you fix. An audit has no overrule.
+
 ## What this skill never does
 
 - It never writes a guess as a fact, and never writes the owner's intent for him.
@@ -417,3 +548,8 @@ phase files in, one writer at a time. A clash it finds marks both facts
 - It never edits `.planning/domain/` from a phase worktree.
 - The seed never edits the roadmap or the requirements, never creates a
   ticket and never claims a phase: it reports, the owner decides.
+- The builder never writes the owner test's scenarios or judges its
+  pictures, never edits a result line, and never runs `gsdt-accept overrule`
+  before the owner's yes.
+- An audit is never pointed at a system that is not this machine without the
+  owner's yes (`--remote`).

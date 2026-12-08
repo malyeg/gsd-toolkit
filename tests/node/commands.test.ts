@@ -1194,6 +1194,21 @@ describe('gsdt-stack — the tech stack, the owner\'s choice: the skill matches 
   });
 });
 
+describe('gsdt-accept — the owner test: the skills match the command', () => {
+  it('every form the skills name is in --help', () => {
+    const sk = read(path.join(PKG, 'skills/gsdt-domain/SKILL.md'));
+    const h = gsdt('gsdt-accept', ['--help']).stdout;
+    const forms = ['gsdt-accept run', '--print-brief', '--from <file> --reviewer', '--fresh', 'gsdt-accept overrule', '--by "<who>: <why>"', 'gsdt-accept status', 'gsdt-accept audit --phase <N>', '--reqs <reqs-file>', '--remote', '--out', 'reason=no-requirements', 'reason=remote', 'reason=incomplete'];
+    for (const c of forms) has(`the skill names ${c}`, sk, c);
+    for (const c of forms.map((x) => x.replace('reason=', ''))) has(`--help names ${c}`, h, c);
+    has('the six uses', sk, 'Six uses.');
+    has('never overrule before the yes', sk, 'never runs `gsdt-accept overrule`');
+    has('the flow skill has the acceptance row', read(path.join(PKG, 'skills/gsdt-flow/SKILL.md')), '| `acceptance` |');
+    has('the worktrees skill lists the command', read(path.join(PKG, 'skills/gsdt-worktrees/SKILL.md')), '| `gsdt-accept` |');
+    hasnt('provider-neutral: no literal Skill() calls', sk, 'Skill(');
+  });
+});
+
 describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requirements, one skill', () => {
   it('are commands: package.json bin, the launchers, --help', () => {
     const pkg = JSON.parse(read(path.join(PKG, 'package.json'))) as { bin: Record<string, string> };
