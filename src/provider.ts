@@ -736,16 +736,25 @@ export type ReviewerRun = { cmd: string; args: string[]; env: Record<string, str
  * program folder: its file helper re-runs it), with no network — or, when the user's config sets
  * `sandbox_mode` (Codex then ignores profiles), `-s read-only` as in the gap review; Claude runs
  * `--restricted` (the file tools stay in the working folder), with no MCP server and no prompt.
+ * A permission profile does not cover MCP: Codex still starts the servers of the user's own
+ * config.toml, so each one named in `mcpOff` is turned off for the run with one
+ * `-c mcp_servers={"<name>"={enabled=false},…}` (an inline table merges into the user's, key by
+ * key: `-c mcp_servers={}` turns nothing off). Checked with codex-cli 0.170.0 (2026-12-08).
  * Without `room` the run is the gap review's, unchanged.
  */
-export type ReviewerRoom = { readRoots: string[]; codexLegacy: boolean };
+export type ReviewerRoom = { readRoots: string[]; codexLegacy: boolean; mcpOff?: string[] };
 export const ROOM_PROFILE = 'gsdt_room';
 export function reviewerRun(rp: string, dir: string, outFile: string, room?: ReviewerRoom): ReviewerRun | null {
   if (rp === 'codex') {
-    if (room === undefined || room.codexLegacy) {
+    if (room === undefined) {
       return { cmd: 'codex', args: ['exec', '--ephemeral', '-s', 'read-only', '-C', dir, '--skip-git-repo-check', '-o', outFile, '-'], env: {}, output: 'file' };
     }
-    // TOML basic strings: JSON's escaping is valid TOML
+    // the user's MCP servers stay off in the room (TOML basic strings: JSON's escaping is valid TOML)
+    const off = [...new Set(room.mcpOff ?? [])].filter((n) => n !== '');
+    const mcp = off.length > 0 ? ['-c', `mcp_servers={${off.map((n) => `${JSON.stringify(n)}={enabled=false}`).join(',')}}`] : [];
+    if (room.codexLegacy) {
+      return { cmd: 'codex', args: ['exec', '--ephemeral', '-s', 'read-only', ...mcp, '-C', dir, '--skip-git-repo-check', '-o', outFile, '-'], env: {}, output: 'file' };
+    }
     const fs = [':minimal', dir, ...room.readRoots.filter((r) => r !== '' && r !== dir)].map((k) => `${JSON.stringify(k)}=${JSON.stringify('read')}`).join(', ');
     return {
       cmd: 'codex',
@@ -754,6 +763,7 @@ export function reviewerRun(rp: string, dir: string, outFile: string, room?: Rev
         '-c', `default_permissions=${JSON.stringify(ROOM_PROFILE)}`,
         '-c', `permissions.${ROOM_PROFILE}.filesystem={${fs}}`,
         '-c', `permissions.${ROOM_PROFILE}.network.enabled=false`,
+        ...mcp,
         '-C', dir, '--skip-git-repo-check', '-o', outFile, '-',
       ],
       env: {},
