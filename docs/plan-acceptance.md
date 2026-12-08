@@ -1,7 +1,8 @@
 # Plan: the owner's test, by a reviewer who never saw the code (`acceptance`)
 
 Status: agreed 2026-12-08. Building: part 1 (the room, the command `gsdt-accept`, the walk, the
-files, `acceptStep`) is built; the flow, the gates, doctor, the sheet, the skills and the docs follow.
+files, `acceptStep`) and part 2 (the flow step, the guard and finish gate, doctor T040, the sheet,
+the board label, the rules line) are built; the skills and the docs follow.
 
 ## The problem
 
@@ -46,8 +47,13 @@ reviewer there:
   Read,Grep,Glob`, run in the room. Checked with Claude Code 2.1.339: it reads
   the room's pictures; a read of the repo is refused as "outside the working
   directory".
-- What is left: Codex still loads the MCP servers of the user's own
-  `~/.codex/config.toml` (a profile does not cover them).
+- MCP: a profile does not cover the MCP servers of the user's own
+  `~/.codex/config.toml`, so each one it names is turned off for the run with
+  one `-c mcp_servers={"<name>"={enabled=false},…}` (an inline table merges into
+  the user's key by key; `-c mcp_servers={}` turns nothing off, and a dotted
+  `-c` path cannot name `"a.b"`). Checked with codex-cli 0.170.0: a dummy server
+  started without it, none with it. `--ignore-user-config` would also do it, but
+  drops the user's model and provider too.
 
 The room holds copies of:
 
@@ -188,8 +194,10 @@ The command (`src/commands/accept.ts`, `bin/gsdt-accept`; exit 1 refused, 3
 open" (as `stackStep` is for the stack). States: `none` → `missing` → `stale`
 → `failed` → `ok`.
 
-- `none`: no screens, `ui_gates = off`, `acceptance = off` in `.gsd.conf`, or
-  the phase's `<P>-UI-REVIEW.md` is already on the base (the UI exemption).
+- `none`: no screens, `ui_gates = off`, `acceptance = off` in `.gsd.conf`,
+  the phase's `<P>-UI-REVIEW.md` is already on the base (the UI exemption), or
+  the UI check is `skipped` (the user agreed the pages cannot be checked: no
+  app and no pictures to test on).
 - `stale`: the file names another capture or another requirements hash. A
   changed capture re-runs the walk and run 2 with the kept scenarios; changed
   requirements re-run everything (`--fresh` forces that).
@@ -206,7 +214,10 @@ Order: … `ui-check` → `ui-look` → **`acceptance`** → `verify-work` →
   pages is given with them in view.
 - Default: the flow orders the step and the finish warns. With
   `flow = strict`: the guard refuses `/gsd-verify-work` while the step is open,
-  and `flowFinishGate` refuses the finish. Doctor T040 lists it as debt.
+  and `flowFinishGate` refuses the finish. Doctor T040 lists it as debt
+  (`acceptance(<state>)`, read as merged: a landed phase's own UI review is on
+  the base, so the UI exemption is not asked; `flow_since` / `flow_skip` leave
+  out phases from before the step).
 - `agy` / `custom` as reviewer have no one-shot run: a fresh helper of the
   working agent takes the room (`--print-brief`, `--from <file>`), as in the
   gap review, and the file says so: `gsdt-accept run <N> --print-brief`, then
@@ -284,8 +295,12 @@ gsdt-accept audit --phase <N> <file>           the phase's requirements, your pa
 - Codex opens the picture files in its folder: a real `codex exec` in a room
   with one picture named its colour. `-i` is not needed.
 - The wall: a Codex permission profile (see §1) and Claude's `--restricted`
-  keep the reviewer in the room; both refused a read of the repo. Left: the
-  user's Codex MCP servers.
+  keep the reviewer in the room; both refused a read of the repo. The user's
+  Codex MCP servers are turned off by name (§1).
+- `gsd_run query phase.complete` (gsd-core 1.24.0; verify-work completes the
+  phase through it) changes, inside the phase's roadmap section, only the
+  `**Plans**:` count and the plan rows: the requirements hash leaves both out,
+  so a verified phase does not turn its owner test stale.
 
 ## Not in this build
 
