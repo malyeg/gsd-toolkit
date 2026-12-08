@@ -861,7 +861,9 @@ async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, h
         if (took >= SLOW_MS) w.asked.push({ check: 'C9', msg: cell(`step ${n} (${stepLabel(s)}): the page took ${(took / 1000).toFixed(1)} s to answer — does the user see that it is working?`) });
         if (r.plain && changes === 0 && page.url() === urlBefore) w.asked.push({ check: 'C9', msg: cell(`step ${n} (${stepLabel(s)}): nothing changed on the page after it — does the user see a result?`) });
       }
-      await picture(n, stepLabel(s), s.verb === 'see');
+      // a see: that changed nothing adds no picture to a check; the owner test keeps one per step, so the
+      // judge sees each see: that was found (its brief promises a picture after each step)
+      await picture(n, stepLabel(s), s.verb === 'see' && job.mode !== 'accept');
     }
     w.done = true;
     if (w.budget !== null && w.actions > w.budget) add('C10', 'budget', `the job takes ${w.actions} actions; the agreed budget is ${w.budget} — fewer steps, or a new budget: with the user's yes`);

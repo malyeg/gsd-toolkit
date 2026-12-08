@@ -6,12 +6,12 @@
 //   mkdir pw && cd pw && npm init -y && npm i -D playwright && npx playwright install chromium
 //   GSD_PLAYWRIGHT_ROOT=$PWD node --test tests/node/ui-browser.test.ts
 // Without GSD_PLAYWRIGHT_ROOT it SKIPS, exit 0. CI sets it. GSD_TEST_REQUIRE_BROWSER=1 turns the skip into a failure.
-import { existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
-  HOST_PLAYWRIGHT_ROOT, PKG, WIN, add, baseEnv, fileHas, fileHasnt, files, gitOk, gitOut, gsdt, has, initRepo, is, lf, mkWork, ok, pathWith, read, startServer, w,
+  HOST_PLAYWRIGHT_ROOT, PKG, WIN, add, baseEnv, fileHas, fileHasnt, files, fmv as fmvOf, gitOk, gitOut, gsdt, has, hasnt, initRepo, is, lf, mkWork, ok, pathWith, read, startServer, stubSh, w,
 } from './g4-env.ts';
 import type { Env, Server } from './g4-env.ts';
 
@@ -403,6 +403,200 @@ test('gsdt-ui walk: the jobs of a file, with no phase and nothing written to the
   is('the repo is untouched', gitOut(ENV, R, ['status', '--porcelain']), before);
   w(audit, read(audit).replace('budget: 2', 'budget: 3'));
   is('within the budget → exit 0', g(['walk', audit, '--out', outDir], { GSD_PLAYWRIGHT_ROOT: PWROOT }).status, 0);
+});
+
+// ── gsdt-accept: the owner test with a STUB reviewer and the REAL walk (docs/plan-acceptance.md §3, §8) ──
+// The reviewer stands in for codex: it answers the scenarios from a file, and judges what the room's
+// WALK.md shows — a pass with the last picture of a walk that ended, a fail with the picture of where
+// a walk stopped, unclear for a "cannot test" line. Each call is logged with the room's files and text.
+const ACC = path.join(W, 'acc');
+const ACC_STUBS = path.join(ACC, 'stubs');
+w(path.join(ACC_STUBS, 'codex.js'), `
+const fs = require('fs'), path = require('path');
+const a = process.argv.slice(2);
+const input = fs.readFileSync(0, 'utf8');
+const D = process.env.ACC_DIR;
+const list = (d, pre) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? list(path.join(d, e.name), pre + e.name + '/') : [pre + e.name]));
+const files = list(process.cwd(), '');
+const text = files.filter((f) => f.endsWith('.md')).map((f) => fs.readFileSync(path.join(process.cwd(), f), 'utf8')).join('\\n');
+const stage = input.includes('Write the test scenarios') ? 'tests' : 'judge';
+let answer;
+if (stage === 'tests') answer = fs.readFileSync(path.join(D, 'scenarios.md'), 'utf8');
+else if (process.env.ACC_MODE === 'limit') answer = "You've hit your usage limit. Try again at 3:00 PM.";
+else {
+  const res = [];
+  for (const sec of fs.readFileSync('WALK.md', 'utf8').split(/^## /m).slice(1)) {
+    const id = sec.split('\\n')[0].trim();
+    const pics = [...sec.matchAll(/^- walk\\/(\\S+\\.png)/gm)].map((m) => m[1]);
+    const last = pics[pics.length - 1] || '-';
+    const stopped = /^Stopped: (.*)$/m.exec(sec);
+    res.push(stopped ? '- ' + id + ' | fail | the walk stopped: ' + stopped[1].replace(/\\|/g, '/') + ' | ' + last : '- ' + id + ' | pass | walked to the end; the last picture shows it | ' + last);
+  }
+  for (const m of fs.readFileSync('SCENARIOS.md', 'utf8').matchAll(/^- (A[0-9]+): /gm)) res.push('- ' + m[1] + ' | unclear | no screen shows it | -');
+  answer = '## Results\\n\\n' + res.join('\\n') + '\\n\\n## Retry\\n\\nNone.\\n';
+}
+fs.appendFileSync(path.join(D, 'log.jsonl'), JSON.stringify({ stage, cwd: process.cwd(), files, text, input, answer, secret: process.env.UAT_PASSWORD || '' }) + '\\n');
+fs.writeFileSync(a[a.indexOf('-o') + 1], answer);
+`);
+stubSh(ACC_STUBS, 'codex', `#!/bin/sh\nexec "${process.execPath.replace(/\\/g, '/')}" "${path.join(ACC_STUBS, 'codex.js').replace(/\\/g, '/')}" "$@"\n`);
+const ACC_PATH = pathWith(ACC_STUBS, ...(process.env.PATH ?? '').split(path.delimiter).filter((d) => d !== ''));
+const SECRET = 's3cret-pass';
+// the reviewer's scenarios: one walks to the end, one names a button that is not there, one only
+// looks, one is behind the sign-in; and a line no screen shows. req: on each, no budget:.
+const SCENARIOS = [
+  '## Scenarios', '',
+  '### A1: A visit is booked for a known patient', 'req: "The receptionist books a follow-up visit"', 'start: /flow.html',
+  '- click: New visit', '- fill: Patient = UAT Ada Lovelace', '- select: Kind = Follow-up', '- click: Save', '- see: Visit booked: Follow-up', '',
+  '### A2: A visit can be cancelled', 'req: "A booked visit can be cancelled"', 'start: /flow.html',
+  '- click: New visit', '- click: Cancel visit', '- see: Visit cancelled', '',
+  '### A3: The list of visits shows', 'req: "The receptionist sees the visits"', 'start: /flow.html', '- see: Visits', '',
+  '### A4: A note is added', 'req: "A signed-in nurse adds a note"', 'start: /private.html', '- click: Add note', '- see: Note added', '',
+  '## Cannot test on a screen', '', '- "The patient gets a text message" — nothing on a screen shows it', '',
+].join('\n');
+type AccCall = { stage: string; cwd: string; files: string[]; text: string; input: string; answer: string; secret: string };
+const accCalls = (dir: string): AccCall[] => (existsSync(path.join(dir, 'log.jsonl')) ? lf(read(path.join(dir, 'log.jsonl'))).split('\n').filter(Boolean).map((l) => JSON.parse(l) as AccCall) : []);
+const SIGNIN = ['', '## Sign in', '', 'start: /login.html', '- fill: Email = nurse@example.test', '- fill: Password = {env:UAT_PASSWORD}', '- click: Sign in', '- see: Today'];
+const JOB = ['', '## Tasks', '', '### T1: Book a visit', 'start: /flow.html', 'budget: 4', 'at: 375', '- click: New visit', '- fill: Patient = Ada', '- click: Save', '- see: Visit booked'];
+/** every text file under a folder (pictures left out) */
+const textsOf = (d: string): { f: string; text: string }[] => files(d).filter((f) => !f.endsWith('.png')).map((f) => ({ f, text: read(path.join(d, f)) }));
+
+const AR = path.join(ACC, 'app');
+const APD = path.join(AR, '.planning/phases/07-visits');
+const AIN = path.join(ACC, 'in');
+const acc = (args: string[], env: Env = {}, cwd = AR) =>
+  gsdt(ENV, 'gsdt-accept', args, { cwd, env: { PATH: ACC_PATH, GSD_PLAYWRIGHT_ROOT: PWROOT, ACC_DIR: AIN, UAT_PASSWORD: SECRET, ...env } });
+
+test('gsdt-accept run: the real walk of the scenarios, a stub reviewer judges the pictures', { skip: NO_BROWSER }, () => {
+  initRepo(ENV, AR);
+  w(path.join(AR, '.gsd.conf'), 'base = develop\ninstall = none\n');
+  w(path.join(AR, 'README.md'), 'app\n');
+  git(AR, 'add', '-A'); git(AR, 'commit', '-qm', 'init');
+  git(AR, 'checkout', '-q', '-b', 'phase-7-visits');
+  w(path.join(APD, '07-SPEC.md'), '# Phase 7 requirements\n\n1. The receptionist books a follow-up visit.\n2. A booked visit can be cancelled.\n3. A signed-in nurse adds a note.\n4. The patient gets a text message.\n');
+  w(path.join(APD, '07-LAYOUT.md'), [`sketch: skip a test`, `url: http://127.0.0.1:${PORT}`, 'user: a receptionist', 'pages: /flow.html', 'main_button: New visit', ...SIGNIN, ...JOB, ''].join('\n'));
+  w(path.join(AIN, 'scenarios.md'), SCENARIOS);
+  const ck = gsdt(ENV, 'gsdt-ui', ['check', '7'], { cwd: AR, env: { GSD_PLAYWRIGHT_ROOT: PWROOT, UAT_PASSWORD: SECRET } });
+  is('the UI check passes first', ck.status, 0);
+  const capture = fmvOf(path.join(APD, '07-UI-CHECK.md'), 'capture');
+  git(AR, 'add', '-A'); git(AR, 'commit', '-qm', 'spec, layout, check');
+
+  // run 1: the judging hits a usage limit — the walk is done and kept
+  const r1 = acc(['run', '7'], { ACC_MODE: 'limit' });
+  is('the judging hit the usage limit: exit 3', r1.status, 3);
+  has('…reason=usage-limit', r1.stderr, 'reason=usage-limit');
+  const SH = path.join(APD, '07-SHOTS', 'accept');
+  const WALK = path.join(SH, 'WALK.md');
+  ok('the walk was recorded', existsSync(WALK), r1.out);
+  const walk1 = read(WALK);
+  is('WALK.md: the capture of the check', fmvOf(WALK, 'capture'), capture);
+  is('WALK.md: one width, the first job\'s', fmvOf(WALK, 'width'), '375');
+  has('A1 walked to the end: the start and five steps', walk1, /^- A1 \| [0-9a-f]{12} \| done \| 6 picture\(s\)$/m);
+  for (const n of [0, 1, 2, 3, 4, 5]) ok(`a1-${n}.png: a picture of the start and after each step`, existsSync(path.join(SH, `a1-${n}.png`)));
+  has('…the see: step too, so the judge sees it was found', walk1, /^- A1 \| 5 \| see: Visit booked: Follow-up \| a1-5\.png$/m);
+  has('A2 stopped where the button is not there', walk1, /^- A2 \| [0-9a-f]{12} \| stopped \| step 2 click: Cancel visit: nothing on the screen is called "Cancel visit"$/m);
+  ok('…with a picture of where it stopped', existsSync(path.join(SH, 'a2-2.png')) && !existsSync(path.join(SH, 'a2-3.png')));
+  has('…listed', walk1, /^- A2 \| 2 \| stopped: click: Cancel visit \| a2-2\.png$/m);
+  has('A3, a see-only scenario, walked to the end', walk1, /^- A3 \| [0-9a-f]{12} \| done \| 2 picture\(s\)$/m);
+  ok('…the start and its see: (a see that changes nothing still has its picture here)', existsSync(path.join(SH, 'a3-0.png')) && existsSync(path.join(SH, 'a3-1.png')));
+  has('A4 behind the sign-in walked to the end: ## Sign in ran first', walk1, /^- A4 \| [0-9a-f]{12} \| done \|/m);
+  hasnt('no picture of the cannot-test line', walk1, /^- A5 /m);
+  ok('the pictures are git-ignored', gitOut(ENV, AR, ['status', '--porcelain', '--untracked-files=all']).split('\n').every((l) => !l.includes('07-SHOTS')));
+  const mtimes = (): string => files(SH).filter((f) => f.endsWith('.png')).map((f) => `${f}:${statSync(path.join(SH, f)).mtimeMs}`).join(' ');
+  const before = mtimes();
+
+  // run 2: the same capture — the unchanged scenarios are not walked again; only the judging
+  const r2 = acc(['run', '7']);
+  is('a fail → exit 1', r2.status, 1);
+  is('WALK.md is unchanged: nothing walked again', read(WALK), walk1);
+  is('…nor any picture taken again', mtimes(), before);
+  is('the reviewer: scenarios, the judging cut short, the judging', accCalls(AIN).map((c) => c.stage).join(','), 'tests,judge,judge');
+  const [t, , j] = accCalls(AIN) as [AccCall, AccCall, AccCall];
+  has('run 1 saw the pictures of the passed check', t.files.join(' '), /pictures\/flow-html-375-[0-9a-f]{6}\.png/);
+  has('…and of its walked job', t.files.join(' '), 'pictures/task-t1-375-1.png');
+  has('the judging got the walk\'s pictures', j.files.join(' '), 'walk/a1-5.png');
+  has('…each with the step it follows', j.text, '- walk/a1-5.png — after step 5: see: Visit booked: Follow-up');
+  has('…the stopped scenario with its picture', j.files.join(' '), 'walk/a2-2.png');
+  has('…and where it stopped', j.text, 'Stopped: step 2 click: Cancel visit');
+  for (const c of accCalls(AIN)) {
+    ok(`${c.stage}: the room is outside the repo, and removed after`, path.basename(c.cwd).startsWith('gsdt-room-') && !c.cwd.startsWith(AR) && !existsSync(c.cwd), c.cwd);
+    hasnt(`${c.stage}: no sign-in in the room`, c.text, /## Sign in|nurse@example\.test|UAT_PASSWORD/);
+    hasnt(`${c.stage}: no secret in the room or the brief`, c.text + c.input, SECRET);
+    is(`${c.stage}: the secret is not in the reviewer's env`, c.secret, '');
+  }
+  const ACCF = path.join(APD, '07-ACCEPTANCE.md');
+  const TESTS = path.join(APD, '07-ACCEPTANCE-TESTS.md');
+  const a = read(ACCF);
+  has('ACCEPTANCE: failed', a, /^status: failed$/m);
+  has('…the capture of the check', a, new RegExp(`^capture: ${capture}$`, 'm'));
+  has('…A1 pass, with a picture the walk took', a, /^- A1 \| pass \| A visit is booked for a known patient \| .* \(a1-5\.png\)$/m);
+  has('…A2 fail, with the picture of where it stopped', a, /^- A2 \| fail \| A visit can be cancelled \| the walk stopped: step 2 click: Cancel visit: .* \(a2-2\.png\)$/m);
+  has('…A3 pass, the see-only scenario', a, /^- A3 \| pass \| .* \(a3-1\.png\)$/m);
+  has('…A4 pass, behind the sign-in', a, /^- A4 \| pass \| /m);
+  has('…A5 unclear, the line no screen shows', a, /^- A5 \| unclear \| /m);
+  has('the output names the fail', r2.stdout, 'A2 A visit can be cancelled');
+  const tt = read(TESTS);
+  is('TESTS: a req: line per scenario', lf(tt).split('\n').filter((l) => l.startsWith('req: ')).length, 4);
+  hasnt('TESTS: no budget:', tt, 'budget:');
+  has('TESTS: the see-only scenario as written', tt, '### A3: The list of visits shows\nreq: "The receptionist sees the visits"\nstart: /flow.html\n- see: Visits');
+
+  // run 3: done for this capture — refused (a fail with no owner line), nothing walked, no reviewer run
+  const r3 = acc(['run', '7']);
+  is('again: exit 1 (the fail waits for a fix or the owner)', r3.status, 1);
+  is('…no walk', `${read(WALK) === walk1}/${mtimes() === before}`, 'true/true');
+  is('…no reviewer run', accCalls(AIN).length, 3);
+
+  // the {env:NAME} value is in no file of the run and in no output
+  for (const x of [...textsOf(APD), ...textsOf(SH).map((y) => ({ ...y, f: `accept/${y.f}` }))]) hasnt(`no secret in ${x.f}`, x.text, SECRET);
+  hasnt('no secret in the output', r1.out + r2.out + r3.out, SECRET);
+});
+
+test('gsdt-accept audit: real pictures, a real walk, the files in --out, nothing in the repo', { skip: NO_BROWSER }, () => {
+  const AD = path.join(ACC, 'audit');
+  const pages = path.join(AD, 'visits.md');
+  const reqs = path.join(AD, 'reqs.md');
+  const out = path.join(AD, 'out');
+  const ain = path.join(AD, 'in');
+  w(pages, [`url: http://127.0.0.1:${PORT}`, 'user: a receptionist', 'pages: /flow.html', 'main_button: New visit', ...SIGNIN, ...JOB, ''].join('\n'));
+  w(reqs, '# What the clinic needs\n\n1. The receptionist books a follow-up visit.\n2. A booked visit can be cancelled.\n3. A signed-in nurse adds a note.\n4. The patient gets a text message.\n');
+  w(path.join(ain, 'scenarios.md'), SCENARIOS);
+  const st0 = gitOut(ENV, AR, ['status', '--porcelain', '--untracked-files=all']);
+  const r = acc(['audit', pages, '--reqs', reqs, '--out', out], { ACC_DIR: ain });
+  is('it ran: exit 0, also with a fail', r.status, 0);
+  is('nothing written into the repo', gitOut(ENV, AR, ['status', '--porcelain', '--untracked-files=all']), st0);
+  // the fresh pictures: the page and the walked job, by the real runner
+  const PIC = path.join(out, 'pictures');
+  is('the page pictured at three widths', files(PIC).filter((f) => /^flow-html-[0-9]+-[0-9a-f]{6}\.png$/.test(f)).length, 3);
+  ok('…the job walked', files(PIC).some((f) => /^task-t1-375-[0-9]\.png$/.test(f)));
+  ok('…the report and the sheet', existsSync(path.join(PIC, 'SHOTS.md')) && existsSync(path.join(PIC, 'index.html')));
+  const cs = accCalls(ain);
+  is('two reviewer runs', cs.map((c) => c.stage).join(','), 'tests,judge');
+  has('run 1: the fresh pictures in the room', (cs[0] as AccCall).files.join(' '), /pictures\/flow-html-375-[0-9a-f]{6}\.png/);
+  has('run 1: the requirements of --reqs', (cs[0] as AccCall).text, 'A booked visit can be cancelled.');
+  // the walk
+  const WK = path.join(out, 'walk', 'WALK.md');
+  is('WALK.md: capture audit', fmvOf(WK, 'capture'), 'audit');
+  has('A1 done', read(WK), /^- A1 \| [0-9a-f]{12} \| done \|/m);
+  has('A2 stopped', read(WK), /^- A2 \| [0-9a-f]{12} \| stopped \| step 2 click: Cancel visit/m);
+  has('A4 done: the sign-in ran first', read(WK), /^- A4 \| [0-9a-f]{12} \| done \|/m);
+  ok('the walk\'s pictures', existsSync(path.join(out, 'walk', 'a1-1.png')) && existsSync(path.join(out, 'walk', 'a2-2.png')) && existsSync(path.join(out, 'walk', 'a3-1.png')));
+  // the files
+  const a = read(path.join(out, 'ACCEPTANCE.md'));
+  has('ACCEPTANCE.md: capture audit', a, /^capture: audit$/m);
+  has('…failed', a, /^status: failed$/m);
+  has('…A2 fail with its picture', a, /^- A2 \| fail \| .* \(a2-2\.png\)$/m);
+  hasnt('…no owner section', a, '## Owner');
+  has('ACCEPTANCE-TESTS.md', read(path.join(out, 'ACCEPTANCE-TESTS.md')), '### A1: A visit is booked for a known patient');
+  const fx = read(path.join(out, 'FIXES.md'));
+  has('FIXES.md: one item for the fail', fx, /^- A2 A visit can be cancelled — requirement: "A booked visit can be cancelled" — seen: the walk stopped: .* — picture: walk\/a2-2\.png$/m);
+  is('…and only that one', lf(fx).split('\n').filter((l) => /^- A[0-9]+ /.test(l)).length, 1);
+  has('the output names the fixes', r.stdout, 'gsdt-batch --file');
+  // the {env:NAME} value: in no file of the audit, no output, never with the reviewer
+  for (const x of textsOf(out)) hasnt(`no secret in ${x.f}`, x.text, SECRET);
+  hasnt('no secret in the output', r.out, SECRET);
+  for (const c of cs) {
+    hasnt(`${c.stage}: no secret in the room or the brief`, c.text + c.input, SECRET);
+    is(`${c.stage}: …nor in the reviewer's env`, c.secret, '');
+  }
 });
 
 test.after(() => { for (const s of servers) s.stop(); });

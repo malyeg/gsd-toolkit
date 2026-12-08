@@ -119,7 +119,9 @@ start: /visits
 The runner of `gsdt-ui check` walks each scenario against the app in the
 worktree (job mode `accept`): the phase's `url:` / `app:`, its `## Sign in`
 first, one width (the first `at:` of the phase's first job, else 375), a picture
-after each step (`a1-1.png`, `a1-2.png`, …). The pictures go to
+of the start and after each step (`a1-0.png`, `a1-1.png`, …), a `see:` too (in a
+check, a `see:` that changes nothing adds none; here the judge must see that
+each `see:` was found). The pictures go to
 `<P>-SHOTS/accept/` (git-ignored, like the others), with `WALK.md` beside them:
 the capture, the width, and per scenario its hash, done or where it stopped,
 and its pictures. A scenario whose text did not change is not walked again for
@@ -342,7 +344,7 @@ As built (part 4):
 | `src/board-page.ts` | the step's label ("owner test") |
 | `src/rules-text.ts` | one line in the screens paragraph (keep the hook small) |
 | skills | `gsdt-domain` (accept), `gsdt-flow` |
-| tests | `tests/ts/p18-accept.test.ts` (+ a line in `tests/shards.json`), `p3-flow-next`, `p3-guard`, `p5-doctor` goldens; `tests/node/domain.test.ts` (`gsdt-accept` with a stub reviewer and a stub walk), `tests/node/commands.test.ts` and `tests/os/os.test.ts` (29 commands), `ui-browser.test.ts` (a real walk of a scenario) |
+| tests | `tests/ts/p18-accept.test.ts` (+ a line in `tests/shards.json`), `p3-flow-next`, `p3-guard`, `p5-doctor` goldens; `tests/node/domain.test.ts` (`gsdt-accept` with a stub reviewer and a stub walk), `tests/node/commands.test.ts` and `tests/os/os.test.ts` (29 commands), `tests/node/ui-browser.test.ts` (`gsdt-accept run` and `audit` with a stub reviewer and the real walk in a real browser: a scenario walked to the end, one stopped at a button that is not there, a see-only one, the `## Sign in` first, no walk again for the same capture, the audit's files in `--out` and none in the repo, the `{env:…}` value in no file) |
 | docs | `CLAUDE.md`, `README.md`, `docs/features.md`, `docs/providers.md` (`acceptance` key), `docs/command-order.html`, `CHANGELOG.md` |
 
 ## Checked before the build (2026-12-08)
