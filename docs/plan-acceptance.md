@@ -1,10 +1,11 @@
 # Plan: the owner's test, by a reviewer who never saw the code (`acceptance`)
 
-Status: agreed 2026-12-08. Building: part 1 (the room, the command `gsdt-accept`, the walk, the
+Status: agreed 2026-12-08. Built: part 1 (the room, the command `gsdt-accept`, the walk, the
 files, `acceptStep`), part 2 (the flow step, the guard and finish gate, doctor T040, the sheet,
-the board label, the rules line) and part 4 (`gsdt-accept audit`, §8; `overrule` for a landed
-phase; T040 for merged phases; the `none` with nothing to test against) are built; part 3 (the
-skills and the docs) follows.
+the board label, the rules line), part 4 (`gsdt-accept audit`, §8; `overrule` for a landed
+phase; T040 for merged phases; the `none` with nothing to test against) and part 3 (the
+skills: `gsdt-domain` accept and audit, `gsdt-flow`, `gsdt-doctor`, `gsdt-worktrees`, a
+pointer in `gsdt-ux`; the docs). Not released.
 
 ## The problem
 

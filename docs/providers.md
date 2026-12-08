@@ -130,6 +130,7 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 | `tracker_status_start`, `tracker_status_finish` | Ticket status set by `gsdt-start` / `gsdt-finish` |
 | `tracker_list` | Where a new ticket is created (ClickUp: a list id). The `gsdt-idea` skill reads it from `gsdt-tracker config` (`list=`); `git config gsdt-tracker.list <id>` sets it for one clone |
 | `ui_gates` | UI quality gates: `warn` (default), `strict` (the guard and `gsdt-finish` enforce), `off` |
+| `acceptance` | The owner test (`gsdt-accept run`, the flow step `acceptance` of a phase with screens): `on` (default) or `off` (no step, no gate, no doctor line). Read from the main checkout first. `gsdt-accept audit` does not read it |
 | `study` | The requirements steps (study, draft, gap review, approval, keep) in a repo with a knowledge base (`.planning/domain/INDEX.md` on the base, made by `gsdt-domain seed`): `on` (default) or `off` (no steps, the plain rules). Read from the main checkout. `gsdt-init` asks when it is not set (`--study` / `--no-study`; no writes `off`); `off` also silences doctor's T092 and the `gsdt-start` line about a missing knowledge base |
 | `copy_files` | Gitignored files `gsdt-start` copies into a new worktree besides the default ones: a comma list of paths/globs (`config/*.yml, apps/api/.env.staging`; copied as named, even a production env). `none` = no env files. Default: `.env` and `.env.<x>` where every part is `local`, `dev`, `develop`, `development`, `e2e` or `test` (any folder, not `node_modules`); prod, staging and other names are left out and listed |
 | `ui_min_font` | Smallest text size `gsdt-ui check` accepts, in px: 8–32, default `12` |
@@ -148,6 +149,24 @@ and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) for `claude`. `agy` and `custom` have n
 exit 3 `reason=no-run-for-provider`, and a fresh helper reviews with `--print-brief` /
 `--from`. The seed session's prompt per provider: `/gsdt-domain seed` (Claude), a
 plain request naming the skill (Codex), the skill file (custom).
+
+For the owner test (`gsdt-accept run <N>`, and `gsdt-accept audit`) the toolkit
+runs the reviewer itself, twice (write the scenarios, judge the pictures; a third
+time for a retry round), in a room: a throwaway folder outside the repo with only
+the requirements, the user and the jobs, the knowledge base and the pictures. The
+pictures of the dev app go to the review provider. `codex`: `codex exec
+--ephemeral` with a permission profile given with `-c`
+(`default_permissions="gsdt_room"`: the room, `:minimal` and Codex's own program
+folder readable, the network off) and `-C <room>`; when the user's Codex config
+sets `sandbox_mode` (Codex then ignores profiles), `-s read-only` instead. Every
+MCP server the user's `~/.codex/config.toml` defines is turned off for the run by
+name (`-c mcp_servers={"<name>"={enabled=false},…}`). `claude`: `claude --restricted
+--strict-mcp-config --permission-prompts none --tools Read,Grep,Glob -p -`, run in
+the room. `agy` and `custom` have no one-shot run: exit 3
+`reason=no-run-for-provider`, and a fresh helper of the working agent takes the
+room: `--print-brief`, then `--from <file> --reviewer "<who> (fallback: <why>)"`,
+once per stage (an audit: keep the same `--out` for every stage). Outside a
+set-up repo the audit's reviewer is `--reviewer` (default `codex`).
 
 `review_provider` selects a request, not a built-in subprocess runner. The external
 `gsd-review` skill supports the named flags (`--claude`, `--codex`, `--agy`); its installation and CLI access

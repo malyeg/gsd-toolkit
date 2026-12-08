@@ -25,6 +25,7 @@ running from it.
 | `src/ui.ts`, `src/ui-check.ts` | the UI gates; the browser runner |
 | `src/domain.ts`, `src/domain-text.ts`, `src/domain-cli.ts` | the knowledge base and the requirements steps (`domainGate`, the one answer, like `uiGate`), the fold; the gap reviewer's brief; what `gsdt-domain` and `gsdt-reqs` share |
 | `src/stack.ts` | the tech stack, the owner's choice: the parser of `.planning/STACK-CHOICE.md`, `stackState` (the one answer, missing → stub → unapproved → changed → ok), `stackStep` (the Foundation phase's `stack` step), for `gsdt-stack`, the flow, the guard, the finish gate, doctor T093 and `gsdt-init` |
+| `src/accept.ts`, `src/accept-text.ts` | the owner test: `acceptStep` (the one answer, none → missing → stale → failed → ok) for `gsdt-accept`, the flow, the guard, the finish gate, the sheet and doctor T040; the room and its wall; `acceptPipeline` (every input a parameter, no phase folder read), shared by `gsdt-accept run` and `audit`; the two briefs |
 | `src/tracker/`, `src/ticket.ts` | gsdt-tracker (standalone: imports only `node:*` and itself); the GSD side of tickets |
 | `src/context.ts`, `src/hook-paths.ts`, `src/claude-settings.ts` | doctor's context section; stale hooks; edits to Claude settings |
 | `src/batch-report.ts`, `src/codex-wait.ts` | transcript token counts; Codex usage-limit parsing |

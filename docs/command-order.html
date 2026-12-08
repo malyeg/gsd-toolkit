@@ -318,6 +318,11 @@
           <span class="opt"><span class="n-cmd">gsdt-ui check N → look</span><span class="n-sub">if it has screens: the agent checks the pages and walks each job step by step before you are asked to try them</span></span>
         </div>
 
+        <div class="branch">
+          <span class="dash"></span>
+          <span class="opt"><span class="n-cmd">gsdt-accept run N</span><span class="n-sub">the owner test, if it has screens: a reviewer who never saw the code tests them against what was agreed; you are asked only its unclear lines</span></span>
+        </div>
+
         <div class="node">
           <span class="n-cmd">/gsd-verify-work N</span>
           <span class="n-sub">did it deliver? the agent tries it first</span>
@@ -410,36 +415,42 @@
 
       <li class="step">
         <span class="num">9</span>
-        <span class="cmd">/gsd-verify-work N</span>
-        <span class="why">Agent-driven UAT checks the phase promises and records the result. The agent starts the app and tries every item itself first (with <code>workflow.deep_verify</code> on, which <code>gsdt-start</code> sets, a helper clicks through the new screens in a browser); you are asked only what it could not check. With screens, <code>gsdt-ui check N</code> (app running) and <code>gsdt-ui look N</code> come before it: the pages are opened at phone, tablet and desktop size, measured and pictured, and the agent answers for every picture. Do not add an unconditional fourth approval gate.</span>
+        <span class="cmd">UI check → UI look → owner test<span class="tag tag-fe">screens only</span></span>
+        <span class="why">With the app running in the worktree: <code>gsdt-ui check N</code> opens the pages at phone, tablet and desktop size, measures and pictures them, and walks each job step by step; <code>gsdt-ui look N</code>: the agent answers for every picture. Then the owner test, <code>gsdt-accept run N</code>: the repo's reviewer, who never saw the code, reads what was agreed (<code>&lt;P&gt;-SPEC.md</code>; with none, the phase's goal and success criteria from the roadmap — a thinner test), writes its own test scenarios, the toolkit walks them in a browser, and the reviewer judges the pictures: pass, fail or unclear for each, in <code>&lt;P&gt;-ACCEPTANCE.md</code>. A fail goes back to the builder (fix, check, look, test again), or you accept it (<code>gsdt-accept overrule N &lt;A-id&gt; --by "&lt;who&gt;: &lt;why&gt;"</code>, only after your yes). A skipped UI check, or a phase with nothing to test against, has no owner test; <code>acceptance = off</code> in <code>.gsd.conf</code> turns it off. With <code>flow = strict</code>, verify work and the finish wait for it; otherwise the finish warns.</span>
       </li>
 
       <li class="step">
         <span class="num">10</span>
+        <span class="cmd">/gsd-verify-work N</span>
+        <span class="why">Agent-driven UAT checks the phase promises and records the result. The agent starts the app and tries every item itself first (with <code>workflow.deep_verify</code> on, which <code>gsdt-start</code> sets, a helper clicks through the new screens in a browser); you are asked only what it could not check. After a passed owner test (step 9), of what was agreed you are asked only its unclear lines. Do not add an unconditional fourth approval gate.</span>
+      </li>
+
+      <li class="step">
+        <span class="num">11</span>
         <span class="cmd">/gsd-code-review N</span>
         <span class="why">Reads the code the phase changed, looking for bugs and mess. Add <code>--fix</code> to apply what it finds.</span>
       </li>
 
       <li class="step">
-        <span class="num">11</span>
+        <span class="num">12</span>
         <span class="cmd">/gsd-ui-review N<span class="tag tag-fe">screens only</span></span>
-        <span class="why">The pages were checked and looked at before step 8 (a code fix since then means a new check). Now you look at the sheet (the jobs first, as strips of pictures, each with a link to try it) and say yes (<code>gsdt-ui approve N</code>). Then the review scores the built screens and compares them with the chosen sketch. Do it after the code review, not before.</span>
+        <span class="why">The pages were checked, looked at and owner-tested in step 9 (a code fix since then means a new check). Now you look at the sheet (the owner test's lines on top, then the jobs, as strips of pictures, each with a link to try it) and say yes (<code>gsdt-ui approve N</code>). Then the review scores the built screens and compares them with the chosen sketch. Do it after the code review, not before.</span>
       </li>
 
       <li class="step">
-        <span class="num">12</span>
+        <span class="num">13</span>
         <span class="cmd">/gsd-validate-phase N<span class="tag tag-must">every phase</span></span>
         <span class="why">Finds each requirement that has no test and writes the missing tests. It never changes the code itself. Runs after the code fixes, so the tests see the final code. A gap it cannot cover is marked manual-only, with your OK. Skipped only when the project turned off <code>workflow.nyquist_validation</code>.</span>
       </li>
 
       <li class="step">
-        <span class="num">13</span>
+        <span class="num">14</span>
         <span class="cmd">/gsd-secure-phase N<span class="tag tag-must">every phase</span></span>
         <span class="why">Checks the security protections in the plan actually exist in the code. Run it for <strong>every</strong> phase, not only the ones that look security-related.</span>
       </li>
 
       <li class="step">
-        <span class="num">14</span>
+        <span class="num">15</span>
         <span class="cmd">gsdt-finish</span>
         <span class="why">Only after the engine reports done and the user explicitly requests landing. Validates, merges, revalidates combined code, pushes and removes the worktree. Final session action.</span>
       </li>

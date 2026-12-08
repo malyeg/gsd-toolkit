@@ -44,8 +44,8 @@ commands.
   missing. The commands check it themselves; agent hooks are only an extra
   layer.
 - **The whole phase, in order.** `gsdt-flow-next` reads the phase folder and
-  says which step is next: discuss, plan, cross-AI review, execute, verify,
-  UI checks, and finish. It can resume at any point.
+  says which step is next: discuss, plan, cross-AI review, execute, UI
+  checks, the owner test, verify, and finish. It can resume at any point.
 - **An analyst before the questions.** In a repo with a knowledge base,
   each phase first studies its field, writes the requirements itself, has a
   second agent check them, and asks you one sheet of decisions. What it
@@ -66,6 +66,14 @@ commands.
   also walks each job step by step and holds every color and font to the
   style page, a review of looks and of ease, and your sign-off, before the
   phase can land.
+- **An owner test by someone who never saw the code.** After the look, the
+  repo's reviewer reads what was agreed (the phase's requirements, the user
+  and the jobs), writes its own test scenarios in plain words, the toolkit
+  walks them in a browser, and the reviewer judges the pictures: pass, fail
+  or unclear for each (`gsdt-accept run`). A fail goes back to the builder,
+  or you accept it (`gsdt-accept overrule`); you are asked only the unclear
+  lines when you try the phase. `gsdt-accept audit` runs the same test on a
+  closed phase or an app built before it, and writes a fix list.
 - **Cheaper small tasks.** `gsdt-batch` runs a list of quick tasks in one
   batch worktree, and `gsdt-batch-report` shows what it cost.
 - **Ticket sync.** Phases link to ClickUp tickets (or any tracker, through a
@@ -150,6 +158,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 | `gsdt-domain` | The project's knowledge base (`.planning/domain/`): `seed` fills it once (in its own batch worktree; `gsdt-init` runs it after the plan, and a clean seed lands itself); `status`, `facts`, `sources`, `skill` show it; `fold` and `resolve <key>` care for it in the main checkout. |
 | `gsdt-reqs` | A phase's requirements: `review N` runs the gap reviewer on the phase's requirements draft, `approve N` turns the draft into the phase's SPEC after your yes. Runs in the phase worktree. |
 | `gsdt-stack` | The project's tech stack, your choice: `init` writes the stub of `.planning/STACK-CHOICE.md`, `status` shows the parts and what is open, `approve` records your yes (the agent runs it only after you said yes). Main checkout or a phase worktree. |
+| `gsdt-accept` | The owner test of a phase with screens: `run N` (the reviewer, who never saw the code, tests the screens against what was agreed), `overrule N <A-id>` (a fail you accept, after your yes), `status N`. `audit` tests a closed phase or any app with no gate, and writes `FIXES.md` for `gsdt-batch`. |
 | `gsdt-ui` | UI quality steps for phases with screens: design, layout (the user, the jobs, the sketch), browser check and job walk, review, approval. `gsdt-ui walk <file>` walks the jobs of screens you already have. |
 | `gsdt-tracker` | Reads and updates tickets ([docs/trackers.md](docs/trackers.md)). Works in any repo, GSD or not. |
 | `gsdt-planning-repair` | Fixes `ROADMAP.md` / `STATE.md` after a bad merge. `--check` for CI. |
@@ -177,7 +186,7 @@ words instead of typing commands:
 | `gsdt-tracker` | Read, update, create or search tickets. |
 | `gsdt-batch` | Run a batch of small tasks (started with `gsdt-batch`). |
 | `gsdt-idea` | Start from an idea, a rough requirement or a thin ticket: talk it through, then get the ticket and the `gsdt-start` line. Claims nothing until you run that line. |
-| `gsdt-domain` | Be the business analyst: learn the project's field once (the seed), then for each phase study, write the requirements, get them reviewed, and ask you only what the owner must decide. |
+| `gsdt-domain` | Be the business analyst: learn the project's field once (the seed), then for each phase study, write the requirements, get them reviewed, and ask you only what the owner must decide. When the screens are built: the owner test (what to do with a fail) and the audit of a closed phase or an old app. |
 | `gsdt-stack` | Choose the tech stack with you: your givens first (accounts you pay for, who maintains it, budget, deadline, where the data lives), then 2–3 options per part in plain words with a pick, the hard-to-change ones one question at a time. |
 | `gsdt-ux` | Make screens easy to use: agree the user and their jobs before a sketch, pick the right pattern (a popup or its own page, a dropdown or a search), judge the built jobs with fresh eyes, or audit a screen you already have and get a fix list. |
 
