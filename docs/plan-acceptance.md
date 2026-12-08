@@ -221,6 +221,43 @@ never "it probably works"), and what the builder does with a `fail` (fix the
 screen, or take the line to the owner — never argue with the reviewer in the
 file). `skills/gsdt-flow/SKILL.md` gets the step.
 
+### 8. Old projects and closed phases: `gsdt-accept audit` (part 4)
+
+Agreed 2026-12-08. `gsdt-accept run` needs a phase worktree and the pictures
+of that phase's check; a landed phase has neither. `audit` is the same test
+with no phase and no gate, as `gsdt-ui walk <file>` is for the walks.
+
+```
+gsdt-accept audit --phase <N>                  a closed phase of this checkout
+gsdt-accept audit <file> --reqs <reqs-file>    no phase at all (any folder)
+gsdt-accept audit --phase <N> <file>           the phase's requirements, your page file
+    [--out <dir>] [--reviewer <who>] [--remote] [--print-brief] [--from <f>]
+```
+
+- **The requirements**: `--phase <N>` = that phase's `<P>-SPEC.md`, else its
+  roadmap section (`acceptSpec`); `--reqs <file>` = any text file.
+- **The pages**: `<file>` is LAYOUT-shaped (`url:`, `user:`, `pages:`,
+  optional `## Sign in` and `## Tasks`), as for `gsdt-ui walk`. With
+  `--phase <N>` and no file, the phase's own `<P>-LAYOUT.md`. A phase older
+  than the UI gates has none: the command says so and names the file to write.
+- **Fresh pictures first**: the runner pictures the pages (and walks the
+  `## Tasks`, when there) into the out folder. Those are the room's pictures.
+- Then the same `acceptPipeline`: room → run 1 → walk → run 2 → retry round.
+- **Out** (`--out <dir>`, default a new folder in the temp dir, never inside
+  the repo): `ACCEPTANCE.md`, `ACCEPTANCE-TESTS.md`, the pictures, and
+  `FIXES.md` — one item per `fail` line (the requirement, what was seen, the
+  picture), shaped as a list `gsdt-batch` or `gsdt-idea` takes. `capture:` is
+  `audit`. No `overrule`: nothing is gated, so there is nothing to overrule.
+- **The reviewer**: the repo's `review_provider`; outside a set-up repo,
+  `--reviewer` (default `codex`).
+- **The knowledge base**: `.planning/domain/` of the checkout, when there.
+- **It writes to the app** (it really books the visit). A `url:` that is not
+  this machine (`localhost`, `127.0.0.1`, `::1`) is refused without
+  `--remote`: an audit is never pointed at a live system by accident.
+- Exit: 0 ran (also with fails — the report is the result), 3 `reason=…` it
+  could not run, 64 usage. `acceptStep`, the flow, the guard, the finish and
+  doctor never read an audit.
+
 ## Where it lands
 
 | File | Change |
@@ -231,6 +268,7 @@ file). `skills/gsdt-flow/SKILL.md` gets the step.
 | `src/provider.ts` | `reviewerRun` takes the folder to run in (the room) and its wall |
 | `src/ui.ts`, `src/ui-check.ts`, `src/commands/ui.ts` | scenarios without `budget:` (`uiTasksText` accept mode), the `accept` run mode, `acceptWalk`; the sheet's result lines (part 2) |
 | `src/commands/accept.ts` (new), `bin/gsdt-accept` (new), `package.json` | `gsdt-accept run` / `overrule` / `status`; gathers the phase's inputs for the pipeline |
+| `src/commands/accept.ts`, `src/accept.ts` (part 4) | `gsdt-accept audit`: the inputs from a closed phase or from files, fresh pictures, `FIXES.md`, the `--remote` rule |
 | `src/domain-cli.ts` | `phasePlace`, `readFromFile`, shared by `gsdt-reqs` and `gsdt-accept` |
 | `src/commands/flow-next.ts` | the step, the `verify-work` text |
 | `src/guard.ts`, `src/common.ts` | `flow = strict`: the guard rule, `flowFinishGate` |
