@@ -1,0 +1,218 @@
+# Plan: the owner's test, by a reviewer who never saw the code (`acceptance`)
+
+Status: drafted 2026-12-08. Not agreed, not built.
+
+## The problem
+
+The flow checks a phase's screens three ways: `gsdt-ui check` (the pages load
+and follow the rules), `gsdt-ui look` (they look right and are easy), and
+`/gsd-verify-work` (the UAT walk). All three are done by the agent that built
+the phase, or by a helper it briefs.
+
+1. **The builder tests what it built.** It knows what the code does, so its
+   test follows the code. A screen that works but does the wrong thing for the
+   business passes.
+2. **Nobody holds the result against what was agreed.** `gsdt-domain` writes
+   the requirements and the owner approves them (`<P>-SPEC.md`). After the
+   build, no step reads them again next to the running app.
+3. **The owner is the first outside tester.** What a business analyst would
+   catch in ten minutes reaches the owner in `verify-work`, or after the merge.
+
+## What we build
+
+One new flow step, `acceptance`, for phases with screens. The repo's reviewer
+(`review_provider`) plays the business owner: it reads the requirements, writes
+its own tests in plain words, the toolkit runs them in a browser, and the
+reviewer judges the pictures. It never sees the code.
+
+Scope (agreed 2026-12-08): phases with screens only. A backend phase is tested
+when the phase that gives it screens is.
+
+### 1. The room: what the reviewer sees
+
+`gsdt-reqs accept <N>` builds a throwaway folder outside the repo (the room)
+and runs the reviewer there (`codex exec -s read-only -C <room>`; Claude with
+the read tools only, in the room). The room holds copies of:
+
+- the requirements: `<P>-SPEC.md`; with none, the phase's goal and success
+  criteria from `.planning/ROADMAP.md`;
+- `user:` and the jobs (`## Tasks`) of `<P>-LAYOUT.md`, without `## Sign in`;
+- the knowledge base (`.planning/domain/`), when the repo has one;
+- the pictures of the last passed check (`<P>-SHOTS/`): the pages and the
+  walked jobs, so the reviewer knows what is on each screen and what the
+  buttons are called;
+- the list of pages (name and path).
+
+No code, no plan, no SUMMARY, no path to the repo. The room is deleted after
+the run. This is the same wall as E1 of the look (a helper that saw only the
+user, the job and the pictures), but for the whole phase and by another
+provider.
+
+### 2. Run 1: the reviewer writes its tests
+
+The reviewer answers with scenarios in the format `gsdt-ui walk` already runs
+(`docs/plan-ux.md`): a name is the text the user reads.
+
+```markdown
+### A1: A visit is booked for a known patient
+req: "The receptionist can book a visit in three steps"
+start: /visits
+- click: New visit
+- fill: Patient = UAT Ada Lovelace
+- click: Save
+- see: Visit booked
+
+### A2: A visit cannot be booked in the past
+req: "A visit date is today or later"
+start: /visits
+- click: New visit
+- fill: Date = 2020-01-01
+- click: Save
+- see: The date must be today or later
+
+## Cannot test on a screen
+- "The patient gets a text message" — nothing on a screen shows it
+```
+
+- Every requirement gets at least one scenario or a "cannot test" line. One
+  scenario should be the way the rule most often goes wrong.
+- At most 15 scenarios. No `budget:` (the look already counts the steps).
+- `uiTasks` parses it. A scenario that cannot be parsed is sent back once.
+
+### 3. The toolkit walks them
+
+The runner of `gsdt-ui check` walks each scenario against the app in the
+worktree: the phase's `url:` / `app:`, its `## Sign in` first, one width (the
+first of the phase), a picture after each step. The pictures go to
+`<P>-SHOTS/accept/` (git-ignored, like the others).
+
+A `{env:NAME}` value stays in the runner. The reviewer never gets `## Sign in`.
+
+### 4. Run 2: the reviewer judges
+
+The reviewer gets the requirements, its scenarios and the pictures, and writes
+one line per scenario and per "cannot test" line:
+
+- `pass` — the pictures show the requirement holds;
+- `fail` — they show it does not, or the step could not be done because the
+  thing is not there;
+- `retry` — "my steps were wrong" (a wrong name), with the new steps. Walked
+  and judged once more; a second miss is `unclear`;
+- `unclear` — it cannot be seen on a screen, or the pictures do not settle it.
+
+Each line says what the reviewer saw and names the picture.
+
+### 5. The file: `<P>-ACCEPTANCE.md`
+
+Never `<P>-…UAT.md`: `gsdt-flow-next` and gsd-core read any `<P>-*UAT.md` as
+verify-work's file.
+
+```markdown
+reviewer: codex
+capture: 7c2e…        (the check it ran against)
+spec: 91ab…           (hash of the requirements it read)
+status: failed
+
+## Results
+- A1 | pass | A visit is booked for a known patient | "Visit booked" shows (a1-4.png)
+- A2 | fail | A visit cannot be booked in the past | 2020-01-01 was saved (a2-4.png)
+- A3 | unclear | The patient gets a text message | not on a screen
+
+## Owner
+- A2: accepted 2026-12-09 Mohamed: past dates are for back-office entry
+```
+
+The toolkit writes it from the reviewer's answers; the scenarios are kept next
+to it in `<P>-ACCEPTANCE-TESTS.md`. `acceptanceProblem` (`src/common.ts`, next
+to `gapReviewProblem`) is the one check. A run cut short by a usage limit is
+never a pass. A run that could not start (no app, sign-in failed, no reviewer)
+writes `status: error` and never leaves an older pass in place.
+
+`## Owner` lines are written only by
+`gsdt-reqs accept <N> --overrule A2 --by "<who>: <why>"`, after the owner's
+yes. A reviewer can be wrong; the owner has the last word.
+
+### 6. The step and the gates
+
+`src/accept.ts` holds `acceptStep`, THE answer to "is the acceptance step
+open" (as `stackStep` is for the stack). States: `none` → `missing` → `stale`
+→ `failed` → `ok`.
+
+- `none`: no screens, `ui_gates = off`, `acceptance = off` in `.gsd.conf`, or
+  the phase's `<P>-UI-REVIEW.md` is already on the base (the UI exemption).
+- `stale`: the file names another capture or another requirements hash. A
+  changed capture re-runs the walk and run 2 with the kept scenarios; changed
+  requirements re-run everything (`--fresh` forces that).
+- `failed`: a `fail` line with no `## Owner` line, or `status: error`.
+
+Order: … `ui-check` → `ui-look` → **`acceptance`** → `verify-work` →
+`code-review` → `ui-approve` …
+
+- `verify-work` then says: "ask the user only these" and lists the `unclear`
+  lines. The owner tests less.
+- `gsdt-ui sheet` shows the result lines on top, so the owner's yes on the
+  pages is given with them in view.
+- Default: the flow orders the step and the finish warns. With
+  `flow = strict`: the guard refuses `/gsd-verify-work` while the step is open,
+  and `flowFinishGate` refuses the finish. Doctor T040 lists it as debt.
+- `agy` / `custom` as reviewer have no one-shot run: a fresh helper of the
+  working agent takes the room (`--print-brief`, `--from <file>`), as in the
+  gap review, and the file says so.
+
+### 7. The skill
+
+`skills/gsdt-domain/SKILL.md` gets a sixth use, **accept**: how a business
+owner tests (the rule, then the way it goes wrong; made-up data marked `UAT`;
+never "it probably works"), and what the builder does with a `fail` (fix the
+screen, or take the line to the owner — never argue with the reviewer in the
+file). `skills/gsdt-flow/SKILL.md` gets the step.
+
+## Where it lands
+
+| File | Change |
+|---|---|
+| `src/accept.ts` (new) | the room, `acceptStep`, the states, the file's parser and writer |
+| `src/accept-text.ts` (new) | the two briefs (write the tests, judge) |
+| `src/common.ts` | `acceptanceProblem` |
+| `src/provider.ts` | `reviewerRun` takes the folder to run in (the room) |
+| `src/ui.ts`, `src/ui-check.ts` | scenarios without `budget:`, the `accept` run mode, the sheet's result lines |
+| `src/commands/reqs.ts` | `accept <N>` (`--fresh`, `--overrule`, `--print-brief`, `--from`) |
+| `src/commands/flow-next.ts` | the step, the `verify-work` text |
+| `src/guard.ts`, `src/common.ts` | `flow = strict`: the guard rule, `flowFinishGate` |
+| `src/commands/doctor.ts` | T040 |
+| `src/board-page.ts` | the step's label ("owner test") |
+| `src/rules-text.ts` | one line in the screens paragraph (keep the hook small) |
+| skills | `gsdt-domain` (accept), `gsdt-flow` |
+| tests | `tests/ts/p18-accept.test.ts` (+ a line in `tests/shards.json`), `p3-flow-next`, `p3-guard`, `p5-doctor` goldens; `tests/node/domain.test.ts` (stub reviewers), `ui-browser.test.ts` (a real walk of a scenario) |
+| docs | `CLAUDE.md`, `README.md`, `docs/features.md`, `docs/providers.md` (`acceptance` key), `docs/command-order.html`, `CHANGELOG.md` |
+
+## To check before the build
+
+- Can `codex exec -s read-only` open the picture files in its folder? If not,
+  they go in with `-i`.
+- Can the reviewer be kept inside the room? Both reviewers can read a path
+  they are given. The room gives none, and the brief says to stay in it; a
+  harder wall (a sandbox profile, a permission rule) is used if the provider
+  has one.
+
+## Not in this build
+
+- Phases with no screens (an API, a command).
+- A reviewer that clicks through the live app itself. It finds more by
+  wandering, but it needs a browser tool in every provider, cannot be repeated,
+  and has no wall. The scripted test can be re-run for free after a fix.
+- Resetting the app's data before the test (the known limit of the walks).
+
+## Risks
+
+- **Cost.** Two reviewer runs and one walk per phase with screens; three runs
+  when a scenario is retried. After a code change: one walk and one run.
+- **A wrong `fail`.** The reviewer misreads a picture or a requirement. The
+  retry catches wrong steps; `--overrule` with the owner's yes catches the
+  rest.
+- **Thin requirements, thin test.** With no `<P>-SPEC.md` the reviewer has
+  only the roadmap's success criteria. The file says which it read.
+- **Pictures of the dev app go to the review provider**, as the plans and the
+  code already do in the plan review.
+- **The test changes the app's data** (it really books the visit). Made-up
+  data is marked `UAT`.
