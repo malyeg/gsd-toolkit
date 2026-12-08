@@ -81,6 +81,7 @@ import { localFiles, missingIn } from '../local-files.ts';
 import { roadmapAudit, unmarkedDone } from '../roadmap.ts';
 import { repoHasCode, roadmapDesignPhase, roadmapFoundationPhase } from '../reserved.ts';
 import { STACK_FILE, stackState, stackWhat } from '../stack.ts';
+import { acceptStep } from '../accept.ts';
 import {
   coreUpdateHow,
   gsdCached,
@@ -1325,7 +1326,7 @@ class Doctor {
     const known = new Set([
       ...'base wtdir install test premerge flow flow_since flow_skip providers provider agent_command review_provider start_mode compact_at session_name session_prefix remote_control'.split(' '),
       ...'tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '),
-      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study'.split(' '),
+      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance'.split(' '),
       ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model'.split(' '),
     ]);
     const trim = (s: string): string => s.replace(new RegExp(`^${SP}+`), '').replace(new RegExp(`${SP}+$`), '');
@@ -1358,6 +1359,8 @@ class Doctor {
     if (!['', 'warn', 'strict', 'off'].includes(v)) fail(`planning_size = '${v}' is not a value (use warn, strict or off)`, 'edit .gsd.conf', 'T018');
     v = confGet(MAIN, 'study');
     if (!['', 'on', 'off'].includes(v)) fail(`study = '${v}' is not a value (use on or off)`, 'edit .gsd.conf', 'T018');
+    v = confGet(MAIN, 'acceptance');
+    if (!['', 'on', 'off'].includes(v)) fail(`acceptance = '${v}' is not a value (use on or off)`, 'edit .gsd.conf', 'T018');
     v = confGet(MAIN, 'batch_finish');
     if (!['', 'auto', 'manual'].includes(v)) fail(`batch_finish = '${v}' is not a value (use auto or manual)`, 'edit .gsd.conf', 'T018');
     v = confGet(MAIN, 'planning_max_kib');
@@ -1462,6 +1465,12 @@ class Doctor {
         if (uiPhaseScreens(pd, p) && !flowHas('UI-REVIEW.md')) {
           miss += ' ui-review';
           fix += ` /gsd-ui-review ${n};`;
+        }
+        // the owner test (src/accept.ts acceptStep, read as merged: its own UI review is on the base)
+        const as = acceptStep(MAIN, pd, p, MAIN, undefined, true);
+        if (as.open) {
+          miss += ` acceptance(${as.state})`;
+          fix += ` gsdt-accept run ${n};`;
         }
       }
       if (FLOW_ON) {

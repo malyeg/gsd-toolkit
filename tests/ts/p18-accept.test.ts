@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
-  ACCEPT_MAX, acceptFiles, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
+  ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptFiles, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
   acceptSecretNames, acceptSpec, acceptStatusOf, acceptStep, acceptTestsRead, acceptTestsText, acceptText, acceptUnclear,
   acceptWalkFromReport, acceptWalkRead, acceptWalkText, acceptWidth, checkPictures, layoutJobs, layoutPagesOf, roadmapPhaseSection, scenarioHash,
 } from '../../src/accept.ts';
@@ -245,6 +245,31 @@ test('acceptStep: none → missing → stale → failed → ok, each condition f
   assert.notEqual(step().state, 'none');
 });
 
+test('acceptStep: a skipped check is none; error says so; merged (doctor) does not ask the UI exemption', () => {
+  const main = repo(path.join(tmp(), 'step2'), 'base = develop\n');
+  const pd = path.join(main, '.planning/phases/07-visits');
+  write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 7: Visits\n\n**Goal**: book visits\n');
+  write(path.join(pd, '07-LAYOUT.md'), 'user: the receptionist\npages: /visits\n');
+  write(path.join(pd, '07-UI-CHECK.md'), '---\nstatus: skipped\nskipped: the app needs a VPN\n---\n');
+  const s = acceptStep(main, pd, '07', main);
+  assert.equal(s.state, 'none', 'the user agreed the pages cannot be checked: nothing to test on');
+  assert.match(s.why, /cannot be checked \(07-UI-CHECK\.md: skipped\)/);
+  write(path.join(pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: cap1\n---\n');
+  assert.equal(acceptStep(main, pd, '07', main).error, false, 'missing is no error');
+  const F = acceptFiles(pd, '07');
+  write(F.acc, acceptText({ ...W0, status: 'error', reason: 'walk', error: 'sign-in failed', results: [] }));
+  assert.deepEqual([acceptStep(main, pd, '07', main).state, acceptStep(main, pd, '07', main).error], ['failed', true], 'could not run: failed, error');
+  write(F.acc, acceptText({ ...W0, spec: acceptSpec(main, pd, '07').hash, capture: 'cap1' }));
+  assert.deepEqual([acceptStep(main, pd, '07', main).state, acceptStep(main, pd, '07', main).error], ['failed', false], 'a fail line: failed, no error');
+  // merged into the base with its UI review: the flow says none, doctor's merged view still asks
+  rmSync(F.acc);
+  write(path.join(pd, '07-UI-REVIEW.md'), 'review\n');
+  git(main, 'add', '-A');
+  git(main, 'commit', '-qm', 'merged');
+  assert.equal(acceptStep(main, pd, '07', main).state, 'none');
+  assert.equal(acceptStep(main, pd, '07', main, undefined, true).state, 'missing');
+});
+
 // ── the requirements ────────────────────────────────────────────────────────
 
 test('the requirements: the SPEC, else the roadmap\'s phase section without plans', () => {
@@ -265,6 +290,66 @@ test('the requirements: the SPEC, else the roadmap\'s phase section without plan
   rmSync(path.join(pd, '07-SPEC.md'));
   write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n');
   assert.equal(acceptSpec(main, pd, '07').text, '', 'nothing to test against');
+});
+
+// The ROADMAP before and after a real `gsd_run query phase.complete 7` (gsd-core 1.24.0, run
+// 2026-12-08 in a throwaway repo; /gsd-verify-work completes the phase through it): it ticks the
+// checklist row and the Progress row (outside the section) and, inside the section, the
+// **Plans**: count and the plan rows. The requirements hash leaves those out, so a phase that
+// passed verify-work does not turn its owner test stale.
+const RM_BEFORE = `# Roadmap
+
+## Phases
+
+- [ ] **Phase 7: Visits** - visits
+- [ ] **Phase 8: Next** - next
+
+## Phase Details
+
+### Phase 7: Visits
+**Goal**: Users book visits
+**Depends on**: Nothing
+**Requirements**: VIS-01
+**Success Criteria**:
+  1. A user books
+**Plans**: 0/1 plans complete
+
+Plans:
+- [ ] 07-01-PLAN.md - book
+
+### Phase 8: Next
+**Goal**: Next
+**Depends on**: Phase 7
+**Plans**: 0/0 plans complete
+
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 7. Visits | 0/1 | In Progress | - |
+| 8. Next | 0/0 | Not started | - |
+`;
+const RM_AFTER = RM_BEFORE
+  .replace('- [ ] **Phase 7: Visits** - visits', '- [x] **Phase 7: Visits** - visits (completed 2026-12-08)')
+  .replace('**Plans**: 0/1 plans complete', '**Plans**: 1/1 plans complete')
+  .replace('- [ ] 07-01-PLAN.md - book', '- [x] 07-01-PLAN.md - book')
+  .replace('| 7. Visits | 0/1 | In Progress | - |', '| 7. Visits | 1/1 | Complete    | 2026-12-08 |');
+
+test('the requirements hash holds when gsd-core completes the phase (verify-work → phase.complete)', () => {
+  assert.notEqual(RM_AFTER, RM_BEFORE);
+  const sec = roadmapPhaseSection(RM_BEFORE, '07');
+  assert.equal(sec, '### Phase 7: Visits\n**Goal**: Users book visits\n**Depends on**: Nothing\n**Requirements**: VIS-01\n**Success Criteria**:\n  1. A user books');
+  assert.equal(roadmapPhaseSection(RM_AFTER, '07'), sec, 'the same section after phase.complete');
+  const main = repo(path.join(tmp(), 'complete'));
+  const pd = path.join(main, '.planning/phases/07-visits');
+  write(path.join(main, '.planning/ROADMAP.md'), RM_BEFORE);
+  const h = acceptSpec(main, pd, '07').hash;
+  write(path.join(main, '.planning/ROADMAP.md'), RM_AFTER);
+  assert.equal(acceptSpec(main, pd, '07').hash, h, 'the hash too');
+  // the other shapes of the plans line gsd-core and older roadmaps write
+  for (const l of ['**Plans:** 2/2 plans complete', 'Plans: 2 plans', '**Plans**: TBD']) {
+    assert.equal(roadmapPhaseSection(RM_BEFORE.replace('**Plans**: 0/1 plans complete', l), '07'), sec, l);
+  }
 });
 
 // ── the judge's answer ──────────────────────────────────────────────────────
@@ -478,7 +563,64 @@ test('reviewerRun: the gap review is unchanged; in a room the wall is harder', (
   assert.ok(!c?.args.includes('-s'), 'no -s: Codex would take the old sandbox over the profile');
   // the user's config sets sandbox_mode: Codex ignores profiles, so read-only as in the gap review
   assert.deepEqual(reviewerRun('codex', '/room', '/o.md', { readRoots: [], codexLegacy: true })?.args.slice(0, 4), ['exec', '--ephemeral', '-s', 'read-only']);
-  const cl = reviewerRun('claude', '/room', '/o.md', { readRoots: [], codexLegacy: false });
+  // the user's own MCP servers stay off in the room: one inline table (it merges into the user's;
+  // a dotted -c path cannot name "a.b"); none named: no -c at all
+  const m = reviewerRun('codex', '/room', '/o.md', { readRoots: [], codexLegacy: false, mcpOff: ['github', 'a.b', 'github'] });
+  assert.deepEqual(m?.args.slice(-10), ['-c', 'permissions.gsdt_room.network.enabled=false', '-c', 'mcp_servers={"github"={enabled=false},"a.b"={enabled=false}}', '-C', '/room', '--skip-git-repo-check', '-o', '/o.md', '-']);
+  assert.deepEqual(reviewerRun('codex', '/room', '/o.md', { readRoots: [], codexLegacy: true, mcpOff: ['github'] })?.args, ['exec', '--ephemeral', '-s', 'read-only', '-c', 'mcp_servers={"github"={enabled=false}}', '-C', '/room', '--skip-git-repo-check', '-o', '/o.md', '-'], 'with sandbox_mode too');
+  assert.ok(!reviewerRun('codex', '/room', '/o.md', { readRoots: [], codexLegacy: false, mcpOff: [] })?.args.some((a) => a.startsWith('mcp_servers')));
+  const cl = reviewerRun('claude', '/room', '/o.md', { readRoots: [], codexLegacy: false, mcpOff: ['github'] });
   assert.deepEqual(cl?.args, ['--restricted', '--strict-mcp-config', '--permission-prompts', 'none', '--tools', 'Read,Grep,Glob', '-p', '-']);
   assert.deepEqual(cl?.env, { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' });
+});
+
+test('codexMcpNames: every MCP server a Codex config.toml defines', () => {
+  const conf = [
+    'model = "gpt-5"',
+    'sandbox_mode = "workspace-write"',
+    '[mcp_servers.github]',
+    'command = "gh-mcp"',
+    '[mcp_servers.github.env]',
+    'TOKEN = "x"',
+    '[ mcp_servers . "a.b" ]   # quoted, with a dot',
+    'command = "x"',
+    '[mcp_servers]',
+    'inline = { command = "y" }',
+    'dotted.command = "z"',
+    '[profiles.fast]',
+    'mcp_servers = "not a server"',
+    '[other]',
+    'x = 1',
+  ].join('\n');
+  assert.deepEqual(codexMcpNames(conf), ['github', 'a.b', 'inline', 'dotted']);
+  assert.deepEqual(codexMcpNames('mcp_servers.top.command = "t"\n'), ['top'], 'a top-level dotted key');
+  assert.deepEqual(codexMcpNames('model = "x"\n'), []);
+  assert.deepEqual(codexMcpNames(''), []);
+});
+
+test('the sheet: the owner test on top, escaped, only for this capture', () => {
+  const pd = path.join(tmp(), 'sheet');
+  const F = acceptFiles(pd, '07');
+  write(F.check, '---\nstatus: passed\ncapture: cap1\n---\n');
+  assert.equal(acceptSheetBlock(pd, '07'), '', 'no file');
+  write(F.acc, acceptText({ ...W0, capture: 'cap1', owner: [{ id: 'A2', text: 'accepted 2026-12-09 Mo: <back-office>' }] }));
+  write(`${F.walkDir}/a2-4.png`, 'png');
+  const b = acceptSheetBlock(pd, '07');
+  assert.ok(b.startsWith(ACCEPT_SHEET_START) && b.trimEnd().endsWith(ACCEPT_SHEET_END));
+  assert.match(b, /codex played the business owner and never saw the code \(07-SPEC\.md\): 1 pass, 1 fail, 1 unclear\./);
+  assert.match(b, /fail<\/b> · A2 A visit cannot be booked in the past — 2020-01-01 was saved \(<a href="accept\/a2-4\.png">a2-4\.png<\/a>\) — <b>accepted by the owner:<\/b> accepted 2026-12-09 Mo: &lt;back-office&gt;/);
+  assert.match(b, /pass<\/b> · A1 A visit is booked for a known patient — &quot;Visit booked&quot; shows \(a1-4\.png\)/, 'a picture not on disk: named, not linked');
+  assert.ok(!b.includes('<back-office>'));
+  write(F.check, '---\nstatus: passed\ncapture: cap2\n---\n');
+  assert.equal(acceptSheetBlock(pd, '07'), '', 'another capture');
+  write(F.check, '---\nstatus: passed\ncapture: cap1\n---\n');
+  write(F.acc, acceptText({ ...W0, capture: 'cap1', status: 'passed' }));
+  assert.equal(acceptSheetBlock(pd, '07'), '', 'a file that does not count');
+  // apply: under the status line, replaced on the next call, removed by ''
+  const page = '<body>\n<h1>x</h1>\n<p><span class="status">passed</span></p>\n<p>rest</p>\n</body>\n';
+  const one = acceptSheetApply(page, `${ACCEPT_SHEET_START}\nA\n${ACCEPT_SHEET_END}\n`);
+  assert.equal(one, '<body>\n<h1>x</h1>\n<p><span class="status">passed</span></p>\n<!-- gsdt-accept:start -->\nA\n<!-- gsdt-accept:end -->\n<p>rest</p>\n</body>\n');
+  assert.equal(acceptSheetApply(one, `${ACCEPT_SHEET_START}\nB\n${ACCEPT_SHEET_END}\n`), one.replace('\nA\n', '\nB\n'));
+  assert.equal(acceptSheetApply(one, ''), page);
+  assert.equal(acceptSheetApply('<html><body>\n<p>x</p>', `${ACCEPT_SHEET_START}\n`), `<html><body>\n${ACCEPT_SHEET_START}\n<p>x</p>`, 'no status line: right after <body>');
 });

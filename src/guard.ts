@@ -14,6 +14,7 @@ import { unmarkedDone } from './roadmap.ts';
 import { uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
 import { domainGate } from './domain.ts';
 import { STACK_FILE, stackStep, stackWhat } from './stack.ts';
+import { acceptStep } from './accept.ts';
 
 export type GuardResult = { rc: number; stdout: string; stderr: string };
 export type GuardOpts = {
@@ -435,6 +436,19 @@ export function guard(opts: GuardOpts): GuardResult {
         return block(
           `BLOCKED (flow = strict): /${shown} ${N} needs a usable ${P}-REVIEWS.md — ${why}.`,
           `Open it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+        );
+      }
+      break;
+    }
+    case 'gsd-verify-work': {
+      // The owner test comes before the user is asked to try the pages: acceptStep (src/accept.ts)
+      // is the one answer; its unclear lines are what verify-work asks.
+      if (pdir === '') break;
+      const as = acceptStep(dir, pdir, P, main, env);
+      if (as.open) {
+        return block(
+          `BLOCKED (flow = strict): /${shown} ${N} comes after the owner test — the acceptance step is ${as.state}: ${as.why}.`,
+          `Run: gsdt-flow-next ${N} and do the acceptance step first (gsdt-accept run ${N}; a fail the owner accepts: gsdt-accept overrule ${N} <A-id> --by "<who>: <why>", only after their yes)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
         );
       }
       break;

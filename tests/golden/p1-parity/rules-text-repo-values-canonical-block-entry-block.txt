@@ -11,7 +11,7 @@ before claiming work; attach or hand off with
 Inside the worktree, run `gsdt-flow-next <N>` before every phase action:
 ticket (with a tracker) → discuss → UI decision → with screens: design
 system, layout (sketch), UI phase → plan → independent review → replan →
-execute → verifier/gap loop → with screens: UI check, UI look → verify work →
+execute → verifier/gap loop → with screens: UI check, UI look, owner test → verify work →
 code review/fix → with screens: UI approval, UI review → security → done. The human decisions are discuss,
 the design system and sketch, UI approval, and review findings. Never bypass a guard unless the user explicitly requests
 `GSD_SKIP_GUARD=1`.
@@ -48,7 +48,9 @@ work, look at the built pages, not only the code: `gsdt-ui check <N>` opens
 them in a browser, measures them, walks every job step by step and takes the
 pictures; `gsdt-ui look <N>` lists what to answer for every picture and job —
 open each one and write what you saw. A color or font that is not on the
-style page is a finding (C11). After the code review, show the user the sheet
+style page is a finding (C11). Then `gsdt-accept run <N>`: the reviewer, who
+never saw the code, tests the screens against what was agreed (the owner
+test); verify work asks the user only its unclear lines. After the code review, show the user the sheet
 (`gsdt-ui sheet <N>`) and run `gsdt-ui approve <N>` only after their yes. Never waive a finding or
 skip a step without asking. `gsdt-flow-next` asks for each step (`ui_gates` in
 `.gsd.conf`).
@@ -83,7 +85,7 @@ before claiming work; attach or hand off with
 Inside the worktree, run `gsdt-flow-next <N>` before every phase action:
 ticket (with a tracker) → discuss → UI decision → with screens: design
 system, layout (sketch), UI phase → plan → independent review → replan →
-execute → verifier/gap loop → with screens: UI check, UI look → verify work →
+execute → verifier/gap loop → with screens: UI check, UI look, owner test → verify work →
 code review/fix → with screens: UI approval, UI review → security → done. The human decisions are discuss,
 the design system and sketch, UI approval, and review findings. Never bypass a guard unless the user explicitly requests
 `GSD_SKIP_GUARD=1`.
@@ -138,7 +140,7 @@ before claiming work; attach or hand off with
 Inside the worktree, run `gsdt-flow-next <N>` before every phase action:
 ticket (with a tracker) → discuss → UI decision → with screens: design
 system, layout (sketch), UI phase → plan → independent review → replan →
-execute → verifier/gap loop → with screens: UI check, UI look → verify work →
+execute → verifier/gap loop → with screens: UI check, UI look, owner test → verify work →
 code review/fix → with screens: UI approval, UI review → security → done. The human decisions are discuss,
 the design system and sketch, UI approval, and review findings. Never bypass a guard unless the user explicitly requests
 `GSD_SKIP_GUARD=1`.
@@ -175,7 +177,9 @@ work, look at the built pages, not only the code: `gsdt-ui check <N>` opens
 them in a browser, measures them, walks every job step by step and takes the
 pictures; `gsdt-ui look <N>` lists what to answer for every picture and job —
 open each one and write what you saw. A color or font that is not on the
-style page is a finding (C11). After the code review, show the user the sheet
+style page is a finding (C11). Then `gsdt-accept run <N>`: the reviewer, who
+never saw the code, tests the screens against what was agreed (the owner
+test); verify work asks the user only its unclear lines. After the code review, show the user the sheet
 (`gsdt-ui sheet <N>`) and run `gsdt-ui approve <N>` only after their yes. Never waive a finding or
 skip a step without asking. `gsdt-flow-next` asks for each step (`ui_gates` in
 `.gsd.conf`).
@@ -210,7 +214,7 @@ before claiming work; attach or hand off with
 Inside the worktree, run `gsdt-flow-next <N>` before every phase action:
 ticket (with a tracker) → discuss → UI decision → with screens: design
 system, layout (sketch), UI phase → plan → independent review → replan →
-execute → verifier/gap loop → with screens: UI check, UI look → verify work →
+execute → verifier/gap loop → with screens: UI check, UI look, owner test → verify work →
 code review/fix → with screens: UI approval, UI review → security → done. The human decisions are discuss,
 the design system and sketch, UI approval, and review findings. Never bypass a guard unless the user explicitly requests
 `GSD_SKIP_GUARD=1`.
@@ -247,7 +251,9 @@ work, look at the built pages, not only the code: `gsdt-ui check <N>` opens
 them in a browser, measures them, walks every job step by step and takes the
 pictures; `gsdt-ui look <N>` lists what to answer for every picture and job —
 open each one and write what you saw. A color or font that is not on the
-style page is a finding (C11). After the code review, show the user the sheet
+style page is a finding (C11). Then `gsdt-accept run <N>`: the reviewer, who
+never saw the code, tests the screens against what was agreed (the owner
+test); verify work asks the user only its unclear lines. After the code review, show the user the sheet
 (`gsdt-ui sheet <N>`) and run `gsdt-ui approve <N>` only after their yes. Never waive a finding or
 skip a step without asking. `gsdt-flow-next` asks for each step (`ui_gates` in
 `.gsd.conf`).

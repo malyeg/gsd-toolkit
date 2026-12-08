@@ -665,7 +665,36 @@ export function acceptRoomRemove(room: string): void {
  *    When the user's Codex config sets `sandbox_mode`, Codex ignores profiles: then `-s read-only`.
  *  - Claude: `--restricted` keeps the file tools inside the working folder (the room).
  */
-export type RoomWall = { readRoots: string[]; codexLegacy: boolean };
+export type RoomWall = { readRoots: string[]; codexLegacy: boolean; mcpOff: string[] };
+
+/**
+ * The MCP servers a Codex config.toml defines: `[mcp_servers.<name>]` (and its subtables), a
+ * `<name> = { … }` line under `[mcp_servers]`, and a top-level `mcp_servers.<name>.<key> = …`.
+ * Names may be bare or "quoted". The room run turns each one off (reviewerRun's `mcpOff`).
+ */
+export function codexMcpNames(conf: string): string[] {
+  const NAME = '([A-Za-z0-9_-]+|"(?:[^"\\\\]|\\\\.)*")';
+  const unq = (n: string): string => (n.startsWith('"') ? (JSON.parse(n) as string) : n);
+  const out = new Set<string>();
+  let table = '';
+  for (const l of lf(conf).split('\n')) {
+    const t = /^[ \t]*\[\[?[ \t]*([^\]]*?)[ \t]*\]\]?[ \t]*(#.*)?$/.exec(l);
+    if (t) {
+      table = (t[1] as string).replace(/[ \t]*\.[ \t]*/g, '.');
+      const m = new RegExp(`^mcp_servers\\.${NAME}(\\.|$)`).exec(table);
+      if (m) out.add(unq(m[1] as string));
+      continue;
+    }
+    if (table === 'mcp_servers') {
+      const m = new RegExp(`^[ \\t]*${NAME}[ \\t]*(=|\\.)`).exec(l);
+      if (m) out.add(unq(m[1] as string));
+    } else if (table === '') {
+      const m = new RegExp(`^[ \\t]*mcp_servers[ \\t]*\\.[ \\t]*${NAME}[ \\t]*[.=]`).exec(l);
+      if (m) out.add(unq(m[1] as string));
+    }
+  }
+  return [...out];
+}
 export function acceptRoomWall(env: NodeJS.ProcessEnv = process.env): RoomWall {
   const roots = new Set<string>();
   const exe = commandOnPath('codex');
@@ -683,7 +712,7 @@ export function acceptRoomWall(env: NodeJS.ProcessEnv = process.env): RoomWall {
   }
   const home = env.CODEX_HOME && env.CODEX_HOME !== '' ? env.CODEX_HOME : path.join(env.HOME || homedir(), '.codex');
   const conf = readText(path.join(home, 'config.toml')) ?? '';
-  return { readRoots: [...roots], codexLegacy: /^[ \t]*sandbox_mode[ \t]*=/m.test(conf) };
+  return { readRoots: [...roots], codexLegacy: /^[ \t]*sandbox_mode[ \t]*=/m.test(conf), mcpOff: codexMcpNames(conf) };
 }
 
 // ── the step ────────────────────────────────────────────────────────────────
@@ -697,6 +726,8 @@ export type AcceptStep = {
   why: string;
   /** state ok: the `unclear` lines, for verify-work to ask the user (`A3 — <name>: <saw>`) */
   unclear: string[];
+  /** state failed because the last run could not run (`status: error`), not because a line failed */
+  error: boolean;
 };
 
 /** `acceptance = off` in .gsd.conf (main checkout first, like ui_gates) */
@@ -708,38 +739,95 @@ export function acceptanceOff(checkout: string, main: string = findMain(checkout
 
 /**
  * THE answer to "is the acceptance step open" (docs/plan-acceptance.md §6). States, in order:
- * none (no screens, ui_gates = off, acceptance = off, or the phase's UI review is on the base) →
- * missing (no file, or one that does not count) → stale (another capture or other requirements) →
- * failed (status: error, or a fail line with no ## Owner line) → ok.
+ * none (no screens, ui_gates = off, acceptance = off, the phase's UI review is on the base, or the
+ * user agreed the pages cannot be checked: a skipped UI check leaves no app and no pictures to test
+ * on) → missing (no file, or one that does not count) → stale (another capture or other
+ * requirements) → failed (status: error, or a fail line with no ## Owner line) → ok.
+ *
+ * `merged` = the phase is already on the base (doctor T040 reads the main checkout): its own UI
+ * review is there by its merge, so the UI exemption is not asked — as doctor's other UI debt does
+ * not ask it; `flow_since` / `flow_skip` leave out the phases from before the step.
  */
-export function acceptStep(checkout: string, pd: string, p: string, main: string = findMain(checkout) || checkout, env?: NodeJS.ProcessEnv): AcceptStep {
-  const none = (why: string): AcceptStep => ({ open: false, state: 'none', why, unclear: [] });
+export function acceptStep(checkout: string, pd: string, p: string, main: string = findMain(checkout) || checkout, env?: NodeJS.ProcessEnv, merged = false): AcceptStep {
+  const none = (why: string): AcceptStep => ({ open: false, state: 'none', why, unclear: [], error: false });
+  const open = (state: AcceptState, why: string, error = false): AcceptStep => ({ open: true, state, why, unclear: [], error });
   if (!uiPhaseScreens(pd, p)) return none('the phase has no screens');
   if (uiGates(checkout, env) === 'off') return none('ui_gates = off');
   if (acceptanceOff(checkout, main)) return none('acceptance = off in .gsd.conf');
-  if (uiExempt(checkout, pd, p, env)) return none(`the UI review of this phase (${p}-UI-REVIEW.md) is already on the base branch`);
+  if (!merged && uiExempt(checkout, pd, p, env)) return none(`the UI review of this phase (${p}-UI-REVIEW.md) is already on the base branch`);
   const F = acceptFiles(pd, p);
+  if (uiFm(F.check, 'status') === 'skipped') return none(`the user agreed the pages cannot be checked (${path.basename(F.check)}: skipped)`);
   const name = path.basename(F.acc);
-  if (!isFile(F.acc)) return { open: true, state: 'missing', why: `the owner test never ran (no ${name})`, unclear: [] };
+  if (!isFile(F.acc)) return open('missing', `the owner test never ran (no ${name})`);
   const doc = acceptParse(readText(F.acc) ?? '');
-  if (doc.header.get('status') === 'error') {
-    return { open: true, state: 'failed', why: `the last owner test could not run: ${doc.header.get('error') || 'no reason given'}`, unclear: [] };
-  }
+  if (doc.header.get('status') === 'error') return open('failed', `the last owner test could not run: ${doc.header.get('error') || 'no reason given'}`, true);
   const problem = acceptanceProblem(F.acc);
-  if (problem !== null) return { open: true, state: 'missing', why: problem, unclear: [] };
+  if (problem !== null) return open('missing', problem);
   const cap = uiFm(F.check, 'capture');
-  if ((doc.header.get('capture') ?? '') !== cap) {
-    return { open: true, state: 'stale', why: `${name} tested other pictures (capture ${doc.header.get('capture') || '?'}, now ${cap || 'none'})`, unclear: [] };
-  }
-  if ((doc.header.get('spec') ?? '') !== acceptSpec(checkout, pd, p).hash) {
-    return { open: true, state: 'stale', why: 'the requirements changed after the owner test', unclear: [] };
-  }
+  if ((doc.header.get('capture') ?? '') !== cap) return open('stale', `${name} tested other pictures (capture ${doc.header.get('capture') || '?'}, now ${cap || 'none'})`);
+  if ((doc.header.get('spec') ?? '') !== acceptSpec(checkout, pd, p).hash) return open('stale', 'the requirements changed after the owner test');
   const over = new Set(doc.owner.map((o) => o.id));
   const failed = doc.results.filter((r) => r.verdict === 'fail' && !over.has(r.id));
-  if (failed.length > 0) {
-    return { open: true, state: 'failed', why: `failed: ${failed.map((r) => `${r.id} ${r.name}`).join('; ')}`, unclear: [] };
+  if (failed.length > 0) return open('failed', `failed: ${failed.map((r) => `${r.id} ${r.name}`).join('; ')}`);
+  return { open: false, state: 'ok', why: '', unclear: acceptUnclear(pd, p), error: false };
+}
+
+// ── the sheet: the owner test's lines on top of `gsdt-ui sheet` ─────────────
+
+const HTML_ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => HTML_ESC[c] ?? c);
+export const ACCEPT_SHEET_START = '<!-- gsdt-accept:start -->';
+export const ACCEPT_SHEET_END = '<!-- gsdt-accept:end -->';
+
+/**
+ * The owner test's block for the sheet (HTML, every text escaped), or '' when <P>-ACCEPTANCE.md does
+ * not count for the check's capture (no file, a file that does not count, or another capture): the
+ * owner's yes on the pages is given with the result lines in view. An overruled fail says so.
+ */
+export function acceptSheetBlock(pd: string, p: string): string {
+  const F = acceptFiles(pd, p);
+  if (acceptanceProblem(F.acc) !== null) return '';
+  const d = acceptParse(readText(F.acc) ?? '');
+  const cap = uiFm(F.check, 'capture');
+  if (cap === '' || (d.header.get('capture') ?? '') !== cap) return '';
+  const over = new Map(d.owner.map((o) => [o.id, o.text] as [string, string]));
+  const n = (v: string): number => d.results.filter((r) => r.verdict === v).length;
+  const color: Record<string, string> = { pass: '#15803d', fail: '#b91c1c', unclear: '#a16207' };
+  const li = d.results.map((r) => {
+    const pic = r.picture !== '' && SAFE_PNG.test(r.picture) && isFile(`${F.walkDir}/${r.picture}`)
+      ? ` (<a href="accept/${encodeURIComponent(r.picture)}">${escHtml(r.picture)}</a>)`
+      : r.picture !== '' ? ` (${escHtml(r.picture)})` : '';
+    const owner = over.has(r.id) ? ` — <b>accepted by the owner:</b> ${escHtml(over.get(r.id) as string)}` : '';
+    return `<li><b style="color:${color[r.verdict] ?? '#18181b'}">${escHtml(r.verdict)}</b> · ${escHtml(r.id)} ${escHtml(r.name)} — ${escHtml(r.saw)}${pic}${owner}</li>`;
+  });
+  return `${ACCEPT_SHEET_START}
+<p class="part">The owner test</p>
+<p>${escHtml(d.header.get('reviewer') ?? '')} played the business owner and never saw the code (${escHtml(d.header.get('read') ?? '')}): ${n('pass')} pass, ${n('fail')} fail, ${n('unclear')} unclear.</p>
+<ul>${li.join('')}</ul>
+${ACCEPT_SHEET_END}
+`;
+}
+
+/** put the block on top of a sheet (under its title and status line), replacing an older one; '' removes it */
+export function acceptSheetApply(html: string, block: string): string {
+  let h = html;
+  const a = h.indexOf(ACCEPT_SHEET_START);
+  const b = h.indexOf(ACCEPT_SHEET_END);
+  if (a >= 0 && b > a) {
+    let e = b + ACCEPT_SHEET_END.length;
+    if (h[e] === '\n') e++;
+    h = h.slice(0, a) + h.slice(e);
   }
-  return { open: false, state: 'ok', why: '', unclear: acceptUnclear(pd, p) };
+  if (block === '') return h;
+  // under the status line of the check's sheet; else right after <body>
+  const st = h.indexOf('<span class="status">');
+  let at = st >= 0 ? h.indexOf('\n', st) + 1 : 0;
+  if (at <= 0) {
+    const body = h.indexOf('<body>');
+    if (body < 0) return h;
+    at = h.indexOf('\n', body) + 1 || body + '<body>'.length;
+  }
+  return h.slice(0, at) + block + h.slice(at);
 }
 
 // ── the pipeline: room → run 1 → walk → run 2 → retry round → results ────────

@@ -9,7 +9,7 @@ import {
   count, env, git, gitAt, gsdt, lf, lines, run, tmp, touch, vals, write,
 } from './g1-helpers.ts';
 import type { Run } from './g1-helpers.ts';
-import { uiFixApproval, uiFixCheck, uiFixLook } from './ui-fixture.ts';
+import { uiFixAccept, uiFixApproval, uiFixCheck, uiFixLook } from './ui-fixture.ts';
 
 const REPO = tmp('r');
 const PD = path.join(REPO, '.planning', 'phases', '07-thing');
@@ -114,7 +114,12 @@ test('walks the order as artifacts appear', () => {
   uiFixCheck(PD, '07', 'passed');
   assert.equal(step(), 'ui-look', 'check passed → ui-look');
   uiFixLook(PD, '07');
-  assert.equal(step(), 'verify-work', 'look complete → verify-work');
+  assert.equal(step(), 'acceptance', 'look complete → acceptance (the owner test, before the user is asked)');
+  assert.equal(join(vals(out('7', REPO), 'run')), 'gsdt-accept run 7', '…run= gsdt-accept run 7');
+  write(path.join(PD, '07-SPEC.md'), '# Requirements\n\n1. A thing can be bought.\n');
+  uiFixAccept(REPO, PD, '07');
+  assert.equal(step(), 'verify-work', 'owner test passed → verify-work');
+  assert.equal(count(out('7', REPO), /ask the user only these: A2 — The buyer gets an email: not on a screen$/m), 1, '…the note asks only the unclear line');
   assert.equal(count(out('7', REPO), /try every item yourself/), 1, '…the note says try it first');
   assert.equal(count(out('7', REPO), /Deep verify is off/), 1, '…and that deep verify is off');
   write(path.join(REPO, '.planning', 'config.json'), '{"workflow":{"deep_verify":true}}');
@@ -282,7 +287,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   rm(path.join(U, '.gsd.conf'));
   assert.equal(ustep(), 'ui-check', 'warn (default) → ui-check before ui-review');
   assert.equal(urun(), 'gsdt-ui check 5', '…run= gsdt-ui check 5');
-  assert.equal(`${vals(out('5', U, '--all'), 'step').join(' ')} `, 'ui-check ui-look ui-approve ui-review validate secure done ', '…--all lists check, look, approve, review');
+  assert.equal(`${vals(out('5', U, '--all'), 'step').join(' ')} `, 'ui-check ui-look acceptance ui-approve ui-review validate secure done ', '…--all lists check, look, the owner test, approve, review');
   const CHECK = path.join(UPD, '05-UI-CHECK.md');
   write(CHECK, '---\nstatus: error\nerror: nothing answers at http://localhost:3005\n---\n');
   assert.equal(ustep(), 'ui-check', 'a run that could not finish → ui-check');
@@ -311,7 +316,10 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   edit(path.join(UPD, '05-UI-LOOK.md'), (l) => (l === '- R4: ok — seen in the picture' ? '- R4: ok' : l));
   assert.equal(ustep(), 'ui-look', 'an answer without its text → ui-look');
   uiFixLook(UPD, '05', 'cap1');
-  assert.equal(ustep(), 'ui-approve', 'every picture and rule answered → ui-approve');
+  assert.equal(ustep(), 'acceptance', 'every picture and rule answered → acceptance');
+  write(path.join(UPD, '05-SPEC.md'), '# Requirements\n\n1. A thing can be bought.\n');
+  uiFixAccept(U, UPD, '05');
+  assert.equal(ustep(), 'ui-approve', 'owner test passed (verify-work and the code review are done) → ui-approve');
   assert.equal(count(out('5', U), /^stop=show the user the sheet/), 1, '…stop= asks the user first');
   assert.equal(join(vals(out('5', U), 'then')), 'gsdt-ui approve 5', '…then= gsdt-ui approve 5');
   uiFixApproval(UPD, '05', 'cap0');

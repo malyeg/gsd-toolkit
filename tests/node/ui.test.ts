@@ -494,6 +494,16 @@ test('gsdt-doctor UI checks', () => {
   OUT.v = doc('--json');
   has('flow = strict alone: the flow steps…', OUT.v, /Phase 3 merged without:.* ui-review/);
   hasnt('…but not the UI checks', OUT.v, 'ui-check');
+  has('…the owner test of a merged phase with screens (its own UI review on the base exempts nothing)', OUT.v, /Phase 3 merged without:[^"]* acceptance\(missing\)/);
+  has('…its fix', OUT.v, 'gsdt-accept run 3');
+  hasnt('…a phase without screens has none', OUT.v, /Phase 4 merged without:[^"]*acceptance/);
+  conf(D, 'flow = strict\nacceptance = off\n');
+  OUT.v = doc('--json');
+  hasnt('acceptance = off: no owner-test debt', OUT.v, 'acceptance(');
+  hasnt('…and acceptance is a known key', OUT.v, '"T017"');
+  conf(D, 'flow = strict\nacceptance = maybe\n');
+  has('a bad value → T018', doc('--json'), "acceptance = 'maybe' is not a value (use on or off)");
+  conf(D, 'flow = strict\n');
 
   // optional add-ons (notes only)
   conf(D);
@@ -621,7 +631,7 @@ test('gsdt-bootstrap-repo: --no-ui and the instructions', () => {
   let rules = g('gsdt-rules', ['--repo', plain], W).out;
   has('the rules (gsdt-rules) carry the screens rule', rules, 'Screens: every screen uses the design system');
   has('the flow order names the UI steps', rules, 'design');
-  has('…the checks of the built pages', rules, 'with screens: UI check, UI look → verify work');
+  has('…the checks of the built pages', rules, 'with screens: UI check, UI look, owner test → verify work');
   has('…the approval after the code review', rules, 'with screens: UI approval, UI review');
   has('…and try it before you show it', rules, 'Try it before you show it');
   has('…and the commands', rules, 'gsdt-ui check <N>');

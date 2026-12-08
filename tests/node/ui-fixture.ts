@@ -3,8 +3,11 @@
 //   uiFixLook(dir, P, capture, verdict, rules)  <P>-UI-LOOK.md answering every rule for both pictures
 //   uiFixApproval(dir, P, capture)
 //   uiFixAll(dir, P)                            a passed check, a complete look, an approval
+//   uiFixAccept(repo, dir, P, …)                <P>-ACCEPTANCE.md (the owner test) for a capture and the requirements as they are now
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { acceptSpec, acceptStatusOf, acceptText } from '../../src/accept.ts';
+import type { AcceptOwner, AcceptResult } from '../../src/accept.ts';
 
 const RULES = 'R1 R2 R3 R4 R5 R6 R7 R8 R9 R10';
 
@@ -36,4 +39,25 @@ export function uiFixAll(dir: string, P: string): void {
   uiFixCheck(dir, P);
   uiFixLook(dir, P);
   uiFixApproval(dir, P);
+}
+
+/** the owner test's result lines: one pass, one unclear (verify-work asks the user that one) */
+export const ACCEPT_LINES: AcceptResult[] = [
+  { id: 'A1', verdict: 'pass', name: 'A thing is bought', saw: '"Bought" shows', picture: 'a1-2.png' },
+  { id: 'A2', verdict: 'unclear', name: 'The buyer gets an email', saw: 'not on a screen', picture: '' },
+];
+
+/**
+ * <P>-ACCEPTANCE.md as gsdt-accept run writes it, for `capture` and the requirements as they are now
+ * (acceptSpec: <P>-SPEC.md, else the roadmap's section — the caller makes one). `spec` overrides the hash;
+ * `error` writes a run that could not run.
+ */
+export function uiFixAccept(repo: string, dir: string, P: string, o: { capture?: string; results?: AcceptResult[]; owner?: AcceptOwner[]; spec?: string; error?: string } = {}): void {
+  const results = o.results ?? ACCEPT_LINES;
+  const n = String(parseInt(P, 10));
+  const base = { n, p: P, reviewer: 'codex', date: '2026-12-08', owner: o.owner ?? [] };
+  const t = o.error !== undefined
+    ? acceptText({ ...base, status: 'error', reason: 'walk', error: o.error, results: [] })
+    : acceptText({ ...base, status: acceptStatusOf(results), capture: o.capture || 'cap1', spec: o.spec ?? acceptSpec(repo, dir, P).hash, read: `${P}-SPEC.md`, results });
+  writeFileSync(path.join(dir, `${P}-ACCEPTANCE.md`), t);
 }

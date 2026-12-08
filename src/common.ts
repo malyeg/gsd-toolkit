@@ -46,7 +46,7 @@ import { allPlansRan, rowUnticked } from './roadmap.ts'; // import cycle too: ca
 import { uiFinishGate } from './ui.ts'; // import cycle: ui.ts uses common.ts too; both only call at run time
 import { domainGate } from './domain.ts'; // import cycle too: call-time only
 import { STACK_FILE, stackStep, stackWhat } from './stack.ts'; // import cycle too: call-time only
-import { acceptParse, acceptStatusOf } from './accept.ts'; // import cycle too: call-time only
+import { acceptParse, acceptStatusOf, acceptStep } from './accept.ts'; // import cycle too: call-time only
 
 /** A bash `exit N` inside a library function. */
 export class GsdExit extends Error {
@@ -732,7 +732,8 @@ export type Gate = { ok: boolean; stderr: string; /** phase number merged withou
  * flow = strict: no test audit → refused. The requirements (docs/plan-gsdt-domain.md §9):
  * a draft that waits (domainGate = gap-review or approve) is refused under strict and a
  * warning otherwise; an open `keep` is a warning, never a refusal. The Foundation phase's open
- * `stack` step (src/stack.ts stackStep) likewise: refused under strict, a warning otherwise.
+ * `stack` step (src/stack.ts stackStep) likewise: refused under strict, a warning otherwise. And
+ * the owner test of a phase with screens (src/accept.ts acceptStep, docs/plan-acceptance.md §6).
  */
 export function flowFinishGate(mainCheckout: string, branch: string, worktree: string): Gate {
   const strict = confGet(mainCheckout, 'flow') === 'strict';
@@ -767,6 +768,20 @@ export function flowFinishGate(mainCheckout: string, branch: string, worktree: s
       };
     }
     stderr += `⚠ phase ${pd.n}'s tech stack is not the owner's choice yet: ${STACK_FILE} is ${stackWhat(ss.state)}${strict ? ' (GSD_SKIP_GUARD=1 — finishing anyway)' : ' — gsdt-flow-next ' + pd.n + ' (finishing anyway)'}\n`;
+  }
+  // the owner test (src/accept.ts acceptStep): the reviewer tested the screens against what was agreed
+  const as = acceptStep(worktree, pd.pd, pd.p, mainCheckout);
+  if (as.open) {
+    if (strict && !skip) {
+      return {
+        ok: false,
+        stderr:
+          stderr +
+          `✗ phase ${pd.n}'s owner test is not done (flow = strict): the acceptance step is ${as.state} — ${as.why}.\n` +
+          `  In the phase worktree: gsdt-flow-next ${pd.n} (its acceptance step: gsdt-accept run ${pd.n})   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n`,
+      };
+    }
+    stderr += `⚠ phase ${pd.n}'s owner test is not done: the acceptance step is ${as.state} — ${as.why}${strict ? ' (GSD_SKIP_GUARD=1 — finishing anyway)' : ` — gsdt-flow-next ${pd.n} (finishing anyway)`}\n`;
   }
   if (!strict || skip) return { ok: true, stderr };
   const why = validationProblem(pd.pd, pd.p, worktree);

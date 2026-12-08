@@ -24,6 +24,7 @@ import { uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, 
 import { domainBeforeDiscuss, domainGate } from '../domain.ts';
 import type { DomainStep } from '../domain.ts';
 import { STACK_FILE, stackStep, stackWhat } from '../stack.ts';
+import { acceptStep } from '../accept.ts';
 
 export const HELP = `
 gsdt-flow-next — which phase-flow step comes next, read from the phase folder.
@@ -68,6 +69,9 @@ Order:
                since (screens only)
   ui-look      <P>-UI-LOOK.md: every picture and rule     gsdt-ui look
                answered, for that capture
+  acceptance   <P>-ACCEPTANCE.md for that capture and     gsdt-accept run
+               the requirements, no fail left (screens;
+               the owner test, by the reviewer)
   verify-work  a <P>-*UAT.md not pending/partial          /gsd-verify-work
                (the pages are checked before the user is asked to try them)
   code-review  <P>-REVIEW.md; not clean → <P>-REVIEW-FIX  /gsd-code-review [--fix]
@@ -101,6 +105,13 @@ design-system, layout, ui-check, ui-look and ui-approve are the UI gates
 (lib/ui.sh); \`ui_gates = off\` in .gsd.conf drops them. Phases whose UI-SPEC
 predates them skip the two pre-spec steps; a phase whose UI-REVIEW.md is
 already on the base branch skips the three checks of the rendered pages.
+
+acceptance is the owner test (src/accept.ts acceptStep): the repo's reviewer
+plays the business owner who never saw the code, writes test scenarios from
+the requirements, they are walked in a browser, it judges the pictures. Only
+for a phase with screens, after the look; \`acceptance = off\` in .gsd.conf, a
+skipped UI check, or the UI exemption above drops it. Its unclear lines are
+what verify-work asks the user.
 
 review_provider = claude|codex|agy|custom selects the independent reviewer
 (agy = Antigravity, Gemini models).
@@ -585,6 +596,27 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says how). A bad line means: fix the page and check again`);
     }
   }
+  // 8c acceptance — the owner test (src/accept.ts acceptStep, THE answer): the repo's reviewer, who
+  // never saw the code, tests the phase against what was agreed, on the pictures of the checked
+  // pages. It opens once the look is done for the current capture; --all previews it while the
+  // check or the look is open (a new check is a new capture).
+  const AS = acceptStep(REPO, pd, P, findMain(REPO, env) || REPO, env);
+  const lookOpen = gstep === 'ui-check' || gstep === 'ui-look';
+  if (AS.state !== 'none' && (AS.open || lookOpen)) {
+    const arel = `${relPd}/${P}-ACCEPTANCE.md`;
+    const commitBoth = `commit ${arel} and ${relPd}/${P}-ACCEPTANCE-TESTS.md`;
+    const fallback = `Exit 3 = it could not run (${arel} says why: status: error). A reviewer with no run of its own (agy, custom), or one that cannot run here: a fresh helper that has not seen the code takes the room (gsdt-accept run ${N} --print-brief, then gsdt-accept run ${N} --from <file> --reviewer "<agent> (fallback: <why>)"), once per reviewer stage`;
+    const what = `the owner test: the reviewer (${RP}) plays the business owner who never saw the code — it writes test scenarios from the requirements, they are walked in a browser in this worktree (start the app first), and it judges the pictures`;
+    const overrule = `take the line to the owner and, after the owner's yes, record it: gsdt-accept overrule ${N} <A-id> --by "<who>: <why>". Never argue with the reviewer in the file`;
+    if (lookOpen && !AS.open) emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `after the look: ${what}`);
+    else if (lookOpen) emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `after the look — ${AS.why}: ${what}`);
+    else if (AS.state === 'missing') emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `${AS.why}: ${what}. A fail line exits 1: fix the screen (then gsdt-ui check ${N} and this again), or ${overrule}. ${fallback}`);
+    else if (AS.state === 'stale') emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `${AS.why}: run it again — a new capture walks and judges the kept scenarios again, changed requirements start over. ${fallback}`);
+    else if (AS.error) emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `${AS.why}: fix what could not run (start the app, the sign-in, the reviewer), then run it again. ${fallback}`);
+    else emit('acceptance', '', `gsdt-ui check ${N}, gsdt-ui look ${N}, then gsdt-accept run ${N}`, '', `${AS.why} (see ${arel}). Fix the screen, then check and look again and re-run the test; or, when the line is the owner's call, ${overrule}`);
+  }
+  // the unclear lines of a passed owner test are all verify-work asks the user about what was agreed
+  const askOnly = AS.state === 'ok' && AS.unclear.length > 0 ? `. The owner test (${P}-ACCEPTANCE.md) passed: of what was agreed, ask the user only these: ${AS.unclear.join('; ')}` : '';
   // 9 verify-work
   let uats = '';
   let open = '';
@@ -598,9 +630,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (st === 'pending' || st === 'partial') open += ` ${n}(${st})`;
   }
   if (uats === '') {
-    emit('verify-work', `/gsd-verify-work ${N}`, '', '', `agent-driven UAT walk (Playwright/screenshots), recorded as agent-verified: start the app in this worktree first and try every item yourself; ask the user only what you could not check, and say what you already saw. Use headless Playwright (no window) — never the user's own browser (Claude in Chrome, the browser pane, open <url>)${UI === 'yes' && workflowFlag(REPO, 'deep_verify') !== 'true' ? '. Deep verify is off (workflow.deep_verify): turn it on in .planning/config.json so an agent clicks through the new screens before the walk' : ''}`);
+    emit('verify-work', `/gsd-verify-work ${N}`, '', '', `agent-driven UAT walk (Playwright/screenshots), recorded as agent-verified: start the app in this worktree first and try every item yourself; ask the user only what you could not check, and say what you already saw. Use headless Playwright (no window) — never the user's own browser (Claude in Chrome, the browser pane, open <url>)${UI === 'yes' && workflowFlag(REPO, 'deep_verify') !== 'true' ? '. Deep verify is off (workflow.deep_verify): turn it on in .planning/config.json so an agent clicks through the new screens before the walk' : ''}${askOnly}`);
   } else if (open !== '') {
-    emit('verify-work', `/gsd-verify-work ${N}`, '', '', `open UAT items:${open}`);
+    emit('verify-work', `/gsd-verify-work ${N}`, '', '', `open UAT items:${open}${askOnly}`);
   }
   // 10 code review
   if (!has('REVIEW.md')) {

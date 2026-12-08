@@ -49,6 +49,7 @@ import {
   uxRules,
 } from '../ui.ts';
 import type { TaskDef } from '../ui.ts';
+import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
 
 class Quit extends Error {
   code: number;
@@ -547,6 +548,12 @@ function run(argv: string[]): number {
 
     case 'sheet': {
       if (!isFile(`${SHOTS_DIR}/index.html`)) die(`no sheet yet — run: gsdt-ui check ${N}`);
+      // the owner test's result lines on top, when <P>-ACCEPTANCE.md counts for this capture
+      // (docs/plan-acceptance.md §6); an older block goes when it no longer does
+      const sheet = `${SHOTS_DIR}/index.html`;
+      const html = readFileSync(sheet, 'utf8');
+      const withAccept = acceptSheetApply(html, acceptSheetBlock(PD, P));
+      if (withAccept !== html) writeFileSync(sheet, withAccept);
       echo(`${SHOTS_DIR}/index.html`);
       if (process.stdout.isTTY) {
         const opener = WIN ? 'explorer' : commandOnPath('open') ? 'open' : commandOnPath('xdg-open') ? 'xdg-open' : '';

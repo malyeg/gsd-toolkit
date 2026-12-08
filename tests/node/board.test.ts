@@ -66,7 +66,7 @@ describe('the board page', () => {
       path: '/r/shop',
       phases: [
         { n: '1', title: 'Catalog', plans: { done: 1, total: 1 }, stage: 'done', branch: null, worktree: null, next: null, sessions: [] },
-        { n: '2', title: 'Cart tk-abc123', plans: { done: 0, total: 1 }, stage: 'plan', branch: 'phase-2-cart', worktree: '/r/shop-wt', next: 'execute', sessions: [sess('working', 'shop-2-cart'), sess('asking', 'shop-2-<b>', 'One phase or two?')] },
+        { n: '2', title: 'Cart tk-abc123', plans: { done: 0, total: 1 }, stage: 'plan', branch: 'phase-2-cart', worktree: '/r/shop-wt', next: 'acceptance', sessions: [sess('working', 'shop-2-cart'), sess('asking', 'shop-2-<b>', 'One phase or two?')] },
       ],
       batches: [{ branch: 'batch-1-fixes', worktree: '/r/b', sessions: [sess('background', 'fixes')] }],
       otherSessions: [{ ...sess('working', 'shop-planning', '', 130), where: 'main checkout' }, { ...sess('waiting', '', 'Done. Shall I publish?'), where: 'poc' }],
@@ -119,6 +119,7 @@ describe('the board page', () => {
     assert.match(cards, /1 in work · 2 other sessions · 2 todos/);
     assert.match(cards, />Cart<\/span>/, 'the ticket tag is hidden');
     assert.match(cards, /Could not read it: no ROADMAP/);
+    assert.match(cards, />owner test</, 'the acceptance step reads as the owner test');
   });
   it('a hidden tab reads nothing; it reads again when it is looked at', async () => {
     const r = await run(false);

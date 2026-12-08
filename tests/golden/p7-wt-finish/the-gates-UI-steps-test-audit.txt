@@ -149,6 +149,7 @@ Deleted branch phase-1-catalog (was f261b17).
 --- stderr
 ⚠ phase 1 has screens and its UI steps are open: the rendered pages were never checked (no 01-UI-CHECK.md) — next: gsdt-ui check 1
   (GSD_SKIP_GUARD=1 — finishing anyway)
+⚠ phase 1's owner test is not done: the acceptance step is missing — the owner test never ran (no 01-ACCEPTANCE.md) — gsdt-flow-next 1 (finishing anyway)
 
 --- files left behind
 ── log
@@ -215,6 +216,7 @@ Deleted branch phase-1-catalog (was 9471a3f).
 
 --- stderr
 ⚠ phase 1 has screens and its UI steps are open: the rendered pages were never checked (no 01-UI-CHECK.md) — next: gsdt-ui check 1
+⚠ phase 1's owner test is not done: the acceptance step is missing — the owner test never ran (no 01-ACCEPTANCE.md) — gsdt-flow-next 1 (finishing anyway)
 
 --- files left behind
 ── log

@@ -85,7 +85,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const ago = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 const yours = (s) => s.state === 'waiting' || s.state === 'asking';
 const dotOf = (ss) => ss.some(yours) ? 'you' : ss.length ? 'work' : 'idle';
-const STEP = { 'verify-work': 'test it', 'code-review': 'code review', 'ui-check': 'check pages', 'ui-look': 'look at pages', 'ui-approve': 'your yes on pages', 'design-system': 'design system', 'ui-phase': 'screen spec', 'ui-decision': 'screens?', done: 'ready to land' };
+const STEP = { 'verify-work': 'test it', 'code-review': 'code review', 'ui-check': 'check pages', 'ui-look': 'look at pages', 'acceptance': 'owner test', 'ui-approve': 'your yes on pages', 'design-system': 'design system', 'ui-phase': 'screen spec', 'ui-decision': 'screens?', done: 'ready to land' };
 const stepName = (s) => STEP[s] ?? s;
 // the ticket tag (tk-<id>) at the end of a title is for the tools, not for reading
 const clean = (t) => String(t ?? '').replace(/\\s+tk-[a-z0-9]+$/i, '');
