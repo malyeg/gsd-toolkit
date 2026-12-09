@@ -16,6 +16,22 @@ import { uiGates } from './ui.ts';
 /** GSD_CONTEXT_BIG_KIB — a GSD planning file, or AGENTS.md, over this is noted */
 export const CONTEXT_BIG_KIB = 32;
 
+/** a CLAUDE.md over this is noted: Claude loads it whole at the start of every session */
+export const CLAUDE_MD_BIG_KIB = 16;
+
+/**
+ * Bytes of the "Technology Stack" block gsd-core writes into a CLAUDE.md
+ * (`<!-- GSD:stack-start … -->` to `<!-- GSD:stack-end -->`), 0 when none.
+ * gsd-core copies nearly all of research/STACK.md into it, so it is often most of the file.
+ */
+export function gsdStackBlockBytes(text: string): number {
+  const a = text.indexOf('<!-- GSD:stack-start');
+  if (a < 0) return 0;
+  const b = text.indexOf('<!-- GSD:stack-end -->', a);
+  if (b < 0) return 0;
+  return Buffer.byteLength(text.slice(a, b), 'utf8');
+}
+
 /** planning_max_kib default: a planning file over this is a warning (or, strict, stops gsdt-start) */
 export const PLANNING_MAX_KIB = 64;
 

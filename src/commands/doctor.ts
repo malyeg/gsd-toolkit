@@ -43,7 +43,9 @@ import {
   workflowFlag,
 } from '../common.ts';
 import {
+  CLAUDE_MD_BIG_KIB,
   CONTEXT_BIG_KIB,
+  gsdStackBlockBytes,
   PLANNING_READ_FILES,
   planningSize,
   agentHome,
@@ -1076,14 +1078,14 @@ class Doctor {
       ctxAgentsJson += `${ctxAgentsJson !== '' ? ',' : ''}{"name":"${p}","skills":${nSk},"skill_tokens":${Math.floor(cSk / 4)},"agents":${nAg},"agent_tokens":${Math.floor(cAg / 4)},"hideable":[${hide}]}`;
     }
     /** quiet: the file is already in a warning, so only the --json context entry */
-    const bigFile = (rel: string, why: string, quiet = false): void => {
+    const bigFile = (rel: string, why: string, quiet = false, limitKib = CONTEXT_BIG_KIB): void => {
       let b = 0;
       try {
         b = statSync(`${MAIN}/${rel}`).size;
       } catch {
         return;
       }
-      if (!(b > CONTEXT_BIG_KIB * 1024)) return;
+      if (!(b > limitKib * 1024)) return;
       if (!quiet) note(`${rel} is ${Math.floor(b / 1024)} KiB (${tokensFmt(b)}) — ${why}`);
       ctxFilesJson += `${ctxFilesJson !== '' ? ',' : ''}{"path":"${jstr(rel)}","kib":${Math.floor(b / 1024)},"tokens":${Math.floor(b / 4)},"fix":"${jstr(why)}"}`;
     };
@@ -1109,6 +1111,17 @@ class Doctor {
       bigFile('AGENTS.md', 'Codex reads only the first 32 KiB by default (project_doc_max_bytes); move rarely needed parts into docs it can open');
     }
     if (provSet.includes(',claude,')) {
+      // Claude loads CLAUDE.md and .claude/CLAUDE.md whole at the start of every session.
+      for (const rel of ['CLAUDE.md', '.claude/CLAUDE.md']) {
+        const text = readFileText(`${MAIN}/${rel}`);
+        if (text === null) continue;
+        const stack = gsdStackBlockBytes(text);
+        const why =
+          stack > CLAUDE_MD_BIG_KIB * 1024 / 2
+            ? `Claude loads it at the start of every session; ${Math.floor(stack / 1024)} KiB of it is gsd-core's Technology Stack block, a copy of the stack research: replace the text between <!-- GSD:stack-start --> and <!-- GSD:stack-end --> with one line that points to .planning/research/STACK.md (or .planning/codebase/STACK.md)`
+            : 'Claude loads it at the start of every session; move rarely needed parts into docs it can open when it needs them';
+        bigFile(rel, why, false, CLAUDE_MD_BIG_KIB);
+      }
       tip('claude: for CLAUDE.md, memory, MCP servers and plugins, run /doctor and /skill-doctor in a Claude session; /context shows the real numbers');
     }
 

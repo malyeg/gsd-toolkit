@@ -52,6 +52,12 @@ rest and points at them.
 4. **AGENTS.md** (Codex configured): a note when the repo's `AGENTS.md` is over
    32 KiB — Codex reads only the first 32 KiB by default
    (`project_doc_max_bytes`).
+   **CLAUDE.md** (Claude configured): a note when `CLAUDE.md` or
+   `.claude/CLAUDE.md` is over 16 KiB — Claude loads it whole at the start of
+   every session. When over half of 16 KiB is gsd-core's Technology Stack block
+   (`<!-- GSD:stack-start -->`, nearly all of `research/STACK.md` copied in by
+   `/gsd-new-project`), the note says to replace that block's text with one line
+   that points to the STACK.md file.
 5. **`--json`** gets a `context` object: `agents` [{name, skills,
    skill_tokens, agents, agent_tokens, hideable [{group, skills, tokens}]}] and
    `big_files` [{path, kib, tokens, fix}].

@@ -7,6 +7,10 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Unreleased
+
+- **`gsdt-doctor` notes a big CLAUDE.md.** Claude loads `CLAUDE.md` and `.claude/CLAUDE.md` whole at the start of every session. Over 16 KiB is now a note in the context section (and in `--json` `big_files`). When most of it is the Technology Stack block that `/gsd-new-project` copies from `research/STACK.md`, the note says so and how to shrink it: one project had 31 KiB (~8k tokens) of it in every session.
+
 ## 0.21.0
 
 - **An owner test by a reviewer who never saw the code.** The builder tested what it built, so its test followed the code: a screen that worked but did the wrong thing for the business passed, and you were the first outside tester. Now a phase with screens has a new flow step, `acceptance` ("the owner test"), after the UI look and before verify work. The repo's reviewer (`review_provider`) plays the business owner: in a throwaway folder outside the repo with only the requirements (`<P>-SPEC.md`; with none, the phase's goal and success criteria from the roadmap), the user and the jobs of `<P>-LAYOUT.md`, the knowledge base and the pictures of the last passed UI check, it writes its own test scenarios in plain words (at most 15, made-up data marked `UAT`). The toolkit walks them in a browser, a picture after each step, and the reviewer judges the pictures: `pass`, `fail` or `unclear` for each, with the picture that shows it. One retry round for a scenario whose steps named the wrong button.

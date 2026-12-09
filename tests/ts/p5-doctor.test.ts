@@ -327,6 +327,7 @@ const S: Sc[] = [
   },
   { name: 'context: skills in codex dir', setup: (c) => { repoSc(c); conf(c, 'base = develop\nproviders = codex\n'); for (const s of FLOW_SKILLS) write(path.join(c.home, `.agents/skills/gsd-${s}/SKILL.md`), `---\nname: gsd-${s}\ndescription: d\n---\n`); write(path.join(c.home, '.codex/agents/gsd-a.toml'), 'name = "a"\ndescription = "d"\n'); } },
   { name: 'big planning files', setup: (c) => { repoSc(c); const big = Array.from({ length: 900 }, (_, i) => `filler line ${i} that is long enough to fill the roadmap up`).join('\n'); writeFileSync(path.join(c.repo, '.planning/ROADMAP.md'), `# Roadmap\n\n### Phase 1: One\n\n### Phase 2: Two\n${big}\n`); writeFileSync(path.join(c.repo, '.planning/STATE.md'), big.repeat(2)); }, expect: /KiB/ },
+  { name: 'big .claude/CLAUDE.md with a GSD stack block', setup: (c) => { repoSc(c); write(path.join(c.repo, '.claude/CLAUDE.md'), `# P\n\n<!-- GSD:stack-start source:research/STACK.md -->\n## Technology Stack\n${'- a stack line that gsd-core copied in\n'.repeat(600)}<!-- GSD:stack-end -->\n`); }, expect: /Technology Stack block/ },
   { name: 'big AGENTS.md with codex', setup: (c) => { repoSc(c); conf(c, 'base = develop\nproviders = codex\n'); writeFileSync(path.join(c.repo, 'AGENTS.md'), 'x'.repeat(40000)); }, expect: /Codex reads only/ },
   // P13: no perl and no python is fine now: no T003/T006 finding, no note (newOnly asserts that)
   { name: 'no perl', farm: ['perl'], expect: /T022/, newOnly: true },
