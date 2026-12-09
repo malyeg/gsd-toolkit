@@ -84,6 +84,9 @@
         ]
       }
     ]
+  },
+  "env": {
+    "CLAUDE_CODE_PLUGIN_DIRS": "<PKG>/mods/gsdt-flow-fresh"
   }
 }
 

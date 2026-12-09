@@ -40,6 +40,8 @@
     "dist/",
     "src/launch.mjs",
     "lib/vendor/",
+    "mods/",
+    "!mods/*/.claude-plugin/types/",
     "shims/",
     "skills/",
     "VERSION",

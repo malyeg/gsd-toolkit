@@ -70,10 +70,11 @@ test('pack', { skip: SKIP }, () => {
   const miss = want.filter((n) => !list.includes(`dist/bin/${n}.js`));
   is('every bin entry is in the tarball', miss.join(' '), '');
   for (const f of ['src/launch.mjs', 'dist/commands/start.js', 'dist/tracker/cli.js', 'shims/scripts/hooks/gsdt-worktree-guard.sh',
-    'skills/gsdt-flow/SKILL.md', 'lib/vendor/axe-core/axe.min.js', 'VERSION', 'LICENSE']) {
+    'skills/gsdt-flow/SKILL.md', 'lib/vendor/axe-core/axe.min.js', 'mods/gsdt-flow-fresh/hooks/register.ts', 'mods/gsdt-flow-fresh/.claude-plugin/plugin.json', 'VERSION', 'LICENSE']) {
     ok(`ships ${f}`, list.includes(f));
   }
-  is('no TypeScript sources shipped', list.filter((l) => /\.ts$/.test(l)).length, 0);
+  // the Claude mod is the one .ts shipped: Claude Code compiles a mod's module itself
+  is('no TypeScript sources shipped', list.filter((l) => /\.ts$/.test(l) && !l.startsWith('mods/')).length, 0);
   is('no bash/python/perl libs shipped', list.filter((l) => /^lib\/[^/]+\.(sh|py|pl)$|^lib\/tracker\//.test(l)).length, 0);
   is('no tests or install.sh shipped', list.filter((l) => /^tests\/|^install\.sh$|^tools\//.test(l)).length, 0);
 });

@@ -74,6 +74,14 @@ suggestion; `gsdt-flow-next` decides what comes next.
 | `done` | Print the finish line. Do **not** run `gsdt-finish` unless the user says so: it deletes the directory this session stands in and must be the session's last action. |
 
 After every step: run `gsdt-flow-next` again. Loop until `step=done`.
+When this skill was started with `--ui` or `--no-ui` after the phase number,
+pass that flag to every `gsdt-flow-next` call.
+
+In Claude, the gsd-toolkit mod `gsdt-flow-fresh` may end the turn right after a
+`gsdt-flow-next` call that names a new step, with a note `gsdt-flow-fresh: …
+Do nothing more in this turn.` Then do nothing more: the session is cleared and
+`/gsdt-flow` starts that step again in a fresh one. Nothing is lost: every step
+reads its inputs from the phase folder.
 Before executing a `then=` follow-up, validate that exact command too:
 `gsdt-worktree-guard --command <gsd-command> --args "<phase and flags>" --repo "$PWD"`.
 Stop on a nonzero exit. A preview (`--all`) is not permission to execute future

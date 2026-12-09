@@ -49,6 +49,9 @@ What it does:
     (refuses /gsd-new-project and /gsd-ingest-docs before gsdt-init), the
     SessionStart hook that loads gsdt-rules in a set-up repo, and gsdt-notify (a
     desktop notification when a session in a set-up repo waits for you)
+  - Claude: adds the gsdt-flow-fresh mod to CLAUDE_CODE_PLUGIN_DIRS in ~/.claude/settings.json
+    (your other folders kept): each /gsdt-flow step of a phase starts in a cleared
+    session (GSDT_FLOW_FRESH=0 turns it off)
   - installs gsd-core (npx) for each agent that has none
   - npm install: moves a 0.10.x release install off ~/.local/bin (its gsd*-links, its runtime);
     from a git checkout it leaves that install alone and says so
@@ -58,7 +61,7 @@ What it does:
 Options:
   --agent <claude|codex>   an agent to set up (repeatable); default: the recorded ones, else claude
   --all-agents             claude and codex
-  --no-user-hook           no user hooks (and remove ours)
+  --no-user-hook           no user hooks and no gsdt-flow-fresh mod (and remove ours)
   --no-core                do not install gsd-core
   -h, --help               this text
 
@@ -222,10 +225,45 @@ function installSkills(pkg: string, provider: string, skillDir: string): void {
   }
 }
 
+// ── the gsdt-flow-fresh mod ──────────────────────────────────────────────────
+
+/** the mod's folder in the package, the last two parts of it (how an older copy is told apart) */
+export const FLOW_MOD = 'mods/gsdt-flow-fresh';
+
+/**
+ * Names the package's gsdt-flow-fresh mod in env.CLAUDE_CODE_PLUGIN_DIRS of the parsed user settings
+ * (on), or takes it out (off), in place; userHook writes the file. Other folders keep their order; a
+ * gsdt-flow-fresh folder of another copy of the toolkit (an older npm root, a checkout) is replaced.
+ * Returns whether the mod is named now.
+ */
+export function flowModApply(data: Map<string, JVal>, mode: 'on' | 'off', pkg: string): boolean {
+  const dir = shellPath(path.join(pkg, FLOW_MOD));
+  const env = data.get('env');
+  if (env !== undefined && !(env instanceof Map)) return false;
+  const cur = env instanceof Map ? env.get('CLAUDE_CODE_PLUGIN_DIRS') : undefined;
+  if (cur !== undefined && typeof cur !== 'string') return false;
+  const current = cur ?? '';
+  const sep = WIN ? ';' : ':';
+  const isOurs = (p: string): boolean => p.replace(/\\/g, '/').replace(/\/+$/, '').endsWith(`/${FLOW_MOD}`);
+  const kept = current.split(sep).filter((p) => p !== '' && !isOurs(p));
+  const on = mode === 'on' && isDir(dir);
+  if (on) kept.push(dir);
+  const next = kept.join(sep);
+  if (next === current) return on;
+  if (next === '') {
+    if (env instanceof Map) {
+      env.delete('CLAUDE_CODE_PLUGIN_DIRS');
+      if (env.size === 0) data.delete('env');
+    }
+  } else if (env instanceof Map) env.set('CLAUDE_CODE_PLUGIN_DIRS', next);
+  else data.set('env', new Map<string, JVal>([['CLAUDE_CODE_PLUGIN_DIRS', next]]));
+  return on;
+}
+
 // ── the Claude user hooks ────────────────────────────────────────────────────
 
 /** the python `user_hook()` of lib/install-copy.sh (the old copy installer), same bytes out */
-export function userHook(provider: string, mode: 'on' | 'off', binDir: string): void {
+export function userHook(provider: string, mode: 'on' | 'off', binDir: string, pkg?: string): void {
   if (provider !== 'claude') return;
   const settings = providerUserHookFile(provider) as string;
   if (mode !== 'on' && !isFile(settings)) return;
@@ -322,6 +360,7 @@ export function userHook(provider: string, mode: 'on' | 'off', binDir: string): 
     }
   }
   if (hooks.size === 0) data.delete('hooks');
+  const modOn = pkg !== undefined && flowModApply(data, mode, pkg);
   const next = `${dumpJson(data)}\n`;
   if (next !== text) {
     // write through a symlink (dotfile repos link settings.json) and keep the mode
@@ -339,6 +378,7 @@ export function userHook(provider: string, mode: 'on' | 'off', binDir: string): 
     out(`✔ ${provider} user hook: /gsd-new-project only after gsdt-init → ${settings}\n`);
     out(`✔ ${provider} user hook: sessions in a set-up repo load gsdt-rules → ${settings}\n`);
     out(`✔ ${provider} user hook: a session waiting for you in a set-up repo shows a notification (gsdt-notify) → ${settings}\n`);
+    if (modOn) out(`✔ ${provider}: each /gsdt-flow step starts in a cleared session (the gsdt-flow-fresh mod) → ${settings}\n`);
   } else if (next !== text) {
     out(`✂ ${provider} user hook removed from ${settings}\n`);
   }
@@ -509,7 +549,7 @@ export function main(argv: string[]): number {
   }
 
   for (const p of providers) installSkills(pkg, p, skillDirs[p] as string);
-  for (const p of providers) userHook(p, mode, bin);
+  for (const p of providers) userHook(p, mode, bin, pkg);
   // From a git checkout the 0.10.x install is another copy of the toolkit that may still be in use:
   // leave it, say so. (GSD_SETUP_MODE=npm|checkout is for tests.)
   if ((nz(process.env.GSD_SETUP_MODE) ?? installMode(pkg)) === 'checkout') {

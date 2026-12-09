@@ -422,6 +422,31 @@ test('manifest: written, reused (agents kept), --no-user-hook removes the hooks 
   assert.equal((read(settingsOf(w)) ?? '').includes('gsdt-'), false);
 });
 
+test('flow mod: added to CLAUDE_CODE_PLUGIN_DIRS, other folders kept, an old copy replaced, removed with --no-user-hook', () => {
+  const w = world();
+  const env = { GSD_BIN_DIR: w.bin };
+  const mod = path.join(PKG, 'mods', 'gsdt-flow-fresh');
+  const dirsOf = (): unknown => (JSON.parse(read(settingsOf(w)) ?? '{}') as { env?: Record<string, string> }).env?.CLAUDE_CODE_PLUGIN_DIRS;
+  write(settingsOf(w), JSON.stringify({ env: { CLAUDE_CODE_PLUGIN_DIRS: '/a:/old/npm/gsd-toolkit/mods/gsdt-flow-fresh:/b', KEEP: '1' } }, null, 2) + '\n');
+  const r1 = setup(w, ['--agent', 'claude'], env);
+  assert.equal(r1.rc, 0, r1.err);
+  assert.equal(dirsOf(), `/a:/b:${mod}`);
+  assert.match(read(settingsOf(w)) ?? '', /"KEEP": "1"/);
+  // a second run changes nothing
+  const before = read(settingsOf(w));
+  setup(w, [], env);
+  assert.equal(read(settingsOf(w)), before);
+  // --no-user-hook takes ours out and keeps the rest
+  setup(w, ['--no-user-hook'], env);
+  assert.equal(dirsOf(), '/a:/b');
+  // alone in the list: the variable goes
+  const w2 = world();
+  setup(w2, ['--agent', 'claude'], env);
+  assert.equal((JSON.parse(read(settingsOf(w2)) ?? '{}') as { env?: Record<string, string> }).env?.CLAUDE_CODE_PLUGIN_DIRS, mod);
+  setup(w2, ['--no-user-hook'], env);
+  assert.equal((JSON.parse(read(settingsOf(w2)) ?? '{}') as { env?: unknown }).env, undefined);
+});
+
 test('manifest: a recorded skill dir is reused', () => {
   const w = world();
   const dir = path.join(w.root, 'myskills');

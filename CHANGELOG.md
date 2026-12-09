@@ -9,6 +9,7 @@ becomes its release notes.
 
 ## Unreleased
 
+- **Each flow step starts in a fresh session (Claude).** `/gsdt-flow` ran every step of a phase in one session, so each step began with what the earlier ones left: 100–240k tokens, re-read on every call, plus 5–11 compactions a phase. A new Claude Code mod, `gsdt-flow-fresh`, ends the turn when `gsdt-flow-next` names a new step and the session holds 100k tokens or more, then runs `/clear` and `/gsdt-flow <N>` again by itself; the step reads its inputs from the phase folder as before. `gsdt-setup` adds the mod's folder to `CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json` (your other folders kept; `--no-user-hook` takes it out). `GSDT_FLOW_FRESH=0` turns it off, `GSDT_FLOW_FRESH_MIN=<tokens>` moves the limit. Codex is unchanged.
 - **`gsdt-doctor` notes a big CLAUDE.md.** Claude loads `CLAUDE.md` and `.claude/CLAUDE.md` whole at the start of every session. Over 16 KiB is now a note in the context section (and in `--json` `big_files`). When most of it is the Technology Stack block that `/gsd-new-project` copies from `research/STACK.md`, the note says so and how to shrink it: one project had 31 KiB (~8k tokens) of it in every session.
 
 ## 0.21.0
