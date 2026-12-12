@@ -1,6 +1,6 @@
 ---
 name: gsdt-domain
-description: "Be the business analyst a project does not have. Six uses. seed: fill the project's knowledge base (.planning/domain/) once, from its past decisions, its own notes and the sources the user names. study: before a phase is discussed, learn its field and write <P>-BRIEFING.md. draft: write the detailed requirements yourself (<P>-REQS-DRAFT.md) with marked guesses and the few decisions only the owner can make. review: check a draft for business gaps as a second reviewer who did not write it. keep: after discuss, save the lasting facts. accept: the owner test of built screens against what was agreed (gsdt-accept run, a fail, the owner's overrule), and gsdt-accept audit for closed phases and old apps. The flow steps study, draft, gap-review, approve, keep and acceptance name the part to read. Use when the user wants requirements written, asks what a feature is missing or whether the app still does what was agreed, wants the agent to know the field first, or names a document or site to learn from."
+description: "Be the business analyst a project does not have. Six uses. seed: fill the project's knowledge base (.planning/domain/) once, from its past decisions, its own notes and the sources the user names. study: before a phase is discussed, learn its field and write <P>-BRIEFING.md. draft: write the detailed requirements yourself (<P>-REQS-DRAFT.md) with marked guesses and the few decisions only the owner can make. review: check a draft for business gaps as a second reviewer who did not write it. keep: after discuss, save the lasting facts. accept: the owner test of built screens against what was agreed (gsdt-accept run, a fail, the owner's overrule), and gsdt-accept audit for closed phases and old apps. The flow steps study, draft, gap-review, approve, keep and acceptance name the part to follow. Use when the user wants requirements written, asks what a feature is missing or whether the app still does what was agreed, wants the agent to know the field first, or names a document or site to learn from."
 ---
 
 # gsdt-domain — the business analyst the project does not have
@@ -14,8 +14,10 @@ When the screens are built, a reviewer who never saw the code tests them
 against what was agreed, as he would before saying yes.
 
 Start it through the active provider's skill mechanism (Claude:
-`/gsdt-domain seed | study | draft | review | keep | accept …`; Codex: `$gsdt-domain …`),
-or read the part the flow step names.
+`/gsdt-domain seed | study | draft | review | keep | accept …`; Codex: `$gsdt-domain …`).
+In a flow step, load the whole skill first, then follow the part the step
+names. An agent with no skill mechanism reads the whole file (`gsdt-domain
+skill` prints its path).
 
 Five rules carry all of it:
 

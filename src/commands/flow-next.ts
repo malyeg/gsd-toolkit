@@ -341,29 +341,29 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // discuss, then keep. domainGate (src/domain.ts) is the one answer; --all
   // lists every domain step still to come by the same table.
   const DG = domainGate(REPO, pd, P, env);
-  const skillNote = 'gsdt-domain skill prints the path of the skill file, for an agent with no skill folder';
+  const skillLoad = 'first load the gsdt-domain skill, whole, before any work of this step: through your skill mechanism, or with none read the whole file (gsdt-domain skill prints its path); a grep of a few lines is not loading it';
   const domainEmit = (s: DomainStep, open: boolean): void => {
     const why = open ? `${DG.why}. ` : '';
     const rel = (suffix: string): string => `${relPd}/${P}-${suffix}`;
     switch (s) {
       case 'study':
-        emit('study', '', `commit ${rel('BRIEFING.md')}`, '', `${why}the gsdt-domain skill, part study → ${rel('BRIEFING.md')} (level: light, targeted, full or skip, on its first lines; the ask under ## The ask). It runs alone; then a five-line "what I learned". ${skillNote}`);
+        emit('study', '', `commit ${rel('BRIEFING.md')}`, '', `${why}${skillLoad}. Then its part study → ${rel('BRIEFING.md')} (level: light, targeted, full or skip, on its first lines; the ask under ## The ask). It runs alone; then a five-line "what I learned"`);
         break;
       case 'draft':
-        emit('draft', '', `commit ${rel('REQS-DRAFT.md')}`, '', `${why}the gsdt-domain skill, part draft → ${rel('REQS-DRAFT.md')} (never named ${P}-SPEC.md). ${skillNote}`);
+        emit('draft', '', `commit ${rel('REQS-DRAFT.md')}`, '', `${why}${skillLoad}. Then its part draft → ${rel('REQS-DRAFT.md')} (never named ${P}-SPEC.md)`);
         break;
       case 'gap-review': {
-        let note = `${why}the gsdt-domain skill, parts draft and review. Exit 3 = the reviewer could not run: a fresh helper reviews at once (gsdt-reqs review ${N} --print-brief, then --from <file> --reviewer "<agent> (fallback: <why>)"); the writer never reviews its own draft.`;
-        if (open && DG.needSecond) note = `${why}a second review by a fresh helper that has not seen the draft being made, on the strong model, with the brief of gsdt-reqs review ${N} --print-brief, handed in with gsdt-reqs review ${N} --from <file> --second --reviewer "<who>" (or --no-second "<why>"). Do not touch the draft until both are in.`;
+        let note = `its parts draft and review. Exit 3 = the reviewer could not run: a fresh helper reviews at once (gsdt-reqs review ${N} --print-brief, then --from <file> --reviewer "<agent> (fallback: <why>)"); the writer never reviews its own draft.`;
+        if (open && DG.needSecond) note = `a second review by a fresh helper that has not seen the draft being made, on the strong model, with the brief of gsdt-reqs review ${N} --print-brief, handed in with gsdt-reqs review ${N} --from <file> --second --reviewer "<who>" (or --no-second "<why>"). Do not touch the draft until both are in.`;
         if (!open && DG.level === 'full') note += ' A full phase gets two reviewers (the gsdt-domain skill says how).';
-        emit('gap-review', open && DG.reviewCounts ? '' : `gsdt-reqs review ${N}`, `check each finding against its source, fix ${rel('REQS-DRAFT.md')}, write one line per finding under ## Answers in ${rel('GAP-REVIEW.md')}, commit`, '', `${note} ${skillNote}`);
+        emit('gap-review', open && DG.reviewCounts ? '' : `gsdt-reqs review ${N}`, `check each finding against its source, fix ${rel('REQS-DRAFT.md')}, write one line per finding under ## Answers in ${rel('GAP-REVIEW.md')}, commit`, '', `${why}${skillLoad}. Then ${note}`);
         break;
       }
       case 'approve':
-        emit('approve', '', `gsdt-reqs approve ${N}, then commit`, `show ${rel('REQS-SHEET.md')} to the user and wait for the yes; write the answers under ## Your answers in the sheet, in their words with the date, and commit before gsdt-reqs approve. Never take a yes from memory`, `${why}the gsdt-domain skill, "The sheet and the yes": the one page with one answer line is the exception to one question at a time. ${skillNote}`);
+        emit('approve', '', `gsdt-reqs approve ${N}, then commit`, `show ${rel('REQS-SHEET.md')} to the user and wait for the yes; write the answers under ## Your answers in the sheet, in their words with the date, and commit before gsdt-reqs approve. Never take a yes from memory`, `${why}${skillLoad}. Then "The sheet and the yes": the one page with one answer line is the exception to one question at a time`);
         break;
       case 'keep':
-        emit('keep', '', `commit ${rel('DOMAIN.md')}`, '', `${why}the gsdt-domain skill, part keep → ${rel('DOMAIN.md')}: the lasting facts (read gsdt-domain facts --base first and reuse its keys), or nothing: <why>. Never write .planning/domain/ from a phase. ${skillNote}`);
+        emit('keep', '', `commit ${rel('DOMAIN.md')}`, '', `${why}${skillLoad}. Then its part keep → ${rel('DOMAIN.md')}: the lasting facts (read gsdt-domain facts --base first and reuse its keys), or nothing: <why>. Never write .planning/domain/ from a phase`);
         break;
     }
   };

@@ -451,8 +451,16 @@ test('domain steps: every step in order from a fresh claim; --all', () => {
   assert.equal(dstep(wt, '--all'), 'study\ndraft\ngap-review\napprove\ndiscuss\nkeep\nui-decision\nplan\nreview\nverify-work\ncode-review\nvalidate\nsecure\ndone', '--all: every domain step to come, in order');
   const o = dn(wt).stdout;
   assert.match(o, /^then=commit \.planning\/phases\/02-open-approvals\/02-BRIEFING\.md$/m);
-  assert.match(o, /^note=.*the gsdt-domain skill, part study/m);
-  assert.match(o, /gsdt-domain skill prints the path/, 'each note names gsdt-domain skill');
+  assert.match(o, /^note=.*first load the gsdt-domain skill, whole, before any work of this step.*\. Then its part study/m, 'study: load the skill first, then the part');
+  const domainSteps = ['study', 'draft', 'gap-review', 'approve', 'keep'];
+  let seen = 0;
+  for (const block of dn(wt, '--all').stdout.split(/^--$/m)) {
+    const st = vals(block, 'step')[0] ?? '';
+    if (!domainSteps.includes(st)) continue;
+    seen++;
+    assert.match(block, /^note=(?:[^\n]*?\. )?first load the gsdt-domain skill, whole, before any work of this step/m, `${st}: the note says to load the skill first`);
+  }
+  assert.equal(seen, domainSteps.length, '--all: every domain step was checked');
   assert.equal(count(o, /^run=/), 0, 'study: no run=');
   write(p('BRIEFING.md'), 'level: targeted\n\n## The ask\n\nOpen approvals.\n');
   assert.equal(dstep(wt), 'draft');
@@ -465,7 +473,7 @@ test('domain steps: every step in order from a fresh claim; --all', () => {
   assert.equal(rv.status, 0, rv.out);
   assert.equal(dstep(wt), 'gap-review', 'a finding without its answer');
   assert.equal(count(dn(wt).stdout, /^run=/), 0, 'run= is not printed once a review counts');
-  assert.match(dn(wt).stdout, /^note=finding\(s\) without an answer line under ## Answers: G1/m);
+  assert.match(dn(wt).stdout, /^note=finding\(s\) without an answer line under ## Answers: G1\. first load the gsdt-domain skill, whole, before any work of this step/m, 'answers missing: why, then the load');
   writeFileSync(p('GAP-REVIEW.md'), `${readFileSync(p('GAP-REVIEW.md'), 'utf8')}\n## Answers\n\n- G1: partly — the rule is narrower; fixed\n`);
   assert.equal(dstep(wt), 'approve');
   const ap = dn(wt).stdout;

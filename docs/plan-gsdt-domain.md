@@ -254,8 +254,9 @@ What each step prints (`emit`):
 | `approve` | — | stop: show `<P>-REQS-SHEET.md` to the user and wait for the yes; then `gsdt-reqs approve <N>` and commit |
 | `keep` | — | note: part keep → `<P>-DOMAIN.md`; then: commit it |
 
-Each note also names `gsdt-domain skill` (it prints the path of the skill
-file), for an agent that has no skill folder.
+Each note starts (after the why) by saying to load the whole gsdt-domain
+skill first, before any work of the step; with no skill mechanism, read the
+whole file (`gsdt-domain skill` prints its path).
 
 **Every step ends in a commit** of what it wrote. A hand-off to another
 provider, or a session that stopped, then finds everything in the phase folder
