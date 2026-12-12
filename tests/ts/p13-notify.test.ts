@@ -91,6 +91,9 @@ test('noteFor: only a wait, only in a set-up repo', () => {
   assert.equal(n({ hook_event_name: 'Notification', notification_type: 'idle_prompt', cwd: R })?.body, 'is waiting for you');
   assert.equal(n({ hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', cwd: R })?.body, 'has a question for you');
   assert.equal(n({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: R }), null);
+  // Codex: an approval prompt mid-turn
+  assert.equal(n({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', turn_id: 't', cwd: R, session_id: 'c' })?.body, 'asks for your approval');
+  assert.equal(n({ hook_event_name: 'PermissionRequest', cwd: plain }), null);
   for (const e of ['Stop', 'UserPromptSubmit', 'SessionEnd', 'SessionStart']) assert.equal(n({ hook_event_name: e, cwd: R, message: 'x' }), null, e);
   for (const t of ['auth_success', 'agent_completed', 'elicitation_response', 'quota_auto_resume_fired']) {
     assert.equal(n({ hook_event_name: 'Notification', notification_type: t, cwd: R }), null, t);
@@ -141,4 +144,18 @@ test('gsdt-notify --hook: silent, exit 0, runs the notifier once per session; GS
   quiet(run(ev('SessionEnd', { reason: 'other' })));
   assert.ok(!existsSync(`${notes}/one.json`));
   assert.equal(readFileSync(log, 'utf8').split('\n').length - 1, 2, 'no notification for UserPromptSubmit, Stop, SessionEnd');
+  // Codex: no CLAUDE_* in the hook's env; transcript_path null; PermissionRequest notifies, the others only note
+  const cx = { CLAUDE_PID: '', CLAUDE_PROJECT_DIR: '' };
+  const cev = (event: string, more: Record<string, unknown> = {}) => JSON.stringify({ hook_event_name: event, cwd: R, session_id: 'cx', transcript_path: null, model: 'gpt-5', permission_mode: 'default', ...more });
+  const note = () => JSON.parse(readFileSync(`${notes}/cx.json`, 'utf8')) as { state: string; provider: string; pid: number; transcript: string };
+  quiet(run(cev('UserPromptSubmit', { turn_id: 't1', prompt: 'hello' }), cx));
+  assert.deepEqual([note().state, note().provider, note().transcript], ['working', 'codex', '']);
+  assert.equal(note().pid, process.pid, "the hook's parent: here the test, in a session Codex");
+  quiet(run(cev('PermissionRequest', { turn_id: 't1', tool_name: 'Bash', tool_input: { command: 'git push' } }), cx));
+  assert.equal(note().state, 'asking');
+  quiet(run(cev('Stop', { turn_id: 't1', stop_hook_active: false, last_assistant_message: 'Done?' }), cx));
+  assert.equal(note().state, 'waiting');
+  quiet(run(JSON.stringify({ hook_event_name: 'SessionEnd', cwd: R, session_id: 'cx', transcript_path: null, reason: 'other' }), cx));
+  assert.ok(!existsSync(`${notes}/cx.json`));
+  assert.deepEqual(readFileSync(log, 'utf8').split('\n').slice(2, -1), ['GSD · hooked|asks for your approval'], 'one notification: the approval prompt');
 });

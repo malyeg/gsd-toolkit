@@ -32,6 +32,7 @@ import {
   skillOwned,
 } from '../common.ts';
 import { coreSync } from '../core.ts';
+import { codexHooksMissing } from '../hook-paths.ts';
 import { providerListValidate, providerSkillRoot, providerUserHookFile } from '../provider.ts';
 import { WIN, shellPath } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
@@ -49,6 +50,11 @@ What it does:
     (refuses /gsd-new-project and /gsd-ingest-docs before gsdt-init), the
     SessionStart hook that loads gsdt-rules in a set-up repo, and gsdt-notify (a
     desktop notification when a session in a set-up repo waits for you)
+  - Codex: registers the same user-level hooks in ~/.codex/hooks.json (your other hooks and
+    keys kept): SessionStart loads gsdt-rules; UserPromptSubmit runs the guard on a typed
+    $gsd-… (or /gsd-…) and notes the session; Stop, PermissionRequest and SessionEnd run
+    gsdt-notify (gsdt-list sees the session; a notification when it waits for your approval).
+    Codex runs them only after you approve them once: open Codex and type /hooks
   - Claude: adds the gsdt-flow-fresh mod to CLAUDE_CODE_PLUGIN_DIRS in ~/.claude/settings.json
     (your other folders kept): each /gsdt-flow step of a phase starts in a cleared
     session (GSDT_FLOW_FRESH=0 turns it off), and a Fable session switches to Opus
@@ -56,20 +62,20 @@ What it does:
   - installs gsd-core (npx) for each agent that has none
   - npm install: moves a 0.10.x release install off ~/.local/bin (its gsd*-links, its runtime);
     from a git checkout it leaves that install alone and says so
-  - records the choices in \${XDG_CONFIG_HOME:-~/.config}/gsd/setup-manifest; the next run
-    keeps the recorded agents (a given --agent is added to them)
+  - records the choices in \${XDG_CONFIG_HOME:-~/.config}/gsd/setup-manifest (also the Codex
+    hooks file it wrote); the next run keeps the recorded agents (a given --agent is added to them)
 
 Options:
   --agent <claude|codex>   an agent to set up (repeatable); default: the recorded ones, else claude
   --all-agents             claude and codex
-  --no-user-hook           no user hooks and no gsdt-flow-fresh mod (and remove ours)
+  --no-user-hook           no user hooks (Claude and Codex) and no gsdt-flow-fresh mod (and remove ours)
   --no-core                do not install gsd-core
   -h, --help               this text
 
 The hooks run the commands from the bin dir: GSD_BIN_DIR, else the first PATH folder
 holding this package's gsdt-worktree-guard (npm's bin dir after npm i -g).
 
-Env: GSD_BIN_DIR, GSD_CLAUDE_SKILL_DIR, GSD_CODEX_SKILL_DIR, GSD_CLAUDE_SETTINGS,
+Env: GSD_BIN_DIR, GSD_CLAUDE_SKILL_DIR, GSD_CODEX_SKILL_DIR, GSD_CLAUDE_SETTINGS, GSD_CODEX_HOOKS,
      GSD_OLD_BIN_DIR (the 0.10.x bin dir, default ~/.local/bin), GSD_NO_CORE=1
 `;
 
@@ -261,27 +267,12 @@ export function flowModApply(data: Map<string, JVal>, mode: 'on' | 'off', pkg: s
   return on;
 }
 
-// ── the Claude user hooks ────────────────────────────────────────────────────
+// ── the user hooks (Claude: settings.json, Codex: hooks.json) ───────────────
 
-/** the python `user_hook()` of lib/install-copy.sh (the old copy installer), same bytes out */
-export function userHook(provider: string, mode: 'on' | 'off', binDir: string, pkg?: string): void {
-  if (provider !== 'claude') return;
-  const settings = providerUserHookFile(provider) as string;
-  if (mode !== 'on' && !isFile(settings)) return;
-  // Windows: Claude Code runs hooks in Git Bash — C:/… paths, the npm bin dir's extensionless sh shims
-  binDir = shellPath(binDir);
-  const guard = `${binDir}/gsdt-worktree-guard`;
-  const rules = `${binDir}/gsdt-rules`;
-  const notifier = `${binDir}/gsdt-notify`;
-  if (guard.includes("'")) {
-    out(`• ${provider} user hook skipped: the bin path holds a quote\n`);
-    return;
-  }
-  const cmd = `[ ! -x '${guard}' ] || exec '${guard}' --global`;
-  const rulesCmd = `[ ! -x '${rules}' ] || exec '${rules}' --hook`;
-  const notifyCmd = `[ ! -x '${notifier}' ] || exec '${notifier}' --hook`;
-  mkdirSync(path.dirname(settings), { recursive: true });
+type HookFile = { text: string | null; data: Map<string, JVal> };
 
+/** Reads a user hook file the way python read it (text mode); null = left unchanged (the line said why). */
+function readHookFile(settings: string, provider: string): HookFile | null {
   let text: string | null = null;
   let data: JVal;
   try {
@@ -296,13 +287,157 @@ export function userHook(provider: string, mode: 'on' | 'off', binDir: string, p
       throw e;
     } else {
       out(`⚠ ${settings} is not valid JSON; left unchanged (no ${provider} user hook)\n`);
-      return;
+      return null;
     }
   }
   if (!(data instanceof Map) || (data.has('hooks') && !(data.get('hooks') instanceof Map))) {
     out(`⚠ ${settings} has an unexpected shape; left unchanged (no ${provider} user hook)\n`);
+    return null;
+  }
+  return { text, data };
+}
+
+/** one of the toolkit's own hooks (the program name + its flag) — gsd-worktree-guard / gsd-rules: the names before 0.10.0, replaced too */
+const ourHook = (h: JVal): boolean => {
+  const c = h instanceof Map ? h.get('command') : undefined;
+  const s = typeof c === 'string' ? c : '';
+  return (/gsdt?-worktree-guard/.test(s) && s.includes('--global')) || (/gsdt?-rules/.test(s) && s.includes('--hook')) || (/gsdt-notify/.test(s) && s.includes('--hook'));
+};
+
+/**
+ * Takes the toolkit's own hooks out of the events of `wanted` and (on) adds `wanted` at the end of
+ * each event's list; every other hook stays where it is. false = an event is not a list (said, left
+ * unchanged).
+ */
+function applyHooks(hooks: Map<string, JVal>, wanted: Array<[string, string | null, string]>, mode: 'on' | 'off', settings: string, provider: string): boolean {
+  for (const event of wanted.map((w) => w[0]).filter((e) => hooks.has(e))) {
+    const groups = hooks.get(event) as JVal;
+    if (!Array.isArray(groups)) continue;
+    const kept: JVal[] = [];
+    for (const g of groups) {
+      if (g instanceof Map && Array.isArray(g.get('hooks'))) {
+        const list = g.get('hooks') as JVal[];
+        const rest = list.filter((h) => !ourHook(h));
+        if (rest.length === 0 && list.length > 0) continue;
+        g.set('hooks', rest);
+      }
+      kept.push(g);
+    }
+    if (kept.length > 0) hooks.set(event, kept);
+    else hooks.delete(event);
+  }
+  if (mode === 'on') {
+    for (const [event] of wanted) {
+      if (hooks.has(event) && !Array.isArray(hooks.get(event))) {
+        out(`⚠ ${settings}: hooks.${event} is not a list; left unchanged (no ${provider} user hook)\n`);
+        return false;
+      }
+    }
+    for (const [event, matcher, c] of wanted) {
+      const e = new Map<string, JVal>();
+      if (matcher !== null) e.set('matcher', matcher);
+      e.set('hooks', [new Map<string, JVal>([['type', 'command'], ['command', c]])]);
+      if (!hooks.has(event)) hooks.set(event, []);
+      (hooks.get(event) as JVal[]).push(e);
+    }
+  }
+  return true;
+}
+
+/** writes `next` when it differs: through a symlink (dotfile repos link the file), keeping its mode */
+function writeHookFile(settings: string, text: string | null, next: string): void {
+  if (next === text) return;
+  const real = realpathLoose(settings);
+  const tmp = `${real}.gsd-tmp`;
+  writeFileSync(tmp, next);
+  try {
+    chmodSync(tmp, statSync(real).mode & 0o7777);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+  }
+  renameSync(tmp, real);
+}
+
+/** the command a hook runs: the program from the bin dir and fixed flags; a program that is gone is a no-op */
+const hookCmd = (prog: string, flag: string): string => `[ ! -x '${prog}' ] || exec '${prog}' ${flag}`;
+
+/**
+ * The Codex user hooks in ~/.codex/hooks.json (Codex's format: the same nesting as Claude's
+ * hooks). Codex runs a hook only after the user approved it with /hooks, and the approval is
+ * tied to the hook's text: so each command is the bin dir path and fixed flags only, the same
+ * bytes from release to release. An old file is read as it is; other keys and hooks stay.
+ */
+export function codexHookWanted(binDir: string): Array<[string, string | null, string]> {
+  const guard = hookCmd(`${binDir}/gsdt-worktree-guard`, '--global');
+  const rules = hookCmd(`${binDir}/gsdt-rules`, '--hook');
+  const notifier = hookCmd(`${binDir}/gsdt-notify`, '--hook');
+  return [
+    ['SessionStart', null, rules],
+    // a typed $gsd-… (or /gsd-…) prompt: rule 0 outside a set-up repo, every rule inside one
+    ['UserPromptSubmit', null, guard],
+    // the session's note for gsdt-list (src/sessions.ts), and a notification when it waits
+    ['UserPromptSubmit', null, notifier],
+    ['Stop', null, notifier],
+    ['PermissionRequest', null, notifier],
+    ['SessionEnd', null, notifier],
+  ];
+}
+
+/** the line gsdt-setup prints after writing the Codex hooks (D4: the owner approves them once) */
+export const CODEX_APPROVE = '• codex: the hooks wait for a one-time approval — open Codex and type /hooks';
+
+function codexHook(mode: 'on' | 'off', binDir: string): void {
+  const provider = 'codex';
+  const settings = providerUserHookFile(provider) as string;
+  if (mode !== 'on' && !isFile(settings)) return;
+  binDir = shellPath(binDir);
+  if (binDir.includes("'")) {
+    out(`• ${provider} user hook skipped: the bin path holds a quote\n`);
     return;
   }
+  if (mode === 'on') mkdirSync(path.dirname(settings), { recursive: true });
+  const f = readHookFile(settings, provider);
+  if (f === null) return;
+  const { text, data } = f;
+  if (!data.has('hooks')) data.set('hooks', new Map());
+  const hooks = data.get('hooks') as Map<string, JVal>;
+  if (!applyHooks(hooks, codexHookWanted(binDir), mode, settings, provider)) return;
+  if (hooks.size === 0) data.delete('hooks');
+  const next = `${dumpJson(data)}\n`;
+  writeHookFile(settings, text, next);
+  if (mode === 'on') {
+    out(`✔ ${provider} user hook: $gsd-new-project only after gsdt-init, and the strict rules on a typed $gsd-… → ${settings}\n`);
+    out(`✔ ${provider} user hook: sessions in a set-up repo load gsdt-rules → ${settings}\n`);
+    out(`✔ ${provider} user hook: a session waiting for your approval in a set-up repo shows a notification, and gsdt-list sees it (gsdt-notify) → ${settings}\n`);
+    out(`${CODEX_APPROVE}\n`);
+  } else if (next !== text) {
+    out(`✂ ${provider} user hook removed from ${settings}\n`);
+  }
+}
+
+/** the python `user_hook()` of lib/install-copy.sh (the old copy installer), same bytes out */
+export function userHook(provider: string, mode: 'on' | 'off', binDir: string, pkg?: string): void {
+  if (provider === 'codex') return codexHook(mode, binDir);
+  if (provider !== 'claude') return;
+  const settings = providerUserHookFile(provider) as string;
+  if (mode !== 'on' && !isFile(settings)) return;
+  // Windows: Claude Code runs hooks in Git Bash — C:/… paths, the npm bin dir's extensionless sh shims
+  binDir = shellPath(binDir);
+  const guard = `${binDir}/gsdt-worktree-guard`;
+  const rules = `${binDir}/gsdt-rules`;
+  const notifier = `${binDir}/gsdt-notify`;
+  if (guard.includes("'")) {
+    out(`• ${provider} user hook skipped: the bin path holds a quote\n`);
+    return;
+  }
+  const cmd = hookCmd(guard, '--global');
+  const rulesCmd = hookCmd(rules, '--hook');
+  const notifyCmd = hookCmd(notifier, '--hook');
+  mkdirSync(path.dirname(settings), { recursive: true });
+
+  const f = readHookFile(settings, provider);
+  if (f === null) return;
+  const { text, data } = f;
   const hc = data.get('hooksConfig');
   const hcOff = hc instanceof Map && hc.get('enabled') === false;
   if (mode === 'on' && (data.get('disableAllHooks') === true || hcOff)) {
@@ -323,58 +458,11 @@ export function userHook(provider: string, mode: 'on' | 'off', binDir: string, p
     ['Stop', null, notifyCmd],
     ['SessionEnd', null, notifyCmd],
   ];
-  const ours = (h: JVal): boolean => {
-    const c = h instanceof Map ? h.get('command') : undefined;
-    const s = typeof c === 'string' ? c : '';
-    // gsd-worktree-guard / gsd-rules: the names before 0.10.0, replaced too
-    return (/gsdt?-worktree-guard/.test(s) && s.includes('--global')) || (/gsdt?-rules/.test(s) && s.includes('--hook')) || (/gsdt-notify/.test(s) && s.includes('--hook'));
-  };
-  for (const event of wanted.map((w) => w[0]).filter((e) => hooks.has(e))) {
-    const groups = hooks.get(event) as JVal;
-    if (!Array.isArray(groups)) continue;
-    const kept: JVal[] = [];
-    for (const g of groups) {
-      if (g instanceof Map && Array.isArray(g.get('hooks'))) {
-        const list = g.get('hooks') as JVal[];
-        const rest = list.filter((h) => !ours(h));
-        if (rest.length === 0 && list.length > 0) continue;
-        g.set('hooks', rest);
-      }
-      kept.push(g);
-    }
-    if (kept.length > 0) hooks.set(event, kept);
-    else hooks.delete(event);
-  }
-  if (mode === 'on') {
-    for (const [event] of wanted) {
-      if (hooks.has(event) && !Array.isArray(hooks.get(event))) {
-        out(`⚠ ${settings}: hooks.${event} is not a list; left unchanged (no ${provider} user hook)\n`);
-        return;
-      }
-    }
-    for (const [event, matcher, c] of wanted) {
-      const e = new Map<string, JVal>();
-      if (matcher !== null) e.set('matcher', matcher);
-      e.set('hooks', [new Map<string, JVal>([['type', 'command'], ['command', c]])]);
-      if (!hooks.has(event)) hooks.set(event, []);
-      (hooks.get(event) as JVal[]).push(e);
-    }
-  }
+  if (!applyHooks(hooks, wanted, mode, settings, provider)) return;
   if (hooks.size === 0) data.delete('hooks');
   const modOn = pkg !== undefined && flowModApply(data, mode, pkg);
   const next = `${dumpJson(data)}\n`;
-  if (next !== text) {
-    // write through a symlink (dotfile repos link settings.json) and keep the mode
-    const real = realpathLoose(settings);
-    const tmp = `${real}.gsd-tmp`;
-    writeFileSync(tmp, next);
-    try {
-      chmodSync(tmp, statSync(real).mode & 0o7777);
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-    }
-    renameSync(tmp, real);
-  }
+  writeHookFile(settings, text, next);
   if (mode === 'on') {
     out(`✔ ${provider} user hook: /gsd-new-project only after gsdt-init → ${settings}\n`);
     out(`✔ ${provider} user hook: sessions in a set-up repo load gsdt-rules → ${settings}\n`);
@@ -564,6 +652,10 @@ export function main(argv: string[]): number {
   const lines = [`providers\t${list}`];
   if (mode !== 'on') lines.push(`user_hook\t${mode}`);
   for (const p of providers) lines.push(`${p}_skills\t${realpathLoose(skillDirs[p] as string)}`);
+  // the Codex hooks file it wrote (a line only when there are hooks in it)
+  if (mode === 'on' && providers.includes('codex') && codexHooksMissing(providerUserHookFile('codex') as string).length === 0) {
+    lines.push(`codex_hooks\t${providerUserHookFile('codex') as string}`);
+  }
   lines.push(`bin\t${bin}`);
   mkdirSync(path.dirname(manifestFile), { recursive: true });
   const tmp = `${manifestFile}.tmp`;

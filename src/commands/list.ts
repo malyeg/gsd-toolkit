@@ -13,7 +13,7 @@ import path from 'node:path';
 import { git, isDir, isFile, lf, pendingTodos } from '../common.ts';
 import { flowNext } from './flow-next.ts';
 import { DOMAIN_DIR, domainStatus } from '../domain.ts';
-import { ago, readSessions, type SessionNote, type SessionState } from '../sessions.ts';
+import { ago, readSessions, type SessionNote, type SessionProvider, type SessionState } from '../sessions.ts';
 import { staleHooksNotice } from '../provider.ts';
 import { updateNotice } from '../version.ts';
 
@@ -60,12 +60,13 @@ COLUMNS
 
   Under the table, "in flight": one line per attached phase or batch
   worktree — the phase's next flow step (what gsdt-flow-next says there)
-  and its Claude sessions: ◆ your turn (the session stopped or asks you
-  something; the line under it is what it last said), ▶ working, · no
-  session seen. "other sessions" are Claude sessions of this repo outside
-  those worktrees (the main checkout, a side worktree). Sessions are
-  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
-  their next turn on; Codex sessions are not seen.
+  and its Claude and Codex sessions (a Codex one is marked "codex"):
+  ◆ your turn (the session stopped or asks you something; the line under
+  it is what it last said), ▶ working, · no session seen. "other
+  sessions" are sessions of this repo outside those worktrees (the main
+  checkout, a side worktree). Sessions are noted on this machine by the
+  gsdt-notify user hooks (gsdt-setup; Codex: after you approve them with
+  /hooks), from their next turn on.
 
   Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
@@ -207,8 +208,8 @@ function wrapWt(p: Phase, w: number): string[] {
   return out;
 }
 
-/** One Claude session, as the "in flight" section shows it. */
-export type FlightSession = { state: SessionState; since: number; title: string; last: string };
+/** One Claude or Codex session, as the "in flight" section shows it. */
+export type FlightSession = { state: SessionState; since: number; title: string; last: string; provider: SessionProvider };
 /** Worktrees and sessions in flight (the section under the table). */
 export type Flight = {
   /** ms since the epoch */
@@ -226,7 +227,8 @@ const stateMark = (s: SessionState): string => (s === 'waiting' || s === 'asking
 export function renderFlight(f: Flight, idOf: (branch: string) => string, termcols: number): string {
   if (f.rows.length === 0 && f.others.length === 0) return '';
   const clipTo = (s: string, w: number): string => (len(s) <= w ? s : `${Array.from(s).slice(0, Math.max(1, w - 1)).join('')}…`);
-  const what = (s: FlightSession, id: string): string => `${STATE_TEXT[s.state]} ${ago(f.now - s.since)}${s.title !== '' && s.title !== id ? ` · ${s.title}` : ''}`;
+  // a Codex session says so; a Claude one (the default) keeps the line it always had
+  const what = (s: FlightSession, id: string): string => `${STATE_TEXT[s.state]} ${ago(f.now - s.since)}${s.provider === 'codex' ? ' · codex' : ''}${s.title !== '' && s.title !== id ? ` · ${s.title}` : ''}`;
   const said = (s: FlightSession, indent: number): string => (s.last !== '' && (s.state === 'waiting' || s.state === 'asking') ? `${' '.repeat(indent)}${clipTo(s.last, Math.max(20, termcols - indent))}\n` : '');
   let out = '';
   if (f.rows.length > 0) {
@@ -517,7 +519,7 @@ function perlSubstr(s: string, n: number): string {
 
 const lineList = (s: string): string[] => s.split('\n').filter((l) => l !== '');
 
-/** What is in flight in this repo: its attached phase/batch worktrees (with the phase's next flow step) and its Claude sessions. Read-only. */
+/** What is in flight in this repo: its attached phase/batch worktrees (with the phase's next flow step) and its Claude and Codex sessions. Read-only. */
 export function buildFlight(main: string, branches: string[], batches: string[], wt: Map<string, string>, notes: SessionNote[], now: number = Date.now()): Flight {
   const real = (p: string): string => {
     try {
@@ -526,7 +528,7 @@ export function buildFlight(main: string, branches: string[], batches: string[],
       return normalizePath(p);
     }
   };
-  const view = (n: SessionNote): FlightSession => ({ state: n.state, since: n.since, title: n.title, last: n.last });
+  const view = (n: SessionNote): FlightSession => ({ state: n.state, since: n.since, title: n.title, last: n.last, provider: n.provider });
   const mainReal = real(main);
   const taken = new Set<string>();
   const rows: Flight['rows'] = [];
@@ -597,7 +599,7 @@ export type RepoStatus = {
   milestone?: string;
   phases: (PhaseRow & { next: string | null; sessions: FlightSession[] })[];
   batches: { branch: string; worktree: string | null; sessions: FlightSession[] }[];
-  /** Claude sessions of this repo outside the phase and batch worktrees */
+  /** Claude and Codex sessions of this repo outside the phase and batch worktrees */
   otherSessions: (FlightSession & { where: string })[];
   todos: { files: number; boxes: number };
   /** the keys of disputed facts in .planning/domain/ (only when there are some) */

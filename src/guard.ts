@@ -6,6 +6,10 @@
 // The Claude hook payload is read the way the bash guard read it with jq
 // (the fallback Python reader is gone): `.command_name // .tool_input.skill`,
 // `.command_args // .tool_input.args`, `.cwd`.
+// A Codex UserPromptSubmit payload (`hook_event_name: "UserPromptSubmit"`, `prompt`, no
+// `command_name` / `tool_input`) is read from the typed text: a first word `$gsd-x` or `/gsd-x`
+// is the command, the rest its args (codexPrompt). A Claude UserPromptSubmit never reaches the
+// guard (gsdt-setup registers it on UserPromptExpansion and PreToolUse(Skill) only).
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { WIN } from './spawn.ts';
 import path from 'node:path';
@@ -94,7 +98,18 @@ const truthy = (v: unknown): boolean => v !== undefined && v !== null && v !== f
 /** not missing and not null (jq can index `null`, but not `false`) */
 const truthy2 = (v: unknown): boolean => v !== undefined && v !== null;
 
-type Payload = { ok: true; cmd: string; args: string; cwd: string } | { ok: false };
+type Payload = { ok: true; cmd: string; args: string; cwd: string; codex: boolean } | { ok: false };
+
+/**
+ * A typed Codex prompt → the command and args the Claude path would give: the first word must be
+ * `$name` or `/name` (leading blanks skipped); anything else (plain words, gsdt-start's launch
+ * sentence, a skill named later in the text) is no command ('').
+ */
+export function codexPrompt(prompt: string): { cmd: string; args: string } {
+  const m = /^[ \t\r\n]*[$/]([A-Za-z0-9_.:-]+)(?:[ \t\r\n]+([\s\S]*))?$/.exec(prompt);
+  if (m === null) return { cmd: '', args: '' };
+  return { cmd: m[1] as string, args: (m[2] ?? '').replace(/[ \t\r\n]+$/, '') };
+}
 
 /** jq semantics of the bash guard: type checks, `//` fallbacks, `$( )` drops trailing newlines. */
 function readPayload(input: string): Payload {
@@ -105,6 +120,12 @@ function readPayload(input: string): Payload {
     return { ok: false };
   }
   if (!isObject(p)) return { ok: false };
+  if (p.hook_event_name === 'UserPromptSubmit' && !truthy(p.command_name) && !truthy2(p.tool_input)) {
+    if (typeof p.prompt !== 'string') return { ok: false };
+    const c = codexPrompt(p.prompt);
+    const cwd = typeof p.cwd === 'string' ? p.cwd : '';
+    return { ok: true, cmd: c.cmd, args: c.args, cwd: chomp(cwd), codex: true };
+  }
   const ti = p.tool_input;
   // jq: the `.tool_input.skill` / `.tool_input.args` alternative is evaluated only when the
   // first one is null/false, and indexing a tool_input that is neither null nor an object is an error
@@ -115,7 +136,7 @@ function readPayload(input: string): Payload {
   const args = truthy(p.command_args) ? p.command_args : truthy(targs) ? targs : '';
   if (typeof cmd !== 'string' || typeof args !== 'string') return { ok: false };
   const cwd = truthy(p.cwd) && typeof p.cwd === 'string' ? p.cwd : '';
-  return { ok: true, cmd: chomp(cmd), args: chomp(args), cwd: chomp(cwd) };
+  return { ok: true, cmd: chomp(cmd), args: chomp(args), cwd: chomp(cwd), codex: false };
 }
 
 /** the phases doctor T027 reports: merged (no phase branch), every plan ran, ROADMAP row not ticked */
@@ -197,8 +218,11 @@ export function guard(opts: GuardOpts): GuardResult {
   const GLOBAL = opts.global === true;
   const out: string[] = [];
   const done = (rc: number): GuardResult => ({ rc, stdout: '', stderr: out.join('') });
+  // a typed Codex prompt: the skills it names are run as `$name` there (a path such as .planning/x or scripts/gsdt-x stays)
+  let codex = false;
+  const sigil = (l: string): string => (codex ? l.replace(/(^|[\s(])\/(gsdt?-)/g, '$1$$$2') : l);
   const block = (...lines: string[]): GuardResult => {
-    for (const l of lines) out.push(`${l}\n`);
+    for (const l of lines) out.push(`${sigil(l)}\n`);
     return done(2);
   };
   const unreadable = (why: string): GuardResult => (GLOBAL ? done(0) : block(`BLOCKED: ${why}`));
@@ -216,6 +240,7 @@ export function guard(opts: GuardOpts): GuardResult {
     cmd = p.cmd.replace(/^\//, '');
     args = p.args;
     payloadCwd = p.cwd;
+    codex = p.codex;
   }
   if (cmd.startsWith('gsd:')) cmd = `gsd-${cmd.slice(4)}`; // namespaced form of a GSD skill
   if (cmd.includes(':gsd-')) cmd = cmd.slice(cmd.indexOf(':') + 1); // a plugin's form: gsd-core:gsd-plan-phase
@@ -235,7 +260,8 @@ export function guard(opts: GuardOpts): GuardResult {
   }
 
   const pick = (v: string | undefined): string => (v !== undefined && v !== '' ? v : '');
-  let dir = pick(opts.repo) || pick(env.CLAUDE_PROJECT_DIR) || payloadCwd || opts.cwd || process.cwd();
+  // a Codex payload's cwd wins over a CLAUDE_PROJECT_DIR the Codex process may have inherited
+  let dir = pick(opts.repo) || (codex ? payloadCwd : '') || pick(env.CLAUDE_PROJECT_DIR) || payloadCwd || opts.cwd || process.cwd();
   const top = git(dir, ['rev-parse', '--show-toplevel'], { env });
   if (top.status === 0) dir = chomp(top.stdout);
   let branch = branchOf(dir, env);

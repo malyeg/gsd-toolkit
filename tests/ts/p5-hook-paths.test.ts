@@ -192,3 +192,28 @@ test('staleHooks (user files, repo files, locations)', () => {
     }
   }
 });
+
+test('the Codex hooks.json gsdt-setup writes: same nesting, each gone program found; codexHooksMissing', async () => {
+  const { codexHookWanted } = await import('../../src/commands/setup.ts');
+  const { codexHooksMissing } = await import('../../src/hook-paths.ts');
+  const d = tmp();
+  const hooks: Record<string, unknown[]> = {};
+  for (const [event, , command] of codexHookWanted('/gone/bin')) (hooks[event] ??= []).push({ hooks: [{ type: 'command', command }] });
+  const file = write(`${d}/hooks.json`, JSON.stringify({ description: 'x', hooks }, null, 2));
+  const got = hookPaths([`user:${file}`]).split('\n').filter((l) => l !== '');
+  assert.deepEqual(
+    got.map((l) => l.split('\t').slice(1).join(' ')),
+    [
+      'user toolkit 1 SessionStart /gone/bin/gsdt-rules',
+      'user toolkit 2 UserPromptSubmit /gone/bin/gsdt-worktree-guard',
+      'user gsd 3 UserPromptSubmit /gone/bin/gsdt-notify',
+      'user gsd 4 Stop /gone/bin/gsdt-notify',
+      'user gsd 5 PermissionRequest /gone/bin/gsdt-notify',
+      'user gsd 6 SessionEnd /gone/bin/gsdt-notify',
+    ],
+  );
+  assert.deepEqual(codexHooksMissing(file), []);
+  assert.deepEqual(codexHooksMissing(`${d}/none.json`), ['SessionStart', 'UserPromptSubmit']);
+  assert.deepEqual(codexHooksMissing(write(`${d}/bad.json`, '{nope')), ['SessionStart', 'UserPromptSubmit']);
+  assert.deepEqual(codexHooksMissing(write(`${d}/half.json`, JSON.stringify({ hooks: { SessionStart: hooks.SessionStart } }))), ['UserPromptSubmit']);
+});

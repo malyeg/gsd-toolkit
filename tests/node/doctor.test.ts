@@ -814,6 +814,41 @@ describe('Claude sessions load the rules (T062)', () => {
   });
 });
 
+describe('Codex sessions load the toolkit hooks (a note, no code)', () => {
+  const I = path.join(WORK, 'instr');
+  const CH = path.join(WORK, 'codex-hooks.json');
+  const bin = fwd(path.join(PKG, 'bin'));
+  const cmd = (prog: string, flag: string): string => `[ ! -x '${bin}/${prog}' ] || exec '${bin}/${prog}' ${flag}`;
+  it('no hooks.json → a note naming the fix and /hooks', () => {
+    doc(I, { GSD_CODEX_HOOKS: path.join(WORK, 'no-codex-hooks.json') });
+    has(/no toolkit hooks in .*no-codex-hooks\.json \(SessionStart, UserPromptSubmit\) — Codex sessions do not load gsdt-rules, and a typed \$gsd-new-project is not refused; fix: .* --agent codex, then type \/hooks in Codex to approve them/);
+  });
+  it('…not a finding or a warning', () => {
+    json(I, { GSD_CODEX_HOOKS: path.join(WORK, 'no-codex-hooks.json') });
+    const j = JSON.parse(OUT) as { findings: unknown[]; warnings: unknown[]; notes: unknown[] };
+    assert.ok(!JSON.stringify([j.findings, j.warnings]).includes('no toolkit hooks in'), OUT);
+    assert.ok(JSON.stringify(j.notes).includes('no toolkit hooks in'), 'a --json note');
+  });
+  it('the hooks are there → pass, naming /hooks', () => {
+    writeFileSync(CH, `${JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: cmd('gsdt-rules', '--hook') }] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: cmd('gsdt-worktree-guard', '--global') }] }] } })}\n`);
+    doc(I, { GSD_CODEX_HOOKS: CH });
+    has('Codex sessions load the toolkit hooks');
+    hasnt('no toolkit hooks in');
+  });
+  it('installed with --no-user-hook → that note instead', () => {
+    write(path.join(HOME, '.config', 'gsd', 'setup-manifest'), 'providers\tclaude,codex\nuser_hook\toff\n');
+    doc(I, { GSD_CODEX_HOOKS: path.join(WORK, 'no-codex-hooks.json') });
+    has('Codex sessions get no toolkit hooks (installed with --no-user-hook)');
+    rmSync(path.join(HOME, '.config', 'gsd', 'setup-manifest'));
+  });
+  it('Codex not configured → nothing about its hooks', () => {
+    conf(I, 'base = develop\nproviders = claude\n');
+    doc(I, { GSD_CODEX_HOOKS: path.join(WORK, 'no-codex-hooks.json') });
+    hasnt(/Codex sessions|no toolkit hooks in/);
+    conf(I, 'base = develop\nproviders = claude,codex\n');
+  });
+});
+
 describe('doctor only reads', () => {
   it('the repo is unchanged', () => {
     const snap = (): string => `${git(R, ['status', '--porcelain']).stdout}${git(R, ['config', '--local', '--list']).stdout.split('\n').sort().join('\n')}`;

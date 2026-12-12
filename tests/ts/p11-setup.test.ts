@@ -154,6 +154,91 @@ test('user hook: the bin path with a quote is skipped', () => {
   assert.equal(existsSync(settingsOf(w)), false);
 });
 
+// ── the Codex user hooks ─────────────────────────────────────────────────────
+
+const codexHooksOf = (w: World): string => path.join(w.home, '.codex', 'hooks.json');
+type CodexFile = { description?: string; hooks?: Record<string, Array<{ matcher?: string; hooks?: Array<{ type?: string; command?: string; timeout?: number }> }>> };
+const commandsOf = (f: CodexFile, event: string): string[] => (f.hooks?.[event] ?? []).flatMap((g) => (g.hooks ?? []).map((h) => h.command ?? ''));
+
+test('codex hooks: written in Codex\'s format, the same bytes every run, the approval line', () => {
+  const w = world();
+  // GSD_CODEX_HOOKS names the file (CODEX_HOME is the default's folder)
+  const file = path.join(w.root, 'elsewhere', 'hooks.json');
+  const r = setup(w, ['--agent', 'codex'], { GSD_BIN_DIR: w.bin, GSD_CODEX_HOOKS: file });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(existsSync(codexHooksOf(w)), false, 'GSD_CODEX_HOOKS wins over CODEX_HOME');
+  const text = read(file) ?? '';
+  const g = (prog: string, flag: string): string => `[ ! -x '${w.bin}/${prog}' ] || exec '${w.bin}/${prog}' ${flag}`;
+  const f = JSON.parse(text) as CodexFile;
+  assert.deepEqual(Object.keys(f.hooks ?? {}), ['SessionStart', 'UserPromptSubmit', 'Stop', 'PermissionRequest', 'SessionEnd']);
+  assert.deepEqual(commandsOf(f, 'SessionStart'), [g('gsdt-rules', '--hook')]);
+  assert.deepEqual(commandsOf(f, 'UserPromptSubmit'), [g('gsdt-worktree-guard', '--global'), g('gsdt-notify', '--hook')]);
+  for (const e of ['Stop', 'PermissionRequest', 'SessionEnd']) assert.deepEqual(commandsOf(f, e), [g('gsdt-notify', '--hook')], e);
+  // no matcher (every source / tool), type command, nothing that changes between releases
+  for (const groups of Object.values(f.hooks ?? {})) for (const gr of groups) assert.deepEqual(Object.keys(gr), ['hooks']);
+  assert.ok(!text.includes(readFileSync(path.join(PKG, 'VERSION'), 'utf8').trim()), 'no version in a command');
+  assert.match(r.out, /✔ codex user hook: \$gsd-new-project only after gsdt-init/);
+  assert.match(r.out, /• codex: the hooks wait for a one-time approval — open Codex and type \/hooks\n/);
+  // a second run: byte-identical (Codex would ask for the approval again otherwise)
+  const r2 = setup(w, [], { GSD_BIN_DIR: w.bin, GSD_CODEX_HOOKS: file });
+  assert.equal(r2.rc, 0, r2.err);
+  assert.equal(read(file), text);
+  // claude only: no Codex file is created
+  const c = world();
+  assert.equal(setup(c, [], { GSD_BIN_DIR: c.bin }).rc, 0);
+  assert.equal(existsSync(codexHooksOf(c)), false);
+});
+
+test('codex hooks: foreign hooks and keys kept, ours replaced in place, --no-user-hook removes ours only', () => {
+  const w = world();
+  const mine = { type: 'command', command: 'echo mine', timeout: 5 };
+  write(
+    codexHooksOf(w),
+    JSON.stringify({
+      description: 'my hooks',
+      hooks: {
+        Stop: [{ hooks: [mine] }],
+        PreToolUse: [{ matcher: 'Bash', hooks: [mine] }],
+        // an older copy of ours (another bin dir), sharing a group with a foreign hook
+        SessionStart: [{ hooks: [{ type: 'command', command: "[ ! -x '/old/bin/gsdt-rules' ] || exec '/old/bin/gsdt-rules' --hook" }, mine] }],
+        UserPromptSubmit: [{ hooks: [{ type: 'command', command: "'/old/bin/gsdt-worktree-guard' --global" }] }],
+      },
+    }, null, 4) + '\n',
+  );
+  assert.equal(setup(w, ['--agent', 'codex'], { GSD_BIN_DIR: w.bin }).rc, 0);
+  const f = JSON.parse(read(codexHooksOf(w)) ?? '') as CodexFile;
+  assert.equal(f.description, 'my hooks');
+  assert.deepEqual(Object.keys(f.hooks ?? {}), ['Stop', 'PreToolUse', 'SessionStart', 'UserPromptSubmit', 'PermissionRequest', 'SessionEnd']);
+  assert.deepEqual((f.hooks?.Stop ?? [])[0], { hooks: [mine] });
+  assert.deepEqual(f.hooks?.PreToolUse, [{ matcher: 'Bash', hooks: [mine] }]);
+  assert.deepEqual((f.hooks?.SessionStart ?? [])[0], { hooks: [mine] }, 'the foreign hook keeps its group');
+  assert.equal(commandsOf(f, 'SessionStart').filter((c) => c.includes('gsdt-rules')).length, 1);
+  assert.ok(!(read(codexHooksOf(w)) ?? '').includes('/old/bin'));
+  assert.equal(commandsOf(f, 'UserPromptSubmit').filter((c) => c.includes('gsdt-worktree-guard')).length, 1);
+  // off: ours go, the user's stay (and the keys)
+  const off = setup(w, ['--no-user-hook'], { GSD_BIN_DIR: w.bin });
+  assert.match(off.out, /✂ codex user hook removed from /);
+  const g = JSON.parse(read(codexHooksOf(w)) ?? '') as CodexFile;
+  assert.deepEqual(g, { description: 'my hooks', hooks: { Stop: [{ hooks: [mine] }], PreToolUse: [{ matcher: 'Bash', hooks: [mine] }], SessionStart: [{ hooks: [mine] }] } });
+});
+
+test('codex hooks: a file it cannot read is left unchanged, with the ⚠ line', () => {
+  for (const [content, want] of [
+    ['{"hooks": ', /is not valid JSON; left unchanged \(no codex user hook\)/],
+    ['[1]', /has an unexpected shape; left unchanged \(no codex user hook\)/],
+    ['{"hooks": []}', /has an unexpected shape; left unchanged \(no codex user hook\)/],
+    ['{"hooks": {"Stop": {"x": 1}}}', /hooks\.Stop is not a list; left unchanged \(no codex user hook\)/],
+  ] as Array<[string, RegExp]>) {
+    const w = world();
+    write(codexHooksOf(w), content);
+    const r = setup(w, ['--agent', 'codex'], { GSD_BIN_DIR: w.bin });
+    assert.equal(r.rc, 0, r.err);
+    assert.match(r.out, want, content);
+    assert.equal(read(codexHooksOf(w)), content, content);
+    assert.ok(!r.out.includes('/hooks\n'), 'no approval line when nothing was written');
+  }
+});
+
 // ── bin dir ──────────────────────────────────────────────────────────────────
 
 test('bin dir: the first PATH folder holding this package\'s guard', () => {
@@ -398,14 +483,14 @@ test('manifest: written, reused (agents kept), --no-user-hook removes the hooks 
   assert.equal(r1.rc, 0, r1.err);
   assert.equal(
     read(mf),
-    `providers\tcodex\ncodex_skills\t${path.join(w.home, '.agents', 'skills')}\nbin\t${w.bin}\n`,
+    `providers\tcodex\ncodex_skills\t${path.join(w.home, '.agents', 'skills')}\ncodex_hooks\t${path.join(w.home, '.codex', 'hooks.json')}\nbin\t${w.bin}\n`,
   );
   // a second run: codex is kept; --agent claude is added (the given agents come first, as in install.sh)
   const r2 = setup(w, ['--agent', 'claude'], env);
   assert.equal(r2.rc, 0, r2.err);
   assert.equal(
     read(mf),
-    `providers\tclaude,codex\nclaude_skills\t${path.join(w.home, '.claude', 'skills')}\ncodex_skills\t${path.join(w.home, '.agents', 'skills')}\nbin\t${w.bin}\n`,
+    `providers\tclaude,codex\nclaude_skills\t${path.join(w.home, '.claude', 'skills')}\ncodex_skills\t${path.join(w.home, '.agents', 'skills')}\ncodex_hooks\t${path.join(w.home, '.codex', 'hooks.json')}\nbin\t${w.bin}\n`,
   );
   assert.match(read(settingsOf(w)) ?? '', /gsdt-worktree-guard/);
   // third: no args keeps both; then --no-user-hook
@@ -415,6 +500,8 @@ test('manifest: written, reused (agents kept), --no-user-hook removes the hooks 
   const r4 = setup(w, ['--no-user-hook'], env);
   assert.equal(r4.rc, 0, r4.err);
   assert.match(r4.out, /✂ claude user hook removed from /);
+  assert.match(r4.out, /✂ codex user hook removed from /);
+  assert.equal((read(path.join(w.home, '.codex', 'hooks.json')) ?? '').includes('gsdt-'), false);
   assert.equal((read(settingsOf(w)) ?? '').includes('gsdt-'), false);
   assert.match(read(mf) ?? '', /^providers\tclaude,codex\nuser_hook\toff\n/);
   // remembered: a plain run does not put the hooks back

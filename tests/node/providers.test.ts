@@ -1043,6 +1043,29 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
     assert.equal(seeded.replace(/^GSD toolkit rules[^\n]*\n\n/, '').replace(/\nProviders:[\s\S]*$/, '\n'), lf(rulesText('off', true, ['Foundation'], true)), 'the same text as rulesText(ui, true, reserved, fresh): this repo has no code and no roadmap yet');
   });
   it('seeded: still well under the 10 KB cut', () => assert.ok(Buffer.byteLength(seeded) < 6000, String(Buffer.byteLength(seeded))));
+  // Codex's SessionStart hook: no CLAUDE_PROJECT_DIR, the cwd in the payload; Codex adds at most
+  // about 2,500 tokens of hook output to the context
+  const codexStart = (cwd: string): string =>
+    JSON.stringify({ session_id: 's', transcript_path: null, cwd, hook_event_name: 'SessionStart', model: 'gpt-5', permission_mode: 'default', source: 'startup' });
+  it('Codex: the hook reads the cwd of the SessionStart payload', () => {
+    const o = run('rules', ['--hook'], { cwd: OUTSIDE, input: codexStart(R), env: { CLAUDE_PROJECT_DIR: undefined } });
+    assert.ok(o.status === 0 && o.stdout.startsWith('GSD toolkit rules') && o.stdout.includes('base `develop`'), o.out.slice(0, 200));
+    const none = run('rules', ['--hook'], { cwd: OUTSIDE, input: codexStart(OUTSIDE), env: { CLAUDE_PROJECT_DIR: undefined } });
+    assert.ok(none.status === 0 && none.out === '', none.out);
+  });
+  it('Codex: the output for a set-up repo stays under 8,000 characters (screens on, seeded, no roadmap yet: the longest)', () => {
+    const U = repo(path.join(WORK, 'rules-ui'));
+    writeFileSync(path.join(U, '.gsd.conf'), 'base = develop\nproviders = codex,claude\nflow = strict\nui_gates = strict\n');
+    write(path.join(U, '.planning', 'domain', 'INDEX.md'), '# Index\n');
+    gitOk(U, ['add', '-A']);
+    gitOk(U, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'seed']);
+    const o = run('rules', ['--hook'], { cwd: OUTSIDE, input: codexStart(U), env: { CLAUDE_PROJECT_DIR: undefined } }).stdout;
+    assert.ok(/^Screens:/m.test(o) && /^Knowledge base: /m.test(o), o.slice(0, 300));
+    assert.ok(o.length < 8000, String(o.length));
+    write(path.join(U, '.planning', 'ROADMAP.md'), '# Roadmap\n');
+    const later = run('rules', ['--hook'], { cwd: OUTSIDE, input: codexStart(U), env: { CLAUDE_PROJECT_DIR: undefined } }).stdout;
+    assert.ok(later !== '' && later.length < 8000, String(later.length));
+  });
   it('seeded but study = off: the plain rules', () => {
     appendConf(R, 'study = off\n');
     const o = run('rules', ['--repo', R]).stdout;
