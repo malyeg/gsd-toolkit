@@ -25,8 +25,9 @@ Flags and config keys are complete as of 2026-09-25; `<cmd> --help` is authorita
 
 | Feature | Where |
 |---|---|
-| Before a phase: an idea or a rough requirement (plain words) is talked through and sorted (drop, later, small job, one phase, several); it ends with the agreed brief and the `gsdt-start --flow -n "<Title>"` line (the brief is pasted as the first message of the phase session). Claims nothing, writes nothing to the repo, reads and writes no tickets | `skills/gsdt-idea` |
+| Before a phase: an idea or a rough requirement (plain words) is talked through and sorted (drop, later, small job, one phase, several); it ends with the agreed brief, saved to a file outside the repo, and the `gsdt-start --flow -n "<Title>" --brief <file>` line (pasting the brief as the first message of the phase session still works). Claims nothing, writes nothing to the repo, reads and writes no tickets | `skills/gsdt-idea` |
 | Claim a new phase in one step: claim → push → worktree → session (`-n "desc"`; a bare description is refused) | `gsdt-start` |
+| The agreed brief of a new phase has a home: `--brief <file>` saves it as `<P>-BRIEF.md` in the phase's folder, committed on the phase branch (not the claim); discuss, the gap reviewer and the owner test (with no SPEC) read it as the ask, like the `<P>-TICKET.md` of older phases. Refused when the file is missing or empty, and with `-p` when the phase has one | `gsdt-start` |
 | Attach to an existing phase, reusing its worktree (`-p N`, idempotent) | `gsdt-start` |
 | Claim a decimal hotfix phase (`--insert N`) | `gsdt-start` |
 | Deterministic claim via `gsd_run query phase.add` / `phase.insert` (gsd-core; no LLM call) | `gsdt-start` |

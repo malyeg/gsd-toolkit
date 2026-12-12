@@ -186,9 +186,11 @@ Output: `<P>-BRIEFING.md`. You run alone; you do not stop for the user.
    topics that fit, the sources that fit, the `*-CONTEXT.md` of the earlier
    phases this feature touches, and the code it will touch.
 
-   The ask is `<P>-TICKET.md` when there is one. If not, it is what the user
-   pasted or said (the `gsdt-idea` brief) and the ROADMAP row: copy it word for
-   word into the briefing under `## The ask`, so the next session has it. A
+   The ask is `<P>-BRIEF.md` (the agreed `gsdt-idea` brief, saved by
+   `gsdt-start --brief`) or `<P>-TICKET.md` (a phase from before) when there
+   is one, with the ROADMAP row. If not, it is what the user pasted or said
+   and the ROADMAP row. Either way, copy it word for word into the briefing
+   under `## The ask`, so the next session has it. A
    bare title is not enough: ask once for two or three lines.
 2. **Write how the job is done today**: who does what, in what order, the
    workarounds, the handoffs. And what outcome would justify the change.
@@ -346,8 +348,9 @@ decisions at 10 or fewer.
 Then write one line per finding under `## Answers` in `<P>-GAP-REVIEW.md`:
 `- G<n>: real | partly | wrong — <what you changed, or why it is wrong>`.
 A finding both reviewers made is answered once; the later one gets
-`- G<m>: same as G<n>`. The step is done when every finding has its line.
-Commit the draft and the review. One round of review per draft: your fixes do
+`- G<m>: same as G<n>`. The step is done when every finding has its line,
+and a `real` or `partly` answer shows in the draft: while the draft is the
+same as the one reviewed, the step stays open. Commit the draft and the review. One round of review per draft: your fixes do
 not need another one (the owner sees them in the sheet), unless the user asks
 for it.
 
@@ -379,9 +382,13 @@ and fix the draft. Settle the big unknowns before you ask for a blanket yes.
 After his answers:
 
 1. Write them under `## Your answers` in the sheet, in his words, with the
-   date. Update the draft. Commit.
+   date. Update the draft with what they change (a pick other than the one
+   you recommended changes a rule). Commit.
 2. Run `gsdt-reqs approve <N>`. It writes `<P>-SPEC-APPROVAL.md` and renames
-   the draft to `<P>-SPEC.md`. Commit.
+   the draft to `<P>-SPEC.md`. Commit. It refuses a draft that is the same as
+   when the sheet was shown; when his answers change nothing (every answer
+   is the one you recommended), say so:
+   `gsdt-reqs approve <N> --as-written "<why>"`.
 
 Discuss reads the SPEC as the locked requirements and only asks what is left.
 

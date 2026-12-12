@@ -140,24 +140,24 @@ rc=1
 
 @@@ 36 @@@
 # handwritten/codex
-rc=1
-
+rc=0
+no reviewer section (## <Reviewer> Review)
 @@@ 37 @@@
 # handwritten/claude
-rc=1
-
+rc=0
+no reviewer section (## <Reviewer> Review)
 @@@ 38 @@@
 # handwritten/
-rc=1
-
+rc=0
+no reviewer section (## <Reviewer> Review)
 @@@ 39 @@@
 # handwritten/Codex
-rc=1
-
+rc=0
+no reviewer section (## <Reviewer> Review)
 @@@ 40 @@@
 # handwritten/other
-rc=1
-
+rc=0
+no reviewer section (## <Reviewer> Review)
 @@@ 41 @@@
 # planHeadings/codex
 rc=1
@@ -320,24 +320,24 @@ rc=1
 
 @@@ 81 @@@
 # emptyFile/codex
-rc=1
-
+rc=0
+no reviewer section (## <Reviewer> Review)
 @@@ 82 @@@
 # emptyFile/claude
-rc=1
-
+rc=0
+no reviewer section (## <Reviewer> Review)
 @@@ 83 @@@
 # emptyFile/
-rc=1
-
+rc=0
+no reviewer section (## <Reviewer> Review)
 @@@ 84 @@@
 # emptyFile/Codex
-rc=1
-
+rc=0
+no reviewer section (## <Reviewer> Review)
 @@@ 85 @@@
 # emptyFile/other
-rc=1
-
+rc=0
+no reviewer section (## <Reviewer> Review)
 @@@ 86 @@@
 # spaces/codex
 rc=0

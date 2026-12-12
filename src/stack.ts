@@ -239,3 +239,45 @@ export function stackStep(checkout: string, pd: string, n: string, main: string 
   if (repoHasCode(main)) return { open: false, state };
   return { open: true, state };
 }
+
+export type StackCarry = {
+  /** the phase builds the owner's approved stack: discuss and the plan name the choice file */
+  applies: boolean;
+  /** the `stack-context` step: CONTEXT.md is there, no plan yet, and it does not name the choice file */
+  open: boolean;
+  why: string;
+};
+
+/**
+ * THE answer to "does the owner's approved stack reach this phase's discuss and plan" (checkout =
+ * the phase's own checkout, pd = its folder or '', P = the folder's prefix). It applies to the
+ * phase the `stack` step was for (a Foundation title, no code in the main checkout) once the
+ * choice is `ok`. It is open when `<P>-CONTEXT.md` is there, no plan exists yet, and CONTEXT.md
+ * does not name STACK-CHOICE.md: gsd-core's planner reads CONTEXT.md, never the choice file.
+ * Never open once a plan exists. Unlike stackStep it never refuses discuss (discuss writes
+ * CONTEXT.md); under `flow = strict` the guard refuses `/gsd-plan-phase` only.
+ */
+export function stackCarry(checkout: string, pd: string, n: string, P: string, main: string = findMain(checkout) || checkout): StackCarry {
+  const none: StackCarry = { applies: false, open: false, why: '' };
+  if (!isReservedTitle(RESERVED_FOUNDATION, phaseTitle(checkout, n))) return none;
+  if (stackState(checkout) !== 'ok') return none;
+  if (repoHasCode(main)) return none;
+  const quiet: StackCarry = { applies: true, open: false, why: '' };
+  if (pd === '') return quiet;
+  let files: string[] = [];
+  try {
+    files = readdirSync(pd);
+  } catch {
+    return quiet;
+  }
+  const planRe = new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
+  if (files.some((f) => planRe.test(f))) return quiet;
+  let ctx: string;
+  try {
+    ctx = readFileSync(`${pd}/${P}-CONTEXT.md`, 'utf8');
+  } catch {
+    return quiet;
+  }
+  if (ctx.includes(STACK_FILE.slice(STACK_FILE.lastIndexOf('/') + 1))) return quiet;
+  return { applies: true, open: true, why: `${P}-CONTEXT.md does not name ${STACK_FILE}: the owner's approved stack is not in its locked decisions` };
+}

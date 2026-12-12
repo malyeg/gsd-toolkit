@@ -102,7 +102,11 @@ test('flow = strict — execute-phase needs the cross-AI review', () => {
   write(rev, '## Codex Review\n\n## 07-01\nfinding\n\n---\n\n## Consensus Summary\n\nok\n');
   allowed('execute with ## plan sections in the review passes', 'gsd-execute-phase', '7');
   write(rev, '');
-  allowed('execute with REVIEWS passes', 'gsd-execute-phase', '7');
+  blocked('execute with an empty REVIEWS (no reviewer section) is blocked', 'gsd-execute-phase', '7');
+  write(rev, '# Reviews\nhand-written notes, no section\n');
+  blocked('execute with a hand-written REVIEWS (no reviewer section) is blocked', 'gsd-execute-phase', '7');
+  write(rev, '## Claude Review\n\nfindings\n');
+  allowed('execute with one reviewer section (not the configured reviewer) passes', 'gsd-execute-phase', '7');
 });
 
 test('flow = strict — secure-phase is the last gate', () => {
@@ -183,7 +187,7 @@ test('install completion never bypasses strict gates', () => {
   const status = path.join(REPO, '.gsd-install.status');
   write(status, 'ok\n');
   blocked('install ok still requires review', 'gsd-execute-phase', '7');
-  touch(path.join(PDIR, '07-REVIEWS.md'));
+  write(path.join(PDIR, '07-REVIEWS.md'), '## Codex Review\n\nfindings\n');
   allowed('install ok and review permit execution', 'gsd-execute-phase', '7');
   mkdirSync(path.join(REPO, 'node_modules'), { recursive: true });
   write(status, 'running\n');

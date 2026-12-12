@@ -51,7 +51,8 @@ Read, do not ask, what is already written:
   pick, never the decision.
 - `.planning/PROJECT.md`, `REQUIREMENTS.md` when it exists, the knowledge base
   (`.planning/domain/INDEX.md`) when the repo has one, the phase's ask
-  (`<P>-TICKET.md` when there is one).
+  (`<P>-BRIEF.md`, or `<P>-TICKET.md` in a phase from before, when there is
+  one).
 
 Then ask the owner for their **givens, in one question**, before any option:
 
@@ -139,7 +140,11 @@ switch costs now (work already done, data to move), ask, and on the yes run
 - In the planning session: one row per hard-to-change part in
   `.planning/PROJECT.md` "Key Decisions", in the owner's words.
 - In the Foundation phase: the choice goes into `<P>-CONTEXT.md` as locked
-  decisions during discuss, so the plan builds exactly that.
+  decisions during discuss, naming `.planning/STACK-CHOICE.md`, so the plan
+  builds exactly that: gsd-core's planner reads CONTEXT.md, never the choice
+  file. The discuss step's note says so after the yes; a CONTEXT.md that
+  does not name the file opens the `stack-context` step before the plan
+  (with `flow = strict` the plan is refused until then).
 - When the owner chose differently from the research, add one line at the top
   of `.planning/research/STACK.md`: "Superseded by .planning/STACK-CHOICE.md
   (the owner's choice, <date>)". The choice file wins wherever they differ.

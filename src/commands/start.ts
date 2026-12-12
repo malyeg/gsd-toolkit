@@ -9,8 +9,8 @@
 // gsdt-flow-next (children). The ROADMAP rows and STATE.md note
 // are edited in-process (no perl).
 import { addRepo } from '../repos.ts';
-import { selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
-import { existsSync, readFileSync, readdirSync, rmdirSync, appendFileSync, writeFileSync } from 'node:fs';
+import { relUnder, selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, appendFileSync, writeFileSync } from 'node:fs';
 import { isatty } from 'node:tty';
 import path from 'node:path';
 import {
@@ -93,6 +93,10 @@ OPTIONS
                   cannot be combined with -p. (alias: --after)
   --slug <slug>   worktree/branch slug → phase-<N>-<slug>
                   (default: slugified phase description)
+  --brief <file>  the agreed brief of the work (e.g. from the gsdt-idea
+                  skill): saved as <P>-BRIEF.md in the new phase's folder
+                  and committed on the phase branch, so every step reads
+                  it. With -p only for a phase that has none yet.
   --repo <path>   main checkout of the target repo
                   (default: derived from the current directory)
   --provider <p>  claude, codex, or custom (config default otherwise)
@@ -139,6 +143,10 @@ EXAMPLES
 
   gsdt-start -p 7 --no-flow
       Reuse phase 7's worktree and open discuss-phase only.
+
+  gsdt-start --flow -n "open approvals" --brief ~/notes/open-approvals.md
+      Claim the phase and save the agreed brief in its folder (on the phase
+      branch) before the session opens.
 
   gsdt-start -n "fix invoice rounding" --slug invoice-fix
       Same, but the branch/worktree is phase-<N>-invoice-fix.
@@ -258,6 +266,7 @@ function run(argv: string[]): number | Promise<number> {
   let FORCE_NOLAUNCH = false;
   let START_MODE_CLI = '';
   let PUSH = true;
+  let BRIEF_FILE = '';
   const need = (i: number, msg: string): string => {
     if (argv.length - i < 2) die(msg);
     return argv[i + 1] as string;
@@ -290,6 +299,10 @@ function run(argv: string[]): number | Promise<number> {
         break;
       case '--slug':
         SLUG = need(i, '--slug needs a value');
+        i += 2;
+        break;
+      case '--brief':
+        BRIEF_FILE = need(i, '--brief needs a file (the agreed brief)');
         i += 2;
         break;
       case '--ticket':
@@ -376,6 +389,13 @@ function run(argv: string[]): number | Promise<number> {
   }
   if (ATTACH !== '' && !grepq(NUMBER_RE, ATTACH)) die(`--phase must be a phase number (e.g. 7 or 7.1), got: ${ATTACH}`);
   if (INSERT !== '' && !grepq(NUMBER_RE, INSERT)) die(`--insert must be the phase number to insert after (e.g. 11), got: ${INSERT}`);
+  // the agreed brief: read now, before anything is claimed
+  let BRIEF_TEXT: string | null = null;
+  if (BRIEF_FILE !== '') {
+    if (!isFile(BRIEF_FILE)) die(`--brief: no such file: ${BRIEF_FILE}`);
+    BRIEF_TEXT = lf(readFileSync(BRIEF_FILE, 'utf8'));
+    if (BRIEF_TEXT.trim() === '') die(`--brief: ${BRIEF_FILE} is empty — the brief is the agreed scope of the work`);
+  }
 
   updateNotice(); // a newer release? one stderr line, terminal only
   for (const l of staleHooksNotice()) err(`${l}\n`); // GSD hooks that run a missing file (they fail silently)
@@ -605,6 +625,10 @@ function run(argv: string[]): number | Promise<number> {
     const line = re === null ? undefined : lf(readFileSync(ROADMAP, 'utf8')).split('\n').find((l) => re.test(l));
     TITLE = line === undefined || re === null ? '' : line.replace(new RegExp(`${re.source}${SP}*`), '');
     if (TITLE === '') die(`phase ${N} not found in .planning/ROADMAP.md — omit -p/--phase to claim a new phase`);
+    if (BRIEF_TEXT !== null) {
+      const had = briefOnBranch(MAIN, N);
+      if (had !== '') die(`phase ${N} already has its brief (${had} on ${phaseBranch(MAIN, N)}) — --brief only saves a new one; edit that file in the phase worktree instead`);
+    }
     out(`▶ attaching to existing phase ${N}: ${TITLE}\n`);
   } else {
     // Refuse to claim a duplicate (skipped for --insert: inserting beside a same-named phase is intentional).
@@ -697,6 +721,7 @@ function run(argv: string[]): number | Promise<number> {
     DEST = worktreeOf(MAIN, BRANCH);
   }
   if (DEST === '' || !isDir(DEST)) die(`could not locate the new worktree for phase ${N}`);
+  if (BRIEF_TEXT !== null) saveBrief(DEST, N, BRIEF_TEXT);
   out(compactSettings(MAIN, DEST, COMPACT));
 
   const g = guardArgv(['--command', `gsd-${START_MODE === 'discuss' ? 'discuss-phase' : START_MODE}`, '--phase', N, '--repo', DEST], { env: process.env, cwd: process.cwd() });
@@ -753,4 +778,45 @@ function run(argv: string[]): number | Promise<number> {
   }
   out(`Next:  ${NEXT}\n`);
   return 0;
+}
+
+/** the phase's <P>-BRIEF.md on its branch, as a path ('' = none, or no branch yet) */
+function briefOnBranch(main: string, n: string): string {
+  const br = phaseBranch(main, n);
+  if (br === '') return '';
+  const r = git(main, ['ls-tree', '-r', '--name-only', br, '--', '.planning/phases']);
+  if (r.status !== 0) return '';
+  const prefixes = briefPrefixes(n);
+  return r.stdout.split('\n').find((f) => prefixes.some((p) => f.endsWith(`/${p}-BRIEF.md`) && path.basename(path.dirname(f)).startsWith(`${p}-`))) ?? '';
+}
+
+/** the file prefixes a phase folder may carry: 07 and 7, 02.1 and 2.1 */
+function briefPrefixes(n: string): string[] {
+  const i = parseInt(n.split('.')[0] as string, 10);
+  const d = n.includes('.') ? `.${n.slice(n.indexOf('.') + 1)}` : '';
+  return [...new Set([`${String(i).padStart(2, '0')}${d}`, `${i}${d}`])];
+}
+
+/**
+ * Save the agreed brief as <P>-BRIEF.md in the phase's folder in its worktree, and commit it there
+ * (on the phase branch; the claim on the base stays as it is). A folder gsd-core did not make yet
+ * is made from the branch's slug.
+ */
+function saveBrief(dest: string, n: string, text: string): void {
+  const branch = chomp(git(dest, ['branch', '--show-current']).stdout);
+  let ph = phaseDir(dest, branch);
+  if (ph === null) {
+    const slug = branch.replace(/^phase-[0-9]+(?:\.[0-9]+)?-/, '');
+    const p = briefPrefixes(n)[0] as string;
+    mkdirSync(`${dest}/.planning/phases/${p}-${slug}`, { recursive: true });
+    ph = { pd: `${dest}/.planning/phases/${p}-${slug}`, p, n };
+  }
+  const file = `${ph.pd}/${ph.p}-BRIEF.md`;
+  const rel = relUnder(dest, file);
+  if (existsSync(file)) die(`${rel} is already there — --brief only saves a new one; edit that file instead`);
+  writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`);
+  if (git(dest, ['add', '--', rel]).status !== 0 || git(dest, ['commit', '-q', '-m', `docs(phase ${n}): the agreed brief`, '--', rel], { inheritStderr: true }).status !== 0) {
+    die(`could not commit ${rel} on ${branch} — it is written; commit it in ${dest}`);
+  }
+  out(`✔ the agreed brief saved as ${rel} (committed on ${branch})\n`);
 }

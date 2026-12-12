@@ -183,7 +183,8 @@ They are agreed with the user. Never write them alone.
 1. **Read first**: what is already agreed — `<P>-SPEC.md` (the approved
    requirements; its story says who does what), `<P>-BRIEFING.md`, and the
    knowledge base (`.planning/domain/INDEX.md` and the topic it points to) —
-   then the ask (`<P>-TICKET.md` when there is one), `<P>-CONTEXT.md`, the
+   then the ask (`<P>-BRIEF.md`, or `<P>-TICKET.md` in a phase from before, when
+   there is one), `<P>-CONTEXT.md`, the
    screens that exist. Ask only what they do not answer.
 2. **Ask who** (one question at a time, plain words). First say, in one or two
    plain sentences, which screens this is about and what they are for; then

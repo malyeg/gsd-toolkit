@@ -237,7 +237,7 @@ test('end to end: the whole journey in a fake project', { skip: SKIP }, async (t
     write(path.join(PD, `${P}-01-PLAN.md`), ''); art(WT_CART, 'plan (codex)');
     ok('then cross-AI review', NEXT() === 'review', NEXT());
     ok('strict: execute before review is blocked', G('gsd-execute-phase', CART_N, WT_CART) === 2);
-    sleep(1000); write(path.join(PD, `${P}-REVIEWS.md`), ''); art(WT_CART, 'review');
+    sleep(1000); write(path.join(PD, `${P}-REVIEWS.md`), '## Codex Review\n\nfindings\n'); art(WT_CART, 'review');
     ok('review not folded in → replan', NEXT() === 'replan', NEXT());
     sleep(1000); writeFileSync(path.join(PD, `${P}-01-PLAN.md`), `${readFileSync(path.join(PD, `${P}-01-PLAN.md`), 'utf8')}revised\n`); art(WT_CART, 'replan');
     ok('then execute', NEXT() === 'execute', NEXT());

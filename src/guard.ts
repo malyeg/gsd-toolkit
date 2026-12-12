@@ -13,7 +13,7 @@ import { chomp, confGet, findMain, git, installCmd, isDir, isFile, reviewsProble
 import { unmarkedDone } from './roadmap.ts';
 import { uiAgree, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
 import { domainGate } from './domain.ts';
-import { STACK_FILE, stackStep, stackWhat } from './stack.ts';
+import { STACK_FILE, stackCarry, stackStep, stackWhat } from './stack.ts';
 import { acceptStep } from './accept.ts';
 
 export type GuardResult = { rc: number; stdout: string; stderr: string };
@@ -421,6 +421,15 @@ export function guard(opts: GuardOpts): GuardResult {
       `Run: gsdt-flow-next ${N} and do the ui-agree step first (show the user the screens; only after the yes: gsdt-ui agree ${N} --by "<who: their words>")   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
     );
   };
+  // The approved stack reaches CONTEXT.md before the plan (stackCarry, src/stack.ts): the plan only, never discuss.
+  const stackContextWaits = (): GuardResult | null => {
+    const sc = stackCarry(dir, pdir, N, P, main);
+    if (!sc.open) return null;
+    return block(
+      `BLOCKED (flow = strict): /${shown} ${N} comes after the owner's approved stack is in ${P}-CONTEXT.md — ${sc.why}.`,
+      `Run: gsdt-flow-next ${N} and do the stack-context step first (add the parts of ${STACK_FILE} to ${P}-CONTEXT.md as locked decisions)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+    );
+  };
   let r: GuardResult | null;
   switch (cmd) {
     case 'gsd-discuss-phase': {
@@ -434,6 +443,7 @@ export function guard(opts: GuardOpts): GuardResult {
       if (!prd && (r = draftWaits())) return r;
       if ((r = stackWaits())) return r;
       if (!prd && (r = need('CONTEXT.md', 'discuss-phase', `/gsd-discuss-phase ${N}`))) return r;
+      if ((r = stackContextWaits())) return r;
       if ((r = screensWait())) return r;
       break;
     }
@@ -442,7 +452,14 @@ export function guard(opts: GuardOpts): GuardResult {
       if ((r = stackWaits())) return r;
       if ((r = need('REVIEWS.md', 'the cross-AI plan review', `/gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews`))) return r;
       const rp = confGet(main, 'review_provider');
-      const why = reviewsProblem(`${pdir}/${P}-REVIEWS.md`, rp || 'codex');
+      // a phase that ran a plan keeps the old answer for a file with no reviewer section
+      let ran = false;
+      try {
+        ran = readdirSync(pdir).some((f) => f.endsWith('-SUMMARY.md'));
+      } catch {
+        ran = false;
+      }
+      const why = reviewsProblem(`${pdir}/${P}-REVIEWS.md`, rp || 'codex', ran);
       if (why !== null) {
         return block(
           `BLOCKED (flow = strict): /${shown} ${N} needs a usable ${P}-REVIEWS.md — ${why}.`,

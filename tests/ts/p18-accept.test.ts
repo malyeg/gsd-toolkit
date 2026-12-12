@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
-  ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptAuditInputs, acceptFiles, acceptFixesText, acceptMergedFailed, acceptUrlLocal, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
+  ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptAuditInputs, acceptCoverage, acceptFiles, acceptFixesText, acceptMergedFailed, acceptUrlLocal, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
   acceptSecretNames, acceptSpec, acceptStatusOf, acceptStep, acceptTestsRead, acceptTestsText, acceptText, acceptUnclear,
   acceptWalkFromReport, acceptWalkRead, acceptWalkText, acceptWidth, checkPictures, layoutJobs, layoutPagesOf, roadmapPhaseSection, scenarioHash,
 } from '../../src/accept.ts';
@@ -290,6 +290,20 @@ test('the requirements: the SPEC, else the roadmap\'s phase section without plan
   rmSync(path.join(pd, '07-SPEC.md'));
   write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n');
   assert.equal(acceptSpec(main, pd, '07').text, '', 'nothing to test against');
+  // the agreed brief (gsdt-start --brief) is the ask: read with the roadmap's section when there is no SPEC
+  write(path.join(pd, '07-BRIEF.md'), '# Visits\n\nA patient books a visit for today or later.\n');
+  const b = acceptSpec(main, pd, '07');
+  assert.equal(b.text, '## The agreed brief (07-BRIEF.md)\n\n# Visits\n\nA patient books a visit for today or later.\n', 'the brief alone');
+  assert.equal(b.read, '07-BRIEF.md, the agreed brief (no 07-SPEC.md)');
+  assert.equal(b.thin, true);
+  write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 7: Visits\n**Goal**: book\n');
+  const rb = acceptSpec(main, pd, '07');
+  assert.ok(rb.text.startsWith('### Phase 7: Visits\n**Goal**: book\n\n## The agreed brief (07-BRIEF.md)\n'), rb.text);
+  assert.equal(rb.read, ".planning/ROADMAP.md, the phase's goal and success criteria, and 07-BRIEF.md, the agreed brief (no 07-SPEC.md)");
+  write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. x\n');
+  assert.equal(acceptSpec(main, pd, '07').read, '07-SPEC.md', 'a SPEC wins over the brief');
+  rmSync(path.join(pd, '07-SPEC.md'));
+  rmSync(path.join(pd, '07-BRIEF.md'));
 });
 
 // The ROADMAP before and after a real `gsd_run query phase.complete 7` (gsd-core 1.24.0, run
@@ -433,6 +447,7 @@ test('the briefs: a business owner who never saw the code; the strict answer for
     'Work only there; open no other path', 'At most 15 scenarios', 'starts with UAT', 'never', '{env:…}', '## Scenarios', '### A1:', 'req: "', 'start: /',
     '## Cannot test on a screen', 'the way it most often goes wrong', 'Do not edit or create any file']) assert.ok(t.includes(s), s);
   for (const s of ACCEPT_STEPS) assert.ok(t.includes(s), s);
+  for (const s of ['only for what a picture of these pages, at one screen size, can show', 'goes under "## Cannot test on a screen" once, with the\n  reason, never as a scenario', 'another device or screen size', 'color contrast', 'a production build']) assert.ok(t.includes(s), `not testable on a screen: ${s}`);
   assert.ok(!t.includes('requirements are thin'), 'a SPEC is not thin');
   assert.ok(testsBrief({ n: '7', read: 'ROADMAP', thin: true, domain: false, room: '/x/room', max: 15 }).includes('The requirements are thin'));
   assert.ok(testsBrief({ n: '7', read: 'ROADMAP', thin: true, domain: false, room: '/x/room', max: 15 }).includes('in the folder /x/room'));
@@ -596,6 +611,19 @@ test('codexMcpNames: every MCP server a Codex config.toml defines', () => {
   assert.deepEqual(codexMcpNames('mcp_servers.top.command = "t"\n'), ['top'], 'a top-level dotted key');
   assert.deepEqual(codexMcpNames('model = "x"\n'), []);
   assert.deepEqual(codexMcpNames(''), []);
+});
+
+test('acceptCoverage: how much was judged on a screen, and the warning when unclear beats passed', () => {
+  const r = (v: string[]): { verdict: string }[] => v.map((verdict) => ({ verdict }));
+  const real = r([...Array(12).fill('pass'), ...Array(16).fill('unclear')]);
+  const c = acceptCoverage(real);
+  assert.equal(c.line, '12 of 28 judged on a screen; 16 not judged: the user checks them in verify-work');
+  assert.equal(c.warning, 'more lines are unclear (16) than passed (12): no line failed, but most of what was agreed was not seen working on a screen');
+  assert.equal(acceptCoverage(r(['pass', 'fail', 'unclear'])).warning, '', 'not more unclear than passed');
+  assert.equal(acceptCoverage(r(['pass', 'pass'])).line, '2 of 2 judged on a screen', 'nothing unclear: no second half');
+  assert.equal(acceptCoverage(r(['pass', 'unclear']), 'check them by hand').line, '1 of 2 judged on a screen; 1 not judged: check them by hand');
+  assert.equal(acceptCoverage(r(['pass', 'unclear', 'unclear'])).warning !== '', true);
+  assert.equal(acceptStatusOf(real as never), 'passed', 'the status is unchanged: no fail line is a pass');
 });
 
 test('the sheet: the owner test on top, escaped, only for this capture', () => {

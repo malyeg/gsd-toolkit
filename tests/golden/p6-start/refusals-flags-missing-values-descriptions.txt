@@ -637,6 +637,10 @@ OPTIONS
                   cannot be combined with -p. (alias: --after)
   --slug <slug>   worktree/branch slug → phase-<N>-<slug>
                   (default: slugified phase description)
+  --brief <file>  the agreed brief of the work (e.g. from the gsdt-idea
+                  skill): saved as <P>-BRIEF.md in the new phase's folder
+                  and committed on the phase branch, so every step reads
+                  it. With -p only for a phase that has none yet.
   --repo <path>   main checkout of the target repo
                   (default: derived from the current directory)
   --provider <p>  claude, codex, or custom (config default otherwise)
@@ -683,6 +687,10 @@ EXAMPLES
 
   gsdt-start -p 7 --no-flow
       Reuse phase 7's worktree and open discuss-phase only.
+
+  gsdt-start --flow -n "open approvals" --brief ~/notes/open-approvals.md
+      Claim the phase and save the agreed brief in its folder (on the phase
+      branch) before the session opens.
 
   gsdt-start -n "fix invoice rounding" --slug invoice-fix
       Same, but the branch/worktree is phase-<N>-invoice-fix.

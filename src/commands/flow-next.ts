@@ -14,7 +14,7 @@
 //  - globs ($pd/$P-[0-9]*-PLAN.md, $P-*UAT.md, $P-*) list in BYTE order here; bash
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseDir, reviewsProblem, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseDir, REVIEWS_NO_SECTION, reviewsProblem, validationProblem, workflowFlag } from '../common.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
@@ -22,8 +22,8 @@ import { GSD_GEMINI_GONE, REVIEWER_CHOICES, providerGone, providerReviewFlag, re
 import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { domainBeforeDiscuss, domainGate } from '../domain.ts';
 import type { DomainStep } from '../domain.ts';
-import { STACK_FILE, stackStep, stackWhat } from '../stack.ts';
-import { acceptStep } from '../accept.ts';
+import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
+import { acceptCoverageOf, acceptStep } from '../accept.ts';
 
 export const HELP = `
 gsdt-flow-next — which phase-flow step comes next, read from the phase folder.
@@ -49,6 +49,9 @@ Order:
                with no code; before the plan)            gsdt-stack approve
   discuss      <P>-CONTEXT.md                             /gsd-discuss-phase
   keep         <P>-DOMAIN.md (the facts to keep)          the gsdt-domain skill
+  stack-context <P>-CONTEXT.md names .planning/STACK-CHOICE.md  add the approved
+               (the Foundation phase, stack approved,     parts as locked
+               before the plan)                           decisions
   ui-decision  no UI-SPEC and no PLAN yet → the skill asks "screens?",  gsdt-ui screens
                then records it in <P>-SCREENS.md
   design-system .planning/design/DESIGN.md filled (screens,   gsdt-ui design
@@ -368,9 +371,13 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
         emit('gap-review', open && DG.reviewCounts ? '' : `gsdt-reqs review ${N}`, `check each finding against its source, fix ${rel('REQS-DRAFT.md')}, write one line per finding under ## Answers in ${rel('GAP-REVIEW.md')}, commit`, '', `${why}${skillLoad}. Then ${note}`);
         break;
       }
-      case 'approve':
-        emit('approve', '', `gsdt-reqs approve ${N}, then commit`, `show ${rel('REQS-SHEET.md')} to the user and wait for the yes; write the answers under ## Your answers in the sheet, in their words with the date, and commit before gsdt-reqs approve. Never take a yes from memory`, `${why}${skillLoad}. Then "The sheet and the yes": the one page with one answer line is the exception to one question at a time`);
+      case 'approve': {
+        // the sheet is written (and committed) before it is shown; the answers reach the draft before the approval
+        const show = has('REQS-SHEET.md') ? `show ${rel('REQS-SHEET.md')} to the user` : `write ${rel('REQS-SHEET.md')} first (the gsdt-domain skill, "The sheet and the yes") and commit it; then show it to the user`;
+        const toDraft = has('REQS-DRAFT.md') ? `; then update ${rel('REQS-DRAFT.md')} with what the answers change, and commit both before gsdt-reqs approve (answers that change nothing, e.g. every answer the recommended one: gsdt-reqs approve ${N} --as-written "<why>")` : ', and commit before gsdt-reqs approve';
+        emit('approve', '', `gsdt-reqs approve ${N}, then commit`, `${show} and wait for the yes; write the answers under ## Your answers in the sheet, in their words with the date${toDraft}. Never take a yes from memory`, `${why}${skillLoad}. Then "The sheet and the yes": the one page with one answer line is the exception to one question at a time`);
         break;
+      }
       case 'keep':
         emit('keep', '', `commit ${rel('DOMAIN.md')}`, '', `${why}${skillLoad}. Then its part keep → ${rel('DOMAIN.md')}: the lasting facts (read gsdt-domain facts --base first and reuse its keys), or nothing: <why>. Never write .planning/domain/ from a phase`);
         break;
@@ -406,10 +413,18 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // 2 discuss
   // a phase that studied: discuss starts from the briefing and the approved SPEC
   const reads = DG.level === '' ? [] : [`${relPd}/${P}-BRIEFING.md`, ...(has('SPEC.md') || DG.rest.includes('approve') ? [`${relPd}/${P}-SPEC.md (gsd-core takes it as the locked requirements and asks only what is left)`] : [])];
-  const discussNote = reads.length > 0 ? `run it live — never auto-answer. First read ${reads.join(' and ')}` : 'run it live — never auto-answer';
+  // the Foundation phase builds the owner's approved stack: it reaches CONTEXT.md (the planner never reads the choice file)
+  const SC = stackCarry(REPO, pd, N, P);
+  const research = '.planning/research/STACK.md';
+  const stackRead = SC.applies ? `. ${STACK_FILE} is the owner's approved stack: write its parts into ${P}-CONTEXT.md as locked decisions, naming the file; where ${research} differs, the choice file wins` : '';
+  // the agreed brief of the work (gsdt-start --brief) is the scope: read first
+  if (has('BRIEF.md')) reads.unshift(`${relPd}/${P}-BRIEF.md (the agreed brief: the scope; do not ask again what it answers)`);
+  const discussNote = `${reads.length > 0 ? `run it live — never auto-answer. First read ${reads.join(' and ')}` : 'run it live — never auto-answer'}${stackRead}`;
   if (!has('CONTEXT.md')) emit('discuss', `/gsd-discuss-phase ${N}`, '', 'discuss asks the user the open questions', discussNote);
   // 2b keep — right after discuss, its own checked step (a then= line would disappear with CONTEXT.md)
   if (DG.rest.includes('keep')) domainEmit('keep', DG.step === 'keep');
+  // 2c stack-context — a CONTEXT.md written without the approved stack (src/stack.ts stackCarry): before the plan
+  if (SC.open) emit('stack-context', '', `commit ${relPd}/${P}-CONTEXT.md`, '', `${SC.why}. Add each part of ${STACK_FILE} to ${relPd}/${P}-CONTEXT.md as a locked decision, naming the file; where ${research} differs, the choice file wins`);
   // 3 screens?
   const planFiles = (): string[] => {
     const re = new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
@@ -509,16 +524,18 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (has('RESEARCH.md')) planRun = `/gsd-plan-phase ${N}`;
     else if (workflowFlag(REPO, 'research') === 'false') planRun = `/gsd-plan-phase ${N} --skip-research`;
     else planRun = `/gsd-plan-phase ${N} --research`;
-    emit('plan', planRun, '', '', '');
+    emit('plan', planRun, '', '', SC.applies ? `the plan follows ${STACK_FILE}, the owner's approved stack (locked in ${P}-CONTEXT.md); where ${research} differs, the choice file wins` : '');
   }
   // 6 cross-AI review — a REVIEWS.md whose reviewer failed (e.g. hit the Codex
   // usage limit) is no review: same test as the guard (gsd_reviews_problem).
   const reviewsFile = `${pd}/${P}-REVIEWS.md`;
   let revBad = '';
-  if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP) ?? '');
+  // a phase that ran a plan keeps the old answer for a file with no reviewer section (never pulled back)
+  const ranPlan = names(pd).some((n) => n.endsWith('-SUMMARY.md'));
+  if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP, ranPlan) ?? '');
   if (!has('REVIEWS.md') || revBad !== '') {
     const flag = providerReviewFlag(RP);
-    const reviewRun = flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md`;
+    const reviewRun = flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
     let reviewNote = `independent reviewer: ${RP}; external gsd-review capability required for automatic delegation. If unavailable, hand off the plans to a separate reviewer session and record ${P}-REVIEWS.md; never skip the gate.`;
     // A rerun costs a full review, and a large file may be a real one this check
     // misread: have it looked at first.
@@ -529,6 +546,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       } else {
         reviewNote = `${P}-REVIEWS.md is not a usable review (${revBad}): delete it and run the review again. ${reviewNote}`;
       }
+      // a hand-written file: say what a review looks like (gsd-core writes one section per reviewer)
+      if (revBad === REVIEWS_NO_SECTION) reviewNote = `${reviewNote} A review made by hand puts its findings under a ## <Reviewer> Review heading (e.g. ## Claude Review), as gsd-core writes one per reviewer.`;
     }
     if (RP === 'codex') reviewNote = `${reviewNote} On a Codex usage limit: run gsdt-codex-wait --wait-only as a background job (it waits for the reset Codex gave, without calling Codex), delete ${P}-REVIEWS.md if one was written, then run this step again.`;
     emit('review', reviewRun, `/gsd-plan-phase ${N} --reviews`, 'show the user the independent findings before the replan; verify each against the plans, never accept on trust', reviewNote);
@@ -616,7 +635,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     else emit('acceptance', '', `gsdt-ui check ${N}, gsdt-ui look ${N}, then gsdt-accept run ${N}`, '', `${AS.why} (see ${arel}). ${aLoad}: fix the screen, then check and look again and re-run the test; or, when the line is the owner's call, ${overrule}`);
   }
   // the unclear lines of a passed owner test are all verify-work asks the user about what was agreed
-  const askOnly = AS.state === 'ok' && AS.unclear.length > 0 ? `. The owner test (${P}-ACCEPTANCE.md) passed: of what was agreed, ask the user only these: ${AS.unclear.join('; ')}` : '';
+  // and how much was really judged on a screen: "passed" with most lines unclear says so plainly
+  const cov = AS.state === 'ok' && AS.unclear.length > 0 ? acceptCoverageOf(pd, P) : null;
+  const judged = cov === null ? '' : ` — ${cov.judged} of ${cov.total} judged on a screen, ${cov.unclear} not${cov.warning !== '' ? `; ⚠ ${cov.warning}` : ''}`;
+  const askOnly = AS.state === 'ok' && AS.unclear.length > 0 ? `. The owner test (${P}-ACCEPTANCE.md) passed${judged}. Of what was agreed, ask the user only these: ${AS.unclear.join('; ')}` : '';
   // 9 verify-work
   let uats = '';
   let open = '';

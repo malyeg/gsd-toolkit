@@ -18,7 +18,8 @@ checkout: it only reads.
   runs it. `gsdt-start` claims and pushes the phase at once, even when it
   cannot open a session.
 - **It writes nothing to the repo.** No file, no commit. The draft lives in
-  this conversation until the user picks an outcome. Do not run `gsd-explore`
+  this conversation until the user picks an outcome; the agreed brief is
+  saved outside the repo, for `gsdt-start --brief`. Do not run `gsd-explore`
   here: it saves files in the checkout and commits them.
 
 ## 1. Read the input
@@ -92,8 +93,14 @@ agrees, or stop when they say no.
 Print the command; do not run it. Running it is the user's decision to start
 building: it claims a phase and makes its worktree.
 
-- `gsdt-start --flow -n "<Title>"`, and below it the agreed brief in a block
-  to paste as the first message of the phase session.
+- Save the agreed brief, word for word, to a file OUTSIDE the repo (for
+  example `~/.config/gsd/briefs/<repo>-<slug>.md`; never in the checkout),
+  then print `gsdt-start --flow -n "<Title>" --brief <that file>`. The start
+  saves it as `<P>-BRIEF.md` in the new phase's folder, committed on the phase
+  branch, so every step reads it (a pasted message is lost at the next
+  `/clear`).
+- If the file cannot be written: print `gsdt-start --flow -n "<Title>"` and
+  the brief in a block to paste as the first message of the phase session.
 - Several phases: one line each, each with its own brief, in the agreed
   order; say which can run at the same time.
 - Add `--provider <name>` when the user named one.
