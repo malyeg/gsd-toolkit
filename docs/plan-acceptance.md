@@ -115,6 +115,20 @@ start: /visits
 
 - Every requirement gets at least one scenario or a "cannot test" line. One
   scenario should be the way the rule most often goes wrong.
+- **Requirement ids** (2026-12-12): coverage is counted against what was
+  agreed, not against the lines the reviewer chose to write. `acceptReqs`
+  gives each requirement a stable id: the ids the text already has
+  (`R1:`, `**REQ-01**:`), else its numbered lines (in the `## Requirements`
+  section of a SPEC when it has one, else the whole text: a roadmap section's
+  success criteria) numbered `R1`, `R2`, … in file order, else its outer
+  bullets. The same text gives the same ids (the spec hash pins the text); the
+  SPEC is never rewritten. The room's `REQUIREMENTS.md` lists them at its end;
+  a scenario's `req:` names its ids (`req: R1 "<quote>"`), and so does a
+  "cannot test" line (`- R4 "<quote>" — why`). An answer that leaves an id out
+  (or a `req:` with no id) is sent back once with the list; what is still out
+  after that is recorded as `no test`, never an error. `<P>-ACCEPTANCE-TESTS.md`
+  keeps the ids it was written against under `## Requirements`. No ids found
+  (only a goal): the lines are counted as before.
 - At most 15 scenarios. No `budget:` (the look already counts the steps). A
   scenario may only look (`see:` steps); no `{env:…}`, no `## Sign in`.
 - `uiTasksText` parses it in its accept mode (`req:` needed, `budget:` not);
@@ -223,9 +237,22 @@ date: 2026-12-09
 - A2 | fail | A visit cannot be booked in the past | 2020-01-01 was saved (a2-4.png)
 - A3 | unclear | The patient gets a text message | not on a screen
 
+## Requirements
+- R1 | passed | A1 | The receptionist can book a visit in three steps
+- R2 | failed | A2 | A visit date is today or later
+- R3 | needs other evidence | A3 | The patient gets a text message
+- R4 | no test | - | A visit can be moved
+
 ## Owner
 - A2: accepted 2026-12-09 Mohamed: past dates are for back-office entry
 ```
+
+`## Requirements` (written since the ids; a file without it is read as
+before): per requirement id, `passed` (every line naming it passed), `failed`
+(a line naming it failed), `needs other evidence` (only `unclear` or "cannot
+test" lines, or a pass mixed with an unclear), `no test` (nothing names it). A
+`no test` never fails the step by itself; the status rules are unchanged.
+`## Walks judged` (§3) follows `## Owner`.
 
 The toolkit writes it from the reviewer's answers; the scenarios are kept next
 to it in `<P>-ACCEPTANCE-TESTS.md`. `acceptanceProblem` (`src/common.ts`, next
@@ -292,12 +319,17 @@ Order: … `ui-check` → `ui-look` → **`acceptance`** → `verify-work` →
   pages is given with them in view.
 - `passed` means only that no line failed. Wherever the result is summed up
   for a person (the last lines of `gsdt-accept run` and `audit`, `status`,
-  the sheet, the `verify-work` note) it also says how much was judged on a
-  screen ("12 of 28 judged on a screen; 16 not judged: the user checks them
-  in verify-work", `acceptCoverage`), and when the `unclear` lines are more
-  than those judged on a screen (pass + fail), a warning line says so ("no
-  line failed" only when none did). The file, the verdicts and
-  the gate are unchanged.
+  the sheet, the `verify-work` note) it also says how much of what was agreed
+  was seen on a screen, counted against the requirements (`acceptCoverage`
+  with the file's `## Requirements`): "5 of 8 requirements seen working on a
+  screen; 1 failed; 1 needs other evidence; 1 has no test: R7", and a warning
+  line when most requirements were not seen (needs other evidence + no test
+  more than passed + failed; "no line failed" only when none did). The
+  requirements with no test are listed too, and `verify-work` asks the user
+  about them with the `unclear` lines. A file from before the ids keeps the
+  old line ("12 of 28 judged on a screen; 16 not judged: the user checks them
+  in verify-work", warning when the `unclear` lines outnumber pass + fail).
+  The file, the verdicts and the gate are unchanged.
 - Default: the flow orders the step and the finish warns. With
   `flow = strict`: the guard refuses `/gsd-verify-work` while the step is open,
   and `flowFinishGate` refuses the finish. Doctor T040 lists a merged phase's

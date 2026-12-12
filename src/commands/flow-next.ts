@@ -645,9 +645,11 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   }
   // the unclear lines of a passed owner test are all verify-work asks the user about what was agreed
   // and how much was really judged on a screen: "passed" with most lines unclear says so plainly
-  const cov = AS.state === 'ok' && AS.unclear.length > 0 ? acceptCoverageOf(pd, P) : null;
-  const judged = cov === null ? '' : ` — ${cov.judged} of ${cov.total} judged on a screen, ${cov.unclear} not${cov.warning !== '' ? `; ⚠ ${cov.warning}` : ''}`;
-  const askOnly = AS.state === 'ok' && AS.unclear.length > 0 ? `. The owner test (${P}-ACCEPTANCE.md) passed${judged}. Of what was agreed, ask the user only these: ${AS.unclear.join('; ')}` : '';
+  // (a file with the record per requirement counts requirements, and its untested ones are asked too)
+  const askList = AS.state === 'ok' ? [...AS.unclear, ...(AS.untested ?? []).map((x) => `${x} (no scenario tested it)`)] : [];
+  const cov = askList.length > 0 ? acceptCoverageOf(pd, P) : null;
+  const judged = cov === null ? '' : cov.byReq ? ` — ${cov.line}${cov.warning !== '' ? `; ⚠ ${cov.warning}` : ''}` : ` — ${cov.judged} of ${cov.total} judged on a screen, ${cov.unclear} not${cov.warning !== '' ? `; ⚠ ${cov.warning}` : ''}`;
+  const askOnly = askList.length > 0 ? `. The owner test (${P}-ACCEPTANCE.md) passed${judged}. Of what was agreed, ask the user only these: ${askList.join('; ')}` : '';
   // 9 verify-work
   let uats = '';
   let open = '';

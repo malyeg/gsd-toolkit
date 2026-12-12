@@ -96,6 +96,15 @@ describe('gsdt-flow-next — the acceptance step', () => {
     o = next(wt).stdout;
     assert.deepEqual(vals(o, 'step'), ['verify-work'], o);
     has('no walk: 0 judged, the warning, both lines asked', o, /\. The owner test \(05-ACCEPTANCE\.md\) passed — 0 of 2 judged on a screen, 2 not; ⚠ more lines are unclear \(2\) than were judged on a screen \(0\): no line failed, but most of what was agreed was not seen working on a screen\. Of what was agreed, ask the user only these: A1 — "Rule A1" — a measured contrast: no screen can show it: nothing was walked or judged; A2 — "Rule A2"/m);
+    // a file with the record per requirement: counted against the requirements; the ones with no test asked too
+    uiFixAccept(wt, pd, '05', { results: ACCEPT_LINES, reqs: [
+      { id: 'R1', state: 'passed', by: ['A1'], text: 'A thing is bought' },
+      { id: 'R2', state: 'needs other evidence', by: ['A2'], text: 'The buyer gets an email' },
+      { id: 'R3', state: 'no test', by: [], text: 'A thing can be returned' },
+    ] });
+    o = next(wt).stdout;
+    assert.deepEqual(vals(o, 'step'), ['verify-work'], o);
+    has('by requirement: the line, the warning, the untested asked', o, /\. The owner test \(05-ACCEPTANCE\.md\) passed — 1 of 3 requirements seen working on a screen; 1 needs other evidence; 1 has no test: R3 \(the user checks them in verify-work\); ⚠ no line failed, but most of what was agreed was not seen working on a screen: 2 of 3 requirements need other evidence or have no test\. Of what was agreed, ask the user only these: A2 — The buyer gets an email: not on a screen; R3 — A thing can be returned \(no scenario tested it\)$/m);
     // stale: the check ran again on changed code (same capture); a file with no code: line is current
     uiFixAccept(wt, pd, '05', { code: 'other-code' });
     has('stale code: why, and run it again', next(wt).stdout, /^note=05-ACCEPTANCE\.md tested older code \(the UI check ran again on changed code\): first load the gsdt-domain skill.*Then its part accept: run it again — a new capture or changed code walks/m);

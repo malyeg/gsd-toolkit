@@ -40,10 +40,18 @@ export type TestsBriefInput = {
   /** the room's path, for a fallback helper whose working folder is elsewhere ('' = the working folder) */
   room: string;
   max: number;
+  /** the requirement ids REQUIREMENTS.md lists (unset / [] = none found: req: quotes the requirement, as before) */
+  reqIds?: string[];
 };
 
 /** Run 1: write the tests. Ends with a newline. */
 export function testsBrief(b: TestsBriefInput): string {
+  const ids = b.reqIds ?? [];
+  const idRule = ids.length > 0
+    ? `\n- Every requirement has an id (${ids.length > 4 ? `${ids.slice(0, 3).join(', ')} … ${ids[ids.length - 1]}` : ids.join(', ')}), listed at the end of REQUIREMENTS.md.\n  Each id is named by at least one scenario's req: line or one "Cannot test" line; an answer\n  that leaves an id out is sent back.`
+    : '';
+  const reqLine = ids.length > 0 ? `req: ${ids[0]} "<the requirement it tests, quoted from REQUIREMENTS.md>"` : 'req: "<the requirement it tests, quoted from REQUIREMENTS.md>"';
+  const cannotLine = ids.length > 0 ? `- ${ids[ids.length - 1]} "<the requirement>" — <why no screen shows it>` : '- "<the requirement>" — <why no screen shows it>';
   const kb = b.domain ? '\n- domain/ — the project\'s knowledge base. A fact marked `disputed` or `replaced` is not a fact.' : '';
   const thin = b.thin ? '\nThe requirements are thin (no agreed requirements file, only the goal and success criteria):\ntest what they say, and say under "Cannot test" what they leave open.\n' : '';
   return `${who(b.n, b.label)}
@@ -58,7 +66,7 @@ ${thin}
 Do not edit or create any file. Do not praise. Do not guess how the code works.
 
 Write the test scenarios you would walk before saying yes:
-- Every requirement gets at least one scenario, or a line under "## Cannot test on a screen".
+- Every requirement gets at least one scenario, or a line under "## Cannot test on a screen".${idRule}
 - A scenario is only for what a picture of these pages, at one screen size, can show. A
   requirement no picture can settle goes under "## Cannot test on a screen" once, with the
   reason, never as a scenario: how it looks on another device or screen size, color contrast
@@ -83,7 +91,7 @@ Answer in exactly this form, with nothing before it:
 ## Scenarios
 
 ### A1: <what must hold, in the owner's words>
-req: "<the requirement it tests, quoted from REQUIREMENTS.md>"
+${reqLine}
 start: /<path>
 - click: <…>
 - see: <…>
@@ -92,7 +100,7 @@ start: /<path>
 
 ## Cannot test on a screen
 
-- "<the requirement>" — <why no screen shows it>
+${cannotLine}
 
 Write "None." under "## Cannot test on a screen" when every requirement has a scenario, and
 "None." under "## Scenarios" when no requirement can be seen on a screen.

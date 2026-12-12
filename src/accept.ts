@@ -118,6 +118,8 @@ export type AcceptDoc = {
   owner: AcceptOwner[];
   /** `## Walks judged` ([] = none: a file from before it, an audit, or only "cannot test" lines) */
   walks: AcceptJudgedWalk[];
+  /** `## Requirements`: per requirement id, what the test says ([] = none: a file from before the ids) */
+  reqs: AcceptReqLine[];
   /** result lines that could not be read, as written */
   bad: string[];
 };
@@ -160,7 +162,14 @@ export function acceptParse(text: string): AcceptDoc {
     const m = /^-[ \t]+(A[0-9]+)[ \t]*\|[ \t]*([0-9a-f]+)[ \t]*\|[ \t]*([0-9a-f]{64})[ \t]*$/.exec(l);
     if (m) walks.push({ id: m[1] as string, scen: m[2] as string, sig: m[3] as string });
   }
-  return { header, results, owner, walks, bad };
+  const reqs: AcceptReqLine[] = [];
+  for (const l of sectionLines(ls, /^Requirements$/i)) {
+    const f = /^-[ \t]+(\S+)[ \t]*\|[ \t]*([a-z ]+?)[ \t]*\|[ \t]*([^|]*?)[ \t]*\|[ \t]*(.*?)[ \t]*$/.exec(l);
+    if (!f || !(ACCEPT_REQ_STATES as readonly string[]).includes(f[2] as string)) continue;
+    const by = (f[3] as string).split(/[ ,]+/).filter((x) => /^A[0-9]+$/.test(x));
+    reqs.push({ id: f[1] as string, state: f[2] as AcceptReqState, by, text: f[4] as string });
+  }
+  return { header, results, owner, walks, reqs, bad };
 }
 
 /** the result line, as written */
@@ -203,6 +212,8 @@ export type AcceptWrite = {
   label?: string;
   /** what each verdict was judged on (`## Walks judged`; [] / unset = no section) */
   walks?: AcceptJudgedWalk[];
+  /** per requirement id (`## Requirements`; [] / unset = no section: the scenarios name no ids) */
+  reqs?: AcceptReqLine[];
   /**
    * the ids whose verdict was kept without a new judging, because their walk is the same as the one
    * judged (`kept:`), and the date of that last judging (`judged:`). Unset / [] = every line was
@@ -240,7 +251,7 @@ export function acceptText(w: AcceptWrite): string {
         : `The reviewer (${w.reviewer}) read the requirements, wrote the scenarios in ACCEPTANCE-TESTS.md, and judged the\npictures of the walk. It never saw the code. Written by \`${w.by}\` — an audit: it gates nothing,\nso it has no owner lines. FIXES.md beside it lists each fail line as a fix.` +
           (w.status === 'retry' ? '\n\nSome scenarios wait for their retry: the next stage of the audit walks and judges them.' : '');
     const res = w.results.length > 0 ? w.results.map(acceptResultLine).join('\n') : 'None.';
-    return `${h.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n# Owner test (audit): ${w.label ?? `phase ${w.n}`}\n\n${intro}\n\n## Results\n\n${res}\n`;
+    return `${h.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n# Owner test (audit): ${w.label ?? `phase ${w.n}`}\n\n${intro}\n\n## Results\n\n${res}\n${reqSection(w)}`;
   }
   const tests = `${w.p}-ACCEPTANCE-TESTS.md`;
   const all = kept.length > 0 && w.results.length > 0 && w.results.every((r) => kept.includes(r.id));
@@ -261,7 +272,14 @@ export function acceptText(w: AcceptWrite): string {
   const wk = w.status !== 'error' && (w.walks ?? []).length > 0
     ? `\n## Walks judged\n\nWhat each verdict was judged on: the scenario and the print of its walk (the steps, where it\nstopped, each picture's content). A later walk with the same print keeps the verdict.\n\n${(w.walks as AcceptJudgedWalk[]).map((x) => `- ${x.id} | ${x.scen} | ${x.sig}`).join('\n')}\n`
     : '';
-  return `${h.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n# Phase ${w.n} owner test\n\n${intro}\n\n## Results\n\n${res}\n\n## Owner\n\n${own}\n${wk}`;
+  return `${h.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n# Phase ${w.n} owner test\n\n${intro}\n\n## Results\n\n${res}\n${reqSection(w)}\n## Owner\n\n${own}\n${wk}`;
+}
+
+/** `## Requirements` of <P>-ACCEPTANCE.md ('' = none to write) */
+function reqSection(w: AcceptWrite): string {
+  if (w.status === 'error' || (w.reqs ?? []).length === 0) return '';
+  const ls = (w.reqs as AcceptReqLine[]).map((q) => `- ${q.id} | ${q.state} | ${q.by.length > 0 ? q.by.join(', ') : '-'} | ${acceptCell(q.text)}`);
+  return `\n## Requirements\n\nEach requirement that was agreed, and what the test says about it: passed (every line naming it\npassed), failed (a line naming it failed), needs other evidence (only unclear or "cannot test"\nlines), no test (nothing names it: the user checks it in verify-work).\n\n${ls.join('\n')}\n`;
 }
 
 /** passed, or failed when a line says fail (an owner line does not change the reviewer's result) */
@@ -283,15 +301,42 @@ export function acceptCodeSame(had: string, now: string): boolean {
 }
 
 /**
- * How much of an owner test was really judged on a screen, in words for a person: `line` = "12 of 28
- * judged on a screen; 16 not judged: <who checks them>", `warning` = '' or the plain line that more
- * are unclear than were judged on a screen (pass + fail): most of what was agreed was not seen. It
- * says "no line failed" only when none did. The status and the verdicts are unchanged: this only
- * sums them up. `later` = who checks the unclear ones.
+ * How much of an owner test was really seen on a screen, in words for a person. With the record per
+ * requirement (`reqs`, a file written since the ids): counted against the approved requirements, not
+ * against the lines the reviewer chose to write — `line` = "5 of 8 requirements seen working on a
+ * screen; 1 failed; 1 needs other evidence; 1 has no test: R7 (<later>)", `warning` = '' or the plain
+ * line that most requirements were not seen on a screen (needs other evidence + no test > passed +
+ * failed). Without it (an older file): the result lines — "12 of 28 judged on a screen; 16 not
+ * judged: <later>", warning when more are unclear than were judged (pass + fail). It says "no line
+ * failed" only when none did. The status and the verdicts are unchanged: this only sums them up.
+ * `later` = who checks the rest; `untested` = the ids no line names.
  */
-export function acceptCoverage(results: { verdict: string }[], later = 'the user checks them in verify-work'): { judged: number; total: number; unclear: number; line: string; warning: string } {
+export function acceptCoverage(
+  results: { verdict: string }[],
+  later = 'the user checks them in verify-work',
+  reqs: AcceptReqLine[] = [],
+): { judged: number; total: number; unclear: number; line: string; warning: string; byReq: boolean; untested: string[] } {
   const n = (v: string): number => results.filter((r) => r.verdict === v).length;
   const fail = n('fail');
+  if (reqs.length > 0) {
+    const c = (st: AcceptReqState): AcceptReqLine[] => reqs.filter((q) => q.state === st);
+    const passed = c('passed').length;
+    const failed = c('failed').length;
+    const other = c('needs other evidence').length;
+    const none = c('no test');
+    const total = reqs.length;
+    const parts = [`${passed} of ${total} requirement${total === 1 ? '' : 's'} seen working on a screen`];
+    if (failed > 0) parts.push(`${failed} failed`);
+    if (other > 0) parts.push(`${other} need${other === 1 ? 's' : ''} other evidence`);
+    if (none.length > 0) parts.push(`${none.length} ha${none.length === 1 ? 's' : 've'} no test: ${none.map((q) => q.id).join(', ')}`);
+    const rest = other + none.length;
+    const line = `${parts.join('; ')}${rest > 0 ? ` (${later})` : ''}`;
+    const warning =
+      rest > passed + failed
+        ? `${fail === 0 ? 'no line failed, but ' : ''}most of what was agreed was not seen working on a screen: ${rest} of ${total} requirements need other evidence or have no test`
+        : '';
+    return { judged: passed + failed, total, unclear: rest, line, warning, byReq: true, untested: none.map((q) => q.id) };
+  }
   const unclear = n('unclear');
   const judged = n('pass') + fail;
   const total = results.length;
@@ -300,15 +345,22 @@ export function acceptCoverage(results: { verdict: string }[], later = 'the user
     unclear > judged
       ? `more lines are unclear (${unclear}) than were judged on a screen (${judged}): ${fail === 0 ? 'no line failed, but ' : ''}most of what was agreed was not seen working on a screen`
       : '';
-  return { judged, total, unclear, line, warning };
+  return { judged, total, unclear, line, warning, byReq: false, untested: [] };
 }
 
 /** acceptCoverage of a phase's <P>-ACCEPTANCE.md (null = no file, or no result line) */
 export function acceptCoverageOf(pd: string, p: string): ReturnType<typeof acceptCoverage> | null {
   const t = readText(acceptFiles(pd, p).acc);
   if (t === null) return null;
-  const r = acceptParse(t).results;
-  return r.length > 0 ? acceptCoverage(r) : null;
+  const d = acceptParse(t);
+  return d.results.length > 0 ? acceptCoverage(d.results, undefined, d.reqs) : null;
+}
+
+/** the requirements of a phase's owner test that no scenario and no "cannot test" line names: `R7 — <text>` ([] = none, or no record) */
+export function acceptUntested(pd: string, p: string): string[] {
+  const t = readText(acceptFiles(pd, p).acc);
+  if (t === null) return [];
+  return acceptParse(t).reqs.filter((q) => q.state === 'no test').map((q) => `${q.id} — ${q.text}`);
 }
 
 /** the `unclear` lines of a phase's owner test: `A3 — <name>: <what the reviewer saw>` ([] = none or no file) */
@@ -378,6 +430,95 @@ export function acceptSpec(checkout: string, pd: string, p: string): AcceptSpec 
   return { text: `${sec}\n`, hash: sha(`${sec}\n`), read: `.planning/ROADMAP.md, the phase's goal and success criteria (no ${p}-SPEC.md)`, thin: true };
 }
 
+// ── the requirements' ids (docs/plan-acceptance.md §2, §5) ─────────────────
+
+/** one requirement the reviewer was given, with its id (`R3`, or the id the text already has) */
+export type AcceptReq = { id: string; text: string };
+
+const REQ_ID_LINE = /^[ \t]*(?:[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|#{2,6}[ \t]+|[0-9]+\.[ \t]+)?\**([A-Z]{1,8}-?[0-9]{1,4}(?:\.[0-9]+)?)\**[ \t]*(?::|\.|\)|—|–|[ \t]-)[ \t]*(\S.*)$/;
+const NUM_LINE = /^([ \t]*)[0-9]+\.[ \t]+(\S.*)$/;
+const BULLET_LINE = /^([ \t]*)[-*+][ \t]+(?:\[[ xX]\][ \t]+)?(\S.*)$/;
+const reqText = (t: string): string => {
+  const c = acceptCell(t.replace(/\*\*/g, ''));
+  return c.length > 120 ? `${c.slice(0, 117)}…` : c;
+};
+
+/**
+ * The requirements of a text, each with a stable id the reviewer names (`req:` of a scenario, or a
+ * "Cannot test" line). The same text always gives the same ids (the spec hash pins the text); the
+ * SPEC file is never rewritten. In the `## Requirements` section when the text has one (gsd-core's
+ * SPEC), else the whole text:
+ *  1. ids the text already gives (`R1:`, `**REQ-01**:`, `- AUTH-2 —`, `### FR-3.`), when unique;
+ *  2. else the numbered lines (`1. …`, at the outer level), numbered R1, R2, … in file order — in a
+ *     SPEC those are its numbered requirements, in a roadmap section the success criteria;
+ *  3. else the outer bullet lines (`- …`, `- [ ] …`), numbered the same way.
+ * [] = none found: the owner test then counts result lines, as before the ids.
+ */
+export function acceptReqs(text: string): AcceptReq[] {
+  const all = lf(text).split('\n');
+  let scope = all;
+  const sec = sectionLines(all, /^requirements\b/i);
+  if (sec.length > 0) scope = sec;
+  const pick = (ls: string[]): AcceptReq[] => {
+    const ids = ls.map((l) => REQ_ID_LINE.exec(l)).filter((m): m is RegExpExecArray => m !== null).map((m) => ({ id: m[1] as string, text: reqText(m[2] as string) }));
+    if (ids.length > 0 && new Set(ids.map((x) => x.id)).size === ids.length) return ids;
+    for (const re of [NUM_LINE, BULLET_LINE]) {
+      const ms = ls.map((l) => re.exec(l)).filter((m): m is RegExpExecArray => m !== null);
+      if (ms.length === 0) continue;
+      const top = Math.min(...ms.map((m) => (m[1] as string).replace(/\t/g, '    ').length));
+      return ms.filter((m) => (m[1] as string).replace(/\t/g, '    ').length === top).map((m, i) => ({ id: `R${i + 1}`, text: reqText(m[2] as string) }));
+    }
+    return [];
+  };
+  const got = pick(scope);
+  return got.length > 0 || scope === all ? got : pick(all);
+}
+
+/** the requirement ids a `req:` value or a "cannot test" line names (whole words, of the ids given) */
+export function acceptReqIdsIn(text: string, ids: string[]): string[] {
+  return ids.filter((id) => new RegExp(`(?<![A-Za-z0-9-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9-]|\\.[0-9])`).test(text));
+}
+
+/**
+ * A scenarios answer that leaves requirements out: each id must be named by at least one scenario's
+ * `req:` or one "Cannot test" line. These are sent back once with the list; what is still left out
+ * after that is recorded (`no test`), never an error.
+ */
+export function acceptReqGaps(t: { scenarios: TaskDef[]; cannot: { id: string; text: string }[] }, reqs: AcceptReq[]): string[] {
+  if (reqs.length === 0) return [];
+  const ids = reqs.map((r) => r.id);
+  const named = new Set([...t.scenarios.flatMap((s) => acceptReqIdsIn(s.req ?? '', ids)), ...t.cannot.flatMap((c) => acceptReqIdsIn(c.text, ids))]);
+  const out: string[] = [];
+  const left = ids.filter((id) => !named.has(id));
+  if (left.length > 0) out.push(`no scenario's req: and no "Cannot test" line names ${left.join(', ')}: every requirement id gets a scenario or a "Cannot test" line`);
+  for (const sc of t.scenarios) if (acceptReqIdsIn(sc.req ?? '', ids).length === 0) out.push(`${sc.id}: req: names no requirement id (${ids.slice(0, 3).join(', ')}${ids.length > 3 ? ', …' : ''})`);
+  return out;
+}
+
+/** what the owner test says about one requirement */
+export const ACCEPT_REQ_STATES = ['passed', 'failed', 'needs other evidence', 'no test'] as const;
+export type AcceptReqState = (typeof ACCEPT_REQ_STATES)[number];
+/** `- R1 | passed | A1, A2 | <the requirement>` under `## Requirements` of <P>-ACCEPTANCE.md */
+export type AcceptReqLine = { id: string; state: AcceptReqState; by: string[]; text: string };
+
+/**
+ * The record per requirement: `failed` when a line naming it failed; `passed` when every line naming
+ * it passed; `needs other evidence` when only unclear (or "cannot test") lines name it, or a mix with
+ * no fail; `no test` when nothing names it. A `no test` never fails the step by itself.
+ */
+export function acceptReqRecord(reqs: AcceptReq[], tests: { scenarios: TaskDef[]; cannot: { id: string; text: string }[] }, results: { id: string; verdict: string }[]): AcceptReqLine[] {
+  const ids = reqs.map((r) => r.id);
+  const naming = new Map<string, string[]>(ids.map((id) => [id, []]));
+  for (const sc of tests.scenarios) for (const id of acceptReqIdsIn(sc.req ?? '', ids)) naming.get(id)?.push(sc.id);
+  for (const c of tests.cannot) for (const id of acceptReqIdsIn(c.text, ids)) naming.get(id)?.push(c.id);
+  return reqs.map((q) => {
+    const by = naming.get(q.id) ?? [];
+    const vs = by.map((a) => results.find((r) => r.id === a)?.verdict ?? 'unclear');
+    const state: AcceptReqState = by.length === 0 ? 'no test' : vs.includes('fail') ? 'failed' : vs.every((v) => v === 'pass') ? 'passed' : 'needs other evidence';
+    return { id: q.id, state, by, text: q.text };
+  });
+}
+
 // ── <P>-ACCEPTANCE-TESTS.md: the scenarios ──────────────────────────────────
 
 export type AcceptTests = {
@@ -386,6 +527,8 @@ export type AcceptTests = {
   /** the "cannot test on a screen" lines, numbered after the scenarios */
   cannot: { id: string; text: string }[];
   problems: string[];
+  /** the requirement ids the reviewer was given (`## Requirements` of the TESTS file); null = none recorded (a file from before the ids, or an answer) */
+  reqs: AcceptReq[] | null;
 };
 
 /** the "cannot test" lines of a text (`- <text>`; a leading `A<n>:` is dropped); "None." = none */
@@ -414,7 +557,7 @@ export function acceptScenariosParse(text: string): AcceptTests {
   // recorded unclear, acceptPipeline's no-walk stage); no scenario and no cannot line is not an answer
   if (t.tasks.length === 0 && cannot.length === 0 && problems.length === 0) problems.push('no scenario (### A1: <name>, req:, start:, steps) and no line under "## Cannot test on a screen"');
   if (t.tasks.length > ACCEPT_MAX) problems.push(`${t.tasks.length} scenarios: at most ${ACCEPT_MAX}`);
-  return { header, scenarios: t.tasks, cannot, problems };
+  return { header, scenarios: t.tasks, cannot, problems, reqs: null };
 }
 const maxId = (ids: string[]): number => Math.max(0, ...ids.map((x) => parseInt(x.slice(1), 10)));
 
@@ -428,10 +571,13 @@ export function scenarioHash(s: TaskDef): string {
 }
 
 /** The text of <P>-ACCEPTANCE-TESTS.md. Ends with a newline. */
-export function acceptTestsText(o: { n: string; spec: string; reviewer: string; date: string; scenarios: TaskDef[]; cannot: { id: string; text: string }[]; by?: string; label?: string }): string {
+export function acceptTestsText(o: { n: string; spec: string; reviewer: string; date: string; scenarios: TaskDef[]; cannot: { id: string; text: string }[]; by?: string; label?: string; reqs?: AcceptReq[] | null }): string {
   const cannot = o.cannot.length > 0 ? o.cannot.map((c) => `- ${c.id}: ${acceptCell(c.text)}`).join('\n') : 'None.';
   const title = o.by !== undefined ? `Owner test (audit): ${o.label ?? `phase ${o.n}`}` : `Phase ${o.n} owner test`;
-  return `spec: ${o.spec}\nreviewer: ${o.reviewer}\ndate: ${o.date}\n\n# ${title} — the scenarios\n\nWritten by the reviewer (${o.reviewer}) from the requirements alone, never from the code; walked\nin a browser by \`${o.by ?? `gsdt-accept run ${o.n}`}\`. The results are in the ACCEPTANCE file beside this one.\n\n## Scenarios\n\n${o.scenarios.map(scenarioText).join('\n\n') || 'None.'}\n\n## Cannot test on a screen\n\n${cannot}\n`;
+  const reqs = (o.reqs ?? []).length > 0
+    ? `\n## Requirements\n\nThe requirement ids the reviewer was given (from the requirements as read; the same text always\ngives the same ids). Each scenario's req: and each "Cannot test" line names them.\n\n${(o.reqs as AcceptReq[]).map((q) => `- ${q.id}: ${acceptCell(q.text)}`).join('\n')}\n`
+    : '';
+  return `spec: ${o.spec}\nreviewer: ${o.reviewer}\ndate: ${o.date}\n\n# ${title} — the scenarios\n\nWritten by the reviewer (${o.reviewer}) from the requirements alone, never from the code; walked\nin a browser by \`${o.by ?? `gsdt-accept run ${o.n}`}\`. The results are in the ACCEPTANCE file beside this one.\n\n## Scenarios\n\n${o.scenarios.map(scenarioText).join('\n\n') || 'None.'}\n\n## Cannot test on a screen\n\n${cannot}\n${reqs}`;
 }
 
 /** read <P>-ACCEPTANCE-TESTS.md (null = no file) */
@@ -445,6 +591,12 @@ export function acceptTestsRead(file: string): AcceptTests | null {
     .map((l) => /^-[ \t]+(A[0-9]+):[ \t]*(.*)$/.exec(l))
     .filter((m): m is RegExpExecArray => m !== null);
   if (own.length === r.cannot.length) r.cannot = own.map((m) => ({ id: m[1] as string, text: (m[2] as string).trim() }));
+  // the requirement ids it was written against (none: a file from before the ids)
+  const rq = sectionLines(ls, /^Requirements$/i)
+    .map((l) => /^-[ \t]+([A-Z][A-Z0-9.-]*):[ \t]*(.*)$/.exec(l))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => ({ id: m[1] as string, text: (m[2] as string).trim() }));
+  r.reqs = rq.length > 0 ? rq : null;
   return r;
 }
 
@@ -777,7 +929,12 @@ const SAFE_PNG = /^[A-Za-z0-9._-]+\.png$/;
 export function acceptRoomBuild(r: RoomInput): string {
   const room = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-room-')));
   const put = (name: string, text: string): void => writeFileSync(path.join(room, name), scrub(text, r.hide));
-  put('REQUIREMENTS.md', `# What was agreed for ${r.label}\n\nRead from: ${r.spec.read}\n\n---\n\n${r.spec.text.replace(/\n*$/, '\n')}`);
+  // the ids the reviewer names in req: and in the "Cannot test" lines (acceptReqs: the same text, the same ids)
+  const reqs = acceptReqs(r.spec.text);
+  const ids = reqs.length > 0
+    ? `\n---\n\n## The requirement ids\n\nEach requirement above, with the id to name it by (in a scenario's req:, or a "Cannot test" line):\n\n${reqs.map((q) => `- ${q.id}: ${q.text}`).join('\n')}\n`
+    : '';
+  put('REQUIREMENTS.md', `# What was agreed for ${r.label}\n\nRead from: ${r.spec.read}\n\n---\n\n${r.spec.text.replace(/\n*$/, '\n')}${ids}`);
   put('JOBS.md', `# Who uses these screens, and the jobs they come to do\n\nuser: ${r.user !== '' ? r.user : '(not written down)'}\n\n## Jobs\n\n${r.jobs !== '' ? r.jobs : 'None written down.'}\n`);
   put('PAGES.md', `# The pages of ${r.label}\n\n${r.pages.map((x) => `- ${x}`).join('\n') || 'None listed.'}\n`);
   if (r.domainDir !== '' && copyDomain(r.domainDir, path.join(room, 'domain')) > 0) {
@@ -896,6 +1053,8 @@ export type AcceptStep = {
   why: string;
   /** state ok: the `unclear` lines, for verify-work to ask the user (`A3 — <name>: <saw>`) */
   unclear: string[];
+  /** state ok: the requirements no scenario tested (`R7 — <text>`), for verify-work to ask the user too (unset = none) */
+  untested?: string[];
   /** state failed because the last run could not run (`status: error`), not because a line failed */
   error: boolean;
   /** state none because there is nothing to test against: no <P>-SPEC.md and no roadmap section */
@@ -972,7 +1131,7 @@ export function acceptStep(checkout: string, pd: string, p: string, main: string
   const over = new Set(doc.owner.map((o) => o.id));
   const failed = doc.results.filter((r) => r.verdict === 'fail' && !over.has(r.id));
   if (failed.length > 0) return open('failed', `failed: ${failed.map((r) => `${r.id} ${r.name}`).join('; ')}`);
-  return { open: false, state: 'ok', why: '', unclear: acceptUnclear(pd, p), error: false };
+  return { open: false, state: 'ok', why: '', unclear: acceptUnclear(pd, p), untested: acceptUntested(pd, p), error: false };
 }
 
 // ── the sheet: the owner test's lines on top of `gsdt-ui sheet` ─────────────
@@ -1004,7 +1163,7 @@ export function acceptSheetBlock(pd: string, p: string): string {
     const owner = over.has(r.id) ? ` — <b>accepted by the owner:</b> ${escHtml(over.get(r.id) as string)}` : '';
     return `<li><b style="color:${color[r.verdict] ?? '#18181b'}">${escHtml(r.verdict)}</b> · ${escHtml(r.id)} ${escHtml(r.name)} — ${escHtml(r.saw)}${pic}${owner}</li>`;
   });
-  const cov = acceptCoverage(d.results, 'they are for you to try');
+  const cov = acceptCoverage(d.results, 'they are for you to try', d.reqs);
   const covHtml = `<p>${escHtml(cov.line)}.</p>${cov.warning !== '' ? `\n<p><b style="color:#a16207">⚠ ${escHtml(cov.warning)}.</b></p>` : ''}`;
   return `${ACCEPT_SHEET_START}
 <p class="part">The owner test</p>
@@ -1336,7 +1495,8 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
   const by: { by?: string; label?: string } = r.audit ? { by: r.cmd, label: r.label } : {};
 
   /** one reviewer stage: the automatic run (with one send-back), the fallback's answer, or the printed brief */
-  const answerFor = (room: string, brief: (roomPath: string) => string, parse: (a: string) => string[]): string | null => {
+  // `soft` = problems that send the answer back once, and are recorded (not an error) when they stay
+  const answerFor = (room: string, brief: (roomPath: string) => string, parse: (a: string) => string[], soft: (a: string) => string[] = () => []): string | null => {
     if (r.printBrief) {
       mkdirSync(P.walkDir, { recursive: true });
       dropOldRoom();
@@ -1364,9 +1524,10 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       const b = brief('');
       let a = acceptAsk(r.rp, room, b, r.wall, r.secrets, fallbackNext);
       let bad = parse(a);
-      if (bad.length > 0) {
-        r.note(`  the answer could not be used (${bad.length} problem(s)): sent back once`);
-        a = acceptAsk(r.rp, room, sendBack(b, a, bad), r.wall, r.secrets, fallbackNext);
+      const gaps = bad.length === 0 ? soft(a) : [];
+      if (bad.length > 0 || gaps.length > 0) {
+        r.note(bad.length > 0 ? `  the answer could not be used (${bad.length} problem(s)): sent back once` : `  the answer leaves requirements out (${gaps.length} problem(s)): sent back once`);
+        a = acceptAsk(r.rp, room, sendBack(b, a, [...bad, ...gaps]), r.wall, r.secrets, fallbackNext);
         bad = parse(a);
         if (bad.length > 0) throw new AcceptCannot('incomplete', `${r.rp}'s answer could not be used twice: ${bad.slice(0, 5).join('; ')}`, fallbackNext);
       }
@@ -1378,6 +1539,10 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
   const roomOf = (judge?: RoomInput['judge']): string => acceptRoomBuild({ ...r.room, label: r.label, spec: r.spec, judge });
 
   const code = r.code ?? '';
+  // the requirement ids (acceptReqs: the same text, the same ids); [] = none found: lines are counted as before
+  const reqs = acceptReqs(r.spec.text);
+  /** the record per requirement, for the scenarios the TESTS file was written against (none recorded: no record) */
+  const recOf = (tests: AcceptTests, results: AcceptResult[]): AcceptReqLine[] => (tests.reqs !== null ? acceptReqRecord(tests.reqs, tests, results) : []);
   let fresh = r.fresh;
   let st = acceptStage(P, r.spec, r.capture, r.width, fresh, code);
   for (let guard = 0; guard < 8 && st.stage !== 'done'; guard++) {
@@ -1385,11 +1550,19 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       const room = roomOf();
       const hasDomain = isDir(`${room}/domain`);
       if (!fallback) r.note(`▶ ${r.rp} writes the owner test of ${r.label} (in a room with no code)…`);
-      const a = answerFor(room, (x) => testsBrief({ n: r.n, label: r.label, read: r.spec.read, thin: r.spec.thin ?? !r.spec.read.endsWith('-SPEC.md'), domain: hasDomain, room: x, max: ACCEPT_MAX }), (x) => acceptScenariosParse(x).problems);
+      const a = answerFor(
+        room,
+        (x) => testsBrief({ n: r.n, label: r.label, read: r.spec.read, thin: r.spec.thin ?? !r.spec.read.endsWith('-SPEC.md'), domain: hasDomain, room: x, max: ACCEPT_MAX, reqIds: reqs.map((q) => q.id) }),
+        (x) => acceptScenariosParse(x).problems,
+        (x) => acceptReqGaps(acceptScenariosParse(x), reqs),
+      );
       if (a === null) return r.printBrief ? { kind: 'printed' } : { kind: 'waiting', what: 'the scenarios' };
       const t = acceptScenariosParse(a);
       mkdirSync(path.dirname(P.tests), { recursive: true });
-      writeFileSync(P.tests, acceptTestsText({ n: r.n, spec: r.spec.hash, reviewer: r.who, date: domainToday(), scenarios: t.scenarios, cannot: t.cannot, ...by }));
+      writeFileSync(P.tests, acceptTestsText({ n: r.n, spec: r.spec.hash, reviewer: r.who, date: domainToday(), scenarios: t.scenarios, cannot: t.cannot, ...by, reqs }));
+      // still left out after the send-back: recorded (no test), never an error
+      const left = acceptReqRecord(reqs, t, []).filter((q) => q.state === 'no test').map((q) => q.id);
+      if (left.length > 0) r.note(`  ⚠ no scenario and no "cannot test" line names ${left.join(', ')}: recorded as no test, for verify-work`);
       // new scenarios: the old results and the owner's word on them no longer hold
       rmSync(P.acc, { force: true });
       rmSync(P.walk, { force: true });
@@ -1422,7 +1595,7 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       mkdirSync(path.dirname(P.acc), { recursive: true });
       writeFileSync(P.acc, acceptText({
         n: r.n, p: r.p, reviewer: readHeader(P.acc, 'reviewer') || r.who, sameAi: readHeader(P.acc, 'same-ai') === 'yes', capture: r.capture, code, spec: r.spec.hash, read: r.spec.read, date: domainToday(), results, owner, ...by,
-        status: acceptStatusOf(results), walks: acceptJudgedWalks(st.tests, st.walk), kept: results.map((x) => x.id), judged: st.judged,
+        status: acceptStatusOf(results), walks: acceptJudgedWalks(st.tests, st.walk), kept: results.map((x) => x.id), judged: st.judged, reqs: recOf(st.tests, results),
       }));
       return { kind: 'done', results, owner, kept: { walked: st.tests.scenarios.length, judged: st.judged } };
     } else if (st.stage === 'no-walk') {
@@ -1432,7 +1605,7 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       const results: AcceptResult[] = st.tests.cannot.map((c) => ({ id: c.id, verdict: 'unclear', name: c.text, saw: 'no screen can show it: nothing was walked or judged', picture: '' }));
       const owner = r.audit ? [] : acceptOwnerLines(P.acc);
       mkdirSync(path.dirname(P.acc), { recursive: true });
-      writeFileSync(P.acc, acceptText({ n: r.n, p: r.p, reviewer: r.who, sameAi: r.sameAi, capture: r.capture, code, spec: r.spec.hash, read: r.spec.read, date: domainToday(), results, owner, ...by, status: acceptStatusOf(results) }));
+      writeFileSync(P.acc, acceptText({ n: r.n, p: r.p, reviewer: r.who, sameAi: r.sameAi, capture: r.capture, code, spec: r.spec.hash, read: r.spec.read, date: domainToday(), results, owner, ...by, status: acceptStatusOf(results), reqs: recOf(st.tests, results) }));
       r.note(`  no scenario to walk: ${results.length} line(s) no screen shows, recorded unclear`);
       return { kind: 'done', results, owner };
     } else {
@@ -1466,12 +1639,12 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       const prevDoc = keptIds.length > 0 ? acceptParse(readText(P.acc) ?? '') : null;
       const base = {
         n: r.n, p: r.p, reviewer: r.who, sameAi: r.sameAi, capture: r.capture, code, spec: r.spec.hash, read: r.spec.read, date: domainToday(), results, owner, ...by,
-        walks: r.audit ? [] : acceptJudgedWalks(s.tests, s.walk), kept: keptIds, judged: prevDoc !== null ? lastJudged(prevDoc) : undefined,
+        walks: r.audit ? [] : acceptJudgedWalks(s.tests, s.walk), kept: keptIds, judged: prevDoc !== null ? lastJudged(prevDoc) : undefined, reqs: recOf(s.tests, results),
       };
       if (j.retries.length > 0) {
         // the retried scenarios replace the old ones; they are walked and judged once more
         const scen = s.tests.scenarios.map((x) => j.retries.find((y) => y.id === x.id) ?? x);
-        writeFileSync(P.tests, acceptTestsText({ n: r.n, spec: r.spec.hash, reviewer: s.tests.header.get('reviewer') ?? r.who, date: domainToday(), scenarios: scen, cannot: s.tests.cannot, ...by }));
+        writeFileSync(P.tests, acceptTestsText({ n: r.n, spec: r.spec.hash, reviewer: s.tests.header.get('reviewer') ?? r.who, date: domainToday(), scenarios: scen, cannot: s.tests.cannot, ...by, reqs: s.tests.reqs }));
         writeFileSync(P.acc, acceptText({ ...base, status: 'retry' }));
         r.note(`  ${j.retries.length} scenario(s) with new steps (${j.retries.map((y) => y.id).join(', ')}): walked and judged once more`);
       } else {
@@ -1603,15 +1776,18 @@ export function acceptFixesText(o: { label: string; cmd: string; date: string; r
     const n = (v: string): number => o.results.filter((r) => r.verdict === v).length;
     return `${head}\n\nNo fail line: the reviewer saw nothing to fix (${n('pass')} pass, ${n('unclear')} unclear — the unclear lines are\nin ACCEPTANCE.md, for the owner to try).\n`;
   }
-  const reqOf = (id: string): string => {
+  // `R1 "<quote>"` (since the ids) or `"<quote>"`: the ids go before the colon, the quote after it
+  const reqOf = (id: string): { ids: string; text: string } => {
     const s = o.tests?.scenarios.find((x) => x.id === id);
-    if (s !== undefined) return (s.req ?? '').replace(/^"(.*)"$/, '$1');
-    return o.tests?.cannot.find((c) => c.id === id)?.text ?? '';
+    const raw = s !== undefined ? (s.req ?? '') : (o.tests?.cannot.find((c) => c.id === id)?.text ?? '');
+    const m = s !== undefined ? /^([^"]*?)[ \t]*"(.*)"[ \t]*$/.exec(raw) : null;
+    return m ? { ids: (m[1] as string).trim(), text: m[2] as string } : { ids: '', text: raw };
   };
   const items = fails.map((r) => {
-    const req = acceptCell(reqOf(r.id));
+    const q = reqOf(r.id);
+    const req = acceptCell(q.text);
     const pic = r.picture !== '' ? ` — picture: ${o.picDir}/${r.picture}` : '';
-    return `- ${r.id} ${acceptCell(r.name)} — requirement: "${req !== '' ? req : r.name}" — seen: ${acceptCell(r.saw)}${pic}`;
+    return `- ${r.id} ${acceptCell(r.name)} — requirement${q.ids !== '' ? ` ${acceptCell(q.ids)}` : ''}: "${req !== '' ? req : r.name}" — seen: ${acceptCell(r.saw)}${pic}`;
   });
   return `${head}\n\nOne item per fail line of ACCEPTANCE.md: the requirement, what the reviewer saw, the picture.\nA task list for gsdt-batch (gsdt-batch --file <this file>) or the gsdt-idea skill. A reviewer can be\nwrong: check the picture before you fix.\n\n${items.join('\n')}\n`;
 }

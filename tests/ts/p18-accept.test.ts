@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import {
   ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptAuditInputs, acceptCodeSame, acceptCoverage, acceptPaths, acceptPipeline, acceptStage, acceptFiles, acceptFixesText, acceptMergedFailed, acceptUrlLocal, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
   acceptSecretNames, acceptSpec, acceptStatusOf, acceptStep, acceptTestsRead, acceptTestsText, acceptText, acceptUnclear,
-  acceptJudgedWalks, acceptKeep, acceptWalkFromReport, acceptWalkRead, acceptWalkSig, acceptWalkText, acceptWidth, checkPictures, layoutJobs, layoutPagesOf, roadmapPhaseSection, scenarioHash,
+  acceptJudgedWalks, acceptKeep, acceptReqGaps, acceptReqIdsIn, acceptReqRecord, acceptReqs, acceptWalkFromReport, acceptWalkRead, acceptWalkSig, acceptWalkText, acceptWidth, checkPictures, layoutJobs, layoutPagesOf, roadmapPhaseSection, scenarioHash,
 } from '../../src/accept.ts';
 import type { AcceptResult, AcceptWrite } from '../../src/accept.ts';
 import { ACCEPT_STEPS, judgeBrief, sendBack, testsBrief } from '../../src/accept-text.ts';
@@ -1073,6 +1073,56 @@ test('acceptStage: a new capture — only the walks that changed are judged; non
   putWalk('cap3', H('2'));
   const k2 = acceptStage(P, spec, 'cap3', 375, false);
   assert.equal(k2.stage === 'kept' ? k2.judged : k2.stage, '2026-12-01');
+});
+
+// ── coverage against the approved requirements ───────────────────────────────
+
+test('acceptReqs: ids the text has, else its numbered lines (the Requirements section first), else its bullets; stable', () => {
+  const spec = '# Phase 7\n\n## Goal\n\nbook\n\n## Requirements\n\n1. **Book**: a visit is booked.\n   - Current: none\n   - Acceptance: shows\n2. **Past**: no date in the past.\n\n## Acceptance Criteria\n\n- [ ] a\n- [ ] b\n';
+  assert.deepEqual(acceptReqs(spec), [{ id: 'R1', text: 'Book: a visit is booked.' }, { id: 'R2', text: 'Past: no date in the past.' }]);
+  assert.deepEqual(acceptReqs(spec), acceptReqs(spec), 'the same text, the same ids');
+  assert.deepEqual(acceptReqs('- REQ-01: one\n- **REQ-02**: two\n').map((q) => q.id), ['REQ-01', 'REQ-02'], 'ids the text has');
+  assert.deepEqual(acceptReqs('### Phase 7: V\n**Goal**: g\n**Success Criteria**:\n  1. one\n     1. nested\n  2. two\n').map((q) => q.text), ['one', 'two'], 'the outer numbered lines');
+  assert.deepEqual(acceptReqs('# Brief\n\n- one\n  - sub\n- [ ] two\n').map((q) => `${q.id} ${q.text}`), ['R1 one', 'R2 two'], 'bullets');
+  assert.deepEqual(acceptReqs('**Goal**: only a goal\n'), [], 'none: lines are counted as before');
+  assert.deepEqual(acceptReqIdsIn('R1, R12 "x"', ['R1', 'R2', 'R12']), ['R1', 'R12']);
+  assert.deepEqual(acceptReqIdsIn('"R10 is late"', ['R1']), [], 'whole words only');
+});
+
+test('acceptReqGaps and acceptReqRecord: every id named, and the four states', () => {
+  const reqs = [{ id: 'R1', text: 'one' }, { id: 'R2', text: 'two' }, { id: 'R3', text: 'three' }, { id: 'R4', text: 'four' }];
+  const t = acceptScenariosParse('## Scenarios\n\n### A1: a\nreq: R1 "one"\nstart: /a\n- see: x\n\n### A2: b\nreq: R1, R2 "one and two"\nstart: /a\n- see: y\n\n## Cannot test on a screen\n\n- R3 "three" — an email\n');
+  assert.deepEqual(acceptReqGaps(t, reqs), ['no scenario\'s req: and no "Cannot test" line names R4: every requirement id gets a scenario or a "Cannot test" line']);
+  assert.deepEqual(acceptReqGaps(t, reqs.slice(0, 3)), [], 'all named');
+  assert.deepEqual(acceptReqGaps(acceptScenariosParse('### A1: a\nreq: "one"\nstart: /a\n- see: x\n'), [reqs[0] as never]).slice(-1), ['A1: req: names no requirement id (R1)']);
+  assert.deepEqual(acceptReqGaps(t, []), [], 'no ids: nothing asked');
+  const rec = (v: Record<string, string>): string[] => acceptReqRecord(reqs, t, Object.entries(v).map(([id, verdict]) => ({ id, verdict }))).map((q) => `${q.id} ${q.state} ${q.by.join(',')}`);
+  assert.deepEqual(rec({ A1: 'pass', A2: 'pass', A3: 'unclear' }), ['R1 passed A1,A2', 'R2 passed A2', 'R3 needs other evidence A3', 'R4 no test ']);
+  assert.deepEqual(rec({ A1: 'pass', A2: 'fail', A3: 'unclear' }), ['R1 failed A1,A2', 'R2 failed A2', 'R3 needs other evidence A3', 'R4 no test ']);
+  assert.deepEqual(rec({ A1: 'pass', A2: 'unclear', A3: 'pass' }).slice(0, 3), ['R1 needs other evidence A1,A2', 'R2 needs other evidence A2', 'R3 passed A3'], 'a pass mixed with unclear is not seen working');
+});
+
+test('acceptCoverage against the requirements: the line in each state; the warning; an old file keeps the old line', () => {
+  const q = (id: string, state: string): never => ({ id, state, by: [], text: id }) as never;
+  const res = [{ verdict: 'pass' }, { verdict: 'fail' }, { verdict: 'unclear' }];
+  const c = acceptCoverage(res, undefined, [q('R1', 'passed'), q('R2', 'passed'), q('R3', 'passed'), q('R4', 'passed'), q('R5', 'passed'), q('R6', 'failed'), q('R7', 'needs other evidence'), q('R8', 'no test')]);
+  assert.equal(c.line, '5 of 8 requirements seen working on a screen; 1 failed; 1 needs other evidence; 1 has no test: R8 (the user checks them in verify-work)');
+  assert.equal(c.warning, '');
+  assert.equal(c.byReq, true);
+  assert.deepEqual(c.untested, ['R8']);
+  assert.equal(acceptCoverage(res, undefined, [q('R1', 'passed'), q('R2', 'passed')]).line, '2 of 2 requirements seen working on a screen', 'all seen: no tail');
+  const w = acceptCoverage([{ verdict: 'pass' }], 'check them by hand', [q('R1', 'passed'), q('R2', 'no test'), q('R3', 'no test')]);
+  assert.equal(w.line, '1 of 3 requirements seen working on a screen; 2 have no test: R2, R3 (check them by hand)');
+  assert.equal(w.warning, 'no line failed, but most of what was agreed was not seen working on a screen: 2 of 3 requirements need other evidence or have no test');
+  // a perfect fraction of lines no longer hides a requirement with no test
+  assert.equal(acceptCoverage([{ verdict: 'pass' }, { verdict: 'pass' }]).line, '2 of 2 judged on a screen', 'an old file: the lines');
+  assert.match(acceptCoverage([{ verdict: 'pass' }, { verdict: 'pass' }], undefined, [q('R1', 'passed'), q('R2', 'no test')]).line, /1 has no test: R2/);
+  // the record is written, read back, kept by acceptanceProblem
+  const t = acceptText({ ...W0, reqs: [{ id: 'R1', state: 'failed', by: ['A2'], text: 'a date | in the past' }, { id: 'R2', state: 'no test', by: [], text: 'two' }] });
+  assert.match(t, /^## Results[\s\S]*^## Requirements[\s\S]*^- R1 \| failed \| A2 \| a date \/ in the past$\n- R2 \| no test \| - \| two$[\s\S]*^## Owner/m);
+  assert.deepEqual(acceptParse(t).reqs, [{ id: 'R1', state: 'failed', by: ['A2'], text: 'a date / in the past' }, { id: 'R2', state: 'no test', by: [], text: 'two' }]);
+  assert.deepEqual(acceptParse(t).results, acceptParse(acceptText(W0)).results, 'the result lines read the same');
+  assert.deepEqual(acceptParse(acceptText(W0)).reqs, [], 'an old file: no record');
 });
 
 // ── only "cannot test" lines: nothing to walk, a result that counts ──────────

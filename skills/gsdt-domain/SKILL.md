@@ -469,7 +469,11 @@ and the owner's line too). When none changed, no reviewer is called ("all
 screens the same, the verdicts stand"): a kept `fail` still exits 1, so fix
 the screen it shows. Changed requirements, or `--fresh`, start over. When no requirement can be seen on a screen (only "cannot test"
 lines), nothing is walked: each line is recorded `unclear`, for verify-work.
-`gsdt-accept status <N>` shows the state and the lines.
+`gsdt-accept status <N>` shows the state and the lines. "Passed" means only
+that no line failed: the summary counts the agreed requirements ("5 of 8
+requirements seen working on a screen; 1 has no test: R7"). A requirement no
+scenario names is recorded `no test` — it does not fail the step, and
+verify-work asks the user about it with the `unclear` lines.
 
 **A fail.** The reviewer says the pictures show a requirement does not hold.
 Check the picture it names first. Then one of two:
@@ -507,7 +511,10 @@ You test the way a business owner does before saying yes, not the way a
 developer checks a feature.
 
 - **Every requirement gets a scenario**, or a line under "Cannot test on a
-  screen" that says why. Then, for each rule, the way it most often goes
+  screen" that says why. Each requirement has an id at the end of
+  `REQUIREMENTS.md` (`R1`, …): name it in the scenario's `req:`
+  (`req: R1 "<quote>"`) and in a "Cannot test" line (`- R4 "<quote>" — why`).
+  An answer that leaves an id out is sent back. Then, for each rule, the way it most often goes
   wrong: a date in the past, an empty field, the same thing twice, a value
   over a limit, the wrong kind of user.
 - **Made-up data starts with `UAT`** (`UAT Ada Lovelace`): the test really
