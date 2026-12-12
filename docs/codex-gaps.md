@@ -8,7 +8,7 @@ The gaps below are comfort and visibility features.
 Checked against the code on 2026-12-12 (`src/provider.ts`, `docs/providers.md`,
 `docs/features.md`, `src/commands/batch.ts`, `src/commands/batch-report.ts`).
 Second pass the same day: each of the 13 rows read again in the code (all
-hold), the fixes looked up in Codex itself, and 8 more gaps found (14–21).
+hold), the fixes looked up in Codex itself, and 9 more gaps found (14–22).
 
 ## Gaps
 
@@ -99,17 +99,21 @@ Found by reading every provider branch in `src/`, the step texts of
 | 14 | The reviewer is the builder's own AI | `review_provider` defaults to `codex`: another AI checks Claude's work | A Codex builder is checked by Codex: the gap review and the owner test (`reviewerRun`). The plan review is worse: gsd-core's `/gsd-review` tells the AI to skip its own CLI, so `--codex` leaves no reviewer. Nothing compares the two settings: not doctor (T060 checks the name only), not `gsdt-start`, not `gsdt-flow-next` | accuracy: three gates | When the session's provider is the reviewer, use the other one (`claude` is already a reviewer in `reviewerRun`), else refuse with one clear line. Doctor: a warning when `providers` has `codex` and `review_provider` is `codex` or unset. Open: how `gsdt-flow-next` learns which agent runs it |
 | 15 | "A fresh helper" steps | A subagent: the second gap review, E1 of the look (the first-time user), the fallback of the owner test | The texts only say "if you cannot start a helper, leave the step open" (`skills/gsdt-domain`) and "no helpers in this agent: do it yourself" (E1). So the builder judges its own screens, or the step stays open. Codex has helpers, but the text does not say how, and a helper shares the parent's sandbox | accuracy | For Codex a fresh helper is a new process: `codex exec --ephemeral -s read-only` (what `reviewerRun` does), or the other AI's CLI. Best: the command starts it, so no text is needed |
 | 16 | The helper's model | Named: Haiku for lookups, Sonnet or Opus for the batch scout, "the strong model" for the second review | No rule: the session's model | quality, cost | Agent files with a `model` (`~/.codex/agents/*.toml`), or `agents.default_subagent_model` |
-| 17 | The `-c` flag is marked deprecated in 0.177.3 | does not apply | The toolkit passes three things with `-c`: the compact point, the owner test's wall (`default_permissions`, `permissions.*`), and MCP servers off (`src/provider.ts` 715, 754, 763–765) | safety, later: when Codex drops `-c` the compact point is lost and the reviewer's room has no wall. It touches every repo that uses Codex as the reviewer, today's default | Move to `-p <name>` (`$CODEX_HOME/<name>.config.toml`) or the dedicated flags. `docs/providers.md` says "checked on Codex CLI 0.153.4": check again |
+| 17 | The `-c` flag is marked deprecated in 0.177.3 | does not apply | The toolkit passes three things with `-c`: the compact point, the owner test's wall (`default_permissions`, `permissions.*`), and MCP servers off (`src/provider.ts` 715, 754, 763–765) | safety, later. Tried on 0.177.3 with no model call: `-c` still works and the wall holds (`codex sandbox -P gsdt_room …` reads the room, refuses a file outside, a write and the network). The risk is a later Codex that drops the keys: the room would have no wall, in every repo that uses Codex as the reviewer, today's default | Check the wall before each owner test with that same command and stop with `reason=no-wall` when it does not hold. `docs/providers.md` says "checked on Codex CLI 0.153.4": write the new check down |
 | 18 | The strict rules on typed commands | The hooks refuse a typed `/gsd-plan-phase` while a gate is open | Nothing refuses a typed `$gsd-plan-phase`: only the rules text | safety | The same as gap 3: `UserPromptSubmit` |
 | 19 | `run=/gsd-…` is Claude's form | Works as typed | Codex must turn it into `$gsd-…`; the flow skill says so only in general words | looser | Name the `$` form in the flow skill, or print the form of the agent that asks |
 | 20 | Questions | A question box, or plain text | In its normal mode Codex is told to assume, not to ask (from docs). Risk for every step that stops for the owner | accuracy, not tried | One rules line for Codex: ask in plain text and end the turn. Then try one phase |
 | 21 | The Playwright tip | Doctor says when Claude has no Playwright MCP server (`uiPlaywrightMcp` reads Claude's files only) | No tip: a click-through is skipped without a word | visibility | Read `[mcp_servers.*]` of `~/.codex/config.toml` too (`codexMcpNames` parses it already) |
+
+| 22 | Commands that need the network | A Claude session runs them | Not tried: Codex's own sandbox has no network by default, and `gsdt-reqs review`, `gsdt-accept run`, `gsdt-start` and `gsdt-finish` start a reviewer or push. Codex may ask to step out of its sandbox, or the command may fail | not known | Try it first (probe P6 of the plan) |
 
 Also seen, smaller: `reviewsProblem` knows Codex's usage-limit words only
 ("hit your usage limit"). It matters once Claude is the reviewer (gap 14).
 Claude's exact words were not checked.
 
 ## What to build first
+
+The full plan, with files and tests per group: `docs/plan-codex-gaps.md`.
 
 1. Gap 14 (the reviewer is another AI). It is the only one that makes a gate
    say yes when nobody else looked.
