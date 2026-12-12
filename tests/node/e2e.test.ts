@@ -228,7 +228,7 @@ test('end to end: the whole journey in a fake project', { skip: SKIP }, async (t
   await t.test('6. flow, with a Claude → Codex handoff on the cart phase', () => {
     PD = dirsStarting(path.join(WT_CART, '.planning', 'phases'), `${P}-`)[0] ?? '';
     if (PD === '') { PD = path.join(WT_CART, '.planning', 'phases', `${P}-shopping-cart`); mkdirp(PD); }
-    ok('no tracker → first step is discuss', NEXT() === 'discuss', NEXT());
+    ok('first step is discuss', NEXT() === 'discuss', NEXT());
     write(path.join(PD, `${P}-CONTEXT.md`), '# context (by claude)\n'); art(WT_CART, 'discuss (claude)');
     const h = cmd('gsdt-start', ['-p', CART_N, '--provider', 'codex', '--no-launch'], shop);
     writeFileSync(path.join(S, 'handoff.log'), h.out);

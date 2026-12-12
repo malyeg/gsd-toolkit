@@ -16,7 +16,7 @@ USAGE
 
   A batch worktree (made by gsdt-batch) lands the same way as a phase: tests →
   merge → .planning repair → push → remove worktree + branch. The per-phase
-  gates (UI steps, test audit) and the ticket update are skipped for it.
+  gates (UI steps, test audit) are skipped for it.
 
 OPTIONS
   --repo <path>   any checkout of the target repo (default: derived from the
@@ -55,10 +55,6 @@ BEHAVIOR
   - Validates the phase and combined base tree, including remote push retries.
     Failed sync/validation prevents push and cleanup; any merge remains local.
   - ROADMAP.md/STATE.md use the reconciling gsd-planning merge driver.
-  - Ticket: when the ROADMAP phase title (or the branch name) carries a
-    tk-<id> tag and .gsd.conf sets `tracker = clickup|custom`, the ticket is
-    moved to its testing/review status with a merge comment (best-effort, via
-    gsdt-tracker). --pr does the same when the PR opens.
 
 RELATED
   gsdt-start             start a phase (claim + worktree + session) in one step
@@ -123,7 +119,7 @@ USAGE
 
   A batch worktree (made by gsdt-batch) lands the same way as a phase: tests →
   merge → .planning repair → push → remove worktree + branch. The per-phase
-  gates (UI steps, test audit) and the ticket update are skipped for it.
+  gates (UI steps, test audit) are skipped for it.
 
 OPTIONS
   --repo <path>   any checkout of the target repo (default: derived from the
@@ -162,10 +158,6 @@ BEHAVIOR
   - Validates the phase and combined base tree, including remote push retries.
     Failed sync/validation prevents push and cleanup; any merge remains local.
   - ROADMAP.md/STATE.md use the reconciling gsd-planning merge driver.
-  - Ticket: when the ROADMAP phase title (or the branch name) carries a
-    tk-<id> tag and .gsd.conf sets `tracker = clickup|custom`, the ticket is
-    moved to its testing/review status with a merge comment (best-effort, via
-    gsdt-tracker). --pr does the same when the PR opens.
 
 RELATED
   gsdt-start             start a phase (claim + worktree + session) in one step
@@ -230,7 +222,7 @@ USAGE
 
   A batch worktree (made by gsdt-batch) lands the same way as a phase: tests →
   merge → .planning repair → push → remove worktree + branch. The per-phase
-  gates (UI steps, test audit) and the ticket update are skipped for it.
+  gates (UI steps, test audit) are skipped for it.
 
 OPTIONS
   --repo <path>   any checkout of the target repo (default: derived from the
@@ -269,10 +261,6 @@ BEHAVIOR
   - Validates the phase and combined base tree, including remote push retries.
     Failed sync/validation prevents push and cleanup; any merge remains local.
   - ROADMAP.md/STATE.md use the reconciling gsd-planning merge driver.
-  - Ticket: when the ROADMAP phase title (or the branch name) carries a
-    tk-<id> tag and .gsd.conf sets `tracker = clickup|custom`, the ticket is
-    moved to its testing/review status with a merge comment (best-effort, via
-    gsdt-tracker). --pr does the same when the PR opens.
 
 RELATED
   gsdt-start             start a phase (claim + worktree + session) in one step

@@ -579,9 +579,9 @@ test('gsdt-doctor T080: a project with screens and no design system', () => {
   conf(D, 'ui_gates = warn\n');
   j = json(D);
   has('ui_gates = warn, nothing else → the warning', t080(j.warnings)[0]?.message ?? '', 'this project has screens (ui_gates is set) but no design system');
-  // a tracker is set: a claim needs a ticket
+  // an old tracker key (before 0.23.0): the claim names no --ticket
   conf(D, 'ui_gates = warn\ntracker = clickup\n');
-  has('a tracker → the claim names --ticket', t080(json(D).warnings)[0]?.fix ?? '', 'gsdt-start -n "Design system" --ticket <id> (a phase of its own');
+  has('an old tracker key → the claim is plain -n', t080(json(D).warnings)[0]?.fix ?? '', 'gsdt-start -n "Design system" (a phase of its own');
 
   // a roadmap that already has the phase (gsdt-init reserves it): start that one, not a second
   conf(D, 'ui_gates = warn\n');

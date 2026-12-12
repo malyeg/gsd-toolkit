@@ -13,8 +13,6 @@ import { LOCALE_ENV, PKG, tmp, write, subst } from './helpers.ts';
 import { confGet, planningApply, planningStatus, reviewsProblem, validationProblem } from '../../src/common.ts';
 import { roadmapAudit, roadmapRows } from '../../src/roadmap.ts';
 import { ownedBlockGet, ownedMarkersValid, replaceOwnedBlock } from '../../src/provider.ts';
-import { parseEnvFile } from '../../src/tracker/clickup.ts';
-import { trkConfGet } from '../../src/tracker/config.ts';
 
 Object.assign(process.env, {
   GIT_CONFIG_GLOBAL: '/dev/null',
@@ -90,7 +88,6 @@ providers = claude # the default
 base = develop   
 flow = strict
 ui_gates = off
-tracker = none
 `;
 const CLAUDE_MD = `# My project
 
@@ -175,12 +172,11 @@ test('the fixture really is CRLF (and the LF one is not)', () => {
 });
 
 test('confGet: same values, no stray CR', () => {
-  for (const k of ['providers', 'base', 'flow', 'ui_gates', 'tracker', 'nokey']) {
+  for (const k of ['providers', 'base', 'flow', 'ui_gates', 'nokey']) {
     assert.equal(confGet(crlf.repo, k), confGet(lf.repo, k), k);
   }
   assert.equal(confGet(crlf.repo, 'providers'), 'claude');
   assert.equal(confGet(crlf.repo, 'base'), 'develop');
-  assert.equal(trkConfGet(crlf.repo, 'tracker'), trkConfGet(lf.repo, 'tracker'));
 });
 
 test('reviews / validation / roadmap audit readers', () => {
@@ -394,7 +390,3 @@ test('migrate --apply on a CRLF repo with old-name references keeps the file end
   assert.equal(readFileSync(`${w.repo}/ci.yml`, 'utf8'), 'steps:\r\n  - run: scripts/gsdt-planning-repair.sh\r\n  - run: echo hi\r\n');
 });
 
-test('the ClickUp token file with CRLF: no CR in the token', () => {
-  assert.deepEqual(parseEnvFile('# c\r\n  export CLICKUP_API_TOKEN="pk_x"\r\nOTHER=1\r\n'), [['CLICKUP_API_TOKEN', 'pk_x'], ['OTHER', '1']]);
-  assert.deepEqual(parseEnvFile('CLICKUP_API_TOKEN=pk_y\r\n'), [['CLICKUP_API_TOKEN', 'pk_y']]);
-});

@@ -39,7 +39,7 @@ What it changes (each only when it is there):
   5. the toolkit's marked blocks in .gsd/INSTRUCTIONS.md, CLAUDE.md,
      AGENTS.md (text outside the markers is never touched)
   6. this clone's git config: the merge driver's command, the
-     gsd-tracker section (→ gsdt-tracker), the post-merge hook
+     post-merge hook
   7. your Claude user settings: the toolkit's --global guard and
      gsdt-rules hooks (only when an old one is there)
 What it only reports: open phase worktrees, old names in free text
@@ -272,7 +272,7 @@ What it changes (each only when it is there):
   5. the toolkit's marked blocks in .gsd/INSTRUCTIONS.md, CLAUDE.md,
      AGENTS.md (text outside the markers is never touched)
   6. this clone's git config: the merge driver's command, the
-     gsd-tracker section (→ gsdt-tracker), the post-merge hook
+     post-merge hook
   7. your Claude user settings: the toolkit's --global guard and
      gsdt-rules hooks (only when an old one is there)
 What it only reports: open phase worktrees, old names in free text
@@ -505,7 +505,7 @@ What it changes (each only when it is there):
   5. the toolkit's marked blocks in .gsd/INSTRUCTIONS.md, CLAUDE.md,
      AGENTS.md (text outside the markers is never touched)
   6. this clone's git config: the merge driver's command, the
-     gsd-tracker section (→ gsdt-tracker), the post-merge hook
+     post-merge hook
   7. your Claude user settings: the toolkit's --global guard and
      gsdt-rules hooks (only when an old one is there)
 What it only reports: open phase worktrees, old names in free text
@@ -926,7 +926,7 @@ What it changes (each only when it is there):
   5. the toolkit's marked blocks in .gsd/INSTRUCTIONS.md, CLAUDE.md,
      AGENTS.md (text outside the markers is never touched)
   6. this clone's git config: the merge driver's command, the
-     gsd-tracker section (→ gsdt-tracker), the post-merge hook
+     post-merge hook
   7. your Claude user settings: the toolkit's --global guard and
      gsdt-rules hooks (only when an old one is there)
 What it only reports: open phase worktrees, old names in free text
@@ -2081,7 +2081,6 @@ instruction blocks:
   AGENTS.md: the gsd-toolkit:provider block, rewritten with the gsdt-* names
 this clone (.git/config):
   merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge (the driver key stays gsd-planning)
-  git config section gsd-tracker → gsdt-tracker (3 key(s))
   .git/hooks/post-merge (not versioned): gsd-planning-repair → gsdt-planning-repair
 your Claude settings:
   <S>/user-settings.json: the toolkit's hooks gsd-worktree-guard / gsd-rules → gsdt-*
@@ -2089,7 +2088,7 @@ your Claude settings:
 notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
-17 change(s). Nothing changed yet — run: gsdt-migrate --apply
+16 change(s). Nothing changed yet — run: gsdt-migrate --apply
 --stderr--
 --files--
 .claude/settings.json: 644 {

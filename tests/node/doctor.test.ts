@@ -1,7 +1,7 @@
 // doctor.test.ts — node:test port of tests/test-doctor.sh: the gsdt-doctor checks added in 0.2.3
 // (missing tools T005, stale skills T007, .gsd.conf typos and bad values T017/T018, a missing base
 // branch T015, the pre-merge gate T019, duplicate phase headings T025, failed worktree installs T032,
-// a ClickUp tracker with no token T073, worktree.baseRef T034, hooks that run a missing file T008, the
+// the retired tracker keys (a T017 warning), worktree.baseRef T034, hooks that run a missing file T008, the
 // reinstall command it names), and gsdt-setup keeping recorded agents (the old suite ran the 0.10.x
 // copy installer here; gsdt-setup is its replacement).
 // Everything runs in throwaway repos; HOME is a temp dir. Run: node --test tests/node/doctor.test.ts
@@ -18,7 +18,6 @@ const WORK = tmp('gsd-doc-');
 const HOME = path.join(WORK, 'home');
 mkdirSync(HOME, { recursive: true });
 const SKILLS = path.join(WORK, 'skills');
-const CLICKUP = path.join(WORK, 'clickup.env');
 
 // A stand-in gsd-core gsd_run so T005 only fires where a test removes it.
 const STUB = path.join(WORK, 'stub');
@@ -36,7 +35,6 @@ const baseEnv = (): Env => ({
   GSD_NO_CORE: '1',
   GSD_NO_UPDATE_CHECK: '1',
   GSD_CLAUDE_SKILL_DIR: SKILLS,
-  GSD_CLICKUP_CONFIG: CLICKUP,
   PATH: DPATH ?? joinPath(BASEDIRS),
   ...layer,
 });
@@ -341,7 +339,8 @@ describe('.gsd.conf (T017, T018)', () => {
     has('unknown .gsd.conf key(s): colour');
   });
   it('a non key=value line → T017', () => has('1 line(s) that are not'));
-  it('tracker and <provider>_model are known keys', () => hasnt(/key\(s\):[^"]*(tracker|claude_model)/));
+  it('the retired tracker key and <provider>_model are not unknown keys', () => hasnt(/key\(s\):[^"]*(tracker|claude_model)/));
+  it('…the tracker key gets the retired-keys line', () => has('.gsd.conf key(s) tracker are no longer used (the ticket link was removed in 0.23.0)'));
   it('bad flow, flow_since and start_mode → 3× T018', () => {
     writeFileSync(path.join(R, '.gsd.conf'), read(bak));
     appendTo(path.join(R, '.gsd.conf'), 'flow = on\nflow_since = soon\nstart_mode = go\n');
@@ -469,51 +468,21 @@ describe('worktree installs (T032)', () => {
   });
 });
 
-describe('ClickUp token (T073)', () => {
+describe('retired tracker keys (T017, a warning)', () => {
   const bak = path.join(WORK, 'conf.bak');
-  const profileHome = path.join(HOME, '.config', 'gsd');
-  const noCfg: Env = { GSD_CLICKUP_CONFIG: undefined };
-  it('clickup with no token → T073', () => {
-    appendTo(path.join(R, '.gsd.conf'), 'tracker = clickup\n');
+  const findings = (): string => OUT.slice(OUT.indexOf('"findings":'), OUT.indexOf('"warnings":'));
+  const warnings = (): string => OUT.slice(OUT.indexOf('"warnings":'), OUT.indexOf('"updates":'));
+  it('tracker keys → one warning naming them', () => {
+    writeFileSync(bak, read(path.join(R, '.gsd.conf')));
+    appendTo(path.join(R, '.gsd.conf'), 'tracker = clickup\ntracker_profile = acme\ntracker = custom\n');
     json(R);
-    has('"T073"');
+    assert.equal(count(warnings(), '"T017"'), 1, OUT);
+    has('.gsd.conf key(s) tracker tracker_profile are no longer used (the ticket link was removed in 0.23.0)');
+    has('delete those line(s) from .gsd.conf');
   });
-  it('a token in the config file → no T073', () => {
-    writeFileSync(CLICKUP, 'CLICKUP_API_TOKEN=pk_test\n');
-    json(R);
-    hasnt('"T073"');
-  });
-  it('a token in the env → no T073', () => {
-    rmSync(CLICKUP, { force: true });
-    json(R, { CLICKUP_API_TOKEN: 'pk_env' });
-    hasnt('"T073"');
-  });
-  // A profile reads ~/.config/gsd/clickup-<profile>.env (GSD_CLICKUP_CONFIG unset, fake HOME).
-  it('a profile ignores the shared token → T073', () => {
-    appendTo(path.join(R, '.gsd.conf'), 'tracker_profile = acme\n');
-    mkdirSync(profileHome, { recursive: true });
-    writeFileSync(path.join(profileHome, 'clickup.env'), 'CLICKUP_API_TOKEN=pk_shared\n');
-    json(R, noCfg);
-    has('"T073"');
-  });
-  it("…naming the profile's file", () => has('clickup-acme.env'));
-  it("the profile's token file → no T073", () => {
-    writeFileSync(path.join(profileHome, 'clickup-acme.env'), 'CLICKUP_API_TOKEN=pk_acme\n');
-    json(R, noCfg);
-    hasnt('"T073"');
-  });
-  it('an env token notes that it hides the profile', () => {
-    doc(R, { ...noCfg, CLICKUP_API_TOKEN: 'pk_env' });
-    has(/profile .acme. .* is not used/);
-  });
-  it('a profile with a slash → T018', () => {
-    writeFileSync(path.join(R, '.gsd.conf'), read(bak));
-    appendTo(path.join(R, '.gsd.conf'), 'tracker = clickup\ntracker_profile = ../x\n');
-    json(R);
-    has('"T018"');
-  });
-  it('…and no unknown-key T017', () => {
-    hasnt('"T017"');
+  it('…not a finding, and no "unknown key"', () => {
+    assert.doesNotMatch(findings(), /T017/);
+    hasnt('unknown .gsd.conf key');
     writeFileSync(path.join(R, '.gsd.conf'), read(bak));
   });
 });

@@ -1,5 +1,5 @@
 @@@ 1 @@@
-step 1 (gsdt-init --tracker none --ui --no-study --agent <T>/stub/agentplan)
+step 1 (gsdt-init --ui --no-study --agent <T>/stub/agentplan)
 rc=0
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -10,7 +10,6 @@ Base branch : main
 Providers   : custom (default: custom)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -147,7 +146,6 @@ custom_command = <T>/stub/agentplan
 # flow = strict
 ui_gates = warn
 study = off
-tracker = none
 
 ── .planning/ROADMAP.md [-]
 # Roadmap
@@ -242,7 +240,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               | 11 +++++++++++
+ .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -250,7 +248,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 85 insertions(+)
+ 10 files changed, 84 insertions(+)
 init
 t
 
@@ -275,7 +273,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 2 @@@
-step 1 (gsdt-init --tracker none --ui --no-study --agent <T>/stub/agentplan)
+step 1 (gsdt-init --ui --no-study --agent <T>/stub/agentplan)
 rc=0
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -286,7 +284,6 @@ Base branch : main
 Providers   : custom (default: custom)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -423,7 +420,6 @@ custom_command = <T>/stub/agentplan
 # flow = strict
 ui_gates = warn
 study = off
-tracker = none
 
 ── .planning/ROADMAP.md [-]
 # Roadmap
@@ -514,7 +510,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               | 11 +++++++++++
+ .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -522,7 +518,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 85 insertions(+)
+ 10 files changed, 84 insertions(+)
 init
 t
 
@@ -547,7 +543,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 3 @@@
-step 1 (gsdt-init --tracker none --ui --no-study --agent <T>/stub/agentplan --ingest)
+step 1 (gsdt-init --ui --no-study --agent <T>/stub/agentplan --ingest)
 rc=0
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -558,7 +554,6 @@ Base branch : main
 Providers   : custom (default: custom)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -694,7 +689,6 @@ custom_command = <T>/stub/agentplan
 # flow = strict
 ui_gates = warn
 study = off
-tracker = none
 
 ── .planning/ROADMAP.md [-]
 # Roadmap
@@ -789,7 +783,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               | 11 +++++++++++
+ .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -797,7 +791,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 85 insertions(+)
+ 10 files changed, 84 insertions(+)
 init
 t
 
@@ -822,7 +816,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 4 @@@
-step 1 (gsdt-init --tracker none --ui --no-study --agent <T>/stub/agentplan)
+step 1 (gsdt-init --ui --no-study --agent <T>/stub/agentplan)
 rc=0
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -833,7 +827,6 @@ Base branch : main
 Providers   : custom (default: custom)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -970,7 +963,6 @@ custom_command = <T>/stub/agentplan
 # flow = strict
 ui_gates = warn
 study = off
-tracker = none
 
 ── .planning/ROADMAP.md [-]
 # Roadmap
@@ -1065,7 +1057,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               | 11 +++++++++++
+ .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -1073,7 +1065,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 85 insertions(+)
+ 10 files changed, 84 insertions(+)
 init
 t
 
@@ -1098,7 +1090,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 5 @@@
-step 2 (gsdt-init --tracker none --ui --no-study --agent <T>/stub/agentplan)
+step 2 (gsdt-init --ui --no-study --agent <T>/stub/agentplan)
 rc=0
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -1109,7 +1101,6 @@ Base branch : main
 Providers   : custom (default: custom)
 
 ✔ .gsd.conf (provider configuration updated; other keys preserved)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -1240,7 +1231,6 @@ custom_command = <T>/stub/agentplan
 # flow = strict
 ui_gates = warn
 study = off
-tracker = none
 
 ── .planning/ROADMAP.md [-]
 # Roadmap
@@ -1335,7 +1325,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               | 11 +++++++++++
+ .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -1343,7 +1333,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 85 insertions(+)
+ 10 files changed, 84 insertions(+)
 init
 t
 
@@ -1368,7 +1358,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 6 @@@
-step 1 (gsdt-init --tracker none --ui --no-study --agent <T>/stub/agentplan)
+step 1 (gsdt-init --ui --no-study --agent <T>/stub/agentplan)
 rc=1
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -1379,7 +1369,6 @@ Base branch : main
 Providers   : custom (default: custom)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -1498,7 +1487,6 @@ custom_command = <T>/stub/agentplan
 # flow = strict
 ui_gates = warn
 study = off
-tracker = none
 
 ── AGENTS.md [-]
 
@@ -1580,7 +1568,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               | 11 +++++++++++
+ .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -1588,7 +1576,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 85 insertions(+)
+ 10 files changed, 84 insertions(+)
 init
 t
 
@@ -1613,7 +1601,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 7 @@@
-step 2 (gsdt-init --tracker none --ui --no-study --agent <T>/stub/agentplan)
+step 2 (gsdt-init --ui --no-study --agent <T>/stub/agentplan)
 rc=7
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -1624,7 +1612,6 @@ Base branch : main
 Providers   : custom (default: custom)
 
 ✔ .gsd.conf (provider configuration updated; other keys preserved)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -1739,7 +1726,6 @@ custom_command = <T>/stub/agentplan
 # flow = strict
 ui_gates = warn
 study = off
-tracker = none
 
 ── AGENTS.md [-]
 
@@ -1821,7 +1807,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               | 11 +++++++++++
+ .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -1829,7 +1815,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 85 insertions(+)
+ 10 files changed, 84 insertions(+)
 init
 t
 
@@ -1854,7 +1840,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 8 @@@
-step 1 (gsdt-init --tracker none --ui --no-study --agent <T>/stub/agentplan)
+step 1 (gsdt-init --ui --no-study --agent <T>/stub/agentplan)
 rc=1
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -1865,7 +1851,6 @@ Base branch : main
 Providers   : custom (default: custom)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -1985,7 +1970,6 @@ custom_command = <T>/stub/agentplan
 # flow = strict
 ui_gates = warn
 study = off
-tracker = none
 
 ── .planning/ROADMAP.mdn [-]
 # Roadmap
@@ -2070,7 +2054,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               | 11 +++++++++++
+ .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -2078,7 +2062,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 85 insertions(+)
+ 10 files changed, 84 insertions(+)
 init
 t
 
@@ -2103,7 +2087,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 9 @@@
-step 1 (gsdt-init --tracker none --ui --no-study --agent <T>/stub/agentplan)
+step 1 (gsdt-init --ui --no-study --agent <T>/stub/agentplan)
 rc=0
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -2114,7 +2098,6 @@ Base branch : main
 Providers   : custom (default: custom)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -2253,7 +2236,6 @@ custom_command = <T>/stub/agentplan
 # flow = strict
 ui_gates = warn
 study = off
-tracker = none
 
 ── .planning/ROADMAP.md [-]
 # Roadmap
@@ -2350,7 +2332,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               | 11 +++++++++++
+ .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -2358,7 +2340,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 85 insertions(+)
+ 10 files changed, 84 insertions(+)
 init
 t
 
@@ -2385,7 +2367,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 10 @@@
-step 1 (gsdt-init --tracker none --ui --no-study --no-launch --agent /bin/true)
+step 1 (gsdt-init --ui --no-study --no-launch --agent /bin/true)
 rc=0
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -2396,7 +2378,6 @@ Base branch : main
 Providers   : custom (default: custom)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -2512,7 +2493,6 @@ custom_command = /bin/true
 # flow = strict
 ui_gates = warn
 study = off
-tracker = none
 
 ── AGENTS.md [-]
 
@@ -2594,7 +2574,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               | 11 +++++++++++
+ .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -2602,7 +2582,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 85 insertions(+)
+ 10 files changed, 84 insertions(+)
 init
 t
 
@@ -2627,7 +2607,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 11 @@@
-step 1 (gsdt-init --tracker none --ui --no-study --agent <T>/stub/agentplan)
+step 1 (gsdt-init --ui --no-study --agent <T>/stub/agentplan)
 rc=0
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -2638,7 +2618,6 @@ Base branch : main
 Providers   : custom (default: custom)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -2760,7 +2739,6 @@ custom_command = <T>/stub/agentplan
 # flow = strict
 ui_gates = warn
 study = off
-tracker = none
 
 ── .planning/ROADMAP.md [-]
 # Roadmap
@@ -2844,7 +2822,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               | 11 +++++++++++
+ .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -2852,7 +2830,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 85 insertions(+)
+ 10 files changed, 84 insertions(+)
 init
 t
 

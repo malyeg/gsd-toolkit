@@ -18,8 +18,8 @@ before(() => installPackage());
 after(() => cleanup());
 
 describe('the installed package', () => {
-  it('ships 29 commands, each a shim in the prefix', () => {
-    assert.equal(COMMANDS.length, 29);
+  it('ships 28 commands, each a shim in the prefix', () => {
+    assert.equal(COMMANDS.length, 28);
     for (const c of COMMANDS) assert.ok(existsSync(path.join(BIN, WIN ? `${c}.cmd` : c)), c);
   });
   for (const c of COMMANDS) {
@@ -114,15 +114,12 @@ function journey(label: string, autocrlf: boolean): void {
       assert.match(r.out, /gsdt-start/);
     });
 
-    it('gsdt-list, gsdt-planning-repair --check, gsdt-tracker config, gsdt-migrate --check', () => {
+    it('gsdt-list, gsdt-planning-repair --check, gsdt-migrate --check', () => {
       const l = gsdt('gsdt-list', [], { cwd: p.main });
       assert.equal(l.status, 0, l.out);
       assert.match(l.out, /Product catalog/);
       const rp = gsdt('gsdt-planning-repair', ['--check'], { cwd: p.main });
       assert.equal(rp.status, 0, rp.out);
-      const t = gsdt('gsdt-tracker', ['config'], { cwd: p.main });
-      assert.equal(t.status, 0, t.out);
-      assert.match(t.out, /^tracker=none$/m);
       const m = gsdt('gsdt-migrate', ['--check'], { cwd: p.main });
       assert.equal(m.status, 0, m.out);
     });

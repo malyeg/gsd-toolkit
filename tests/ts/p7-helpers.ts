@@ -1,7 +1,7 @@
 // Shared by the P7 parity suites (gsdt-finish, gsdt-wt-finish): fixtures on top of
 // tests/ts/p6-helpers.ts — a phase worktree with a commit, stub tools on PATH
 // (gsdt-planning-repair / -merge wrappers, a gsdt-doctor and a gh stub), a custom
-// tracker script, a competing session that pushes to origin, and a PATH without gh.
+// tracker script (from before 0.23.0: nothing may call it), a competing session that pushes to origin, and a PATH without gh.
 import { chmodSync, existsSync, mkdirSync, readdirSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { cleanPath, commitAll, git, tmp, write, type Side, type Step } from './p6-helpers.ts';

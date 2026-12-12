@@ -1097,12 +1097,12 @@ README.md
 ── git config
 
 @@@ 19 @@@
-step 19 (gsdt-bootstrap-repo --tracker)
+step 19 (gsdt-bootstrap-repo --tracker clickup)
 rc=1
 --- stdout
 
 --- stderr
-✖ --tracker needs none, clickup or custom
+✖ --tracker was removed in 0.23.0: phases no longer link to tickets — drop the option
 
 --- files left behind
 ── log
@@ -1158,12 +1158,12 @@ README.md
 ── git config
 
 @@@ 20 @@@
-step 20 (gsdt-bootstrap-repo --tracker-command)
+step 20 (gsdt-bootstrap-repo --tracker-command a.sh)
 rc=1
 --- stdout
 
 --- stderr
-✖ --tracker-command needs the script's path
+✖ --tracker-command was removed in 0.23.0: phases no longer link to tickets — drop the option
 
 --- files left behind
 ── log
@@ -1280,251 +1280,7 @@ README.md
 ── git config
 
 @@@ 22 @@@
-step 22 (gsdt-bootstrap-repo --tracker x)
-rc=1
---- stdout
-
---- stderr
-✖ unknown tracker 'x' (expected none, clickup or custom)
-
---- files left behind
-── log
-init
-
-── branches
-main
-
-── worktrees
-worktree <T>/shop
-branch refs/heads/main
-
-
-── status
-
-── .planning/ROADMAP.md
-(none)
-── .planning/STATE.md
-(none)
-── .planning/config.json
-(none)
-── .git/info/exclude
-# git ls-files --others --exclude-from=.git/info/exclude
-# Lines that start with '#' are comments.
-# For a project mostly in C, the following would be a good set of
-# exclude patterns (uncomment them if you want to use them):
-# *.[oa]
-# *~
-
-── lock
-none
-── origin
-init
-
-── merge driver
-
---- full tree
-── README.md [-]
-hello
-
-── post-merge hook [none]
-
-── git log
-init
-t
-
- README.md | 1 +
- 1 file changed, 1 insertion(+)
-
-── git ls-files
-README.md
-
-── git config
-
-@@@ 23 @@@
-step 23 (gsdt-bootstrap-repo --tracker-command a.sh)
-rc=1
---- stdout
-
---- stderr
-✖ --tracker-command goes with --tracker custom
-
---- files left behind
-── log
-init
-
-── branches
-main
-
-── worktrees
-worktree <T>/shop
-branch refs/heads/main
-
-
-── status
-
-── .planning/ROADMAP.md
-(none)
-── .planning/STATE.md
-(none)
-── .planning/config.json
-(none)
-── .git/info/exclude
-# git ls-files --others --exclude-from=.git/info/exclude
-# Lines that start with '#' are comments.
-# For a project mostly in C, the following would be a good set of
-# exclude patterns (uncomment them if you want to use them):
-# *.[oa]
-# *~
-
-── lock
-none
-── origin
-init
-
-── merge driver
-
---- full tree
-── README.md [-]
-hello
-
-── post-merge hook [none]
-
-── git log
-init
-t
-
- README.md | 1 +
- 1 file changed, 1 insertion(+)
-
-── git ls-files
-README.md
-
-── git config
-
-@@@ 24 @@@
-step 24 (gsdt-bootstrap-repo --tracker custom)
-rc=1
---- stdout
-
---- stderr
-✖ --tracker custom needs --tracker-command <script> (e.g. scripts/tracker.sh)
-
---- files left behind
-── log
-init
-
-── branches
-main
-
-── worktrees
-worktree <T>/shop
-branch refs/heads/main
-
-
-── status
-
-── .planning/ROADMAP.md
-(none)
-── .planning/STATE.md
-(none)
-── .planning/config.json
-(none)
-── .git/info/exclude
-# git ls-files --others --exclude-from=.git/info/exclude
-# Lines that start with '#' are comments.
-# For a project mostly in C, the following would be a good set of
-# exclude patterns (uncomment them if you want to use them):
-# *.[oa]
-# *~
-
-── lock
-none
-── origin
-init
-
-── merge driver
-
---- full tree
-── README.md [-]
-hello
-
-── post-merge hook [none]
-
-── git log
-init
-t
-
- README.md | 1 +
- 1 file changed, 1 insertion(+)
-
-── git ls-files
-README.md
-
-── git config
-
-@@@ 25 @@@
-step 25 (gsdt-bootstrap-repo --tracker custom --tracker-command a b)
-rc=1
---- stdout
-
---- stderr
-✖ --tracker-command must be one path, not a command line
-
---- files left behind
-── log
-init
-
-── branches
-main
-
-── worktrees
-worktree <T>/shop
-branch refs/heads/main
-
-
-── status
-
-── .planning/ROADMAP.md
-(none)
-── .planning/STATE.md
-(none)
-── .planning/config.json
-(none)
-── .git/info/exclude
-# git ls-files --others --exclude-from=.git/info/exclude
-# Lines that start with '#' are comments.
-# For a project mostly in C, the following would be a good set of
-# exclude patterns (uncomment them if you want to use them):
-# *.[oa]
-# *~
-
-── lock
-none
-── origin
-init
-
-── merge driver
-
---- full tree
-── README.md [-]
-hello
-
-── post-merge hook [none]
-
-── git log
-init
-t
-
- README.md | 1 +
- 1 file changed, 1 insertion(+)
-
-── git ls-files
-README.md
-
-── git config
-
-@@@ 26 @@@
-step 26 (gsdt-bootstrap-repo --base nope)
+step 22 (gsdt-bootstrap-repo --base nope)
 rc=1
 --- stdout
 
@@ -1584,8 +1340,8 @@ README.md
 
 ── git config
 
-@@@ 27 @@@
-step 27 (gsdt-bootstrap-repo --agent custom)
+@@@ 23 @@@
+step 23 (gsdt-bootstrap-repo --agent custom)
 rc=64
 --- stdout
 
@@ -1645,8 +1401,8 @@ README.md
 
 ── git config
 
-@@@ 28 @@@
-step 28 (gsdt-bootstrap-repo --agent codex --agent-command /x y)
+@@@ 24 @@@
+step 24 (gsdt-bootstrap-repo --agent codex --agent-command /x y)
 rc=1
 --- stdout
 
@@ -1706,8 +1462,8 @@ README.md
 
 ── git config
 
-@@@ 29 @@@
-step 29 (gsdt-bootstrap-repo --src whatever --agent codex)
+@@@ 25 @@@
+step 25 (gsdt-bootstrap-repo --src whatever --agent codex)
 rc=0
 --- stdout
 • --src is deprecated and ignored

@@ -57,7 +57,6 @@ Also set, and NOT visible to git diff (per clone, not versioned):
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
   • codex: add the Playwright MCP server (npx @playwright/mcp@latest) to the codex config
-• no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 
   Health check:  gsdt-doctor

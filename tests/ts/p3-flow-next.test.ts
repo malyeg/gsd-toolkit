@@ -86,7 +86,7 @@ const uiLook = (capture = 'cap1', verdict = 'ok', rules = 'R1 R2 R3 R4 R5 R6 R7 
 };
 const uiApproval = (capture = 'cap1'): string => `---\nstatus: approved\ncapture: ${capture}\nby: t\napproved: 2026-01-01T00:00:00Z\n---\n`;
 
-// cumulative artifacts, in flow order (no tracker, no UI)
+// cumulative artifacts, in flow order (no UI)
 const ORDER: [string, Record<string, string>][] = [
   ['empty', {}],
   ['context', { '07-CONTEXT.md': '' }],
@@ -124,8 +124,6 @@ group('discuss, ui-decision, --ui / --no-ui', (add) => {
   const c = mk({ files: { ...P7(['CONTEXT.md', '01-PLAN.md']) } });
   states(add, 'plan present, no flag', c.r, '7', []);
   states(add, 'plan present --ui', c.r, '7', ['--ui']);
-  // the note of discuss with a tracker set
-  states(add, 'discuss with tracker', mk({ files: P7(['TICKET.md']) }).r, '7', [], { GSD_TRACKER: 'clickup' });
 });
 
 group('plan: RESEARCH.md and workflow.research', (add) => {
@@ -141,46 +139,14 @@ group('plan: RESEARCH.md and workflow.research', (add) => {
   ] as [string, Record<string, string>][]) states(add, `plan ${label}`, mk({ files }).r, '7', ['--no-ui']);
 });
 
-group('tickets', (add) => {
-  const env = { GSD_TRACKER: 'clickup' };
+group('no ticket step (removed in 0.23.0): tracker keys, tags and TICKET.md are plain', (add) => {
   const road = (t: string): Record<string, string> => ({ '/.planning/ROADMAP.md': `# Roadmap\n\n${t}\n` });
-  const cases: [string, Mk, string][] = [
-    ['untagged', { files: {} }, '7'],
-    ['TICKET.md', { files: P7(['TICKET.md']) }, '7'],
-    ['STORY.md', { files: P7(['STORY.md']) }, '7'],
-    ['heading tk tag', { dir: '07-thing', files: road('### Phase 7: cart tk-PROJ-42') }, '7'],
-    ['heading tk tag h2', { files: road('## Phase 7: cart tk-abc123') }, '7'],
-    ['heading tk tag h5 (no match)', { files: road('##### Phase 7: cart tk-abc123') }, '7'],
-    ['heading padded', { files: road('### Phase 07: cart tk-pad9') }, '7'],
-    ['heading other phase', { files: road('### Phase 8: cart tk-other') }, '7'],
-    ['heading legacy cu_', { files: road('### Phase 7: cart cu_abc123def') }, '7'],
-    ['heading ClickUp', { files: road('### Phase 7: cart ClickUp 869abc12') }, '7'],
-    ['dir tag', { dir: '07-thing-tk-dir77', files: {} }, '7'],
-    ['dir cu_ tag', { dir: '07-x-cu_abc123', files: {} }, '7'],
-    ['dir cu- tag', { dir: '07-x-cu-abc123', files: {} }, '7'],
-    ['heading beats dir', { dir: '07-thing-tk-dir77', files: road('### Phase 7: a tk-head1') }, '7'],
-    ['heading CRLF', { files: { '/.planning/ROADMAP.md': '### Phase 7: cart tk-crlf1\r\n' } }, '7'],
-    ['heading with quote', { files: road('### Phase 7: say "hi" \\ tk-q1') }, '7'],
-  ];
-  for (const [label, o, n] of cases) {
-    const m = mk(o);
-    states(add, `ticket ${label}`, m.r, n, [], env);
-    if (/^(untagged|heading tk tag|dir tag)$/.test(label)) states(add, `ticket ${label} (custom)`, m.r, n, [], { GSD_TRACKER: 'custom' });
-  }
-  // padded / decimal / dotted numbers
-  const d = mk({ branch: 'phase-8-x', dir: '08-x', files: { '/.planning/ROADMAP.md': '### Phase 8: z tk-eight8\n' } });
-  for (const n of ['8', '08', '008']) states(add, `ticket phase ${n}`, d.r, n, [], env);
-  const e = mk({ branch: 'phase-2.1-x', dir: '02.1-x', files: { '/.planning/ROADMAP.md': '### Phase 02.1: z tk-dot21\n' } });
-  for (const n of ['02.1', '2.1']) states(add, `ticket phase ${n}`, e.r, n, [], env);
-  // tracker via .gsd.conf, tracker invalid, tracker none
-  states(add, 'tracker conf custom', mk({ conf: 'base = develop\ninstall = none\ntracker = custom\n' }).r, '7', [], {});
-  states(add, 'tracker conf none', mk({ conf: 'base = develop\ninstall = none\ntracker = none\n' }).r, '7', [], {});
-  states(add, 'tracker conf bogus', mk({ conf: 'base = develop\ninstall = none\ntracker = bogus\n' }).r, '7', [], {});
-  states(add, 'tracker env bogus', mk().r, '7', [], { GSD_TRACKER: 'bogus' });
-  states(add, 'tracker default (no conf)', mk({ conf: null }).r, '7', [], {});
-  // a cu_ in the REPO path counts too (bash tests the whole phase dir path)
-  const cu = mk({ files: {} });
-  states(add, 'ticket none-tracker', cu.r, '7', [], {});
+  const old = 'base = develop\ninstall = none\ntracker = clickup\n';
+  states(add, 'tracker conf clickup', mk({ conf: old }).r, '7', [], {});
+  states(add, 'tracker conf clickup, tagged heading', mk({ conf: old, files: road('### Phase 7: cart tk-PROJ-42') }).r, '7', [], {});
+  states(add, 'tracker conf custom, tagged dir', mk({ conf: 'base = develop\ninstall = none\ntracker = custom\n', dir: '07-thing-tk-dir77' }).r, '7', [], {});
+  states(add, 'GSD_TRACKER env', mk().r, '7', [], { GSD_TRACKER: 'clickup' });
+  states(add, 'TICKET.md from before', mk({ conf: old, files: P7(['TICKET.md']) }).r, '7', [], {});
 });
 
 group('UI: design system, layout, gates', (add) => {

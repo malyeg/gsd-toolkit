@@ -69,13 +69,14 @@ test('pack', { skip: SKIP }, () => {
   is('package.json bin = bin/* + gsdt-setup', Object.keys(pj.bin).sort().join(' '), want.join(' '));
   const miss = want.filter((n) => !list.includes(`dist/bin/${n}.js`));
   is('every bin entry is in the tarball', miss.join(' '), '');
-  for (const f of ['src/launch.mjs', 'dist/commands/start.js', 'dist/tracker/cli.js', 'shims/scripts/hooks/gsdt-worktree-guard.sh',
+  for (const f of ['src/launch.mjs', 'dist/commands/start.js', 'shims/scripts/hooks/gsdt-worktree-guard.sh',
     'skills/gsdt-flow/SKILL.md', 'lib/vendor/axe-core/axe.min.js', 'mods/gsdt-flow-fresh/hooks/register.ts', 'mods/gsdt-flow-fresh/.claude-plugin/plugin.json', 'VERSION', 'LICENSE']) {
     ok(`ships ${f}`, list.includes(f));
   }
   // the Claude mod is the one .ts shipped: Claude Code compiles a mod's module itself
   is('no TypeScript sources shipped', list.filter((l) => /\.ts$/.test(l) && !l.startsWith('mods/')).length, 0);
-  is('no bash/python/perl libs shipped', list.filter((l) => /^lib\/[^/]+\.(sh|py|pl)$|^lib\/tracker\//.test(l)).length, 0);
+  is('no bash/python/perl libs shipped', list.filter((l) => /^lib\/[^/]+\.(sh|py|pl)$/.test(l)).length, 0);
+  is('no ticket tracker shipped (removed in 0.23.0)', list.filter((l) => /tracker/i.test(l)).join(' '), '');
   is('no tests or install.sh shipped', list.filter((l) => /^tests\/|^install\.sh$|^tools\//.test(l)).length, 0);
 });
 
@@ -154,9 +155,6 @@ test('a set-up repo, run from the npm install', { skip: SKIP }, () => {
   has('doctor: PATH commands resolve to the package', r.out, `PATH commands resolve to ${ipkg}`);
   r = inst('gsdt-list', [], R, env);
   is('gsdt-list rc', r.status, 0);
-  r = inst('gsdt-tracker', ['config'], R, env);
-  is('gsdt-tracker config rc (standalone set ships)', r.status, 0);
-  has('gsdt-tracker config prints the tracker', r.out, 'tracker=');
   r = inst('gsdt-rules', [], R, env);
   has('gsdt-rules prints the rules', r.out, 'gsdt-start');
 });

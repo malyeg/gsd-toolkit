@@ -1,7 +1,6 @@
 // Command paths no other suite exercised: gsdt-derive-port, gsdt-start's refusals / --insert / -p / --flow /
 // TDD default, a conflicting finish, stale lock reclaim, gsdt-init's docs detection, and gsdt-finish --pr.
 // CI-safe: GSD's gsd_run and gh are stubbed; remotes are local bare repos.
-// (gsdt-tracker has its own suite: tests/node/tracker.test.ts.)
 // Port of tests/test-commands.sh. Run: node --test tests/node/commands.test.ts
 import { after, describe, it } from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
@@ -267,180 +266,23 @@ describe('gsdt-init — picks ingest when planning docs exist', () => {
     has('no docs → /gsd-new-project', gsdt('gsdt-init', ['--provider', 'claude', '--no-launch'], { cwd: nodocs }).out, 'gsd-new-project');
   });
 
-  describe('gsdt-init — asks where the tickets live', () => {
-    it('the answer lands in .gsd.conf, is committed, and is not asked again', () => {
-      const R = plain('ask', { 'a.txt': 'x\n' });
-      const env = { GSD_TRACKER_ASK: 'always' };
-      let r = gsdt('gsdt-init', ['--provider', 'claude', '--no-launch'], { cwd: R, input: '3\nscripts/t.sh\n', env });
-      is('the answer lands in .gsd.conf', `${confGet(R, 'tracker')}/${confGet(R, 'tracker_command')}`, 'custom/scripts/t.sh');
-      has('…and the next steps say what it needs', r.out, 'write scripts/t.sh');
-      is('…committed with the bootstrap', gitOut(R, ['status', '--porcelain', '--', '.gsd.conf']), '');
-      r = gsdt('gsdt-init', ['--provider', 'claude', '--no-launch'], { cwd: R, input: '', env });
-      hasnt('a set tracker is not asked again', r.out, 'Where do this project');
-    });
-    it('--tracker clickup sets it without a question; jira and a script-less custom are refused', () => {
-      const R = plain('askflag', { 'a.txt': 'x\n' });
-      gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'clickup', '--no-launch'], { cwd: R });
-      is('--tracker clickup sets it, no question', confGet(R, 'tracker'), 'clickup');
-      fails('--tracker jira is refused', gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'jira', '--no-launch'], { cwd: R }));
-      fails('--tracker custom needs its script', gsdt('gsdt-bootstrap-repo', ['--agent', 'claude', '--tracker', 'custom'], { cwd: path.join(W, 'nodocs') }));
-    });
-    it('no terminal, no flag → no question, no tracker key, and a hint how to set one', () => {
-      const R = plain('noask', { 'a.txt': 'x\n' });
-      const r = gsdt('gsdt-init', ['--provider', 'claude', '--no-launch'], { cwd: R, input: '' });
-      is('no terminal, no flag → no question, no tracker key', `${countLines(r.out, /Where do this project/)}:${confGet(R, 'tracker')}`, '0:');
-      has('…and a hint how to set one', r.out, 'gsdt-init --tracker clickup|custom');
-    });
-  });
-
-  // tracker = clickup with no token on this machine: gsdt-init runs gsdt-tracker login in a terminal.
-  // A throwaway HOME per case and a curl stub for ClickUp (GET /user: pk_bad is refused); no network.
-  describe('gsdt-init — asks for the ClickUp token when this machine has none', () => {
-    const CURL_DIR = path.join(W, 'stub-clickup');
-    stubNode(CURL_DIR, 'curl', `const a = process.argv.slice(2);
-const h = a.filter((x, i) => a[i - 1] === '-H').find((x) => x.startsWith('Authorization:')) || '';
-process.stdout.write(h === 'Authorization: pk_bad' ? '{"err":"Token invalid"}\\n401' : '{"user":{"id":7}}\\n200');
-`);
-    const NOPY = NO_PTY || (spawnSync('python3', ['-c', 'import pty'], { encoding: 'utf8' }).status !== 0 && 'python3 pty not available');
-    // types each answer once its prompt shows (in order); stops a run that waits for more
-    const PTY = write(path.join(W, 'init-pty.py'), `import json, os, pty, select, sys
-cwd, plan, *cmd = sys.argv[1:]
-steps = json.loads(plan)
-pid, fd = pty.fork()
-if pid == 0:
-    os.chdir(cwd)
-    os.execvp(cmd[0], cmd)
-buf = b''
-at = 0
-while True:
-    r, _, _ = select.select([fd], [], [], 20)
-    if not r:
-        os.kill(pid, 9)
-        sys.stdout.write('<<TIMEOUT>>')
-        break
-    try:
-        d = os.read(fd, 4096)
-    except OSError:
-        break
-    if not d:
-        break
-    buf += d
-    while steps:
-        i = buf.find(steps[0][0].encode(), at)
-        if i < 0:
-            break
-        at = i + len(steps[0][0])
-        os.write(fd, steps.pop(0)[1].encode() + b'\\n')
-_, st = os.waitpid(pid, 0)
-sys.stdout.write(buf.decode('utf8', 'replace').replace('\\r\\n', '\\n'))
-sys.exit(os.waitstatus_to_exitcode(st))
-`);
-    const home = (name: string): string => {
-      const h = path.join(W, `home-${name}`);
-      mkdirSync(h, { recursive: true });
-      return h;
-    };
-    const envFor = (h: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv =>
-      envOf({ HOME: h, USERPROFILE: h, XDG_CONFIG_HOME: path.join(h, '.config'), PATH: `${CURL_DIR}${path.delimiter}${envOf().PATH ?? ''}`, ...extra });
-    const ptyInit = (R: string, h: string, steps: [string, string][], args: string[], extra: Record<string, string> = {}): { out: string; rc: number } => {
-      const r = spawnSync('python3', ['-I', PTY, R, JSON.stringify(steps), process.execPath, LAUNCH, 'init', '--provider', 'claude', '--no-ui', '--no-study', '--no-launch', ...args], { env: envFor(h, extra), encoding: 'utf8', timeout: 120000 });
-      return { out: r.stdout ?? '', rc: r.status ?? -1 };
-    };
-    const TOKEN = 'pk_good123';
-    const tokenFile = (h: string, R: string): string => path.join(h, '.config', 'gsd', `clickup-${path.basename(R)}.env`);
-
-    it('a terminal, ClickUp picked, no token: the two lines, the hidden prompt; the token is saved 0600 and never shown', { skip: NOPY }, () => {
-      const R = plain('cu-login', { 'a.txt': 'x\n' });
-      const h = home('login');
-      const r = ptyInit(R, h, [['Tracker [1]: ', '2'], ['typing is hidden): ', TOKEN]], []);
-      is('exit 0', r.rc, 0);
-      hasnt('no run waited for more', r.out, '<<TIMEOUT>>');
-      has('the menu line', r.out, '2) clickup  ClickUp (asks for your token when this machine has none)');
-      has('line 1: no token yet', r.out, 'this machine has no ClickUp token yet.');
-      hasnt('…and no file is named: login says where it saved', r.out, 'ClickUp token yet (');
-      has('line 2: where to get one; Enter skips', r.out, 'ClickUp → Settings → Apps and paste it below; Enter skips');
-      has('login\'s prompt', r.out, 'typing is hidden): ');
-      has('login\'s ✔ line', r.out, 'ClickUp token OK — saved');
-      const f = tokenFile(h, R);
-      is('the token is saved in the throwaway config dir', read(f), `CLICKUP_API_TOKEN=${TOKEN}\n`);
-      if (!WIN) is('…mode 0600', (statSync(f).mode & 0o777).toString(8), '600');
-      hasnt('the token is not in the output', r.out, TOKEN);
-      has('init goes on to its normal end', r.out, 'Next:');
-      has('the end notice: a token is there', r.out, '• tracker = clickup — gsdt-start then needs --ticket <id>');
-      is('.gsd.conf says clickup', confGet(R, 'tracker'), 'clickup');
-    });
-
-    it('a terminal, Enter at the prompt: the "later" line, init goes on, exit 0', { skip: NOPY }, () => {
-      const R = plain('cu-skip', { 'a.txt': 'x\n' });
-      const h = home('skip');
-      const r = ptyInit(R, h, [['typing is hidden): ', '']], ['--tracker', 'clickup']);
-      is('exit 0', r.rc, 0);
-      hasnt('no run waited for more', r.out, '<<TIMEOUT>>');
-      is('one login prompt', countLines(r.out, /typing is hidden\): /), 1);
-      has('the later line', r.out, '• no ClickUp token saved — later: gsdt-tracker login');
-      has('init goes on', r.out, 'Next:');
-      has('the end notice says there is no token', r.out, '• tracker = clickup but no ClickUp token on this machine — run: gsdt-tracker login   (gsdt-start then needs --ticket <id>)');
-      ok('nothing saved', !exists(path.join(h, '.config', 'gsd')) || readdirSync(path.join(h, '.config', 'gsd')).every((n) => !n.startsWith('clickup')));
-    });
-
-    it('a terminal, a refused token three times: three tries, then the "later" line, init goes on', { skip: NOPY }, () => {
-      const R = plain('cu-bad', { 'a.txt': 'x\n' });
-      const h = home('bad');
-      const P = 'typing is hidden): ';
-      const r = ptyInit(R, h, [[P, 'pk_bad'], [P, 'pk_bad'], [P, 'pk_bad']], ['--tracker', 'clickup']);
-      is('exit 0', r.rc, 0);
-      hasnt('no fourth prompt waited', r.out, '<<TIMEOUT>>');
-      is('three prompts', countLines(r.out, /typing is hidden\): /), 3);
-      is('three refusals', countLines(r.out, /ClickUp did not accept that token/), 3);
-      has('the later line', r.out, '• no ClickUp token saved — later: gsdt-tracker login');
-      has('init goes on', r.out, 'Next:');
-    });
-
-    it('a token already there (a file, or CLICKUP_API_TOKEN): no prompt', { skip: NOPY }, () => {
-      const R = plain('cu-file', { 'a.txt': 'x\n' });
-      const h = home('file');
-      write(path.join(h, '.config', 'gsd', 'clickup.env'), 'CLICKUP_API_TOKEN=pk_file\n');
-      let r = ptyInit(R, h, [], ['--tracker', 'clickup']);
-      is('file: exit 0', r.rc, 0);
-      hasnt('file: no prompt', r.out, 'typing is hidden');
-      hasnt('file: no "no token" line', r.out, 'no ClickUp token yet');
-      has('file: the end notice', r.out, '• tracker = clickup — gsdt-start then needs --ticket <id>');
-      const R2 = plain('cu-env', { 'a.txt': 'x\n' });
-      r = ptyInit(R2, home('env'), [], ['--tracker', 'clickup'], { CLICKUP_API_TOKEN: 'pk_env' });
-      is('env: exit 0', r.rc, 0);
-      hasnt('env: no prompt', r.out, 'typing is hidden');
-      has('env: the end notice', r.out, '• tracker = clickup — gsdt-start then needs --ticket <id>');
-    });
-
-    it('no terminal: no prompt, no wait; the end notice names gsdt-tracker login', () => {
-      const R = plain('cu-noterm', { 'a.txt': 'x\n' });
-      const h = home('noterm');
-      const r = gsdt('gsdt-init', ['--provider', 'claude', '--no-ui', '--tracker', 'clickup', '--no-launch'], { cwd: R, rawEnv: envFor(h), timeout: 60000 });
-      is('exit 0', r.status, 0);
-      hasnt('no prompt', r.out, 'typing is hidden');
-      hasnt('no "no token yet" lines', r.out, 'no ClickUp token yet');
-      has('the end notice names gsdt-tracker login', r.out, '• tracker = clickup but no ClickUp token on this machine — run: gsdt-tracker login');
-      // GSD_TRACKER_ASK=always (the tracker question's test switch) does not start the login
-      const R2 = plain('cu-askonly', { 'a.txt': 'x\n' });
-      const a = gsdt('gsdt-init', ['--provider', 'claude', '--no-ui', '--no-launch'], { cwd: R2, rawEnv: envFor(home('askonly'), { GSD_TRACKER_ASK: 'always' }), input: '2\npk_stray\n', timeout: 60000 });
-      is('GSD_TRACKER_ASK=always: exit 0', a.status, 0);
-      hasnt('…no login', a.out, 'no ClickUp token yet');
-    });
-
-    it('GSD_TRACKER_LOGIN_ASK=always (no pty, e.g. Windows): the token on stdin is checked and saved', () => {
-      const R = plain('cu-switch', { 'a.txt': 'x\n' });
-      const h = home('switch');
-      const r = gsdt('gsdt-init', ['--provider', 'claude', '--no-ui', '--tracker', 'clickup', '--no-launch'], { cwd: R, rawEnv: envFor(h, { GSD_TRACKER_LOGIN_ASK: 'always' }), input: `${TOKEN}\n`, timeout: 60000 });
-      is('exit 0', r.status, 0);
-      has('the two lines', r.out, 'Enter skips');
-      is('saved', read(tokenFile(h, R)), `CLICKUP_API_TOKEN=${TOKEN}\n`);
-      hasnt('the token is not in the output', r.out, TOKEN);
-      has('the end notice: a token is there', r.out, '• tracker = clickup — gsdt-start then needs --ticket <id>');
-      const R2 = plain('cu-switch-bad', { 'a.txt': 'x\n' });
-      const b = gsdt('gsdt-init', ['--provider', 'claude', '--no-ui', '--tracker', 'clickup', '--no-launch'], { cwd: R2, rawEnv: envFor(home('switch-bad'), { GSD_TRACKER_LOGIN_ASK: 'always' }), input: 'pk_bad\npk_bad\npk_bad\npk_bad\n', timeout: 60000 });
-      is('refused three times: exit 0', b.status, 0);
-      is('…three tries, not four', countLines(b.out, /ClickUp did not accept that token/), 3);
-      has('…the later line', b.out, '• no ClickUp token saved — later: gsdt-tracker login');
+  describe('gsdt-init — the ticket link is gone (0.23.0)', () => {
+    it('--tracker and --tracker-command are refused, nothing is written; no question, no tracker line', () => {
+      const R = plain('notracker', { 'a.txt': 'x\n' });
+      const gone = '--tracker was removed in 0.23.0: phases no longer link to tickets — drop the option';
+      let r = gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'clickup', '--no-launch'], { cwd: R });
+      fails('gsdt-init --tracker clickup is refused', r);
+      has('…with the removed line', r.out, gone);
+      is('…nothing written', exists(path.join(R, '.gsd.conf')), false);
+      r = gsdt('gsdt-bootstrap-repo', ['--agent', 'claude', '--tracker', 'clickup'], { cwd: R });
+      fails('gsdt-bootstrap-repo --tracker clickup is refused', r);
+      has('…with the removed line', r.out, gone);
+      fails('gsdt-bootstrap-repo --tracker-command is refused', gsdt('gsdt-bootstrap-repo', ['--agent', 'claude', '--tracker-command', 'scripts/t.sh'], { cwd: R }));
+      r = gsdt('gsdt-init', ['--provider', 'claude', '--no-launch'], { cwd: R, input: '3\nscripts/t.sh\n', env: { GSD_TRACKER_ASK: 'always', GSD_TRACKER_LOGIN_ASK: 'always' } });
+      is('a plain init: exit 0', r.status, 0);
+      hasnt('…no tracker question', r.out, 'Where do this project');
+      hasnt('…no tracker line', r.out, /ticket|tracker =|gsdt-tracker|ClickUp/);
+      is('…no tracker key', confGet(R, 'tracker'), '');
     });
   });
 
@@ -448,27 +290,27 @@ sys.exit(os.waitstatus_to_exitcode(st))
     const env = { GSD_UI_ASK: 'always' };
     it('no → ui_gates = off; yes → ui_gates = warn; neither is asked again', () => {
       const N = plain('ui-no', { 'a.txt': 'x\n' });
-      let r = gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'none', '--no-launch'], { cwd: N, input: '2\n', env });
+      let r = gsdt('gsdt-init', ['--provider', 'claude', '--no-launch'], { cwd: N, input: '2\n', env });
       has('the question is asked', r.out, 'Does this project have screens');
       is('no → ui_gates = off', confGet(N, 'ui_gates'), 'off');
       has('…so only Foundation is reserved', r.out, 'the roadmap starts with phase 1 "Foundation"\n');
       const Y = plain('ui-yes', { 'a.txt': 'x\n' });
-      r = gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'none', '--no-launch'], { cwd: Y, input: '\n', env });
+      r = gsdt('gsdt-init', ['--provider', 'claude', '--no-launch'], { cwd: Y, input: '\n', env });
       is('Enter = yes → ui_gates = warn', confGet(Y, 'ui_gates'), 'warn');
       has('…both phases are reserved', r.out, 'the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"');
       is('…committed with the bootstrap', gitOut(Y, ['status', '--porcelain', '--', '.gsd.conf']), '');
-      r = gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'none', '--no-launch'], { cwd: Y, input: '', env });
+      r = gsdt('gsdt-init', ['--provider', 'claude', '--no-launch'], { cwd: Y, input: '', env });
       hasnt('a set ui_gates is not asked again', r.out, 'Does this project have screens');
     });
     it('--ui / --no-ui answer it; both together are refused; --ui keeps a strict', () => {
       const R = plain('ui-flag', { 'a.txt': 'x\n' });
-      let r = gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'none', '--no-ui', '--no-launch'], { cwd: R, input: '', env });
+      let r = gsdt('gsdt-init', ['--provider', 'claude', '--no-ui', '--no-launch'], { cwd: R, input: '', env });
       hasnt('--no-ui: no question', r.out, 'Does this project have screens');
       is('--no-ui → off', confGet(R, 'ui_gates'), 'off');
-      gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'none', '--ui', '--no-launch'], { cwd: R });
+      gsdt('gsdt-init', ['--provider', 'claude', '--ui', '--no-launch'], { cwd: R });
       is('--ui turns an off back on', confGet(R, 'ui_gates'), 'warn');
       writeFileSync(path.join(R, '.gsd.conf'), read(path.join(R, '.gsd.conf')).replace('ui_gates = warn', 'ui_gates = strict'));
-      gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'none', '--ui', '--no-launch', '--no-commit'], { cwd: R });
+      gsdt('gsdt-init', ['--provider', 'claude', '--ui', '--no-launch', '--no-commit'], { cwd: R });
       is('--ui keeps a strict', confGet(R, 'ui_gates'), 'strict');
       r = gsdt('gsdt-init', ['--provider', 'claude', '--ui', '--no-ui', '--no-launch'], { cwd: R });
       fails('--ui with --no-ui is refused', r);
@@ -483,7 +325,7 @@ sys.exit(os.waitstatus_to_exitcode(st))
   describe('gsdt-init — asks whether to study the business; the seed after the plan', () => {
     const env = { GSD_STUDY_ASK: 'always' };
     const Q = 'Should the agent study the business before each phase?';
-    const base = ['--provider', 'claude', '--tracker', 'none', '--no-ui', '--no-launch'];
+    const base = ['--provider', 'claude', '--no-ui', '--no-launch'];
     it('no → study = off, committed, no line; Enter = yes → no key, the seed line; not asked again', () => {
       const N = plain('study-no', { 'a.txt': 'x\n' });
       let r = gsdt('gsdt-init', base, { cwd: N, input: '2\n', env });
@@ -559,7 +401,7 @@ if (br.endsWith('-domain-seed')) {
       seedAgent();
       rmSync(agentLog, { force: true });
       const R = plain('seed-auto', { 'package.json': '{}\n' });
-      const r = inTty(`cd '${R}' && COMMIT=1 SEED=report gsdt-init --provider claude --tracker none --no-ui --study; echo rc=$?`);
+      const r = inTty(`cd '${R}' && COMMIT=1 SEED=report gsdt-init --provider claude --no-ui --study; echo rc=$?`);
       has('exit 0', r.out, 'rc=0');
       has('the line before the seed', r.out, '▶ next: the knowledge base (the agent studies the business once; it lands by itself when done)');
       const br = seedOf(R);
@@ -577,7 +419,7 @@ if (br.endsWith('-domain-seed')) {
     it('a seed that landed: "seeded", the report on the base', { skip: NO_PTY }, () => {
       seedAgent();
       const R = plain('seed-land', { 'package.json': '{}\n' });
-      const r = inTty(`cd '${R}' && COMMIT=1 SEED=land gsdt-init --provider claude --tracker none --no-ui --study; echo rc=$?`);
+      const r = inTty(`cd '${R}' && COMMIT=1 SEED=land gsdt-init --provider claude --no-ui --study; echo rc=$?`);
       has('exit 0', r.out, 'rc=0');
       has('seeded', r.out, '✔ knowledge base seeded: each phase studies its field first');
       has('the report, in the main checkout', r.out, `• the seed's report (missing, wrong, better): ${R}/.planning/domain/SEED-REPORT.md`);
@@ -586,7 +428,7 @@ if (br.endsWith('-domain-seed')) {
     it('the seed cannot start (.planning/ not committed): its reason, "later", exit 0; no report line', { skip: NO_PTY }, () => {
       seedAgent();
       const R = plain('seed-refused', { 'package.json': '{}\n' });
-      const r = inTty(`cd '${R}' && SEED=report gsdt-init --provider claude --tracker none --no-ui --study; echo rc=$?`);
+      const r = inTty(`cd '${R}' && SEED=report gsdt-init --provider claude --no-ui --study; echo rc=$?`);
       has('exit 0', r.out, 'rc=0');
       has('the reason', r.out, "'.planning/' is not committed");
       has('…later', r.out, '  later: gsdt-domain seed\n');
@@ -597,12 +439,12 @@ if (br.endsWith('-domain-seed')) {
     it('--no-launch or --no-study in a terminal: no seed; --no-launch prints the line', { skip: NO_PTY }, () => {
       seedAgent();
       const R = plain('seed-nolaunch', { 'package.json': '{}\n' });
-      let r = inTty(`cd '${R}' && COMMIT=1 SEED=report gsdt-init --provider claude --tracker none --no-ui --study --no-launch; echo rc=$?`);
+      let r = inTty(`cd '${R}' && COMMIT=1 SEED=report gsdt-init --provider claude --no-ui --study --no-launch; echo rc=$?`);
       has('exit 0', r.out, 'rc=0');
       is('no seed', seedOf(R), '');
       has('the line', r.out, '⚠ no knowledge base: phases skip the business steps');
       const N = plain('seed-nostudy', { 'package.json': '{}\n' });
-      r = inTty(`cd '${N}' && COMMIT=1 SEED=report gsdt-init --provider claude --tracker none --no-ui --no-study; echo rc=$?`);
+      r = inTty(`cd '${N}' && COMMIT=1 SEED=report gsdt-init --provider claude --no-ui --no-study; echo rc=$?`);
       has('exit 0', r.out, 'rc=0');
       is('no seed', seedOf(N), '');
       hasnt('no line', r.out, 'no knowledge base');
@@ -638,7 +480,7 @@ if (process.env.STACK === '1') {
     it('in a terminal it runs the session, and the plan is there → exit 0', { skip: NO_PTY }, () => {
       agent();
       const R = plain('plan', { 'a.txt': 'x\n' });
-      const r = inTty(`cd '${R}' && PLAN=1 gsdt-init --provider claude --tracker none --no-study --ui`);
+      const r = inTty(`cd '${R}' && PLAN=1 gsdt-init --provider claude --no-study --ui`);
       is('in a terminal it runs the session, and the plan is there → exit 0', r.status, 0);
       has('…the session got /gsd-new-project', read(initArgs), 'gsd-new-project');
       has('…it says what the roadmap starts with', r.out, 'the roadmap starts with phase 1 "Foundation" and phase 2 "Design system"');
@@ -647,7 +489,7 @@ if (process.env.STACK === '1') {
       has('…a new project whose stack is not approved: one line', r.out, '⚠ the tech stack is not approved by the owner yet (.planning/STACK-CHOICE.md is missing) — the Foundation phase asks first (its stack step)');
       // the session filled and approved the stack: no line
       const S = plain('plan-stack', { 'a.txt': 'x\n' });
-      const s2 = inTty(`cd '${S}' && PLAN=1 STACK=1 gsdt-init --provider claude --tracker none --no-study --ui; echo rc=$?`);
+      const s2 = inTty(`cd '${S}' && PLAN=1 STACK=1 gsdt-init --provider claude --no-study --ui; echo rc=$?`);
       has('…approved in the session: exit 0', s2.out, 'rc=0');
       has('…plan ready', s2.out, 'plan ready: 4 phase');
       hasnt('…and no stack line', s2.out, 'the tech stack is not approved');
@@ -655,7 +497,7 @@ if (process.env.STACK === '1') {
     it('a roadmap without the reserved phases → a warning with the fix, not "plan ready"', { skip: NO_PTY }, () => {
       agent();
       const R = plain('unreserved', { 'a.txt': 'x\n' });
-      let r = inTty(`cd '${R}' && PLAN=2 gsdt-init --provider claude --tracker none --no-study --ui; echo rc=$?`);
+      let r = inTty(`cd '${R}' && PLAN=2 gsdt-init --provider claude --no-study --ui; echo rc=$?`);
       has('an empty repo with screens: both phases are missed', r.out, 'phase 1 should be "Foundation" — it is "catalog"');
       has('…the second too', r.out, 'phase 2 should be "Design system" — it is "cart"');
       has('…with what to tell the agent', r.out, 'make phase 1 "Foundation" and phase 2 "Design system" in the roadmap');
@@ -664,7 +506,7 @@ if (process.env.STACK === '1') {
       has('…a warning: exit 0', r.out, 'rc=0');
       // a repo that has a project and no screens reserves nothing: the same roadmap is ready
       const C = plain('unreserved-code', { 'package.json': '{}\n' });
-      r = inTty(`cd '${C}' && PLAN=2 gsdt-init --provider claude --tracker none --no-study --no-ui`);
+      r = inTty(`cd '${C}' && PLAN=2 gsdt-init --provider claude --no-study --no-ui`);
       hasnt('code and no screens: nothing reserved', r.out, 'the roadmap starts with');
       has('…so the plan is ready', r.out, 'plan ready: 2 phase');
       hasnt('…and a repo with code gets no stack line', r.out, 'the tech stack is not approved');
@@ -672,11 +514,11 @@ if (process.env.STACK === '1') {
     it('a session closed with no ROADMAP → exit 1; --no-launch only prints', { skip: NO_PTY }, () => {
       agent();
       const R = plain('quit', { 'a.txt': 'x\n' });
-      let r = inTty(`cd '${R}' && gsdt-init --provider claude --tracker none --no-study --ui; echo rc=$?`);
+      let r = inTty(`cd '${R}' && gsdt-init --provider claude --no-study --ui; echo rc=$?`);
       has('a session closed with no ROADMAP → exit 1', r.out, 'rc=1');
       has('…saying to run gsdt-init again', r.out, 'Run gsdt-init again');
       rmSync(initArgs, { force: true });
-      r = inTty(`cd '${R}' && gsdt-init --provider claude --tracker none --no-study --ui --no-launch`);
+      r = inTty(`cd '${R}' && gsdt-init --provider claude --no-study --ui --no-launch`);
       ok('--no-launch only prints', !exists(initArgs));
       has('…the command', r.out, 'Next:');
       rmStub('claude');
@@ -1129,7 +971,7 @@ describe('lint — bash 3.2 traps', () => {
 
 describe('lint — gsd-* is gsd-core\'s prefix (0.10.0)', () => {
   // Our commands are gsdt-*: a gsd-* one could clash with a gsd-core skill.
-  const OLD_RE = /(^|[^/A-Za-z0-9_.-])gsd-(init|start|list|finish|doctor|update|bootstrap-repo|planning-repair|tracker|ui|codex-wait|batch|batch-report|wt-new|wt-finish|worktree-guard|flow-next|planning-merge|derive-port|rules|migrate)([^A-Za-z0-9-]|$)/;
+  const OLD_RE = /(^|[^/A-Za-z0-9_.-])gsd-(init|start|list|finish|doctor|update|bootstrap-repo|planning-repair|ui|codex-wait|batch|batch-report|wt-new|wt-finish|worktree-guard|flow-next|planning-merge|derive-port|rules|migrate)([^A-Za-z0-9-]|$)/;
   it('no command or shim is named gsd-*', () => {
     const old = [...walk(path.join(PKG, 'bin')), ...walk(path.join(PKG, 'shims'))].filter((p) => path.basename(p).startsWith('gsd-'));
     is('no command or shim is named gsd-*', old.join('\n'), '');
@@ -1161,22 +1003,21 @@ describe('the gsdt-idea skill — the step before gsdt-start', () => {
     ok('skills/gsdt-idea/SKILL.md exists', existsSync(SK));
     const sk = read(SK);
     has('its name', sk, /^name: gsdt-idea$/);
-    has('it takes words, a ticket id or a ticket URL', sk, 'Takes plain words, a ticket id or a ticket URL');
+    has('it takes plain words', sk, 'Takes plain words.');
     has('it never claims: gsdt-start is printed, not run', sk, 'Never run `gsdt-start`');
     has('…and says so again at the hand-over', sk, 'Print the command; do not run it.');
     has('it writes nothing to the repo', sk, '**It writes nothing to the repo.**');
     has('it does not run gsd-explore (that one commits in the checkout)', sk, 'Do not run `gsd-explore`');
-    has('no ticket without a yes to the exact text', sk, 'without a yes to the exact text');
-    has('a failed ticket lookup never becomes "create one"', sk, 'A failed lookup is never a reason');
+    has('the brief needs a yes to the exact text', sk, 'ask for a yes to this exact text');
     has('it never invents product intent', sk, '**Never invent product intent.**');
-    has("it never removes another person's ticket text", sk, 'Never remove or');
-    has('the default list comes from gsdt-tracker config', sk, '`gsdt-tracker config` prints `list=`');
-    has('the hand-over uses the full flow (start_mode = discuss would skip the ticket step)', sk, '`gsdt-start --flow --ticket <id>`');
+    has('the hand-over uses the full flow and the agreed brief', sk, '`gsdt-start --flow -n "<Title>"`, and below it the agreed brief');
+    hasnt('no ticket tracker (removed in 0.23.0)', sk, /tracker|ticket/i);
     hasnt('provider-neutral: no literal Skill() calls', sk, 'Skill(');
   });
-  it('the flow reads the saved ticket before discuss; the rules name the skill', () => {
+  it('the flow reads a saved ticket (from before 0.23.0) before discuss; the rules name the skill', () => {
     has('flow skill: discuss starts from <P>-TICKET.md', read(FLOW), 'First read `<P>-TICKET.md`');
-    has('the toolkit rules (gsdt-rules) send an idea to the skill', rulesText('off'), 'run the `gsdt-idea` skill on it first');
+    hasnt('flow skill: no ticket step', read(FLOW), '| `ticket` |');
+    has('the toolkit rules (gsdt-rules) send an idea to the skill', rulesText('off'), 'run the\n`gsdt-idea` skill on it first');
   });
 });
 
@@ -1212,7 +1053,7 @@ describe('gsdt-accept — the owner test: the skills match the command', () => {
 describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requirements, one skill', () => {
   it('are commands: package.json bin, the launchers, --help', () => {
     const pkg = JSON.parse(read(path.join(PKG, 'package.json'))) as { bin: Record<string, string> };
-    is('29 commands', Object.keys(pkg.bin).length, 29);
+    is('28 commands', Object.keys(pkg.bin).length, 28);
     const lock = JSON.parse(read(path.join(PKG, 'package-lock.json'))) as { packages: Record<string, { bin?: Record<string, string> }> };
     for (const [c, sub] of [['gsdt-domain', 'domain'], ['gsdt-reqs', 'reqs'], ['gsdt-stack', 'stack'], ['gsdt-accept', 'accept']] as const) {
       is(`${c}: package.json bin`, pkg.bin[c], `dist/bin/${c}.js`);

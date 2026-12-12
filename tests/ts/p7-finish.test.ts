@@ -98,9 +98,9 @@ test('the main checkout is switched back to the base branch when clean', () => {
   scenario({ conf: 'install = none\ntest = none\nbase = gone\n' }, P, [fin(['1'], { rc: 1, err: /pathspec 'gone' did not match/ })]);
 });
 
-test('the worker\'s verdict is the command\'s: no ticket, no "cd" line when it fails', () => {
+test('the worker\'s verdict is the command\'s: no "cd" line when it fails', () => {
   scenario({ conf: 'install = none\ntest = false\n' }, P, [fin(['1'], { rc: 1, err: /tests failed \(before merge\)/, not: /If your shell/ })]);
-  scenario({ roadmap: TK, conf: TRACKER_CONF }, both(P, addTracker, (s) => onMain(s, { 'f.txt': 'main\n' })), [
+  scenario({}, both(P, (s) => onMain(s, { 'f.txt': 'main\n' })), [
     fin(['1'], { rc: 1, err: /merge conflict/, not: /If your shell/ }),
   ]);
   // lands with the files the tests left in the worktree removed
@@ -122,27 +122,11 @@ test('an old repo (before 0.10.0) is refused', () => {
   ]);
 });
 
-test('tickets: the id from the ROADMAP title, the branch name, none; the tracker failing; a batch has none', () => {
-  const tk = (extra = '') => ({ roadmap: TK, conf: TRACKER_CONF + extra });
-  const prep = both(P, addTracker);
-  scenario(tk(), prep, [fin(['1'], { rc: 0, out: /^[^]*merged into 'main', pushed, and cleaned up\.\n\nIf your shell/ })]);
-  scenario(tk('tracker_status_finish = Testing\n'), prep, [fin(['phase-1-catalog'], { rc: 0 })]);
-  // the tracker fails: a note, still 0
-  scenario(tk(), prep, [fin(['1'], { rc: 0, env: E({ TRACKER_FAIL: '1' }), out: /• ticket ABC-1 not updated \(non-fatal\) — check: gsdt-tracker check\n/ })]);
-  // the id only in the branch name (lowercased slug)
-  scenario({ roadmap: '# Roadmap\n\n### Phase 1: catalog\n', conf: TRACKER_CONF }, both(T, (s) => void phase(s, '1', 'catalog-tk-abc-9'), addTracker), [fin(['1'], { rc: 0 })]);
-  // a title without a tag and a branch without one: nothing to update
-  scenario({ conf: TRACKER_CONF }, prep, [fin(['1'], { rc: 0 })]);
-  // tracker = none: the ticket in the title is not acted on
-  scenario({ roadmap: TK }, P, [fin(['1'], { rc: 0 })]);
-  // legacy cu_ tag
-  scenario({ roadmap: '# Roadmap\n\n### Phase 1: catalog cu_abc123\n', conf: TRACKER_CONF }, prep, [fin(['1'], { rc: 0 })]);
-  // zero-padded phase heading and decimal numbers
-  scenario({ roadmap: '# Roadmap\n\n### Phase 2.1: hot tk-ABC-2\n', conf: TRACKER_CONF }, both(T, (s) => void phase(s, '2.1', 'hot'), addTracker), [fin(['2.1'], { rc: 0 })]);
-  // a batch: no ticket even with a tracker
-  scenario(tk(), both(T, (s) => void batch(s), addTracker), [fin(['batch-2026-11-09-fix'], { rc: 0 })]);
-  // an unknown tracker name
-  scenario({ roadmap: TK, conf: 'install = none\ntest = none\ntracker = bogus\n' }, P, [fin(['1'], { rc: 0 })]);
+test('an old tracker setup (before 0.23.0) is ignored: no tracker child after the merge or on --pr', () => {
+  // the repo's tracker script logs every call to tracker.log: the file must never appear
+  const old = { roadmap: TK, conf: TRACKER_CONF };
+  scenario(old, both(P, addTracker), [fin(['1'], { rc: 0, out: /merged into 'main', pushed, and cleaned up\.\n\nIf your shell/, not: /ticket|tracker(?![/\w-])/ })]);
+  scenario(old, both(P, addTracker), [fin(['1', '--pr'], { rc: 0, not: /ticket|tracker(?![/\w-])/ })]);
 });
 
 test('roadmap bookkeeping: the doctor note, quiet when there is none', () => {
@@ -204,14 +188,6 @@ test('--pr: the gates, with the worktree and without it', () => {
     fin(['1', '--pr'], { rc: 0, env: E({ GSD_SKIP_GUARD: '1' }) }),
   ]);
   scenario(strict, both(audit, (s) => git(s.R, 'worktree', 'remove', wt(s))), [fin(['1', '--pr'], { rc: 1, err: /has no test audit/ })]);
-});
-
-test('--pr with a ticket: the tracker hears about the PR', () => {
-  const tk = { roadmap: TK, conf: TRACKER_CONF };
-  scenario(tk, both(P, addTracker), [fin(['1', '--pr'], { rc: 0 })]);
-  scenario(tk, both(P, addTracker), [fin(['1', '--pr'], { rc: 0, env: E({ TRACKER_FAIL: '1' }), out: /• ticket ABC-1 not updated \(non-fatal\)/ })]);
-  // the PR first, then the merge after it landed (the branch tracks origin now)
-  scenario(tk, both(P, addTracker), [fin(['1', '--pr'], { rc: 0 }), fin(['1'], { rc: 0 })]);
 });
 
 test('--repo given twice: the last one wins (as before)', () => {

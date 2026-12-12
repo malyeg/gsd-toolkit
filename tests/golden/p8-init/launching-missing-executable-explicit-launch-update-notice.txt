@@ -1,5 +1,5 @@
 @@@ 1 @@@
-step 1 (gsdt-init --launch --tracker none)
+step 1 (gsdt-init --launch)
 rc=127
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -10,7 +10,6 @@ Base branch : main
 Providers   : claude (default: claude)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -140,7 +139,6 @@ providers = claude
 # start_mode = discuss  # optional; default is flow (gsdt-start opens /gsdt-flow)
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
-tracker = none
 
 ── CLAUDE.md [-]
 
@@ -224,7 +222,7 @@ t
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               |  9 +++++++++
+ .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -232,7 +230,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 99 insertions(+)
+ 11 files changed, 98 insertions(+)
 init
 t
 
@@ -258,7 +256,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 2 @@@
-step 1 (gsdt-init --agent codex --tracker none)
+step 1 (gsdt-init --agent codex)
 rc=127
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -269,7 +267,6 @@ Base branch : main
 Providers   : codex (default: codex)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -382,7 +379,6 @@ providers = codex
 # start_mode = discuss  # optional; default is flow (gsdt-start opens /gsdt-flow)
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
-tracker = none
 
 ── AGENTS.md [-]
 
@@ -464,7 +460,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               |  9 +++++++++
+ .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -472,7 +468,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 83 insertions(+)
+ 10 files changed, 82 insertions(+)
 init
 t
 
@@ -497,7 +493,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 3 @@@
-step 1 (gsdt-init --agent-command /nonexistent/claude --tracker none)
+step 1 (gsdt-init --agent-command /nonexistent/claude)
 rc=127
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -508,7 +504,6 @@ Base branch : main
 Providers   : claude (default: claude)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -639,7 +634,6 @@ claude_command = /nonexistent/claude
 # start_mode = discuss  # optional; default is flow (gsdt-start opens /gsdt-flow)
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
-tracker = none
 
 ── CLAUDE.md [-]
 
@@ -723,7 +717,7 @@ t
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               | 10 ++++++++++
+ .gsd.conf                               |  9 +++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -731,7 +725,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 100 insertions(+)
+ 11 files changed, 99 insertions(+)
 init
 t
 
@@ -757,7 +751,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 4 @@@
-step 1 (gsdt-init --tracker none)
+step 1 (gsdt-init )
 rc=0
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -768,7 +762,6 @@ Base branch : main
 Providers   : claude (default: claude)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -903,7 +896,6 @@ providers = claude
 # start_mode = discuss  # optional; default is flow (gsdt-start opens /gsdt-flow)
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
-tracker = none
 
 ── CLAUDE.md [-]
 
@@ -987,7 +979,7 @@ t
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               |  9 +++++++++
+ .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -995,7 +987,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 99 insertions(+)
+ 11 files changed, 98 insertions(+)
 init
 t
 
@@ -1021,7 +1013,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 5 @@@
-step 1 (gsdt-init --launch --no-launch --tracker none)
+step 1 (gsdt-init --launch --no-launch)
 rc=0
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -1032,7 +1024,6 @@ Base branch : main
 Providers   : claude (default: claude)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -1167,7 +1158,6 @@ providers = claude
 # start_mode = discuss  # optional; default is flow (gsdt-start opens /gsdt-flow)
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
-tracker = none
 
 ── CLAUDE.md [-]
 
@@ -1251,7 +1241,7 @@ t
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               |  9 +++++++++
+ .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -1259,7 +1249,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 99 insertions(+)
+ 11 files changed, 98 insertions(+)
 init
 t
 
@@ -1285,7 +1275,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 6 @@@
-step 1 (gsdt-init --no-launch --launch --tracker none)
+step 1 (gsdt-init --no-launch --launch)
 rc=0
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -1296,7 +1286,6 @@ Base branch : main
 Providers   : claude (default: claude)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -1431,7 +1420,6 @@ providers = claude
 # start_mode = discuss  # optional; default is flow (gsdt-start opens /gsdt-flow)
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
-tracker = none
 
 ── CLAUDE.md [-]
 
@@ -1515,7 +1503,7 @@ t
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               |  9 +++++++++
+ .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -1523,7 +1511,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 99 insertions(+)
+ 11 files changed, 98 insertions(+)
 init
 t
 
@@ -1549,7 +1537,7 @@ merge.gsd-planning.driver=gsdt-planning-merge %O %A %B %P
 merge.gsd-planning.name=GSD planning files: union, then reconcile single-value lines
 
 @@@ 7 @@@
-step 1 (gsdt-init --no-launch --agent codex --tracker none)
+step 1 (gsdt-init --no-launch --agent codex)
 rc=0
 --- stdout
 ▶ installing the GSD worktree workflow (gsdt-bootstrap-repo)…
@@ -1560,7 +1548,6 @@ Base branch : main
 Providers   : codex (default: codex)
 
 ✔ .gsd.conf (created)
-✔ .gsd.conf: tracker = none
 ✔ scripts/gsdt-new-worktree-feature.sh (shim)
 ✔ scripts/gsdt-finish-worktree-feature.sh (shim)
 ✔ scripts/gsdt-derive-port.sh (shim)
@@ -1678,7 +1665,6 @@ providers = codex
 # start_mode = discuss  # optional; default is flow (gsdt-start opens /gsdt-flow)
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
-tracker = none
 
 ── AGENTS.md [-]
 
@@ -1760,7 +1746,7 @@ t
 
  .gitattributes                          |  2 ++
  .gitignore                              |  3 +++
- .gsd.conf                               |  9 +++++++++
+ .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
@@ -1768,7 +1754,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 83 insertions(+)
+ 10 files changed, 82 insertions(+)
 init
 t
 
@@ -1829,7 +1815,6 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
-• no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
@@ -2092,7 +2077,6 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
-• no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
@@ -2608,7 +2592,6 @@ Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
-• no ticket tracker set — to link phases to tickets: gsdt-init --tracker clickup|custom
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish

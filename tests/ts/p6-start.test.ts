@@ -32,8 +32,8 @@ test('refusals: flags, missing values, descriptions', () => {
     [['-p'], { rc: 1, err: /--phase needs a value/ }],
     [['--repo'], { rc: 1, err: /--repo needs a value/ }],
     [['--slug'], { rc: 1 }],
-    [['--ticket'], { rc: 1 }],
-    [['--cu'], { rc: 1 }],
+    [['--ticket'], { rc: 1, err: /--ticket was removed in 0\.23\.0/ }],
+    [['--cu'], { rc: 1, err: /--cu was removed in 0\.23\.0/ }],
     [['--insert'], { rc: 1 }],
     [['--after'], { rc: 1 }],
     [['--provider'], { rc: 1 }],
@@ -60,7 +60,7 @@ test('refusals: flags, missing values, descriptions', () => {
     [['-n', 'x', '--provider', 'custom', NL], { rc: 64, err: /requires an explicit agent command/ }],
     [['-n', 'x', '--model', 'a b', NL], { rc: 64, err: /model must be one model ID/ }],
     [['-n', 'x', '--agent-command', 'a b', NL], { rc: 64, err: /one executable/ }],
-    [['-n', 'x', '--ticket', '!!', NL], { rc: 1, err: /doesn't look like a ticket id/ }],
+    [['-n', 'x', '--ticket', '!!', NL], { rc: 1, err: /--ticket was removed in 0\.23\.0/ }],
   ];
   scenario({}, null, bad.map(([a, e]) => start(a, e)));
 });
@@ -221,42 +221,22 @@ test('the claim race: another session pushed first', () => {
   ]);
 });
 
-test('tickets: tracker none tags only; a tracker set demands a ticket', () => {
+test('the ticket link is gone (0.23.0): --ticket/--cu/--no-ticket refused, nothing claimed; tracker keys and tk- tags are plain', () => {
+  const gone = /^✖ --(ticket|cu|no-ticket) was removed in 0\.23\.0: phases no longer link to tickets — name the phase with -n "<description>"\n$/;
   scenario({ roadmap: '# Roadmap\n\n### Phase 1: catalog tk-ABC-1\n' }, null, [
-    start(['-n', 'something else', '--ticket', 'ABC-1', NL], { rc: 1, err: /already tracks ticket ABC-1/ }),
-    start(['-n', 'new work', '--ticket', 'https://example.com/browse/PROJ-42', NL], { rc: 0, out: /tracker = none — phase tagged tk-PROJ-42 only/ }),
-    start(['-n', 'tagged tk-ZZ-9', NL], { rc: 0 }),
-    start(['-n', 'more', '--cu', 'abc123', NL], { rc: 0 }),
-    start(['-n', 'with slug', '--ticket', 'T-7', '--slug', 'my-slug', NL], { rc: 0, out: /my-slug-tk-T-7/ }),
-    start(['-p', '1', NL], { rc: 0 }),
+    start(['--ticket', 'ABC-9', NL], { rc: 1, err: gone }),
+    start(['-n', 'new work', '--ticket', 'PROJ-42', NL], { rc: 1, err: gone }),
+    start(['-n', 'more', '--cu', 'abc123', NL], { rc: 1, err: gone }),
+    start(['-n', 'chore', '--no-ticket', NL], { rc: 1, err: gone }),
+    // a tk- tag in a description is plain text now
+    start(['-n', 'tagged tk-ZZ-9', NL], { rc: 0, not: /ticket|tracker(?![/\w-])/ }),
+    start(['-p', '1', NL], { rc: 0, not: /ticket|tracker(?![/\w-])/ }),
   ]);
+  // a .gsd.conf from before still says tracker = clickup: a new claim needs nothing more
   scenario({ conf: 'install = none\ntracker = clickup\n' }, null, [
-    start(['-n', 'no ticket', NL], { rc: 1, err: /tracker = clickup is set, but this phase has no ticket/ }),
-    start(['-n', 'chore', '--no-ticket', NL], { rc: 0 }),
-    start(['-p', '1', NL], { rc: 0, out: /phase 1 has no ticket/ }),
+    start(['-n', 'plain work', NL], { rc: 0, not: /ticket|tracker(?![/\w-])/ }),
+    start(['-p', '1', NL], { rc: 0, not: /ticket|tracker(?![/\w-])/ }),
   ]);
-  scenario({ conf: 'install = none\ntracker = bogus\n' }, null, [start(['-n', 'x', NL], {})]);
-});
-
-test('--ticket alone: the phase is named after the ticket, read before anything is claimed', () => {
-  const tracker = (s: Side): void => {
-    write(
-      sub(s, 'scripts/tracker.sh'),
-      `#!/bin/sh\ncase "$1" in\n  snapshot) [ "$2" = GONE-1 ] && exit 1; printf '# Fix the   cart total\\n\\nTicket body\\n# not the title\\n' ;;\n  *) exit 0 ;;\nesac\n`,
-      0o755,
-    );
-    commitAll(s.R, 'tracker script');
-    git(s.R, 'push', '-q');
-  };
-  scenario({ conf: 'install = none\ntracker = custom\ntracker_command = scripts/tracker.sh\n' }, tracker, [
-    start(['--ticket', 'https://example.com/browse/PROJ-42', NL], { rc: 0, out: /phase description from ticket PROJ-42: Fix the cart total\n[\s\S]*phase-\d+-fix-the-cart-total-tk-PROJ-42/i }),
-    start(['--ticket', 'PROJ-42', NL], { rc: 1, err: /already tracks ticket PROJ-42/ }),
-    start(['--ticket', 'GONE-1', NL], { rc: 1, err: /could not read the title of ticket GONE-1 from custom — nothing was claimed/ }),
-    start(['--insert', '1', '--ticket', 'PROJ-43', NL], { rc: 0, out: /phase description from ticket PROJ-43/ }),
-    start(['-n', 'my own words', '--ticket', 'PROJ-44', NL], { rc: 0, not: /phase description from ticket/ }),
-  ]);
-  // no tracker to read from: say so, claim nothing
-  scenario({}, null, [start(['--ticket', 'ABC-9', NL], { rc: 1, err: /no tracker is set here — add -n/ })]);
 });
 
 test('provider and model resolution; the session command that is printed', () => {

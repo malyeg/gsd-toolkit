@@ -154,8 +154,6 @@ rc=1
 -> <W>/pkg/bin/gsdt-stack
 ### ibin/gsdt-start
 -> <W>/pkg/bin/gsdt-start
-### ibin/gsdt-tracker
--> <W>/pkg/bin/gsdt-tracker
 ### ibin/gsdt-ui
 -> <W>/pkg/bin/gsdt-ui
 ### ibin/gsdt-update

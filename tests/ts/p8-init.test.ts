@@ -104,9 +104,9 @@ t('init usage errors', () => {
     bad(['stray']),
     bad(['--src'], /--src needs a value/),
     bad(['--base'], /--base needs a value/),
-    bad(['--tracker'], /--tracker needs none, clickup or custom/),
-    bad(['--tracker-command'], /--tracker-command needs the script's path/),
-    bad(['--tracker-command', ''], /--tracker-command needs the script's path/),
+    bad(['--tracker'], /✖ --tracker was removed in 0\.23\.0: phases no longer link to tickets — drop the option\n/),
+    bad(['--tracker', 'clickup', ...NL], /✖ --tracker was removed in 0\.23\.0: phases no longer link to tickets — drop the option\n/),
+    bad(['--tracker-command', 'x.sh', ...NL], /✖ --tracker-command was removed in 0\.23\.0/),
     bad(['--providers'], /--providers needs a comma-separated list/),
     bad(['--provider'], /--provider needs claude, codex, or custom/),
     bad(['--model'], /--model needs a model ID or default/),
@@ -135,12 +135,8 @@ t('init usage errors', () => {
     bad(['--model', 'a b', ...NL], /model must be one model ID/),
     bad(['--model', '-x', ...NL], /model must be one model ID/),
     bad(['--provider', 'custom', '--agent-command', '/bin/true', '--model', 'x', ...NL], /custom provider has no model-flag adapter/),
-    bad(['--tracker', 'bogus', ...NL], /unknown tracker 'bogus' \(expected none, clickup or custom\)/),
-    bad(['--tracker', 'custom', ...NL], /--tracker custom needs --tracker-command/),
-    init(['--tracker-command', 'x.sh', ...NL], { rc: 0 }), // (init passes it on only with --tracker)
-    bad(['--tracker', 'custom', '--tracker-command', 'a b', ...NL], /--tracker-command must be one path/),
     bad(['--base', 'nope', ...NL], /branch 'nope' does not exist/),
-    init(['--base', 'main', '--tracker', 'none', ...NL], { rc: 0 }),
+    init(['--base', 'main', ...NL], { rc: 0 }),
   ]);
   sc(FRESH, null, [init(NL, { fail: true, cwd: outside, err: /✖ run this from inside the target git repo\n/ })]);
   sc(FRESH, null, [boot([], { fail: true, cwd: outside, err: /✖ run this from inside the target git repo\n/ })]);
@@ -167,13 +163,9 @@ t('bootstrap usage errors', () => {
     bad(['--provider-command', 'claude=a b'], /one executable path\/name/),
     bad(['--provider-command', 'gemini=x'], /unknown provider 'gemini'/),
     bad(['--provider-command', 'codex=/x', '--agent', 'claude'], /command override for 'codex' is outside providers 'claude'/),
-    bad(['--tracker'], /--tracker needs none, clickup or custom/),
-    bad(['--tracker-command'], /--tracker-command needs the script's path/),
+    bad(['--tracker', 'clickup'], /✖ --tracker was removed in 0\.23\.0: phases no longer link to tickets — drop the option\n/),
+    bad(['--tracker-command', 'a.sh'], /✖ --tracker-command was removed in 0\.23\.0/),
     bad(['--src'], /--src needs a value/),
-    bad(['--tracker', 'x']),
-    bad(['--tracker-command', 'a.sh']),
-    bad(['--tracker', 'custom']),
-    bad(['--tracker', 'custom', '--tracker-command', 'a b']),
     bad(['--base', 'nope'], /branch 'nope' does not exist/),
     bad(['--agent', 'custom'], /requires an explicit agent command/),
     bad(['--agent', 'codex', '--agent-command', '/x y']),
@@ -224,32 +216,19 @@ t('providers and the commands they bring', () => {
   sc(FRESH, null, [init(NL, { rc: 0, env: { GSD_CLAUDE_COMMAND: '/opt/x/claude' } })]);
 });
 
-t('what init prints: planning docs, trackers, existing roadmap, notices', () => {
+t('what init prints: planning docs, existing roadmap, notices', () => {
   sc(withFiles({ 'docs/adr-1.md': '# adr\n' }), null, [init(NL, { rc: 0, out: /found existing planning docs/ })]);
   sc(withFiles({ 'docs/adr-1.md': '# adr\n' }), null, [init(['--new', ...NL], { rc: 0 }), init(['--new', ...NL], { rc: 0 })]);
   sc(withFiles({ 'PRD.MD': 'x', 'a/b/c/spec-deep.md': 'x' }), null, [init(NL, { rc: 0, out: /ingest/ })]);
   sc(withFiles({ 'a/b/c/d/spec-too-deep.md': 'x', 'node_modules/x/adr.md': 'x', 'notes.md': 'x' }), null, [init(NL, { rc: 0, out: /interview/ })]);
   sc(withFiles({ 'docs/Requirements-v2.md': 'x' }), null, [init(['--ingest', ...NL], { rc: 0 })]);
-  for (const [tr, extra] of [['none', []], ['clickup', []], ['custom', ['--tracker-command', 'scripts/tracker.sh']]] as const) {
-    sc(FRESH, null, [init(['--tracker', tr, ...extra, ...NL], { rc: 0 }), init(NL, { rc: 0 })]);
-  }
-  sc(
-    FRESH,
-    (s) => {
-      mkdirSync(path.join(s.R, 'scripts'), { recursive: true });
-      write(path.join(s.R, 'scripts/tracker.sh'), '#!/bin/sh\n', 0o755);
-      commit(s);
-    },
-    [init(['--tracker', 'custom', '--tracker-command', 'scripts/tracker.sh', ...NL], { rc: 0 })],
-  );
-  // the tracker question (stdin is read when a terminal is there, or GSD_TRACKER_ASK=always)
-  const ask = (input: string): Step => init(['--provider', 'claude', ...NL], { rc: 0, env: { GSD_TRACKER_ASK: 'always' }, input });
-  for (const input of ['3\nscripts/t.sh\n', '3\n\n', '2\n', '1\n', 'none\n', 'clickup\n', 'custom\nx.sh\n', '\n', 'x\n9\n2\n', '', '3', '2', '3\n']) sc(FRESH, null, [ask(input)]);
-  sc(FRESH, null, [init(['--tracker', 'none', ...NL], { rc: 0, env: { GSD_TRACKER_ASK: 'always' }, input: '3\n' })]);
-  sc({ ...FRESH, conf: 'tracker = clickup\n' }, null, [init(NL, { rc: 0, env: { GSD_TRACKER_ASK: 'always' }, input: '3\n' })]);
+  // a .gsd.conf from before 0.23.0 with tracker keys: no question, no token, no tracker line; the keys stay as they are
+  sc({ ...FRESH, conf: 'tracker = clickup\ntracker_profile = acme\n' }, null, [
+    init(NL, { rc: 0, env: { GSD_TRACKER_ASK: 'always', GSD_TRACKER_LOGIN_ASK: 'always' }, input: '3\n', not: /ticket|tracker =|tracker login|ClickUp|Where do this project/ }),
+  ]);
   // an already initialized repo
   sc({ conf: null }, null, [init(NL, { rc: 0, out: /already has GSD planning state/ }), init(NL, { rc: 0 })]);
-  sc({ conf: null }, null, [init(['--providers', 'claude,codex', '--tracker', 'clickup', ...NL], { rc: 0 })]);
+  sc({ conf: null }, null, [init(['--providers', 'claude,codex', ...NL], { rc: 0 })]);
   sc({ conf: null }, null, [init(['--no-ui', ...NL], { rc: 0 })]);
   sc({ conf: 'ui_gates = off\nproviders = claude,codex\n' }, null, [init(NL, { rc: 0 })]);
   // husky owns post-merge: a versioned hook
@@ -259,13 +238,13 @@ t('what init prints: planning docs, trackers, existing roadmap, notices', () => 
 });
 
 t('launching: missing executable, explicit launch, update notice', () => {
-  sc(FRESH, null, [init(['--launch', '--tracker', 'none'], { rc: 127, err: /provider executable 'claude' not found — launch cancelled/ })]);
-  sc(FRESH, null, [init(['--agent', 'codex', '--tracker', 'none'], { rc: 127 })]);
-  sc(FRESH, null, [init(['--agent-command', '/nonexistent/claude', '--tracker', 'none'], { rc: 127 })]);
-  sc(FRESH, null, [init(['--tracker', 'none'], { rc: 0 })]); // no terminal: the command is printed
-  sc(FRESH, null, [init(['--launch', '--no-launch', '--tracker', 'none'], { rc: 0 })]);
-  sc(FRESH, null, [init(['--no-launch', '--launch', '--tracker', 'none'], { rc: 0 })]);
-  sc(FRESH, null, [init(['--no-launch', '--agent', 'codex', '--tracker', 'none'], { rc: 0 })]);
+  sc(FRESH, null, [init(['--launch'], { rc: 127, err: /provider executable 'claude' not found — launch cancelled/ })]);
+  sc(FRESH, null, [init(['--agent', 'codex'], { rc: 127 })]);
+  sc(FRESH, null, [init(['--agent-command', '/nonexistent/claude'], { rc: 127 })]);
+  sc(FRESH, null, [init([], { rc: 0 })]); // no terminal: the command is printed
+  sc(FRESH, null, [init(['--launch', '--no-launch'], { rc: 0 })]);
+  sc(FRESH, null, [init(['--no-launch', '--launch'], { rc: 0 })]);
+  sc(FRESH, null, [init(['--no-launch', '--agent', 'codex'], { rc: 0 })]);
   sc(FRESH, null, [init(NL, { rc: 0, env: { GSD_UPDATE_NOTICE: 'always', GSD_NO_UPDATE_CHECK: undefined, GSD_UPDATE_REPO: 'nobody/none' } })]);
   sc(FRESH, null, [init(NL, { rc: 0, env: { GSD_COMPACT_AT: '200000' } })]);
   sc(FRESH, null, [init(NL, { fail: true, env: { GSD_COMPACT_AT: '5' } })]);
@@ -284,7 +263,7 @@ exit "\${AGENT_RC:-0}"
 test('launching in a terminal: plan ready / not written / the agent fails', { skip: NOPTY || (only !== null && !only.test('launching in a terminal: plan ready / not written / the agent fails')) }, () => {
   const withAgent = (s: Side): void => write(path.join(s.stub, 'agentplan'), AGENT_PLAN, 0o755);
   const mk = (rc: string, extra: string[] = [], env: Record<string, string> = {}): Step =>
-    init((s) => ['--tracker', 'none', '--ui', '--no-study', '--agent', path.join(s.stub, 'agentplan'), ...extra], { tty: true, env: { AGENT_RC: rc, ...env } });
+    init((s) => ['--ui', '--no-study', '--agent', path.join(s.stub, 'agentplan'), ...extra], { tty: true, env: { AGENT_RC: rc, ...env } });
   sc(FRESH, withAgent, [mk('0')]);
   sc(FRESH, withAgent, [mk('0', [], { AGENT_UNRESERVED: '1' })]); // the roadmap does not start with the reserved phases: a warning
   sc(FRESH, withAgent, [mk('0', ['--ingest'])]);
@@ -292,7 +271,7 @@ test('launching in a terminal: plan ready / not written / the agent fails', { sk
   sc(FRESH, (s) => write(path.join(s.stub, 'agentplan'), '#!/bin/sh\nexit "${AGENT_RC:-0}"\n', 0o755), [mk('0'), mk('7')]);
   sc(FRESH, (s) => write(path.join(s.stub, 'agentplan'), '#!/bin/sh\nmkdir -p .planning; printf "# Roadmap\\n" > .planning/ROADMAP.md\\n', 0o755), [mk('0')]);
   sc(withFiles({ 'adr-0.md': 'x' }), withAgent, [mk('0')]);
-  sc(FRESH, withAgent, [init(['--tracker', 'none', '--ui', '--no-study', '--no-launch', '--agent', '/bin/true'], { tty: true })]);
+  sc(FRESH, withAgent, [init(['--ui', '--no-study', '--no-launch', '--agent', '/bin/true'], { tty: true })]);
   sc({ conf: null }, withAgent, [mk('0')]); // already initialized: no session
 });
 
@@ -343,8 +322,7 @@ t('.gsd.conf: created, or updated with the other keys kept', () => {
   sc(conf('providers = claude,codex\nclaude_command = /a\n  codex_command   =   /b  # c\n'), null, [init(['--provider-command', 'claude=/new/claude', ...NL], { rc: 0 })]);
   sc(conf('providers = claude\nui_gates = strict\n'), null, [init(['--no-ui', ...NL], { rc: 0 })]);
   scCrlf((c) => conf(c ? '  providers   =   claude,codex  \r\ntracker = none\r\n' : '  providers   =   claude,codex  \ntracker = none\n'), [init(['--providers', 'claude', ...NL], { rc: 0 })]);
-  sc(conf('providers = claude\n'), null, [init(['--tracker', 'custom', '--tracker-command', 'scripts/t.sh', ...NL], { rc: 0 }), init(['--tracker', 'none', ...NL], { rc: 0 })]);
-  sc(conf('providers = claude\ntracker = custom\ntracker_command = scripts/mine.sh\n'), null, [init(['--tracker', 'custom', ...NL], { rc: 0 })]);
+  sc(conf('providers = claude\ntracker = custom\ntracker_command = scripts/mine.sh\n'), null, [init(NL, { rc: 0 })]);
   sc(conf('base = develop\nproviders = claude\n'), (s) => void sh(s.R, 'git', ['branch', 'develop']), [init(['--base', 'develop', ...NL], { rc: 0 }), init(['--base', 'main', ...NL], { rc: 0 })]);
   sc(conf('wtdir = my-trees\ngemini_command = /x\ngemini_model = y\nproviders = claude\n'), null, [init(NL, { rc: 0 })]);
   sc(conf('providers = \n'), null, [init(NL, { fail: true })]);
@@ -504,9 +482,9 @@ t('init inside a linked worktree and from a subfolder', () => {
 
 t('a .gsd.conf with no final newline keeps its last line', () => {
   const n = makeSide('new', withFiles({ '.gsd.conf': 'providers = claude' }));
-  const r = runStep(n, init(['--tracker', 'clickup', ...NL]));
+  const r = runStep(n, init(['--no-ui', ...NL]));
   assert.equal(r.rc, 0, r.out + r.err);
-  assert.equal(readFileSync(path.join(n.R, '.gsd.conf'), 'utf8'), 'providers = claude\ntracker = clickup\n');
+  assert.equal(readFileSync(path.join(n.R, '.gsd.conf'), 'utf8'), 'providers = claude\nui_gates = off\n');
 });
 
 t('the settings.json the hook is merged into keeps its mode', () => {

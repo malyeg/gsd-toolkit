@@ -58,11 +58,9 @@ message:
 
 @@@ 9 @@@
 # migrate 8
-needed=0
-refuse rc=1
+needed=1
+refuse rc=0
 message:
-✖ this repo uses the old gsd-* names (before 0.10.0) — run: gsdt-migrate --apply
-  (in <TMP>/mg; plain gsdt-migrate first shows what it changes)
 
 @@@ 10 @@@
 # migrate 9

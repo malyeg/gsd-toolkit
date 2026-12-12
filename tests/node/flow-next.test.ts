@@ -47,14 +47,13 @@ function edit(file: string, fn: (l: string) => string | null): void {
 }
 
 test('walks the order as artifacts appear', () => {
-  assert.equal(step(), 'discuss', 'tracker = none (default): no ticket step');
-  assert.equal(count(out('7', REPO), /^then=/), 0, '…and discuss has no ticket then=');
+  assert.equal(step(), 'discuss', 'an empty folder → discuss');
+  assert.equal(count(out('7', REPO), /^then=/), 0, '…and discuss has no then=');
   TRACKER = 'clickup';
-  assert.equal(step(), 'ticket', 'tracker set, empty folder → ticket');
-  assert.equal(count(out('7', REPO), /^run=/), 0, '…untagged: no run=, asks the user');
+  assert.equal(step(), 'discuss', 'GSD_TRACKER set: still no ticket step (removed in 0.23.0)');
+  assert.equal(count(out('7', REPO), /^then=/), 0, '…and no ticket then=');
   touch(path.join(PD, '07-TICKET.md'));
-  assert.equal(step(), 'discuss', 'TICKET.md → discuss');
-  assert.equal(join(vals(out('7', REPO), 'then')), 'update the clickup ticket to the agreed scope', '…discuss then= updates the ticket');
+  assert.equal(step(), 'discuss', 'a TICKET.md from before changes nothing');
   touch(path.join(PD, '07-CONTEXT.md'));
   assert.equal(step(), 'ui-decision', 'discuss → ui-decision');
   assert.equal(step('--no-ui'), 'plan', 'ui-decision --no-ui → plan');
@@ -179,27 +178,21 @@ test('details', () => {
   assert.equal(join(vals(out('7', REPO), 'then')), '/gsd-plan-phase 7 --reviews', 'review has a then= replan');
   git(REPO, 'checkout', '-q', '-b', 'phase-8-thing');
   mkdirSync(path.join(REPO, '.planning', 'phases', '08-x-cu_abc'), { recursive: true });
-  assert.equal(join(vals(out('8', REPO), 'step')), 'discuss', 'legacy cu_ in dir name counts as the ticket');
+  assert.equal(join(vals(out('8', REPO), 'step')), 'discuss', 'a cu_ in the dir name is plain text');
   git(REPO, 'checkout', '-q', '-b', 'phase-7.1-fix');
   mkdirSync(path.join(REPO, '.planning', 'phases', '7.1-fix'), { recursive: true });
-  assert.equal(join(vals(out('7.1', REPO), 'step')), 'ticket', 'decimal phase dir');
+  assert.equal(join(vals(out('7.1', REPO), 'step')), 'discuss', 'decimal phase dir');
   git(REPO, 'checkout', '-q', '-b', 'phase-11-cart');
   mkdirSync(path.join(REPO, '.planning', 'phases', '11-cart-tk-proj-42'), { recursive: true });
   write(path.join(REPO, '.planning', 'ROADMAP.md'), '# Roadmap\n\n### Phase 11: cart tk-PROJ-42\n');
-  assert.equal(
-    join(vals(out('11', REPO), 'run')),
-    'gsdt-tracker snapshot PROJ-42 --out .planning/phases/11-cart-tk-proj-42/11-TICKET.md',
-    'tagged title → run= snapshot (id case from the title)',
-  );
-  touch(path.join(REPO, '.planning', 'phases', '11-cart-tk-proj-42', '11-STORY.md'));
-  assert.equal(join(vals(out('11', REPO), 'step')), 'discuss', 'legacy STORY.md counts as the ticket');
+  assert.equal(join(vals(out('11', REPO), 'run')), '/gsd-discuss-phase 11', 'a tk- tag in the title is plain text: no snapshot step');
   git(REPO, 'checkout', '-q', '-b', 'phase-9-missing');
   assert.equal(nx('9', REPO).status, 1, 'missing phase dir → exit 1');
 });
 
 test('unconditional location guard without configuration', () => {
   assert.equal(nx('7', REPO).status, 2, 'wrong phase without config is blocked');
-  assert.equal(nx('7.1', REPO).status, 2, 'ticket step on wrong phase is blocked');
+  assert.equal(nx('7.1', REPO).status, 2, 'a wrong phase (7.1) is blocked');
   git(REPO, 'checkout', '-q', 'develop');
   assert.equal(nx('7', REPO, '--all').status, 2, 'preview on base is blocked');
   git(REPO, 'checkout', '-q', 'phase-7-thing');

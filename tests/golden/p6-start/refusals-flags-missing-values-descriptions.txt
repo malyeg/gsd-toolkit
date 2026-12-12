@@ -188,7 +188,7 @@ rc=1
 --- stdout
 
 --- stderr
-✖ --ticket needs a ticket id
+✖ --ticket was removed in 0.23.0: phases no longer link to tickets — name the phase with -n "<description>"
 
 --- files left behind
 ── log
@@ -234,7 +234,7 @@ rc=1
 --- stdout
 
 --- stderr
-✖ --cu needs a value (ClickUp task id)
+✖ --cu was removed in 0.23.0: phases no longer link to tickets — name the phase with -n "<description>"
 
 --- files left behind
 ── log
@@ -615,7 +615,6 @@ default and works even when the selected CLI is unavailable.
 
 USAGE
   gsdt-start -n "<phase description>" [options]  claim a NEW phase
-  gsdt-start --ticket <id|url> [options]         claim a NEW phase named after the ticket
   gsdt-start --insert <N> "<desc>" [options]     claim a FRACTIONAL phase after N
   gsdt-start -p <N> [options]                    attach to an EXISTING phase
 
@@ -636,21 +635,6 @@ OPTIONS
   --after <N>     next integer: 11 → 11.1, a second insert → 11.2, and so on
                   (delegates to gsd-core's phase.insert). Needs a description;
                   cannot be combined with -p. (alias: --after)
-  --ticket <id>   the ticket driving this phase: an issue/task in your
-                  tracker (accepts 869e33cv4, PROJ-42, tk-<id>, or its URL).
-                  The phase title and slug get the tag tk-<id> at the end.
-                  With `tracker = clickup|custom` in .gsd.conf the ticket is
-                  moved to "in progress" with a comment (best-effort, via
-                  gsdt-tracker); with the default `tracker = none` it is only
-                  tagged. A tag already in the description (… tk-<id>) is
-                  picked up the same way. --cu <id> is the old name.
-                  With a tracker set, a new claim (-n, --insert) needs one.
-                  Alone (no description, no -p): a NEW phase whose description
-                  is the ticket's title, read from the tracker before anything
-                  is claimed (with --insert <N>: a decimal phase). -n "<desc>"
-                  beside it names the phase yourself.
-  --no-ticket     claim without a ticket although a tracker is set
-                  (a chore no ticket covers)
   --slug <slug>   worktree/branch slug → phase-<N>-<slug>
                   (default: slugified phase description)
   --repo <path>   main checkout of the target repo
@@ -729,8 +713,7 @@ NOTES
     with --insert/--after, query phase.insert (next decimal after N),
     the same CLIs the /gsd-phase skill uses; no LLM call is made.
   - A claim is refused when the roadmap already has a phase with this exact
-    description, or (with --ticket) a phase already tagged with the same ticket
-    however it was worded — the error names the phase to attach to instead.
+    description — the error names the phase to attach to instead.
   - --insert needs a description and cannot be combined with -p/--phase. The
     anchor phase N must already exist in ROADMAP.md (else it errors, claiming
     nothing). You don't pick the exact decimal — it auto-assigns the next free
@@ -1870,8 +1853,7 @@ rc=1
 --- stdout
 
 --- stderr
-⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
-✖ --ticket doesn't look like a ticket id (letters/digits, '-' between): 
+✖ --ticket was removed in 0.23.0: phases no longer link to tickets — name the phase with -n "<description>"
 
 --- files left behind
 ── log

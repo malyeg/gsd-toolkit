@@ -51,9 +51,6 @@ OPTIONS
   --no-study       never: study = off. Without either, gsdt-init asks (in a
                    terminal) when .gsd.conf sets no study and the base has no
                    knowledge base yet
-  --tracker <t>    where the tickets live: none, clickup or custom. Without it,
-                   gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
-  --tracker-command <path>  with --tracker custom: the repo's tracker script
   --providers <list> comma-separated integrations to install, in default order
   --provider <p>   provider for the initialization session; when --providers
                    is omitted, also selects the single integration to install
@@ -205,9 +202,6 @@ OPTIONS
   --no-study       never: study = off. Without either, gsdt-init asks (in a
                    terminal) when .gsd.conf sets no study and the base has no
                    knowledge base yet
-  --tracker <t>    where the tickets live: none, clickup or custom. Without it,
-                   gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
-  --tracker-command <path>  with --tracker custom: the repo's tracker script
   --providers <list> comma-separated integrations to install, in default order
   --provider <p>   provider for the initialization session; when --providers
                    is omitted, also selects the single integration to install
@@ -420,9 +414,6 @@ OPTIONS
   --no-study       never: study = off. Without either, gsdt-init asks (in a
                    terminal) when .gsd.conf sets no study and the base has no
                    knowledge base yet
-  --tracker <t>    where the tickets live: none, clickup or custom. Without it,
-                   gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
-  --tracker-command <path>  with --tracker custom: the repo's tracker script
   --providers <list> comma-separated integrations to install, in default order
   --provider <p>   provider for the initialization session; when --providers
                    is omitted, also selects the single integration to install
@@ -539,8 +530,6 @@ OPTIONS
   --ui                     the project has screens: ui_gates = warn (a set strict is kept)
   --no-study               no business study before each phase: study = off
                            (a study value already set is kept)
-  --tracker <t>            ticket tracker: none, clickup or custom (tracker = in .gsd.conf)
-  --tracker-command <path> with --tracker custom: the repo's tracker script
   --src <path>             deprecated; ignored
   -h, --help               show help
 
@@ -617,8 +606,6 @@ OPTIONS
   --ui                     the project has screens: ui_gates = warn (a set strict is kept)
   --no-study               no business study before each phase: study = off
                            (a study value already set is kept)
-  --tracker <t>            ticket tracker: none, clickup or custom (tracker = in .gsd.conf)
-  --tracker-command <path> with --tracker custom: the repo's tracker script
   --src <path>             deprecated; ignored
   -h, --help               show help
 
@@ -791,9 +778,6 @@ OPTIONS
   --no-study       never: study = off. Without either, gsdt-init asks (in a
                    terminal) when .gsd.conf sets no study and the base has no
                    knowledge base yet
-  --tracker <t>    where the tickets live: none, clickup or custom. Without it,
-                   gsdt-init asks (in a terminal) when .gsd.conf sets no tracker
-  --tracker-command <path>  with --tracker custom: the repo's tracker script
   --providers <list> comma-separated integrations to install, in default order
   --provider <p>   provider for the initialization session; when --providers
                    is omitted, also selects the single integration to install
@@ -910,8 +894,6 @@ OPTIONS
   --ui                     the project has screens: ui_gates = warn (a set strict is kept)
   --no-study               no business study before each phase: study = off
                            (a study value already set is kept)
-  --tracker <t>            ticket tracker: none, clickup or custom (tracker = in .gsd.conf)
-  --tracker-command <path> with --tracker custom: the repo's tracker script
   --src <path>             deprecated; ignored
   -h, --help               show help
 
