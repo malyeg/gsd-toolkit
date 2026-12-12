@@ -1,0 +1,218 @@
+@@@ 1 @@@
+### --repo <W>/crepo --last 9
+rc=0
+--- stdout
+gsdt-batch-report — 2 batches · 2 items · <W>/codexhome/sessions
+  c0dex000  <DT> → <TM>  codex $gsdt-batch  2 items (real 2, tiny 0) [done line]
+  c0dex000  <DT> → <TM>  codex $gsdt-batch  0 items [none]
+
+ROLE                         AGENTS  TURNS BASH/AG  FRESH IN  CACHE WR  CACHE RD   OUTPUT  WEIGHTED
+coordinator · gpt-5.5             –      3       –      1.9k         0      2.7k      660      2.2k
+helper · gpt-5.5-mini             3      4     0.7      2.4k       200       500      360      2.7k
+TOTAL                             3      7     1.0      4.3k       200      3.2k     1.0k      4.9k
+
+PER ITEM — input = fresh + cache write + cache read (the baseline has only this sum)
+ROLE                             INPUT  WEIGHTED    OUTPUT    BASE IN   CHANGE
+coordinator · gpt-5.5             2.3k      1.1k       330          –        –
+helper · gpt-5.5-mini             1.6k      1.4k       180          –        –
+TOTAL                             3.9k      2.4k       510          –        –
+
+Baseline: not compared — the built-in numbers are Claude batches; for Codex pass --baseline <a saved --json report>.
+
+--- stderr
+
+@@@ 2 @@@
+### --repo <W>/crepo --provider codex --last 9 --json
+rc=0
+--- stdout
+{
+ "batches": [
+  {
+   "agent": "codex",
+   "session": "c0dex000-0000-4000-8000-000000000001",
+   "skill": "gsdt-batch",
+   "start": <EPOCH>,
+   "end": <EPOCH>,
+   "items": 2,
+   "items_from": "done line",
+   "real": 2,
+   "tiny": 0,
+   "unlinked_agents": 0,
+   "ended_by": "done line",
+   "roles": [
+    {
+     "agents": 0,
+     "turns": 2,
+     "bash": 1,
+     "fresh_input": 1400,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "cache_read": 2600,
+     "input": 4000,
+     "output": 600,
+     "weighted_input": 1660,
+     "role": "coordinator",
+     "model": "gpt-5.5",
+     "per_item": {
+      "input": 2000,
+      "output": 300,
+      "weighted_input": 830
+     }
+    },
+    {
+     "agents": 3,
+     "turns": 4,
+     "bash": 2,
+     "fresh_input": 2400,
+     "cache_write": 200,
+     "cache_write_1h": 0,
+     "cache_read": 500,
+     "input": 3100,
+     "output": 360,
+     "weighted_input": 2700,
+     "role": "helper",
+     "model": "gpt-5.5-mini",
+     "per_item": {
+      "input": 1550,
+      "output": 180,
+      "weighted_input": 1350
+     }
+    }
+   ]
+  },
+  {
+   "agent": "codex",
+   "session": "c0dex000-0000-4000-8000-00000000wt01",
+   "skill": "gsdt-batch",
+   "start": <EPOCH>,
+   "end": <EPOCH>,
+   "items": 0,
+   "items_from": "none",
+   "real": null,
+   "tiny": null,
+   "unlinked_agents": 0,
+   "ended_by": "end of session",
+   "roles": [
+    {
+     "agents": 0,
+     "turns": 1,
+     "bash": 0,
+     "fresh_input": 500,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "cache_read": 100,
+     "input": 600,
+     "output": 60,
+     "weighted_input": 510,
+     "role": "coordinator",
+     "model": "gpt-5.5"
+    }
+   ]
+  }
+ ],
+ "combined": {
+  "batches": 2,
+  "items": 2,
+  "roles": [
+   {
+    "agents": 0,
+    "turns": 3,
+    "bash": 1,
+    "fresh_input": 1900,
+    "cache_write": 0,
+    "cache_write_1h": 0,
+    "cache_read": 2700,
+    "input": 4600,
+    "output": 660,
+    "weighted_input": 2170,
+    "role": "coordinator",
+    "model": "gpt-5.5",
+    "per_item": {
+     "input": 2300,
+     "output": 330,
+     "weighted_input": 1085
+    }
+   },
+   {
+    "agents": 3,
+    "turns": 4,
+    "bash": 2,
+    "fresh_input": 2400,
+    "cache_write": 200,
+    "cache_write_1h": 0,
+    "cache_read": 500,
+    "input": 3100,
+    "output": 360,
+    "weighted_input": 2700,
+    "role": "helper",
+    "model": "gpt-5.5-mini",
+    "per_item": {
+     "input": 1550,
+     "output": 180,
+     "weighted_input": 1350
+    }
+   }
+  ],
+  "total": {
+   "agents": 3,
+   "turns": 7,
+   "bash": 3,
+   "fresh_input": 4300,
+   "cache_write": 200,
+   "cache_write_1h": 0,
+   "cache_read": 3200,
+   "input": 7700,
+   "output": 1020,
+   "weighted_input": 4870
+  }
+ },
+ "baseline": {
+  "items": 50,
+  "batches": 8,
+  "roles": {
+   "gsd-planner": {
+    "model": "opus",
+    "agents": 50,
+    "input": 299000000.0,
+    "output": 2500000.0
+   },
+   "gsd-executor": {
+    "model": "sonnet",
+    "agents": 50,
+    "input": 183000000.0,
+    "output": 1200000.0
+   },
+   "coordinator": {
+    "model": "opus",
+    "agents": 0,
+    "turns": 914,
+    "input": 151000000.0,
+    "output": 500000.0
+   },
+   "general-purpose": {
+    "model": "sonnet",
+    "agents": 5,
+    "input": 52000000.0,
+    "output": 150000.0
+   }
+  }
+ }
+}
+
+--- stderr
+
+@@@ 3 @@@
+### --repo <W>/crepo --session c0dex000-0000-4000-8000-00000000wt01
+rc=0
+--- stdout
+gsdt-batch-report — 1 batch · 0 items · <W>/codexhome/sessions
+  c0dex000  <DT> → <TM>  codex $gsdt-batch  0 items [none]
+
+ROLE                         AGENTS  TURNS BASH/AG  FRESH IN  CACHE WR  CACHE RD   OUTPUT  WEIGHTED
+coordinator · gpt-5.5             –      1       –       500         0       100       60       510
+TOTAL                             –      1       –       500         0       100       60       510
+
+Per item: no item count (pass --items N).
+
+--- stderr
+

@@ -1,6 +1,7 @@
 // gsdt-batch-report engine (port of lib/gsd_batch_report.py, kept as the parity
-// oracle in tests/fixtures/p10-old-bins/). Reads Claude Code transcripts only;
-// writes nothing, calls nothing.
+// oracle in tests/fixtures/p10-old-bins/). Reads Claude Code transcripts and
+// Codex's session logs (the Codex part is at the end, "Codex"); writes nothing,
+// calls nothing.
 //
 // A BATCH starts where the main session invokes /gsd-quick-batch or /gsdt-batch
 // (a Skill tool call, or a typed slash command) and ends at the first of: the
@@ -17,9 +18,11 @@
 // Unicode \s \w \b, `$` matching before a trailing newline, bool counting as
 // an int, int vs float told apart in the JSON (PyFloat), json.dumps(indent=1,
 // ensure_ascii) spelling.
-import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { sessionLogs } from './codex-wait.ts';
 import { cmpStr, pyRound } from './planning.ts';
+import { normalizePath, relUnder } from './spawn.ts';
 
 // ── Python-isms ─────────────────────────────────────────────────────────────
 
@@ -499,6 +502,8 @@ type Measured = {
   unlinked: number;
   endedBy: string;
   roles: Map<string, RoleEntry>;
+  /** set for a batch read from Codex's logs only (a Claude batch's output keeps its old bytes) */
+  agent?: 'codex';
 };
 
 function roleOf(roles: Map<string, RoleEntry>, name: string, model: string | null): Tally {
@@ -712,6 +717,7 @@ function toJson(batches: Measured[], combined: Map<string, RoleEntry>, items: nu
   }
   return {
     batches: batches.map((b) => ({
+      ...(b.agent ? { agent: b.agent } : {}),
       session: b.session,
       skill: b.skill,
       start: flOrNull(b.start),
@@ -793,7 +799,7 @@ function textReport(d: string, batches: Measured[], combined: Map<string, RoleEn
     let extra = '';
     if (b.real !== null || b.tiny !== null) extra = ` (real ${b.real ?? '?'}, tiny ${b.tiny ?? '?'})`;
     out.push(
-      `  ${cpSlice(b.session, 0, 8)}  ${localTime(b.start)} → ${cpSlice(localTime(b.end), 11)}  /${b.skill}  ${b.items} item${s(b.items)}${extra} [${b.itemsFrom}]${b.unlinked ? `  ⚠ ${b.unlinked} helper(s) not found` : ''}`,
+      `  ${cpSlice(b.session, 0, 8)}  ${localTime(b.start)} → ${cpSlice(localTime(b.end), 11)}  ${b.agent ? `${b.agent} $` : '/'}${b.skill}  ${b.items} item${s(b.items)}${extra} [${b.itemsFrom}]${b.unlinked ? `  ⚠ ${b.unlinked} helper(s) not found` : ''}`,
     );
   }
   out.push('');
@@ -811,6 +817,8 @@ function textReport(d: string, batches: Measured[], combined: Map<string, RoleEn
     out.push('Per item: no item count (pass --items N).');
     return `${out.join('\n')}\n`;
   }
+  // the built-in baseline is a week of Claude batches: a report with a Codex batch is not held against it
+  const noBase = base.builtin && batches.some((b) => b.agent === 'codex');
   out.push(`PER ITEM — input = fresh + cache write + cache read (${base.builtin ? 'the baseline' : 'BASE IN'} has only this sum)`);
   const h2 = (a: string[]): string =>
     [padR(a[0] as string, 28), ...[9, 9, 9, 10, 8].map((w, i) => padL(a[i + 1] as string, w))].join(' ');
@@ -830,7 +838,8 @@ function textReport(d: string, batches: Measured[], combined: Map<string, RoleEn
   for (const [name, model, t] of rows2) {
     const label = !model ? name : `${name} · ${model}`;
     let baseIn: number | null;
-    if (name === 'TOTAL') baseIn = base.items ? Object.values(base.roles).reduce((a, b) => a + b, 0) / base.items : null;
+    if (noBase) baseIn = null;
+    else if (name === 'TOTAL') baseIn = base.items ? Object.values(base.roles).reduce((a, b) => a + b, 0) / base.items : null;
     else if (Object.hasOwn(base.roles, name) && base.items) baseIn = (base.roles[name] as number) / base.items;
     else baseIn = null;
     let change: string;
@@ -838,20 +847,49 @@ function textReport(d: string, batches: Measured[], combined: Map<string, RoleEn
       const pct = (100.0 * (t.input / items - baseIn)) / baseIn;
       const r = pyRound(pct);
       change = r ? `${r > 0 ? '+' : ''}${r}%` : '0%';
-    } else change = 'new';
+    } else change = noBase ? '–' : 'new';
     out.push(h2([cpSlice(label, 0, 28), humanN(t.input / items), humanN(t.weighted / items), humanN(t.output / items), baseIn ? humanN(baseIn) : '–', change]));
   }
   out.push('');
-  out.push(`Baseline: ${base.label}`);
+  out.push(noBase ? 'Baseline: not compared — the built-in numbers are Claude batches; for Codex pass --baseline <a saved --json report>.' : `Baseline: ${base.label}`);
   return `${out.join('\n')}\n`;
 }
 
-export type ReportOpts = { dir: string; last?: number; days?: number; session?: string; items?: number; json?: boolean; baseline?: string; now?: number };
-export type Result = { rc: number; stdout: string; stderr: string };
+export type ReportOpts = {
+  /** the Claude Code project folder; '' = no Claude source */
+  dir: string;
+  /** Codex's logs: CODEX_HOME and the folders a batch of this repo runs in; unset = no Codex source */
+  codex?: { home: string; roots: string[] };
+  last?: number;
+  days?: number;
+  session?: string;
+  items?: number;
+  json?: boolean;
+  baseline?: string;
+  now?: number;
+};
+export type Result = { rc: number; stdout: string; stderr: string; /** batches found before --last/--days/--session */ found?: number };
 
 /** `report --dir DIR …` of the python */
 export function report(a: ReportOpts): Result {
-  let batches = scan(a.dir);
+  let batches = a.dir === '' ? [] : scan(a.dir);
+  let found = batches.length;
+  // the folder named in the report: Claude's, Codex's sessions folder when only Codex is read or
+  // only Codex batches were found, both when both sources gave batches
+  let where = a.dir;
+  if (a.codex) {
+    const cx = codexScan(a.codex.home, a.codex.roots);
+    const cdir = path.join(a.codex.home, 'sessions');
+    if (a.dir === '' || (cx.length && !batches.length)) where = cdir;
+    else if (cx.length) where = `${a.dir} + ${cdir}`;
+    if (cx.length) {
+      batches = [...batches, ...cx]
+        .map((b, i) => ({ b, i }))
+        .sort((x, y) => (x.b.start || 0) - (y.b.start || 0) || x.i - y.i)
+        .map((x) => x.b);
+    }
+    found = batches.length;
+  }
   if (a.session) batches = batches.filter((b) => b.session.startsWith(a.session as string));
   else if (a.days !== undefined) {
     const cut = (a.now || Date.now() / 1000) - a.days * 86400;
@@ -866,13 +904,13 @@ export function report(a: ReportOpts): Result {
     }
   }
   const items = a.items !== undefined ? a.items : batches.reduce((s, b) => s + b.items, 0);
-  if (a.json) return { rc: 0, stdout: `${dumps(toJson(batches, combined, items))}\n`, stderr: '' };
-  if (!batches.length) return { rc: 0, stdout: `gsdt-batch-report: no /gsd-quick-batch or /gsdt-batch run found in ${a.dir}\n`, stderr: '' };
+  if (a.json) return { rc: 0, stdout: `${dumps(toJson(batches, combined, items))}\n`, stderr: '', found };
+  if (!batches.length) return { rc: 0, stdout: `gsdt-batch-report: no /gsd-quick-batch or /gsdt-batch run found in ${where}\n`, stderr: '', found };
   const base = loadBaseline(a.baseline);
   if (base === null) {
-    return { rc: 64, stdout: '', stderr: `gsdt-batch-report: cannot read --baseline ${a.baseline} (a saved --json report)\n` };
+    return { rc: 64, stdout: '', stderr: `gsdt-batch-report: cannot read --baseline ${a.baseline} (a saved --json report)\n`, found };
   }
-  return { rc: 0, stdout: textReport(a.dir, batches, combined, items, base), stderr: '' };
+  return { rc: 0, stdout: textReport(where, batches, combined, items, base), stderr: '', found };
 }
 
 // ── project folder ──────────────────────────────────────────────────────────
@@ -917,4 +955,283 @@ export function projdir(home: string, repos: string[]): string {
     }
   }
   return first as string;
+}
+
+// ── Codex ───────────────────────────────────────────────────────────────────
+//
+// Codex keeps one log per thread: $CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl, one JSON object
+// per line, {timestamp, type, payload}. Keys CONFIRMED by looking at the key names (never the text)
+// of real logs of codex-cli 0.177.x:
+//  - the first line, type "session_meta": payload.id (the thread), payload.cwd, payload.timestamp,
+//    and for a helper payload.parent_thread_id and/or payload.source.subagent.thread_spawn
+//    .parent_thread_id (both read; either may be missing), payload.agent_role was always null;
+//  - type "turn_context": payload.model;
+//  - type "event_msg", payload.type "token_count": payload.info.total_token_usage = {input_tokens,
+//    cached_input_tokens, cache_write_input_tokens, output_tokens, reasoning_output_tokens,
+//    total_tokens}, the thread's running total (the last one is the thread's total). info is null on
+//    some lines: skipped. total_tokens = input_tokens + output_tokens in every log looked at, so the
+//    reasoning tokens are INSIDE output_tokens; input_tokens includes the cached and cache-write
+//    tokens (input >= cached + cache write in every line);
+//  - the user's prompts: event_msg "user_message" (payload.message), and response_item
+//    {type: "message", role: "user", content: [{text}]} — the latter also carries the context Codex
+//    adds itself (texts starting with "<…>" or "# AGENTS.md instructions"), skipped;
+//  - the assistant's text: event_msg "agent_message" (payload.message) and response_item
+//    {type: "message", role: "assistant", content: [{type: "output_text", text}]};
+//  - shell calls: response_item custom_tool_call "exec", function_call "exec_command".
+// From the brief only (not seen in the logs looked at): a named helper role (agent_role a string),
+// a function_call "shell" / a "local_shell_call" item, the older start sentence "Use the gsdt-batch
+// skill". Text is matched, never printed.
+
+const CODEX_START_RE = /^[\s]*\$(gsdt-batch|gsd-quick-batch)(?![A-Za-z0-9_-])/;
+const CODEX_OLD_START = 'Use the gsdt-batch skill';
+const CODEX_SHELL = new Set(['exec', 'exec_command', 'shell', 'local_shell']);
+
+type CodexMeta = { file: string; id: string; parent: string; cwd: string; when: number | null };
+
+/** the first line of a log, read in pieces (a session_meta line holds long instructions) */
+function firstLine(file: string): string {
+  let fd: number;
+  try {
+    fd = openSync(file, 'r');
+  } catch {
+    return '';
+  }
+  try {
+    const parts: Buffer[] = [];
+    const buf = Buffer.alloc(65536);
+    for (let pos = 0, total = 0; total < 16 * 1024 * 1024; ) {
+      const n = readSync(fd, buf, 0, buf.length, pos);
+      if (n <= 0) break;
+      const nl = buf.subarray(0, n).indexOf(10);
+      if (nl >= 0) {
+        parts.push(Buffer.from(buf.subarray(0, nl)));
+        break;
+      }
+      parts.push(Buffer.from(buf.subarray(0, n)));
+      pos += n;
+      total += n;
+    }
+    return Buffer.concat(parts).toString('utf8');
+  } catch {
+    return '';
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function codexMeta(file: string): CodexMeta | null {
+  let o: unknown;
+  try {
+    o = parseJson(firstLine(file));
+  } catch {
+    return null;
+  }
+  if (!isDict(o) || o.type !== 'session_meta' || !isDict(o.payload)) return null;
+  const p = o.payload;
+  if (!isStr(p.id) || p.id === '') return null;
+  let parent = isStr(p.parent_thread_id) ? p.parent_thread_id : '';
+  const src = p.source;
+  if (parent === '' && isDict(src) && isDict(src.subagent) && isDict(src.subagent.thread_spawn)) {
+    const pp = src.subagent.thread_spawn.parent_thread_id;
+    if (isStr(pp)) parent = pp;
+  }
+  return { file, id: p.id, parent, cwd: isStr(p.cwd) ? p.cwd : '', when: tsEpoch(isStr(p.timestamp) ? p : o) };
+}
+
+const msgText = (p: Obj): string =>
+  Array.isArray(p.content) ? p.content.filter(isDict).map((c) => (isStr(c.text) ? c.text : '')).join('\n') : '';
+const injected = (t: string): boolean => /^\s*</.test(t) || /^\s*# AGENTS\.md instructions/.test(t);
+
+type CodexUse = { fresh: number; cacheWrite: number; cacheRead: number; output: number };
+/** a token_count line's running total, null when it has none (info null) */
+function codexTotal(o: Obj): CodexUse | null {
+  if (o.type !== 'event_msg' || !isDict(o.payload) || o.payload.type !== 'token_count') return null;
+  const info = o.payload.info;
+  if (!isDict(info) || !isDict(info.total_token_usage)) return null;
+  const u = info.total_token_usage;
+  const n = (k: string): number => (isInt(u[k]) && intVal(u[k]) > 0 ? intVal(u[k]) : 0);
+  const cacheRead = n('cached_input_tokens');
+  const cacheWrite = n('cache_write_input_tokens');
+  return { fresh: Math.max(0, n('input_tokens') - cacheRead - cacheWrite), cacheWrite, cacheRead, output: n('output_tokens') };
+}
+const useKey = (u: CodexUse): string => `${u.fresh}/${u.cacheWrite}/${u.cacheRead}/${u.output}`;
+
+/** the tally of lines [a, b) of a thread: tokens = the last total in it minus the last total before it */
+function codexCount(lines: Obj[], a: number, b: number): { t: Tally; model: string | null } {
+  const t = new Tally();
+  let before: CodexUse | null = null;
+  for (let i = 0; i < a; i++) before = codexTotal(lines[i] as Obj) ?? before;
+  let last = before;
+  let prevKey = before ? useKey(before) : '';
+  let model: string | null = null;
+  for (let i = a; i < b; i++) {
+    const o = lines[i] as Obj;
+    const p = isDict(o.payload) ? o.payload : {};
+    if (o.type === 'turn_context' && model === null && isStr(p.model) && p.model !== '') model = safe(p.model, 'other');
+    if (o.type === 'response_item' && (p.type === 'custom_tool_call' || p.type === 'function_call') && isStr(p.name) && CODEX_SHELL.has(p.name)) t.bash += 1;
+    if (o.type === 'response_item' && p.type === 'local_shell_call') t.bash += 1;
+    const u = codexTotal(o);
+    if (u === null) continue;
+    const k = useKey(u);
+    if (k !== prevKey) t.turns += 1; // a repeated total is the same call reported again
+    prevKey = k;
+    last = u;
+  }
+  if (model === null) {
+    for (let i = a - 1; i >= 0 && model === null; i--) {
+      const o = lines[i] as Obj;
+      if (o.type === 'turn_context' && isDict(o.payload) && isStr(o.payload.model) && o.payload.model !== '') model = safe(o.payload.model, 'other');
+    }
+  }
+  if (last) {
+    const z = before ?? { fresh: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
+    t.fresh = Math.max(0, last.fresh - z.fresh);
+    t.cacheWrite = Math.max(0, last.cacheWrite - z.cacheWrite);
+    t.cacheRead = Math.max(0, last.cacheRead - z.cacheRead);
+    t.output = Math.max(0, last.output - z.output);
+  }
+  return { t, model };
+}
+
+/** the batches of one Codex main thread: [start, end) line windows */
+function codexBatches(lines: Obj[]): Array<{ start: number; end: number; skill: string; done: Record<string, number> | null; endedBy: string }> {
+  const typed = lines.some((o) => o.type === 'event_msg' && isDict(o.payload) && o.payload.type === 'user_message');
+  const ev = lines.map((o) => {
+    const p = isDict(o.payload) ? o.payload : {};
+    let prompt: string | null = null;
+    let said: string | null = null;
+    if (o.type === 'event_msg' && p.type === 'user_message') prompt = isStr(p.message) ? p.message : '';
+    else if (!typed && o.type === 'response_item' && p.type === 'message' && p.role === 'user') {
+      const t = msgText(p);
+      if (!injected(t)) prompt = t;
+    }
+    if (o.type === 'event_msg' && p.type === 'agent_message' && isStr(p.message)) said = p.message;
+    else if (o.type === 'response_item' && p.type === 'message' && p.role === 'assistant') said = msgText(p);
+    let start: string | null = null;
+    if (prompt !== null) {
+      const m = CODEX_START_RE.exec(prompt);
+      if (m) start = m[1] as string;
+      else if (prompt.includes(CODEX_OLD_START)) start = 'gsdt-batch';
+    }
+    let marker: string | null = null;
+    let done: Record<string, number> | null = null;
+    if (said !== null) {
+      const m = DONE_RE.exec(said);
+      if (m) {
+        marker = 'gsdt-batch';
+        done = {};
+        for (const kv of findall(KV_RE, m[1] as string)) done[kv[1] as string] = Number(kv[2]);
+      } else if (QB_DONE_RE.test(said)) marker = 'gsd-quick-batch';
+    }
+    return { start, marker, done };
+  });
+  const out: Array<{ start: number; end: number; skill: string; done: Record<string, number> | null; endedBy: string }> = [];
+  let i = 0;
+  while (i < ev.length) {
+    const skill = ev[i]?.start;
+    if (!skill) {
+      i += 1;
+      continue;
+    }
+    let end = ev.length;
+    let endedBy = 'end of session';
+    let done: Record<string, number> | null = null;
+    for (let j = i + 1; j < ev.length; j++) {
+      const e = ev[j] as { start: string | null; marker: string | null; done: Record<string, number> | null };
+      if (e.start) {
+        end = j;
+        endedBy = 'next batch';
+        break;
+      }
+      if (e.marker === skill) {
+        end = j + 1;
+        endedBy = 'done line';
+        done = e.done;
+        break;
+      }
+    }
+    out.push({ start: i, end, skill, done, endedBy });
+    i = Math.max(end, i + 1);
+  }
+  return out;
+}
+
+/** the batches in Codex's logs under <home>/sessions whose main thread ran in one of `roots`
+ *  (the repo, a folder inside it, or its worktrees folder). A missing folder = none. */
+export function codexScan(home: string, roots: string[]): Measured[] {
+  const files = sessionLogs(home).filter((f) => path.basename(f).startsWith('rollout-'));
+  const metas: CodexMeta[] = [];
+  for (const f of files) {
+    const m = codexMeta(f);
+    if (m) metas.push(m);
+  }
+  const kids = new Map<string, CodexMeta[]>();
+  for (const m of metas) {
+    if (m.parent === '') continue;
+    const k = kids.get(m.parent) ?? [];
+    k.push(m);
+    kids.set(m.parent, k);
+  }
+  const norm = roots.map((r) => normalizePath(r).replace(/\/+$/, ''));
+  const inRepo = (cwd: string): boolean => {
+    if (cwd === '') return false;
+    const c = normalizePath(cwd).replace(/\/+$/, '');
+    return norm.some((r) => r === c || relUnder(r, c) !== c);
+  };
+  const out: Measured[] = [];
+  for (const m of metas) {
+    if (m.parent !== '' || !inRepo(m.cwd)) continue;
+    let raw: string;
+    try {
+      raw = readFileSync(m.file, 'utf8');
+    } catch {
+      continue;
+    }
+    if (!raw.includes('$gsdt-batch') && !raw.includes('$gsd-quick-batch') && !raw.includes(CODEX_OLD_START)) continue;
+    const lines = readJsonl(m.file);
+    for (const b of codexBatches(lines)) {
+      const roles = new Map<string, RoleEntry>();
+      const c = codexCount(lines, b.start, b.end);
+      if (c.t.turns) roleOf(roles, 'coordinator', c.model).add(c.t);
+      const startTs = tsEpoch(lines[b.start] as Obj);
+      let endTs: number | null = null;
+      for (let k = b.end - 1; k >= b.start && endTs === null; k--) endTs = tsEpoch(lines[k] as Obj);
+      // helpers: threads this one spawned while the batch ran, and every thread those spawned
+      const lo = startTs ?? -Infinity;
+      const hi = b.endedBy === 'end of session' ? Infinity : (endTs ?? Infinity);
+      const queue = (kids.get(m.id) ?? []).filter((h) => h.when === null || (h.when >= lo && h.when <= hi));
+      const seen = new Set<string>();
+      while (queue.length) {
+        const h = queue.shift() as CodexMeta;
+        if (seen.has(h.id)) continue;
+        seen.add(h.id);
+        const hl = readJsonl(h.file);
+        const hc = codexCount(hl, 0, hl.length);
+        const meta = isDict((hl[0] as Obj | undefined)?.payload) ? ((hl[0] as Obj).payload as Obj) : {};
+        const role = isStr(meta.agent_role) && meta.agent_role !== '' ? safe(meta.agent_role, 'helper') : 'helper';
+        hc.t.agents = 1;
+        roleOf(roles, role, hc.model).add(hc.t);
+        queue.push(...(kids.get(h.id) ?? []));
+      }
+      const done = b.done ?? {};
+      out.push({
+        session: m.id,
+        skill: b.skill,
+        start: startTs,
+        end: endTs,
+        items: 'items' in done ? (done.items as number) : 0,
+        itemsFrom: 'items' in done ? 'done line' : 'none',
+        real: 'real' in done ? (done.real as number) : null,
+        tiny: 'tiny' in done ? (done.tiny as number) : null,
+        unlinked: 0,
+        endedBy: b.endedBy,
+        roles,
+        agent: 'codex',
+      });
+    }
+  }
+  return out
+    .map((b, i) => ({ b, i }))
+    .sort((x, y) => (x.b.start || 0) - (y.b.start || 0) || x.i - y.i)
+    .map((x) => x.b);
 }

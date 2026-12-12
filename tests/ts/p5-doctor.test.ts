@@ -440,6 +440,37 @@ const S: Sc[] = [
     expect: /UI \(ui_gates = warn\)/,
   },
   {
+    name: 'deep verify on: Claude has Playwright MCP, Codex has not',
+    setup: (c) => {
+      repoSc(c);
+      mkdirSync(path.join(c.repo, '.planning/phases/01-a'), { recursive: true });
+      writeFileSync(path.join(c.repo, '.planning/phases/01-a/01-UI-SPEC.md'), 'x\n');
+      write(path.join(c.repo, '.planning/config.json'), '{"workflow":{"deep_verify":true}}\n');
+      write(path.join(c.repo, '.mcp.json'), '{"mcpServers":{"playwright":{"command":"npx"}}}\n');
+      write(path.join(c.home, '.codex/config.toml'), '[mcp_servers.github]\ncommand = "npx"\n');
+      conf(c, 'base = develop\nproviders = claude,codex\n');
+      git(c, 'add', '-A');
+      git(c, 'commit', '-qm', 'ui');
+    },
+    env: { GSD_NPM_GLOBAL_ROOT: (c) => path.join(c.W, 'noglobal') },
+    expect: /Codex has no Playwright MCP server/,
+  },
+  {
+    name: 'deep verify on: Codex has Playwright MCP, Claude has not',
+    setup: (c) => {
+      repoSc(c);
+      mkdirSync(path.join(c.repo, '.planning/phases/01-a'), { recursive: true });
+      writeFileSync(path.join(c.repo, '.planning/phases/01-a/01-UI-SPEC.md'), 'x\n');
+      write(path.join(c.repo, '.planning/config.json'), '{"workflow":{"deep_verify":true}}\n');
+      write(path.join(c.home, '.codex/config.toml'), '[mcp_servers.playwright]\ncommand = "npx"\n');
+      conf(c, 'base = develop\nproviders = claude,codex\n');
+      git(c, 'add', '-A');
+      git(c, 'commit', '-qm', 'ui');
+    },
+    env: { GSD_NPM_GLOBAL_ROOT: (c) => path.join(c.W, 'noglobal') },
+    expect: /Claude has no Playwright MCP server/,
+  },
+  {
     name: 'UI gates strict',
     setup: (c) => {
       repoSc(c);

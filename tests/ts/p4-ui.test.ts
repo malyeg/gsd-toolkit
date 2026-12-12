@@ -913,6 +913,23 @@ test('uiPlaywrightMcp', () => {
   assert.equal(pw(), true, "the repo's .mcp.json");
 });
 
+test('uiPlaywrightMcp — codex: the server names of $CODEX_HOME/config.toml', () => {
+  const { r } = proj();
+  const home = tmp();
+  const ch = tmp();
+  const cx = (env: Record<string, string | undefined>): boolean => withEnv(env, () => U.uiPlaywrightMcp(r, r, 'codex'));
+  // Claude's server does not count for Codex
+  write(`${r}/.mcp.json`, '{"mcpServers":{"playwright":{"command":"npx"}}}');
+  assert.equal(cx({ HOME: home, CODEX_HOME: ch }), false, 'no config.toml');
+  write(`${ch}/config.toml`, '[mcp_servers.github]\ncommand = "npx"\nargs = ["@playwright/mcp"]\n');
+  assert.equal(cx({ HOME: home, CODEX_HOME: ch }), false, 'only the names are read, not the values');
+  write(`${ch}/config.toml`, '[mcp_servers.playwright]\ncommand = "npx"\n');
+  assert.equal(cx({ HOME: home, CODEX_HOME: ch }), true, 'a server named playwright');
+  write(`${home}/.codex/config.toml`, '[mcp_servers]\nmy-playwright = { command = "npx" }\n');
+  assert.equal(cx({ HOME: home, CODEX_HOME: undefined }), true, 'default ~/.codex when CODEX_HOME is unset');
+  assert.equal(withEnv({ HOME: home }, () => U.uiPlaywrightMcp(r, r, 'custom')), false, 'another agent: false');
+});
+
 test('uiScaffoldDesign / uiLayoutTemplate — the files written, never overwrite', () => {
   // design
   const a = proj().r;

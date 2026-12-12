@@ -2,7 +2,7 @@
 ### --provider codex
 rc=0
 --- stdout
-gsdt-batch-report: not supported yet for codex — it reads Claude Code transcripts only.
+gsdt-batch-report: no /gsd-quick-batch or /gsdt-batch run found in <W>/home/.codex/sessions
 
 --- stderr
 
@@ -10,7 +10,7 @@ gsdt-batch-report: not supported yet for codex — it reads Claude Code transcri
 ### --provider custom --dir <W>/proj
 rc=0
 --- stdout
-gsdt-batch-report: not supported yet for custom — it reads Claude Code transcripts only.
+gsdt-batch-report: not supported yet for custom — it reads Claude Code and Codex logs only.
 
 --- stderr
 

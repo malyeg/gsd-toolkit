@@ -373,7 +373,112 @@ test('projdir() of the engine: the long path rule, first spelling when none exis
   assert.equal(slashes(projdir(H, ['/no/such dir'])), slashes(path.join(H, 'projects', '-no-such-dir')));
 });
 
-test('the launcher: no node on PATH', { skip: process.platform === 'win32' && 'tests the bash launcher with no node on a POSIX PATH' }, () => {
+// ── Codex: session logs built here, invented text only ─────────────────────
+const CX = path.join(W, 'codexhome');
+const CR = path.join(W, 'crepo');
+mkdirSync(CR);
+spawnSync('git', ['init', '-q', CR]);
+{
+  const day = path.join(CX, 'sessions', '2026', '12', '10');
+  mkdirSync(day, { recursive: true });
+  const t = (m: number): string => iso(NOW - 2 * 86400 + 60 * m);
+  const meta = (ts: string, id: string, cwd: string, extra: Line = {}): Line => ({ timestamp: ts, type: 'session_meta', payload: { id, session_id: id, timestamp: ts, cwd, ...extra } });
+  const ctx = (ts: string, model: string): Line => ({ timestamp: ts, type: 'turn_context', payload: { cwd: CR, model } });
+  const typed = (ts: string, message: string): Line => ({ timestamp: ts, type: 'event_msg', payload: { type: 'user_message', message } });
+  const said = (ts: string, message: string): Line => ({ timestamp: ts, type: 'event_msg', payload: { type: 'agent_message', message } });
+  const tok = (ts: string, u: Line | null): Line => ({ timestamp: ts, type: 'event_msg', payload: { type: 'token_count', info: u === null ? null : { total_token_usage: u, last_token_usage: u } } });
+  const tu = (input: number, cached: number, out: number, cw = 0): Line => ({ input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: cw, output_tokens: out, reasoning_output_tokens: Math.floor(out / 2), total_tokens: input + out });
+  const exec = (ts: string): Line => ({ timestamp: ts, type: 'response_item', payload: { type: 'custom_tool_call', name: 'exec', input: SECRET } });
+  const log = (name: string, lines: Line[]): void => writeFileSync(path.join(day, `rollout-${name}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+  const M = 'c0dex000-0000-4000-8000-000000000001';
+  log('main', [
+    meta(t(0), M, CR),
+    { timestamp: t(0), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: `<environment_context>${SECRET}</environment_context>` }] } },
+    ctx(t(0), 'gpt-5.5'),
+    typed(t(0), `earlier work ${SECRET}`),
+    tok(t(1), tu(1000, 400, 100)),
+    typed(t(2), `$gsdt-batch fix three small things ${SECRET}`),
+    tok(t(3), null), // info null: skipped
+    tok(t(3), tu(3000, 2000, 300)),
+    tok(t(3), tu(3000, 2000, 300)), // the same total again: one call
+    exec(t(4)),
+    tok(t(5), tu(5000, 3000, 700)),
+    said(t(6), `gsdt-batch: done items=2 real=2 tiny=0 ${SECRET}`),
+    tok(t(7), tu(9000, 4000, 900)), // after the done line: not the batch's
+  ]);
+  // a helper linked by the top-level parent_thread_id
+  log('h1', [meta(t(3), 'c0dex000-0000-4000-8000-0000000000h1', CR, { parent_thread_id: M }), ctx(t(3), 'gpt-5.5-mini'), exec(t(3)), exec(t(4)), tok(t(4), tu(1500, 500, 200)), tok(t(4), tu(2000, 500, 300))]);
+  // a helper linked only through source.subagent.thread_spawn; info null lines; a helper of its own
+  log('h2', [meta(t(3), 'c0dex000-0000-4000-8000-0000000000h2', CR, { source: { subagent: { thread_spawn: { parent_thread_id: M, depth: 1 } } } }), ctx(t(3), 'gpt-5.5-mini'), tok(t(4), null), tok(t(4), tu(1000, 0, 50, 200)), tok(t(4), null)]);
+  log('h3', [meta(t(4), 'c0dex000-0000-4000-8000-0000000000h3', CR, { parent_thread_id: 'c0dex000-0000-4000-8000-0000000000h2' }), ctx(t(4), 'gpt-5.5-mini'), tok(t(4), tu(100, 0, 10))]);
+  // spawned after the done line: not counted
+  log('h4', [meta(t(8), 'c0dex000-0000-4000-8000-0000000000h4', CR, { parent_thread_id: M }), ctx(t(8), 'gpt-5.5-mini'), tok(t(8), tu(777777, 0, 7))]);
+  // a batch in another repo, and a session in this repo that is no batch
+  log('other', [meta(t(10), 'c0dex000-0000-4000-8000-0000000other', path.join(W, 'elsewhere')), ctx(t(10), 'gpt-5.5'), typed(t(10), '$gsdt-batch x'), tok(t(11), tu(55555, 0, 5))]);
+  log('plain', [meta(t(12), 'c0dex000-0000-4000-8000-0000000plain', CR), ctx(t(12), 'gpt-5.5'), typed(t(12), `talk about $gsdt-batch ${SECRET}`), tok(t(13), tu(44444, 0, 4))]);
+  // a batch in a worktree of the repo (the worktrees folder), the older start sentence, no done line
+  const wt = path.join(W, 'crepo-worktrees', 'batch-2026-12-10-x');
+  mkdirSync(wt, { recursive: true });
+  log('wt', [meta(t(20), 'c0dex000-0000-4000-8000-00000000wt01', wt), ctx(t(20), 'gpt-5.5'), typed(t(20), `Use the gsdt-batch skill with: ${SECRET}`), tok(t(21), tu(600, 100, 60))]);
+}
+const CXENV = { CODEX_HOME: CX, CLAUDE_CONFIG_DIR: path.join(W, 'nohome') };
+
+test('codex: a batch, its helpers by parent thread, totals from the last token_count', () => {
+  const j = JSON.parse(run(BINS.neu, ['--repo', CR, '--last', '9', '--json'], { env: CXENV }).out) as { batches: Array<Record<string, unknown>>; combined: { roles: Array<Record<string, unknown>>; total: Record<string, number> } };
+  assert.equal(j.batches.length, 2, 'the main batch and the worktree batch; another repo and a non-batch session are left out');
+  const [b, w] = j.batches as [Record<string, unknown>, Record<string, unknown>];
+  assert.equal(b.agent, 'codex');
+  assert.equal(b.skill, 'gsdt-batch');
+  assert.equal(b.ended_by, 'done line');
+  assert.equal(b.items, 2);
+  assert.equal(b.items_from, 'done line');
+  const roles = Object.fromEntries((b.roles as Array<Record<string, unknown>>).map((r) => [`${r.role} · ${r.model}`, r]));
+  assert.deepEqual(Object.keys(roles).sort(), ['coordinator · gpt-5.5', 'helper · gpt-5.5-mini']);
+  const co = roles['coordinator · gpt-5.5'] as Record<string, number>;
+  // from the total before the start (1000/400/100) to the last one in the batch (5000/3000/700)
+  assert.deepEqual([co.fresh_input, co.cache_read, co.cache_write, co.output, co.turns, co.bash], [1400, 2600, 0, 600, 2, 1]);
+  const he = roles['helper · gpt-5.5-mini'] as Record<string, number>;
+  // h1 (1500 fresh, 500 cached, 300 out) + h2 (800 fresh, 200 cache write, 50 out) + h3 (100, 10); not h4
+  assert.deepEqual([he.agents, he.fresh_input, he.cache_write, he.cache_read, he.output, he.turns, he.bash], [3, 2400, 200, 500, 360, 4, 2]);
+  assert.equal(w.ended_by, 'end of session');
+  assert.equal(w.items_from, 'none');
+  assert.equal(j.combined.total.output, 600 + 360 + 60);
+  // text: each Codex batch names its agent; golden
+  const r = same(['--repo', CR, '--last', '9'], { env: CXENV });
+  assert.match(r.out, /codex \$gsdt-batch/);
+  same(['--repo', CR, '--provider', 'codex', '--last', '9', '--json'], { env: CXENV });
+  same(['--repo', CR, '--session', 'c0dex000-0000-4000-8000-00000000wt01'], { env: CXENV });
+  for (const args of [['--last', '9'], ['--last', '9', '--json']]) {
+    const x = run(BINS.neu, ['--repo', CR, ...args], { env: CXENV });
+    assert.ok(!x.out.includes(SECRET) && !x.err.includes(SECRET), 'no log text reaches the output');
+  }
+});
+
+test('codex: a missing CODEX_HOME, --dir is Claude only, Claude output unchanged beside an empty Codex folder', () => {
+  same(['--repo', CR, '--provider', 'codex'], { env: { CODEX_HOME: path.join(W, 'no-codex') } });
+  same(['--repo', CR], { env: { CODEX_HOME: path.join(W, 'no-codex'), CLAUDE_CONFIG_DIR: path.join(W, 'nohome') } });
+  same(['--dir', P, '--provider', 'codex']);
+  // --dir: a Claude folder, Codex is not read even with batches in CODEX_HOME
+  const d = run(BINS.neu, ['--dir', P, '--last', '9'], { env: { CODEX_HOME: CX } });
+  assert.equal(d.out, run(BINS.neu, ['--dir', P, '--last', '9']).out);
+  // a repo with Claude transcripts: an empty Codex folder changes nothing
+  const R = path.join(W, 'both-repo');
+  mkdirSync(R);
+  spawnSync('git', ['init', '-q', R]);
+  const H = path.join(W, 'both-claude');
+  mkdirSync(path.join(H, 'projects'), { recursive: true });
+  for (const s of new Set([R, realpathSync.native(R)])) symlinkSync(P, path.join(H, 'projects', s.replace(/[^A-Za-z0-9]/gu, '-')), process.platform === 'win32' ? 'junction' : undefined);
+  const EC = path.join(W, 'empty-codex');
+  mkdirSync(path.join(EC, 'sessions'), { recursive: true });
+  for (const args of [['--last', '9'], ['--last', '9', '--json'], []]) {
+    const claude = run(BINS.neu, ['--repo', R, '--provider', 'claude', ...args], { env: { CLAUDE_CONFIG_DIR: H, CODEX_HOME: EC } });
+    const both = run(BINS.neu, ['--repo', R, ...args], { env: { CLAUDE_CONFIG_DIR: H, CODEX_HOME: EC } });
+    assert.equal(both.out, claude.out, args.join(' '));
+    assert.equal(both.rc, claude.rc);
+  }
+});
+
+test('the launcher: no node on PATH',{ skip: process.platform === 'win32' && 'tests the bash launcher with no node on a POSIX PATH' }, () => {
   const r = spawnSync('/bin/bash', [BINS.neu, '--help'], { encoding: 'utf8', env: { PATH: '/nonexistent' } });
   assert.equal(r.status, 1);
   assert.equal(r.stderr, 'gsdt-batch-report: needs Node.js >= 24 (node not found on PATH)\n');

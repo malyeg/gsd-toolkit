@@ -4,7 +4,8 @@ rc=0
 --- stdout
 
 gsdt-batch-report — how many tokens a quick-task batch used, per role and
-per item. Reads Claude Code's transcripts; read-only, costs no tokens.
+per item. Reads Claude Code's transcripts and Codex's session logs;
+read-only, costs no tokens.
 
 A batch is one /gsd-quick-batch or /gsdt-batch run. It is counted from its
 start to its end, not as the whole session (a session may hold other work
@@ -29,17 +30,29 @@ Options:
   --repo <path>     the repo whose batches to read (default: the main
                     checkout of the current directory)
   --dir <path>      read this Claude Code project folder instead
-                    (~/.claude/projects/<the repo path, / → ->)
-  --provider <name> claude (default). Codex keeps no such transcripts:
-                    "not supported yet", exit 0
+                    (~/.claude/projects/<the repo path, / → ->); Claude only
+  --provider <name> claude or codex: read only that agent's logs (default:
+                    both; a Codex batch says "codex $gsdt-batch" in its
+                    line). custom: "not supported yet", exit 0
 
 Columns: AGENTS · TURNS (API calls) · BASH/AG (Bash calls per helper) ·
 FRESH IN / CACHE WR / CACHE RD (input split by kind — a cache read costs
 about a tenth of fresh input) · OUTPUT · WEIGHTED (input cost in fresh-token
 units: cache write ×1.25, or ×2 for the 1-hour cache, cache read ×0.1).
 
-Transcripts are read as data: counted, never printed. CLAUDE_CONFIG_DIR is
-honored (default ~/.claude).
+Codex: a batch is a session started in the repo, a folder inside it or its
+worktrees folder whose prompt starts with $gsdt-batch or $gsd-quick-batch;
+it ends at the next such prompt, its done line or the end of the session.
+Its helpers are the threads it spawned (and theirs), shown as "helper".
+Tokens come from each thread's last running total: FRESH IN = input minus
+cached and cache-write input, CACHE WR = cache-write input (usually 0),
+CACHE RD = cached input, OUTPUT includes the reasoning tokens. WEIGHTED uses
+the same factors as for Claude. The item count is the done line's (else pass
+--items N).
+
+Transcripts are read as data: counted, never printed. CLAUDE_CONFIG_DIR and
+CODEX_HOME are honored (default ~/.claude, ~/.codex; a missing folder = no
+batches there).
 
 Exit: 0 = report printed (also when no batch was found); 64 = bad usage.
 
@@ -51,7 +64,8 @@ rc=0
 --- stdout
 
 gsdt-batch-report — how many tokens a quick-task batch used, per role and
-per item. Reads Claude Code's transcripts; read-only, costs no tokens.
+per item. Reads Claude Code's transcripts and Codex's session logs;
+read-only, costs no tokens.
 
 A batch is one /gsd-quick-batch or /gsdt-batch run. It is counted from its
 start to its end, not as the whole session (a session may hold other work
@@ -76,17 +90,29 @@ Options:
   --repo <path>     the repo whose batches to read (default: the main
                     checkout of the current directory)
   --dir <path>      read this Claude Code project folder instead
-                    (~/.claude/projects/<the repo path, / → ->)
-  --provider <name> claude (default). Codex keeps no such transcripts:
-                    "not supported yet", exit 0
+                    (~/.claude/projects/<the repo path, / → ->); Claude only
+  --provider <name> claude or codex: read only that agent's logs (default:
+                    both; a Codex batch says "codex $gsdt-batch" in its
+                    line). custom: "not supported yet", exit 0
 
 Columns: AGENTS · TURNS (API calls) · BASH/AG (Bash calls per helper) ·
 FRESH IN / CACHE WR / CACHE RD (input split by kind — a cache read costs
 about a tenth of fresh input) · OUTPUT · WEIGHTED (input cost in fresh-token
 units: cache write ×1.25, or ×2 for the 1-hour cache, cache read ×0.1).
 
-Transcripts are read as data: counted, never printed. CLAUDE_CONFIG_DIR is
-honored (default ~/.claude).
+Codex: a batch is a session started in the repo, a folder inside it or its
+worktrees folder whose prompt starts with $gsdt-batch or $gsd-quick-batch;
+it ends at the next such prompt, its done line or the end of the session.
+Its helpers are the threads it spawned (and theirs), shown as "helper".
+Tokens come from each thread's last running total: FRESH IN = input minus
+cached and cache-write input, CACHE WR = cache-write input (usually 0),
+CACHE RD = cached input, OUTPUT includes the reasoning tokens. WEIGHTED uses
+the same factors as for Claude. The item count is the done line's (else pass
+--items N).
+
+Transcripts are read as data: counted, never printed. CLAUDE_CONFIG_DIR and
+CODEX_HOME are honored (default ~/.claude, ~/.codex; a missing folder = no
+batches there).
 
 Exit: 0 = report printed (also when no batch was found); 64 = bad usage.
 
@@ -258,7 +284,8 @@ rc=0
 --- stdout
 
 gsdt-batch-report — how many tokens a quick-task batch used, per role and
-per item. Reads Claude Code's transcripts; read-only, costs no tokens.
+per item. Reads Claude Code's transcripts and Codex's session logs;
+read-only, costs no tokens.
 
 A batch is one /gsd-quick-batch or /gsdt-batch run. It is counted from its
 start to its end, not as the whole session (a session may hold other work
@@ -283,17 +310,29 @@ Options:
   --repo <path>     the repo whose batches to read (default: the main
                     checkout of the current directory)
   --dir <path>      read this Claude Code project folder instead
-                    (~/.claude/projects/<the repo path, / → ->)
-  --provider <name> claude (default). Codex keeps no such transcripts:
-                    "not supported yet", exit 0
+                    (~/.claude/projects/<the repo path, / → ->); Claude only
+  --provider <name> claude or codex: read only that agent's logs (default:
+                    both; a Codex batch says "codex $gsdt-batch" in its
+                    line). custom: "not supported yet", exit 0
 
 Columns: AGENTS · TURNS (API calls) · BASH/AG (Bash calls per helper) ·
 FRESH IN / CACHE WR / CACHE RD (input split by kind — a cache read costs
 about a tenth of fresh input) · OUTPUT · WEIGHTED (input cost in fresh-token
 units: cache write ×1.25, or ×2 for the 1-hour cache, cache read ×0.1).
 
-Transcripts are read as data: counted, never printed. CLAUDE_CONFIG_DIR is
-honored (default ~/.claude).
+Codex: a batch is a session started in the repo, a folder inside it or its
+worktrees folder whose prompt starts with $gsdt-batch or $gsd-quick-batch;
+it ends at the next such prompt, its done line or the end of the session.
+Its helpers are the threads it spawned (and theirs), shown as "helper".
+Tokens come from each thread's last running total: FRESH IN = input minus
+cached and cache-write input, CACHE WR = cache-write input (usually 0),
+CACHE RD = cached input, OUTPUT includes the reasoning tokens. WEIGHTED uses
+the same factors as for Claude. The item count is the done line's (else pass
+--items N).
+
+Transcripts are read as data: counted, never printed. CLAUDE_CONFIG_DIR and
+CODEX_HOME are honored (default ~/.claude, ~/.codex; a missing folder = no
+batches there).
 
 Exit: 0 = report printed (also when no batch was found); 64 = bad usage.
 
