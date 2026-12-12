@@ -496,6 +496,7 @@ test('Codex prompts — rule 0 outside a set-up repo, every rule inside one, the
   gis('plain words → allowed', gg(cdx('set up a new project please', B)), 0);
   gis('a skill named later in the text → allowed', gg(cdx('what does $gsd-new-project do?', B)), 0);
   gis('gsdt-start\'s launch sentence → allowed', gg(cdx('Use the gsdt-flow skill to drive phase 3. Start by running gsdt-flow-next 3 and obey every reported gate.', B)), 0);
+  gis('gsdt-start\'s launch line (the skill call first) outside a set-up repo → allowed', gg(cdx('$gsdt-flow 3 — drive phase 3: start by running gsdt-flow-next 3 and obey every reported gate.', B)), 0);
   gis('another phase command outside a set-up repo → allowed (rule 0 only)', gg(cdx('$gsd-plan-phase 3', B)), 0);
   gis('$gsd-new-project-ish name is not gsd-new-project → allowed', gg(cdx('$gsd-new-projects', B)), 0);
   gis('a prompt that is not text → allowed (fails open)', gg(cdx(42, B)), 0);

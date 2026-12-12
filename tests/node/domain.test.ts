@@ -428,7 +428,7 @@ describe('gsdt-domain seed', () => {
     is('one seed worktree', wt.split('\n').filter((l) => l.startsWith('branch ') && l.includes('domain-seed')).length, 1);
     const cx = gsdt('domain', ['seed', '--provider', 'codex'], { cwd: plain('providers = claude,codex\n') });
     is('codex: exit 0', cx.status, 0);
-    has('codex prompt: the skill, part seed', cx.stdout, /gsdt-domain\\? skill\\?,\\? part\\? seed/);
+    has('codex prompt: the skill call first, part seed', cx.stdout, /codex \\?\$gsdt-domain\\? seed/);
     const cu = gsdt('domain', ['seed', '--provider', 'custom', '--print'], { cwd: plain('providers = custom\nagent_command = myagent\n') });
     is('custom: exit 0', cu.status, 0);
     has('custom prompt: names the skill file', cu.stdout, 'skills/gsdt-domain/SKILL.md');

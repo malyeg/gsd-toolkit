@@ -545,9 +545,27 @@ test('gsdt-accept run: the real walk of the scenarios, a stub reviewer judges th
   is('…no walk', `${read(WALK) === walk1}/${mtimes() === before}`, 'true/true');
   is('…no reviewer run', accCalls(AIN).length, 3);
 
+  // run 4: the code changed and the check ran again, the screens did not change — a real browser
+  // takes the same pictures byte for byte, so the verdicts stand and the reviewer is not asked
+  w(path.join(AR, 'README.md'), 'app, with a change no screen shows\n');
+  git(AR, 'add', '-A'); git(AR, 'commit', '-qm', 'a change no screen shows');
+  const ck2 = gsdt(ENV, 'gsdt-ui', ['check', '7'], { cwd: AR, env: { GSD_PLAYWRIGHT_ROOT: PWROOT, UAT_PASSWORD: SECRET } });
+  is('the UI check passes again', ck2.status, 0);
+  const code1 = fmvOf(ACCF, 'code');
+  const code2 = fmvOf(path.join(APD, '07-UI-CHECK.md'), 'code');
+  ok('…for other code than the one judged', code1 !== '' && code2 !== code1, `${code1} / ${code2}`);
+  const r4 = acc(['run', '7']);
+  is('the kept fail still waits: exit 1', r4.status, 1);
+  has('…the verdicts stand', r4.stdout, 'the verdicts stand');
+  is('…no reviewer run: real pictures of unchanged screens are the same bytes', accCalls(AIN).length, 3);
+  is('…walked again, for the new code', fmvOf(WALK, 'code'), code2);
+  const a4 = read(ACCF);
+  is('ACCEPTANCE: the new code', fmvOf(ACCF, 'code'), code2);
+  has('…the kept lines as they were', a4, /^- A2 \| fail \| A visit can be cancelled \| the walk stopped: step 2 click: Cancel visit: .* \(a2-2\.png\)$/m);
+
   // the {env:NAME} value is in no file of the run and in no output
   for (const x of [...textsOf(APD), ...textsOf(SH).map((y) => ({ ...y, f: `accept/${y.f}` }))]) hasnt(`no secret in ${x.f}`, x.text, SECRET);
-  hasnt('no secret in the output', r1.out + r2.out + r3.out, SECRET);
+  hasnt('no secret in the output', r1.out + r2.out + r3.out + r4.out, SECRET);
 });
 
 test('gsdt-accept audit: real pictures, a real walk, the files in --out, nothing in the repo', { skip: NO_BROWSER }, () => {
