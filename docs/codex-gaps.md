@@ -147,11 +147,17 @@ On branch `codex-fixes` (from `domain-skill-load`; pushed, not merged), 2026-12-
 - **Gap 11:** `gsdt-batch-report` reads Codex's session logs. No real Codex
   batch has been run yet: tested on made-up logs only.
 
-Still to check by hand, in a real Codex session: approve with `/hooks`; the
-rules are in context; a typed `$gsd-new-project` is refused and how that
-looks; the session shows under `gsdt-list`; a notification on an approval
-prompt (this also shows whether `PermissionRequest` fires); a helper started
-as `gsdt-rules helper` says.
+Checked by hand in a real Codex session (codex-cli 0.177.3, toolkit 0.24.0,
+2026-12-12): after `gsdt-setup --agent codex`, Codex shows "Hooks need review:
+6 hooks are new or changed" and "Trust all and continue" approves them; a new
+session knows the rules without running anything; a typed `$gsd-new-project`
+in a folder with no setup shows "Blocked by hook" with the guard's `BLOCKED:`
+lines, and no model turn; `gsdt-list` shows the session as `codex`, "your
+turn" after its answer, and the note's pid is Codex itself.
+
+Still to check by hand: a notification on an approval prompt (this also shows
+whether `PermissionRequest` fires); a helper started as `gsdt-rules helper`
+says.
 
 Not built: gap 9 (`codex_batch_model`, the owner's pick: wait for a real
 Codex batch), gaps 1 and 2 (they wait for Codex), 7, 10, 12, 13 (Codex has no
