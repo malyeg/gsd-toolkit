@@ -32,8 +32,9 @@ hold), the fixes looked up in Codex itself, and 9 more gaps found (14–22).
 
 Checked on codex-cli 0.177.3 (2026-12-12). Sources: the local binary
 (`codex --help`, `codex features list`, `codex app-server generate-json-schema`)
-and the official docs. No hook was run and no model was called (the account
-was at its usage limit): "from docs" below means read, not tried.
+and the official docs. Later the same day the hooks, the env names, a skill
+called by name and the network were tried on a live session: the results are
+in `docs/plan-codex-gaps.md`, Step 0. "From docs" below means read, not tried.
 
 What Codex has (local binary unless said):
 
@@ -120,8 +121,8 @@ On branch `codex-fixes` (from `domain-skill-load`; pushed, not merged), 2026-12-
   (`claude` for a Codex session). Set to the session's own agent: used, the
   notes of `gap-review`, `review` and `acceptance` say so first, and the
   review file gets a `same-ai: yes` line. Doctor warns (T094). The session's
-  agent comes from `sessionProvider`; the Codex variable names in it are not
-  confirmed yet (probe P1 of the plan).
+  agent comes from `sessionProvider`; the Codex variable in it (`CODEX_THREAD_ID`)
+  is confirmed on a live session.
 - **Gap 17:** `gsdt-accept run` and `audit` check the room's wall with
   `codex sandbox` before Codex enters it, and stop with `reason=no-wall` when
   it does not hold. Not on Windows (never tried there).

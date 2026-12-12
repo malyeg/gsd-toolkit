@@ -47,6 +47,37 @@ Some need the owner at the keyboard (marked).
 | P7 | Does Codex stop and ask in plain text when a step says "wait for the user"? | Drive one test phase to the `approve` step | G5 |
 | P8 | Is a Codex helper's context fresh, and can it get another model? | Ask a session to start a helper from an agent file with a `model`; read the helper's session log | G4 |
 
+Tried on a live session (2026-12-12, codex-cli 0.177.3, `codex exec` in a
+throwaway repo, hooks given with `-c hooks.<Event>=[{hooks=[{type="command",command="…"}]}]`
+and `--dangerously-bypass-hook-trust`; the user's settings were not touched):
+
+- **P1, answered.** A shell command Codex runs gets `CODEX_THREAD_ID`,
+  `CODEX_SESSION_ID`, `CODEX_SANDBOX`, `CODEX_SANDBOX_NETWORK_DISABLED`,
+  `CODEX_VERSION`, `CODEX_CI`, `CODEX_TOOL_CALL_ID`. A hook's own
+  environment has none of them.
+- **P2, answered (not the approval part).** `SessionStart`'s stdout reaches
+  the model and is obeyed (a rule "end every answer with KIWI" was kept in
+  every run). How `/hooks` approval looks was not tried (it needs the TUI).
+- **P3, answered.** `UserPromptSubmit` gets the typed text in `prompt`; exit 2
+  refuses it ("hook: UserPromptSubmit Blocked", no model turn). What the
+  user sees in the TUI was not tried.
+- **P4, answered but for one event.** Stdin keys seen. All: `session_id`,
+  `transcript_path` (null with `--ephemeral`), `cwd`, `hook_event_name`.
+  All but `SessionEnd`: `model`, `permission_mode`. `SessionStart`:
+  `source`. `UserPromptSubmit`: `turn_id`, `prompt`. `PreToolUse`:
+  `turn_id`, `tool_name` (`Bash`), `tool_input.command`, `tool_use_id`.
+  `Stop`: `turn_id`, `stop_hook_active`, `last_assistant_message`.
+  `SessionEnd`: `reason`. `PermissionRequest` did not fire (nothing asked).
+- **P5, answered.** `codex exec '$probe-skill alpha beta'` loaded a skill
+  from the repo's `.agents/skills` and passed the arguments.
+- **P6, answered.** In the sandbox a command has no network (`curl` exit 6).
+  Codex then ran it again outside the sandbox and it worked: in `exec` by
+  itself, in a normal session it asks the user. So a reviewer run or a push
+  from a Codex session costs one approval.
+- **P7 and P8:** not tried (they need the TUI, and a helper).
+- The file form `~/.codex/hooks.json` was not tried (only the `-c` form):
+  its shape is from the docs and the app-server schema.
+
 Already tried, no model needed (2026-12-12, codex-cli 0.177.3):
 
 - `-c` still works: `codex -c features.memories=true features list` flips the flag.
