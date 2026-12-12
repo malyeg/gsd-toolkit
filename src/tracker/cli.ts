@@ -130,10 +130,10 @@ async function run(argv: string[]): Promise<number> {
       return 0;
     } else break;
   }
-  if (!repo) {
-    const here = pwd();
-    repo = trkMain(here) || here;
-  }
+  // A phase worktree reads the main checkout's settings: .gsd.conf may be uncommitted
+  // (only in the main checkout), and --repo <worktree> must answer as the cwd does.
+  if (!repo) repo = pwd();
+  repo = trkMain(repo) || repo;
   if (!tracker) tracker = trkGet(repo, 'tracker').val;
   tracker = lower(tracker);
 

@@ -646,6 +646,15 @@ describe('gsdt-tracker is standalone', () => {
   it("GSD's id helpers and the tracker's copies agree", () => {
     is('GSD: a tracker nobody set counts as none', trackerWhich(NOCONF), 'none');
     is('…a set one counts', trackerWhich(CUSTOM), 'custom');
+    // .gsd.conf only in the main checkout (uncommitted): a phase worktree, asked by --repo, still sees it
+    const M = path.join(W, 'uncommitted-conf');
+    gitRepo(M);
+    write(path.join(M, 'a'), 'a\n');
+    commit(M, 'init');
+    write(path.join(M, '.gsd.conf'), 'tracker = clickup\n');
+    const MW = path.join(W, 'uncommitted-conf-wt');
+    gitOk(M, ['worktree', 'add', '-q', '-b', 'phase-1-x', MW]);
+    is('…a worktree reads the main checkout\'s uncommitted .gsd.conf', trackerWhich(MW), 'clickup');
     for (const s of ['869e33cv4', 'tk-PROJ-42', 'cu_869e33cv4', 'CU-12', 'https://x.atlassian.net/browse/PROJ-42?focus=1', '#42', 'a b', 'x;rm']) {
       for (const as of ['', 'clickup']) is(`id twins agree on '${s}' (${as})`, ticketNorm(s, as) ?? 'FAIL', trkIdNorm(s, as) ?? 'FAIL');
     }
