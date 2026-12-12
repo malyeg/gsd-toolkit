@@ -570,6 +570,13 @@ export function domainGate(checkout: string, pd: string, P: string, env?: NodeJS
   if (unanswered.length > 0) {
     return open(9, 'gap-review', `finding(s) without an answer line under ## Answers: ${unanswered.map((n) => `G${n}`).join(', ')}`);
   }
+  // an answer that says the finding is real (or partly) means the draft was fixed: a draft
+  // byte-identical to the reviewed one (the header's draft: hash) was not
+  const fixed = [...new Set(ids)].filter((n) => rv.answers.get(n) === 'real' || rv.answers.get(n) === 'partly').sort((a, b) => a - b);
+  if (fixed.length > 0 && domainHashFile(f('REQS-DRAFT.md')) === (rv.header.get('draft') ?? '')) {
+    const which = fixed.map((n) => `G${n}`).join(', ');
+    return open(9, 'gap-review', `${which} ${fixed.length === 1 ? 'is' : 'are'} answered real or partly, but ${P}-REQS-DRAFT.md is unchanged since the review: fix the draft, or answer wrong — <why>`);
+  }
   return open(10, 'approve', `the draft is reviewed and answered: show the user ${P}-REQS-SHEET.md and ask for the yes`);
 }
 

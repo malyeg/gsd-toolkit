@@ -7,8 +7,8 @@
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { commandOnPath, confGet, gapAnswerProblem, GAP_USAGE_LIMIT_RE, gapReviewParse, gapReviewProblem, isFile, lf } from '../common.ts';
-import { briefingLevel, DOMAIN_DIR, domainGate, domainHashFile, domainSources, domainToday, fileKey, gitIgnored, plainSpecs } from '../domain.ts';
+import { chomp, commandOnPath, confGet, gapAnswerProblem, git, GAP_USAGE_LIMIT_RE, gapReviewParse, gapReviewProblem, isFile, lf } from '../common.ts';
+import { briefingLevel, DOMAIN_DIR, domainGate, domainHash, domainHashFile, domainSources, domainToday, fileKey, gitIgnored, plainSpecs } from '../domain.ts';
 import { cli, phasePlace as cliPhasePlace, Quit, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace as DomainPhasePlace } from '../domain-cli.ts';
 import { reviewBrief } from '../domain-text.ts';
@@ -37,11 +37,20 @@ Usage:
   gsdt-reqs approve [<N>]
                      after the owner's yes: write <P>-SPEC-APPROVAL.md and
                      rename the draft to <P>-SPEC.md (or record a changed SPEC)
+  gsdt-reqs approve [<N>] --as-written "<why>"
+                     the owner's answers change nothing in the draft (e.g.
+                     every answer is the recommended one): approve it as it
+                     was when the sheet was shown, and record why
 
   <N>      phase number; default: from the current phase-<N>-* branch
   --repo   the checkout to work in (default: the current one)
 
 Both run only in the phase's own phase-<N>-* worktree.
+
+approve refuses a draft that is the same as when the sheet was first
+committed (shown): update it with what the owner's answers change first, or
+say why it needs no change with --as-written "<why>". When git cannot tell
+(the sheet was never committed), it approves and says it could not check.
 
 Exit: 0 done; 1 wrong place, missing file or refused; 3 (review) the reviewer
 could not run or its answer does not count — reason=usage-limit | not-installed
@@ -242,7 +251,7 @@ function readFromFile(f: string): string {
 
 // ── approve ─────────────────────────────────────────────────────────────────
 
-function doApprove(repo: string, n0: string): number {
+function doApprove(repo: string, n0: string, asWritten: string | null): number {
   const ph = phasePlace(repo, n0, 'approve');
   const { top, n, pd, p, rel } = ph;
   const f = (s: string): string => `${pd}/${p}-${s}`;
@@ -285,11 +294,47 @@ function doApprove(repo: string, n0: string): number {
   if (sm === null || (sm[1] as string).trim() === '') {
     die(`${rel(sheet)} has no answers under ## Your answers: show the sheet to the user, write the answers in their words with the date, then approve`);
   }
+  // the owner's answers reach the draft: it must differ from the draft as it was when the sheet was
+  // shown (the sheet's first commit), unless the answers change nothing (--as-written "<why>").
+  // A retry after a cut-short approval was checked the first time: it keeps that line.
+  let draftLine = '';
+  if (isFile(approval)) {
+    draftLine = fileKey(approval, 'draft');
+  } else {
+    const since = draftSinceSheet(top, rel(sheet), rel(draft), draft);
+    if (since.state === 'same' && asWritten === null) {
+      die(`${rel(draft)} is the same as when ${rel(sheet)} was shown: update it with what the owner's answers change, then approve. When the answers change nothing (e.g. every answer is the recommended one), say so: gsdt-reqs approve ${n} --as-written "<why>"`);
+    }
+    if (since.state === 'unknown' && asWritten === null) say(`• could not check whether ${rel(draft)} changed since the sheet was shown (${since.why}): approving it as it is`);
+  }
+  if (asWritten !== null) draftLine = `as written — ${asWritten}`;
   // 1. the approval, 2. the rename (the last write, one atomic rename)
-  writeFileSync(approval, `spec: ${domainHashFile(draft)}\nsheet: ${domainHashFile(sheet)}\nreview: ${domainHashFile(review)}\ndate: ${domainToday()}\n`);
+  writeFileSync(approval, `spec: ${domainHashFile(draft)}\nsheet: ${domainHashFile(sheet)}\nreview: ${domainHashFile(review)}\n${draftLine !== '' ? `draft: ${draftLine}\n` : ''}date: ${domainToday()}\n`);
   renameSync(draft, spec);
   say(`✔ approved: ${rel(spec)} (the draft, renamed) and ${rel(approval)} — commit both. Discuss reads the SPEC as the locked requirements: /gsd-discuss-phase ${n}`);
   return 0;
+}
+
+/**
+ * Did the draft change since the sheet was shown? The sheet is committed before it is shown (the
+ * gsdt-domain skill), so its first commit on this branch is that moment. `unknown` = git cannot
+ * tell: the sheet was never committed, the draft was not in that commit, or the sheet's first
+ * commit already held the answers (it was committed only after the yes).
+ */
+function draftSinceSheet(top: string, sheetRel: string, draftRel: string, draft: string): { state: 'same' | 'changed' | 'unknown'; why: string } {
+  const log = git(top, ['log', '--diff-filter=A', '--format=%H', '--', sheetRel]);
+  if (log.status !== 0) return { state: 'unknown', why: 'git log failed' };
+  const commits = chomp(log.stdout).split('\n').filter((l) => l !== '');
+  const first = commits[commits.length - 1];
+  if (first === undefined) return { state: 'unknown', why: `${sheetRel} was never committed` };
+  const shown = git(top, ['show', `${first}:${sheetRel}`]);
+  if (shown.status === 0) {
+    const am = /^## Your answers[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(lf(shown.stdout));
+    if (am !== null && (am[1] as string).trim() !== '') return { state: 'unknown', why: 'the sheet was first committed with the answers already in it' };
+  }
+  const then = git(top, ['show', `${first}:${draftRel}`]);
+  if (then.status !== 0) return { state: 'unknown', why: `${draftRel} was not in the sheet's first commit` };
+  return domainHash(then.stdout) === domainHashFile(draft) ? { state: 'same', why: '' } : { state: 'changed', why: '' };
 }
 
 function setKey(text: string, key: string, value: string): string {
@@ -310,6 +355,7 @@ function run(argv: string[]): number {
   let repo = '';
   let n = '';
   const ro: ReviewOpts = { from: '', second: false, reviewer: '', noSecond: '', noSecondSet: false, printBrief: false };
+  let asWritten: string | null = null;
   const need = (i: number, what: string): string => {
     const v = args[i + 1];
     if (v === undefined) usage(`${args[i]} needs ${what}`);
@@ -337,6 +383,11 @@ function run(argv: string[]): number {
       case '--print-brief':
         ro.printBrief = true;
         break;
+      case '--as-written':
+        asWritten = need(i++, 'a reason');
+        if (asWritten.trim() === '') usage('--as-written needs a reason: gsdt-reqs approve <N> --as-written "<why>"');
+        asWritten = asWritten.trim();
+        break;
       case '-h':
       case '--help':
         out(HELP);
@@ -351,10 +402,11 @@ function run(argv: string[]): number {
     case 'review': {
       const modes = [ro.printBrief, ro.noSecondSet, ro.from !== ''].filter(Boolean).length;
       if (modes > 1) usage('--print-brief, --from and --no-second do not go together');
+      if (asWritten !== null) usage('--as-written goes with approve');
       return doReview(repo, n, ro);
     }
     case 'approve':
-      return doApprove(repo, n);
+      return doApprove(repo, n, asWritten);
     default:
       return usage(`unknown subcommand: ${sub} (review, approve)`);
   }

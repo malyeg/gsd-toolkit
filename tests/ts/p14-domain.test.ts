@@ -2,7 +2,7 @@
 // the fact-line parser, the gate table (one fixture per row), the fold, the
 // gap-review checker. Run: node --test tests/ts/p14-domain.test.ts
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { gapReviewProblem } from '../../src/common.ts';
@@ -298,6 +298,34 @@ test('gate rows 8–10: draft, gap-review, approve', () => {
   assert.deepEqual(domainGate(s.wt, s.pd, '07').rest, ['approve', 'keep']);
   put(s, 'CONTEXT.md');
   assert.equal(step(s), '10:approve', 'a draft still waits even when discuss started');
+});
+
+test('gate row 9: a real or partly answer needs a draft that changed since the review', () => {
+  const s = seededRepo();
+  put(s, 'BRIEFING.md', BRIEF('targeted'));
+  put(s, 'REQS-DRAFT.md', 'the draft\n');
+  const reviewed = (answers: string): string => `draft: ${domainHash('the draft\n')}\nreviewer: codex\ndate: 2026-12-07\n\n${ten()}\n## Answers\n\n${answers}`;
+  put(s, 'GAP-REVIEW.md', reviewed('- G1: real — fixed\n- G2: wrong — no such rule\n'));
+  assert.equal(step(s), '9:gap-review', 'G1 real, the draft as reviewed');
+  assert.equal(domainGate(s.wt, s.pd, '07').why, 'G1 is answered real or partly, but 07-REQS-DRAFT.md is unchanged since the review: fix the draft, or answer wrong — <why>');
+  assert.equal(domainGate(s.wt, s.pd, '07').reviewCounts, true, 'the review counts: no run= again');
+  put(s, 'GAP-REVIEW.md', reviewed('- G1: partly — fixed\n- G2: real — fixed\n'));
+  assert.match(domainGate(s.wt, s.pd, '07').why, /^G1, G2 are answered real or partly/);
+  put(s, 'REQS-DRAFT.md', 'the draft\r\n');
+  assert.equal(step(s), '9:gap-review', 'CRLF is the same draft');
+  put(s, 'REQS-DRAFT.md', 'the draft\nfixed after G1\n');
+  assert.equal(step(s), '10:approve', 'the draft changed → approve');
+  put(s, 'REQS-DRAFT.md', 'the draft\n');
+  put(s, 'GAP-REVIEW.md', reviewed('- G1: wrong — no such rule\n- G2: same as G1\n'));
+  assert.equal(step(s), '10:approve', 'every answer wrong (or the same): the draft may stay as reviewed');
+  put(s, 'GAP-REVIEW.md', reviewed('- G1: real — fixed\n'));
+  assert.match(domainGate(s.wt, s.pd, '07').why, /without an answer line.*G2/, 'unanswered findings come first');
+  // after the yes there is no draft: the check never runs
+  rmSync(path.join(s.pd, '07-REQS-DRAFT.md'));
+  put(s, 'SPEC.md', 'the draft\n');
+  approveFile(s, 'the draft\n');
+  put(s, 'GAP-REVIEW.md', reviewed('- G1: real — fixed\n- G2: real — fixed\n'));
+  assert.equal(step(s), '12:', 'an approved phase is not touched');
 });
 
 test('gate row 9 on a full phase: the second review', () => {

@@ -82,9 +82,14 @@ const reqs = (ph: Ph, args: string[], env: Record<string, string> = {}): ReturnT
   gsdt('reqs', args, { cwd: ph.wt, env: { REVIEW_LOG: LOG, REVIEW_ANSWER: ANSWER, REVIEW_DRAFT: path.join(ph.pd, '07-REQS-DRAFT.md'), ...env } });
 const reviewOf = (ph: Ph): string => readLf(path.join(ph.pd, '07-GAP-REVIEW.md'));
 const log = (): { name: string; argv: string[]; cwd: string; input: string; env: { md: string } } => JSON.parse(readFileSync(LOG, 'utf8'));
-const answerAll = (ph: Ph, n: number): void => {
+/** every finding answered real or partly, and the draft fixed (a real answer that leaves the draft as reviewed keeps gap-review open) */
+const answerAll = (ph: Ph, n: number, fix = true): void => {
   const f = path.join(ph.pd, '07-GAP-REVIEW.md');
   write(f, `${readLf(f)}\n## Answers\n\n${Array.from({ length: n }, (_, i) => `- G${i + 1}: ${i === 0 ? 'real' : 'partly'} — fixed in the draft\n`).join('')}`);
+  if (fix) {
+    const d = path.join(ph.pd, '07-REQS-DRAFT.md');
+    if (!readLf(d).includes('(fixed after the review)')) write(d, `${readLf(d)}9. **Release**: only the used part is released (fixed after the review).\n`);
+  }
 };
 /** PATH without any folder that holds a codex (the host may have one installed) */
 const pathWithout = (name: string): string =>
@@ -465,6 +470,93 @@ describe('the gate on a full phase (gsdt-flow-next)', () => {
     is('review', reqs(l, ['review', '7']).status, 0);
     answerAll(l, 2);
     is('a light phase never asks for a second', step(l), 'approve');
+  });
+});
+
+describe('the answers reach the draft', () => {
+  it('real or partly answers with the draft as reviewed keep gap-review open; a fixed draft or all-wrong answers close it', () => {
+    const ph = phase();
+    is('review', reqs(ph, ['review', '7']).status, 0);
+    answerAll(ph, 2, false);
+    is('answered real/partly, draft unchanged → gap-review', step(ph), 'gap-review');
+    const o = gsdt('flow-next', ['7', '--repo', ph.wt]).stdout;
+    has('…the note says why', o, 'G1, G2 are answered real or partly, but 07-REQS-DRAFT.md is unchanged since the review: fix the draft, or answer wrong — <why>');
+    fails('…and approve refuses', reqs(ph, ['approve', '7']));
+    write(path.join(ph.pd, '07-REQS-DRAFT.md'), `${readLf(path.join(ph.pd, '07-REQS-DRAFT.md'))}2. **Release**: only the used part (G1).\n`);
+    is('the draft fixed → approve', step(ph), 'approve');
+    const w = phase();
+    is('review', reqs(w, ['review', '7']).status, 0);
+    const f = path.join(w.pd, '07-GAP-REVIEW.md');
+    write(f, `${readLf(f)}\n## Answers\n\n- G1: wrong — the reserve is released in full by law\n- G2: same as G1\n`);
+    is('every answer wrong, draft unchanged → approve', step(w), 'approve');
+    const full = phase('full');
+    is('review', reqs(full, ['review', '7']).status, 0);
+    answerAll(full, 2, false);
+    has('a full phase without the second review: the second is asked first (the draft stays as it is)', gsdt('flow-next', ['7', '--repo', full.wt]).stdout, '--second');
+  });
+
+  it('the approve step says to write the sheet first when it is missing, and to update the draft', () => {
+    const ph = phase();
+    is('review', reqs(ph, ['review', '7']).status, 0);
+    answerAll(ph, 2);
+    const o = gsdt('flow-next', ['7', '--repo', ph.wt]).stdout;
+    has('approve', o, /^step=approve$/m);
+    has('…no sheet yet: write it first and commit it', o, /^stop=write \.planning\/phases\/07-open-approvals\/07-REQS-SHEET\.md first \(the gsdt-domain skill, "The sheet and the yes"\) and commit it; then show it to the user/m);
+    has('…the answers reach the draft', o, 'then update .planning/phases/07-open-approvals/07-REQS-DRAFT.md with what the answers change');
+    has('…or --as-written', o, 'gsdt-reqs approve 7 --as-written "<why>"');
+    write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET(''));
+    has('with the sheet: show it', gsdt('flow-next', ['7', '--repo', ph.wt]).stdout, /^stop=show \.planning\/phases\/07-open-approvals\/07-REQS-SHEET\.md to the user and wait for the yes/m);
+  });
+
+  it('approve refuses a draft that is the same as when the sheet was shown; a changed draft, --as-written, a sheet never committed pass', () => {
+    const shown = (): Ph => {
+      const ph = phase();
+      is('review', reqs(ph, ['review', '7']).status, 0);
+      answerAll(ph, 2);
+      write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET(''));
+      commit(ph.wt, 'the sheet, shown');
+      write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET('2b (not the recommended 2a) — the owner, 2026-12-07'));
+      return ph;
+    };
+    const a = shown();
+    const r = reqs(a, ['approve', '7']);
+    is('draft as shown → refused', r.status, 1);
+    has('…says why and what to do', r.stderr, 'is the same as when .planning/phases/07-open-approvals/07-REQS-SHEET.md was shown: update it with what the owner\'s answers change');
+    has('…names --as-written', r.stderr, 'gsdt-reqs approve 7 --as-written "<why>"');
+    ok('…nothing approved', !exists(path.join(a.pd, '07-SPEC-APPROVAL.md')) && !exists(path.join(a.pd, '07-SPEC.md')));
+    write(path.join(a.pd, '07-REQS-DRAFT.md'), `${readLf(path.join(a.pd, '07-REQS-DRAFT.md'))}3. **Window**: 2b — the owner's pick.\n`);
+    const ok1 = reqs(a, ['approve', '7']);
+    is('the draft updated → approved', ok1.status, 0);
+    hasnt('…no draft: line', readLf(path.join(a.pd, '07-SPEC-APPROVAL.md')), /^draft:/m);
+    const b = shown();
+    fails('--as-written needs a reason', reqs(b, ['approve', '7', '--as-written', ' ']));
+    fails('--as-written goes with approve only', reqs(b, ['review', '7', '--as-written', 'x']));
+    const ok2 = reqs(b, ['approve', '7', '--as-written', 'every answer is the recommended one']);
+    is('--as-written → approved', ok2.status, 0);
+    const ap = readLf(path.join(b.pd, '07-SPEC-APPROVAL.md'));
+    has('…recorded', ap, /^draft: as written — every answer is the recommended one$/m);
+    has('…the spec: hash still first', ap, /^spec: [0-9a-f]{64}$/m);
+    is('…re-approval reads the file as before: nothing to do', reqs(b, ['approve', '7']).status, 0);
+    write(path.join(b.pd, '07-SPEC.md'), `${readLf(path.join(b.pd, '07-SPEC.md'))}4. **New**: changed in discuss.\n`);
+    is('a SPEC changed after the yes reopens approve', step(b), 'approve');
+    is('…and approve records it (no draft: nothing to compare)', reqs(b, ['approve', '7']).status, 0);
+    has('…the as-written line is kept', readLf(path.join(b.pd, '07-SPEC-APPROVAL.md')), /^draft: as written — /m);
+    has('…a changed: line', readLf(path.join(b.pd, '07-SPEC-APPROVAL.md')), /^changed: /m);
+    const c = phase();
+    is('review', reqs(c, ['review', '7']).status, 0);
+    answerAll(c, 2);
+    write(path.join(c.pd, '07-REQS-SHEET.md'), SHEET('1a 2a — the owner, 2026-12-07'));
+    const nc = reqs(c, ['approve', '7']);
+    is('a sheet never committed: not blocked', nc.status, 0);
+    has('…one line says it could not check', nc.stdout, 'could not check whether .planning/phases/07-open-approvals/07-REQS-DRAFT.md changed since the sheet was shown (.planning/phases/07-open-approvals/07-REQS-SHEET.md was never committed)');
+    const d = phase();
+    is('review', reqs(d, ['review', '7']).status, 0);
+    answerAll(d, 2);
+    write(path.join(d.pd, '07-REQS-SHEET.md'), SHEET('1a 2a — the owner, 2026-12-07'));
+    commit(d.wt, 'sheet and answers in one commit');
+    const nd = reqs(d, ['approve', '7']);
+    is('a sheet first committed with the answers in it: not blocked', nd.status, 0);
+    has('…says why it could not check', nd.stdout, 'the sheet was first committed with the answers already in it');
   });
 });
 

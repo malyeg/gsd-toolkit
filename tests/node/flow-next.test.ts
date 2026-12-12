@@ -482,9 +482,13 @@ test('domain steps: every step in order from a fresh claim; --all', () => {
   assert.equal(count(dn(wt).stdout, /^run=/), 0, 'run= is not printed once a review counts');
   assert.match(dn(wt).stdout, /^note=finding\(s\) without an answer line under ## Answers: G1\. first load the gsdt-domain skill, whole, before any work of this step/m, 'answers missing: why, then the load');
   writeFileSync(p('GAP-REVIEW.md'), `${readFileSync(p('GAP-REVIEW.md'), 'utf8')}\n## Answers\n\n- G1: partly — the rule is narrower; fixed\n`);
+  assert.equal(dstep(wt), 'gap-review', 'answered partly, but the draft is as reviewed');
+  assert.match(dn(wt).stdout, /^note=G1 is answered real or partly, but 02-REQS-DRAFT\.md is unchanged since the review/m);
+  write(p('REQS-DRAFT.md'), '# reqs\n\n1. The narrower rule (G1).\n');
   assert.equal(dstep(wt), 'approve');
   const ap = dn(wt).stdout;
-  assert.match(ap, /^stop=show \.planning\/phases\/02-open-approvals\/02-REQS-SHEET\.md to the user and wait for the yes/m);
+  assert.match(ap, /^stop=write \.planning\/phases\/02-open-approvals\/02-REQS-SHEET\.md first \(the gsdt-domain skill, "The sheet and the yes"\) and commit it; then show it to the user and wait for the yes/m, 'no sheet yet: write it first');
+  assert.match(ap, /then update \.planning\/phases\/02-open-approvals\/02-REQS-DRAFT\.md with what the answers change/, 'the answers reach the draft');
   assert.match(ap, /^then=gsdt-reqs approve 2, then commit$/m);
   write(p('REQS-SHEET.md'), '# sheet\n\n## Your answers\n\nall recommended — the owner, 2026-12-07\n');
   const a = gsdt('reqs', ['approve', '2'], { cwd: wt, env: denv });

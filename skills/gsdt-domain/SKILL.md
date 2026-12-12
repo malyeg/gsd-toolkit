@@ -345,8 +345,9 @@ decisions at 10 or fewer.
 Then write one line per finding under `## Answers` in `<P>-GAP-REVIEW.md`:
 `- G<n>: real | partly | wrong — <what you changed, or why it is wrong>`.
 A finding both reviewers made is answered once; the later one gets
-`- G<m>: same as G<n>`. The step is done when every finding has its line.
-Commit the draft and the review. One round of review per draft: your fixes do
+`- G<m>: same as G<n>`. The step is done when every finding has its line,
+and a `real` or `partly` answer shows in the draft: while the draft is the
+same as the one reviewed, the step stays open. Commit the draft and the review. One round of review per draft: your fixes do
 not need another one (the owner sees them in the sheet), unless the user asks
 for it.
 
@@ -378,9 +379,13 @@ and fix the draft. Settle the big unknowns before you ask for a blanket yes.
 After his answers:
 
 1. Write them under `## Your answers` in the sheet, in his words, with the
-   date. Update the draft. Commit.
+   date. Update the draft with what they change (a pick other than the one
+   you recommended changes a rule). Commit.
 2. Run `gsdt-reqs approve <N>`. It writes `<P>-SPEC-APPROVAL.md` and renames
-   the draft to `<P>-SPEC.md`. Commit.
+   the draft to `<P>-SPEC.md`. Commit. It refuses a draft that is the same as
+   when the sheet was shown; when his answers change nothing (every answer
+   is the one you recommended), say so:
+   `gsdt-reqs approve <N> --as-written "<why>"`.
 
 Discuss reads the SPEC as the locked requirements and only asks what is left.
 

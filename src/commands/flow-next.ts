@@ -359,9 +359,13 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
         emit('gap-review', open && DG.reviewCounts ? '' : `gsdt-reqs review ${N}`, `check each finding against its source, fix ${rel('REQS-DRAFT.md')}, write one line per finding under ## Answers in ${rel('GAP-REVIEW.md')}, commit`, '', `${why}${skillLoad}. Then ${note}`);
         break;
       }
-      case 'approve':
-        emit('approve', '', `gsdt-reqs approve ${N}, then commit`, `show ${rel('REQS-SHEET.md')} to the user and wait for the yes; write the answers under ## Your answers in the sheet, in their words with the date, and commit before gsdt-reqs approve. Never take a yes from memory`, `${why}${skillLoad}. Then "The sheet and the yes": the one page with one answer line is the exception to one question at a time`);
+      case 'approve': {
+        // the sheet is written (and committed) before it is shown; the answers reach the draft before the approval
+        const show = has('REQS-SHEET.md') ? `show ${rel('REQS-SHEET.md')} to the user` : `write ${rel('REQS-SHEET.md')} first (the gsdt-domain skill, "The sheet and the yes") and commit it; then show it to the user`;
+        const toDraft = has('REQS-DRAFT.md') ? `; then update ${rel('REQS-DRAFT.md')} with what the answers change, and commit both before gsdt-reqs approve (answers that change nothing, e.g. every answer the recommended one: gsdt-reqs approve ${N} --as-written "<why>")` : ', and commit before gsdt-reqs approve';
+        emit('approve', '', `gsdt-reqs approve ${N}, then commit`, `${show} and wait for the yes; write the answers under ## Your answers in the sheet, in their words with the date${toDraft}. Never take a yes from memory`, `${why}${skillLoad}. Then "The sheet and the yes": the one page with one answer line is the exception to one question at a time`);
         break;
+      }
       case 'keep':
         emit('keep', '', `commit ${rel('DOMAIN.md')}`, '', `${why}${skillLoad}. Then its part keep → ${rel('DOMAIN.md')}: the lasting facts (read gsdt-domain facts --base first and reuse its keys), or nothing: <why>. Never write .planning/domain/ from a phase`);
         break;

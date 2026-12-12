@@ -1075,7 +1075,8 @@ describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requireme
     is('gsdt-domain approve: the moved line', m.stderr, 'gsdt-domain approve moved: run  gsdt-reqs approve 3\n');
     const r = gsdt('gsdt-reqs', ['--help']);
     is('gsdt-reqs --help: exit 0', r.status, 0);
-    for (const c of ['gsdt-reqs review [<N>]', '--print-brief', '--from <file> --reviewer', '--from <file> --second --reviewer', '--no-second', 'gsdt-reqs approve [<N>]', '--repo', 'reason=usage-limit']) has(`gsdt-reqs --help names ${c}`, r.stdout, c);
+    for (const c of ['gsdt-reqs review [<N>]', '--print-brief', '--from <file> --reviewer', '--from <file> --second --reviewer', '--no-second', 'gsdt-reqs approve [<N>]', '--as-written "<why>"', '--repo', 'reason=usage-limit']) has(`gsdt-reqs --help names ${c}`, r.stdout, c);
+    for (const sk of ['gsdt-domain', 'gsdt-flow']) has(`the ${sk} skill names approve --as-written`, read(path.join(PKG, `skills/${sk}/SKILL.md`)), 'gsdt-reqs approve <N> --as-written "<why>"');
     hasnt('gsdt-reqs --help: no knowledge-base subcommand', r.stdout, /gsdt-reqs (seed|status|sources|facts|fold|resolve)/);
     is('gsdt-reqs -h: exit 0', gsdt('gsdt-reqs', ['-h']).status, 0);
     is('gsdt-reqs: no subcommand: exit 64', gsdt('gsdt-reqs', []).status, 64);
