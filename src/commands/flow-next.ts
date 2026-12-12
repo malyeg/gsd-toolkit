@@ -14,7 +14,7 @@
 //  - globs ($pd/$P-[0-9]*-PLAN.md, $P-*UAT.md, $P-*) list in BYTE order here; bash
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseDir, reviewsProblem, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseDir, REVIEWS_NO_SECTION, reviewsProblem, validationProblem, workflowFlag } from '../common.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
@@ -495,10 +495,12 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // usage limit) is no review: same test as the guard (gsd_reviews_problem).
   const reviewsFile = `${pd}/${P}-REVIEWS.md`;
   let revBad = '';
-  if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP) ?? '');
+  // a phase that ran a plan keeps the old answer for a file with no reviewer section (never pulled back)
+  const ranPlan = names(pd).some((n) => n.endsWith('-SUMMARY.md'));
+  if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP, ranPlan) ?? '');
   if (!has('REVIEWS.md') || revBad !== '') {
     const flag = providerReviewFlag(RP);
-    const reviewRun = flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md`;
+    const reviewRun = flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
     let reviewNote = `independent reviewer: ${RP}; external gsd-review capability required for automatic delegation. If unavailable, hand off the plans to a separate reviewer session and record ${P}-REVIEWS.md; never skip the gate.`;
     // A rerun costs a full review, and a large file may be a real one this check
     // misread: have it looked at first.
@@ -509,6 +511,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       } else {
         reviewNote = `${P}-REVIEWS.md is not a usable review (${revBad}): delete it and run the review again. ${reviewNote}`;
       }
+      // a hand-written file: say what a review looks like (gsd-core writes one section per reviewer)
+      if (revBad === REVIEWS_NO_SECTION) reviewNote = `${reviewNote} A review made by hand puts its findings under a ## <Reviewer> Review heading (e.g. ## Claude Review), as gsd-core writes one per reviewer.`;
     }
     if (RP === 'codex') reviewNote = `${reviewNote} On a Codex usage limit: run gsdt-codex-wait --wait-only as a background job (it waits for the reset Codex gave, without calling Codex), delete ${P}-REVIEWS.md if one was written, then run this step again.`;
     emit('review', reviewRun, `/gsd-plan-phase ${N} --reviews`, 'show the user the independent findings before the replan; verify each against the plans, never accept on trust', reviewNote);

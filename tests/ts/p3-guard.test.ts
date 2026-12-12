@@ -378,6 +378,7 @@ group('rule 4: flow = strict', (add) => {
     reviews_limit: { '.planning/phases/07-thing/07-REVIEWS.md': '# Reviews\n\n## Codex Review\n\nERROR: You\'ve hit your usage limit. try again at Oct 11th, 2026 1:22 AM\n' },
     reviews_claude: { '.planning/phases/07-thing/07-REVIEWS.md': reviews('# Reviews\n\n## Claude Review\n\nA full review of the plan.\nLine\nLine\nLine\n') },
     reviews_unlabeled: { '.planning/phases/07-thing/07-REVIEWS.md': 'just text\n' },
+    reviews_unlabeled_ran: { '.planning/phases/07-thing/07-REVIEWS.md': 'just text\n', '.planning/phases/07-thing/07-01-PLAN.md': '', '.planning/phases/07-thing/07-01-SUMMARY.md': '' },
     code_review: { '.planning/phases/07-thing/07-REVIEW.md': '' },
     code_review_ui_spec: { '.planning/phases/07-thing/07-REVIEW.md': '', '.planning/phases/07-thing/07-UI-SPEC.md': '' },
     code_review_ui_all: { '.planning/phases/07-thing/07-REVIEW.md': '', '.planning/phases/07-thing/07-UI-SPEC.md': '', '.planning/phases/07-thing/07-UI-REVIEW.md': '' },

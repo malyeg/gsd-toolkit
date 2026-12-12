@@ -90,11 +90,14 @@ test('walks the order as artifacts appear', () => {
   assert.equal(count(out('7', REPO), /delete it and run the review again/), 0, '…and no plain delete advice');
   write(path.join(PD, '07-REVIEWS.md'), '## Codex Review\n\n## 07-01\nfinding\n\n---\n\n## 07-02\nfinding\n\n---\n\n## Consensus Summary\n\nok\n');
   assert.equal(count(out('7', REPO), /^step=review$/), 0, '## plan sections in the review → not the review step');
-  touch(path.join(PD, '07-REVIEWS.md'));
+  write(path.join(PD, '07-REVIEWS.md'), '## Codex Review\n\nfindings\n');
   assert.equal(step(), 'replan', 'REVIEWS uncommitted → replan');
   gcommit('2026-01-01T10:00:00', 'plans'); // plans + REVIEWS in one commit → counts as replanned
   assert.equal(step(), 'execute', 'REVIEWS + plans same commit → execute');
   write(path.join(PD, '07-REVIEWS.md'), 'x\n');
+  assert.equal(step(), 'review', 'a hand-written REVIEWS with no reviewer section → review again');
+  assert.equal(count(out('7', REPO), /no reviewer section/), 1, '…and the note says why');
+  write(path.join(PD, '07-REVIEWS.md'), '## Codex Review\n\nx\n');
   gcommit('2026-01-01T11:00:00', 'review again');
   assert.equal(step(), 'replan', 'REVIEWS committed after plans → replan');
   writeFileSync(path.join(PD, '07-01-PLAN.md'), 'y\n', { flag: 'a' });
@@ -102,6 +105,10 @@ test('walks the order as artifacts appear', () => {
   assert.equal(step(), 'execute', 'plan committed after REVIEWS → execute');
   touch(path.join(PD, '07-01-SUMMARY.md'));
   assert.equal(step(), 'execute', 'one summary short → execute');
+  const kept = readFileSync(path.join(PD, '07-REVIEWS.md'), 'utf8');
+  write(path.join(PD, '07-REVIEWS.md'), 'x\n');
+  assert.equal(step(), 'execute', 'a plan ran: a REVIEWS with no reviewer section never pulls the phase back');
+  write(path.join(PD, '07-REVIEWS.md'), kept);
   touch(path.join(PD, '07-02-SUMMARY.md'));
   assert.equal(step(), 'verifier', 'all summaries, no VERIFICATION → verifier');
   fm('VERIFICATION.md', 'gaps_found');

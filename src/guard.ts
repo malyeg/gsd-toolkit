@@ -431,7 +431,14 @@ export function guard(opts: GuardOpts): GuardResult {
       if ((r = stackWaits())) return r;
       if ((r = need('REVIEWS.md', 'the cross-AI plan review', `/gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews`))) return r;
       const rp = confGet(main, 'review_provider');
-      const why = reviewsProblem(`${pdir}/${P}-REVIEWS.md`, rp || 'codex');
+      // a phase that ran a plan keeps the old answer for a file with no reviewer section
+      let ran = false;
+      try {
+        ran = readdirSync(pdir).some((f) => f.endsWith('-SUMMARY.md'));
+      } catch {
+        ran = false;
+      }
+      const why = reviewsProblem(`${pdir}/${P}-REVIEWS.md`, rp || 'codex', ran);
       if (why !== null) {
         return block(
           `BLOCKED (flow = strict): /${shown} ${N} needs a usable ${P}-REVIEWS.md — ${why}.`,

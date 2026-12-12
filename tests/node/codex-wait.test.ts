@@ -271,9 +271,12 @@ describe('a REVIEWS.md whose reviewer hit the limit is no review', () => {
     writeFileSync(RV, '## Codex Review (fast)\n\nLooks fine.\n');
     assert.equal(problem('codex'), null);
   });
-  it('a hand-recorded file without sections is not judged', () => {
+  it('a hand-recorded file without a reviewer section is no review (gsd-core writes one per reviewer)', () => {
     writeFileSync(RV, '');
-    assert.equal(problem('codex'), null);
+    assert.equal(problem('codex'), 'no reviewer section (## <Reviewer> Review)');
+    writeFileSync(RV, '# Reviews\n\nLooks fine to me.\n');
+    assert.equal(problem('codex'), 'no reviewer section (## <Reviewer> Review)');
+    assert.equal(reviewsProblem(RV, 'codex', true), null, '…but a phase that ran a plan keeps the old answer');
   });
   it('a missing file is not judged here', () => assert.equal(reviewsProblem(path.join(WORK, 'none.md'), 'codex'), null));
 });

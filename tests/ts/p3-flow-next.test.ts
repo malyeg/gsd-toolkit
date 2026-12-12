@@ -92,6 +92,7 @@ const ORDER: [string, Record<string, string>][] = [
   ['context', { '07-CONTEXT.md': '' }],
   ['plans, no reviews', { '07-01-PLAN.md': '', '07-02-PLAN.md': '' }],
   ['reviews empty', { '07-REVIEWS.md': '' }],
+  ['reviews', { '07-REVIEWS.md': '## Codex Review\n\nok\n' }],
   ['summary 1', { '07-01-SUMMARY.md': '' }],
   ['summaries', { '07-02-SUMMARY.md': '' }],
   ['verification gaps', { '07-VERIFICATION.md': fmf('gaps_found') }],

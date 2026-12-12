@@ -114,6 +114,11 @@ test('reviewsProblem', () => {
     }
   }
   assert.equal(C.reviewsProblem(path.join(dir, 'missing.md'), 'codex'), null);
+  // a phase that ran a plan keeps the old answer for a file with no reviewer section
+  assert.equal(C.reviewsProblem(path.join(dir, 'handwritten-REVIEWS.md'), 'codex', true), null);
+  assert.equal(C.reviewsProblem(path.join(dir, 'emptyFile-REVIEWS.md'), 'codex', true), null);
+  assert.equal(C.reviewsProblem(path.join(dir, 'handwritten-REVIEWS.md'), 'codex'), 'no reviewer section (## <Reviewer> Review)');
+  assert.equal(C.reviewsProblem(path.join(dir, 'frontmatter-REVIEWS.md'), 'claude'), null, 'one good section of another reviewer counts');
   gold('# missing file\n1');
 });
 

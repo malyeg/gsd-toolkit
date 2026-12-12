@@ -175,9 +175,9 @@ out=""
 err=""
 @@@ 36 @@@
 reviews_empty/strict gsd-execute-phase [7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 37 @@@
 reviews_empty/strict gsd-execute-phase [7 --gaps-only]
 rc=0
@@ -185,9 +185,9 @@ out=""
 err=""
 @@@ 38 @@@
 reviews_empty/strict gsd-execute-phase [7 --gaps-only-x]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 39 @@@
 reviews_empty/strict gsd-secure-phase [7]
 rc=2
@@ -205,29 +205,29 @@ out=""
 err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
 @@@ 42 @@@
 reviews_empty/claude gsd-execute-phase [7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 43 @@@
 reviews_empty/custom gsd-execute-phase [7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 44 @@@
 reviews_empty/codex gsd-execute-phase [7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 45 @@@
 reviews_empty/bogus gsd-execute-phase [7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 46 @@@
 reviews_empty/no nyquist gsd-execute-phase [7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 47 @@@
 reviews_limit/strict gsd-plan-phase [7]
 rc=2
@@ -385,9 +385,9 @@ out=""
 err=""
 @@@ 78 @@@
 reviews_unlabeled/strict gsd-execute-phase [7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 79 @@@
 reviews_unlabeled/strict gsd-execute-phase [7 --gaps-only]
 rc=0
@@ -395,9 +395,9 @@ out=""
 err=""
 @@@ 80 @@@
 reviews_unlabeled/strict gsd-execute-phase [7 --gaps-only-x]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 81 @@@
 reviews_unlabeled/strict gsd-secure-phase [7]
 rc=2
@@ -415,775 +415,845 @@ out=""
 err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
 @@@ 84 @@@
 reviews_unlabeled/claude gsd-execute-phase [7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 85 @@@
 reviews_unlabeled/custom gsd-execute-phase [7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 86 @@@
 reviews_unlabeled/codex gsd-execute-phase [7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 87 @@@
 reviews_unlabeled/bogus gsd-execute-phase [7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 88 @@@
 reviews_unlabeled/no nyquist gsd-execute-phase [7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs a usable 07-REVIEWS.md — no reviewer section (## <Reviewer> Review).\nOpen it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 89 @@@
-code_review/strict gsd-plan-phase [7]
+reviews_unlabeled_ran/strict gsd-plan-phase [7]
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 90 @@@
-code_review/strict gsd-plan-phase [7 --prd docs/x.md]
+reviews_unlabeled_ran/strict gsd-plan-phase [7 --prd docs/x.md]
 rc=0
 out=""
 err=""
 @@@ 91 @@@
-code_review/strict gsd-plan-phase [--prd=docs/x.md 7]
+reviews_unlabeled_ran/strict gsd-plan-phase [--prd=docs/x.md 7]
 rc=0
 out=""
 err=""
 @@@ 92 @@@
-code_review/strict gsd-execute-phase [7]
-rc=2
+reviews_unlabeled_ran/strict gsd-execute-phase [7]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 93 @@@
-code_review/strict gsd-execute-phase [7 --gaps-only]
+reviews_unlabeled_ran/strict gsd-execute-phase [7 --gaps-only]
 rc=0
 out=""
 err=""
 @@@ 94 @@@
-code_review/strict gsd-execute-phase [7 --gaps-only-x]
-rc=2
+reviews_unlabeled_ran/strict gsd-execute-phase [7 --gaps-only-x]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 95 @@@
-code_review/strict gsd-secure-phase [7]
+reviews_unlabeled_ran/strict gsd-secure-phase [7]
 rc=2
 out=""
-err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs the test audit — no 07-VALIDATION.md.\nRun: /gsd-validate-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs 07-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 96 @@@
-code_review/strict gsd-flow [7]
+reviews_unlabeled_ran/strict gsd-flow [7]
 rc=0
 out=""
 err=""
 @@@ 97 @@@
-code_review/strict gsd-plan-phase [8]
+reviews_unlabeled_ran/strict gsd-plan-phase [8]
 rc=2
 out=""
 err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
 @@@ 98 @@@
-code_review_ui_spec/strict gsd-plan-phase [7]
-rc=2
+reviews_unlabeled_ran/claude gsd-execute-phase [7]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 99 @@@
-code_review_ui_spec/strict gsd-plan-phase [7 --prd docs/x.md]
+reviews_unlabeled_ran/custom gsd-execute-phase [7]
 rc=0
 out=""
 err=""
 @@@ 100 @@@
-code_review_ui_spec/strict gsd-plan-phase [--prd=docs/x.md 7]
+reviews_unlabeled_ran/codex gsd-execute-phase [7]
 rc=0
 out=""
 err=""
 @@@ 101 @@@
-code_review_ui_spec/strict gsd-execute-phase [7]
-rc=2
+reviews_unlabeled_ran/bogus gsd-execute-phase [7]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 102 @@@
-code_review_ui_spec/strict gsd-execute-phase [7 --gaps-only]
+reviews_unlabeled_ran/no nyquist gsd-execute-phase [7]
 rc=0
 out=""
 err=""
 @@@ 103 @@@
-code_review_ui_spec/strict gsd-execute-phase [7 --gaps-only-x]
+code_review/strict gsd-plan-phase [7]
 rc=2
 out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 104 @@@
-code_review_ui_spec/strict gsd-secure-phase [7]
-rc=2
+code_review/strict gsd-plan-phase [7 --prd docs/x.md]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs 07-UI-REVIEW.md — ui-review (this phase has screens) has not been done.\nRun: /gsd-ui-review 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 105 @@@
-code_review_ui_spec/strict gsd-flow [7]
+code_review/strict gsd-plan-phase [--prd=docs/x.md 7]
 rc=0
 out=""
 err=""
 @@@ 106 @@@
-code_review_ui_spec/strict gsd-plan-phase [8]
+code_review/strict gsd-execute-phase [7]
 rc=2
 out=""
-err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 107 @@@
-code_review_ui_all/strict gsd-plan-phase [7]
-rc=2
+code_review/strict gsd-execute-phase [7 --gaps-only]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 108 @@@
-code_review_ui_all/strict gsd-plan-phase [7 --prd docs/x.md]
-rc=0
+code_review/strict gsd-execute-phase [7 --gaps-only-x]
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 109 @@@
-code_review_ui_all/strict gsd-plan-phase [--prd=docs/x.md 7]
-rc=0
-out=""
-err=""
-@@@ 110 @@@
-code_review_ui_all/strict gsd-execute-phase [7]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 111 @@@
-code_review_ui_all/strict gsd-execute-phase [7 --gaps-only]
-rc=0
-out=""
-err=""
-@@@ 112 @@@
-code_review_ui_all/strict gsd-execute-phase [7 --gaps-only-x]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 113 @@@
-code_review_ui_all/strict gsd-secure-phase [7]
+code_review/strict gsd-secure-phase [7]
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs the test audit — no 07-VALIDATION.md.\nRun: /gsd-validate-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 110 @@@
+code_review/strict gsd-flow [7]
+rc=0
+out=""
+err=""
+@@@ 111 @@@
+code_review/strict gsd-plan-phase [8]
+rc=2
+out=""
+err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
+@@@ 112 @@@
+code_review_ui_spec/strict gsd-plan-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 113 @@@
+code_review_ui_spec/strict gsd-plan-phase [7 --prd docs/x.md]
+rc=0
+out=""
+err=""
 @@@ 114 @@@
-code_review_ui_all/strict gsd-flow [7]
+code_review_ui_spec/strict gsd-plan-phase [--prd=docs/x.md 7]
 rc=0
 out=""
 err=""
 @@@ 115 @@@
-code_review_ui_all/strict gsd-plan-phase [8]
+code_review_ui_spec/strict gsd-execute-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 116 @@@
+code_review_ui_spec/strict gsd-execute-phase [7 --gaps-only]
+rc=0
+out=""
+err=""
+@@@ 117 @@@
+code_review_ui_spec/strict gsd-execute-phase [7 --gaps-only-x]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 118 @@@
+code_review_ui_spec/strict gsd-secure-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs 07-UI-REVIEW.md — ui-review (this phase has screens) has not been done.\nRun: /gsd-ui-review 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 119 @@@
+code_review_ui_spec/strict gsd-flow [7]
+rc=0
+out=""
+err=""
+@@@ 120 @@@
+code_review_ui_spec/strict gsd-plan-phase [8]
 rc=2
 out=""
 err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
-@@@ 116 @@@
-validation_ok/strict gsd-plan-phase [7]
+@@@ 121 @@@
+code_review_ui_all/strict gsd-plan-phase [7]
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 117 @@@
-validation_ok/strict gsd-plan-phase [7 --prd docs/x.md]
-rc=0
-out=""
-err=""
-@@@ 118 @@@
-validation_ok/strict gsd-plan-phase [--prd=docs/x.md 7]
-rc=0
-out=""
-err=""
-@@@ 119 @@@
-validation_ok/strict gsd-execute-phase [7]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 120 @@@
-validation_ok/strict gsd-execute-phase [7 --gaps-only]
-rc=0
-out=""
-err=""
-@@@ 121 @@@
-validation_ok/strict gsd-execute-phase [7 --gaps-only-x]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 122 @@@
-validation_ok/strict gsd-secure-phase [7]
+code_review_ui_all/strict gsd-plan-phase [7 --prd docs/x.md]
 rc=0
 out=""
 err=""
 @@@ 123 @@@
-validation_ok/strict gsd-flow [7]
+code_review_ui_all/strict gsd-plan-phase [--prd=docs/x.md 7]
 rc=0
 out=""
 err=""
 @@@ 124 @@@
-validation_ok/strict gsd-plan-phase [8]
+code_review_ui_all/strict gsd-execute-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 125 @@@
+code_review_ui_all/strict gsd-execute-phase [7 --gaps-only]
+rc=0
+out=""
+err=""
+@@@ 126 @@@
+code_review_ui_all/strict gsd-execute-phase [7 --gaps-only-x]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 127 @@@
+code_review_ui_all/strict gsd-secure-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs the test audit — no 07-VALIDATION.md.\nRun: /gsd-validate-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 128 @@@
+code_review_ui_all/strict gsd-flow [7]
+rc=0
+out=""
+err=""
+@@@ 129 @@@
+code_review_ui_all/strict gsd-plan-phase [8]
 rc=2
 out=""
 err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
-@@@ 125 @@@
-validation_bad/strict gsd-plan-phase [7]
+@@@ 130 @@@
+validation_ok/strict gsd-plan-phase [7]
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 126 @@@
-validation_bad/strict gsd-plan-phase [7 --prd docs/x.md]
-rc=0
-out=""
-err=""
-@@@ 127 @@@
-validation_bad/strict gsd-plan-phase [--prd=docs/x.md 7]
-rc=0
-out=""
-err=""
-@@@ 128 @@@
-validation_bad/strict gsd-execute-phase [7]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 129 @@@
-validation_bad/strict gsd-execute-phase [7 --gaps-only]
-rc=0
-out=""
-err=""
-@@@ 130 @@@
-validation_bad/strict gsd-execute-phase [7 --gaps-only-x]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 131 @@@
-validation_bad/strict gsd-secure-phase [7]
-rc=2
+validation_ok/strict gsd-plan-phase [7 --prd docs/x.md]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs the test audit — 07-VALIDATION.md is the plan's draft (nyquist_compliant: false, no audit).\nRun: /gsd-validate-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 132 @@@
-validation_bad/strict gsd-flow [7]
+validation_ok/strict gsd-plan-phase [--prd=docs/x.md 7]
 rc=0
 out=""
 err=""
 @@@ 133 @@@
-validation_bad/strict gsd-plan-phase [8]
+validation_ok/strict gsd-execute-phase [7]
 rc=2
 out=""
-err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 134 @@@
-validation_nofm/strict gsd-plan-phase [7]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 135 @@@
-validation_nofm/strict gsd-plan-phase [7 --prd docs/x.md]
+validation_ok/strict gsd-execute-phase [7 --gaps-only]
 rc=0
 out=""
 err=""
+@@@ 135 @@@
+validation_ok/strict gsd-execute-phase [7 --gaps-only-x]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 136 @@@
-validation_nofm/strict gsd-plan-phase [--prd=docs/x.md 7]
+validation_ok/strict gsd-secure-phase [7]
 rc=0
 out=""
 err=""
 @@@ 137 @@@
-validation_nofm/strict gsd-execute-phase [7]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 138 @@@
-validation_nofm/strict gsd-execute-phase [7 --gaps-only]
+validation_ok/strict gsd-flow [7]
 rc=0
 out=""
 err=""
+@@@ 138 @@@
+validation_ok/strict gsd-plan-phase [8]
+rc=2
+out=""
+err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
 @@@ 139 @@@
-validation_nofm/strict gsd-execute-phase [7 --gaps-only-x]
+validation_bad/strict gsd-plan-phase [7]
 rc=2
 out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 140 @@@
-validation_nofm/strict gsd-secure-phase [7]
-rc=2
+validation_bad/strict gsd-plan-phase [7 --prd docs/x.md]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs the test audit — 07-VALIDATION.md is the plan's draft (nyquist_compliant: false, no audit).\nRun: /gsd-validate-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 141 @@@
-validation_nofm/strict gsd-flow [7]
+validation_bad/strict gsd-plan-phase [--prd=docs/x.md 7]
 rc=0
 out=""
 err=""
 @@@ 142 @@@
-validation_nofm/strict gsd-plan-phase [8]
+validation_bad/strict gsd-execute-phase [7]
 rc=2
 out=""
-err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 143 @@@
-padded_only_unpadded_dir/strict gsd-plan-phase [7]
+validation_bad/strict gsd-execute-phase [7 --gaps-only]
 rc=0
 out=""
 err=""
 @@@ 144 @@@
-padded_only_unpadded_dir/strict gsd-plan-phase [7 --prd docs/x.md]
-rc=0
+validation_bad/strict gsd-execute-phase [7 --gaps-only-x]
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 145 @@@
-padded_only_unpadded_dir/strict gsd-plan-phase [--prd=docs/x.md 7]
-rc=0
+validation_bad/strict gsd-secure-phase [7]
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs the test audit — 07-VALIDATION.md is the plan's draft (nyquist_compliant: false, no audit).\nRun: /gsd-validate-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 146 @@@
-padded_only_unpadded_dir/strict gsd-execute-phase [7]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 7-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 147 @@@
-padded_only_unpadded_dir/strict gsd-execute-phase [7 --gaps-only]
+validation_bad/strict gsd-flow [7]
 rc=0
 out=""
 err=""
+@@@ 147 @@@
+validation_bad/strict gsd-plan-phase [8]
+rc=2
+out=""
+err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
 @@@ 148 @@@
-padded_only_unpadded_dir/strict gsd-execute-phase [7 --gaps-only-x]
+validation_nofm/strict gsd-plan-phase [7]
 rc=2
 out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 7-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 149 @@@
-padded_only_unpadded_dir/strict gsd-secure-phase [7]
-rc=2
+validation_nofm/strict gsd-plan-phase [7 --prd docs/x.md]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs the test audit — no 7-VALIDATION.md.\nRun: /gsd-validate-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 150 @@@
-padded_only_unpadded_dir/strict gsd-flow [7]
+validation_nofm/strict gsd-plan-phase [--prd=docs/x.md 7]
 rc=0
 out=""
 err=""
 @@@ 151 @@@
-padded_only_unpadded_dir/strict gsd-plan-phase [8]
+validation_nofm/strict gsd-execute-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 152 @@@
+validation_nofm/strict gsd-execute-phase [7 --gaps-only]
+rc=0
+out=""
+err=""
+@@@ 153 @@@
+validation_nofm/strict gsd-execute-phase [7 --gaps-only-x]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 154 @@@
+validation_nofm/strict gsd-secure-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs the test audit — 07-VALIDATION.md is the plan's draft (nyquist_compliant: false, no audit).\nRun: /gsd-validate-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 155 @@@
+validation_nofm/strict gsd-flow [7]
+rc=0
+out=""
+err=""
+@@@ 156 @@@
+validation_nofm/strict gsd-plan-phase [8]
 rc=2
 out=""
 err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
-@@@ 152 @@@
-other_dir_only/strict gsd-plan-phase [7]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 153 @@@
-other_dir_only/strict gsd-plan-phase [7 --prd docs/x.md]
-rc=0
-out=""
-err=""
-@@@ 154 @@@
-other_dir_only/strict gsd-plan-phase [--prd=docs/x.md 7]
-rc=0
-out=""
-err=""
-@@@ 155 @@@
-other_dir_only/strict gsd-execute-phase [7]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 156 @@@
-other_dir_only/strict gsd-execute-phase [7 --gaps-only]
-rc=0
-out=""
-err=""
 @@@ 157 @@@
-other_dir_only/strict gsd-execute-phase [7 --gaps-only-x]
-rc=2
+padded_only_unpadded_dir/strict gsd-plan-phase [7]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 158 @@@
-other_dir_only/strict gsd-secure-phase [7]
-rc=2
+padded_only_unpadded_dir/strict gsd-plan-phase [7 --prd docs/x.md]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs 07-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 159 @@@
-other_dir_only/strict gsd-flow [7]
+padded_only_unpadded_dir/strict gsd-plan-phase [--prd=docs/x.md 7]
 rc=0
 out=""
 err=""
 @@@ 160 @@@
-other_dir_only/strict gsd-plan-phase [8]
+padded_only_unpadded_dir/strict gsd-execute-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 7-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 161 @@@
+padded_only_unpadded_dir/strict gsd-execute-phase [7 --gaps-only]
+rc=0
+out=""
+err=""
+@@@ 162 @@@
+padded_only_unpadded_dir/strict gsd-execute-phase [7 --gaps-only-x]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 7-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 163 @@@
+padded_only_unpadded_dir/strict gsd-secure-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs the test audit — no 7-VALIDATION.md.\nRun: /gsd-validate-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 164 @@@
+padded_only_unpadded_dir/strict gsd-flow [7]
+rc=0
+out=""
+err=""
+@@@ 165 @@@
+padded_only_unpadded_dir/strict gsd-plan-phase [8]
 rc=2
 out=""
 err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
-@@@ 161 @@@
-file_not_dir/strict gsd-plan-phase [7]
+@@@ 166 @@@
+other_dir_only/strict gsd-plan-phase [7]
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 162 @@@
-file_not_dir/strict gsd-plan-phase [7 --prd docs/x.md]
-rc=0
-out=""
-err=""
-@@@ 163 @@@
-file_not_dir/strict gsd-plan-phase [--prd=docs/x.md 7]
-rc=0
-out=""
-err=""
-@@@ 164 @@@
-file_not_dir/strict gsd-execute-phase [7]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 165 @@@
-file_not_dir/strict gsd-execute-phase [7 --gaps-only]
-rc=0
-out=""
-err=""
-@@@ 166 @@@
-file_not_dir/strict gsd-execute-phase [7 --gaps-only-x]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 167 @@@
-file_not_dir/strict gsd-secure-phase [7]
-rc=2
+other_dir_only/strict gsd-plan-phase [7 --prd docs/x.md]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs 07-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 168 @@@
-file_not_dir/strict gsd-flow [7]
+other_dir_only/strict gsd-plan-phase [--prd=docs/x.md 7]
 rc=0
 out=""
 err=""
 @@@ 169 @@@
-file_not_dir/strict gsd-plan-phase [8]
+other_dir_only/strict gsd-execute-phase [7]
 rc=2
 out=""
-err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 170 @@@
-two_dirs/strict gsd-plan-phase [7]
+other_dir_only/strict gsd-execute-phase [7 --gaps-only]
 rc=0
 out=""
 err=""
 @@@ 171 @@@
-two_dirs/strict gsd-plan-phase [7 --prd docs/x.md]
-rc=0
+other_dir_only/strict gsd-execute-phase [7 --gaps-only-x]
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 172 @@@
-two_dirs/strict gsd-plan-phase [--prd=docs/x.md 7]
-rc=0
-out=""
-err=""
-@@@ 173 @@@
-two_dirs/strict gsd-execute-phase [7]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 174 @@@
-two_dirs/strict gsd-execute-phase [7 --gaps-only]
-rc=0
-out=""
-err=""
-@@@ 175 @@@
-two_dirs/strict gsd-execute-phase [7 --gaps-only-x]
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 176 @@@
-two_dirs/strict gsd-secure-phase [7]
+other_dir_only/strict gsd-secure-phase [7]
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs 07-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 173 @@@
+other_dir_only/strict gsd-flow [7]
+rc=0
+out=""
+err=""
+@@@ 174 @@@
+other_dir_only/strict gsd-plan-phase [8]
+rc=2
+out=""
+err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
+@@@ 175 @@@
+file_not_dir/strict gsd-plan-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 176 @@@
+file_not_dir/strict gsd-plan-phase [7 --prd docs/x.md]
+rc=0
+out=""
+err=""
 @@@ 177 @@@
-two_dirs/strict gsd-flow [7]
+file_not_dir/strict gsd-plan-phase [--prd=docs/x.md 7]
 rc=0
 out=""
 err=""
 @@@ 178 @@@
-two_dirs/strict gsd-plan-phase [8]
+file_not_dir/strict gsd-execute-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 179 @@@
+file_not_dir/strict gsd-execute-phase [7 --gaps-only]
+rc=0
+out=""
+err=""
+@@@ 180 @@@
+file_not_dir/strict gsd-execute-phase [7 --gaps-only-x]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 181 @@@
+file_not_dir/strict gsd-secure-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs 07-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 182 @@@
+file_not_dir/strict gsd-flow [7]
+rc=0
+out=""
+err=""
+@@@ 183 @@@
+file_not_dir/strict gsd-plan-phase [8]
 rc=2
 out=""
 err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
-@@@ 179 @@@
-worktree, policy off in main
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 180 @@@
-worktree, policy on in main only (own conf is the old one)
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 181 @@@
-worktree via cwd
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 182 @@@
-worktree, own conf says nothing
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 183 @@@
-phase-8-x 08-x gsd-plan-phase 8 (no artifact)
-rc=2
-out=""
-err="BLOCKED (flow = strict): /gsd-plan-phase 8 needs 08-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 8   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 184 @@@
-phase-8-x 08-x gsd-plan-phase 8 (artifact)
+two_dirs/strict gsd-plan-phase [7]
 rc=0
 out=""
 err=""
 @@@ 185 @@@
-phase-8-x 08-x gsd-secure-phase 8 (no artifact)
-rc=2
+two_dirs/strict gsd-plan-phase [7 --prd docs/x.md]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-secure-phase 8 needs 08-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 8   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 186 @@@
-phase-8-x 08-x gsd-secure-phase 8 (artifact)
-rc=2
+two_dirs/strict gsd-plan-phase [--prd=docs/x.md 7]
+rc=0
 out=""
-err="BLOCKED (flow = strict): /gsd-secure-phase 8 needs the test audit — no 08-VALIDATION.md.\nRun: /gsd-validate-phase 8   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err=""
 @@@ 187 @@@
-phase-8-x 08-x gsd-plan-phase 08 (no artifact)
+two_dirs/strict gsd-execute-phase [7]
 rc=2
 out=""
-err="BLOCKED (flow = strict): /gsd-plan-phase 08 needs 08-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 08   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 188 @@@
-phase-8-x 08-x gsd-plan-phase 08 (artifact)
+two_dirs/strict gsd-execute-phase [7 --gaps-only]
 rc=0
 out=""
 err=""
 @@@ 189 @@@
+two_dirs/strict gsd-execute-phase [7 --gaps-only-x]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-execute-phase 7 needs 07-REVIEWS.md — the cross-AI plan review has not been done.\nRun: /gsd-review --phase 7  then  /gsd-plan-phase 7 --reviews   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 190 @@@
+two_dirs/strict gsd-secure-phase [7]
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-secure-phase 7 needs 07-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 191 @@@
+two_dirs/strict gsd-flow [7]
+rc=0
+out=""
+err=""
+@@@ 192 @@@
+two_dirs/strict gsd-plan-phase [8]
+rc=2
+out=""
+err="BLOCKED: you're in 'phase-7-thing', but /gsd-plan-phase targets phase 8. Switch to the phase-8-* worktree.\n"
+@@@ 193 @@@
+worktree, policy off in main
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 194 @@@
+worktree, policy on in main only (own conf is the old one)
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 195 @@@
+worktree via cwd
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 196 @@@
+worktree, own conf says nothing
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 197 @@@
+phase-8-x 08-x gsd-plan-phase 8 (no artifact)
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-plan-phase 8 needs 08-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 8   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 198 @@@
+phase-8-x 08-x gsd-plan-phase 8 (artifact)
+rc=0
+out=""
+err=""
+@@@ 199 @@@
+phase-8-x 08-x gsd-secure-phase 8 (no artifact)
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-secure-phase 8 needs 08-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 8   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 200 @@@
+phase-8-x 08-x gsd-secure-phase 8 (artifact)
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-secure-phase 8 needs the test audit — no 08-VALIDATION.md.\nRun: /gsd-validate-phase 8   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 201 @@@
+phase-8-x 08-x gsd-plan-phase 08 (no artifact)
+rc=2
+out=""
+err="BLOCKED (flow = strict): /gsd-plan-phase 08 needs 08-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 08   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
+@@@ 202 @@@
+phase-8-x 08-x gsd-plan-phase 08 (artifact)
+rc=0
+out=""
+err=""
+@@@ 203 @@@
 phase-8-x 08-x gsd-secure-phase 08 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 08 needs 08-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 08   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 190 @@@
+@@@ 204 @@@
 phase-8-x 08-x gsd-secure-phase 08 (artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 08 needs the test audit — no 08-VALIDATION.md.\nRun: /gsd-validate-phase 08   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 191 @@@
+@@@ 205 @@@
 phase-08-x 08-x gsd-plan-phase 8 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 8 needs 08-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 8   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 192 @@@
+@@@ 206 @@@
 phase-08-x 08-x gsd-plan-phase 8 (artifact)
 rc=0
 out=""
 err=""
-@@@ 193 @@@
+@@@ 207 @@@
 phase-08-x 08-x gsd-secure-phase 8 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 8 needs 08-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 8   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 194 @@@
+@@@ 208 @@@
 phase-08-x 08-x gsd-secure-phase 8 (artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 8 needs the test audit — no 08-VALIDATION.md.\nRun: /gsd-validate-phase 8   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 195 @@@
+@@@ 209 @@@
 phase-08-x 8-x gsd-plan-phase 8 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 8 needs 8-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 8   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 196 @@@
+@@@ 210 @@@
 phase-08-x 8-x gsd-plan-phase 8 (artifact)
 rc=0
 out=""
 err=""
-@@@ 197 @@@
+@@@ 211 @@@
 phase-08-x 8-x gsd-secure-phase 8 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 8 needs 8-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 8   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 198 @@@
+@@@ 212 @@@
 phase-08-x 8-x gsd-secure-phase 8 (artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 8 needs the test audit — no 8-VALIDATION.md.\nRun: /gsd-validate-phase 8   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 199 @@@
+@@@ 213 @@@
 phase-8-x 8-x gsd-plan-phase 08 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 08 needs 8-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 08   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 200 @@@
+@@@ 214 @@@
 phase-8-x 8-x gsd-plan-phase 08 (artifact)
 rc=0
 out=""
 err=""
-@@@ 201 @@@
+@@@ 215 @@@
 phase-8-x 8-x gsd-secure-phase 08 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 08 needs 8-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 08   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 202 @@@
+@@@ 216 @@@
 phase-8-x 8-x gsd-secure-phase 08 (artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 08 needs the test audit — no 8-VALIDATION.md.\nRun: /gsd-validate-phase 08   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 203 @@@
+@@@ 217 @@@
 phase-2.1-x 02.1-x gsd-plan-phase 2.1 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 2.1 needs 02.1-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 2.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 204 @@@
+@@@ 218 @@@
 phase-2.1-x 02.1-x gsd-plan-phase 2.1 (artifact)
 rc=0
 out=""
 err=""
-@@@ 205 @@@
+@@@ 219 @@@
 phase-2.1-x 02.1-x gsd-secure-phase 2.1 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 2.1 needs 02.1-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 2.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 206 @@@
+@@@ 220 @@@
 phase-2.1-x 02.1-x gsd-secure-phase 2.1 (artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 2.1 needs the test audit — no 02.1-VALIDATION.md.\nRun: /gsd-validate-phase 2.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 207 @@@
+@@@ 221 @@@
 phase-2.1-x 02.1-x gsd-plan-phase 02.1 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 02.1 needs 02.1-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 02.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 208 @@@
+@@@ 222 @@@
 phase-2.1-x 02.1-x gsd-plan-phase 02.1 (artifact)
 rc=0
 out=""
 err=""
-@@@ 209 @@@
+@@@ 223 @@@
 phase-2.1-x 02.1-x gsd-secure-phase 02.1 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 02.1 needs 02.1-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 02.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 210 @@@
+@@@ 224 @@@
 phase-2.1-x 02.1-x gsd-secure-phase 02.1 (artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 02.1 needs the test audit — no 02.1-VALIDATION.md.\nRun: /gsd-validate-phase 02.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 211 @@@
+@@@ 225 @@@
 phase-02.1-x 2.1-x gsd-plan-phase 2.1 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 2.1 needs 2.1-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 2.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 212 @@@
+@@@ 226 @@@
 phase-02.1-x 2.1-x gsd-plan-phase 2.1 (artifact)
 rc=0
 out=""
 err=""
-@@@ 213 @@@
+@@@ 227 @@@
 phase-02.1-x 2.1-x gsd-secure-phase 2.1 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 2.1 needs 2.1-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 2.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 214 @@@
+@@@ 228 @@@
 phase-02.1-x 2.1-x gsd-secure-phase 2.1 (artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 2.1 needs the test audit — no 2.1-VALIDATION.md.\nRun: /gsd-validate-phase 2.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 215 @@@
+@@@ 229 @@@
 phase-7.1-x 7.1-x gsd-plan-phase 7.1 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 7.1 needs 7.1-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 216 @@@
+@@@ 230 @@@
 phase-7.1-x 7.1-x gsd-plan-phase 7.1 (artifact)
 rc=0
 out=""
 err=""
-@@@ 217 @@@
+@@@ 231 @@@
 phase-7.1-x 7.1-x gsd-secure-phase 7.1 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 7.1 needs 7.1-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 7.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 218 @@@
+@@@ 232 @@@
 phase-7.1-x 7.1-x gsd-secure-phase 7.1 (artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 7.1 needs the test audit — no 7.1-VALIDATION.md.\nRun: /gsd-validate-phase 7.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 219 @@@
+@@@ 233 @@@
 phase-7.1-x 07.1-x gsd-plan-phase 7.1 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 7.1 needs 07.1-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 220 @@@
+@@@ 234 @@@
 phase-7.1-x 07.1-x gsd-plan-phase 7.1 (artifact)
 rc=0
 out=""
 err=""
-@@@ 221 @@@
+@@@ 235 @@@
 phase-7.1-x 07.1-x gsd-secure-phase 7.1 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 7.1 needs 07.1-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 7.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 222 @@@
+@@@ 236 @@@
 phase-7.1-x 07.1-x gsd-secure-phase 7.1 (artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 7.1 needs the test audit — no 07.1-VALIDATION.md.\nRun: /gsd-validate-phase 7.1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 223 @@@
+@@@ 237 @@@
 phase-12-x 12-x gsd-plan-phase 12 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 12 needs 12-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 12   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 224 @@@
+@@@ 238 @@@
 phase-12-x 12-x gsd-plan-phase 12 (artifact)
 rc=0
 out=""
 err=""
-@@@ 225 @@@
+@@@ 239 @@@
 phase-12-x 12-x gsd-secure-phase 12 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 12 needs 12-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 12   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 226 @@@
+@@@ 240 @@@
 phase-12-x 12-x gsd-secure-phase 12 (artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 12 needs the test audit — no 12-VALIDATION.md.\nRun: /gsd-validate-phase 12   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 227 @@@
+@@@ 241 @@@
 phase-100-x 100-x gsd-plan-phase 100 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 100 needs 100-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 100   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 228 @@@
+@@@ 242 @@@
 phase-100-x 100-x gsd-plan-phase 100 (artifact)
 rc=0
 out=""
 err=""
-@@@ 229 @@@
+@@@ 243 @@@
 phase-100-x 100-x gsd-secure-phase 100 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 100 needs 100-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 100   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 230 @@@
+@@@ 244 @@@
 phase-100-x 100-x gsd-secure-phase 100 (artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 100 needs the test audit — no 100-VALIDATION.md.\nRun: /gsd-validate-phase 100   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 231 @@@
+@@@ 245 @@@
 phase-0-x 00-x gsd-plan-phase 0 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 0 needs 00-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 0   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 232 @@@
+@@@ 246 @@@
 phase-0-x 00-x gsd-plan-phase 0 (artifact)
 rc=0
 out=""
 err=""
-@@@ 233 @@@
+@@@ 247 @@@
 phase-0-x 00-x gsd-secure-phase 0 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 0 needs 00-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 0   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 234 @@@
+@@@ 248 @@@
 phase-0-x 00-x gsd-secure-phase 0 (artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 0 needs the test audit — no 00-VALIDATION.md.\nRun: /gsd-validate-phase 0   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 235 @@@
+@@@ 249 @@@
 phase-1-x 01-x gsd-plan-phase 1 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 1 needs 01-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 236 @@@
+@@@ 250 @@@
 phase-1-x 01-x gsd-plan-phase 1 (artifact)
 rc=0
 out=""
 err=""
-@@@ 237 @@@
+@@@ 251 @@@
 phase-1-x 01-x gsd-secure-phase 1 (no artifact)
 rc=2
 out=""
 err="BLOCKED (flow = strict): /gsd-secure-phase 1 needs 01-REVIEW.md — the code review has not been done.\nRun: /gsd-code-review 1   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
-@@@ 238 @@@
+@@@ 252 @@@
 phase-1-x 01-x gsd-secure-phase 1 (artifact)
 rc=2
 out=""

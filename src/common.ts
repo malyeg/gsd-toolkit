@@ -316,7 +316,15 @@ export function registerMergeDriver(repo: string): boolean {
  * or null when it is fine (bash: prints + returns 0 when unusable, 1 when fine).
  * See the long comment in lib/common.sh for what counts.
  */
-export function reviewsProblem(file: string, reviewProvider = ''): string | null {
+export const REVIEWS_NO_SECTION = 'no reviewer section (## <Reviewer> Review)';
+
+/**
+ * A file with no `## <Name> Review` section at all is no review: gsd-core writes one per
+ * reviewer, so such a file was written by hand. `executed` = the phase has run a plan (a
+ * `*-SUMMARY.md`): then the old answer holds (a section-less file counts), so a phase past
+ * its review is never pulled back.
+ */
+export function reviewsProblem(file: string, reviewProvider = '', executed = false): string | null {
   if (!isFile(file)) return null;
   const text = readUtf8(file);
   if (text === null) return null;
@@ -389,6 +397,7 @@ export function reviewsProblem(file: string, reviewProvider = ''): string | null
   doneSec();
   if (own !== '') return own;
   if (total > 0 && failed === total && first !== '') return first;
+  if (total === 0 && !executed) return REVIEWS_NO_SECTION;
   return null;
 }
 
