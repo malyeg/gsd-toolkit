@@ -11,7 +11,7 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { findMain, git, toolkitRepo } from './common.ts';
-import { normalizePath } from './spawn.ts';
+import { WIN, normalizePath, spawnSyncX } from './spawn.ts';
 
 /** working: a turn runs. waiting: the turn ended, the user's move. asking: a question or permission prompt mid-turn. background: the turn ended but its background work still runs. */
 export type SessionState = 'working' | 'waiting' | 'asking' | 'background';
@@ -125,6 +125,94 @@ function readNote(file: string): SessionNote | null {
   }
 }
 
+/**
+ * The first arguments of a `codex` process that is NOT a window the user types in: the shared
+ * background daemon (`codex app-server --listen unix:// --managed-daemon`, and its helper
+ * `codex app-server daemon …`) and the non-interactive runs (`codex exec`, a helper, the owner
+ * test's reviewer, `codex mcp`, `codex sandbox`, `codex login`).
+ */
+export const CODEX_NOT_WINDOW = new Set(['app-server', 'exec', 'exec-server', 'mcp', 'sandbox', 'login']);
+
+/**
+ * `ps` as `[pid, args]` rows: one process (`pid`) or every process. null = cannot tell (Windows, no
+ * `ps`, it failed). `GSD_PS_STUB=<file>` (tests) reads the rows from that file instead, one
+ * `<pid> <args>` per line (a missing file = `ps` failed), so a test never sees the machine's own.
+ */
+export function psRows(env: NodeJS.ProcessEnv = process.env, pid = 0): Array<[number, string]> | null {
+  if (WIN) return null;
+  let text: string;
+  const stub = env.GSD_PS_STUB;
+  if (stub !== undefined && stub !== '') {
+    try {
+      text = readFileSync(stub, 'utf8');
+    } catch {
+      return null;
+    }
+  } else {
+    const r = spawnSyncX('ps', pid > 0 ? ['-o', 'pid=,args=', '-p', String(pid)] : ['-axo', 'pid=,args='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    if (r.error || typeof r.stdout !== 'string') return null;
+    // `ps -p` exits 1 when the process is gone: no rows, not "cannot tell"
+    if (r.status !== 0 && !(pid > 0 && r.stdout.trim() === '')) return null;
+    text = r.stdout;
+  }
+  const rows: Array<[number, string]> = [];
+  for (const l of text.split('\n')) {
+    const m = /^\s*([0-9]+)\s+(.*?)\s*$/.exec(l);
+    if (m) rows.push([Number.parseInt(m[1] as string, 10), m[2] as string]);
+  }
+  return pid > 0 ? rows.filter(([p]) => p === pid) : rows;
+}
+
+/** Is this process (its args) a Codex window, not the daemon or a non-interactive run? */
+export function codexWindowArgs(args: string): boolean {
+  const w = args.trim().split(/\s+/);
+  return path.basename(w[0] ?? '') === 'codex' && !CODEX_NOT_WINDOW.has(w[1] ?? '');
+}
+
+/** Does any Codex window run on this machine? null = cannot tell (no `ps`, Windows). */
+export function codexWindowRuns(env: NodeJS.ProcessEnv = process.env): boolean | null {
+  const rows = psRows(env);
+  return rows === null ? null : rows.some(([, a]) => codexWindowArgs(a));
+}
+
+/**
+ * The pid to keep for a Codex hook's parent `ppid`. Codex runs hooks from the process that runs the
+ * session: in its normal mode that is the shared daemon (`codex app-server … --managed-daemon`,
+ * alive for days, the parent of every session's hooks), and only a window started with `-c`
+ * overrides runs its own server. The daemon says nothing about one window: no pid then (the note is
+ * shown while a Codex window runs, see readSessions). `ps` cannot tell: the parent, as before.
+ */
+function codexParentPid(ppid: number, env: NodeJS.ProcessEnv): number {
+  if (WIN || !(ppid > 1)) return 0;
+  const rows = psRows(env, ppid);
+  if (rows === null || rows.length === 0) return ppid;
+  return rows.some(([, a]) => a.includes('app-server')) ? 0 : ppid;
+}
+
+/** Remove one session's note (the launcher closed that session by a signal: no SessionEnd hook ran). */
+export function removeNote(id: string, env: NodeJS.ProcessEnv = process.env): void {
+  const s = safeId(id);
+  if (s !== '') rmSync(path.join(sessionsDir(env), `${s}.json`), { force: true });
+}
+
+/** Every note in the folder (no filter, no alive test): the launcher reads its own window's. */
+export function allNotes(env: NodeJS.ProcessEnv = process.env): SessionNote[] {
+  const dir = sessionsDir(env);
+  let names: string[];
+  try {
+    names = readdirSync(dir).sort();
+  } catch {
+    return [];
+  }
+  const out: SessionNote[] = [];
+  for (const f of names) {
+    if (!f.endsWith('.json')) continue;
+    const n = readNote(path.join(dir, f));
+    if (n !== null) out.push(n);
+  }
+  return out;
+}
+
 /** Is this process there? null = cannot tell (no pid). */
 function alive(pid: number): boolean | null {
   if (!(pid > 1)) return null;
@@ -235,9 +323,14 @@ export function recordHook(payload: unknown, fallbackCwd: string, env: NodeJS.Pr
   }
   const provider = old?.provider === 'codex' ? 'codex' : payloadProvider(p, env);
   // Claude: CLAUDE_PID. Codex runs the hook command (`[ … ] || exec <bin>/gsdt-notify --hook`) from a
-  // shell that exec's the program, so the hook's parent is Codex itself (probe, codex-cli 0.177.3).
-  // A parent of 1 (the hook was orphaned) is no pid: the note is then shown for UNKNOWN_PID_MS.
-  const pidEnv = provider === 'codex' ? (ppid > 1 ? ppid : Number.NaN) : Number.parseInt(env.CLAUDE_PID ?? '', 10);
+  // shell that exec's the program, so the hook's parent is the process that runs the session: the
+  // window only when it runs its own server, else the shared daemon, which is no pid
+  // (codexParentPid). Asked once: when the note is new or has no pid yet; a note that holds a pid
+  // keeps it (a note written before this rule may hold the daemon's: it goes at SessionEnd, or after
+  // FORGET_MS). A parent of 1 (the hook was orphaned) is no pid.
+  let pidEnv: number;
+  if (provider === 'codex') pidEnv = old !== null && old.pid > 1 ? old.pid : codexParentPid(ppid, env);
+  else pidEnv = Number.parseInt(env.CLAUDE_PID ?? '', 10);
   const note: SessionNote = {
     id,
     title: str('session_title') || (old?.title ?? ''),
@@ -267,6 +360,8 @@ export function recordHook(payload: unknown, fallbackCwd: string, env: NodeJS.Pr
  */
 export function readSessions(main: string, env: NodeJS.ProcessEnv = process.env, now: number = Date.now()): SessionNote[] {
   const dir = sessionsDir(env);
+  /** one `ps` per call, and only when a Codex note with no pid asks */
+  let windows: boolean | null | undefined;
   let names: string[];
   try {
     names = readdirSync(dir).sort();
@@ -281,6 +376,12 @@ export function readSessions(main: string, env: NodeJS.ProcessEnv = process.env,
     if (note === null || normalizePath(note.main) !== want) continue;
     const a = alive(note.pid);
     if (a === false) continue;
+    // a Codex note with no pid (its hooks ran from the shared daemon): gone when no Codex window
+    // runs on this machine at all; `ps` cannot tell: the UNKNOWN_PID_MS rule below. Hidden, not deleted.
+    if (a === null && note.provider === 'codex') {
+      if (windows === undefined) windows = codexWindowRuns(env);
+      if (windows === false) continue;
+    }
     if (a === null && now - note.updated > UNKNOWN_PID_MS) continue;
     if (now - note.updated > FORGET_MS) continue;
     if (note.state === 'asking' && movedOn(note)) {

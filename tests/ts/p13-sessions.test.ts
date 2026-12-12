@@ -8,8 +8,8 @@ import { existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from 'n
 import path from 'node:path';
 import { test } from 'node:test';
 import { buildFlight, renderFlight, type Flight } from '../../src/commands/list.ts';
-import { ago, lastLine, payloadProvider, readSessions, recordHook, sessionsDir, yourTurn } from '../../src/sessions.ts';
-import { normalizePath } from '../../src/spawn.ts';
+import { ago, codexWindowArgs, lastLine, payloadProvider, psRows, readSessions, recordHook, removeNote, sessionsDir, yourTurn } from '../../src/sessions.ts';
+import { WIN, normalizePath } from '../../src/spawn.ts';
 import { tmp } from './helpers.ts';
 
 const PKG = path.resolve(import.meta.dirname, '../..');
@@ -140,7 +140,10 @@ test('Codex: which agent sent it; each event writes the note; null transcript; t
   assert.equal(payloadProvider({ model: 'opus' }, { CLAUDE_PID: '5' }), 'claude');
   assert.equal(payloadProvider({}, {}), 'claude', 'no sign of Codex: Claude, as before');
   const R = repo('cdx', 'base = main\n');
-  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: `${tmp()}/config` };
+  // the process list is a stub with one Codex window (never the machine's own: a real window may run, or not)
+  const ps = `${tmp()}/ps.txt`;
+  writeFileSync(ps, `${process.pid} node test\n4242 codex\n`);
+  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: `${tmp()}/config`, GSD_PS_STUB: ps };
   const base = { session_id: 'cx-1', cwd: R, transcript_path: null, model: 'gpt-5', permission_mode: 'default' };
   const ev = (event: string, more: Record<string, unknown>, at: number, ppid = process.pid) => recordHook({ hook_event_name: event, ...base, ...more }, '/', env, at, ppid);
   const a = ev('UserPromptSubmit', { turn_id: 't1', prompt: '$gsdt-flow 3' }, T0);
@@ -168,6 +171,47 @@ test('Codex: which agent sent it; each event writes the note; null transcript; t
   // a note written before the field reads as a Claude session
   writeFileSync(`${sessionsDir(env)}/old.json`, JSON.stringify({ id: 'old', main: normalizePath(R), state: 'waiting', since: T0, updated: T0, pid: 0 }));
   assert.equal(readSessions(R, env, T0 + MIN).find((n) => n.id === 'old')?.provider, 'claude');
+});
+
+test('Codex: the pid is the window, never the shared daemon; a note with no pid shows only while a Codex window runs', { skip: WIN ? 'no ps on Windows: no pid, the 3-day rule' : false }, () => {
+  const R = repo('cdxd', 'base = main\n');
+  const ps = `${tmp()}/ps.txt`;
+  const daemon = '/Users/x/.codex/packages/app-server-daemon/releases/0.177.3/bin/codex app-server --listen unix:// --managed-daemon';
+  writeFileSync(ps, `${process.pid} ${daemon}\n`);
+  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: `${tmp()}/config`, GSD_PS_STUB: ps };
+  const base = { cwd: R, transcript_path: null, model: 'gpt-5', turn_id: 't' };
+  const ev = (id: string, event: string, at: number, ppid: number) => recordHook({ hook_event_name: event, session_id: id, ...base }, '/', env, at, ppid);
+  // the hook's parent is the daemon: no pid
+  assert.equal(ev('cx-d', 'UserPromptSubmit', T0, process.pid)?.pid, 0);
+  // the hook's parent is the window itself (codex -c …): its pid
+  writeFileSync(ps, `${process.pid} codex -c model_auto_compact_token_limit=200000 $gsdt-flow 3\n`);
+  assert.equal(ev('cx-w', 'UserPromptSubmit', T0, process.pid)?.pid, process.pid);
+  // a note that holds a pid keeps it, whatever ps says later
+  writeFileSync(ps, `${process.pid} ${daemon}\n`);
+  assert.equal(ev('cx-w', 'Stop', T0 + MIN, process.pid)?.pid, process.pid);
+  // no ps (the stub file is gone): the parent, as before
+  assert.equal(recordHook({ hook_event_name: 'Stop', session_id: 'cx-n', ...base }, '/', { ...env, GSD_PS_STUB: `${tmp()}/none` }, T0, process.pid)?.pid, process.pid);
+  const shown = (stub: string) => readSessions(R, { ...env, GSD_PS_STUB: stub }, T0 + 2 * MIN).map((n) => n.id);
+  // no Codex window runs (only the daemon and a non-interactive run): the pid-less note is hidden, not deleted
+  writeFileSync(ps, `1 ${daemon}\n2 /opt/bin/codex exec --ephemeral -s read-only -\n3 node /usr/local/bin/codex app-server\n`);
+  assert.deepEqual(shown(ps), ['cx-n', 'cx-w']);
+  assert.ok(existsSync(`${sessionsDir(env)}/cx-d.json`));
+  // a window runs: shown
+  writeFileSync(ps, `1 ${daemon}\n77 codex\n`);
+  assert.deepEqual(shown(ps), ['cx-d', 'cx-n', 'cx-w']);
+  // ps cannot tell: the 3-day rule
+  assert.deepEqual(shown(`${tmp()}/none`), ['cx-d', 'cx-n', 'cx-w']);
+  assert.ok(!readSessions(R, { ...env, GSD_PS_STUB: `${tmp()}/none` }, T0 + 4 * 24 * 60 * MIN).some((n) => n.id === 'cx-d'));
+  // what a window is
+  assert.deepEqual(['codex', '/a/b/codex -m x hi', 'codex resume', '/x/codex app-server', 'codex exec -', 'codex mcp', 'codex sandbox x', 'codex login', 'codex exec-server', 'node codex', 'codexx'].map(codexWindowArgs), [true, true, true, false, false, false, false, false, false, false, false]);
+  // psRows reads the stub: one pid, or all
+  writeFileSync(ps, `  5 a b\n6 c\n`);
+  assert.deepEqual(psRows({ GSD_PS_STUB: ps }), [[5, 'a b'], [6, 'c']]);
+  assert.deepEqual(psRows({ GSD_PS_STUB: ps }, 6), [[6, 'c']]);
+  // removeNote: the launcher's remover
+  removeNote('cx-d', env);
+  assert.ok(!existsSync(`${sessionsDir(env)}/cx-d.json`));
+  removeNote('../nope', env);
 });
 
 test('readSessions: a prompt that was answered (the transcript moved on) reads as working', () => {
