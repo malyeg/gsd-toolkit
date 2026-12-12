@@ -1195,3 +1195,41 @@ describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requireme
     has('the draft is never named SPEC', sk, 'never name it <P>-SPEC.md');
   });
 });
+
+describe('a fresh helper: one answer (gsdt-rules helper), and the builder never judges in its place', () => {
+  const FN = read(path.join(PKG, 'src/commands/flow-next.ts'));
+  const UX = read(path.join(PKG, 'skills/gsdt-ux/SKILL.md'));
+  const DOM = read(path.join(PKG, 'skills/gsdt-domain/SKILL.md'));
+  const FLOW = read(path.join(PKG, 'skills/gsdt-flow/SKILL.md'));
+  const flat = (s: string): string => s.replace(/\s+/g, ' ');
+  it('every flow note that needs a helper names gsdt-rules helper', () => {
+    for (const [what, re] of [
+      ['the gap-review fallback', /a fresh helper reviews at once \(how to start one: gsdt-rules helper\)/],
+      ['the second gap review', /a second review by a fresh helper \(how to start one: gsdt-rules helper\)/],
+      ['the sketch try (stop=)', /"Try the hardest job first"; how to start one: gsdt-rules helper\)/],
+      ['the sketch try (no winner)', /\(the gsdt-ux skill, "Try the hardest job first"; how to start one: gsdt-rules helper\)/],
+      ['E1 of the look', /E1 comes from a fresh helper .*how to start one: gsdt-rules helper\), never from you/],
+      ['the owner test fallback', /takes the room \(how to start one: gsdt-rules helper\)/],
+    ] as const) has(what, FN, re);
+  });
+  it('the skills point at gsdt-rules helper', () => {
+    has('gsdt-ux: the sketch try', flat(UX), 'start a fresh helper (`gsdt-rules helper` says how in your agent)');
+    has('gsdt-ux: E1', flat(UX), 'Start it as `gsdt-rules helper` says. If no helper can run, tell the user and stop: never answer E1 yourself.');
+    has('gsdt-domain: the review fallback', flat(DOM), 'Start a fresh helper (`gsdt-rules helper` says how in your agent)');
+    has('gsdt-domain: the second review', flat(DOM), 'Start a fresh helper (`gsdt-rules helper`) that has not seen you make the draft');
+    has('gsdt-domain: the owner test fallback', flat(DOM), "(`gsdt-rules helper` says how to start one in your agent)");
+    has('gsdt-flow: the general rule', flat(FLOW), 'start it as `gsdt-rules helper` says for your agent');
+  });
+  it('no skill and no flow note lets the builder do E1, the second review or the owner test itself', () => {
+    const texts: Array<[string, string]> = [['src/commands/flow-next.ts', FN], ['src/commands/ui.ts', read(path.join(PKG, 'src/commands/ui.ts'))]];
+    for (const d of readdirSync(path.join(PKG, 'skills'))) {
+      const f = path.join(PKG, 'skills', d, 'SKILL.md');
+      if (existsSync(f)) texts.push([`skills/${d}`, read(f)]);
+    }
+    for (const [name, t] of texts) {
+      for (const re of [/no helpers in this agent/i, /do it yourself from (the|its) pictures/i, /a new read-only session of the agent/i, /answer E1 when a fresh helper is available/i]) {
+        hasnt(`${name}: ${re.source}`, flat(t), re);
+      }
+    }
+  });
+});

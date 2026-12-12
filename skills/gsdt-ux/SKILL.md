@@ -253,10 +253,9 @@ the owner picks, someone who has never seen the sketches tries it.
 - Pick the hardest of the 1–3 jobs in `## Tasks` (the most steps, or the one
   where a mistake costs most), and one realistic mistake in it: a wrong field
   value, the wrong item picked, a step done too early.
-- For the two most promising variants, start a fresh helper (a subagent; in an
-  agent without helpers, a new read-only session of the agent started from the
-  shell). It has seen only: who the user is (`user:`), the job in the user's
-  words, and that one sketch. Never the layout file's notes, your reasoning or
+- For the two most promising variants, start a fresh helper (`gsdt-rules
+  helper` says how in your agent). It has seen only: who the user is
+  (`user:`), the job in the user's words, and that one sketch. Never the layout file's notes, your reasoning or
   the other variant.
 - The helper does the job in the sketch as that user, makes the named mistake
   on purpose at the named point, and tries to recover. It reports only what it
@@ -310,8 +309,8 @@ in order and answer from them alone.
   Compare with the step that was really taken. Where it guessed another thing,
   hesitated or gave up, the screen is not clear: that is the answer to write,
   `bad` when it could not go on. A small, cheap model is right for this; a
-  first-time user is no expert. No helpers in this agent: do it yourself from
-  the pictures only, and say so.
+  first-time user is no expert. Start it as `gsdt-rules helper` says. If no
+  helper can run, tell the user and stop: never answer E1 yourself.
 - **E2**: read every word in the pictures aloud as the user. A word they would
   not say is a finding.
 - **E3**: between each picture and the next, what tells the user their action
@@ -376,5 +375,6 @@ file (the `gsdt-domain` skill, part accept, "audit").
   or writes `tasks: none` without the user's yes.
 - It never picks the look for the user, and never waives a C11 finding or
   adds a color or font to the design system without the user's yes.
-- It never lets the builder answer E1 when a fresh helper is available.
+- It never lets the builder answer E1: no fresh helper, no answer (tell the
+  user).
 - It never opens the user's own browser, and in an audit never edits code.

@@ -380,8 +380,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
         emit('draft', '', `commit ${rel('REQS-DRAFT.md')}`, '', `${why}${skillLoad}. Then its part draft → ${rel('REQS-DRAFT.md')} (never named ${P}-SPEC.md)`);
         break;
       case 'gap-review': {
-        let note = `its parts draft and review. Exit 3 = the reviewer could not run: a fresh helper reviews at once (gsdt-reqs review ${N} --print-brief, then --from <file> --reviewer "<agent> (fallback: <why>)"); the writer never reviews its own draft.`;
-        if (open && DG.needSecond) note = `a second review by a fresh helper that has not seen the draft being made, on the strong model, with the brief of gsdt-reqs review ${N} --print-brief, handed in with gsdt-reqs review ${N} --from <file> --second --reviewer "<who>" (or, only on the user's word, --no-second "<who said it: their words>"). Do not touch the draft until both are in.`;
+        let note = `its parts draft and review. Exit 3 = the reviewer could not run: a fresh helper reviews at once (how to start one: gsdt-rules helper): gsdt-reqs review ${N} --print-brief, then --from <file> --reviewer "<agent> (fallback: <why>)". The writer never reviews its own draft: if no helper can run, tell the user and stop.`;
+        if (open && DG.needSecond) note = `a second review by a fresh helper (how to start one: gsdt-rules helper) that has not seen the draft being made, on the strong model, with the brief of gsdt-reqs review ${N} --print-brief, handed in with gsdt-reqs review ${N} --from <file> --second --reviewer "<who>" (or, only on the user's word, --no-second "<who said it: their words>"). Do not touch the draft until both are in.`;
         if (!open && DG.level === 'full') note += ' A full phase gets two reviewers (the gsdt-domain skill says how).';
         emit('gap-review', open && DG.reviewCounts ? '' : `gsdt-reqs review ${N}`, `check each finding against its source, fix ${rel('REQS-DRAFT.md')}, write one line per finding under ## Answers in ${rel('GAP-REVIEW.md')}, commit`, '', `${why}${skillLoad}. Then ${note}`);
         break;
@@ -486,7 +486,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     // The job comes before the screen (docs/plan-ux.md): who the user is and what
     // they come to do, then a sketch of that job, then the pages.
     const sketchRun = '/gsd-sketch <the main job of this phase, as a click-through>';
-    const sketchStop = `first choose the pattern for each part of the job (a popup or its own page, a dropdown or a search, undo or a confirm: the gsdt-ux skill, "Pick the pattern") and sketch only what that leaves open; each sketch variant is the whole job from its start to done, and the variants differ in the steps, not only in looks; before the user is asked, a fresh helper tries the hardest job on the two best ones (the skill, "Try the hardest job first"); then the user tries each one and picks the winner; then write its folder in sketch: of ${lrel}`;
+    const sketchStop = `first choose the pattern for each part of the job (a popup or its own page, a dropdown or a search, undo or a confirm: the gsdt-ux skill, "Pick the pattern") and sketch only what that leaves open; each sketch variant is the whole job from its start to done, and the variants differ in the steps, not only in looks; before the user is asked, a fresh helper tries the hardest job on the two best ones (the skill, "Try the hardest job first"; how to start one: gsdt-rules helper); then the user tries each one and picks the winner; then write its folder in sketch: of ${lrel}`;
     switch (uiLayoutState(REPO, pd, P)) {
       case 'missing':
         emit('layout', `gsdt-ui layout ${N}`, '', `agree with the user who uses these screens and the 1–3 jobs they come to do, one of them the way the main job most often goes wrong; write them in user: and under ## Tasks of ${lrel} (the gsdt-ux skill says how). Start from what ${P}-SPEC.md and ${P}-BRIEFING.md (when they are there) already say about who does what, and name the file; never ask the user to confirm a guess`, `the job is designed before the screen. ${uxLoad}. Then its part design: the sketch comes next. sketch: skip <reason> only when the user agrees (e.g. a small change on an existing page), and the reason says who said it`);
@@ -504,7 +504,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
         emit('layout', '', '', `sketch: in ${lrel} does not name a sketch folder — fix it (e.g. .planning/sketches/003-catalog)`, uxLoad);
         break;
       case 'nowinner':
-        emit('layout', '', '', `the sketch in ${lrel} has no winner yet — first a fresh helper tries the hardest job, with one mistake to recover from, on the two best variants, and the user sees what happened next to the options (the gsdt-ux skill, "Try the hardest job first"); then ask the user to try each variant and pick one, and mark winner: in its README.md`, uxLoad);
+        emit('layout', '', '', `the sketch in ${lrel} has no winner yet — first a fresh helper tries the hardest job, with one mistake to recover from, on the two best variants, and the user sees what happened next to the options (the gsdt-ux skill, "Try the hardest job first"; how to start one: gsdt-rules helper); then ask the user to try each variant and pick one, and mark winner: in its README.md`, uxLoad);
         break;
       case 'nopages':
         emit('layout', '', '', `list the pages this phase builds (URL paths) in pages: of ${lrel} and each page's main button in main_button: — gsdt-ui check opens them`, uxLoad);
@@ -629,7 +629,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     }
     if (gstep === 'ui-check' || gstep === 'ui-look') {
       const why = gstep === 'ui-look' ? gwhy : 'after the check';
-      emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: ${skillLoadText('gsdt-ux', 'gsdt-rules skill gsdt-ux')}. Then its part review: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says how). A bad line means: fix the page and check again`);
+      emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: ${skillLoadText('gsdt-ux', 'gsdt-rules skill gsdt-ux')}. Then its part review: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. A bad line means: fix the page and check again`);
     }
   }
   // 8c acceptance — the owner test (src/accept.ts acceptStep, THE answer): the repo's reviewer, who
@@ -641,7 +641,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   if (AS.state !== 'none' && (AS.open || lookOpen)) {
     const arel = `${relPd}/${P}-ACCEPTANCE.md`;
     const commitBoth = `commit ${arel} and ${relPd}/${P}-ACCEPTANCE-TESTS.md`;
-    const fallback = `Exit 3 = it could not run (${arel} says why: status: error). A reviewer with no run of its own (agy, custom), or one that cannot run here: a fresh helper that has not seen the code takes the room (gsdt-accept run ${N} --print-brief, then gsdt-accept run ${N} --from <file> --reviewer "<agent> (fallback: <why>)"), once per reviewer stage`;
+    const fallback = `Exit 3 = it could not run (${arel} says why: status: error). A reviewer with no run of its own (agy, custom), or one that cannot run here: a fresh helper that has not seen the code takes the room (how to start one: gsdt-rules helper): gsdt-accept run ${N} --print-brief, then gsdt-accept run ${N} --from <file> --reviewer "<agent> (fallback: <why>)", once per reviewer stage; if no helper can run, tell the user and stop`;
     const aLoad = `${skillLoadText('gsdt-domain', 'gsdt-domain skill')}. Then its part accept`;
     const what = `the owner test: the reviewer (${RP}) plays the business owner who never saw the code — it writes test scenarios from the requirements, they are walked in a browser in this worktree (start the app first), and it judges the pictures`;
     const overrule = `take the line to the owner and, after the owner's yes, record it: gsdt-accept overrule ${N} <A-id> --by "<who>: <why>". Never argue with the reviewer in the file`;

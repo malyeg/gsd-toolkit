@@ -1470,7 +1470,7 @@ const isoNow = (): string => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 export function acceptPipeline(r: AcceptRun): AcceptOutcome {
   const P = r.paths;
   const fallback = r.printBrief || r.from !== null;
-  const fallbackNext = `a reviewer that cannot run here: start a fresh helper that has not seen the code being made, give it the text of ${r.cmd} --print-brief, save its answer to a file, then: ${r.cmd} --from <file> --reviewer "<your agent> (fallback: <why>)"`;
+  const fallbackNext = `a reviewer that cannot run here: start a fresh helper (how to start one: gsdt-rules helper) that has not seen the code being made, give it the text of ${r.cmd} --print-brief, save its answer to a file, then: ${r.cmd} --from <file> --reviewer "<your agent> (fallback: <why>)"`;
   const dropOldRoom = (): void => {
     acceptRoomRemove((readText(P.roomMark) ?? '').trim());
     rmSync(P.roomMark, { force: true });

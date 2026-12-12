@@ -57,6 +57,7 @@ describe('gsdt-flow-next — the acceptance step', () => {
     has('…load the gsdt-domain skill first, then its part accept', o, /^note=[^\n]*first load the gsdt-domain skill, whole, before any work of this step.*gsdt-domain skill prints its path.*\. Then its part accept/m);
     has('…a fail: fix or take it to the owner', o, 'gsdt-accept overrule 5 <A-id> --by "<who>: <why>". Never argue with the reviewer in the file');
     has('…the fallback for a reviewer that cannot run', o, 'gsdt-accept run 5 --print-brief, then gsdt-accept run 5 --from <file> --reviewer "<agent> (fallback: <why>)"');
+    has('…how to start the helper, and stop when none can run', o, /takes the room \(how to start one: gsdt-rules helper\).*once per reviewer stage; if no helper can run, tell the user and stop/);
     // status: error → what could not run
     uiFixAccept(wt, pd, '05', { error: 'nothing answers at http://localhost:3005' });
     o = next(wt).stdout;
