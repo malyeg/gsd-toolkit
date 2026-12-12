@@ -999,6 +999,68 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
       assert.ok(r.stderr.includes('gsdt-ux') && r.stdout === '', r.stderr);
     }
   });
+  // gsdt-rules helper: how to start a fresh helper, by the agent that asks (sessionProvider)
+  const HLP_CLAUDE = 'A fresh helper (Claude): start a subagent.';
+  const HLP_CODEX = 'codex exec --ephemeral -s read-only -C <folder> -o <answer file> - < <brief file>';
+  const HLP_OTHER = 'Another agent (neither of these): ask the user who should be the helper';
+  const helper = (cwd: string, env: Env, args: string[] = []): Run =>
+    run('rules', ['helper', ...args], { cwd, env: { CLAUDECODE: '', CLAUDE_CODE_ENTRYPOINT: '', CODEX_THREAD_ID: '', CODEX_SANDBOX: '', GSD_SESSION_PROVIDER: undefined, ...env } });
+  const HREPO = repo(path.join(WORK, 'helper-repo'));
+  write(path.join(HREPO, '.gsd.conf'), 'providers = claude,codex\ncodex_helper_model = gpt-5.1-codex-mini\n');
+  const HBAD = repo(path.join(WORK, 'helper-bad'));
+  write(path.join(HBAD, '.gsd.conf'), 'providers = codex\ncodex_helper_model = -x y\n');
+  it('gsdt-rules --help names the helper subcommand', () => assert.ok(run('rules', ['--help']).out.includes('gsdt-rules helper')));
+  it('gsdt-rules helper in Claude (pinned): the subagent paragraph only', () => {
+    const r = helper(OUTSIDE, { GSD_SESSION_PROVIDER: 'claude' });
+    assert.equal(r.status, 0, r.out);
+    assert.ok(r.stdout.includes(HLP_CLAUDE) && !r.stdout.includes('codex exec') && !r.stdout.includes(HLP_OTHER), r.stdout);
+    assert.ok(/never do the helper's\s+job yourself/.test(r.stdout) && r.stdout.length < 1500, r.stdout);
+  });
+  it('gsdt-rules helper in Claude (CLAUDECODE set): the subagent paragraph', () => assert.ok(helper(OUTSIDE, { CLAUDECODE: '1' }).stdout.startsWith(HLP_CLAUDE)));
+  it('gsdt-rules helper in Codex (CODEX_THREAD_ID): the codex exec line, the network, the stop; no -m outside a set-up repo', () => {
+    const r = helper(OUTSIDE, { CODEX_THREAD_ID: 't1' });
+    assert.equal(r.status, 0, r.out);
+    assert.ok(r.stdout.includes(HLP_CODEX) && !r.stdout.includes(HLP_CLAUDE) && !r.stdout.includes(' -m '), r.stdout);
+    assert.ok(r.stdout.includes('never a helper inside this session') && r.stdout.includes('-i <picture>') && r.stdout.includes('allow it to run outside the sandbox'), r.stdout);
+    assert.ok(r.stdout.includes('an empty answer file') && /never do the helper's job yourself/.test(r.stdout.replace(/\s+/g, ' ')), r.stdout);
+    assert.ok(r.stdout.length < 1500, String(r.stdout.length));
+  });
+  it('gsdt-rules helper in Codex, codex_helper_model set: -m <model> on the line', () => {
+    const r = helper(HREPO, { CODEX_THREAD_ID: 't1' });
+    assert.ok(r.stdout.includes('codex exec --ephemeral -s read-only -C <folder> -m gpt-5.1-codex-mini -o <answer file> - < <brief file>'), r.stdout);
+  });
+  it('gsdt-rules helper in Codex, a set-up repo without the key: no -m', () => {
+    const R = repo(path.join(WORK, 'helper-nokey'));
+    write(path.join(R, '.gsd.conf'), 'providers = codex\n');
+    assert.ok(helper(R, { CODEX_THREAD_ID: 't1' }).stdout.includes(HLP_CODEX));
+  });
+  it('gsdt-rules helper: a codex_helper_model that is not one model id is left out, and said', () => {
+    const r = helper(HBAD, { GSD_SESSION_PROVIDER: 'codex' });
+    assert.ok(r.stdout.includes(HLP_CODEX) && r.stdout.includes('codex_helper_model in .gsd.conf is not one model id'), r.stdout);
+  });
+  it('gsdt-rules helper, agent not known: both paragraphs, each under its name, and the ask-the-user line', () => {
+    const r = helper(OUTSIDE, {});
+    assert.equal(r.status, 0, r.out);
+    assert.ok(r.stdout.includes(HLP_CLAUDE) && r.stdout.includes('A fresh helper (Codex)') && r.stdout.includes(HLP_CODEX) && r.stdout.includes(HLP_OTHER), r.stdout);
+    assert.ok(helper(OUTSIDE, { GSD_SESSION_PROVIDER: 'custom' }).stdout.includes(HLP_OTHER));
+  });
+  it('gsdt-rules helper --provider forces the paragraph', () => {
+    assert.ok(helper(OUTSIDE, { CODEX_THREAD_ID: 't1' }, ['--provider', 'claude']).stdout.startsWith(HLP_CLAUDE));
+    const c = helper(HREPO, { CLAUDECODE: '1' }, ['--provider', 'codex']).stdout;
+    assert.ok(c.includes('-m gpt-5.1-codex-mini') && !c.includes(HLP_CLAUDE), c);
+    assert.ok(helper(OUTSIDE, { CLAUDECODE: '1' }, ['--provider', 'custom']).stdout.includes(HLP_OTHER));
+  });
+  it('gsdt-rules helper: a bad argument exits 64', () => {
+    for (const args of [['--provider', 'gemini'], ['--provider'], ['--nope']]) {
+      const r = helper(OUTSIDE, {}, args);
+      assert.equal(r.status, 64, args.join(' '));
+      assert.equal(r.stdout, '');
+    }
+  });
+  it('the hook output never carries the helper paragraph', () => {
+    const r = run('rules', ['--hook'], { cwd: HREPO, input: '{"source":"startup"}' });
+    assert.ok(!r.stdout.includes('A fresh helper (') && r.stdout.length < 8000, r.stdout);
+  });
   let out = '';
   it('outside a repo: all the rules, screens included', () => {
     out = chomp(run('rules', [], { cwd: OUTSIDE }).stdout);

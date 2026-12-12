@@ -23436,8 +23436,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 
@@ -23817,8 +23817,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 
@@ -24198,8 +24198,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 
@@ -24571,8 +24571,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 
@@ -24944,8 +24944,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 
@@ -25317,8 +25317,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 
@@ -25692,8 +25692,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 
@@ -26065,8 +26065,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 
@@ -26443,8 +26443,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 
@@ -26817,8 +26817,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 
@@ -27194,8 +27194,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 
@@ -27567,8 +27567,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 
@@ -27939,8 +27939,8 @@ E1 needs fresh eyes: you built these screens and know where everything is. Give 
 helper that has not seen the code only the `user:` line, the name of the job and the
 pictures one at a time, without the step labels. At each picture it says what it would
 do next and how sure it is. Write where it guessed another thing, hesitated or gave up
-(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the
-pictures alone, and say so in the answer.
+(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper
+can run, tell the user and stop: never answer E1 yourself.
 
 ## / at 375px
 

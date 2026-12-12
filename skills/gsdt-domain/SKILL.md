@@ -291,20 +291,21 @@ Commit it. Then run `gsdt-reqs review <N>`.
 - Exit 0: `<P>-GAP-REVIEW.md` is there. Commit it and go to "Back with the
   writer".
 - Exit 3: the reviewer could not run, or its answer does not count; the line
-  says why. Do not wait. Start a fresh helper that has not seen you make the
-  draft, give it the text of `gsdt-reqs review <N> --print-brief`, save its
-  answer to a file, and hand it in:
+  says why. Do not wait. Start a fresh helper (`gsdt-rules helper` says how
+  in your agent) that has not seen you make the draft, give it the text of
+  `gsdt-reqs review <N> --print-brief`, save its answer to a file, and hand
+  it in:
   `gsdt-reqs review <N> --from <file> --reviewer "<your agent> (fallback: <why>)"`.
-  If you cannot start a helper, say so to the user and leave the step open.
-  You never review your own draft.
+  If no helper can run, tell the user and stop: you never review your own
+  draft.
 
 **A `full` phase gets two reviewers.** Two reviewers of one draft agree on
 about half; each finds real gaps the other misses. So when the briefing says
 `level: full`:
 
-1. Start a fresh helper that has not seen you make the draft, on your strong
-   model. Give it the text of `gsdt-reqs review <N> --print-brief` and
-   nothing of the first review. You may start it while `gsdt-reqs review <N>`
+1. Start a fresh helper (`gsdt-rules helper`) that has not seen you make the
+   draft, on your strong model. Give it the text of
+   `gsdt-reqs review <N> --print-brief` and nothing of the first review. You may start it while `gsdt-reqs review <N>`
    runs. Save its answer to a file.
 2. **Do not touch the draft until both reviews are in.**
 3. After the first review is published, hand the second in:
@@ -504,7 +505,8 @@ overrule.
 
 **A reviewer with no run here** (`agy`, `custom`, or one that is not
 installed or hit its limit): a fresh helper that has not seen the code or
-this session takes the reviewer's place.
+this session takes the reviewer's place (`gsdt-rules helper` says how to
+start one in your agent).
 `gsdt-accept run <N> --print-brief` builds the room, keeps it, and prints the
 brief the test waits for (it names the room's folder). Give the helper that
 text and nothing else; it reads only the room. Save its answer to a file and
@@ -512,8 +514,8 @@ hand it in: `gsdt-accept run <N> --from <file> --reviewer "<your agent> (fallbac
 Do this once per stage — the scenarios, then the judging, then a retry round
 when a line asked for one; after each answer the command says what waits
 next. An answer that is not in the brief's form records nothing (exit 3
-`reason=incomplete`): have the helper answer again. If you cannot start a
-helper, say so to the user and leave the step open.
+`reason=incomplete`): have the helper answer again. If no helper can run,
+tell the user and stop: never judge your own screens in its place.
 
 ### When you are the reviewer (a fallback helper)
 

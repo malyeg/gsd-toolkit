@@ -142,6 +142,41 @@ A command that needs the network (a review, a push) may be refused by your
 sandbox: ask the user to allow it; never skip the step or report it as done.
 `;
 
+// `gsdt-rules helper` (src/commands/rules.ts `helperText`): THE answer to "how do I start a fresh
+// helper here", by the agent that asks (`sessionProvider`). Printed only on request, never by the
+// hook. @@MODEL@@ = ` -m <model>` from `.gsd.conf` `codex_helper_model`, or nothing.
+export const HELPER_CLAUDE = `A fresh helper (Claude): start a subagent.
+- Give it only what the step names (the brief, the file, the pictures):
+  never your reasoning, your notes or what you saw while building.
+- Use the model the step names; none named: the session's.
+- When the step hands an answer in (--from <file>), save its answer to a file.
+- If it cannot run, tell the user and stop the step: never do the helper's
+  job yourself, and never report it as done.
+`;
+
+export const HELPER_CODEX = `A fresh helper (Codex): a new process, never a helper inside this session
+(that one shares this session's sandbox, and its context may not be fresh).
+Write the brief the step names to a file (only that: never your reasoning or
+notes), then run:
+
+  codex exec --ephemeral -s read-only -C <folder>@@MODEL@@ -o <answer file> - < <brief file>
+
+- <folder>: where the helper works (the step names it: the room, the sketch,
+  the worktree).
+- Pictures: add -i <picture> for each one, right after --ephemeral, never
+  last (it would take the - as a picture).
+- It needs the network, which this session's sandbox does not have: ask the
+  user to allow it to run outside the sandbox; never skip the step.
+- Its answer is <answer file>: hand that file in where the step says.
+- If it cannot run (refused, a usage limit, an empty answer file), tell the
+  user and stop the step: never do the helper's job yourself, and never
+  report it as done.
+`;
+
+export const HELPER_OTHER = `Another agent (neither of these): ask the user who should be the helper,
+and wait for the answer. Never do the helper's job yourself.
+`;
+
 export const RULES_RECORDING = `
 Write it down in the repo, never only in chat or in notes outside the repo.
 A decision the user makes: a row in \`.planning/PROJECT.md\` "Key Decisions",

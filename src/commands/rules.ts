@@ -5,7 +5,8 @@
 // stdin is read (only its cwd is used), nothing goes to stderr, and it always returns 0.
 import { readSync } from 'node:fs';
 import { skillFileOf, skillNames, chomp, findMain, flowMode, base, wtdir, confProviders, isDir, isFile, toolkitRepo } from '../common.ts';
-import { repoValues, rulesText } from '../provider.ts';
+import { modelValidate, repoValues, rulesText, sessionProvider } from '../provider.ts';
+import { HELPER_CLAUDE, HELPER_CODEX, HELPER_OTHER } from '../rules-text.ts';
 import { uiGates } from '../ui.ts';
 import { domainSeeded } from '../domain.ts';
 import { confGet } from '../common.ts';
@@ -39,6 +40,14 @@ Usage:
   gsdt-rules skill <name>   print the path of a packaged skill's SKILL.md
                            (for an agent with no skill folder), exit 0;
                            an unknown name exits 64
+  gsdt-rules helper [--provider claude|codex|custom]
+                           how to start a fresh helper (a step that says
+                           "a fresh helper"), for the agent that asks: a
+                           subagent in Claude, a new \`codex exec\` process in
+                           Codex (with -m <model> when .gsd.conf has
+                           codex_helper_model), both when the agent is not
+                           known; --provider picks the paragraph; exit 0, a
+                           bad argument exits 64
   -h, --help               show this help
 `;
 
@@ -112,7 +121,38 @@ export function rulesFor(repo: string, hook: boolean): Rules {
   return { text: `${hook ? `GSD toolkit rules (gsdt-rules, gsd-toolkit ${gsdVersion()}) — follow them in this repo; .gsd/INSTRUCTIONS.md has its settings.\n\n` : ''}${text}\n`, exit: 0, stderr: '' };
 }
 
+/**
+ * `gsdt-rules helper`: THE answer to "how do I start a fresh helper here", for `agent`
+ * (`sessionProvider`: claude, codex, or anything else = not known: both paragraphs and the line for
+ * an agent with neither). `model` = `.gsd.conf` `codex_helper_model` ('' or `default` = the session's
+ * model, no -m); a value that is not one model id is left out, with a line that says so.
+ */
+export function helperText(agent: string, model: string): string {
+  const bad = model !== '' && modelValidate('codex', model) !== null;
+  const m = model === '' || model === 'default' || bad ? '' : ` -m ${model}`;
+  const codex =
+    HELPER_CODEX.replace('@@MODEL@@', m) + (bad ? `- codex_helper_model in .gsd.conf is not one model id (${model}): left out, the session's model is used.\n` : '');
+  if (agent === 'claude') return HELPER_CLAUDE;
+  if (agent === 'codex') return codex;
+  return `${HELPER_CLAUDE}\n${codex}\n${HELPER_OTHER}`;
+}
+
+function helperMain(argv: string[]): number {
+  let agent = sessionProvider();
+  if (argv.length === 2 && argv[0] === '--provider' && ['claude', 'codex', 'custom'].includes(argv[1] as string)) agent = argv[1] as string;
+  else if (argv.length > 0) {
+    err('gsdt-rules: helper [--provider claude|codex|custom] (see --help)\n');
+    return 64;
+  }
+  // know-how, not repo state: outside a set-up repo there is no key, so no -m
+  const m = findMain('.');
+  const model = m !== '' && toolkitRepo(m) ? confGet(m, 'codex_helper_model') : '';
+  out(helperText(agent, model));
+  return 0;
+}
+
 export function main(argv: string[]): number {
+  if (argv[0] === 'helper') return helperMain(argv.slice(1));
   if (argv[0] === 'skill') {
     const name = argv[1] ?? '';
     const known = skillNames();

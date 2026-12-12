@@ -744,8 +744,8 @@ function run(argv: string[]): number {
       t += 'helper that has not seen the code only the `user:` line, the name of the job and the\n';
       t += 'pictures one at a time, without the step labels. At each picture it says what it would\n';
       t += 'do next and how sure it is. Write where it guessed another thing, hesitated or gave up\n';
-      t += '(the gsdt-ux skill, "review"). No helpers in this agent: do it yourself from the\n';
-      t += 'pictures alone, and say so in the answer.\n';
+      t += '(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper\n';
+      t += 'can run, tell the user and stop: never answer E1 yourself.\n';
     }
     for (const line of uiCheckList(CHECK_MD, 'Shots')) {
       const f = line.split(' | ');

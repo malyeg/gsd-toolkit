@@ -518,6 +518,7 @@ describe('the gate on a full phase (gsdt-flow-next)', () => {
     is('review', reqs(f, ['review', '7']).status, 0);
     is('one review, no second: line', step(f), 'gap-review');
     has('…the note asks for the second review', gsdt('flow-next', ['7', '--repo', f.wt]).stdout, '--second');
+    has('…and says how to start the helper', gsdt('flow-next', ['7', '--repo', f.wt]).stdout, /^note=.*a second review by a fresh helper \(how to start one: gsdt-rules helper\)/m);
     is('--no-second', reqs(f, ['review', '7', '--no-second', 'the user said one is enough']).status, 0);
     is('with the line → still gap-review: the answers', step(f), 'gap-review');
     has('…the note names the findings', gsdt('flow-next', ['7', '--repo', f.wt]).stdout, 'G1, G2');
@@ -687,6 +688,7 @@ describe('stopped half-way, and a hand-off', () => {
   it('a draft with no review → gap-review; with flow = strict the guard refuses discuss and plan, and the finish refuses', () => {
     const ph = phase('targeted', 'flow = strict\n');
     is('gap-review', step(ph), 'gap-review');
+    has('the exit-3 fallback says how to start a helper, and to stop when none can run', gsdt('flow-next', ['7', '--repo', ph.wt]).stdout, /^note=.*a fresh helper reviews at once \(how to start one: gsdt-rules helper\).*if no helper can run, tell the user and stop/m);
     ok('no SPEC', !exists(path.join(ph.pd, '07-SPEC.md')));
     const d = guard(ph, 'gsd-discuss-phase');
     is('guard refuses discuss (exit 2)', d.status, 2);

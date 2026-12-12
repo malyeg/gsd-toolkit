@@ -299,6 +299,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   write(README, '---\nwinner: null\n---\n');
   assert.equal(count(out('5', U), /no winner/), 1, 'no winner → layout');
   assert.equal(count(out('5', U), /^stop=.*no winner yet — first a fresh helper tries the hardest job, with one mistake.*"Try the hardest job first".*then ask the user to try each variant/), 1, 'no winner → the stop= names the helper try before the owner picks');
+  assert.match(out('5', U), /^stop=.*no winner yet — first a fresh helper.*how to start one: gsdt-rules helper/m, 'no winner → the stop= says how to start the helper');
   write(README, '---\nwinner: "B"\n---\n');
   assert.equal(count(out('5', U), /pages:/), 1, 'winner, no pages → layout (pages)');
   edit(LAYOUT, (l) => (/^pages:/.test(l) ? 'pages: /, /cart' : l));
@@ -354,6 +355,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   assert.equal(ustep(), 'ui-look', 'check made on this code → ui-look');
   assert.equal(urun(), 'gsdt-ui look 5', '…run= gsdt-ui look 5');
   assert.match(out('5', U), /^note=.*first load the gsdt-ux skill, whole, before any work of this step.*gsdt-rules skill gsdt-ux prints its path/m, 'ui-look: load the gsdt-ux skill first');
+  assert.match(out('5', U), /^note=.*E1 comes from a fresh helper.*how to start one: gsdt-rules helper\), never from you: if no helper can run, tell the user and stop/m, 'ui-look: E1 names gsdt-rules helper, never the builder');
   commit('ui check');
   assert.equal(ustep(), 'ui-look', 'a commit of .planning files keeps it fresh');
   write(path.join(U, 'app.js'), 'code\n');

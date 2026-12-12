@@ -205,7 +205,7 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
     });
     if (res.kind === 'printed') return 0;
     if (res.kind === 'waiting') {
-      say(`✔ the answer is in. Next, ${res.what}: give a fresh helper the text of ${cmd} --print-brief, then: ${cmd} --from <file> --reviewer "<who> (fallback: <why>)"`);
+      say(`✔ the answer is in. Next, ${res.what}: give a fresh helper (how to start one: gsdt-rules helper) the text of ${cmd} --print-brief, then: ${cmd} --from <file> --reviewer "<who> (fallback: <why>)"`);
       return 0;
     }
     if (res.kept !== undefined) {
@@ -502,7 +502,7 @@ function doAudit(repo: string, o: AuditOpts): number {
   try {
     if (!fallback) {
       // a reviewer that cannot run here is said before the pictures are taken (acceptAsk says the same)
-      const fallbackNext = `a reviewer that cannot run here: start a fresh helper that has not seen the code being made, give it the text of ${cmd} --print-brief, save its answer to a file, then: ${cmd} --from <file> --reviewer "<your agent> (fallback: <why>)"`;
+      const fallbackNext = `a reviewer that cannot run here: start a fresh helper (how to start one: gsdt-rules helper) that has not seen the code being made, give it the text of ${cmd} --print-brief, save its answer to a file, then: ${cmd} --from <file> --reviewer "<your agent> (fallback: <why>)"`;
       const rs = reviewerRun(rp, outDir, `${outDir}/answer.md`);
       if (rs === null) throw new AcceptCannot('no-run-for-provider', `the reviewer ${rp} has no run in this build`, fallbackNext);
       if (commandOnPath(rs.cmd) === null) throw new AcceptCannot('not-installed', `${rs.cmd} is not on PATH`, fallbackNext);
@@ -545,7 +545,7 @@ function doAudit(repo: string, o: AuditOpts): number {
       return 0;
     }
     if (res.kind === 'waiting') {
-      say(`✔ the answer is in. Next, ${res.what}: give a fresh helper the text of ${cmd} --print-brief, then: ${cmd} --from <file> --reviewer "<who> (fallback: <why>)"`);
+      say(`✔ the answer is in. Next, ${res.what}: give a fresh helper (how to start one: gsdt-rules helper) the text of ${cmd} --print-brief, then: ${cmd} --from <file> --reviewer "<who> (fallback: <why>)"`);
       return 0;
     }
     const fixes = fixesOf(outDir);

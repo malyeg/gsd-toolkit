@@ -11,6 +11,7 @@
 | Desktop notifications (`gsdt-notify --hook`, set-up repos only) | `Notification`, `PreToolUse(AskUserQuestion)` | `PermissionRequest` (an approval prompt). Codex's own `tui.notifications` setting in `~/.codex/config.toml` also gives desktop notifications, with no toolkit hook |
 | Session tracking (`gsdt-list` "in flight", `gsdt-board`, `gsdt-repos`) | `UserPromptSubmit`, `Stop`, `SessionEnd` (+ the two above) → a note in `~/.config/gsd/sessions/`; a dead session is found by `CLAUDE_PID` | `UserPromptSubmit`, `Stop`, `PermissionRequest`, `SessionEnd` → the same note, marked `codex`; a dead session is found by the hook's parent process (Codex itself), else the note is hidden after 3 days |
 | Skill file (an agent with no skill folder) | `gsdt-rules skill <name>` prints the path of a packaged skill's `SKILL.md` (`gsdt-domain skill` for `gsdt-domain`) | same |
+| A fresh helper (a second gap review, a fallback reviewer, E1 of the look, the sketch try; `gsdt-rules helper` prints how, for the agent that asks) | a subagent, given only what the step names | a new process: `codex exec --ephemeral -s read-only -C <folder> -o <answer file> - < <brief file>` (`-i <picture>` right after `--ephemeral`; `-m` from `codex_helper_model`), never a helper inside the session; it needs the network, so the user allows it once. None can run: the step stops, the builder never does the job itself |
 | Required safety | `gsdt-flow-next` command guard | same |
 
 ## Session models
@@ -114,6 +115,7 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 | `providers` | Ordered comma-separated known identities, no empty/duplicate entries; first is default |
 | `claude_command`, `codex_command`, `custom_command` | Provider executable; custom requires one |
 | `claude_model`, `codex_model` | Optional model ID; `default` omits the flag |
+| `codex_helper_model` | Optional model ID for a fresh helper in a Codex session (a second gap review, a fallback reviewer, E1 of the look, the sketch try): `gsdt-rules helper` then shows `codex exec … -m <model>`. Not set or `default`: no `-m`, the session's model. A value that is not one model ID is left out, and `gsdt-rules helper` says so (doctor does not check this key) |
 | `review_provider` | Independent reviewer: `claude`, `codex`, `agy` (gsd-core's Antigravity lane: Gemini models), or `custom`. `agy` is a reviewer only, not a session provider. Not set: the other agent than the one that runs the session (`claude` in a Codex session, `codex` in a Claude session or one not known). Set to the session's own agent: it is used, with a warning (see below) |
 | `start_mode` | `flow` (default) or `discuss` |
 | `session_name` | `on` (default) or `off`. On: a launched Claude session is named `<prefix>-<N>-<slug>` (`claude --name`; `phase-` and an old `tk-<id>` tag dropped, cut to 48 characters; `gsdt-init`: `<prefix>-planning`; a batch: `<prefix>-batch-…`). Env `GSD_SESSION_NAME` wins. Codex and custom: nothing |

@@ -126,7 +126,7 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
     out(brief());
     return 0;
   }
-  const fallbackNext = `start a fresh helper that has not seen the draft being made, give it the text of gsdt-reqs review ${n} --print-brief, save its answer to a file, then: gsdt-reqs review ${n} --from <file> --reviewer "<your agent> (fallback: <why>)"`;
+  const fallbackNext = `start a fresh helper (how to start one: gsdt-rules helper) that has not seen the draft being made, give it the text of gsdt-reqs review ${n} --print-brief, save its answer to a file, then: gsdt-reqs review ${n} --from <file> --reviewer "<your agent> (fallback: <why>)"`;
 
   // --no-second: a full phase says why there is no second review
   if (o.noSecondSet) {
