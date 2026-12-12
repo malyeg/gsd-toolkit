@@ -128,8 +128,36 @@ On branch `codex-fixes` (from `domain-skill-load`; pushed, not merged), 2026-12-
   it does not hold. Not on Windows (never tried there).
 - A Claude reviewer's usage limit ("hit your 5-hour limit", the one wording
   seen) is no pass any more.
+- **Gaps 3, 4, 5, 6, 18 (the hooks):** `gsdt-setup --agent codex` writes
+  `~/.codex/hooks.json`: the rules at session start, the guard on a typed
+  `$gsd-…` / `/gsd-…` prompt, notifications on an approval prompt, and the
+  session's note (`gsdt-list`, `gsdt-board` show it as Codex). The hooks wait
+  for one approval: type `/hooks` in Codex. A hook whose command changed (npm's
+  bin folder moved) waits again. Doctor notes missing hooks; it does not read
+  the approval state.
+- **Gaps 8, 19, 20 (Codex's own words):** the start line is the skill call
+  first (`$gsdt-flow 3 — …`); a `run=` line `/gsd-x` means `$gsd-x` in Codex;
+  the rules say: ask in plain text and end the turn, and never skip a step the
+  sandbox refused.
+- **Gaps 15, 16 (a fresh helper):** `gsdt-rules helper` prints how, for the
+  agent that asks: in Codex a new process (`codex exec --ephemeral -s read-only …`),
+  `-m` only from `codex_helper_model`. No helper can run: the step stops; the
+  builder never judges in its place.
+- **Gap 21:** doctor's Playwright tip looks at Codex's MCP servers too.
+- **Gap 11:** `gsdt-batch-report` reads Codex's session logs. No real Codex
+  batch has been run yet: tested on made-up logs only.
 
-## What to build first
+Still to check by hand, in a real Codex session: approve with `/hooks`; the
+rules are in context; a typed `$gsd-new-project` is refused and how that
+looks; the session shows under `gsdt-list`; a notification on an approval
+prompt (this also shows whether `PermissionRequest` fires); a helper started
+as `gsdt-rules helper` says.
+
+Not built: gap 9 (`codex_batch_model`, the owner's pick: wait for a real
+Codex batch), gaps 1 and 2 (they wait for Codex), 7, 10, 12, 13 (Codex has no
+such thing).
+
+## The order it was built in
 
 The full plan, with files and tests per group: `docs/plan-codex-gaps.md`.
 
@@ -146,8 +174,8 @@ The full plan, with files and tests per group: `docs/plan-codex-gaps.md`.
 - Worktrees, claims, `gsdt-start`, `gsdt-finish`, `gsdt-list` table.
 - The mandatory guard (`gsdt-worktree-guard`, called by `gsdt-start` and `gsdt-flow-next`).
 - Flow steps and gates (domain, stack, UI, acceptance, reviews) for the steps
-  `gsdt-flow-next` names. A command typed past the flow is not refused (gap 18),
-  and the reviewer may be the same AI (gap 14).
+  `gsdt-flow-next` names. (Gaps 18 and 14, a command typed past the flow and
+  the same AI as reviewer, are built: see "Built so far".)
 - Compact point: Codex gets `-c model_auto_compact_token_limit=<n>` (but see gap 17).
 - Model choice: `--model`, `GSD_CODEX_MODEL`, `codex_model`.
 - Skills: installed for Codex in `~/.agents/skills`.
@@ -155,8 +183,9 @@ The full plan, with files and tests per group: `docs/plan-codex-gaps.md`.
 
 ## Setup reminder
 
-On the machine, Codex needs the skills and gsd-core once:
-`gsdt-setup --agent codex` (it writes `~/.agents/skills`). Doctor says so when
+On the machine, Codex needs the skills, the hooks and gsd-core once:
+`gsdt-setup --agent codex` (it writes `~/.agents/skills` and
+`~/.codex/hooks.json`), then `/hooks` in Codex to approve the hooks. Doctor says so when
 a repo's providers list has `codex` and the skills are missing.
 
 Codex is set up only when it is in the providers list:
