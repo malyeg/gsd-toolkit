@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
-  HOST_PLAYWRIGHT_ROOT, PKG, WIN, add, baseEnv, fileHas, fileHasnt, files, fmv as fmvOf, gitOk, gitOut, gsdt, has, hasnt, initRepo, is, lf, mkWork, ok, pathWith, read, startServer, stubSh, w,
+  HOST_PLAYWRIGHT_ROOT, PKG, WIN, add, baseEnv, fileHas, fileHasnt, files, fmv as fmvOf, gitOk, gitOut, gsdt, has, hasnt, initRepo, is, lf, mkWork, ok, pathWith, read, startServer, STUB_SANDBOX_JS, stubSh, w,
 } from './g4-env.ts';
 import type { Env, Server } from './g4-env.ts';
 
@@ -411,7 +411,7 @@ test('gsdt-ui walk: the jobs of a file, with no phase and nothing written to the
 // a walk stopped, unclear for a "cannot test" line. Each call is logged with the room's files and text.
 const ACC = path.join(W, 'acc');
 const ACC_STUBS = path.join(ACC, 'stubs');
-w(path.join(ACC_STUBS, 'codex.js'), `
+w(path.join(ACC_STUBS, 'codex.js'), `${STUB_SANDBOX_JS}
 const fs = require('fs'), path = require('path');
 const a = process.argv.slice(2);
 const input = fs.readFileSync(0, 'utf8');

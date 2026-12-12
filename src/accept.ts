@@ -10,14 +10,15 @@
 // whether the file counts. The command is `gsdt-accept` (src/commands/accept.ts); the walk is
 // the `gsdt-ui check` runner in its `accept` mode (src/commands/ui.ts acceptWalk); the briefs are
 // in src/accept-text.ts.
-import { createHash } from 'node:crypto';
+import type { SpawnSyncReturns } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { acceptanceProblem, commandOnPath, confGet, findMain, GAP_USAGE_LIMIT_RE, isDir, isFile, lf, phaseDir } from './common.ts';
 import { judgeBrief, sendBack, testsBrief } from './accept-text.ts';
 import { domainToday } from './domain.ts';
-import { reviewerRun } from './provider.ts';
+import { reviewerRun, roomWallCheckArgv } from './provider.ts';
 import type { ReviewerRoom } from './provider.ts';
 import { spawnSyncX as spawnSync } from './spawn.ts';
 import { TASK_WIDTHS, uiCheckList, uiExempt, uiField, uiFm, uiGates, uiPhaseScreens, uiTasks, uiTasksText } from './ui.ts';
@@ -972,6 +973,9 @@ export type AcceptRun = {
   print: (s: string) => void;
   /** an audit (`gsdt-accept audit`): the files name `cmd` and carry no owner lines */
   audit?: boolean;
+  /** the wall check: the platform it runs on (default process.platform) and its timeout per read */
+  platform?: string;
+  wallTimeoutMs?: number;
 };
 export type AcceptOutcome = { kind: 'done'; results: AcceptResult[]; owner: AcceptOwner[] } | { kind: 'waiting'; what: string } | { kind: 'printed' };
 
@@ -1044,6 +1048,50 @@ export function acceptAsk(rp: string, room: string, brief: string, wall: Reviewe
   }
 }
 
+/**
+ * Does the room's wall hold? Asked once per owner test, before the first reviewer stage, when the
+ * reviewer is Codex with the permission profile (not `codexLegacy`). No model call: `codex sandbox`
+ * runs `cat` inside the SAME profile the run gets (`roomWallCheckArgv`): a file the check writes into
+ * the room must be read, and a file it writes into a second throwaway folder outside the room must
+ * not. The first half proves the sandbox really ran; the second that it walls. Anything else — no
+ * `sandbox` subcommand, an error, a timeout — is no wall either. Removes both probe files.
+ * null = the wall holds; else what happened, in words.
+ */
+export function acceptWallCheck(room: string, wall: ReviewerRoom, timeoutMs = 20_000): string | null {
+  const token = (): string => `gsdt-wall-${randomBytes(8).toString('hex')}`;
+  const outside = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-wallprobe-')));
+  const inFile = path.join(room, '.gsdt-wall-probe');
+  const outFile = path.join(outside, 'probe.txt');
+  const inTok = token();
+  const outTok = token();
+  try {
+    writeFileSync(inFile, `${inTok}\n`);
+    writeFileSync(outFile, `${outTok}\n`);
+    const cat = (file: string): SpawnSyncReturns<string> =>
+      spawnSync('codex', roomWallCheckArgv(room, wall.readRoots, ['cat', file]), { cwd: room, input: '', encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: timeoutMs });
+    const how = (r: SpawnSyncReturns<string>): string => {
+      const e = r.error as (Error & { code?: string }) | undefined;
+      if (e?.code === 'ETIMEDOUT') return `it did not end within ${Math.round(timeoutMs / 1000)} s`;
+      if (e) return e.message;
+      const last = String(r.stderr ?? '').trim().split('\n').slice(-1)[0] ?? '';
+      return `exit ${r.status ?? r.signal ?? '?'}${last !== '' ? `: ${last}` : ''}`;
+    };
+    const update = 'Codex or the toolkit needs an update; the reviewer was not started';
+    const inside = cat(inFile);
+    if (inside.error || inside.status !== 0 || !String(inside.stdout ?? '').includes(inTok)) {
+      return `the wall check (codex sandbox) could not read a file inside the room (${how(inside)}): ${update}`;
+    }
+    const out = cat(outFile);
+    if (String(out.stdout ?? '').includes(outTok)) return `codex sandbox read a file outside the room: the room has no wall (Codex may have dropped the permission keys the toolkit passes with -c): ${update}`;
+    if (out.error) return `the wall check (codex sandbox) did not finish reading a file outside the room (${how(out)}): ${update}`;
+    if (out.status === 0) return `the wall check (codex sandbox) gave no clear answer for a file outside the room (exit 0, nothing read): ${update}`;
+    return null;
+  } finally {
+    rmSync(inFile, { force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+}
+
 const isoNow = (): string => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 
 /**
@@ -1060,6 +1108,20 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
   };
   let fromLeft = r.from;
   if (fromLeft !== null) dropOldRoom();
+  // the wall is checked once, before the reviewer first enters a room (acceptWallCheck)
+  let wallChecked = false;
+  const checkWall = (room: string): void => {
+    if (wallChecked) return;
+    wallChecked = true;
+    if (r.rp !== 'codex' || r.wall.codexLegacy) return;
+    // Windows: `codex sandbox` has its own sandbox there (its `uninstall` subcommand names a Windows
+    // one) and the check's shape was never tried on it, so it is not run there; the run is as before.
+    if ((r.platform ?? process.platform) === 'win32') return;
+    // not on PATH: acceptAsk says not-installed
+    if (commandOnPath('codex') === null) return;
+    const bad = acceptWallCheck(room, r.wall, r.wallTimeoutMs);
+    if (bad !== null) throw new AcceptCannot('no-wall', bad, `update Codex, or the toolkit (gsdt-update), then ${r.cmd} again; until then, ${fallbackNext}`);
+  };
   // an audit's files name its own command and what it tested
   const by: { by?: string; label?: string } = r.audit ? { by: r.cmd, label: r.label } : {};
 
@@ -1088,6 +1150,7 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       return null;
     }
     try {
+      checkWall(room);
       const b = brief('');
       let a = acceptAsk(r.rp, room, b, r.wall, r.secrets, fallbackNext);
       let bad = parse(a);

@@ -446,7 +446,10 @@ app in the worktree, run `gsdt-accept run <N>`, and read what it says.
 - Exit 3 `reason=…`: the test could not run, and `<P>-ACCEPTANCE.md` says
   `status: error` with the reason. Fix what it names (`no-check`: the UI check
   first; `walk`: start the app, fix the sign-in; `not-installed`,
-  `no-run-for-provider`, `usage-limit`: the fallback below) and run it again.
+  `no-run-for-provider`, `usage-limit`: the fallback below; `reason=no-wall`:
+  Codex's room no longer walls the reviewer in, so it was never started — tell
+  the user Codex or the toolkit needs an update, or use the fallback) and run
+  it again.
   `reason=no-requirements` writes nothing: the phase has no `<P>-SPEC.md` and
   no roadmap section, so there is nothing to test against and the step is
   none.

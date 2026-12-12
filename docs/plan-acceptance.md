@@ -46,6 +46,16 @@ reviewer there:
   temp folders are "Operation not permitted"; writes and the network are
   refused. A user config that sets `sandbox_mode` makes Codex ignore profiles:
   then `-s read-only` (the old wall).
+- The wall is checked, not trusted (codex-cli 0.177.3 marks `-c` deprecated: a
+  later Codex may keep the flag and drop the keys). Before the first reviewer
+  stage, with the profile path only, `codex sandbox -P gsdt_room` runs `cat`
+  with the run's own `-c` lines (`roomPermissionArgs`, one builder for both): a
+  file the check writes into the room must be read, and one it writes into a
+  second throwaway folder outside must not. Anything else (the outside file
+  read, no `sandbox` subcommand, an error, a timeout) is exit 3
+  `reason=no-wall`, `status: error`, and the reviewer never starts. Not run on
+  Windows (`codex sandbox` there was never tried). Tried by hand on codex-cli
+  0.177.3 (macOS, 2026-12-12).
 - Claude: `--restricted --strict-mcp-config --permission-prompts none --tools
   Read,Grep,Glob`, run in the room. Checked with Claude Code 2.1.339: it reads
   the room's pictures; a read of the repo is refused as "outside the working

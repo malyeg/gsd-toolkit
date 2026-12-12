@@ -739,11 +739,32 @@ export type ReviewerRun = { cmd: string; args: string[]; env: Record<string, str
  * A permission profile does not cover MCP: Codex still starts the servers of the user's own
  * config.toml, so each one named in `mcpOff` is turned off for the run with one
  * `-c mcp_servers={"<name>"={enabled=false},…}` (an inline table merges into the user's, key by
- * key: `-c mcp_servers={}` turns nothing off). Checked with codex-cli 0.170.0 (2026-12-08).
+ * key: `-c mcp_servers={}` turns nothing off). Checked with codex-cli 0.170.0 (2026-12-08); the
+ * wall again with codex-cli 0.177.3 (2026-12-12), where `-c` is marked deprecated: a later Codex
+ * may keep the flag and drop the keys, so the owner test checks the wall before each use
+ * (`roomWallCheckArgv`, built from the same `roomPermissionArgs`).
  * Without `room` the run is the gap review's, unchanged.
  */
 export type ReviewerRoom = { readRoots: string[]; codexLegacy: boolean; mcpOff?: string[] };
 export const ROOM_PROFILE = 'gsdt_room';
+/**
+ * The room's permission profile as `-c` lines: what it may read (`:minimal`, the room, `readRoots`)
+ * and no network. THE one place: the reviewer's run (`reviewerRun`, which also names the profile
+ * with `-c default_permissions=`) and the wall check (`roomWallCheckArgv`, which names it with `-P`)
+ * both take these lines, so what is checked is what runs.
+ */
+export function roomPermissionArgs(dir: string, readRoots: string[]): string[] {
+  const fs = [':minimal', dir, ...readRoots.filter((r) => r !== '' && r !== dir)].map((k) => `${JSON.stringify(k)}=${JSON.stringify('read')}`).join(', ');
+  return ['-c', `permissions.${ROOM_PROFILE}.filesystem={${fs}}`, '-c', `permissions.${ROOM_PROFILE}.network.enabled=false`];
+}
+/**
+ * The wall check's argv for `codex` (no model call): run `command` inside the room's profile.
+ * `codex sandbox` takes the profile by name (`-P`); `codex exec` has no `-P`. Tried by hand on
+ * codex-cli 0.177.3 (macOS, 2026-12-12): a file in the room is read, one outside is refused.
+ */
+export function roomWallCheckArgv(dir: string, readRoots: string[], command: string[]): string[] {
+  return ['sandbox', '-P', ROOM_PROFILE, ...roomPermissionArgs(dir, readRoots), '-C', dir, '--', ...command];
+}
 export function reviewerRun(rp: string, dir: string, outFile: string, room?: ReviewerRoom): ReviewerRun | null {
   if (rp === 'codex') {
     if (room === undefined) {
@@ -755,14 +776,12 @@ export function reviewerRun(rp: string, dir: string, outFile: string, room?: Rev
     if (room.codexLegacy) {
       return { cmd: 'codex', args: ['exec', '--ephemeral', '-s', 'read-only', ...mcp, '-C', dir, '--skip-git-repo-check', '-o', outFile, '-'], env: {}, output: 'file' };
     }
-    const fs = [':minimal', dir, ...room.readRoots.filter((r) => r !== '' && r !== dir)].map((k) => `${JSON.stringify(k)}=${JSON.stringify('read')}`).join(', ');
     return {
       cmd: 'codex',
       args: [
         'exec', '--ephemeral',
         '-c', `default_permissions=${JSON.stringify(ROOM_PROFILE)}`,
-        '-c', `permissions.${ROOM_PROFILE}.filesystem={${fs}}`,
-        '-c', `permissions.${ROOM_PROFILE}.network.enabled=false`,
+        ...roomPermissionArgs(dir, room.readRoots),
         ...mcp,
         '-C', dir, '--skip-git-repo-check', '-o', outFile, '-',
       ],

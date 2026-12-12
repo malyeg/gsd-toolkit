@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { startServer } from './g4-env.ts';
+import { startServer, STUB_SANDBOX_JS } from './g4-env.ts';
 import type { Server } from './g4-env.ts';
 import {
   commit, exists, fails, fresh, git, gitOk, gitOut, gsdt, has, hasnt, is, ok, project, readLf, setStubDirs, stubNode, W, write,
@@ -17,7 +17,7 @@ const LOG = path.join(W, 'review-log.json');
 // With ACCEPT_DIR set it is the owner test's reviewer: it answers by the brief it gets (the
 // scenarios, the judging, the judging of the retry round), logs each call as a JSON line with the
 // room's files, and ACCEPT_MODE bends the answers.
-const REVIEWER_JS = (name: string): string => `
+const REVIEWER_JS = (name: string): string => `${name === 'codex' ? STUB_SANDBOX_JS : ''}
 const fs = require('fs');
 const path = require('path');
 const a = process.argv.slice(2);
@@ -793,6 +793,7 @@ type Call = { name: string; argv: string[]; cwd: string; stage: string; files: s
 const calls = (ph: Acc): Call[] => (exists(path.join(ph.dir, 'log.jsonl')) ? readLf(path.join(ph.dir, 'log.jsonl')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as Call) : []);
 const accOf = (ph: Acc): string => readLf(path.join(ph.pd, '07-ACCEPTANCE.md'));
 const testsOf = (ph: Acc): string => readLf(path.join(ph.pd, '07-ACCEPTANCE-TESTS.md'));
+const wallCalls = (ph: { dir: string }): { argv: string[]; mode: string }[] => (exists(path.join(ph.dir, 'wall.jsonl')) ? readLf(path.join(ph.dir, 'wall.jsonl')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as { argv: string[]; mode: string }) : []);
 const walkedIds = (ph: Acc): string[] => (exists(ph.walkLog) ? readLf(ph.walkLog).split('\n').filter((l) => l.startsWith('task\t')).map((l) => (JSON.parse(l.slice(5)) as { id: string }).id) : []);
 
 describe('gsdt-accept', () => {
@@ -963,6 +964,58 @@ describe('gsdt-accept', () => {
     r = accept(ph, ['run', '7'], { PATH: pathWithout('codex') });
     is('not installed: exit 3', r.status, 3, r.out);
     has('…reason', r.stderr, 'reason=not-installed');
+  });
+
+  it('the wall is checked once, with the run\'s own lines, before codex enters the room', () => {
+    const ph = accPhase();
+    const r = accept(ph, ['run', '7']);
+    is('exit 0', r.status, 0, r.out);
+    const wl = wallCalls(ph);
+    is('two sandbox reads: inside, then outside', wl.length, 2);
+    const run = (calls(ph)[0] as Call).argv;
+    for (const c of wl) {
+      is('codex sandbox -P gsdt_room', c.argv.slice(0, 2).join(' '), '-P gsdt_room');
+      const fsl = c.argv.find((x) => x.startsWith('permissions.gsdt_room.filesystem=')) ?? '';
+      ok('the same filesystem line as the run', fsl !== '' && run.includes(fsl), fsl);
+      ok('the same network line as the run', c.argv.includes('permissions.gsdt_room.network.enabled=false') && run.includes('permissions.gsdt_room.network.enabled=false'));
+      is('cat after --', c.argv[c.argv.indexOf('--') + 1], 'cat');
+    }
+    const [inside, outside] = wl.map((c) => c.argv[c.argv.length - 1] as string) as [string, string];
+    ok('the inside probe is in a room', path.basename(path.dirname(inside)).startsWith('gsdt-room-'), inside);
+    ok('the outside probe is a throwaway folder of the check, not the repo', path.basename(path.dirname(outside)).startsWith('gsdt-wallprobe-') && !outside.startsWith(ph.wt) && !outside.startsWith(ph.main), outside);
+    ok('…removed after', !exists(path.dirname(outside)));
+    ok('the probe is gone before the reviewer enters', !(calls(ph)[0] as Call).files.includes('.gsdt-wall-probe'));
+  });
+
+  it('no wall: exit 3 reason=no-wall, status: error, the reviewer never started', () => {
+    for (const mode of ['open', 'none', 'broken']) {
+      const ph = accPhase();
+      is(`${mode}: a pass first`, accept(ph, ['run', '7']).status, 0);
+      const before = calls(ph).length;
+      const r = accept(ph, ['run', '7', '--fresh'], { WALL_MODE: mode });
+      is(`${mode}: exit 3`, r.status, 3, r.out);
+      has(`${mode}: reason=no-wall`, r.stderr, 'reason=no-wall');
+      has(`${mode}: …says an update is needed`, r.stderr, 'Codex or the toolkit needs an update');
+      has(`${mode}: …status: error`, accOf(ph), /^status: error$/m);
+      hasnt(`${mode}: …no pass left`, accOf(ph), /\| pass \|/);
+      has(`${mode}: status says failed`, accept(ph, ['status', '7']).stdout, 'failed');
+      is(`${mode}: the reviewer never started`, calls(ph).length, before);
+      if (mode === 'open') has('open: says it read the outside file', r.stderr, 'read a file outside the room');
+      if (mode === 'none') has('none: says the inside read failed too', r.stderr, 'could not read a file inside the room');
+    }
+  });
+
+  it('no wall check with sandbox_mode in the user\'s Codex config (-s read-only) or a Claude reviewer', () => {
+    const home = fresh('codexhome');
+    write(path.join(home, 'config.toml'), 'sandbox_mode = "read-only"\n');
+    const ph = accPhase();
+    const r = accept(ph, ['run', '7'], { CODEX_HOME: home, WALL_MODE: 'open' });
+    is('legacy: exit 0', r.status, 0, r.out);
+    is('legacy: no sandbox call', wallCalls(ph).length, 0);
+    has('legacy: -s read-only', (calls(ph)[0] as Call).argv.join(' '), '-s read-only');
+    const cl = accPhase('review_provider = claude\n');
+    is('claude: exit 0', accept(cl, ['run', '7'], { WALL_MODE: 'open' }).status, 0);
+    is('claude: no sandbox call', wallCalls(cl).length, 0);
   });
 
   it('--print-brief and --from: a fallback helper, one stage at a time', () => {
@@ -1217,6 +1270,14 @@ describe('gsdt-accept audit', () => {
     is('usage limit: exit 3', l.status, 3, l.out);
     has('…reason', l.stderr, 'reason=usage-limit');
     has('…status: error', readLf(path.join(out, 'ACCEPTANCE.md')), /^status: error$/m);
+    // no wall: the reviewer never starts
+    const before = acalls(a).length;
+    const nw = audit(a, ['--phase', '7', '--out', out], { WALL_MODE: 'open' });
+    is('no wall: exit 3', nw.status, 3, nw.out);
+    has('…reason=no-wall', nw.stderr, 'reason=no-wall');
+    has('…status: error', readLf(path.join(out, 'ACCEPTANCE.md')), /^status: error$/m);
+    has('…FIXES.md says it could not run', readLf(path.join(out, 'FIXES.md')), 'reason=no-wall');
+    is('…the reviewer never started', acalls(a).length, before);
     clean(a);
   });
 

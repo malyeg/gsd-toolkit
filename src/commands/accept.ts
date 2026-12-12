@@ -62,9 +62,12 @@ passed gsdt-ui check. gsdt-flow-next says when the step is open.
 Exit: 0 done; 1 wrong place, missing file or refused (run: also when a
 scenario failed — read <P>-ACCEPTANCE.md); 3 the test could not run —
 reason=no-check | no-requirements | walk | usage-limit | not-installed |
-no-run-for-provider | empty | incomplete — <P>-ACCEPTANCE.md says status: error
-(a fallback answer that does not count, or no requirements, records nothing);
-64 usage.
+no-run-for-provider | no-wall | empty | incomplete — <P>-ACCEPTANCE.md says
+status: error (a fallback answer that does not count, or no requirements,
+records nothing); 64 usage. no-wall: before a Codex reviewer enters the room,
+codex sandbox must fail to read a file outside it and read one inside it;
+when it does not, Codex or the toolkit needs an update and the reviewer is
+never started.
 
 \`acceptance = off\` in .gsd.conf turns the test off for the repo.
 
@@ -99,7 +102,7 @@ judging. Nothing is written into the repo; nothing reads an audit.
 Exit (audit): 0 it ran (also with fail lines — the report is the result);
 3 it could not run — reason=no-phase | no-requirements | no-pages | pages |
 app | remote | pictures | walk | usage-limit | not-installed |
-no-run-for-provider | empty | incomplete (ACCEPTANCE.md and FIXES.md in --out
+no-run-for-provider | no-wall | empty | incomplete (ACCEPTANCE.md and FIXES.md in --out
 say so); 64 usage.
 `;
 
