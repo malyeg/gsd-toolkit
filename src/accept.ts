@@ -75,7 +75,7 @@ function headerOf(ls: string[]): { header: Map<string, string>; end: number } {
   const header = new Map<string, string>();
   let i = 0;
   for (; i < ls.length; i++) {
-    const m = /^([a-z]+):[ \t]*(.*?)[ \t]*$/.exec(ls[i] as string);
+    const m = /^([a-z][a-z-]*):[ \t]*(.*?)[ \t]*$/.exec(ls[i] as string);
     if (!m) break;
     if (!header.has(m[1] as string)) header.set(m[1] as string, m[2] as string);
   }
@@ -155,6 +155,8 @@ export type AcceptWrite = {
   n: string;
   p: string;
   reviewer: string;
+  /** the reviewer is the builder's own AI: a `same-ai: yes` line (words, never a gate) */
+  sameAi?: boolean;
   /** passed | failed | error | retry */
   status: 'passed' | 'failed' | 'error' | 'retry';
   capture?: string;
@@ -180,6 +182,7 @@ export type AcceptWrite = {
 /** The text of <P>-ACCEPTANCE.md (the one writer). Ends with a newline. */
 export function acceptText(w: AcceptWrite): string {
   const h: [string, string][] = [['reviewer', w.reviewer]];
+  if (w.sameAi === true) h.push(['same-ai', 'yes']);
   if (w.status !== 'error') {
     h.push(['capture', w.capture ?? '']);
     h.push(['spec', w.spec ?? '']);
@@ -959,6 +962,8 @@ export type AcceptRun = {
   /** the reviewer: review_provider, the name the files carry, the wall, the env names it never gets */
   rp: string;
   who: string;
+  /** the reviewer is the builder's own AI (reviewerFor's warning): the files say same-ai: yes */
+  sameAi?: boolean;
   wall: ReviewerRoom;
   secrets: string[];
   fresh: boolean;
@@ -1011,10 +1016,10 @@ export function acceptOwnerLines(acc: string): AcceptOwner[] {
 }
 
 /** record status: error — never an older pass left in place; the owner lines are kept */
-export function acceptRecordError(paths: AcceptPaths, o: { n: string; p: string; who: string; reason: string; detail: string; by?: string; label?: string }): void {
+export function acceptRecordError(paths: AcceptPaths, o: { n: string; p: string; who: string; reason: string; detail: string; by?: string; label?: string; sameAi?: boolean }): void {
   mkdirSync(path.dirname(paths.acc), { recursive: true });
   const owner = o.by !== undefined ? [] : acceptOwnerLines(paths.acc);
-  writeFileSync(paths.acc, acceptText({ n: o.n, p: o.p, reviewer: o.who, status: 'error', reason: o.reason, error: o.detail, date: domainToday(), results: [], owner, by: o.by, label: o.label }));
+  writeFileSync(paths.acc, acceptText({ n: o.n, p: o.p, reviewer: o.who, sameAi: o.sameAi, status: 'error', reason: o.reason, error: o.detail, date: domainToday(), results: [], owner, by: o.by, label: o.label }));
 }
 
 /** run the reviewer once in the room; the answer, or AcceptCannot */
@@ -1152,7 +1157,7 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       const got: AcceptResult[] = j.results.map((x) => ({ id: x.id, verdict: x.verdict, name: nameOf(x.id), saw: x.saw, picture: x.picture }));
       const results = s.stage === 'judge-retry' ? s.prior.map((x) => got.find((y) => y.id === x.id) ?? x) : got;
       const owner = r.audit ? [] : acceptOwnerLines(P.acc);
-      const base = { n: r.n, p: r.p, reviewer: r.who, capture: r.capture, spec: r.spec.hash, read: r.spec.read, date: domainToday(), results, owner, ...by };
+      const base = { n: r.n, p: r.p, reviewer: r.who, sameAi: r.sameAi, capture: r.capture, spec: r.spec.hash, read: r.spec.read, date: domainToday(), results, owner, ...by };
       if (j.retries.length > 0) {
         // the retried scenarios replace the old ones; they are walked and judged once more
         const scen = s.tests.scenarios.map((x) => j.retries.find((y) => y.id === x.id) ?? x);

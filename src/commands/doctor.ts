@@ -630,6 +630,15 @@ class Doctor {
           tip(`legacy 'provider' key is supported but redundant — gsdt-init --providers ${configuredList} --no-launch migrates it`);
         }
       }
+      // T094 (a warning): the set reviewer is one of the agents that build, so it may review its own
+      // work. Not set is fine: reviewerFor (src/provider.ts) then takes the other agent.
+      if (reviewProvider !== '' && splitComma(configuredList).includes(reviewProvider)) {
+        this.warn(
+          `review_provider = ${reviewProvider} is also a builder in providers (${configuredList}): a ${reviewProvider} session's work is reviewed by ${reviewProvider}`,
+          `set review_provider in .gsd.conf to an agent that does not build, or remove the key (then the reviewer is the other agent than the session's)`,
+          'T094',
+        );
+      }
       for (const cp of splitComma(configuredList)) {
         if (providerGone(cp)) continue; // T061
         if (!providerKnown(cp)) {

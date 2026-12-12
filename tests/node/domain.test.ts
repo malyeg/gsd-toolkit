@@ -133,6 +133,58 @@ describe('gsdt-reqs review', () => {
     has('published', reviewOf(ph), /^reviewer: claude$/);
   });
 
+  it('the reviewer per session (reviewerFor): the other agent when not set; the same AI warns and says same-ai: yes', () => {
+    const SAME = '⚠ gsdt-reqs review: the reviewer is the same AI as the builder';
+    // not set: a Codex session gets claude, a Claude session and one not known get codex
+    for (const [session, want] of [['codex', 'claude'], ['claude', 'codex'], ['', 'codex']] as const) {
+      const ph = phase();
+      rmSync(LOG, { force: true });
+      const r = reqs(ph, ['review', '7'], { GSD_SESSION_PROVIDER: session });
+      is(`session '${session}', not set: exit 0`, r.status, 0, r.out);
+      is(`session '${session}', not set: ${want} runs`, log().name, want);
+      hasnt(`session '${session}', not set: no warning`, r.stderr, SAME);
+      hasnt(`session '${session}', not set: no same-ai line`, reviewOf(ph), /^same-ai:/m);
+    }
+    // set to the session's own agent: used, the warning on stderr, same-ai: yes in the header; the file counts
+    for (const own of ['codex', 'claude']) {
+      const ph = phase('targeted', `review_provider = ${own}\n`);
+      rmSync(LOG, { force: true });
+      const r = reqs(ph, ['review', '7'], { GSD_SESSION_PROVIDER: own });
+      is(`${own} reviews ${own}: exit 0`, r.status, 0, r.out);
+      is(`${own} reviews ${own}: ${own} runs`, log().name, own);
+      has(`${own} reviews ${own}: the warning`, r.stderr, `${SAME} (review_provider = ${own}, and ${own} runs this session)`);
+      const t = reviewOf(ph);
+      has(`${own}: the header says same-ai: yes`, t, new RegExp(`^draft: [0-9a-f]{64}\nreviewer: ${own}\ndate: [0-9-]+\nsame-ai: yes\n\n`));
+      is(`${own}: the step goes on (the file counts)`, step(ph), 'gap-review');
+      has(`${own}: …waiting for the answers, not a new review`, gsdt('flow-next', ['7', '--repo', ph.wt]).stdout, '## Answers');
+      answerAll(ph, 2);
+      is(`${own}: answered → approve`, step(ph), 'approve');
+    }
+    // set to another agent: as before
+    const ph = phase('targeted', 'review_provider = claude\n');
+    const r = reqs(ph, ['review', '7'], { GSD_SESSION_PROVIDER: 'codex' });
+    is('a Codex session, review_provider = claude: exit 0', r.status, 0, r.out);
+    hasnt('…no warning', r.stderr, SAME);
+    // a fallback helper is not the repo's reviewer: no warning, no line
+    const fb = phase('targeted', 'review_provider = codex\n');
+    const f = reqs(fb, ['review', '7', '--from', ANSWER, '--reviewer', 'claude (fallback: test)'], { GSD_SESSION_PROVIDER: 'codex' });
+    is('--from: exit 0', f.status, 0, f.out);
+    hasnt('--from: no same-ai line', reviewOf(fb), /^same-ai:/m);
+  });
+
+  it('a full phase: same-ai: yes stays in the header when the second review and --no-second are added', () => {
+    const f = phase('full', 'review_provider = codex\n');
+    is('review', reqs(f, ['review', '7'], { GSD_SESSION_PROVIDER: 'codex' }).status, 0);
+    const n = gsdt('flow-next', ['7', '--repo', f.wt], { env: { GSD_SESSION_PROVIDER: 'codex' } }).stdout;
+    has('the gap-review note says the same AI first', n, /^note=the reviewer is the same AI as the builder \(review_provider = codex, and codex runs this session\): name another reviewer in \.gsd\.conf, or remove the key\. /m);
+    hasnt('a Claude session: no warning in the note', gsdt('flow-next', ['7', '--repo', f.wt], { env: { GSD_SESSION_PROVIDER: 'claude' } }).stdout, 'same AI');
+    is('--no-second', reqs(f, ['review', '7', '--no-second', 'the user said one is enough']).status, 0);
+    const t = reviewOf(f);
+    has('both lines in the header', t, /^same-ai: yes\nsecond: none — the user said one is enough\n\n/m);
+    answerAll(f, 2);
+    is('answered → approve', step(f), 'approve');
+  });
+
   it('exit 3, nothing published: empty answer with exit 0, usage limit, incomplete, no run, not installed, draft changed', () => {
     const cases: [string, Record<string, string>, string, RegExp][] = [
       ['empty', { REVIEW_MODE: 'empty' }, '', /reason=empty/],
@@ -1001,6 +1053,27 @@ describe('gsdt-accept', () => {
     is('claude', c.name, 'claude');
     is('argv', JSON.stringify(c.argv), JSON.stringify(['--restricted', '--strict-mcp-config', '--permission-prompts', 'none', '--tools', 'Read,Grep,Glob', '-p', '-']));
     ok('cwd = the room', path.basename(c.cwd).startsWith('gsdt-room-'));
+  });
+
+  it('the reviewer per session: not set → the other agent; the same AI → the warning and same-ai: yes; the file counts', () => {
+    const un = accPhase();
+    const r0 = accept(un, ['run', '7'], { GSD_SESSION_PROVIDER: 'codex' });
+    is('a Codex session, not set: exit 0', r0.status, 0, r0.out);
+    is('…claude runs', (calls(un)[0] as Call).name, 'claude');
+    hasnt('…no same-ai line', accOf(un), /^same-ai:/m);
+    const own = accPhase('review_provider = codex\n');
+    const r = accept(own, ['run', '7'], { GSD_SESSION_PROVIDER: 'codex' });
+    is('codex reviews codex: exit 0', r.status, 0, r.out);
+    is('…codex runs', (calls(own)[0] as Call).name, 'codex');
+    has('…the warning on stderr', r.stderr, '⚠ gsdt-accept run: the reviewer is the same AI as the builder (review_provider = codex, and codex runs this session)');
+    has('…same-ai: yes under the reviewer line', accOf(own), /^reviewer: codex\nsame-ai: yes\ncapture: /);
+    has('…it still passed', accOf(own), /^status: passed$/m);
+    is('…and it is done: nothing to run again', accept(own, ['run', '7'], { GSD_SESSION_PROVIDER: 'codex' }).status, 0);
+    const cl = accPhase('review_provider = codex\n');
+    const c = accept(cl, ['run', '7'], { GSD_SESSION_PROVIDER: 'claude' });
+    is('a Claude session, review_provider = codex: exit 0', c.status, 0, c.out);
+    hasnt('…no warning', c.stderr, 'same AI');
+    hasnt('…no line', accOf(cl), /^same-ai:/m);
   });
 
   it('refusals: not in a phase worktree, no screens, acceptance = off; usage → 64', () => {

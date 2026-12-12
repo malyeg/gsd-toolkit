@@ -15,6 +15,7 @@ import { uiAgree, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPha
 import { domainGate } from './domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from './stack.ts';
 import { acceptStep } from './accept.ts';
+import { reviewerFor, sessionProvider } from './provider.ts';
 
 export type GuardResult = { rc: number; stdout: string; stderr: string };
 export type GuardOpts = {
@@ -451,7 +452,7 @@ export function guard(opts: GuardOpts): GuardResult {
       if (` ${args} `.includes(' --gaps-only ')) break;
       if ((r = stackWaits())) return r;
       if ((r = need('REVIEWS.md', 'the cross-AI plan review', `/gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews`))) return r;
-      const rp = confGet(main, 'review_provider');
+      const rp = reviewerFor(main, sessionProvider(env)).reviewer;
       // a phase that ran a plan keeps the old answer for a file with no reviewer section
       let ran = false;
       try {
@@ -459,7 +460,7 @@ export function guard(opts: GuardOpts): GuardResult {
       } catch {
         ran = false;
       }
-      const why = reviewsProblem(`${pdir}/${P}-REVIEWS.md`, rp || 'codex', ran);
+      const why = reviewsProblem(`${pdir}/${P}-REVIEWS.md`, rp, ran);
       if (why !== null) {
         return block(
           `BLOCKED (flow = strict): /${shown} ${N} needs a usable ${P}-REVIEWS.md — ${why}.`,

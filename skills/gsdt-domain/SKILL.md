@@ -533,7 +533,8 @@ the room, the scenarios, the walk and the judging.
   this machine is refused (exit 3 `reason=remote`); `--remote` only with the
   owner's yes, knowing the test writes there.
 - **The reviewer**: the repo's `review_provider`. Outside a set-up repo,
-  `--reviewer <claude|codex|agy|custom>` (default `codex`). `agy` / `custom`:
+  `--reviewer <claude|codex|agy|custom>` (default: the other agent than yours,
+  `codex` when not known). `agy` / `custom`:
   `--print-brief`, then `--from <file> --reviewer "<who> (fallback: <why>)"`,
   as above — keep the same `--out <dir>` for every stage.
 - **The result** is in `--out` (default a new folder in the temp dir, never

@@ -30,6 +30,8 @@ for (const k of Object.keys(process.env)) {
   if (/^(GSD_|CLAUDE_|CODEX_|CLICKUP_)/.test(k)) delete process.env[k];
 }
 process.env.GSD_NO_UPDATE_CHECK = '1';
+// the agent this session runs in is pinned to 'not known': a run inside Claude Code (CLAUDECODE set) or Codex gives the same results as CI
+process.env.GSD_SESSION_PROVIDER = '';
 
 const roots: string[] = [];
 /** A fresh temp dir (real path, so it equals what git and the commands print). */

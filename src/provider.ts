@@ -102,6 +102,43 @@ export function providerReviewFlag(p: string): string | null {
   return p === 'claude' || p === 'codex' || p === 'agy' ? `--${p}` : null;
 }
 
+/**
+ * The variables Codex gives a command it runs. The names are in the Codex 0.177.3 binary, but that
+ * they reach a shell command is not checked yet — to confirm: plan probe P1 (docs/plan-codex-gaps.md).
+ */
+export const CODEX_SESSION_VARS = ['CODEX_THREAD_ID', 'CODEX_SANDBOX'] as const;
+
+/**
+ * Which agent runs this command: `claude`, `codex`, `custom`, or '' (not known). `GSD_SESSION_PROVIDER`
+ * first (tests pin it; set but empty = not known), then Claude Code's own variables (both are set in a
+ * command Claude Code runs), then Codex's. Never a guess beyond that.
+ */
+export function sessionProvider(env: NodeJS.ProcessEnv = process.env): string {
+  const pinned = env.GSD_SESSION_PROVIDER;
+  if (pinned !== undefined) return pinned === 'claude' || pinned === 'codex' || pinned === 'custom' ? pinned : '';
+  if ((env.CLAUDECODE ?? '') !== '' || (env.CLAUDE_CODE_ENTRYPOINT ?? '') !== '') return 'claude';
+  if (CODEX_SESSION_VARS.some((k) => (env[k] ?? '') !== '')) return 'codex';
+  return '';
+}
+
+export const SAME_AI_WARNING = 'the reviewer is the same AI as the builder';
+
+/**
+ * THE answer to "who reviews" for a `review_provider` value (`key`, '' = not set) and the session's
+ * agent (`sessionProvider`). Not set: the other agent (`claude` for a Codex session, `codex` for a
+ * Claude session or one not known). Set: that value, as written (the callers still check it is a
+ * reviewer); set to the session's own agent, it is used and `warning` says so (a warning, never a gate).
+ */
+export function reviewerPick(key: string, session: string): { reviewer: string; warning: string } {
+  if (key === '') return { reviewer: session === 'codex' ? 'claude' : 'codex', warning: '' };
+  return { reviewer: key, warning: session !== '' && key === session ? SAME_AI_WARNING : '' };
+}
+
+/** reviewerPick for a repo: its `.gsd.conf` `review_provider` */
+export function reviewerFor(repo: string, session: string): { reviewer: string; warning: string } {
+  return reviewerPick(confGet(repo, 'review_provider'), session);
+}
+
 /** gsd_provider_ui_tip — null when there is none */
 export function providerUiTip(p: string): string | null {
   if (p === 'claude') {

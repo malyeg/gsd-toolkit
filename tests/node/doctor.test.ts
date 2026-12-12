@@ -483,6 +483,44 @@ describe('tracker* keys: gsdt-tracker reads them, doctor never runs it', () => {
   });
 });
 
+describe('T094: the set reviewer is also a builder (a warning)', () => {
+  const bak = path.join(WORK, 'conf-t094.bak');
+  const findings = (): string => OUT.slice(OUT.indexOf('"findings":'), OUT.indexOf('"warnings":'));
+  const warnings = (): string => OUT.slice(OUT.indexOf('"warnings":'), OUT.indexOf('"updates":'));
+  const withConf = (extra: string, fn: () => void): void => {
+    writeFileSync(bak, read(path.join(R, '.gsd.conf')));
+    try {
+      appendTo(path.join(R, '.gsd.conf'), extra);
+      fn();
+    } finally {
+      writeFileSync(path.join(R, '.gsd.conf'), read(bak));
+    }
+  };
+  it('providers claude,codex and review_provider = codex → T094, a warning only', () => {
+    withConf('providers = claude,codex\nreview_provider = codex\n', () => {
+      json(R);
+      has(/"warnings":\[[^\]]*"code":"T094","message":"review_provider = codex is also a builder in providers \(claude,codex\)/);
+      assert.doesNotMatch(findings(), /T094/);
+    });
+  });
+  it('review_provider = claude with the default providers (claude) → T094', () => {
+    withConf('review_provider = claude\n', () => {
+      json(R);
+      assert.match(warnings(), /"T094"/);
+    });
+  });
+  it('review_provider not set, or set to an agent that does not build → no T094', () => {
+    withConf('providers = claude,codex\n', () => {
+      json(R);
+      hasnt('T094');
+    });
+    withConf('providers = claude\nreview_provider = codex\n', () => {
+      json(R);
+      hasnt('T094');
+    });
+  });
+});
+
 describe('flow debt: flow_skip leaves out single phases (T040)', () => {
   const S = path.join(WORK, 'skip');
   it('no flow_skip → 3 phases in debt', () => {

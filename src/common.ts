@@ -402,7 +402,7 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
     if (sec !== '' && nonBlank) {
       lines++;
       const l = asciiLower(line);
-      if (/hit your usage limit/.test(l)) mark = 'usage limit hit';
+      if (GAP_USAGE_LIMIT_RE.test(l)) mark = 'usage limit hit';
       else if (mark === '' && /failed or returned empty|returned empty content/.test(l)) mark = 'reviewer failed';
     }
   }
@@ -415,8 +415,12 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
 
 // ── the gap review (<P>-GAP-REVIEW.md, docs/plan-gsdt-domain.md §6) ────────
 
-/** A reviewer's usage-limit message: such an answer is never a pass (Codex exits 0 with it). */
-export const GAP_USAGE_LIMIT_RE = /hit your usage limit|usage limit reached|reached your usage limit/i;
+/**
+ * A reviewer's usage-limit message: such an answer is never a pass (Codex exits 0 with it). Codex:
+ * "You've hit your usage limit"; Claude Code: "You've hit your 5-hour limit · resets 4:20am (…)" (the
+ * one Claude wording seen in a real session). reviewsProblem, gapReviewProblem and acceptanceProblem use it.
+ */
+export const GAP_USAGE_LIMIT_RE = /hit your usage limit|usage limit reached|reached your usage limit|hit your 5-hour limit/i;
 
 /** One reviewer's part of a gap review: the text, and the ids of its `### G<n>` findings. */
 export type GapPart = { who: string; text: string; findings: number[] };
@@ -456,7 +460,7 @@ export function gapReviewParse(text: string): GapReview {
   let i = 0;
   // the header: `key: value` lines at the top, up to the first other line
   for (; i < ls.length; i++) {
-    const m = /^([a-z]+):[ \t]*(.*?)[ \t]*$/.exec(ls[i] as string);
+    const m = /^([a-z][a-z-]*):[ \t]*(.*?)[ \t]*$/.exec(ls[i] as string);
     if (!m) break;
     if (!header.has(m[1] as string)) header.set(m[1] as string, m[2] as string);
   }

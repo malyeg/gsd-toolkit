@@ -104,6 +104,20 @@ describe('gsdt-flow-next — the acceptance step', () => {
     assert.equal((JSON.parse(next(wt, '--json').stdout.trim()) as { step: string }).step, 'acceptance');
   });
 
+  it('the reviewer per session: the other agent when not set; the same AI is said first in the note', () => {
+    const at = (wt: string, session: string): string => gsdt('flow-next', ['5', '--repo', wt], { env: { GSD_SESSION_PROVIDER: session, GSD_TRACKER: undefined } }).stdout;
+    const SAME = /^note=the reviewer is the same AI as the builder \(review_provider = codex, and codex runs this session\): name another reviewer in \.gsd\.conf, or remove the key\. the owner test never ran/m;
+    const unset = phase('rv-unset');
+    has('a Codex session, not set: the reviewer is claude', at(unset.wt, 'codex'), 'the reviewer (claude) plays the business owner');
+    has('a Claude session, not set: codex', at(unset.wt, 'claude'), 'the reviewer (codex) plays the business owner');
+    hasnt('…no warning', at(unset.wt, 'codex'), 'same AI');
+    const own = phase('rv-own', 'base = develop\ninstall = none\nreview_provider = codex\n');
+    const o = at(own.wt, 'codex');
+    assert.deepEqual(vals(o, 'step'), ['acceptance'], o);
+    has('a Codex session, review_provider = codex: the warning first', o, SAME);
+    hasnt('a Claude session, review_provider = codex: no warning', at(own.wt, 'claude'), 'same AI');
+    hasnt('a session not known: no warning', at(own.wt, ''), 'same AI');
+  });
   it('gsdt-list: the in-flight line of the phase names the step (it asks flowNext)', () => {
     const { main } = phase('list');
     const r = gsdt('list', [], { cwd: main, env: { GSD_TRACKER: undefined } });
