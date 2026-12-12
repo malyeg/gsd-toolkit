@@ -127,7 +127,9 @@ export function baseEnv(extra: Record<string, string | undefined> = {}): NodeJS.
     if (/^(GSD_|CLAUDE_|CODEX_|GIT_|XDG_|NPM_CONFIG_|npm_config_|CI$)/i.test(k)) continue;
     env[k] = v;
   }
+  // the agent this session runs in is pinned to 'not known': a run inside Claude Code (CLAUDECODE set) or Codex gives the same results as CI
   Object.assign(env, {
+    GSD_SESSION_PROVIDER: '',
     GIT_CONFIG_GLOBAL: emptyGitConfig(), GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
     GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t',
     LANG: 'en_US.UTF-8',

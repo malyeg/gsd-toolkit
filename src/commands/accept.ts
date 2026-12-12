@@ -9,7 +9,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { acceptanceProblem, base, chomp, commandOnPath, confGet, git, isDir, isFile, phaseBranch, phaseDir, toolkitRepo } from '../common.ts';
+import { acceptanceProblem, base, chomp, commandOnPath, git, isDir, isFile, phaseBranch, phaseDir, toolkitRepo } from '../common.ts';
 import {
   AcceptCannot, AcceptNotTaken, acceptAuditInputs, acceptCoverage, acceptFiles, acceptFixesText, acceptParse, acceptPaths, acceptPipeline, acceptRecordError,
   acceptRoomRemove, acceptRoomWall, acceptSecretNames, acceptSpec, acceptStage, acceptStep, acceptTestsRead, acceptText, acceptUrlLocal, acceptWidth,
@@ -19,7 +19,7 @@ import type { AcceptFiles, AcceptOwner, AcceptPaths, AcceptResult, AcceptWalker 
 import { DOMAIN_DIR, domainToday } from '../domain.ts';
 import { cli, phasePlace, place, Quit, readFromFile, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { GSD_GEMINI_GONE, providerGone, REVIEWER_CHOICES, reviewerKnown, reviewerRun, shellQuote } from '../provider.ts';
+import { GSD_GEMINI_GONE, providerGone, REVIEWER_CHOICES, reviewerFor, reviewerKnown, reviewerPick, reviewerRun, sessionProvider, shellQuote } from '../provider.ts';
 import { relUnder } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
 import { uiCheckState, uiField, uiFm, uiTasks } from '../ui.ts';
@@ -90,8 +90,10 @@ judging. Nothing is written into the repo; nothing reads an audit.
                 pictures (pictures/) and the walk (walk/). Default: a new
                 folder in the temp dir. Never inside the repo; a folder that
                 is not empty only when an audit wrote it
-  --reviewer    outside a set-up repo: the reviewer (default codex; claude,
-                codex, agy or custom). In a set-up repo it is review_provider.
+  --reviewer    outside a set-up repo: the reviewer (claude, codex, agy or
+                custom; default: the other agent than the one that runs this
+                session, codex when not known). In a set-up repo it is
+                review_provider.
                 With --from: the helper's name, "<who> (fallback: <why>)"
   --remote      allow a url: that is not this machine (localhost, 127.0.0.1,
                 ::1): the test writes to the app — it really books the visit
@@ -130,14 +132,18 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
     throw new Quit(3);
   }
   if (step.state === 'none') die(`phase ${n} has no owner test: ${step.why}`);
-  const rp = confGet(main, 'review_provider') || 'codex';
+  const rv = reviewerFor(main, sessionProvider());
+  const rp = rv.reviewer;
   const fallback = o.printBrief || o.from !== '';
   const who = o.from !== '' ? o.reviewer.trim() : rp;
+  // the reviewer is the builder's own AI: said on stderr and in the file (words, never a gate)
+  const sameAi = rv.warning !== '' && !fallback;
+  if (sameAi) err(`⚠ gsdt-accept run: ${rv.warning} (review_provider = ${rp}, and ${rp} runs this session); name another reviewer in .gsd.conf, or remove the key\n`);
   const cmd = `gsdt-accept run ${n}`;
   // with --print-brief, stdout is the brief: every other line goes to stderr
   const note = (x: string): void => (o.printBrief ? err(`${x}\n`) : say(x));
   const cannot = (e: AcceptCannot): never => {
-    acceptRecordError(paths, { n, p, who: who || rp, reason: e.reason, detail: e.detail });
+    acceptRecordError(paths, { n, p, who: who || rp, reason: e.reason, detail: e.detail, sameAi });
     err(`✖ gsdt-accept run: the owner test could not run — reason=${e.reason}: ${e.detail}\n`);
     err(`  recorded in ${rel(F.acc)} (status: error)\n`);
     if (e.next !== '') err(`  next: ${e.next}\n`);
@@ -181,7 +187,7 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
         user: jobs.user, jobs: jobs.jobs, pages: layoutPagesOf(F.layout), domainDir: isDir(domainDir) ? domainDir : '',
         pictures: { dir: F.shots, list: checkPictures(F.check) }, hide: [top, main],
       },
-      capture, width, paths, walker, rp, who, wall: acceptRoomWall(), secrets: acceptSecretNames(F.layout),
+      capture, width, paths, walker, rp, who, sameAi, wall: acceptRoomWall(), secrets: acceptSecretNames(F.layout),
       fresh: o.fresh, printBrief: o.printBrief, from: o.from !== '' ? readFromFile(C, o.from) : null, cmd, note, print: out,
     });
     if (res.kind === 'printed') return 0;
@@ -270,7 +276,7 @@ function doOverrule(repo: string, n0: string, id0: string, by0: string): number 
   if (d.owner.some((x) => x.id === id)) die(`${id} already has the owner's word: ${d.owner.find((x) => x.id === id)?.text}`);
   const owner = [...d.owner, { id, text: `accepted ${domainToday()} ${by}` }];
   const h = (k: string): string => d.header.get(k) ?? '';
-  writeFileSync(F.acc, acceptText({ n, p, reviewer: h('reviewer'), status: h('status') as 'passed' | 'failed', capture: h('capture'), spec: h('spec'), read: h('read'), date: h('date'), results: d.results, owner }));
+  writeFileSync(F.acc, acceptText({ n, p, reviewer: h('reviewer'), sameAi: h('same-ai') === 'yes', status: h('status') as 'passed' | 'failed', capture: h('capture'), spec: h('spec'), read: h('read'), date: h('date'), results: d.results, owner }));
   if (landed) {
     say(`✔ ${rel(F.acc)}: ${id} accepted by the owner (${by}) — commit it on the base:`);
     say(`  git add ${shellQuote(rel(F.acc))} && git commit -m "accept: phase ${n} ${id} accepted by the owner"`);
@@ -363,17 +369,23 @@ function doAudit(repo: string, o: AuditOpts): number {
   const top = t.status === 0 ? chomp(t.stdout) : '';
   const main = top !== '' ? place(C, top).main : '';
 
-  // the reviewer: the repo's review_provider; outside a set-up repo --reviewer (default codex)
+  // the reviewer (reviewerFor): the repo's review_provider; outside a set-up repo --reviewer
+  // (default: the other agent than the one that runs this session)
   const setUp = main !== '' && toolkitRepo(main);
-  let rp = (setUp ? confGet(main, 'review_provider') : '') || 'codex';
+  const session = sessionProvider();
+  let rv = setUp ? reviewerFor(main, session) : reviewerPick('', session);
+  let rp = rv.reviewer;
   const picked = o.reviewerSet && o.from === '';
   if (picked) {
     if (setUp) usage(`--reviewer: this repo's reviewer is its review_provider (${rp}); --reviewer picks one only outside a set-up repo (with --from it names the helper)`);
-    rp = o.reviewer.trim();
+    rv = reviewerPick(o.reviewer.trim(), session);
+    rp = rv.reviewer;
   }
   if (providerGone(rp)) usage(`${picked ? '--reviewer' : 'review_provider'} = gemini: ${GSD_GEMINI_GONE}; use ${REVIEWER_CHOICES}`);
   if (picked && !reviewerKnown(rp)) usage(`--reviewer ${rp}: unknown; use ${REVIEWER_CHOICES}`);
   const who = o.from !== '' ? o.reviewer.trim() : rp;
+  const sameAi = rv.warning !== '' && o.from === '' && !o.printBrief;
+  if (sameAi) err(`⚠ gsdt-accept audit: ${rv.warning} (${picked ? '--reviewer' : 'review_provider'} = ${rp}, and ${rp} runs this session)\n`);
   // the helper's answer is read first: a missing file is the command line's fault (64)
   if (o.from !== '' && !isFile(o.from)) usage(`--from: no such file: ${o.from}`);
   const fromText = o.from !== '' ? readText(o.from) : null;
@@ -409,7 +421,7 @@ function doAudit(repo: string, o: AuditOpts): number {
   const cannot = (reason: string, detail: string, next: string): never => {
     err(`✖ gsdt-accept audit: the owner test could not run — reason=${reason}: ${detail}\n`);
     if (outDir !== '' && isDir(outDir)) {
-      acceptRecordError(pathsOf(outDir), { n, p, who: who || rp, reason, detail, by: cmd, label });
+      acceptRecordError(pathsOf(outDir), { n, p, who: who || rp, reason, detail, by: cmd, label, sameAi });
       writeFileSync(fixesOf(outDir), acceptFixesText({ label, cmd, date: domainToday(), results: [], tests: null, picDir: 'walk', error: `reason=${reason}: ${detail}` }));
       writeFileSync(`${outDir}/${AUDIT_MARK}`, `${cmd}\n`);
       err(`  recorded in ${outDir}/ACCEPTANCE.md (status: error)\n`);
@@ -499,7 +511,7 @@ function doAudit(repo: string, o: AuditOpts): number {
         user: jobs.user, jobs: jobs.jobs, pages: layoutPagesOf(inp.pages), domainDir: domainDir !== '' && isDir(domainDir) ? domainDir : '',
         pictures: { dir: PIC, list: checkPictures(SHOTS) }, hide,
       },
-      capture, width, paths: P, walker, rp, who, wall: acceptRoomWall(), secrets: acceptSecretNames(inp.pages),
+      capture, width, paths: P, walker, rp, who, sameAi, wall: acceptRoomWall(), secrets: acceptSecretNames(inp.pages),
       fresh: !goOn, printBrief: o.printBrief, from: fromText, cmd, note, print: out, audit: true,
     });
     if (res.kind === 'printed') {

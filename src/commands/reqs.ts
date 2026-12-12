@@ -7,12 +7,12 @@
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { chomp, commandOnPath, confGet, gapAnswerProblem, git, GAP_USAGE_LIMIT_RE, gapReviewParse, gapReviewProblem, isFile, lf } from '../common.ts';
+import { chomp, commandOnPath, gapAnswerProblem, git, GAP_USAGE_LIMIT_RE, gapReviewParse, gapReviewProblem, isFile, lf } from '../common.ts';
 import { briefingLevel, DOMAIN_DIR, domainGate, domainHash, domainHashFile, domainSources, domainToday, fileKey, gitIgnored, plainSpecs } from '../domain.ts';
 import { cli, phasePlace as cliPhasePlace, Quit, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace as DomainPhasePlace } from '../domain-cli.ts';
 import { reviewBrief } from '../domain-text.ts';
-import { reviewerRun } from '../provider.ts';
+import { reviewerFor, reviewerRun, sessionProvider } from '../provider.ts';
 import { spawnSyncX as spawnSync } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
 
@@ -164,13 +164,19 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
   let answer: string;
   let reviewer: string;
   let fallback = false;
+  let sameAi = false;
   if (o.from !== '') {
     if (o.reviewer.trim() === '') usage('--from needs --reviewer "<who> (fallback: <why>)"');
     answer = readFromFile(o.from);
     reviewer = o.reviewer.trim();
     fallback = true;
   } else {
-    const rp = confGet(main, 'review_provider') || 'codex';
+    const rv = reviewerFor(main, sessionProvider());
+    const rp = rv.reviewer;
+    if (rv.warning !== '') {
+      err(`⚠ gsdt-reqs review: ${rv.warning} (review_provider = ${rp}, and ${rp} runs this session); name another reviewer in .gsd.conf, or remove the key\n`);
+      sameAi = true;
+    }
     const tmp = mkdtempSync(path.join(tmpdir(), 'gsdt-reqs-'));
     try {
       const outFile = path.join(tmp, 'answer.md');
@@ -208,6 +214,8 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
     ['reviewer', reviewer],
     ['date', domainToday()],
   ];
+  // the reviewer is the builder's own AI: said in the file too (words, never a gate)
+  if (sameAi) head.push(['same-ai', 'yes']);
   if (fallback && level === 'full') {
     head.push(['second', "none — the first review is a fallback: the repo's reviewer could not run, and two helpers of one agent are not two different readers"]);
   }
@@ -233,7 +241,7 @@ function setHeader(text: string, key: string, value: string): string {
   const ls = lf(text).split('\n');
   let last = -1;
   for (let i = 0; i < ls.length; i++) {
-    const m = /^([a-z]+):/.exec(ls[i] as string);
+    const m = /^([a-z][a-z-]*):/.exec(ls[i] as string);
     if (!m) break;
     if (m[1] === key) {
       ls[i] = `${key}: ${value}`;

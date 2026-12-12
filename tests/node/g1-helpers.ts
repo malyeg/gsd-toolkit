@@ -46,7 +46,9 @@ export function env(extra: Record<string, string | undefined> = {}): NodeJS.Proc
     e[k] = v;
   }
   const hostPath = process.env.PATH ?? process.env.Path ?? '';
+  // the agent this session runs in is pinned to 'not known': a run inside Claude Code (CLAUDECODE set) or Codex gives the same results as CI
   Object.assign(e, {
+    GSD_SESSION_PROVIDER: '',
     PATH: [path.join(PKG, 'bin'), hostPath].join(path.delimiter),
     HOME,
     USERPROFILE: HOME,

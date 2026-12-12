@@ -18,7 +18,7 @@ import { chomp, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefus
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
-import { GSD_GEMINI_GONE, REVIEWER_CHOICES, providerGone, providerReviewFlag, reviewerKnown } from '../provider.ts';
+import { GSD_GEMINI_GONE, REVIEWER_CHOICES, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, sessionProvider } from '../provider.ts';
 import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { domainBeforeDiscuss, domainGate } from '../domain.ts';
 import type { DomainStep } from '../domain.ts';
@@ -119,11 +119,14 @@ skipped UI check, or the UI exemption above drops it. Its unclear lines are
 what verify-work asks the user.
 
 review_provider = claude|codex|agy|custom selects the independent reviewer
-(agy = Antigravity, Gemini models).
+(agy = Antigravity, Gemini models). Not set: the other agent than the one
+that runs this session (claude for Codex, codex for Claude or when not known).
+Set to the session's own agent: used, and the notes of gap-review, review and
+acceptance say first that the reviewer is the same AI as the builder.
 The external gsd-review skill performs delegation, not this shell command.
 Missing capabilities require a separate review session, never a skipped gate.
-A REVIEWS.md whose reviewer failed (Codex usage limit) does not count; with
-Codex the note points at gsdt-codex-wait --wait-only.
+A REVIEWS.md whose reviewer failed (a Codex or Claude usage limit) does not
+count; with Codex the note points at gsdt-codex-wait --wait-only.
 
 Output (text): key=value lines — step, run, then (optional second command),
 stop (why the skill must pause for the user after this step), note.
@@ -280,7 +283,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (t !== '') REPO = normalizePath(t);
   }
   migrateRefuse(findMain(REPO));
-  const RP = confGet(REPO, 'review_provider') || 'codex';
+  // the reviewer: reviewerFor is the one answer (the other agent when review_provider is not set)
+  const REV = reviewerFor(REPO, sessionProvider(env));
+  const RP = REV.reviewer;
   if (providerGone(RP)) fail(64, `review_provider = gemini: ${GSD_GEMINI_GONE}; set review_provider to ${REVIEWER_CHOICES} in .gsd.conf (agy = Gemini models)`);
   if (!reviewerKnown(RP)) fail(64, `invalid review_provider '${RP}'; use ${REVIEWER_CHOICES}`);
   if (N === '') {
@@ -317,7 +322,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   /** ${pd#"$REPO"/} */
   const relPd = relUnder(REPO, pd);
   let emitted = 0;
-  const emit = (step: string, run: string, then: string, stop: string, note: string): void => {
+  const emit = (step: string, run: string, then: string, stop: string, note0: string): void => {
+    // the steps a reviewer does: a reviewer that is the builder's own AI is said first (words, never a gate)
+    const note = REV.warning !== '' && (step === 'gap-review' || step === 'review' || step === 'acceptance') ? `${REV.warning} (review_provider = ${RP}, and ${RP} runs this session): name another reviewer in .gsd.conf, or remove the key.${note0 !== '' ? ` ${note0}` : ''}` : note0;
     // --all is a preview, not authorization to execute future steps. Location
     // was checked above; the current executable step is checked on normal calls.
     if (!ALL && run.split('\n').some((l) => l.startsWith('/gsd-'))) {

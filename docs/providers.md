@@ -111,7 +111,7 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 | `providers` | Ordered comma-separated known identities, no empty/duplicate entries; first is default |
 | `claude_command`, `codex_command`, `custom_command` | Provider executable; custom requires one |
 | `claude_model`, `codex_model` | Optional model ID; `default` omits the flag |
-| `review_provider` | Independent reviewer: `claude`, `codex` (default), `agy` (gsd-core's Antigravity lane: Gemini models), or `custom`. `agy` is a reviewer only, not a session provider |
+| `review_provider` | Independent reviewer: `claude`, `codex`, `agy` (gsd-core's Antigravity lane: Gemini models), or `custom`. `agy` is a reviewer only, not a session provider. Not set: the other agent than the one that runs the session (`claude` in a Codex session, `codex` in a Claude session or one not known). Set to the session's own agent: it is used, with a warning (see below) |
 | `start_mode` | `flow` (default) or `discuss` |
 | `session_name` | `on` (default) or `off`. On: a launched Claude session is named `<prefix>-<N>-<slug>` (`claude --name`; `phase-` and an old `tk-<id>` tag dropped, cut to 48 characters; `gsdt-init`: `<prefix>-planning`; a batch: `<prefix>-batch-…`). Env `GSD_SESSION_NAME` wins. Codex and custom: nothing |
 | `session_prefix` | The start of that name; default: the repo folder's name |
@@ -176,7 +176,7 @@ the room. `agy` and `custom` have no one-shot run: exit 3
 `reason=no-run-for-provider`, and a fresh helper of the working agent takes the
 room: `--print-brief`, then `--from <file> --reviewer "<who> (fallback: <why>)"`,
 once per stage (an audit: keep the same `--out` for every stage). Outside a
-set-up repo the audit's reviewer is `--reviewer` (default `codex`).
+set-up repo the audit's reviewer is `--reviewer` (default: the other agent than the session's, as below).
 
 `review_provider` selects a request, not a built-in subprocess runner. The external
 `gsd-review` skill supports the named flags (`--claude`, `--codex`, `--agy`); its installation and CLI access
@@ -184,8 +184,25 @@ must be checked by the active agent. If absent, or for `custom`, use a separate
 reviewer session and record verified findings in `<P>-REVIEWS.md`. The toolkit
 does not invent `--custom`, silently skip review, or promise automatic delegation.
 A `<P>-REVIEWS.md` whose configured reviewer's section is empty or holds only
-an error (a Codex usage limit) does not count. On a Codex usage limit, run
+an error (a usage limit: Codex's "hit your usage limit", Claude's "hit your
+5-hour limit") does not count. On a Codex usage limit, run
 `gsdt-codex-wait --wait-only` as a background job, then review again.
+
+The reviewer is never meant to be the builder's own AI. `reviewerFor`
+(`src/provider.ts`) is the one answer to who reviews; the plan review, the gap
+review, the owner test and the guard all ask it. It knows which agent runs the
+command from `GSD_SESSION_PROVIDER` (`claude`, `codex`, `custom`; empty = not
+known), else Claude Code's own variables (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`),
+else Codex's (`CODEX_THREAD_ID`, `CODEX_SANDBOX`: not yet checked in a live
+session). It never guesses beyond that. With `review_provider` not set, the
+reviewer is the other agent: a Codex session gets `/gsd-review … --claude` and
+`gsdt-reqs review` runs `claude`. With `review_provider` set to the session's
+own agent, it is still used, but `gsdt-flow-next` puts "the reviewer is the
+same AI as the builder" first in the note of `gap-review`, `review` and
+`acceptance`; `gsdt-reqs review` and `gsdt-accept run` print it on stderr and
+write `same-ai: yes` into the file's header. It is a warning, never a gate.
+`gsdt-doctor` warns (T094) when `review_provider` is set to an agent that is also
+in `providers`.
 
 `.gsd/INSTRUCTIONS.md` holds only the repo's values, a short core and a
 pointer; the rules themselves are `gsdt-rules`' output, so they follow the

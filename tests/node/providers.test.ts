@@ -20,7 +20,10 @@ import {
   providerPrompt,
   providerRender,
   providerResolve,
+  reviewerFor,
+  reviewerPick,
   rulesText,
+  sessionProvider,
   startModeResolve,
 } from '../../src/provider.ts';
 import { commandOnPath } from '../../src/common.ts';
@@ -1044,5 +1047,40 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
     appendConf(R, 'study = off\n');
     const o = run('rules', ['--repo', R]).stdout;
     assert.ok(!o.includes('Knowledge base:') && o.includes('phase action:\ndiscuss → UI decision'), o);
+  });
+});
+
+describe('the reviewer is never the builder\'s own AI (sessionProvider, reviewerFor)', () => {
+  it('sessionProvider: GSD_SESSION_PROVIDER, then Claude Code\'s variables, then Codex\'s; never a guess', () => {
+    assert.equal(sessionProvider({}), '');
+    assert.equal(sessionProvider({ CLAUDECODE: '1' }), 'claude');
+    assert.equal(sessionProvider({ CLAUDE_CODE_ENTRYPOINT: 'cli' }), 'claude');
+    assert.equal(sessionProvider({ CODEX_THREAD_ID: 't1' }), 'codex');
+    assert.equal(sessionProvider({ CODEX_SANDBOX: 'seatbelt' }), 'codex');
+    assert.equal(sessionProvider({ CLAUDECODE: '1', CODEX_THREAD_ID: 't1' }), 'claude', 'Claude Code\'s own variable first');
+    assert.equal(sessionProvider({ GSD_SESSION_PROVIDER: 'codex', CLAUDECODE: '1' }), 'codex', 'the pin wins');
+    assert.equal(sessionProvider({ GSD_SESSION_PROVIDER: 'custom' }), 'custom');
+    assert.equal(sessionProvider({ GSD_SESSION_PROVIDER: '', CLAUDECODE: '1' }), '', 'pinned empty = not known');
+    assert.equal(sessionProvider({ GSD_SESSION_PROVIDER: 'agy' }), '', 'not a session provider = not known');
+    assert.equal(sessionProvider({ CLAUDECODE: '' }), '', 'an empty variable says nothing');
+  });
+  const SAME = 'the reviewer is the same AI as the builder';
+  for (const [session, unset] of [['claude', 'codex'], ['codex', 'claude'], ['', 'codex']] as const) {
+    it(`a ${session || 'not known'} session: not set → ${unset}; another agent → as set; its own agent → used, with the warning`, () => {
+      assert.deepEqual(reviewerPick('', session), { reviewer: unset, warning: '' });
+      const other = session === 'codex' ? 'claude' : 'codex';
+      assert.deepEqual(reviewerPick(other, session), { reviewer: other, warning: '' });
+      assert.deepEqual(reviewerPick('agy', session), { reviewer: 'agy', warning: '' });
+      if (session !== '') assert.deepEqual(reviewerPick(session, session), { reviewer: session, warning: SAME });
+      else for (const k of ['claude', 'codex']) assert.deepEqual(reviewerPick(k, ''), { reviewer: k, warning: '' }, 'not known: never a warning');
+      assert.deepEqual(reviewerPick('bob', session), { reviewer: 'bob', warning: '' }, 'an unknown name is passed on: the callers refuse it as before');
+    });
+  }
+  it('reviewerFor reads the repo\'s review_provider', () => {
+    const d = tmp('rvfor');
+    assert.deepEqual(reviewerFor(d, 'codex'), { reviewer: 'claude', warning: '' }, 'no .gsd.conf = not set');
+    write(path.join(d, '.gsd.conf'), 'review_provider = codex\n');
+    assert.deepEqual(reviewerFor(d, 'codex'), { reviewer: 'codex', warning: SAME });
+    assert.deepEqual(reviewerFor(d, 'claude'), { reviewer: 'codex', warning: '' });
   });
 });

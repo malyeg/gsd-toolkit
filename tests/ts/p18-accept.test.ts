@@ -145,6 +145,20 @@ test('<P>-ACCEPTANCE.md: the plan\'s result lines, written and read back', () =>
   assert.doesNotMatch(e, /^capture:/m);
 });
 
+test('<P>-ACCEPTANCE.md: same-ai: yes is a header line that changes nothing else', () => {
+  const text = acceptText({ ...W0, sameAi: true });
+  assert.match(text, /^reviewer: codex\nsame-ai: yes\ncapture: cap1\nspec: spec1\n/);
+  assert.equal(acceptText({ ...W0, sameAi: false }), acceptText(W0), 'no line when false');
+  const d = acceptParse(text);
+  assert.equal(d.header.get('same-ai'), 'yes');
+  assert.equal(d.header.get('capture'), 'cap1', 'the header lines after it are still read');
+  assert.deepEqual(d.results, RESULTS);
+  const f = write(path.join(tmp(), '07-ACCEPTANCE.md'), text);
+  assert.equal(acceptanceProblem(f), null, 'it still counts');
+  const e = acceptText({ ...W0, sameAi: true, status: 'error', reason: 'walk', error: 'x', results: [] });
+  assert.match(e, /^reviewer: codex\nsame-ai: yes\nstatus: error\n/);
+});
+
 test('acceptanceProblem: the one check', () => {
   const d = tmp();
   const f = path.join(d, '07-ACCEPTANCE.md');

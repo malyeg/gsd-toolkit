@@ -111,7 +111,9 @@ export function baseEnv(work: string, extra: Env = {}): Env {
   mkdirSync(home, { recursive: true });
   const gitconfig = path.join(work, 'gitconfig');
   writeFileSync(gitconfig, '');
+  // the agent this session runs in is pinned to 'not known': a run inside Claude Code (CLAUDECODE set) or Codex gives the same results as CI
   Object.assign(env, {
+    GSD_SESSION_PROVIDER: '',
     HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData', 'Roaming'), LOCALAPPDATA: path.join(home, 'AppData', 'Local'),
     XDG_CONFIG_HOME: path.join(home, '.config'), XDG_CACHE_HOME: path.join(home, '.cache'), XDG_DATA_HOME: path.join(home, '.local', 'share'),
     GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',

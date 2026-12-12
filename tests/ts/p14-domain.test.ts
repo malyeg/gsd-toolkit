@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { gapReviewProblem } from '../../src/common.ts';
+import { GAP_USAGE_LIMIT_RE, gapReviewParse, gapReviewProblem } from '../../src/common.ts';
 import {
   domainFacts,
   domainFold,
@@ -168,6 +168,21 @@ test('gapReviewProblem: what does not count', () => {
   assert.equal(gapReviewProblem(f), null, 'a complete review counts');
   write(f, REVIEW().replace(/\n/g, '\r\n'));
   assert.equal(gapReviewProblem(f), null, 'CRLF counts too');
+});
+
+test('gapReviewProblem: a same-ai: yes header line changes nothing; Claude\'s limit line is a limit', () => {
+  const d = tmp();
+  const f = path.join(d, '07-GAP-REVIEW.md');
+  write(f, REVIEW('same-ai: yes\n'));
+  assert.equal(gapReviewProblem(f), null, 'the line does not change whether the file counts');
+  const r = gapReviewParse(REVIEW('same-ai: yes\nsecond: none — one is enough\n'));
+  assert.equal(r.header.get('same-ai'), 'yes', 'it is a header line');
+  assert.equal(r.header.get('second'), 'none — one is enough', 'a header line after it is still read');
+  assert.equal(r.parts[0]?.text.includes('same-ai'), false, 'it is not part of the review');
+  assert.equal(gapReviewParse(REVIEW('same-ai: yes\n')).parts[0]?.findings.length, gapReviewParse(REVIEW()).parts[0]?.findings.length);
+  write(f, REVIEW('', `You've hit your 5-hour limit · resets 4:20am (Africa/Cairo)\n`));
+  assert.match(gapReviewProblem(f) ?? '', /usage limit/, 'Claude Code\'s limit line');
+  assert.ok(GAP_USAGE_LIMIT_RE.test('You’ve hit your usage limit. Try again at 3 PM.'), 'Codex\'s, as before');
 });
 
 test('gapReviewProblem: the second review', () => {

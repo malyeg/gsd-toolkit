@@ -603,3 +603,58 @@ test('domain steps: gsdt-start --no-flow in a seeded repo says the flow would st
   const f = dproject();
   assert.doesNotMatch(claim(f).start.out, /knowledge base/, 'the flow mode: no line');
 });
+
+test('the reviewer is never the builder\'s own AI: reviewerFor per session (GSD_SESSION_PROVIDER)', () => {
+  const R = tmp('rv');
+  const pd = path.join(R, '.planning', 'phases', '07-thing');
+  write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. A thing works.\n');
+  for (const f of ['07-CONTEXT.md', '07-01-PLAN.md']) touch(path.join(pd, f));
+  git(R, 'init', '-q', '-b', 'develop');
+  git(R, 'add', '-A');
+  git(R, 'commit', '-q', '-m', 'init');
+  git(R, 'checkout', '-q', '-b', 'phase-7-thing');
+  const conf = (text: string): void => {
+    if (text === '') rmSync(path.join(R, '.gsd.conf'), { force: true });
+    else write(path.join(R, '.gsd.conf'), text);
+  };
+  const at = (session: string): string => gsdt('flow-next', ['7', '--repo', R, '--no-ui'], { env: { GSD_SESSION_PROVIDER: session } }).stdout;
+  const SAME = 'the reviewer is the same AI as the builder';
+  // not set: the other agent (claude for a Codex session; codex for a Claude one or one not known)
+  conf('');
+  for (const [s, flag] of [['claude', '--codex'], ['', '--codex'], ['codex', '--claude'], ['custom', '--codex']] as const) {
+    const o = at(s);
+    assert.deepEqual(vals(o, 'step'), ['review'], o);
+    assert.deepEqual(vals(o, 'run'), [`/gsd-review --phase 7 ${flag}`], `session '${s}', key not set → ${flag}`);
+    assert.equal(count(o, new RegExp(SAME)), 0, `session '${s}', key not set: no warning`);
+  }
+  assert.equal(count(at('codex'), /gsdt-codex-wait/), 0, 'a claude reviewer: no gsdt-codex-wait sentence');
+  assert.equal(count(at('claude'), /gsdt-codex-wait/), 1, 'a codex reviewer: the gsdt-codex-wait sentence');
+  // set to another agent: as before, no warning
+  conf('review_provider = agy\n');
+  for (const s of ['claude', 'codex', '']) {
+    const o = at(s);
+    assert.deepEqual(vals(o, 'run'), ['/gsd-review --phase 7 --agy'], `session '${s}', key agy`);
+    assert.equal(count(o, new RegExp(SAME)), 0);
+  }
+  conf('review_provider = claude\n');
+  assert.equal(count(at('codex'), new RegExp(SAME)), 0, 'a Codex session, reviewer claude: no warning');
+  // set to the session's own agent: used, and the note says so first
+  for (const s of ['codex', 'claude']) {
+    conf(`review_provider = ${s}\n`);
+    const o = at(s);
+    assert.deepEqual(vals(o, 'run'), [`/gsd-review --phase 7 --${s}`], `session ${s}, key ${s}: used`);
+    assert.match(vals(o, 'note')[0] ?? '', new RegExp(`^${SAME} \\(review_provider = ${s}, and ${s} runs this session\\): name another reviewer in \\.gsd\\.conf, or remove the key\\. independent reviewer: ${s};`), o);
+    assert.equal(count(at(''), new RegExp(SAME)), 0, `session not known, key ${s}: no warning (never a guess)`);
+  }
+  // a Claude reviewer's usage limit is no review; a long review that quotes the words still counts
+  conf('');
+  write(path.join(pd, '07-REVIEWS.md'), '## Claude Review\n\nYou\'ve hit your 5-hour limit · resets 4:20am (Africa/Cairo)\n');
+  let o = at('codex');
+  assert.deepEqual(vals(o, 'step'), ['review'], o);
+  assert.match(o, /not a usable review \(Claude Review — usage limit hit\)/);
+  let long = '## Claude Review\n\n';
+  for (let i = 1; i <= 8; i++) long += `finding ${i}: a user who has hit your 5-hour limit sees no reset time\n`;
+  write(path.join(pd, '07-REVIEWS.md'), long);
+  o = at('codex');
+  assert.deepEqual(vals(o, 'step'), ['replan'], `a real review that quotes the phrase counts:\n${o}`);
+});

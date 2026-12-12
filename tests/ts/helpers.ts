@@ -12,6 +12,8 @@ for (const k of Object.keys(process.env)) {
   if (/^(GSD_|CLAUDE_|CODEX_)/.test(k)) delete process.env[k];
 }
 process.env.GSD_NO_UPDATE_CHECK = '1';
+// the agent this session runs in is pinned to 'not known': a run inside Claude Code (CLAUDECODE set) or Codex gives the same results as CI
+process.env.GSD_SESSION_PROVIDER = '';
 // One locale for both sides: UTF-8 characters (bash counts é as one letter),
 // C collation. GNU sed/grep read a range like [a-z] by the locale's collation,
 // so under en_US.UTF-8 on Linux é falls inside [a-z] and the old code keeps it

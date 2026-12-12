@@ -392,6 +392,7 @@ const S: Sc[] = [
   { name: 'T061 gemini leftovers', setup: (c) => { repoSc(c); init(c); conf(c, 'base = develop\nproviders = claude,gemini\ngemini_model = x\n'); write(path.join(c.repo, 'GEMINI.md'), '<!-- gsd-toolkit:provider:start -->\nx\n<!-- gsd-toolkit:provider:end -->\n'); write(path.join(c.repo, '.gemini/settings.json'), '{"hooks":[{"command": "x/gsdt-worktree-guard"}]}\n'); }, expect: /T061/ },
   { name: 'T060 review_provider gemini / invalid', setup: (c) => { repoSc(c); conf(c, 'base = develop\nreview_provider = gemini\n'); }, expect: /T060/ },
   { name: 'T060 invalid review_provider', setup: (c) => { repoSc(c); conf(c, 'base = develop\nreview_provider = bob\n'); }, expect: /invalid review_provider/ },
+  { name: 'T094 review_provider is also a builder', setup: (c) => { repoSc(c); conf(c, 'base = develop\nproviders = claude,codex\nreview_provider = codex\n'); }, expect: /T094/ },
   { name: 'T050 invalid provider', setup: (c) => { repoSc(c); conf(c, 'base = develop\nproviders = bob\n'); }, expect: /T050/ },
   { name: 'T050/T057 mixed providers', setup: (c) => { repoSc(c); conf(c, 'base = develop\nproviders = claude,custom,bob\ncustom_command = /nonexistent/x\n'); } },
   { name: 'T051 provider executable unavailable', setup: (c) => { repoSc(c); conf(c, 'base = develop\nclaude_command = /nonexistent/claude\n'); }, expect: /T051/ },

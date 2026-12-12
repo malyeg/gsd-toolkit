@@ -38,6 +38,7 @@ for (const k of Object.keys(process.env)) {
   if (/^(GSD_|CLAUDE_|CODEX_|CLICKUP_|GIT_|XDG_|NPM_CONFIG_|npm_|LC_ALL$)/i.test(k)) delete process.env[k];
 }
 Object.assign(process.env, {
+  GSD_SESSION_PROVIDER: '', // pinned to 'not known': a run inside Claude Code or Codex gives the same results as CI
   HOME,
   USERPROFILE: HOME,
   APPDATA: path.join(HOME, 'AppData', 'Roaming'),
