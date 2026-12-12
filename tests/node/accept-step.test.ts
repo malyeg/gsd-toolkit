@@ -89,7 +89,18 @@ describe('gsdt-flow-next — the acceptance step', () => {
     // passed with more unclear lines than passed ones: said plainly
     const many = [ACCEPT_LINES[0] as never, ...['A2', 'A3', 'A4'].map((id) => ({ id, verdict: 'unclear' as const, name: `Thing ${id}`, saw: 'not on a screen', picture: '' }))];
     uiFixAccept(wt, pd, '05', { results: many });
-    has('mostly unclear: the count and the warning', next(wt).stdout, /\. The owner test \(05-ACCEPTANCE\.md\) passed — 1 of 4 judged on a screen, 3 not; ⚠ more lines are unclear \(3\) than passed \(1\): no line failed, but most of what was agreed was not seen working on a screen\. Of what was agreed, ask the user only these: A2 — /m);
+    has('mostly unclear: the count and the warning', next(wt).stdout, /\. The owner test \(05-ACCEPTANCE\.md\) passed — 1 of 4 judged on a screen, 3 not; ⚠ more lines are unclear \(3\) than were judged on a screen \(1\): no line failed, but most of what was agreed was not seen working on a screen\. Of what was agreed, ask the user only these: A2 — /m);
+    // only "cannot test" lines (no walk): 0 judged on a screen, each asked in verify-work
+    const cannot = ['A1', 'A2'].map((id) => ({ id, verdict: 'unclear' as const, name: `"Rule ${id}" — a measured contrast`, saw: 'no screen can show it: nothing was walked or judged', picture: '' }));
+    uiFixAccept(wt, pd, '05', { results: cannot });
+    o = next(wt).stdout;
+    assert.deepEqual(vals(o, 'step'), ['verify-work'], o);
+    has('no walk: 0 judged, the warning, both lines asked', o, /\. The owner test \(05-ACCEPTANCE\.md\) passed — 0 of 2 judged on a screen, 2 not; ⚠ more lines are unclear \(2\) than were judged on a screen \(0\): no line failed, but most of what was agreed was not seen working on a screen\. Of what was agreed, ask the user only these: A1 — "Rule A1" — a measured contrast: no screen can show it: nothing was walked or judged; A2 — "Rule A2"/m);
+    // stale: the check ran again on changed code (same capture); a file with no code: line is current
+    uiFixAccept(wt, pd, '05', { code: 'other-code' });
+    has('stale code: why, and run it again', next(wt).stdout, /^note=05-ACCEPTANCE\.md tested older code \(the UI check ran again on changed code\): first load the gsdt-domain skill.*Then its part accept: run it again — a new capture or changed code walks/m);
+    uiFixAccept(wt, pd, '05', { code: uiCodeState(wt, env()) });
+    assert.deepEqual(all(wt).includes('acceptance'), false, 'the same code: ok');
     // ok, nothing unclear: the verify-work note as before
     uiFixAccept(wt, pd, '05', { results: [ACCEPT_LINES[0] as never] });
     o = next(wt).stdout;

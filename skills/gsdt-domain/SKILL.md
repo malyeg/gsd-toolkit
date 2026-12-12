@@ -461,10 +461,12 @@ app in the worktree, run `gsdt-accept run <N>`, and read what it says.
   none.
 
 The reviewer may ask for one retry of a scenario whose steps were wrong (a
-wrong name); the command walks it again by itself. A new capture (after a
-fix and a new check) walks and judges the kept scenarios again; changed
-requirements, or `--fresh`, start over. `gsdt-accept status <N>` shows the
-state and the lines.
+wrong name); the command walks it again by itself. A new capture, or a new
+check on changed code (after a fix; the file's `code:` line), walks and
+judges the kept scenarios again; changed requirements, or `--fresh`, start
+over. When no requirement can be seen on a screen (only "cannot test"
+lines), nothing is walked: each line is recorded `unclear`, for verify-work.
+`gsdt-accept status <N>` shows the state and the lines.
 
 **A fail.** The reviewer says the pictures show a requirement does not hold.
 Check the picture it names first. Then one of two:
@@ -512,7 +514,8 @@ developer checks a feature.
 - **Judge only what the pictures show.** Never "it probably works". `pass`
   and `fail` name the picture that shows it. When the pictures do not settle
   it, or no screen shows it, say `unclear` — the user is asked in
-  verify-work. A step that could not be done because the thing is not there
+  verify-work. A scenario's `pass` or `fail` names a picture of its own walk
+  (`a2-….png` for A2), never another scenario's. A step that could not be done because the thing is not there
   is a `fail`; a step you named wrong is a `retry`, once.
 - Do not open, ask for or guess at the code. Do not praise.
 

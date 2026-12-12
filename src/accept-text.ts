@@ -94,7 +94,8 @@ start: /<path>
 
 - "<the requirement>" — <why no screen shows it>
 
-Write "None." under "## Cannot test on a screen" when every requirement has a scenario.
+Write "None." under "## Cannot test on a screen" when every requirement has a scenario, and
+"None." under "## Scenarios" when no requirement can be seen on a screen.
 `;
 }
 
@@ -152,8 +153,9 @@ Write exactly one line for each of: ${b.ids.join(', ')}.${cannot}
 ${retryRule}
 - unclear — it cannot be seen on a screen, or the pictures do not settle it
 
-Each line says what you saw and names the picture that shows it (a file in walk/; "-" only for
-unclear or retry).
+Each line says what you saw and names the picture that shows it: a file in walk/ from that
+scenario's own walk (a1-….png for A1, a2-….png for A2; a "cannot test" line may name any). "-" only
+for unclear or retry.
 
 Answer in exactly this form, with nothing before it:
 

@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { uiInputsState } from '../../src/ui.ts';
 import { startServer, STUB_SANDBOX_JS } from './g4-env.ts';
 import type { Server } from './g4-env.ts';
 import {
@@ -1167,6 +1168,73 @@ describe('gsdt-accept', () => {
     has('the header names the helper', accOf(ph), /^reviewer: claude \(fallback: codex is out\)$/m);
     is('never the repo\'s reviewer', calls(ph).length, 0);
     fails('done: no brief waits', accept(ph, ['run', '7', '--print-brief']));
+  });
+
+  it('only "cannot test" lines: no walk, no judging; each unclear; it counts (0 judged on a screen)', () => {
+    const ph = accPhase();
+    write(path.join(ph.dir, 'tests.md'), '## Scenarios\n\nNone.\n\n## Cannot test on a screen\n\n- "The receptionist is told by text message." — no screen shows a text message\n- "A visit can be booked for today or later." — only in the database\n');
+    const r = accept(ph, ['run', '7']);
+    is('exit 0', r.status, 0, r.out);
+    is('one reviewer run: the scenarios only', calls(ph).map((c) => c.stage).join(','), 'tests');
+    is('nothing walked', walkedIds(ph).join(','), '');
+    const a = accOf(ph);
+    has('ACC: passed', a, /^status: passed$/m);
+    has('ACC: each line unclear', a, /^- A1 \| unclear \| "The receptionist is told by text message\." — no screen shows a text message \| no screen can show it/m);
+    has('…A2 too', a, /^- A2 \| unclear \|/m);
+    has('the result line', r.stdout, '0 pass, 0 fail, 2 unclear');
+    has('…0 judged on a screen', r.stdout, '0 of 2 judged on a screen; 2 not judged: the user checks them in verify-work');
+    has('…the warning', r.stdout, '⚠ more lines are unclear (2) than were judged on a screen (0): no line failed');
+    const s = accept(ph, ['status', '7']);
+    has('status: ok', s.stdout, /^state +ok$/m);
+    has('status: verify-work asks these', s.stdout, '? A1 — "The receptionist is told by text message."');
+    const again = accept(ph, ['run', '7']);
+    has('again: nothing to do', again.stdout, 'nothing to do');
+    is('…no reviewer run', calls(ph).length, 1);
+  });
+
+  it('the same pictures from changed code: stale, walked and judged again; the code: line', () => {
+    const ph = accPhase();
+    const checkAt = (): void => write(path.join(ph.pd, '07-UI-CHECK.md'), `---\nstatus: passed\ncapture: capA\ncode: ${uiInputsState(ph.wt, ph.pd, '07')}\n---\n\n## Shots\n\n- /visits | 375 | visits-375-aaaaaa.png\n`);
+    checkAt();
+    const code1 = uiInputsState(ph.wt, ph.pd, '07');
+    is('a pass first', accept(ph, ['run', '7']).status, 0);
+    has('ACC: the check\'s code', accOf(ph), new RegExp(`^code: ${code1.replace('+', '\\+')}$`, 'm'));
+    has('WALK: the check\'s code', readLf(path.join(ph.pd, '07-SHOTS', 'accept', 'WALK.md')), /^code: /m);
+    // a change only the owner test walks; the check runs again: byte-identical pictures (the same capture)
+    write(path.join(ph.wt, 'app.js'), 'booking = broken\n');
+    checkAt();
+    const code2 = uiInputsState(ph.wt, ph.pd, '07');
+    ok('the code changed', code2 !== code1);
+    has('status: stale (older code)', accept(ph, ['status', '7']).stdout, /^state +stale — .*tested older code/m);
+    rmSync(ph.walkLog, { force: true });
+    const r = accept(ph, ['run', '7']);
+    is('rerun: exit 0', r.status, 0, r.out);
+    hasnt('…not "already holds"', r.stdout, 'already holds');
+    is('rerun: the kept scenarios judged again', calls(ph).map((c) => c.stage).join(','), 'tests,judge,judge');
+    is('rerun: both walked again', walkedIds(ph).join(','), 'A1,A2');
+    has('rerun: the new code', accOf(ph), new RegExp(`^code: ${code2.replace('+', '\\+')}$`, 'm'));
+    // a file from before the line: current, never pulled back
+    write(path.join(ph.pd, '07-ACCEPTANCE.md'), accOf(ph).replace(/^code: .*\n/m, ''));
+    write(path.join(ph.wt, 'app.js'), 'booking = fixed\n');
+    checkAt();
+    has('no code: line: ok', accept(ph, ['status', '7']).stdout, /^state +ok$/m);
+    // overrule keeps the line
+    write(path.join(ph.dir, 'judge.md'), JUDGE.replace('- A2 | pass | the form says the date is in the past | a2-4.png', '- A2 | fail | the visit was booked for yesterday | a2-4.png'));
+    is('a fail', accept(ph, ['run', '7', '--fresh']).status, 1);
+    is('overrule', accept(ph, ['overrule', '7', 'A2', '--by', 'Mohamed: fine']).status, 0);
+    has('overrule kept the code: line', accOf(ph), /^code: .+\+/m);
+  });
+
+  it('a verdict citing another scenario\'s picture: refused and sent back', () => {
+    const ph = accPhase();
+    write(path.join(ph.dir, 'judge.md'), JUDGE.replace('| a2-4.png', '| a1-4.png'));
+    const r = accept(ph, ['run', '7']);
+    is('twice the same: exit 3', r.status, 3, r.out);
+    has('…sent back once', r.stdout, 'sent back once');
+    const cs = calls(ph);
+    is('the judging asked twice', cs.map((c) => c.stage).join(','), 'tests,judge,judge');
+    has('the send-back names it', (cs[2] as Call).input, "A2: a1-4.png is a picture of another scenario: a pass names a picture of A2's own walk (a2-1.png, a2-2.png, a2-3.png, a2-4.png)");
+    has('reason=incomplete', r.stderr, 'reason=incomplete');
   });
 
   it('claude as the reviewer: restricted to the room, no MCP servers', () => {

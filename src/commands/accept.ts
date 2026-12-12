@@ -37,9 +37,11 @@ Usage:
   gsdt-accept run [<N>] [--fresh]
                      run the test: <P>-ACCEPTANCE-TESTS.md (the scenarios) and
                      <P>-ACCEPTANCE.md (one line per scenario: pass, fail or
-                     unclear). A new capture walks and judges the kept
-                     scenarios again; changed requirements (or --fresh) start
-                     over. One retry round for scenarios whose steps were wrong
+                     unclear). A new capture, or a check on changed code,
+                     walks and judges the kept scenarios again; changed
+                     requirements (or --fresh) start over. One retry round
+                     for scenarios whose steps were wrong. Only "cannot test"
+                     lines: nothing to walk, each is recorded unclear
   gsdt-accept run [<N>] --print-brief [--fresh]
                      build the room, keep it, and print the brief the test waits
                      for (a fallback helper works in that room)
@@ -155,8 +157,10 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
     const cs = uiCheckState(top, pd, p);
     if (cs !== 'passed') throw new AcceptCannot('no-check', `the UI check is ${cs}: the test starts from the pictures of a passed check`, `gsdt-ui check ${n}`);
     const capture = uiFm(F.check, 'capture');
+    // the check's inputs hash: the same pictures from changed code are walked and judged again
+    const code = uiFm(F.check, 'code');
     const width = acceptWidth(F.layout);
-    const st = acceptStage(paths, spec, capture, width, o.fresh);
+    const st = acceptStage(paths, spec, capture, width, o.fresh, code);
     if (st.stage === 'done' && !o.fresh) {
       if (fallback) die(`${rel(F.acc)} is done for capture ${capture}: no brief waits for a reviewer (--fresh starts over)`);
       if (step.state === 'ok') {
@@ -187,7 +191,7 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
         user: jobs.user, jobs: jobs.jobs, pages: layoutPagesOf(F.layout), domainDir: isDir(domainDir) ? domainDir : '',
         pictures: { dir: F.shots, list: checkPictures(F.check) }, hide: [top, main],
       },
-      capture, width, paths, walker, rp, who, sameAi, wall: acceptRoomWall(), secrets: acceptSecretNames(F.layout),
+      capture, code, width, paths, walker, rp, who, sameAi, wall: acceptRoomWall(), secrets: acceptSecretNames(F.layout),
       fresh: o.fresh, printBrief: o.printBrief, from: o.from !== '' ? readFromFile(C, o.from) : null, cmd, note, print: out,
     });
     if (res.kind === 'printed') return 0;
@@ -276,7 +280,7 @@ function doOverrule(repo: string, n0: string, id0: string, by0: string): number 
   if (d.owner.some((x) => x.id === id)) die(`${id} already has the owner's word: ${d.owner.find((x) => x.id === id)?.text}`);
   const owner = [...d.owner, { id, text: `accepted ${domainToday()} ${by}` }];
   const h = (k: string): string => d.header.get(k) ?? '';
-  writeFileSync(F.acc, acceptText({ n, p, reviewer: h('reviewer'), sameAi: h('same-ai') === 'yes', status: h('status') as 'passed' | 'failed', capture: h('capture'), spec: h('spec'), read: h('read'), date: h('date'), results: d.results, owner }));
+  writeFileSync(F.acc, acceptText({ n, p, reviewer: h('reviewer'), sameAi: h('same-ai') === 'yes', status: h('status') as 'passed' | 'failed', capture: h('capture'), code: h('code'), spec: h('spec'), read: h('read'), date: h('date'), results: d.results, owner }));
   if (landed) {
     say(`✔ ${rel(F.acc)}: ${id} accepted by the owner (${by}) — commit it on the base:`);
     say(`  git add ${shellQuote(rel(F.acc))} && git commit -m "accept: phase ${n} ${id} accepted by the owner"`);
@@ -301,6 +305,7 @@ function doStatus(repo: string, n0: string): number {
     say(`reviewer    ${h('reviewer')}`);
     say(`status      ${h('status')}${h('status') === 'error' ? ` — ${h('error')}` : ''}`);
     if (h('capture') !== '') say(`capture     ${h('capture')} (the check now: ${uiFm(F.check, 'capture') || 'none'})`);
+    if (h('code') !== '') say(`code        ${h('code')} (the check now: ${uiFm(F.check, 'code') || 'none'})`);
     if (h('read') !== '') say(`read        ${h('read')}`);
     const over = new Map(d.owner.map((x) => [x.id, x.text] as [string, string]));
     for (const r of d.results) say(`  ${r.id} | ${r.verdict} | ${r.name} | ${r.saw}${r.picture !== '' ? ` (${r.picture})` : ''}${over.has(r.id) ? ` — owner: ${over.get(r.id)}` : ''}`);

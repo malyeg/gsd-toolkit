@@ -50,14 +50,14 @@ export const ACCEPT_LINES: AcceptResult[] = [
 /**
  * <P>-ACCEPTANCE.md as gsdt-accept run writes it, for `capture` and the requirements as they are now
  * (acceptSpec: <P>-SPEC.md, else the roadmap's section — the caller makes one). `spec` overrides the hash;
- * `error` writes a run that could not run.
+ * `error` writes a run that could not run; `code` = the check's code: it ran against (unset = no line).
  */
-export function uiFixAccept(repo: string, dir: string, P: string, o: { capture?: string; results?: AcceptResult[]; owner?: AcceptOwner[]; spec?: string; error?: string } = {}): void {
+export function uiFixAccept(repo: string, dir: string, P: string, o: { capture?: string; code?: string; results?: AcceptResult[]; owner?: AcceptOwner[]; spec?: string; error?: string } = {}): void {
   const results = o.results ?? ACCEPT_LINES;
   const n = String(parseInt(P, 10));
   const base = { n, p: P, reviewer: 'codex', date: '2026-12-08', owner: o.owner ?? [] };
   const t = o.error !== undefined
     ? acceptText({ ...base, status: 'error', reason: 'walk', error: o.error, results: [] })
-    : acceptText({ ...base, status: acceptStatusOf(results), capture: o.capture || 'cap1', spec: o.spec ?? acceptSpec(repo, dir, P).hash, read: `${P}-SPEC.md`, results });
+    : acceptText({ ...base, status: acceptStatusOf(results), capture: o.capture || 'cap1', code: o.code, spec: o.spec ?? acceptSpec(repo, dir, P).hash, read: `${P}-SPEC.md`, results });
   writeFileSync(path.join(dir, `${P}-ACCEPTANCE.md`), t);
 }
