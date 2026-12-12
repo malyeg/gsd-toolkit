@@ -341,7 +341,7 @@ test('gsdt-batch — the launcher', () => {
   r = GB(['--print', '--model', 'default', '--file', 'a.md'], { cwd: L });
   hasnt("claude: --model default → the CLI's own", r.out, '--model');
   r = GB(['--print', '--provider', 'codex', '--file', 'a.md'], { cwd: L });
-  has('codex: launched with the skill named', r.stdout, /codex Use.*gsdt-batch.*skill/);
+  has('codex: launched with the skill named', r.stdout, /codex \\\$gsdt-batch\\ --file\\ /);
   hasnt('codex: no --model opus', r.stdout, 'opus');
   has('codex: says the switch is Claude-only', r.stderr, 'Claude-only');
   r = GB(['--repo', L, '--print', '--provider', 'custom', '--agent-command', 'myagent', 'x']);

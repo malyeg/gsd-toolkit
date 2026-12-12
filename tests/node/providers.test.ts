@@ -115,11 +115,30 @@ describe('configuration and rendering', () => {
   const argLines = (p: string, kind: string): string[] => argvOf(p, p, providerPrompt(p, kind, '7')).slice(1);
   it('Claude discuss prompt remains backward compatible', () => assert.ok(argLines('claude', 'discuss').includes('/gsd-discuss-phase 7')));
   it('Claude flow prompt is explicit', () => assert.ok(argLines('claude', 'flow').includes('/gsdt-flow 7')));
-  it('Codex discuss prompt is natural language', () => assert.ok(argLines('codex', 'discuss').some((l) => l.includes('Discuss GSD phase 7'))));
-  it('Codex flow prompt is natural language', () => assert.ok(argLines('codex', 'flow').some((l) => l.includes('gsdt-flow skill'))));
+  it('Codex discuss prompt starts with the skill call', () => assert.ok(argLines('codex', 'discuss').some((l) => l.startsWith('$gsd-discuss-phase 7 — ') && l.includes('.gsd/INSTRUCTIONS.md'))));
+  it('Codex flow prompt starts with the skill call', () => assert.ok(argLines('codex', 'flow').some((l) => l.startsWith('$gsdt-flow 7 — ') && l.includes('gsdt-flow-next 7'))));
+  it('every Codex prompt kind that names a skill starts with its $call; claude and custom have none', () => {
+    assert.equal(providerPrompt('codex', 'batch', 'fix $gsdt-flow 9 and "x"'), '$gsdt-batch fix $gsdt-flow 9 and "x"');
+    assert.ok(providerPrompt('codex', 'new').startsWith('$gsd-new-project — '));
+    assert.ok(providerPrompt('codex', 'ingest').startsWith('$gsd-ingest-docs — '));
+    assert.ok(providerPrompt('codex', 'domain-seed', '/p', true).startsWith('$gsdt-domain seed --finish — '));
+    assert.ok(providerPrompt('codex', 'domain-seed', '/p', false).startsWith('$gsdt-domain seed — '));
+    for (const kind of ['discuss', 'flow', 'batch', 'domain-seed', 'new', 'ingest']) {
+      assert.ok(!providerPrompt('custom', kind, '7').startsWith('$'), kind);
+      assert.ok(!providerPrompt('claude', kind, '7').includes('$'), kind);
+    }
+  });
+  it('the two sandbox/stop rules are in the rules text, not in the generated blocks', () => {
+    const r = rulesText('on', false, [], false);
+    assert.ok(r.includes('ask in plain text and end your\nturn. Never assume the answer'));
+    assert.ok(r.includes('may be refused by your\nsandbox: ask the user to allow it; never skip the step or report it as done.'));
+    for (const b of [canonicalBlock('claude,codex', 'claude', 'main', 'x-worktrees'), providerEntryBlock('claude'), providerEntryBlock('codex,custom')]) {
+      assert.ok(!b.includes('Never assume the answer') && !b.includes('refused by your'));
+    }
+  });
   it('the domain-seed prompt per provider', () => {
     assert.equal(providerPrompt('claude', 'domain-seed', '/pkg/skills/gsdt-domain/SKILL.md'), '/gsdt-domain seed');
-    assert.match(providerPrompt('codex', 'domain-seed', '/pkg/skills/gsdt-domain/SKILL.md'), /^Use the gsdt-domain skill, part seed/);
+    assert.match(providerPrompt('codex', 'domain-seed', '/pkg/skills/gsdt-domain/SKILL.md'), /^\$gsdt-domain seed — fill this project/);
     assert.match(providerPrompt('custom', 'domain-seed', '/pkg/skills/gsdt-domain/SKILL.md'), /the part "seed" of the gsdt-domain skill, the file \/pkg\/skills\/gsdt-domain\/SKILL\.md/);
   });
   it('rendering shell-quotes cwd and prompt', () => assert.ok(providerRender('/tmp/a b', 'fake', 'quote " and $ safe').includes('/tmp/a\\ b')));

@@ -72,64 +72,64 @@
 
 @@@ 25 @@@
 # prompt codex/discuss/
-Discuss GSD phase  with the user and write its context artifact. Use the gsd-discuss-phase skill if available and obey .gsd/INSTRUCTIONS.md.
+$gsd-discuss-phase  — discuss GSD phase  with the user and write its context artifact; obey .gsd/INSTRUCTIONS.md.
 @@@ 26 @@@
 # prompt codex/discuss/7
-Discuss GSD phase 7 with the user and write its context artifact. Use the gsd-discuss-phase skill if available and obey .gsd/INSTRUCTIONS.md.
+$gsd-discuss-phase 7 — discuss GSD phase 7 with the user and write its context artifact; obey .gsd/INSTRUCTIONS.md.
 @@@ 27 @@@
 # prompt codex/discuss/2.1
-Discuss GSD phase 2.1 with the user and write its context artifact. Use the gsd-discuss-phase skill if available and obey .gsd/INSTRUCTIONS.md.
+$gsd-discuss-phase 2.1 — discuss GSD phase 2.1 with the user and write its context artifact; obey .gsd/INSTRUCTIONS.md.
 @@@ 28 @@@
 # prompt codex/discuss/fix 'a' "b" $x `y` — é
-Discuss GSD phase fix 'a' "b" $x `y` — é with the user and write its context artifact. Use the gsd-discuss-phase skill if available and obey .gsd/INSTRUCTIONS.md.
+$gsd-discuss-phase fix 'a' "b" $x `y` — é — discuss GSD phase fix 'a' "b" $x `y` — é with the user and write its context artifact; obey .gsd/INSTRUCTIONS.md.
 @@@ 29 @@@
 # prompt codex/flow/
-Use the gsdt-flow skill to drive phase . Start by running gsdt-flow-next  and obey every reported gate.
+$gsdt-flow  — drive phase : start by running gsdt-flow-next  and obey every reported gate.
 @@@ 30 @@@
 # prompt codex/flow/7
-Use the gsdt-flow skill to drive phase 7. Start by running gsdt-flow-next 7 and obey every reported gate.
+$gsdt-flow 7 — drive phase 7: start by running gsdt-flow-next 7 and obey every reported gate.
 @@@ 31 @@@
 # prompt codex/flow/2.1
-Use the gsdt-flow skill to drive phase 2.1. Start by running gsdt-flow-next 2.1 and obey every reported gate.
+$gsdt-flow 2.1 — drive phase 2.1: start by running gsdt-flow-next 2.1 and obey every reported gate.
 @@@ 32 @@@
 # prompt codex/flow/fix 'a' "b" $x `y` — é
-Use the gsdt-flow skill to drive phase fix 'a' "b" $x `y` — é. Start by running gsdt-flow-next fix 'a' "b" $x `y` — é and obey every reported gate.
+$gsdt-flow fix 'a' "b" $x `y` — é — drive phase fix 'a' "b" $x `y` — é: start by running gsdt-flow-next fix 'a' "b" $x `y` — é and obey every reported gate.
 @@@ 33 @@@
 # prompt codex/batch/
-Use the gsdt-batch skill to run this task list or brief as one batch: 
+$gsdt-batch 
 @@@ 34 @@@
 # prompt codex/batch/7
-Use the gsdt-batch skill to run this task list or brief as one batch: 7
+$gsdt-batch 7
 @@@ 35 @@@
 # prompt codex/batch/2.1
-Use the gsdt-batch skill to run this task list or brief as one batch: 2.1
+$gsdt-batch 2.1
 @@@ 36 @@@
 # prompt codex/batch/fix 'a' "b" $x `y` — é
-Use the gsdt-batch skill to run this task list or brief as one batch: fix 'a' "b" $x `y` — é
+$gsdt-batch fix 'a' "b" $x `y` — é
 @@@ 37 @@@
 # prompt codex/new/
-Initialize GSD planning for this repository. Use the gsd-new-project skill if available; otherwise follow the installed GSD planning documentation.
+$gsd-new-project — initialize GSD planning for this repository; if the skill is not available, follow the installed GSD planning documentation.
 @@@ 38 @@@
 # prompt codex/new/7
-Initialize GSD planning for this repository. Use the gsd-new-project skill if available; otherwise follow the installed GSD planning documentation.
+$gsd-new-project — initialize GSD planning for this repository; if the skill is not available, follow the installed GSD planning documentation.
 @@@ 39 @@@
 # prompt codex/new/2.1
-Initialize GSD planning for this repository. Use the gsd-new-project skill if available; otherwise follow the installed GSD planning documentation.
+$gsd-new-project — initialize GSD planning for this repository; if the skill is not available, follow the installed GSD planning documentation.
 @@@ 40 @@@
 # prompt codex/new/fix 'a' "b" $x `y` — é
-Initialize GSD planning for this repository. Use the gsd-new-project skill if available; otherwise follow the installed GSD planning documentation.
+$gsd-new-project — initialize GSD planning for this repository; if the skill is not available, follow the installed GSD planning documentation.
 @@@ 41 @@@
 # prompt codex/ingest/
-Initialize GSD planning by ingesting the existing project documents. Use the gsd-ingest-docs skill if available; otherwise follow the installed GSD planning documentation.
+$gsd-ingest-docs — initialize GSD planning by ingesting the existing project documents; if the skill is not available, follow the installed GSD planning documentation.
 @@@ 42 @@@
 # prompt codex/ingest/7
-Initialize GSD planning by ingesting the existing project documents. Use the gsd-ingest-docs skill if available; otherwise follow the installed GSD planning documentation.
+$gsd-ingest-docs — initialize GSD planning by ingesting the existing project documents; if the skill is not available, follow the installed GSD planning documentation.
 @@@ 43 @@@
 # prompt codex/ingest/2.1
-Initialize GSD planning by ingesting the existing project documents. Use the gsd-ingest-docs skill if available; otherwise follow the installed GSD planning documentation.
+$gsd-ingest-docs — initialize GSD planning by ingesting the existing project documents; if the skill is not available, follow the installed GSD planning documentation.
 @@@ 44 @@@
 # prompt codex/ingest/fix 'a' "b" $x `y` — é
-Initialize GSD planning by ingesting the existing project documents. Use the gsd-ingest-docs skill if available; otherwise follow the installed GSD planning documentation.
+$gsd-ingest-docs — initialize GSD planning by ingesting the existing project documents; if the skill is not available, follow the installed GSD planning documentation.
 @@@ 45 @@@
 # prompt codex/nope/
 

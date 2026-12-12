@@ -657,7 +657,7 @@ init
 step 15 (gsdt-batch --print --provider codex x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && codex Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && codex \$gsdt-batch\ x
 
 --- stderr
 gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
@@ -705,7 +705,7 @@ init
 step 16 (gsdt-batch --print --provider codex --model gpt-5 x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && codex --model gpt-5 Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && codex --model gpt-5 \$gsdt-batch\ x
 
 --- stderr
 gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
@@ -753,7 +753,7 @@ init
 step 17 (gsdt-batch --print --provider codex --model default x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && codex Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && codex \$gsdt-batch\ x
 
 --- stderr
 gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
@@ -1267,7 +1267,7 @@ init
 step 1 (gsdt-batch --print x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && codex --model gpt-x Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && codex --model gpt-x \$gsdt-batch\ x
 
 --- stderr
 gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
@@ -1362,7 +1362,7 @@ init
 step 3 (gsdt-batch --print --model default x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && codex Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && codex \$gsdt-batch\ x
 
 --- stderr
 gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.
@@ -1503,7 +1503,7 @@ init
 step 1 (gsdt-batch --print x)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-x && codex --model zz Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ x
+cd <T>/shop-worktrees/batch-<DATE>-x && codex --model zz \$gsdt-batch\ x
 
 --- stderr
 gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.

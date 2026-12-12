@@ -573,7 +573,7 @@ skipped
 }
 
 ── agent.log
-argv: [-c] [model_auto_compact_token_limit=300000] [--model] [o3] [Use the gsdt-flow skill to drive phase 1. Start by running gsdt-flow-next 1 and obey every reported gate.]
+argv: [-c] [model_auto_compact_token_limit=300000] [--model] [o3] [$gsdt-flow 1 — drive phase 1: start by running gsdt-flow-next 1 and obey every reported gate.]
 cwd: <T>/shop-worktrees/phase-1-catalog
 lock: free
 
