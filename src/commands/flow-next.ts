@@ -20,8 +20,8 @@ import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, sessionProvider } from '../provider.ts';
 import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiScreensAnswer, uiTasks } from '../ui.ts';
-import { domainBeforeDiscuss, domainGate } from '../domain.ts';
-import type { DomainStep } from '../domain.ts';
+import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
+import type { DomainStep, ExampleCoverage } from '../domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
 import { acceptCoverageOf, acceptStep } from '../accept.ts';
 
@@ -536,12 +536,21 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // --auto: that also chains into execute and skips the review gate.
   // workflow.research in .planning/config.json (GSD's own setting) picks the
   // answer; unreadable or unset = research (the plan checker wants its test list).
+  // the worked examples of the SPEC (EX-<n>): exampleCoverage (src/domain.ts) is the one answer.
+  // Words only here (the guard holds execute under flow = strict); a SPEC with no id says nothing.
+  let exCov: ExampleCoverage | null = null;
+  const EXC = (): ExampleCoverage => (exCov ??= exampleCoverage(REPO, pd, P));
+  const exNoPlan = (): string => (EXC().noPlan.length > 0 ? `no plan names ${EXC().noPlan.join(', ')} of ${P}-SPEC.md: name each in the plan that builds it, with the outcome it expects (gsdt-reqs examples ${N}). ` : '');
+  const exNoTest = (): string => (EXC().noTest.length > 0 ? `no test names ${EXC().noTest.join(', ')} of ${P}-SPEC.md: write a test that names the id it proves, or a line in ${P}-VALIDATION.md for one checked by hand, saying who (gsdt-reqs examples ${N}). ` : '');
   if (PLANS === '') {
     let planRun: string;
     if (has('RESEARCH.md')) planRun = `/gsd-plan-phase ${N}`;
     else if (workflowFlag(REPO, 'research') === 'false') planRun = `/gsd-plan-phase ${N} --skip-research`;
     else planRun = `/gsd-plan-phase ${N} --research`;
-    emit('plan', planRun, '', '', SC.applies ? `the plan follows ${STACK_FILE}, the owner's approved stack (locked in ${P}-CONTEXT.md); where ${research} differs, the choice file wins` : '');
+    const exIds = EXC().examples.map((e) => e.id);
+    const exPlan = exIds.length > 0 ? `each worked example of ${P}-SPEC.md (${exIds.join(', ')}) is named in a plan, with the outcome it expects and the test that will prove it (gsdt-reqs examples ${N} shows what is missing)` : '';
+    const stackPlan = SC.applies ? `the plan follows ${STACK_FILE}, the owner's approved stack (locked in ${P}-CONTEXT.md); where ${research} differs, the choice file wins` : '';
+    emit('plan', planRun, '', '', [exPlan, stackPlan].filter((x) => x !== '').join('. '));
   }
   // 6 cross-AI review — a REVIEWS.md whose reviewer failed (e.g. hit the Codex
   // usage limit) is no review: same test as the guard (gsd_reviews_problem).
@@ -575,7 +584,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // reviewReplanned (src/common.ts) is the one definition.
   if (has('REVIEWS.md') && revBad === '' && PLANS !== '') {
     if (!reviewReplanned(REPO, pd, P)) {
-      emit('replan', `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, 'REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans');
+      emit('replan', `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans`);
     }
   }
   // 7 execute
@@ -584,7 +593,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (!isFile(f)) continue;
     if (!isFile(`${f.slice(0, -'-PLAN.md'.length)}-SUMMARY.md`)) missing++;
   }
-  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}`, '', '', `${missing} plan(s) without a SUMMARY; execute-phase runs code review and the verifier itself`);
+  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}`, '', '', `${exNoPlan()}${missing} plan(s) without a SUMMARY; execute-phase runs code review and the verifier itself`);
   // 7b verifier — all plans done but the verifier never wrote its report
   if (PLANS !== '' && missing === 0 && !has('VERIFICATION.md')) {
     emit('verifier', `/gsd-execute-phase ${N}`, '', '', 'every plan has a SUMMARY but there is no VERIFICATION.md; with all plans complete, execute-phase only runs the verifier');
@@ -707,7 +716,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // gate. Same test as the guard and doctor (gsd_validation_problem).
   const valBad = validationProblem(pd, P, REPO, validationPast(pd, P));
   if (valBad !== null) {
-    emit('validate', `/gsd-validate-phase ${N}`, '', '', `${valBad}: find requirements without a test and write the missing tests (implementation files stay read-only). A gap the user leaves to a person is recorded as manual-only`);
+    emit('validate', `/gsd-validate-phase ${N}`, '', '', `${exNoTest()}${valBad}: find requirements without a test and write the missing tests (implementation files stay read-only). A gap the user leaves to a person is recorded as manual-only`);
   }
   // 12 secure — the last code gate
   if (!has('SECURITY.md')) {
@@ -717,7 +726,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if ((o === '' ? '0' : o) !== '0') emit('secure', `/gsd-secure-phase ${N}`, '', '', `${o} open threat(s)`);
   }
 
-  emit('done', 'gsdt-finish', '', 'gsdt-finish deletes the worktree the session is standing in — it must be the LAST action', '');
+  emit('done', 'gsdt-finish', '', 'gsdt-finish deletes the worktree the session is standing in — it must be the LAST action', exNoTest().trim());
   return { rc: 0, stdout: so.join(''), stderr: se.join('') };
 }
 

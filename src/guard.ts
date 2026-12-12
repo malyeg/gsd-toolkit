@@ -12,7 +12,7 @@ import path from 'node:path';
 import { chomp, confGet, findMain, git, installCmd, isDir, isFile, planReviewPast, reviewsProblem, toolkitRepo, validationPast, validationProblem } from './common.ts';
 import { unmarkedDone } from './roadmap.ts';
 import { uiAgree, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
-import { domainGate } from './domain.ts';
+import { domainGate, exampleCoverage } from './domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from './stack.ts';
 import { acceptStep } from './accept.ts';
 import { reviewerFor, sessionProvider } from './provider.ts';
@@ -468,6 +468,18 @@ export function guard(opts: GuardOpts): GuardResult {
           `BLOCKED (flow = strict): /${shown} ${N} needs a usable ${P}-REVIEWS.md — ${why}.`,
           `Open it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
         );
+      }
+      // Each worked example of the SPEC (EX-<n>) is named in a plan before the build: exampleCoverage
+      // (src/domain.ts) is the one answer. A SPEC with no id (every phase from before) has none; a
+      // phase whose build started (a plan has a SUMMARY) is never held. The test side is words only.
+      if (pdir !== '') {
+        const ex = exampleCoverage(dir, pdir, P);
+        if (!ex.executed && ex.noPlan.length > 0) {
+          return block(
+            `BLOCKED (flow = strict): /${shown} ${N} comes after every worked example of ${P}-SPEC.md is named in a plan — no plan names ${ex.noPlan.join(', ')}.`,
+            `Run: gsdt-reqs examples ${N}, then name each in the plan that builds it, with the outcome it expects and the test that will prove it (/gsd-plan-phase ${N} or edit the plan)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+          );
+        }
       }
       break;
     }

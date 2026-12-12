@@ -17,6 +17,9 @@ import {
   domainSeeded,
   domainSources,
   domainUnfolded,
+  exampleCoverage,
+  exampleIdRe,
+  specExamples,
 } from '../../src/domain.ts';
 import { reviewBrief } from '../../src/domain-text.ts';
 import { repo, sh, tmp, write } from './helpers.ts';
@@ -556,4 +559,78 @@ test('the gap reviewer\'s brief: the ask is <P>-BRIEF.md and/or <P>-TICKET.md wh
   assert.ok(reviewBrief({ ...b, ticket: true }).includes('- the ask: .planning/phases/07-x/07-TICKET.md, and the phase 7 row of .planning/ROADMAP.md'), 'a phase from before');
   assert.ok(reviewBrief({ ...b, ticket: false, brief: true }).includes('- the ask: .planning/phases/07-x/07-BRIEF.md, and the phase 7 row of .planning/ROADMAP.md'), 'the agreed brief');
   assert.ok(reviewBrief({ ...b, ticket: true, brief: true }).includes('- the ask: .planning/phases/07-x/07-BRIEF.md, .planning/phases/07-x/07-TICKET.md, and the phase 7 row'), 'both');
+});
+
+// ── the worked examples of a SPEC (EX-<n>) ──────────────────────────────────
+
+const EX_SPEC = `# Phase 7 requirements
+
+## Rule trace
+
+- EX-1: Sara cancels 3 days before; the €50 deposit is refunded — not: the deposit is kept
+- **EX-2**: Omar cancels on the day; nothing is refunded
+- EX-10 — a late cancel by the desk is free for the patient
+- [decision·confirmed] approval.x — a fact line, never an example (s, 2026-12-01)
+| EX-3 | a table row | the check |
+- EX-1: the same id again counts once
+
+\`\`\`
+- EX-4: inside a fence, not an example
+\`\`\`
+Prose that mentions EX-5 is not an example line.
+`;
+
+test('specExamples: ids, text, the shapes read, a fence and prose ignored, a repeat counted once', () => {
+  const ex = specExamples(EX_SPEC);
+  assert.deepEqual(ex.map((e) => e.id), ['EX-1', 'EX-2', 'EX-10', 'EX-3']);
+  assert.equal(ex[0]?.text, 'Sara cancels 3 days before; the €50 deposit is refunded — not: the deposit is kept');
+  assert.equal(ex[1]?.text, 'Omar cancels on the day; nothing is refunded');
+  assert.equal(ex[2]?.text, 'a late cancel by the desk is free for the patient');
+  assert.equal(ex[3]?.text, 'a table row — the check');
+  assert.equal(ex[0]?.lineNo, 5);
+  assert.deepEqual(specExamples(EX_SPEC.replace(/\n/g, '\r\n')).map((e) => e.id), ['EX-1', 'EX-2', 'EX-10', 'EX-3'], 'CRLF');
+  assert.deepEqual(specExamples('# Requirements\n\n1. **Hold**: the reserve is held.\n- [ ] it works\n'), [], 'a SPEC from before: no ids');
+  assert.equal(domainFacts(EX_SPEC).malformed.length, 0, 'the fact parser ignores example lines');
+});
+
+test('exampleIdRe: a whole word (EX-1 is not EX-10, EX-1a or TEX-1)', () => {
+  const re = exampleIdRe('EX-1');
+  for (const t of ['EX-1', 'proves EX-1.', '(EX-1)', 'EX-1, EX-2', '  - EX-1', 'it("EX-1 refunds")', 'EX-1:']) assert.ok(re.test(t), t);
+  for (const t of ['EX-10', 'EX-1a', 'TEX-1', 'ex-1', 'EX-12 only', 'EX_1']) assert.ok(!re.test(t), t);
+});
+
+test('exampleCoverage: a plan, a test file (tracked and untracked), a VALIDATION line, none; ignored and .planning/ files never count', () => {
+  const r = repo();
+  const pd = path.join(r, '.planning', 'phases', '07-x');
+  const cov0 = exampleCoverage(r, pd, '07');
+  assert.deepEqual(cov0, { examples: [], executed: false, noPlan: [], noTest: [] }, 'no SPEC: nothing');
+  write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. A thing works.\n');
+  assert.equal(exampleCoverage(r, pd, '07').examples.length, 0, 'a SPEC with no id: nothing');
+  write(path.join(pd, '07-SPEC.md'), '## Rule trace\n\n- EX-1: refund — not: keep\n- EX-2: no refund on the day\n- EX-10: desk cancel is free\n- EX-3: a reminder\n');
+  let c = exampleCoverage(r, pd, '07');
+  assert.deepEqual(c.noPlan, ['EX-1', 'EX-2', 'EX-10', 'EX-3']);
+  assert.deepEqual(c.noTest, ['EX-1', 'EX-2', 'EX-10', 'EX-3']);
+  assert.equal(c.executed, false);
+  write(path.join(pd, '07-01-PLAN.md'), '---\nrequirements: [EX-10]\n---\n\nTask 1 builds EX-1 (expects: the deposit is refunded).\n');
+  write(path.join(pd, '07-02-PLAN.md'), 'Task: EX-2 and EX-1.\n');
+  write(path.join(r, 'tests', 'refund.test.ts'), "it('EX-1: refunds the deposit', () => {});\n");
+  commitAll(r, 'plans + a test');
+  write(path.join(r, 'tests', 'late.test.ts'), "it('EX-10 free', () => {});\n");
+  write(path.join(r, '.gitignore'), 'ignored/\n');
+  write(path.join(r, 'ignored', 'x.test.ts'), 'EX-2\n');
+  write(path.join(pd, '07-VALIDATION.md'), '---\nnyquist_compliant: true\n---\n\n- EX-2: checked by hand by Mohamed, 2026-12-12\n');
+  c = exampleCoverage(r, pd, '07');
+  const by = Object.fromEntries(c.examples.map((e) => [e.id, e]));
+  assert.deepEqual(by['EX-1']?.plans, ['07-01', '07-02'], 'any occurrence in a plan counts');
+  assert.deepEqual(by['EX-10']?.plans, ['07-01'], 'the frontmatter counts; EX-1 is not EX-10');
+  assert.deepEqual(by['EX-3']?.plans, []);
+  assert.deepEqual(by['EX-1']?.tests, ['tests/refund.test.ts'], 'tracked; EX-10 in late.test.ts is not EX-1');
+  assert.deepEqual(by['EX-10']?.tests, ['tests/late.test.ts'], 'untracked, not ignored');
+  assert.deepEqual(by['EX-2']?.tests, [], 'an ignored file and the plans (.planning/) are no test');
+  assert.equal(by['EX-2']?.byHand, '- EX-2: checked by hand by Mohamed, 2026-12-12');
+  assert.deepEqual(c.noPlan, ['EX-3']);
+  assert.deepEqual(c.noTest, ['EX-3']);
+  assert.equal(c.executed, false);
+  write(path.join(pd, '07-01-SUMMARY.md'), 'done\n');
+  assert.equal(exampleCoverage(r, pd, '07').executed, true, 'a SUMMARY: the build started');
 });

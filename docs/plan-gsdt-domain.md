@@ -345,7 +345,7 @@ Besides the SPEC sections the draft has:
   and what happens to each. (In the test this table is where the late gaps
   showed up.)
 - **Rule trace**: each rule that matters → one concrete example with names and
-  numbers → the check a tester would do.
+  numbers → the check a tester would do. Each example carries an id (§5b).
 - **Guesses**: one per OWNER unknown — the answer the agent recommends, marked
   as a guess, with what it rests on. A guess is never written as a fact.
 - **Decisions only the owner can make**: at most 10. Only where a wrong guess
@@ -355,6 +355,41 @@ Besides the SPEC sections the draft has:
   else must agree (a funder, a lawyer).
 - **Needs a real expert**: the legal, medical and money points where the
   sources are thin, and who to ask.
+
+### 5b. Worked examples carried to the plan and the tests (2026-12-12)
+
+The owner picks "refund the deposit"; the SPEC says so with an example; the
+plan and the tests can still build "keep the deposit". So each worked example
+is a thread from the SPEC to the plan to a test:
+
+- **The line.** `- EX-<n>: <the example, names and numbers> — not: <the
+  rejected outcome>`, a list item (also read: `**EX-<n>**`, and a table row
+  whose first cell is `EX-<n>`). Unique in the phase, never renumbered once the
+  sheet was shown. An example that pins one of the owner's decisions (a
+  non-default answer on the sheet, or any choice only he could make) names the
+  rejected outcome after `— not:`, so a test can tell the two apart. The fact
+  parser reads only `- [` lines, so it ignores these; gsd-core reads the SPEC
+  as plain text.
+- **The one answer.** `specExamples(text)` (the ids, in order; a repeat counts
+  once) and `exampleCoverage(checkout, pd, P)` in `src/domain.ts`: per id, the
+  plans that name it (anywhere in a `*-PLAN.md` of the phase, frontmatter
+  included), the files that name it outside `.planning/` (`git grep
+  --untracked`: tracked, or untracked and not ignored), and a `<P>-VALIDATION.md`
+  line that names it (checked by hand; the line says who). The id is a whole
+  word: `EX-1` never matches `EX-10`, `EX-1a` or `TEX-1`. A SPEC with no id —
+  every phase from before — gives an empty list: nothing below applies.
+- **`gsdt-reqs examples [<N>]`** (read-only, in the phase worktree): one line
+  per example with `plan:` and `test:`; exit 0 when every example has a plan
+  and, once a plan has a SUMMARY, a test; 1 when one is missing.
+- **The flow says it** (words): the `plan` note names the examples; the
+  `replan` and `execute` notes start with the ones no plan names; the
+  `validate` and `done` notes start with the ones no test names.
+- **One gate, strict only, plan side only.** With `flow = strict` the guard
+  refuses `/gsd-execute-phase` while an example has no plan — never once a plan
+  has a SUMMARY (a phase that is building is never pulled back), never with
+  `--gaps-only`. The test side stays words: tests may live anywhere and a wrong
+  grep must not block a finish. `flowFinishGate` and doctor do not read the
+  examples.
 
 ### 6. `gap-review` — a second reviewer, before the user reads anything
 
@@ -646,6 +681,8 @@ Change them together.
 | a draft waits (gate = `gap-review` or `approve`) | that step | **refuses** `/gsd-discuss-phase` and `/gsd-plan-phase` | strict: **refuses**; else warns | T040 for a merged phase with a `<P>-REQS-DRAFT.md` |
 | `keep` open | `keep` | allows | warns, never refuses | T040 line under strict; a note otherwise |
 | disputed facts | — | — | warns | T091 (a warning) |
+| a SPEC example (`EX-<n>`) no plan names (§5b) | `plan`, `replan`, `execute` notes | **refuses** `/gsd-execute-phase` until a plan has a SUMMARY | — | — |
+| a SPEC example no test names (§5b) | `validate`, `done` notes | — | — | — |
 
 - The guard rule sits beside the existing `flow = strict` rules and keeps their
   exits and exemptions (`flow_since`, `flow_skip`, `--prd`, `GSD_SKIP_GUARD=1`,
@@ -668,7 +705,8 @@ Change them together.
   `facts [--base] [--topic <t>]`, `skill`, `fold`, `resolve <key> [--keep <n>]`.
 - **`src/commands/reqs.ts`** + `bin/gsdt-reqs` (the 27th, since 0.19.0): a
   phase's requirements — `review <N> [--print-brief | --from <file> [--second]
-  --reviewer <who> | --no-second <why>]`, `approve <N>`. Until 0.18.0 these
+  --reviewer <who> | --no-second <why>]`, `approve <N>`, `examples [<N>]`
+  (§5b). Until 0.18.0 these
   were `gsdt-domain review` / `approve`; those now only print the new command
   line (exit 64). What both commands share (the exit, the error line, the
   place) is `src/domain-cli.ts`.
