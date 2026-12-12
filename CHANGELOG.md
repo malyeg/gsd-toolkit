@@ -7,6 +7,45 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.24.0
+
+Two things: the gates check more (found by a fresh look at the flow and by a Codex review of the toolkit), and a Codex session now gets most of what a Claude session has. No phase that is already past a step is pulled back by a new check.
+
+**Codex**
+
+- **Hooks for Codex.** `gsdt-setup --agent codex` writes `~/.codex/hooks.json`: the rules at session start (`gsdt-rules --hook`), the guard on a typed `$gsd-…` or `/gsd-…` prompt (`gsdt-worktree-guard --global`: `$gsd-new-project` before `gsdt-init` is refused, and in a set-up repo every rule applies), a desktop notification when Codex asks for your approval, and the session's note, so `gsdt-list`, `gsdt-board` and `gsdt-repos` show Codex sessions too. Your other hooks in the file are kept; `--no-user-hook` removes the toolkit's. **One step is yours:** open Codex and type `/hooks` to approve them once. Codex skips a hook whose command changed (npm's bin folder moved) until you approve again. Doctor notes missing hooks for a repo with `codex` in `providers`; it does not read the approval state. Tried on codex-cli 0.177.3 in small non-interactive runs; the approval screen and the notification are still to check by hand.
+- **Codex starts with the skill call.** `gsdt-start`, `gsdt-batch`, `gsdt-init` and `gsdt-domain seed` give Codex `$gsdt-flow <N> — …` (the explicit skill call, then plain words) instead of a sentence that names the skill. The flow skill says: in Codex a `run=` line `/gsd-x` means `$gsd-x`.
+- **Two rules for every agent** (`gsdt-rules`): when a step says stop, ask in plain text and end the turn, never assume the answer; a command the sandbox refused (a review, a push needs the network) is never skipped or reported as done: ask the user to allow it.
+- **The reviewer is never the builder's own AI by default.** With `review_provider` not set, the reviewer is the other agent than the session's (`claude` for a Codex session). Set to the session's own agent, it is used, the step's note says so first, and the review file gets a `same-ai: yes` line. Doctor warns when `review_provider` is also in `providers` (T094).
+- **A fresh helper, one answer: `gsdt-rules helper`.** It prints how to start one for the agent that asks: a subagent in Claude, a new process in Codex (`codex exec --ephemeral -s read-only …`, never a helper inside the session; `-m` only when the new key `codex_helper_model` is set; doctor T059 warns when it is not one model id). The second gap review, the fallback reviewer, E1 of the look and the sketch try name it. When no helper can run, the step stops: the builder no longer answers E1, reviews its own draft or judges its own screens in its place.
+- **The owner test checks the room's wall before Codex enters it.** `gsdt-accept run` and `audit` try the wall with `codex sandbox` (a read inside must work, a read outside must fail) and stop with exit 3 `reason=no-wall` when it does not hold. Not on Windows.
+- **`gsdt-batch-report` reads Codex batches** from Codex's session logs (`$CODEX_HOME/sessions`): tokens per thread, helpers by their parent thread. With no `--provider` both agents' logs are read. Tested on made-up logs: no real Codex batch has been run yet.
+- **Doctor's Playwright tip for Codex**: it looks at the MCP servers of `~/.codex/config.toml` (names only) for a repo with `codex` in `providers`.
+- `docs/codex-gaps.md` lists what a Codex session still lacks (a fresh context per step and a model switch wait for Codex itself).
+
+**The owner test (`gsdt-accept`)**
+
+- **Unchanged screens are not judged again.** After a code change the scenarios are walked again (no model). Only the scenarios whose pictures changed go to the reviewer; when none changed there is no reviewer call and the verdicts, with your `## Owner` lines, stand. A screen that shows the time, or a walk that adds a row each time, looks different and is judged again. `--fresh` starts over.
+- **Stale after a code change.** The result records the check's `code:`; a result for older code is stale (it counted as current while the capture id was the same).
+- **A walk that stopped early cannot pass**, and a pass or fail must name a picture of its own scenario.
+- **Coverage per requirement.** Each requirement gets an id (its own, else R1, R2, … in file order). The result lists each as passed, failed, needs other evidence or no test, and `gsdt-accept run`, `status`, the sheet and verify-work show the count. An id the reviewer left out is asked for once, then recorded as `no test` (never a fail). The "no line failed" sentence is printed only when none failed.
+- **Only "cannot test" lines** is now a valid answer (each recorded `unclear`), and verify-work opens again when a later owner test left `unclear` lines.
+
+**Requirements (`gsdt-reqs`)**
+
+- **Worked examples reach the plan and the tests.** A worked example of the SPEC gets an id (`- EX-1: … — not: …`). New: `gsdt-reqs examples [<N>]` shows, per example, the plans and the tests that name it (exit 1 when one has no plan, or no test once a plan ran). The plan, execute and validate notes name the missing ones; with `flow = strict`, execute is refused while an example has no plan. A SPEC with no ids: nothing changes.
+- **The answers reach the draft.** `approve` refuses a draft that did not change since the review's and your answers were recorded (`--as-written` when that is right). `--no-second` is for your word only, and every text says so the same way.
+
+**The flow**
+
+- **Steps that need a toolkit skill say to load it first**, whole (`gsdt-rules skill <name>` prints it for an agent with no skill loader). Before, a domain step could run without the business-analyst skill.
+- **Screens are agreed before the plan**: a phase whose SCREENS answer is yes agrees the user and the jobs before planning, also when there is no SPEC; skipping the sketch drops only the sketch.
+- **The sketch: try the hardest job first.** Before you pick a variant, a fresh helper tries the hardest job, with one mistake to recover from, on the two best variants; what it did is shown next to the options. A habit the skill asks for, not a gate; it costs one helper run per variant.
+- **The approved stack reaches discuss and the plan**: the Foundation phase's CONTEXT.md must name `STACK-CHOICE.md` with the approved hash.
+- **Reviews.** A `REVIEWS.md` with no reviewer section is no review; a Claude reviewer's usage limit is no pass; a review written before the last replan does not count for the new plans. A `VALIDATION.md` heading counts only with text under it.
+- `gsdt-start --brief <file>` saves the agreed brief as `<P>-BRIEF.md` on the phase branch.
+- `gsdt-finish --pr` refuses a `-pr` helper branch that is behind its phase branch.
+
 ## 0.23.0
 
 - **Breaking: phases no longer link to tickets.** The requirements and specs of a phase already live in the repo under `.planning/` (`REQUIREMENTS.md`, `ROADMAP.md`, each phase's `<P>-SPEC.md` and `<P>-CONTEXT.md`, the knowledge base `.planning/domain/`). The ticket was a second copy of them, and the link added steps and bugs. Gone: the `tk-<id>` tag on new phases, the ticket step of `gsdt-flow-next`, the status moves at start and finish, and the ClickUp question and token login in `gsdt-init` (run `gsdt-tracker login` by hand). Name a phase with `gsdt-start -n "<description>"`; a new claim never needs a ticket. `gsdt-start --ticket`, `--cu` and `--no-ticket`, and `--tracker` and `--tracker-command` on `gsdt-init` and `gsdt-bootstrap-repo`, are refused with a "was removed" line (exit 1). The `gsdt-idea` skill takes plain words only and ends with the agreed brief and the `gsdt-start --flow -n "<Title>"` line; paste the brief as the first message of the phase session. `gsdt-doctor` no longer checks trackers (T070–T073) or missing tickets (T040), and no longer runs `gsdt-tracker config`; the `tracker*` keys of `.gsd.conf` are valid keys, so it gives no warning for them (GSD just ignores them now: `tracker = clickup` no longer makes `gsdt-start` ask for a ticket or adds a flow step). **What to do:** nothing; existing projects need no change. An old `tk-<id>` tag in a phase title and an existing `<P>-TICKET.md` do no harm: the tag stays hidden on the board and in session names, and the file is still read as the ask by the requirements reviewer and still counts as "discuss started" in `gsdt-list`.
