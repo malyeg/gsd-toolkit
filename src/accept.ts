@@ -216,6 +216,31 @@ export function acceptStatusOf(results: AcceptResult[]): 'passed' | 'failed' {
   return results.some((r) => r.verdict === 'fail') ? 'failed' : 'passed';
 }
 
+/**
+ * How much of an owner test was really judged on a screen, in words for a person: `line` = "12 of 28
+ * judged on a screen; 16 not judged: <who checks them>", `warning` = '' or the plain line that more
+ * are unclear than passed ("passed" then means only that nothing failed). The status and the
+ * verdicts are unchanged: this only sums them up. `later` = who checks the unclear ones.
+ */
+export function acceptCoverage(results: { verdict: string }[], later = 'the user checks them in verify-work'): { judged: number; total: number; unclear: number; line: string; warning: string } {
+  const n = (v: string): number => results.filter((r) => r.verdict === v).length;
+  const pass = n('pass');
+  const unclear = n('unclear');
+  const judged = pass + n('fail');
+  const total = results.length;
+  const line = unclear > 0 ? `${judged} of ${total} judged on a screen; ${unclear} not judged: ${later}` : `${judged} of ${total} judged on a screen`;
+  const warning = unclear > pass ? `more lines are unclear (${unclear}) than passed (${pass}): no line failed, but most of what was agreed was not seen working on a screen` : '';
+  return { judged, total, unclear, line, warning };
+}
+
+/** acceptCoverage of a phase's <P>-ACCEPTANCE.md (null = no file, or no result line) */
+export function acceptCoverageOf(pd: string, p: string): ReturnType<typeof acceptCoverage> | null {
+  const t = readText(acceptFiles(pd, p).acc);
+  if (t === null) return null;
+  const r = acceptParse(t).results;
+  return r.length > 0 ? acceptCoverage(r) : null;
+}
+
 /** the `unclear` lines of a phase's owner test: `A3 — <name>: <what the reviewer saw>` ([] = none or no file) */
 export function acceptUnclear(pd: string, p: string): string[] {
   const t = readText(acceptFiles(pd, p).acc);
@@ -849,9 +874,12 @@ export function acceptSheetBlock(pd: string, p: string): string {
     const owner = over.has(r.id) ? ` — <b>accepted by the owner:</b> ${escHtml(over.get(r.id) as string)}` : '';
     return `<li><b style="color:${color[r.verdict] ?? '#18181b'}">${escHtml(r.verdict)}</b> · ${escHtml(r.id)} ${escHtml(r.name)} — ${escHtml(r.saw)}${pic}${owner}</li>`;
   });
+  const cov = acceptCoverage(d.results, 'they are for you to try');
+  const covHtml = `<p>${escHtml(cov.line)}.</p>${cov.warning !== '' ? `\n<p><b style="color:#a16207">⚠ ${escHtml(cov.warning)}.</b></p>` : ''}`;
   return `${ACCEPT_SHEET_START}
 <p class="part">The owner test</p>
 <p>${escHtml(d.header.get('reviewer') ?? '')} played the business owner and never saw the code (${escHtml(d.header.get('read') ?? '')}): ${n('pass')} pass, ${n('fail')} fail, ${n('unclear')} unclear.</p>
+${covHtml}
 <ul>${li.join('')}</ul>
 ${ACCEPT_SHEET_END}
 `;

@@ -228,6 +228,13 @@ Order: … `ui-check` → `ui-look` → **`acceptance`** → `verify-work` →
   lines. The owner tests less.
 - `gsdt-ui sheet` shows the result lines on top, so the owner's yes on the
   pages is given with them in view.
+- `passed` means only that no line failed. Wherever the result is summed up
+  for a person (the last lines of `gsdt-accept run` and `audit`, `status`,
+  the sheet, the `verify-work` note) it also says how much was judged on a
+  screen ("12 of 28 judged on a screen; 16 not judged: the user checks them
+  in verify-work", `acceptCoverage`), and when the `unclear` lines are more
+  than the passed ones, a warning line says so. The file, the verdicts and
+  the gate are unchanged.
 - Default: the flow orders the step and the finish warns. With
   `flow = strict`: the guard refuses `/gsd-verify-work` while the step is open,
   and `flowFinishGate` refuses the finish. Doctor T040 lists a merged phase's

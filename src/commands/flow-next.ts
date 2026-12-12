@@ -23,7 +23,7 @@ import { uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, 
 import { domainBeforeDiscuss, domainGate } from '../domain.ts';
 import type { DomainStep } from '../domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
-import { acceptStep } from '../accept.ts';
+import { acceptCoverageOf, acceptStep } from '../accept.ts';
 
 export const HELP = `
 gsdt-flow-next — which phase-flow step comes next, read from the phase folder.
@@ -612,7 +612,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     else emit('acceptance', '', `gsdt-ui check ${N}, gsdt-ui look ${N}, then gsdt-accept run ${N}`, '', `${AS.why} (see ${arel}). Fix the screen, then check and look again and re-run the test; or, when the line is the owner's call, ${overrule}`);
   }
   // the unclear lines of a passed owner test are all verify-work asks the user about what was agreed
-  const askOnly = AS.state === 'ok' && AS.unclear.length > 0 ? `. The owner test (${P}-ACCEPTANCE.md) passed: of what was agreed, ask the user only these: ${AS.unclear.join('; ')}` : '';
+  // and how much was really judged on a screen: "passed" with most lines unclear says so plainly
+  const cov = AS.state === 'ok' && AS.unclear.length > 0 ? acceptCoverageOf(pd, P) : null;
+  const judged = cov === null ? '' : ` — ${cov.judged} of ${cov.total} judged on a screen, ${cov.unclear} not${cov.warning !== '' ? `; ⚠ ${cov.warning}` : ''}`;
+  const askOnly = AS.state === 'ok' && AS.unclear.length > 0 ? `. The owner test (${P}-ACCEPTANCE.md) passed${judged}. Of what was agreed, ask the user only these: ${AS.unclear.join('; ')}` : '';
   // 9 verify-work
   let uats = '';
   let open = '';

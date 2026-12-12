@@ -851,6 +851,8 @@ describe('gsdt-accept', () => {
     has('ACC: A1 pass with its picture', a, /^- A1 \| pass \| .* \(a1-4\.png\)$/m);
     has('ACC: A3 unclear', a, /^- A3 \| unclear \|/m);
     has('the result line', r.stdout, '2 pass, 0 fail, 1 unclear');
+    has('…how much was judged on a screen', r.stdout, '  2 of 3 judged on a screen; 1 not judged: the user checks them in verify-work\n');
+    hasnt('…no warning: fewer unclear than passed', r.stdout, '⚠');
     // done: nothing to do; status reads
     const again = accept(ph, ['run', '7']);
     is('again: exit 0', again.status, 0, again.out);
@@ -860,6 +862,7 @@ describe('gsdt-accept', () => {
     is('status: exit 0', s.status, 0, s.out);
     has('status: the state', s.stdout, 'ok');
     has('status: the lines', s.stdout, 'A3');
+    has('status: how much was judged', s.stdout, 'judged      2 of 3 judged on a screen; 1 not judged: the user checks them in verify-work');
     is('status changes nothing', accOf(ph), a);
   });
 
@@ -1110,6 +1113,7 @@ describe('gsdt-accept audit', () => {
     has('FIXES.md: nothing to fix', readLf(path.join(out, 'FIXES.md')), 'No fail line');
     ok('the pictures, the sheet, the walk', exists(path.join(out, 'pictures', 'SHOTS.md')) && exists(path.join(out, 'pictures', 'index.html')) && exists(path.join(out, 'walk', 'WALK.md')) && exists(path.join(out, 'walk', 'a1-4.png')));
     has('the result line', r.stdout, '2 pass, 0 fail, 1 unclear');
+    has('…how much was judged (an audit: by hand)', r.stdout, '2 of 3 judged on a screen; 1 not judged: check them by hand');
     has('…where the files are', r.stdout, path.join(out, 'ACCEPTANCE.md'));
     ok('no run folder left', !exists(path.join(out, 'pictures', '.run')) && !exists(path.join(out, 'walk', '.run')));
     noSecret('the audit', out);

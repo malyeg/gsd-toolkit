@@ -59,6 +59,12 @@ Do not edit or create any file. Do not praise. Do not guess how the code works.
 
 Write the test scenarios you would walk before saying yes:
 - Every requirement gets at least one scenario, or a line under "## Cannot test on a screen".
+- A scenario is only for what a picture of these pages, at one screen size, can show. A
+  requirement no picture can settle goes under "## Cannot test on a screen" once, with the
+  reason, never as a scenario: how it looks on another device or screen size, color contrast
+  or other accessibility measures, speed or load, a production build or deploy, an email, a
+  text message or a notice sent, what happens later or overnight, data in another system,
+  logs, security, or anything only the code or the database shows.
 - For each rule, one scenario walks the way it most often goes wrong (a date in the past, an
   empty field, the same thing twice, a value over a limit, the wrong kind of user).
 - At most ${b.max} scenarios. Fewer is fine when the requirements are few.

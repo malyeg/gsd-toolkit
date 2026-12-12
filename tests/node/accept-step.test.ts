@@ -84,7 +84,11 @@ describe('gsdt-flow-next — the acceptance step', () => {
     uiFixAccept(wt, pd, '05', { results: FAIL, owner: [{ id: 'A3', text: 'accepted 2026-12-08 Mo: a second order is fine' }] });
     o = next(wt).stdout;
     assert.deepEqual(vals(o, 'step'), ['verify-work'], o);
-    has('ok with an unclear line: ask only it', o, /try every item yourself.*\. The owner test \(05-ACCEPTANCE\.md\) passed: of what was agreed, ask the user only these: A2 — The buyer gets an email: not on a screen$/m);
+    has('ok with an unclear line: ask only it', o, /try every item yourself.*\. The owner test \(05-ACCEPTANCE\.md\) passed — \d+ of \d+ judged on a screen, 1 not\. Of what was agreed, ask the user only these: A2 — The buyer gets an email: not on a screen$/m);
+    // passed with more unclear lines than passed ones: said plainly
+    const many = [ACCEPT_LINES[0] as never, ...['A2', 'A3', 'A4'].map((id) => ({ id, verdict: 'unclear' as const, name: `Thing ${id}`, saw: 'not on a screen', picture: '' }))];
+    uiFixAccept(wt, pd, '05', { results: many });
+    has('mostly unclear: the count and the warning', next(wt).stdout, /\. The owner test \(05-ACCEPTANCE\.md\) passed — 1 of 4 judged on a screen, 3 not; ⚠ more lines are unclear \(3\) than passed \(1\): no line failed, but most of what was agreed was not seen working on a screen\. Of what was agreed, ask the user only these: A2 — /m);
     // ok, nothing unclear: the verify-work note as before
     uiFixAccept(wt, pd, '05', { results: [ACCEPT_LINES[0] as never] });
     o = next(wt).stdout;
@@ -232,6 +236,8 @@ describe('gsdt-ui sheet: the owner test on top', () => {
     has('unclear', h, '<b style="color:#a16207">unclear</b> · A2 The buyer gets an email — not on a screen</li>');
     has('fail, escaped, the picture linked, the owner said so', h, '<b style="color:#b91c1c">fail</b> · A3 A &lt;b&gt;thing&lt;/b&gt; &amp; more — it was &quot;bought&quot; twice (<a href="accept/a3-3.png">a3-3.png</a>) — <b>accepted by the owner:</b> accepted 2026-12-08 Mo: &lt;fine&gt;</li>');
     has('the counts', h, '1 pass, 1 fail, 1 unclear.');
+    has('how much was judged on a screen', h, '<p>2 of 3 judged on a screen; 1 not judged: they are for you to try.</p>');
+    hasnt('…no warning: not more unclear than passed', h, '⚠');
     hasnt('nothing raw', h, '<fine>');
     assert.equal(open(), h, 'opened again: one block, not two');
     // another capture: the block goes

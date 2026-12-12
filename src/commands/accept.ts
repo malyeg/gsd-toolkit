@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { acceptanceProblem, base, chomp, commandOnPath, confGet, git, isDir, isFile, phaseBranch, phaseDir, toolkitRepo } from '../common.ts';
 import {
-  AcceptCannot, AcceptNotTaken, acceptAuditInputs, acceptFiles, acceptFixesText, acceptParse, acceptPaths, acceptPipeline, acceptRecordError,
+  AcceptCannot, AcceptNotTaken, acceptAuditInputs, acceptCoverage, acceptFiles, acceptFixesText, acceptParse, acceptPaths, acceptPipeline, acceptRecordError,
   acceptRoomRemove, acceptRoomWall, acceptSecretNames, acceptSpec, acceptStage, acceptStep, acceptTestsRead, acceptText, acceptUrlLocal, acceptWidth,
   checkPictures, layoutJobs, layoutPagesOf,
 } from '../accept.ts';
@@ -206,6 +206,9 @@ function report(F: AcceptFiles, rel: (f: string) => string, n: string, results: 
   say(`${open.length > 0 ? '✖' : '✔'} ${rel(F.acc)}: ${count('pass')} pass, ${count('fail')} fail, ${count('unclear')} unclear — commit it with ${rel(F.tests)}`);
   for (const r of results.filter((x) => x.verdict === 'fail')) say(`  ✖ ${r.id} ${r.name}: ${r.saw}${r.picture !== '' ? ` (${r.picture})` : ''}${over.has(r.id) ? ' — accepted by the owner' : ''}`);
   for (const r of results.filter((x) => x.verdict === 'unclear')) say(`  ? ${r.id} ${r.name}: ${r.saw}`);
+  const cov = acceptCoverage(results);
+  say(`  ${cov.line}`);
+  if (cov.warning !== '') say(`  ⚠ ${cov.warning}`);
   if (open.length > 0) {
     say(`  Fix the screen (or take the line to the owner — never argue with the reviewer in the file), run gsdt-ui check ${n},`);
     say(`  then gsdt-accept run ${n} again. The owner accepts a fail with: gsdt-accept overrule ${n} <A-id> --by "<who>: <why>"`);
@@ -292,6 +295,11 @@ function doStatus(repo: string, n0: string): number {
     if (h('read') !== '') say(`read        ${h('read')}`);
     const over = new Map(d.owner.map((x) => [x.id, x.text] as [string, string]));
     for (const r of d.results) say(`  ${r.id} | ${r.verdict} | ${r.name} | ${r.saw}${r.picture !== '' ? ` (${r.picture})` : ''}${over.has(r.id) ? ` — owner: ${over.get(r.id)}` : ''}`);
+    if (d.results.length > 0) {
+      const cov = acceptCoverage(d.results);
+      say(`judged      ${cov.line}`);
+      if (cov.warning !== '') say(`⚠           ${cov.warning}`);
+    }
   }
   if (s.unclear.length > 0) {
     say('unclear     verify-work asks the user only these:');
@@ -505,6 +513,9 @@ function doAudit(repo: string, o: AuditOpts): number {
     say(`${count('fail') > 0 ? '✖' : '✔'} the owner test of ${label}: ${count('pass')} pass, ${count('fail')} fail, ${count('unclear')} unclear — ${P.acc}`);
     for (const r of res.results.filter((x) => x.verdict === 'fail')) say(`  ✖ ${r.id} ${r.name}: ${r.saw}${r.picture !== '' ? ` (walk/${r.picture})` : ''}`);
     for (const r of res.results.filter((x) => x.verdict === 'unclear')) say(`  ? ${r.id} ${r.name}: ${r.saw}`);
+    const cov = acceptCoverage(res.results, 'check them by hand');
+    say(`  ${cov.line}`);
+    if (cov.warning !== '') say(`  ⚠ ${cov.warning}`);
     say(count('fail') > 0 ? `  the fixes, one per fail line: ${fixes} (gsdt-batch --file ${q(fixes)})` : `  nothing to fix: ${fixes}`);
     say(`  pictures: ${PIC}/index.html, the walk: ${P.walkDir}/`);
     return 0;
