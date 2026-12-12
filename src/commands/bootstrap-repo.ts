@@ -257,7 +257,7 @@ function run(argv: string[]): number {
         break;
       case '--tracker':
       case '--tracker-command':
-        die(`${a} was removed in 0.23.0: phases no longer link to tickets — drop the option`);
+        die(`${a} was removed: phases no longer link to tickets — drop the option`);
         break;
       case '--src':
         if (!has2) die('--src needs a value');

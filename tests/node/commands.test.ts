@@ -270,7 +270,7 @@ describe('gsdt-init — picks ingest when planning docs exist', () => {
   describe('gsdt-init — the ticket link is gone (0.23.0)', () => {
     it('--tracker and --tracker-command are refused, nothing is written; no question, no tracker line', () => {
       const R = plain('notracker', { 'a.txt': 'x\n' });
-      const gone = '--tracker was removed in 0.23.0: phases no longer link to tickets — drop the option';
+      const gone = '--tracker was removed: phases no longer link to tickets — drop the option';
       let r = gsdt('gsdt-init', ['--provider', 'claude', '--tracker', 'clickup', '--no-launch'], { cwd: R });
       fails('gsdt-init --tracker clickup is refused', r);
       has('…with the removed line', r.out, gone);

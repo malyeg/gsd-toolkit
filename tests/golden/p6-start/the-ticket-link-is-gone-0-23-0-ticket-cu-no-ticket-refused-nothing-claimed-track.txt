@@ -4,7 +4,7 @@ rc=1
 --- stdout
 
 --- stderr
-✖ --ticket was removed in 0.23.0: phases no longer link to tickets — name the phase with -n "<description>"
+✖ --ticket was removed: phases no longer link to tickets — name the phase with -n "<description>"
 
 --- files left behind
 ── log
@@ -50,7 +50,7 @@ rc=1
 --- stdout
 
 --- stderr
-✖ --ticket was removed in 0.23.0: phases no longer link to tickets — name the phase with -n "<description>"
+✖ --ticket was removed: phases no longer link to tickets — name the phase with -n "<description>"
 
 --- files left behind
 ── log
@@ -96,7 +96,7 @@ rc=1
 --- stdout
 
 --- stderr
-✖ --cu was removed in 0.23.0: phases no longer link to tickets — name the phase with -n "<description>"
+✖ --cu was removed: phases no longer link to tickets — name the phase with -n "<description>"
 
 --- files left behind
 ── log
@@ -142,7 +142,7 @@ rc=1
 --- stdout
 
 --- stderr
-✖ --no-ticket was removed in 0.23.0: phases no longer link to tickets — name the phase with -n "<description>"
+✖ --no-ticket was removed: phases no longer link to tickets — name the phase with -n "<description>"
 
 --- files left behind
 ── log

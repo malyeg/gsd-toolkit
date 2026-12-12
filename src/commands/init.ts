@@ -234,7 +234,7 @@ function run(argv: string[]): number | Promise<number> {
         break;
       case '--tracker':
       case '--tracker-command':
-        die(`${a} was removed in 0.23.0: phases no longer link to tickets — drop the option`);
+        die(`${a} was removed: phases no longer link to tickets — drop the option`);
         break;
       case '--providers':
         if (!has2) die('--providers needs a comma-separated list');

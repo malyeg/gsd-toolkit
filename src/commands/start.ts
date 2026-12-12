@@ -295,7 +295,7 @@ function run(argv: string[]): number | Promise<number> {
       case '--ticket':
       case '--cu':
       case '--no-ticket':
-        die(`${a} was removed in 0.23.0: phases no longer link to tickets — name the phase with -n "<description>"`);
+        die(`${a} was removed: phases no longer link to tickets — name the phase with -n "<description>"`);
         break;
       case '--provider':
         PROVIDER_CLI = need(i, '--provider needs claude, codex, or custom');

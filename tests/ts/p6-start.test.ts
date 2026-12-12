@@ -32,8 +32,8 @@ test('refusals: flags, missing values, descriptions', () => {
     [['-p'], { rc: 1, err: /--phase needs a value/ }],
     [['--repo'], { rc: 1, err: /--repo needs a value/ }],
     [['--slug'], { rc: 1 }],
-    [['--ticket'], { rc: 1, err: /--ticket was removed in 0\.23\.0/ }],
-    [['--cu'], { rc: 1, err: /--cu was removed in 0\.23\.0/ }],
+    [['--ticket'], { rc: 1, err: /--ticket was removed/ }],
+    [['--cu'], { rc: 1, err: /--cu was removed/ }],
     [['--insert'], { rc: 1 }],
     [['--after'], { rc: 1 }],
     [['--provider'], { rc: 1 }],
@@ -60,7 +60,7 @@ test('refusals: flags, missing values, descriptions', () => {
     [['-n', 'x', '--provider', 'custom', NL], { rc: 64, err: /requires an explicit agent command/ }],
     [['-n', 'x', '--model', 'a b', NL], { rc: 64, err: /model must be one model ID/ }],
     [['-n', 'x', '--agent-command', 'a b', NL], { rc: 64, err: /one executable/ }],
-    [['-n', 'x', '--ticket', '!!', NL], { rc: 1, err: /--ticket was removed in 0\.23\.0/ }],
+    [['-n', 'x', '--ticket', '!!', NL], { rc: 1, err: /--ticket was removed/ }],
   ];
   scenario({}, null, bad.map(([a, e]) => start(a, e)));
 });
@@ -222,7 +222,7 @@ test('the claim race: another session pushed first', () => {
 });
 
 test('the ticket link is gone (0.23.0): --ticket/--cu/--no-ticket refused, nothing claimed; tracker keys and tk- tags are plain', () => {
-  const gone = /^✖ --(ticket|cu|no-ticket) was removed in 0\.23\.0: phases no longer link to tickets — name the phase with -n "<description>"\n$/;
+  const gone = /^✖ --(ticket|cu|no-ticket) was removed: phases no longer link to tickets — name the phase with -n "<description>"\n$/;
   scenario({ roadmap: '# Roadmap\n\n### Phase 1: catalog tk-ABC-1\n' }, null, [
     start(['--ticket', 'ABC-9', NL], { rc: 1, err: gone }),
     start(['-n', 'new work', '--ticket', 'PROJ-42', NL], { rc: 1, err: gone }),

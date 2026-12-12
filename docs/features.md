@@ -34,7 +34,7 @@ Flags and config keys are complete as of 2026-09-25; `<cmd> --help` is authorita
 | Duplicate-description guard (case-insensitive) | `gsdt-start` |
 | Claim bookkeeping: checklist + Progress rows and STATE.md counters land in the claim commit | `gsdt-start`, `src/roadmap.ts` |
 | TDD by default: the claim commit sets `workflow.tdd_mode: true` in `.planning/config.json` when the key is unset (a project's own `false` is kept), so plans list their test cases for the plan review | `gsdt-start` |
-| A phase is named with `-n "<description>"`; no ticket is needed or moved. `--ticket`, `--cu`, `--no-ticket` (and `--tracker`, `--tracker-command` on `gsdt-init` / `gsdt-bootstrap-repo`) are refused with a "removed in 0.23.0" line | `gsdt-start`, `gsdt-init` |
+| A phase is named with `-n "<description>"`; no ticket is needed or moved. `--ticket`, `--cu`, `--no-ticket` (and `--tracker`, `--tracker-command` on `gsdt-init` / `gsdt-bootstrap-repo`) are refused with a "was removed" line | `gsdt-start`, `gsdt-init` |
 | Opens the session in the worktree by default (in a terminal); `--no-launch` prints the command instead, as does a run with no terminal | `gsdt-start` |
 | `--flow` / `--no-flow` / `start_mode`: resume the full flow (default), or open discuss-phase only | `gsdt-start`, `src/provider.ts` |
 | `compact_at` (default 300000 tokens): launched Claude/Codex sessions compact early instead of re-sending a near-full window every turn; the phase worktree's `.claude/settings.local.json` carries it for a plain `claude` | `gsdt-start`, `gsdt-init`, `src/provider.ts` (`compactResolve`, `compactSettings`), `src/claude-settings.ts` |

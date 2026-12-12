@@ -1102,7 +1102,7 @@ rc=1
 --- stdout
 
 --- stderr
-✖ --tracker was removed in 0.23.0: phases no longer link to tickets — drop the option
+✖ --tracker was removed: phases no longer link to tickets — drop the option
 
 --- files left behind
 ── log
@@ -1163,7 +1163,7 @@ rc=1
 --- stdout
 
 --- stderr
-✖ --tracker-command was removed in 0.23.0: phases no longer link to tickets — drop the option
+✖ --tracker-command was removed: phases no longer link to tickets — drop the option
 
 --- files left behind
 ── log
