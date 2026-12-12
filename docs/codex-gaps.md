@@ -111,6 +111,23 @@ Also seen, smaller: `reviewsProblem` knows Codex's usage-limit words only
 ("hit your usage limit"). It matters once Claude is the reviewer (gap 14).
 Claude's exact words were not checked.
 
+## Built so far
+
+On branch `codex-fixes` (from `domain-skill-load`; pushed, not merged), 2026-12-12:
+
+- **Gap 14:** `reviewerFor` (`src/provider.ts`) is the one answer to "who
+  reviews". `review_provider` not set: the other agent than the session's
+  (`claude` for a Codex session). Set to the session's own agent: used, the
+  notes of `gap-review`, `review` and `acceptance` say so first, and the
+  review file gets a `same-ai: yes` line. Doctor warns (T094). The session's
+  agent comes from `sessionProvider`; the Codex variable names in it are not
+  confirmed yet (probe P1 of the plan).
+- **Gap 17:** `gsdt-accept run` and `audit` check the room's wall with
+  `codex sandbox` before Codex enters it, and stop with `reason=no-wall` when
+  it does not hold. Not on Windows (never tried there).
+- A Claude reviewer's usage limit ("hit your 5-hour limit", the one wording
+  seen) is no pass any more.
+
 ## What to build first
 
 The full plan, with files and tests per group: `docs/plan-codex-gaps.md`.
