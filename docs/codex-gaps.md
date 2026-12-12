@@ -146,6 +146,29 @@ On branch `codex-fixes` (from `domain-skill-load`; pushed, not merged), 2026-12-
 - **Gap 21:** doctor's Playwright tip looks at Codex's MCP servers too.
 - **Gap 11:** `gsdt-batch-report` reads Codex's session logs. No real Codex
   batch has been run yet: tested on made-up logs only.
+- **Gaps 1, 2 (a fresh context between flow steps, the model before
+  `execute`):** `gsdt-start -p <N> --flow --provider codex`, in a terminal,
+  stays the parent of the Codex window and watches it (`src/flow-fresh.ts`,
+  `runSupervised` in `src/stdio.ts`). When `gsdt-flow-next`, run by that
+  session, names a new step and the context holds 100k tokens or more (read
+  from the session's own log), or the step is `execute` and `codex_exec_model`
+  (or `GSDT_FLOW_EXEC_MODEL`) names a model the session is not on, it prints
+  `fresh=<step>` and tells the agent to end its turn. Once the turn ended and
+  nothing was typed after it, `gsdt-start` closes the window and opens a new
+  one on the same phase (with `-m <model>`). The same steps keep the context as
+  in the Claude mod (`ui-decision`, `ui-agree`, `replan`, `done`), and the same
+  env names (`GSDT_FLOW_FRESH=0`, `GSDT_FLOW_FRESH_MIN`). Limits: only a window
+  opened by `gsdt-start --flow` in a terminal (a Codex window opened by hand is
+  never restarted); it needs the toolkit's Codex hooks, approved with `/hooks`
+  (without them `gsdt-start` says so and launches as before); not on Windows;
+  the window is closed by a signal, so Codex's own "session ended" housekeeping
+  does not run for it (the toolkit removes its own note); the old session stays
+  in Codex's history (`codex resume`). A session that is working or waiting on
+  an approval is never closed.
+- **The note's pid:** Codex runs its hooks from a shared background process
+  (`codex app-server --managed-daemon`), not from the window. A note now keeps
+  the hook's parent only when it is the window itself; a note with no pid is
+  shown while any Codex window runs on the machine.
 
 Checked by hand in a real Codex session (codex-cli 0.177.3, toolkit 0.24.0,
 2026-12-12): after `gsdt-setup --agent codex`, Codex shows "Hooks need review:
@@ -159,9 +182,12 @@ Still to check by hand: a notification on an approval prompt (this also shows
 whether `PermissionRequest` fires); a helper started as `gsdt-rules helper`
 says.
 
+Still to check by hand for gaps 1 and 2: a real restart (`GSDT_FLOW_FRESH_MIN=1`
+forces one at the next step), the terminal after it, and `gsdt-list` during and
+after.
+
 Not built: gap 9 (`codex_batch_model`, the owner's pick: wait for a real
-Codex batch), gaps 1 and 2 (they wait for Codex), 7, 10, 12, 13 (Codex has no
-such thing).
+Codex batch), 7, 10, 12, 13 (Codex has no such thing).
 
 ## The order it was built in
 
@@ -173,7 +199,9 @@ The full plan, with files and tests per group: `docs/plan-codex-gaps.md`.
 3. The hooks: gaps 3, 4, 5, 6 and 18 in one go, with the doctor check.
    First try one hook on a real Codex session.
 4. Gap 15 (the fresh helper as a new process), then 8 and 19 (the `$` form).
-5. The rest: 11, 9, 16, 21, 12. Gaps 1 and 2 wait for Codex (no outside control).
+5. The rest: 11, 9, 16, 21, 12.
+6. Gaps 1 and 2: not from inside Codex (nothing can clear it), but from
+   `gsdt-start`, the parent of the window: it closes it and opens a new one.
 
 ## Not a gap
 

@@ -40,6 +40,10 @@ Bash: gsdt-flow-next <N> [--ui|--no-ui]
 
 Read `step=`, `run=`, `then=`, `stop=`, `note=`. Then:
 
+A `fresh=<step>` line means this step starts in a fresh session: end your turn
+now with one short line ("starting a fresh session for <step>"), do nothing
+else, and do not run `run=`; the launcher opens a new session on this step.
+
 The order is already agreed: start each step without asking "shall I run
 it?". Pause only where a step needs the user's answer — the gates below,
 reached inside or at the end of a step. Ignore a GSD skill's own "next up"
