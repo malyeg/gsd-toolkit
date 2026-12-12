@@ -78,6 +78,7 @@ import {
   providerUserHookFile,
   reviewerKnown,
   staleHooks,
+  modelValidate,
 } from '../provider.ts';
 import { doctorAll } from '../doctor-all.ts';
 import { localFiles, missingIn } from '../local-files.ts';
@@ -639,6 +640,16 @@ class Doctor {
           `review_provider = ${reviewProvider} is also a builder in providers (${configuredList}): a ${reviewProvider} session's work is reviewed by ${reviewProvider}`,
           `set review_provider in .gsd.conf to an agent that does not build, or remove the key (then the reviewer is the other agent than the session's)`,
           'T094',
+        );
+      }
+      // T059 (a warning): the model a fresh Codex helper is started with (gsdt-rules helper) is not one
+      // model id. gsdt-rules helper then leaves it out and the helper runs on the session's model.
+      const helperModel = confGet(MAIN, 'codex_helper_model');
+      if (helperModel !== '' && helperModel !== 'default' && modelValidate('codex', helperModel) !== null) {
+        this.warn(
+          `codex_helper_model in .gsd.conf is not one model id (${helperModel}): gsdt-rules helper leaves it out`,
+          `set codex_helper_model to one model id, or remove the key (then a helper runs on the session's model)`,
+          'T059',
         );
       }
       for (const cp of splitComma(configuredList)) {

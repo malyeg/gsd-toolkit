@@ -503,6 +503,19 @@ describe('T094: the set reviewer is also a builder (a warning)', () => {
       assert.doesNotMatch(findings(), /T094/);
     });
   });
+  it('codex_helper_model that is not one model id → T059, a warning only; a model id or default → none', () => {
+    withConf('codex_helper_model = two words\n', () => {
+      json(R);
+      has(/"warnings":\[[^\]]*"code":"T059","message":"codex_helper_model in \.gsd\.conf is not one model id \(two words\)/);
+      assert.doesNotMatch(findings(), /T059/);
+    });
+    for (const v of ['gpt-5-codex', 'default']) {
+      withConf(`codex_helper_model = ${v}\n`, () => {
+        json(R);
+        assert.doesNotMatch(warnings(), /T059/, v);
+      });
+    }
+  });
   it('review_provider = claude with the default providers (claude) → T094', () => {
     withConf('review_provider = claude\n', () => {
       json(R);
