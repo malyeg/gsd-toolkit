@@ -10,7 +10,7 @@ import { rulesFor } from '../../src/commands/rules.ts';
 import { reservedRules, rulesText } from '../../src/provider.ts';
 import { roadmapFoundationPhase } from '../../src/reserved.ts';
 import { RULES_STACK } from '../../src/rules-text.ts';
-import { STACK_FILE, STACK_STUB_TEXT, stackHash, stackParse, stackPartLine, stackState, stackStep, stackWhat } from '../../src/stack.ts';
+import { STACK_FILE, STACK_STUB_TEXT, stackCarry, stackHash, stackParse, stackPartLine, stackState, stackStep, stackWhat } from '../../src/stack.ts';
 import type { StackState } from '../../src/stack.ts';
 import { repo, tmp, write } from './helpers.ts';
 
@@ -153,6 +153,37 @@ test('stackStep: open only for Foundation, no code, not ok, nothing executed —
   assert.equal(open(), false, 'no Foundation phase');
   rmSync(path.join(main, '.planning/ROADMAP.md'));
   assert.equal(open(), false, 'no roadmap');
+});
+
+test('stackCarry: the approved stack reaches CONTEXT.md before the plan — each condition flipped', () => {
+  const main = repo(path.join(tmp(), 'carry'));
+  write(path.join(main, '.planning/ROADMAP.md'), ROADMAP('Foundation', 'Catalog'));
+  const pd = path.join(main, '.planning/phases/01-foundation');
+  write(path.join(main, STACK_FILE), approvedText());
+  const c = (n = '1', p = pd, P = '01'): ReturnType<typeof stackCarry> => stackCarry(main, p, n, P, main);
+  assert.deepEqual(c(), { applies: true, open: false, why: '' }, 'no CONTEXT.md yet: discuss names the file, no step');
+  write(path.join(pd, '01-CONTEXT.md'), '# Context\n\n## Decisions\n\n- D-1: a decision\n');
+  assert.equal(c().open, true, 'a CONTEXT.md that does not name the choice file');
+  assert.equal(c().why, `01-CONTEXT.md does not name ${STACK_FILE}: the owner's approved stack is not in its locked decisions`);
+  assert.equal(c('01').open, true, 'a padded phase number');
+  // the stack is not ok: the stack step's own business (stackStep), never this one
+  write(path.join(main, STACK_FILE), filled());
+  assert.deepEqual(c(), { applies: false, open: false, why: '' }, 'not approved');
+  write(path.join(main, STACK_FILE), approvedText());
+  // not a Foundation phase
+  assert.equal(c('2', path.join(main, '.planning/phases/02-catalog'), '02').applies, false, 'another phase');
+  // a repo with code
+  write(path.join(main, 'package.json'), '{}\n');
+  assert.deepEqual(c(), { applies: false, open: false, why: '' }, 'a repo with code');
+  rmSync(path.join(main, 'package.json'));
+  // CONTEXT.md names the file: closed
+  write(path.join(pd, '01-CONTEXT.md'), `# Context\n\n## Decisions\n\n- D-1: the stack is ${STACK_FILE} (locked)\n`);
+  assert.deepEqual(c(), { applies: true, open: false, why: '' }, 'named: closed');
+  write(path.join(pd, '01-CONTEXT.md'), '# Context\n');
+  assert.equal(c().open, true);
+  // a plan exists: never opened
+  write(path.join(pd, '01-01-PLAN.md'), '# plan\n');
+  assert.deepEqual(c(), { applies: true, open: false, why: '' }, 'a plan: never');
 });
 
 test('roadmapFoundationPhase: the unticked Foundation phase', () => {

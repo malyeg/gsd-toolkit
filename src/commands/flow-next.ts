@@ -22,7 +22,7 @@ import { GSD_GEMINI_GONE, REVIEWER_CHOICES, providerGone, providerReviewFlag, re
 import { uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiTasks } from '../ui.ts';
 import { domainBeforeDiscuss, domainGate } from '../domain.ts';
 import type { DomainStep } from '../domain.ts';
-import { STACK_FILE, stackStep, stackWhat } from '../stack.ts';
+import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
 import { acceptStep } from '../accept.ts';
 
 export const HELP = `
@@ -49,6 +49,9 @@ Order:
                with no code; before the plan)            gsdt-stack approve
   discuss      <P>-CONTEXT.md                             /gsd-discuss-phase
   keep         <P>-DOMAIN.md (the facts to keep)          the gsdt-domain skill
+  stack-context <P>-CONTEXT.md names .planning/STACK-CHOICE.md  add the approved
+               (the Foundation phase, stack approved,     parts as locked
+               before the plan)                           decisions
   ui-decision  no UI-SPEC and no PLAN yet → the skill asks "screens?"
   design-system .planning/design/DESIGN.md filled (screens,   gsdt-ui design
                before the UI-SPEC; one per project)
@@ -400,10 +403,16 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // 2 discuss
   // a phase that studied: discuss starts from the briefing and the approved SPEC
   const reads = DG.level === '' ? [] : [`${relPd}/${P}-BRIEFING.md`, ...(has('SPEC.md') || DG.rest.includes('approve') ? [`${relPd}/${P}-SPEC.md (gsd-core takes it as the locked requirements and asks only what is left)`] : [])];
-  const discussNote = reads.length > 0 ? `run it live — never auto-answer. First read ${reads.join(' and ')}` : 'run it live — never auto-answer';
+  // the Foundation phase builds the owner's approved stack: it reaches CONTEXT.md (the planner never reads the choice file)
+  const SC = stackCarry(REPO, pd, N, P);
+  const research = '.planning/research/STACK.md';
+  const stackRead = SC.applies ? `. ${STACK_FILE} is the owner's approved stack: write its parts into ${P}-CONTEXT.md as locked decisions, naming the file; where ${research} differs, the choice file wins` : '';
+  const discussNote = `${reads.length > 0 ? `run it live — never auto-answer. First read ${reads.join(' and ')}` : 'run it live — never auto-answer'}${stackRead}`;
   if (!has('CONTEXT.md')) emit('discuss', `/gsd-discuss-phase ${N}`, '', 'discuss asks the user the open questions', discussNote);
   // 2b keep — right after discuss, its own checked step (a then= line would disappear with CONTEXT.md)
   if (DG.rest.includes('keep')) domainEmit('keep', DG.step === 'keep');
+  // 2c stack-context — a CONTEXT.md written without the approved stack (src/stack.ts stackCarry): before the plan
+  if (SC.open) emit('stack-context', '', `commit ${relPd}/${P}-CONTEXT.md`, '', `${SC.why}. Add each part of ${STACK_FILE} to ${relPd}/${P}-CONTEXT.md as a locked decision, naming the file; where ${research} differs, the choice file wins`);
   // 3 screens?
   const planFiles = (): string[] => {
     const re = new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
@@ -493,7 +502,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (has('RESEARCH.md')) planRun = `/gsd-plan-phase ${N}`;
     else if (workflowFlag(REPO, 'research') === 'false') planRun = `/gsd-plan-phase ${N} --skip-research`;
     else planRun = `/gsd-plan-phase ${N} --research`;
-    emit('plan', planRun, '', '', '');
+    emit('plan', planRun, '', '', SC.applies ? `the plan follows ${STACK_FILE}, the owner's approved stack (locked in ${P}-CONTEXT.md); where ${research} differs, the choice file wins` : '');
   }
   // 6 cross-AI review — a REVIEWS.md whose reviewer failed (e.g. hit the Codex
   // usage limit) is no review: same test as the guard (gsd_reviews_problem).
