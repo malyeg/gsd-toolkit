@@ -50,7 +50,9 @@ the person doing the job: the fewest steps for the real job, the next step
 always clear, a mistake caught early and easy to undo, right in the user's
 language and reading direction. How other products do it is evidence, not the
 reason. How much work an option takes to build only breaks a tie. Say the pick
-first, and why in one line.
+first, and why in one line. For sketch variants the evidence is what the helper
+saw in "Try the hardest job first" (design, step 7), next to the action
+counts: fewer clicks do not win over a variant where the helper got lost.
 
 ## Pick the pattern
 
@@ -235,11 +237,40 @@ They are agreed with the user. Never write them alone.
    default): they differ in the steps (in the list, in a dialog, on its own
    page), not in colours: the look comes from the design system. Write the
    number of actions under each variant.
-7. **The user tries each variant and picks.** Say which one you would pick
-   first, and why in one line ("The pick is the easiest"). Then make the tasks exact, as
+7. **Try the hardest job first, then the user picks.** Before the user is
+   asked, do the next section on the two best variants. Show the options with
+   what the helper did, next to the action counts. The user tries each variant
+   and picks. Say which one you would pick first, and why in one line ("The
+   pick is the easiest"); it must fit what the helper saw, or say why it does
+   not. Then make the tasks exact, as
    the winner has them: the names on its buttons and fields, `start:`, and
    `budget:` = the winner's number of actions. That number is what the user
    agreed to. The words in the tasks are the words on the built screen.
+
+**Try the hardest job first.** Fewer clicks do not make a layout easy. Before
+the owner picks, someone who has never seen the sketches tries it.
+
+- Pick the hardest of the 1–3 jobs in `## Tasks` (the most steps, or the one
+  where a mistake costs most), and one realistic mistake in it: a wrong field
+  value, the wrong item picked, a step done too early.
+- For the two most promising variants, start a fresh helper (a subagent; in an
+  agent without helpers, a new read-only session of the agent started from the
+  shell). It has seen only: who the user is (`user:`), the job in the user's
+  words, and that one sketch. Never the layout file's notes, your reasoning or
+  the other variant.
+- The helper does the job in the sketch as that user, makes the named mistake
+  on purpose at the named point, and tries to recover. It reports only what it
+  did: finished without help (yes/no); each wrong turn (where it went, why it
+  looked right); whether and how it recovered from the mistake; the one thing
+  it looked for and could not find.
+- Write those lines, short and unedited, in the sketch folder's `README.md`,
+  under the variant's `- **A: name**` line, indented, as plain lines (not
+  bullets that start with bold) starting `tried:`. The variant count and
+  `winner:` read the file as before and skip them.
+- Show the owner the options with these lines next to the action counts.
+- It is one try by a helper, not a user test. If no helper can run, say so
+  and show the options without it; never invent what a user would do. Skip it
+  only for a small change to an existing screen, when the sketch is skipped.
 
 Steps: `click: <name>` · `fill: <field> = <value>` ·
 `select: <field> = <option>` · `press: <key>` · `see: <text>`. A name is the

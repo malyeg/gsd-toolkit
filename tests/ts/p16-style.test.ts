@@ -11,7 +11,7 @@ import { jobText } from '../../src/commands/ui.ts';
 import { drift, readJob, report } from '../../src/ui-check.ts';
 import type { Conf, Job, Palette, Playwright } from '../../src/ui-check.ts';
 import {
-  UI_STUB, UI_STYLE_OPTIONS, uiDesignKey, uiDesignState, uiDesignWhat, uiHasScreens, uiProjectScreens, uiScaffoldDesign, uiSketchVariants, uiStack,
+  UI_STUB, UI_STYLE_OPTIONS, uiDesignKey, uiDesignState, uiDesignWhat, uiHasScreens, uiProjectScreens, uiScaffoldDesign, uiSketchVariants, uiStack, uiWinner,
 } from '../../src/ui.ts';
 import type { DesignState } from '../../src/ui.ts';
 import { repo, tmp, write } from './helpers.ts';
@@ -100,6 +100,19 @@ test('uiSketchVariants: the options under ## Variants', () => {
   }
   write(path.join(d, 'README.md'), '## variants\n\n* **A** — star bullet\n  - **B: indented** — x\n- plain line, no bold\n## Other\n- **C** — after the section\n');
   assert.equal(uiSketchVariants(d), 2, 'any case, * or -, indented; a line without bold and the next section do not count');
+});
+
+test('uiSketchVariants / uiWinner: a tried: block under a variant changes nothing', () => {
+  const r = tmp();
+  const d = path.join(r, 'sk');
+  mkdirSync(d, { recursive: true });
+  const body = '## Variants\n\n- **A: In the list** — 3 actions\n- **B: Own page** — 4 actions\n';
+  write(path.join(d, 'README.md'), `---\nwinner: B\n---\n${body}`);
+  const before = [uiSketchVariants(d), uiWinner(d)];
+  const tried = '## Variants\n\n- **A: In the list** — 3 actions\n  tried: finished without help: no\n  tried: wrong turn: opened the filter instead of New visit\n  tried: recovered: yes, with Undo\n- **B: Own page** — 4 actions\n  tried: finished without help: yes\n';
+  write(path.join(d, 'README.md'), `---\nwinner: B\n---\n${tried}`);
+  assert.deepEqual([uiSketchVariants(d), uiWinner(d)], before);
+  assert.equal(uiSketchVariants(d), 2);
 });
 
 test('uiDesignKey: the first key: line of DESIGN.md', () => {

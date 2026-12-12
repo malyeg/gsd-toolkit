@@ -298,6 +298,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   const README = path.join(U, '.planning', 'sketches', '001-shop', 'README.md');
   write(README, '---\nwinner: null\n---\n');
   assert.equal(count(out('5', U), /no winner/), 1, 'no winner → layout');
+  assert.equal(count(out('5', U), /^stop=.*no winner yet — first a fresh helper tries the hardest job, with one mistake.*"Try the hardest job first".*then ask the user to try each variant/), 1, 'no winner → the stop= names the helper try before the owner picks');
   write(README, '---\nwinner: "B"\n---\n');
   assert.equal(count(out('5', U), /pages:/), 1, 'winner, no pages → layout (pages)');
   edit(LAYOUT, (l) => (/^pages:/.test(l) ? 'pages: /, /cart' : l));

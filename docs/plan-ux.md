@@ -157,6 +157,12 @@ It needs Chrome; without one gsd-core says so and goes on as before.
 - **design** — in the layout step: agree the user and the jobs, write them,
   choose the pattern for each part, sketch the job as a click-through, count
   the actions into `budget:`.
+- **Try the hardest job first** — in the layout step, before the owner picks a
+  sketch variant, a fresh helper tries the hardest job on the two best
+  variants, with one mistake it must recover from; what it did is written under
+  each variant in the sketch's README and shown next to the action counts. It
+  is a habit the skill asks for, not a gate: nothing checks that the try
+  happened.
 - **Pick the pattern** — defaults for the choices that decide how a screen
   feels: in place / dialog / side panel / own page / steps; checkbox / buttons
   / dropdown / search; table or cards; pages or "load more"; tabs or sections;

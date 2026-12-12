@@ -504,7 +504,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
         emit('layout', '', '', `sketch: in ${lrel} does not name a sketch folder — fix it (e.g. .planning/sketches/003-catalog)`, uxLoad);
         break;
       case 'nowinner':
-        emit('layout', '', '', `the sketch in ${lrel} has no winner yet — ask the user to try each variant and pick one, and mark winner: in its README.md`, uxLoad);
+        emit('layout', '', '', `the sketch in ${lrel} has no winner yet — first a fresh helper tries the hardest job, with one mistake to recover from, on the two best variants, and the user sees what happened next to the options (the gsdt-ux skill, "Try the hardest job first"); then ask the user to try each variant and pick one, and mark winner: in its README.md`, uxLoad);
         break;
       case 'nopages':
         emit('layout', '', '', `list the pages this phase builds (URL paths) in pages: of ${lrel} and each page's main button in main_button: — gsdt-ui check opens them`, uxLoad);
