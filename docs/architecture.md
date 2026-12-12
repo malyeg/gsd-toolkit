@@ -26,6 +26,7 @@ running from it.
 | `src/domain.ts`, `src/domain-text.ts`, `src/domain-cli.ts` | the knowledge base and the requirements steps (`domainGate`, the one answer, like `uiGate`), the fold; the gap reviewer's brief; what `gsdt-domain` and `gsdt-reqs` share |
 | `src/stack.ts` | the tech stack, the owner's choice: the parser of `.planning/STACK-CHOICE.md`, `stackState` (the one answer, missing → stub → unapproved → changed → ok), `stackStep` (the Foundation phase's `stack` step), for `gsdt-stack`, the flow, the guard, the finish gate, doctor T093 and `gsdt-init` |
 | `src/accept.ts`, `src/accept-text.ts` | the owner test: `acceptStep` (the one answer, none → missing → stale → failed → ok) for `gsdt-accept`, the flow, the guard, the finish gate, the sheet and doctor T040; the room and its wall; `acceptPipeline` (every input a parameter, no phase folder read), shared by `gsdt-accept run` and `audit`; the two briefs |
+| `src/tracker/`, `src/commands/tracker.ts` | gsdt-tracker, a standalone ClickUp tool (imports only `node:*` and itself; no GSD command runs it) |
 | `src/context.ts`, `src/hook-paths.ts`, `src/claude-settings.ts` | doctor's context section; stale hooks; edits to Claude settings |
 | `src/batch-report.ts`, `src/codex-wait.ts` | transcript token counts; Codex usage-limit parsing |
 | `src/version.ts`, `src/core.ts` | version, install mode and the update notice; installing gsd-core |
@@ -91,7 +92,7 @@ content outside the markers is preserved.
 How each provider gets the rules: Claude through a user-level `SessionStart`
 hook (`gsdt-setup`, next to the guard's `--global` hook) that runs
 `gsdt-rules --hook` — it fires on startup, resume, `/clear` and compaction,
-prints nothing outside a set-up repo (a `.gsd.conf` with only `tracker*` keys, left over from before 0.23.0, does not count), and always exits 0; the
+prints nothing outside a set-up repo (a `.gsd.conf` with only `tracker*` keys does not count), and always exits 0; the
 entry line is the fallback. Codex and custom have no such hook: the
 `AGENTS.md` entry says to run `gsdt-rules` first (checked: fresh Codex
 sessions do, see `docs/plan-instructions-split.md`). Keep the output well

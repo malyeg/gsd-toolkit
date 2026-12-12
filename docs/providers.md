@@ -124,7 +124,11 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 | `flow` | `strict` enables prerequisite checks; unset preserves legacy non-strict behavior |
 | `flow_since` | Minimum phase included in doctor's historical flow-debt report |
 | `flow_skip` | Phases left out of that report, e.g. `flow_skip = 13.1, 14` (accepted as they are; doctor lists them as a note) |
-| `tracker`, `tracker_command`, `tracker_profile`, `tracker_status_start`, `tracker_status_finish`, `tracker_list` | Retired in 0.23.0 and no longer read. `gsdt-doctor` warns (T017) while a `.gsd.conf` still has one: delete the lines |
+| `tracker` | Which tracker `gsdt-tracker` talks to: `none` (default), `clickup`, or `custom`. GSD ignores it |
+| `tracker_command` | Executable for `tracker = custom` (see `docs/trackers.md`); read by `gsdt-tracker` only |
+| `tracker_profile` | This project's tracker login: ClickUp reads `~/.config/gsd/clickup-<name>.env`; custom gets `GSD_TRACKER_PROFILE`; read by `gsdt-tracker` only |
+| `tracker_status_start`, `tracker_status_finish` | Status that `gsdt-tracker start` / `finish` set; read by `gsdt-tracker` only |
+| `tracker_list` | Where `gsdt-tracker create` puts a new ticket (ClickUp: a list id); `git config gsdt-tracker.list <id>` sets it for one clone |
 | `ui_gates` | UI quality gates: `warn` (default), `strict` (the guard and `gsdt-finish` enforce), `off` |
 | `acceptance` | The owner test (`gsdt-accept run`, the flow step `acceptance` of a phase with screens): `on` (default) or `off` (no step, no gate, no doctor line). Read from the main checkout first. `gsdt-accept audit` does not read it |
 | `study` | The requirements steps (study, draft, gap review, approval, keep) in a repo with a knowledge base (`.planning/domain/INDEX.md` on the base, made by `gsdt-domain seed`): `on` (default) or `off` (no steps, the plain rules). Read from the main checkout. `gsdt-init` asks when it is not set (`--study` / `--no-study`; no writes `off`); `off` also silences doctor's T092 and the `gsdt-start` line about a missing knowledge base |

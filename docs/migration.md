@@ -7,7 +7,7 @@ codes, `.gsd.conf`, the shims and the generated blocks stay the same. What
 changes is how it is installed and what it needs.
 
 **Needs:** Node.js 24 or newer, and Git (on Windows, Git for Windows). Python,
-Perl and `jq` are not used; `curl` is optional (the update check).
+Perl and `jq` are not used; `curl` is optional (ClickUp through `gsdt-tracker`, the update check).
 
 **On each machine:**
 
@@ -88,7 +88,7 @@ installs.
    stop with "run: gsdt-migrate --apply", and `gsdt-doctor` reports T090
    (`gsdt-doctor --fix` runs it for you).
 3. **Each teammate's clone:** after pulling that commit,
-   `gsdt-migrate --apply` once (the merge driver and the
+   `gsdt-migrate --apply` once (the merge driver, the tracker settings and the
    post-merge hook live in `.git/`, which is not committed).
 
 What it changes: the five shims (`scripts/gsd-*.sh` → `scripts/gsdt-*.sh`);
@@ -97,7 +97,7 @@ your pre-merge script (`scripts/gsd-premerge-check.sh` →
 other tracked files (`package.json`, CI, `Makefile`, `.husky/`); the repo hook
 in `.claude/settings.json`; the toolkit's marked blocks in
 `.gsd/INSTRUCTIONS.md`, `CLAUDE.md`, `AGENTS.md`; and in this clone the merge
-driver's command and
+driver's command, the `gsd-tracker` git config section (→ `gsdt-tracker`) and
 the post-merge hook. It never rewrites free text (`.planning/`, `*.md`
 outside the markers): it lists those lines so you can fix them if you like.
 A shim you edited is reported and left for you.

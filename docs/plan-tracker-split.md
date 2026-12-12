@@ -1,4 +1,4 @@
-Removed in 0.23.0: the tracker is gone, this plan is history.
+0.23.0: phases no longer link to tickets; `gsdt-tracker` stays as a standalone tool.
 
 # Plan: make gsd-tracker a standalone tool that GSD uses
 

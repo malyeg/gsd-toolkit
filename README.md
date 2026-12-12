@@ -124,7 +124,8 @@ in the worktree vs the main checkout, is in
   runs the repo scripts and hooks.
 - At least one agent CLI: [Claude Code](https://claude.com/claude-code) or
   [Codex](https://github.com/openai/codex)
-- Optional: `gh` (`gsdt-finish --pr`), `curl` (the release-line update check; Windows 10+ ships it),
+- Optional: `gh` (`gsdt-finish --pr`), `curl` (the ClickUp API through `gsdt-tracker`,
+  and the release-line update check; Windows 10+ ships it),
   [Playwright](https://playwright.dev) (`gsdt-ui check`, for phases with screens)
 
 Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
@@ -153,6 +154,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 | `gsdt-reqs` | A phase's requirements: `review N` runs the gap reviewer on the phase's requirements draft, `approve N` turns the draft into the phase's SPEC after your yes. Runs in the phase worktree. |
 | `gsdt-stack` | The project's tech stack, your choice: `init` writes the stub of `.planning/STACK-CHOICE.md`, `status` shows the parts and what is open, `approve` records your yes (the agent runs it only after you said yes). Main checkout or a phase worktree. |
 | `gsdt-accept` | The owner test of a phase with screens: `run N` (the reviewer, who never saw the code, tests the screens against what was agreed), `overrule N <A-id>` (a fail you accept, after your yes), `status N`. `audit` tests a closed phase or any app with no gate, and writes `FIXES.md` for `gsdt-batch`. |
+| `gsdt-tracker` | A standalone ClickUp tool: reads and updates tickets ([docs/trackers.md](docs/trackers.md)). Works in any repo, GSD or not; GSD never runs it. |
 | `gsdt-ui` | UI quality steps for phases with screens: design, layout (the user, the jobs, the sketch), browser check and job walk, review, approval. `gsdt-ui walk <file>` walks the jobs of screens you already have. |
 | `gsdt-planning-repair` | Fixes `ROADMAP.md` / `STATE.md` after a bad merge. `--check` for CI. |
 | `gsdt-bootstrap-repo` | Writes the repo files (config, shims, instruction blocks). Called by `gsdt-init`; safe to re-run. |
@@ -176,6 +178,7 @@ words instead of typing commands:
 | `gsdt-worktrees` | Start, finish, list or set up phases with the commands above. |
 | `gsdt-flow` | Run or resume one phase from start to finish, step by step. |
 | `gsdt-doctor` | Run `gsdt-doctor` and fix what it finds, asking first. |
+| `gsdt-tracker` | Read, update, create or search ClickUp tickets with the standalone `gsdt-tracker`. |
 | `gsdt-batch` | Run a batch of small tasks (started with `gsdt-batch`). |
 | `gsdt-idea` | Start from an idea or a rough requirement: talk it through, then get the agreed brief and the `gsdt-start` line. Claims nothing until you run that line. |
 | `gsdt-domain` | Be the business analyst: learn the project's field once (the seed), then for each phase study, write the requirements, get them reviewed, and ask you only what the owner must decide. When the screens are built: the owner test (what to do with a fail) and the audit of a closed phase or an old app. |
@@ -369,6 +372,7 @@ Architecture: [docs/architecture.md](docs/architecture.md).
 | [providers.md](docs/providers.md) | Agents, precedence rules, full `.gsd.conf` reference |
 | [architecture.md](docs/architecture.md) | Core vs adapters, the guard, adding a provider |
 | [command-order.html](docs/command-order.html) | The phase flow, step by step |
+| [trackers.md](docs/trackers.md) | `gsdt-tracker`: the standalone ClickUp tool |
 | [planning-merge.md](docs/planning-merge.md) | How `.planning/` files merge |
 | [releases.md](docs/releases.md) | Releases, updates, moving from gsd-worktrees |
 | [migration.md](docs/migration.md) | Moving to 0.11.0, 0.10.0 and 0.5.0 |
