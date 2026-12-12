@@ -46,7 +46,9 @@ test('freshNeed: each condition flipped', () => {
 test('freshSettings: env wins over codex_exec_model; 0/off/default/bad = none', () => {
   const r = repo(undefined, 'base = develop\ncodex_exec_model = gpt-conf\n');
   assert.deepEqual(freshSettings(r, {}), { off: false, min: FRESH_MIN, execModel: 'gpt-conf' });
-  assert.deepEqual(freshSettings(r, { GSDT_FLOW_FRESH: '0', GSDT_FLOW_FRESH_MIN: '5', GSDT_FLOW_EXEC_MODEL: 'gpt-env' }), { off: true, min: 5, execModel: 'gpt-env' });
+  assert.deepEqual(freshSettings(r, { GSDT_FLOW_FRESH: '0', GSDT_FLOW_FRESH_MIN: '5', GSD_CODEX_EXEC_MODEL: 'gpt-env' }), { off: true, min: 5, execModel: 'gpt-env' });
+  assert.equal(freshSettings(r, { GSDT_FLOW_EXEC_MODEL: 'opus' }).execModel, 'gpt-conf', 'a model name there is the Claude mod\'s: never given to Codex');
+  assert.equal(freshSettings(r, { GSD_CODEX_EXEC_MODEL: 'off' }).execModel, '');
   assert.equal(freshSettings(r, { GSDT_FLOW_EXEC_MODEL: '0' }).execModel, '');
   assert.equal(freshSettings(r, { GSDT_FLOW_EXEC_MODEL: 'off' }).execModel, '');
   assert.equal(freshSettings(r, { GSDT_FLOW_FRESH_MIN: 'lots' }).min, FRESH_MIN);
@@ -55,12 +57,16 @@ test('freshSettings: env wins over codex_exec_model; 0/off/default/bad = none', 
 });
 
 /** a Codex rollout log: a turn_context, a flow-next call + output, token counts */
-function rollout(o: { tokens?: number; model?: string; flowOut?: string; typedAfter?: boolean; json?: boolean; pad?: number } = {}): string {
+function rollout(o: { tokens?: number; model?: string; flowOut?: string; typedAfter?: boolean; json?: boolean; pad?: number; real?: boolean } = {}): string {
   const L = (type: string, payload: unknown) => JSON.stringify({ timestamp: '2026-12-12T10:00:00Z', type, payload });
   const lines = [L('session_meta', { id: 's', cwd: '/x' }), L('turn_context', { model: o.model ?? 'gpt-a' })];
   lines.push(L('event_msg', { type: 'user_message', message: '$gsdt-flow 7' }));
   lines.push(L('event_msg', { type: 'token_count', info: null }));
-  if (o.flowOut !== undefined) {
+  if (o.flowOut !== undefined && o.real) {
+    // the shape a real codex-cli 0.177.3 log has: a custom tool call, the output in parts, one part JSON holding the text
+    lines.push(L('response_item', { type: 'custom_tool_call', name: 'exec', call_id: 'c1', status: 'completed', input: 'text(await tools.exec_command({cmd:"/usr/local/bin/gsdt-flow-next 7"}))\n' }));
+    lines.push(L('response_item', { type: 'custom_tool_call_output', call_id: 'c1', output: [{ type: 'input_text', text: 'Script completed\nWall time 0.4 seconds\nOutput:\n' }, { type: 'input_text', text: JSON.stringify({ chunk_id: 'c41299', wall_time_seconds: 0.25, exit_code: 0, original_token_count: 20, output: o.flowOut }) }] }));
+  } else if (o.flowOut !== undefined) {
     lines.push(L('response_item', { type: 'function_call', name: 'exec_command', call_id: 'c1', arguments: JSON.stringify({ cmd: 'gsdt-flow-next 7' }) }));
     lines.push(L('response_item', { type: 'function_call_output', call_id: 'c1', output: o.flowOut }));
     // another command after it: not flow-next, does not count
@@ -85,6 +91,8 @@ test('the Codex log: the context size and model from its end; the last flow-next
   assert.equal(lastFresh(rollout({ flowOut: 'step=plan\nrun=/gsd-plan-phase 7\n' })), null, 'no fresh= line');
   assert.deepEqual(lastFresh(rollout({ flowOut: 'Output:\nstep=plan\nfresh=plan\nrun=x\n' })), { step: 'plan', model: '', typedAfter: false });
   assert.deepEqual(lastFresh(rollout({ flowOut: 'step=execute\nfresh=execute model=gpt-x\n' })), { step: 'execute', model: 'gpt-x', typedAfter: false });
+  assert.deepEqual(lastFresh(rollout({ real: true, flowOut: 'step=plan\nfresh=plan model=gpt-x\nrun=/gsd-plan-phase 7\nstop=end your turn\n' })), { step: 'plan', model: 'gpt-x', typedAfter: false }, 'the shape of a real log: the model has no stray backslash');
+  assert.equal(lastFresh(rollout({ real: true, flowOut: 'step=plan\nrun=/gsd-plan-phase 7\n' })), null, 'the real shape with no fresh= line');
   assert.deepEqual(lastFresh(rollout({ flowOut: 'step=plan\nfresh=plan\n', typedAfter: true }))?.typedAfter, true);
   assert.deepEqual(lastFresh(rollout({ flowOut: '{"phase":"7","step":"plan","fresh":"plan","fresh_model":"gpt-z"}\n' })), { step: 'plan', model: 'gpt-z', typedAfter: false });
   // freshRestart: only a waiting note

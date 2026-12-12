@@ -152,7 +152,7 @@ On branch `codex-fixes` (from `domain-skill-load`; pushed, not merged), 2026-12-
   `runSupervised` in `src/stdio.ts`). When `gsdt-flow-next`, run by that
   session, names a new step and the context holds 100k tokens or more (read
   from the session's own log), or the step is `execute` and `codex_exec_model`
-  (or `GSDT_FLOW_EXEC_MODEL`) names a model the session is not on, it prints
+  (or `GSD_CODEX_EXEC_MODEL`) names a model the session is not on, it prints
   `fresh=<step>` and tells the agent to end its turn. Once the turn ended and
   nothing was typed after it, `gsdt-start` closes the window and opens a new
   one on the same phase (with `-m <model>`). The same steps keep the context as

@@ -65,16 +65,18 @@ export type FreshSettings = { off: boolean; min: number; execModel: string };
 
 /**
  * The launcher's settings, from ITS environment (the mod's names) and main's `.gsd.conf`:
- * GSDT_FLOW_FRESH=0 = off; GSDT_FLOW_FRESH_MIN=<tokens>; GSDT_FLOW_EXEC_MODEL=<model> (0 or off =
- * none) wins over `codex_exec_model` (empty or `default` = none). A model that is not one model id
- * is none (doctor T059 names a bad key).
+ * GSDT_FLOW_FRESH=0 = off; GSDT_FLOW_FRESH_MIN=<tokens>; GSDT_FLOW_EXEC_MODEL=0 (or off) = no model
+ * switch. The model itself is Codex's own: GSD_CODEX_EXEC_MODEL=<model> wins over `codex_exec_model`
+ * (empty or `default` = none). A model NAME in GSDT_FLOW_EXEC_MODEL is the Claude mod's (e.g. opus)
+ * and is never given to Codex. A model that is not one model id is none (doctor T059 names a bad key).
  */
 export function freshSettings(main: string, env: NodeJS.ProcessEnv = process.env): FreshSettings {
   const off = env.GSDT_FLOW_FRESH === '0';
   const m = env.GSDT_FLOW_FRESH_MIN ?? '';
   const min = /^[0-9]+$/.test(m) ? Number.parseInt(m, 10) : FRESH_MIN;
-  const raw = (env.GSDT_FLOW_EXEC_MODEL ?? '').trim();
-  let execModel = raw === '0' || raw === 'off' ? '' : raw !== '' ? raw : confGet(main, 'codex_exec_model');
+  const sw = (env.GSDT_FLOW_EXEC_MODEL ?? '').trim();
+  const raw = (env.GSD_CODEX_EXEC_MODEL ?? '').trim();
+  let execModel = sw === '0' || sw === 'off' || raw === '0' || raw === 'off' ? '' : raw !== '' ? raw : confGet(main, 'codex_exec_model');
   if (execModel === 'default' || modelValidate('codex', execModel) !== null) execModel = '';
   return { off, min, execModel };
 }
@@ -181,8 +183,38 @@ export function codexContext(file: string): { tokens: number; model: string } {
 const CALL = new Set(['function_call', 'custom_tool_call', 'local_shell_call']);
 const CALL_OUT = new Set(['function_call_output', 'custom_tool_call_output', 'local_shell_call_output']);
 const asText = (v: unknown): string => (typeof v === 'string' ? v : v === undefined ? '' : JSON.stringify(v).replace(/\\n/g, '\n'));
+/**
+ * A command's output as plain text. Codex logs it in more than one shape, seen in real logs of
+ * codex-cli 0.177.3: a string; or a list of `{type: "input_text", text}` parts, where one part's
+ * text is itself JSON (`{"chunk_id", "exit_code", "output": "<the text>"}`). Each layer is opened,
+ * so the text has its real line ends.
+ */
+function outText(v: unknown, depth = 0): string {
+  if (depth > 6) return '';
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (s.startsWith('{') || s.startsWith('[')) {
+      try {
+        const j: unknown = JSON.parse(s);
+        // a wrapper is opened; any other JSON (gsdt-flow-next --json's own answer) is the text itself
+        if (Array.isArray(j) || (isObj(j) && (j.output !== undefined || j.text !== undefined || j.content !== undefined))) return outText(j, depth + 1);
+      } catch {
+        // not JSON: the text itself
+      }
+    }
+    return v;
+  }
+  if (Array.isArray(v)) return v.map((x) => outText(x, depth + 1)).join('\n');
+  if (isObj(v)) {
+    if (v.output !== undefined) return outText(v.output, depth + 1);
+    if (v.text !== undefined) return outText(v.text, depth + 1);
+    if (v.content !== undefined) return outText(v.content, depth + 1);
+    return '';
+  }
+  return '';
+}
 /** `fresh=<step>[ model=<model>]` on a line of its own (text), or the JSON keys */
-const FRESH_LINE = /(?:^|\n)fresh=([A-Za-z0-9._-]+)(?:[ \t]+model=(\S+))?[ \t]*(?:\n|$)/;
+const FRESH_LINE = /(?:^|\n)fresh=([A-Za-z0-9._-]+)(?:[ \t]+model=([A-Za-z0-9._:/-]+))?[ \t]*(?:\r?\n|$)/;
 const FRESH_JSON = /"fresh":"([A-Za-z0-9._-]+)"(?:,"fresh_model":"([^"\\]*)")?/;
 
 /**
@@ -203,7 +235,7 @@ export function lastFresh(file: string): { step: string; model: string; typedAft
     if (CALL.has(String(p.type)) && /gsdt-flow-next/.test(asText(p.arguments) + asText(p.input) + asText(p.action))) calls.add(id);
     else if (CALL_OUT.has(String(p.type)) && calls.has(id)) {
       last = i;
-      text = asText(p.output);
+      text = outText(p.output);
     }
   });
   if (last < 0) return null;
