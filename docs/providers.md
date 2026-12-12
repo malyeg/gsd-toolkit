@@ -12,6 +12,7 @@
 | Session tracking (`gsdt-list` "in flight", `gsdt-board`, `gsdt-repos`) | `UserPromptSubmit`, `Stop`, `SessionEnd` (+ the two above) → a note in `~/.config/gsd/sessions/`; a dead session is found by `CLAUDE_PID` | `UserPromptSubmit`, `Stop`, `PermissionRequest`, `SessionEnd` → the same note, marked `codex`; a dead session is found by the hook's parent process (Codex itself), else the note is hidden after 3 days |
 | Skill file (an agent with no skill folder) | `gsdt-rules skill <name>` prints the path of a packaged skill's `SKILL.md` (`gsdt-domain skill` for `gsdt-domain`) | same |
 | Playwright MCP tip (`gsdt-doctor`, deep verify on, a project with screens) | a tip when no Playwright server is in the repo's `.mcp.json` or `~/.claude.json` (user-wide or this project's) | a tip, per agent in `providers`, when no `[mcp_servers.<name>]` of `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`) has `playwright` in its name; only the server names are read |
+| Batch token report (`gsdt-batch-report`) | transcripts in `~/.claude/projects/<repo>/` | session logs in `$CODEX_HOME/sessions/` (a `$gsdt-batch` / `$gsd-quick-batch` prompt in the repo or its worktrees; helpers by their parent thread; tokens from each thread's last `token_count` total) |
 | Required safety | `gsdt-flow-next` command guard | same |
 
 ## Session models

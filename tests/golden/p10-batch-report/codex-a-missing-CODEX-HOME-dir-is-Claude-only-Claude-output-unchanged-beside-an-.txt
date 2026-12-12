@@ -1,0 +1,24 @@
+@@@ 1 @@@
+### --repo <W>/crepo --provider codex
+rc=0
+--- stdout
+gsdt-batch-report: no /gsd-quick-batch or /gsdt-batch run found in <W>/no-codex/sessions
+
+--- stderr
+
+@@@ 2 @@@
+### --repo <W>/crepo
+rc=0
+--- stdout
+gsdt-batch-report: no Claude Code transcripts for this repo (looked in <W>/nohome/projects/<W-MANGLED>-crepo).
+
+--- stderr
+
+@@@ 3 @@@
+### --dir <W>/proj --provider codex
+rc=64
+--- stdout
+
+--- stderr
+gsdt-batch-report: --dir is a Claude Code folder: it does not go with --provider codex
+

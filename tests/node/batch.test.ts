@@ -196,8 +196,11 @@ test('help and usage', () => {
 
 test('providers', () => {
   let r = BR(['--provider', 'codex']);
-  is('codex → exit 0', r.status, 0);
-  has('…says not supported yet', r.out, 'not supported yet for codex');
+  is('codex (no Codex logs) → exit 0', r.status, 0);
+  has('…says no batch was found in Codex\'s folder', r.out, '.codex/sessions');
+  r = BR(['--provider', 'custom']);
+  is('custom → exit 0', r.status, 0);
+  has('…says not supported yet', r.out, 'not supported yet for custom');
   r = BR(['--provider', 'gemini']);
   is('gemini → 64', r.status, 64);
   has('…with the reason', r.out, 'no longer supported');

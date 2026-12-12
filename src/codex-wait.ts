@@ -177,6 +177,14 @@ function walk(dir: string, into: string[]): void {
   }
 }
 
+/** every session log (`*.jsonl`) under <home>/sessions, in walk order; a missing folder = none
+ *  (gsdt-batch-report reads them too) */
+export function sessionLogs(home: string): string[] {
+  const files: string[] = [];
+  walk(path.join(home, 'sessions'), files);
+  return files;
+}
+
 /** `scan`: the newest session log under <home>/sessions changed since `since` that records a limit → {mtime, message}. */
 export function scan(home: string, since: number): { mtime: number; message: string } | null {
   const files: string[] = [];

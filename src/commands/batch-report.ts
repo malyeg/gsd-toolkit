@@ -2,7 +2,7 @@
 // (port of bin/gsdt-batch-report + the python engine; engine: ../batch-report.ts).
 import { realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { findMain } from '../common.ts';
+import { findMain, wtdir } from '../common.ts';
 import { GSD_GEMINI_GONE, providerGone, providerKnown } from '../provider.ts';
 import { err, out } from '../stdio.ts';
 import { projdir, report, type ReportOpts } from '../batch-report.ts';
@@ -10,7 +10,8 @@ import { projdir, report, type ReportOpts } from '../batch-report.ts';
 /** the --help text: the old bin's header comment, as its usage() printed it */
 export const HELP = `
 gsdt-batch-report — how many tokens a quick-task batch used, per role and
-per item. Reads Claude Code's transcripts; read-only, costs no tokens.
+per item. Reads Claude Code's transcripts and Codex's session logs;
+read-only, costs no tokens.
 
 A batch is one /gsd-quick-batch or /gsdt-batch run. It is counted from its
 start to its end, not as the whole session (a session may hold other work
@@ -35,17 +36,29 @@ Options:
   --repo <path>     the repo whose batches to read (default: the main
                     checkout of the current directory)
   --dir <path>      read this Claude Code project folder instead
-                    (~/.claude/projects/<the repo path, / → ->)
-  --provider <name> claude (default). Codex keeps no such transcripts:
-                    "not supported yet", exit 0
+                    (~/.claude/projects/<the repo path, / → ->); Claude only
+  --provider <name> claude or codex: read only that agent's logs (default:
+                    both; a Codex batch says "codex $gsdt-batch" in its
+                    line). custom: "not supported yet", exit 0
 
 Columns: AGENTS · TURNS (API calls) · BASH/AG (Bash calls per helper) ·
 FRESH IN / CACHE WR / CACHE RD (input split by kind — a cache read costs
 about a tenth of fresh input) · OUTPUT · WEIGHTED (input cost in fresh-token
 units: cache write ×1.25, or ×2 for the 1-hour cache, cache read ×0.1).
 
-Transcripts are read as data: counted, never printed. CLAUDE_CONFIG_DIR is
-honored (default ~/.claude).
+Codex: a batch is a session started in the repo, a folder inside it or its
+worktrees folder whose prompt starts with $gsdt-batch or $gsd-quick-batch;
+it ends at the next such prompt, its done line or the end of the session.
+Its helpers are the threads it spawned (and theirs), shown as "helper".
+Tokens come from each thread's last running total: FRESH IN = input minus
+cached and cache-write input, CACHE WR = cache-write input (usually 0),
+CACHE RD = cached input, OUTPUT includes the reasoning tokens. WEIGHTED uses
+the same factors as for Claude. The item count is the done line's (else pass
+--items N).
+
+Transcripts are read as data: counted, never printed. CLAUDE_CONFIG_DIR and
+CODEX_HOME are honored (default ~/.claude, ~/.codex; a missing folder = no
+batches there).
 
 Exit: 0 = report printed (also when no batch was found); 64 = bad usage.
 `;
@@ -110,7 +123,7 @@ function run(argv: string[]): number {
   const o: ReportOpts = { dir: '' };
   let repo = '';
   let dir = '';
-  let provider = 'claude';
+  let provider: string | null = null; // null = both claude and codex
   let pick = '';
   const num = (opt: string, v: string): void => {
     if (!/^[0-9]+$/.test(v)) throw new Die(`${opt} needs a whole number, got: ${v}`);
@@ -177,13 +190,20 @@ function run(argv: string[]): number {
     a.shift();
   }
 
-  if (providerGone(provider)) throw new Die(GSD_GEMINI_GONE);
-  if (!providerKnown(provider)) throw new Die(`unknown provider: ${provider} (claude, codex, custom)`);
-  if (provider !== 'claude') {
-    out(`gsdt-batch-report: not supported yet for ${provider} — it reads Claude Code transcripts only.\n`);
-    return 0;
+  if (provider !== null) {
+    if (providerGone(provider)) throw new Die(GSD_GEMINI_GONE);
+    if (!providerKnown(provider)) throw new Die(`unknown provider: ${provider} (claude, codex, custom)`);
+    if (provider !== 'claude' && provider !== 'codex') {
+      out(`gsdt-batch-report: not supported yet for ${provider} — it reads Claude Code and Codex logs only.\n`);
+      return 0;
+    }
   }
+  if (provider === 'codex' && dir !== '') throw new Die('--dir is a Claude Code folder: it does not go with --provider codex');
 
+  // --dir names a Claude folder: then Claude only, as before Codex was read
+  const withCodex = provider === 'codex' || (provider === null && dir === '');
+  const withClaude = provider !== 'codex';
+  const home = process.env.HOME ?? process.env.USERPROFILE ?? '';
   if (dir === '') {
     const pwd = bashPwd();
     if (repo === '') repo = findMain(pwd) || pwd;
@@ -193,13 +213,34 @@ function run(argv: string[]): number {
     // current directory's own spelling too when it is the same folder.
     const repos = [repo];
     if (phys(process.cwd()) === phys(repo) && pwd !== repo) repos.push(pwd);
-    dir = projdir(process.env.CLAUDE_CONFIG_DIR || `${(process.env.HOME ?? process.env.USERPROFILE ?? '')}/.claude`, repos);
+    if (withClaude) dir = projdir(process.env.CLAUDE_CONFIG_DIR || `${home}/.claude`, repos);
+    if (withCodex) {
+      // a Codex batch runs in a batch-* worktree: the repo's worktrees folder counts too
+      const roots = new Set<string>();
+      for (const r of repos) {
+        for (const p of [r, path.join(path.dirname(r), wtdir(r))]) {
+          roots.add(p);
+          const real = phys(p);
+          if (real !== '') roots.add(real);
+        }
+      }
+      o.codex = { home: process.env.CODEX_HOME || path.join(home, '.codex'), roots: [...roots] };
+    }
   }
-  if (!isDir(dir)) {
-    out(`gsdt-batch-report: no Claude Code transcripts for this repo (looked in ${dir}).\n`);
-    return 0;
+  if (withClaude && !isDir(dir)) {
+    const none = (): number => {
+      out(`gsdt-batch-report: no Claude Code transcripts for this repo (looked in ${dir}).\n`);
+      return 0;
+    };
+    if (!o.codex) return none();
+    // no Claude folder: the report is Codex's alone, or the old line when Codex has no batch either
+    const r = report({ ...o, dir: '' });
+    if (!r.found) return none();
+    out(r.stdout);
+    err(r.stderr);
+    return r.rc;
   }
-  o.dir = dir;
+  o.dir = withClaude ? dir : '';
   const r = report(o);
   out(r.stdout);
   err(r.stderr);
