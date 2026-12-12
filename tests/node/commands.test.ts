@@ -128,6 +128,43 @@ describe('gsdt-start — claim, attach, insert, flow mode', () => {
   });
 });
 
+describe('gsdt-start --brief — the agreed brief has a home', () => {
+  it('saved as <P>-BRIEF.md in the new phase, committed on the phase branch; refusals; discuss reads it', () => {
+    const R = project(path.join(W, 'brief'));
+    const empty = write(path.join(W, 'brief-empty.md'), '  \n');
+    const BRIEF = write(path.join(W, 'brief-cart.md'), '# Shopping cart\n\nA buyer keeps items in a cart until they pay.\n');
+    const base0 = gitOut(R, ['rev-parse', 'HEAD']);
+    let r = fails('a missing file is refused', start(R, ['-n', 'shopping cart', '--brief', path.join(W, 'nope.md'), '--no-launch']));
+    has('…says so', r.out, '--brief: no such file');
+    r = fails('an empty file is refused', start(R, ['-n', 'shopping cart', '--brief', empty, '--no-launch']));
+    has('…says so', r.out, 'is empty');
+    is('…nothing was claimed', gitOut(R, ['rev-parse', 'HEAD']), base0);
+    fails('--brief needs a file', start(R, ['-n', 'shopping cart', '--brief']));
+    r = start(R, ['-n', 'shopping cart', '--brief', BRIEF, '--no-launch']);
+    is('-n with --brief: exit 0', r.status, 0);
+    has('…says where it went', r.out, '✔ the agreed brief saved as .planning/phases/02-shopping-cart/02-BRIEF.md (committed on phase-2-shopping-cart)');
+    const br = gitOut(R, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/phase-2-*']);
+    is('the phase branch', br, 'phase-2-shopping-cart');
+    is('the brief is on the phase branch, as given', gitOut(R, ['show', `${br}:.planning/phases/02-shopping-cart/02-BRIEF.md`]), '# Shopping cart\n\nA buyer keeps items in a cart until they pay.');
+    is('…in its own commit', gitOut(R, ['log', '-1', '--format=%s', br]), 'docs(phase 2): the agreed brief');
+    is('…touching only the brief', gitOut(R, ['show', '--name-only', '--format=', br]), '.planning/phases/02-shopping-cart/02-BRIEF.md');
+    ok('the claim on the base does not hold it', git(R, ['cat-file', '-e', 'main:.planning/phases/02-shopping-cart/02-BRIEF.md']).status !== 0);
+    has('the claim is the base\'s last commit', gitOut(R, ['log', '-1', '--format=%s', 'main']), 'claim phase 2');
+    // discuss reads it; it is no step's artifact and does not start discuss
+    const wt = gitOut(R, ['worktree', 'list', '--porcelain']).split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9)).find((w) => w.includes('phase-2-')) as string;
+    const fn = gsdt('gsdt-flow-next', ['2', '--repo', wt]);
+    has('flow: still discuss', fn.stdout, /^step=discuss$/m);
+    has('…the note names the brief first', fn.stdout, /^note=run it live — never auto-answer\. First read \.planning\/phases\/02-shopping-cart\/02-BRIEF\.md \(the agreed brief: the scope; do not ask again what it answers\)$/m);
+    // -p: only for a phase that has none
+    r = fails('-p of a phase that has its brief', start(R, ['-p', '2', '--brief', BRIEF, '--no-launch']));
+    has('…says so', r.out, 'phase 2 already has its brief (.planning/phases/02-shopping-cart/02-BRIEF.md on phase-2-shopping-cart)');
+    is('-p without --brief still attaches', start(R, ['-p', '2', '--no-launch']).status, 0);
+    const p1 = start(R, ['-p', '1', '--brief', BRIEF, '--no-launch']);
+    is('-p of a phase with none: saved', p1.status, 0, p1.out);
+    has('…in its folder', p1.out, '01-BRIEF.md (committed on phase-1-');
+  });
+});
+
 describe('gsdt-start — opens the session by default (in a terminal)', () => {
   const R = path.join(W, 'launch');
   const launched = path.join(W, 'launched');
@@ -1011,12 +1048,15 @@ describe('the gsdt-idea skill — the step before gsdt-start', () => {
     has('it does not run gsd-explore (that one commits in the checkout)', sk, 'Do not run `gsd-explore`');
     has('the brief needs a yes to the exact text', sk, 'ask for a yes to this exact text');
     has('it never invents product intent', sk, '**Never invent product intent.**');
-    has('the hand-over uses the full flow and the agreed brief', sk, '`gsdt-start --flow -n "<Title>"`, and below it the agreed brief');
+    has('the hand-over uses the full flow and the agreed brief, saved outside the repo', sk, 'print `gsdt-start --flow -n "<Title>" --brief <that file>`');
+    has('…the brief file never in the checkout', sk, 'to a file OUTSIDE the repo');
+    has('…pasting stays as the fallback', sk, 'the brief in a block to paste as the first message of the phase session');
     hasnt('no ticket tracker (removed in 0.23.0)', sk, /tracker|ticket/i);
     hasnt('provider-neutral: no literal Skill() calls', sk, 'Skill(');
   });
   it('the flow reads a saved ticket (from before 0.23.0) before discuss; the rules name the skill', () => {
-    has('flow skill: discuss starts from <P>-TICKET.md', read(FLOW), 'First read `<P>-TICKET.md`');
+    has('flow skill: discuss starts from <P>-BRIEF.md', read(FLOW), 'First read `<P>-BRIEF.md`');
+    has('…or a saved <P>-TICKET.md', read(FLOW), 'in a phase from before, `<P>-TICKET.md`');
     hasnt('flow skill: no ticket step', read(FLOW), '| `ticket` |');
     has('the toolkit rules (gsdt-rules) send an idea to the skill', rulesText('off'), 'run the\n`gsdt-idea` skill on it first');
   });

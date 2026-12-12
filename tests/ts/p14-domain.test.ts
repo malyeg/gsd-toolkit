@@ -18,6 +18,7 @@ import {
   domainSources,
   domainUnfolded,
 } from '../../src/domain.ts';
+import { reviewBrief } from '../../src/domain-text.ts';
 import { repo, sh, tmp, write } from './helpers.ts';
 
 // The fold commits in-process (domainFold): give git an identity, as a CI runner has none.
@@ -532,4 +533,12 @@ test('fold: archived milestone phases and a staged file of the user', () => {
   assert.equal(r.ok, true, r.error);
   assert.deepEqual(r.files, ['.planning/milestones/v1-phases/03-old/03-DOMAIN.md']);
   assert.equal(sh(main, 'git', ['diff', '--cached', '--name-only']).trim(), 'notes.txt', 'what the user staged stays staged');
+});
+
+test('the gap reviewer\'s brief: the ask is <P>-BRIEF.md and/or <P>-TICKET.md when there, else the roadmap row', () => {
+  const b = { n: '7', relPd: '.planning/phases/07-x', p: '07', index: false, sources: [] };
+  assert.ok(reviewBrief({ ...b, ticket: false }).includes('- the ask: the phase 7 row of .planning/ROADMAP.md (and "## The ask" if the draft quotes it)'));
+  assert.ok(reviewBrief({ ...b, ticket: true }).includes('- the ask: .planning/phases/07-x/07-TICKET.md, and the phase 7 row of .planning/ROADMAP.md'), 'a phase from before');
+  assert.ok(reviewBrief({ ...b, ticket: false, brief: true }).includes('- the ask: .planning/phases/07-x/07-BRIEF.md, and the phase 7 row of .planning/ROADMAP.md'), 'the agreed brief');
+  assert.ok(reviewBrief({ ...b, ticket: true, brief: true }).includes('- the ask: .planning/phases/07-x/07-BRIEF.md, .planning/phases/07-x/07-TICKET.md, and the phase 7 row'), 'both');
 });

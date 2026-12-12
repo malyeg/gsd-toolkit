@@ -98,16 +98,16 @@ base = develop
 ### skills/gsdt-doctor/SKILL.md
 <7884 chars sha1 5577d86eadea9370c68f08e3d4edb4fd901180bc>
 ### skills/gsdt-domain/SKILL.md
-<32221 chars sha1 8f914a257247e4bb119d439815b44b67e7e96ec8>
+<32339 chars sha1 b2dc361e4798592e3dcdfc02b1014f6eb704196d>
 ### skills/gsdt-flow/SKILL.md
-<19107 chars sha1 a092be4e06c56db1f6c490d24adad733b9f94627>
+<19200 chars sha1 aaadd7d8fcc1e59d20e70c33512e9ba28e3b9790>
 ### skills/gsdt-idea/SKILL.md
-<4433 chars sha1 118b195ab6b8d76550455a6f99fe80190fe53dd6>
+<4912 chars sha1 ac4cd03259dbadf5ee2339a497d38f9a16c33321>
 ### skills/gsdt-stack/SKILL.md
-<6846 chars sha1 d5f47d8e09e4c5ad3ac238f356452baa5909dacd>
+<6891 chars sha1 0c67a2efafd095bb18e919392e07c9ed6133b093>
 ### skills/gsdt-tracker/SKILL.md
 <3456 chars sha1 4531e7f58a754c264cba57819f3abdb958f72352>
 ### skills/gsdt-ux/SKILL.md
 <19480 chars sha1 022eb14a2057001f925532dfcc2d7a285ad77ed2>
 ### skills/gsdt-worktrees/SKILL.md
-<11875 chars sha1 6ac64f40ba0d25a1cf6535c19c86f8f7f3c0d6a8>
+<11964 chars sha1 f8663b61b1e3d9d2bacf814018dd203989224db2>

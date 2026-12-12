@@ -25,6 +25,8 @@ export type BriefInput = {
   p: string;
   /** the ticket file is there (a phase from before 0.23.0) */
   ticket: boolean;
+  /** <P>-BRIEF.md is there (the agreed brief, saved by gsdt-start --brief) */
+  brief?: boolean;
   /** the knowledge base is there (INDEX.md) */
   index: boolean;
   /** the sources, one line each: `<target> — <what> → <where to read it>` */
@@ -34,8 +36,9 @@ export type BriefInput = {
 /** The brief. Ends with a newline. */
 export function reviewBrief(b: BriefInput): string {
   const draft = `${b.relPd}/${b.p}-REQS-DRAFT.md`;
-  const ask = b.ticket
-    ? `- the ask: ${b.relPd}/${b.p}-TICKET.md, and the phase ${b.n} row of .planning/ROADMAP.md`
+  const askFiles = [...(b.brief === true ? [`${b.relPd}/${b.p}-BRIEF.md`] : []), ...(b.ticket ? [`${b.relPd}/${b.p}-TICKET.md`] : [])];
+  const ask = askFiles.length > 0
+    ? `- the ask: ${askFiles.join(', ')}, and the phase ${b.n} row of .planning/ROADMAP.md`
     : `- the ask: the phase ${b.n} row of .planning/ROADMAP.md (and "## The ask" if the draft quotes it)`;
   const kb = b.index
     ? '- the knowledge base: .planning/domain/INDEX.md and the topic files and project notes it points at. A fact marked `disputed` or `replaced` is not a fact.'

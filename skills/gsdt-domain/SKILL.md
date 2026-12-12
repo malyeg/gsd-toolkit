@@ -186,9 +186,11 @@ Output: `<P>-BRIEFING.md`. You run alone; you do not stop for the user.
    topics that fit, the sources that fit, the `*-CONTEXT.md` of the earlier
    phases this feature touches, and the code it will touch.
 
-   The ask is `<P>-TICKET.md` when there is one. If not, it is what the user
-   pasted or said (the `gsdt-idea` brief) and the ROADMAP row: copy it word for
-   word into the briefing under `## The ask`, so the next session has it. A
+   The ask is `<P>-BRIEF.md` (the agreed `gsdt-idea` brief, saved by
+   `gsdt-start --brief`) or `<P>-TICKET.md` (a phase from before) when there
+   is one, with the ROADMAP row. If not, it is what the user pasted or said
+   and the ROADMAP row. Either way, copy it word for word into the briefing
+   under `## The ask`, so the next session has it. A
    bare title is not enough: ask once for two or three lines.
 2. **Write how the job is done today**: who does what, in what order, the
    workarounds, the handoffs. And what outcome would justify the change.

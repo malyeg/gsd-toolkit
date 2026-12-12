@@ -407,6 +407,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const SC = stackCarry(REPO, pd, N, P);
   const research = '.planning/research/STACK.md';
   const stackRead = SC.applies ? `. ${STACK_FILE} is the owner's approved stack: write its parts into ${P}-CONTEXT.md as locked decisions, naming the file; where ${research} differs, the choice file wins` : '';
+  // the agreed brief of the work (gsdt-start --brief) is the scope: read first
+  if (has('BRIEF.md')) reads.unshift(`${relPd}/${P}-BRIEF.md (the agreed brief: the scope; do not ask again what it answers)`);
   const discussNote = `${reads.length > 0 ? `run it live — never auto-answer. First read ${reads.join(' and ')}` : 'run it live — never auto-answer'}${stackRead}`;
   if (!has('CONTEXT.md')) emit('discuss', `/gsd-discuss-phase ${N}`, '', 'discuss asks the user the open questions', discussNote);
   // 2b keep — right after discuss, its own checked step (a then= line would disappear with CONTEXT.md)

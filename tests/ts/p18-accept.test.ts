@@ -290,6 +290,20 @@ test('the requirements: the SPEC, else the roadmap\'s phase section without plan
   rmSync(path.join(pd, '07-SPEC.md'));
   write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n');
   assert.equal(acceptSpec(main, pd, '07').text, '', 'nothing to test against');
+  // the agreed brief (gsdt-start --brief) is the ask: read with the roadmap's section when there is no SPEC
+  write(path.join(pd, '07-BRIEF.md'), '# Visits\n\nA patient books a visit for today or later.\n');
+  const b = acceptSpec(main, pd, '07');
+  assert.equal(b.text, '## The agreed brief (07-BRIEF.md)\n\n# Visits\n\nA patient books a visit for today or later.\n', 'the brief alone');
+  assert.equal(b.read, '07-BRIEF.md, the agreed brief (no 07-SPEC.md)');
+  assert.equal(b.thin, true);
+  write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 7: Visits\n**Goal**: book\n');
+  const rb = acceptSpec(main, pd, '07');
+  assert.ok(rb.text.startsWith('### Phase 7: Visits\n**Goal**: book\n\n## The agreed brief (07-BRIEF.md)\n'), rb.text);
+  assert.equal(rb.read, ".planning/ROADMAP.md, the phase's goal and success criteria, and 07-BRIEF.md, the agreed brief (no 07-SPEC.md)");
+  write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. x\n');
+  assert.equal(acceptSpec(main, pd, '07').read, '07-SPEC.md', 'a SPEC wins over the brief');
+  rmSync(path.join(pd, '07-SPEC.md'));
+  rmSync(path.join(pd, '07-BRIEF.md'));
 });
 
 // The ROADMAP before and after a real `gsd_run query phase.complete 7` (gsd-core 1.24.0, run

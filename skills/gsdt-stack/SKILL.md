@@ -49,7 +49,8 @@ Read, do not ask, what is already written:
   pick, never the decision.
 - `.planning/PROJECT.md`, `REQUIREMENTS.md` when it exists, the knowledge base
   (`.planning/domain/INDEX.md`) when the repo has one, the phase's ask
-  (`<P>-TICKET.md` when there is one).
+  (`<P>-BRIEF.md`, or `<P>-TICKET.md` in a phase from before, when there is
+  one).
 
 Then ask the owner for their **givens, in one question**, before any option:
 

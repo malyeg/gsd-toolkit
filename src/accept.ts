@@ -288,8 +288,9 @@ export function roadmapPhaseSection(roadmap: string, n: string): string {
 
 /**
  * What the reviewer reads as the requirements, and its hash (`spec:` in the file): `<P>-SPEC.md`;
- * with none, the phase's goal and success criteria from `.planning/ROADMAP.md` (thin requirements,
- * thin test: `read:` says which). text '' = there is nothing to test against.
+ * with none, the phase's goal and success criteria from `.planning/ROADMAP.md`, and the agreed
+ * brief `<P>-BRIEF.md` when there is one (thin requirements, thin test: `read:` says which).
+ * text '' = there is nothing to test against.
  */
 export function acceptSpec(checkout: string, pd: string, p: string): AcceptSpec {
   const spec = `${pd}/${p}-SPEC.md`;
@@ -297,6 +298,12 @@ export function acceptSpec(checkout: string, pd: string, p: string): AcceptSpec 
   if (t !== null && t.trim() !== '') return { text: t, hash: sha(t), read: `${p}-SPEC.md`, thin: false };
   const rm = readText(`${checkout}/.planning/ROADMAP.md`) ?? '';
   const sec = roadmapPhaseSection(rm, p);
+  // the agreed brief (gsdt-start --brief) is the ask: with no SPEC it is read with the roadmap's section
+  const brief = isFile(`${pd}/${p}-BRIEF.md`) ? (readText(`${pd}/${p}-BRIEF.md`) ?? '').trim() : '';
+  if (brief !== '') {
+    const text = `${sec.trim() !== '' ? `${sec}\n\n` : ''}## The agreed brief (${p}-BRIEF.md)\n\n${brief}\n`;
+    return { text, hash: sha(text), read: `${sec.trim() !== '' ? ".planning/ROADMAP.md, the phase's goal and success criteria, and " : ''}${p}-BRIEF.md, the agreed brief (no ${p}-SPEC.md)`, thin: true };
+  }
   if (sec.trim() === '') return { text: '', hash: '', read: '' };
   return { text: `${sec}\n`, hash: sha(`${sec}\n`), read: `.planning/ROADMAP.md, the phase's goal and success criteria (no ${p}-SPEC.md)`, thin: true };
 }
