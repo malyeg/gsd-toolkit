@@ -112,7 +112,8 @@ import {
   uiStack,
 } from '../ui.ts';
 import { DOMAIN_DIR, SEED_FIX, SEED_MISSING, domainGate, domainOn, domainSeedNeed, domainSeeded, domainStatus } from '../domain.ts';
-import { gsdVersion, installMode } from '../version.ts';
+import { gsdVersion, installMode, readManifest, setupManifestPath } from '../version.ts';
+import { codexHooksMissing } from '../hook-paths.ts';
 
 class Quit extends Error {
   code: number;
@@ -716,6 +717,20 @@ class Doctor {
           }
         } else {
           pass('Claude sessions load the toolkit rules (gsdt-rules SessionStart hook)');
+        }
+      }
+      // Codex sessions get the same user hooks from ~/.codex/hooks.json (gsdt-setup --agent codex): a note
+      // only, never a finding — the AGENTS.md line still gives the rules. Whether the user approved the
+      // hooks in Codex (/hooks) is not read: the note names it.
+      if (configured.includes(',codex,') && canonNow !== '') {
+        const codexHooks = providerUserHookFile('codex') as string;
+        const missing = codexHooksMissing(codexHooks);
+        if (missing.length === 0) {
+          pass(`Codex sessions load the toolkit hooks (${codexHooks}; Codex runs them once approved with /hooks)`);
+        } else if ((readManifest(setupManifestPath()).user_hook ?? '') === 'off') {
+          tip('Codex sessions get no toolkit hooks (installed with --no-user-hook); they follow the entry line in AGENTS.md');
+        } else {
+          tip(`no toolkit hooks in ${codexHooks} (${missing.join(', ')}) — Codex sessions do not load gsdt-rules, and a typed $gsd-new-project is not refused; fix: ${REINSTALL} --agent codex, then type /hooks in Codex to approve them`);
         }
       }
       if (staleDocs !== '') {

@@ -45,12 +45,13 @@ COLUMNS
 
   Under the table, "in flight": one line per attached phase or batch
   worktree — the phase's next flow step (what gsdt-flow-next says there)
-  and its Claude sessions: ◆ your turn (the session stopped or asks you
-  something; the line under it is what it last said), ▶ working, · no
-  session seen. "other sessions" are Claude sessions of this repo outside
-  those worktrees (the main checkout, a side worktree). Sessions are
-  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
-  their next turn on; Codex sessions are not seen.
+  and its Claude and Codex sessions (a Codex one is marked "codex"):
+  ◆ your turn (the session stopped or asks you something; the line under
+  it is what it last said), ▶ working, · no session seen. "other
+  sessions" are sessions of this repo outside those worktrees (the main
+  checkout, a side worktree). Sessions are noted on this machine by the
+  gsdt-notify user hooks (gsdt-setup; Codex: after you approve them with
+  /hooks), from their next turn on.
 
   Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
@@ -109,12 +110,13 @@ COLUMNS
 
   Under the table, "in flight": one line per attached phase or batch
   worktree — the phase's next flow step (what gsdt-flow-next says there)
-  and its Claude sessions: ◆ your turn (the session stopped or asks you
-  something; the line under it is what it last said), ▶ working, · no
-  session seen. "other sessions" are Claude sessions of this repo outside
-  those worktrees (the main checkout, a side worktree). Sessions are
-  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
-  their next turn on; Codex sessions are not seen.
+  and its Claude and Codex sessions (a Codex one is marked "codex"):
+  ◆ your turn (the session stopped or asks you something; the line under
+  it is what it last said), ▶ working, · no session seen. "other
+  sessions" are sessions of this repo outside those worktrees (the main
+  checkout, a side worktree). Sessions are noted on this machine by the
+  gsdt-notify user hooks (gsdt-setup; Codex: after you approve them with
+  /hooks), from their next turn on.
 
   Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
@@ -173,12 +175,13 @@ COLUMNS
 
   Under the table, "in flight": one line per attached phase or batch
   worktree — the phase's next flow step (what gsdt-flow-next says there)
-  and its Claude sessions: ◆ your turn (the session stopped or asks you
-  something; the line under it is what it last said), ▶ working, · no
-  session seen. "other sessions" are Claude sessions of this repo outside
-  those worktrees (the main checkout, a side worktree). Sessions are
-  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
-  their next turn on; Codex sessions are not seen.
+  and its Claude and Codex sessions (a Codex one is marked "codex"):
+  ◆ your turn (the session stopped or asks you something; the line under
+  it is what it last said), ▶ working, · no session seen. "other
+  sessions" are sessions of this repo outside those worktrees (the main
+  checkout, a side worktree). Sessions are noted on this machine by the
+  gsdt-notify user hooks (gsdt-setup; Codex: after you approve them with
+  /hooks), from their next turn on.
 
   Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
@@ -244,12 +247,13 @@ COLUMNS
 
   Under the table, "in flight": one line per attached phase or batch
   worktree — the phase's next flow step (what gsdt-flow-next says there)
-  and its Claude sessions: ◆ your turn (the session stopped or asks you
-  something; the line under it is what it last said), ▶ working, · no
-  session seen. "other sessions" are Claude sessions of this repo outside
-  those worktrees (the main checkout, a side worktree). Sessions are
-  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
-  their next turn on; Codex sessions are not seen.
+  and its Claude and Codex sessions (a Codex one is marked "codex"):
+  ◆ your turn (the session stopped or asks you something; the line under
+  it is what it last said), ▶ working, · no session seen. "other
+  sessions" are sessions of this repo outside those worktrees (the main
+  checkout, a side worktree). Sessions are noted on this machine by the
+  gsdt-notify user hooks (gsdt-setup; Codex: after you approve them with
+  /hooks), from their next turn on.
 
   Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
@@ -308,12 +312,13 @@ COLUMNS
 
   Under the table, "in flight": one line per attached phase or batch
   worktree — the phase's next flow step (what gsdt-flow-next says there)
-  and its Claude sessions: ◆ your turn (the session stopped or asks you
-  something; the line under it is what it last said), ▶ working, · no
-  session seen. "other sessions" are Claude sessions of this repo outside
-  those worktrees (the main checkout, a side worktree). Sessions are
-  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
-  their next turn on; Codex sessions are not seen.
+  and its Claude and Codex sessions (a Codex one is marked "codex"):
+  ◆ your turn (the session stopped or asks you something; the line under
+  it is what it last said), ▶ working, · no session seen. "other
+  sessions" are sessions of this repo outside those worktrees (the main
+  checkout, a side worktree). Sessions are noted on this machine by the
+  gsdt-notify user hooks (gsdt-setup; Codex: after you approve them with
+  /hooks), from their next turn on.
 
   Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
@@ -435,12 +440,13 @@ COLUMNS
 
   Under the table, "in flight": one line per attached phase or batch
   worktree — the phase's next flow step (what gsdt-flow-next says there)
-  and its Claude sessions: ◆ your turn (the session stopped or asks you
-  something; the line under it is what it last said), ▶ working, · no
-  session seen. "other sessions" are Claude sessions of this repo outside
-  those worktrees (the main checkout, a side worktree). Sessions are
-  noted on this machine by the gsdt-notify user hooks (gsdt-setup), from
-  their next turn on; Codex sessions are not seen.
+  and its Claude and Codex sessions (a Codex one is marked "codex"):
+  ◆ your turn (the session stopped or asks you something; the line under
+  it is what it last said), ▶ working, · no session seen. "other
+  sessions" are sessions of this repo outside those worktrees (the main
+  checkout, a side worktree). Sessions are noted on this machine by the
+  gsdt-notify user hooks (gsdt-setup; Codex: after you approve them with
+  /hooks), from their next turn on.
 
   Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.

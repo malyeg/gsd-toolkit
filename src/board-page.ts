@@ -93,7 +93,8 @@ const said = (s) => s.last || (s.state === 'asking' ? 'asks you something' : 'st
 const STATE = { waiting: 'your turn', asking: 'asks you', working: 'working', background: 'background work' };
 // how long a session has been in its state: "now", "5 min", "2 h", "3 d"
 const dur = (ms) => { const m = Math.floor(Math.max(0, ms) / 60000); return m < 1 ? 'now' : m < 60 ? m + ' min' : m < 2880 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' d'; };
-const nameOf = (s) => s.title || 'a session with no name';
+// a Codex session says so (a Claude one, the default, does not)
+const nameOf = (s) => (s.title || 'a session with no name') + (s.provider === 'codex' ? ' (Codex)' : '');
 // one line per session: its name, what it does, since when, and (your turn) what it stopped on
 const sessLine = (s) => '<span class="said' + (yours(s) ? ' you' : '') + '"><b>' + esc(nameOf(s)) + '</b> · ' + esc(STATE[s.state] ?? s.state) + ' · ' + dur(Date.now() - s.since) + (yours(s) ? ' — ' + esc(said(s)) : '') + '</span>';
 let data = [];

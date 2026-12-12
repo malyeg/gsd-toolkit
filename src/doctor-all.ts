@@ -79,7 +79,7 @@ export function doctorAll(folders: string[], json: boolean): number {
     // the knowledge base: words only, never a mark of its own (T091 / T092 already warn)
     const d = r.domain;
     const kb = d === undefined || r.error !== undefined ? '' : !d.seeded ? ' · no knowledge base' : d.disputed.length > 0 ? ` · ${d.disputed.length} disputed` : '';
-    // Claude sessions of this repo where it is the user's move (noted on this machine by the gsdt-notify hooks)
+    // Claude and Codex sessions of this repo where it is the user's move (noted on this machine by the gsdt-notify hooks)
     const turn = readSessions(r.path).filter(yourTurn).length;
     out(`${mark} ${r.repo.padEnd(w)}  ${what}${kb}${turn > 0 ? ` · ${turn} session${turn === 1 ? '' : 's'} waiting on you (gsdt-list)` : ''}  \x1b[2m${r.path}\x1b[0m\n`);
   }

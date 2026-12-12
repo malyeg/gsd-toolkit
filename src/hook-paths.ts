@@ -40,6 +40,27 @@ export function hookCommands(data: Record<string, Json>): Array<[string, string]
   return out;
 }
 
+/**
+ * The toolkit's Codex user hooks missing from a hooks.json (gsdt-setup writes them): the event
+ * names, [] when the guard (UserPromptSubmit) and the rules (SessionStart) are both there. A file
+ * that is missing or not JSON misses both. Read-only (doctor, the setup manifest). Whether the
+ * user approved them in Codex (/hooks) is not read here.
+ */
+export function codexHooksMissing(file: string): string[] {
+  let data: Json;
+  try {
+    data = parseJson(readFileSync(file, 'utf8'));
+  } catch {
+    return ['SessionStart', 'UserPromptSubmit'];
+  }
+  const has = (event: string, prog: string, flag: string): boolean =>
+    isObj(data) && hookCommands({ hooks: data.hooks }).some(([e, c]) => e === event && c.includes(prog) && c.includes(flag));
+  const miss: string[] = [];
+  if (!has('SessionStart', 'gsdt-rules', '--hook')) miss.push('SessionStart');
+  if (!has('UserPromptSubmit', 'gsdt-worktree-guard', '--global')) miss.push('UserPromptSubmit');
+  return miss;
+}
+
 /** python `os.path.expanduser("~")` */
 function pyHome(): string {
   const h = process.env.HOME;

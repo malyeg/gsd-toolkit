@@ -19,8 +19,8 @@ Usage:
 
 One card per repo: how many phases are done, the phases in work with their
 next step (what gsdt-flow-next says in that worktree), phases that ran but
-are not marked done, and on top what is waiting on you (Claude sessions that
-stopped or ask you something), each session by its name. It is gsdt-list for
+are not marked done, and on top what is waiting on you (Claude and Codex
+sessions that stopped or ask you something), each session by its name. It is gsdt-list for
 all repos at once. It refreshes itself every 15 seconds while its tab is in
 view (a hidden tab reads nothing). Read-only.
 

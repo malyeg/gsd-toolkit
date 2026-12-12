@@ -2,10 +2,11 @@
 // Launcher: bin/gsdt-notify → src/launch.mjs notify.
 //
 // `--hook` runs as a Claude hook (Notification, and PreToolUse on
-// AskUserQuestion) and must never break or slow a session: nothing on stdout or
-// stderr, always exit 0, nothing outside a set-up repo. The same hook, also on
-// UserPromptSubmit, Stop and SessionEnd, keeps the session's note
-// (src/sessions.ts) that gsdt-list shows: working, or your turn, and since when.
+// AskUserQuestion) or a Codex hook (PermissionRequest) and must never break or
+// slow a session: nothing on stdout or stderr, always exit 0, nothing outside a
+// set-up repo. The same hook, also on UserPromptSubmit, Stop and SessionEnd,
+// keeps the session's note (src/sessions.ts) that gsdt-list shows: working, or
+// your turn, and since when.
 import { closeSync, openSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -17,14 +18,15 @@ export const HELP = `
 gsdt-notify — a desktop notification when a session waits for you.
 
 With several phase sessions open, one that stopped on a question or a
-permission prompt sits unseen. gsdt-setup registers this as a Claude user
-hook; it speaks up only in a repo gsdt-init set up.
+permission prompt sits unseen. gsdt-setup registers this as a Claude and a
+Codex user hook; it speaks up only in a repo gsdt-init set up.
 
 Usage:
   gsdt-notify "<text>" [--title "<title>"]   show one now (a test of the setup)
-  gsdt-notify --hook       for the Claude hooks: reads the hook's JSON on
-                           stdin; notifies when the session asks a question,
-                           needs a permission, or has been idle for a minute;
+  gsdt-notify --hook       for the Claude and Codex hooks: reads the hook's
+                           JSON on stdin; notifies when the session asks a
+                           question, needs a permission, or (Claude) has been
+                           idle for a minute;
                            prints nothing; always exits 0. It also notes
                            each session's state (working / your turn) on
                            this machine, for gsdt-list.
@@ -74,6 +76,8 @@ export function noteFor(payload: unknown, fallbackCwd: string): Note | null {
   if (event === 'PreToolUse') {
     if (str('tool_name') !== 'AskUserQuestion') return null;
     body = 'has a question for you';
+  } else if (event === 'PermissionRequest') {
+    body = 'asks for your approval'; // Codex: an approval prompt mid-turn
   } else if (event === 'Notification' || event === '') {
     if (NOT_WAITING.has(str('notification_type'))) return null;
     body = str('message') || 'is waiting for you';
@@ -148,6 +152,7 @@ export function main(argv: string[]): number {
     process.stderr.write = (() => true) as typeof process.stderr.write;
     if (process.stdin.isTTY) return 0;
     const payload: unknown = JSON.parse(readFileSync(0, 'utf8'));
+    // Claude: CLAUDE_PROJECT_DIR; a Codex hook has no such variable (its payload's cwd is read below)
     const cwd = process.env.CLAUDE_PROJECT_DIR || process.cwd();
     // the session's note for gsdt-list (working / your turn); GSD_NOTIFY=off mutes the desktop only
     try {

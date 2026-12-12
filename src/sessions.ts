@@ -1,7 +1,8 @@
-// sessions.ts — one small note per Claude session of a set-up repo: is it working, or
-// is it the user's turn, since when, and the last thing it said. Written by the
-// `gsdt-notify --hook` user hooks (UserPromptSubmit, Stop, Notification,
-// PreToolUse(AskUserQuestion), SessionEnd), read by gsdt-list and gsdt-doctor --all.
+// sessions.ts — one small note per Claude or Codex session of a set-up repo: is it working,
+// or is it the user's turn, since when, and the last thing it said. Written by the
+// `gsdt-notify --hook` user hooks (Claude: UserPromptSubmit, Stop, Notification,
+// PreToolUse(AskUserQuestion), SessionEnd; Codex: UserPromptSubmit, Stop, PermissionRequest,
+// SessionEnd), read by gsdt-list, gsdt-board and gsdt-doctor --all.
 //
 // Machine-local: ${XDG_CONFIG_HOME:-~/.config}/gsd/sessions/<session id>.json. Never in
 // a repo. The writer runs inside a hook: it must never throw to its caller's caller
@@ -32,9 +33,24 @@ export type SessionNote = {
   /** one line: the question it stopped on, or its last line */
   last: string;
   transcript: string;
-  /** the Claude process (CLAUDE_PID), 0 when unknown */
+  /** the agent's process (Claude: CLAUDE_PID; Codex: the hook's parent), 0 when unknown */
   pid: number;
+  /** the agent: 'claude' or 'codex' (a note written before this field: 'claude') */
+  provider: SessionProvider;
 };
+
+export type SessionProvider = 'claude' | 'codex';
+
+/**
+ * Which agent sent a hook payload. Claude gives every hook CLAUDE_PROJECT_DIR (and CLAUDE_PID);
+ * Codex gives a hook no CLAUDE_* (nor CODEX_*) variable, and its payloads carry `turn_id` or
+ * `model`. So: codex = neither CLAUDE_PID nor CLAUDE_PROJECT_DIR in the env AND a `turn_id` or
+ * `model` key in the payload; everything else is claude, as before.
+ */
+export function payloadProvider(p: Record<string, unknown>, env: NodeJS.ProcessEnv): SessionProvider {
+  if (nz(env.CLAUDE_PID) !== undefined || nz(env.CLAUDE_PROJECT_DIR) !== undefined) return 'claude';
+  return typeof p.turn_id === 'string' || typeof p.model === 'string' ? 'codex' : 'claude';
+}
 
 /** Notification types that are news, not a session waiting for the user. */
 export const NOT_WAITING = new Set([
@@ -101,6 +117,8 @@ function readNote(file: string): SessionNote | null {
       last: s(j.last),
       transcript: s(j.transcript),
       pid: n(j.pid),
+      // a note written before the field was a Claude session's
+      provider: j.provider === 'codex' ? 'codex' : 'claude',
     };
   } catch {
     return null;
@@ -157,7 +175,7 @@ function prune(dir: string, now: number): void {
  * One hook payload → the session's note written, changed or removed. Nothing outside a
  * set-up repo. Returns the note it wrote (tests), or null.
  */
-export function recordHook(payload: unknown, fallbackCwd: string, env: NodeJS.ProcessEnv = process.env, now: number = Date.now()): SessionNote | null {
+export function recordHook(payload: unknown, fallbackCwd: string, env: NodeJS.ProcessEnv = process.env, now: number = Date.now(), ppid: number = process.ppid): SessionNote | null {
   const p = (payload !== null && typeof payload === 'object' && !Array.isArray(payload) ? payload : {}) as Record<string, unknown>;
   const str = (k: string): string => (typeof p[k] === 'string' ? (p[k] as string) : '');
   const event = str('hook_event_name');
@@ -185,6 +203,12 @@ export function recordHook(payload: unknown, fallbackCwd: string, env: NodeJS.Pr
     const ti = p.tool_input as { questions?: { question?: unknown }[] } | undefined;
     const q = ti && Array.isArray(ti.questions) && typeof ti.questions[0]?.question === 'string' ? (ti.questions[0].question as string) : '';
     last = lastLine(q) || 'has a question for you';
+  } else if (event === 'PermissionRequest') {
+    // Codex: the session stopped on an approval prompt mid-turn
+    state = 'asking';
+    const ti = p.tool_input as { command?: unknown } | undefined;
+    const c = ti !== null && typeof ti === 'object' && typeof ti.command === 'string' ? ti.command : '';
+    last = c !== '' ? lastLine(`asks to run: ${c}`) : 'asks for your approval';
   } else if (event === 'Notification') {
     if (NOT_WAITING.has(str('notification_type'))) return null;
     // the turn already ended (Stop): "Claude is waiting for your input" adds nothing
@@ -209,7 +233,11 @@ export function recordHook(payload: unknown, fallbackCwd: string, env: NodeJS.Pr
     const t = git(cwd, ['rev-parse', '--show-toplevel']);
     top = t.status === 0 && t.stdout.trim() !== '' ? t.stdout.trim() : cwd;
   }
-  const pidEnv = Number.parseInt(env.CLAUDE_PID ?? '', 10);
+  const provider = old?.provider === 'codex' ? 'codex' : payloadProvider(p, env);
+  // Claude: CLAUDE_PID. Codex runs the hook command (`[ … ] || exec <bin>/gsdt-notify --hook`) from a
+  // shell that exec's the program, so the hook's parent is Codex itself (probe, codex-cli 0.177.3).
+  // A parent of 1 (the hook was orphaned) is no pid: the note is then shown for UNKNOWN_PID_MS.
+  const pidEnv = provider === 'codex' ? (ppid > 1 ? ppid : Number.NaN) : Number.parseInt(env.CLAUDE_PID ?? '', 10);
   const note: SessionNote = {
     id,
     title: str('session_title') || (old?.title ?? ''),
@@ -222,6 +250,7 @@ export function recordHook(payload: unknown, fallbackCwd: string, env: NodeJS.Pr
     last,
     transcript: str('transcript_path') || (old?.transcript ?? ''),
     pid: Number.isFinite(pidEnv) && pidEnv > 1 ? pidEnv : (old?.pid ?? 0),
+    provider,
   };
   mkdirSync(dir, { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;

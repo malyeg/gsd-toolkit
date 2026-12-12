@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from 'n
 import path from 'node:path';
 import { test } from 'node:test';
 import { buildFlight, renderFlight, type Flight } from '../../src/commands/list.ts';
-import { ago, lastLine, readSessions, recordHook, sessionsDir, yourTurn } from '../../src/sessions.ts';
+import { ago, lastLine, payloadProvider, readSessions, recordHook, sessionsDir, yourTurn } from '../../src/sessions.ts';
 import { normalizePath } from '../../src/spawn.ts';
 import { tmp } from './helpers.ts';
 
@@ -132,6 +132,44 @@ test('readSessions: one repo only, a dead session is skipped, then forgotten; no
   assert.deepEqual(readSessions(R, { XDG_CONFIG_HOME: `${tmp()}/none` }, T0), []);
 });
 
+test('Codex: which agent sent it; each event writes the note; null transcript; the pid is the hook parent', () => {
+  // Codex gives a hook no CLAUDE_* variable; its payloads carry turn_id / model
+  assert.equal(payloadProvider({ turn_id: 't', model: 'gpt-5' }, {}), 'codex');
+  assert.equal(payloadProvider({ model: 'gpt-5' }, {}), 'codex');
+  assert.equal(payloadProvider({ turn_id: 't' }, { CLAUDE_PROJECT_DIR: '/x' }), 'claude');
+  assert.equal(payloadProvider({ model: 'opus' }, { CLAUDE_PID: '5' }), 'claude');
+  assert.equal(payloadProvider({}, {}), 'claude', 'no sign of Codex: Claude, as before');
+  const R = repo('cdx', 'base = main\n');
+  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: `${tmp()}/config` };
+  const base = { session_id: 'cx-1', cwd: R, transcript_path: null, model: 'gpt-5', permission_mode: 'default' };
+  const ev = (event: string, more: Record<string, unknown>, at: number, ppid = process.pid) => recordHook({ hook_event_name: event, ...base, ...more }, '/', env, at, ppid);
+  const a = ev('UserPromptSubmit', { turn_id: 't1', prompt: '$gsdt-flow 3' }, T0);
+  assert.deepEqual([a?.state, a?.provider, a?.pid, a?.transcript], ['working', 'codex', process.pid, '']);
+  const b = ev('PermissionRequest', { turn_id: 't1', tool_name: 'Bash', tool_input: { command: 'git push' } }, T0 + MIN);
+  assert.deepEqual([b?.state, b?.last, b?.provider], ['asking', 'asks to run: git push', 'codex']);
+  assert.equal(ev('PermissionRequest', { turn_id: 't1' }, T0 + MIN)?.last, 'asks for your approval');
+  const c = ev('Stop', { turn_id: 't1', stop_hook_active: false, last_assistant_message: 'Pushed.\n\nMerge now?' }, T0 + 2 * MIN);
+  assert.deepEqual([c?.state, c?.last, c?.provider], ['waiting', 'Merge now?', 'codex']);
+  // readSessions shows it, marked codex; a dead parent hides it
+  assert.deepEqual(readSessions(R, env, T0 + 3 * MIN).map((n) => [n.id, n.provider, n.state]), [['cx-1', 'codex', 'waiting']]);
+  // an orphaned hook (parent 1) keeps the pid it had
+  assert.equal(ev('UserPromptSubmit', { turn_id: 't2' }, T0 + 4 * MIN, 1)?.pid, process.pid);
+  // a fresh session whose hook has no usable parent: no pid, shown for 3 days only
+  const d = recordHook({ hook_event_name: 'Stop', ...base, session_id: 'cx-2', turn_id: 't', last_assistant_message: 'ok' }, '/', env, T0, 1);
+  assert.equal(d?.pid, 0);
+  assert.ok(readSessions(R, env, T0 + 5 * MIN).some((n) => n.id === 'cx-2'));
+  assert.ok(!readSessions(R, env, T0 + 4 * 24 * 60 * MIN).some((n) => n.id === 'cx-2'));
+  const dead = recordHook({ hook_event_name: 'Stop', ...base, session_id: 'cx-3', turn_id: 't', last_assistant_message: 'ok' }, '/', env, T0, 2147483646);
+  assert.equal(dead?.pid, 2147483646);
+  assert.ok(!readSessions(R, env, T0 + 5 * MIN).some((n) => n.id === 'cx-3'), 'its Codex is gone');
+  // SessionEnd (no model, no permission_mode) removes it
+  assert.equal(recordHook({ hook_event_name: 'SessionEnd', session_id: 'cx-1', cwd: R, transcript_path: null, reason: 'other' }, '/', env, T0 + 6 * MIN), null);
+  assert.ok(!existsSync(`${sessionsDir(env)}/cx-1.json`));
+  // a note written before the field reads as a Claude session
+  writeFileSync(`${sessionsDir(env)}/old.json`, JSON.stringify({ id: 'old', main: normalizePath(R), state: 'waiting', since: T0, updated: T0, pid: 0 }));
+  assert.equal(readSessions(R, env, T0 + MIN).find((n) => n.id === 'old')?.provider, 'claude');
+});
+
 test('readSessions: a prompt that was answered (the transcript moved on) reads as working', () => {
   const R = repo('ans', 'base = main\n');
   const env = envWith(ME);
@@ -170,6 +208,7 @@ test('renderFlight: marks, next step, age, name, what it last said; nothing in f
     others: [
       { where: 'main checkout', state: 'waiting', since: now - 3 * 60 * MIN, title: 'lab-planning', last: `${'long '.repeat(40)}?` },
       { where: 'hvac-poc', state: 'working', since: now - 2 * MIN, title: 'hvac-poc', last: '' },
+      { where: 'codex-side', state: 'waiting', since: now - 5 * MIN, title: 'cx', last: 'Merge now?', provider: 'codex' },
     ],
   };
   const idOf = (b: string): string => (/^phase-([0-9]+)-/.exec(b) ?? [])[1] ?? b;
@@ -190,6 +229,8 @@ test('renderFlight: marks, next step, age, name, what it last said; nothing in f
       '    ◆ main checkout  your turn 3h · lab-planning',
       `                     ${'long '.repeat(11)}lon…`,
       '    ▶ hvac-poc       working 2m',
+      '    ◆ codex-side     your turn 5m · codex · cx',
+      '                     Merge now?',
       '',
     ].join('\n'),
   );
@@ -248,9 +289,14 @@ test('gsdt-list shows the section from the notes on this machine', () => {
   recordHook({ hook_event_name: 'Stop', session_id: 's', cwd: R, session_title: 'listed-planning', last_assistant_message: 'What next?' }, '/', env);
   const run = (e: NodeJS.ProcessEnv) =>
     spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'list', '--repo', R], { encoding: 'utf8', env: { ...process.env, ...e, COLUMNS: '100', GSD_NO_UPDATE_CHECK: '1', HOME: tmp() } });
+  // a Codex session (no CLAUDE_* in the hook's env, a turn_id; its pid = the hook's parent) is shown and named
+  recordHook({ hook_event_name: 'UserPromptSubmit', session_id: 'z-cx', cwd: R, transcript_path: null, turn_id: 't', model: 'gpt-5', prompt: 'hi' }, '/', { XDG_CONFIG_HOME: env.XDG_CONFIG_HOME }, Date.now(), process.pid);
   const r = run(env);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /\n {2}other sessions:\n {4}◆ main checkout {2}your turn now · listed-planning\n {21}What next\?\n/);
+  assert.match(r.stdout, /\n {2}other sessions:\n {4}◆ main checkout {2}your turn now · listed-planning\n {21}What next\?\n {4}▶ main checkout {2}working now · codex\n/);
+  // --json: each session says its agent
+  const j = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'list', '--repo', R, '--json'], { encoding: 'utf8', env: { ...process.env, ...env, GSD_NO_UPDATE_CHECK: '1', HOME: tmp() } });
+  assert.deepEqual((JSON.parse(j.stdout) as { otherSessions: { provider: string }[] }).otherSessions.map((s) => s.provider), ['claude', 'codex']);
   assert.ok(!r.stdout.includes('in flight'));
   // another machine (no notes): the table alone
   const none = run({ XDG_CONFIG_HOME: `${tmp()}/config` });

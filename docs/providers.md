@@ -6,8 +6,10 @@
 | Skills | `~/.claude/skills` | `~/.agents/skills` (`GSD_CODEX_SKILL_DIR` overrides) |
 | Interactive launch | positional prompt | positional prompt |
 | Native guard hook | `PreToolUse(Skill)` | not installed by this toolkit |
-| User-level hook (`gsdt-setup`: `/gsd-new-project` only after `gsdt-init`) | `PreToolUse(Skill)` + `UserPromptExpansion` (matcher `gsd.*`: a plain word is an exact match) in `~/.claude/settings.json` | none (the skill's written rule) |
-| Toolkit rules (`gsdt-rules`) | loaded by a user-level `SessionStart` hook (`gsdt-rules --hook`, every session source); the `CLAUDE.md` entry is the fallback | the `AGENTS.md` entry: run `gsdt-rules` first (fresh sessions do; custom shares it) |
+| User-level hook (`gsdt-setup`: `/gsd-new-project` only after `gsdt-init`; in a set-up repo every guard rule) | `PreToolUse(Skill)` + `UserPromptExpansion` (matcher `gsd.*`: a plain word is an exact match) in `~/.claude/settings.json` | `UserPromptSubmit` → `gsdt-worktree-guard --global` in `~/.codex/hooks.json` (`gsdt-setup --agent codex`): a typed prompt whose first word is `$gsd-…` or `/gsd-…` (also `$gsdt-flow`) is judged like Claude's typed command; exit 2 refuses it. What the agent starts by itself is still only `gsdt-flow-next`'s guard. Codex runs the hooks only after the user approved them once with `/hooks` |
+| Toolkit rules (`gsdt-rules`) | loaded by a user-level `SessionStart` hook (`gsdt-rules --hook`, every session source); the `CLAUDE.md` entry is the fallback | the same `SessionStart` hook in `~/.codex/hooks.json` (once approved with `/hooks`; it reads the payload's `cwd`); the `AGENTS.md` entry (run `gsdt-rules` first) is the fallback; custom has only the entry |
+| Desktop notifications (`gsdt-notify --hook`, set-up repos only) | `Notification`, `PreToolUse(AskUserQuestion)` | `PermissionRequest` (an approval prompt). Codex's own `tui.notifications` setting in `~/.codex/config.toml` also gives desktop notifications, with no toolkit hook |
+| Session tracking (`gsdt-list` "in flight", `gsdt-board`, `gsdt-repos`) | `UserPromptSubmit`, `Stop`, `SessionEnd` (+ the two above) → a note in `~/.config/gsd/sessions/`; a dead session is found by `CLAUDE_PID` | `UserPromptSubmit`, `Stop`, `PermissionRequest`, `SessionEnd` → the same note, marked `codex`; a dead session is found by the hook's parent process (Codex itself), else the note is hidden after 3 days |
 | Skill file (an agent with no skill folder) | `gsdt-rules skill <name>` prints the path of a packaged skill's `SKILL.md` (`gsdt-domain skill` for `gsdt-domain`) | same |
 | Required safety | `gsdt-flow-next` command guard | same |
 
@@ -211,6 +213,14 @@ installed release. T016 fires only when the repo's values or the core
 changed (or for a full block from before the split, once). T062: Claude is
 configured but `gsdt-rules` is not on PATH, or no user-level `SessionStart`
 hook runs it — re-run `gsdt-setup` (`--no-user-hook` makes it a note).
+For Codex in `providers`, doctor adds a note (no code) when the toolkit's
+`SessionStart` and `UserPromptSubmit` hooks are not in `~/.codex/hooks.json`
+(`GSD_CODEX_HOOKS` overrides the path): the fix is the reinstall line with
+`--agent codex`, then `/hooks` in Codex. Doctor cannot see whether the hooks
+were approved; a changed hook command needs a new approval, so the toolkit
+writes the same command from release to release (the bin dir path and fixed
+flags only). A new bin dir (a different npm prefix, another Node under nvm)
+changes the command, and Codex then skips the hooks until they are approved again.
 
 Doctor checks complete instruction blocks and actual command routes. Native-hook
 states are `present`, `absent`, `invalid`, or `unsupported`.

@@ -1,8 +1,8 @@
 // gsdt-rules — print the GSD toolkit's rules for the INSTALLED release (port of
 // bin/gsdt-rules). Launcher: bin/gsdt-rules → src/launch.mjs rules.
 //
-// `--hook` is the Claude SessionStart hook and must never break a session:
-// stdin is read and dropped, nothing goes to stderr, and it always returns 0.
+// `--hook` is the Claude and Codex SessionStart hook and must never break a session:
+// stdin is read (only its cwd is used), nothing goes to stderr, and it always returns 0.
 import { readSync } from 'node:fs';
 import { skillFileOf, skillNames, chomp, findMain, flowMode, base, wtdir, confProviders, isDir, isFile, toolkitRepo } from '../common.ts';
 import { repoValues, rulesText } from '../provider.ts';
@@ -23,14 +23,17 @@ every repo through gsdt-update, with no step in each repo.
 
   Claude Code: a user-level SessionStart hook (lib/install.sh) runs
                \`gsdt-rules --hook\`, which loads the output into the session.
-  Codex, custom: the AGENTS.md entry says to run \`gsdt-rules\` first.
+  Codex:       a user-level SessionStart hook in ~/.codex/hooks.json (gsdt-setup
+               --agent codex; approved once with /hooks) does the same; the
+               AGENTS.md entry also says to run \`gsdt-rules\` first.
+  custom:      the AGENTS.md entry says to run \`gsdt-rules\` first.
 
 Usage:
   gsdt-rules [--repo DIR]   the rules; in a repo with .gsd.conf also its
                            values, and the screens paragraph only when
                            ui_gates is not off. Outside one: all the rules.
-  gsdt-rules --hook         for the Claude hook: reads (and ignores) the
-                           hook's stdin, prints the rules with a header in
+  gsdt-rules --hook         for the Claude and Codex hooks: reads the hook's
+                           stdin (only its cwd), prints the rules with a header in
                            a repo with .gsd.conf, nothing elsewhere; always
                            exits 0.
   gsdt-rules skill <name>   print the path of a packaged skill's SKILL.md
@@ -39,22 +42,40 @@ Usage:
   -h, --help               show this help
 `;
 
-/** `cat >/dev/null` on a pipe: read stdin to its end, ignoring every error. */
-function drainStdin(): void {
-  if (process.stdin.isTTY) return;
+/** `cat` on a pipe: read stdin to its end (the hook payload), ignoring every error. */
+function drainStdin(): string {
+  if (process.stdin.isTTY) return '';
   const buf = Buffer.alloc(65536);
+  const parts: Buffer[] = [];
   for (let tries = 0; tries < 100000; ) {
     try {
-      if (readSync(0, buf, 0, buf.length, null) === 0) return;
+      const n = readSync(0, buf, 0, buf.length, null);
+      if (n === 0) return Buffer.concat(parts).toString('utf8');
+      parts.push(Buffer.from(buf.subarray(0, n)));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'EAGAIN') {
         tries++;
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
         continue;
       }
-      return; // EOF-like errors (EBADF, closed pipe, …)
+      return Buffer.concat(parts).toString('utf8'); // EOF-like errors (EBADF, closed pipe, …)
     }
   }
+  return Buffer.concat(parts).toString('utf8');
+}
+
+/** the payload's `cwd` (Codex's SessionStart sends one; so does Claude's), '' when there is none */
+export function payloadCwd(text: string): string {
+  try {
+    const p = JSON.parse(text) as unknown;
+    if (p !== null && typeof p === 'object' && !Array.isArray(p)) {
+      const c = (p as Record<string, unknown>).cwd;
+      if (typeof c === 'string') return c;
+    }
+  } catch {
+    // not JSON: no cwd
+  }
+  return '';
 }
 
 const out = (s: string): void => {
@@ -132,9 +153,10 @@ export function main(argv: string[]): number {
   }
   // Never let the hook break a session: no stdin wait, no error output, exit 0.
   try {
-    drainStdin();
+    const payload = drainStdin();
     process.stderr.write = (() => true) as typeof process.stderr.write;
-    const r = rulesFor(repo || process.env.CLAUDE_PROJECT_DIR || process.cwd(), true);
+    // Claude: CLAUDE_PROJECT_DIR; Codex sets no variable for a hook: the payload's cwd
+    const r = rulesFor(repo || process.env.CLAUDE_PROJECT_DIR || payloadCwd(payload) || process.cwd(), true);
     out(r.text);
   } catch {
     // nothing to say

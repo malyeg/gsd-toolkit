@@ -480,6 +480,47 @@ test('rule 0b — GSD skills that clash with the worktree model (set-up repos)',
   gis('--global: /gsd-autonomous in a repo without .gsd.conf → allowed', gg(upe('gsd-autonomous', BARE)), 0);
 });
 
+// Codex's UserPromptSubmit hook (gsdt-setup --agent codex): the typed text in `prompt`; a first word
+// $gsd-x or /gsd-x is the command, the rest its args. Anything else passes.
+const cdx = (prompt: unknown, cwd: string): string =>
+  JSON.stringify({ session_id: 's', transcript_path: null, cwd, hook_event_name: 'UserPromptSubmit', model: 'gpt-5', permission_mode: 'default', turn_id: 't', prompt });
+
+test('Codex prompts — rule 0 outside a set-up repo, every rule inside one, the rest passes', () => {
+  const B = tmp('cdxbare');
+  git(B, 'init', '-q', '-b', 'main');
+  gis('$gsd-new-project before gsdt-init → blocked', gg(cdx('$gsd-new-project', B)), 2);
+  assert.match(lastErr, /^BLOCKED: \$gsd-new-project needs the gsd-toolkit setup first/, `names the $ form: ${lastErr}`);
+  assert.ok(lastErr.includes('Run gsdt-init'), lastErr);
+  gis('/gsd-ingest-docs typed in Codex → blocked', gg(cdx('/gsd-ingest-docs docs/', B)), 2);
+  gis('leading blank lines are skipped', gg(cdx('\n  $gsd-new-project', B)), 2);
+  gis('plain words → allowed', gg(cdx('set up a new project please', B)), 0);
+  gis('a skill named later in the text → allowed', gg(cdx('what does $gsd-new-project do?', B)), 0);
+  gis('gsdt-start\'s launch sentence → allowed', gg(cdx('Use the gsdt-flow skill to drive phase 3. Start by running gsdt-flow-next 3 and obey every reported gate.', B)), 0);
+  gis('another phase command outside a set-up repo → allowed (rule 0 only)', gg(cdx('$gsd-plan-phase 3', B)), 0);
+  gis('$gsd-new-project-ish name is not gsd-new-project → allowed', gg(cdx('$gsd-new-projects', B)), 0);
+  gis('a prompt that is not text → allowed (fails open)', gg(cdx(42, B)), 0);
+  gis('no prompt at all → allowed (fails open)', gg(JSON.stringify({ hook_event_name: 'UserPromptSubmit', cwd: B })), 0);
+  gis('an unreadable payload → allowed', gg('{"hook_event_name":"UserPromptSubmit",'), 0);
+  // inside a set-up repo: every rule
+  mkrepo('strict', 'phase-3-thing', '03-thing');
+  gis('$gsd-plan-phase 3 with no CONTEXT (flow = strict) → blocked', gg(cdx('$gsd-plan-phase 3', REPO)), 2);
+  assert.match(lastErr, /^BLOCKED \(flow = strict\): \$gsd-plan-phase 3 needs 03-CONTEXT\.md/, lastErr);
+  assert.match(lastErr, /Run: \$gsd-discuss-phase 3 /, `the skill to run instead is named the $ way: ${lastErr}`);
+  gis('plain words in a set-up repo → allowed', gg(cdx('how is phase 3 going?', REPO)), 0);
+  gis('$gsd-plan-phase for another phase in this worktree → blocked', gg(cdx('$gsd-plan-phase 4', REPO)), 2);
+  touch(path.join(PDIR, '03-CONTEXT.md'));
+  gis('…with CONTEXT → allowed', gg(cdx('$gsd-plan-phase 3', REPO)), 0);
+  git(REPO, 'checkout', '-q', 'develop');
+  gis('$gsdt-flow 3 on the base → blocked (it is gsd-flow)', gg(cdx('$gsdt-flow 3', REPO)), 2);
+  assert.match(lastErr, /\$gsdt-flow is feature work/, lastErr);
+  assert.ok(lastErr.includes('.gsd/INSTRUCTIONS.md'), `a path keeps its slash: ${lastErr}`);
+  gis('$gsd-autonomous in a set-up repo → blocked (rule 0b)', gg(cdx('$gsd-autonomous', REPO)), 2);
+  gis('$gsd-progress → allowed', gg(cdx('$gsd-progress', REPO)), 0);
+  // a Claude payload's texts keep the / form
+  gis('Claude: typed /gsdt-flow 3 on the base → blocked', gg(upe('gsdt-flow', REPO)), 2);
+  assert.match(lastErr, /\/gsdt-flow is feature work/, lastErr);
+});
+
 test('BLOCKED texts name /gsdt-flow, the skill that exists, not /gsd-flow', () => {
   mkrepo('', 'phase-7-thing', '07-thing');
   git(REPO, 'checkout', '-q', 'develop'); // the base branch: feature work is refused here
