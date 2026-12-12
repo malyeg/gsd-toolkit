@@ -7,6 +7,8 @@ The gaps below are comfort and visibility features.
 
 Checked against the code on 2026-12-12 (`src/provider.ts`, `docs/providers.md`,
 `docs/features.md`, `src/commands/batch.ts`, `src/commands/batch-report.ts`).
+Second pass the same day: each of the 13 rows read again in the code (all
+hold), the fixes looked up in Codex itself, and 8 more gaps found (14–21).
 
 ## Gaps
 
@@ -28,42 +30,112 @@ Checked against the code on 2026-12-12 (`src/provider.ts`, `docs/providers.md`,
 
 ## Can each gap be fixed for Codex?
 
-Checked on codex-cli 0.177.3 (2026-12-12): `codex features list` shows
-`hooks` stable and on (`~/.codex/hooks.json`), `plugins` stable,
-`plugin_hooks` removed; `config.toml` has `notify` (runs a program when a turn
-ends); `codex remote-control` is experimental and daemon-wide; there is no
-`--name` flag. Which hook events Codex sends was NOT tested: every "Maybe"
-waits on that.
+Checked on codex-cli 0.177.3 (2026-12-12). Sources: the local binary
+(`codex --help`, `codex features list`, `codex app-server generate-json-schema`)
+and the official docs. No hook was run and no model was called (the account
+was at its usage limit): "from docs" below means read, not tried.
+
+What Codex has (local binary unless said):
+
+- **Hooks**, stable and on. 14 events: `SessionStart`, `SessionEnd`,
+  `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `PostToolUse`,
+  `PreCompact`, `PostCompact`, `Stop`, `SubagentStart`, `SubagentStop`,
+  `Interrupt`, `PreModelRequest`, `PostModelRequest`. No `Notification` event.
+  Files: `~/.codex/hooks.json` (user), `.codex/hooks.json` (repo, trusted
+  projects only), `[hooks]` in `config.toml`. From docs: the hook gets JSON on
+  stdin (`session_id`, `transcript_path`, `cwd`, `hook_event_name`, `model`;
+  `prompt` on `UserPromptSubmit`; `tool_name` and `tool_input` on `PreToolUse`);
+  exit 2 blocks; stdout of `SessionStart` and `UserPromptSubmit` is added to
+  the context (limit 2,500 tokens, more is spilled to a file).
+- **The hook catch (from docs):** a hook runs only after the user approved it
+  once in Codex with `/hooks`. The approval is tied to a hash: a changed hook
+  is skipped, silently, until approved again.
+- **Skills:** `~/.agents/skills`, called with `$name`; only name and
+  description load at start, the whole file on use.
+- **Helpers:** `multi_agent` is on (marked deprecated), `multi_agent_v2` is
+  stable but off. Agent files `~/.codex/agents/*.toml` can name a `model`. A
+  helper has the parent's sandbox (from docs). Whether its context is fresh:
+  not known.
+- **No way to clear a running session from outside:** no mod API, a hook
+  cannot type `/new` or `/compact`, `step_model_switching` is under
+  development and off. The app-server (`thread/start`, `turn/start`,
+  `thread/compact/start`) can, and is experimental.
+- **Session logs:** `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` hold
+  `token_count` events, the model (`turn_context`), the `cwd` (`session_meta`),
+  and a helper's `parent_thread_id`.
+- **Notifications built in:** `tui.notifications` (`agent-turn-complete`,
+  `approval-requested`). `notify` fires on turn end only and takes one program.
+- **Questions:** the question tool (`request_user_input`) works in Plan mode
+  only; `default_mode_request_user_input` is under development and off.
 
 | # | Gap | Fix for Codex? | How |
 |---|---|---|---|
-| 1 | Fresh context between flow steps | Partly | No mod API in Codex. Instead: start a new Codex session per flow step (`gsdt-start` loop or `codex resume`), not `/clear` in place |
-| 2 | Model switch before `execute` | Partly | Same way: the new session for `execute` gets `--model` |
-| 3 | Native guard hook | Maybe | Codex `hooks.json` exists; needs a check that a hook sees skill use / typed prompts and can block (exit 2). Today the command guard covers it (`docs/fix-plan.md` B01) |
-| 4 | Rules at session start | Maybe (likely yes) | A session-start hook in `~/.codex/hooks.json` running `gsdt-rules --hook`, if Codex has that event. The `AGENTS.md` line already works |
-| 5 | Desktop notifications | Yes | `notify` in `~/.codex/config.toml` on turn end. Catch: only one `notify` program, and yours is already the Computer Use client, so `gsdt-notify` must call it on |
-| 6 | Session tracking (`gsdt-list`, board, repos) | Yes | Codex hooks or `notify` write the same session notes; or read `~/.codex/sessions/` (`gsdt-codex-wait` already reads those logs) |
-| 7 | Session name and Remote Control | No / Partly | No `--name` flag. Remote control is one daemon for all sessions, not per session |
-| 8 | Slash skills | Maybe | Check whether Codex can call a skill by name in the prompt; today the plain-words prompt works |
-| 9 | `gsdt-batch` strong model by default | Yes | Pick a default Codex model for batches (a `codex_batch_model` key or the same Opus-style rule) |
-| 10 | `gsdt-batch --advisor` | No | Codex has no advisor feature |
-| 11 | `gsdt-batch-report` | Yes | Read Codex's session logs (`~/.codex/sessions/**.jsonl`), which hold token counts |
-| 12 | Doctor skill's context checks | Partly | `codex doctor` checks install and config health, not context size |
+| 1 | Fresh context between flow steps | Partly | Nothing can clear a running Codex session from outside. (a) Half by hand: a `PostToolUse` hook on `gsdt-flow-next` adds one line, "new step: ask the user to type `/new`, then `$gsdt-flow <N>`". (b) The real fix: drive Codex through its app-server, one thread per step. Large work, experimental protocol. (c) Today: only the compact point |
+| 2 | Model switch before `execute` | Partly | A hook cannot change the model. The user types `/model`; or helpers get their own model (`agents.default_subagent_model`, an agent file's `model`) |
+| 3 | Native guard hook | Yes for typed prompts, no for the agent's own skill use | `UserPromptSubmit` sees the typed text (`$gsd-plan-phase 3`) and exit 2 refuses it. `PreToolUse` sees shell commands, patches and MCP tools, not a skill being read. So rule 0 and the strict rules can hold for what the user types; what the agent starts itself is still only `gsdt-flow-next`'s guard |
+| 4 | Rules at session start | Yes | A `SessionStart` hook running `gsdt-rules --hook`: its stdout becomes context. `gsdt-rules` prints about 5 KB (about 1,300 tokens), under the 2,500 limit |
+| 5 | Desktop notifications | Yes, two ways | No toolkit work: `tui.notifications` in `~/.codex/config.toml`. Or hooks `Stop` and `PermissionRequest` → `gsdt-notify --hook`. Not `notify`: one program only, and it is taken here |
+| 6 | Session tracking (`gsdt-list`, board, repos) | Yes | The same hook on `SessionStart`, `UserPromptSubmit`, `Stop`, `PermissionRequest`, `SessionEnd`: the fields `recordHook` reads are there. Open: no `CLAUDE_PID` twin, so pruning dead sessions needs another way |
+| 7 | Session name and Remote Control | Partly | No `--name` at launch. `/rename` typed in the session, then `codex resume <name>`. Remote control is one daemon for all sessions |
+| 8 | Slash skills | Yes | `$gsdt-flow <N>` is Codex's own way and the skills already name it. `providerPrompt` can send it. To try first: `$name` in the prompt given on the command line |
+| 9 | `gsdt-batch` strong model by default | Yes | The owner picks a default Codex model for batches (a `codex_batch_model` key) |
+| 10 | `gsdt-batch --advisor` | No | Codex has no advisor. The nearest thing is a helper on a stronger model |
+| 11 | `gsdt-batch-report` | Yes | The session logs hold tokens, model, cwd and the parent of each helper |
+| 12 | Doctor skill's context checks | Partly | `codex doctor --json` (health), `codex debug prompt-input` (the prompt the model sees, so its size can be counted), `/status`. No per-part token list |
 | 13 | The user's own Claude mods | No | They use Claude Code's mod API; Codex has none |
 
-**Summary:** Yes 4 (5, 6, 9, 11) · Maybe 3 (3, 4, 8) · Partly 3 (1, 2, 12) · No 3 (7, 10, 13).
+**Summary:** Yes 7 (3 in part, 4, 5, 6, 8, 9, 11) · Partly 4 (1, 2, 7, 12) · No 2 (10, 13).
+
+Gaps 3, 4, 5 and 6 are one piece of work: `gsdt-setup --agent codex` writes one
+hooks file, and doctor checks that the hooks are there and approved.
+
+## More gaps (second pass)
+
+Found by reading every provider branch in `src/`, the step texts of
+`gsdt-flow-next` and the skills. Each was checked in the code. Most serious first.
+
+| # | Gap | Claude | Codex | Kind | Fix |
+|---|---|---|---|---|---|
+| 14 | The reviewer is the builder's own AI | `review_provider` defaults to `codex`: another AI checks Claude's work | A Codex builder is checked by Codex: the gap review and the owner test (`reviewerRun`). The plan review is worse: gsd-core's `/gsd-review` tells the AI to skip its own CLI, so `--codex` leaves no reviewer. Nothing compares the two settings: not doctor (T060 checks the name only), not `gsdt-start`, not `gsdt-flow-next` | accuracy: three gates | When the session's provider is the reviewer, use the other one (`claude` is already a reviewer in `reviewerRun`), else refuse with one clear line. Doctor: a warning when `providers` has `codex` and `review_provider` is `codex` or unset. Open: how `gsdt-flow-next` learns which agent runs it |
+| 15 | "A fresh helper" steps | A subagent: the second gap review, E1 of the look (the first-time user), the fallback of the owner test | The texts only say "if you cannot start a helper, leave the step open" (`skills/gsdt-domain`) and "no helpers in this agent: do it yourself" (E1). So the builder judges its own screens, or the step stays open. Codex has helpers, but the text does not say how, and a helper shares the parent's sandbox | accuracy | For Codex a fresh helper is a new process: `codex exec --ephemeral -s read-only` (what `reviewerRun` does), or the other AI's CLI. Best: the command starts it, so no text is needed |
+| 16 | The helper's model | Named: Haiku for lookups, Sonnet or Opus for the batch scout, "the strong model" for the second review | No rule: the session's model | quality, cost | Agent files with a `model` (`~/.codex/agents/*.toml`), or `agents.default_subagent_model` |
+| 17 | The `-c` flag is marked deprecated in 0.177.3 | does not apply | The toolkit passes three things with `-c`: the compact point, the owner test's wall (`default_permissions`, `permissions.*`), and MCP servers off (`src/provider.ts` 715, 754, 763–765) | safety, later: when Codex drops `-c` the compact point is lost and the reviewer's room has no wall. It touches every repo that uses Codex as the reviewer, today's default | Move to `-p <name>` (`$CODEX_HOME/<name>.config.toml`) or the dedicated flags. `docs/providers.md` says "checked on Codex CLI 0.153.4": check again |
+| 18 | The strict rules on typed commands | The hooks refuse a typed `/gsd-plan-phase` while a gate is open | Nothing refuses a typed `$gsd-plan-phase`: only the rules text | safety | The same as gap 3: `UserPromptSubmit` |
+| 19 | `run=/gsd-…` is Claude's form | Works as typed | Codex must turn it into `$gsd-…`; the flow skill says so only in general words | looser | Name the `$` form in the flow skill, or print the form of the agent that asks |
+| 20 | Questions | A question box, or plain text | In its normal mode Codex is told to assume, not to ask (from docs). Risk for every step that stops for the owner | accuracy, not tried | One rules line for Codex: ask in plain text and end the turn. Then try one phase |
+| 21 | The Playwright tip | Doctor says when Claude has no Playwright MCP server (`uiPlaywrightMcp` reads Claude's files only) | No tip: a click-through is skipped without a word | visibility | Read `[mcp_servers.*]` of `~/.codex/config.toml` too (`codexMcpNames` parses it already) |
+
+Also seen, smaller: `reviewsProblem` knows Codex's usage-limit words only
+("hit your usage limit"). It matters once Claude is the reviewer (gap 14).
+Claude's exact words were not checked.
+
+## What to build first
+
+1. Gap 14 (the reviewer is another AI). It is the only one that makes a gate
+   say yes when nobody else looked.
+2. Gap 17 (`-c`). It is not broken today. It breaks without a word later.
+3. The hooks: gaps 3, 4, 5, 6 and 18 in one go, with the doctor check.
+   First try one hook on a real Codex session.
+4. Gap 15 (the fresh helper as a new process), then 8 and 19 (the `$` form).
+5. The rest: 11, 9, 16, 21, 12. Gaps 1 and 2 wait for Codex (no outside control).
 
 ## Not a gap
 
 - Worktrees, claims, `gsdt-start`, `gsdt-finish`, `gsdt-list` table.
 - The mandatory guard (`gsdt-worktree-guard`, called by `gsdt-start` and `gsdt-flow-next`).
-- Flow steps and gates (domain, stack, UI, acceptance, reviews).
-- Compact point: Codex gets `-c model_auto_compact_token_limit=<n>`.
+- Flow steps and gates (domain, stack, UI, acceptance, reviews) for the steps
+  `gsdt-flow-next` names. A command typed past the flow is not refused (gap 18),
+  and the reviewer may be the same AI (gap 14).
+- Compact point: Codex gets `-c model_auto_compact_token_limit=<n>` (but see gap 17).
 - Model choice: `--model`, `GSD_CODEX_MODEL`, `codex_model`.
 - Skills: installed for Codex in `~/.agents/skills`.
 - Handoff: `gsdt-start -p <N> --provider codex` on the same phase (one writer at a time).
 
 ## Setup reminder
+
+On the machine, Codex needs the skills and gsd-core once:
+`gsdt-setup --agent codex` (it writes `~/.agents/skills`). Doctor says so when
+a repo's providers list has `codex` and the skills are missing.
 
 Codex is set up only when it is in the providers list:
 
