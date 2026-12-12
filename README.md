@@ -76,10 +76,6 @@ commands.
   closed phase or an app built before it, and writes a fix list.
 - **Cheaper small tasks.** `gsdt-batch` runs a list of quick tasks in one
   batch worktree, and `gsdt-batch-report` shows what it cost.
-- **Ticket sync.** Phases link to ClickUp tickets (or any tracker, through a
-  script) and move them along as work starts and lands. `gsdt-init` asks
-  where the tickets live, and for your ClickUp token when this machine has
-  none.
 - **A health check.** `gsdt-doctor` finds setup problems and names the
   command that fixes each one. It also shows what GSD adds to your context,
   and what you could hide.
@@ -94,13 +90,12 @@ curl -fsSL https://raw.githubusercontent.com/malyeg/gsd-toolkit/main/install.sh 
 
 # 2. Set up a repo and make its plan
 cd ~/projects/my-app
-gsdt-init                # asks: tickets, screens, study the business;
+gsdt-init                # asks: screens, study the business;
                          # then the plan (you choose the tech stack first),
                          # then (on yes) the knowledge base
 
 # 3. Work on a phase
 gsdt-start -p 1          # an existing phase; or: gsdt-start -n "description" for new work
-                         # (with a tracker: gsdt-start --ticket <id or URL> names it after the ticket)
 # ... the agent session runs the phase flow in the worktree ...
 gsdt-finish              # test, merge, push, remove the worktree
 
@@ -129,8 +124,7 @@ in the worktree vs the main checkout, is in
   runs the repo scripts and hooks.
 - At least one agent CLI: [Claude Code](https://claude.com/claude-code) or
   [Codex](https://github.com/openai/codex)
-- Optional: `gh` (`gsdt-finish --pr`), `curl` (the ClickUp API with `tracker = clickup`,
-  and the release-line update check; Windows 10+ ships it),
+- Optional: `gh` (`gsdt-finish --pr`), `curl` (the release-line update check; Windows 10+ ships it),
   [Playwright](https://playwright.dev) (`gsdt-ui check`, for phases with screens)
 
 Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
@@ -142,7 +136,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 | Command | What it does |
 |---|---|
 | `gsdt-init` | Sets up a repo from zero, then opens the session that writes the plan (`/gsd-new-project`, or `/gsd-ingest-docs` when docs exist). It asks whether the project has screens and whether the agent should study the business before each phase (on yes it seeds the knowledge base right after the plan). A new project's roadmap starts with reserved phases: "Foundation" in a repo with no code yet, then "Design system" in a project with screens. The session is told, and `gsdt-init` checks the roadmap when it closes. |
-| `gsdt-start` | Claims a phase and opens a session in its worktree. `-n "desc"` for a new phase, `-p <N>` for an existing one, `--insert <N>` for a hotfix, `--ticket <id>` to link a ticket, `--provider <name>` to pick the agent. |
+| `gsdt-start` | Claims a phase and opens a session in its worktree. `-n "desc"` for a new phase, `-p <N>` for an existing one, `--insert <N>` for a hotfix, `--provider <name>` to pick the agent. |
 | `gsdt-list` | Shows every phase: number, plans done, stage, worktree. Under the table, what is in flight: each attached phase's next step, and each Claude session of the repo — working, or your turn (with the question it stopped on). Read-only. `--milestones` lists the milestones (archived ones, then the current one); `--milestone v1.0` shows one's phases. |
 | `gsdt-board` | A page in your browser with every GSD repo: one card each with how many phases are done, the phases in work and their next step, and on top what is waiting on you. Refreshes itself every 15 s. Read-only; Ctrl-C stops it. |
 | `gsdt-finish` | Tests, merges into the base branch, pushes, then removes the worktree and branch. `--pr` opens a GitHub PR instead. |
@@ -160,7 +154,6 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 | `gsdt-stack` | The project's tech stack, your choice: `init` writes the stub of `.planning/STACK-CHOICE.md`, `status` shows the parts and what is open, `approve` records your yes (the agent runs it only after you said yes). Main checkout or a phase worktree. |
 | `gsdt-accept` | The owner test of a phase with screens: `run N` (the reviewer, who never saw the code, tests the screens against what was agreed), `overrule N <A-id>` (a fail you accept, after your yes), `status N`. `audit` tests a closed phase or any app with no gate, and writes `FIXES.md` for `gsdt-batch`. |
 | `gsdt-ui` | UI quality steps for phases with screens: design, layout (the user, the jobs, the sketch), browser check and job walk, review, approval. `gsdt-ui walk <file>` walks the jobs of screens you already have. |
-| `gsdt-tracker` | Reads and updates tickets ([docs/trackers.md](docs/trackers.md)). Works in any repo, GSD or not. |
 | `gsdt-planning-repair` | Fixes `ROADMAP.md` / `STATE.md` after a bad merge. `--check` for CI. |
 | `gsdt-bootstrap-repo` | Writes the repo files (config, shims, instruction blocks). Called by `gsdt-init`; safe to re-run. |
 | `gsdt-rules` | Prints the workflow rules of the installed release, which agents load at the start of a session. |
@@ -183,9 +176,8 @@ words instead of typing commands:
 | `gsdt-worktrees` | Start, finish, list or set up phases with the commands above. |
 | `gsdt-flow` | Run or resume one phase from start to finish, step by step. |
 | `gsdt-doctor` | Run `gsdt-doctor` and fix what it finds, asking first. |
-| `gsdt-tracker` | Read, update, create or search tickets. |
 | `gsdt-batch` | Run a batch of small tasks (started with `gsdt-batch`). |
-| `gsdt-idea` | Start from an idea, a rough requirement or a thin ticket: talk it through, then get the ticket and the `gsdt-start` line. Claims nothing until you run that line. |
+| `gsdt-idea` | Start from an idea or a rough requirement: talk it through, then get the agreed brief and the `gsdt-start` line. Claims nothing until you run that line. |
 | `gsdt-domain` | Be the business analyst: learn the project's field once (the seed), then for each phase study, write the requirements, get them reviewed, and ask you only what the owner must decide. When the screens are built: the owner test (what to do with a fail) and the audit of a closed phase or an old app. |
 | `gsdt-stack` | Choose the tech stack with you: your givens first (accounts you pay for, who maintains it, budget, deadline, where the data lives), then 2–3 options per part in plain words with a pick, the hard-to-change ones one question at a time. |
 | `gsdt-ux` | Make screens easy to use: agree the user and their jobs before a sketch, pick the right pattern (a popup or its own page, a dropdown or a search), judge the built jobs with fresh eyes, or audit a screen you already have and get a fix list. |
@@ -218,7 +210,6 @@ to auto-detection.
 providers = claude,codex      # installed agents; the first is the default
 review_provider = codex       # who does the cross-AI plan review: claude, codex, agy (Gemini) or custom
 flow = strict                 # enforce the phase step order
-tracker = clickup             # none (default), clickup or custom
 compact_at = 300000           # compact agent sessions at this many tokens (default)
 study = off                   # no study / requirements steps, even with a knowledge base
 ```
@@ -378,7 +369,6 @@ Architecture: [docs/architecture.md](docs/architecture.md).
 | [providers.md](docs/providers.md) | Agents, precedence rules, full `.gsd.conf` reference |
 | [architecture.md](docs/architecture.md) | Core vs adapters, the guard, adding a provider |
 | [command-order.html](docs/command-order.html) | The phase flow, step by step |
-| [trackers.md](docs/trackers.md) | Tickets: ClickUp, custom trackers |
 | [planning-merge.md](docs/planning-merge.md) | How `.planning/` files merge |
 | [releases.md](docs/releases.md) | Releases, updates, moving from gsd-worktrees |
 | [migration.md](docs/migration.md) | Moving to 0.11.0, 0.10.0 and 0.5.0 |

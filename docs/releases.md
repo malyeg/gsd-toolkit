@@ -120,7 +120,7 @@ The repo-level `gsd-worktrees:` instruction markers are still read.
 Before 0.8.0 the toolkit was called gsd-worktrees and lived in
 `arconme/gsd-worktrees` (now archived; its releases stay downloadable). The
 shell commands, `.gsd.conf`, `.gsd/` and `GSD_*` variables did not change. The
-skills are now `gsdt-flow`, `gsdt-worktrees` and `gsdt-tracker`.
+skills are now `gsdt-flow`, `gsdt-worktrees` (and, until 0.23.0, `gsdt-tracker`).
 
 An install of 0.7.0 or older moves over by itself:
 

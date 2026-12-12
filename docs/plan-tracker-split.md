@@ -1,3 +1,5 @@
+Removed in 0.23.0: the tracker is gone, this plan is history.
+
 # Plan: make gsd-tracker a standalone tool that GSD uses
 
 Status: **built** 2026-11-04 (unreleased). Written and approved the same day.
