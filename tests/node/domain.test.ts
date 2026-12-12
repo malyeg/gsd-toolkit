@@ -847,7 +847,8 @@ describe('the fold in the finish', () => {
 // ── gsdt-accept: the owner test (docs/plan-acceptance.md) ───────────────────
 
 // The walk: stands in for src/ui-check.ts in its accept mode. One picture per step; a scenario
-// named in WALK_STOP stops at its first step. Logs the ids it walked.
+// named in WALK_STOP stops at its first step; one named in WALK_SALT gets other picture content
+// (its screens changed). Logs the ids it walked.
 const WALKER = stubNode(STUBS, 'walker', `
 const fs = require('fs'), path = require('path');
 const job = process.argv[2];
@@ -857,6 +858,7 @@ const out = val('out');
 if (process.env.WALK_LOG) fs.appendFileSync(process.env.WALK_LOG, fs.readFileSync(job, 'utf8') + '\\n=====\\n');
 if (process.env.WALK_MODE === 'cannot') { fs.writeFileSync(path.join(out, 'error.txt'), 'Playwright not found in this project\\n'); process.exit(2); }
 const stop = (process.env.WALK_STOP || '').split(',');
+const salt = (process.env.WALK_SALT || '').split(',');
 const tasks = rows.filter((r) => r[0] === 'task').map((r) => JSON.parse(r[1]));
 const walks = [], shots = [], fails = [];
 for (const t of tasks) {
@@ -864,7 +866,7 @@ for (const t of tasks) {
   const n = stop.includes(t.id) ? 1 : t.steps.length;
   for (let i = 1; i <= n; i++) {
     const f = t.id.toLowerCase() + '-' + i + '.png';
-    fs.writeFileSync(path.join(out, f), 'png ' + t.id + ' ' + i + '\\n');
+    fs.writeFileSync(path.join(out, f), 'png ' + t.id + ' ' + i + (salt.includes(t.id) ? ' changed' : '') + '\\n');
     shots.push('- ' + t.id + ' | ' + w + ' | ' + i + ' | ' + t.steps[i - 1].verb + ': ' + t.steps[i - 1].arg + ' | ' + f);
   }
   walks.push('- ' + t.id + ' | ' + w + ' | ' + t.name + ' | ' + n + ' | - | ' + (n === t.steps.length ? 'done' : 'stopped at step 1'));
@@ -1013,10 +1015,13 @@ describe('gsdt-accept', () => {
     rmSync(ph.walkLog, { force: true });
     const n = accept(ph, ['run', '7']);
     is('rerun: exit 0 (the fail is overruled)', n.status, 0, n.out);
-    is('rerun: no new scenarios, only the judging', calls(ph).map((c) => c.stage).join(','), 'tests,judge,judge');
     is('rerun: both walked again', walkedIds(ph).join(','), 'A1,A2');
+    is('rerun: the same screens — no reviewer call', calls(ph).map((c) => c.stage).join(','), 'tests,judge');
+    has('rerun: says so', n.stdout, '2 scenario(s) walked again: all screens the same, the verdicts stand — no reviewer call');
     has('rerun: the new capture', accOf(ph), /^capture: capB$/m);
+    has('rerun: the fail kept', accOf(ph), /^- A2 \| fail \| /m);
     has('rerun: the owner line kept', accOf(ph), /^- A2: accepted .* Mohamed:/m);
+    has('rerun: status ok', accept(ph, ['status', '7']).stdout, /^state +ok$/m);
   });
 
   it('the retry round: new steps walked and judged once more; a second miss is unclear', () => {
@@ -1192,7 +1197,7 @@ describe('gsdt-accept', () => {
     is('…no reviewer run', calls(ph).length, 1);
   });
 
-  it('the same pictures from changed code: stale, walked and judged again; the code: line', () => {
+  it('the same pictures from changed code: stale, walked again, the verdicts stand; the code: line', () => {
     const ph = accPhase();
     const checkAt = (): void => write(path.join(ph.pd, '07-UI-CHECK.md'), `---\nstatus: passed\ncapture: capA\ncode: ${uiInputsState(ph.wt, ph.pd, '07')}\n---\n\n## Shots\n\n- /visits | 375 | visits-375-aaaaaa.png\n`);
     checkAt();
@@ -1210,9 +1215,10 @@ describe('gsdt-accept', () => {
     const r = accept(ph, ['run', '7']);
     is('rerun: exit 0', r.status, 0, r.out);
     hasnt('…not "already holds"', r.stdout, 'already holds');
-    is('rerun: the kept scenarios judged again', calls(ph).map((c) => c.stage).join(','), 'tests,judge,judge');
     is('rerun: both walked again', walkedIds(ph).join(','), 'A1,A2');
+    is('rerun: the same pictures — no reviewer call', calls(ph).map((c) => c.stage).join(','), 'tests,judge');
     has('rerun: the new code', accOf(ph), new RegExp(`^code: ${code2.replace('+', '\\+')}$`, 'm'));
+    has('rerun: the step is ok', accept(ph, ['status', '7']).stdout, /^state +ok$/m);
     // a file from before the line: current, never pulled back
     write(path.join(ph.pd, '07-ACCEPTANCE.md'), accOf(ph).replace(/^code: .*\n/m, ''));
     write(path.join(ph.wt, 'app.js'), 'booking = fixed\n');
@@ -1223,6 +1229,64 @@ describe('gsdt-accept', () => {
     is('a fail', accept(ph, ['run', '7', '--fresh']).status, 1);
     is('overrule', accept(ph, ['overrule', '7', 'A2', '--by', 'Mohamed: fine']).status, 0);
     has('overrule kept the code: line', accOf(ph), /^code: .+\+/m);
+  });
+
+  it('a new check: only the scenarios whose screens changed go to the reviewer; old files are judged again once', () => {
+    const ph = accPhase();
+    const check = (cap: string): void => void write(path.join(ph.pd, '07-UI-CHECK.md'), `---\nstatus: passed\ncapture: ${cap}\n---\n\n## Shots\n\n- /visits | 375 | visits-375-aaaaaa.png\n`);
+    is('a pass first', accept(ph, ['run', '7']).status, 0);
+    const walkMd = (): string => readLf(path.join(ph.pd, '07-SHOTS', 'accept', 'WALK.md'));
+    has('WALK.md: each picture with its content hash', walkMd(), /^- A1 \| 1 \| click: New visit \| a1-1\.png \| [0-9a-f]{64}$/m);
+    has('ACC: what each verdict was judged on', accOf(ph), /^## Walks judged$[\s\S]*^- A1 \| [0-9a-f]{12} \| [0-9a-f]{64}$/m);
+    const a1 = (/^- A1 \|.*$/m.exec(accOf(ph)) as RegExpExecArray)[0];
+    // A2's screens changed: only A2 (and the "cannot test" line) asked
+    check('capB');
+    const r = accept(ph, ['run', '7'], { WALK_SALT: 'A2' });
+    is('exit 0', r.status, 0, r.out);
+    is('one more judging', calls(ph).map((c) => c.stage).join(','), 'tests,judge,judge');
+    const j = calls(ph)[2] as Call;
+    has('…asks A2 and the cannot line only', j.input, 'Write exactly one line for each of: A2, A3.');
+    has('…says A1 stands', j.input, 'A1 is already judged');
+    has('…said', r.stdout, '1 verdict(s) stand: their screens are the same as when judged (A1)');
+    has('A1: the line as it was', accOf(ph), a1);
+    has('the kept line is named', accOf(ph), /^kept: A1$/m);
+    has('…and its judging date', accOf(ph), /^judged: \d{4}-\d{2}-\d{2}$/m);
+    has('the new capture', accOf(ph), /^capture: capB$/m);
+    // a scenario changed in the tests file (same capture): judged again, the other stands
+    write(path.join(ph.pd, '07-ACCEPTANCE-TESTS.md'), testsOf(ph).replace('- see: Booked', '- see: Booked for today'));
+    rmSync(ph.walkLog, { force: true });
+    const e = accept(ph, ['run', '7'], { WALK_SALT: 'A2' });
+    is('edited: exit 0', e.status, 0, e.out);
+    is('edited: only A1 walked', walkedIds(ph).join(','), 'A1');
+    has('edited: A1 asked, A2 stands', (calls(ph)[3] as Call).input, 'Write exactly one line for each of: A1, A3.');
+    // a file from before the hashes: the WALK.md without them and ACCEPTANCE.md without ## Walks judged
+    write(path.join(ph.pd, '07-SHOTS', 'accept', 'WALK.md'), walkMd().replace(/ \| [0-9a-f]{64}$/gm, ''));
+    write(path.join(ph.pd, '07-ACCEPTANCE.md'), accOf(ph).replace(/\n## Walks judged[\s\S]*$/, '\n'));
+    is('old files: the step still ok', accept(ph, ['status', '7']).stdout.split('\n')[0], 'state       ok');
+    check('capC');
+    const o = accept(ph, ['run', '7'], { WALK_SALT: 'A2' });
+    is('old files: exit 0', o.status, 0, o.out);
+    has('old files: every line judged again', (calls(ph)[4] as Call).input, 'Write exactly one line for each of: A1, A2, A3.');
+    has('…and recorded now', accOf(ph), /^## Walks judged$/m);
+    // --fresh: everything again
+    const f = accept(ph, ['run', '7', '--fresh'], { WALK_SALT: 'A2' });
+    is('--fresh: exit 0', f.status, 0, f.out);
+    is('--fresh: new scenarios and a new judging', calls(ph).slice(5).map((c) => c.stage).join(','), 'tests,judge');
+    has('--fresh: every line', (calls(ph)[6] as Call).input, 'Write exactly one line for each of: A1, A2, A3.');
+  });
+
+  it('a kept fail stays a fail: no reviewer call, exit 1, the step failed', () => {
+    const ph = accPhase();
+    write(path.join(ph.dir, 'judge.md'), JUDGE.replace('- A2 | pass | the form says the date is in the past | a2-4.png', '- A2 | fail | the visit was booked for yesterday | a2-4.png'));
+    is('a fail', accept(ph, ['run', '7']).status, 1);
+    write(path.join(ph.pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: capB\n---\n');
+    const r = accept(ph, ['run', '7']);
+    is('exit 1', r.status, 1, r.out);
+    has('…no reviewer call', r.stdout, 'no reviewer call');
+    is('…none', calls(ph).length, 2);
+    has('the fail kept', accOf(ph), /^- A2 \| fail \| A date in the past is refused \| the visit was booked for yesterday \(a2-4\.png\)$/m);
+    has('status: failed', accOf(ph), /^status: failed$/m);
+    has('the step: failed', accept(ph, ['status', '7']).stdout, /^state +failed/m);
   });
 
   it('a verdict citing another scenario\'s picture: refused and sent back', () => {

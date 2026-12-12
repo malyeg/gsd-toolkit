@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import {
   ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptAuditInputs, acceptCodeSame, acceptCoverage, acceptPaths, acceptPipeline, acceptStage, acceptFiles, acceptFixesText, acceptMergedFailed, acceptUrlLocal, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
   acceptSecretNames, acceptSpec, acceptStatusOf, acceptStep, acceptTestsRead, acceptTestsText, acceptText, acceptUnclear,
-  acceptWalkFromReport, acceptWalkRead, acceptWalkText, acceptWidth, checkPictures, layoutJobs, layoutPagesOf, roadmapPhaseSection, scenarioHash,
+  acceptJudgedWalks, acceptKeep, acceptWalkFromReport, acceptWalkRead, acceptWalkSig, acceptWalkText, acceptWidth, checkPictures, layoutJobs, layoutPagesOf, roadmapPhaseSection, scenarioHash,
 } from '../../src/accept.ts';
 import type { AcceptResult, AcceptWrite } from '../../src/accept.ts';
 import { ACCEPT_STEPS, judgeBrief, sendBack, testsBrief } from '../../src/accept-text.ts';
@@ -961,6 +961,102 @@ test('acceptStep and acceptStage: a code: line that is not the check\'s is stale
   write(F.walk, acceptWalkText({ capture: 'cap1', width: 375, taken: 'now', walks }));
   put({});
   assert.equal(acceptStage(P, spec, 'cap1', 375, false, 'c2+l1').stage, 'done');
+});
+
+// ── a new check: the verdicts of walks that did not change stand ────────────
+
+test('acceptWalkSig: the scenario, the width, done or the stop, each picture\'s content; no hash = no print', () => {
+  const H = (c: string): string => c.repeat(64);
+  const w = { id: 'A1', hash: 'h1', done: true, stopped: '', pictures: [{ n: 1, label: 'click: Save', file: 'a1-1.png', hash: H('a') }] };
+  const s = acceptWalkSig(w, '375');
+  assert.match(s, /^[0-9a-f]{64}$/);
+  assert.equal(acceptWalkSig({ ...w }, '375'), s, 'the same walk, the same print');
+  assert.notEqual(acceptWalkSig(w, '768'), s, 'another width');
+  assert.notEqual(acceptWalkSig({ ...w, hash: 'h2' }, '375'), s, 'the scenario changed (steps or expected texts)');
+  assert.notEqual(acceptWalkSig({ ...w, done: false, stopped: 'step 1: no button' }, '375'), s, 'stopped');
+  assert.notEqual(acceptWalkSig({ ...w, pictures: [{ ...w.pictures[0] as never, hash: H('b') }] }, '375'), s, 'a picture changed');
+  assert.notEqual(acceptWalkSig({ ...w, pictures: [...w.pictures, { n: 2, label: 'see: x', file: 'a1-2.png', hash: H('c') }] }, '375'), s, 'one picture more');
+  assert.equal(acceptWalkSig({ ...w, pictures: [{ n: 1, label: 'x', file: 'a1-1.png' }] }, '375'), '', 'no hash (a WALK.md from before): never the same');
+  assert.equal(acceptWalkSig({ ...w, pictures: [] }, '375'), '', 'no picture: never the same');
+  // WALK.md keeps the hashes; a line from before them still reads, with no hash
+  const f = write(path.join(tmp(), 'WALK.md'), acceptWalkText({ capture: 'c', width: 375, taken: 'now', walks: [w] }));
+  assert.match(readFileSync(f, 'utf8'), new RegExp(`^- A1 \\| 1 \\| click: Save \\| a1-1\\.png \\| ${H('a')}$`, 'm'));
+  const back = acceptWalkRead(f)?.walks[0];
+  assert.deepEqual(back?.pictures, w.pictures);
+  assert.equal(acceptWalkSig(back as never, '375'), s, 'read back: the same print');
+  const old = acceptWalkRead(write(f, readFileSync(f, 'utf8').replace(` | ${H('a')}`, '')))?.walks[0];
+  assert.deepEqual(old?.pictures, [{ n: 1, label: 'click: Save', file: 'a1-1.png', hash: '' }]);
+});
+
+test('acceptStage: a new capture — only the walks that changed are judged; none changed → kept, no reviewer', () => {
+  const main = repo(path.join(tmp(), 'keep'), 'base = develop\n');
+  const pd = path.join(main, '.planning/phases/07-visits');
+  write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 7: Visits\n\n**Goal**: book visits\n');
+  write(path.join(pd, '07-LAYOUT.md'), 'user: the receptionist\npages: /visits\n');
+  const F = acceptFiles(pd, '07');
+  const P = acceptPaths(F);
+  const spec = acceptSpec(main, pd, '07');
+  const t = acceptScenariosParse(ANSWER1);
+  write(F.tests, acceptTestsText({ n: '7', spec: spec.hash, reviewer: 'codex', date: 'd', scenarios: t.scenarios, cannot: t.cannot }));
+  const H = (c: string): string => c.repeat(64);
+  const walksOf = (a2: string) => t.scenarios.map((x) => ({ id: x.id, hash: scenarioHash(x), done: true, stopped: '', pictures: [{ n: 1, label: 'x', file: `${x.id.toLowerCase()}-1.png`, hash: x.id === 'A2' ? a2 : H('1') }] }));
+  const putWalk = (cap: string, a2: string): void => void write(F.walk, acceptWalkText({ capture: cap, width: 375, taken: 'now', walks: walksOf(a2) }));
+  putWalk('cap1', H('2'));
+  const tests = acceptTestsRead(F.tests);
+  const judged = acceptJudgedWalks(tests as never, acceptWalkRead(F.walk) as never);
+  assert.deepEqual(judged.map((x) => x.id), ['A1', 'A2']);
+  const results: AcceptResult[] = [
+    { id: 'A1', verdict: 'pass', name: 'A visit is booked for a known patient', saw: 'booked', picture: 'a1-1.png' },
+    { id: 'A2', verdict: 'fail', name: 'A visit cannot be booked in the past', saw: 'saved', picture: 'a2-1.png' },
+    { id: 'A3', verdict: 'unclear', name: 'text message', saw: 'not on a screen', picture: '' },
+  ];
+  const put = (w: Partial<AcceptWrite>): void => void write(F.acc, acceptText({ ...W0, spec: spec.hash, capture: 'cap1', status: 'failed', results, walks: judged, ...w }));
+  put({});
+  assert.equal(acceptStage(P, spec, 'cap1', 375, false).stage, 'done');
+  // a new capture: the walk first
+  assert.equal(acceptStage(P, spec, 'cap2', 375, false).stage, 'walk');
+  // walked again, the same pictures: kept, every line, the date of the judging
+  putWalk('cap2', H('2'));
+  const k = acceptStage(P, spec, 'cap2', 375, false);
+  assert.equal(k.stage, 'kept');
+  assert.deepEqual(k.stage === 'kept' ? [k.results.map((r) => `${r.id} ${r.verdict}`), k.judged] : [], [['A1 pass', 'A2 fail', 'A3 unclear'], '2026-12-08']);
+  // A2's picture changed: A2 and the cannot line are asked, A1 stands
+  putWalk('cap2', H('3'));
+  const j = acceptStage(P, spec, 'cap2', 375, false);
+  assert.equal(j.stage, 'judge');
+  assert.deepEqual(j.stage === 'judge' ? [j.ids, j.kept.map((r) => r.id)] : [], [['A2', 'A3'], ['A1']]);
+  // a file with no ## Walks judged (from before): everything judged again
+  put({ walks: [] });
+  const o = acceptStage(P, spec, 'cap2', 375, false);
+  assert.deepEqual(o.stage === 'judge' ? [o.ids, o.kept.length] : o.stage, [['A1', 'A2', 'A3'], 0]);
+  // a walk with no hashes (a WALK.md from before them): never the same
+  put({});
+  write(F.walk, readFileSync(F.walk, 'utf8').replace(/ \| [0-9a-f]{64}$/gm, ''));
+  const nh = acceptStage(P, spec, 'cap2', 375, false);
+  assert.deepEqual(nh.stage === 'judge' ? nh.ids : nh.stage, ['A1', 'A2', 'A3']);
+  // another width: walked again (and then compared)
+  putWalk('cap2', H('2'));
+  assert.equal(acceptStage(P, spec, 'cap2', 768, false).stage, 'walk');
+  // an error file or other requirements: everything again; fresh: the scenarios again
+  put({ status: 'error', reason: 'walk', error: 'x', results: [] });
+  assert.deepEqual((acceptStage(P, spec, 'cap2', 375, false) as { ids?: string[] }).ids, ['A1', 'A2', 'A3']);
+  put({ spec: 'other' });
+  assert.deepEqual((acceptStage(P, spec, 'cap2', 375, false) as { ids?: string[] }).ids, ['A1', 'A2', 'A3']);
+  assert.equal(acceptStage(P, spec, 'cap2', 375, true).stage, 'tests');
+  // acceptKeep alone: a retry line or a missing line is changed
+  const d = acceptParse(acceptText({ ...W0, spec: spec.hash, capture: 'cap1', status: 'retry', results: [{ ...(results[0] as AcceptResult), verdict: 'retry' }], walks: judged }));
+  assert.deepEqual(acceptKeep(d, tests as never, acceptWalkRead(F.walk) as never, true).changed, ['A1', 'A2']);
+  // the kept lines are written with kept: and judged:, read by acceptanceProblem as before
+  put({ capture: 'cap2', kept: ['A1', 'A2', 'A3'], judged: '2026-12-01', date: '2026-12-12' });
+  const text = readFileSync(F.acc, 'utf8');
+  assert.match(text, /^kept: A1 A2 A3\njudged: 2026-12-01$/m);
+  assert.match(text, /The screens are the same as in the walk last judged on 2026-12-01/);
+  assert.equal(acceptanceProblem(F.acc), null);
+  assert.equal(acceptParse(text).walks.length, 2);
+  // the next kept run names the same judging date, not the date the file was written
+  putWalk('cap3', H('2'));
+  const k2 = acceptStage(P, spec, 'cap3', 375, false);
+  assert.equal(k2.stage === 'kept' ? k2.judged : k2.stage, '2026-12-01');
 });
 
 // ── only "cannot test" lines: nothing to walk, a result that counts ──────────

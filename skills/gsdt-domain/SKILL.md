@@ -462,9 +462,12 @@ app in the worktree, run `gsdt-accept run <N>`, and read what it says.
 
 The reviewer may ask for one retry of a scenario whose steps were wrong (a
 wrong name); the command walks it again by itself. A new capture, or a new
-check on changed code (after a fix; the file's `code:` line), walks and
-judges the kept scenarios again; changed requirements, or `--fresh`, start
-over. When no requirement can be seen on a screen (only "cannot test"
+check on changed code (after a fix; the file's `code:` line), walks the kept
+scenarios again and asks the reviewer only about those whose screens changed:
+a scenario whose pictures are byte-for-byte the same keeps its line (a `fail`
+and the owner's line too). When none changed, no reviewer is called ("all
+screens the same, the verdicts stand"): a kept `fail` still exits 1, so fix
+the screen it shows. Changed requirements, or `--fresh`, start over. When no requirement can be seen on a screen (only "cannot test"
 lines), nothing is walked: each line is recorded `unclear`, for verify-work.
 `gsdt-accept status <N>` shows the state and the lines.
 

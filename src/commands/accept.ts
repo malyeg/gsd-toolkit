@@ -38,7 +38,9 @@ Usage:
                      run the test: <P>-ACCEPTANCE-TESTS.md (the scenarios) and
                      <P>-ACCEPTANCE.md (one line per scenario: pass, fail or
                      unclear). A new capture, or a check on changed code,
-                     walks and judges the kept scenarios again; changed
+                     walks the kept scenarios again; only those whose
+                     pictures changed are judged again (none changed: no
+                     reviewer call, the verdicts stand); changed
                      requirements (or --fresh) start over. One retry round
                      for scenarios whose steps were wrong. Only "cannot test"
                      lines: nothing to walk, each is recorded unclear
@@ -157,7 +159,7 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
     const cs = uiCheckState(top, pd, p);
     if (cs !== 'passed') throw new AcceptCannot('no-check', `the UI check is ${cs}: the test starts from the pictures of a passed check`, `gsdt-ui check ${n}`);
     const capture = uiFm(F.check, 'capture');
-    // the check's inputs hash: the same pictures from changed code are walked and judged again
+    // the check's inputs hash: changed code walks again; only the walks that changed are judged again
     const code = uiFm(F.check, 'code');
     const width = acceptWidth(F.layout);
     const st = acceptStage(paths, spec, capture, width, o.fresh, code);
@@ -198,6 +200,9 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
     if (res.kind === 'waiting') {
       say(`✔ the answer is in. Next, ${res.what}: give a fresh helper the text of ${cmd} --print-brief, then: ${cmd} --from <file> --reviewer "<who> (fallback: <why>)"`);
       return 0;
+    }
+    if (res.kept !== undefined) {
+      say(`✔ ${res.kept.walked} scenario(s) walked again: all screens the same, the verdicts stand — no reviewer call (last judged ${res.kept.judged})`);
     }
     return report(F, rel, n, res.results, res.owner);
   } catch (e) {
@@ -280,7 +285,8 @@ function doOverrule(repo: string, n0: string, id0: string, by0: string): number 
   if (d.owner.some((x) => x.id === id)) die(`${id} already has the owner's word: ${d.owner.find((x) => x.id === id)?.text}`);
   const owner = [...d.owner, { id, text: `accepted ${domainToday()} ${by}` }];
   const h = (k: string): string => d.header.get(k) ?? '';
-  writeFileSync(F.acc, acceptText({ n, p, reviewer: h('reviewer'), sameAi: h('same-ai') === 'yes', status: h('status') as 'passed' | 'failed', capture: h('capture'), code: h('code'), spec: h('spec'), read: h('read'), date: h('date'), results: d.results, owner }));
+  writeFileSync(F.acc, acceptText({ n, p, reviewer: h('reviewer'), sameAi: h('same-ai') === 'yes', status: h('status') as 'passed' | 'failed', capture: h('capture'), code: h('code'), spec: h('spec'), read: h('read'), date: h('date'), results: d.results, owner,
+    walks: d.walks, kept: h('kept').split(/[ \t]+/).filter((x) => x !== ''), judged: h('judged') }));
   if (landed) {
     say(`✔ ${rel(F.acc)}: ${id} accepted by the owner (${by}) — commit it on the base:`);
     say(`  git add ${shellQuote(rel(F.acc))} && git commit -m "accept: phase ${n} ${id} accepted by the owner"`);

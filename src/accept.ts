@@ -67,6 +67,11 @@ function readText(f: string): string | null {
     return null;
   }
 }
+/** one header line of a file ('' = none) */
+function readHeader(file: string, key: string): string {
+  const t = readText(file);
+  return t === null ? '' : (headerOf(t.split('\n')).header.get(key) ?? '');
+}
 const sha = (s: string): string => createHash('sha256').update(lf(s), 'utf8').digest('hex');
 /** one line, no `|` (the field separator of every list here) */
 export const acceptCell = (s: string): string => s.replace(/[\r\n]+/g, ' ').replace(/\|/g, '/').replace(/[ \t]+/g, ' ').trim();
@@ -102,10 +107,17 @@ function sectionLines(ls: string[], title: RegExp): string[] {
 export type AcceptResult = { id: string; verdict: AcceptVerdict; name: string; saw: string; picture: string };
 /** One owner line: `- A2: accepted 2026-12-09 Mohamed: past dates are for back-office entry` */
 export type AcceptOwner = { id: string; text: string };
+/**
+ * What a verdict was judged on: `- A1 | <scenario hash> | <walk print>` under `## Walks judged`
+ * (acceptWalkSig). A file from before the section has none: its verdicts are judged again once.
+ */
+export type AcceptJudgedWalk = { id: string; scen: string; sig: string };
 export type AcceptDoc = {
   header: Map<string, string>;
   results: AcceptResult[];
   owner: AcceptOwner[];
+  /** `## Walks judged` ([] = none: a file from before it, an audit, or only "cannot test" lines) */
+  walks: AcceptJudgedWalk[];
   /** result lines that could not be read, as written */
   bad: string[];
 };
@@ -143,7 +155,12 @@ export function acceptParse(text: string): AcceptDoc {
     const m = OWNER_RE.exec(l);
     if (m && (m[2] as string) !== '') owner.push({ id: m[1] as string, text: m[2] as string });
   }
-  return { header, results, owner, bad };
+  const walks: AcceptJudgedWalk[] = [];
+  for (const l of sectionLines(ls, /^Walks judged$/i)) {
+    const m = /^-[ \t]+(A[0-9]+)[ \t]*\|[ \t]*([0-9a-f]+)[ \t]*\|[ \t]*([0-9a-f]{64})[ \t]*$/.exec(l);
+    if (m) walks.push({ id: m[1] as string, scen: m[2] as string, sig: m[3] as string });
+  }
+  return { header, results, owner, walks, bad };
 }
 
 /** the result line, as written */
@@ -184,6 +201,15 @@ export type AcceptWrite = {
   by?: string;
   /** with `by`: what was tested ("phase 7", "these screens") */
   label?: string;
+  /** what each verdict was judged on (`## Walks judged`; [] / unset = no section) */
+  walks?: AcceptJudgedWalk[];
+  /**
+   * the ids whose verdict was kept without a new judging, because their walk is the same as the one
+   * judged (`kept:`), and the date of that last judging (`judged:`). Unset / [] = every line was
+   * judged on `date:`.
+   */
+  kept?: string[];
+  judged?: string;
 };
 
 /** The text of <P>-ACCEPTANCE.md (the one writer). Ends with a newline. */
@@ -202,6 +228,11 @@ export function acceptText(w: AcceptWrite): string {
     h.push(['error', acceptCell(w.error ?? '')]);
   }
   h.push(['date', w.date]);
+  const kept = w.status !== 'error' ? (w.kept ?? []) : [];
+  if (kept.length > 0) {
+    h.push(['kept', kept.join(' ')]);
+    h.push(['judged', w.judged ?? '']);
+  }
   if (w.by !== undefined) {
     const intro =
       w.status === 'error'
@@ -212,14 +243,25 @@ export function acceptText(w: AcceptWrite): string {
     return `${h.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n# Owner test (audit): ${w.label ?? `phase ${w.n}`}\n\n${intro}\n\n## Results\n\n${res}\n`;
   }
   const tests = `${w.p}-ACCEPTANCE-TESTS.md`;
+  const all = kept.length > 0 && w.results.length > 0 && w.results.every((r) => kept.includes(r.id));
+  const keptLine =
+    kept.length === 0
+      ? ''
+      : all
+        ? `\n\nThe screens are the same as in the walk last judged on ${w.judged ?? '?'}: every scenario was walked again and\nits pictures are byte-for-byte the same, so the verdicts were kept — no reviewer call.`
+        : `\n\n${kept.join(', ')} kept the verdict of the judging on ${w.judged ?? '?'}: walked again, the same pictures. The other\nlines were judged on ${w.date}.`;
   const intro =
     w.status === 'error'
       ? `The owner test could not run, so nothing is known about what was agreed.\nFix the cause, then run \`gsdt-accept run ${w.n}\` again.`
       : `The reviewer (${w.reviewer}) read the requirements, wrote the scenarios in ${tests}, and judged the\npictures of the walk. It never saw the code. Written by \`gsdt-accept run ${w.n}\` — do not edit.\nThe owner's word goes under ## Owner, only with \`gsdt-accept overrule ${w.n} <A-id> --by "<who>: <why>"\`.` +
+        keptLine +
         (w.status === 'retry' ? `\n\nSome scenarios wait for their retry: \`gsdt-accept run ${w.n}\` walks and judges them.` : '');
   const res = w.results.length > 0 ? w.results.map(acceptResultLine).join('\n') : 'None.';
   const own = w.owner.length > 0 ? w.owner.map((o) => `- ${o.id}: ${acceptCell(o.text)}`).join('\n') : 'None.';
-  return `${h.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n# Phase ${w.n} owner test\n\n${intro}\n\n## Results\n\n${res}\n\n## Owner\n\n${own}\n`;
+  const wk = w.status !== 'error' && (w.walks ?? []).length > 0
+    ? `\n## Walks judged\n\nWhat each verdict was judged on: the scenario and the print of its walk (the steps, where it\nstopped, each picture's content). A later walk with the same print keeps the verdict.\n\n${(w.walks as AcceptJudgedWalk[]).map((x) => `- ${x.id} | ${x.scen} | ${x.sig}`).join('\n')}\n`
+    : '';
+  return `${h.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n# Phase ${w.n} owner test\n\n${intro}\n\n## Results\n\n${res}\n\n## Owner\n\n${own}\n${wk}`;
 }
 
 /** passed, or failed when a line says fail (an owner line does not change the reviewer's result) */
@@ -417,10 +459,12 @@ export type AcceptJudge = { results: AcceptJudged[]; retries: TaskDef[]; problem
  * round a retry becomes unclear: a second miss), `pictures` = the walk's picture files (a pass or
  * a fail names one of them), `own` = each scenario's own pictures (its walk's): a scenario's pass or
  * fail must name one of its own, never another scenario's (a "cannot test" line may name any). Unset
- * = not asked. `problems` empty = the answer can be used. Only a new answer is read here: a result
- * file already written is never parsed again by this.
+ * = not asked. `already` = the lines whose verdict stands (their walk is the same as the one judged):
+ * not asked, and a line for one of them is left out, never a problem. `problems` empty = the answer
+ * can be used. Only a new answer is read here: a result file already written is never parsed again
+ * by this.
  */
-export function acceptJudgeParse(text: string, o: { ids: string[]; cannot: string[]; retry: boolean; pictures: Set<string>; own?: Map<string, Set<string>> }): AcceptJudge {
+export function acceptJudgeParse(text: string, o: { ids: string[]; cannot: string[]; retry: boolean; pictures: Set<string>; own?: Map<string, Set<string>>; already?: string[] }): AcceptJudge {
   const ls = lf(text).split('\n');
   const problems: string[] = [];
   const results: AcceptJudged[] = [];
@@ -433,6 +477,7 @@ export function acceptJudgeParse(text: string, o: { ids: string[]; cannot: strin
       problems.push(`a result line must be "- A<n> | <verdict> | <what you saw> | <picture>": ${l}`);
       continue;
     }
+    if (!o.ids.includes(id) && (o.already ?? []).includes(id)) continue;
     if (!o.ids.includes(id)) {
       problems.push(`${id} is not one of the lines to judge (${o.ids.join(', ')})`);
       continue;
@@ -493,7 +538,8 @@ export function acceptJudgeParse(text: string, o: { ids: string[]; cannot: strin
 
 // ── <P>-SHOTS/accept/WALK.md: what the walk did ─────────────────────────────
 
-export type AcceptPicture = { n: number; label: string; file: string };
+/** `hash` = the sha256 of the picture file as the walk took it ('' = not recorded: a WALK.md from before the hashes) */
+export type AcceptPicture = { n: number; label: string; file: string; hash?: string };
 export type AcceptWalked = { id: string; hash: string; done: boolean; stopped: string; pictures: AcceptPicture[] };
 export type AcceptWalk = { header: Map<string, string>; walks: AcceptWalked[] };
 
@@ -524,8 +570,33 @@ export function acceptWalkFromReport(report: string, hashes: Map<string, string>
 /** The text of WALK.md. Ends with a newline. */
 export function acceptWalkText(o: { capture: string; code?: string; width: number; taken: string; walks: AcceptWalked[]; by?: string }): string {
   const walks = o.walks.map((w) => `- ${w.id} | ${w.hash} | ${w.done ? 'done' : 'stopped'} | ${acceptCell(w.done ? `${w.pictures.length} picture(s)` : w.stopped)}`);
-  const pics = o.walks.flatMap((w) => w.pictures.map((x) => `- ${w.id} | ${x.n} | ${acceptCell(x.label)} | ${x.file}`));
-  return `capture: ${o.capture}\n${(o.code ?? '') !== '' ? `code: ${o.code}\n` : ''}width: ${o.width}\ntaken: ${o.taken}\n\n# The owner test's walk\n\nWritten by ${o.by !== undefined ? 'gsdt-accept audit' : 'gsdt-accept run'}. One line per scenario, then each picture with the step it follows.\n\n## Walks\n\n${walks.join('\n') || 'None.'}\n\n## Pictures\n\n${pics.join('\n') || 'None.'}\n`;
+  const pics = o.walks.flatMap((w) => w.pictures.map((x) => `- ${w.id} | ${x.n} | ${acceptCell(x.label)} | ${x.file}${(x.hash ?? '') !== '' ? ` | ${x.hash}` : ''}`));
+  return `capture: ${o.capture}\n${(o.code ?? '') !== '' ? `code: ${o.code}\n` : ''}width: ${o.width}\ntaken: ${o.taken}\n\n# The owner test's walk\n\nWritten by ${o.by !== undefined ? 'gsdt-accept audit' : 'gsdt-accept run'}. One line per scenario, then each picture with the step it follows and the hash of\nits content (a later walk with the same pictures keeps the verdict).\n\n## Walks\n\n${walks.join('\n') || 'None.'}\n\n## Pictures\n\n${pics.join('\n') || 'None.'}\n`;
+}
+
+const HEX64 = /^[0-9a-f]{64}$/;
+
+/** the sha256 of a picture file as the walk left it ('' = it cannot be read) */
+export function acceptPictureHash(file: string): string {
+  try {
+    return createHash('sha256').update(readFileSync(file)).digest('hex');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The print of one scenario's walk, as WALK.md records it: the scenario (its hash: the steps and the
+ * texts it expects), the width, walked to the end or where it stopped, and each picture with the step
+ * it follows and the hash of its content. Two walks with the same print showed the same screens: a
+ * verdict given on one stands for the other (acceptKeep). '' = it cannot be compared: a picture with
+ * no hash (a WALK.md from before the hashes) or no picture at all — such a walk always counts as
+ * changed, never as the same.
+ */
+export function acceptWalkSig(w: AcceptWalked, width: string): string {
+  if (w.pictures.length === 0 || w.pictures.some((x) => !HEX64.test(x.hash ?? ''))) return '';
+  const pics = w.pictures.map((x) => [x.n, x.label, x.file, x.hash]);
+  return createHash('sha256').update(JSON.stringify([w.hash, width, w.done, w.done ? '' : w.stopped, pics]), 'utf8').digest('hex');
 }
 
 /** read WALK.md (null = none) */
@@ -543,7 +614,11 @@ export function acceptWalkRead(file: string): AcceptWalk | null {
   for (const l of sectionLines(ls, /^Pictures$/)) {
     const f = l.startsWith('- ') ? l.slice(2).split(' | ') : [];
     const w = walks.find((x) => x.id === f[0]);
-    if (w && f.length >= 4) w.pictures.push({ n: parseInt(f[1] as string, 10), label: f.slice(2, -1).join(' | '), file: f[f.length - 1] as string });
+    if (!w || f.length < 4) continue;
+    // `- A1 | 1 | <step> | a1-1.png | <sha256>`; a line from before the hashes ends with the file
+    const hashed = f.length >= 5 && HEX64.test(f[f.length - 1] as string) && /\.png$/i.test(f[f.length - 2] as string);
+    const fi = hashed ? f.length - 2 : f.length - 1;
+    w.pictures.push({ n: parseInt(f[1] as string, 10), label: f.slice(2, fi).join(' | '), file: f[fi] as string, hash: hashed ? (f[f.length - 1] as string) : '' });
   }
   return { header, walks };
 }
@@ -993,9 +1068,9 @@ export type AcceptRun = {
   spec: AcceptSpec;
   /** what the reviewer may read, besides the requirements */
   room: Omit<RoomInput, 'label' | 'spec' | 'judge'>;
-  /** what the pictures are of (the check's capture): a new one walks and judges the kept scenarios again */
+  /** what the pictures are of (the check's capture): a new one walks the kept scenarios again (only changed walks are judged again) */
   capture: string;
-  /** the check's `code:` (uiInputsState): changed code walks and judges the kept scenarios again ('' / unset = none: an audit) */
+  /** the check's `code:` (uiInputsState): changed code walks the kept scenarios again, as `capture` ('' / unset = none: an audit) */
   code?: string;
   width: number;
   paths: AcceptPaths;
@@ -1022,22 +1097,80 @@ export type AcceptRun = {
   platform?: string;
   wallTimeoutMs?: number;
 };
-export type AcceptOutcome = { kind: 'done'; results: AcceptResult[]; owner: AcceptOwner[] } | { kind: 'waiting'; what: string } | { kind: 'printed' };
+export type AcceptOutcome =
+  /** `kept` = no reviewer was asked: every scenario was walked again with the same screens (`walked` of them, last judged on `judged`) */
+  | { kind: 'done'; results: AcceptResult[]; owner: AcceptOwner[]; kept?: { walked: number; judged: string } }
+  | { kind: 'waiting'; what: string }
+  | { kind: 'printed' };
 
 /** where the test stands: what it waits for next */
 export type AcceptStage =
   | { stage: 'tests' }
   | { stage: 'walk'; tests: AcceptTests; need: TaskDef[] }
-  | { stage: 'judge'; tests: AcceptTests; walk: AcceptWalk; ids: string[] }
+  /** `kept` = the verdicts that stand without a new judging (their walk is the same as the one judged): not asked */
+  | { stage: 'judge'; tests: AcceptTests; walk: AcceptWalk; ids: string[]; kept: AcceptResult[] }
   | { stage: 'judge-retry'; tests: AcceptTests; walk: AcceptWalk; ids: string[]; prior: AcceptResult[] }
+  /** every scenario walked again with the same screens: every verdict stands, no reviewer call (`judged` = the date of the last judging) */
+  | { stage: 'kept'; tests: AcceptTests; walk: AcceptWalk; results: AcceptResult[]; judged: string }
   /** no scenario, only "cannot test" lines: nothing to walk or judge (each is recorded unclear) */
   | { stage: 'no-walk'; tests: AcceptTests }
   | { stage: 'done' };
+
+/** the date of the last judging a result file holds: its `judged:` when it kept every verdict, else its `date:` */
+function lastJudged(d: AcceptDoc): string {
+  const kept = (d.header.get('kept') ?? '').split(/[ \t]+/).filter((x) => x !== '');
+  const all = kept.length > 0 && d.results.every((r) => kept.includes(r.id));
+  return (all ? d.header.get('judged') : undefined) || d.header.get('date') || '?';
+}
+
+/**
+ * Which verdicts of a result file stand for the walk there now (docs/plan-acceptance.md §3). A verdict
+ * stands only while its scenario's own walk is the same as the one it was judged on: the same
+ * scenario (its hash: the steps and the texts it expects) and the same print (acceptWalkSig: the
+ * width, done or the same stop, the same pictures byte for byte) — both as `## Walks judged` recorded
+ * them at the judging, never the picture files, which the new walk overwrote. `byPrint` false (the
+ * same capture and code: the walk was not done again) compares the scenario only. A scenario with no
+ * result line, a `retry`, or no `## Walks judged` line (a file from before the section) is changed.
+ */
+export function acceptKeep(d: AcceptDoc, tests: AcceptTests, walk: AcceptWalk, byPrint: boolean): { kept: AcceptResult[]; changed: string[] } {
+  const width = walk.header.get('width') ?? '';
+  const kept: AcceptResult[] = [];
+  const changed: string[] = [];
+  for (const sc of tests.scenarios) {
+    const r = d.results.find((x) => x.id === sc.id);
+    const was = d.walks.find((x) => x.id === sc.id);
+    const w = walk.walks.find((x) => x.id === sc.id);
+    const same =
+      r !== undefined && r.verdict !== 'retry' && was !== undefined && was.scen === scenarioHash(sc) &&
+      (!byPrint || (w !== undefined && w.hash === was.scen && acceptWalkSig(w, width) === was.sig));
+    if (same) kept.push(r as AcceptResult);
+    else changed.push(sc.id);
+  }
+  return { kept, changed };
+}
+
+/** what each scenario of the walk there now is judged on (`## Walks judged`); a walk with no print is left out */
+export function acceptJudgedWalks(tests: AcceptTests, walk: AcceptWalk): AcceptJudgedWalk[] {
+  const width = walk.header.get('width') ?? '';
+  const out: AcceptJudgedWalk[] = [];
+  for (const sc of tests.scenarios) {
+    const w = walk.walks.find((x) => x.id === sc.id);
+    const sig = w !== undefined && w.hash === scenarioHash(sc) ? acceptWalkSig(w, width) : '';
+    if (sig !== '') out.push({ id: sc.id, scen: scenarioHash(sc), sig });
+  }
+  return out;
+}
 
 /**
  * Where the test stands. `code` = the check's `code:` ('' = none: an audit): a walk or a result file
  * whose `code:` line differs is for older code and is done again (acceptCodeSame: a file with no
  * `code:` line counts as current).
+ *
+ * A result file for another capture or code (stale), with the same requirements: the kept scenarios
+ * are walked again (no model), and only those whose walk changed go to the reviewer (acceptKeep);
+ * when none changed, the stage is `kept` — no reviewer call. The "cannot test" lines are judged from
+ * any picture: asked again only when at least one scenario's walk changed. Changed requirements
+ * start over (`tests`), and so does `fresh`.
  */
 export function acceptStage(paths: AcceptPaths, spec: AcceptSpec, capture: string, width: number, fresh: boolean, code = ''): AcceptStage {
   const tests = acceptTestsRead(paths.tests);
@@ -1050,15 +1183,33 @@ export function acceptStage(paths: AcceptPaths, spec: AcceptSpec, capture: strin
   const same = walk !== null && (walk.header.get('capture') ?? '') === capture && (walk.header.get('width') ?? '') === String(width) && acceptCodeSame(walk.header.get('code') ?? '', code);
   const need = tests.scenarios.filter((s) => !same || !(walk as AcceptWalk).walks.some((w) => w.id === s.id && w.hash === scenarioHash(s)));
   if (need.length > 0 || walk === null) return { stage: 'walk', tests, need: need.length > 0 ? need : tests.scenarios };
-  const all = [...tests.scenarios.map((s) => s.id), ...tests.cannot.map((c) => c.id)];
-  if (d !== null) {
-    if (mine && d.header.get('status') === 'retry') {
-      const ids = d.results.filter((r) => r.verdict === 'retry').map((r) => r.id);
-      if (ids.length > 0) return { stage: 'judge-retry', tests, walk, ids, prior: d.results };
-    }
-    if (mine && acceptanceProblem(paths.acc) === null) return { stage: 'done' };
+  const cannotIds = tests.cannot.map((c) => c.id);
+  const all = [...tests.scenarios.map((s) => s.id), ...cannotIds];
+  const judgeAll: AcceptStage = { stage: 'judge', tests, walk, ids: all, kept: [] };
+  if (d === null) return judgeAll;
+  if (mine && d.header.get('status') === 'retry') {
+    const ids = d.results.filter((r) => r.verdict === 'retry').map((r) => r.id);
+    if (ids.length > 0) return { stage: 'judge-retry', tests, walk, ids, prior: d.results };
   }
-  return { stage: 'judge', tests, walk, ids: all };
+  if (acceptanceProblem(paths.acc) !== null) return judgeAll;
+  if (mine) {
+    // the same capture and code: done — unless a scenario was changed in the tests file after its
+    // judging (a file from before ## Walks judged cannot tell: done, as before)
+    if (d.walks.length === 0) return { stage: 'done' };
+    const k = acceptKeep(d, tests, walk, false);
+    if (k.changed.length === 0) return { stage: 'done' };
+    return { stage: 'judge', tests, walk, ids: [...k.changed, ...cannotIds], kept: k.kept };
+  }
+  // stale for the capture or the code, with the same requirements: judge only what changed
+  if ((d.header.get('spec') ?? '') !== spec.hash) return judgeAll;
+  const k = acceptKeep(d, tests, walk, true);
+  if (k.changed.length > 0) return { stage: 'judge', tests, walk, ids: [...k.changed, ...cannotIds], kept: k.kept };
+  // every walk is the same: the "cannot test" lines stand too (none missing)
+  const cannotKept = cannotIds.map((id) => d.results.find((r) => r.id === id));
+  if (cannotKept.some((r) => r === undefined || r.verdict === 'retry')) {
+    return { stage: 'judge', tests, walk, ids: cannotIds.filter((id, i) => cannotKept[i] === undefined || cannotKept[i]?.verdict === 'retry'), kept: [...k.kept, ...(cannotKept.filter((r) => r !== undefined && r.verdict !== 'retry') as AcceptResult[])] };
+  }
+  return { stage: 'kept', tests, walk, results: [...k.kept, ...(cannotKept as AcceptResult[])], judged: lastJudged(d) };
 }
 
 /** the owner lines of the results file there now (they hold while the scenarios do) */
@@ -1245,6 +1396,9 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       if (!w.ok) throw new AcceptCannot('walk', w.error, `fix it, then ${r.cmd} again`);
       const hashes = new Map(wk.need.map((s) => [s.id, scenarioHash(s)] as [string, string]));
       const now = acceptWalkFromReport(w.report, hashes);
+      // each picture's content, as this walk took it: the next walk is compared with this record
+      // (the files themselves are overwritten by it)
+      for (const x of now) for (const pic of x.pictures) pic.hash = SAFE_PNG.test(pic.file) ? acceptPictureHash(`${P.walkDir}/${pic.file}`) : '';
       const old = acceptWalkRead(P.walk);
       const keep = old !== null && (old.header.get('capture') ?? '') === r.capture && (old.header.get('width') ?? '') === String(r.width) && acceptCodeSame(old.header.get('code') ?? '', code)
         ? old.walks.filter((x) => !hashes.has(x.id) && wk.tests.scenarios.some((s) => s.id === x.id))
@@ -1254,6 +1408,17 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       writeFileSync(P.walk, acceptWalkText({ capture: r.capture, code, width: r.width, taken: isoNow(), walks, by: by.by }));
       const stopped = now.filter((x) => !x.done).length;
       r.note(`  ${now.length - stopped} walked to the end${stopped > 0 ? `, ${stopped} stopped (the judge sees where and why)` : ''}`);
+    } else if (st.stage === 'kept') {
+      // every scenario was walked again and its screens are the same as when judged: every verdict
+      // stands (a fail too, and the owner's lines). No room, no wall check, no reviewer call.
+      const owner = r.audit ? [] : acceptOwnerLines(P.acc);
+      const results = st.results;
+      mkdirSync(path.dirname(P.acc), { recursive: true });
+      writeFileSync(P.acc, acceptText({
+        n: r.n, p: r.p, reviewer: readHeader(P.acc, 'reviewer') || r.who, sameAi: readHeader(P.acc, 'same-ai') === 'yes', capture: r.capture, code, spec: r.spec.hash, read: r.spec.read, date: domainToday(), results, owner, ...by,
+        status: acceptStatusOf(results), walks: acceptJudgedWalks(st.tests, st.walk), kept: results.map((x) => x.id), judged: st.judged,
+      }));
+      return { kind: 'done', results, owner, kept: { walked: st.tests.scenarios.length, judged: st.judged } };
     } else if (st.stage === 'no-walk') {
       // every requirement is a "cannot test" line: no scenario to walk, no picture to judge. Each line
       // is recorded unclear (what a judge could only say with no picture), so verify-work asks the
@@ -1272,16 +1437,29 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       const pictures = new Set(s.walk.walks.flatMap((w) => w.pictures.map((x) => x.file)));
       // a scenario's pass or fail cites one of its own pictures (a "cannot test" line any of them)
       const own = new Map(s.walk.walks.map((w) => [w.id, new Set(w.pictures.map((x) => x.file))] as [string, Set<string>]));
-      const opts = { ids: s.ids, cannot: cannotIds, retry: !retryRound, pictures, own };
+      // the verdicts that stand (their walk is the same as the one judged): not asked again
+      const already = s.stage === 'judge' ? s.kept.map((x) => x.id) : [];
+      const opts = { ids: s.ids, cannot: cannotIds, retry: !retryRound, pictures, own, already };
+      if (already.length > 0) r.note(`  ${already.length} verdict(s) stand: their screens are the same as when judged (${already.join(', ')})`);
       if (!fallback) r.note(`▶ ${r.rp} judges the pictures of ${s.ids.length} line(s)${retryRound ? ' (the retried scenarios)' : ''}…`);
-      const a = answerFor(room, (x) => judgeBrief({ n: r.n, label: r.label, ids: s.ids, cannot: cannotIds, retry: !retryRound, room: x }), (x) => acceptJudgeParse(x, opts).problems);
+      const a = answerFor(room, (x) => judgeBrief({ n: r.n, label: r.label, ids: s.ids, cannot: cannotIds, retry: !retryRound, room: x, already }), (x) => acceptJudgeParse(x, opts).problems);
       if (a === null) return r.printBrief ? { kind: 'printed' } : { kind: 'waiting', what: retryRound ? 'the judging of the retried scenarios' : 'the judging' };
       const j = acceptJudgeParse(a, opts);
       const nameOf = (id: string): string => s.tests.scenarios.find((x) => x.id === id)?.name ?? s.tests.cannot.find((c) => c.id === id)?.text ?? id;
       const got: AcceptResult[] = j.results.map((x) => ({ id: x.id, verdict: x.verdict, name: nameOf(x.id), saw: x.saw, picture: x.picture }));
-      const results = s.stage === 'judge-retry' ? s.prior.map((x) => got.find((y) => y.id === x.id) ?? x) : got;
+      const order = [...s.tests.scenarios.map((x) => x.id), ...s.tests.cannot.map((c) => c.id)];
+      const results =
+        s.stage === 'judge-retry'
+          ? s.prior.map((x) => got.find((y) => y.id === x.id) ?? x)
+          : [...s.kept, ...got].sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
       const owner = r.audit ? [] : acceptOwnerLines(P.acc);
-      const base = { n: r.n, p: r.p, reviewer: r.who, sameAi: r.sameAi, capture: r.capture, code, spec: r.spec.hash, read: r.spec.read, date: domainToday(), results, owner, ...by };
+      // kept lines: the date of their judging (the file there now) and their ids
+      const keptIds = s.stage === 'judge' ? s.kept.map((x) => x.id) : [];
+      const prevDoc = keptIds.length > 0 ? acceptParse(readText(P.acc) ?? '') : null;
+      const base = {
+        n: r.n, p: r.p, reviewer: r.who, sameAi: r.sameAi, capture: r.capture, code, spec: r.spec.hash, read: r.spec.read, date: domainToday(), results, owner, ...by,
+        walks: r.audit ? [] : acceptJudgedWalks(s.tests, s.walk), kept: keptIds, judged: prevDoc !== null ? lastJudged(prevDoc) : undefined,
+      };
       if (j.retries.length > 0) {
         // the retried scenarios replace the old ones; they are walked and judged once more
         const scen = s.tests.scenarios.map((x) => j.retries.find((y) => y.id === x.id) ?? x);

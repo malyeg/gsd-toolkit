@@ -140,8 +140,40 @@ check, a `see:` that changes nothing adds none; here the judge must see that
 each `see:` was found). The pictures go to
 `<P>-SHOTS/accept/` (git-ignored, like the others), with `WALK.md` beside them:
 the capture, the check's `code:`, the width, and per scenario its hash, done or
-where it stopped, and its pictures. A scenario whose text did not change is not
-walked again for the same capture, code and width.
+where it stopped, and its pictures, each with the sha256 of its content. A
+scenario whose text did not change is not walked again for the same capture,
+code and width.
+
+**Only what changed is judged again** (the owner's request, 2026-12-12: the
+judging is a paid model call; the walk is the toolkit's own and costs no
+tokens). A verdict stands as long as its scenario's own walk is the same. When
+the result is stale for the capture or the code (not the requirements: those
+start over), the kept scenarios are walked again, and each new walk is held
+against what `<P>-ACCEPTANCE.md` recorded at the judging under `## Walks
+judged`: `- A1 | <scenario hash> | <walk print>`, the print being a hash of the
+scenario, the width, done or the same stop, and each picture's content
+(`acceptWalkSig`; the old picture files are overwritten by the new walk, so
+the record is what counts). Then (`acceptKeep`, inside `acceptStage`):
+
+- a scenario with the same print keeps its line as it is — a `fail` too, and
+  its `## Owner` line;
+- only the scenarios whose print changed go to the reviewer: the judge brief
+  names them and says the others are already judged and not asked (a line for
+  one of those is left out, never a problem). The "cannot test" lines are
+  asked again only when at least one scenario's walk changed;
+- when no print changed (stage `kept`): no room, no wall check, no reviewer
+  call. The file is written again with the new `capture:` / `code:`, `kept:`
+  (every id) and `judged:` (the date of the last judging), and one line saying
+  the screens are the same; the run prints "N scenario(s) walked again: all
+  screens the same, the verdicts stand — no reviewer call" and exits as the
+  kept result does (an unanswered `fail` still exits 1).
+- Never the same: a picture with no hash (a `WALK.md` from before them), a
+  walk with no picture, a file with no `## Walks judged` (from before it: its
+  lines are judged again once), a scenario changed in the tests file (its hash
+  is in the print), another width, a `status: error` or `retry` file, other
+  requirements. `--fresh` starts over. With the same capture and code a
+  scenario edited in the tests file is walked and judged again; the others
+  stand.
 
 A `{env:NAME}` value stays in the runner. The reviewer never gets `## Sign in`.
 
@@ -238,8 +270,9 @@ open" (as `stackStep` is for the stack). States: `none` → `missing` → `stale
   code, even when the pictures are byte-identical; compared as `uiCheckState`
   does: when either side has no `+`, only the code hash). A file with no
   `code:` line (written before the line) is not stale for it. A changed
-  capture or code re-runs the walk and run 2 with the kept scenarios; changed
-  requirements re-run everything (`--fresh` forces that). An audit has no
+  capture or code re-runs the walk with the kept scenarios, and run 2 only for
+  those whose walk changed (§3; none changed: no run 2); changed requirements
+  re-run everything (`--fresh` forces that). An audit has no
   check and writes no `code:` line.
 - `failed`: a `fail` line with no `## Owner` line, or `status: error`.
 - `missing` also when the file does not count (`acceptanceProblem`: a usage
@@ -402,7 +435,10 @@ As built (part 4):
 ## Risks
 
 - **Cost.** Two reviewer runs and one walk per phase with screens; three runs
-  when a scenario is retried. After a code change: one walk and one run.
+  when a scenario is retried. After a code change: one walk, and one run only
+  when a scenario's screens changed (for those scenarios). A walk that writes
+  to the app (a counter, a list that grows) or shows the time changes its own
+  pictures: those scenarios are judged again.
 - **A wrong `fail`.** The reviewer misreads a picture or a requirement. The
   retry catches wrong steps; `--overrule` with the owner's yes catches the
   rest.

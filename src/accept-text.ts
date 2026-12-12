@@ -109,6 +109,8 @@ export type JudgeBriefInput = {
   /** a retry may be asked for (not in the retry round: a second miss is unclear) */
   retry: boolean;
   room: string;
+  /** the scenarios already judged whose screens did not change since: not asked (unset = none) */
+  already?: string[];
 };
 
 /** Run 2: judge the pictures. Ends with a newline. */
@@ -129,6 +131,11 @@ start: /<path>
 
 Write "None." under "## Retry" when no line says retry.`
     : '';
+  const al = b.already ?? [];
+  const already =
+    al.length > 0
+      ? `\n${al.join(', ')} ${al.length === 1 ? 'is' : 'are'} already judged: walked again, ${al.length === 1 ? 'its' : 'their'} pictures are the same as when judged,\nso ${al.length === 1 ? 'its verdict stands' : 'their verdicts stand'}. ${al.length === 1 ? 'It is' : 'They are'} not asked: write no line for ${al.length === 1 ? 'it' : 'them'}.`
+      : '';
   const cannot = b.cannot.length > 0 ? `\n${b.cannot.join(', ')} ${b.cannot.length === 1 ? 'is a "cannot test" line' : 'are "cannot test" lines'}: judge ${b.cannot.length === 1 ? 'it' : 'them'} from what any picture shows; mostly unclear.` : '';
   return `${who(b.n, b.label)}
 
@@ -146,7 +153,7 @@ ${where(b.room)} It holds:
 Open the pictures and look at them yourself. Judge only what they show. Never "it probably works".
 Do not edit or create any file.
 
-Write exactly one line for each of: ${b.ids.join(', ')}.${cannot}
+Write exactly one line for each of: ${b.ids.join(', ')}.${cannot}${already}
 
 - pass — the pictures show the requirement holds
 - fail — they show it does not, or a step could not be done because the thing is not there
