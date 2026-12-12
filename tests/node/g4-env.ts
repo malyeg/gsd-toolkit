@@ -226,3 +226,35 @@ export function startServer(dir: string, port = 0): Promise<Server> {
     kid.once('exit', () => { clearTimeout(t); reject(new Error(`the static server exited early: ${buf}`)); });
   });
 }
+
+/**
+ * The `sandbox` verb of a stub `codex` (put it first in the stub's script): the owner test's wall
+ * check (`codex sandbox -P gsdt_room -c permissions.gsdt_room.filesystem={…} … -C <room> -- cat <f>`).
+ * It walls like the real one: `cat` reads only a file under a path the filesystem line lets it
+ * read (`:minimal` aside), and no `-P gsdt_room` or no filesystem line = no wall. WALL_MODE bends
+ * it: `open` = every file can be read, `none` = no sandbox subcommand, `broken` = nothing runs.
+ * Each call is logged as a JSON line to WALL_LOG, else to $ACCEPT_DIR/wall.jsonl when set.
+ */
+export const STUB_SANDBOX_JS = `
+if (process.argv[2] === 'sandbox') {
+  const sfs = require('fs'), spath = require('path');
+  const sa = process.argv.slice(3);
+  const mode = process.env.WALL_MODE || 'ok';
+  const slog = process.env.WALL_LOG || (process.env.ACCEPT_DIR ? spath.join(process.env.ACCEPT_DIR, 'wall.jsonl') : '');
+  if (slog !== '') sfs.appendFileSync(slog, JSON.stringify({ argv: sa, mode }) + '\\n');
+  if (mode === 'none') { process.stderr.write("error: unrecognized subcommand 'sandbox'\\n"); process.exit(2); }
+  if (mode === 'broken') { process.stderr.write('sandbox: could not start\\n'); process.exit(1); }
+  const dd = sa.indexOf('--');
+  const cmd = dd >= 0 ? sa.slice(dd + 1) : [];
+  const opts = dd >= 0 ? sa.slice(0, dd) : sa;
+  const prof = opts[opts.indexOf('-P') + 1];
+  const fsLine = opts.find((x) => x.startsWith('permissions.gsdt_room.filesystem={')) || '';
+  const roots = [...fsLine.matchAll(/("(?:[^"\\\\]|\\\\.)*")="read"/g)].map((m) => JSON.parse(m[1])).filter((k) => k !== ':minimal');
+  const walled = mode !== 'open' && opts.includes('-P') && prof === 'gsdt_room' && fsLine !== '';
+  if (cmd[0] !== 'cat' || cmd.length !== 2) { process.stderr.write('stub sandbox: only cat <file>\\n'); process.exit(2); }
+  const f = spath.resolve(cmd[1]);
+  if (walled && !roots.some((r) => f === r || f.startsWith(r + spath.sep))) { process.stderr.write('cat: ' + cmd[1] + ': Operation not permitted\\n'); process.exit(1); }
+  process.stdout.write(sfs.readFileSync(f, 'utf8'));
+  process.exit(0);
+}
+`;

@@ -159,7 +159,16 @@ pictures of the dev app go to the review provider. `codex`: `codex exec
 --ephemeral` with a permission profile given with `-c`
 (`default_permissions="gsdt_room"`: the room, `:minimal` and Codex's own program
 folder readable, the network off) and `-C <room>`; when the user's Codex config
-sets `sandbox_mode` (Codex then ignores profiles), `-s read-only` instead. Every
+sets `sandbox_mode` (Codex then ignores profiles), `-s read-only` instead (the
+room's wall: checked with codex-cli 0.177.3, 2026-12-12). Codex marks `-c` as
+deprecated, so the wall is checked before each owner test, with no model call:
+`codex sandbox -P gsdt_room` with the run's own `-c` lines must read a file the
+check puts in the room and fail to read one it puts in a throwaway folder outside;
+anything else stops the test with exit 3 `reason=no-wall` (`status: error`) and
+the reviewer is never started (not on Windows, where `codex sandbox` was never
+tried, and not with `-s read-only`). The compact point (`-c
+model_auto_compact_token_limit`) needs no check: a Codex that refuses `-c` fails
+the launch loudly. Every
 MCP server the user's `~/.codex/config.toml` defines is turned off for the run by
 name (`-c mcp_servers={"<name>"={enabled=false},…}`). `claude`: `claude --restricted
 --strict-mcp-config --permission-prompts none --tools Read,Grep,Glob -p -`, run in

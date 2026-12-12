@@ -1080,7 +1080,7 @@ describe('gsdt-accept — the owner test: the skills match the command', () => {
   it('every form the skills name is in --help', () => {
     const sk = read(path.join(PKG, 'skills/gsdt-domain/SKILL.md'));
     const h = gsdt('gsdt-accept', ['--help']).stdout;
-    const forms = ['gsdt-accept run', '--print-brief', '--from <file> --reviewer', '--fresh', 'gsdt-accept overrule', '--by "<who>: <why>"', 'gsdt-accept status', 'gsdt-accept audit --phase <N>', '--reqs <reqs-file>', '--remote', '--out', 'reason=no-requirements', 'reason=remote', 'reason=incomplete'];
+    const forms = ['gsdt-accept run', '--print-brief', '--from <file> --reviewer', '--fresh', 'gsdt-accept overrule', '--by "<who>: <why>"', 'gsdt-accept status', 'gsdt-accept audit --phase <N>', '--reqs <reqs-file>', '--remote', '--out', 'reason=no-requirements', 'reason=remote', 'reason=incomplete', 'reason=no-wall'];
     for (const c of forms) has(`the skill names ${c}`, sk, c);
     for (const c of forms.map((x) => x.replace('reason=', ''))) has(`--help names ${c}`, h, c);
     has('the six uses', sk, 'Six uses.');

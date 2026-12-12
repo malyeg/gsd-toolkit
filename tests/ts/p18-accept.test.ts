@@ -15,7 +15,7 @@ import {
 import type { AcceptResult, AcceptWrite } from '../../src/accept.ts';
 import { ACCEPT_STEPS, judgeBrief, sendBack, testsBrief } from '../../src/accept-text.ts';
 import { acceptanceProblem } from '../../src/common.ts';
-import { reviewerRun } from '../../src/provider.ts';
+import { reviewerRun, roomPermissionArgs, roomWallCheckArgv } from '../../src/provider.ts';
 import { uiTasksText } from '../../src/ui.ts';
 import { repo, sh, tmp, write } from './helpers.ts';
 
@@ -587,6 +587,18 @@ test('reviewerRun: the gap review is unchanged; in a room the wall is harder', (
   const cl = reviewerRun('claude', '/room', '/o.md', { readRoots: [], codexLegacy: false, mcpOff: ['github'] });
   assert.deepEqual(cl?.args, ['--restricted', '--strict-mcp-config', '--permission-prompts', 'none', '--tools', 'Read,Grep,Glob', '-p', '-']);
   assert.deepEqual(cl?.env, { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' });
+});
+
+test('the wall check: codex sandbox -P with the run\'s own permission lines', () => {
+  const lines = roomPermissionArgs('/tmp/gsdt-room-x', ['/opt/codex/bin', '', '/tmp/gsdt-room-x']);
+  assert.deepEqual(lines, ['-c', 'permissions.gsdt_room.filesystem={":minimal"="read", "/tmp/gsdt-room-x"="read", "/opt/codex/bin"="read"}', '-c', 'permissions.gsdt_room.network.enabled=false']);
+  const chk = roomWallCheckArgv('/tmp/gsdt-room-x', ['/opt/codex/bin'], ['cat', '/tmp/gsdt-wallprobe-y/probe.txt']);
+  assert.deepEqual(chk, ['sandbox', '-P', 'gsdt_room', ...roomPermissionArgs('/tmp/gsdt-room-x', ['/opt/codex/bin']), '-C', '/tmp/gsdt-room-x', '--', 'cat', '/tmp/gsdt-wallprobe-y/probe.txt']);
+  // the run carries exactly the same lines, so what is checked is what runs
+  const run = reviewerRun('codex', '/tmp/gsdt-room-x', '/o.md', { readRoots: ['/opt/codex/bin'], codexLegacy: false })?.args ?? [];
+  const at = run.indexOf(lines[1] as string);
+  assert.deepEqual(run.slice(at - 1, at + 3), lines);
+  assert.ok(!chk.some((a) => a.startsWith('default_permissions')), 'sandbox names the profile with -P');
 });
 
 test('codexMcpNames: every MCP server a Codex config.toml defines', () => {
