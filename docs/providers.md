@@ -112,7 +112,7 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 | `claude_model`, `codex_model` | Optional model ID; `default` omits the flag |
 | `review_provider` | Independent reviewer: `claude`, `codex` (default), `agy` (gsd-core's Antigravity lane: Gemini models), or `custom`. `agy` is a reviewer only, not a session provider |
 | `start_mode` | `flow` (default) or `discuss` |
-| `session_name` | `on` (default) or `off`. On: a launched Claude session is named `<prefix>-<N>-<slug>` (`claude --name`; `phase-` and the ticket tag dropped, cut to 48 characters; `gsdt-init`: `<prefix>-planning`; a batch: `<prefix>-batch-…`). Env `GSD_SESSION_NAME` wins. Codex and custom: nothing |
+| `session_name` | `on` (default) or `off`. On: a launched Claude session is named `<prefix>-<N>-<slug>` (`claude --name`; `phase-` and an old `tk-<id>` tag dropped, cut to 48 characters; `gsdt-init`: `<prefix>-planning`; a batch: `<prefix>-batch-…`). Env `GSD_SESSION_NAME` wins. Codex and custom: nothing |
 | `session_prefix` | The start of that name; default: the repo folder's name |
 | `remote_control` | `on` (default) or `off`. On: the named Claude session opens with Remote Control under the same name (`--remote-control <name>`); where Remote Control is not available Claude warns and opens the session anyway. Env `GSD_REMOTE_CONTROL` wins. Needs `session_name = on` |
 | `compact_at` | Tokens at which a launched session compacts: 100000–1000000, default `300000`; `default` keeps the CLI's own. Claude gets `env CLAUDE_CODE_AUTO_COMPACT_WINDOW=<n>`, and `gsdt-start` saves it in the worktree's `.claude/settings.local.json` `env` (a plain `claude` there gets it too; an exported window or `default` removes it); Codex `-c model_auto_compact_token_limit=<n>`, custom nothing |
@@ -124,11 +124,7 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 | `flow` | `strict` enables prerequisite checks; unset preserves legacy non-strict behavior |
 | `flow_since` | Minimum phase included in doctor's historical flow-debt report |
 | `flow_skip` | Phases left out of that report, e.g. `flow_skip = 13.1, 14` (accepted as they are; doctor lists them as a note) |
-| `tracker` | Ticket tracker: `none` (default), `clickup`, or `custom` |
-| `tracker_command` | Executable for `tracker = custom` (see `docs/trackers.md`) |
-| `tracker_profile` | This project's tracker login: ClickUp reads `~/.config/gsd/clickup-<name>.env`; custom gets `GSD_TRACKER_PROFILE` |
-| `tracker_status_start`, `tracker_status_finish` | Ticket status set by `gsdt-start` / `gsdt-finish` |
-| `tracker_list` | Where a new ticket is created (ClickUp: a list id). The `gsdt-idea` skill reads it from `gsdt-tracker config` (`list=`); `git config gsdt-tracker.list <id>` sets it for one clone |
+| `tracker`, `tracker_command`, `tracker_profile`, `tracker_status_start`, `tracker_status_finish`, `tracker_list` | Retired in 0.23.0 and no longer read. `gsdt-doctor` warns (T017) while a `.gsd.conf` still has one: delete the lines |
 | `ui_gates` | UI quality gates: `warn` (default), `strict` (the guard and `gsdt-finish` enforce), `off` |
 | `acceptance` | The owner test (`gsdt-accept run`, the flow step `acceptance` of a phase with screens): `on` (default) or `off` (no step, no gate, no doctor line). Read from the main checkout first. `gsdt-accept audit` does not read it |
 | `study` | The requirements steps (study, draft, gap review, approval, keep) in a repo with a knowledge base (`.planning/domain/INDEX.md` on the base, made by `gsdt-domain seed`): `on` (default) or `off` (no steps, the plain rules). Read from the main checkout. `gsdt-init` asks when it is not set (`--study` / `--no-study`; no writes `off`); `off` also silences doctor's T092 and the `gsdt-start` line about a missing knowledge base |

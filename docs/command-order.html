@@ -270,11 +270,6 @@
         </div>
         <div class="link"></div>
 
-        <div class="node">
-          <span class="n-cmd">Ticket snapshot</span>
-          <span class="n-sub">only with a tracker; gsdt-tracker snapshot</span>
-        </div>
-
         <div class="branch">
           <span class="dash"></span>
           <span class="opt"><span class="n-cmd">Study → requirements draft → gap review → your yes</span><span class="n-sub">only in a repo with a knowledge base (gsdt-domain seed): the agent learns the field, writes the requirements, a second agent checks them, you approve one sheet</span></span>
@@ -373,84 +368,78 @@
 
       <li class="step">
         <span class="num">2</span>
-        <span class="cmd">Ticket snapshot</span>
-        <span class="why">Only when .gsd.conf sets a tracker. Saves the phase's ticket (tk-&lt;id&gt; in its title) as &lt;P&gt;-TICKET.md with gsdt-tracker snapshot. No ticket yet? Ask for it; never fabricate product intent. Without a tracker this step is skipped.</span>
-      </li>
-
-      <li class="step">
-        <span class="num">3</span>
         <span class="cmd">Study → requirements → gap review → approval<span class="tag tag-must">with a knowledge base</span></span>
         <span class="why">Only in a repo whose base branch has <code>.planning/domain/INDEX.md</code> (made once with <code>gsdt-domain seed</code>; <code>study = off</code> in .gsd.conf turns it off). The agent studies the field (<code>&lt;P&gt;-BRIEFING.md</code>, with a level: light, targeted, full or skip), writes the requirements (<code>&lt;P&gt;-REQS-DRAFT.md</code>), and a second agent that did not write them reviews them (<code>gsdt-reqs review N</code> → <code>&lt;P&gt;-GAP-REVIEW.md</code>). You read one sheet and answer in one line; <code>gsdt-reqs approve N</code> makes the draft <code>&lt;P&gt;-SPEC.md</code>, which discuss and the planner take as the locked requirements. After discuss, the <code>keep</code> step writes <code>&lt;P&gt;-DOMAIN.md</code>; the finish folds it into the knowledge base. The <code>gsdt-domain</code> skill says how.</span>
       </li>
 
       <li class="step">
-        <span class="num">4</span>
+        <span class="num">3</span>
         <span class="cmd">Tech stack → your yes<span class="tag tag-must">Foundation of a new project</span></span>
         <span class="why">Only in the roadmap's "Foundation" phase while the repo has no code and the phase has run nothing. The research's <code>.planning/research/STACK.md</code> is a proposal, never the decision. The agent asks your givens first (accounts you pay for, who maintains it, budget, deadline, where the data lives), then shows 2–3 options for each part in plain words with its pick, the hard-to-change ones one question at a time, and writes your choice in <code>.planning/STACK-CHOICE.md</code> (<code>gsdt-stack init</code>). After your yes: <code>gsdt-stack approve</code>. A new project's planning session asks the same before the requirements, so this step is usually done already. With <code>flow = strict</code>, discuss, plan and execute wait for it. The <code>gsdt-stack</code> skill says how.</span>
       </li>
 
       <li class="step">
-        <span class="num">5</span>
+        <span class="num">4</span>
         <span class="cmd">/gsd-discuss-phase N</span>
         <span class="why">Asks you the open questions and records your answers. This is where the real decisions get made, so do not rush it.</span>
       </li>
 
       <li class="step">
-        <span class="num">6</span>
+        <span class="num">5</span>
         <span class="cmd">/gsd-ui-phase N<span class="tag tag-fe">screens only</span></span>
         <span class="why">First ask whether the phase has screens. If yes: the project's design system, once: one sample screen built in three clearly different styles (<code>/gsd-sketch</code>), you pick one, and <code>.planning/design/DESIGN.md</code> is filled from it, with a style page (<code>style_page:</code>) that later checks hold every page to (C11). Then who uses the screens and the 1–3 jobs they come to do (<code>user:</code> and <code>## Tasks</code> in <code>&lt;P&gt;-LAYOUT.md</code>; the <code>gsdt-ux</code> skill says how), then <code>/gsd-sketch</code> of the main job as a click-through: you try the variants and pick the winner. Then screen approval before planning. Otherwise pass --no-ui to the engine.</span>
       </li>
 
       <li class="step">
-        <span class="num">7</span>
+        <span class="num">6</span>
         <span class="cmd">/gsd-plan-phase N</span>
         <span class="why">Turns decisions into numbered plans. TDD mode is on by default (<code>gsdt-start</code> sets it): each plan for logic lists its test cases, input → expected result, so the review can check them, and execute writes each test before its code. Then obtain an independent review via the configured reviewer, show verified findings to the user, and replan with <code>--reviews</code> before execution. Missing reviewer capability requires a separate session handoff, not a skipped gate.</span>
       </li>
 
       <li class="step">
-        <span class="num">8</span>
+        <span class="num">7</span>
         <span class="cmd">/gsd-execute-phase N</span>
         <span class="why">Builds in waves, then runs the verifier. If verification reports gaps, plan with --gaps and execute --gaps-only; repeat until verified.</span>
       </li>
 
       <li class="step">
-        <span class="num">9</span>
+        <span class="num">8</span>
         <span class="cmd">UI check → UI look → owner test<span class="tag tag-fe">screens only</span></span>
         <span class="why">With the app running in the worktree: <code>gsdt-ui check N</code> opens the pages at phone, tablet and desktop size, measures and pictures them, and walks each job step by step; <code>gsdt-ui look N</code>: the agent answers for every picture. Then the owner test, <code>gsdt-accept run N</code>: the repo's reviewer, who never saw the code, reads what was agreed (<code>&lt;P&gt;-SPEC.md</code>; with none, the phase's goal and success criteria from the roadmap — a thinner test), writes its own test scenarios, the toolkit walks them in a browser, and the reviewer judges the pictures: pass, fail or unclear for each, in <code>&lt;P&gt;-ACCEPTANCE.md</code>. A fail goes back to the builder (fix, check, look, test again), or you accept it (<code>gsdt-accept overrule N &lt;A-id&gt; --by "&lt;who&gt;: &lt;why&gt;"</code>, only after your yes). A skipped UI check, or a phase with nothing to test against, has no owner test; <code>acceptance = off</code> in <code>.gsd.conf</code> turns it off. With <code>flow = strict</code>, verify work and the finish wait for it; otherwise the finish warns.</span>
       </li>
 
       <li class="step">
-        <span class="num">10</span>
+        <span class="num">9</span>
         <span class="cmd">/gsd-verify-work N</span>
         <span class="why">Agent-driven UAT checks the phase promises and records the result. The agent starts the app and tries every item itself first (with <code>workflow.deep_verify</code> on, which <code>gsdt-start</code> sets, a helper clicks through the new screens in a browser); you are asked only what it could not check. After a passed owner test (step 9), of what was agreed you are asked only its unclear lines. Do not add an unconditional fourth approval gate.</span>
       </li>
 
       <li class="step">
-        <span class="num">11</span>
+        <span class="num">10</span>
         <span class="cmd">/gsd-code-review N</span>
         <span class="why">Reads the code the phase changed, looking for bugs and mess. Add <code>--fix</code> to apply what it finds.</span>
       </li>
 
       <li class="step">
-        <span class="num">12</span>
+        <span class="num">11</span>
         <span class="cmd">/gsd-ui-review N<span class="tag tag-fe">screens only</span></span>
         <span class="why">The pages were checked, looked at and owner-tested in step 9 (a code fix since then means a new check). Now you look at the sheet (the owner test's lines on top, then the jobs, as strips of pictures, each with a link to try it) and say yes (<code>gsdt-ui approve N</code>). Then the review scores the built screens and compares them with the chosen sketch. Do it after the code review, not before.</span>
       </li>
 
       <li class="step">
-        <span class="num">13</span>
+        <span class="num">12</span>
         <span class="cmd">/gsd-validate-phase N<span class="tag tag-must">every phase</span></span>
         <span class="why">Finds each requirement that has no test and writes the missing tests. It never changes the code itself. Runs after the code fixes, so the tests see the final code. A gap it cannot cover is marked manual-only, with your OK. Skipped only when the project turned off <code>workflow.nyquist_validation</code>.</span>
       </li>
 
       <li class="step">
-        <span class="num">14</span>
+        <span class="num">13</span>
         <span class="cmd">/gsd-secure-phase N<span class="tag tag-must">every phase</span></span>
         <span class="why">Checks the security protections in the plan actually exist in the code. Run it for <strong>every</strong> phase, not only the ones that look security-related.</span>
       </li>
 
       <li class="step">
-        <span class="num">15</span>
+        <span class="num">14</span>
         <span class="cmd">gsdt-finish</span>
         <span class="why">Only after the engine reports done and the user explicitly requests landing. Validates, merges, revalidates combined code, pushes and removes the worktree. Final session action.</span>
       </li>
