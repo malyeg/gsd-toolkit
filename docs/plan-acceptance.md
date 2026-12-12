@@ -123,6 +123,12 @@ start: /visits
   `reason=incomplete`.
 - The "cannot test" lines get the ids after the scenarios (A3, …) and are
   judged in run 2 too (mostly `unclear`; never `retry`).
+- No scenario is a usable answer when there is at least one "cannot test"
+  line (`## Scenarios` then `None.`; e.g. the only requirement is a measured
+  colour contrast). Then nothing is walked or judged: each line is recorded
+  `unclear` ("no screen can show it"), the file says `passed` with 0 of N
+  judged on a screen, and verify-work asks the user about them. No scenario
+  and no "cannot test" line is still an answer that cannot be used.
 
 ### 3. The toolkit walks them
 
@@ -133,9 +139,9 @@ of the start and after each step (`a1-0.png`, `a1-1.png`, …), a `see:` too (in
 check, a `see:` that changes nothing adds none; here the judge must see that
 each `see:` was found). The pictures go to
 `<P>-SHOTS/accept/` (git-ignored, like the others), with `WALK.md` beside them:
-the capture, the width, and per scenario its hash, done or where it stopped,
-and its pictures. A scenario whose text did not change is not walked again for
-the same capture and width.
+the capture, the check's `code:`, the width, and per scenario its hash, done or
+where it stopped, and its pictures. A scenario whose text did not change is not
+walked again for the same capture, code and width.
 
 A `{env:NAME}` value stays in the runner. The reviewer never gets `## Sign in`.
 
@@ -152,7 +158,9 @@ one line per scenario and per "cannot test" line:
 - `unclear` — it cannot be seen on a screen, or the pictures do not settle it.
 
 Each line says what the reviewer saw and names the picture (a `pass` or `fail`
-must name a picture the walk took). While the retried scenarios wait, the file
+must name a picture the walk took, of that scenario's own walk — `a2-….png`
+for A2; a "cannot test" line may name any; an answer that names another
+scenario's picture is sent back). While the retried scenarios wait, the file
 says `status: retry`.
 
 A run that stops at a reviewer stage with a fallback helper (`--print-brief`,
@@ -167,6 +175,7 @@ verify-work's file.
 ```markdown
 reviewer: codex
 capture: 7c2e…        (the check it ran against)
+code: 3f0a…+b41c…     (the check's code: — its inputs hash)
 spec: 91ab…           (hash of the requirements it read)
 read: .planning/phases/07-visits/07-SPEC.md
 status: failed
@@ -224,9 +233,14 @@ open" (as `stackStep` is for the stack). States: `none` → `missing` → `stale
   `<P>-SPEC.md` and no section for the phase in `.planning/ROADMAP.md`
   (otherwise the step could never become `ok`: a loop in the flow).
   `gsdt-accept run` there exits 3 `reason=no-requirements` and writes nothing.
-- `stale`: the file names another capture or another requirements hash. A
-  changed capture re-runs the walk and run 2 with the kept scenarios; changed
-  requirements re-run everything (`--fresh` forces that).
+- `stale`: the file names another capture or another requirements hash, or
+  its `code:` line is not the check's `code:` (the check ran again on changed
+  code, even when the pictures are byte-identical; compared as `uiCheckState`
+  does: when either side has no `+`, only the code hash). A file with no
+  `code:` line (written before the line) is not stale for it. A changed
+  capture or code re-runs the walk and run 2 with the kept scenarios; changed
+  requirements re-run everything (`--fresh` forces that). An audit has no
+  check and writes no `code:` line.
 - `failed`: a `fail` line with no `## Owner` line, or `status: error`.
 - `missing` also when the file does not count (`acceptanceProblem`: a usage
   limit, `status: retry`, a bad line).
@@ -243,7 +257,8 @@ Order: … `ui-check` → `ui-look` → **`acceptance`** → `verify-work` →
   the sheet, the `verify-work` note) it also says how much was judged on a
   screen ("12 of 28 judged on a screen; 16 not judged: the user checks them
   in verify-work", `acceptCoverage`), and when the `unclear` lines are more
-  than the passed ones, a warning line says so. The file, the verdicts and
+  than those judged on a screen (pass + fail), a warning line says so ("no
+  line failed" only when none did). The file, the verdicts and
   the gate are unchanged.
 - Default: the flow orders the step and the finish warns. With
   `flow = strict`: the guard refuses `/gsd-verify-work` while the step is open,

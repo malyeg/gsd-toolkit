@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
-  ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptAuditInputs, acceptCoverage, acceptFiles, acceptFixesText, acceptMergedFailed, acceptUrlLocal, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
+  ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptAuditInputs, acceptCodeSame, acceptCoverage, acceptPaths, acceptPipeline, acceptStage, acceptFiles, acceptFixesText, acceptMergedFailed, acceptUrlLocal, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
   acceptSecretNames, acceptSpec, acceptStatusOf, acceptStep, acceptTestsRead, acceptTestsText, acceptText, acceptUnclear,
   acceptWalkFromReport, acceptWalkRead, acceptWalkText, acceptWidth, checkPictures, layoutJobs, layoutPagesOf, roadmapPhaseSection, scenarioHash,
 } from '../../src/accept.ts';
@@ -67,7 +67,7 @@ test('the scenarios: the plan\'s example parses, no budget:, cannot lines number
 
 test('the scenarios: what cannot be walked', () => {
   const cases: [string, string, RegExp][] = [
-    ['no scenario', '## Cannot test on a screen\n\n- "x" — y\n', /no scenario/],
+    ['no scenario and no cannot line', '## Scenarios\n\nNone.\n\n## Cannot test on a screen\n\nNone.\n', /no scenario .* and no line under "## Cannot test on a screen"/],
     ['a T heading', ANSWER1.replace('### A1:', '### T1:'), /must be "### A<n>: <name>"/],
     ['no req:', ANSWER1.replace(/req: "The receptionist[^\n]*\n/, ''), /A1 has no req:/],
     ['no start:', ANSWER1.replace('start: /visits\n', ''), /A1 has no start:/],
@@ -86,6 +86,21 @@ test('the scenarios: what cannot be walked', () => {
   const many = Array.from({ length: ACCEPT_MAX + 1 }, (_, i) => `### A${i + 1}: s${i}\nreq: "r"\nstart: /a\n- see: x\n`).join('\n');
   assert.ok(acceptScenariosParse(many).problems.some((x) => x.includes(`at most ${ACCEPT_MAX}`)), 'at most 15');
   assert.deepEqual(acceptScenariosParse(many.split('### A16')[0] as string).problems, [], '15 is fine');
+});
+
+test('the scenarios: only "cannot test" lines is an answer (nothing to walk); written and read back', () => {
+  const only = '## Scenarios\n\nNone.\n\n## Cannot test on a screen\n\n- "Text has a contrast of 4.5:1" — a measured contrast, not a picture\n- "It loads in 1 s" — speed\n';
+  const t = acceptScenariosParse(only);
+  assert.deepEqual(t.problems, []);
+  assert.deepEqual(t.scenarios, []);
+  assert.deepEqual(t.cannot.map((c) => c.id), ['A1', 'A2']);
+  // without "None." under ## Scenarios too
+  assert.deepEqual(acceptScenariosParse('## Cannot test on a screen\n\n- "x" — y\n').problems, []);
+  const text = acceptTestsText({ n: '7', spec: 'abc', reviewer: 'codex', date: '2026-12-08', scenarios: t.scenarios, cannot: t.cannot });
+  assert.match(text, /## Scenarios\n\nNone\.\n\n## Cannot test on a screen\n\n- A1: "Text has a contrast/);
+  const r = acceptTestsRead(write(path.join(tmp(), '07-ACCEPTANCE-TESTS.md'), text));
+  assert.deepEqual(r?.problems, []);
+  assert.deepEqual(r?.cannot, t.cannot);
 });
 
 test('the LAYOUT\'s own rules do not loosen: a job still needs a budget and an action', () => {
@@ -425,6 +440,24 @@ test('the judge\'s answer: one line per id, a picture for pass and fail, retry w
   assert.match(second.results.find((x) => x.id === 'A2')?.saw ?? '', /^a second miss: /);
 });
 
+test('the judge\'s answer: a scenario\'s pass or fail cites its own picture, never another scenario\'s', () => {
+  const own = new Map([['A1', new Set(['a1-0.png', 'a1-4.png'])], ['A2', new Set(['a2-4.png'])]]);
+  const o = { ...jopts, own };
+  assert.deepEqual(acceptJudgeParse(JUDGE, o).problems, [], 'each cites its own');
+  // A2's fail cites A1's picture: refused, so the reviewer is asked again (the send-back)
+  const p = acceptJudgeParse(JUDGE.replace('walk/a2-4.png', 'a1-4.png'), o).problems;
+  assert.deepEqual(p, ["A2: a1-4.png is a picture of another scenario: a fail names a picture of A2's own walk (a2-4.png)"]);
+  // a pass too
+  assert.ok(acceptJudgeParse(JUDGE.replace('| a1-4.png', '| a2-4.png'), o).problems.some((x) => /^A1: a2-4\.png is a picture of another scenario/.test(x)));
+  // a scenario with no picture of its own can only be unclear
+  const bare = new Map([['A1', new Set(['a1-0.png', 'a1-4.png'])], ['A2', new Set<string>()]]);
+  assert.ok(acceptJudgeParse(JUDGE.replace('walk/a2-4.png', 'a1-4.png'), { ...jopts, own: bare }).problems.some((x) => /A2 has none: unclear/.test(x)));
+  // a "cannot test" line may cite any picture of the walk
+  assert.deepEqual(acceptJudgeParse(JUDGE.replace('| unclear | not on a screen | -', '| pass | the footer names the text messages | a1-0.png'), o).problems, []);
+  // unset (an older caller): not asked
+  assert.deepEqual(acceptJudgeParse(JUDGE.replace('walk/a2-4.png', 'a1-4.png'), jopts).problems, []);
+});
+
 // ── the walk record ─────────────────────────────────────────────────────────
 
 test('the walk: read from the runner\'s report, written, read back', () => {
@@ -442,6 +475,9 @@ test('the walk: read from the runner\'s report, written, read back', () => {
   assert.equal(r.header.get('width'), '375');
   assert.deepEqual(r.walks.map((x) => [x.id, x.hash, x.done, x.pictures.length]), [['A1', 'h1', true, 2], ['A2', 'h2', false, 1], ['A3', 'h3', false, 0]]);
   assert.equal(r.walks[1]?.pictures[0]?.label, 'stopped: click: Save');
+  // the check's code: is written when given, and absent otherwise
+  assert.equal(acceptWalkRead(write(path.join(tmp(), 'WALK.md'), acceptWalkText({ capture: 'cap1', code: 'c1+l1', width: 375, taken: 'now', walks: w })))?.header.get('code'), 'c1+l1');
+  assert.equal(r.header.get('code'), undefined);
 });
 
 test('the width: the first of the phase\'s first job, else 375; the secret names of the LAYOUT', () => {
@@ -639,13 +675,27 @@ test('codexMcpNames: every MCP server a Codex config.toml defines', () => {
   assert.deepEqual(codexMcpNames(''), []);
 });
 
-test('acceptCoverage: how much was judged on a screen, and the warning when unclear beats passed', () => {
+test('acceptCoverage: how much was judged on a screen, and the warning when unclear beats judged', () => {
   const r = (v: string[]): { verdict: string }[] => v.map((verdict) => ({ verdict }));
   const real = r([...Array(12).fill('pass'), ...Array(16).fill('unclear')]);
   const c = acceptCoverage(real);
   assert.equal(c.line, '12 of 28 judged on a screen; 16 not judged: the user checks them in verify-work');
-  assert.equal(c.warning, 'more lines are unclear (16) than passed (12): no line failed, but most of what was agreed was not seen working on a screen');
-  assert.equal(acceptCoverage(r(['pass', 'fail', 'unclear'])).warning, '', 'not more unclear than passed');
+  assert.equal(c.warning, 'more lines are unclear (16) than were judged on a screen (12): no line failed, but most of what was agreed was not seen working on a screen');
+  assert.equal(acceptCoverage(r(['pass', 'fail', 'unclear'])).warning, '', 'not more unclear than judged');
+  // 3 fail + 1 unclear: lines did fail, and most WERE judged — no warning, never "no line failed"
+  const f3 = acceptCoverage(r(['fail', 'fail', 'fail', 'unclear']));
+  assert.equal(f3.line, '3 of 4 judged on a screen; 1 not judged: the user checks them in verify-work');
+  assert.equal(f3.warning, '');
+  // a fail with most lines unclear: warned, without "no line failed"
+  assert.equal(acceptCoverage(r(['fail', 'unclear', 'unclear'])).warning, 'more lines are unclear (2) than were judged on a screen (1): most of what was agreed was not seen working on a screen');
+  // all unclear (the no-walk result): 0 of N, warned
+  const none = acceptCoverage(r(['unclear', 'unclear']));
+  assert.equal(none.line, '0 of 2 judged on a screen; 2 not judged: the user checks them in verify-work');
+  assert.equal(none.warning, 'more lines are unclear (2) than were judged on a screen (0): no line failed, but most of what was agreed was not seen working on a screen');
+  // mostly pass: no warning
+  assert.equal(acceptCoverage(r(['pass', 'pass', 'pass', 'unclear'])).warning, '');
+  // as many unclear as judged: not "most", no warning
+  assert.equal(acceptCoverage(r(['pass', 'unclear'])).warning, '');
   assert.equal(acceptCoverage(r(['pass', 'pass'])).line, '2 of 2 judged on a screen', 'nothing unclear: no second half');
   assert.equal(acceptCoverage(r(['pass', 'unclear']), 'check them by hand').line, '1 of 2 judged on a screen; 1 not judged: check them by hand');
   assert.equal(acceptCoverage(r(['pass', 'unclear', 'unclear'])).warning !== '', true);
@@ -848,4 +898,110 @@ test('an audit\'s files: they name the audit, no owner section, no phase prefix'
   assert.match(testsBrief({ n: '', label: 'these screens', read: 'reqs.md', thin: false, domain: false, room: '', max: ACCEPT_MAX }), /^You are the business owner of a product, and these screens are yours to test\./);
   assert.match(testsBrief({ n: '7', read: '07-SPEC.md', thin: false, domain: false, room: '', max: ACCEPT_MAX }), /^You are the business owner of phase 7 of a product\./, 'run: unchanged');
   assert.match(judgeBrief({ n: '', label: 'these screens', ids: ['A1'], cannot: [], retry: true, room: '' }), /^You are the business owner of a product, and these screens/);
+});
+
+// ── the check's code: (an old pass is not reused after the code changed) ────
+
+test('acceptCodeSame: a file with no code: line is current; with one, compared as uiCheckState does', () => {
+  assert.equal(acceptCodeSame('', 'c2+l2'), true, 'no line: written before it existed, never pulled back');
+  assert.equal(acceptCodeSame('c1+l1', 'c1+l1'), true);
+  assert.equal(acceptCodeSame('c1+l1', 'c2+l1'), false, 'other code');
+  assert.equal(acceptCodeSame('c1+l1', 'c1+l2'), false, 'another LAYOUT');
+  assert.equal(acceptCodeSame('c1', 'c1+l2'), true, 'an older check with no +: the code hash only');
+  assert.equal(acceptCodeSame('c1+l1', 'c1'), true);
+  assert.equal(acceptCodeSame('c1', 'c2'), false);
+  assert.equal(acceptCodeSame('c1+l1', ''), false, 'the check has no code: any more');
+});
+
+test('acceptStep and acceptStage: a code: line that is not the check\'s is stale (same pictures, changed code)', () => {
+  const main = repo(path.join(tmp(), 'code'), 'base = develop\n');
+  const pd = path.join(main, '.planning/phases/07-visits');
+  write(path.join(main, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 7: Visits\n\n**Goal**: book visits\n');
+  write(path.join(pd, '07-LAYOUT.md'), 'user: the receptionist\npages: /visits\n');
+  const F = acceptFiles(pd, '07');
+  const check = (code: string): void => void write(F.check, `---\nstatus: passed\ncapture: cap1\ncode: ${code}\n---\n`);
+  const spec = acceptSpec(main, pd, '07');
+  const okRes = RESULTS.filter((r) => r.verdict !== 'fail');
+  const put = (w: Partial<AcceptWrite>): void => void write(F.acc, acceptText({ ...W0, spec: spec.hash, status: 'passed', results: okRes, ...w }));
+  check('c1+l1');
+  put({ code: 'c1+l1' });
+  assert.match(readFileSync(F.acc, 'utf8'), /^capture: cap1\ncode: c1\+l1\nspec: /m, 'the line, after capture:');
+  assert.equal(acceptStep(main, pd, '07', main).state, 'ok');
+  // the check ran again on changed code; its pictures are byte-identical (the same capture)
+  check('c2+l1');
+  const st = acceptStep(main, pd, '07', main);
+  assert.equal(st.state, 'stale');
+  assert.match(st.why, /tested older code/);
+  assert.equal(acceptSheetBlock(pd, '07'), '', 'the sheet shows no stale result');
+  // a file from before the line: current, never pulled back
+  put({});
+  assert.doesNotMatch(readFileSync(F.acc, 'utf8'), /^code:/m);
+  assert.equal(acceptStep(main, pd, '07', main).state, 'ok');
+  // an older check (no +): the code hash only
+  put({ code: 'c2+l9' });
+  check('c2');
+  assert.equal(acceptStep(main, pd, '07', main).state, 'ok');
+
+  // acceptStage: the walk and the results are done again for other code
+  check('c2+l1');
+  const P = acceptPaths(F);
+  const t = acceptScenariosParse(ANSWER1);
+  write(F.tests, acceptTestsText({ n: '7', spec: spec.hash, reviewer: 'codex', date: 'd', scenarios: t.scenarios, cannot: t.cannot }));
+  const walks = t.scenarios.map((x) => ({ id: x.id, hash: scenarioHash(x), done: true, stopped: '', pictures: [{ n: 1, label: 'x', file: `${x.id.toLowerCase()}-1.png` }] }));
+  write(F.walk, acceptWalkText({ capture: 'cap1', code: 'c1+l1', width: 375, taken: 'now', walks }));
+  put({ code: 'c1+l1' });
+  const s1 = acceptStage(P, spec, 'cap1', 375, false, 'c2+l1');
+  assert.equal(s1.stage, 'walk', 'other code: walked again');
+  assert.deepEqual(s1.stage === 'walk' ? s1.need.map((x) => x.id) : [], ['A1', 'A2']);
+  assert.equal(acceptStage(P, spec, 'cap1', 375, false, 'c1+l1').stage, 'done', 'the same code: done');
+  // the walk for the new code, the results still for the old: judged again
+  write(F.walk, acceptWalkText({ capture: 'cap1', code: 'c2+l1', width: 375, taken: 'now', walks }));
+  assert.equal(acceptStage(P, spec, 'cap1', 375, false, 'c2+l1').stage, 'judge');
+  // files from before the line (no code: in either): done, as before
+  write(F.walk, acceptWalkText({ capture: 'cap1', width: 375, taken: 'now', walks }));
+  put({});
+  assert.equal(acceptStage(P, spec, 'cap1', 375, false, 'c2+l1').stage, 'done');
+});
+
+// ── only "cannot test" lines: nothing to walk, a result that counts ──────────
+
+test('acceptPipeline: only "cannot test" lines → no walk, no judging; each unclear; the step is ok', () => {
+  const main = repo(path.join(tmp(), 'nowalk'), 'base = develop\n');
+  const pd = path.join(main, '.planning/phases/07-visits');
+  write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. Body text has a contrast of at least 4.5:1.\n');
+  write(path.join(pd, '07-LAYOUT.md'), 'user: the receptionist\npages: /visits\n');
+  const F = acceptFiles(pd, '07');
+  write(F.check, '---\nstatus: passed\ncapture: cap1\ncode: c1+l1\n---\n');
+  const spec = acceptSpec(main, pd, '07');
+  const answer = '## Scenarios\n\nNone.\n\n## Cannot test on a screen\n\n- "Body text has a contrast of at least 4.5:1" — a measured contrast, not a picture\n';
+  let walked = 0;
+  const notes: string[] = [];
+  const res = acceptPipeline({
+    n: '7', p: '07', label: 'phase 7', spec,
+    room: { user: 'the receptionist', jobs: '', pages: ['/visits'], domainDir: '', pictures: { dir: pd, list: [] }, hide: [main] },
+    capture: 'cap1', code: 'c1+l1', width: 375, paths: acceptPaths(F),
+    walker: () => {
+      walked++;
+      return { ok: false, error: 'never walked' };
+    },
+    rp: 'codex', who: 'claude (fallback: test)', wall: { readRoots: [], codexLegacy: false }, secrets: [],
+    fresh: false, printBrief: false, from: answer, cmd: 'gsdt-accept run 7', note: (x) => void notes.push(x), print: () => undefined,
+  });
+  assert.equal(walked, 0, 'nothing walked');
+  assert.equal(res.kind, 'done');
+  const d = acceptParse(readFileSync(F.acc, 'utf8'));
+  assert.equal(d.header.get('status'), 'passed');
+  assert.equal(d.header.get('code'), 'c1+l1');
+  assert.deepEqual(d.results.map((r) => [r.id, r.verdict, r.picture]), [['A1', 'unclear', '']]);
+  assert.match(d.results[0]?.name ?? '', /contrast of at least 4\.5:1/);
+  assert.equal(acceptanceProblem(F.acc), null, 'a result that counts');
+  assert.equal(acceptCoverage(d.results).line, '0 of 1 judged on a screen; 1 not judged: the user checks them in verify-work');
+  const st = acceptStep(main, pd, '07', main);
+  assert.equal(st.state, 'ok', st.why);
+  assert.equal(st.unclear.length, 1);
+  assert.match(st.unclear[0] ?? '', /^A1 — "Body text has a contrast/);
+  assert.equal(acceptStage(acceptPaths(F), spec, 'cap1', 375, false, 'c1+l1').stage, 'done', 'done: nothing to do again');
+  // a new capture: the result is written again, still with no walk and no reviewer
+  assert.equal(acceptStage(acceptPaths(F), spec, 'cap2', 375, false, 'c1+l1').stage, 'no-walk');
+  assert.match(acceptSheetBlock(pd, '07'), /0 pass, 0 fail, 1 unclear/);
 });
