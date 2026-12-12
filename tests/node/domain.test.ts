@@ -1301,6 +1301,24 @@ describe('gsdt-accept', () => {
     has('reason=incomplete', r.stderr, 'reason=incomplete');
   });
 
+  it('a scenario whose walk stopped early cannot pass: the pass is sent back once, then exit 3; a fail counts', () => {
+    const ph = accPhase();
+    write(path.join(ph.dir, 'judge.md'), JUDGE.replace('| a2-4.png', '| a2-1.png'));
+    const r = accept(ph, ['run', '7'], { WALK_STOP: 'A2' });
+    is('a pass twice: exit 3', r.status, 3, r.out);
+    has('…sent back once', r.stdout, 'sent back once');
+    const cs = calls(ph);
+    is('the judging asked twice', cs.map((c) => c.stage).join(','), 'tests,judge,judge');
+    has('the brief says it cannot pass', (cs[1] as Call).input, 'A2 stopped before its end');
+    has('the send-back names it', (cs[2] as Call).input, 'A2: its walk stopped before the end (a step could not be done): a pass is not an answer');
+    has('reason=incomplete', r.stderr, 'reason=incomplete');
+    const p2 = accPhase();
+    write(path.join(p2.dir, 'judge.md'), JUDGE.replace('| pass | the form says the date is in the past | a2-4.png', '| fail | there is no Save button | a2-1.png'));
+    const f = accept(p2, ['run', '7'], { WALK_STOP: 'A2' });
+    is('a fail: exit 1', f.status, 1, f.out);
+    has('…recorded', accOf(p2), /^- A2 \| fail \| .*\(a2-1\.png\)$/m);
+  });
+
   it('claude as the reviewer: restricted to the room, no MCP servers', () => {
     const ph = accPhase('review_provider = claude\n');
     is('exit 0', accept(ph, ['run', '7']).status, 0);

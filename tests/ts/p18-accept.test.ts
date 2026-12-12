@@ -458,6 +458,22 @@ test('the judge\'s answer: a scenario\'s pass or fail cites its own picture, nev
   assert.deepEqual(acceptJudgeParse(JUDGE.replace('walk/a2-4.png', 'a1-4.png'), jopts).problems, []);
 });
 
+test('the judge\'s answer: a scenario whose walk stopped early cannot pass (fail, unclear, or retry once)', () => {
+  const o = { ...jopts, stopped: ['A1'] };
+  const p = acceptJudgeParse(JUDGE, o).problems;
+  assert.deepEqual(p, ['A1: its walk stopped before the end (a step could not be done): a pass is not an answer — fail when the thing is not there, unclear when the pictures do not settle it, retry when your steps were wrong']);
+  assert.deepEqual(acceptJudgeParse(JUDGE.replace('| pass | "Visit booked" shows | a1-4.png', '| fail | no Save button | a1-4.png'), o).problems, [], 'a fail');
+  assert.deepEqual(acceptJudgeParse(JUDGE.replace('| pass | "Visit booked" shows | a1-4.png', '| unclear | stopped early | -'), o).problems, [], 'unclear');
+  assert.deepEqual(acceptJudgeParse(JUDGE, { ...jopts, stopped: ['A2'] }).problems, [], 'another scenario stopped: A1 may pass');
+  assert.deepEqual(acceptJudgeParse(JUDGE, jopts).problems, [], 'unset: not asked');
+  // a "cannot test" line is no walk: never stopped
+  assert.deepEqual(acceptJudgeParse(JUDGE.replace('| unclear | not on a screen | -', '| pass | the footer names the text messages | a1-0.png'), { ...jopts, stopped: ['A3'] }).problems, []);
+  // the brief says so
+  const b = judgeBrief({ n: '7', ids: ['A1', 'A2', 'A3'], cannot: ['A3'], retry: true, room: '', stopped: ['A2'] });
+  assert.ok(b.includes('A2 stopped before its end'), b);
+  assert.ok(!judgeBrief({ n: '7', ids: ['A1'], cannot: [], retry: true, room: '' }).includes('stopped before'));
+});
+
 // ── the walk record ─────────────────────────────────────────────────────────
 
 test('the walk: read from the runner\'s report, written, read back', () => {

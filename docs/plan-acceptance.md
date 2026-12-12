@@ -185,6 +185,11 @@ one line per scenario and per "cannot test" line:
 - `pass` — the pictures show the requirement holds;
 - `fail` — they show it does not, or the step could not be done because the
   thing is not there;
+- a scenario whose walk stopped before its end (`done` false) cannot `pass`,
+  whatever its stop picture shows: only `fail`, `unclear` or `retry`. The
+  judge brief names those scenarios; a `pass` for one is sent back once
+  (`acceptJudgeParse`, `stopped`). Only new answers are read so: a result file
+  already written is not read again;
 - `retry` — "my steps were wrong" (a wrong name), with the new steps. Walked
   and judged once more; a second miss is `unclear`;
 - `unclear` — it cannot be seen on a screen, or the pictures do not settle it.

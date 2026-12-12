@@ -459,12 +459,14 @@ export type AcceptJudge = { results: AcceptJudged[]; retries: TaskDef[]; problem
  * round a retry becomes unclear: a second miss), `pictures` = the walk's picture files (a pass or
  * a fail names one of them), `own` = each scenario's own pictures (its walk's): a scenario's pass or
  * fail must name one of its own, never another scenario's (a "cannot test" line may name any). Unset
- * = not asked. `already` = the lines whose verdict stands (their walk is the same as the one judged):
+ * = not asked. `stopped` = the scenarios whose walk did not reach its end (a step could not be
+ * done): their pass is refused — the stop picture shows the thing was not there or the steps were
+ * wrong, never that the requirement holds (fail, unclear, or retry). `already` = the lines whose verdict stands (their walk is the same as the one judged):
  * not asked, and a line for one of them is left out, never a problem. `problems` empty = the answer
  * can be used. Only a new answer is read here: a result file already written is never parsed again
  * by this.
  */
-export function acceptJudgeParse(text: string, o: { ids: string[]; cannot: string[]; retry: boolean; pictures: Set<string>; own?: Map<string, Set<string>>; already?: string[] }): AcceptJudge {
+export function acceptJudgeParse(text: string, o: { ids: string[]; cannot: string[]; retry: boolean; pictures: Set<string>; own?: Map<string, Set<string>>; already?: string[]; stopped?: string[] }): AcceptJudge {
   const ls = lf(text).split('\n');
   const problems: string[] = [];
   const results: AcceptJudged[] = [];
@@ -508,6 +510,10 @@ export function acceptJudgeParse(text: string, o: { ids: string[]; cannot: strin
       verdict = 'unclear';
       saw = `a second miss: ${saw}`;
       picture = '';
+    }
+    if (verdict === 'pass' && !o.cannot.includes(id) && (o.stopped ?? []).includes(id)) {
+      problems.push(`${id}: its walk stopped before the end (a step could not be done): a pass is not an answer — fail when the thing is not there, unclear when the pictures do not settle it, retry when your steps were wrong`);
+      continue;
     }
     if ((verdict === 'pass' || verdict === 'fail') && (picture === '' || !o.pictures.has(picture))) {
       problems.push(`${id}: a ${verdict} names the picture that shows it (a file in walk/)${picture !== '' ? `; there is no ${picture}` : ''}`);
@@ -1439,10 +1445,12 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       const own = new Map(s.walk.walks.map((w) => [w.id, new Set(w.pictures.map((x) => x.file))] as [string, Set<string>]));
       // the verdicts that stand (their walk is the same as the one judged): not asked again
       const already = s.stage === 'judge' ? s.kept.map((x) => x.id) : [];
-      const opts = { ids: s.ids, cannot: cannotIds, retry: !retryRound, pictures, own, already };
+      // a scenario whose walk stopped early cannot pass
+      const stopped = s.walk.walks.filter((w) => !w.done && s.ids.includes(w.id) && !cannotIds.includes(w.id)).map((w) => w.id);
+      const opts = { ids: s.ids, cannot: cannotIds, retry: !retryRound, pictures, own, already, stopped };
       if (already.length > 0) r.note(`  ${already.length} verdict(s) stand: their screens are the same as when judged (${already.join(', ')})`);
       if (!fallback) r.note(`▶ ${r.rp} judges the pictures of ${s.ids.length} line(s)${retryRound ? ' (the retried scenarios)' : ''}…`);
-      const a = answerFor(room, (x) => judgeBrief({ n: r.n, label: r.label, ids: s.ids, cannot: cannotIds, retry: !retryRound, room: x, already }), (x) => acceptJudgeParse(x, opts).problems);
+      const a = answerFor(room, (x) => judgeBrief({ n: r.n, label: r.label, ids: s.ids, cannot: cannotIds, retry: !retryRound, room: x, already, stopped }), (x) => acceptJudgeParse(x, opts).problems);
       if (a === null) return r.printBrief ? { kind: 'printed' } : { kind: 'waiting', what: retryRound ? 'the judging of the retried scenarios' : 'the judging' };
       const j = acceptJudgeParse(a, opts);
       const nameOf = (id: string): string => s.tests.scenarios.find((x) => x.id === id)?.name ?? s.tests.cannot.find((c) => c.id === id)?.text ?? id;

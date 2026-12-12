@@ -519,7 +519,9 @@ developer checks a feature.
   it, or no screen shows it, say `unclear` — the user is asked in
   verify-work. A scenario's `pass` or `fail` names a picture of its own walk
   (`a2-….png` for A2), never another scenario's. A step that could not be done because the thing is not there
-  is a `fail`; a step you named wrong is a `retry`, once.
+  is a `fail`; a step you named wrong is a `retry`, once. A scenario whose
+  walk stopped before its end never passes, even when its stop picture looks
+  right: `fail`, `unclear` or `retry` (a `pass` is sent back).
 - Do not open, ask for or guess at the code. Do not praise.
 
 ## accept, audit — closed phases and old apps

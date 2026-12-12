@@ -492,10 +492,10 @@ test('gsdt-accept run: the real walk of the scenarios, a stub reviewer judges th
   is('WALK.md: one width, the first job\'s', fmvOf(WALK, 'width'), '375');
   has('A1 walked to the end: the start and five steps', walk1, /^- A1 \| [0-9a-f]{12} \| done \| 6 picture\(s\)$/m);
   for (const n of [0, 1, 2, 3, 4, 5]) ok(`a1-${n}.png: a picture of the start and after each step`, existsSync(path.join(SH, `a1-${n}.png`)));
-  has('…the see: step too, so the judge sees it was found', walk1, /^- A1 \| 5 \| see: Visit booked: Follow-up \| a1-5\.png$/m);
+  has('…the see: step too, so the judge sees it was found', walk1, /^- A1 \| 5 \| see: Visit booked: Follow-up \| a1-5\.png \| [0-9a-f]{64}$/m);
   has('A2 stopped where the button is not there', walk1, /^- A2 \| [0-9a-f]{12} \| stopped \| step 2 click: Cancel visit: nothing on the screen is called "Cancel visit"$/m);
   ok('…with a picture of where it stopped', existsSync(path.join(SH, 'a2-2.png')) && !existsSync(path.join(SH, 'a2-3.png')));
-  has('…listed', walk1, /^- A2 \| 2 \| stopped: click: Cancel visit \| a2-2\.png$/m);
+  has('…listed', walk1, /^- A2 \| 2 \| stopped: click: Cancel visit \| a2-2\.png \| [0-9a-f]{64}$/m);
   has('A3, a see-only scenario, walked to the end', walk1, /^- A3 \| [0-9a-f]{12} \| done \| 2 picture\(s\)$/m);
   ok('…the start and its see: (a see that changes nothing still has its picture here)', existsSync(path.join(SH, 'a3-0.png')) && existsSync(path.join(SH, 'a3-1.png')));
   has('A4 behind the sign-in walked to the end: ## Sign in ran first', walk1, /^- A4 \| [0-9a-f]{12} \| done \|/m);
