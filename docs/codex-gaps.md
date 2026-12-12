@@ -26,6 +26,33 @@ Checked against the code on 2026-12-12 (`src/provider.ts`, `docs/providers.md`,
 | 12 | Doctor skill's context checks | `/skill-doctor`, `/context`, `/doctor` | skipped | `skills/gsdt-doctor` (section 6) |
 | 13 | The user's own Claude mods (e.g. the cache-compact mod) | run | do not run (not part of the toolkit) | outside this repo |
 
+## Can each gap be fixed for Codex?
+
+Checked on codex-cli 0.177.3 (2026-12-12): `codex features list` shows
+`hooks` stable and on (`~/.codex/hooks.json`), `plugins` stable,
+`plugin_hooks` removed; `config.toml` has `notify` (runs a program when a turn
+ends); `codex remote-control` is experimental and daemon-wide; there is no
+`--name` flag. Which hook events Codex sends was NOT tested: every "Maybe"
+waits on that.
+
+| # | Gap | Fix for Codex? | How |
+|---|---|---|---|
+| 1 | Fresh context between flow steps | Partly | No mod API in Codex. Instead: start a new Codex session per flow step (`gsdt-start` loop or `codex resume`), not `/clear` in place |
+| 2 | Model switch before `execute` | Partly | Same way: the new session for `execute` gets `--model` |
+| 3 | Native guard hook | Maybe | Codex `hooks.json` exists; needs a check that a hook sees skill use / typed prompts and can block (exit 2). Today the command guard covers it (`docs/fix-plan.md` B01) |
+| 4 | Rules at session start | Maybe (likely yes) | A session-start hook in `~/.codex/hooks.json` running `gsdt-rules --hook`, if Codex has that event. The `AGENTS.md` line already works |
+| 5 | Desktop notifications | Yes | `notify` in `~/.codex/config.toml` on turn end. Catch: only one `notify` program, and yours is already the Computer Use client, so `gsdt-notify` must call it on |
+| 6 | Session tracking (`gsdt-list`, board, repos) | Yes | Codex hooks or `notify` write the same session notes; or read `~/.codex/sessions/` (`gsdt-codex-wait` already reads those logs) |
+| 7 | Session name and Remote Control | No / Partly | No `--name` flag. Remote control is one daemon for all sessions, not per session |
+| 8 | Slash skills | Maybe | Check whether Codex can call a skill by name in the prompt; today the plain-words prompt works |
+| 9 | `gsdt-batch` strong model by default | Yes | Pick a default Codex model for batches (a `codex_batch_model` key or the same Opus-style rule) |
+| 10 | `gsdt-batch --advisor` | No | Codex has no advisor feature |
+| 11 | `gsdt-batch-report` | Yes | Read Codex's session logs (`~/.codex/sessions/**.jsonl`), which hold token counts |
+| 12 | Doctor skill's context checks | Partly | `codex doctor` checks install and config health, not context size |
+| 13 | The user's own Claude mods | No | They use Claude Code's mod API; Codex has none |
+
+**Summary:** Yes 4 (5, 6, 9, 11) · Maybe 3 (3, 4, 8) · Partly 3 (1, 2, 12) · No 3 (7, 10, 13).
+
 ## Not a gap
 
 - Worktrees, claims, `gsdt-start`, `gsdt-finish`, `gsdt-list` table.
