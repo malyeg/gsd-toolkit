@@ -10,7 +10,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { flowFinishGate } from '../../src/common.ts';
 import { uiCodeState } from '../../src/ui.ts';
-import { env, git, gsdt, lf, tmp, touch, vals, write } from './g1-helpers.ts';
+import { env, git, gitAt, gsdt, lf, tmp, touch, vals, write } from './g1-helpers.ts';
 import type { Run } from './g1-helpers.ts';
 import { ACCEPT_LINES, uiFixAccept, uiFixCheck, uiFixLook } from './ui-fixture.ts';
 
@@ -113,6 +113,39 @@ describe('gsdt-flow-next — the acceptance step', () => {
     // --json carries the step
     rmSync(path.join(pd, '05-ACCEPTANCE.md'));
     assert.equal((JSON.parse(next(wt, '--json').stdout.trim()) as { step: string }).step, 'acceptance');
+  });
+
+  it('an owner test committed after a complete UAT, with unclear lines, opens verify-work again for those lines only', () => {
+    const { wt, pd } = phase('uat-newer');
+    const commitAt = (date: string, msg: string): void => {
+      git(wt, 'add', '-A');
+      gitAt(wt, date, 'commit', '-q', '--allow-empty', '-m', msg);
+    };
+    uiFixAccept(wt, pd, '05'); // passed, A2 unclear
+    commitAt('2026-01-01T10:00:00', 'owner test');
+    write(path.join(pd, '05-UAT.md'), '---\nstatus: complete\n---\n');
+    commitAt('2026-01-01T11:00:00', 'uat');
+    assert.equal(step(wt), 'code-review', 'the UAT came after the owner test: nothing to ask again');
+    // the owner test ran again after the complete UAT and has an unclear line
+    writeFileSync(path.join(pd, '05-ACCEPTANCE.md'), `${readFileSync(path.join(pd, '05-ACCEPTANCE.md'), 'utf8')}\n`);
+    assert.equal(step(wt), 'code-review', 'not committed yet: taken as current, nothing reopens');
+    commitAt('2026-01-01T12:00:00', 'owner test again');
+    const o = next(wt).stdout;
+    assert.deepEqual(vals(o, 'step'), ['verify-work'], o);
+    assert.deepEqual(vals(o, 'run'), ['/gsd-verify-work 5']);
+    has('…why, and only the unclear line', o, /^note=05-ACCEPTANCE\.md was committed after the last complete UAT: the owner test ran again and has unclear lines the user was not asked about\. The owner test \(05-ACCEPTANCE\.md\) passed — .* ask the user only these: A2 — The buyer gets an email: not on a screen$/m);
+    // nothing unclear in the newer run: nothing to ask
+    uiFixAccept(wt, pd, '05', { results: [ACCEPT_LINES[0] as never] });
+    commitAt('2026-01-01T13:00:00', 'owner test, all passed');
+    assert.equal(step(wt), 'code-review', 'a newer owner test with no unclear line: nothing reopens');
+    // a UAT not committed is current
+    uiFixAccept(wt, pd, '05');
+    commitAt('2026-01-01T14:00:00', 'owner test, unclear again');
+    assert.equal(step(wt), 'verify-work', 'newer again');
+    writeFileSync(path.join(pd, '05-UAT.md'), '---\nstatus: complete\n---\n\nasked A2: fine\n');
+    assert.equal(step(wt), 'verify-work', 'a committed UAT is older still (the edit is not committed)');
+    commitAt('2026-01-01T15:00:00', 'uat again');
+    assert.equal(step(wt), 'code-review', 'the UAT answered after it: closed');
   });
 
   it('the reviewer per session: the other agent when not set; the same AI is said first in the note', () => {

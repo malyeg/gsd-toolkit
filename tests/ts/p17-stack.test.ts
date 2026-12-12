@@ -10,7 +10,7 @@ import { rulesFor } from '../../src/commands/rules.ts';
 import { reservedRules, rulesText } from '../../src/provider.ts';
 import { roadmapFoundationPhase } from '../../src/reserved.ts';
 import { RULES_STACK } from '../../src/rules-text.ts';
-import { STACK_FILE, STACK_STUB_TEXT, stackCarry, stackHash, stackParse, stackPartLine, stackState, stackStep, stackWhat } from '../../src/stack.ts';
+import { STACK_FILE, STACK_STUB_TEXT, stackCarry, stackContextLine, stackHash, stackParse, stackPartLine, stackState, stackStep, stackWhat } from '../../src/stack.ts';
 import type { StackState } from '../../src/stack.ts';
 import { repo, tmp, write } from './helpers.ts';
 
@@ -160,30 +160,49 @@ test('stackCarry: the approved stack reaches CONTEXT.md before the plan — each
   write(path.join(main, '.planning/ROADMAP.md'), ROADMAP('Foundation', 'Catalog'));
   const pd = path.join(main, '.planning/phases/01-foundation');
   write(path.join(main, STACK_FILE), approvedText());
+  const hash = stackParse(approvedText()).partsHash;
+  const line = `Stack: ${STACK_FILE} @ ${hash.slice(0, 12)}`;
+  assert.equal(stackContextLine(hash), line, 'the line: the file and the first 12 characters of hash:');
+  const none = { applies: false, open: false, why: '', line: '' };
+  const quiet = { applies: true, open: false, why: '', line };
   const c = (n = '1', p = pd, P = '01'): ReturnType<typeof stackCarry> => stackCarry(main, p, n, P, main);
-  assert.deepEqual(c(), { applies: true, open: false, why: '' }, 'no CONTEXT.md yet: discuss names the file, no step');
+  assert.deepEqual(c(), quiet, 'no CONTEXT.md yet: discuss names the file, no step');
   write(path.join(pd, '01-CONTEXT.md'), '# Context\n\n## Decisions\n\n- D-1: a decision\n');
   assert.equal(c().open, true, 'a CONTEXT.md that does not name the choice file');
   assert.equal(c().why, `01-CONTEXT.md does not name ${STACK_FILE}: the owner's approved stack is not in its locked decisions`);
   assert.equal(c('01').open, true, 'a padded phase number');
   // the stack is not ok: the stack step's own business (stackStep), never this one
   write(path.join(main, STACK_FILE), filled());
-  assert.deepEqual(c(), { applies: false, open: false, why: '' }, 'not approved');
+  assert.deepEqual(c(), none, 'not approved');
   write(path.join(main, STACK_FILE), approvedText());
   // not a Foundation phase
   assert.equal(c('2', path.join(main, '.planning/phases/02-catalog'), '02').applies, false, 'another phase');
   // a repo with code
   write(path.join(main, 'package.json'), '{}\n');
-  assert.deepEqual(c(), { applies: false, open: false, why: '' }, 'a repo with code');
+  assert.deepEqual(c(), none, 'a repo with code');
   rmSync(path.join(main, 'package.json'));
-  // CONTEXT.md names the file: closed
+  // CONTEXT.md names the file but not the approval: open
   write(path.join(pd, '01-CONTEXT.md'), `# Context\n\n## Decisions\n\n- D-1: the stack is ${STACK_FILE} (locked)\n`);
-  assert.deepEqual(c(), { applies: true, open: false, why: '' }, 'named: closed');
+  assert.equal(c().open, true, 'named, no hash: open');
+  assert.equal(c().why, `01-CONTEXT.md names ${STACK_FILE} but not the approval it was written from (no "${line}" line)`);
+  // the current hash (12 characters, or more): closed
+  write(path.join(pd, '01-CONTEXT.md'), `# Context\n\n- D-1: ${line}\n`);
+  assert.deepEqual(c(), quiet, 'the current hash: closed');
+  write(path.join(pd, '01-CONTEXT.md'), `# Context\n\n- D-1: Stack: ${STACK_FILE} @ ${hash}\n`);
+  assert.deepEqual(c(), quiet, 'the full hash: closed');
+  write(path.join(pd, '01-CONTEXT.md'), `# Context\n\n- D-1: Stack: ${STACK_FILE} @ ${hash.slice(0, 11)}\n`);
+  assert.equal(c().open, true, 'fewer than 12 characters: not the approval');
+  write(path.join(pd, '01-CONTEXT.md'), `# Context\n\n- D-1: Stack: ${STACK_FILE}\n\n${hash}\n`);
+  assert.equal(c().open, true, 'the hash on another line than the file: not the approval');
+  // an older approval: open
+  write(path.join(pd, '01-CONTEXT.md'), `# Context\n\n- D-1: Stack: ${STACK_FILE} @ ${'0'.repeat(12)}\n`);
+  assert.equal(c().open, true, 'an older hash: open');
+  assert.equal(c().why, `01-CONTEXT.md names an older approval of ${STACK_FILE}: the owner approved the stack again after it was written`);
   write(path.join(pd, '01-CONTEXT.md'), '# Context\n');
   assert.equal(c().open, true);
   // a plan exists: never opened
   write(path.join(pd, '01-01-PLAN.md'), '# plan\n');
-  assert.deepEqual(c(), { applies: true, open: false, why: '' }, 'a plan: never');
+  assert.deepEqual(c(), quiet, 'a plan: never');
 });
 
 test('roadmapFoundationPhase: the unticked Foundation phase', () => {

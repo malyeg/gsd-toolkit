@@ -243,26 +243,43 @@ export function stackStep(checkout: string, pd: string, n: string, main: string 
 export type StackCarry = {
   /** the phase builds the owner's approved stack: discuss and the plan name the choice file */
   applies: boolean;
-  /** the `stack-context` step: CONTEXT.md is there, no plan yet, and it does not name the choice file */
+  /** the `stack-context` step: CONTEXT.md is there, no plan yet, and it does not name the current approval */
   open: boolean;
   why: string;
+  /** the line CONTEXT.md carries for the current approval ('' when the step does not apply) */
+  line: string;
 };
+
+/** how much of the approved `hash:` CONTEXT.md names: the first 12 characters (more may be written) */
+export const STACK_HASH_SHORT = 12;
+
+/** the line a phase's CONTEXT.md carries for the owner's current approval of the stack */
+export function stackContextLine(hash: string): string {
+  return `Stack: ${STACK_FILE} @ ${hash.slice(0, STACK_HASH_SHORT)}`;
+}
 
 /**
  * THE answer to "does the owner's approved stack reach this phase's discuss and plan" (checkout =
  * the phase's own checkout, pd = its folder or '', P = the folder's prefix). It applies to the
  * phase the `stack` step was for (a Foundation title, no code in the main checkout) once the
  * choice is `ok`. It is open when `<P>-CONTEXT.md` is there, no plan exists yet, and CONTEXT.md
- * does not name STACK-CHOICE.md: gsd-core's planner reads CONTEXT.md, never the choice file.
- * Never open once a plan exists. Unlike stackStep it never refuses discuss (discuss writes
- * CONTEXT.md); under `flow = strict` the guard refuses `/gsd-plan-phase` only.
+ * has no line naming STACK-CHOICE.md together with the approval it was written from: a hex word of
+ * at least 12 characters (STACK_HASH_SHORT) on that line that starts the current `hash:` (the
+ * line `stackContextLine` gives, `Stack: .planning/STACK-CHOICE.md @ <first 12 of hash:>`). So a
+ * re-approval after discuss opens the step again: the old parts in CONTEXT.md are replaced.
+ * gsd-core's planner reads CONTEXT.md, never the choice file. Never open once a plan exists.
+ * Unlike stackStep it never refuses discuss (discuss writes CONTEXT.md); under `flow = strict` the
+ * guard refuses `/gsd-plan-phase` only.
  */
 export function stackCarry(checkout: string, pd: string, n: string, P: string, main: string = findMain(checkout) || checkout): StackCarry {
-  const none: StackCarry = { applies: false, open: false, why: '' };
+  const none: StackCarry = { applies: false, open: false, why: '', line: '' };
   if (!isReservedTitle(RESERVED_FOUNDATION, phaseTitle(checkout, n))) return none;
-  if (stackState(checkout) !== 'ok') return none;
+  const sr = stackRead(checkout);
+  if (sr.state !== 'ok') return none;
   if (repoHasCode(main)) return none;
-  const quiet: StackCarry = { applies: true, open: false, why: '' };
+  const hash = sr.doc.hash.toLowerCase();
+  const line = stackContextLine(hash);
+  const quiet: StackCarry = { applies: true, open: false, why: '', line };
   if (pd === '') return quiet;
   let files: string[] = [];
   try {
@@ -278,6 +295,13 @@ export function stackCarry(checkout: string, pd: string, n: string, P: string, m
   } catch {
     return quiet;
   }
-  if (ctx.includes(STACK_FILE.slice(STACK_FILE.lastIndexOf('/') + 1))) return quiet;
-  return { applies: true, open: true, why: `${P}-CONTEXT.md does not name ${STACK_FILE}: the owner's approved stack is not in its locked decisions` };
+  const base = STACK_FILE.slice(STACK_FILE.lastIndexOf('/') + 1);
+  const named = lf(ctx)
+    .split('\n')
+    .filter((l) => l.includes(base));
+  if (named.length === 0) return { applies: true, open: true, why: `${P}-CONTEXT.md does not name ${STACK_FILE}: the owner's approved stack is not in its locked decisions`, line };
+  const words = named.flatMap((l) => (l.match(/[0-9a-fA-F]+/g) ?? []).filter((w) => w.length >= STACK_HASH_SHORT));
+  if (words.some((w) => hash.startsWith(w.toLowerCase()))) return quiet;
+  if (words.length === 0) return { applies: true, open: true, why: `${P}-CONTEXT.md names ${STACK_FILE} but not the approval it was written from (no "${line}" line)`, line };
+  return { applies: true, open: true, why: `${P}-CONTEXT.md names an older approval of ${STACK_FILE}: the owner approved the stack again after it was written`, line };
 }

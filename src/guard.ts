@@ -9,7 +9,7 @@
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { WIN } from './spawn.ts';
 import path from 'node:path';
-import { chomp, confGet, findMain, git, installCmd, isDir, isFile, reviewsProblem, toolkitRepo, validationProblem } from './common.ts';
+import { chomp, confGet, findMain, git, installCmd, isDir, isFile, planReviewPast, reviewsProblem, toolkitRepo, validationPast, validationProblem } from './common.ts';
 import { unmarkedDone } from './roadmap.ts';
 import { uiAgree, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
 import { domainGate } from './domain.ts';
@@ -417,6 +417,13 @@ export function guard(opts: GuardOpts): GuardResult {
     if (pdir === '') return null;
     const ua = uiAgree(dir, pdir, P);
     if (!ua.open) return null;
+    // a recorded "screens: yes" with no UI-SPEC yet: the spec comes first, then the yes
+    if (ua.state === 'nospec') {
+      return block(
+        `BLOCKED (flow = strict): /${shown} ${N} comes after the user's yes to the screens — ${ua.why}.`,
+        `Run: gsdt-flow-next ${N} and do the steps it names first (design-system and layout when open, then /gsd-ui-phase ${N}, then ui-agree)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+      );
+    }
     return block(
       `BLOCKED (flow = strict): /${shown} ${N} comes after the user's yes to the screens — ui-agree is open: ${ua.why}.`,
       `Run: gsdt-flow-next ${N} and do the ui-agree step first (show the user the screens; only after the yes: gsdt-ui agree ${N} --by "<who: their words>")   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
@@ -428,7 +435,7 @@ export function guard(opts: GuardOpts): GuardResult {
     if (!sc.open) return null;
     return block(
       `BLOCKED (flow = strict): /${shown} ${N} comes after the owner's approved stack is in ${P}-CONTEXT.md — ${sc.why}.`,
-      `Run: gsdt-flow-next ${N} and do the stack-context step first (add the parts of ${STACK_FILE} to ${P}-CONTEXT.md as locked decisions)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+      `Run: gsdt-flow-next ${N} and do the stack-context step first (write "${sc.line}" into ${P}-CONTEXT.md, then the parts of ${STACK_FILE} as locked decisions, replacing an older stack line and parts)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
     );
   };
   let r: GuardResult | null;
@@ -453,14 +460,9 @@ export function guard(opts: GuardOpts): GuardResult {
       if ((r = stackWaits())) return r;
       if ((r = need('REVIEWS.md', 'the cross-AI plan review', `/gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews`))) return r;
       const rp = reviewerFor(main, sessionProvider(env)).reviewer;
-      // a phase that ran a plan keeps the old answer for a file with no reviewer section
-      let ran = false;
-      try {
-        ran = readdirSync(pdir).some((f) => f.endsWith('-SUMMARY.md'));
-      } catch {
-        ran = false;
-      }
-      const why = reviewsProblem(`${pdir}/${P}-REVIEWS.md`, rp, ran);
+      // a phase past the review (planReviewPast: a plan ran, or the replan happened) keeps the old
+      // answer for a file with no reviewer section
+      const why = reviewsProblem(`${pdir}/${P}-REVIEWS.md`, rp, planReviewPast(dir, pdir, P));
       if (why !== null) {
         return block(
           `BLOCKED (flow = strict): /${shown} ${N} needs a usable ${P}-REVIEWS.md — ${why}.`,
@@ -485,7 +487,7 @@ export function guard(opts: GuardOpts): GuardResult {
     case 'gsd-secure-phase': {
       if ((r = need('REVIEW.md', 'the code review', `/gsd-code-review ${N}`))) return r;
       if (isFile(`${pdir}/${P}-UI-SPEC.md`) && (r = need('UI-REVIEW.md', 'ui-review (this phase has screens)', `/gsd-ui-review ${N}`))) return r;
-      const why = validationProblem(pdir, P, dir);
+      const why = validationProblem(pdir, P, dir, validationPast(pdir, P));
       if (why !== null) return block(`BLOCKED (flow = strict): /${shown} ${N} needs the test audit — ${why}.`, `Run: /gsd-validate-phase ${N}   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`);
       break;
     }

@@ -14,7 +14,7 @@
 //  - globs ($pd/$P-[0-9]*-PLAN.md, $P-*UAT.md, $P-*) list in BYTE order here; bash
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseDir, REVIEWS_NO_SECTION, reviewsProblem, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, commitTime, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseDir, planReviewPast, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
@@ -49,9 +49,10 @@ Order:
                with no code; before the plan)            gsdt-stack approve
   discuss      <P>-CONTEXT.md                             /gsd-discuss-phase
   keep         <P>-DOMAIN.md (the facts to keep)          the gsdt-domain skill
-  stack-context <P>-CONTEXT.md names .planning/STACK-CHOICE.md  add the approved
-               (the Foundation phase, stack approved,     parts as locked
-               before the plan)                           decisions
+  stack-context <P>-CONTEXT.md has the line "Stack:          the line, then the
+               .planning/STACK-CHOICE.md @ <first 12 of   approved parts as
+               hash:>" for the current approval (the     locked decisions
+               Foundation phase, before the plan)
   ui-decision  no UI-SPEC and no PLAN yet → the skill asks "screens?",  gsdt-ui screens
                then records it in <P>-SCREENS.md
   design-system .planning/design/DESIGN.md filled (screens,   gsdt-ui design
@@ -60,11 +61,15 @@ Order:
                (screens, before the UI-SPEC)
   ui-phase     <P>-UI-SPEC.md (screens only)              /gsd-ui-phase
   ui-agree     <P>-UI-AGREED.md: the user's yes to the    the user's yes, then
-               screens of that UI-SPEC (before the plan)  gsdt-ui agree
+               screens of that UI-SPEC (before the plan;  gsdt-ui agree
+               a recorded screens yes needs the UI-SPEC
+               first)
   plan         a <P>-NN-PLAN.md                           /gsd-plan-phase
   review       <P>-REVIEWS.md                             configured independent reviewer
                                                           + /gsd-plan-phase --reviews
   replan       a PLAN committed after REVIEWS.md            /gsd-plan-phase --reviews
+               (a REVIEWS.md with no reviewer section counts
+               once a plan ran or the replan happened)
   execute      a SUMMARY for every PLAN                   /gsd-execute-phase
   verifier     <P>-VERIFICATION.md exists                  (execute-phase re-run)
   gaps         <P>-VERIFICATION.md status gaps_found      --gaps / --gaps-only
@@ -76,12 +81,15 @@ Order:
                the requirements, no fail left (screens;
                the owner test, by the reviewer)
   verify-work  a <P>-*UAT.md not pending/partial          /gsd-verify-work
-               (the pages are checked before the user is asked to try them)
+               (the pages are checked before the user is asked to try them;
+               an owner test committed after the last UAT with unclear
+               lines opens it again for those lines)
   code-review  <P>-REVIEW.md; not clean → <P>-REVIEW-FIX  /gsd-code-review [--fix]
   ui-approve   <P>-UI-APPROVAL.md names that capture      gsdt-ui sheet, gsdt-ui approve
   ui-review    <P>-UI-REVIEW.md (screens only)            /gsd-ui-review
   validate     <P>-VALIDATION.md nyquist_compliant: true,  /gsd-validate-phase
-               or a "## Validation Audit" (manual-only left)
+               or a "## Validation Audit" with its result
+               under it (manual-only left)
                — not with workflow.nyquist_validation false
   secure       <P>-SECURITY.md, threats_open: 0           /gsd-secure-phase
   done         → gsdt-finish
@@ -410,7 +418,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
         emit('stack', '', `commit ${sf}`, `${sf} is ${stackWhat(SS.state)}; the owner chooses the stack — ${givens}, then delete its stub line`, snote);
         break;
       case 'unapproved':
-        emit('stack', '', `gsdt-stack approve --by "<who / the owner's words>", then commit ${sf}`, `show the owner the filled choices in ${sf} (each part, the pick, why, what is still open) and wait for the yes; never take a yes from memory, never approve for the owner`, `${snote}. After the yes, record the choice in this phase's CONTEXT.md as locked decisions (discuss)`);
+        emit('stack', '', `gsdt-stack approve --by "<who / the owner's words>", then commit ${sf}`, `show the owner the filled choices in ${sf} (each part, the pick, why, what is still open) and wait for the yes; never take a yes from memory, never approve for the owner`, `${snote}. After the yes, record the choice in this phase's CONTEXT.md (discuss): the line "Stack: ${sf} @ <the first 12 characters of hash:>", then each part as a locked decision`);
         break;
       case 'changed':
         emit('stack', '', `gsdt-stack approve, then commit ${sf}`, `${sf} changed after the owner approved it: show the owner what changed (git diff -- ${sf}: old → new, and what switching costs) and wait for the yes`, snote);
@@ -423,7 +431,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // the Foundation phase builds the owner's approved stack: it reaches CONTEXT.md (the planner never reads the choice file)
   const SC = stackCarry(REPO, pd, N, P);
   const research = '.planning/research/STACK.md';
-  const stackRead = SC.applies ? `. ${STACK_FILE} is the owner's approved stack: write its parts into ${P}-CONTEXT.md as locked decisions, naming the file; where ${research} differs, the choice file wins` : '';
+  const stackLocked = `the line "${SC.line}" (the file and its approved hash:), then each of its parts as a locked decision; where ${research} differs, the choice file wins`;
+  const stackRead = SC.applies ? `. ${STACK_FILE} is the owner's approved stack: write into ${P}-CONTEXT.md ${stackLocked}` : '';
   // the agreed brief of the work (gsdt-start --brief) is the scope: read first
   if (has('BRIEF.md')) reads.unshift(`${relPd}/${P}-BRIEF.md (the agreed brief: the scope; do not ask again what it answers)`);
   const discussNote = `${reads.length > 0 ? `run it live — never auto-answer. First read ${reads.join(' and ')}` : 'run it live — never auto-answer'}${stackRead}`;
@@ -431,7 +440,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // 2b keep — right after discuss, its own checked step (a then= line would disappear with CONTEXT.md)
   if (DG.rest.includes('keep')) domainEmit('keep', DG.step === 'keep');
   // 2c stack-context — a CONTEXT.md written without the approved stack (src/stack.ts stackCarry): before the plan
-  if (SC.open) emit('stack-context', '', `commit ${relPd}/${P}-CONTEXT.md`, '', `${SC.why}. Add each part of ${STACK_FILE} to ${relPd}/${P}-CONTEXT.md as a locked decision, naming the file; where ${research} differs, the choice file wins`);
+  if (SC.open) emit('stack-context', '', `commit ${relPd}/${P}-CONTEXT.md`, '', `${SC.why}. Write into ${relPd}/${P}-CONTEXT.md ${stackLocked}. After a new approval, replace the old stack line and parts there, never add to them`);
   // 3 screens?
   const planFiles = (): string[] => {
     const re = new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
@@ -513,12 +522,13 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     emit('ui-phase', `/gsd-ui-phase ${N}`, '', 'run it now, without asking first; the next step (ui-agree) asks the user to agree the screens', uiNote);
   }
   // 4b ui-agree — the user's yes to the screens the UI-SPEC describes, recorded before the plan
-  // (src/ui.ts uiAgree, THE answer). A phase with a plan is never held to it.
+  // (src/ui.ts uiAgree, THE answer). A phase with a plan is never held to it. With no UI-SPEC yet
+  // (a recorded "screens: yes") ui-phase above comes first; --all previews this step after it.
   if (UI === 'yes' && PLANS === '') {
     const UA = uiAgree(REPO, pd, P);
     if (UA.open || (ALL && !has('UI-SPEC.md'))) {
       const arel = `${relPd}/${P}-UI-AGREED.md`;
-      emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>", then commit ${arel}`, `show the user the screens ${P}-UI-SPEC.md describes — per page: what is on it top to bottom, the main button, and what differs from the chosen sketch — and wait for the yes; never take a yes from memory`, UA.open ? `${UA.why}. The plan comes after the yes` : 'after the UI-SPEC: the plan comes after the yes');
+      emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>", then commit ${arel}`, `show the user the screens ${P}-UI-SPEC.md describes — per page: what is on it top to bottom, the main button, and what differs from the chosen sketch — and wait for the yes; never take a yes from memory`, UA.open && has('UI-SPEC.md') ? `${UA.why}. The plan comes after the yes` : 'after the UI-SPEC: the plan comes after the yes');
     }
   }
   // 5 plan — always settle the research question, or plan-phase stops to ask
@@ -537,9 +547,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // usage limit) is no review: same test as the guard (gsd_reviews_problem).
   const reviewsFile = `${pd}/${P}-REVIEWS.md`;
   let revBad = '';
-  // a phase that ran a plan keeps the old answer for a file with no reviewer section (never pulled back)
-  const ranPlan = names(pd).some((n) => n.endsWith('-SUMMARY.md'));
-  if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP, ranPlan) ?? '');
+  // a phase past the review (a plan ran, or the replan happened: planReviewPast, src/common.ts) keeps
+  // the old answer for a file with no reviewer section (never pulled back)
+  if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP, planReviewPast(REPO, pd, P)) ?? '');
   if (!has('REVIEWS.md') || revBad !== '') {
     const flag = providerReviewFlag(RP);
     const reviewRun = flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
@@ -562,17 +572,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // 6b replan — the --reviews replan leaves no artifact of its own, so use git:
   // a plan committed after REVIEWS.md means it happened (commit_docs is on in a
   // GSD repo). Same commit counts as done; REVIEWS.md uncommitted = not yet.
+  // reviewReplanned (src/common.ts) is the one definition.
   if (has('REVIEWS.md') && revBad === '' && PLANS !== '') {
-    const ct = (file: string): string => chomp(git(REPO, ['log', '-1', '--format=%ct', '--', file]).stdout);
-    const rt = ct(reviewsFile);
-    let pt = 0n;
-    for (const f of planFiles()) {
-      if (!isFile(f)) continue;
-      const t = ct(f);
-      const tn = t === '' ? 0n : BigInt(t);
-      if (tn > pt) pt = tn;
-    }
-    if (rt === '' || pt < BigInt(rt)) {
+    if (!reviewReplanned(REPO, pd, P)) {
       emit('replan', `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, 'REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans');
     }
   }
@@ -650,6 +652,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   let uats = '';
   let open = '';
   const uatPrefix = `${P}-`;
+  /** the newest commit time of a complete UAT file; -1n = one is not committed (it is current) */
+  let uatTime = 0n;
   for (const n of names(pd)) {
     // "$pd/$P"-*UAT.md: P- then anything (even nothing) then UAT.md
     if (!(n.startsWith(uatPrefix) && n.endsWith('UAT.md') && n.length >= uatPrefix.length + 6)) continue;
@@ -657,11 +661,24 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     uats = 'yes';
     const st = frontmatterValue(`${pd}/${n}`, 'status');
     if (st === 'pending' || st === 'partial') open += ` ${n}(${st})`;
+    else if (uatTime >= 0n) {
+      const t = commitTime(REPO, `${pd}/${n}`);
+      uatTime = t === 0n ? -1n : t > uatTime ? t : uatTime;
+    }
+  }
+  // the owner test ran again after verify-work was complete and has unclear lines: those are asked
+  // again. By commit times: <P>-ACCEPTANCE.md committed after the newest complete UAT file. An
+  // uncommitted ACCEPTANCE.md or UAT file is taken as current: nothing reopens.
+  let accNewer = false;
+  if (uats === 'yes' && open === '' && askOnly !== '' && uatTime > 0n) {
+    accNewer = commitTime(REPO, `${pd}/${P}-ACCEPTANCE.md`) > uatTime;
   }
   if (uats === '') {
     emit('verify-work', `/gsd-verify-work ${N}`, '', '', `agent-driven UAT walk (Playwright/screenshots), recorded as agent-verified: start the app in this worktree first and try every item yourself; ask the user only what you could not check, and say what you already saw. Use headless Playwright (no window) — never the user's own browser (Claude in Chrome, the browser pane, open <url>)${UI === 'yes' && workflowFlag(REPO, 'deep_verify') !== 'true' ? '. Deep verify is off (workflow.deep_verify): turn it on in .planning/config.json so an agent clicks through the new screens before the walk' : ''}${askOnly}`);
   } else if (open !== '') {
     emit('verify-work', `/gsd-verify-work ${N}`, '', '', `open UAT items:${open}${askOnly}`);
+  } else if (accNewer) {
+    emit('verify-work', `/gsd-verify-work ${N}`, '', '', `${P}-ACCEPTANCE.md was committed after the last complete UAT: the owner test ran again and has unclear lines the user was not asked about${askOnly}`);
   }
   // 10 code review
   if (!has('REVIEW.md')) {
@@ -688,7 +705,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // 11b validate — every requirement gets a test (/gsd-validate-phase), after
   // all code fixes so the tests see the final code; before secure, the last
   // gate. Same test as the guard and doctor (gsd_validation_problem).
-  const valBad = validationProblem(pd, P, REPO);
+  const valBad = validationProblem(pd, P, REPO, validationPast(pd, P));
   if (valBad !== null) {
     emit('validate', `/gsd-validate-phase ${N}`, '', '', `${valBad}: find requirements without a test and write the missing tests (implementation files stay read-only). A gap the user leaves to a person is recorded as manual-only`);
   }

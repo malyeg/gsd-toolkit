@@ -227,25 +227,63 @@ describe('gsdt-flow-next — the approved stack reaches discuss and the plan', (
     assert.equal(stack(p.wt1, 'approve', '--by', 'the owner').status, 0);
     return p;
   };
+  /** the line CONTEXT.md carries for the current approval: the file and the first 12 of hash: */
+  const stackLine = (wt: string): string => `Stack: .planning/STACK-CHOICE.md @ ${(/^hash: ([0-9a-f]{64})$/m.exec(read(path.join(wt, FILE)))?.[1] ?? '').slice(0, 12)}`;
   it('discuss names the choice file; a CONTEXT.md without it opens stack-context; naming it closes it; the plan note', () => {
     const { wt1, wt2 } = approved('carry');
+    const line = stackLine(wt1);
     let o = next(wt1, '1').stdout;
     assert.deepEqual(vals(o, 'step'), ['discuss'], o);
-    has('discuss: the choice file', o, /^note=run it live — never auto-answer\. \.planning\/STACK-CHOICE\.md is the owner's approved stack: write its parts into 01-CONTEXT\.md as locked decisions, naming the file; where \.planning\/research\/STACK\.md differs, the choice file wins$/m);
+    has('discuss: the choice file and the exact line', o, `note=run it live — never auto-answer. .planning/STACK-CHOICE.md is the owner's approved stack: write into 01-CONTEXT.md the line "${line}" (the file and its approved hash:), then each of its parts as a locked decision; where .planning/research/STACK.md differs, the choice file wins\n`);
     hasnt('another phase: no choice file in its discuss', next(wt2, '2').stdout, 'STACK-CHOICE');
     write(path.join(wt1, PD1, '01-CONTEXT.md'), '# Context\n\n## Decisions\n\n- D-1: offline first\n');
     o = next(wt1, '1', '--no-ui').stdout;
     assert.deepEqual(vals(o, 'step'), ['stack-context'], o);
     assert.deepEqual(vals(o, 'run'), [], 'nothing to run');
     has('…then commit CONTEXT.md', o, /^then=commit \.planning\/phases\/01-foundation\/01-CONTEXT\.md$/m);
-    has('…the why and what to do', o, /^note=01-CONTEXT\.md does not name \.planning\/STACK-CHOICE\.md: the owner's approved stack is not in its locked decisions\. Add each part of \.planning\/STACK-CHOICE\.md to \.planning\/phases\/01-foundation\/01-CONTEXT\.md as a locked decision, naming the file/m);
+    has('…the why and what to do', o, `note=01-CONTEXT.md does not name .planning/STACK-CHOICE.md: the owner's approved stack is not in its locked decisions. Write into .planning/phases/01-foundation/01-CONTEXT.md the line "${line}" (the file and its approved hash:), then each of its parts as a locked decision; where .planning/research/STACK.md differs, the choice file wins. After a new approval, replace the old stack line and parts there, never add to them\n`);
     assert.deepEqual(steps(wt1, '1', '--no-ui').slice(0, 2), ['stack-context', 'plan'], 'before the plan');
+    // the file named, but no hash: still open, and the why says which is missing
     writeFileSync(path.join(wt1, PD1, '01-CONTEXT.md'), '# Context\n\n## Decisions\n\n- D-1: offline first\n- D-2: the stack of .planning/STACK-CHOICE.md, locked: Next.js, Postgres\n');
+    o = next(wt1, '1', '--no-ui').stdout;
+    assert.deepEqual(vals(o, 'step'), ['stack-context'], `named without the hash: open\n${o}`);
+    has('…the why: no approval named', o, `note=01-CONTEXT.md names .planning/STACK-CHOICE.md but not the approval it was written from (no "${line}" line)`);
+    writeFileSync(path.join(wt1, PD1, '01-CONTEXT.md'), `# Context\n\n## Decisions\n\n- D-1: offline first\n- D-2: ${line}\n  - web app: Next.js; database: Postgres\n`);
     o = next(wt1, '1', '--no-ui').stdout;
     assert.deepEqual(vals(o, 'step'), ['plan'], o);
     has('the plan follows the choice', o, /^note=the plan follows \.planning\/STACK-CHOICE\.md, the owner's approved stack \(locked in 01-CONTEXT\.md\); where \.planning\/research\/STACK\.md differs, the choice file wins$/m);
     write(path.join(wt2, '.planning/phases/02-catalog/02-CONTEXT.md'), '# ctx\n');
     assert.deepEqual(vals(next(wt2, '2', '--no-ui').stdout, 'note'), [], 'another phase: the plan note is empty as before');
+    // the full hash counts too
+    const full = (/^hash: ([0-9a-f]{64})$/m.exec(read(path.join(wt1, FILE)))?.[1] ?? '');
+    writeFileSync(path.join(wt1, PD1, '01-CONTEXT.md'), `# Context\n\nStack: .planning/STACK-CHOICE.md @ ${full}\n`);
+    assert.deepEqual(vals(next(wt1, '1', '--no-ui').stdout, 'step'), ['plan'], 'the full hash: closed');
+  });
+
+  it('a re-approval after discuss opens stack-context again until CONTEXT.md names the new hash', () => {
+    const { wt1 } = approved('carry-reapprove', 'base = develop\ninstall = none\nflow = strict\n');
+    const old = stackLine(wt1);
+    writeFileSync(path.join(wt1, PD1, '01-CONTEXT.md'), `# Context\n\n- D-1: ${old}\n  - database: Postgres\n`);
+    assert.deepEqual(vals(next(wt1, '1', '--no-ui').stdout, 'step'), ['plan'], 'the current hash: closed');
+    // the owner switches the database and approves again
+    writeFileSync(path.join(wt1, FILE), read(path.join(wt1, FILE)).replace('Postgres — SQL', 'MySQL — SQL'));
+    assert.equal(stack(wt1, 'approve', '--by', 'the owner').status, 0);
+    const now = stackLine(wt1);
+    assert.notEqual(now, old);
+    const o = next(wt1, '1', '--no-ui').stdout;
+    assert.deepEqual(vals(o, 'step'), ['stack-context'], `an older hash: open\n${o}`);
+    has('…the why: an older approval', o, "note=01-CONTEXT.md names an older approval of .planning/STACK-CHOICE.md: the owner approved the stack again after it was written");
+    has('…the new line', o, `the line "${now}"`);
+    const g = gsdt('worktree-guard', ['--command', 'gsd-plan-phase', '--args', '1', '--repo', wt1]);
+    assert.equal(g.status, 2, `strict: the plan is refused\n${g.out}`);
+    has('…names the new line', g.stderr, `write "${now}" into 01-CONTEXT.md`);
+    writeFileSync(path.join(wt1, PD1, '01-CONTEXT.md'), `# Context\n\n- D-1: ${now}\n  - database: MySQL\n`);
+    assert.deepEqual(vals(next(wt1, '1', '--no-ui').stdout, 'step'), ['plan'], 'the new hash: closed');
+    assert.equal(gsdt('worktree-guard', ['--command', 'gsd-plan-phase', '--args', '1', '--repo', wt1]).status, 0, '…the plan runs');
+    // a plan exists: never open, whatever CONTEXT.md says
+    writeFileSync(path.join(wt1, PD1, '01-CONTEXT.md'), `# Context\n\n- D-1: ${old}\n`);
+    write(path.join(wt1, PD1, '01-01-PLAN.md'), '# plan\n');
+    assert.ok(!steps(wt1, '1', '--no-ui').includes('stack-context'), 'a plan: never');
   });
 
   it('never once a plan exists, never in a repo with code, never before the yes', () => {
@@ -277,8 +315,8 @@ describe('gsdt-flow-next — the approved stack reaches discuss and the plan', (
     assert.equal(g.status, 2, g.out);
     has('the plan is refused', g.stderr, "BLOCKED (flow = strict): /gsd-plan-phase 1 comes after the owner's approved stack is in 01-CONTEXT.md — 01-CONTEXT.md does not name .planning/STACK-CHOICE.md");
     has('…the way out', g.stderr, 'Run: gsdt-flow-next 1 and do the stack-context step first');
-    writeFileSync(path.join(wt1, PD1, '01-CONTEXT.md'), '# Context\n\n- D-1: the stack of .planning/STACK-CHOICE.md (locked)\n');
-    assert.equal(guard('gsd-plan-phase', '1').status, 0, 'named: the plan runs');
+    writeFileSync(path.join(wt1, PD1, '01-CONTEXT.md'), `# Context\n\n- D-1: ${stackLine(wt1)} (locked)\n`);
+    assert.equal(guard('gsd-plan-phase', '1').status, 0, 'named with the current hash: the plan runs');
   });
 });
 
