@@ -115,6 +115,20 @@ start: /visits
 
 - Every requirement gets at least one scenario or a "cannot test" line. One
   scenario should be the way the rule most often goes wrong.
+- **Requirement ids** (2026-12-12): coverage is counted against what was
+  agreed, not against the lines the reviewer chose to write. `acceptReqs`
+  gives each requirement a stable id: the ids the text already has
+  (`R1:`, `**REQ-01**:`), else its numbered lines (in the `## Requirements`
+  section of a SPEC when it has one, else the whole text: a roadmap section's
+  success criteria) numbered `R1`, `R2`, … in file order, else its outer
+  bullets. The same text gives the same ids (the spec hash pins the text); the
+  SPEC is never rewritten. The room's `REQUIREMENTS.md` lists them at its end;
+  a scenario's `req:` names its ids (`req: R1 "<quote>"`), and so does a
+  "cannot test" line (`- R4 "<quote>" — why`). An answer that leaves an id out
+  (or a `req:` with no id) is sent back once with the list; what is still out
+  after that is recorded as `no test`, never an error. `<P>-ACCEPTANCE-TESTS.md`
+  keeps the ids it was written against under `## Requirements`. No ids found
+  (only a goal): the lines are counted as before.
 - At most 15 scenarios. No `budget:` (the look already counts the steps). A
   scenario may only look (`see:` steps); no `{env:…}`, no `## Sign in`.
 - `uiTasksText` parses it in its accept mode (`req:` needed, `budget:` not);
@@ -140,8 +154,40 @@ check, a `see:` that changes nothing adds none; here the judge must see that
 each `see:` was found). The pictures go to
 `<P>-SHOTS/accept/` (git-ignored, like the others), with `WALK.md` beside them:
 the capture, the check's `code:`, the width, and per scenario its hash, done or
-where it stopped, and its pictures. A scenario whose text did not change is not
-walked again for the same capture, code and width.
+where it stopped, and its pictures, each with the sha256 of its content. A
+scenario whose text did not change is not walked again for the same capture,
+code and width.
+
+**Only what changed is judged again** (the owner's request, 2026-12-12: the
+judging is a paid model call; the walk is the toolkit's own and costs no
+tokens). A verdict stands as long as its scenario's own walk is the same. When
+the result is stale for the capture or the code (not the requirements: those
+start over), the kept scenarios are walked again, and each new walk is held
+against what `<P>-ACCEPTANCE.md` recorded at the judging under `## Walks
+judged`: `- A1 | <scenario hash> | <walk print>`, the print being a hash of the
+scenario, the width, done or the same stop, and each picture's content
+(`acceptWalkSig`; the old picture files are overwritten by the new walk, so
+the record is what counts). Then (`acceptKeep`, inside `acceptStage`):
+
+- a scenario with the same print keeps its line as it is — a `fail` too, and
+  its `## Owner` line;
+- only the scenarios whose print changed go to the reviewer: the judge brief
+  names them and says the others are already judged and not asked (a line for
+  one of those is left out, never a problem). The "cannot test" lines are
+  asked again only when at least one scenario's walk changed;
+- when no print changed (stage `kept`): no room, no wall check, no reviewer
+  call. The file is written again with the new `capture:` / `code:`, `kept:`
+  (every id) and `judged:` (the date of the last judging), and one line saying
+  the screens are the same; the run prints "N scenario(s) walked again: all
+  screens the same, the verdicts stand — no reviewer call" and exits as the
+  kept result does (an unanswered `fail` still exits 1).
+- Never the same: a picture with no hash (a `WALK.md` from before them), a
+  walk with no picture, a file with no `## Walks judged` (from before it: its
+  lines are judged again once), a scenario changed in the tests file (its hash
+  is in the print), another width, a `status: error` or `retry` file, other
+  requirements. `--fresh` starts over. With the same capture and code a
+  scenario edited in the tests file is walked and judged again; the others
+  stand.
 
 A `{env:NAME}` value stays in the runner. The reviewer never gets `## Sign in`.
 
@@ -153,6 +199,11 @@ one line per scenario and per "cannot test" line:
 - `pass` — the pictures show the requirement holds;
 - `fail` — they show it does not, or the step could not be done because the
   thing is not there;
+- a scenario whose walk stopped before its end (`done` false) cannot `pass`,
+  whatever its stop picture shows: only `fail`, `unclear` or `retry`. The
+  judge brief names those scenarios; a `pass` for one is sent back once
+  (`acceptJudgeParse`, `stopped`). Only new answers are read so: a result file
+  already written is not read again;
 - `retry` — "my steps were wrong" (a wrong name), with the new steps. Walked
   and judged once more; a second miss is `unclear`;
 - `unclear` — it cannot be seen on a screen, or the pictures do not settle it.
@@ -186,9 +237,22 @@ date: 2026-12-09
 - A2 | fail | A visit cannot be booked in the past | 2020-01-01 was saved (a2-4.png)
 - A3 | unclear | The patient gets a text message | not on a screen
 
+## Requirements
+- R1 | passed | A1 | The receptionist can book a visit in three steps
+- R2 | failed | A2 | A visit date is today or later
+- R3 | needs other evidence | A3 | The patient gets a text message
+- R4 | no test | - | A visit can be moved
+
 ## Owner
 - A2: accepted 2026-12-09 Mohamed: past dates are for back-office entry
 ```
+
+`## Requirements` (written since the ids; a file without it is read as
+before): per requirement id, `passed` (every line naming it passed), `failed`
+(a line naming it failed), `needs other evidence` (only `unclear` or "cannot
+test" lines, or a pass mixed with an unclear), `no test` (nothing names it). A
+`no test` never fails the step by itself; the status rules are unchanged.
+`## Walks judged` (§3) follows `## Owner`.
 
 The toolkit writes it from the reviewer's answers; the scenarios are kept next
 to it in `<P>-ACCEPTANCE-TESTS.md`. `acceptanceProblem` (`src/common.ts`, next
@@ -238,8 +302,9 @@ open" (as `stackStep` is for the stack). States: `none` → `missing` → `stale
   code, even when the pictures are byte-identical; compared as `uiCheckState`
   does: when either side has no `+`, only the code hash). A file with no
   `code:` line (written before the line) is not stale for it. A changed
-  capture or code re-runs the walk and run 2 with the kept scenarios; changed
-  requirements re-run everything (`--fresh` forces that). An audit has no
+  capture or code re-runs the walk with the kept scenarios, and run 2 only for
+  those whose walk changed (§3; none changed: no run 2); changed requirements
+  re-run everything (`--fresh` forces that). An audit has no
   check and writes no `code:` line.
 - `failed`: a `fail` line with no `## Owner` line, or `status: error`.
 - `missing` also when the file does not count (`acceptanceProblem`: a usage
@@ -254,12 +319,17 @@ Order: … `ui-check` → `ui-look` → **`acceptance`** → `verify-work` →
   pages is given with them in view.
 - `passed` means only that no line failed. Wherever the result is summed up
   for a person (the last lines of `gsdt-accept run` and `audit`, `status`,
-  the sheet, the `verify-work` note) it also says how much was judged on a
-  screen ("12 of 28 judged on a screen; 16 not judged: the user checks them
-  in verify-work", `acceptCoverage`), and when the `unclear` lines are more
-  than those judged on a screen (pass + fail), a warning line says so ("no
-  line failed" only when none did). The file, the verdicts and
-  the gate are unchanged.
+  the sheet, the `verify-work` note) it also says how much of what was agreed
+  was seen on a screen, counted against the requirements (`acceptCoverage`
+  with the file's `## Requirements`): "5 of 8 requirements seen working on a
+  screen; 1 failed; 1 needs other evidence; 1 has no test: R7", and a warning
+  line when most requirements were not seen (needs other evidence + no test
+  more than passed + failed; "no line failed" only when none did). The
+  requirements with no test are listed too, and `verify-work` asks the user
+  about them with the `unclear` lines. A file from before the ids keeps the
+  old line ("12 of 28 judged on a screen; 16 not judged: the user checks them
+  in verify-work", warning when the `unclear` lines outnumber pass + fail).
+  The file, the verdicts and the gate are unchanged.
 - Default: the flow orders the step and the finish warns. With
   `flow = strict`: the guard refuses `/gsd-verify-work` while the step is open,
   and `flowFinishGate` refuses the finish. Doctor T040 lists a merged phase's
@@ -402,7 +472,10 @@ As built (part 4):
 ## Risks
 
 - **Cost.** Two reviewer runs and one walk per phase with screens; three runs
-  when a scenario is retried. After a code change: one walk and one run.
+  when a scenario is retried. After a code change: one walk, and one run only
+  when a scenario's screens changed (for those scenarios). A walk that writes
+  to the app (a counter, a list that grows) or shows the time changes its own
+  pictures: those scenarios are judged again.
 - **A wrong `fail`.** The reviewer misreads a picture or a requirement. The
   retry catches wrong steps; `--overrule` with the owner's yes catches the
   rest.

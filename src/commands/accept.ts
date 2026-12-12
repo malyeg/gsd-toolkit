@@ -38,7 +38,9 @@ Usage:
                      run the test: <P>-ACCEPTANCE-TESTS.md (the scenarios) and
                      <P>-ACCEPTANCE.md (one line per scenario: pass, fail or
                      unclear). A new capture, or a check on changed code,
-                     walks and judges the kept scenarios again; changed
+                     walks the kept scenarios again; only those whose
+                     pictures changed are judged again (none changed: no
+                     reviewer call, the verdicts stand); changed
                      requirements (or --fresh) start over. One retry round
                      for scenarios whose steps were wrong. Only "cannot test"
                      lines: nothing to walk, each is recorded unclear
@@ -53,7 +55,14 @@ Usage:
                      in the main checkout on the base; it prints the commit
                      line and never commits
   gsdt-accept status [<N>]
-                     the state of the step and the result lines (read-only)
+                     the state of the step, the result lines and, per
+                     requirement id, passed / failed / needs other evidence /
+                     no test (read-only)
+
+Coverage is counted against the agreed requirements: each gets an id (the
+ones the text has, else its numbered lines R1, R2, …); a scenarios answer
+that leaves an id out is sent back once; what is still out is recorded as
+no test (never a fail by itself) and verify-work asks the user about it.
 
   <N>      phase number; default: from the current phase-<N>-* branch
   --repo   the checkout to work in (default: the current one)
@@ -157,7 +166,7 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
     const cs = uiCheckState(top, pd, p);
     if (cs !== 'passed') throw new AcceptCannot('no-check', `the UI check is ${cs}: the test starts from the pictures of a passed check`, `gsdt-ui check ${n}`);
     const capture = uiFm(F.check, 'capture');
-    // the check's inputs hash: the same pictures from changed code are walked and judged again
+    // the check's inputs hash: changed code walks again; only the walks that changed are judged again
     const code = uiFm(F.check, 'code');
     const width = acceptWidth(F.layout);
     const st = acceptStage(paths, spec, capture, width, o.fresh, code);
@@ -199,6 +208,9 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
       say(`✔ the answer is in. Next, ${res.what}: give a fresh helper the text of ${cmd} --print-brief, then: ${cmd} --from <file> --reviewer "<who> (fallback: <why>)"`);
       return 0;
     }
+    if (res.kept !== undefined) {
+      say(`✔ ${res.kept.walked} scenario(s) walked again: all screens the same, the verdicts stand — no reviewer call (last judged ${res.kept.judged})`);
+    }
     return report(F, rel, n, res.results, res.owner);
   } catch (e) {
     if (e instanceof AcceptCannot) return cannot(e);
@@ -219,7 +231,10 @@ function report(F: AcceptFiles, rel: (f: string) => string, n: string, results: 
   say(`${open.length > 0 ? '✖' : '✔'} ${rel(F.acc)}: ${count('pass')} pass, ${count('fail')} fail, ${count('unclear')} unclear — commit it with ${rel(F.tests)}`);
   for (const r of results.filter((x) => x.verdict === 'fail')) say(`  ✖ ${r.id} ${r.name}: ${r.saw}${r.picture !== '' ? ` (${r.picture})` : ''}${over.has(r.id) ? ' — accepted by the owner' : ''}`);
   for (const r of results.filter((x) => x.verdict === 'unclear')) say(`  ? ${r.id} ${r.name}: ${r.saw}`);
-  const cov = acceptCoverage(results);
+  // counted against the requirements when the file records them (since the ids), else the lines
+  const reqs = acceptParse(readText(F.acc)).reqs;
+  for (const q of reqs.filter((x) => x.state === 'no test')) say(`  ? ${q.id} ${q.text}: no scenario tested it`);
+  const cov = acceptCoverage(results, undefined, reqs);
   say(`  ${cov.line}`);
   if (cov.warning !== '') say(`  ⚠ ${cov.warning}`);
   if (open.length > 0) {
@@ -227,7 +242,7 @@ function report(F: AcceptFiles, rel: (f: string) => string, n: string, results: 
     say(`  then gsdt-accept run ${n} again. The owner accepts a fail with: gsdt-accept overrule ${n} <A-id> --by "<who>: <why>"`);
     return 1;
   }
-  if (count('unclear') > 0) say('  verify-work asks the user only the unclear lines');
+  if (count('unclear') > 0 || cov.untested.length > 0) say(`  verify-work asks the user only the unclear lines${cov.untested.length > 0 ? ' and the requirements with no test' : ''}`);
   return 0;
 }
 
@@ -280,7 +295,8 @@ function doOverrule(repo: string, n0: string, id0: string, by0: string): number 
   if (d.owner.some((x) => x.id === id)) die(`${id} already has the owner's word: ${d.owner.find((x) => x.id === id)?.text}`);
   const owner = [...d.owner, { id, text: `accepted ${domainToday()} ${by}` }];
   const h = (k: string): string => d.header.get(k) ?? '';
-  writeFileSync(F.acc, acceptText({ n, p, reviewer: h('reviewer'), sameAi: h('same-ai') === 'yes', status: h('status') as 'passed' | 'failed', capture: h('capture'), code: h('code'), spec: h('spec'), read: h('read'), date: h('date'), results: d.results, owner }));
+  writeFileSync(F.acc, acceptText({ n, p, reviewer: h('reviewer'), sameAi: h('same-ai') === 'yes', status: h('status') as 'passed' | 'failed', capture: h('capture'), code: h('code'), spec: h('spec'), read: h('read'), date: h('date'), results: d.results, owner,
+    walks: d.walks, reqs: d.reqs, kept: h('kept').split(/[ \t]+/).filter((x) => x !== ''), judged: h('judged') }));
   if (landed) {
     say(`✔ ${rel(F.acc)}: ${id} accepted by the owner (${by}) — commit it on the base:`);
     say(`  git add ${shellQuote(rel(F.acc))} && git commit -m "accept: phase ${n} ${id} accepted by the owner"`);
@@ -310,14 +326,19 @@ function doStatus(repo: string, n0: string): number {
     const over = new Map(d.owner.map((x) => [x.id, x.text] as [string, string]));
     for (const r of d.results) say(`  ${r.id} | ${r.verdict} | ${r.name} | ${r.saw}${r.picture !== '' ? ` (${r.picture})` : ''}${over.has(r.id) ? ` — owner: ${over.get(r.id)}` : ''}`);
     if (d.results.length > 0) {
-      const cov = acceptCoverage(d.results);
+      const cov = acceptCoverage(d.results, undefined, d.reqs);
       say(`judged      ${cov.line}`);
       if (cov.warning !== '') say(`⚠           ${cov.warning}`);
     }
+    if (d.reqs.length > 0) {
+      say('requirements');
+      for (const q of d.reqs) say(`  ${q.id} | ${q.state} | ${q.by.length > 0 ? q.by.join(', ') : '-'} | ${q.text}`);
+    }
   }
-  if (s.unclear.length > 0) {
+  const ask = [...s.unclear, ...(s.untested ?? []).map((x) => `${x} (no scenario tested it)`)];
+  if (ask.length > 0) {
     say('unclear     verify-work asks the user only these:');
-    for (const u of s.unclear) say(`  ? ${u}`);
+    for (const u of ask) say(`  ? ${u}`);
   }
   return 0;
 }
@@ -533,7 +554,9 @@ function doAudit(repo: string, o: AuditOpts): number {
     say(`${count('fail') > 0 ? '✖' : '✔'} the owner test of ${label}: ${count('pass')} pass, ${count('fail')} fail, ${count('unclear')} unclear — ${P.acc}`);
     for (const r of res.results.filter((x) => x.verdict === 'fail')) say(`  ✖ ${r.id} ${r.name}: ${r.saw}${r.picture !== '' ? ` (walk/${r.picture})` : ''}`);
     for (const r of res.results.filter((x) => x.verdict === 'unclear')) say(`  ? ${r.id} ${r.name}: ${r.saw}`);
-    const cov = acceptCoverage(res.results, 'check them by hand');
+    const reqs = acceptParse(readText(P.acc)).reqs;
+    for (const q of reqs.filter((x) => x.state === 'no test')) say(`  ? ${q.id} ${q.text}: no scenario tested it`);
+    const cov = acceptCoverage(res.results, 'check them by hand', reqs);
     say(`  ${cov.line}`);
     if (cov.warning !== '') say(`  ⚠ ${cov.warning}`);
     say(count('fail') > 0 ? `  the fixes, one per fail line: ${fixes} (gsdt-batch --file ${q(fixes)})` : `  nothing to fix: ${fixes}`);

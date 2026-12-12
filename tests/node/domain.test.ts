@@ -847,7 +847,8 @@ describe('the fold in the finish', () => {
 // ── gsdt-accept: the owner test (docs/plan-acceptance.md) ───────────────────
 
 // The walk: stands in for src/ui-check.ts in its accept mode. One picture per step; a scenario
-// named in WALK_STOP stops at its first step. Logs the ids it walked.
+// named in WALK_STOP stops at its first step; one named in WALK_SALT gets other picture content
+// (its screens changed). Logs the ids it walked.
 const WALKER = stubNode(STUBS, 'walker', `
 const fs = require('fs'), path = require('path');
 const job = process.argv[2];
@@ -857,6 +858,7 @@ const out = val('out');
 if (process.env.WALK_LOG) fs.appendFileSync(process.env.WALK_LOG, fs.readFileSync(job, 'utf8') + '\\n=====\\n');
 if (process.env.WALK_MODE === 'cannot') { fs.writeFileSync(path.join(out, 'error.txt'), 'Playwright not found in this project\\n'); process.exit(2); }
 const stop = (process.env.WALK_STOP || '').split(',');
+const salt = (process.env.WALK_SALT || '').split(',');
 const tasks = rows.filter((r) => r[0] === 'task').map((r) => JSON.parse(r[1]));
 const walks = [], shots = [], fails = [];
 for (const t of tasks) {
@@ -864,7 +866,7 @@ for (const t of tasks) {
   const n = stop.includes(t.id) ? 1 : t.steps.length;
   for (let i = 1; i <= n; i++) {
     const f = t.id.toLowerCase() + '-' + i + '.png';
-    fs.writeFileSync(path.join(out, f), 'png ' + t.id + ' ' + i + '\\n');
+    fs.writeFileSync(path.join(out, f), 'png ' + t.id + ' ' + i + (salt.includes(t.id) ? ' changed' : '') + '\\n');
     shots.push('- ' + t.id + ' | ' + w + ' | ' + i + ' | ' + t.steps[i - 1].verb + ': ' + t.steps[i - 1].arg + ' | ' + f);
   }
   walks.push('- ' + t.id + ' | ' + w + ' | ' + t.name + ' | ' + n + ' | - | ' + (n === t.steps.length ? 'done' : 'stopped at step 1'));
@@ -885,7 +887,7 @@ process.exit(fails.length ? 1 : 0);
 `);
 
 const SCEN = (a2 = '- click: New visit\n- fill: Date = yesterday\n- click: Save\n- see: The date is in the past'): string =>
-  `## Scenarios\n\n### A1: A visit can be booked\nreq: "A visit can be booked for today or later."\nstart: /visits\n- click: New visit\n- fill: Name = UAT Ada Lovelace\n- click: Save\n- see: Booked\n\n### A2: A date in the past is refused\nreq: "A visit can be booked for today or later."\nstart: /visits\n${a2}\n\n## Cannot test on a screen\n\n- "The receptionist is told by text message." — no screen shows a text message\n`;
+  `## Scenarios\n\n### A1: A visit can be booked\nreq: R1 "A visit can be booked for today or later."\nstart: /visits\n- click: New visit\n- fill: Name = UAT Ada Lovelace\n- click: Save\n- see: Booked\n\n### A2: A date in the past is refused\nreq: R1 "A visit can be booked for today or later."\nstart: /visits\n${a2}\n\n## Cannot test on a screen\n\n- R2 "The receptionist is told by text message." — no screen shows a text message\n`;
 const JUDGE = '## Results\n\n- A1 | pass | the list shows UAT Ada Lovelace, booked | a1-4.png\n- A2 | pass | the form says the date is in the past | a2-4.png\n- A3 | unclear | no picture shows a text message | -\n\n## Retry\n\nNone.\n';
 
 type Acc = { main: string; wt: string; pd: string; dir: string; walkLog: string };
@@ -975,7 +977,12 @@ describe('gsdt-accept', () => {
     has('ACC: A1 pass with its picture', a, /^- A1 \| pass \| .* \(a1-4\.png\)$/m);
     has('ACC: A3 unclear', a, /^- A3 \| unclear \|/m);
     has('the result line', r.stdout, '2 pass, 0 fail, 1 unclear');
-    has('…how much was judged on a screen', r.stdout, '  2 of 3 judged on a screen; 1 not judged: the user checks them in verify-work\n');
+    has('…how much was seen, counted against the requirements', r.stdout, '  1 of 2 requirements seen working on a screen; 1 needs other evidence (the user checks them in verify-work)\n');
+    has('TESTS: the requirement ids the reviewer was given', testsOf(ph), '## Requirements\n\nThe requirement ids the reviewer was given');
+    has('…R1 and R2, numbered from the SPEC', testsOf(ph), /^- R1: A visit can be booked for today or later\.\n- R2: The receptionist is told by text message\.$/m);
+    has('ACC: the record per requirement', accOf(ph), /^- R1 \| passed \| A1, A2 \| A visit can be booked for today or later\.\n- R2 \| needs other evidence \| A3 \| The receptionist is told by text message\.$/m);
+    has('run 1: the ids in the room', t.text, '## The requirement ids');
+    has('run 1: …and in the brief', t.input, 'Every requirement has an id (R1, R2)');
     hasnt('…no warning: fewer unclear than passed', r.stdout, '⚠');
     // done: nothing to do; status reads
     const again = accept(ph, ['run', '7']);
@@ -986,7 +993,8 @@ describe('gsdt-accept', () => {
     is('status: exit 0', s.status, 0, s.out);
     has('status: the state', s.stdout, 'ok');
     has('status: the lines', s.stdout, 'A3');
-    has('status: how much was judged', s.stdout, 'judged      2 of 3 judged on a screen; 1 not judged: the user checks them in verify-work');
+    has('status: how much was seen', s.stdout, 'judged      1 of 2 requirements seen working on a screen; 1 needs other evidence (the user checks them in verify-work)');
+    has('status: the requirements', s.stdout, '  R2 | needs other evidence | A3 | The receptionist is told by text message.');
     is('status changes nothing', accOf(ph), a);
   });
 
@@ -1013,10 +1021,13 @@ describe('gsdt-accept', () => {
     rmSync(ph.walkLog, { force: true });
     const n = accept(ph, ['run', '7']);
     is('rerun: exit 0 (the fail is overruled)', n.status, 0, n.out);
-    is('rerun: no new scenarios, only the judging', calls(ph).map((c) => c.stage).join(','), 'tests,judge,judge');
     is('rerun: both walked again', walkedIds(ph).join(','), 'A1,A2');
+    is('rerun: the same screens — no reviewer call', calls(ph).map((c) => c.stage).join(','), 'tests,judge');
+    has('rerun: says so', n.stdout, '2 scenario(s) walked again: all screens the same, the verdicts stand — no reviewer call');
     has('rerun: the new capture', accOf(ph), /^capture: capB$/m);
+    has('rerun: the fail kept', accOf(ph), /^- A2 \| fail \| /m);
     has('rerun: the owner line kept', accOf(ph), /^- A2: accepted .* Mohamed:/m);
+    has('rerun: status ok', accept(ph, ['status', '7']).stdout, /^state +ok$/m);
   });
 
   it('the retry round: new steps walked and judged once more; a second miss is unclear', () => {
@@ -1172,27 +1183,27 @@ describe('gsdt-accept', () => {
 
   it('only "cannot test" lines: no walk, no judging; each unclear; it counts (0 judged on a screen)', () => {
     const ph = accPhase();
-    write(path.join(ph.dir, 'tests.md'), '## Scenarios\n\nNone.\n\n## Cannot test on a screen\n\n- "The receptionist is told by text message." — no screen shows a text message\n- "A visit can be booked for today or later." — only in the database\n');
+    write(path.join(ph.dir, 'tests.md'), '## Scenarios\n\nNone.\n\n## Cannot test on a screen\n\n- R2 "The receptionist is told by text message." — no screen shows a text message\n- R1 "A visit can be booked for today or later." — only in the database\n');
     const r = accept(ph, ['run', '7']);
     is('exit 0', r.status, 0, r.out);
     is('one reviewer run: the scenarios only', calls(ph).map((c) => c.stage).join(','), 'tests');
     is('nothing walked', walkedIds(ph).join(','), '');
     const a = accOf(ph);
     has('ACC: passed', a, /^status: passed$/m);
-    has('ACC: each line unclear', a, /^- A1 \| unclear \| "The receptionist is told by text message\." — no screen shows a text message \| no screen can show it/m);
+    has('ACC: each line unclear', a, /^- A1 \| unclear \| R2 "The receptionist is told by text message\." — no screen shows a text message \| no screen can show it/m);
     has('…A2 too', a, /^- A2 \| unclear \|/m);
     has('the result line', r.stdout, '0 pass, 0 fail, 2 unclear');
-    has('…0 judged on a screen', r.stdout, '0 of 2 judged on a screen; 2 not judged: the user checks them in verify-work');
-    has('…the warning', r.stdout, '⚠ more lines are unclear (2) than were judged on a screen (0): no line failed');
+    has('…0 seen on a screen', r.stdout, '0 of 2 requirements seen working on a screen; 2 need other evidence (the user checks them in verify-work)');
+    has('…the warning', r.stdout, '⚠ no line failed, but most of what was agreed was not seen working on a screen: 2 of 2 requirements need other evidence or have no test');
     const s = accept(ph, ['status', '7']);
     has('status: ok', s.stdout, /^state +ok$/m);
-    has('status: verify-work asks these', s.stdout, '? A1 — "The receptionist is told by text message."');
+    has('status: verify-work asks these', s.stdout, '? A1 — R2 "The receptionist is told by text message."');
     const again = accept(ph, ['run', '7']);
     has('again: nothing to do', again.stdout, 'nothing to do');
     is('…no reviewer run', calls(ph).length, 1);
   });
 
-  it('the same pictures from changed code: stale, walked and judged again; the code: line', () => {
+  it('the same pictures from changed code: stale, walked again, the verdicts stand; the code: line', () => {
     const ph = accPhase();
     const checkAt = (): void => write(path.join(ph.pd, '07-UI-CHECK.md'), `---\nstatus: passed\ncapture: capA\ncode: ${uiInputsState(ph.wt, ph.pd, '07')}\n---\n\n## Shots\n\n- /visits | 375 | visits-375-aaaaaa.png\n`);
     checkAt();
@@ -1210,9 +1221,10 @@ describe('gsdt-accept', () => {
     const r = accept(ph, ['run', '7']);
     is('rerun: exit 0', r.status, 0, r.out);
     hasnt('…not "already holds"', r.stdout, 'already holds');
-    is('rerun: the kept scenarios judged again', calls(ph).map((c) => c.stage).join(','), 'tests,judge,judge');
     is('rerun: both walked again', walkedIds(ph).join(','), 'A1,A2');
+    is('rerun: the same pictures — no reviewer call', calls(ph).map((c) => c.stage).join(','), 'tests,judge');
     has('rerun: the new code', accOf(ph), new RegExp(`^code: ${code2.replace('+', '\\+')}$`, 'm'));
+    has('rerun: the step is ok', accept(ph, ['status', '7']).stdout, /^state +ok$/m);
     // a file from before the line: current, never pulled back
     write(path.join(ph.pd, '07-ACCEPTANCE.md'), accOf(ph).replace(/^code: .*\n/m, ''));
     write(path.join(ph.wt, 'app.js'), 'booking = fixed\n');
@@ -1225,6 +1237,64 @@ describe('gsdt-accept', () => {
     has('overrule kept the code: line', accOf(ph), /^code: .+\+/m);
   });
 
+  it('a new check: only the scenarios whose screens changed go to the reviewer; old files are judged again once', () => {
+    const ph = accPhase();
+    const check = (cap: string): void => void write(path.join(ph.pd, '07-UI-CHECK.md'), `---\nstatus: passed\ncapture: ${cap}\n---\n\n## Shots\n\n- /visits | 375 | visits-375-aaaaaa.png\n`);
+    is('a pass first', accept(ph, ['run', '7']).status, 0);
+    const walkMd = (): string => readLf(path.join(ph.pd, '07-SHOTS', 'accept', 'WALK.md'));
+    has('WALK.md: each picture with its content hash', walkMd(), /^- A1 \| 1 \| click: New visit \| a1-1\.png \| [0-9a-f]{64}$/m);
+    has('ACC: what each verdict was judged on', accOf(ph), /^## Walks judged$[\s\S]*^- A1 \| [0-9a-f]{12} \| [0-9a-f]{64}$/m);
+    const a1 = (/^- A1 \|.*$/m.exec(accOf(ph)) as RegExpExecArray)[0];
+    // A2's screens changed: only A2 (and the "cannot test" line) asked
+    check('capB');
+    const r = accept(ph, ['run', '7'], { WALK_SALT: 'A2' });
+    is('exit 0', r.status, 0, r.out);
+    is('one more judging', calls(ph).map((c) => c.stage).join(','), 'tests,judge,judge');
+    const j = calls(ph)[2] as Call;
+    has('…asks A2 and the cannot line only', j.input, 'Write exactly one line for each of: A2, A3.');
+    has('…says A1 stands', j.input, 'A1 is already judged');
+    has('…said', r.stdout, '1 verdict(s) stand: their screens are the same as when judged (A1)');
+    has('A1: the line as it was', accOf(ph), a1);
+    has('the kept line is named', accOf(ph), /^kept: A1$/m);
+    has('…and its judging date', accOf(ph), /^judged: \d{4}-\d{2}-\d{2}$/m);
+    has('the new capture', accOf(ph), /^capture: capB$/m);
+    // a scenario changed in the tests file (same capture): judged again, the other stands
+    write(path.join(ph.pd, '07-ACCEPTANCE-TESTS.md'), testsOf(ph).replace('- see: Booked', '- see: Booked for today'));
+    rmSync(ph.walkLog, { force: true });
+    const e = accept(ph, ['run', '7'], { WALK_SALT: 'A2' });
+    is('edited: exit 0', e.status, 0, e.out);
+    is('edited: only A1 walked', walkedIds(ph).join(','), 'A1');
+    has('edited: A1 asked, A2 stands', (calls(ph)[3] as Call).input, 'Write exactly one line for each of: A1, A3.');
+    // a file from before the hashes: the WALK.md without them and ACCEPTANCE.md without ## Walks judged
+    write(path.join(ph.pd, '07-SHOTS', 'accept', 'WALK.md'), walkMd().replace(/ \| [0-9a-f]{64}$/gm, ''));
+    write(path.join(ph.pd, '07-ACCEPTANCE.md'), accOf(ph).replace(/\n## Walks judged[\s\S]*$/, '\n'));
+    is('old files: the step still ok', accept(ph, ['status', '7']).stdout.split('\n')[0], 'state       ok');
+    check('capC');
+    const o = accept(ph, ['run', '7'], { WALK_SALT: 'A2' });
+    is('old files: exit 0', o.status, 0, o.out);
+    has('old files: every line judged again', (calls(ph)[4] as Call).input, 'Write exactly one line for each of: A1, A2, A3.');
+    has('…and recorded now', accOf(ph), /^## Walks judged$/m);
+    // --fresh: everything again
+    const f = accept(ph, ['run', '7', '--fresh'], { WALK_SALT: 'A2' });
+    is('--fresh: exit 0', f.status, 0, f.out);
+    is('--fresh: new scenarios and a new judging', calls(ph).slice(5).map((c) => c.stage).join(','), 'tests,judge');
+    has('--fresh: every line', (calls(ph)[6] as Call).input, 'Write exactly one line for each of: A1, A2, A3.');
+  });
+
+  it('a kept fail stays a fail: no reviewer call, exit 1, the step failed', () => {
+    const ph = accPhase();
+    write(path.join(ph.dir, 'judge.md'), JUDGE.replace('- A2 | pass | the form says the date is in the past | a2-4.png', '- A2 | fail | the visit was booked for yesterday | a2-4.png'));
+    is('a fail', accept(ph, ['run', '7']).status, 1);
+    write(path.join(ph.pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: capB\n---\n');
+    const r = accept(ph, ['run', '7']);
+    is('exit 1', r.status, 1, r.out);
+    has('…no reviewer call', r.stdout, 'no reviewer call');
+    is('…none', calls(ph).length, 2);
+    has('the fail kept', accOf(ph), /^- A2 \| fail \| A date in the past is refused \| the visit was booked for yesterday \(a2-4\.png\)$/m);
+    has('status: failed', accOf(ph), /^status: failed$/m);
+    has('the step: failed', accept(ph, ['status', '7']).stdout, /^state +failed/m);
+  });
+
   it('a verdict citing another scenario\'s picture: refused and sent back', () => {
     const ph = accPhase();
     write(path.join(ph.dir, 'judge.md'), JUDGE.replace('| a2-4.png', '| a1-4.png'));
@@ -1235,6 +1305,50 @@ describe('gsdt-accept', () => {
     is('the judging asked twice', cs.map((c) => c.stage).join(','), 'tests,judge,judge');
     has('the send-back names it', (cs[2] as Call).input, "A2: a1-4.png is a picture of another scenario: a pass names a picture of A2's own walk (a2-1.png, a2-2.png, a2-3.png, a2-4.png)");
     has('reason=incomplete', r.stderr, 'reason=incomplete');
+  });
+
+  it('a scenario whose walk stopped early cannot pass: the pass is sent back once, then exit 3; a fail counts', () => {
+    const ph = accPhase();
+    write(path.join(ph.dir, 'judge.md'), JUDGE.replace('| a2-4.png', '| a2-1.png'));
+    const r = accept(ph, ['run', '7'], { WALK_STOP: 'A2' });
+    is('a pass twice: exit 3', r.status, 3, r.out);
+    has('…sent back once', r.stdout, 'sent back once');
+    const cs = calls(ph);
+    is('the judging asked twice', cs.map((c) => c.stage).join(','), 'tests,judge,judge');
+    has('the brief says it cannot pass', (cs[1] as Call).input, 'A2 stopped before its end');
+    has('the send-back names it', (cs[2] as Call).input, 'A2: its walk stopped before the end (a step could not be done): a pass is not an answer');
+    has('reason=incomplete', r.stderr, 'reason=incomplete');
+    const p2 = accPhase();
+    write(path.join(p2.dir, 'judge.md'), JUDGE.replace('| pass | the form says the date is in the past | a2-4.png', '| fail | there is no Save button | a2-1.png'));
+    const f = accept(p2, ['run', '7'], { WALK_STOP: 'A2' });
+    is('a fail: exit 1', f.status, 1, f.out);
+    has('…recorded', accOf(p2), /^- A2 \| fail \| .*\(a2-1\.png\)$/m);
+  });
+
+  it('requirements left out: sent back once with the list; still out → recorded as no test, asked in verify-work', () => {
+    const ph = accPhase();
+    write(path.join(ph.dir, 'tests.md'), SCEN().replace(/\n## Cannot test on a screen[\s\S]*$/, '\n## Cannot test on a screen\n\nNone.\n'));
+    write(path.join(ph.dir, 'judge.md'), JUDGE.replace(/^- A3 .*\n/m, ''));
+    const r = accept(ph, ['run', '7']);
+    is('exit 0 (no test never fails by itself)', r.status, 0, r.out);
+    is('the scenarios sent back once', calls(ph).map((c) => c.stage).join(','), 'tests,tests,judge');
+    has('…with the list', (calls(ph)[1] as Call).input, "no scenario's req: and no \"Cannot test\" line names R2");
+    has('…said', r.stdout, 'leaves requirements out');
+    has('…and what stays out is recorded', r.stdout, '⚠ no scenario and no "cannot test" line names R2: recorded as no test');
+    has('ACC: R2 no test', accOf(ph), /^- R2 \| no test \| - \| The receptionist is told by text message\.$/m);
+    has('ACC: R1 passed', accOf(ph), /^- R1 \| passed \| A1, A2 \|/m);
+    has('the line', r.stdout, '1 of 2 requirements seen working on a screen; 1 has no test: R2 (the user checks them in verify-work)');
+    has('…named', r.stdout, '? R2 The receptionist is told by text message.: no scenario tested it');
+    const s = accept(ph, ['status', '7']);
+    has('status: ok', s.stdout, /^state +ok$/m);
+    has('status: verify-work asks it', s.stdout, '? R2 — The receptionist is told by text message. (no scenario tested it)');
+    // a fail names its requirement failed
+    const f = accPhase();
+    write(path.join(f.dir, 'judge.md'), JUDGE.replace('- A2 | pass | the form says the date is in the past | a2-4.png', '- A2 | fail | the visit was booked for yesterday | a2-4.png'));
+    is('a fail: exit 1', accept(f, ['run', '7']).status, 1);
+    has('R1 failed', accOf(f), /^- R1 \| failed \| A1, A2 \|/m);
+    is('overrule keeps the record', accept(f, ['overrule', '7', 'A2', '--by', 'Mohamed: fine']).status, 0);
+    has('…R1 still recorded', accOf(f), /^- R1 \| failed \| A1, A2 \|/m);
   });
 
   it('claude as the reviewer: restricted to the room, no MCP servers', () => {
@@ -1377,7 +1491,7 @@ describe('gsdt-accept audit', () => {
     has('FIXES.md: nothing to fix', readLf(path.join(out, 'FIXES.md')), 'No fail line');
     ok('the pictures, the sheet, the walk', exists(path.join(out, 'pictures', 'SHOTS.md')) && exists(path.join(out, 'pictures', 'index.html')) && exists(path.join(out, 'walk', 'WALK.md')) && exists(path.join(out, 'walk', 'a1-4.png')));
     has('the result line', r.stdout, '2 pass, 0 fail, 1 unclear');
-    has('…how much was judged (an audit: by hand)', r.stdout, '2 of 3 judged on a screen; 1 not judged: check them by hand');
+    has('…how much was seen (an audit: by hand)', r.stdout, '1 of 2 requirements seen working on a screen; 1 needs other evidence (check them by hand)');
     has('…where the files are', r.stdout, path.join(out, 'ACCEPTANCE.md'));
     ok('no run folder left', !exists(path.join(out, 'pictures', '.run')) && !exists(path.join(out, 'walk', '.run')));
     noSecret('the audit', out);
@@ -1397,7 +1511,7 @@ describe('gsdt-accept audit', () => {
     has('said', r.stdout, '✖ A2 A date in the past is refused: the visit was booked for yesterday (walk/a2-4.png)');
     has('…the fixes', r.stdout, `gsdt-batch --file ${path.join(out, 'FIXES.md')}`);
     const fx = readLf(path.join(out, 'FIXES.md'));
-    is('one item, the fail line', fx.split('\n').filter((l) => l.startsWith('- ')).join('\n'), '- A2 A date in the past is refused — requirement: "A visit can be booked for today or later." — seen: the visit was booked for yesterday — picture: walk/a2-4.png');
+    is('one item, the fail line', fx.split('\n').filter((l) => l.startsWith('- ')).join('\n'), '- A2 A date in the past is refused — requirement R1: "A visit can be booked for today or later." — seen: the visit was booked for yesterday — picture: walk/a2-4.png');
     clean(a);
   });
 

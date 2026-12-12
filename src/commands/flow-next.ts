@@ -648,15 +648,17 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (lookOpen && !AS.open) emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `after the look: ${aLoad}: ${what}`);
     else if (lookOpen) emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `after the look — ${AS.why}: ${aLoad}: ${what}`);
     else if (AS.state === 'missing') emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `${AS.why}: ${aLoad}: ${what}. A fail line exits 1: fix the screen (then gsdt-ui check ${N} and this again), or ${overrule}. ${fallback}`);
-    else if (AS.state === 'stale') emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `${AS.why}: ${aLoad}: run it again — a new capture or changed code walks and judges the kept scenarios again, changed requirements start over. ${fallback}`);
+    else if (AS.state === 'stale') emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `${AS.why}: ${aLoad}: run it again — a new capture or changed code walks the kept scenarios again and asks the reviewer only about those whose screens changed (none changed: no reviewer call), changed requirements start over. ${fallback}`);
     else if (AS.error) emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `${AS.why}: ${aLoad}: fix what could not run (start the app, the sign-in, the reviewer), then run it again. ${fallback}`);
     else emit('acceptance', '', `gsdt-ui check ${N}, gsdt-ui look ${N}, then gsdt-accept run ${N}`, '', `${AS.why} (see ${arel}). ${aLoad}: fix the screen, then check and look again and re-run the test; or, when the line is the owner's call, ${overrule}`);
   }
   // the unclear lines of a passed owner test are all verify-work asks the user about what was agreed
   // and how much was really judged on a screen: "passed" with most lines unclear says so plainly
-  const cov = AS.state === 'ok' && AS.unclear.length > 0 ? acceptCoverageOf(pd, P) : null;
-  const judged = cov === null ? '' : ` — ${cov.judged} of ${cov.total} judged on a screen, ${cov.unclear} not${cov.warning !== '' ? `; ⚠ ${cov.warning}` : ''}`;
-  const askOnly = AS.state === 'ok' && AS.unclear.length > 0 ? `. The owner test (${P}-ACCEPTANCE.md) passed${judged}. Of what was agreed, ask the user only these: ${AS.unclear.join('; ')}` : '';
+  // (a file with the record per requirement counts requirements, and its untested ones are asked too)
+  const askList = AS.state === 'ok' ? [...AS.unclear, ...(AS.untested ?? []).map((x) => `${x} (no scenario tested it)`)] : [];
+  const cov = askList.length > 0 ? acceptCoverageOf(pd, P) : null;
+  const judged = cov === null ? '' : cov.byReq ? ` — ${cov.line}${cov.warning !== '' ? `; ⚠ ${cov.warning}` : ''}` : ` — ${cov.judged} of ${cov.total} judged on a screen, ${cov.unclear} not${cov.warning !== '' ? `; ⚠ ${cov.warning}` : ''}`;
+  const askOnly = askList.length > 0 ? `. The owner test (${P}-ACCEPTANCE.md) passed${judged}. Of what was agreed, ask the user only these: ${askList.join('; ')}` : '';
   // 9 verify-work
   let uats = '';
   let open = '';

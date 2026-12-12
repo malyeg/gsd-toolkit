@@ -7,7 +7,7 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { acceptSpec, acceptStatusOf, acceptText } from '../../src/accept.ts';
-import type { AcceptOwner, AcceptResult } from '../../src/accept.ts';
+import type { AcceptOwner, AcceptReqLine, AcceptResult } from '../../src/accept.ts';
 
 const RULES = 'R1 R2 R3 R4 R5 R6 R7 R8 R9 R10';
 
@@ -52,12 +52,12 @@ export const ACCEPT_LINES: AcceptResult[] = [
  * (acceptSpec: <P>-SPEC.md, else the roadmap's section — the caller makes one). `spec` overrides the hash;
  * `error` writes a run that could not run; `code` = the check's code: it ran against (unset = no line).
  */
-export function uiFixAccept(repo: string, dir: string, P: string, o: { capture?: string; code?: string; results?: AcceptResult[]; owner?: AcceptOwner[]; spec?: string; error?: string } = {}): void {
+export function uiFixAccept(repo: string, dir: string, P: string, o: { capture?: string; code?: string; results?: AcceptResult[]; owner?: AcceptOwner[]; spec?: string; error?: string; reqs?: AcceptReqLine[] } = {}): void {
   const results = o.results ?? ACCEPT_LINES;
   const n = String(parseInt(P, 10));
   const base = { n, p: P, reviewer: 'codex', date: '2026-12-08', owner: o.owner ?? [] };
   const t = o.error !== undefined
     ? acceptText({ ...base, status: 'error', reason: 'walk', error: o.error, results: [] })
-    : acceptText({ ...base, status: acceptStatusOf(results), capture: o.capture || 'cap1', code: o.code, spec: o.spec ?? acceptSpec(repo, dir, P).hash, read: `${P}-SPEC.md`, results });
+    : acceptText({ ...base, status: acceptStatusOf(results), capture: o.capture || 'cap1', code: o.code, spec: o.spec ?? acceptSpec(repo, dir, P).hash, read: `${P}-SPEC.md`, results, reqs: o.reqs });
   writeFileSync(path.join(dir, `${P}-ACCEPTANCE.md`), t);
 }

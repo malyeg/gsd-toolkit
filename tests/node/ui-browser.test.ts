@@ -445,13 +445,13 @@ const SECRET = 's3cret-pass';
 // looks, one is behind the sign-in; and a line no screen shows. req: on each, no budget:.
 const SCENARIOS = [
   '## Scenarios', '',
-  '### A1: A visit is booked for a known patient', 'req: "The receptionist books a follow-up visit"', 'start: /flow.html',
+  '### A1: A visit is booked for a known patient', 'req: R1 "The receptionist books a follow-up visit"', 'start: /flow.html',
   '- click: New visit', '- fill: Patient = UAT Ada Lovelace', '- select: Kind = Follow-up', '- click: Save', '- see: Visit booked: Follow-up', '',
-  '### A2: A visit can be cancelled', 'req: "A booked visit can be cancelled"', 'start: /flow.html',
+  '### A2: A visit can be cancelled', 'req: R2 "A booked visit can be cancelled"', 'start: /flow.html',
   '- click: New visit', '- click: Cancel visit', '- see: Visit cancelled', '',
-  '### A3: The list of visits shows', 'req: "The receptionist sees the visits"', 'start: /flow.html', '- see: Visits', '',
-  '### A4: A note is added', 'req: "A signed-in nurse adds a note"', 'start: /private.html', '- click: Add note', '- see: Note added', '',
-  '## Cannot test on a screen', '', '- "The patient gets a text message" — nothing on a screen shows it', '',
+  '### A3: The list of visits shows', 'req: R1 "The receptionist sees the visits"', 'start: /flow.html', '- see: Visits', '',
+  '### A4: A note is added', 'req: R3 "A signed-in nurse adds a note"', 'start: /private.html', '- click: Add note', '- see: Note added', '',
+  '## Cannot test on a screen', '', '- R4 "The patient gets a text message" — nothing on a screen shows it', '',
 ].join('\n');
 type AccCall = { stage: string; cwd: string; files: string[]; text: string; input: string; answer: string; secret: string };
 const accCalls = (dir: string): AccCall[] => (existsSync(path.join(dir, 'log.jsonl')) ? lf(read(path.join(dir, 'log.jsonl'))).split('\n').filter(Boolean).map((l) => JSON.parse(l) as AccCall) : []);
@@ -492,10 +492,10 @@ test('gsdt-accept run: the real walk of the scenarios, a stub reviewer judges th
   is('WALK.md: one width, the first job\'s', fmvOf(WALK, 'width'), '375');
   has('A1 walked to the end: the start and five steps', walk1, /^- A1 \| [0-9a-f]{12} \| done \| 6 picture\(s\)$/m);
   for (const n of [0, 1, 2, 3, 4, 5]) ok(`a1-${n}.png: a picture of the start and after each step`, existsSync(path.join(SH, `a1-${n}.png`)));
-  has('…the see: step too, so the judge sees it was found', walk1, /^- A1 \| 5 \| see: Visit booked: Follow-up \| a1-5\.png$/m);
+  has('…the see: step too, so the judge sees it was found', walk1, /^- A1 \| 5 \| see: Visit booked: Follow-up \| a1-5\.png \| [0-9a-f]{64}$/m);
   has('A2 stopped where the button is not there', walk1, /^- A2 \| [0-9a-f]{12} \| stopped \| step 2 click: Cancel visit: nothing on the screen is called "Cancel visit"$/m);
   ok('…with a picture of where it stopped', existsSync(path.join(SH, 'a2-2.png')) && !existsSync(path.join(SH, 'a2-3.png')));
-  has('…listed', walk1, /^- A2 \| 2 \| stopped: click: Cancel visit \| a2-2\.png$/m);
+  has('…listed', walk1, /^- A2 \| 2 \| stopped: click: Cancel visit \| a2-2\.png \| [0-9a-f]{64}$/m);
   has('A3, a see-only scenario, walked to the end', walk1, /^- A3 \| [0-9a-f]{12} \| done \| 2 picture\(s\)$/m);
   ok('…the start and its see: (a see that changes nothing still has its picture here)', existsSync(path.join(SH, 'a3-0.png')) && existsSync(path.join(SH, 'a3-1.png')));
   has('A4 behind the sign-in walked to the end: ## Sign in ran first', walk1, /^- A4 \| [0-9a-f]{12} \| done \|/m);
@@ -537,7 +537,7 @@ test('gsdt-accept run: the real walk of the scenarios, a stub reviewer judges th
   const tt = read(TESTS);
   is('TESTS: a req: line per scenario', lf(tt).split('\n').filter((l) => l.startsWith('req: ')).length, 4);
   hasnt('TESTS: no budget:', tt, 'budget:');
-  has('TESTS: the see-only scenario as written', tt, '### A3: The list of visits shows\nreq: "The receptionist sees the visits"\nstart: /flow.html\n- see: Visits');
+  has('TESTS: the see-only scenario as written', tt, '### A3: The list of visits shows\nreq: R1 "The receptionist sees the visits"\nstart: /flow.html\n- see: Visits');
 
   // run 3: done for this capture — refused (a fail with no owner line), nothing walked, no reviewer run
   const r3 = acc(['run', '7']);
@@ -587,7 +587,7 @@ test('gsdt-accept audit: real pictures, a real walk, the files in --out, nothing
   hasnt('…no owner section', a, '## Owner');
   has('ACCEPTANCE-TESTS.md', read(path.join(out, 'ACCEPTANCE-TESTS.md')), '### A1: A visit is booked for a known patient');
   const fx = read(path.join(out, 'FIXES.md'));
-  has('FIXES.md: one item for the fail', fx, /^- A2 A visit can be cancelled — requirement: "A booked visit can be cancelled" — seen: the walk stopped: .* — picture: walk\/a2-2\.png$/m);
+  has('FIXES.md: one item for the fail', fx, /^- A2 A visit can be cancelled — requirement R2: "A booked visit can be cancelled" — seen: the walk stopped: .* — picture: walk\/a2-2\.png$/m);
   is('…and only that one', lf(fx).split('\n').filter((l) => /^- A[0-9]+ /.test(l)).length, 1);
   has('the output names the fixes', r.stdout, 'gsdt-batch --file');
   // the {env:NAME} value: in no file of the audit, no output, never with the reviewer
