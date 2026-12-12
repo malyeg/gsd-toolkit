@@ -338,6 +338,8 @@ describe('start mode (gsdt-start discuss/flow selection)', () => {
       const WT = wt();
       mkdirSync(path.join(WT, '.planning', 'phases', '07-test'), { recursive: true });
       for (const a of ['TICKET', 'CONTEXT', 'REVIEWS']) writeFileSync(path.join(WT, '.planning', 'phases', '07-test', `07-${a}.md`), '');
+      // a REVIEWS.md with no reviewer section is no review: the step would be `review`, not `execute`
+      writeFileSync(path.join(WT, '.planning', 'phases', '07-test', '07-REVIEWS.md'), '## Codex Review\n\nno concerns\n');
       writeFileSync(path.join(WT, '.planning', 'phases', '07-test', '07-01-PLAN.md'), '');
       gitOk(WT, ['add', '.planning']);
       gitOk(WT, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'ready']);
