@@ -263,10 +263,10 @@ test('the aged repo: dry run, --check, --apply, --check, second --apply, dry run
     st(['--apply', '--check']), // last mode wins
   ]);
   assert.equal(r[0]?.rc, 1);
-  assert.match(r[0]?.out ?? '', /16 change\(s\)\. Nothing changed yet/);
+  assert.match(r[0]?.out ?? '', /17 change\(s\)\. Nothing changed yet/);
   assert.equal(r[1]?.out, '');
   assert.equal(r[2]?.rc, 0);
-  assert.match(r[2]?.out ?? '', /migrated to gsdt-\* \(16 change\(s\), not committed\)/);
+  assert.match(r[2]?.out ?? '', /migrated to gsdt-\* \(17 change\(s\), not committed\)/);
   assert.match(r[0]?.out ?? '', /open worktree phase-1-one still has the old files/);
   assert.equal(r[3]?.rc, 0);
   assert.match(r[4]?.out ?? '', /nothing to migrate/);
@@ -395,7 +395,7 @@ test('the post-merge hook: husky, a hook with bootstrap-repo, no hook', () => {
   scenario((s) => rmSync(path.join(s.repo, '.git/hooks/post-merge')), [st([]), st(['--apply']), st(['--check'])]);
 });
 
-test('a gsd-tracker git section from before 0.23.0 is left alone and needs no migration', () => {
+test('tracker keys: odd values, an existing new key wins', () => {
   scenario(
     (s) => {
       git(s.repo, 'config', 'gsdt-tracker.profile', 'already');

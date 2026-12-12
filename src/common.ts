@@ -252,8 +252,8 @@ export function confGet(repo: string, key: string): string {
 }
 
 /**
- * Is <repo> set up with the toolkit? A `.gsd.conf` alone is not enough: before 0.23.0
- * the ticket tracker read its `tracker*` keys, so a repo can hold one for tickets only. Set up = the canonical
+ * Is <repo> set up with the toolkit? A `.gsd.conf` alone is not enough: gsdt-tracker reads its
+ * `tracker*` keys, so a repo can hold one for tickets only. Set up = the canonical
  * `.gsd/INSTRUCTIONS.md` (bootstrap writes it), the finish shim, or a `.gsd.conf` with any
  * key that is not `tracker*`.
  */
@@ -1155,6 +1155,7 @@ export function migrateNeeded(m: string): boolean {
   }
   if ((readLatin1(`${m}/.claude/settings.json`) ?? '').includes('hooks/gsd-worktree-guard.sh')) return true;
   if (chomp(git(m, ['config', '--get', 'merge.gsd-planning.driver']).stdout) === 'gsd-planning-merge %O %A %B %P') return true;
+  if (git(m, ['config', '--local', '--get-regexp', '^gsd-tracker\\.']).status === 0) return true;
   return false;
 }
 

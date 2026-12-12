@@ -1,7 +1,7 @@
 // doctor.test.ts — node:test port of tests/test-doctor.sh: the gsdt-doctor checks added in 0.2.3
 // (missing tools T005, stale skills T007, .gsd.conf typos and bad values T017/T018, a missing base
 // branch T015, the pre-merge gate T019, duplicate phase headings T025, failed worktree installs T032,
-// the retired tracker keys (a T017 warning), worktree.baseRef T034, hooks that run a missing file T008, the
+// tracker* keys getting no line, worktree.baseRef T034, hooks that run a missing file T008, the
 // reinstall command it names), and gsdt-setup keeping recorded agents (the old suite ran the 0.10.x
 // copy installer here; gsdt-setup is its replacement).
 // Everything runs in throwaway repos; HOME is a temp dir. Run: node --test tests/node/doctor.test.ts
@@ -339,8 +339,7 @@ describe('.gsd.conf (T017, T018)', () => {
     has('unknown .gsd.conf key(s): colour');
   });
   it('a non key=value line → T017', () => has('1 line(s) that are not'));
-  it('the retired tracker key and <provider>_model are not unknown keys', () => hasnt(/key\(s\):[^"]*(tracker|claude_model)/));
-  it('…the tracker key gets the retired-keys line', () => has('.gsd.conf key(s) tracker are no longer used (the ticket link was removed in 0.23.0)'));
+  it('tracker and <provider>_model are known keys', () => hasnt(/key\(s\):[^"]*(tracker|claude_model)/));
   it('bad flow, flow_since and start_mode → 3× T018', () => {
     writeFileSync(path.join(R, '.gsd.conf'), read(bak));
     appendTo(path.join(R, '.gsd.conf'), 'flow = on\nflow_since = soon\nstart_mode = go\n');
@@ -468,21 +467,18 @@ describe('worktree installs (T032)', () => {
   });
 });
 
-describe('retired tracker keys (T017, a warning)', () => {
+describe('tracker* keys: gsdt-tracker reads them, doctor never runs it', () => {
   const bak = path.join(WORK, 'conf.bak');
   const findings = (): string => OUT.slice(OUT.indexOf('"findings":'), OUT.indexOf('"warnings":'));
   const warnings = (): string => OUT.slice(OUT.indexOf('"warnings":'), OUT.indexOf('"updates":'));
-  it('tracker keys → one warning naming them', () => {
+  it('every tracker key → no line at all: no T017, no tracker check (T070–T073 are gone)', () => {
     writeFileSync(bak, read(path.join(R, '.gsd.conf')));
-    appendTo(path.join(R, '.gsd.conf'), 'tracker = clickup\ntracker_profile = acme\ntracker = custom\n');
+    appendTo(path.join(R, '.gsd.conf'), 'tracker = clickup\ntracker_profile = acme\ntracker_command = scripts/t.sh\ntracker_status_start = Go\ntracker_status_finish = Done\ntracker_list = 901\n');
     json(R);
-    assert.equal(count(warnings(), '"T017"'), 1, OUT);
-    has('.gsd.conf key(s) tracker tracker_profile are no longer used (the ticket link was removed in 0.23.0)');
-    has('delete those line(s) from .gsd.conf');
-  });
-  it('…not a finding, and no "unknown key"', () => {
     assert.doesNotMatch(findings(), /T017/);
-    hasnt('unknown .gsd.conf key');
+    assert.doesNotMatch(warnings(), /T017/);
+    hasnt(/"T07[0-3]"/);
+    hasnt(/ClickUp|gsdt-tracker|tracker_profile/);
     writeFileSync(path.join(R, '.gsd.conf'), read(bak));
   });
 });

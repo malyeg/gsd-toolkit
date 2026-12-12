@@ -1,6 +1,7 @@
 // Command paths no other suite exercised: gsdt-derive-port, gsdt-start's refusals / --insert / -p / --flow /
 // TDD default, a conflicting finish, stale lock reclaim, gsdt-init's docs detection, and gsdt-finish --pr.
 // CI-safe: GSD's gsd_run and gh are stubbed; remotes are local bare repos.
+// (gsdt-tracker has its own suite: tests/node/tracker.test.ts.)
 // Port of tests/test-commands.sh. Run: node --test tests/node/commands.test.ts
 import { after, describe, it } from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
@@ -1053,7 +1054,7 @@ describe('gsdt-accept — the owner test: the skills match the command', () => {
 describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requirements, one skill', () => {
   it('are commands: package.json bin, the launchers, --help', () => {
     const pkg = JSON.parse(read(path.join(PKG, 'package.json'))) as { bin: Record<string, string> };
-    is('28 commands', Object.keys(pkg.bin).length, 28);
+    is('29 commands', Object.keys(pkg.bin).length, 29);
     const lock = JSON.parse(read(path.join(PKG, 'package-lock.json'))) as { packages: Record<string, { bin?: Record<string, string> }> };
     for (const [c, sub] of [['gsdt-domain', 'domain'], ['gsdt-reqs', 'reqs'], ['gsdt-stack', 'stack'], ['gsdt-accept', 'accept']] as const) {
       is(`${c}: package.json bin`, pkg.bin[c], `dist/bin/${c}.js`);

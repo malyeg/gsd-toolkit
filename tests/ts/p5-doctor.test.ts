@@ -354,7 +354,6 @@ const S: Sc[] = [
   { name: 'T025 duplicate headings', setup: (c) => { repoSc(c); writeFileSync(path.join(c.repo, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 1: One\n\n### Phase 02: Two\n\n### Phase 2: Two\n\n### Phase 01: again\n\n#### Phase 3.1: x\n#### Phase 03.01: y\n'); }, expect: /T025/ },
   { name: 'T026 bracket ids', setup: (c) => { repoSc(c); write(path.join(c.repo, '.planning/config.json'), '{\n  "phase_id_convention": "bracket"\n}\n'); }, expect: /T026/ },
   { name: 'T032 install failed / running', setup: (c) => { repoSc(c); const w = path.join(c.W, 'phase-1-one'); git(c, 'worktree', 'add', '-q', '-b', 'phase-1-one', w); write(path.join(w, '.gsd-install.status'), 'fail\n'); const w2 = path.join(c.W, 'phase-2-two'); git(c, 'worktree', 'add', '-q', '-b', 'phase-2-two', w2); write(path.join(w2, '.gsd-install.status'), 'running\n'); }, expect: /T032/ },
-  { name: 'T017 retired tracker keys (a warning)', setup: (c) => { repoSc(c); conf(c, 'base = develop\ntracker = clickup\ntracker_profile = acme\ntracker_command = scripts/t.sh\ntracker = custom\n'); }, expect: /T017/ },
   {
     name: 'flow debt (T040) incl. flow_skip',
     setup: (c) => {
@@ -373,7 +372,7 @@ const S: Sc[] = [
     expect: /T040/,
   },
   { name: 'flow_since', setup: (c) => { repoSc(c); mkdirSync(path.join(c.repo, '.planning/phases/03-a'), { recursive: true }); writeFileSync(path.join(c.repo, '.planning/ROADMAP.md'), '# R\n\n- [x] **Phase 3: A**\n- [x] **Phase 12: B**\n'); conf(c, 'base = develop\nflow = strict\nflow_since = 5\n'); } },
-  { name: 'flow strict + old tracker keys: no ticket debt', setup: (c) => { repoSc(c); mkdirSync(path.join(c.repo, '.planning/phases/03-a-tk-ab12'), { recursive: true }); writeFileSync(path.join(c.repo, '.planning/ROADMAP.md'), '# R\n\n- [x] **Phase 3: A tk-ab12**\n'); conf(c, 'base = develop\nflow = strict\ntracker = custom\n'); }, expect: /T040/ },
+  { name: 'flow strict + tracker keys: no ticket debt', setup: (c) => { repoSc(c); mkdirSync(path.join(c.repo, '.planning/phases/03-a-tk-ab12'), { recursive: true }); writeFileSync(path.join(c.repo, '.planning/ROADMAP.md'), '# R\n\n- [x] **Phase 3: A tk-ab12**\n'); conf(c, 'base = develop\nflow = strict\ntracker = custom\n'); }, expect: /T040/ },
   { name: 'T008 stale hooks', setup: (c) => { repoSc(c); mkdirSync(path.join(c.home, '.claude'), { recursive: true }); write(path.join(c.home, '.claude/settings.json'), hookJson('PostToolUse', `"${c.W}/old/node" "${c.W}/gsd-context-monitor.js"`)); write(path.join(c.home, '.codex/hooks.json'), hookJson('SessionStart', `"${c.W}/old/node" "${c.W}/gsd-check-update.js"`)); write(path.join(c.repo, '.claude/settings.json'), hookJson('PreToolUse', 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/gsd-read-guard.js"')); }, expect: /T008/ },
   { name: 'T008 toolkit guard + statusline', setup: (c) => { repoSc(c); write(path.join(c.home, '.claude/settings.json'), hookJson('PreToolUse', `[ ! -x '${c.W}/gone/gsdt-worktree-guard' ] || exec '${c.W}/gone/gsdt-worktree-guard' --global`)); write(path.join(c.home, '.codex/hooks.json'), `${JSON.stringify({ statusLine: { type: 'command', command: `"${c.W}/old/node" "${c.W}/gsd-statusline.js"` } })}\n`); }, expect: /T008/ },
   { name: 'T008 settings not JSON', setup: (c) => { repoSc(c); write(path.join(c.repo, '.claude/settings.json'), 'not json'); } },

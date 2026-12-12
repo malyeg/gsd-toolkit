@@ -21,6 +21,7 @@ instruction blocks:
   AGENTS.md: the gsd-toolkit:provider block, rewritten with the gsdt-* names
 this clone (.git/config):
   merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge (the driver key stays gsd-planning)
+  git config section gsd-tracker → gsdt-tracker (3 key(s))
   .git/hooks/post-merge (not versioned): gsd-planning-repair → gsdt-planning-repair
 your Claude settings:
   <S>/user-settings.json: the toolkit's hooks gsd-worktree-guard / gsd-rules → gsdt-*
@@ -28,7 +29,7 @@ your Claude settings:
 notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
-16 change(s). Nothing changed yet — run: gsdt-migrate --apply
+17 change(s). Nothing changed yet — run: gsdt-migrate --apply
 --stderr--
 --files--
 .claude/settings.json: 644 {
@@ -238,6 +239,7 @@ instruction blocks:
   AGENTS.md: the gsd-toolkit:provider block, rewritten with the gsdt-* names
 this clone (.git/config):
   merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge (the driver key stays gsd-planning)
+  git config section gsd-tracker → gsdt-tracker (3 key(s))
   .git/hooks/post-merge (not versioned): gsd-planning-repair → gsdt-planning-repair
 your Claude settings:
   <S>/user-settings.json: the toolkit's hooks gsd-worktree-guard / gsd-rules → gsdt-*
@@ -245,7 +247,7 @@ your Claude settings:
 notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
-✔ migrated to gsdt-* (16 change(s), not committed)
+✔ migrated to gsdt-* (17 change(s), not committed)
 not committing: these files had uncommitted changes before the migration:
   .claude/settings.json
 to commit by hand:  git -C '<S>/proj' add -A -- scripts/gsd-new-worktree-feature.sh scripts/gsdt-new-worktree-feature.sh scripts/gsd-finish-worktree-feature.sh scripts/gsdt-finish-worktree-feature.sh scripts/gsd-derive-port.sh scripts/gsdt-derive-port.sh scripts/gsd-planning-repair.sh scripts/gsdt-planning-repair.sh scripts/hooks/gsd-worktree-guard.sh scripts/hooks/gsdt-worktree-guard.sh scripts/gsd-premerge-check.sh scripts/gsdt-premerge-check.sh Makefile package.json .claude/settings.json .gsd/INSTRUCTIONS.md CLAUDE.md AGENTS.md && git -C '<S>/proj' commit -m 'Switch to gsdt-* toolkit commands' -- scripts/gsd-new-worktree-feature.sh scripts/gsdt-new-worktree-feature.sh scripts/gsd-finish-worktree-feature.sh scripts/gsdt-finish-worktree-feature.sh scripts/gsd-derive-port.sh scripts/gsdt-derive-port.sh scripts/gsd-planning-repair.sh scripts/gsdt-planning-repair.sh scripts/hooks/gsd-worktree-guard.sh scripts/hooks/gsdt-worktree-guard.sh scripts/gsd-premerge-check.sh scripts/gsdt-premerge-check.sh Makefile package.json .claude/settings.json .gsd/INSTRUCTIONS.md CLAUDE.md AGENTS.md
@@ -284,9 +286,9 @@ to commit by hand:  git -C '<S>/proj' add -A -- scripts/gsd-new-worktree-feature
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh
@@ -497,9 +499,9 @@ rc=0
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh
@@ -695,6 +697,7 @@ instruction blocks:
   AGENTS.md: the gsd-toolkit:provider block, rewritten with the gsdt-* names
 this clone (.git/config):
   merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge (the driver key stays gsd-planning)
+  git config section gsd-tracker → gsdt-tracker (3 key(s))
   .git/hooks/post-merge (not versioned): gsd-planning-repair → gsdt-planning-repair
 your Claude settings:
   <S>/user-settings.json: the toolkit's hooks gsd-worktree-guard / gsd-rules → gsdt-*
@@ -702,7 +705,7 @@ your Claude settings:
 notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
-16 change(s). Nothing changed yet — run: gsdt-migrate --apply
+17 change(s). Nothing changed yet — run: gsdt-migrate --apply
 --stderr--
 --files--
 .claude/settings.json: 644 {
@@ -912,6 +915,7 @@ instruction blocks:
   AGENTS.md: the gsd-toolkit:provider block, rewritten with the gsdt-* names
 this clone (.git/config):
   merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge (the driver key stays gsd-planning)
+  git config section gsd-tracker → gsdt-tracker (3 key(s))
   .git/hooks/post-merge (not versioned): gsd-planning-repair → gsdt-planning-repair
 your Claude settings:
   <S>/user-settings.json: the toolkit's hooks gsd-worktree-guard / gsd-rules → gsdt-*
@@ -919,7 +923,7 @@ your Claude settings:
 notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
-✔ migrated to gsdt-* (16 change(s), not committed)
+✔ migrated to gsdt-* (17 change(s), not committed)
 not committing: these files had uncommitted changes before the migration:
   .claude/settings.json
 to commit by hand:  git -C '<S>/proj' add -A -- scripts/gsd-new-worktree-feature.sh scripts/gsdt-new-worktree-feature.sh scripts/gsd-finish-worktree-feature.sh scripts/gsdt-finish-worktree-feature.sh scripts/gsd-derive-port.sh scripts/gsdt-derive-port.sh scripts/gsd-planning-repair.sh scripts/gsdt-planning-repair.sh scripts/hooks/gsd-worktree-guard.sh scripts/hooks/gsdt-worktree-guard.sh scripts/gsd-premerge-check.sh scripts/gsdt-premerge-check.sh Makefile package.json .claude/settings.json .gsd/INSTRUCTIONS.md CLAUDE.md AGENTS.md && git -C '<S>/proj' commit -m 'Switch to gsdt-* toolkit commands' -- scripts/gsd-new-worktree-feature.sh scripts/gsdt-new-worktree-feature.sh scripts/gsd-finish-worktree-feature.sh scripts/gsdt-finish-worktree-feature.sh scripts/gsd-derive-port.sh scripts/gsdt-derive-port.sh scripts/gsd-planning-repair.sh scripts/gsdt-planning-repair.sh scripts/hooks/gsd-worktree-guard.sh scripts/hooks/gsdt-worktree-guard.sh scripts/gsd-premerge-check.sh scripts/gsdt-premerge-check.sh Makefile package.json .claude/settings.json .gsd/INSTRUCTIONS.md CLAUDE.md AGENTS.md
@@ -958,9 +962,9 @@ to commit by hand:  git -C '<S>/proj' add -A -- scripts/gsd-new-worktree-feature
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh
@@ -1171,9 +1175,9 @@ rc=0
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh
@@ -1367,6 +1371,7 @@ instruction blocks:
   AGENTS.md: the gsd-toolkit:provider block, rewritten with the gsdt-* names
 this clone (.git/config):
   merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge (the driver key stays gsd-planning)
+  git config section gsd-tracker → gsdt-tracker (3 key(s))
   .git/hooks/post-merge (not versioned): gsd-planning-repair → gsdt-planning-repair
 your Claude settings:
   <S>/user-settings.json: the toolkit's hooks gsd-worktree-guard / gsd-rules → gsdt-*
@@ -1374,7 +1379,7 @@ your Claude settings:
 notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
-15 change(s). Nothing changed yet — run: gsdt-migrate --apply
+16 change(s). Nothing changed yet — run: gsdt-migrate --apply
 --stderr--
 --files--
 .claude/settings.json: 644 {
@@ -1582,6 +1587,7 @@ instruction blocks:
   AGENTS.md: the gsd-toolkit:provider block, rewritten with the gsdt-* names
 this clone (.git/config):
   merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge (the driver key stays gsd-planning)
+  git config section gsd-tracker → gsdt-tracker (3 key(s))
   .git/hooks/post-merge (not versioned): gsd-planning-repair → gsdt-planning-repair
 your Claude settings:
   <S>/user-settings.json: the toolkit's hooks gsd-worktree-guard / gsd-rules → gsdt-*
@@ -1589,7 +1595,7 @@ your Claude settings:
 notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
-✔ migrated to gsdt-* (15 change(s), not committed)
+✔ migrated to gsdt-* (16 change(s), not committed)
 to commit by hand:  git -C '<S>/proj' add -A -- scripts/gsd-new-worktree-feature.sh scripts/gsdt-new-worktree-feature.sh scripts/gsd-finish-worktree-feature.sh scripts/gsdt-finish-worktree-feature.sh scripts/gsd-derive-port.sh scripts/gsdt-derive-port.sh scripts/gsd-planning-repair.sh scripts/gsdt-planning-repair.sh scripts/hooks/gsd-worktree-guard.sh scripts/hooks/gsdt-worktree-guard.sh scripts/gsd-premerge-check.sh scripts/gsdt-premerge-check.sh Makefile package.json .gsd/INSTRUCTIONS.md CLAUDE.md AGENTS.md && git -C '<S>/proj' commit -m 'Switch to gsdt-* toolkit commands' -- scripts/gsd-new-worktree-feature.sh scripts/gsdt-new-worktree-feature.sh scripts/gsd-finish-worktree-feature.sh scripts/gsdt-finish-worktree-feature.sh scripts/gsd-derive-port.sh scripts/gsdt-derive-port.sh scripts/gsd-planning-repair.sh scripts/gsdt-planning-repair.sh scripts/hooks/gsd-worktree-guard.sh scripts/hooks/gsdt-worktree-guard.sh scripts/gsd-premerge-check.sh scripts/gsdt-premerge-check.sh Makefile package.json .gsd/INSTRUCTIONS.md CLAUDE.md AGENTS.md
 --stderr--
 --files--
@@ -1625,9 +1631,9 @@ to commit by hand:  git -C '<S>/proj' add -A -- scripts/gsd-new-worktree-feature
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh
@@ -1837,9 +1843,9 @@ rc=0
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh
@@ -2035,6 +2041,7 @@ instruction blocks:
   AGENTS.md: the gsd-toolkit:provider block, rewritten with the gsdt-* names
 this clone (.git/config):
   merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge (the driver key stays gsd-planning)
+  git config section gsd-tracker → gsdt-tracker (3 key(s))
   .git/hooks/post-merge (not versioned): gsd-planning-repair → gsdt-planning-repair
 your Claude settings:
   <S>/user-settings.json: the toolkit's hooks gsd-worktree-guard / gsd-rules → gsdt-*
@@ -2042,7 +2049,7 @@ your Claude settings:
 notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
-16 change(s). Nothing changed yet — run: gsdt-migrate --apply
+17 change(s). Nothing changed yet — run: gsdt-migrate --apply
 --stderr--
 --files--
 .claude/settings.json: 644 {"hooks":{"PreToolUse":[{"matcher":"Skill","hooks":[{"command":"bash scripts/hooks/gsd-worktree-guard.sh"}]},{"matcher":"Skill","hooks":[{"command":"bash scripts/hooks/gsdt-worktree-guard.sh"}]}]}}
@@ -2235,6 +2242,7 @@ instruction blocks:
   AGENTS.md: the gsd-toolkit:provider block, rewritten with the gsdt-* names
 this clone (.git/config):
   merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge (the driver key stays gsd-planning)
+  git config section gsd-tracker → gsdt-tracker (3 key(s))
   .git/hooks/post-merge (not versioned): gsd-planning-repair → gsdt-planning-repair
 your Claude settings:
   <S>/user-settings.json: the toolkit's hooks gsd-worktree-guard / gsd-rules → gsdt-*
@@ -2242,7 +2250,7 @@ your Claude settings:
 notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
-✔ migrated to gsdt-* (16 change(s), not committed)
+✔ migrated to gsdt-* (17 change(s), not committed)
 not committing: these files had uncommitted changes before the migration:
   .claude/settings.json
 to commit by hand:  git -C '<S>/proj' add -A -- scripts/gsd-new-worktree-feature.sh scripts/gsdt-new-worktree-feature.sh scripts/gsd-finish-worktree-feature.sh scripts/gsdt-finish-worktree-feature.sh scripts/gsd-derive-port.sh scripts/gsdt-derive-port.sh scripts/gsd-planning-repair.sh scripts/gsdt-planning-repair.sh scripts/hooks/gsd-worktree-guard.sh scripts/hooks/gsdt-worktree-guard.sh scripts/gsd-premerge-check.sh scripts/gsdt-premerge-check.sh Makefile package.json .claude/settings.json .gsd/INSTRUCTIONS.md CLAUDE.md AGENTS.md && git -C '<S>/proj' commit -m 'Switch to gsdt-* toolkit commands' -- scripts/gsd-new-worktree-feature.sh scripts/gsdt-new-worktree-feature.sh scripts/gsd-finish-worktree-feature.sh scripts/gsdt-finish-worktree-feature.sh scripts/gsd-derive-port.sh scripts/gsdt-derive-port.sh scripts/gsd-planning-repair.sh scripts/gsdt-planning-repair.sh scripts/hooks/gsd-worktree-guard.sh scripts/hooks/gsdt-worktree-guard.sh scripts/gsd-premerge-check.sh scripts/gsdt-premerge-check.sh Makefile package.json .claude/settings.json .gsd/INSTRUCTIONS.md CLAUDE.md AGENTS.md
@@ -2277,9 +2285,9 @@ to commit by hand:  git -C '<S>/proj' add -A -- scripts/gsd-new-worktree-feature
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh
@@ -2486,9 +2494,9 @@ rc=0
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh
@@ -2682,6 +2690,7 @@ instruction blocks:
   AGENTS.md: the gsd-toolkit:provider block, rewritten with the gsdt-* names
 this clone (.git/config):
   merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge (the driver key stays gsd-planning)
+  git config section gsd-tracker → gsdt-tracker (3 key(s))
   .git/hooks/post-merge (not versioned): gsd-planning-repair → gsdt-planning-repair
 your Claude settings:
   <S>/user-settings.json: the toolkit's hooks gsd-worktree-guard / gsd-rules → gsdt-*
@@ -2689,7 +2698,7 @@ your Claude settings:
 notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
-15 change(s). Nothing changed yet — run: gsdt-migrate --apply
+16 change(s). Nothing changed yet — run: gsdt-migrate --apply
 --stderr--
 --files--
 .claude/settings.json: 644 {broken
@@ -2880,6 +2889,7 @@ instruction blocks:
   AGENTS.md: the gsd-toolkit:provider block, rewritten with the gsdt-* names
 this clone (.git/config):
   merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge (the driver key stays gsd-planning)
+  git config section gsd-tracker → gsdt-tracker (3 key(s))
   .git/hooks/post-merge (not versioned): gsd-planning-repair → gsdt-planning-repair
 your Claude settings:
   <S>/user-settings.json: the toolkit's hooks gsd-worktree-guard / gsd-rules → gsdt-*
@@ -2887,7 +2897,7 @@ your Claude settings:
 notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
-✔ migrated to gsdt-* (15 change(s), not committed)
+✔ migrated to gsdt-* (16 change(s), not committed)
 to commit by hand:  git -C '<S>/proj' add -A -- scripts/gsd-new-worktree-feature.sh scripts/gsdt-new-worktree-feature.sh scripts/gsd-finish-worktree-feature.sh scripts/gsdt-finish-worktree-feature.sh scripts/gsd-derive-port.sh scripts/gsdt-derive-port.sh scripts/gsd-planning-repair.sh scripts/gsdt-planning-repair.sh scripts/hooks/gsd-worktree-guard.sh scripts/hooks/gsdt-worktree-guard.sh scripts/gsd-premerge-check.sh scripts/gsdt-premerge-check.sh Makefile package.json .gsd/INSTRUCTIONS.md CLAUDE.md AGENTS.md && git -C '<S>/proj' commit -m 'Switch to gsdt-* toolkit commands' -- scripts/gsd-new-worktree-feature.sh scripts/gsdt-new-worktree-feature.sh scripts/gsd-finish-worktree-feature.sh scripts/gsdt-finish-worktree-feature.sh scripts/gsd-derive-port.sh scripts/gsdt-derive-port.sh scripts/gsd-planning-repair.sh scripts/gsdt-planning-repair.sh scripts/hooks/gsd-worktree-guard.sh scripts/hooks/gsdt-worktree-guard.sh scripts/gsd-premerge-check.sh scripts/gsdt-premerge-check.sh Makefile package.json .gsd/INSTRUCTIONS.md CLAUDE.md AGENTS.md
 --stderr--
 --files--
@@ -2906,9 +2916,9 @@ to commit by hand:  git -C '<S>/proj' add -A -- scripts/gsd-new-worktree-feature
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh
@@ -3101,9 +3111,9 @@ rc=0
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh

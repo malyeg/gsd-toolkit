@@ -78,7 +78,6 @@
 #                  the toolkit rules: gsdt-rules is not on PATH, or no
 #                  user-level SessionStart hook runs it (re-run the
 #                  installer; a note after install --no-user-hook).
-#                  T017 = .gsd.conf still has the retired tracker* keys (a warning).
 #                  T080 = phases have screens but DESIGN.md is missing or a
 #                  stub (only with `ui_gates = strict`; a note otherwise).
 #                  T081 = pictures in a <P>-SHOTS/ folder are committed (the

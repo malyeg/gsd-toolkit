@@ -1294,12 +1294,10 @@ class Doctor {
     const text = readFileText(`${MAIN}/.gsd.conf`) ?? '';
     const known = new Set([
       ...'base wtdir install test premerge flow flow_since flow_skip providers provider agent_command review_provider start_mode compact_at session_name session_prefix remote_control'.split(' '),
+      ...'tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '),
       ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance'.split(' '),
       ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model'.split(' '),
     ]);
-    // the ticket link, removed in 0.23.0: a warning, never "unknown key (typo?)"
-    const retired = new Set('tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '));
-    let retiredKeys = '';
     const trim = (s: string): string => s.replace(new RegExp(`^${SP}+`), '').replace(new RegExp(`${SP}+$`), '');
     for (const raw of lineList(text)) {
       const noComment = raw.includes('#') ? raw.slice(0, raw.indexOf('#')) : raw;
@@ -1310,12 +1308,7 @@ class Doctor {
         continue;
       }
       const key = line.slice(0, line.indexOf('=')).replace(new RegExp(`${SP}+$`), '');
-      if (retired.has(key)) {
-        if (!` ${retiredKeys} `.includes(` ${key} `)) retiredKeys += ` ${key}`;
-      } else if (!known.has(key)) badKeys += ` ${key}`;
-    }
-    if (retiredKeys !== '') {
-      this.warn(`.gsd.conf key(s)${retiredKeys} are no longer used (the ticket link was removed in 0.23.0)`, 'delete those line(s) from .gsd.conf', 'T017');
+      if (!known.has(key)) badKeys += ` ${key}`;
     }
     if (badKeys !== '') fail(`unknown .gsd.conf key(s):${badKeys} — ignored (typo?)`, 'edit .gsd.conf (valid keys: docs/providers.md)', 'T017');
     if (badLines !== 0) fail(`.gsd.conf has ${badLines} line(s) that are not 'key = value' — ignored`, 'edit .gsd.conf', 'T017');

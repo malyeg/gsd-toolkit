@@ -104,6 +104,8 @@ base = develop
 <4433 chars sha1 118b195ab6b8d76550455a6f99fe80190fe53dd6>
 ### skills/gsdt-stack/SKILL.md
 <6552 chars sha1 e100e5b38b1a55f537ea1a30dc3791ecbc42547c>
+### skills/gsdt-tracker/SKILL.md
+<3456 chars sha1 4531e7f58a754c264cba57819f3abdb958f72352>
 ### skills/gsdt-ux/SKILL.md
 <19480 chars sha1 022eb14a2057001f925532dfcc2d7a285ad77ed2>
 ### skills/gsdt-worktrees/SKILL.md

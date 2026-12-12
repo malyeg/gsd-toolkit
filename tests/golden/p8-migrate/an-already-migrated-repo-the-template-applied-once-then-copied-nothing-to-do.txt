@@ -39,9 +39,9 @@ notes:
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh
@@ -249,9 +249,9 @@ rc=0
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh
@@ -465,9 +465,9 @@ notes:
 [merge "gsd-planning"]
 	driver = gsdt-planning-merge %O %A %B %P
 	name = GSD planning files: union, then reconcile single-value lines
-[gsd-tracker]
+[gsdt-tracker]
 	profile = acme
-	statusStart = in progress
+	statusstart = in progress
 	emptyval = 
 
 .git/hooks/post-merge: 755 #!/usr/bin/env sh

@@ -1,5 +1,5 @@
 // tests/test-migrate.sh → node:test. gsdt-migrate: a repo set up before 0.10.0 (old gsd-* shims, repo hook, instruction
-// blocks, merge driver (a gsd-tracker git section is left alone), post-merge hook, the user's pre-merge script, package.json naming a
+// blocks, merge driver, gsd-tracker git section, post-merge hook, the user's pre-merge script, package.json naming a
 // shim, the user's Claude hooks, an open phase worktree, free text in .planning/) → dry run lists it all and changes
 // nothing → the commands refuse → --apply → --check clean → a second --apply changes nothing → the commands run →
 // text outside the markers and .planning/ untouched → a planning merge in the open worktree still uses the driver.
@@ -112,7 +112,7 @@ test('dry run: lists everything, changes nothing', () => {
   has('lists CLAUDE.md', OUT, 'CLAUDE.md: the gsd-toolkit:provider block');
   has('lists AGENTS.md', OUT, 'AGENTS.md: the gsd-toolkit:provider block');
   has('lists the merge driver', OUT, 'merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge');
-  hasnt('a gsd-tracker section is not listed (the ticket link is gone)', OUT, /tracker/);
+  has('lists the tracker section', OUT, 'gsd-tracker → gsdt-tracker (2 key(s))');
   has('lists the post-merge hook', OUT, /post-merge.*gsd-planning-repair → gsdt-planning-repair/);
   has("lists the user's hooks", OUT, 'user-settings.json: the toolkit\'s hooks');
   has('notes the open worktree', OUT, 'open worktree phase-1-one still has the old files');
@@ -147,7 +147,7 @@ test('--apply', async (t: TestContext) => {
   const r = g('gsdt-migrate', ['--apply'], R);
   OUT = r.out;
   is('exit 0', r.status, 0);
-  has('says what to commit', OUT, '✔ migrated to gsdt-* (14 change(s), not committed)');
+  has('says what to commit', OUT, '✔ migrated to gsdt-* (15 change(s), not committed)');
   hasnt("…no teammates' step (every commit is by t@t)", OUT, 'then each teammate');
   for (const rel of SHIMS) {
     ok(`${rel}: this release's shim, old one gone`, sameBytes(path.join(PKG, 'shims', rel), path.join(R, rel)) && !existsSync(path.join(R, oldOf(rel))), files(path.join(R, 'scripts')).join(' '));
@@ -173,8 +173,9 @@ test('--apply', async (t: TestContext) => {
   ok('.planning/ untouched', sums(path.join(R, '.planning')) === planningBefore);
   is('merge driver: the new command', gitOut(ENV, R, ['config', '--get', 'merge.gsd-planning.driver']), 'gsdt-planning-merge %O %A %B %P');
   is('.gitattributes keeps merge=gsd-planning', lf(read(path.join(R, '.gitattributes'))).split('\n').filter((l) => /merge=gsd-planning$/.test(l)).length, 2);
-  is('a gsd-tracker git section is left alone', gitOut(ENV, R, ['config', '--get', 'gsd-tracker.profile']), 'acme');
-  is('…and not copied to gsdt-tracker', countLines(gitOut(ENV, R, ['config', '--get-regexp', '^gsdt-tracker\\.'])), 0);
+  is('tracker: gsdt-tracker.profile', gitOut(ENV, R, ['config', '--get', 'gsdt-tracker.profile']), 'acme');
+  is('…every key moved', gitOut(ENV, R, ['config', '--get', 'gsdt-tracker.statusStart']), 'in progress');
+  is('…the old section gone', countLines(gitOut(ENV, R, ['config', '--get-regexp', '^gsd-tracker\\.'])), 0);
   const pm = path.join(R, '.git/hooks/post-merge');
   fileHasnt('post-merge hook: no old name', pm, 'gsd-planning-repair');
   fileHas('…runs gsdt-planning-repair', pm, 'command -v gsdt-planning-repair');
@@ -254,7 +255,7 @@ test('--commit: exactly the repo files this run changed, nothing else, no push',
   const r = g('gsdt-migrate', ['--apply', '--commit'], R5);
   OUT = r.out;
   is('exit 0', r.status, 0);
-  has('says committed', OUT, '(13 change(s), committed)');
+  has('says committed', OUT, '(14 change(s), committed)');
   has('prints the short hash', OUT, /^commit [0-9a-f]{7,}: Switch to gsdt-\* toolkit commands/m);
   has('prints the push hint (only a hint)', OUT, `push when ready: git -C '${gp(R5)}' push`);
   hasnt("no teammates' line (every commit is by t@t)", OUT, 'then each teammate');
@@ -297,7 +298,7 @@ test('no terminal, no --commit: nothing committed, the path-limited command is p
   const r = g('gsdt-migrate', ['--apply'], R6);   // stdin is empty, not a terminal
   OUT = r.out;
   is('exit 0', r.status, 0);
-  has('says not committed', OUT, '(13 change(s), not committed)');
+  has('says not committed', OUT, '(14 change(s), not committed)');
   is('HEAD did not move', gitOut(ENV, R6, ['rev-parse', 'HEAD']), head6);
   has('prints add -- <paths> for exactly those paths', OUT, new RegExp(`^to commit by hand: {2}git -C '${esc(gp(R6))}' add -A -- scripts/gsd-new-worktree-feature\\.sh scripts/gsdt-new-worktree-feature\\.sh `, 'm'));
   has('…and the commit limited to the same paths', OUT, new RegExp(`&& git -C '${esc(gp(R6))}' commit -m 'Switch to gsdt-\\* toolkit commands' -- scripts/gsd-new-worktree-feature\\.sh `));
