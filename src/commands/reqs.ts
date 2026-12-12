@@ -32,25 +32,29 @@ Usage:
                      hand in a review made another way
   gsdt-reqs review [<N>] --from <file> --second --reviewer "<who>"
                      a full phase: add the second review under the first
-  gsdt-reqs review [<N>] --no-second "<why>"
-                     a full phase: say why there is no second review
+  gsdt-reqs review [<N>] --no-second "<who said it: their words>"
+                     a full phase: no second review — only on the user's
+                     word; otherwise hand in a second review of the current
+                     draft
   gsdt-reqs approve [<N>]
                      after the owner's yes: write <P>-SPEC-APPROVAL.md and
                      rename the draft to <P>-SPEC.md (or record a changed SPEC)
   gsdt-reqs approve [<N>] --as-written "<why>"
                      the owner's answers change nothing in the draft (e.g.
                      every answer is the recommended one): approve it as it
-                     was when the sheet was shown, and record why
+                     is, and record why
 
   <N>      phase number; default: from the current phase-<N>-* branch
   --repo   the checkout to work in (default: the current one)
 
 Both run only in the phase's own phase-<N>-* worktree.
 
-approve refuses a draft that is the same as when the sheet was first
-committed (shown): update it with what the owner's answers change first, or
-say why it needs no change with --as-written "<why>". When git cannot tell
-(the sheet was never committed), it approves and says it could not check.
+approve refuses a draft that has not changed since the owner's answers were
+recorded in the sheet (the draft just before the last commit that changed
+## Your answers, or at HEAD while that edit is not committed): update it with
+what the answers change first, or say why it needs no change with
+--as-written "<why>". When git cannot tell (the sheet was never committed), it
+approves and says it could not check.
 
 Exit: 0 done; 1 wrong place, missing file or refused; 3 (review) the reviewer
 could not run or its answer does not count — reason=usage-limit | not-installed
@@ -136,7 +140,7 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
     const sec = r.header.get('second');
     if (sec !== undefined) die(`${rel(reviewFile)} already says second: ${sec}`);
     if ((r.header.get('draft') ?? '') !== domainHashFile(draft)) {
-      notCounted('draft-changed', `${rel(draft)} changed after the first review: both reviews must read the same draft`, `gsdt-reqs review ${n} --no-second "the second answer came after the draft changed"`);
+      notCounted('draft-changed', `${rel(draft)} changed after the first review: both reviews must read the same draft`, `(1) two reviews of one draft: put back the draft the first review read and hand the second in again, or delete ${rel(reviewFile)} and run both on the current draft (gsdt-reqs review ${n}, then a fresh helper with the text of gsdt-reqs review ${n} --print-brief, handed in with --from <file> --second --reviewer "<who>"); or (2) ask the user whether one review is enough, and only on their word: gsdt-reqs review ${n} --no-second "<who said it: their words>"`);
     }
     const answer = readFromFile(o.from);
     const bad = answerReason(answer);
@@ -299,22 +303,25 @@ function doApprove(repo: string, n0: string, asWritten: string | null): number {
     if (gitIgnored(top, x)) die(`${rel(x)} is git-ignored: it would be lost with the worktree`);
   }
   if (!isFile(sheet)) die(`no ${rel(sheet)}: write the sheet, show it to the user, and write the answers under ## Your answers first`);
-  const sm = /^## Your answers[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(readText(sheet));
-  if (sm === null || (sm[1] as string).trim() === '') {
+  if (answersOf(readText(sheet)) === '') {
     die(`${rel(sheet)} has no answers under ## Your answers: show the sheet to the user, write the answers in their words with the date, then approve`);
   }
-  // the owner's answers reach the draft: it must differ from the draft as it was when the sheet was
-  // shown (the sheet's first commit), unless the answers change nothing (--as-written "<why>").
-  // A retry after a cut-short approval was checked the first time: it keeps that line.
+  // the owner's answers reach the draft: it must differ from the draft as it was just before the
+  // answers were last recorded in the sheet (the parent of the last commit that changed
+  // `## Your answers`, or HEAD while that edit is not committed), unless the answers change nothing
+  // (--as-written "<why>"). A clarification edit made while the sheet was shown, before the answers,
+  // therefore does not count as the answers reaching the draft. A retry after a cut-short approval
+  // was checked the first time: it keeps that line. A phase approved before this rule is never
+  // re-checked (approve is not run again on it).
   let draftLine = '';
   if (isFile(approval)) {
     draftLine = fileKey(approval, 'draft');
   } else {
-    const since = draftSinceSheet(top, rel(sheet), rel(draft), draft);
+    const since = draftSinceAnswers(top, rel(sheet), rel(draft), draft, sheet);
     if (since.state === 'same' && asWritten === null) {
-      die(`${rel(draft)} is the same as when ${rel(sheet)} was shown: update it with what the owner's answers change, then approve. When the answers change nothing (e.g. every answer is the recommended one), say so: gsdt-reqs approve ${n} --as-written "<why>"`);
+      die(`${rel(draft)} has not changed since the answers were recorded in ${rel(sheet)} (${since.where}): update the draft with them, or if it already holds them (e.g. every answer is the recommended one): gsdt-reqs approve ${n} --as-written "<why>"`);
     }
-    if (since.state === 'unknown' && asWritten === null) say(`• could not check whether ${rel(draft)} changed since the sheet was shown (${since.why}): approving it as it is`);
+    if (since.state === 'unknown' && asWritten === null) say(`• could not check whether ${rel(draft)} changed since the answers were recorded (${since.why}): approving it as it is`);
   }
   if (asWritten !== null) draftLine = `as written — ${asWritten}`;
   // 1. the approval, 2. the rename (the last write, one atomic rename)
@@ -324,26 +331,45 @@ function doApprove(repo: string, n0: string, asWritten: string | null): number {
   return 0;
 }
 
+const ANSWERS_RE = /^## Your answers[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m;
+/** the text under `## Your answers` ('' = none, or no sheet) */
+const answersOf = (text: string | null): string => (text === null ? '' : (ANSWERS_RE.exec(lf(text))?.[1] ?? '').trim());
+
 /**
- * Did the draft change since the sheet was shown? The sheet is committed before it is shown (the
- * gsdt-domain skill), so its first commit on this branch is that moment. `unknown` = git cannot
- * tell: the sheet was never committed, the draft was not in that commit, or the sheet's first
- * commit already held the answers (it was committed only after the yes).
+ * Did the draft change since the owner's answers were recorded? The baseline is the draft just
+ * before the answers went into the sheet: at HEAD while the sheet's `## Your answers` differs from
+ * HEAD's (not committed yet), else at the parent of the newest commit that changed that section
+ * (so the answers and the draft changed in one commit count as changed). `unknown` = git cannot
+ * tell: the sheet is not in HEAD, no commit changed the section, or the draft was not committed
+ * before the answers were recorded.
  */
-function draftSinceSheet(top: string, sheetRel: string, draftRel: string, draft: string): { state: 'same' | 'changed' | 'unknown'; why: string } {
-  const log = git(top, ['log', '--diff-filter=A', '--format=%H', '--', sheetRel]);
-  if (log.status !== 0) return { state: 'unknown', why: 'git log failed' };
-  const commits = chomp(log.stdout).split('\n').filter((l) => l !== '');
-  const first = commits[commits.length - 1];
-  if (first === undefined) return { state: 'unknown', why: `${sheetRel} was never committed` };
-  const shown = git(top, ['show', `${first}:${sheetRel}`]);
-  if (shown.status === 0) {
-    const am = /^## Your answers[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(lf(shown.stdout));
-    if (am !== null && (am[1] as string).trim() !== '') return { state: 'unknown', why: 'the sheet was first committed with the answers already in it' };
+function draftSinceAnswers(top: string, sheetRel: string, draftRel: string, draft: string, sheet: string): { state: 'same' | 'changed' | 'unknown'; why: string; where: string } {
+  const show = (rev: string, file: string): string | null => {
+    const r = git(top, ['show', `${rev}:${file}`]);
+    return r.status === 0 ? r.stdout : null;
+  };
+  const head = show('HEAD', sheetRel);
+  if (head === null) return { state: 'unknown', why: `${sheetRel} was never committed`, where: '' };
+  let base = '';
+  let where = '';
+  if (answersOf(readText(sheet)) !== answersOf(head)) {
+    base = 'HEAD';
+    where = 'not committed yet';
+  } else {
+    const log = git(top, ['log', '--format=%H', '--', sheetRel]);
+    if (log.status !== 0) return { state: 'unknown', why: 'git log failed', where: '' };
+    for (const c of chomp(log.stdout).split('\n').filter((l) => l !== '')) {
+      if (answersOf(show(c, sheetRel)) !== answersOf(show(`${c}^`, sheetRel))) {
+        base = `${c}^`;
+        where = c.slice(0, 7);
+        break;
+      }
+    }
+    if (base === '') return { state: 'unknown', why: `no commit recorded the answers in ${sheetRel}`, where: '' };
   }
-  const then = git(top, ['show', `${first}:${draftRel}`]);
-  if (then.status !== 0) return { state: 'unknown', why: `${draftRel} was not in the sheet's first commit` };
-  return domainHash(then.stdout) === domainHashFile(draft) ? { state: 'same', why: '' } : { state: 'changed', why: '' };
+  const then = show(base, draftRel);
+  if (then === null) return { state: 'unknown', why: `${draftRel} was not committed before the answers were recorded`, where };
+  return domainHash(then) === domainHashFile(draft) ? { state: 'same', why: '', where } : { state: 'changed', why: '', where };
 }
 
 function setKey(text: string, key: string, value: string): string {

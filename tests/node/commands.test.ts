@@ -581,6 +581,53 @@ describe('gsdt-finish --pr — push + open a PR, keep the worktree', () => {
     ok('…worktree kept', isDir(wt));
     is('…nothing merged into main', countLines(gitOut(R, ['log', '--oneline', 'main']), /feature/), 0);
   });
+
+  // a /gsd-pr-branch helper: the base (maybe newer than the phase's fork) + the phase's code, no .planning/
+  const withHelper = (name: string): { R: string; wt: string; hwt: string } => {
+    const R = path.join(W, name);
+    const wt = path.join(W, `${name}-wt`);
+    const hwt = path.join(W, `${name}-hwt`);
+    project(R);
+    gitOk(R, ['worktree', 'add', '-qb', 'phase-1-catalog', wt]);
+    write(path.join(wt, 'f.txt'), 'feature\n');
+    write(path.join(wt, '.planning', 'phases', '01-catalog', '01-01-PLAN.md'), '# plan\n');
+    commit(wt, 'feature');
+    write(path.join(R, 'g.txt'), 'the base moved on\n');
+    commit(R, 'base change');
+    gitOk(R, ['worktree', 'add', '-qb', 'phase-1-catalog-pr', hwt, 'main']);
+    write(path.join(hwt, 'f.txt'), 'feature\n');
+    commit(hwt, 'feature');
+    gitOk(R, ['worktree', 'remove', hwt]);
+    return { R, wt, hwt };
+  };
+  const remoteHas = (R: string, br: string): boolean => git(W, ['--git-dir', `${R}.git`, 'rev-parse', '-q', '--verify', `refs/heads/${br}`]).status === 0;
+
+  it('a -pr helper that holds the phase\'s code (outside .planning/, on a newer base): the PR is opened from it', () => {
+    const { R } = withHelper('prh-same');
+    writeFileSync(GH_LOG, '');
+    const r = gsdt('gsdt-finish', ['1', '--pr'], { cwd: R });
+    is('--pr succeeds', r.status, 0);
+    has('…head is the helper', read(GH_LOG), '--head phase-1-catalog-pr');
+    ok('…the helper pushed', remoteHas(R, 'phase-1-catalog-pr'));
+  });
+
+  it('a -pr helper older than a fix on the phase branch: refused before any push', () => {
+    const { R, wt } = withHelper('prh-stale');
+    write(path.join(wt, 'f.txt'), 'feature, fixed\n');
+    commit(wt, 'the fix');
+    writeFileSync(GH_LOG, '');
+    const r = gsdt('gsdt-finish', ['1', '--pr'], { cwd: R });
+    is('--pr refused: exit 1', r.status, 1);
+    has('…says the helper is older', r.out, "the PR-helper branch 'phase-1-catalog-pr' is older than the phase branch 'phase-1-catalog'");
+    has('…and the way out', r.out, "run /gsd-pr-branch again in the phase worktree, or delete 'phase-1-catalog-pr' to open the PR from 'phase-1-catalog'");
+    ok('…nothing pushed', !remoteHas(R, 'phase-1-catalog-pr') && !remoteHas(R, 'phase-1-catalog'));
+    is('…no PR', read(GH_LOG), '');
+    // a later .planning/-only commit on the phase branch is not a difference
+    const { R: R2, wt: wt2 } = withHelper('prh-planning');
+    write(path.join(wt2, '.planning', 'phases', '01-catalog', '01-01-SUMMARY.md'), '# done\n');
+    commit(wt2, 'summary');
+    is('a .planning/-only commit after the helper: --pr succeeds', gsdt('gsdt-finish', ['1', '--pr'], { cwd: R2 }).status, 0);
+  });
 });
 
 describe('gsdt-finish — flow = strict refuses a phase without the test audit', () => {

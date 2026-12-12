@@ -363,7 +363,7 @@ gsdt-reqs review <N>                      # run the repo's reviewer
 gsdt-reqs review <N> --print-brief        # the reviewer's brief, as text
 gsdt-reqs review <N> --from <file> --reviewer "<who> (fallback: <why>)"   # hand in a review made another way
 gsdt-reqs review <N> --from <file> --second --reviewer "<who>"            # a `full` phase: add the second review
-gsdt-reqs review <N> --no-second "<why>"                                  # a `full` phase: say why there is no second
+gsdt-reqs review <N> --no-second "<who: words>"                           # a `full` phase: no second, on the user's word
 ```
 
 Only in the `phase-<N>-*` worktree, and only with a draft.
@@ -462,10 +462,12 @@ being made. `light` and `targeted` phases keep one.
   `second: none — <why>`. The command writes it by itself when the first review
   is a fallback (`--from` without `--second`: the repo's reviewer could not
   run, and two helpers of one agent are not two different readers). The agent
-  writes it with `--no-second "<why>"` when it cannot start a helper, when the
-  second answer came after the draft changed, or when the user says one is
-  enough. The sheet then tells the owner that one reviewer read the draft, and
-  why.
+  writes it with `--no-second "<who said it: their words>"` only on the user's
+  word that one is enough. When it cannot start a helper, or the second answer
+  came after the draft changed, it gets two reviews of one draft (the draft
+  the first review read put back, or both run again on the current draft) or
+  asks the user; `gsdt-reqs` never prints a ready-made reason. The sheet then
+  tells the owner that one reviewer read the draft, and why.
 - `gapReviewProblem` checks both parts: a `second:` line that names a reviewer
   needs a second part with its own ten lines. Whether a `second:` line is
   needed at all is the gate's question (row 9), because it depends on the

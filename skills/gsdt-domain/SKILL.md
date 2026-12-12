@@ -58,7 +58,7 @@ Three commands do the file work; this skill holds the know-how:
   `fold`, `resolve <key> [--keep <n>]`.
 - `gsdt-reqs` — a phase's requirements, in the phase worktree:
   `review <N>` (`--print-brief`; `--from <file> --reviewer "<who>"`;
-  `--from <file> --second --reviewer "<who>"`; `--no-second "<why>"`) and
+  `--from <file> --second --reviewer "<who>"`; `--no-second "<who said it: their words>"`) and
   `approve <N>`.
 - `gsdt-accept` — the owner test, in the phase worktree: `run <N>`
   (`--fresh`; `--print-brief`; `--from <file> --reviewer "<who> (fallback: <why>)"`),
@@ -303,9 +303,14 @@ about half; each finds real gaps the other misses. So when the briefing says
    `gsdt-reqs review <N> --from <file> --second --reviewer "<your agent> helper"`.
    The command puts it under the first and renumbers its findings to go on
    after the first's, so you answer one list.
-4. No second review? Say so, never skip it silently:
-   `gsdt-reqs review <N> --no-second "<why>"` — you cannot start a helper,
-   its answer came after the draft changed, or the user said one is enough (the why says who said it).
+4. No second review yet (you cannot start a helper, or its answer came after
+   the draft changed: exit 3 `reason=draft-changed`)? You have two choices,
+   never a silent skip: (1) get two reviews of one draft — put back the draft
+   the first review read, or delete `<P>-GAP-REVIEW.md` and run both reviews
+   on the current draft (`gsdt-reqs review <N>`, then a fresh helper with
+   `--print-brief`, handed in with `--from <file> --second --reviewer "<who>"`);
+   or (2) ask the user whether one review is enough, and only on their word:
+   `gsdt-reqs review <N> --no-second "<who said it: their words>"`.
    When the first review was itself the fallback, the command writes that line
    for you: you do not start a second helper.
 
@@ -385,10 +390,11 @@ After his answers:
    date. Update the draft with what they change (a pick other than the one
    you recommended changes a rule). Commit.
 2. Run `gsdt-reqs approve <N>`. It writes `<P>-SPEC-APPROVAL.md` and renames
-   the draft to `<P>-SPEC.md`. Commit. It refuses a draft that is the same as
-   when the sheet was shown; when his answers change nothing (every answer
-   is the one you recommended), say so:
-   `gsdt-reqs approve <N> --as-written "<why>"`.
+   the draft to `<P>-SPEC.md`. Commit. It refuses a draft that has not
+   changed since his answers were recorded in the sheet (a fix made while you
+   answered his questions does not count): update the draft with them; when
+   his answers change nothing (every answer is the one you recommended), say
+   so: `gsdt-reqs approve <N> --as-written "<why>"`.
 
 Discuss reads the SPEC as the locked requirements and only asks what is left.
 

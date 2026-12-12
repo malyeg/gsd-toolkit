@@ -248,10 +248,14 @@ describe('gsdt-reqs review', () => {
     const c = reqs(p2, ['review', '7', '--from', second, '--second', '--reviewer', 'claude helper']);
     is('draft changed: exit 3', c.status, 3);
     has('draft changed: the reason', c.stderr, 'reason=draft-changed');
+    hasnt('…the hint gives no ready-made reason', c.stderr, /--no-second "(?!<who said it: their words>")/);
+    has('…choice 1: two reviews of one draft', c.stderr, '(1) two reviews of one draft');
+    has('…with the helper\'s brief and --second', c.stderr, 'gsdt-reqs review 7 --print-brief, handed in with --from <file> --second --reviewer "<who>"');
+    has('…choice 2: only on the user\'s word', c.stderr, '(2) ask the user whether one review is enough, and only on their word: gsdt-reqs review 7 --no-second "<who said it: their words>"');
     hasnt('nothing added', reviewOf(p2), /^second:/);
     fails('--no-second needs a reason', reqs(p2, ['review', '7', '--no-second', '']));
-    is('--no-second', reqs(p2, ['review', '7', '--no-second', 'the second answer came after the draft changed']).status, 0);
-    has('second: none — <why>', reviewOf(p2), /^second: none — the second answer came after the draft changed$/);
+    is('--no-second', reqs(p2, ['review', '7', '--no-second', 'the owner: one review is enough']).status, 0);
+    has('second: none — <why>', reviewOf(p2), /^second: none — the owner: one review is enough$/);
     // a fallback first review on a full phase: second: none by itself
     const p3 = phase('full');
     is('--from on a full phase', reqs(p3, ['review', '7', '--from', ANSWER, '--reviewer', 'claude (fallback: codex not installed)']).status, 0);
@@ -560,27 +564,94 @@ describe('the answers reach the draft', () => {
     has('with the sheet: show it', gsdt('flow-next', ['7', '--repo', ph.wt]).stdout, /^stop=show \.planning\/phases\/07-open-approvals\/07-REQS-SHEET\.md to the user and wait for the yes/m);
   });
 
-  it('approve refuses a draft that is the same as when the sheet was shown; a changed draft, --as-written, a sheet never committed pass', () => {
+  it('approve refuses a draft unchanged since the answers were recorded; a changed draft, --as-written, a sheet never committed pass', () => {
+    const DRAFT = (ph: Ph): string => path.join(ph.pd, '07-REQS-DRAFT.md');
+    const SHEETF = (ph: Ph): string => path.join(ph.pd, '07-REQS-SHEET.md');
+    const addLine = (ph: Ph, line: string): void => {
+      write(DRAFT(ph), `${readLf(DRAFT(ph))}${line}\n`);
+    };
+    /** reviewed, answered, the sheet committed and shown (no answers yet) */
     const shown = (): Ph => {
       const ph = phase();
       is('review', reqs(ph, ['review', '7']).status, 0);
       answerAll(ph, 2);
-      write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET(''));
+      write(SHEETF(ph), SHEET(''));
       commit(ph.wt, 'the sheet, shown');
-      write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET('2b (not the recommended 2a) — the owner, 2026-12-07'));
       return ph;
     };
+    const answer = (ph: Ph): void => write(SHEETF(ph), SHEET('2b (not the recommended 2a) — the owner, 2026-12-07'));
+    const approved = (ph: Ph): boolean => exists(path.join(ph.pd, '07-SPEC-APPROVAL.md')) && exists(path.join(ph.pd, '07-SPEC.md'));
+
+    // (5) the answers typed, not committed: the baseline is the draft at HEAD
     const a = shown();
+    answer(a);
     const r = reqs(a, ['approve', '7']);
-    is('draft as shown → refused', r.status, 1);
-    has('…says why and what to do', r.stderr, 'is the same as when .planning/phases/07-open-approvals/07-REQS-SHEET.md was shown: update it with what the owner\'s answers change');
+    is('(5) answers not committed, draft as at HEAD → refused', r.status, 1);
+    has('…says why and what to do', r.stderr, 'has not changed since the answers were recorded in .planning/phases/07-open-approvals/07-REQS-SHEET.md (not committed yet): update the draft with them, or if it already holds them');
     has('…names --as-written', r.stderr, 'gsdt-reqs approve 7 --as-written "<why>"');
-    ok('…nothing approved', !exists(path.join(a.pd, '07-SPEC-APPROVAL.md')) && !exists(path.join(a.pd, '07-SPEC.md')));
-    write(path.join(a.pd, '07-REQS-DRAFT.md'), `${readLf(path.join(a.pd, '07-REQS-DRAFT.md'))}3. **Window**: 2b — the owner's pick.\n`);
-    const ok1 = reqs(a, ['approve', '7']);
-    is('the draft updated → approved', ok1.status, 0);
+    ok('…nothing approved', !approved(a));
+    addLine(a, "3. **Window**: 2b — the owner's pick.");
+    is('(5) …the draft updated → approved', reqs(a, ['approve', '7']).status, 0);
     hasnt('…no draft: line', readLf(path.join(a.pd, '07-SPEC-APPROVAL.md')), /^draft:/m);
+
+    // (1) a clarification edit while the sheet was shown, then the answers in a sheet-only commit
+    const c1 = shown();
+    addLine(c1, '4. **Date**: the 15th, not the 1st (asked while reading the sheet).');
+    commit(c1.wt, 'clarification');
+    answer(c1);
+    commit(c1.wt, 'the answers');
+    const sha1 = gitOut(c1.wt, ['rev-parse', '--short=7', 'HEAD']);
+    const r1 = reqs(c1, ['approve', '7']);
+    is('(1) clarification edit, then the answers alone → refused', r1.status, 1);
+    has('…names the commit that recorded the answers', r1.stderr, `has not changed since the answers were recorded in .planning/phases/07-open-approvals/07-REQS-SHEET.md (${sha1}): update the draft with them, or if it already holds them`);
+    ok('…nothing approved', !approved(c1));
+    const ok1 = reqs(c1, ['approve', '7', '--as-written', 'the owner took every recommended option']);
+    is('(1) …--as-written → approved', ok1.status, 0);
+    has('…recorded', readLf(path.join(c1.pd, '07-SPEC-APPROVAL.md')), /^draft: as written — the owner took every recommended option$/m);
+
+    // (2) the answers and the draft change in one commit
+    const c2 = shown();
+    answer(c2);
+    addLine(c2, "3. **Window**: 2b — the owner's pick.");
+    commit(c2.wt, 'answers and draft');
+    is('(2) answers and draft in one commit → approved', reqs(c2, ['approve', '7']).status, 0);
+
+    // (3) the answers committed, then the draft updated later (committed or not)
+    const c3 = shown();
+    answer(c3);
+    commit(c3.wt, 'the answers');
+    addLine(c3, "3. **Window**: 2b — the owner's pick.");
+    is('(3) draft updated after the answers, not committed → approved', reqs(c3, ['approve', '7']).status, 0);
+    const c3b = shown();
+    answer(c3b);
+    commit(c3b.wt, 'the answers');
+    addLine(c3b, "3. **Window**: 2b — the owner's pick.");
+    commit(c3b.wt, 'the draft');
+    is('(3) draft updated in a later commit → approved', reqs(c3b, ['approve', '7']).status, 0);
+
+    // (4) the draft updated first, the answers recorded after in a sheet-only commit
+    const c4 = shown();
+    addLine(c4, "3. **Window**: 2b — the owner's pick.");
+    commit(c4.wt, 'the draft first');
+    answer(c4);
+    commit(c4.wt, 'the answers after');
+    const r4 = reqs(c4, ['approve', '7']);
+    is('(4) draft first, answers after → refused', r4.status, 1);
+    has('…the way out is plain', r4.stderr, 'update the draft with them, or if it already holds them (e.g. every answer is the recommended one): gsdt-reqs approve 7 --as-written "<why>"');
+    is('(4) …--as-written → approved', reqs(c4, ['approve', '7', '--as-written', 'the draft already holds 2b']).status, 0);
+
+    // the answers edited again later: the last change of the section counts
+    const c5 = shown();
+    answer(c5);
+    addLine(c5, "3. **Window**: 2b — the owner's pick.");
+    commit(c5.wt, 'answers and draft');
+    write(SHEETF(c5), SHEET('2a after all — the owner, 2026-12-08'));
+    commit(c5.wt, 'the owner changed his mind');
+    is('answers changed again in a sheet-only commit → refused', reqs(c5, ['approve', '7']).status, 1);
+
+    // (6) git cannot tell: the sheet never committed
     const b = shown();
+    answer(b);
     fails('--as-written needs a reason', reqs(b, ['approve', '7', '--as-written', ' ']));
     fails('--as-written goes with approve only', reqs(b, ['review', '7', '--as-written', 'x']));
     const ok2 = reqs(b, ['approve', '7', '--as-written', 'every answer is the recommended one']);
@@ -597,18 +668,17 @@ describe('the answers reach the draft', () => {
     const c = phase();
     is('review', reqs(c, ['review', '7']).status, 0);
     answerAll(c, 2);
-    write(path.join(c.pd, '07-REQS-SHEET.md'), SHEET('1a 2a — the owner, 2026-12-07'));
+    write(SHEETF(c), SHEET('1a 2a — the owner, 2026-12-07'));
     const nc = reqs(c, ['approve', '7']);
-    is('a sheet never committed: not blocked', nc.status, 0);
-    has('…one line says it could not check', nc.stdout, 'could not check whether .planning/phases/07-open-approvals/07-REQS-DRAFT.md changed since the sheet was shown (.planning/phases/07-open-approvals/07-REQS-SHEET.md was never committed)');
+    is('(6) a sheet never committed: not blocked', nc.status, 0);
+    has('…one line says it could not check', nc.stdout, 'could not check whether .planning/phases/07-open-approvals/07-REQS-DRAFT.md changed since the answers were recorded (.planning/phases/07-open-approvals/07-REQS-SHEET.md was never committed)');
+    // the sheet first committed with the answers in it, together with the draft fixed by the review: changed in that commit
     const d = phase();
     is('review', reqs(d, ['review', '7']).status, 0);
     answerAll(d, 2);
-    write(path.join(d.pd, '07-REQS-SHEET.md'), SHEET('1a 2a — the owner, 2026-12-07'));
+    write(SHEETF(d), SHEET('1a 2a — the owner, 2026-12-07'));
     commit(d.wt, 'sheet and answers in one commit');
-    const nd = reqs(d, ['approve', '7']);
-    is('a sheet first committed with the answers in it: not blocked', nd.status, 0);
-    has('…says why it could not check', nd.stdout, 'the sheet was first committed with the answers already in it');
+    is('a sheet first committed with the answers, the draft changed in the same commit: not blocked', reqs(d, ['approve', '7']).status, 0);
   });
 });
 

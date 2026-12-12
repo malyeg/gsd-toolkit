@@ -95,6 +95,23 @@ class Die extends Error {
     this.lines = lines;
   }
 }
+/**
+ * Does the `-pr` helper (gsd-core's /gsd-pr-branch: the base plus the phase's commits with
+ * `.planning/` paths filtered out) lack code of the phase branch? Merge the phase branch into the
+ * helper in memory (`git merge-tree --write-tree`): a helper that holds every change of the phase
+ * gives back its own tree outside `.planning/` (base commits the helper was built on are kept, so a
+ * newer base is not a difference). A conflict = stale. A git with no `--write-tree` (before 2.38)
+ * compares the two trees outside `.planning/` directly.
+ */
+function prHelperStale(main: string, br: string, helper: string): boolean {
+  const outside = ['--', '.', ':(exclude).planning'];
+  const m = git(main, ['merge-tree', '--write-tree', '--no-messages', helper, br]);
+  if (m.status === 1) return true;
+  const tree = m.status === 0 ? (chomp(m.stdout).split('\n')[0] ?? '') : '';
+  if (tree === '') return git(main, ['diff', '--quiet', br, helper, ...outside]).status !== 0;
+  return git(main, ['diff', '--quiet', helper, tree, ...outside]).status !== 0;
+}
+
 const die = (...lines: string[]): never => {
   throw new Die(lines);
 };
@@ -234,6 +251,11 @@ function run(argv: string[]): number {
     if (KIND !== 'batch') PHASE_N = chomp(phaseNumberOf(BR));
     let HEAD_BR = BR;
     if (git(MAIN, ['show-ref', '--verify', '--quiet', `refs/heads/${BR}-pr`]).status === 0) HEAD_BR = `${BR}-pr`;
+    // The gates below check the phase branch; the PR ships the helper. A helper made before a later
+    // fix on the phase branch would ship the old code: refuse before any push.
+    if (HEAD_BR !== BR && prHelperStale(MAIN, BR, HEAD_BR)) {
+      die(`the PR-helper branch '${HEAD_BR}' is older than the phase branch '${BR}' (its code outside .planning/ differs), no PR was opened: run /gsd-pr-branch again in the phase worktree, or delete '${HEAD_BR}' to open the PR from '${BR}'`);
+    }
     // The same UI gate as the merge path (the PR is how this phase reaches the base).
     const PR_WT = worktreeOf(MAIN, BR);
     let unverified: string | undefined;
