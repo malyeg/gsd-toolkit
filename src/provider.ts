@@ -103,8 +103,8 @@ export function providerReviewFlag(p: string): string | null {
 }
 
 /**
- * The variables Codex gives a command it runs. The names are in the Codex 0.177.3 binary, but that
- * they reach a shell command is not checked yet — to confirm: plan probe P1 (docs/plan-codex-gaps.md).
+ * The variables Codex gives a command it runs. Confirmed on a live session, codex-cli 0.177.3, 2026-12-12:
+ * a shell command Codex runs gets CODEX_THREAD_ID and CODEX_SANDBOX (also CODEX_SESSION_ID, CODEX_VERSION).
  */
 export const CODEX_SESSION_VARS = ['CODEX_THREAD_ID', 'CODEX_SANDBOX'] as const;
 
@@ -682,14 +682,14 @@ export function providerPrompt(p: string, kind: string, n = '', finish = false):
     case 'discuss':
       if (p === 'claude') return `/gsd-discuss-phase ${n}`;
       if (p === 'codex') {
-        return `Discuss GSD phase ${n} with the user and write its context artifact. Use the gsd-discuss-phase skill if available and obey .gsd/INSTRUCTIONS.md.`;
+        return `$gsd-discuss-phase ${n} — discuss GSD phase ${n} with the user and write its context artifact; obey .gsd/INSTRUCTIONS.md.`;
       }
       if (p === 'custom') return `Discuss GSD phase ${n} with the user and write its context artifact; obey .gsd/INSTRUCTIONS.md.`;
       return '';
     case 'flow':
       if (p === 'claude') return `/gsdt-flow ${n}`;
       if (p === 'codex') {
-        return `Use the gsdt-flow skill to drive phase ${n}. Start by running gsdt-flow-next ${n} and obey every reported gate.`;
+        return `$gsdt-flow ${n} — drive phase ${n}: start by running gsdt-flow-next ${n} and obey every reported gate.`;
       }
       if (p === 'custom') {
         return `Drive GSD phase ${n} by running gsdt-flow-next ${n} before every phase step; obey every gate in .gsd/INSTRUCTIONS.md.`;
@@ -697,7 +697,8 @@ export function providerPrompt(p: string, kind: string, n = '', finish = false):
       return '';
     case 'batch':
       if (p === 'claude') return `/gsdt-batch ${n}`;
-      if (p === 'codex') return `Use the gsdt-batch skill to run this task list or brief as one batch: ${n}`;
+      // The skill call comes first, so a `$` in the user's text (n) is only ever an argument of it.
+      if (p === 'codex') return `$gsdt-batch ${n}`;
       if (p === 'custom') {
         return `Run this task list or brief as one batch, following the gsdt-batch skill steps (scout, sort, gsd-quick-batch, gsd-fast, gsdt-batch-report): ${n}`;
       }
@@ -710,7 +711,7 @@ export function providerPrompt(p: string, kind: string, n = '', finish = false):
         : '';
       if (p === 'claude') return finish ? '/gsdt-domain seed --finish' : '/gsdt-domain seed';
       if (p === 'codex') {
-        return `Use the gsdt-domain skill, part seed: fill this project's knowledge base (.planning/domain/) once, from its past decisions, its own notes and the sources the user names. Commit, then show the user the short summary and the gaps it found in the roadmap.${land}`;
+        return `$gsdt-domain seed${finish ? ' --finish' : ''} — fill this project's knowledge base (.planning/domain/) once, from its past decisions, its own notes and the sources the user names. Commit, then show the user the short summary and the gaps it found in the roadmap.${land}`;
       }
       if (p === 'custom') {
         return `Fill this project's knowledge base (.planning/domain/) once: follow the part "seed" of the gsdt-domain skill, the file ${n} (gsdt-domain skill prints its path). Commit, then show the user the short summary and the gaps it found in the roadmap.${land}`;
@@ -718,10 +719,12 @@ export function providerPrompt(p: string, kind: string, n = '', finish = false):
       return '';
     }
     case 'new':
+      if (p === 'codex') return '$gsd-new-project — initialize GSD planning for this repository; if the skill is not available, follow the installed GSD planning documentation.';
       return p === 'claude'
         ? '/gsd-new-project'
         : 'Initialize GSD planning for this repository. Use the gsd-new-project skill if available; otherwise follow the installed GSD planning documentation.';
     case 'ingest':
+      if (p === 'codex') return '$gsd-ingest-docs — initialize GSD planning by ingesting the existing project documents; if the skill is not available, follow the installed GSD planning documentation.';
       return p === 'claude'
         ? '/gsd-ingest-docs'
         : 'Initialize GSD planning by ingesting the existing project documents. Use the gsd-ingest-docs skill if available; otherwise follow the installed GSD planning documentation.';

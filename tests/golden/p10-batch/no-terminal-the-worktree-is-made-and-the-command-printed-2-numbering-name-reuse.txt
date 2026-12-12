@@ -823,7 +823,7 @@ skipped
 step 8 (gsdt-batch --name mine --provider codex y)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-mine && codex Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ y
+cd <T>/shop-worktrees/batch-<DATE>-mine && codex \$gsdt-batch\ y
 
 --- stderr
 gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.

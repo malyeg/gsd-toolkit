@@ -637,7 +637,7 @@ init
 step 14 (gsdt-batch --print --file briefs/b.md --provider codex)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-b && codex Use\ the\ gsdt-batch\ skill\ to\ run\ this\ task\ list\ or\ brief\ as\ one\ batch:\ --file\ <T>/shop-worktrees/batch-<DATE>-b/briefs/b.md
+cd <T>/shop-worktrees/batch-<DATE>-b && codex \$gsdt-batch\ --file\ <T>/shop-worktrees/batch-<DATE>-b/briefs/b.md
 
 --- stderr
 gsdt-batch: the Opus default is Claude-only; codex runs with its usual model.

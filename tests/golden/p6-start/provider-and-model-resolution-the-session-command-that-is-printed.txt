@@ -11,7 +11,7 @@ HEAD is now at <sha> init
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
 
-Next:  cd <T>/shop-worktrees/phase-1-catalog && codex -c model_auto_compact_token_limit=300000 Use\ the\ gsdt-flow\ skill\ to\ drive\ phase\ 1.\ Start\ by\ running\ gsdt-flow-next\ 1\ and\ obey\ every\ reported\ gate.
+Next:  cd <T>/shop-worktrees/phase-1-catalog && codex -c model_auto_compact_token_limit=300000 \$gsdt-flow\ 1\ —\ drive\ phase\ 1:\ start\ by\ running\ gsdt-flow-next\ 1\ and\ obey\ every\ reported\ gate.
 
 --- stderr
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
@@ -91,7 +91,7 @@ rc=0
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
 
-Next:  cd <T>/shop-worktrees/phase-1-catalog && codex -c model_auto_compact_token_limit=300000 --model gpt-5 Use\ the\ gsdt-flow\ skill\ to\ drive\ phase\ 1.\ Start\ by\ running\ gsdt-flow-next\ 1\ and\ obey\ every\ reported\ gate.
+Next:  cd <T>/shop-worktrees/phase-1-catalog && codex -c model_auto_compact_token_limit=300000 --model gpt-5 \$gsdt-flow\ 1\ —\ drive\ phase\ 1:\ start\ by\ running\ gsdt-flow-next\ 1\ and\ obey\ every\ reported\ gate.
 
 --- stderr
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
@@ -407,7 +407,7 @@ rc=0
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
 
-Next:  cd <T>/shop-worktrees/phase-1-catalog && codex -c model_auto_compact_token_limit=300000 Use\ the\ gsdt-flow\ skill\ to\ drive\ phase\ 1.\ Start\ by\ running\ gsdt-flow-next\ 1\ and\ obey\ every\ reported\ gate.
+Next:  cd <T>/shop-worktrees/phase-1-catalog && codex -c model_auto_compact_token_limit=300000 \$gsdt-flow\ 1\ —\ drive\ phase\ 1:\ start\ by\ running\ gsdt-flow-next\ 1\ and\ obey\ every\ reported\ gate.
 
 --- stderr
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
@@ -643,7 +643,7 @@ HEAD is now at <sha> init
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
 
-Next:  cd <T>/shop-worktrees/phase-1-catalog && codex -c model_auto_compact_token_limit=200000 --model o3 Use\ the\ gsdt-flow\ skill\ to\ drive\ phase\ 1.\ Start\ by\ running\ gsdt-flow-next\ 1\ and\ obey\ every\ reported\ gate.
+Next:  cd <T>/shop-worktrees/phase-1-catalog && codex -c model_auto_compact_token_limit=200000 --model o3 \$gsdt-flow\ 1\ —\ drive\ phase\ 1:\ start\ by\ running\ gsdt-flow-next\ 1\ and\ obey\ every\ reported\ gate.
 
 --- stderr
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)

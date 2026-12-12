@@ -27,8 +27,9 @@ and review models. Model selection makes no authentication changes or direct mod
 each CLI uses its existing authentication.
 
 The toolkit does not claim identical skill chaining. Claude may directly invoke
-slash skills. Codex receives a natural-language prompt naming the installed
-skill and artifacts. When a native GSD
+slash skills. Codex receives the explicit skill call first (`$gsdt-flow <N>`,
+`$gsd-discuss-phase <N>`, `$gsdt-batch <text>`), then a short plain-words sentence as the fallback
+(`$name` at the start of the prompt was tried on codex-cli 0.177.3: it loads the skill and passes the arguments). When a native GSD
 planning skill is unavailable, the adapter prints the exact next action instead
 of silently treating the gate as complete.
 

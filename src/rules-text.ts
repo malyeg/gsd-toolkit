@@ -136,6 +136,10 @@ plainly when a choice is costly or cannot be undone: never make it sound
 routine. Put everything needed to answer in the question itself, not in text
 printed before it. If the user does not understand, ask again shorter, with
 an example.
+When a step says stop, or wait for the user: ask in plain text and end your
+turn. Never assume the answer, also when your own defaults tell you to go on.
+A command that needs the network (a review, a push) may be refused by your
+sandbox: ask the user to allow it; never skip the step or report it as done.
 `;
 
 export const RULES_RECORDING = `

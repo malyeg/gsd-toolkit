@@ -12,7 +12,9 @@ in the request. The shell entrypoint is `gsdt-flow-next <N>` for every provider.
 You are the driver. Use this agent's real skill invocation mechanism when the
 named GSD skill is installed. If it has no direct skill-chaining interface,
 follow the `run=` text as a natural-language phase instruction and clearly
-print the next step when a capability is unavailable. Never invent a universal
+print the next step when a capability is unavailable. In Codex, a `run=` line of the
+form `/gsd-x args` or `/gsdt-x args` means: call the skill of the same name with `$` in
+place of `/` (`$gsd-x args`, `$gsdt-x args`). Never invent a universal
 provider-native invocation API. Run steps in order. The planned approval
 gates are the tech stack (the Foundation phase of a new project), the
 requirements (in a repo with a knowledge base), discussion, the
