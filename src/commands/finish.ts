@@ -3,14 +3,12 @@
 // bin/gsdt-finish (kept as the parity oracle in tests/fixtures/p7-old-bins/).
 //
 // Takes the lock, then runs gsdt-wt-finish as a CHILD with GSD_LOCK_HELD=1 (as
-// gsdt-start does gsdt-wt-new), and afterwards the ticket write-back, the roadmap
-// bookkeeping note and the "cd" line. Tickets: src/ticket.ts; children: gsdt-wt-finish, gsdt-tracker, gsdt-doctor
+// gsdt-start does gsdt-wt-new), and afterwards the roadmap bookkeeping note and
+// the "cd" line. Children: gsdt-wt-finish, gsdt-doctor
 // (from PATH, as bash did), gh.
 import { addRepo } from '../repos.ts';
 import { spawnSyncX as spawnSync } from '../spawn.ts';
 import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
-import { ticketExtract, trackerWhich } from '../ticket.ts';
 import {
   acquireLock,
   base,
@@ -43,7 +41,7 @@ USAGE
 
   A batch worktree (made by gsdt-batch) lands the same way as a phase: tests →
   merge → .planning repair → push → remove worktree + branch. The per-phase
-  gates (UI steps, test audit) and the ticket update are skipped for it.
+  gates (UI steps, test audit) are skipped for it.
 
 OPTIONS
   --repo <path>   any checkout of the target repo (default: derived from the
@@ -82,10 +80,6 @@ BEHAVIOR
   - Validates the phase and combined base tree, including remote push retries.
     Failed sync/validation prevents push and cleanup; any merge remains local.
   - ROADMAP.md/STATE.md use the reconciling gsd-planning merge driver.
-  - Ticket: when the ROADMAP phase title (or the branch name) carries a
-    tk-<id> tag and .gsd.conf sets \`tracker = clickup|custom\`, the ticket is
-    moved to its testing/review status with a merge comment (best-effort, via
-    gsdt-tracker). --pr does the same when the PR opens.
 
 RELATED
   gsdt-start             start a phase (claim + worktree + session) in one step
@@ -225,39 +219,18 @@ function run(argv: string[]): number {
     if (rc !== 0) return rc;
   }
 
-  // ── resolve the ticket BEFORE the branch is deleted ──────────────────────
-  // The id rides in the phase's ROADMAP title (tk-<id>, exact case) or, failing that, the branch name (lowercased by the
-  // slug). Captured here, acted on after the merge succeeds. Best-effort throughout — never blocks the finish.
-  let TICKET_ID = '';
-  let PHASE_N = '';
-  let BR: string;
-  if (ID.startsWith('batch-')) BR = ID;
-  else if (ID.startsWith('phase-')) {
-    BR = ID;
-    PHASE_N = chomp(phaseNumberOf(ID));
-  } else {
-    PHASE_N = ID;
-    BR = phaseBranch(MAIN, ID);
-  }
-  // A batch has no ROADMAP phase, so no ticket.
-  if (KIND === 'phase' && trackerWhich(MAIN) !== 'none') {
-    if (PHASE_N !== '' && existsSync(`${MAIN}/.planning/ROADMAP.md`)) {
-      TICKET_ID = ticketExtract(roadmapTitle(MAIN, PHASE_N));
-    }
-    if (TICKET_ID === '') TICKET_ID = ticketExtract(BR);
-  }
-
   // ── --pr: push + open a PR instead of merging ────────────────────────────
   // For repos with branch protection. Nothing is merged or removed; the normal finish runs later, after the PR lands.
   if (PR) {
     if (commandOnPath('gh') === null) die('--pr needs the GitHub CLI (gh) on PATH');
+    let BR: string;
     if (ID.startsWith('phase-') || ID.startsWith('batch-')) BR = ID;
     else {
       BR = phaseBranch(MAIN, ID);
       if (BR === '') die(`no phase-${ID}-* branch found`);
     }
     if (git(MAIN, ['show-ref', '--verify', '--quiet', `refs/heads/${BR}`]).status !== 0) die(`branch '${BR}' not found`);
-    PHASE_N = '';
+    let PHASE_N = '';
     if (KIND !== 'batch') PHASE_N = chomp(phaseNumberOf(BR));
     let HEAD_BR = BR;
     if (git(MAIN, ['show-ref', '--verify', '--quiet', `refs/heads/${BR}-pr`]).status === 0) HEAD_BR = `${BR}-pr`;
@@ -289,10 +262,6 @@ function run(argv: string[]): number {
         die('gh pr create failed (is origin a GitHub repo and gh authenticated?)');
       }
     }
-    if (TICKET_ID !== '') {
-      const rc = inheritSelf('tracker', ['--repo', MAIN, 'finish', TICKET_ID, `🔀 GSD phase ${PHASE_N || '?'}: PR opened ${HEAD_BR} → ${BASE}`]);
-      if (rc !== 0) out(`• ticket ${TICKET_ID} not updated (non-fatal) — check: gsdt-tracker check\n`);
-    }
     out('\n');
     out(`Worktree kept. After the PR merges:  gsdt-finish ${BR}\n`);
     if (unverified !== undefined) err(`⚠ phase ${unverified} is not marked complete — /gsd-verify-work ${unverified} before merging\n`);
@@ -304,20 +273,6 @@ function run(argv: string[]): number {
   process.chdir(MAIN);
   const wrc = inheritSelf('wt-finish', [ID, BASE]);
   if (wrc !== 0) return wrc;
-
-  // ── ticket write-back (best-effort): ticket → "in testing" + merge comment ──
-  if (TICKET_ID !== '') {
-    const r = git(MAIN, ['rev-parse', '--short', BASE]);
-    const SHA = r.status === 0 ? chomp(r.stdout) : '?';
-    const rc = inheritSelf('tracker', [
-      '--repo',
-      MAIN,
-      'finish',
-      TICKET_ID,
-      `✅ GSD phase ${PHASE_N || '?'} merged to ${BASE} — commit ${SHA} in ${path.basename(MAIN)}. Ready for testing.`,
-    ]);
-    if (rc !== 0) out(`• ticket ${TICKET_ID} not updated (non-fatal) — check: gsdt-tracker check\n`);
-  }
 
   // ── roadmap bookkeeping (best-effort, never blocks) ──────────────────────
   // The merge is the moment the phase's tracking rows land on the base branch, so it is the last cheap chance to notice that

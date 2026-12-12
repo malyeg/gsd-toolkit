@@ -315,7 +315,7 @@ not read another reviewer's findings.
 
 - Your only job is to find what is missing or wrong for the business. Do not
   edit. Do not praise.
-- You work from the draft and the evidence (the ticket, the knowledge base,
+- You work from the draft and the evidence (the ask, the knowledge base,
   the sources, the code). Do **not** open the briefing: it holds the writer's
   conclusions. In a heavy field, study first and
   write your own list of what complete requirements must cover; then read the
@@ -357,7 +357,7 @@ it tired: short plain words, no code names, no file paths, about 900 words.
    example with names and numbers: what each person does and sees. Write it so
    that a wrong step is easy to spot ("no — the desk looks up the patient, not
    the code").
-2. **What changed from the ticket** — what the draft adds, drops or changes.
+2. **What changed from the ask** — what the draft adds, drops or changes.
 3. **Guesses that matter** — the few that change money, a legal duty or what a
    user sees. One line each, with what it rests on.
 4. **Your decisions** — numbered, lettered options, "I recommend … because …",

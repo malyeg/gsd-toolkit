@@ -615,7 +615,7 @@ const SESSION_NAME_MAX = 48;
  * repo (main checkout), what the session is for (a worktree folder name such as
  * `phase-19.2-open-approvals-tk-869abc`, or a word such as `planning`) → the
  * session's name: `<prefix>-19.2-open-approvals`. The prefix is `session_prefix`
- * (.gsd.conf), else the repo folder's name; the ticket tag and `phase-` are
+ * (.gsd.conf), else the repo folder's name; the ticket tag (from before 0.23.0) and `phase-` are
  * dropped, the rest cut to a length a terminal tab still shows. `session_name =
  * off` (or GSD_SESSION_NAME=off) → no name at all, so no Remote Control either;
  * `remote_control = off` (or GSD_REMOTE_CONTROL=off) → the name only. Where Remote

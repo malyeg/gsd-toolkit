@@ -48,7 +48,8 @@ Read, do not ask, what is already written:
 - `.planning/research/STACK.md` (and `SUMMARY.md`): a proposal, a good first
   pick, never the decision.
 - `.planning/PROJECT.md`, `REQUIREMENTS.md` when it exists, the knowledge base
-  (`.planning/domain/INDEX.md`) when the repo has one, the phase's ticket.
+  (`.planning/domain/INDEX.md`) when the repo has one, the phase's ask
+  (`<P>-TICKET.md` when there is one).
 
 Then ask the owner for their **givens, in one question**, before any option:
 

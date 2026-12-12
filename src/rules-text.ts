@@ -11,7 +11,7 @@ before claiming work; attach or hand off with
 \`gsdt-start -p <N>\` or claim new work with \`gsdt-start -n "<desc>"\`.
 
 Inside the worktree, run \`gsdt-flow-next <N>\` before every phase action:
-ticket (with a tracker) → discuss → UI decision → with screens: design
+discuss → UI decision → with screens: design
 system, layout (sketch), UI phase → plan → independent review → replan →
 execute → verifier/gap loop → with screens: UI check, UI look, owner test → verify work →
 code review/fix → with screens: UI approval, UI review → security → done. The human decisions are discuss,
@@ -28,9 +28,9 @@ For several quick tasks or a fix brief, tell the user to run
 it makes a \`batch-*\` worktree and a fresh, cheaper session there. Never
 \`/gsd-quick-batch\`. \`/gsdt-batch\` only works inside a \`batch-*\` worktree.
 
-An idea, a rough requirement, or a ticket that is only a title is not ready
-for \`gsdt-start\`: run the \`gsdt-idea\` skill on it first. It talks it
-through, claims nothing, and ends with the ticket and the command to start.
+An idea or a rough requirement is not ready for \`gsdt-start\`: run the
+\`gsdt-idea\` skill on it first. It talks it through, claims nothing, and
+ends with an agreed brief and the command to start.
 
 Try it before you show it: never show the user a new or changed screen, or ask
 them to test one, before you have opened it yourself in a headless browser
@@ -42,8 +42,8 @@ only about what you could not check.
 // In a repo with a knowledge base (gsdt-domain seed; `rulesText(ui, true)`):
 // the order and the human decisions name the requirements steps, and
 // RULES_DOMAIN is added. Each pair is swapped whole in RULES_BASE.
-export const RULES_ORDER_PLAIN = `ticket (with a tracker) → discuss → UI decision → with screens: design`;
-export const RULES_ORDER_DOMAIN = `ticket (with a tracker) → study → requirements draft → gap review →
+export const RULES_ORDER_PLAIN = `discuss → UI decision → with screens: design`;
+export const RULES_ORDER_DOMAIN = `study → requirements draft → gap review →
 requirements approval → discuss → keep → UI decision → with screens: design`;
 export const RULES_HUMAN_PLAIN = `The human decisions are discuss,
 the design system and sketch,`;

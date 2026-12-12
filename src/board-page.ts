@@ -87,7 +87,7 @@ const yours = (s) => s.state === 'waiting' || s.state === 'asking';
 const dotOf = (ss) => ss.some(yours) ? 'you' : ss.length ? 'work' : 'idle';
 const STEP = { 'verify-work': 'test it', 'code-review': 'code review', 'ui-check': 'check pages', 'ui-look': 'look at pages', 'acceptance': 'owner test', 'ui-approve': 'your yes on pages', 'design-system': 'design system', 'ui-phase': 'screen spec', 'ui-decision': 'screens?', done: 'ready to land' };
 const stepName = (s) => STEP[s] ?? s;
-// the ticket tag (tk-<id>) at the end of a title is for the tools, not for reading
+// the ticket tag (tk-<id>, from before 0.23.0) at the end of a title is not for reading
 const clean = (t) => String(t ?? '').replace(/\\s+tk-[a-z0-9]+$/i, '');
 const said = (s) => s.last || (s.state === 'asking' ? 'asks you something' : 'stopped');
 const STATE = { waiting: 'your turn', asking: 'asks you', working: 'working', background: 'background work' };

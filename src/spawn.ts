@@ -7,7 +7,6 @@
 //     them without a shell since the CVE-2024-27980 fix), every argument quoted so
 //     nothing in it is read by cmd; anything else (an extensionless file or .sh: a
 //     stub, a hook script, the pre-merge script) runs as `sh <script>` (Git for Windows).
-// src/tracker/ has its own copy (winexec.ts): it must stay standalone.
 import { spawn, spawnSync } from 'node:child_process';
 import type {
   ChildProcess,

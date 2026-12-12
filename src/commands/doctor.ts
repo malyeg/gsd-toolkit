@@ -113,7 +113,6 @@ import {
 } from '../ui.ts';
 import { DOMAIN_DIR, SEED_FIX, SEED_MISSING, domainGate, domainOn, domainSeedNeed, domainSeeded, domainStatus } from '../domain.ts';
 import { gsdVersion, installMode } from '../version.ts';
-import { ticketExtract } from '../ticket.ts';
 
 class Quit extends Error {
   code: number;
@@ -753,47 +752,6 @@ class Doctor {
         }
       }
 
-      // ── ticket tracker ────────────────────────────────────────────────────
-      const trk = run(...selfArgv('tracker', ['--repo', MAIN, 'config'], pkg));
-      const TRK_CONF = trk.status === 127 ? '' : trk.stdout;
-      const tkConf = (k: string): string => {
-        for (const l of TRK_CONF.split('\n')) if (l.startsWith(`${k}=`)) return l.slice(k.length + 1);
-        return '';
-      };
-      const tkWhere = (from: string, gitKey: string, confKey: string): string => (from === 'env' ? 'your environment' : from === 'git' ? `git config gsdt-tracker.${gitKey}` : `${confKey} = in .gsd.conf`);
-      let TRACKER = tkConf('tracker') || 'none';
-      if (tkConf('tracker_from') === 'default') TRACKER = 'none';
-      if (tkConf('tracker_ok') === 'no') {
-        fail(`unknown tracker '${TRACKER}'`, `set none, clickup, or custom: ${tkWhere(tkConf('tracker_from'), 'tracker', 'tracker')}`, 'T071');
-      } else if (TRACKER === 'custom') {
-        const tc = tkConf('command');
-        if (tc !== '' && isExec(tc) && !isDir(tc)) pass(`tracker: custom (${tc})`);
-        else fail(`tracker = custom but its command '${tc || '<unset>'}' is not an executable file`, `set ${tkWhere(tkConf('command_from'), 'command', 'tracker_command')} to the script and chmod +x it (see docs/trackers.md)`, 'T072');
-      } else if (TRACKER === 'clickup') {
-        const cuProf = tkConf('profile');
-        const cuCfg = tkConf('token_file');
-        if (tkConf('profile_ok') === 'no') {
-          fail(`tracker profile '${cuProf}' is not a name (letters, digits, . _ -)`, `fix ${tkWhere(tkConf('profile_from'), 'profile', 'tracker_profile')} (e.g. acme)`, 'T018');
-        } else if (tkConf('token') === 'env') {
-          pass('tracker: clickup, token from $CLICKUP_API_TOKEN (test it: gsdt-tracker check)');
-          if (cuProf !== '') tip(`CLICKUP_API_TOKEN is set in your environment, so profile '${cuProf}' (${cuCfg}) is not used`);
-        } else if (tkConf('token') === 'file') {
-          pass(`tracker: clickup${cuProf !== '' ? ` (profile ${cuProf})` : ''}, token found (test it: gsdt-tracker check)`);
-        } else {
-          fail(
-            `tracker = clickup but no ClickUp token${cuProf !== '' ? ` for profile '${cuProf}'` : ''} on this machine — tickets will not move`,
-            `gsdt-tracker login${cuProf !== '' ? ` ${cuProf}` : ''} (or put CLICKUP_API_TOKEN=pk_… in ${cuCfg}; ClickUp → Settings → Apps)`,
-            'T073',
-          );
-        }
-      } else {
-        const rm = readFileText(`${MAIN}/.planning/ROADMAP.md`);
-        if (rm !== null && lineList(rm).some((l) => /^#{2,4} Phase [0-9.]+:.*(^|[^a-zA-Z0-9])[cC][uU][-_][a-zA-Z0-9]{6,}/.test(l))) {
-          fail('ROADMAP has ClickUp-tagged phases (cu_<id>) but tracker = none — their tickets are not updated', "add 'tracker = clickup' to .gsd.conf", 'T070');
-        }
-      }
-      this.tracker = TRACKER;
-
       // The 0.10.0 rename.
       const mig = spawnSync(...selfArgv('migrate', ['--check', '--repo', MAIN], pkg), { stdio: 'ignore' });
       if (!mig.error && mig.status === 0) pass('uses the gsdt-* command names');
@@ -995,7 +953,7 @@ class Doctor {
             const how = 'the user picks one of three built style options, or style: existing <where> for the look the screens already have; no screens after all: ui_gates = off in .gsd.conf)';
             fix = onRoadmap !== ''
               ? `gsdt-start -p ${onRoadmap} (the roadmap's "Design system" phase: ${how}`
-              : `gsdt-start -n "Design system"${this.tracker !== 'none' ? ' --ticket <id>' : ''} (a phase of its own: ${how}`;
+              : `gsdt-start -n "Design system" (a phase of its own: ${how}`;
           } else {
             const pm = /^phase-([0-9]+(?:\.[0-9]+)?)-/.exec(BR);
             fix = `${pm ? `gsdt-flow-next ${pm[1]}` : 'gsdt-ui design'} (its design-system step: three style options, then fill DESIGN.md)`;
@@ -1328,8 +1286,6 @@ class Doctor {
     return 1;
   }
 
-  tracker = 'none';
-
   /** .gsd.conf: unknown keys and bad values */
   checkConf(MAIN: string): void {
     const fail = this.fail.bind(this);
@@ -1338,10 +1294,12 @@ class Doctor {
     const text = readFileText(`${MAIN}/.gsd.conf`) ?? '';
     const known = new Set([
       ...'base wtdir install test premerge flow flow_since flow_skip providers provider agent_command review_provider start_mode compact_at session_name session_prefix remote_control'.split(' '),
-      ...'tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '),
       ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance'.split(' '),
       ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model'.split(' '),
     ]);
+    // the ticket link, removed in 0.23.0: a warning, never "unknown key (typo?)"
+    const retired = new Set('tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '));
+    let retiredKeys = '';
     const trim = (s: string): string => s.replace(new RegExp(`^${SP}+`), '').replace(new RegExp(`${SP}+$`), '');
     for (const raw of lineList(text)) {
       const noComment = raw.includes('#') ? raw.slice(0, raw.indexOf('#')) : raw;
@@ -1352,7 +1310,12 @@ class Doctor {
         continue;
       }
       const key = line.slice(0, line.indexOf('=')).replace(new RegExp(`${SP}+$`), '');
-      if (!known.has(key)) badKeys += ` ${key}`;
+      if (retired.has(key)) {
+        if (!` ${retiredKeys} `.includes(` ${key} `)) retiredKeys += ` ${key}`;
+      } else if (!known.has(key)) badKeys += ` ${key}`;
+    }
+    if (retiredKeys !== '') {
+      this.warn(`.gsd.conf key(s)${retiredKeys} are no longer used (the ticket link was removed in 0.23.0)`, 'delete those line(s) from .gsd.conf', 'T017');
     }
     if (badKeys !== '') fail(`unknown .gsd.conf key(s):${badKeys} — ignored (typo?)`, 'edit .gsd.conf (valid keys: docs/providers.md)', 'T017');
     if (badLines !== 0) fail(`.gsd.conf has ${badLines} line(s) that are not 'key = value' — ignored`, 'edit .gsd.conf', 'T017');
@@ -1444,13 +1407,6 @@ class Doctor {
       /** what is fixed outside a phase worktree (the owner test of a landed phase) */
       let fixMain = '';
       if (FLOW_ON) {
-        if (this.tracker !== 'none' && !flowHas('TICKET.md') && !flowHas('STORY.md')) {
-          if (!pd.includes('cu_')) {
-            const tk = ticketExtract(path.basename(pd));
-            miss += ' ticket';
-            fix += ` gsdt-tracker snapshot ${tk || '<id>'} --out ${relUnder(MAIN, pd)}/${p}-TICKET.md;`;
-          }
-        }
         if (!flowHas('REVIEW.md')) {
           miss += ' code-review';
           fix += ` /gsd-code-review ${n};`;

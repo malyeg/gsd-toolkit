@@ -6,14 +6,13 @@
 // Still outside this file: the update notice (lib/version.sh, P11),
 // `gsd_run query phase.add|insert` (gsd-core), gsdt-wt-new (a child, like the bash:
 // its output is captured and printed once it is done), gsdt-planning-repair,
-// gsdt-flow-next and gsdt-tracker (children). The ROADMAP rows and STATE.md note
+// gsdt-flow-next (children). The ROADMAP rows and STATE.md note
 // are edited in-process (no perl).
 import { addRepo } from '../repos.ts';
 import { selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
 import { existsSync, readFileSync, readdirSync, rmdirSync, appendFileSync, writeFileSync } from 'node:fs';
 import { isatty } from 'node:tty';
 import path from 'node:path';
-import { ticketExtract, ticketNorm, ticketTagged, ticketTitle, trackerWhich } from '../ticket.ts';
 import {
   acquireLock,
   base,
@@ -72,7 +71,6 @@ default and works even when the selected CLI is unavailable.
 
 USAGE
   gsdt-start -n "<phase description>" [options]  claim a NEW phase
-  gsdt-start --ticket <id|url> [options]         claim a NEW phase named after the ticket
   gsdt-start --insert <N> "<desc>" [options]     claim a FRACTIONAL phase after N
   gsdt-start -p <N> [options]                    attach to an EXISTING phase
 
@@ -93,21 +91,6 @@ OPTIONS
   --after <N>     next integer: 11 → 11.1, a second insert → 11.2, and so on
                   (delegates to gsd-core's phase.insert). Needs a description;
                   cannot be combined with -p. (alias: --after)
-  --ticket <id>   the ticket driving this phase: an issue/task in your
-                  tracker (accepts 869e33cv4, PROJ-42, tk-<id>, or its URL).
-                  The phase title and slug get the tag tk-<id> at the end.
-                  With \`tracker = clickup|custom\` in .gsd.conf the ticket is
-                  moved to "in progress" with a comment (best-effort, via
-                  gsdt-tracker); with the default \`tracker = none\` it is only
-                  tagged. A tag already in the description (… tk-<id>) is
-                  picked up the same way. --cu <id> is the old name.
-                  With a tracker set, a new claim (-n, --insert) needs one.
-                  Alone (no description, no -p): a NEW phase whose description
-                  is the ticket's title, read from the tracker before anything
-                  is claimed (with --insert <N>: a decimal phase). -n "<desc>"
-                  beside it names the phase yourself.
-  --no-ticket     claim without a ticket although a tracker is set
-                  (a chore no ticket covers)
   --slug <slug>   worktree/branch slug → phase-<N>-<slug>
                   (default: slugified phase description)
   --repo <path>   main checkout of the target repo
@@ -186,8 +169,7 @@ NOTES
     with --insert/--after, query phase.insert (next decimal after N),
     the same CLIs the /gsd-phase skill uses; no LLM call is made.
   - A claim is refused when the roadmap already has a phase with this exact
-    description, or (with --ticket) a phase already tagged with the same ticket
-    however it was worded — the error names the phase to attach to instead.
+    description — the error names the phase to attach to instead.
   - --insert needs a description and cannot be combined with -p/--phase. The
     anchor phase N must already exist in ROADMAP.md (else it errors, claiming
     nothing). You don't pick the exact decimal — it auto-assigns the next free
@@ -265,9 +247,6 @@ function run(argv: string[]): number | Promise<number> {
   let DESC = '';
   let REPO = '';
   let SLUG = '';
-  let TICKET = '';
-  let TICKET_CU = false;
-  let NO_TICKET = false;
   let ATTACH = '';
   let INSERT = '';
   let NEW = false;
@@ -314,17 +293,9 @@ function run(argv: string[]): number | Promise<number> {
         i += 2;
         break;
       case '--ticket':
-        TICKET = need(i, '--ticket needs a ticket id');
-        i += 2;
-        break;
       case '--cu':
-        TICKET = need(i, '--cu needs a value (ClickUp task id)');
-        TICKET_CU = true;
-        i += 2;
-        break;
       case '--no-ticket':
-        NO_TICKET = true;
-        i++;
+        die(`${a} was removed in 0.23.0: phases no longer link to tickets — name the phase with -n "<description>"`);
         break;
       case '--provider':
         PROVIDER_CLI = need(i, '--provider needs claude, codex, or custom');
@@ -387,10 +358,7 @@ function run(argv: string[]): number | Promise<number> {
   if (ATTACH !== '' && NEW) {
     die('-n/--new and -p/--phase are mutually exclusive (-n claims a NEW phase; -p attaches to an existing one)');
   }
-  // A ticket alone names the work: the phase description is read from the ticket's title below.
-  const FROM_TICKET = DESC === '' && ATTACH === '' && TICKET !== '';
-  if (FROM_TICKET && INSERT === '') NEW = true;
-  if (DESC === '' && ATTACH === '' && !FROM_TICKET) {
+  if (DESC === '' && ATTACH === '') {
     if (INSERT !== '') die('--insert needs a phase description (e.g. gsdt-start --insert 11 "hotfix …")');
     if (NEW) die('-n/--new needs a phase description (e.g. gsdt-start -n "customer terms rework")');
     err(HELP);
@@ -462,39 +430,6 @@ function run(argv: string[]): number | Promise<number> {
   const cr = compactResolve(MAIN);
   if (!cr.ok) stopOn(cr);
   const COMPACT = (cr as { ok: true; value: string }).value;
-
-  // ── --ticket: normalize the id and tag the phase title/slug with tk-<id> ───
-  // The ROADMAP title is what gsdt-finish and /gsdt-flow read the id back from.
-  const TRACKER = trackerWhich(MAIN);
-  if (TICKET !== '') {
-    const normAs = TICKET_CU ? 'clickup' : TRACKER;
-    const t = ticketNorm(TICKET, normAs);
-    TICKET = t === null ? '' : chomp(t);
-    if (t === null) die(`--ticket doesn't look like a ticket id (letters/digits, '-' between): ${TICKET}`); // bash assigned first: a failed norm leaves it empty
-    if (FROM_TICKET) {
-      // Read before anything is claimed: a ticket that cannot be read leaves the repo untouched.
-      if (TRACKER === 'none') die(`--ticket alone reads the phase description from the ticket, but no tracker is set here — add -n "<description>"`);
-      DESC = ticketTitle(MAIN, TICKET);
-      if (DESC === '') {
-        die(
-          `could not read the title of ticket ${TICKET} from ${TRACKER} — nothing was claimed.`,
-          '  Check the connection:      gsdt-tracker check',
-          `  Or name the phase yourself: gsdt-start -n "<description>" --ticket ${TICKET}`,
-        );
-      }
-      out(`▶ phase description from ticket ${TICKET}: ${DESC}\n`);
-    }
-    if (DESC !== '' && !ticketTagged(DESC, TICKET)) DESC = `${DESC} tk-${TICKET}`;
-    if (SLUG !== '' && !ticketTagged(SLUG, TICKET)) SLUG = `${SLUG}-tk-${TICKET}`;
-  }
-  // With a tracker set, every new phase is a ticket's work. Attaching (-p) only notes it below.
-  if (ATTACH === '' && TRACKER !== 'none' && !NO_TICKET && TICKET === '' && ticketExtract(DESC) === '') {
-    die(
-      `tracker = ${TRACKER} is set, but this phase has no ticket.`,
-      '  Claim it with its ticket:  add --ticket <id>   (an id, tk-<id> or the ticket\'s URL)',
-      '  Work no ticket covers:     add --no-ticket',
-    );
-  }
 
   // ── local lock: serialize gsd commands touching this checkout ──────────────
   if (!acquireLock(MAIN)) return 1;
@@ -674,19 +609,6 @@ function run(argv: string[]): number | Promise<number> {
   } else {
     // Refuse to claim a duplicate (skipped for --insert: inserting beside a same-named phase is intentional).
     if (INSERT === '') {
-      // Same ticket, reworded: a phase already tagged with it IS this phase however the description was phrased.
-      if (TICKET !== '') {
-        const hs = headings();
-        let tkN = '';
-        if (hs.length > 0) {
-          const first = hs.find((h) => ticketTagged(h, TICKET)) ?? '';
-          if (first !== '') tkN = headingNumber(first);
-        }
-        if (tkN !== '') {
-          die(`phase ${tkN} already tracks ticket ${TICKET} — attach to it instead: gsdt-start -p ${tkN}
-  (to add a hotfix under it anyway: gsdt-start --insert ${tkN} "<desc>")`);
-        }
-      }
       const descLc = DESC.toLowerCase();
       let dupN = '';
       for (const line of headings()) {
@@ -802,37 +724,6 @@ function run(argv: string[]): number | Promise<number> {
     if (dirs.length > 0) {
       const rc = inheritSelf('flow-next', [N, '--repo', DEST], { stdio: ['inherit', 'ignore', 'inherit'] });
       if (rc !== 0) return rc;
-    }
-  }
-
-  // ── ticket write-back (best-effort — never blocks the phase) ───────────────
-  // The ticket comes from --ticket or a tag in the description / ROADMAP title / worktree name (title first: the
-  // slug is lowercased). With a tracker set, it moves to "in progress" with a trace comment.
-  let TICKET_ID = TICKET;
-  if (TICKET_ID === '') {
-    for (const src of [DESC, TITLE, path.basename(DEST)]) {
-      if (src === '') continue;
-      TICKET_ID = ticketExtract(src);
-      if (TICKET_ID !== '') break;
-    }
-  }
-  if (TICKET_ID === '' && ATTACH !== '' && TRACKER !== 'none') {
-    out(`• phase ${N} has no ticket (no tk-<id> in its ROADMAP title) — ${TRACKER} is not updated\n`);
-  }
-  if (TICKET_ID !== '') {
-    if (TRACKER === 'none') {
-      if (TICKET !== '') {
-        out(`• tracker = none — phase tagged tk-${TICKET_ID} only (set tracker = clickup|custom in .gsd.conf to update the ticket)\n`);
-      }
-    } else {
-      const rc = inheritSelf('tracker', [
-        '--repo',
-        MAIN,
-        'start',
-        TICKET_ID,
-        `🚧 GSD phase ${N} started — branch \`${path.basename(DEST)}\` in ${path.basename(MAIN)}.`,
-      ]);
-      if (rc !== 0) out(`• ticket ${TICKET_ID} not updated (non-fatal) — check: gsdt-tracker check\n`);
     }
   }
 

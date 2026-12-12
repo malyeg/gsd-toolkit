@@ -88,7 +88,7 @@ What it changes (each only when it is there):
   5. the toolkit's marked blocks in .gsd/INSTRUCTIONS.md, CLAUDE.md,
      AGENTS.md (text outside the markers is never touched)
   6. this clone's git config: the merge driver's command, the
-     gsd-tracker section (→ gsdt-tracker), the post-merge hook
+     post-merge hook
   7. your Claude user settings: the toolkit's --global guard and
      gsdt-rules hooks (only when an old one is there)
 What it only reports: open phase worktrees, old names in free text
@@ -102,7 +102,7 @@ own clone after the commit with steps 1–5 reaches them.
 // alone, or as a scripts/ path; a slash command (/gsd-update is also a
 // gsd-core skill) does not. Perl read bytes: \w is ASCII here.
 const OLD_NAMES =
-  'init|start|list|finish|doctor|update|bootstrap-repo|planning-repair|tracker|ui|codex-wait|batch|batch-report|wt-new|wt-finish|worktree-guard|flow-next|planning-merge|derive-port|rules|new-worktree-feature|finish-worktree-feature|premerge-check';
+  'init|start|list|finish|doctor|update|bootstrap-repo|planning-repair|ui|codex-wait|batch|batch-report|wt-new|wt-finish|worktree-guard|flow-next|planning-merge|derive-port|rules|new-worktree-feature|finish-worktree-feature|premerge-check';
 const OLD_RE = new RegExp(`(?:(?<![A-Za-z0-9_./-])|(?<=scripts/)|(?<=hooks/))gsd-(?:${OLD_NAMES})(?![A-Za-z0-9_-])`);
 const PATH_RE_SRC = '(?<![A-Za-z0-9_-])scripts/(?:gsd-(?:new-worktree-feature|finish-worktree-feature|derive-port|planning-repair|premerge-check)\\.sh|hooks/gsd-worktree-guard\\.sh)';
 
@@ -454,20 +454,6 @@ export function main(argv: string[]): number {
   if (chomp(git(MAIN, ['config', '--get', 'merge.gsd-planning.driver']).stdout) === 'gsd-planning-merge %O %A %B %P') {
     change('merge.gsd-planning.driver: gsd-planning-merge → gsdt-planning-merge (the driver key stays gsd-planning)');
     if (doing) git(MAIN, ['config', 'merge.gsd-planning.driver', 'gsdt-planning-merge %O %A %B %P']);
-  }
-  const oldKeys = chomp(git(MAIN, ['config', '--local', '--get-regexp', '^gsd-tracker\\.']).stdout);
-  if (oldKeys !== '') {
-    change(`git config section gsd-tracker → gsdt-tracker (${oldKeys.split('\n').length} key(s))`);
-    if (doing) {
-      for (const kv of oldKeys.split('\n')) {
-        const sp = kv.indexOf(' ');
-        const k = sp < 0 ? kv : kv.slice(0, sp);
-        const v = sp < 0 ? '' : kv.slice(sp + 1);
-        const nk = `gsdt-tracker.${k.slice('gsd-tracker.'.length)}`;
-        if (git(MAIN, ['config', '--local', '--get', nk]).status !== 0) git(MAIN, ['config', '--local', nk, v]);
-      }
-      git(MAIN, ['config', '--local', '--remove-section', 'gsd-tracker']);
-    }
   }
   const hook = planningHook(MAIN);
   if (isFile(hook.path) && latin1(hook.path).includes('gsd-planning-repair')) {

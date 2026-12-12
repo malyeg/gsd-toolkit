@@ -165,8 +165,9 @@ the font as the target) needs the user's yes, like every waiver.
 The output is two things in `<P>-LAYOUT.md`: a `user:` line and `## Tasks`.
 They are agreed with the user. Never write them alone.
 
-1. **Read first**: the ticket, `<P>-CONTEXT.md`, the screens that exist. Ask
-   only what they do not answer.
+1. **Read first**: the ask (`<P>-TICKET.md` when there is one),
+   `<P>-CONTEXT.md`, the screens that exist. Ask only what they do not
+   answer.
 2. **Ask who** (one question at a time, plain words): who uses this, how
    often, on what (phone, desk), what they already know, and what they are in
    the middle of when they open it (in a hurry? someone waiting?).

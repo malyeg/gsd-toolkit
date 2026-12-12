@@ -58,8 +58,6 @@ OPTIONS
   --ui                     the project has screens: ui_gates = warn (a set strict is kept)
   --no-study               no business study before each phase: study = off
                            (a study value already set is kept)
-  --tracker <t>            ticket tracker: none, clickup or custom (tracker = in .gsd.conf)
-  --tracker-command <path> with --tracker custom: the repo's tracker script
   --src <path>             deprecated; ignored
   -h, --help               show help
 `;
@@ -138,7 +136,7 @@ export function setConfKey(conf: string, k: string, v: string): void {
   writeFileSync(conf, toEol(perlLines(lf(raw)).map((l) => l.replace(re, () => `${k} = ${v}`)).join(''), eol), 'latin1');
   const now = readLatin1(conf) ?? '';
   if (!now.split('\n').some((l) => keyRe(k).test(l))) {
-    // (the bash glued the new line onto a last line that had no newline: `providers = claudetracker = x`)
+    // (the bash glued the new line onto a last line that had no newline: `providers = claudeui_gates = off`)
     appendFileSync(conf, toEol(`${now !== '' && !now.endsWith('\n') ? '\n' : ''}${k} = ${v}\n`, eol), 'latin1');
   }
 }
@@ -175,8 +173,6 @@ const splitList = (s: string): string[] => (s === '' ? [] : s.split(','));
 
 function run(argv: string[]): number {
   const PKG = gsdPkg();
-  let TRACKER = '';
-  let TRACKER_COMMAND = '';
   let BASE = '';
   let BASE_EXPLICIT = false;
   let COMMIT = false;
@@ -260,14 +256,8 @@ function run(argv: string[]): number {
         i += 1;
         break;
       case '--tracker':
-        if (!has2) die('--tracker needs none, clickup or custom');
-        TRACKER = v;
-        i += 2;
-        break;
       case '--tracker-command':
-        if (!has2 || v === '') die("--tracker-command needs the script's path");
-        TRACKER_COMMAND = v;
-        i += 2;
+        die(`${a} was removed in 0.23.0: phases no longer link to tickets — drop the option`);
         break;
       case '--src':
         if (!has2) die('--src needs a value');
@@ -282,12 +272,6 @@ function run(argv: string[]): number {
   const top = git('.', ['rev-parse', '--show-toplevel']);
   if (top.status !== 0) die('run this from inside the target git repo');
   const DEST = chomp(top.stdout);
-  if (!['', 'none', 'clickup', 'custom'].includes(TRACKER)) die(`unknown tracker '${TRACKER}' (expected none, clickup or custom)`);
-  if (TRACKER_COMMAND !== '' && TRACKER !== 'custom') die('--tracker-command goes with --tracker custom');
-  if (/[ \t\n\r\f\v]/.test(TRACKER_COMMAND)) die('--tracker-command must be one path, not a command line');
-  if (TRACKER === 'custom' && TRACKER_COMMAND === '' && confGet(DEST, 'tracker_command') === '') {
-    die('--tracker custom needs --tracker-command <script> (e.g. scripts/tracker.sh)');
-  }
   if (normalizePath(DEST) === normalizePath(PKG)) die("you're inside the toolkit repo itself — cd into the target repo first");
   addRepo(DEST);
   const DIRTY_BEFORE =chomp(git(DEST, ['status', '--porcelain']).stdout);
@@ -383,11 +367,6 @@ function run(argv: string[]): number {
     else if (UI_YES && confGet(DEST, 'ui_gates') !== 'strict') setConfKey(CONF, 'ui_gates', 'warn');
     if (NO_STUDY && confGet(DEST, 'study') === '') setConfKey(CONF, 'study', 'off');
     say('✔ .gsd.conf (provider configuration updated; other keys preserved)');
-  }
-  if (TRACKER !== '') {
-    setConfKey(CONF, 'tracker', TRACKER);
-    if (TRACKER_COMMAND !== '') setConfKey(CONF, 'tracker_command', TRACKER_COMMAND);
-    say(`✔ .gsd.conf: tracker = ${TRACKER}${TRACKER_COMMAND !== '' ? ` (${TRACKER_COMMAND})` : ''}`);
   }
   mkdirSync(`${DEST}/scripts/hooks`, { recursive: true });
   mkdirSync(`${DEST}/.gsd`, { recursive: true });

@@ -49,20 +49,11 @@ decide:
 |---|---|
 | already a phase in the roadmap | `gsdt-start -p <N>` (attach) |
 | genuinely new | `gsdt-start -n "<description>"` |
-| genuinely new, and the user gave its ticket (an id or a URL) in a repo with a tracker | `gsdt-start --ticket <id-or-url>` — the phase is named after the ticket's title; no `-n` needed |
 | a hotfix under an existing phase | `gsdt-start --insert <N> "<description>"` |
 
 `gsdt-start "<description>"` with no flag is **refused** — deliberately. A bare
 description used to claim, which made it far too easy to restate existing work
 in fresh words and get a second phase for it. State the intent explicitly.
-
-With `--ticket <id>`, a phase already tagged with that ticket (`tk-<id>`) is
-also refused however differently it was worded — that phase *is* this work.
-
-With a tracker set (`tracker = clickup|custom` in `.gsd.conf`), a new claim
-(`-n`, `--insert`) **needs a ticket**: `--ticket <id>`, or a `tk-<id>` tag in
-the description. Ask the user for the ticket. Use `--no-ticket` only when the
-user says no ticket covers the work.
 
 ## The loop per feature
 
@@ -85,7 +76,7 @@ user says no ticket covers the work.
 | Command | Use |
 |---|---|
 | `gsdt-list [--compact]` | Read-only table of every phase: number, description, plan progress, lifecycle stage, worktree state. **Run this before starting anything.** `--milestones` lists archived milestones; `--milestone <v>` shows an archived milestone's phases. |
-| `gsdt-start` | `-n "<desc>"` new · `-p <N>` attach · `--insert <N> "<desc>"` decimal hotfix · `--ticket <id>` tracker ticket (tags `tk-<id>`; required for a new claim when a tracker is set) · `--no-ticket` · `--slug` · `--repo <path>` · `--provider <name>` · `--agent-command <path>` · `--model <id>` · `--flow` / `--no-flow` · `--launch` / `--no-launch` (opens the session by default in a terminal; from an agent's shell, with no terminal, it only prints) · `--no-push`. A repo with a roadmap and no knowledge base gets one stderr line, `⚠ no knowledge base: phases skip the business steps … — run: gsdt-domain seed …`: tell the user, and run the seed only on their yes (or `study = off` to never). It never blocks the start. |
+| `gsdt-start` | `-n "<desc>"` new · `-p <N>` attach · `--insert <N> "<desc>"` decimal hotfix · `--slug` · `--repo <path>` · `--provider <name>` · `--agent-command <path>` · `--model <id>` · `--flow` / `--no-flow` · `--launch` / `--no-launch` (opens the session by default in a terminal; from an agent's shell, with no terminal, it only prints) · `--no-push`. A repo with a roadmap and no knowledge base gets one stderr line, `⚠ no knowledge base: phases skip the business steps … — run: gsdt-domain seed …`: tell the user, and run the seed only on their yes (or `study = off` to never). It never blocks the start. |
 | `gsdt-finish [<N>]` | Land the phase. No argument = infer from the current worktree branch. Runs the repo's pre-merge check or its test suite first. `--pr` opens a GitHub PR instead of merging (worktree stays; re-run after it lands). |
 | `gsdt-doctor` | Read-only health check: toolkit install, shims, `.planning` merge safety, planning-file coherence, worktree hygiene. Each finding names the command that fixes it, with a code; `--json` for scripts; `--fix` runs only the mechanical, undoable fixes, after asking. Also notes what GSD adds to the context. To fix findings with the user (incl. a too-big context), use the `gsdt-doctor` skill. |
 | `gsdt-board [<folder>...]` | A page in the browser with every GSD repo on this machine: one card each — phases done, the phases in work with their next step, phases not marked done — and on top the Claude sessions waiting on the user. Refreshes itself; read-only; Ctrl-C stops it. `--json` prints the same once. Suggest it when the user asks for an overview of all projects. |

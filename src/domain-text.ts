@@ -23,7 +23,7 @@ export type BriefInput = {
   relPd: string;
   /** the phase's file prefix */
   p: string;
-  /** the ticket file is there */
+  /** the ticket file is there (a phase from before 0.23.0) */
   ticket: boolean;
   /** the knowledge base is there (INDEX.md) */
   index: boolean;

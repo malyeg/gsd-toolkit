@@ -14,7 +14,6 @@
 //  - globs ($pd/$P-[0-9]*-PLAN.md, $P-*UAT.md, $P-*) list in BYTE order here; bash
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { ticketExtract, trackerWhich } from '../ticket.ts';
 import { chomp, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseDir, reviewsProblem, validationProblem, workflowFlag } from '../common.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
@@ -38,8 +37,6 @@ where you are. The same artifact list drives the guard's \`flow = strict\`
 rule and a repo's pre-merge gate, so what this considers done, they accept.
 
 Order:
-  ticket       <P>-TICKET.md (legacy: STORY.md, cu_<id>)   gsdt-tracker snapshot
-               only when .gsd.conf sets tracker = clickup|custom
   study        <P>-BRIEFING.md (level: light|targeted|     the gsdt-domain skill
                full|skip)
   draft        <P>-REQS-DRAFT.md                          the gsdt-domain skill
@@ -340,24 +337,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   if (has('UI-SPEC.md') || has('LAYOUT.md')) UI = 'yes';
   const GATES = uiGates(REPO);
 
-  // 1 ticket — the tracker's issue/task, saved in the phase folder. The tag
-  // tk-<id> in the ROADMAP title (or dir name) says which one.
-  const TRACKER = trackerWhich(REPO, env);
-  if (TRACKER !== 'none' && !has('TICKET.md') && !has('STORY.md') && !pd.includes('cu_')) {
-    const rel = `${relPd}/${P}-TICKET.md`;
-    const nRe = `${N}|${P}`.replace(/\./g, '\\.');
-    const headRe = new RegExp(`^#{2,4} Phase (${nRe}):`);
-    const road = readText(`${REPO}/.planning/ROADMAP.md`);
-    const heading = road === null ? '' : (fileLines(road).find((l) => headRe.test(l)) ?? '');
-    let tk = ticketExtract(heading);
-    if (tk === '') tk = ticketExtract(pd.slice(pd.lastIndexOf('/') + 1));
-    if (tk !== '') {
-      emit('ticket', `gsdt-tracker snapshot ${tk} --out ${rel}`, `commit ${rel}`, '', `saves ${TRACKER} ticket ${tk} (description + comments) for discuss and planning`);
-    } else {
-      emit('ticket', '', '', `phase ${N} has no ticket: ask the user for its ${TRACKER} id, then run gsdt-tracker snapshot <id> --out ${rel} and commit it (or write ${rel} by hand)`, 'a ticket holds the product intent, in product words');
-    }
-  }
-  // 1b the business-analyst steps (study → draft → gap-review → approve), then
+  // 1 the business-analyst steps (study → draft → gap-review → approve), then
   // discuss, then keep. domainGate (src/domain.ts) is the one answer; --all
   // lists every domain step still to come by the same table.
   const DG = domainGate(REPO, pd, P, env);
@@ -414,11 +394,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     }
   }
   // 2 discuss
-  const discussThen = TRACKER === 'none' ? '' : `update the ${TRACKER} ticket to the agreed scope`;
   // a phase that studied: discuss starts from the briefing and the approved SPEC
   const reads = DG.level === '' ? [] : [`${relPd}/${P}-BRIEFING.md`, ...(has('SPEC.md') || DG.rest.includes('approve') ? [`${relPd}/${P}-SPEC.md (gsd-core takes it as the locked requirements and asks only what is left)`] : [])];
   const discussNote = reads.length > 0 ? `run it live — never auto-answer. First read ${reads.join(' and ')}` : 'run it live — never auto-answer';
-  if (!has('CONTEXT.md')) emit('discuss', `/gsd-discuss-phase ${N}`, discussThen, 'discuss asks the user the open questions', discussNote);
+  if (!has('CONTEXT.md')) emit('discuss', `/gsd-discuss-phase ${N}`, '', 'discuss asks the user the open questions', discussNote);
   // 2b keep — right after discuss, its own checked step (a then= line would disappear with CONTEXT.md)
   if (DG.rest.includes('keep')) domainEmit('keep', DG.step === 'keep');
   // 3 screens?
@@ -431,7 +410,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const plans = planFiles();
   const PLANS = plans.length > 0 ? 'yes' : '';
   if (UI === '' && PLANS === '') {
-    emit('ui-decision', '', '', `does phase ${N} have screens? if the user already said (discuss, ticket, this session), use that; otherwise ask once. Then re-run with --ui or --no-ui`, 'UI is agreed BEFORE planning; plan-phase would otherwise auto-generate an un-agreed UI-SPEC');
+    emit('ui-decision', '', '', `does phase ${N} have screens? if the user already said (discuss, this session), use that; otherwise ask once. Then re-run with --ui or --no-ui`, 'UI is agreed BEFORE planning; plan-phase would otherwise auto-generate an un-agreed UI-SPEC');
   }
   // 3b design system + layout — decided before the UI-SPEC, so the spec (and
   // ui-review, which checks code against it) has a layout to hold the screens to.

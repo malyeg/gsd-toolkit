@@ -11,8 +11,6 @@
 # rule and a repo's pre-merge gate, so what this considers done, they accept.
 #
 # Order:
-#   ticket       <P>-TICKET.md (legacy: STORY.md, cu_<id>)   gsdt-tracker snapshot
-#                only when .gsd.conf sets tracker = clickup|custom
 #   discuss      <P>-CONTEXT.md                             /gsd-discuss-phase
 #   ui-decision  no UI-SPEC and no PLAN yet → the skill asks "screens?"
 #   design-system .planning/design/DESIGN.md filled (screens,   gsdt-ui design

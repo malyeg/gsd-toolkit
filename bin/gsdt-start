@@ -8,7 +8,7 @@
 #   gsdt-start --insert <N> "<phase description>" [--slug <slug>] [--repo <path>]
 #   gsdt-start -p <N> [--slug <slug>] [--repo <path>]
 #   (all take: --provider, --model, --agent-command, --flow/--no-flow,
-#    --launch/--no-launch, --ticket <id>/--no-ticket)
+#    --launch/--no-launch)
 #
 # What the options mean, with examples: gsdt-start --help.
 set -euo pipefail

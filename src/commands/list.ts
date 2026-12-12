@@ -152,6 +152,7 @@ function scan(cache: Map<string, Map<string, string>>, phasesRoot: string, n: st
     }
     if (/RESEARCH\.md$/i.test(f) || /PATTERNS\.md$/i.test(f) || /PLAN-OUTLINE\.md$/i.test(f)) r.planning = true;
     if (/UI-SPEC\.md$/i.test(f)) r.ui = true;
+    // TICKET.md / STORY.md: saved tickets of phases from before 0.23.0
     if (/CONTEXT\.md$/i.test(f) || /DISCUSSION-LOG\.md$/i.test(f) || /(TICKET|STORY)\.md$/i.test(f) || /DISCUSS-CHECKPOINT\.json$/i.test(f)) r.discuss = true;
     if (/SPEC\.md$/i.test(f) && !/UI-SPEC\.md$/i.test(f)) r.spec = true;
   }

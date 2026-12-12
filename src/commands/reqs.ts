@@ -92,7 +92,7 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
       n,
       relPd: rel(pd),
       p,
-      ticket: isFile(`${pd}/${p}-TICKET.md`),
+      ticket: isFile(`${pd}/${p}-TICKET.md`), // a phase from before 0.23.0
       index: isFile(`${top}/${DOMAIN_DIR}/INDEX.md`),
       sources: domainSources(top).map((s) => `${s.target}${s.what !== '' ? ` — ${s.what}` : ''} → ${s.resolved}${s.kind === 'path' && !s.exists ? ' (missing here)' : ''}`),
     });
