@@ -413,6 +413,51 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
   return null;
 }
 
+/** the newest commit time (seconds) of a file in the checkout; 0n = never committed */
+export function commitTime(checkout: string, file: string): bigint {
+  const t = chomp(git(checkout, ['log', '-1', '--format=%ct', '--', file]).stdout);
+  return /^[0-9]+$/.test(t) ? BigInt(t) : 0n;
+}
+
+/**
+ * THE answer to "did the --reviews replan happen" (gsdt-flow-next's `replan` step): the replan
+ * leaves no artifact of its own, so git tells — a `<P>-NN-PLAN.md` committed at or after the last
+ * commit of `<P>-REVIEWS.md` (the same commit counts). A REVIEWS.md that is not committed yet:
+ * never (the replan comes after it). Plans that are not committed count as never committed.
+ */
+export function reviewReplanned(checkout: string, pd: string, p: string): boolean {
+  const rt = commitTime(checkout, `${pd}/${p}-REVIEWS.md`);
+  if (rt === 0n) return false;
+  const re = new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
+  let names: string[] = [];
+  try {
+    names = readdirSync(pd).filter((n) => re.test(n) && isFile(`${pd}/${n}`));
+  } catch {
+    return false;
+  }
+  return names.some((n) => commitTime(checkout, `${pd}/${n}`) >= rt);
+}
+
+/**
+ * THE answer to "is this phase past the plan review": a plan ran (a `*-SUMMARY.md`), or the
+ * replan after the review happened (`reviewReplanned`). Passed as `executed` to reviewsProblem by
+ * gsdt-flow-next and the guard: a REVIEWS.md with no reviewer section in a phase past the review
+ * keeps the old answer (it counts), so an older phase is never sent back to its review.
+ * A REVIEWS.md with changes not committed is not the text the replan saw: then only a SUMMARY
+ * makes the phase past the review.
+ */
+export function planReviewPast(checkout: string, pd: string, p: string): boolean {
+  if (pd === '') return false;
+  try {
+    if (readdirSync(pd).some((n) => n.endsWith('-SUMMARY.md'))) return true;
+  } catch {
+    return false;
+  }
+  const dirty = git(checkout, ['status', '--porcelain', '--', `${pd}/${p}-REVIEWS.md`]);
+  if (dirty.status !== 0 || chomp(dirty.stdout) !== '') return false;
+  return reviewReplanned(checkout, pd, p);
+}
+
 // ── the gap review (<P>-GAP-REVIEW.md, docs/plan-gsdt-domain.md §6) ────────
 
 /**
@@ -622,10 +667,25 @@ export function workflowFlag(checkout: string, key: string): string {
 }
 
 /**
+ * THE answer to "is this phase past the validate step" (for validationProblem's `past`): its
+ * `<P>-SECURITY.md` is there — secure is the step after validate in gsdt-flow-next's order.
+ */
+export function validationPast(phaseDirPath: string, p: string): boolean {
+  return phaseDirPath !== '' && isFile(`${phaseDirPath}/${p}-SECURITY.md`);
+}
+
+/**
  * gsd_validation_problem — why the test audit is still open (the reason), or
  * null when it is done (bash: prints + 0 when open, 1 when done).
+ *
+ * Done: `nyquist_compliant: true`, or a `## Validation Audit` heading with something under it (a
+ * table row or any non-blank line before the next `## ` heading or the end: gsd-core's
+ * `verification.append-audit` writes `## Validation Audit <date>` and a `| Metric | Count |`
+ * table). A bare heading is a draft an agent stopped in. `past` = the phase is already past the
+ * validate step (`validationPast` in a phase worktree; doctor passes true for a merged phase): then
+ * the old answer holds and a bare heading counts, so an older phase is never newly failed.
  */
-export function validationProblem(phaseDirPath: string, p: string, checkout: string): string | null {
+export function validationProblem(phaseDirPath: string, p: string, checkout: string, past = false): string | null {
   if (workflowFlag(checkout, 'nyquist_validation') === 'false') return null;
   const f = `${phaseDirPath}/${p}-VALIDATION.md`;
   if (!isFile(f)) return `no ${p}-VALIDATION.md`;
@@ -658,7 +718,19 @@ export function validationProblem(phaseDirPath: string, p: string, checkout: str
     c = asciiLower(c);
     if (c === 'true') return null;
   }
-  if (fileLines(raw).some((l) => l.startsWith('## Validation Audit'))) return null;
+  const all = fileLines(raw);
+  let heading = false;
+  let under = false;
+  for (const l of all) {
+    if (l.startsWith('## ')) {
+      under = l.startsWith('## Validation Audit');
+      if (under) heading = true;
+      if (under && past) return null;
+      continue;
+    }
+    if (under && /[^ \t\r\f\v]/.test(l)) return null;
+  }
+  if (heading) return `${p}-VALIDATION.md has a ## Validation Audit heading with nothing under it (nyquist_compliant: false): the audit stopped before it wrote a result`;
   return `${p}-VALIDATION.md is the plan's draft (nyquist_compliant: false, no audit)`;
 }
 
@@ -809,7 +881,7 @@ export function flowFinishGate(mainCheckout: string, branch: string, worktree: s
     stderr += `⚠ phase ${pd.n}'s owner test is not done: the acceptance step is ${as.state} — ${as.why}${strict ? ' (GSD_SKIP_GUARD=1 — finishing anyway)' : ` — gsdt-flow-next ${pd.n} (finishing anyway)`}\n`;
   }
   if (!strict || skip) return { ok: true, stderr };
-  const why = validationProblem(pd.pd, pd.p, worktree);
+  const why = validationProblem(pd.pd, pd.p, worktree, validationPast(pd.pd, pd.p));
   if (why === null) return { ok: true, stderr };
   return {
     ok: false,

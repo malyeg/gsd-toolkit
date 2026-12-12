@@ -658,3 +658,75 @@ test('the reviewer is never the builder\'s own AI: reviewerFor per session (GSD_
   o = at('codex');
   assert.deepEqual(vals(o, 'step'), ['replan'], `a real review that quotes the phrase counts:\n${o}`);
 });
+
+/** a fresh repo on phase-7 with discuss done: { R, P7 } */
+function fresh(name: string): { R: string; P7: string } {
+  const R = tmp(name);
+  const P7 = path.join(R, '.planning', 'phases', '07-thing');
+  mkdirSync(P7, { recursive: true });
+  git(R, 'init', '-q', '-b', 'develop');
+  git(R, 'commit', '-q', '--allow-empty', '-m', 'init');
+  git(R, 'checkout', '-q', '-b', 'phase-7-thing');
+  touch(path.join(P7, '07-CONTEXT.md'));
+  return { R, P7 };
+}
+const fstep = (R: string, ...a: string[]): string => join(vals(out('7', R, ...a), 'step'));
+const fcommit = (R: string, date: string, msg: string): void => {
+  git(R, 'add', '-A');
+  gitAt(R, date, 'commit', '-q', '-m', msg, '--allow-empty');
+};
+
+test('a recorded "screens: yes" with no UI-SPEC: ui-phase before the plan, never an ui-agree that cannot be done', () => {
+  const { R, P7 } = fresh('screens-yes');
+  write(path.join(R, '.gsd.conf'), 'ui_gates = off\n');
+  assert.equal(gsdt('ui', ['screens', '7', 'yes', '--repo', R, '--by', 'the user']).status, 0);
+  assert.equal(fstep(R), 'ui-phase', 'screens yes, no UI-SPEC → ui-phase (never ui-agree first)');
+  const all = vals(out('7', R, '--all'), 'step');
+  assert.ok(all.indexOf('ui-phase') < all.indexOf('ui-agree') && all.indexOf('ui-agree') < all.indexOf('plan'), `--all: ui-phase, ui-agree, plan: ${all.join(' ')}`);
+  assert.equal(count(out('7', R, '--all'), /^note=after the UI-SPEC: the plan comes after the yes$/m), 1, '--all previews ui-agree with its usual words');
+  const st = gsdt('ui', ['status', '7', '--repo', R]).stdout;
+  assert.ok(st.includes('open        ui-agree: the phase has screens (07-SCREENS.md) and no 07-UI-SPEC.md yet: /gsd-ui-phase first'), `gsdt-ui status names the order:\n${st}`);
+  const ag = gsdt('ui', ['agree', '7', '--repo', R, '--by', 'x']);
+  assert.equal(ag.status, 1, 'gsdt-ui agree with no UI-SPEC: refused');
+  assert.ok(ag.stderr.includes('run /gsd-ui-phase 7 first'), ag.stderr);
+  touch(path.join(P7, '07-01-PLAN.md'));
+  assert.ok(!vals(out('7', R, '--all'), 'step').includes('ui-agree'), 'a plan exists: never ui-agree');
+});
+
+test('a REVIEWS.md with no reviewer section counts once the phase is past the review (a SUMMARY, or the replan)', () => {
+  const { R, P7 } = fresh('reviews-past');
+  for (const f of ['07-01-PLAN.md', '07-02-PLAN.md']) touch(path.join(P7, f));
+  fcommit(R, '2026-01-01T10:00:00', 'plans');
+  write(path.join(P7, '07-REVIEWS.md'), '# Reviews\nhand-written notes\n');
+  assert.equal(fstep(R, '--no-ui'), 'review', 'no section, not committed, no SUMMARY → review');
+  fcommit(R, '2026-01-01T11:00:00', 'reviews');
+  assert.equal(fstep(R, '--no-ui'), 'review', 'committed after the plans, no replan → still review');
+  writeFileSync(path.join(P7, '07-01-PLAN.md'), 'revised\n');
+  fcommit(R, '2026-01-01T12:00:00', 'replan');
+  assert.equal(fstep(R, '--no-ui'), 'execute', 'a plan committed after it (the replan happened) → counts, execute');
+  writeFileSync(path.join(P7, '07-REVIEWS.md'), '# Reviews\nhand-written notes, again\n');
+  fcommit(R, '2026-01-01T13:00:00', 'reviews again');
+  assert.equal(fstep(R, '--no-ui'), 'review', 'a newer REVIEWS.md than every plan → review again');
+  touch(path.join(P7, '07-01-SUMMARY.md'));
+  assert.equal(fstep(R, '--no-ui'), 'replan', 'a SUMMARY → past the review: the file counts (the replan check is as before)');
+});
+
+test('the test audit: a bare "## Validation Audit" heading is no audit, unless the phase is past validate', () => {
+  const { R, P7 } = fresh('val-bare');
+  for (const f of ['07-01-PLAN.md', '07-01-SUMMARY.md', '07-REVIEWS.md', '07-REVIEW.md', '07-UAT.md']) touch(path.join(P7, f));
+  write(path.join(P7, '07-REVIEWS.md'), '## Codex Review\n\nok\n');
+  write(path.join(P7, '07-VERIFICATION.md'), '---\nstatus: passed\n---\n');
+  write(path.join(P7, '07-UAT.md'), '---\nstatus: complete\n---\n');
+  fcommit(R, '2026-01-01T10:00:00', 'built');
+  const val = path.join(P7, '07-VALIDATION.md');
+  write(val, '---\nnyquist_compliant: false\n---\n\n## Validation Audit\n\n');
+  assert.equal(fstep(R, '--no-ui'), 'validate', 'a bare heading → validate');
+  assert.equal(count(out('7', R, '--no-ui'), /has a ## Validation Audit heading with nothing under it/), 1, '…the note says why');
+  write(val, '---\nnyquist_compliant: false\n---\n\n## Validation Audit\n\n## Sign-Off\nx\n');
+  assert.equal(fstep(R, '--no-ui'), 'validate', 'a bare heading before the next ## heading → validate');
+  write(val, '---\nnyquist_compliant: false\n---\n\n## Validation Audit 2026-12-01\n\n| Metric | Count |\n|---|---|\n| Gaps found | 1 |\n');
+  assert.equal(fstep(R, '--no-ui'), 'secure', 'the heading and its table → secure');
+  write(val, '---\nnyquist_compliant: false\n---\n\n## Validation Audit\n');
+  write(path.join(P7, '07-SECURITY.md'), '---\nthreats_open: 0\n---\n');
+  assert.equal(fstep(R, '--no-ui'), 'done', 'a bare heading in a phase past validate (07-SECURITY.md) keeps the old answer');
+});

@@ -231,6 +231,14 @@ test('uiHasScreens / uiPhaseScreens', () => {
   write(`${pd2}/05-UI-SPEC.md`, 'x');
   sameRc('spec', () => U.uiHasScreens(r2));
   sameRc('phase spec', () => U.uiPhaseScreens(pd2, '05'));
+  // a recorded "screens: yes" (<P>-SCREENS.md) counts; a "no" never makes a phase with a spec screenless
+  const { pd: pd5 } = proj();
+  write(`${pd5}/05-SCREENS.md`, 'screens: yes\nby: the user\n');
+  assert.equal(U.uiPhaseScreens(pd5, '05'), true, 'SCREENS yes, no spec, no layout');
+  write(`${pd5}/05-SCREENS.md`, 'screens: no\nby: the user\n');
+  assert.equal(U.uiPhaseScreens(pd5, '05'), false, 'SCREENS no, nothing else');
+  write(`${pd2}/05-SCREENS.md`, 'screens: no\n');
+  assert.equal(U.uiPhaseScreens(pd2, '05'), true, 'SCREENS no with a UI-SPEC: still screens');
   const { r: r3, pd: pd3 } = proj();
   write(`${pd3}/05-REVIEW.md`, 'x');
   sameRc('other files', () => U.uiHasScreens(r3));

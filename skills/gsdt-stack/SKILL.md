@@ -139,12 +139,16 @@ switch costs now (work already done, data to move), ask, and on the yes run
 
 - In the planning session: one row per hard-to-change part in
   `.planning/PROJECT.md` "Key Decisions", in the owner's words.
-- In the Foundation phase: the choice goes into `<P>-CONTEXT.md` as locked
-  decisions during discuss, naming `.planning/STACK-CHOICE.md`, so the plan
+- In the Foundation phase: the choice goes into `<P>-CONTEXT.md` during
+  discuss as the line `Stack: .planning/STACK-CHOICE.md @ <the first 12
+  characters of hash:>`, then each part as a locked decision, so the plan
   builds exactly that: gsd-core's planner reads CONTEXT.md, never the choice
-  file. The discuss step's note says so after the yes; a CONTEXT.md that
-  does not name the file opens the `stack-context` step before the plan
-  (with `flow = strict` the plan is refused until then).
+  file. The discuss step's note gives the exact line after the yes; a
+  CONTEXT.md without that line for the current approval (the file never
+  named, or an older hash after the owner approved again) opens the
+  `stack-context` step before the plan (with `flow = strict` the plan is
+  refused until then). After a new approval, replace the old stack line and
+  parts in CONTEXT.md, never add to them.
 - When the owner chose differently from the research, add one line at the top
   of `.planning/research/STACK.md`: "Superseded by .planning/STACK-CHOICE.md
   (the owner's choice, <date>)". The choice file wins wherever they differ.

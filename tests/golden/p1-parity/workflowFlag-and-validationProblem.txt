@@ -50,8 +50,8 @@ rc=1
 
 @@@ 14 @@@
 # validation null "no front matter\n## Validation Audit\n"
-rc=1
-
+rc=0
+03-VALIDATION.md has a ## Validation Audit heading with nothing under it (nyquist_compliant: false): the audit stopped before it wrote a result
 @@@ 15 @@@
 # validation null "---\nnyquist_compliant: false\n---\n ## Validation Audit\n"
 rc=0
@@ -166,8 +166,8 @@ rc=1
 
 @@@ 44 @@@
 # validation {"workflow":{"nyquist_validation":true}} "no front matter\n## Validation Audit\n"
-rc=1
-
+rc=0
+03-VALIDATION.md has a ## Validation Audit heading with nothing under it (nyquist_compliant: false): the audit stopped before it wrote a result
 @@@ 45 @@@
 # validation {"workflow":{"nyquist_validation":true}} "---\nnyquist_compliant: false\n---\n ## Validation Audit\n"
 rc=0
@@ -224,8 +224,8 @@ rc=1
 
 @@@ 59 @@@
 # validation {"workflow":{"nyquist_validation":"false"}} "no front matter\n## Validation Audit\n"
-rc=1
-
+rc=0
+03-VALIDATION.md has a ## Validation Audit heading with nothing under it (nyquist_compliant: false): the audit stopped before it wrote a result
 @@@ 60 @@@
 # validation {"workflow":{"nyquist_validation":"false"}} "---\nnyquist_compliant: false\n---\n ## Validation Audit\n"
 rc=0
@@ -282,8 +282,8 @@ rc=1
 
 @@@ 74 @@@
 # validation {"workflow":[1]} "no front matter\n## Validation Audit\n"
-rc=1
-
+rc=0
+03-VALIDATION.md has a ## Validation Audit heading with nothing under it (nyquist_compliant: false): the audit stopped before it wrote a result
 @@@ 75 @@@
 # validation {"workflow":[1]} "---\nnyquist_compliant: false\n---\n ## Validation Audit\n"
 rc=0
@@ -340,8 +340,8 @@ rc=1
 
 @@@ 89 @@@
 # validation {"workflow":null} "no front matter\n## Validation Audit\n"
-rc=1
-
+rc=0
+03-VALIDATION.md has a ## Validation Audit heading with nothing under it (nyquist_compliant: false): the audit stopped before it wrote a result
 @@@ 90 @@@
 # validation {"workflow":null} "---\nnyquist_compliant: false\n---\n ## Validation Audit\n"
 rc=0
@@ -398,8 +398,8 @@ rc=1
 
 @@@ 104 @@@
 # validation [1,2] "no front matter\n## Validation Audit\n"
-rc=1
-
+rc=0
+03-VALIDATION.md has a ## Validation Audit heading with nothing under it (nyquist_compliant: false): the audit stopped before it wrote a result
 @@@ 105 @@@
 # validation [1,2] "---\nnyquist_compliant: false\n---\n ## Validation Audit\n"
 rc=0
@@ -456,8 +456,8 @@ rc=1
 
 @@@ 119 @@@
 # validation not json "no front matter\n## Validation Audit\n"
-rc=1
-
+rc=0
+03-VALIDATION.md has a ## Validation Audit heading with nothing under it (nyquist_compliant: false): the audit stopped before it wrote a result
 @@@ 120 @@@
 # validation not json "---\nnyquist_compliant: false\n---\n ## Validation Audit\n"
 rc=0
@@ -514,8 +514,8 @@ rc=1
 
 @@@ 134 @@@
 # validation {} "no front matter\n## Validation Audit\n"
-rc=1
-
+rc=0
+03-VALIDATION.md has a ## Validation Audit heading with nothing under it (nyquist_compliant: false): the audit stopped before it wrote a result
 @@@ 135 @@@
 # validation {} "---\nnyquist_compliant: false\n---\n ## Validation Audit\n"
 rc=0

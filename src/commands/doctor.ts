@@ -1423,7 +1423,8 @@ class Doctor {
           miss += ' secure-phase';
           fix += ` /gsd-secure-phase ${n};`;
         }
-        if (validationProblem(pd, p, MAIN) !== null) {
+        // a ticked phase is past the validate step: a bare audit heading keeps the old answer (it counts)
+        if (validationProblem(pd, p, MAIN, true) !== null) {
           miss += ' validate';
           fix += ` /gsd-validate-phase ${n};`;
         }

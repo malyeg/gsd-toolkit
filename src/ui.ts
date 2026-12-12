@@ -274,11 +274,18 @@ export function uiAgreeState(checkout: string, pdir: string, p: string): AgreeSt
  * uiAgree — THE answer to "is the ui-agree step open": the user agrees the screens <P>-UI-SPEC.md
  * describes before the plan. Open when the UI-SPEC is there, no `<P>-NN-PLAN.md` is, and no valid
  * <P>-UI-AGREED.md (its `spec:` hash matches the UI-SPEC as it is now; a git-ignored one does not
- * count). A phase with a plan is never held to it. gsdt-flow-next, the guard and gsdt-ui status ask it.
+ * count). Also open with no UI-SPEC when <P>-SCREENS.md records `screens: yes` (the spec comes
+ * first, then the yes): the plan never runs past a recorded yes. A phase with a plan is never held
+ * to it. gsdt-flow-next, the guard and gsdt-ui status ask it.
+ * `<P>-SCREENS.md` is newer than every released phase, so no older phase is held by that rule.
  */
 export function uiAgree(checkout: string, pdir: string, p: string): { open: boolean; state: AgreeState; why: string } {
   const state = uiAgreeState(checkout, pdir, p);
-  if (state === 'nospec' || state === 'ok' || uiHasPlan(pdir, p)) return { open: false, state, why: '' };
+  if (state === 'ok' || uiHasPlan(pdir, p)) return { open: false, state, why: '' };
+  if (state === 'nospec') {
+    if (uiScreensAnswer(pdir, p) !== 'yes') return { open: false, state, why: '' };
+    return { open: true, state, why: `the phase has screens (${p}-SCREENS.md) and no ${p}-UI-SPEC.md yet: /gsd-ui-phase first (gsdt-flow-next names the design-system and layout steps before it), then gsdt-ui agree` };
+  }
   const specRel = `${relUnder(checkout, pdir)}/${p}-UI-SPEC.md`;
   const recRel = `${relUnder(checkout, pdir)}/${p}-UI-AGREED.md`;
   let why = `no ${p}-UI-AGREED.md: the user has not agreed the screens yet`;
@@ -516,9 +523,14 @@ export function uiProjectScreens(checkout: string): string {
   return '';
 }
 
-/** gsd_ui_phase_screens — true when this phase has screens */
+/**
+ * gsd_ui_phase_screens — true when this phase has screens: a UI-SPEC or a LAYOUT, or the answer
+ * `screens: yes` recorded in <P>-SCREENS.md (as gsdt-flow-next reads it). A recorded `no` never
+ * makes a phase with a UI-SPEC or a LAYOUT screenless. <P>-SCREENS.md is newer than every released
+ * phase, so an older phase is judged as before.
+ */
 export function uiPhaseScreens(pdir: string, p: string): boolean {
-  return isFile(`${pdir}/${p}-UI-SPEC.md`) || isFile(`${pdir}/${p}-LAYOUT.md`);
+  return isFile(`${pdir}/${p}-UI-SPEC.md`) || isFile(`${pdir}/${p}-LAYOUT.md`) || uiScreensAnswer(pdir, p) === 'yes';
 }
 
 // ── Playwright (files only; nothing is run) ─────────────────────────────────

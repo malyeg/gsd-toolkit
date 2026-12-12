@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { accessSync, appendFileSync, constants, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { PKG, WIN, env, git, gsdt, run, tmp, touch, write } from './g1-helpers.ts';
+import { PKG, WIN, env, git, gitAt, gsdt, run, tmp, touch, write } from './g1-helpers.ts';
 import { uiFixApproval, uiFixCheck, uiFixLook } from './ui-fixture.ts';
 import type { Run } from './g1-helpers.ts';
 
@@ -127,6 +127,62 @@ test('flow = strict — secure-phase is the last gate', () => {
   blocked('secure with UI-SPEC but no UI-REVIEW is blocked', 'gsd-secure-phase', '7');
   touch(path.join(PDIR, '07-UI-REVIEW.md'));
   allowed('secure with UI-REVIEW passes', 'gsd-secure-phase', '7');
+});
+
+test('flow = strict — a recorded "screens: yes" holds the plan until the UI-SPEC and the yes', () => {
+  mkrepo('strict', 'phase-7-thing', '07-thing');
+  touch(path.join(PDIR, '07-CONTEXT.md'));
+  allowed('no answer recorded: plan-phase passes', 'gsd-plan-phase', '7');
+  assert.equal(gsdt('ui', ['screens', '7', 'yes', '--repo', REPO, '--by', 'the user']).status, 0);
+  blocked('screens yes, no UI-SPEC → plan-phase blocked', 'gsd-plan-phase', '7');
+  assert.ok(lastErr.includes('comes after the user\'s yes to the screens — the phase has screens (07-SCREENS.md) and no 07-UI-SPEC.md yet: /gsd-ui-phase first'), `…the why: ${lastErr}`);
+  assert.ok(lastErr.includes('Run: gsdt-flow-next 7 and do the steps it names first (design-system and layout when open, then /gsd-ui-phase 7, then ui-agree)'), `…the way out: ${lastErr}`);
+  write(path.join(PDIR, '07-UI-SPEC.md'), '# UI spec\n');
+  blocked('a UI-SPEC, no yes → still blocked', 'gsd-plan-phase', '7');
+  assert.ok(lastErr.includes('ui-agree is open: no 07-UI-AGREED.md'), lastErr);
+  rm(path.join(PDIR, '07-UI-SPEC.md'));
+  assert.equal(gsdt('ui', ['screens', '7', 'no', '--repo', REPO, '--by', 'the user']).status, 0);
+  allowed('screens no → plan-phase passes', 'gsd-plan-phase', '7');
+  assert.equal(gsdt('ui', ['screens', '7', 'yes', '--repo', REPO, '--by', 'the user']).status, 0);
+  touch(path.join(PDIR, '07-01-PLAN.md'));
+  allowed('a plan exists → never held to it', 'gsd-plan-phase', '7 --reviews');
+});
+
+test('flow = strict — execute: a REVIEWS.md with no reviewer section counts once the phase is past the review', () => {
+  mkrepo('strict', 'phase-7-thing', '07-thing');
+  touch(path.join(PDIR, '07-01-PLAN.md'));
+  gitAt(REPO, '2026-01-01T10:00:00', 'add', '-A');
+  gitAt(REPO, '2026-01-01T10:00:00', 'commit', '-q', '-m', 'plans');
+  const rev = path.join(PDIR, '07-REVIEWS.md');
+  write(rev, '# Reviews\nhand-written\n');
+  blocked('no section, not committed, no SUMMARY → blocked', 'gsd-execute-phase', '7');
+  gitAt(REPO, '2026-01-01T11:00:00', 'add', '-A');
+  gitAt(REPO, '2026-01-01T11:00:00', 'commit', '-q', '-m', 'reviews');
+  blocked('committed after the plans, no replan → blocked', 'gsd-execute-phase', '7');
+  write(path.join(PDIR, '07-01-PLAN.md'), 'revised\n');
+  gitAt(REPO, '2026-01-01T12:00:00', 'add', '-A');
+  gitAt(REPO, '2026-01-01T12:00:00', 'commit', '-q', '-m', 'replan');
+  allowed('a plan committed after it (the replan happened) → passes', 'gsd-execute-phase', '7');
+  write(rev, '# Reviews\nnewer\n');
+  gitAt(REPO, '2026-01-01T13:00:00', 'add', '-A');
+  gitAt(REPO, '2026-01-01T13:00:00', 'commit', '-q', '-m', 'reviews again');
+  blocked('a REVIEWS.md newer than every plan → blocked', 'gsd-execute-phase', '7');
+  touch(path.join(PDIR, '07-01-SUMMARY.md'));
+  allowed('a SUMMARY → passes', 'gsd-execute-phase', '7');
+});
+
+test('flow = strict — secure: a bare "## Validation Audit" heading is no audit, unless the phase is past validate', () => {
+  mkrepo('strict', 'phase-7-thing', '07-thing');
+  touch(path.join(PDIR, '07-REVIEW.md'));
+  const val = path.join(PDIR, '07-VALIDATION.md');
+  write(val, '---\nnyquist_compliant: false\n---\n\n## Validation Audit\n\n');
+  blocked('a bare heading → blocked', 'gsd-secure-phase', '7');
+  assert.ok(lastErr.includes('has a ## Validation Audit heading with nothing under it'), lastErr);
+  write(val, '---\nnyquist_compliant: false\n---\n\n## Validation Audit 2026-12-01\n\n| Metric | Count |\n|---|---|\n| Gaps found | 1 |\n');
+  allowed('the heading and its table → passes', 'gsd-secure-phase', '7');
+  write(val, '---\nnyquist_compliant: false\n---\n\n## Validation Audit\n');
+  touch(path.join(PDIR, '07-SECURITY.md'));
+  allowed('a bare heading in a phase past validate (07-SECURITY.md) → passes, as before', 'gsd-secure-phase', '7');
 });
 
 test('flow = strict — decimal phases and fresh claims', () => {
