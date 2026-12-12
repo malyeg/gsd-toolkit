@@ -1180,7 +1180,7 @@ describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requireme
     is('gsdt-reqs: no subcommand: exit 64', gsdt('gsdt-reqs', []).status, 64);
     const u = gsdt('gsdt-reqs', ['seed']);
     is('gsdt-reqs: an unknown subcommand: exit 64', u.status, 64);
-    has('…names the two', u.stderr, 'unknown subcommand: seed (review, approve)');
+    has('…names the three', u.stderr, 'unknown subcommand: seed (review, approve, examples)');
     is('gsdt-reqs: an unknown option: exit 64', gsdt('gsdt-reqs', ['review', '--json']).status, 64);
   });
   it('the skill matches the commands', () => {

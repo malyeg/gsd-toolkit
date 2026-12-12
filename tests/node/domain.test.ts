@@ -1607,3 +1607,111 @@ describe('gsdt-accept overrule on the base (a landed phase)', () => {
     has('…where it runs', off.stderr, 'in the main checkout on main');
   });
 });
+
+// ── the worked examples of the SPEC (EX-<n>): gsdt-reqs examples, the flow's notes, the strict guard
+const EX_REVIEWS = '## Codex Review\n\nfine\n\n## Consensus Summary\nok\n';
+/** a phase-7 worktree (no knowledge base: the domain steps are off) with a SPEC and a CONTEXT */
+function exPhase(spec: string, conf = ''): Ph {
+  const main = project(fresh('ex'), conf);
+  const wt = path.join(path.dirname(main), `${path.basename(main)}-wt7`);
+  gitOk(main, ['worktree', 'add', '-q', '-b', 'phase-7-refunds', wt]);
+  const pd = path.join(wt, '.planning', 'phases', '07-refunds');
+  write(path.join(pd, '07-SPEC.md'), spec);
+  write(path.join(pd, '07-CONTEXT.md'), '# context\n');
+  commit(wt, 'spec + context');
+  return { main, wt, pd };
+}
+const EX_TWO = '# Requirements\n\n## Rule trace\n\n- EX-1: Sara cancels 3 days before; the €50 deposit is refunded — not: the deposit is kept\n- EX-2: Omar cancels on the day; nothing is refunded\n';
+const exNext = (ph: Ph): ReturnType<typeof gsdt> => gsdt('flow-next', ['7', '--repo', ph.wt, '--no-ui']);
+const noteOf = (r: ReturnType<typeof gsdt>): string => /^note=(.*)$/m.exec(r.stdout)?.[1] ?? '';
+
+describe('worked examples (EX-<n>)', () => {
+  it('gsdt-reqs examples: one line per example, the plan and the test; exit 0 / 1 / 64', () => {
+    const ph = exPhase(EX_TWO);
+    const ex = (...a: string[]): ReturnType<typeof gsdt> => gsdt('reqs', ['examples', ...a], { cwd: ph.wt });
+    let r = ex();
+    is('no plan names them: exit 1', r.status, 1);
+    has('…the id and the text', r.stdout, 'EX-1  Sara cancels 3 days before; the €50 deposit is refunded — not: the deposit is kept');
+    has('…plan: none, test: none', r.stdout, 'plan: none   test: none');
+    has('…names the missing ids', r.stdout, '✖ no plan names EX-1, EX-2');
+    write(path.join(ph.pd, '07-01-PLAN.md'), 'Task 1: EX-1 → the deposit is refunded. Task 2: EX-2 → nothing refunded.\n');
+    commit(ph.wt, 'plan');
+    r = ex('7');
+    is("every example in a plan, nothing built yet: exit 0", r.status, 0);
+    has('…plan: 07-01', r.stdout, 'plan: 07-01   test: none');
+    has('…no test yet is said, not failed', r.stdout, '• no test names EX-1, EX-2 yet');
+    write(path.join(ph.pd, '07-01-SUMMARY.md'), 'done\n');
+    is('a SUMMARY and no test: exit 1', ex().status, 1);
+    write(path.join(ph.wt, 'tests', 'refund.test.ts'), "it('EX-1 refunds the deposit', () => {});\n");
+    write(path.join(ph.pd, '07-VALIDATION.md'), '- EX-2: checked by hand by the owner, 2026-12-12\n');
+    r = ex();
+    is('a test for one, a VALIDATION line for the other: exit 0', r.status, 0);
+    has('…the test file', r.stdout, 'test: tests/refund.test.ts');
+    has('…by hand', r.stdout, 'test: by hand (07-VALIDATION.md: - EX-2: checked by hand by the owner, 2026-12-12)');
+    is('usage: a review option', ex('--from', 'x').status, 64);
+    is('outside the phase worktree: refused', gsdt('reqs', ['examples', '7'], { cwd: ph.main }).status, 1);
+    const old = exPhase('# Requirements\n\n1. A thing works.\n');
+    r = gsdt('reqs', ['examples'], { cwd: old.wt });
+    is('a SPEC with no id: exit 0', r.status, 0);
+    has('…says there is nothing to follow', r.stdout, 'no worked example with an id');
+    has('--help names the verb', gsdt('reqs', ['--help']).stdout, 'gsdt-reqs examples [<N>]');
+  });
+
+  it('the flow: plan, execute and validate say it; a SPEC with no id says nothing', () => {
+    const ph = exPhase(EX_TWO);
+    let r = exNext(ph);
+    is('plan', /^step=(.*)$/m.exec(r.stdout)?.[1], 'plan');
+    has('the plan note names the examples', noteOf(r), 'each worked example of 07-SPEC.md (EX-1, EX-2) is named in a plan, with the outcome it expects and the test that will prove it (gsdt-reqs examples 7 shows what is missing)');
+    write(path.join(ph.pd, '07-REVIEWS.md'), EX_REVIEWS);
+    write(path.join(ph.pd, '07-01-PLAN.md'), 'Task 1: EX-1 → the deposit is refunded.\n');
+    commit(ph.wt, 'plan + review');
+    r = exNext(ph);
+    is('execute', /^step=(.*)$/m.exec(r.stdout)?.[1], 'execute');
+    ok('the execute note starts with the example no plan names', noteOf(r).startsWith('no plan names EX-2 of 07-SPEC.md'), noteOf(r));
+    write(path.join(ph.pd, '07-01-SUMMARY.md'), 'done\n');
+    write(path.join(ph.pd, '07-VERIFICATION.md'), '---\nstatus: passed\n---\n');
+    write(path.join(ph.pd, '07-UAT.md'), '---\nstatus: complete\n---\n');
+    write(path.join(ph.pd, '07-REVIEW.md'), '---\nstatus: clean\n---\n');
+    write(path.join(ph.wt, 'tests', 'refund.test.ts'), "it('EX-1 refunds', () => {});\n");
+    commit(ph.wt, 'built');
+    r = exNext(ph);
+    is('validate', /^step=(.*)$/m.exec(r.stdout)?.[1], 'validate');
+    ok('the validate note starts with the example no test names', noteOf(r).startsWith('no test names EX-2 of 07-SPEC.md'), noteOf(r));
+    hasnt('…not EX-1, which has a test', noteOf(r), 'EX-1,');
+
+    const old = exPhase('# Requirements\n\n1. A thing works.\n');
+    r = exNext(old);
+    is('a SPEC with no id: plan', /^step=(.*)$/m.exec(r.stdout)?.[1], 'plan');
+    is('…and no note', noteOf(r), '');
+  });
+
+  it('flow = strict: the guard refuses execute while an example has no plan; a plan or a SUMMARY lets it through', () => {
+    const ph = exPhase(EX_TWO, 'flow = strict\n');
+    write(path.join(ph.pd, '07-REVIEWS.md'), EX_REVIEWS);
+    write(path.join(ph.pd, '07-01-PLAN.md'), 'Task 1: EX-1 → the deposit is refunded.\n');
+    commit(ph.wt, 'plan + review');
+    let g = guard(ph, 'gsd-execute-phase');
+    is('refused (exit 2)', g.status, 2);
+    has('…names the ids and the command', g.stderr, 'no plan names EX-2');
+    has('…and gsdt-reqs examples', g.stderr, 'gsdt-reqs examples 7');
+    is('--gaps-only is never held', guard(ph, 'gsd-execute-phase', '7 --gaps-only').status, 0);
+    is('flow-next stops at the guard too', exNext(ph).status, 2);
+    write(path.join(ph.pd, '07-01-PLAN.md'), 'Task 1: EX-1 → refunded. Task 2: EX-2 → nothing refunded.\n');
+    is('every example in a plan: allowed', guard(ph, 'gsd-execute-phase').status, 0);
+    write(path.join(ph.pd, '07-01-PLAN.md'), 'Task 1: EX-1 → refunded.\n');
+    is('refused again', guard(ph, 'gsd-execute-phase').status, 2);
+    write(path.join(ph.pd, '07-01-SUMMARY.md'), 'done\n');
+    is('a plan with a SUMMARY: never held', guard(ph, 'gsd-execute-phase').status, 0);
+    const loose = exPhase(EX_TWO);
+    write(path.join(loose.pd, '07-REVIEWS.md'), EX_REVIEWS);
+    write(path.join(loose.pd, '07-01-PLAN.md'), 'Task 1: nothing named.\n');
+    commit(loose.wt, 'plan + review');
+    g = guard(loose, 'gsd-execute-phase');
+    is('without flow = strict: allowed', g.status, 0);
+    const old = exPhase('# Requirements\n\n1. A thing works.\n', 'flow = strict\n');
+    write(path.join(old.pd, '07-REVIEWS.md'), EX_REVIEWS);
+    write(path.join(old.pd, '07-01-PLAN.md'), 'Task 1.\n');
+    commit(old.wt, 'plan + review');
+    is('strict, a SPEC with no id: allowed', guard(old, 'gsd-execute-phase').status, 0);
+  });
+});

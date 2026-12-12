@@ -1,14 +1,15 @@
 // gsdt-reqs — a phase's requirements (docs/plan-gsdt-domain.md §6, §7): the gap
 // review of the requirements draft by a second reader (review) and the owner's
-// yes (approve). Both run only in the phase's own phase-<N>-* worktree. The
-// know-how is the gsdt-domain skill; which step is open is src/domain.ts
-// domainGate. The knowledge base itself is gsdt-domain (src/commands/domain.ts).
+// yes (approve), and the worked examples of the SPEC with what names them
+// (examples, read-only: src/domain.ts exampleCoverage). All run only in the
+// phase's own phase-<N>-* worktree. The know-how is the gsdt-domain skill;
+// which step is open is src/domain.ts domainGate. The knowledge base itself is gsdt-domain (src/commands/domain.ts).
 // Launcher: bin/gsdt-reqs -> src/launch.mjs reqs.
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chomp, commandOnPath, gapAnswerProblem, git, GAP_USAGE_LIMIT_RE, gapReviewParse, gapReviewProblem, isFile, lf } from '../common.ts';
-import { briefingLevel, DOMAIN_DIR, domainGate, domainHash, domainHashFile, domainSources, domainToday, fileKey, gitIgnored, plainSpecs } from '../domain.ts';
+import { briefingLevel, DOMAIN_DIR, domainGate, domainHash, domainHashFile, domainSources, domainToday, exampleCoverage, fileKey, gitIgnored, plainSpecs } from '../domain.ts';
 import { cli, phasePlace as cliPhasePlace, Quit, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace as DomainPhasePlace } from '../domain-cli.ts';
 import { reviewBrief } from '../domain-text.ts';
@@ -43,11 +44,15 @@ Usage:
                      the owner's answers change nothing in the draft (e.g.
                      every answer is the recommended one): approve it as it
                      is, and record why
+  gsdt-reqs examples [<N>]
+                     the worked examples of <P>-SPEC.md (EX-<n>), one line
+                     each: the plans that name it and the tests that name it
+                     (read-only)
 
   <N>      phase number; default: from the current phase-<N>-* branch
   --repo   the checkout to work in (default: the current one)
 
-Both run only in the phase's own phase-<N>-* worktree.
+All three run only in the phase's own phase-<N>-* worktree.
 
 approve refuses a draft that has not changed since the owner's answers were
 recorded in the sheet (the draft just before the last commit that changed
@@ -55,6 +60,13 @@ recorded in the sheet (the draft just before the last commit that changed
 what the answers change first, or say why it needs no change with
 --as-written "<why>". When git cannot tell (the sheet was never committed), it
 approves and says it could not check.
+
+examples: a plan names an id anywhere in its *-PLAN.md; a test is any file
+outside .planning/ (tracked, or untracked and not ignored) that names it, or a
+line of <P>-VALIDATION.md that names it (checked by hand: it says who). The id
+is a whole word: EX-1 is not EX-10. A SPEC with no EX- id has nothing to show.
+Exit 0 when every example has a plan and, once a plan has a SUMMARY, a test;
+1 when one is missing.
 
 Exit: 0 done; 1 wrong place, missing file or refused; 3 (review) the reviewer
 could not run or its answer does not count — reason=usage-limit | not-installed
@@ -378,6 +390,32 @@ function setKey(text: string, key: string, value: string): string {
   return `${text.replace(/\n*$/, '\n')}${key}: ${value}\n`;
 }
 
+// ── examples ────────────────────────────────────────────────────────────────
+
+/** the worked examples of the SPEC and what names them: exampleCoverage (src/domain.ts) is the one answer */
+function doExamples(repo: string, n0: string): number {
+  const { top, pd, p, rel } = phasePlace(repo, n0, 'examples');
+  const spec = `${pd}/${p}-SPEC.md`;
+  if (!isFile(spec)) {
+    say(`• no ${rel(spec)} yet: no worked examples to follow`);
+    return 0;
+  }
+  const cov = exampleCoverage(top, pd, p);
+  if (cov.examples.length === 0) {
+    say(`• ${rel(spec)} has no worked example with an id (EX-<n>): nothing to follow`);
+    return 0;
+  }
+  for (const e of cov.examples) {
+    const test = e.tests.length > 0 ? e.tests.join(', ') : e.byHand !== '' ? `by hand (${p}-VALIDATION.md: ${e.byHand})` : 'none';
+    say(`${e.id}  ${e.text}`);
+    say(`    plan: ${e.plans.length > 0 ? e.plans.join(', ') : 'none'}   test: ${test}`);
+  }
+  const testsDue = cov.executed && cov.noTest.length > 0;
+  if (cov.noPlan.length > 0) say(`✖ no plan names ${cov.noPlan.join(', ')}: each plan names the examples it builds, with the outcome it expects and the test that will prove it`);
+  if (cov.noTest.length > 0) say(`${testsDue ? '✖' : '•'} no test names ${cov.noTest.join(', ')}${testsDue ? '' : ' yet'}: a test names the id it proves`);
+  return cov.noPlan.length > 0 || testsDue ? 1 : 0;
+}
+
 // ── main ────────────────────────────────────────────────────────────────────
 
 function run(argv: string[]): number {
@@ -442,8 +480,11 @@ function run(argv: string[]): number {
     }
     case 'approve':
       return doApprove(repo, n, asWritten);
+    case 'examples':
+      if (ro.from !== '' || ro.second || ro.reviewer !== '' || ro.noSecondSet || ro.printBrief || asWritten !== null) usage('examples takes only [<N>] and --repo');
+      return doExamples(repo, n);
     default:
-      return usage(`unknown subcommand: ${sub} (review, approve)`);
+      return usage(`unknown subcommand: ${sub} (review, approve, examples)`);
   }
 }
 

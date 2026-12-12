@@ -583,6 +583,138 @@ export function domainGate(checkout: string, pd: string, P: string, env?: NodeJS
 /** The step's position in the flow: before discuss (study … approve) or after it (keep). */
 export const domainBeforeDiscuss = (s: DomainStep | ''): boolean => s !== '' && s !== 'keep';
 
+// ── the worked examples of a SPEC (EX-<n>), and what names them ─────────────
+//
+// A worked example of `<P>-SPEC.md` that carries an id is threaded through the plan and the tests:
+// a plan names it with the outcome it expects, a test names it. The line shape (the skill's draft
+// part): `- EX-<n>: <the example, names and numbers> — not: <the rejected outcome>` (a list item;
+// `**EX-<n>**` and a table row whose first cell is `EX-<n>` are read too). The fact-line parser
+// ignores it (it reads only `- [` lines), and gsd-core reads it as plain text. A SPEC with no id —
+// every phase from before, and one with nothing to pin — gives an empty list: nothing applies.
+
+/** a worked example of a SPEC: `EX-<n>`, its text, its line (1-based) */
+export type SpecExample = { id: string; text: string; lineNo: number };
+
+const EX_LIST_RE = /^[ \t]*(?:[-*+]|[0-9]+\.)[ \t]+(?:\*\*)?(EX-[0-9]+)(?:\*\*)?[ \t]*(?::|—|–|-)[ \t]*(.*?)[ \t]*$/;
+const EX_ROW_RE = /^[ \t]*\|[ \t]*(?:\*\*)?(EX-[0-9]+)(?:\*\*)?[ \t]*\|(.*)$/;
+
+/**
+ * The id as a whole word: `EX-1` never matches `EX-10`, `EX-1a` or `TEX-1`; it matches `EX-1.`,
+ * `(EX-1)`, `EX-1,` and a YAML list item. Case as written (upper case).
+ */
+export function exampleIdRe(id: string): RegExp {
+  return new RegExp(`(?<![A-Za-z0-9_-])${id.replace(/[-]/g, '\\-')}(?![0-9A-Za-z_])`);
+}
+
+/** The worked examples of a SPEC's text, in order; an id written twice counts once (the first). */
+export function specExamples(specText: string): SpecExample[] {
+  const out: SpecExample[] = [];
+  const seen = new Set<string>();
+  let fence = false;
+  const ls = lf(specText).split('\n');
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i] as string;
+    if (/^[ \t]*(```|~~~)/.test(l)) {
+      fence = !fence;
+      continue;
+    }
+    if (fence) continue;
+    let id = '';
+    let text = '';
+    const m = EX_LIST_RE.exec(l);
+    if (m) {
+      id = m[1] as string;
+      text = m[2] as string;
+    } else {
+      const r = EX_ROW_RE.exec(l);
+      if (!r) continue;
+      id = r[1] as string;
+      text = (r[2] as string)
+        .split('|')
+        .map((c) => c.trim())
+        .filter((c) => c !== '')
+        .join(' — ');
+    }
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, text, lineNo: i + 1 });
+  }
+  return out;
+}
+
+export type ExampleCover = SpecExample & {
+  /** the plans that name it (`03-02` for `03-02-PLAN.md`) */
+  plans: string[];
+  /** the files outside `.planning/` that name it (tracked, or untracked and not ignored) */
+  tests: string[];
+  /** the line of `<P>-VALIDATION.md` that names it: checked by hand, and it says who ('' = none) */
+  byHand: string;
+};
+export type ExampleCoverage = {
+  examples: ExampleCover[];
+  /** a plan of the phase has a SUMMARY: the build started */
+  executed: boolean;
+  /** the ids no plan names */
+  noPlan: string[];
+  /** the ids no test names and no VALIDATION line checks */
+  noTest: string[];
+};
+
+/**
+ * exampleCoverage — THE answer to "which worked examples of `<P>-SPEC.md` have no plan and no test",
+ * for the phase folder `pd` in `checkout`. gsdt-reqs examples, gsdt-flow-next's notes and the
+ * guard's strict execute rule ask it. A plan names an id anywhere in the file (body or frontmatter);
+ * a test is any tracked or untracked, not ignored, text file outside `.planning/` that names it
+ * (`git grep --untracked`, so the project's own ignores count); a line of `<P>-VALIDATION.md` that
+ * names it counts as checked by hand. No SPEC, or a SPEC with no id: no examples (never a problem).
+ */
+export function exampleCoverage(checkout: string, pd: string, P: string): ExampleCoverage {
+  const cov: ExampleCoverage = { examples: [], executed: false, noPlan: [], noTest: [] };
+  let spec = '';
+  try {
+    spec = readFileSync(`${pd}/${P}-SPEC.md`, 'utf8');
+  } catch {
+    return cov;
+  }
+  const exs = specExamples(spec);
+  if (exs.length === 0) return cov;
+  const read = (f: string): string => {
+    try {
+      return lf(readFileSync(f, 'utf8'));
+    } catch {
+      return '';
+    }
+  };
+  const planRe = new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
+  const plans = names(pd)
+    .filter((n) => planRe.test(n) && isFile(`${pd}/${n}`))
+    .map((n) => {
+      const stem = n.slice(0, -'-PLAN.md'.length);
+      if (isFile(`${pd}/${stem}-SUMMARY.md`)) cov.executed = true;
+      return { id: stem, text: read(`${pd}/${n}`) };
+    });
+  // every line outside .planning/ that may name an id, once: `<file>\0<line>`
+  const hits: [string, string][] = [];
+  const g = git(checkout, ['grep', '-I', '-z', '--untracked', '-E', '-e', 'EX-[0-9]', '--', '.', ':(exclude).planning']);
+  if (g.status === 0) {
+    for (const l of g.stdout.split('\n')) {
+      const z = l.indexOf('\0');
+      if (z > 0) hits.push([l.slice(0, z), l.slice(z + 1)]);
+    }
+  }
+  const validation = read(`${pd}/${P}-VALIDATION.md`).split('\n');
+  for (const ex of exs) {
+    const re = exampleIdRe(ex.id);
+    const tests = [...new Set(hits.filter(([, t]) => re.test(t)).map(([f]) => f))].sort();
+    const byHand = (validation.find((l) => re.test(l)) ?? '').trim();
+    const c: ExampleCover = { ...ex, plans: plans.filter((p) => re.test(p.text)).map((p) => p.id), tests, byHand };
+    cov.examples.push(c);
+    if (c.plans.length === 0) cov.noPlan.push(ex.id);
+    if (tests.length === 0 && byHand === '') cov.noTest.push(ex.id);
+  }
+  return cov;
+}
+
 // ── the knowledge base's files ──────────────────────────────────────────────
 
 /** The topic files of `.planning/domain/` (not INDEX.md, SOURCES.md), as [name, text]; from a ref, or the disk. */

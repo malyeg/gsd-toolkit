@@ -264,7 +264,15 @@ Then add:
   changes, and what happens to it now. Go through the code to build it; do not
   write it from memory. Most late gaps hide here.
 - **Rule trace** — each rule that matters → one example with names and numbers
-  → the check a tester would do.
+  → the check a tester would do. Every example gets an id, one line each:
+  `- EX-<n>: <the example> — not: <the rejected outcome>`. Number them from
+  `EX-1`, unique in the phase; once the sheet was shown, never renumber (add
+  new ones at the end). An example that pins one of the owner's decisions (a
+  pick other than the default, or any choice only he can make) always names
+  the rejected outcome ("Sara cancels 3 days before; the €50 deposit is
+  refunded — not: the deposit is kept"), so a test can tell the two apart. The
+  plan names each id with the outcome it expects, and a test names the id it
+  proves; `gsdt-reqs examples <N>` shows which have no plan and no test.
 - **Guesses** — one per OWNER unknown: the answer you recommend, **marked as a
   guess**, and what it rests on (a source, an earlier decision, a web find).
   Do not turn the unknowns into questions. A sentence that rests on a guess
@@ -372,7 +380,9 @@ it tired: short plain words, no code names, no file paths, about 900 words.
 3. **Guesses that matter** — the few that change money, a legal duty or what a
    user sees. One line each, with what it rests on.
 4. **Your decisions** — numbered, lettered options, "I recommend … because …",
-   "If you pick the other: …", who else must agree. Biggest first.
+   "If you pick the other: …", who else must agree. Biggest first. Show each
+   decision with its example in plain words (EX-<n>): what happens to the
+   person with each option.
 5. **Checked and closed** — who reviewed (one reviewer or two; if a `full`
    phase had only one, say why), and what they found that is fixed now.
 6. **Needs a real expert** — what, and who.
