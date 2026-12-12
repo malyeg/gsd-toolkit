@@ -650,6 +650,8 @@ OPTIONS
   --flow          start/resume the complete gsdt-flow workflow (the default).
                   The flow reads existing phase artifacts and continues at
                   the next step. Overrides start_mode = discuss.
+                  Codex, in a terminal: gsdt-start watches the window and opens
+                  a fresh one when gsdt-flow-next says a step starts fresh.
   --no-flow       start with discuss-phase only, for this run (for every run:
                   start_mode = discuss in .gsd.conf).
   --launch        open the session with the configured provider. The default:

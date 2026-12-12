@@ -24,6 +24,7 @@ import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
 import { acceptCoverageOf, acceptStep } from '../accept.ts';
+import { freshFor, freshStop } from '../flow-fresh.ts';
 
 export const HELP = `
 gsdt-flow-next — which phase-flow step comes next, read from the phase folder.
@@ -138,6 +139,11 @@ count; with Codex the note points at gsdt-codex-wait --wait-only.
 
 Output (text): key=value lines — step, run, then (optional second command),
 stop (why the skill must pause for the user after this step), note.
+
+fresh=<step> [model=<model>] (right after step=; "fresh" and "fresh_model" in
+--json) only in a Codex session opened by gsdt-start --flow, which watches it:
+this step starts in a fresh session. End the turn now and do not run run=;
+gsdt-start closes the window and opens a new one on this step (src/flow-fresh.ts).
 `;
 
 const SPACE = /[ \t\n\v\f\r]/g;
@@ -345,14 +351,22 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       if (r.rc !== 0) throw new Stop(r.rc);
     }
     emitted++;
+    // a Codex session that gsdt-start watches: a new step in a big context (or `execute` on
+    // another model) starts in a fresh session (src/flow-fresh.ts freshNeed, the one answer).
+    // No launch record, not Codex, or any read failing: null, and the output is as it always was.
+    const fr = ALL ? null : freshFor(REPO, step, env);
+    const fresh = fr !== null && fr.fresh ? fr : null;
+    const stopOut = fresh !== null ? freshStop(step) : stop;
     if (JSON_) {
-      so.push(`{"phase":"${N}","step":"${step}","run":"${jstr(run)}","then":"${jstr(then)}","stop":"${jstr(stop)}","note":"${jstr(note)}"}\n`);
+      const fj = fresh !== null ? `,"fresh":"${step}","fresh_model":"${jstr(fresh.model)}"` : '';
+      so.push(`{"phase":"${N}","step":"${step}","run":"${jstr(run)}","then":"${jstr(then)}","stop":"${jstr(stopOut)}","note":"${jstr(note)}"${fj}}\n`);
     } else {
       if (emitted > 1) so.push('--\n');
       so.push(`step=${step}\n`);
+      if (fresh !== null) so.push(`fresh=${step}${fresh.model !== '' ? ` model=${fresh.model}` : ''}\n`);
       if (run !== '') so.push(`run=${run}\n`);
       if (then !== '') so.push(`then=${then}\n`);
-      if (stop !== '') so.push(`stop=${stop}\n`);
+      if (stopOut !== '') so.push(`stop=${stopOut}\n`);
       if (note !== '') so.push(`note=${note}\n`);
     }
     if (!ALL) throw new Stop(0);

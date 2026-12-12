@@ -652,6 +652,16 @@ class Doctor {
           'T059',
         );
       }
+      // T059 (a warning): the model `execute` gets in a fresh Codex session (src/flow-fresh.ts) is not
+      // one model id. gsdt-start then switches no model.
+      const execModel = confGet(MAIN, 'codex_exec_model');
+      if (execModel !== '' && execModel !== 'default' && modelValidate('codex', execModel) !== null) {
+        this.warn(
+          `codex_exec_model in .gsd.conf is not one model id (${execModel}): gsdt-start switches no model before execute`,
+          `set codex_exec_model to one model id, or remove the key (then execute runs on the session's model)`,
+          'T059',
+        );
+      }
       for (const cp of splitComma(configuredList)) {
         if (providerGone(cp)) continue; // T061
         if (!providerKnown(cp)) {
@@ -1339,7 +1349,7 @@ class Doctor {
       ...'base wtdir install test premerge flow flow_since flow_skip providers provider agent_command review_provider start_mode compact_at session_name session_prefix remote_control'.split(' '),
       ...'tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '),
       ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance'.split(' '),
-      ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model'.split(' '),
+      ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model codex_helper_model codex_exec_model'.split(' '),
     ]);
     const trim = (s: string): string => s.replace(new RegExp(`^${SP}+`), '').replace(new RegExp(`${SP}+$`), '');
     for (const raw of lineList(text)) {

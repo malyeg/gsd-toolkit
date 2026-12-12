@@ -1038,6 +1038,60 @@ function codexMeta(file: string): CodexMeta | null {
   return { file, id: p.id, parent, cwd: isStr(p.cwd) ? p.cwd : '', when: tsEpoch(isStr(p.timestamp) ? p : o) };
 }
 
+/**
+ * The last lines of a Codex log, read from its end so a big log is never read whole (gsdt-flow-next
+ * and gsdt-start's fresh sessions, src/flow-fresh.ts): parsed like readJsonl, oldest first. The
+ * first line of the window is dropped when the window does not start the file (it may be cut).
+ */
+export function codexLogTail(file: string, maxBytes = 1 << 20): Obj[] {
+  let fd: number;
+  try {
+    fd = openSync(file, 'r');
+  } catch {
+    return [];
+  }
+  let text = '';
+  let cut = false;
+  try {
+    const size = statSync(file).size;
+    const n = Math.min(size, Math.max(1, maxBytes));
+    const buf = Buffer.alloc(n);
+    let got = 0;
+    while (got < n) {
+      const r = readSync(fd, buf, got, n - got, size - n + got);
+      if (r <= 0) break;
+      got += r;
+    }
+    text = buf.subarray(0, got).toString('utf8');
+    cut = size > n;
+  } catch {
+    return [];
+  } finally {
+    closeSync(fd);
+  }
+  const lines = text.split(/\r\n|\r|\n/);
+  if (cut) lines.shift();
+  const out: Obj[] = [];
+  for (const line of lines) {
+    if (line === '') continue;
+    let o: unknown;
+    try {
+      o = parseJson(line);
+    } catch {
+      continue;
+    }
+    if (isDict(o)) out.push(o);
+  }
+  return out;
+}
+
+/** A Codex log line is a prompt the user typed (not the context Codex adds itself). */
+export function codexTyped(o: Obj): boolean {
+  const p = isDict(o.payload) ? o.payload : {};
+  if (o.type === 'event_msg' && p.type === 'user_message') return true;
+  return o.type === 'response_item' && p.type === 'message' && p.role === 'user' && !injected(msgText(p));
+}
+
 const msgText = (p: Obj): string =>
   Array.isArray(p.content) ? p.content.filter(isDict).map((c) => (isStr(c.text) ? c.text : '')).join('\n') : '';
 const injected = (t: string): boolean => /^\s*</.test(t) || /^\s*# AGENTS\.md instructions/.test(t);

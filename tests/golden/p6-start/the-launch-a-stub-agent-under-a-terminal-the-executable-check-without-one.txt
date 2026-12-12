@@ -506,6 +506,7 @@ HEAD is now at <sha> init
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
 
 ▶ opening codex session in <T>/shop-worktrees/phase-1-catalog…
+⚠ no fresh Codex session between flow steps: the toolkit's Codex hooks are missing in <T>/home/.codex/hooks.json (SessionStart, UserPromptSubmit, Stop, SessionEnd), so the session cannot be seen — fix: gsdt-setup --agent codex, then type /hooks in Codex to approve them
 
 --- stderr
 

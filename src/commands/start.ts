@@ -9,7 +9,7 @@
 // gsdt-flow-next (children). The ROADMAP rows and STATE.md note
 // are edited in-process (no perl).
 import { addRepo } from '../repos.ts';
-import { relUnder, selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
+import { WIN, relUnder, selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, appendFileSync, writeFileSync } from 'node:fs';
 import { isatty } from 'node:tty';
 import path from 'node:path';
@@ -48,13 +48,19 @@ import {
   providerPrompt,
   providerRender,
   providerResolve,
+  providerUserHookFile,
   staleHooksNotice,
   startModeResolve,
 } from '../provider.ts';
 import type { Session } from '../provider.ts';
 import { SEED_FIX, SEED_MISSING, domainBeforeDiscuss, domainGate, domainOn, domainSeedNeed } from '../domain.ts';
 import { roadmapRows } from '../roadmap.ts';
-import { err, inherit, inheritSelf, out, runSession } from '../stdio.ts';
+import { err, inherit, inheritSelf, out, runSession, runSupervised } from '../stdio.ts';
+import type { Supervisor } from '../stdio.ts';
+import { freshRestart, freshSettings, removeRecord, worktreeNotes, writeRecord } from '../flow-fresh.ts';
+import { codexHooksMissing, codexNotifyMissing } from '../hook-paths.ts';
+import { noteById, removeNote } from '../sessions.ts';
+import { flowNext } from './flow-next.ts';
 import { updateNotice } from '../version.ts';
 import { grepq, phaseHeadingRe, worktreeOf } from './wt-new.ts';
 
@@ -106,6 +112,8 @@ OPTIONS
   --flow          start/resume the complete gsdt-flow workflow (the default).
                   The flow reads existing phase artifacts and continues at
                   the next step. Overrides start_mode = discuss.
+                  Codex, in a terminal: gsdt-start watches the window and opens
+                  a fresh one when gsdt-flow-next says a step starts fresh.
   --no-flow       start with discuss-phase only, for this run (for every run:
                   start_mode = discuss in .gsd.conf).
   --launch        open the session with the configured provider. The default:
@@ -767,6 +775,10 @@ function run(argv: string[]): number | Promise<number> {
     out(`▶ opening ${PROVIDER} session in ${DEST}…\n`);
     // bash `exec`'d the agent: release the lock first (a session can last hours), then hand the terminal over.
     releaseLock();
+    if (PROVIDER === 'codex' && START_MODE === 'flow') {
+      const sup = codexFresh(MAIN, DEST, N, AGENT_COMMAND, PROMPT, MODEL, COMPACT, (sn as { ok: true; value: Session }).value);
+      if (sup !== null) return runSupervised(ARGV, DEST, sup);
+    }
     return runSession(ARGV[0] as string, ARGV.slice(1), DEST);
   }
   out('\n');
@@ -778,6 +790,74 @@ function run(argv: string[]): number | Promise<number> {
   }
   out(`Next:  ${NEXT}\n`);
   return 0;
+}
+
+/**
+ * A Codex flow session, watched (src/flow-fresh.ts): when gsdt-flow-next says a new step starts in
+ * a fresh session and the turn ended, the window is closed and a new one opened on the same phase.
+ * null = launch as always: off (GSDT_FLOW_FRESH=0), Windows, or the Codex hooks that write the
+ * session's note are missing (one line says why and the fix).
+ */
+function codexFresh(main: string, dest: string, n: string, command: string, prompt: string, model: string, compact: string, session: Session): Supervisor | null {
+  const fs = freshSettings(main);
+  if (fs.off || WIN) return null;
+  const hooks = providerUserHookFile('codex') as string;
+  const miss = [...new Set([...codexHooksMissing(hooks), ...codexNotifyMissing(hooks)])];
+  if (miss.length > 0) {
+    err(`⚠ no fresh Codex session between flow steps: the toolkit's Codex hooks are missing in ${hooks} (${miss.join(', ')}), so the session cannot be seen — fix: gsdt-setup --agent codex, then type /hooks in Codex to approve them\n`);
+    return null;
+  }
+  out(`• a new flow step in a big context${fs.execModel !== '' ? ` (or execute, on ${fs.execModel})` : ''} starts in a fresh Codex session: gsdt-start closes this window and opens a new one (GSDT_FLOW_FRESH=0 turns it off)\n`);
+  // the child's env: never this launcher's own Codex thread (a gsdt-start typed inside Codex)
+  const flowEnv: NodeJS.ProcessEnv = { ...process.env };
+  for (const k of ['CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_SESSION_ID']) delete flowEnv[k];
+  let cur = model;
+  /** the session this window runs: the first note seen after it started (a helper's note comes later) */
+  let bound = '';
+  const poll = Number.parseInt(process.env.GSD_FLOW_FRESH_POLL_MS ?? '', 10);
+  return {
+    intervalMs: Number.isFinite(poll) && poll > 0 ? poll : 2000,
+    start: () => {
+      bound = '';
+      // the step the window opens on: asked of gsdt-flow-next, never re-derived
+      // a failure here only means no fresh start for this window (no record: flow-next prints as always)
+      try {
+        const r = flowNext([n, '--repo', dest], flowEnv, dest);
+        const startStep = r.rc === 0 ? (/^step=(\S+)/m.exec(r.stdout)?.[1] ?? '') : '';
+        writeRecord({ worktree: dest, pid: process.pid, phase: n, startStep, min: fs.min, off: false, execModel: fs.execModel, model: cur, at: Date.now() });
+      } catch {
+        removeRecord(dest);
+      }
+    },
+    poll: (since) => {
+      const notes = worktreeNotes(dest, since).sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1));
+      if (bound === '' && notes.length > 0) bound = (notes[0] as { id: string }).id;
+      const note = notes.find((x) => x.id === bound);
+      if (note === undefined) return null;
+      const r = freshRestart(note);
+      if (r === null) return null;
+      // read the note once more just before: still waiting, nothing new since
+      const again = noteById(r.id);
+      if (again === null || again.state !== 'waiting' || again.updated !== note.updated) return null;
+      const next = r.model !== '' ? r.model : cur;
+      const av = providerArgv('codex', command, prompt, next, compact, session);
+      if (!av.ok) return null;
+      const changed = next !== cur && next !== '';
+      cur = next;
+      return {
+        argv: av.value,
+        line: `▶ a fresh codex session for step ${r.step}${changed ? `, on ${next}` : ''}…`,
+        before: () => removeNote(r.id),
+      };
+    },
+    end: () => {
+      try {
+        removeRecord(dest);
+      } catch {
+        // nothing to remove
+      }
+    },
+  };
 }
 
 /** the phase's <P>-BRIEF.md on its branch, as a path ('' = none, or no branch yet) */

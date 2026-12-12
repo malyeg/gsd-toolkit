@@ -2,7 +2,7 @@
 // stdout, stderr, exit code and the files/commits/branches/worktrees left behind are compared with
 // the saved goldens in tests/golden/p6-start/. Regenerate with UPDATE_GOLDEN=1 and review the diff.
 // Run: node --test tests/ts/p6-start.test.ts
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -21,6 +21,7 @@ import {
   type Side,
   type Step,
   NOPTY,
+  PKG,
 } from './p6-helpers.ts';
 
 const NL = '--no-launch';
@@ -279,6 +280,93 @@ test('the launch: a stub agent under a terminal, the executable check without on
   ]);
   // no terminal and the agent exists: printed, not run
   scenario({}, null, [start((s) => ['-p', '1', '--agent-command', path.join(s.stub, 'agent')], { rc: 0, out: /Next:/ })]);
+});
+
+// A fake `codex` for the watched launch (src/flow-fresh.ts, runSupervised): it plays a window — writes a
+// rollout log whose last gsdt-flow-next output holds fresh=, and the session's note through the real
+// `gsdt-notify --hook` with Codex payloads — then waits to be killed. Its second start exits 7.
+// FAKE_MODE: restart (the turn ends), working (no Stop: exits 3 by itself), typed (the user typed
+// after the output: exits 3 by itself), exit (exits 9 at once).
+const FAKE_CODEX = `#!/usr/bin/env node
+const fs = require('fs');
+const { spawnSync } = require('child_process');
+const dir = process.env.FAKE_DIR;
+const n = (fs.existsSync(dir + '/count') ? Number(fs.readFileSync(dir + '/count', 'utf8')) : 0) + 1;
+fs.writeFileSync(dir + '/count', String(n));
+fs.appendFileSync(dir + '/argv.log', JSON.stringify(process.argv.slice(2)) + '\\n');
+const mode = process.env.FAKE_MODE;
+if (mode === 'exit') process.exit(9);
+if (n > 1) process.exit(7);
+const id = 'sess-' + n;
+const log = dir + '/rollout-' + n + '.jsonl';
+const L = (type, payload) => JSON.stringify({ timestamp: '2026-12-12T10:00:00Z', type, payload });
+const lines = [L('session_meta', { id, cwd: process.cwd() }), L('turn_context', { model: 'gpt-a' }), L('event_msg', { type: 'user_message', message: '$gsdt-flow 1' }),
+  L('response_item', { type: 'function_call', name: 'exec_command', call_id: 'c1', arguments: JSON.stringify({ cmd: 'gsdt-flow-next 1' }) }),
+  L('response_item', { type: 'function_call_output', call_id: 'c1', output: 'step=plan\\nfresh=plan model=gpt-new\\nrun=/gsd-plan-phase 1\\n' }),
+  L('event_msg', { type: 'token_count', info: { last_token_usage: { input_tokens: 150000 } } })];
+if (mode === 'typed') lines.push(L('event_msg', { type: 'user_message', message: 'one more thing' }));
+fs.writeFileSync(log, lines.join('\\n') + '\\n');
+const hook = (event, more) => spawnSync(process.env.FAKE_NOTIFY, ['--hook'], { input: JSON.stringify({ hook_event_name: event, session_id: id, cwd: process.cwd(), transcript_path: log, model: 'gpt-a', turn_id: 't', ...more }), env: { ...process.env, CLAUDE_PID: '', CLAUDE_PROJECT_DIR: '' } });
+hook('UserPromptSubmit', { prompt: '$gsdt-flow 1' });
+if (mode !== 'working') hook('Stop', { last_assistant_message: 'starting a fresh session for plan' });
+if (mode !== 'restart') setTimeout(() => process.exit(3), 1500);
+setInterval(() => {}, 1000);
+`;
+
+test('a Codex flow session, watched: restarted fresh on fresh= once the turn ended; never while working or after a typed line; hooks missing = launched as always', { skip: NOPTY }, () => {
+  const run = (mode: string, extra: Record<string, string> = {}, hooks = true) => {
+    const s = makeSide('new', {});
+    const dir = path.join(s.root, 'fake');
+    mkdirSync(dir, { recursive: true });
+    const fake = path.join(dir, 'codex');
+    write(fake, FAKE_CODEX, 0o755);
+    const hookFile = path.join(s.root, 'codex-hooks.json');
+    const bin = path.join(PKG, 'bin');
+    const h = (c: string) => [{ hooks: [{ type: 'command', command: c }] }];
+    if (hooks) {
+      write(hookFile, JSON.stringify({ hooks: { SessionStart: h(`${bin}/gsdt-rules --hook`), UserPromptSubmit: [...h(`${bin}/gsdt-worktree-guard --global`), ...h(`${bin}/gsdt-notify --hook`)], Stop: h(`${bin}/gsdt-notify --hook`), PermissionRequest: h(`${bin}/gsdt-notify --hook`), SessionEnd: h(`${bin}/gsdt-notify --hook`) } }));
+    }
+    const cfg = path.join(s.root, 'config');
+    const r = runStep(s, {
+      cmd: 'start',
+      args: ['-p', '1', '--provider', 'codex', '--agent-command', fake],
+      tty: true,
+      env: { XDG_CONFIG_HOME: cfg, GSD_CODEX_HOOKS: hookFile, FAKE_DIR: dir, FAKE_MODE: mode, FAKE_NOTIFY: `${bin}/gsdt-notify`, GSD_FLOW_FRESH_POLL_MS: '100', ...extra },
+    });
+    const argv = existsSync(`${dir}/argv.log`) ? readFileSync(`${dir}/argv.log`, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]) : [];
+    const ls = (d: string) => (existsSync(d) ? readdirSync(d).filter((f) => f.endsWith('.json')) : []);
+    return { r, argv, notes: ls(path.join(cfg, 'gsd/sessions')), records: ls(path.join(cfg, 'gsd/flow-fresh')) };
+  };
+  const a = run('restart');
+  assert.equal(a.r.rc, 7, a.r.out);
+  assert.match(a.r.out, /starts in a fresh Codex session: gsdt-start closes this window/);
+  assert.match(a.r.out, /▶ a fresh codex session for step plan, on gpt-new…/);
+  assert.equal(a.argv.length, 2, 'started twice');
+  assert.ok(!(a.argv[0] as string[]).includes('--model'));
+  assert.deepEqual((a.argv[1] as string[]).slice(-3, -1), ['--model', 'gpt-new'], 'the model fresh= named');
+  assert.match((a.argv[1] as string[]).at(-1) as string, /^\$gsdt-flow 1 /, 'the flow prompt again');
+  assert.deepEqual(a.notes, [], "the closed session's note is removed (no SessionEnd ran)");
+  assert.deepEqual(a.records, [], 'the launch record is removed at the end');
+  // the turn never ended: never killed
+  const b = run('working');
+  assert.equal(b.r.rc, 3, b.r.out);
+  assert.equal(b.argv.length, 1);
+  assert.deepEqual(b.notes, ['sess-1.json']);
+  assert.deepEqual(b.records, []);
+  // the user typed after the output: no restart
+  const c = run('typed');
+  assert.equal(c.r.rc, 3, c.r.out);
+  assert.equal(c.argv.length, 1);
+  // hooks missing: launched as always, one line says why
+  const d = run('exit', {}, false);
+  assert.equal(d.r.rc, 9);
+  assert.match(d.r.out, /⚠ no fresh Codex session between flow steps: the toolkit's Codex hooks are missing .*gsdt-setup --agent codex, then type \/hooks in Codex/);
+  assert.doesNotMatch(d.r.out, /starts in a fresh Codex session/);
+  assert.deepEqual(d.records, []);
+  // off
+  const e = run('restart', { GSDT_FLOW_FRESH: '0', FAKE_MODE: 'exit' });
+  assert.equal(e.r.rc, 9);
+  assert.doesNotMatch(e.r.out, /fresh Codex session/);
 });
 
 test('stale hooks and update notice stay on stderr', () => {

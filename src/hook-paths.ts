@@ -61,6 +61,22 @@ export function codexHooksMissing(file: string): string[] {
   return miss;
 }
 
+/**
+ * The Codex user hooks that keep a session's note (`gsdt-notify --hook`: UserPromptSubmit, Stop,
+ * SessionEnd) missing from a hooks.json: [] when all are there. gsdt-start's fresh Codex sessions
+ * need them (src/flow-fresh.ts): without the note it cannot see the turn end.
+ */
+export function codexNotifyMissing(file: string): string[] {
+  let data: Json;
+  try {
+    data = parseJson(readFileSync(file, 'utf8'));
+  } catch {
+    return ['UserPromptSubmit', 'Stop', 'SessionEnd'];
+  }
+  const cmds = isObj(data) ? hookCommands({ hooks: data.hooks }) : [];
+  return ['UserPromptSubmit', 'Stop', 'SessionEnd'].filter((ev) => !cmds.some(([e, c]) => e === ev && c.includes('gsdt-notify') && c.includes('--hook')));
+}
+
 /** python `os.path.expanduser("~")` */
 function pyHome(): string {
   const h = process.env.HOME;

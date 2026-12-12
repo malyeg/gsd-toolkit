@@ -213,6 +213,17 @@ export function allNotes(env: NodeJS.ProcessEnv = process.env): SessionNote[] {
   return out;
 }
 
+/** One session's note by its id, or null. */
+export function noteById(id: string, env: NodeJS.ProcessEnv = process.env): SessionNote | null {
+  const s = safeId(id);
+  return s === '' ? null : readNote(path.join(sessionsDir(env), `${s}.json`));
+}
+
+/** Is this process there? null = cannot tell (no pid). EPERM = there. */
+export function pidAlive(pid: number): boolean | null {
+  return alive(pid);
+}
+
 /** Is this process there? null = cannot tell (no pid). */
 function alive(pid: number): boolean | null {
   if (!(pid > 1)) return null;
