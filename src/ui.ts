@@ -21,6 +21,8 @@ import path from 'node:path';
 import { WIN, relUnder } from './spawn.ts';
 import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, run } from './common.ts';
 import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
+// accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
+import { codexMcpNames } from './accept.ts';
 
 export const UI_STUB = '<!-- gsd:design-stub';
 /** GSD_UI_WIDTHS (read by bin/gsdt-ui) */
@@ -1024,10 +1026,18 @@ export function uiAddonPresent(checkout: string, addon: string): boolean {
   }
 }
 
-/** true when Claude has a Playwright MCP server for this repo (deep verify drives it):
- * the repo's .mcp.json, or ~/.claude.json's user-wide servers or this project's (files only) */
-export function uiPlaywrightMcp(checkout: string, main: string): boolean {
+/** true when the agent has a Playwright MCP server for this repo (deep verify drives it). Files only.
+ * claude (the default): the repo's .mcp.json, or ~/.claude.json's user-wide servers or this project's.
+ * codex: a `[mcp_servers.<name>]` of the user's Codex config ($CODEX_HOME/config.toml, default
+ * ~/.codex/config.toml) whose NAME holds "playwright" — the same name test as Claude's; only the
+ * names are read (codexMcpNames), never the values, never auth.json. Any other agent: false. */
+export function uiPlaywrightMcp(checkout: string, main: string, agent = 'claude'): boolean {
   const home = (process.env.HOME ?? process.env.USERPROFILE ?? '');
+  if (agent === 'codex') {
+    const codexHome = process.env.CODEX_HOME || `${home}/.codex`;
+    return codexMcpNames(readText(`${codexHome}/config.toml`) ?? '').some((n) => n.includes('playwright'));
+  }
+  if (agent !== 'claude') return false;
   const isPw = (servers: unknown): boolean =>
     servers !== null && typeof servers === 'object' &&
     Object.entries(servers as Record<string, unknown>).some(([k, v]) => k.includes('playwright') || JSON.stringify(v ?? '').includes('@playwright/mcp'));
