@@ -213,7 +213,8 @@ Output: `<P>-BRIEFING.md`. You run alone; you do not stop for the user.
      heavy (medical, money, legal).
 
    The user changes it with a word: "study this fully", "light", "skip". A skip
-   is written down: `level: skip` and the reason.
+   is only on the user's word, and is written down: `level: skip` and a reason
+   that says who said it.
 6. **Look up the ones that matter.** The named sources first — open the files
    themselves; look at a screenshot, do not guess what it shows. Then the web.
    Give the lookups to a helper on the cheapest model your agent offers
@@ -302,7 +303,7 @@ about half; each finds real gaps the other misses. So when the briefing says
    after the first's, so you answer one list.
 4. No second review? Say so, never skip it silently:
    `gsdt-reqs review <N> --no-second "<why>"` — you cannot start a helper,
-   its answer came after the draft changed, or the user said one is enough.
+   its answer came after the draft changed, or the user said one is enough (the why says who said it).
    When the first review was itself the fallback, the command writes that line
    for you: you do not start a second helper.
 

@@ -213,6 +213,18 @@ export function gsdPkg(): string {
   return path.resolve(import.meta.dirname, '..');
 }
 
+/** The packaged `skills/<name>/SKILL.md` (gsdt-domain skill, gsdt-rules skill). */
+export const skillFileOf = (name: string, pkg: string = gsdPkg()): string => path.join(pkg, 'skills', name, 'SKILL.md');
+
+/** The names of the skills this package ships. */
+export function skillNames(pkg: string = gsdPkg()): string[] {
+  try {
+    return readdirSync(path.join(pkg, 'skills')).filter((n) => isFile(skillFileOf(n, pkg))).sort();
+  } catch {
+    return [];
+  }
+}
+
 function sleepMs(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }

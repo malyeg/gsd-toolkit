@@ -8,6 +8,7 @@
 | Native guard hook | `PreToolUse(Skill)` | not installed by this toolkit |
 | User-level hook (`gsdt-setup`: `/gsd-new-project` only after `gsdt-init`) | `PreToolUse(Skill)` + `UserPromptExpansion` (matcher `gsd.*`: a plain word is an exact match) in `~/.claude/settings.json` | none (the skill's written rule) |
 | Toolkit rules (`gsdt-rules`) | loaded by a user-level `SessionStart` hook (`gsdt-rules --hook`, every session source); the `CLAUDE.md` entry is the fallback | the `AGENTS.md` entry: run `gsdt-rules` first (fresh sessions do; custom shares it) |
+| Skill file (an agent with no skill folder) | `gsdt-rules skill <name>` prints the path of a packaged skill's `SKILL.md` (`gsdt-domain skill` for `gsdt-domain`) | same |
 | Required safety | `gsdt-flow-next` command guard | same |
 
 ## Session models

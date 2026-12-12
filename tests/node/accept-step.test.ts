@@ -53,14 +53,15 @@ describe('gsdt-flow-next — the acceptance step', () => {
     assert.deepEqual(vals(o, 'step'), ['acceptance'], o);
     assert.deepEqual(vals(o, 'run'), ['gsdt-accept run 5']);
     assert.deepEqual(vals(o, 'then'), ['commit .planning/phases/05-shop/05-ACCEPTANCE.md and .planning/phases/05-shop/05-ACCEPTANCE-TESTS.md']);
-    has('missing: why', o, /^note=the owner test never ran \(no 05-ACCEPTANCE\.md\): the owner test: the reviewer \(codex\) plays the business owner who never saw the code/m);
+    has('missing: why', o, /^note=the owner test never ran \(no 05-ACCEPTANCE\.md\): first load the gsdt-domain skill.*Then its part accept: the owner test: the reviewer \(codex\) plays the business owner who never saw the code/m);
+    has('…load the gsdt-domain skill first, then its part accept', o, /^note=[^\n]*first load the gsdt-domain skill, whole, before any work of this step.*gsdt-domain skill prints its path.*\. Then its part accept/m);
     has('…a fail: fix or take it to the owner', o, 'gsdt-accept overrule 5 <A-id> --by "<who>: <why>". Never argue with the reviewer in the file');
     has('…the fallback for a reviewer that cannot run', o, 'gsdt-accept run 5 --print-brief, then gsdt-accept run 5 --from <file> --reviewer "<agent> (fallback: <why>)"');
     // status: error → what could not run
     uiFixAccept(wt, pd, '05', { error: 'nothing answers at http://localhost:3005' });
     o = next(wt).stdout;
     assert.deepEqual(vals(o, 'run'), ['gsdt-accept run 5'], o);
-    has('error: what could not run', o, /^note=the last owner test could not run: nothing answers at http:\/\/localhost:3005: fix what could not run/m);
+    has('error: what could not run', o, /^note=the last owner test could not run: nothing answers at http:\/\/localhost:3005: first load the gsdt-domain skill.*Then its part accept: fix what could not run/m);
     // a file that does not count reads as missing
     writeFileSync(path.join(pd, '05-ACCEPTANCE.md'), 'status: retry\n');
     has('a file that does not count', next(wt).stdout, /^note=05-ACCEPTANCE\.md: 0 scenario\(s\) wait for their retry/m);
@@ -68,17 +69,17 @@ describe('gsdt-flow-next — the acceptance step', () => {
     uiFixAccept(wt, pd, '05', { capture: 'cap0' });
     o = next(wt).stdout;
     assert.deepEqual(vals(o, 'run'), ['gsdt-accept run 5']);
-    has('stale capture: why, and run it again', o, /^note=05-ACCEPTANCE\.md tested other pictures \(capture cap0, now cap1\): run it again/m);
+    has('stale capture: why, and run it again', o, /^note=05-ACCEPTANCE\.md tested other pictures \(capture cap0, now cap1\): first load the gsdt-domain skill.*Then its part accept: run it again/m);
     // stale: other requirements
     uiFixAccept(wt, pd, '05', { spec: 'old' });
-    has('stale requirements', next(wt).stdout, /^note=the requirements changed after the owner test: run it again/m);
+    has('stale requirements', next(wt).stdout, /^note=the requirements changed after the owner test: first load the gsdt-domain skill.*Then its part accept: run it again/m);
     // failed: fix the screen, or the owner's word
     uiFixAccept(wt, pd, '05', { results: FAIL });
     o = next(wt).stdout;
     assert.deepEqual(vals(o, 'step'), ['acceptance']);
     assert.deepEqual(vals(o, 'run'), [], 'failed: nothing to run until the screen is fixed');
     assert.deepEqual(vals(o, 'then'), ['gsdt-ui check 5, gsdt-ui look 5, then gsdt-accept run 5']);
-    has('failed: the line', o, /^note=failed: A3 A thing cannot be bought twice \(see \.planning\/phases\/05-shop\/05-ACCEPTANCE\.md\)\. Fix the screen/m);
+    has('failed: the line', o, /^note=failed: A3 A thing cannot be bought twice \(see \.planning\/phases\/05-shop\/05-ACCEPTANCE\.md\)\. first load the gsdt-domain skill.*Then its part accept: fix the screen/m);
     has('…or the owner', o, 'gsdt-accept overrule 5 <A-id> --by "<who>: <why>". Never argue with the reviewer in the file');
     // ok after the owner's word: verify-work asks only the unclear line
     uiFixAccept(wt, pd, '05', { results: FAIL, owner: [{ id: 'A3', text: 'accepted 2026-12-08 Mo: a second order is fine' }] });
@@ -118,7 +119,7 @@ describe('gsdt-flow-next — the acceptance step', () => {
     uiFixAccept(wt, pd, '05');
     const b = all(wt);
     assert.deepEqual(b.slice(0, 3), ['ui-look', 'acceptance', 'verify-work'], b.join(' '));
-    has('…a preview says after the look', next(wt, '--all').stdout, /^note=after the look: the owner test/m);
+    has('…a preview says after the look', next(wt, '--all').stdout, /^note=after the look: first load the gsdt-domain skill.*Then its part accept: the owner test/m);
     // the check is stale (new code): check, look, then the owner test again
     write(path.join(wt, 'app.js'), 'code\n');
     assert.equal(step(wt), 'ui-check');

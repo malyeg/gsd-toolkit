@@ -13,8 +13,10 @@ the verify walk; "does it do what was agreed" to the owner test after the look
 (`gsdt-accept`, the `gsdt-domain` skill, part accept).
 
 Start it through the active provider's skill mechanism (Claude:
-`/gsdt-ux style | design | review | audit …`; Codex: `$gsdt-ux …`), or read the part
-the flow step names.
+`/gsdt-ux style | design | review | audit …`; Codex: `$gsdt-ux …`). In a flow
+step, load the whole skill first, then follow the part the step names. An
+agent with no skill mechanism reads the whole file (`gsdt-rules skill gsdt-ux`
+prints its path).
 
 Four ideas carry all of it:
 
@@ -41,11 +43,21 @@ Defaults; a project may change them in `.planning/design/DESIGN.md`
 | E8 | The same thing has the same name, look and place on every screen | "Visit" here, "Appointment" there; Save left on one form, right on the next | one word per thing; the main action always in the same place |
 | E9 | A wait shows that something is happening | Save, and two seconds of nothing | the button says "Saving…" and cannot be pressed twice |
 
+## The pick is the easiest
+
+When you pick or recommend an option, yours is the one that is easiest for
+the person doing the job: the fewest steps for the real job, the next step
+always clear, a mistake caught early and easy to undo, right in the user's
+language and reading direction. How other products do it is evidence, not the
+reason. How much work an option takes to build only breaks a tie. Say the pick
+first, and why in one line.
+
 ## Pick the pattern
 
 Most "popup or page?" questions have a known answer. Use these defaults; the
 project's DESIGN.md and its design system win where they say otherwise. On a
-phone a dialog or a side panel becomes a full screen.
+phone a dialog or a side panel becomes a full screen. Your pick follows "The
+pick is the easiest".
 
 **Where a job happens**
 
@@ -135,7 +147,9 @@ picks the look from built pages, not from words. The step's states come from
    again: never mix in words. Mark `winner:` in the sketch's README, and write
    the folder in `style:` of DESIGN.md. A look the project already has (a
    brand book, a UI kit, screens in the code): `style: existing <where it
-   is>`, and no options.
+   is>`, and no options; only on the user's word, and the reason says who
+   said it. When you say which option you would pick, follow "The pick is the
+   easiest".
 6. **Fill DESIGN.md from the winner**, with the user: references, tokens,
    components, page templates; then delete its stub line.
 
@@ -158,17 +172,26 @@ counts as its solid one. It does not read pictures, SVG, gradients, shadows,
 those yourself. In a walked job it reads every step, so a popup or an error
 counts too. The fix is to use a color or font of the design system, or to add
 the new one to DESIGN.md and the style page. A `waive:` (it names the color or
-the font as the target) needs the user's yes, like every waiver.
+the font as the target) needs the user's yes, like every waiver; the reason
+says who said it.
 
 ## design — before the sketch (the `layout` step)
 
 The output is two things in `<P>-LAYOUT.md`: a `user:` line and `## Tasks`.
 They are agreed with the user. Never write them alone.
 
-1. **Read first**: the ask (`<P>-TICKET.md` when there is one),
-   `<P>-CONTEXT.md`, the screens that exist. Ask only what they do not
-   answer.
-2. **Ask who** (one question at a time, plain words): who uses this, how
+1. **Read first**: what is already agreed — `<P>-SPEC.md` (the approved
+   requirements; its story says who does what), `<P>-BRIEFING.md`, and the
+   knowledge base (`.planning/domain/INDEX.md` and the topic it points to) —
+   then the ask (`<P>-TICKET.md` when there is one), `<P>-CONTEXT.md`, the
+   screens that exist. Ask only what they do not answer.
+2. **Ask who** (one question at a time, plain words). First say, in one or two
+   plain sentences, which screens this is about and what they are for; then
+   ask. When the files already answer who uses them, say what they say and
+   where (the file), and ask the user only to confirm or correct it. Never
+   offer a guess as if it were known: what no file answers, ask, or look it up
+   in a source the project trusts (the knowledge base's sources, the products
+   it names) and give the link. Ask: who uses this, how
    often, on what (phone, desk), what they already know, and what they are in
    the middle of when they open it (in a hurry? someone waiting?).
 3. **Ask what for**: the 1–3 jobs they come to do, the most common first. Then:
@@ -211,7 +234,8 @@ They are agreed with the user. Never write them alone.
    default): they differ in the steps (in the list, in a dialog, on its own
    page), not in colours: the look comes from the design system. Write the
    number of actions under each variant.
-7. **The user tries each variant and picks.** Then make the tasks exact, as
+7. **The user tries each variant and picks.** Say which one you would pick
+   first, and why in one line ("The pick is the easiest"). Then make the tasks exact, as
    the winner has them: the names on its buttons and fields, `start:`, and
    `budget:` = the winner's number of actions. That number is what the user
    agreed to. The words in the tasks are the words on the built screen.

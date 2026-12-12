@@ -222,6 +222,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
 
   assert.equal(ustep('--ui'), 'design-system', '--ui, no DESIGN.md → design-system');
   assert.equal(urun('--ui'), 'gsdt-ui design', '…run= gsdt-ui design');
+  assert.match(out('5', U, '--ui'), /^note=.*first load the gsdt-ux skill, whole, before any work of this step.*gsdt-rules skill gsdt-ux prints its path/m, 'design-system: load the gsdt-ux skill first');
   assert.equal(count(out('5', U, '--ui'), /^stop=.*styles\.refero\.design/), 1, '…stop= offers real design systems');
   gsdt('ui', ['design', '--repo', U]);
   // the look is picked by eye first: three built style options, one winner, then DESIGN.md is filled
@@ -241,6 +242,8 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   edit(DESIGN, (l) => (l.includes('gsd:design-stub') ? null : l));
   assert.equal(ustep('--ui'), 'layout', 'filled DESIGN.md → layout');
   assert.equal(urun('--ui'), 'gsdt-ui layout 5', '…run= gsdt-ui layout 5');
+  assert.match(out('5', U, '--ui'), /^note=.*first load the gsdt-ux skill, whole, before any work of this step.*gsdt-rules skill gsdt-ux prints its path/m, 'layout: load the gsdt-ux skill first');
+  assert.match(out('5', U, '--ui'), /^stop=agree with the user who uses these screens.*05-SPEC\.md and 05-BRIEFING\.md already say.*never ask the user to confirm a guess/m, 'layout: start from what is agreed');
   assert.equal(count(out('5', U, '--ui'), /^stop=agree with the user who uses these screens and the 1–3 jobs/), 1, '…stop= the user and the jobs come first');
   gsdt('ui', ['layout', '5', '--repo', U]);
   assert.equal(ustep(), 'layout', 'LAYOUT settles screens (no --ui needed)');
@@ -297,6 +300,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   uiFixCheck(UPD, '05', 'passed', 'cap1', state());
   assert.equal(ustep(), 'ui-look', 'check made on this code → ui-look');
   assert.equal(urun(), 'gsdt-ui look 5', '…run= gsdt-ui look 5');
+  assert.match(out('5', U), /^note=.*first load the gsdt-ux skill, whole, before any work of this step.*gsdt-rules skill gsdt-ux prints its path/m, 'ui-look: load the gsdt-ux skill first');
   commit('ui check');
   assert.equal(ustep(), 'ui-look', 'a commit of .planning files keeps it fresh');
   write(path.join(U, 'app.js'), 'code\n');

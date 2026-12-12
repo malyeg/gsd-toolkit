@@ -4,7 +4,7 @@
 // `--hook` is the Claude SessionStart hook and must never break a session:
 // stdin is read and dropped, nothing goes to stderr, and it always returns 0.
 import { readSync } from 'node:fs';
-import { chomp, findMain, flowMode, base, wtdir, confProviders, isDir, isFile, toolkitRepo } from '../common.ts';
+import { skillFileOf, skillNames, chomp, findMain, flowMode, base, wtdir, confProviders, isDir, isFile, toolkitRepo } from '../common.ts';
 import { repoValues, rulesText } from '../provider.ts';
 import { uiGates } from '../ui.ts';
 import { domainSeeded } from '../domain.ts';
@@ -33,6 +33,9 @@ Usage:
                            hook's stdin, prints the rules with a header in
                            a repo with .gsd.conf, nothing elsewhere; always
                            exits 0.
+  gsdt-rules skill <name>   print the path of a packaged skill's SKILL.md
+                           (for an agent with no skill folder), exit 0;
+                           an unknown name exits 64
   -h, --help               show this help
 `;
 
@@ -89,6 +92,16 @@ export function rulesFor(repo: string, hook: boolean): Rules {
 }
 
 export function main(argv: string[]): number {
+  if (argv[0] === 'skill') {
+    const name = argv[1] ?? '';
+    const known = skillNames();
+    if (argv.length !== 2 || !known.includes(name)) {
+      err(`gsdt-rules: skill <name>: ${name === '' ? 'a name is needed' : `no skill named ${name}`}; the skills are ${known.join(', ')}\n`);
+      return 64;
+    }
+    out(`${skillFileOf(name)}\n`);
+    return 0;
+  }
   let repo = '';
   let hook = false;
   for (let i = 0; i < argv.length; ) {

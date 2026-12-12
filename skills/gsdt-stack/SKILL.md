@@ -13,7 +13,9 @@ in plain words, with your pick, and their yes, written down in
 `.planning/STACK-CHOICE.md`.
 
 Start it through the active provider's skill mechanism (Claude:
-`/gsdt-stack`; Codex: `$gsdt-stack`), or read it when a step names it.
+`/gsdt-stack`; Codex: `$gsdt-stack`). In a flow step, load the whole skill
+first. An agent with no skill mechanism reads the whole file (`gsdt-rules skill
+gsdt-stack` prints its path).
 
 ## When
 

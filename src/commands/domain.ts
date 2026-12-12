@@ -8,7 +8,7 @@
 // Launcher: bin/gsdt-domain -> src/launch.mjs domain.
 import { isatty } from 'node:tty';
 import path from 'node:path';
-import { acquireLock, base, chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, releaseLock } from '../common.ts';
+import { acquireLock, base, chomp, commandOnPath, confGet, git, gsdPkg, skillFileOf, isDir, isFile, releaseLock } from '../common.ts';
 import { DOMAIN_DIR, domainDisputed, domainFold, domainRead, domainResolveWrite, domainSeeded, domainSeedInFlight, domainSources, SEED_REPORT, domainStatus, domainToday } from '../domain.ts';
 import type { SeedInFlight } from '../domain.ts';
 import { cli, place as placeOf, runCli, say } from '../domain-cli.ts';
@@ -151,7 +151,7 @@ function doFacts(repo: string, onBase: boolean, topic: string, all: boolean): nu
 }
 
 /** the packaged skill file */
-export const skillFile = (pkg: string = gsdPkg()): string => path.join(pkg, 'skills', 'gsdt-domain', 'SKILL.md');
+export const skillFile = (pkg: string = gsdPkg()): string => skillFileOf('gsdt-domain', pkg);
 
 
 // ── seed ────────────────────────────────────────────────────────────────────

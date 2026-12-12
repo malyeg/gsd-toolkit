@@ -959,6 +959,22 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
     assert.ok(r.out.includes('print the GSD toolkit') && r.out.includes('--hook'), r.out);
   });
   it('gsdt-rules: unknown argument → exit 2', () => assert.equal(run('rules', ['--nope']).status, 2));
+  it('gsdt-rules --help names the skill subcommand', () => assert.ok(run('rules', ['--help']).out.includes('gsdt-rules skill <name>')));
+  for (const name of ['gsdt-domain', 'gsdt-flow', 'gsdt-stack', 'gsdt-ux']) {
+    it(`gsdt-rules skill ${name}: prints the path of an existing SKILL.md`, () => {
+      const r = run('rules', ['skill', name], { cwd: OUTSIDE });
+      assert.equal(r.status, 0, r.out);
+      const p = chomp(r.stdout);
+      assert.ok(path.isAbsolute(p) && p.endsWith(path.join(name, 'SKILL.md')) && existsSync(p), p);
+    });
+  }
+  it('gsdt-rules skill: an unknown or missing name → exit 64, the skills named', () => {
+    for (const args of [['skill', 'nosuch'], ['skill'], ['skill', '../gsdt-ux']]) {
+      const r = run('rules', args, { cwd: OUTSIDE });
+      assert.equal(r.status, 64, args.join(' '));
+      assert.ok(r.stderr.includes('gsdt-ux') && r.stdout === '', r.stderr);
+    }
+  });
   let out = '';
   it('outside a repo: all the rules, screens included', () => {
     out = chomp(run('rules', [], { cwd: OUTSIDE }).stdout);
