@@ -235,7 +235,7 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
   renameSync(tmpReview, reviewFile);
   const ids = gapReviewParse(text).parts.flatMap((x) => x.findings);
   say(`✔ ${rel(reviewFile)} published (${reviewer}): ${ids.length} finding(s). Commit it.`);
-  if (level === 'full' && !fallback) say(`  a full phase: hand in the second review with gsdt-reqs review ${n} --from <file> --second --reviewer "<who>" (or --no-second "<why>")`);
+  if (level === 'full' && !fallback) say(`  a full phase: hand in the second review with gsdt-reqs review ${n} --from <file> --second --reviewer "<who>" (or, only on the user's word, --no-second "<who said it: their words>")`);
   say('  then check each finding against its source, fix the draft, and write one line per finding under ## Answers');
   return 0;
 }

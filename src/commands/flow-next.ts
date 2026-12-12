@@ -381,7 +381,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
         break;
       case 'gap-review': {
         let note = `its parts draft and review. Exit 3 = the reviewer could not run: a fresh helper reviews at once (gsdt-reqs review ${N} --print-brief, then --from <file> --reviewer "<agent> (fallback: <why>)"); the writer never reviews its own draft.`;
-        if (open && DG.needSecond) note = `a second review by a fresh helper that has not seen the draft being made, on the strong model, with the brief of gsdt-reqs review ${N} --print-brief, handed in with gsdt-reqs review ${N} --from <file> --second --reviewer "<who>" (or --no-second "<why>", only on the user's word, the why says who said it). Do not touch the draft until both are in.`;
+        if (open && DG.needSecond) note = `a second review by a fresh helper that has not seen the draft being made, on the strong model, with the brief of gsdt-reqs review ${N} --print-brief, handed in with gsdt-reqs review ${N} --from <file> --second --reviewer "<who>" (or, only on the user's word, --no-second "<who said it: their words>"). Do not touch the draft until both are in.`;
         if (!open && DG.level === 'full') note += ' A full phase gets two reviewers (the gsdt-domain skill says how).';
         emit('gap-review', open && DG.reviewCounts ? '' : `gsdt-reqs review ${N}`, `check each finding against its source, fix ${rel('REQS-DRAFT.md')}, write one line per finding under ## Answers in ${rel('GAP-REVIEW.md')}, commit`, '', `${why}${skillLoad}. Then ${note}`);
         break;
