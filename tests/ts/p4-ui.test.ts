@@ -3,7 +3,7 @@
 // Run: node --test tests/ts/p4-ui.test.ts
 // Regenerate with UPDATE_GOLDEN=1 (from the new code only); review a regenerated golden by diff.
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { golden, test } from './golden.ts';
@@ -53,9 +53,9 @@ function fixCheck(pd: string, p: string, status = 'passed', capture = 'cap1', co
 }
 function fixLook(pd: string, p: string, capture = 'cap1', verdict = 'ok', rules = 'R1 R2 R3 R4 R5 R6 R7 R8 R9 R10'): void {
   let t = `---\ncapture: ${capture}\n---\n\n# look\n\n## / at 375px\n\n`;
-  for (const r of rules.split(' ')) t += `- ${r}: ${verdict} — seen in the picture\n`;
+  for (const r of rules.split(' ')) t += `- ${r}: ${verdict} — ${r} seen in the picture\n`;
   t += '\n## /cart at 375px\n\n';
-  for (const r of rules.split(' ')) t += `- ${r}: ok — seen in the picture\n`;
+  for (const r of rules.split(' ')) t += `- ${r}: ok — ${r} seen in the picture\n`;
   t += '- Q1: n/a — the box scrolls\n';
   write(`${pd}/${p}-UI-LOOK.md`, t);
 }
@@ -148,10 +148,27 @@ test('uiWinner / uiLayoutState — every state', () => {
   const U_ = 'user: a shopper\ntasks: none a page to read\n';
   write(lay, `${U_}sketch:\npages: /\n`);
   assert.equal(st('nosketch'), 'nosketch');
+  // skip drops only the sketch: before the UI-SPEC the user, the jobs and the pages are still asked for
   write(lay, 'sketch: skip\n');
-  assert.equal(st('skip'), 'skip');
+  assert.equal(st('skip alone, before the UI-SPEC → nouser'), 'nouser');
+  write(lay, 'user: a shopper\nsketch: skip because small\n');
+  assert.equal(st('skip with a user, no job → notasks'), 'notasks');
+  write(lay, `${U_}sketch: skip because small\n`);
+  assert.equal(st('skip with the user and no job, no pages → nopages'), 'nopages');
+  write(lay, 'user: a shopper\nsketch: skip because small\npages: /\n## Tasks\n### T1: Buy a thing\n- click: Buy\n');
+  assert.equal(st('skip with a drafted job → badtasks'), 'badtasks');
+  write(lay, `${U_}sketch: skip because small\npages: /\n`);
+  assert.equal(st('skip with the user, a job answer and pages → skip'), 'skip');
+  // an old skip file past the layout step is judged as it always was
+  write(lay, 'sketch: skip\n');
+  write(`${pd}/05-UI-SPEC.md`, '# spec\n');
+  assert.equal(st('skip alone with a UI-SPEC → skip'), 'skip');
   write(lay, 'sketch: skip because small\n');
-  assert.equal(st('skip reason'), 'skip');
+  assert.equal(st('skip reason with a UI-SPEC → skip'), 'skip');
+  rmSync(`${pd}/05-UI-SPEC.md`);
+  write(`${pd}/05-01-PLAN.md`, '# plan\n');
+  assert.equal(st('skip reason with a plan → skip'), 'skip');
+  rmSync(`${pd}/05-01-PLAN.md`);
   write(lay, `${U_}sketch: skipper\n`);
   assert.equal(st('skipper is a path'), 'badsketch');
   write(lay, `${U_}sketch: .planning/sketches/001-a\npages: /\n`);
@@ -601,15 +618,15 @@ test('uiLookState — missing/stale/open/bad/complete', () => {
   assert.equal(ls('rules deleted → open'), 'open');
   fixLook(pd, '05');
   const t = readFileSync(`${pd}/05-UI-LOOK.md`, 'utf8');
-  write(`${pd}/05-UI-LOOK.md`, t.replace('- R4: ok — seen in the picture', '- R4: ok'));
+  write(`${pd}/05-UI-LOOK.md`, t.replace('- R4: ok — R4 seen in the picture', '- R4: ok'));
   assert.equal(ls('answer without text → open'), 'open');
-  write(`${pd}/05-UI-LOOK.md`, t.replace('- R4: ok — seen in the picture', '- R4: ok ab'));
+  write(`${pd}/05-UI-LOOK.md`, t.replace('- R4: ok — R4 seen in the picture', '- R4: ok ab'));
   assert.equal(ls('2-byte text → open'), 'open');
-  write(`${pd}/05-UI-LOOK.md`, t.replace('- R4: ok — seen in the picture', '- R4: ok abc'));
+  write(`${pd}/05-UI-LOOK.md`, t.replace('- R4: ok — R4 seen in the picture', '- R4: ok abc'));
   assert.equal(ls('3-byte text → complete'), 'complete');
-  write(`${pd}/05-UI-LOOK.md`, t.replace('- R4: ok — seen in the picture', '- R4: ok —'));
+  write(`${pd}/05-UI-LOOK.md`, t.replace('- R4: ok — R4 seen in the picture', '- R4: ok —'));
   assert.equal(ls('"—" alone is 3 bytes after stripping? (kept as bash)'), ls('same'));
-  write(`${pd}/05-UI-LOOK.md`, t.replace('- R4: ok — seen in the picture', '- R4: ok é'));
+  write(`${pd}/05-UI-LOOK.md`, t.replace('- R4: ok — R4 seen in the picture', '- R4: ok é'));
   ls('2-char 3-byte text');
   write(`${pd}/05-UI-LOOK.md`, t.replace('- Q1: n/a — the box scrolls\n', ''));
   assert.equal(ls('question unanswered → open'), 'open');
@@ -622,6 +639,49 @@ test('uiLookState — missing/stale/open/bad/complete', () => {
   write(`${pd}/05-UI-CHECK.md`, '---\nstatus: passed\ncapture: cap1\n---\n\n## Shots\n\n- /a|b | 375 | x.png\n');
   write(`${pd}/05-UI-LOOK.md`, '---\ncapture: cap1\n---\n\n## /a|b at 375px\n\n' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => `- R${i}: ok — fine here\n`).join(''));
   ls('pipe in page');
+});
+
+test('uiLookRepeat — one answer on most ok lines keeps the look open', () => {
+  const { r, pd } = proj();
+  fixCheck(pd, '05', 'passed', 'cap1');
+  const look = `${pd}/05-UI-LOOK.md`;
+  const lookOf = (texts: string[]): void => {
+    let t = '---\ncapture: cap1\n---\n\n## / at 375px\n\n';
+    for (let i = 1; i <= 10; i++) t += `- R${i}: ok — ${texts[i - 1]}\n`;
+    t += '\n## /cart at 375px\n\n';
+    for (let i = 1; i <= 10; i++) t += `- R${i}: ok — ${texts[i + 9]}\n`;
+    t += '- Q1: n/a — the box scrolls\n';
+    write(look, t);
+  };
+  // 20 ok lines, one text on 12 of them (60%) → repeated
+  lookOf([...Array(12).fill('as expected'), ...Array.from({ length: 8 }, (_, i) => `line ${i} as the picture shows`)]);
+  assert.deepEqual(U.uiLookRepeat(look), { text: 'as expected', lines: 12, oks: 20 });
+  assert.equal(U.uiLookState(r, pd, '05'), 'repeated');
+  assert.match(U.uiGate(r, pd, '05', true), /^ui-look\|repeated\|05-UI-LOOK\.md has the same words on 12 of its 20 ok lines \("as expected"\) — open each picture/);
+  // case and blanks do not hide it
+  lookOf([...Array(6).fill('As expected'), ...Array(6).fill('  as EXPECTED'), ...Array.from({ length: 8 }, (_, i) => `line ${i}`)]);
+  assert.equal(U.uiLookState(r, pd, '05'), 'repeated');
+  // 8 of 20 (40%, not more) → complete: short true answers to one rule repeat a little
+  lookOf([...Array(8).fill('as expected'), ...Array.from({ length: 12 }, (_, i) => `line ${i} as the picture shows`)]);
+  assert.equal(U.uiLookRepeat(look), null);
+  assert.equal(U.uiLookState(r, pd, '05'), 'complete');
+  // fewer than 10 ok lines: not judged
+  write(look, '---\ncapture: cap1\n---\n\n## / at 375px\n\n' + Array.from({ length: 9 }, (_, i) => `- R${i + 1}: ok — fine\n`).join(''));
+  assert.equal(U.uiLookRepeat(look), null);
+  // n/a and fixed lines are not counted
+  lookOf([...Array(8).fill('as expected'), ...Array.from({ length: 12 }, (_, i) => `line ${i}`)]);
+  write(look, readFileSync(look, 'utf8').replace(/^- (R[0-9]+): ok — line ([0-9]+)$/gm, '- $1: n/a — as expected'));
+  assert.equal(U.uiLookRepeat(look), null, '8 ok lines only');
+  // the user approved this capture: an approved look is never reopened
+  lookOf(Array(20).fill('as expected'));
+  assert.equal(U.uiLookState(r, pd, '05'), 'repeated');
+  fixApproval(pd, '05', 'cap1');
+  assert.equal(U.uiLookState(r, pd, '05'), 'complete');
+  assert.equal(U.uiGate(r, pd, '05', true), '');
+  fixApproval(pd, '05', 'cap0');
+  assert.equal(U.uiLookState(r, pd, '05'), 'repeated', 'an approval of older pictures does not shield a new look');
+  write(`${pd}/05-UI-APPROVAL.md`, '---\nstatus: waived\nreason: no time\n---\n');
+  assert.equal(U.uiLookState(r, pd, '05'), 'complete', 'a waived approval: not reopened');
 });
 
 test('uiApprovalState — missing/stale/ok/waived', () => {

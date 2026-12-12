@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WIN, relUnder } from './spawn.ts';
 import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, run } from './common.ts';
+import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
 
 export const UI_STUB = '<!-- gsd:design-stub';
 /** GSD_UI_WIDTHS (read by bin/gsdt-ui) */
@@ -217,21 +218,91 @@ export function uiWinner(sketchDir: string): string {
 
 export type LayoutState = 'missing' | 'nosketch' | 'badsketch' | 'nowinner' | 'nopages' | 'skip' | 'nouser' | 'notasks' | 'badtasks' | 'ok';
 
-/** gsd_ui_layout_state — the user and the jobs come before the sketch (docs/plan-ux.md) */
+/** true when the phase folder holds a `<P>-NN-PLAN.md` */
+function uiHasPlan(pdir: string, p: string): boolean {
+  const re = new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
+  try {
+    return readdirSync(pdir).some((n) => re.test(n) && isFile(`${pdir}/${n}`));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * gsd_ui_layout_state — the user and the jobs come before the sketch (docs/plan-ux.md).
+ * `sketch: skip <reason>` drops only the sketch states (nosketch, badsketch, nowinner): the user,
+ * the jobs and the pages are still asked for, and a complete file says `skip`. A skip file of a
+ * phase already past the layout step (a UI-SPEC or a plan is there) is judged as it always was:
+ * `skip` at once, whatever else it holds — an old file never fails.
+ */
 export function uiLayoutState(checkout: string, pdir: string, p: string): LayoutState {
   const f = `${pdir}/${p}-LAYOUT.md`;
   if (!isFile(f)) return 'missing';
   const s = uiField(f, 'sketch');
-  if (s === 'skip' || new RegExp(`^skip${SP}`).test(s)) return 'skip';
+  const skip = s === 'skip' || new RegExp(`^skip${SP}`).test(s);
+  if (skip && (isFile(`${pdir}/${p}-UI-SPEC.md`) || uiHasPlan(pdir, p))) return 'skip';
   const t = uiTasks(f);
   if (uiField(f, 'user') === '') return 'nouser';
   if (t.none === '' && t.tasks.length === 0) return 'notasks';
-  if (s === '') return 'nosketch';
-  if (!isDir(`${checkout}/${s}`)) return 'badsketch';
-  if (uiWinner(`${checkout}/${s}`) === '') return 'nowinner';
+  if (!skip) {
+    if (s === '') return 'nosketch';
+    if (!isDir(`${checkout}/${s}`)) return 'badsketch';
+    if (uiWinner(`${checkout}/${s}`) === '') return 'nowinner';
+  }
   if (uiField(f, 'pages') === '') return 'nopages';
   if (t.problems.length > 0) return 'badtasks';
-  return 'ok';
+  return skip ? 'skip' : 'ok';
+}
+
+// ── the user's yes to the screens, before the plan (<P>-UI-AGREED.md) ──────
+
+/** missing → ignored → changed → ok; `nospec` = no <P>-UI-SPEC.md, nothing to agree */
+export type AgreeState = 'nospec' | 'missing' | 'ignored' | 'changed' | 'ok';
+
+/** the state of the record of the user's yes to the screens of <P>-UI-SPEC.md */
+export function uiAgreeState(checkout: string, pdir: string, p: string): AgreeState {
+  const spec = `${pdir}/${p}-UI-SPEC.md`;
+  const rec = `${pdir}/${p}-UI-AGREED.md`;
+  if (!isFile(spec)) return 'nospec';
+  if (!isFile(rec)) return 'missing';
+  if (gitIgnored(checkout, rec)) return 'ignored';
+  const h = fileKey(rec, 'spec');
+  return h !== '' && h === domainHashFile(spec) ? 'ok' : 'changed';
+}
+
+/**
+ * uiAgree — THE answer to "is the ui-agree step open": the user agrees the screens <P>-UI-SPEC.md
+ * describes before the plan. Open when the UI-SPEC is there, no `<P>-NN-PLAN.md` is, and no valid
+ * <P>-UI-AGREED.md (its `spec:` hash matches the UI-SPEC as it is now; a git-ignored one does not
+ * count). A phase with a plan is never held to it. gsdt-flow-next, the guard and gsdt-ui status ask it.
+ */
+export function uiAgree(checkout: string, pdir: string, p: string): { open: boolean; state: AgreeState; why: string } {
+  const state = uiAgreeState(checkout, pdir, p);
+  if (state === 'nospec' || state === 'ok' || uiHasPlan(pdir, p)) return { open: false, state, why: '' };
+  const specRel = `${relUnder(checkout, pdir)}/${p}-UI-SPEC.md`;
+  const recRel = `${relUnder(checkout, pdir)}/${p}-UI-AGREED.md`;
+  let why = `no ${p}-UI-AGREED.md: the user has not agreed the screens yet`;
+  if (state === 'ignored') why = `${p}-UI-AGREED.md is git-ignored: it counts for nothing, it would be lost with the worktree`;
+  else if (state === 'changed') why = `${p}-UI-SPEC.md changed after the user agreed it: show what changed (git diff $(git log -1 --format=%h -- ${recRel}) -- ${specRel}) and ask again`;
+  return { open: true, state, why };
+}
+
+/** the text of <P>-UI-AGREED.md */
+export function uiAgreeText(n: string, p: string, specHash: string, by: string): string {
+  return `spec: ${specHash}\nby: ${by}\ndate: ${domainToday()}\n\n# Phase ${n}: the screens are agreed\n\nThe user agreed the screens ${p}-UI-SPEC.md describes, before the plan.\nA change to ${p}-UI-SPEC.md before the first plan asks again.\n`;
+}
+
+// ── does the phase have screens? (<P>-SCREENS.md) ───────────────────────────
+
+/** the answer `gsdt-ui screens` recorded: 'yes' | 'no' | '' (none) */
+export function uiScreensAnswer(pdir: string, p: string): 'yes' | 'no' | '' {
+  const v = fileKey(`${pdir}/${p}-SCREENS.md`, 'screens').toLowerCase();
+  return v === 'yes' || v === 'no' ? v : '';
+}
+
+/** the text of <P>-SCREENS.md */
+export function uiScreensText(n: string, answer: 'yes' | 'no', by: string): string {
+  return `screens: ${answer}\nby: ${by}\ndate: ${domainToday()}\n\n# Phase ${n}: does it have screens?\n\n${answer === 'yes' ? 'Yes' : 'No'}. gsdt-flow-next reads this answer when it is given no --ui or --no-ui.\n`;
 }
 
 // ── the jobs of a phase: `## Sign in` and `## Tasks` in <P>-LAYOUT.md ─────────
@@ -730,7 +801,41 @@ export function uiLookAnswers(file: string): string[] {
   return out;
 }
 
-export type LookState = 'missing' | 'stale' | 'open' | 'bad' | 'complete';
+export type LookState = 'missing' | 'stale' | 'open' | 'bad' | 'repeated' | 'complete';
+
+/**
+ * The boilerplate test of a look file: one and the same answer text (trimmed, lower case) on more
+ * than 40% of its counted `ok` lines, when there are at least 10. Short true answers to one rule on
+ * many pages repeat a little; one text on almost every line means the pictures were not opened.
+ * A tool cannot see that a picture was opened: this is a modest check, not a proof.
+ * null = not flagged. A later answer to the same line wins, as in uiLookState.
+ */
+export function uiLookRepeat(file: string): { text: string; lines: number; oks: number } | null {
+  const byKey = new Map<string, { verdict: string; text: string }>();
+  for (const a of uiLookAnswers(file)) {
+    const fl = `A|${a}`.split('|');
+    const text = fl.slice(5).join('|');
+    if (Buffer.byteLength(text, 'utf8') >= 3) byKey.set(`${fl[1]}|${fl[2]}|${fl[3]}`, { verdict: fl[4] ?? '', text });
+  }
+  const counts = new Map<string, number>();
+  let oks = 0;
+  for (const v of byKey.values()) {
+    if (v.verdict !== 'ok') continue;
+    oks++;
+    const k = v.text.trim().toLowerCase();
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  if (oks < 10) return null;
+  let top = '';
+  let n = 0;
+  for (const [k, c] of counts) {
+    if (c > n) {
+      top = k;
+      n = c;
+    }
+  }
+  return n * 10 > oks * 4 ? { text: top, lines: n, oks } : null;
+}
 
 /** gsd_ui_look_state */
 export function uiLookState(checkout: string, pdir: string, p: string): LookState {
@@ -758,7 +863,12 @@ export function uiLookState(checkout: string, pdir: string, p: string): LookStat
     if (!got.has(k)) open = true;
     else if (got.get(k) === 'bad') bad = true;
   }
-  return open ? 'open' : bad ? 'bad' : 'complete';
+  if (open) return 'open';
+  if (bad) return 'bad';
+  // the boilerplate test holds only until the user's yes to this capture: an approved look is never reopened
+  const appr = uiApprovalState(pdir, p);
+  if (appr !== 'ok' && appr !== 'waived' && uiLookRepeat(f) !== null) return 'repeated';
+  return 'complete';
 }
 
 export type ApprovalState = 'missing' | 'stale' | 'ok' | 'waived';
@@ -803,6 +913,12 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
         return `ui-look|stale|${p}-UI-LOOK.md describes older pictures`;
       case 'bad':
         return `ui-look|bad|${p}-UI-LOOK.md has a line marked bad — fix the page, then check again`;
+      case 'repeated': {
+        const r = uiLookRepeat(`${pdir}/${p}-UI-LOOK.md`);
+        // the gate's parts are split on |: none in the quoted words
+        const words = Array.from((r?.text ?? '').replace(/\|/g, '/')).slice(0, 60).join('');
+        return `ui-look|repeated|${p}-UI-LOOK.md has the same words on ${r?.lines ?? 0} of its ${r?.oks ?? 0} ok lines ("${words}") — open each picture and write what is in it`;
+      }
       default:
         return `ui-look|open|${p}-UI-LOOK.md has lines without an answer`;
     }

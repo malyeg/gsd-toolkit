@@ -8,6 +8,15 @@
 #   gsdt-ui layout [<N>]           create <P>-LAYOUT.md (the layout contract) in
 #                                 the phase folder; fill user:, the tasks,
 #                                 sketch: and pages:
+#   gsdt-ui screens [<N>] yes|no [--by "<who: their words, or where it is written>"]
+#                                 record whether the phase has screens in
+#                                 <P>-SCREENS.md; gsdt-flow-next reads it when
+#                                 it is given no --ui or --no-ui
+#   gsdt-ui agree [<N>] --by "<who: their words>"
+#                                 after the user's yes to the screens of
+#                                 <P>-UI-SPEC.md, before the plan: record it in
+#                                 <P>-UI-AGREED.md (with the UI-SPEC's hash; a
+#                                 changed UI-SPEC asks again)
 #   gsdt-ui check [<N>]            open every LAYOUT pages: entry at 375, 768 and
 #                                 1440 px, measure it, take the pictures, then
 #                                 walk every job under ## Tasks step by step;
@@ -18,14 +27,16 @@
 #                                 record that the pages cannot be checked
 #   gsdt-ui look [<N>]             create <P>-UI-LOOK.md: one line to answer per
 #                                 picture and layout rule, and per walked job
-#                                 and ease rule
+#                                 and ease rule. One answer text on more than
+#                                 40% of the ok lines does not count: write
+#                                 what each picture shows
 #   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
 #   gsdt-ui approve [<N>] --waive "<reason>"
 #                                 record that the user chose not to look
 #   gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
 #   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
 #                                 checks, no Node script); --skip "<reason>"
-#   gsdt-ui status [<N>]           design / layout / check / look / approval state
+#   gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
 #   gsdt-ui walk <file.md> [--out <dir>]
 #                                 no phase: walk the jobs written in <file.md>
 #                                 (url:, user:, ## Sign in, ## Tasks — like a

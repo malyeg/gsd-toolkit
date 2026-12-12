@@ -420,9 +420,9 @@ out=""
 err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it — the rendered pages were never checked (no 05-UI-CHECK.md).\nRun: gsdt-ui check 05   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 85 @@@
 design_ok_layout_skip gsd-ui-phase 5 
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with the user, the jobs, a chosen sketch and pages.\nRun: gsdt-ui layout 5; agree user: and ## Tasks with the user; /gsd-sketch; then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 86 @@@
 design_ok_layout_skip gsd-ui-review 5 
 rc=2
@@ -450,9 +450,9 @@ out=""
 err="BLOCKED (ui_gates = strict): /gsd-ui-review 05 needs the UI steps before it — the rendered pages were never checked (no 05-UI-CHECK.md).\nRun: gsdt-ui check 05   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 91 @@@
 design_ok_layout_skip gsd-ui-phase 5 --global
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (ui_gates = strict): /gsd-ui-phase 5 needs 05-LAYOUT.md with the user, the jobs, a chosen sketch and pages.\nRun: gsdt-ui layout 5; agree user: and ## Tasks with the user; /gsd-sketch; then fill sketch: and pages:   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 92 @@@
 design_ok_layout_skip gsd-ui-review 5 --global
 rc=2

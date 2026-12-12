@@ -288,7 +288,7 @@
 
         <div class="branch">
           <span class="dash"></span>
-          <span class="opt"><span class="n-cmd">UI decision → 3 style options → design system → user + jobs → /gsd-sketch → /gsd-ui-phase N</span><span class="n-sub">ask whether it has screens; if yes: once per project the user picks one of three built styles and DESIGN.md is filled from it, agree who uses them and the jobs they do, try the sketches of the job and pick one, approve the screens</span></span>
+          <span class="opt"><span class="n-cmd">UI decision → 3 style options → design system → user + jobs → /gsd-sketch → /gsd-ui-phase N → gsdt-ui agree N</span><span class="n-sub">ask whether it has screens and record it (gsdt-ui screens); if yes: once per project the user picks one of three built styles and DESIGN.md is filled from it, agree who uses them and the jobs they do, try the sketches of the job and pick one, agree the screens of the UI-SPEC (recorded with gsdt-ui agree)</span></span>
         </div>
 
         <div class="node">
@@ -387,13 +387,13 @@
       <li class="step">
         <span class="num">5</span>
         <span class="cmd">/gsd-ui-phase N<span class="tag tag-fe">screens only</span></span>
-        <span class="why">First ask whether the phase has screens. If yes: the project's design system, once: one sample screen built in three clearly different styles (<code>/gsd-sketch</code>), you pick one, and <code>.planning/design/DESIGN.md</code> is filled from it, with a style page (<code>style_page:</code>) that later checks hold every page to (C11). Then who uses the screens and the 1–3 jobs they come to do (<code>user:</code> and <code>## Tasks</code> in <code>&lt;P&gt;-LAYOUT.md</code>; the <code>gsdt-ux</code> skill says how), then <code>/gsd-sketch</code> of the main job as a click-through: you try the variants and pick the winner. Then screen approval before planning. Otherwise pass --no-ui to the engine.</span>
+        <span class="why">First ask whether the phase has screens, and record the answer (<code>gsdt-ui screens N yes|no</code>, in <code>&lt;P&gt;-SCREENS.md</code>). If yes: the project's design system, once: one sample screen built in three clearly different styles (<code>/gsd-sketch</code>), you pick one, and <code>.planning/design/DESIGN.md</code> is filled from it, with a style page (<code>style_page:</code>) that later checks hold every page to (C11). Then who uses the screens and the 1–3 jobs they come to do (<code>user:</code> and <code>## Tasks</code> in <code>&lt;P&gt;-LAYOUT.md</code>; the <code>gsdt-ux</code> skill says how), then <code>/gsd-sketch</code> of the main job as a click-through: you try the variants and pick the winner. Then you agree the screens the UI-SPEC describes before planning, and <code>gsdt-ui agree N --by "…"</code> records the yes in <code>&lt;P&gt;-UI-AGREED.md</code>; a UI-SPEC changed before the plan asks again. A sketch skipped with <code>sketch: skip</code> still needs <code>user:</code> and the jobs. Otherwise record no (or pass --no-ui to the engine).</span>
       </li>
 
       <li class="step">
         <span class="num">6</span>
         <span class="cmd">/gsd-plan-phase N</span>
-        <span class="why">Turns decisions into numbered plans. TDD mode is on by default (<code>gsdt-start</code> sets it): each plan for logic lists its test cases, input → expected result, so the review can check them, and execute writes each test before its code. Then obtain an independent review via the configured reviewer, show verified findings to the user, and replan with <code>--reviews</code> before execution. Missing reviewer capability requires a separate session handoff, not a skipped gate.</span>
+        <span class="why">Turns decisions into numbered plans. TDD mode is on by default (<code>gsdt-start</code> sets it): each plan for logic lists its test cases, input → expected result, so the review can check them, and execute writes each test before its code. Then obtain an independent review via the configured reviewer, show the findings to the user, each checked against the plans, and replan with <code>--reviews</code> before execution (the replan step shows them again when the session has not). Missing reviewer capability requires a separate session handoff, not a skipped gate.</span>
       </li>
 
       <li class="step">

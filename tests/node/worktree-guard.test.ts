@@ -58,6 +58,9 @@ test('flow unset — the rule is opt-in, nothing is blocked', () => {
   allowed('plan-phase without CONTEXT passes', 'gsd-plan-phase', '7');
   allowed('execute-phase without REVIEWS passes', 'gsd-execute-phase', '7');
   allowed('secure-phase without REVIEW passes', 'gsd-secure-phase', '7');
+  touch(path.join(PDIR, '07-UI-SPEC.md'));
+  allowed('plan-phase with a UI-SPEC not yet agreed passes', 'gsd-plan-phase', '7');
+  rm(path.join(PDIR, '07-UI-SPEC.md'));
 });
 
 test('flow = strict — plan-phase needs discuss', () => {
@@ -69,6 +72,22 @@ test('flow = strict — plan-phase needs discuss', () => {
   allowed('a number inside a path is not the phase', 'gsd-plan-phase', '--files src/v2/a.ts');
   blocked('…but a real other phase number still is', 'gsd-plan-phase', '2 --files src/v7/a.ts');
   allowed('discuss-phase itself is never gated', 'gsd-discuss-phase', '7');
+});
+
+test('flow = strict — plan-phase waits for the yes to the screens (ui-agree)', () => {
+  const spec = path.join(PDIR, '07-UI-SPEC.md');
+  write(spec, '# UI spec\n\n## /cart\n');
+  blocked('UI-SPEC, no UI-AGREED.md → plan-phase blocked', 'gsd-plan-phase', '7');
+  assert.ok(lastErr.includes('ui-agree is open'), `…the message names the step: ${lastErr}`);
+  const r = gsdt('ui', ['agree', '7', '--repo', REPO, '--by', 'Mohamed: yes, these screens']);
+  assert.equal(r.status, 0, `gsdt-ui agree: ${r.stderr}`);
+  allowed('agreed → plan-phase allowed', 'gsd-plan-phase', '7');
+  write(spec, '# UI spec\n\n## /cart\n## /checkout\n');
+  blocked('UI-SPEC changed after the yes → blocked again', 'gsd-plan-phase', '7');
+  touch(path.join(PDIR, '07-01-PLAN.md'));
+  allowed('a plan exists → never held to it', 'gsd-plan-phase', '7 --reviews');
+  rm(spec, path.join(PDIR, '07-UI-AGREED.md'), path.join(PDIR, '07-01-PLAN.md'));
+  allowed('no UI-SPEC → plan-phase allowed', 'gsd-plan-phase', '7');
 });
 
 test('flow = strict — execute-phase needs the cross-AI review', () => {
@@ -222,7 +241,9 @@ test('ui_gates = strict — ui-phase needs the design system and a chosen layout
   blocked('no user:, no job → blocked', 'gsd-ui-phase', '5');
   assert.ok(lastErr.includes('the user, the jobs'), `…the message names the user and the jobs: ${lastErr}`);
   write(path.join(PDIR, '05-LAYOUT.md'), 'sketch: skip one button\n');
-  allowed('sketch: skip <reason> → allowed', 'gsd-ui-phase', '5');
+  blocked('sketch: skip <reason> alone, before the UI-SPEC → blocked (skip drops only the sketch)', 'gsd-ui-phase', '5');
+  write(path.join(PDIR, '05-LAYOUT.md'), 'user: a shopper\ntasks: none a page to read\nsketch: skip one button\npages: /\n');
+  allowed('sketch: skip <reason> with the user, the jobs and pages → allowed', 'gsd-ui-phase', '5');
 });
 
 test('ui_gates = strict — ui-review needs the check, the look and the approval', () => {

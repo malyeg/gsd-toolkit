@@ -24,9 +24,9 @@ export function uiFixCheck(dir: string, P: string, status = '', capture = '', co
 export function uiFixLook(dir: string, P: string, capture = '', verdict = '', rules = ''): void {
   const rs = (rules || RULES).split(/\s+/).filter((x) => x !== '');
   let t = `---\ncapture: ${capture || 'cap1'}\n---\n\n# look\n\n## / at 375px\n\n`;
-  for (const r of rs) t += `- ${r}: ${verdict || 'ok'} — seen in the picture\n`;
+  for (const r of rs) t += `- ${r}: ${verdict || 'ok'} — ${r} seen in the picture\n`;
   t += '\n## /cart at 375px\n\n';
-  for (const r of rs) t += `- ${r}: ok — seen in the picture\n`;
+  for (const r of rs) t += `- ${r}: ok — ${r} seen in the picture\n`;
   t += '- Q1: n/a — the box scrolls\n';
   writeFileSync(path.join(dir, `${P}-UI-LOOK.md`), t);
 }

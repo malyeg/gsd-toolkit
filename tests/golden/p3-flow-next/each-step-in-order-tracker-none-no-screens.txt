@@ -26,7 +26,7 @@ err=""
 @@@ 6 @@@
 order context (N from the branch)
 rc=0
-out="step=ui-decision\nstop=does phase 7 have screens? if the user already said (discuss, this session), use that; otherwise ask once. Then re-run with --ui or --no-ui\nnote=UI is agreed BEFORE planning; plan-phase would otherwise auto-generate an un-agreed UI-SPEC\n"
+out="step=ui-decision\nthen=gsdt-ui screens 7 yes|no --by \"<who: their words, or where it is written>\", then commit .planning/phases/07-thing/07-SCREENS.md\nstop=does phase 7 have screens? if 07-SPEC.md, discuss or this session already says it, use that and name where it is written; otherwise ask once. Then record it with gsdt-ui screens 7 yes|no --by \"…\", commit, and run gsdt-flow-next again (no --ui or --no-ui needed then)\nnote=UI is agreed BEFORE planning; plan-phase would otherwise auto-generate an un-agreed UI-SPEC\n"
 err=""
 @@@ 7 @@@
 order plans, no reviews 

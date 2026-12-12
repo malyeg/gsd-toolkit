@@ -22,8 +22,10 @@ import type { Register } from 'claude-code'
 
 /** clear only when the context holds at least this many tokens (GSDT_FLOW_FRESH_MIN) */
 const MIN_TOKENS = 100_000
-/** steps that need what was just said in the session (the screens answer) */
-const KEEP_CONTEXT_STEPS = new Set(['ui-decision', 'done'])
+/** steps that need what was just said or done in the session: the screens answer; the screens the
+ *  UI-SPEC session just wrote, which it shows the user for the yes (ui-agree); the review findings it
+ *  checked and showed, which the same session folds into the plans (replan) */
+const KEEP_CONTEXT_STEPS = new Set(['ui-decision', 'ui-agree', 'replan', 'done'])
 /** the model `execute` gets when the session runs on Fable (GSDT_FLOW_EXEC_MODEL) */
 const EXEC_MODEL = 'opus'
 /** the step that builds */

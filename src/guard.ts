@@ -11,7 +11,7 @@ import { WIN } from './spawn.ts';
 import path from 'node:path';
 import { chomp, confGet, findMain, git, installCmd, isDir, isFile, reviewsProblem, toolkitRepo, validationProblem } from './common.ts';
 import { unmarkedDone } from './roadmap.ts';
-import { uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
+import { uiAgree, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
 import { domainGate } from './domain.ts';
 import { STACK_FILE, stackStep, stackWhat } from './stack.ts';
 import { acceptStep } from './accept.ts';
@@ -411,6 +411,16 @@ export function guard(opts: GuardOpts): GuardResult {
       `Run: gsdt-flow-next ${N} and do the stack step first (the gsdt-stack skill; gsdt-stack approve only after the owner's yes)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
     );
   };
+  // The user agrees the screens of the UI-SPEC before the plan: uiAgree (src/ui.ts) is the one answer.
+  const screensWait = (): GuardResult | null => {
+    if (pdir === '') return null;
+    const ua = uiAgree(dir, pdir, P);
+    if (!ua.open) return null;
+    return block(
+      `BLOCKED (flow = strict): /${shown} ${N} comes after the user's yes to the screens — ui-agree is open: ${ua.why}.`,
+      `Run: gsdt-flow-next ${N} and do the ui-agree step first (show the user the screens; only after the yes: gsdt-ui agree ${N} --by "<who: their words>")   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+    );
+  };
   let r: GuardResult | null;
   switch (cmd) {
     case 'gsd-discuss-phase': {
@@ -424,6 +434,7 @@ export function guard(opts: GuardOpts): GuardResult {
       if (!prd && (r = draftWaits())) return r;
       if ((r = stackWaits())) return r;
       if (!prd && (r = need('CONTEXT.md', 'discuss-phase', `/gsd-discuss-phase ${N}`))) return r;
+      if ((r = screensWait())) return r;
       break;
     }
     case 'gsd-execute-phase': {

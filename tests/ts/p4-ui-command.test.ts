@@ -156,7 +156,7 @@ function snapshot(w: World): Record<string, string> {
 const answerAll = (w: World): void => {
   const f = path.join(w.pd, '05-UI-LOOK.md');
   let t = readFileSync(f, 'utf8');
-  t = t.replace(/^- (R[0-9]+): $/gm, '- $1: ok — looks right in the picture').replace(/^- Q1: $/m, '- Q1: fixed — the title wraps now');
+  t = t.replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture').replace(/^- Q1: $/m, '- Q1: fixed — the title wraps now');
   writeFileSync(f, t);
 };
 const layout = (text: string) => (w: World) => write(path.join(w.pd, '05-LAYOUT.md'), text);
@@ -348,7 +348,7 @@ test('gsdt-ui: src/commands/ui.ts, step by step', async () => {
       argv: ['look', '5'],
       pre: (w) => {
         const f = path.join(w.pd, '05-UI-LOOK.md');
-        writeFileSync(f, readFileSync(f, 'utf8').replace(/^- (R[0-9]+): $/gm, '- $1: ok — looks right in the picture').replace(/^- Q1: $/m, '- Q1: bad — the title is cut off'));
+        writeFileSync(f, readFileSync(f, 'utf8').replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture').replace(/^- Q1: $/m, '- Q1: bad — the title is cut off'));
       },
       expect: /is for this capture \(capA\)/,
     },
@@ -425,7 +425,7 @@ test('gsdt-ui: src/commands/ui.ts, step by step', async () => {
       pre: (w) => {
         answerAll(w);
         const f = path.join(w.pd, '05-UI-LOOK.md');
-        writeFileSync(f, readFileSync(f, 'utf8').replace(/^- (E[0-9]+): $/gm, '- $1: ok — clear in the pictures').replace(/^- Q2: $/m, '- Q2: fixed — a message shows now'));
+        writeFileSync(f, readFileSync(f, 'utf8').replace(/^- (E[0-9]+): $/gm, '- $1: ok — $1 clear in the pictures').replace(/^- Q2: $/m, '- Q2: fixed — a message shows now'));
       },
       expect: /look        complete/,
     },
