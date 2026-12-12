@@ -61,6 +61,9 @@ for phases with screens (`bin/gsdt-flow-next`, step `ui-review`), the guard enfo
 3. `/gsd-ui-phase`, telling it: "Follow `DESIGN.md` and the chosen sketch. Add a
    layout section: sections top to bottom, the one main focus, the main
    button."
+   Then the user agrees the screens the UI-SPEC describes, before the plan
+   (`ui-agree`; `gsdt-ui agree <N> --by "…"` writes `<P>-UI-AGREED.md` with the
+   UI-SPEC's hash, so a changed UI-SPEC asks again until the first plan).
 4. plan + execute.
 5. Screenshot loop: "Open the page with Playwright at 375, 768 and 1440px.
    Compare to the sketch. Fix differences. Repeat until it matches."

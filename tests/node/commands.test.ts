@@ -1051,6 +1051,17 @@ describe('gsdt-accept — the owner test: the skills match the command', () => {
   });
 });
 
+describe('gsdt-ui agree and screens — the flow skill matches --help', () => {
+  it('every form the flow skill names is in --help', () => {
+    const sk = read(path.join(PKG, 'skills/gsdt-flow/SKILL.md'));
+    const h = gsdt('gsdt-ui', ['--help']).stdout;
+    for (const c of ['gsdt-ui agree <N> --by "<who: their words>"', 'gsdt-ui screens <N> yes\\|no --by "<who: their words, or where it is written>"']) has(`the skill names ${c}`, sk, c);
+    for (const c of ['gsdt-ui agree [<N>] --by "<who: their words>"', 'gsdt-ui screens [<N>] yes|no [--by "<who: their words, or where it is written>"]']) has(`--help names ${c}`, h, c);
+    has('the flow skill has the ui-agree row', sk, '| `ui-agree` |');
+    has('the replan row shows the findings first', sk, /\| `replan` \| Before the replan the user sees the findings/);
+  });
+});
+
 describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requirements, one skill', () => {
   it('are commands: package.json bin, the launchers, --help', () => {
     const pkg = JSON.parse(read(path.join(PKG, 'package.json'))) as { bin: Record<string, string> };

@@ -23,98 +23,116 @@ nosketch
 # nosketch
 nosketch
 @@@ 9 @@@
-# skip
-skip
+# skip alone, before the UI-SPEC → nouser
+nouser
 @@@ 10 @@@
-# skip reason
-skip
+# skip with a user, no job → notasks
+notasks
 @@@ 11 @@@
+# skip with the user and no job, no pages → nopages
+nopages
+@@@ 12 @@@
+# skip with a drafted job → badtasks
+badtasks
+@@@ 13 @@@
+# skip with the user, a job answer and pages → skip
+skip
+@@@ 14 @@@
+# skip alone with a UI-SPEC → skip
+skip
+@@@ 15 @@@
+# skip reason with a UI-SPEC → skip
+skip
+@@@ 16 @@@
+# skip reason with a plan → skip
+skip
+@@@ 17 @@@
 # skipper is a path
 badsketch
-@@@ 12 @@@
+@@@ 18 @@@
 # badsketch
 badsketch
-@@@ 13 @@@
+@@@ 19 @@@
 # no README → nowinner
 nowinner
-@@@ 14 @@@
+@@@ 20 @@@
 # winner "---\nwinner: v2\n---\n"
 v2
-@@@ 15 @@@
+@@@ 21 @@@
 # readme "---\nwinner: v2\n---\n"
 ok
-@@@ 16 @@@
+@@@ 22 @@@
 # winner "---\nwinner: \"v2\"\n---\n"
 v2
-@@@ 17 @@@
+@@@ 23 @@@
 # readme "---\nwinner: \"v2\"\n---\n"
 ok
-@@@ 18 @@@
+@@@ 24 @@@
 # winner "---\nwinner: null\n---\n"
 
-@@@ 19 @@@
+@@@ 25 @@@
 # readme "---\nwinner: null\n---\n"
 nowinner
-@@@ 20 @@@
+@@@ 26 @@@
 # winner "---\nwinner: ~\n---\n"
 
-@@@ 21 @@@
+@@@ 27 @@@
 # readme "---\nwinner: ~\n---\n"
 nowinner
-@@@ 22 @@@
+@@@ 28 @@@
 # winner "---\nwinner: none\n---\n"
 
-@@@ 23 @@@
+@@@ 29 @@@
 # readme "---\nwinner: none\n---\n"
 nowinner
-@@@ 24 @@@
+@@@ 30 @@@
 # winner "---\nwinner:\n---\n"
 
-@@@ 25 @@@
+@@@ 31 @@@
 # readme "---\nwinner:\n---\n"
 nowinner
-@@@ 26 @@@
+@@@ 32 @@@
 # winner "winner: v2\n"
 
-@@@ 27 @@@
+@@@ 33 @@@
 # readme "winner: v2\n"
 nowinner
-@@@ 28 @@@
+@@@ 34 @@@
 # winner "---\ntitle: x\n---\nwinner: v2\n"
 
-@@@ 29 @@@
+@@@ 35 @@@
 # readme "---\ntitle: x\n---\nwinner: v2\n"
 nowinner
-@@@ 30 @@@
+@@@ 36 @@@
 # winner "---\nwinner: 'a b'\n---\n"
 ab
-@@@ 31 @@@
+@@@ 37 @@@
 # readme "---\nwinner: 'a b'\n---\n"
 ok
-@@@ 32 @@@
+@@@ 38 @@@
 # nopages
 nopages
-@@@ 33 @@@
+@@@ 39 @@@
 # ok
 ok
-@@@ 34 @@@
+@@@ 40 @@@
 # badtasks: no start, no budget
 badtasks
-@@@ 35 @@@
+@@@ 41 @@@
 # ok with a task
 ok
-@@@ 36 @@@
+@@@ 42 @@@
 # badtasks: no action
 badtasks
-@@@ 37 @@@
+@@@ 43 @@@
 # shots
 missing
-@@@ 38 @@@
+@@@ 44 @@@
 # shots
 ok
-@@@ 39 @@@
+@@@ 45 @@@
 # shots
 skip
-@@@ 40 @@@
+@@@ 46 @@@
 # shots
 ok

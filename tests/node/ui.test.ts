@@ -168,6 +168,7 @@ test('gsdt-ui shots --skip and status', () => {
   has('status: gates', OUT.v, 'ui_gates    warn');
   has('status: design', OUT.v, 'design      ok');
   has('status: layout (the user comes first)', OUT.v, 'layout      nouser');
+  has('status: agreed (no UI-SPEC yet)', OUT.v, 'agreed      nospec');
   has('status: screenshots', OUT.v, 'screenshots skip');
   is('--skip needs a reason', g('gsdt-ui', ['shots', '5', '--skip'], R).status, 1);
 });
@@ -297,7 +298,7 @@ test('gsdt-ui look and approve', () => {
   r = g('gsdt-ui', ['approve', '5'], R);
   is('approve with an open look → exit 1', r.status, 1);
   has('…says what is open', r.out, 'lines without an answer');
-  w(LOOK, read(LOOK).replace(/^- (R[0-9]+): $/gm, '- $1: ok — looks right in the picture'));
+  w(LOOK, read(LOOK).replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture'));
   statusR();
   has('rules answered, the question not → still open', OUT.v, 'look        open');
   w(LOOK, read(LOOK).replace(/^- Q1: $/gm, '- Q1: bad — the title is cut off'));
@@ -313,7 +314,7 @@ test('gsdt-ui look and approve', () => {
   is('look on a new capture writes a new template', fmv(LOOK, 'capture'), 'capB');
   fileHas('…with the old answer beside the line', LOOK, /^ {2}was: bad — the title is cut off$/m);
   fileHas('…and the line itself open again', LOOK, /^- Q1: $/m);
-  w(LOOK, read(LOOK).replace(/^- (R[0-9]+): $/gm, '- $1: ok — looks right in the picture').replace(/^- Q1: $/gm, '- Q1: fixed — the title wraps now'));
+  w(LOOK, read(LOOK).replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture').replace(/^- Q1: $/gm, '- Q1: fixed — the title wraps now'));
   statusR();
   has('every line answered → complete', OUT.v, 'look        complete');
   has('…the approval is the open step', OUT.v, 'open        ui-approve: the user has not approved the pages');
@@ -353,6 +354,59 @@ test('gsdt-ui look and approve', () => {
   is('--skip does not go with look', g('gsdt-ui', ['look', '5', '--skip', 'x'], R).status, 1);
   is('--waive does not go with check', g('gsdt-ui', ['check', '5', '--waive', 'x'], R).status, 1);
   delete ENV.GSD_UI_RUNNER;
+});
+
+test('sketch: skip drops only the sketch; a look with one answer on most lines is not done', () => {
+  // a repo of its own: the tests around keep theirs
+  const S = path.join(W, 'skip');
+  initRepo(ENV, S);
+  const SPD = path.join(S, '.planning', 'phases', '05-shop');
+  mkdirSync(SPD, { recursive: true });
+  conf(S);
+  git(S, 'add', '-A'); git(S, 'commit', '-qm', 'init');
+  git(S, 'checkout', '-q', '-b', 'phase-5-shop');
+  const SL = path.join(SPD, '05-LAYOUT.md');
+  const st = (): string => g('gsdt-ui', ['status', '5'], S).out;
+  w(SL, 'sketch: skip a small change\npages: /\n');
+  has('a bare skip file before the UI-SPEC → the user is asked for', st(), 'layout      nouser');
+  w(SL, 'user: a shopper on a phone\nsketch: skip a small change\npages: /\n\n## Tasks\n\n### T1: Buy a thing\nstart: /\nbudget: 1\n- click: Buy\n- see: Bought\n');
+  has('skip with the user and an exact job → skip (done)', st(), 'layout      skip');
+  w(path.join(SPD, '05-UI-SPEC.md'), '# spec\n');
+  w(SL, 'sketch: skip a small change\npages: /\n');
+  has('an old bare skip file past the layout step (a UI-SPEC) → skip, as before', st(), 'layout      skip');
+  has('status: the screens are not agreed yet', st(), 'agreed      missing');
+  has('…and ui-agree is the open step', st(), 'open        ui-agree: no 05-UI-AGREED.md');
+  is('gsdt-ui agree --by → exit 0', g('gsdt-ui', ['agree', '5', '--by', 'the user: yes'], S).status, 0);
+  has('status: agreed ok', st(), 'agreed      ok');
+  rmSync(path.join(SPD, '05-UI-SPEC.md'));
+  is('gsdt-ui agree with no UI-SPEC → exit 1', g('gsdt-ui', ['agree', '5', '--by', 'x: y'], S).status, 1);
+  // check walks the jobs written under a skipped sketch
+  w(SL, `user: a shopper on a phone\nsketch: skip a small change\npages: /\nurl: http://localhost:${PORT}\n\n## Tasks\n\n### T1: Buy a thing\nstart: /\nbudget: 1\n- click: Buy\n- see: Bought\n`);
+  mkexec(path.join(STUB, 'runner'), RUNNER);
+  const r = g('gsdt-ui', ['check', '5'], S, { GSD_UI_RUNNER: path.join(STUB, 'runner'), STUB_CAP: 'capS' });
+  is(`check with skip and a job → exit 0: ${r.out}`, r.status, 0);
+  has('…walks the job', r.out, 'then walking 1 job(s)');
+  is('job: the task is in the job file', jobv('task').length, 1);
+  is('job: no tasksnone', job('tasksnone'), '');
+  is('job: the user', job('user'), 'a shopper on a phone');
+  w(SL, `sketch: skip a small change\npages: /\nurl: http://localhost:${PORT}\n`);
+  g('gsdt-ui', ['check', '5'], S, { GSD_UI_RUNNER: path.join(STUB, 'runner'), STUB_CAP: 'capS' });
+  is('an old bare skip file → no job, as before', job('tasksnone'), 'the sketch was skipped');
+  // the look: the walked job gets its ease lines under skip too
+  const SC = path.join(SPD, '05-UI-CHECK.md');
+  w(SC, '---\nstatus: passed\ncapture: capW\ncode:\n---\n\n## Shots\n\n- / | 375 | a.png\n- /cart | 375 | b.png\n\n## Walks\n\n- T1 | 375 | Buy a thing | 1 | 1 | done\n\n## Walk shots\n\n- T1 | 375 | 0 | start / | task-t1-375-0.png\n');
+  is('look → exit 0', g('gsdt-ui', ['look', '5'], S).status, 0);
+  const SLOOK = path.join(SPD, '05-UI-LOOK.md');
+  fileHas('…the walked job has its ease lines', SLOOK, /^## T1 at 375px$/m);
+  // 29 lines, every one "ok — fine": the pictures were not looked at
+  w(SLOOK, read(SLOOK).replace(/^- ([RE][0-9]+): $/gm, '- $1: ok — Fine'));
+  OUT.v = st();
+  has('one text on every ok line → look repeated', OUT.v, 'look        repeated');
+  has('…the open line says what is wrong', OUT.v, 'has the same words on 29 of its 29 ok lines ("fine") — open each picture and write what is in it');
+  is('…and approve refuses', g('gsdt-ui', ['approve', '5'], S).status, 1);
+  g('gsdt-ui', ['look', '5'], S);
+  w(SLOOK, read(SLOOK).replace(/^- ([RE][0-9]+): ok — Fine$/gm, '- $1: ok — $1 as the picture shows it'));
+  has('answers that say what each picture shows → complete', st(), 'look        complete');
 });
 
 test('gsdt-finish — the UI steps must be current', () => {

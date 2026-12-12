@@ -13,6 +13,15 @@ Usage:
   gsdt-ui layout [<N>]           create <P>-LAYOUT.md (the layout contract) in
                                 the phase folder; fill user:, the tasks,
                                 sketch: and pages:
+  gsdt-ui screens [<N>] yes|no [--by "<who: their words, or where it is written>"]
+                                record whether the phase has screens in
+                                <P>-SCREENS.md; gsdt-flow-next reads it when
+                                it is given no --ui or --no-ui
+  gsdt-ui agree [<N>] --by "<who: their words>"
+                                after the user's yes to the screens of
+                                <P>-UI-SPEC.md, before the plan: record it in
+                                <P>-UI-AGREED.md (with the UI-SPEC's hash; a
+                                changed UI-SPEC asks again)
   gsdt-ui check [<N>]            open every LAYOUT pages: entry at 375, 768 and
                                 1440 px, measure it, take the pictures, then
                                 walk every job under ## Tasks step by step;
@@ -23,14 +32,16 @@ Usage:
                                 record that the pages cannot be checked
   gsdt-ui look [<N>]             create <P>-UI-LOOK.md: one line to answer per
                                 picture and layout rule, and per walked job
-                                and ease rule
+                                and ease rule. One answer text on more than
+                                40% of the ok lines does not count: write
+                                what each picture shows
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
   gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
-  gsdt-ui status [<N>]           design / layout / check / look / approval state
+  gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
   gsdt-ui walk <file.md> [--out <dir>]
                                 no phase: walk the jobs written in <file.md>
                                 (url:, user:, ## Sign in, ## Tasks — like a
@@ -127,6 +138,15 @@ Usage:
   gsdt-ui layout [<N>]           create <P>-LAYOUT.md (the layout contract) in
                                 the phase folder; fill user:, the tasks,
                                 sketch: and pages:
+  gsdt-ui screens [<N>] yes|no [--by "<who: their words, or where it is written>"]
+                                record whether the phase has screens in
+                                <P>-SCREENS.md; gsdt-flow-next reads it when
+                                it is given no --ui or --no-ui
+  gsdt-ui agree [<N>] --by "<who: their words>"
+                                after the user's yes to the screens of
+                                <P>-UI-SPEC.md, before the plan: record it in
+                                <P>-UI-AGREED.md (with the UI-SPEC's hash; a
+                                changed UI-SPEC asks again)
   gsdt-ui check [<N>]            open every LAYOUT pages: entry at 375, 768 and
                                 1440 px, measure it, take the pictures, then
                                 walk every job under ## Tasks step by step;
@@ -137,14 +157,16 @@ Usage:
                                 record that the pages cannot be checked
   gsdt-ui look [<N>]             create <P>-UI-LOOK.md: one line to answer per
                                 picture and layout rule, and per walked job
-                                and ease rule
+                                and ease rule. One answer text on more than
+                                40% of the ok lines does not count: write
+                                what each picture shows
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
   gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
-  gsdt-ui status [<N>]           design / layout / check / look / approval state
+  gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
   gsdt-ui walk <file.md> [--out <dir>]
                                 no phase: walk the jobs written in <file.md>
                                 (url:, user:, ## Sign in, ## Tasks — like a
@@ -243,6 +265,15 @@ Usage:
   gsdt-ui layout [<N>]           create <P>-LAYOUT.md (the layout contract) in
                                 the phase folder; fill user:, the tasks,
                                 sketch: and pages:
+  gsdt-ui screens [<N>] yes|no [--by "<who: their words, or where it is written>"]
+                                record whether the phase has screens in
+                                <P>-SCREENS.md; gsdt-flow-next reads it when
+                                it is given no --ui or --no-ui
+  gsdt-ui agree [<N>] --by "<who: their words>"
+                                after the user's yes to the screens of
+                                <P>-UI-SPEC.md, before the plan: record it in
+                                <P>-UI-AGREED.md (with the UI-SPEC's hash; a
+                                changed UI-SPEC asks again)
   gsdt-ui check [<N>]            open every LAYOUT pages: entry at 375, 768 and
                                 1440 px, measure it, take the pictures, then
                                 walk every job under ## Tasks step by step;
@@ -253,14 +284,16 @@ Usage:
                                 record that the pages cannot be checked
   gsdt-ui look [<N>]             create <P>-UI-LOOK.md: one line to answer per
                                 picture and layout rule, and per walked job
-                                and ease rule
+                                and ease rule. One answer text on more than
+                                40% of the ok lines does not count: write
+                                what each picture shows
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
   gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
-  gsdt-ui status [<N>]           design / layout / check / look / approval state
+  gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
   gsdt-ui walk <file.md> [--out <dir>]
                                 no phase: walk the jobs written in <file.md>
                                 (url:, user:, ## Sign in, ## Tasks — like a
@@ -359,6 +392,15 @@ Usage:
   gsdt-ui layout [<N>]           create <P>-LAYOUT.md (the layout contract) in
                                 the phase folder; fill user:, the tasks,
                                 sketch: and pages:
+  gsdt-ui screens [<N>] yes|no [--by "<who: their words, or where it is written>"]
+                                record whether the phase has screens in
+                                <P>-SCREENS.md; gsdt-flow-next reads it when
+                                it is given no --ui or --no-ui
+  gsdt-ui agree [<N>] --by "<who: their words>"
+                                after the user's yes to the screens of
+                                <P>-UI-SPEC.md, before the plan: record it in
+                                <P>-UI-AGREED.md (with the UI-SPEC's hash; a
+                                changed UI-SPEC asks again)
   gsdt-ui check [<N>]            open every LAYOUT pages: entry at 375, 768 and
                                 1440 px, measure it, take the pictures, then
                                 walk every job under ## Tasks step by step;
@@ -369,14 +411,16 @@ Usage:
                                 record that the pages cannot be checked
   gsdt-ui look [<N>]             create <P>-UI-LOOK.md: one line to answer per
                                 picture and layout rule, and per walked job
-                                and ease rule
+                                and ease rule. One answer text on more than
+                                40% of the ok lines does not count: write
+                                what each picture shows
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
   gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
-  gsdt-ui status [<N>]           design / layout / check / look / approval state
+  gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
   gsdt-ui walk <file.md> [--out <dir>]
                                 no phase: walk the jobs written in <file.md>
                                 (url:, user:, ## Sign in, ## Tasks — like a
@@ -468,7 +512,7 @@ rc=1
 --- stdout
 
 --- stderr
-✖ unknown subcommand: bogus (design, layout, check, look, approve, sheet, shots, status, walk)
+✖ unknown subcommand: bogus (design, layout, screens, agree, check, look, approve, sheet, shots, status, walk)
 
 --- file .gsd.conf
 base = develop
@@ -505,6 +549,15 @@ Usage:
   gsdt-ui layout [<N>]           create <P>-LAYOUT.md (the layout contract) in
                                 the phase folder; fill user:, the tasks,
                                 sketch: and pages:
+  gsdt-ui screens [<N>] yes|no [--by "<who: their words, or where it is written>"]
+                                record whether the phase has screens in
+                                <P>-SCREENS.md; gsdt-flow-next reads it when
+                                it is given no --ui or --no-ui
+  gsdt-ui agree [<N>] --by "<who: their words>"
+                                after the user's yes to the screens of
+                                <P>-UI-SPEC.md, before the plan: record it in
+                                <P>-UI-AGREED.md (with the UI-SPEC's hash; a
+                                changed UI-SPEC asks again)
   gsdt-ui check [<N>]            open every LAYOUT pages: entry at 375, 768 and
                                 1440 px, measure it, take the pictures, then
                                 walk every job under ## Tasks step by step;
@@ -515,14 +568,16 @@ Usage:
                                 record that the pages cannot be checked
   gsdt-ui look [<N>]             create <P>-UI-LOOK.md: one line to answer per
                                 picture and layout rule, and per walked job
-                                and ease rule
+                                and ease rule. One answer text on more than
+                                40% of the ok lines does not count: write
+                                what each picture shows
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
   gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
-  gsdt-ui status [<N>]           design / layout / check / look / approval state
+  gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
   gsdt-ui walk <file.md> [--out <dir>]
                                 no phase: walk the jobs written in <file.md>
                                 (url:, user:, ## Sign in, ## Tasks — like a
@@ -1953,6 +2008,7 @@ rc=0
 ui_gates    warn
 design      ok  (.planning/design/DESIGN.md)
 layout      nouser  (.planning/phases/05.1-patch/05.1-LAYOUT.md)
+agreed      nospec  (.planning/phases/05.1-patch/05.1-UI-AGREED.md)
 check       missing  (.planning/phases/05.1-patch/05.1-UI-CHECK.md)
 look        missing  (.planning/phases/05.1-patch/05.1-UI-LOOK.md)
 approval    missing  (.planning/phases/05.1-patch/05.1-UI-APPROVAL.md)
@@ -2128,6 +2184,7 @@ rc=0
 ui_gates    warn
 design      ok  (.planning/design/DESIGN.md)
 layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       missing  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    missing  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -2472,6 +2529,7 @@ rc=0
 ui_gates    warn
 design      ok  (.planning/design/DESIGN.md)
 layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       missing  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    missing  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -3203,6 +3261,7 @@ rc=0
 ui_gates    warn
 design      ok  (.planning/design/DESIGN.md)
 layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       missing  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    missing  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -3430,6 +3489,7 @@ rc=0
 ui_gates    warn
 design      ok  (.planning/design/DESIGN.md)
 layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       missing  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    missing  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -3676,6 +3736,7 @@ rc=0
 ui_gates    warn
 design      ok  (.planning/design/DESIGN.md)
 layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       skipped  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    missing  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -4196,6 +4257,7 @@ rc=0
 ui_gates    warn
 design      ok  (.planning/design/DESIGN.md)
 layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       skipped  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -4628,6 +4690,7 @@ rc=0
 ui_gates    warn
 design      ok  (.planning/design/DESIGN.md)
 layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       error  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -4780,6 +4843,7 @@ rc=0
 ui_gates    warn
 design      ok  (.planning/design/DESIGN.md)
 layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       error  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -7256,7 +7320,8 @@ rc=0
 --- stdout
 ui_gates    warn
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -12574,7 +12639,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       error  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -12818,7 +12884,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       error  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -13872,7 +13939,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        open  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -14628,16 +14696,16 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-- R2: ok — looks right in the picture
-- R3: ok — looks right in the picture
-- R4: ok — looks right in the picture
-- R5: ok — looks right in the picture
-- R6: ok — looks right in the picture
-- R7: ok — looks right in the picture
-- R8: ok — looks right in the picture
-- R9: ok — looks right in the picture
-- R10: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
 - Q1: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
 
@@ -14789,7 +14857,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        bad  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -14938,16 +15007,16 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-- R2: ok — looks right in the picture
-- R3: ok — looks right in the picture
-- R4: ok — looks right in the picture
-- R5: ok — looks right in the picture
-- R6: ok — looks right in the picture
-- R7: ok — looks right in the picture
-- R8: ok — looks right in the picture
-- R9: ok — looks right in the picture
-- R10: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
 - Q1: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
 
@@ -15244,16 +15313,16 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-- R2: ok — looks right in the picture
-- R3: ok — looks right in the picture
-- R4: ok — looks right in the picture
-- R5: ok — looks right in the picture
-- R6: ok — looks right in the picture
-- R7: ok — looks right in the picture
-- R8: ok — looks right in the picture
-- R9: ok — looks right in the picture
-- R10: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
 - Q1: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
 
@@ -15405,7 +15474,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        stale  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -15554,16 +15624,16 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-- R2: ok — looks right in the picture
-- R3: ok — looks right in the picture
-- R4: ok — looks right in the picture
-- R5: ok — looks right in the picture
-- R6: ok — looks right in the picture
-- R7: ok — looks right in the picture
-- R8: ok — looks right in the picture
-- R9: ok — looks right in the picture
-- R10: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
 - Q1: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
 
@@ -15859,25 +15929,25 @@ R10 — Matches the chosen sketch: same sections, same order
 picture: 05-SHOTS/home-375-aaaaaa.png
 
 - R1: 
-  was: ok — looks right in the picture
+  was: ok — R1 looks right in the picture
 - R2: 
-  was: ok — looks right in the picture
+  was: ok — R2 looks right in the picture
 - R3: 
-  was: ok — looks right in the picture
+  was: ok — R3 looks right in the picture
 - R4: 
-  was: ok — looks right in the picture
+  was: ok — R4 looks right in the picture
 - R5: 
-  was: ok — looks right in the picture
+  was: ok — R5 looks right in the picture
 - R6: 
-  was: ok — looks right in the picture
+  was: ok — R6 looks right in the picture
 - R7: 
-  was: ok — looks right in the picture
+  was: ok — R7 looks right in the picture
 - R8: 
-  was: ok — looks right in the picture
+  was: ok — R8 looks right in the picture
 - R9: 
-  was: ok — looks right in the picture
+  was: ok — R9 looks right in the picture
 - R10: 
-  was: ok — looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: 
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -16030,7 +16100,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        open  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -16180,25 +16251,25 @@ R10 — Matches the chosen sketch: same sections, same order
 picture: 05-SHOTS/home-375-aaaaaa.png
 
 - R1: 
-  was: ok — looks right in the picture
+  was: ok — R1 looks right in the picture
 - R2: 
-  was: ok — looks right in the picture
+  was: ok — R2 looks right in the picture
 - R3: 
-  was: ok — looks right in the picture
+  was: ok — R3 looks right in the picture
 - R4: 
-  was: ok — looks right in the picture
+  was: ok — R4 looks right in the picture
 - R5: 
-  was: ok — looks right in the picture
+  was: ok — R5 looks right in the picture
 - R6: 
-  was: ok — looks right in the picture
+  was: ok — R6 looks right in the picture
 - R7: 
-  was: ok — looks right in the picture
+  was: ok — R7 looks right in the picture
 - R8: 
-  was: ok — looks right in the picture
+  was: ok — R8 looks right in the picture
 - R9: 
-  was: ok — looks right in the picture
+  was: ok — R9 looks right in the picture
 - R10: 
-  was: ok — looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: 
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -16351,7 +16422,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        complete  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -16500,26 +16572,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -16813,26 +16885,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -16985,7 +17057,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        complete  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    ok  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -17133,26 +17206,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -17449,26 +17522,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -17621,7 +17694,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        complete  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    ok  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -17769,26 +17843,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -17941,7 +18015,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       stale  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        complete  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    ok  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -18090,26 +18165,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -18404,26 +18479,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -18719,26 +18794,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -18891,7 +18966,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        complete  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    ok  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -19039,26 +19115,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -19211,7 +19287,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        complete  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    ok  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -19359,26 +19436,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -19531,7 +19608,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       stale  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        complete  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    ok  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -19679,26 +19757,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -19998,26 +20076,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -20173,7 +20251,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        stale  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    stale  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -20321,26 +20400,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -20496,7 +20575,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       stale  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        stale  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    stale  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -20644,26 +20724,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -20961,26 +21041,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -21277,26 +21357,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -21575,26 +21655,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -21854,26 +21934,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -22133,26 +22213,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -22305,7 +22385,8 @@ rc=0
 --- stdout
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
-layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+layout      nouser  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       skipped  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        stale  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -22419,26 +22500,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -22702,26 +22783,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -23025,26 +23106,26 @@ R10 — Matches the chosen sketch: same sections, same order
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -23363,25 +23444,25 @@ pictures alone, and say so in the answer.
 picture: 05-SHOTS/home-375-aaaaaa.png
 
 - R1: 
-  was: ok — looks right in the picture
+  was: ok — R1 looks right in the picture
 - R2: 
-  was: ok — looks right in the picture
+  was: ok — R2 looks right in the picture
 - R3: 
-  was: ok — looks right in the picture
+  was: ok — R3 looks right in the picture
 - R4: 
-  was: ok — looks right in the picture
+  was: ok — R4 looks right in the picture
 - R5: 
-  was: ok — looks right in the picture
+  was: ok — R5 looks right in the picture
 - R6: 
-  was: ok — looks right in the picture
+  was: ok — R6 looks right in the picture
 - R7: 
-  was: ok — looks right in the picture
+  was: ok — R7 looks right in the picture
 - R8: 
-  was: ok — looks right in the picture
+  was: ok — R8 looks right in the picture
 - R9: 
-  was: ok — looks right in the picture
+  was: ok — R9 looks right in the picture
 - R10: 
-  was: ok — looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: 
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -23567,6 +23648,7 @@ rc=0
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
 layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        open  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -23743,25 +23825,25 @@ pictures alone, and say so in the answer.
 picture: 05-SHOTS/home-375-aaaaaa.png
 
 - R1: 
-  was: ok — looks right in the picture
+  was: ok — R1 looks right in the picture
 - R2: 
-  was: ok — looks right in the picture
+  was: ok — R2 looks right in the picture
 - R3: 
-  was: ok — looks right in the picture
+  was: ok — R3 looks right in the picture
 - R4: 
-  was: ok — looks right in the picture
+  was: ok — R4 looks right in the picture
 - R5: 
-  was: ok — looks right in the picture
+  was: ok — R5 looks right in the picture
 - R6: 
-  was: ok — looks right in the picture
+  was: ok — R6 looks right in the picture
 - R7: 
-  was: ok — looks right in the picture
+  was: ok — R7 looks right in the picture
 - R8: 
-  was: ok — looks right in the picture
+  was: ok — R8 looks right in the picture
 - R9: 
-  was: ok — looks right in the picture
+  was: ok — R9 looks right in the picture
 - R10: 
-  was: ok — looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: 
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -23947,6 +24029,7 @@ rc=0
 ui_gates    strict
 design      ok  (.planning/design/DESIGN.md)
 layout      skip  (.planning/phases/05-shop/05-LAYOUT.md)
+agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        complete  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
@@ -24122,26 +24205,26 @@ pictures alone, and say so in the answer.
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -24154,15 +24237,15 @@ pictures, in order:
   0. start / — 05-SHOTS/task-t1-375-0.png
   1. click: Buy — 05-SHOTS/task-t1-375-1.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -24173,15 +24256,15 @@ user: a shopper on a phone
 pictures, in order:
   0. start / — 05-SHOTS/task-t1-1440-0.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -24495,26 +24578,26 @@ pictures alone, and say so in the answer.
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -24527,15 +24610,15 @@ pictures, in order:
   0. start / — 05-SHOTS/task-t1-375-0.png
   1. click: Buy — 05-SHOTS/task-t1-375-1.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -24546,15 +24629,15 @@ user: a shopper on a phone
 pictures, in order:
   0. start / — 05-SHOTS/task-t1-1440-0.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -24868,26 +24951,26 @@ pictures alone, and say so in the answer.
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -24900,15 +24983,15 @@ pictures, in order:
   0. start / — 05-SHOTS/task-t1-375-0.png
   1. click: Buy — 05-SHOTS/task-t1-375-1.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -24919,15 +25002,15 @@ user: a shopper on a phone
 pictures, in order:
   0. start / — 05-SHOTS/task-t1-1440-0.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -25241,26 +25324,26 @@ pictures alone, and say so in the answer.
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -25273,15 +25356,15 @@ pictures, in order:
   0. start / — 05-SHOTS/task-t1-375-0.png
   1. click: Buy — 05-SHOTS/task-t1-375-1.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -25292,15 +25375,15 @@ user: a shopper on a phone
 pictures, in order:
   0. start / — 05-SHOTS/task-t1-1440-0.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -25616,26 +25699,26 @@ pictures alone, and say so in the answer.
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -25648,15 +25731,15 @@ pictures, in order:
   0. start / — 05-SHOTS/task-t1-375-0.png
   1. click: Buy — 05-SHOTS/task-t1-375-1.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -25667,15 +25750,15 @@ user: a shopper on a phone
 pictures, in order:
   0. start / — 05-SHOTS/task-t1-1440-0.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -25989,26 +26072,26 @@ pictures alone, and say so in the answer.
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -26021,15 +26104,15 @@ pictures, in order:
   0. start / — 05-SHOTS/task-t1-375-0.png
   1. click: Buy — 05-SHOTS/task-t1-375-1.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -26040,15 +26123,15 @@ user: a shopper on a phone
 pictures, in order:
   0. start / — 05-SHOTS/task-t1-1440-0.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -26367,26 +26450,26 @@ pictures alone, and say so in the answer.
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -26399,15 +26482,15 @@ pictures, in order:
   0. start / — 05-SHOTS/task-t1-375-0.png
   1. click: Buy — 05-SHOTS/task-t1-375-1.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -26418,15 +26501,15 @@ user: a shopper on a phone
 pictures, in order:
   0. start / — 05-SHOTS/task-t1-1440-0.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -26741,26 +26824,26 @@ pictures alone, and say so in the answer.
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -26773,15 +26856,15 @@ pictures, in order:
   0. start / — 05-SHOTS/task-t1-375-0.png
   1. click: Buy — 05-SHOTS/task-t1-375-1.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -26792,15 +26875,15 @@ user: a shopper on a phone
 pictures, in order:
   0. start / — 05-SHOTS/task-t1-1440-0.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -27118,26 +27201,26 @@ pictures alone, and say so in the answer.
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -27150,15 +27233,15 @@ pictures, in order:
   0. start / — 05-SHOTS/task-t1-375-0.png
   1. click: Buy — 05-SHOTS/task-t1-375-1.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -27169,15 +27252,15 @@ user: a shopper on a phone
 pictures, in order:
   0. start / — 05-SHOTS/task-t1-1440-0.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -27491,26 +27574,26 @@ pictures alone, and say so in the answer.
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -27523,15 +27606,15 @@ pictures, in order:
   0. start / — 05-SHOTS/task-t1-375-0.png
   1. click: Buy — 05-SHOTS/task-t1-375-1.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -27542,15 +27625,15 @@ user: a shopper on a phone
 pictures, in order:
   0. start / — 05-SHOTS/task-t1-1440-0.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 
@@ -27863,26 +27946,26 @@ pictures alone, and say so in the answer.
 
 picture: 05-SHOTS/home-375-aaaaaa.png
 
-- R1: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R2: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R3: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R4: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R5: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R6: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R7: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R8: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R9: ok — looks right in the picture
-  was: ok — looks right in the picture
-- R10: ok — looks right in the picture
-  was: ok — looks right in the picture
+- R1: ok — R1 looks right in the picture
+  was: ok — R1 looks right in the picture
+- R2: ok — R2 looks right in the picture
+  was: ok — R2 looks right in the picture
+- R3: ok — R3 looks right in the picture
+  was: ok — R3 looks right in the picture
+- R4: ok — R4 looks right in the picture
+  was: ok — R4 looks right in the picture
+- R5: ok — R5 looks right in the picture
+  was: ok — R5 looks right in the picture
+- R6: ok — R6 looks right in the picture
+  was: ok — R6 looks right in the picture
+- R7: ok — R7 looks right in the picture
+  was: ok — R7 looks right in the picture
+- R8: ok — R8 looks right in the picture
+  was: ok — R8 looks right in the picture
+- R9: ok — R9 looks right in the picture
+  was: ok — R9 looks right in the picture
+- R10: ok — R10 looks right in the picture
+  was: ok — R10 looks right in the picture
 - Q1: fixed — the title wraps now
   was: fixed — the title wraps now
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
@@ -27895,15 +27978,15 @@ pictures, in order:
   0. start / — 05-SHOTS/task-t1-375-0.png
   1. click: Buy — 05-SHOTS/task-t1-375-1.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 - Q2: fixed — a message shows now
   asks (C9): step 1 (click: Buy): nothing changed on the page after it
 
@@ -27914,15 +27997,15 @@ user: a shopper on a phone
 pictures, in order:
   0. start / — 05-SHOTS/task-t1-1440-0.png
 
-- E1: ok — clear in the pictures
-- E2: ok — clear in the pictures
-- E3: ok — clear in the pictures
-- E4: ok — clear in the pictures
-- E5: ok — clear in the pictures
-- E6: ok — clear in the pictures
-- E7: ok — clear in the pictures
-- E8: ok — clear in the pictures
-- E9: ok — clear in the pictures
+- E1: ok — E1 clear in the pictures
+- E2: ok — E2 clear in the pictures
+- E3: ok — E3 clear in the pictures
+- E4: ok — E4 clear in the pictures
+- E5: ok — E5 clear in the pictures
+- E6: ok — E6 clear in the pictures
+- E7: ok — E7 clear in the pictures
+- E8: ok — E8 clear in the pictures
+- E9: ok — E9 clear in the pictures
 
 --- file .planning/phases/05.1-patch/
 

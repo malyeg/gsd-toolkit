@@ -490,14 +490,14 @@ out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 99 @@@
 code_review_ui_spec/strict gsd-plan-phase [7 --prd docs/x.md]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 comes after the user's yes to the screens — ui-agree is open: no 07-UI-AGREED.md: the user has not agreed the screens yet.\nRun: gsdt-flow-next 7 and do the ui-agree step first (show the user the screens; only after the yes: gsdt-ui agree 7 --by \"<who: their words>\")   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 100 @@@
 code_review_ui_spec/strict gsd-plan-phase [--prd=docs/x.md 7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 comes after the user's yes to the screens — ui-agree is open: no 07-UI-AGREED.md: the user has not agreed the screens yet.\nRun: gsdt-flow-next 7 and do the ui-agree step first (show the user the screens; only after the yes: gsdt-ui agree 7 --by \"<who: their words>\")   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 101 @@@
 code_review_ui_spec/strict gsd-execute-phase [7]
 rc=2
@@ -535,14 +535,14 @@ out=""
 err="BLOCKED (flow = strict): /gsd-plan-phase 7 needs 07-CONTEXT.md — discuss-phase has not been done.\nRun: /gsd-discuss-phase 7   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 108 @@@
 code_review_ui_all/strict gsd-plan-phase [7 --prd docs/x.md]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 comes after the user's yes to the screens — ui-agree is open: no 07-UI-AGREED.md: the user has not agreed the screens yet.\nRun: gsdt-flow-next 7 and do the ui-agree step first (show the user the screens; only after the yes: gsdt-ui agree 7 --by \"<who: their words>\")   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 109 @@@
 code_review_ui_all/strict gsd-plan-phase [--prd=docs/x.md 7]
-rc=0
+rc=2
 out=""
-err=""
+err="BLOCKED (flow = strict): /gsd-plan-phase 7 comes after the user's yes to the screens — ui-agree is open: no 07-UI-AGREED.md: the user has not agreed the screens yet.\nRun: gsdt-flow-next 7 and do the ui-agree step first (show the user the screens; only after the yes: gsdt-ui agree 7 --by \"<who: their words>\")   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n"
 @@@ 110 @@@
 code_review_ui_all/strict gsd-execute-phase [7]
 rc=2

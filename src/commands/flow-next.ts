@@ -19,7 +19,7 @@ import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, providerGone, providerReviewFlag, reviewerKnown } from '../provider.ts';
-import { uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiTasks } from '../ui.ts';
+import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { domainBeforeDiscuss, domainGate } from '../domain.ts';
 import type { DomainStep } from '../domain.ts';
 import { STACK_FILE, stackStep, stackWhat } from '../stack.ts';
@@ -49,12 +49,15 @@ Order:
                with no code; before the plan)            gsdt-stack approve
   discuss      <P>-CONTEXT.md                             /gsd-discuss-phase
   keep         <P>-DOMAIN.md (the facts to keep)          the gsdt-domain skill
-  ui-decision  no UI-SPEC and no PLAN yet → the skill asks "screens?"
+  ui-decision  no UI-SPEC and no PLAN yet → the skill asks "screens?",  gsdt-ui screens
+               then records it in <P>-SCREENS.md
   design-system .planning/design/DESIGN.md filled (screens,   gsdt-ui design
                before the UI-SPEC; one per project)
   layout       <P>-LAYOUT.md: chosen /gsd-sketch + pages    gsdt-ui layout, /gsd-sketch
                (screens, before the UI-SPEC)
   ui-phase     <P>-UI-SPEC.md (screens only)              /gsd-ui-phase
+  ui-agree     <P>-UI-AGREED.md: the user's yes to the    the user's yes, then
+               screens of that UI-SPEC (before the plan)  gsdt-ui agree
   plan         a <P>-NN-PLAN.md                           /gsd-plan-phase
   review       <P>-REVIEWS.md                             configured independent reviewer
                                                           + /gsd-plan-phase --reviews
@@ -85,6 +88,8 @@ Usage:
     <N>       phase number; default: from the current phase-<N>-* branch
     --no-ui   this phase has no screens (skips ui-decision/ui-phase/ui-review)
     --ui      this phase has screens (settles ui-decision without a UI-SPEC)
+              With neither, the answer recorded in <P>-SCREENS.md (gsdt-ui
+              screens) is used; a flag wins over it.
     --all     print every remaining step, not just the next one
     --json    one JSON object per step
 
@@ -193,9 +198,9 @@ function pad2(n: string): string {
   return String(BigInt.asIntN(64, BigInt(n))).padStart(2, '0');
 }
 
-/** gsdt-flow-next's jstr: only `\` and `"`; `$( )` drops trailing newlines */
 /** the sentence a step note starts with when the step names a toolkit skill: load it first, whole */
 const skillLoadText = (skill: string, pathCmd: string): string => `first load the ${skill} skill, whole, before any work of this step: through your skill mechanism, or with none read the whole file (${pathCmd} prints its path); a grep of a few lines is not loading it`;
+/** gsdt-flow-next's jstr: only `\` and `"`; `$( )` drops trailing newlines */
 const jstr = (s: string): string => chomp(s.replace(/\\/g, '\\\\').replace(/"/g, '\\"'));
 
 /** names in a directory, byte order ('' on error) */
@@ -335,8 +340,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (!ALL) throw new Stop(0);
   };
 
-  // screens? A UI-SPEC or LAYOUT on disk settles it; otherwise --ui/--no-ui.
+  // screens? A UI-SPEC or LAYOUT on disk settles it; otherwise --ui/--no-ui, then the answer
+  // recorded in <P>-SCREENS.md (gsdt-ui screens).
   if (has('UI-SPEC.md') || has('LAYOUT.md')) UI = 'yes';
+  else if (UI === '') UI = uiScreensAnswer(pd, P);
   const GATES = uiGates(REPO);
 
   // 1 the business-analyst steps (study → draft → gap-review → approve), then
@@ -413,7 +420,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const plans = planFiles();
   const PLANS = plans.length > 0 ? 'yes' : '';
   if (UI === '' && PLANS === '') {
-    emit('ui-decision', '', '', `does phase ${N} have screens? if the user already said (discuss, this session), use that; otherwise ask once. Then re-run with --ui or --no-ui`, 'UI is agreed BEFORE planning; plan-phase would otherwise auto-generate an un-agreed UI-SPEC');
+    emit('ui-decision', '', `gsdt-ui screens ${N} yes|no --by "<who: their words, or where it is written>", then commit ${relPd}/${P}-SCREENS.md`, `does phase ${N} have screens? if ${P}-SPEC.md, discuss or this session already says it, use that and name where it is written; otherwise ask once. Then record it with gsdt-ui screens ${N} yes|no --by "…", commit, and run gsdt-flow-next again (no --ui or --no-ui needed then)`, 'UI is agreed BEFORE planning; plan-phase would otherwise auto-generate an un-agreed UI-SPEC');
   }
   // 3b design system + layout — decided before the UI-SPEC, so the spec (and
   // ui-review, which checks code against it) has a layout to hold the screens to.
@@ -451,7 +458,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const sketchStop = `first choose the pattern for each part of the job (a popup or its own page, a dropdown or a search, undo or a confirm: the gsdt-ux skill, "Pick the pattern") and sketch only what that leaves open; each sketch variant is the whole job from its start to done, and the variants differ in the steps, not only in looks; the user tries each one and picks the winner; then write its folder in sketch: of ${lrel}`;
     switch (uiLayoutState(REPO, pd, P)) {
       case 'missing':
-        emit('layout', `gsdt-ui layout ${N}`, '', `agree with the user who uses these screens and the 1–3 jobs they come to do, one of them the way the main job most often goes wrong; write them in user: and under ## Tasks of ${lrel} (the gsdt-ux skill says how). Start from what ${P}-SPEC.md and ${P}-BRIEFING.md already say about who does what, and name the file; never ask the user to confirm a guess`, `the job is designed before the screen. ${uxLoad}. Then its part design: the sketch comes next. sketch: skip <reason> only when the user agrees (e.g. a small change on an existing page), and the reason says who said it`);
+        emit('layout', `gsdt-ui layout ${N}`, '', `agree with the user who uses these screens and the 1–3 jobs they come to do, one of them the way the main job most often goes wrong; write them in user: and under ## Tasks of ${lrel} (the gsdt-ux skill says how). Start from what ${P}-SPEC.md and ${P}-BRIEFING.md (when they are there) already say about who does what, and name the file; never ask the user to confirm a guess`, `the job is designed before the screen. ${uxLoad}. Then its part design: the sketch comes next. sketch: skip <reason> only when the user agrees (e.g. a small change on an existing page), and the reason says who said it`);
         break;
       case 'nouser':
         emit('layout', '', '', `${lrel} does not say who uses these screens: agree it with the user and write one line in user: (who, how often, on what, what they already know) — the gsdt-ux skill says how`, `the job is designed before the screen. ${uxLoad}. Then its part design. sketch: skip <reason> only when the user agrees, and the reason says who said it`);
@@ -481,7 +488,16 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // 4 ui-phase
   if (UI === 'yes' && !has('UI-SPEC.md')) {
     const uiNote = GATES === 'off' ? '' : `follow .planning/design/DESIGN.md and ${relPd}/${P}-LAYOUT.md (the user, the jobs under ## Tasks, the chosen sketch); add the layout: sections top to bottom, the one main focus, the main button; the words on the screens are the user's own words for the job`;
-    emit('ui-phase', `/gsd-ui-phase ${N}`, '', 'run it now, without asking first; when it is done, the user must agree the screens before planning', uiNote);
+    emit('ui-phase', `/gsd-ui-phase ${N}`, '', 'run it now, without asking first; the next step (ui-agree) asks the user to agree the screens', uiNote);
+  }
+  // 4b ui-agree — the user's yes to the screens the UI-SPEC describes, recorded before the plan
+  // (src/ui.ts uiAgree, THE answer). A phase with a plan is never held to it.
+  if (UI === 'yes' && PLANS === '') {
+    const UA = uiAgree(REPO, pd, P);
+    if (UA.open || (ALL && !has('UI-SPEC.md'))) {
+      const arel = `${relPd}/${P}-UI-AGREED.md`;
+      emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>", then commit ${arel}`, `show the user the screens ${P}-UI-SPEC.md describes — per page: what is on it top to bottom, the main button, and what differs from the chosen sketch — and wait for the yes; never take a yes from memory`, UA.open ? `${UA.why}. The plan comes after the yes` : 'after the UI-SPEC: the plan comes after the yes');
+    }
   }
   // 5 plan — always settle the research question, or plan-phase stops to ask
   // it (it asks whenever RESEARCH.md is missing and no flag was given). Never
@@ -531,7 +547,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       if (tn > pt) pt = tn;
     }
     if (rt === '' || pt < BigInt(rt)) {
-      emit('replan', `/gsd-plan-phase ${N} --reviews`, '', '', 'REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans');
+      emit('replan', `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, 'REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans');
     }
   }
   // 7 execute

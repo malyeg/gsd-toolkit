@@ -2,7 +2,7 @@
 // (port of the bash bin/gsdt-ui; the help text is the header comment of
 // bin/gsdt-ui, read at run time like the bash `usage` did).
 //
-// Subcommands: design, layout, check, look, approve, sheet, shots, status, walk.
+// Subcommands: design, layout, screens, agree, check, look, approve, sheet, shots, status, walk.
 // `check` runs the browser runner as a child process (GSD_UI_RUNNER, else
 // `node src/launch.mjs ui-check job.tsv`) and publishes its run folder only
 // when the run finished — see the invariant in CLAUDE.md: a check that could
@@ -18,8 +18,11 @@ import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync,
 import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
 import { commandOnPath, confGet, git, gsdPkg, isDir, isFile } from '../common.ts';
+import { domainHashFile, gitIgnored } from '../domain.ts';
 import {
   UI_WIDTHS,
+  uiAgree,
+  uiAgreeText,
   uiApprovalState,
   uiCheckList,
   uiCheckState,
@@ -44,6 +47,7 @@ import {
   uiPlaywright,
   uiRules,
   uiScaffoldDesign,
+  uiScreensText,
   uiShotsState,
   uiTasks,
   uxRules,
@@ -59,7 +63,7 @@ class Quit extends Error {
   }
 }
 
-const SUBS = 'design, layout, check, look, approve, sheet, shots, status, walk';
+const SUBS = 'design, layout, screens, agree, check, look, approve, sheet, shots, status, walk';
 const out = (s: string): void => void process.stdout.write(s);
 const err = (s: string): void => void process.stderr.write(s);
 const echo = (s: string): void => out(`${s}\n`);
@@ -67,6 +71,11 @@ const echo = (s: string): void => out(`${s}\n`);
 function die(msg: string): never {
   err(`✖ ${msg}\n`);
   throw new Quit(1);
+}
+/** a usage error: exit 64 */
+function usageDie(msg: string): never {
+  err(`✖ ${msg}\n`);
+  throw new Quit(64);
 }
 
 /** the header comment of bin/gsdt-ui up to its `set -euo` line, `# ` stripped (bash `usage`) */
@@ -269,6 +278,8 @@ function run(argv: string[]): number {
       return 0;
     case 'design':
     case 'layout':
+    case 'screens':
+    case 'agree':
     case 'check':
     case 'look':
     case 'approve':
@@ -290,6 +301,9 @@ function run(argv: string[]): number {
   let WAIVE = '';
   let waiving = false;
   let OUT = '';
+  let BY = '';
+  let byGiven = false;
+  let ANSWER = '';
   for (let i = 0; i < args.length; i++) {
     const a = args[i] as string;
     switch (a) {
@@ -311,18 +325,27 @@ function run(argv: string[]): number {
         WAIVE = args[++i] as string;
         waiving = true;
         break;
+      case '--by':
+        if (args.length - i < 2 || (args[i + 1] as string).trim() === '') usageDie('--by needs who said it, in their words: --by "<who: their words>"');
+        BY = args[++i] as string;
+        byGiven = true;
+        break;
       case '-h':
       case '--help':
         out(usage());
         return 0;
       default:
         if (a.startsWith('-')) die(`unknown option: ${a}`);
-        N = a;
+        if (sub === 'screens' && (a === 'yes' || a === 'no')) ANSWER = a;
+        else N = a;
     }
   }
   if (sub !== 'check' && sub !== 'shots' && skipping) die('--skip goes with check or shots');
   if (waiving && sub !== 'approve') die('--waive goes with approve');
   if (OUT !== '' && sub !== 'walk') die('--out goes with walk');
+  if (byGiven && sub !== 'agree' && sub !== 'screens') die('--by goes with agree or screens');
+  if (sub === 'agree' && !byGiven) usageDie('agree needs the user\'s yes: gsdt-ui agree [<N>] --by "<who: their words>"');
+  if (sub === 'screens' && ANSWER === '') usageDie('screens needs the answer: gsdt-ui screens [<N>] yes|no [--by "<who: their words, or where it is written>"]');
   const top = git(REPO !== '' ? REPO : process.cwd(), ['rev-parse', '--show-toplevel']);
   if (top.status !== 0) die('not inside a git repo');
   const repoDir = top.stdout.replace(/\n+$/, '');
@@ -448,6 +471,9 @@ function run(argv: string[]): number {
   const CHECK_MD = `${PD}/${P}-UI-CHECK.md`;
   const LOOK_MD = `${PD}/${P}-UI-LOOK.md`;
   const APPROVAL_MD = `${PD}/${P}-UI-APPROVAL.md`;
+  const SPEC_MD = `${PD}/${P}-UI-SPEC.md`;
+  const AGREED_MD = `${PD}/${P}-UI-AGREED.md`;
+  const SCREENS_MD = `${PD}/${P}-SCREENS.md`;
   const rel = (f: string): string => relUnder(repoDir, f);
 
   const clearPictures = (): void => {
@@ -488,15 +514,34 @@ function run(argv: string[]): number {
       echo('        and make each task exact: start:, budget:, the steps as the winner has them.');
       return 0;
 
+    case 'screens': {
+      const by = BY !== '' ? BY : git(repoDir, ['config', 'user.name']).stdout.replace(/\n+$/, '') || 'unknown';
+      if (gitIgnored(repoDir, SCREENS_MD)) die(`${rel(SCREENS_MD)} is git-ignored: it would be lost with the worktree`);
+      writeFileSync(SCREENS_MD, uiScreensText(N, ANSWER as 'yes' | 'no', oneLine(by)));
+      echo(`✔ ${rel(SCREENS_MD)} records: screens ${ANSWER} — commit it; gsdt-flow-next ${N} reads it when no --ui or --no-ui is given`);
+      return 0;
+    }
+
+    case 'agree': {
+      if (!isFile(SPEC_MD)) die(`no ${rel(SPEC_MD)}: there are no screens to agree yet — run /gsd-ui-phase ${N} first`);
+      if (gitIgnored(repoDir, AGREED_MD)) die(`${rel(AGREED_MD)} is git-ignored: it would be lost with the worktree`);
+      writeFileSync(AGREED_MD, uiAgreeText(N, P, domainHashFile(SPEC_MD), oneLine(BY)));
+      echo(`✔ ${rel(AGREED_MD)} records the user's yes to the screens of ${rel(SPEC_MD)} — commit it. Next: gsdt-flow-next ${N}`);
+      return 0;
+    }
+
     case 'status': {
+      const UA = uiAgree(repoDir, PD, P);
       out(`ui_gates    ${uiGates(repoDir)}\n`);
       out(`design      ${uiDesignState(repoDir)}  (.planning/design/DESIGN.md)\n`);
       out(`layout      ${uiLayoutState(repoDir, PD, P)}  (${rel(LAYOUT)})\n`);
+      out(`agreed      ${UA.state}${!UA.open && UA.state !== 'ok' && UA.state !== 'nospec' ? ' (the plans came first: not asked)' : ''}  (${rel(AGREED_MD)})\n`);
       out(`check       ${uiCheckState(repoDir, PD, P)}  (${rel(CHECK_MD)})\n`);
       out(`look        ${uiLookState(repoDir, PD, P)}  (${rel(LOOK_MD)})\n`);
       out(`approval    ${uiApprovalState(PD, P)}  (${rel(APPROVAL_MD)})\n`);
       if (isFile(SHOTS_MD)) out(`screenshots ${uiShotsState(PD, P)}  (${rel(SHOTS_MD)}, gsdt-ui shots)\n`);
-      if (uiExempt(repoDir, PD, P)) out('open        nothing — the UI review of this phase is already on the base branch\n');
+      if (UA.open) out(`open        ui-agree: ${UA.why}\n`);
+      else if (uiExempt(repoDir, PD, P)) out('open        nothing — the UI review of this phase is already on the base branch\n');
       else {
         const gate = uiGate(repoDir, PD, P);
         if (gate !== '') out(`open        ${gate.slice(0, gate.indexOf('|') < 0 ? gate.length : gate.indexOf('|'))}: ${gate.slice(gate.lastIndexOf('|') + 1)}\n`);
@@ -544,7 +589,8 @@ function run(argv: string[]): number {
     if (pages.length === 0) die(`no pages: in ${rel(LAYOUT)} — list the URL paths to check (run: gsdt-ui layout ${N})`);
     const jobs = uiTasks(LAYOUT);
     const sketch = uiField(LAYOUT, 'sketch');
-    // a skipped sketch (a small change on an existing page) covers the jobs too
+    // jobs written under a skipped sketch are walked like any others; only a skip file with no job
+    // (one past the layout step from before the layout step asked for jobs under skip) walks none
     const tasksNone = jobs.none !== '' ? jobs.none : jobs.tasks.length === 0 && /^skip([ \t]|$)/.test(sketch) ? 'the sketch was skipped' : '';
     mkdirSync(SHOTS_DIR, { recursive: true });
     // The pictures stay local (large, change every run); UI-CHECK.md is the record.

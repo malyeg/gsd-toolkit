@@ -81,7 +81,7 @@ const fmf = (status: string, extra = ''): string => `---\nstatus: ${status}\n${e
 const uiCheck = (status = 'passed', capture = 'cap1', code = '', err = ''): string =>
   `---\nstatus: ${status}\ncapture: ${capture}\ntaken: 2026-01-01T00:00:00Z\ncode: ${code}\nurl: http://localhost:3005\nfailures: ${status === 'failed' ? 2 : 0}\nwaived: 0\nquestions: 1\nunchecked: 0\n${err}---\n\n## Failures\n\nNone.\n\n## Questions\n\n- Q1 | /cart | 375 | C2 | possible clipped text\n\n## Shots\n\n- / | 375 | home-375-aaaaaa.png\n- /cart | 375 | cart-375-bbbbbb.png\n`;
 const uiLook = (capture = 'cap1', verdict = 'ok', rules = 'R1 R2 R3 R4 R5 R6 R7 R8 R9 R10'): string => {
-  const rs = (v: string): string => rules.split(' ').map((r) => `- ${r}: ${v} — seen in the picture\n`).join('');
+  const rs = (v: string): string => rules.split(' ').map((r) => `- ${r}: ${v} — ${r} seen in the picture\n`).join('');
   return `---\ncapture: ${capture}\n---\n\n# look\n\n## / at 375px\n\n${rs(verdict)}\n## /cart at 375px\n\n${rs('ok')}- Q1: n/a — the box scrolls\n`;
 };
 const uiApproval = (capture = 'cap1'): string => `---\nstatus: approved\ncapture: ${capture}\nby: t\napproved: 2026-01-01T00:00:00Z\n---\n`;

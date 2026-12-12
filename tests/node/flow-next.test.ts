@@ -58,8 +58,36 @@ test('walks the order as artifacts appear', () => {
   assert.equal(step(), 'ui-decision', 'discuss → ui-decision');
   assert.equal(step('--no-ui'), 'plan', 'ui-decision --no-ui → plan');
   assert.equal(step('--ui'), 'design-system', 'ui-decision --ui → design-system');
+  assert.equal(count(out('7', REPO), /^then=gsdt-ui screens 7 yes\|no --by /m), 1, 'ui-decision: then= records the answer');
+  assert.equal(count(out('7', REPO), /^stop=.*run gsdt-flow-next again \(no --ui or --no-ui needed then\)/m), 1, '…and stop= says so');
+  // the answer is kept in <P>-SCREENS.md: a cleared session or a resumed one needs no flag
+  assert.equal(gsdt('ui', ['screens', '7', 'no', '--repo', REPO, '--by', 'the user: no screens']).status, 0, 'gsdt-ui screens 7 no');
+  assert.match(readFileSync(path.join(PD, '07-SCREENS.md'), 'utf8'), /^screens: no\nby: the user: no screens\ndate: /, '…writes screens:, by:, date:');
+  assert.equal(step(), 'plan', 'SCREENS.md no, no flag → plan');
+  assert.equal(step('--ui'), 'design-system', '…a flag still wins');
+  assert.equal(gsdt('ui', ['screens', '7', 'yes', '--repo', REPO]).status, 0, 'gsdt-ui screens 7 yes (--by optional)');
+  assert.equal(step(), 'design-system', 'SCREENS.md yes, no flag → design-system');
+  assert.equal(step('--no-ui'), 'plan', '…a flag still wins');
+  assert.equal(gsdt('ui', ['screens', '7', '--repo', REPO]).status, 64, 'gsdt-ui screens without yes|no → usage');
+  rm(path.join(PD, '07-SCREENS.md'));
   touch(path.join(PD, '07-UI-SPEC.md'));
-  assert.equal(step(), 'plan', 'UI-SPEC → plan (no flag needed)');
+  assert.equal(step(), 'ui-agree', 'UI-SPEC → ui-agree (no flag needed): the user agrees the screens before the plan');
+  assert.equal(count(out('7', REPO), /^stop=show the user the screens 07-UI-SPEC\.md describes .*never take a yes from memory$/m), 1, '…stop= shows the screens, waits for the yes');
+  assert.equal(count(out('7', REPO), /^then=gsdt-ui agree 7 --by /m), 1, '…then= gsdt-ui agree');
+  assert.equal(gsdt('ui', ['agree', '7', '--repo', REPO]).status, 64, 'gsdt-ui agree without --by → usage');
+  assert.equal(gsdt('ui', ['agree', '7', '--repo', REPO, '--by', ' ']).status, 64, 'gsdt-ui agree --by " " → usage');
+  assert.equal(gsdt('ui', ['agree', '7', '--repo', REPO, '--by', 'Ada: yes, go']).status, 0, 'gsdt-ui agree 7 --by');
+  assert.match(readFileSync(path.join(PD, '07-UI-AGREED.md'), 'utf8'), /^spec: [0-9a-f]{64}\nby: Ada: yes, go\ndate: [0-9-]{10}\n/, '…writes spec:, by:, date:');
+  assert.equal(step(), 'plan', 'agreed → plan');
+  write(path.join(PD, '07-UI-SPEC.md'), '# changed\n');
+  assert.equal(step(), 'ui-agree', 'UI-SPEC changed after the yes → ui-agree again');
+  assert.equal(count(out('7', REPO), /^note=07-UI-SPEC\.md changed after the user agreed it: show what changed \(git diff /m), 1, '…the note says what changed');
+  write(path.join(REPO, '.gitignore'), '*-UI-AGREED.md\n');
+  assert.equal(gsdt('ui', ['agree', '7', '--repo', REPO, '--by', 'Ada: yes']).status, 1, 'a git-ignored record is refused');
+  assert.equal(step(), 'ui-agree', '…and an ignored one counts for nothing');
+  rm(path.join(REPO, '.gitignore'));
+  assert.equal(gsdt('ui', ['agree', '7', '--repo', REPO, '--by', 'Ada: yes, the new one too']).status, 0, 'agree again');
+  assert.equal(step(), 'plan', '…→ plan');
   const planrun = (): string => join(vals(out('7', REPO), 'run'));
   assert.equal(planrun(), '/gsd-plan-phase 7 --research', 'plan: no RESEARCH.md, no config → --research (never asks)');
   const cfg = path.join(REPO, '.planning', 'config.json');
@@ -77,6 +105,9 @@ test('walks the order as artifacts appear', () => {
   touch(path.join(PD, '07-01-PLAN.md'));
   touch(path.join(PD, '07-02-PLAN.md'));
   assert.equal(step(), 'review', 'plans → review');
+  rm(path.join(PD, '07-UI-AGREED.md'));
+  assert.equal(step(), 'review', 'a phase with plans is never held to ui-agree');
+  assert.equal(count(out('7', REPO, '--all'), /^step=ui-agree/m), 0, '…not even in --all');
   assert.equal(count(out('7', REPO), /gsdt-codex-wait --wait-only/), 1, 'review note (codex): gsdt-codex-wait on a usage limit');
   write(path.join(PD, '07-REVIEWS.md'), '## Codex Review\n\nYou’ve hit your usage limit. Try again at Oct 11th, 2026 1:22 AM.\n');
   assert.equal(step(), 'review', 'REVIEWS whose Codex hit the limit → review again');
@@ -92,6 +123,7 @@ test('walks the order as artifacts appear', () => {
   assert.equal(count(out('7', REPO), /^step=review$/), 0, '## plan sections in the review → not the review step');
   touch(path.join(PD, '07-REVIEWS.md'));
   assert.equal(step(), 'replan', 'REVIEWS uncommitted → replan');
+  assert.equal(count(out('7', REPO), /^stop=before the replan the user sees the findings of 07-REVIEWS\.md, each checked against the plans .*never fold a finding in on trust$/m), 1, 'replan has a stop=: the findings are shown first');
   gcommit('2026-01-01T10:00:00', 'plans'); // plans + REVIEWS in one commit → counts as replanned
   assert.equal(step(), 'execute', 'REVIEWS + plans same commit → execute');
   write(path.join(PD, '07-REVIEWS.md'), 'x\n');
@@ -243,7 +275,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   assert.equal(ustep('--ui'), 'layout', 'filled DESIGN.md → layout');
   assert.equal(urun('--ui'), 'gsdt-ui layout 5', '…run= gsdt-ui layout 5');
   assert.match(out('5', U, '--ui'), /^note=.*first load the gsdt-ux skill, whole, before any work of this step.*gsdt-rules skill gsdt-ux prints its path/m, 'layout: load the gsdt-ux skill first');
-  assert.match(out('5', U, '--ui'), /^stop=agree with the user who uses these screens.*05-SPEC\.md and 05-BRIEFING\.md already say.*never ask the user to confirm a guess/m, 'layout: start from what is agreed');
+  assert.match(out('5', U, '--ui'), /^stop=agree with the user who uses these screens.*05-SPEC\.md and 05-BRIEFING\.md \(when they are there\) already say.*never ask the user to confirm a guess/m, 'layout: start from what is agreed');
   assert.equal(count(out('5', U, '--ui'), /^stop=agree with the user who uses these screens and the 1–3 jobs/), 1, '…stop= the user and the jobs come first');
   gsdt('ui', ['layout', '5', '--repo', U]);
   assert.equal(ustep(), 'layout', 'LAYOUT settles screens (no --ui needed)');
@@ -271,10 +303,23 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
     '…ui-phase note names DESIGN.md + LAYOUT',
   );
   edit(LAYOUT, (l) => (/^sketch:/.test(l) ? 'sketch: skip tiny change' : l));
-  assert.equal(ustep(), 'ui-phase', 'sketch: skip <reason> → ui-phase');
+  assert.equal(ustep(), 'ui-phase', 'sketch: skip <reason>, with the user and exact jobs → ui-phase');
+  // skip drops only the sketch: the user and the jobs are still asked for
+  const withSkip = readFileSync(LAYOUT, 'utf8');
+  edit(LAYOUT, (l) => (/^user:/.test(l) ? 'user:' : l));
+  assert.equal(`${ustep()}/${count(out('5', U), /^stop=.*does not say who uses these screens/m)}`, 'layout/1', 'sketch: skip, no user: → layout asks who');
+  write(LAYOUT, 'sketch: skip tiny change\npages: /\n');
+  assert.equal(`${ustep()}/${count(out('5', U), /^stop=.*does not say who uses these screens/m)}`, 'layout/1', 'a bare skip file → layout asks who');
+  // an old skip file past the layout step (a UI-SPEC is there) is judged as before
+  touch(path.join(UPD, '05-UI-SPEC.md'));
+  assert.equal(ustep(), 'ui-agree', 'a bare skip file with a UI-SPEC → past the layout step, as before');
+  rm(path.join(UPD, '05-UI-SPEC.md'));
+  write(LAYOUT, withSkip);
   rm(DESIGN);
   touch(path.join(UPD, '05-UI-SPEC.md'));
-  assert.equal(ustep(), 'plan', 'UI-SPEC already there → pre-spec steps skipped');
+  assert.equal(ustep(), 'ui-agree', 'UI-SPEC already there → pre-spec steps skipped, the user agrees the screens');
+  gsdt('ui', ['agree', '5', '--repo', U, '--by', 'the user: yes']);
+  assert.equal(ustep(), 'plan', '…agreed → plan');
   write(path.join(U, '.gsd.conf'), 'ui_gates = off\n');
   rm(path.join(UPD, '05-UI-SPEC.md'), LAYOUT);
   assert.equal(ustep('--ui'), 'ui-phase', 'ui_gates = off → straight to ui-phase');
@@ -313,7 +358,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   uiFixLook(UPD, '05', 'cap0');
   assert.equal(ustep(), 'ui-look', 'a look of older pictures → ui-look');
   uiFixLook(UPD, '05', 'cap1');
-  edit(path.join(UPD, '05-UI-LOOK.md'), (l) => (l === '- R4: ok — seen in the picture' ? '- R4: ok' : l));
+  edit(path.join(UPD, '05-UI-LOOK.md'), (l) => (l === '- R4: ok — R4 seen in the picture' ? '- R4: ok' : l));
   assert.equal(ustep(), 'ui-look', 'an answer without its text → ui-look');
   uiFixLook(UPD, '05', 'cap1');
   assert.equal(ustep(), 'acceptance', 'every picture and rule answered → acceptance');
