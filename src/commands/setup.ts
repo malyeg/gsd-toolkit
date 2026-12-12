@@ -51,7 +51,8 @@ What it does:
     desktop notification when a session in a set-up repo waits for you)
   - Claude: adds the gsdt-flow-fresh mod to CLAUDE_CODE_PLUGIN_DIRS in ~/.claude/settings.json
     (your other folders kept): each /gsdt-flow step of a phase starts in a cleared
-    session (GSDT_FLOW_FRESH=0 turns it off)
+    session (GSDT_FLOW_FRESH=0 turns it off), and a Fable session switches to Opus
+    before the execute step (GSDT_FLOW_EXEC_MODEL=0 turns that off)
   - installs gsd-core (npx) for each agent that has none
   - npm install: moves a 0.10.x release install off ~/.local/bin (its gsd*-links, its runtime);
     from a git checkout it leaves that install alone and says so

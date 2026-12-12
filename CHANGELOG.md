@@ -7,6 +7,10 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Unreleased
+
+- **Fable plans, Opus builds (Claude).** A `/gsdt-flow` session on Fable now switches to Opus when the next step is `execute`: the `gsdt-flow-fresh` mod ends the turn, runs `/model opus` (after `/clear` when the context is big) and `/gsdt-flow <N>` again. It stays on Opus after that. `GSDT_FLOW_EXEC_MODEL=<model>` picks another model, `GSDT_FLOW_EXEC_MODEL=0` turns the switch off. Other models are left alone.
+
 ## 0.22.0
 
 - **Each flow step starts in a fresh session (Claude).** `/gsdt-flow` ran every step of a phase in one session, so each step began with what the earlier ones left: 100–240k tokens, re-read on every call, plus 5–11 compactions a phase. A new Claude Code mod, `gsdt-flow-fresh`, ends the turn when `gsdt-flow-next` names a new step and the session holds 100k tokens or more, then runs `/clear` and `/gsdt-flow <N>` again by itself; the step reads its inputs from the phase folder as before. `gsdt-setup` adds the mod's folder to `CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json` (your other folders kept; `--no-user-hook` takes it out). `GSDT_FLOW_FRESH=0` turns it off, `GSDT_FLOW_FRESH_MIN=<tokens>` moves the limit. Codex is unchanged.

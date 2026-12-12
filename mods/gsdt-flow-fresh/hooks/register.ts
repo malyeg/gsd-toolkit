@@ -14,19 +14,28 @@ import type { Register } from 'claude-code'
 //
 // GSDT_FLOW_FRESH=0 in the environment turns it off; GSDT_FLOW_FRESH_MIN=<tokens>
 // moves the size below which a session is not worth clearing.
+//
+// Fable plans, Opus builds: when the next step is `execute` and the session runs
+// on Fable, the mod also ends the turn there (whatever the context size), runs
+// /model opus, then /gsdt-flow <the same arguments>. GSDT_FLOW_EXEC_MODEL=<model>
+// names another model; GSDT_FLOW_EXEC_MODEL=0 turns the switch off.
 
 /** clear only when the context holds at least this many tokens (GSDT_FLOW_FRESH_MIN) */
 const MIN_TOKENS = 100_000
 /** steps that need what was just said in the session (the screens answer) */
 const KEEP_CONTEXT_STEPS = new Set(['ui-decision', 'done'])
+/** the model `execute` gets when the session runs on Fable (GSDT_FLOW_EXEC_MODEL) */
+const EXEC_MODEL = 'opus'
+/** the step that builds */
+const EXEC_STEP = 'execute'
 /** `gsdt-flow-next <args>` in a shell command, up to the next separator */
 const FLOW_NEXT = /(?:^|[\s;&|(])gsdt-flow-next\s+([^\n;&|)<>]*)/
 
 export const register: Register = on => {
   /** the step the last gsdt-flow-next of the main session named */
   let lastStep: string | undefined
-  /** set when a turn was ended for a fresh start: the /gsdt-flow arguments */
-  let pending: string | undefined
+  /** set when a turn was ended for a fresh start or a model switch */
+  let pending: { args: string; clear: boolean; model?: string } | undefined
 
   on('tool.run', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
@@ -41,39 +50,61 @@ export const register: Register = on => {
 
     const before = lastStep
     lastStep = step
-    if (before === undefined || before === step || KEEP_CONTEXT_STEPS.has(step)) return ran
-    if ((await $.env.get('GSDT_FLOW_FRESH')) === '0') return ran
-    const minRaw = await $.env.get('GSDT_FLOW_FRESH_MIN')
-    const min = minRaw !== undefined && /^[0-9]+$/.test(minRaw) ? Number.parseInt(minRaw, 10) : MIN_TOKENS
-    const { context } = await $.session.usage()
-    if ((context.tokens ?? 0) < min) return ran
+    const model = await execModel(step, before)
+    const clear = await freshWanted(step, before)
+    if (!clear && model === undefined) return ran
 
-    pending = args
+    pending = { args, clear, model }
+    const what = [clear ? 'cleared' : '', model !== undefined ? `switched to ${model}` : ''].filter(Boolean).join(' and ')
     return {
       ...ran,
       isEnd: true,
       context: [
-        `gsdt-flow-fresh: the step "${before}" is done. This session is cleared now and /gsdt-flow ${args} ` +
-          `starts the step "${step}" in a fresh one. Do nothing more in this turn.`,
+        `gsdt-flow-fresh: this session is ${what} now and /gsdt-flow ${args} ` +
+          `starts the step "${step}" then. Do nothing more in this turn.`,
       ],
+    }
+
+    /** the model to switch to before `step`, or undefined (not `execute`, not on Fable, or off) */
+    async function execModel(step: string, before: string | undefined): Promise<string | undefined> {
+      if (step !== EXEC_STEP || before === EXEC_STEP) return undefined
+      const raw = (await $.env.get('GSDT_FLOW_EXEC_MODEL'))?.trim()
+      if (raw === '0' || raw === 'off') return undefined
+      const current = await $.session.model()
+      if (!/fable/i.test(current)) return undefined
+      return raw !== undefined && raw !== '' ? raw : EXEC_MODEL
+    }
+
+    /** a new step in a big context: worth a /clear */
+    async function freshWanted(step: string, before: string | undefined): Promise<boolean> {
+      if (before === undefined || before === step || KEEP_CONTEXT_STEPS.has(step)) return false
+      if ((await $.env.get('GSDT_FLOW_FRESH')) === '0') return false
+      const minRaw = await $.env.get('GSDT_FLOW_FRESH_MIN')
+      const min = minRaw !== undefined && /^[0-9]+$/.test(minRaw) ? Number.parseInt(minRaw, 10) : MIN_TOKENS
+      const { context } = await $.session.usage()
+      return (context.tokens ?? 0) >= min
     }
   })
 
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
     if (e.agentId !== undefined || pending === undefined) return done
-    const args = pending
+    const { args, clear, model } = pending
     pending = undefined
     if (e.reason !== 'answer') return done // the person stopped it: leave the session as it is
+    const by = [clear ? '/clear' : '', model !== undefined ? `/model ${model}` : '', `/gsdt-flow ${args}`].filter(Boolean).join(', then ')
     // Outside the hook: a command can not run inside a hook the turn waits on.
     $.clock.after(1, async () => {
       try {
-        $.ui.toast(`gsdt-flow-fresh: fresh session for the next step (/gsdt-flow ${args})`)
-        await $.command.run({ command: 'clear' })
-        lastStep = undefined
+        $.ui.toast(`gsdt-flow-fresh: ${by}`)
+        if (clear) {
+          await $.command.run({ command: 'clear' })
+          lastStep = undefined
+        }
+        if (model !== undefined) await $.command.run({ command: 'model', args: model })
         await $.command.run({ command: 'gsdt-flow', args })
       } catch (err) {
-        $.ui.toast(`gsdt-flow-fresh: could not start the next step (${String(err)}); type /clear, then /gsdt-flow ${args}`)
+        $.ui.toast(`gsdt-flow-fresh: could not start the next step (${String(err)}); type ${by}`)
       }
     })
     return done
