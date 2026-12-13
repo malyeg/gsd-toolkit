@@ -202,3 +202,24 @@ test('skill reuse reloads whole content for a changed version, fresh session or 
   assert.deepEqual(loaded(), installed());
   assert.deepEqual(loaded(), reuseReference('gsdt-domain'));
 });
+
+test('checkpoint counts phase-local plan summaries even when STATE.md describes another phase', () => {
+  const repo = tmp('checkpoint');
+  const pd = path.join(repo, '.planning/phases/02-design-system');
+  write(path.join(pd, '02-01-PLAN.md'), '# First plan');
+  write(path.join(pd, '02-02-PLAN.md'), '# Second plan');
+  write(path.join(pd, '02-02-SUMMARY.md'), '# Second plan execution');
+  write(path.join(pd, '02-99-SUMMARY.md'), '# Orphan summary');
+  write(path.join(repo, '.planning/STATE.md'), 'Plan: 7 of 7\n');
+  stdout(git(repo, 'init', '-qb', 'main'));
+  stdout(git(repo, 'add', '.'));
+  stdout(git(repo, 'commit', '-qm', 'records'));
+  stdout(git(repo, 'checkout', '-qb', 'phase-2-design-system'));
+  const args = ['2', '--repo', repo, '--no-ui'];
+  const current = JSON.parse(stdout(gsdt('flow-next', [...args, '--json'])));
+  const result = JSON.parse(stdout(gsdt('flow-next', [...args, '--checkpoint', '--json'])));
+  assert.equal(result.step, current.step);
+  assert.equal(result.checkpoint.plans, 2);
+  assert.equal(result.checkpoint.summaries, 1);
+  assert.match(result.checkpoint.lastPhaseCommit, /^[0-9a-f]+ records$/);
+});

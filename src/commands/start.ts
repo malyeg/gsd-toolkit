@@ -854,8 +854,15 @@ function run(argv: string[]): number | Promise<number> {
       dirs = [];
     }
     if (dirs.length > 0) {
-      const rc = inheritSelf('flow-next', [N, '--repo', DEST], { stdio: ['inherit', 'ignore', 'inherit'] });
-      if (rc !== 0) return rc;
+      const preview = flowNext([N, '--repo', DEST, '--checkpoint'], { ...process.env, GSD_SESSION_PROVIDER: PROVIDER }, DEST);
+      if (preview.stderr) err(preview.stderr);
+      if (preview.rc !== 0) return preview.rc;
+      if (ATTACH !== '') {
+        for (const line of preview.stdout.split('\n')) {
+          if (line.startsWith('checkpoint=')) out(`• ${line.slice('checkpoint='.length)}\n`);
+          if (line.startsWith('last_phase_commit=')) out(`  Last phase commit: ${line.slice('last_phase_commit='.length)}\n`);
+        }
+      }
     }
   }
 
@@ -935,9 +942,9 @@ function codexFresh(main: string, dest: string, n: string, command: string, prom
       if (note === undefined) return null;
       const r = freshRestart(note);
       if (r === null) return null;
-      // read the note once more just before: still waiting, nothing new since
+      // read the note once more just before: same stopped turn, nothing new since
       const again = noteById(r.id);
-      if (again === null || again.state !== 'waiting' || again.updated !== note.updated) return null;
+      if (again === null || again.state !== note.state || again.updated !== note.updated) return null;
       const next = r.model !== '' ? r.model : cur;
       const av = providerArgv('codex', command, prompt, next, compact, session);
       if (!av.ok) return null;

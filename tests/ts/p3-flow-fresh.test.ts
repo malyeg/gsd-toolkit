@@ -255,9 +255,10 @@ test('the Codex log: the context size and model from its end; the last flow-next
   assert.equal(lastFresh(rollout({ real: true, flowOut: 'step=plan\nrun=/gsd-plan-phase 7\n' })), null, 'the real shape with no fresh= line');
   assert.deepEqual(lastFresh(rollout({ flowOut: 'step=plan\nfresh=plan\n', typedAfter: true }))?.typedAfter, true);
   assert.deepEqual(lastFresh(rollout({ flowOut: '{"phase":"7","step":"plan","fresh":"plan","fresh_model":"gpt-z"}\n' })), { step: 'plan', model: 'gpt-z', typedAfter: false });
-  // freshRestart: only a waiting note
+  // freshRestart: only stopped turns with a matching transcript marker
   const tr = rollout({ flowOut: 'step=plan\nfresh=plan\n' });
   const note = (state: SessionNote['state'], transcript = tr): SessionNote => ({ id: 'n', title: '', cwd: '/x', top: '/x', main: '/x', state, since: 1, updated: 1, last: '', transcript, pid: 0, provider: 'codex' });
+  assert.deepEqual(freshRestart(note('idle')), { id: 'n', step: 'plan', model: '' });
   assert.deepEqual(freshRestart(note('waiting')), { id: 'n', step: 'plan', model: '' });
   assert.equal(freshRestart(note('working')), null);
   assert.equal(freshRestart(note('asking')), null);

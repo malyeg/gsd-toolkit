@@ -62,42 +62,19 @@ import { grepq, worktreeOf } from './wt-new.ts';
 import { uiExempt, uiFinishGate, uiPhaseScreens } from '../ui.ts';
 import { preserveApproval } from '../gallery.ts';
 import { DOMAIN_DIR, domainFold } from '../domain.ts';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { deferredUatChecks } from '../uat.ts';
+import { existsSync, rmSync } from 'node:fs';
 
 /** Report explicitly skipped or deferred checks from the landed UAT evidence. */
 function reportDeferredUat(checkout: string, branch: string): void {
   const phase = phaseDir(checkout, branch);
   if (phase === null) return;
-  let files: string[];
-  try {
-    files = readdirSync(phase.pd).sort();
-  } catch {
-    return;
-  }
-  for (const name of files) {
-    if (!name.startsWith(`${phase.p}-`) || !name.endsWith('UAT.md')) continue;
-    const file = path.join(phase.pd, name);
-    if (!isFile(file)) continue;
-    let report: string;
-    try {
-      report = readFileSync(file, 'utf8');
-    } catch {
-      continue;
-    }
-    const tests = report.split(/^##[ \t]+/m).find((section) => /^Tests[ \t]*\r?\n/i.test(section));
-    if (tests === undefined) continue;
-    const checks = new Set<string>();
-    for (const test of tests.split(/^###[ \t]+/m).slice(1)) {
-      const [heading = '', ...details] = test.split(/\r?\n/);
-      const title = heading.replace(/^\d+\.[ \t]+/, '').trim();
-      const result = details.find((line) => /^[ \t]*result:/i.test(line));
-      if (title !== '' && result !== undefined && /^[ \t]*result:[ \t]*(skipped|deferred)[ \t]*$/i.test(result)) {
-        checks.add(title);
-      }
-    }
-    if (checks.size === 0) continue;
+  for (const { file, checks } of deferredUatChecks(phase.pd, phase.p)) {
     err(`⚠ phase ${phase.n} merged with skipped or deferred UAT checks\n`);
-    for (const title of checks) err(`  - ${title}\n`);
+    for (const check of checks) {
+      const context = check.until === 'external' ? ' (external check)' : check.until === 'review-fix' ? ' (local review-fix recheck)' : '';
+      err(`  - ${check.title}${context}\n`);
+    }
     err(`  See ${path.relative(checkout, file).split(path.sep).join('/')} for follow-up.\n`);
   }
 }

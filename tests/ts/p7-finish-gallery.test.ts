@@ -85,6 +85,33 @@ test('the sheet shown for approval is readable after finish removes the worktree
   assert.doesNotMatch(git(side.origin, 'ls-tree', '-r', '--name-only', 'main'), /01-SHOTS\/|\.png$/m);
 });
 
+test('strict finish and PR refuse a material plan deviation despite approval of the screenshots', (t) => {
+  const { side, worktree } = project(t);
+  ui(side, worktree, 'agree', '1', '--by', 'Owner: use two columns');
+  ui(side, worktree, 'sheet', '1');
+  ui(side, worktree, 'approve', '1');
+  const pd = path.join(worktree, phasePath);
+  const agreement = readFileSync(path.join(pd, '01-UI-AGREED.md'), 'utf8');
+  const revision = agreement.match(/^spec: ([0-9a-f]{64})$/m)?.[1];
+  assert.ok(revision);
+  const plan = path.join(pd, '01-01-PLAN.md');
+  write(plan, `---\nui_deviation_from: ${revision}\n---\n\nUse one column at 320px.\n`);
+  commitAll(worktree, 'record an unresolved UI deviation');
+  for (const args of [['1'], ['1', '--pr']]) {
+    const result = runStep(side, fin(args));
+    assert.equal(result.rc, 1, result.out + result.err);
+    assert.match(result.err, /open UI agreement step.*01-01-PLAN\.md proposes a material change/);
+  }
+  write(path.join(pd, '01-UI-SPEC.md'), 'Use one column at 320px.\n');
+  write(plan, `---\nui_deviation_from: ${revision}\nui_deviation_resolved: true\n---\n\nUse one column at 320px.\n`);
+  commitAll(worktree, 'align the plan and spec');
+  for (const args of [['1'], ['1', '--pr']]) {
+    const result = runStep(side, fin(args));
+    assert.equal(result.rc, 1, result.out + result.err);
+    assert.match(result.err, /open UI agreement step.*01-UI-SPEC\.md changed after the user agreed it/);
+  }
+});
+
 test('a legacy approval survives an interrupted archive and retries through cleanup', (t) => {
   const { side, worktree, gallery } = project(t);
   legacyApproval(worktree);

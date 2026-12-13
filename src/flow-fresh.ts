@@ -281,12 +281,12 @@ export function worktreeNotes(worktree: string, since: number, env: NodeJS.Proce
 }
 
 /**
- * For the launcher, every poll: the session to restart, or null. Only when its note is `waiting`
+ * For the launcher, every poll: the session to restart, or null. Only for a stopped turn
  * (the turn ended; never `working` or `asking`), and the last gsdt-flow-next output in its log holds
  * `fresh=` with nothing typed after it. `id` = the session's note.
  */
 export function freshRestart(note: SessionNote): { id: string; step: string; model: string } | null {
-  if (note.state !== 'waiting' || note.transcript === '') return null;
+  if ((note.state !== 'idle' && note.state !== 'waiting') || note.transcript === '') return null;
   const f = lastFresh(note.transcript);
   if (f === null || f.typedAfter) return null;
   return { id: note.id, step: f.step, model: f.model };

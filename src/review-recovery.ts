@@ -1,0 +1,158 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { chomp, git, lf } from './common.ts';
+
+const headings = new Map([['claude', 'Claude'], ['codex', 'Codex'], ['agy', 'Antigravity']]);
+
+function reviewRoot(repo: string): string {
+  const gitDir = git(repo, ['rev-parse', '--absolute-git-dir']);
+  if (gitDir.status !== 0) throw new Error('could not locate the worktree Git directory');
+  return path.join(chomp(gitDir.stdout), 'gsdt-plan-reviews');
+}
+
+function inputSnapshot(repo: string, phaseDir: string, phase: string, reviewer: string) {
+  if (!headings.has(reviewer)) throw new Error('the configured reviewer has no GSD Core review lane');
+  // Core reads project sources as well as the plans. Bind to tracked Git object
+  // IDs and decline reuse if project inputs have working tree or index changes.
+  const sourceScope = ['--', '.', ':(exclude).planning'];
+  const status = git(repo, ['status', '--porcelain', '-z', '--untracked-files=all', ...sourceScope]);
+  const tree = git(repo, ['ls-tree', '-rz', '--full-tree', 'HEAD']);
+  if (status.status !== 0 || tree.status !== 0) throw new Error('could not identify the reviewed project source');
+  if (status.stdout !== '') throw new Error('commit project source changes before preparing or recovering a durable plan review');
+  const plans = new Map<string, Buffer>();
+  for (const name of readdirSync(phaseDir).sort()) {
+    if (name.endsWith('-PLAN.md')) plans.set(name, readFileSync(path.join(phaseDir, name)));
+  }
+  if (!plans.size) throw new Error('the phase has no plans to review');
+
+  const phasePath = path.relative(repo, phaseDir).split(path.sep).join('/');
+  const branch = git(repo, ['symbolic-ref', '--quiet', 'HEAD']).stdout;
+  const sourceEntries = tree.stdout.split('\0')
+    .filter(entry => !entry.slice(entry.indexOf('\t') + 1).startsWith('.planning/'));
+  const hash = createHash('sha256').update(JSON.stringify([phasePath, branch, reviewer, sourceEntries]));
+  const add = (name: string, bytes: Buffer | null): void => {
+    hash.update(JSON.stringify([name, bytes?.length ?? null])).update(bytes ?? '');
+  };
+  for (const name of [
+    '.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/REQUIREMENTS.md',
+    '.planning/config.json', '.gsd.conf',
+    ...['CONTEXT', 'RESEARCH', 'SPEC', 'UI-SPEC'].map(suffix => path.join(phasePath, phase + '-' + suffix + '.md')),
+  ]) {
+    try {
+      add(name, readFileSync(path.join(repo, name)));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      add(name, null);
+    }
+  }
+  for (const [name, bytes] of plans) add(name, bytes);
+  const digest = hash.digest('hex');
+  const slug = reviewer === 'agy' ? 'antigravity' : reviewer;
+  return { digest, phasePath, plans, slug, root: path.join(reviewRoot(repo), digest) };
+}
+
+/** GSD Core writes directly to this private, durable run directory. */
+export function reviewRunDirectory(repo: string, phaseDir: string, phase: string, reviewer: string): string {
+  const { root } = inputSnapshot(repo, phaseDir, phase, reviewer);
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  return mkdtempSync(path.join(root, 'gsd-review-'));
+}
+
+function readRegular(file: string): string {
+  if (!lstatSync(file).isFile()) throw new Error('expected a regular file');
+  return readFileSync(file, 'utf8');
+}
+
+type Result = { body: string; completed: string; model: string; source: string };
+
+function completedReview(current: ReturnType<typeof inputSnapshot>): Result | null {
+  let runs: string[];
+  try {
+    runs = readdirSync(current.root, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && entry.name.startsWith('gsd-review-'))
+      .map(entry => path.join(current.root, entry.name));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+  const results: Result[] = [];
+  for (const run of runs) {
+    try {
+      const report = path.join(run, 'gsd-review-' + current.slug + '.md');
+      const resultPath = path.join(run, 'gsd-review-lane-result-' + current.slug + '.json');
+      const result = JSON.parse(readRegular(resultPath));
+      if (result.slug !== current.slug || result.ok !== true || result.stubbed !== false ||
+          result.readCheck?.complete === false || path.normalize(result.reviewPath) !== report) continue;
+      const prompt = lf(readRegular(path.join(run, 'gsd-review-prompt.md')));
+      const body = lf(readRegular(report)).trim();
+      const sections = new Set<string>();
+      for (const section of body.split(/^## /m).slice(1)) {
+        const newline = section.indexOf('\n');
+        if (newline >= 0 && section.slice(newline + 1).trim()) sections.add(section.slice(0, newline).trimEnd());
+      }
+      // Confirm that Core received every current plan and returned a section for each one.
+      if (![...current.plans].every(([name, bytes]) =>
+        prompt.includes('#### ' + current.phasePath + '/' + name + '\n' + lf(bytes.toString('utf8')).trimEnd()) &&
+        sections.has(name.slice(0, -'-PLAN.md'.length))
+      )) continue;
+      results.push({
+        body,
+        completed: lstatSync(resultPath).mtime.toISOString(),
+        model: typeof result.model?.value === 'string' ? result.model.value : 'unknown',
+        source: typeof result.model?.source === 'string' ? result.model.source : 'unknown',
+      });
+    } catch {
+      // An interrupted or unusable lane never counts as a review.
+    }
+  }
+  results.sort((a, b) => b.completed.localeCompare(a.completed));
+  return results[0] ?? null;
+}
+
+export function reviewRecoveryAvailable(repo: string, phaseDir: string, phase: string, reviewer: string): boolean {
+  if (!headings.has(reviewer)) return false;
+  try {
+    if (!lstatSync(reviewRoot(repo)).isDirectory()) return false;
+    return completedReview(inputSnapshot(repo, phaseDir, phase, reviewer)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Publish a complete review without overwriting an existing report. */
+export function recoverReview(repo: string, phaseDir: string, phase: string, reviewer: string): string {
+  const current = inputSnapshot(repo, phaseDir, phase, reviewer);
+  const result = completedReview(current);
+  if (result === null) throw new Error('no completed review matches the current phase inputs');
+  const file = path.join(phaseDir, phase + '-REVIEWS.md');
+  const temporary = path.join(phaseDir, '.gsdt-review-' + randomUUID());
+  const rendered = [
+    '---',
+    'phase: ' + JSON.stringify(phase),
+    'reviewers: [' + reviewer + ']',
+    'reviewed_at: ' + result.completed,
+    'plans_reviewed: ' + JSON.stringify([...current.plans.keys()]),
+    'models:',
+    '  ' + reviewer + ': ' + JSON.stringify(result.model),
+    'model_sources:',
+    '  ' + reviewer + ': ' + JSON.stringify(result.source),
+    '---', '',
+    '# Cross-AI Plan Review — Phase ' + phase, '',
+    '<!-- gsd:plan-revision-conflicts:begin -->',
+    '## Plan-Revision Conflicts',
+    '<!-- gsd:plan-revision-conflicts:end -->', '',
+    '## ' + headings.get(reviewer) + ' Review', '',
+    result.body, '',
+  ].join('\n');
+  writeFileSync(temporary, rendered, { flag: 'wx', mode: 0o600 });
+  try {
+    if (inputSnapshot(repo, phaseDir, phase, reviewer).digest !== current.digest) {
+      throw new Error('the phase inputs changed while recovering the review');
+    }
+    linkSync(temporary, file);
+  } finally {
+    unlinkSync(temporary);
+  }
+  return file;
+}

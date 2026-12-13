@@ -23,6 +23,7 @@ import {
   UI_WIDTHS,
   uiAgree,
   uiAgreeText,
+  uiPlanDeviationProblem,
   uiApprovalState,
   uiCheckList,
   uiCheckState,
@@ -547,6 +548,8 @@ function run(argv: string[]): number {
     case 'agree': {
       if (!isFile(SPEC_MD)) die(`no ${rel(SPEC_MD)}: there are no screens to agree yet — run /gsd-ui-phase ${N} first`);
       if (gitIgnored(repoDir, AGREED_MD)) die(`${rel(AGREED_MD)} is git-ignored: it would be lost with the worktree`);
+      const deviation = uiPlanDeviationProblem(PD, P);
+      if (deviation) die(deviation);
       writeFileSync(AGREED_MD, uiAgreeText(N, P, domainHashFile(SPEC_MD), oneLine(BY)));
       echo(`✔ ${rel(AGREED_MD)} records the user's yes to the screens of ${rel(SPEC_MD)} — commit it. Next: gsdt-flow-next ${N}`);
       return 0;

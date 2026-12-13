@@ -31,3 +31,11 @@ The seven-plan execution was shorter than the later gap-planning loop alone. The
 ## Verification
 
 A disposable archive of Claude main `4cc70ab` installed from the local npm cache. The project check passed 140 tests in 15 files and built successfully. Its one browser smoke test passed. It checks the title, heading, and console errors. The original checkouts were left in place, and the interrupted run was not restarted. [Page](/Users/siminds-ops/projects/fake-ab/claude/index.html:9) · [Browser smoke test](/Users/siminds-ops/projects/fake-ab/claude/e2e/smoke.spec.ts:3)
+
+## Follow-up implementation
+
+- The flow now gives an external reviewer a durable worktree-specific directory. A fresh flow can publish the result of a successful matching review after an interruption. In a disposable checkout of `9920d08`, the original four-plan prompt, response and successful lane record reproduced that recovery with only the result path relocated. The next gate was replan. The original project remains at its historical stop.
+- Planning instructions now compare proposed acceptance criteria with the approved UI. A declared material change reopens agreement until the plan, test, and current spec agree. The process calls for an early prototype at the riskiest viewport and text size. Existing authorization can cover a change within the owner's stated scope.
+- The toolkit passes a severity rule to the plan checker through phase context and the planning handoff. Wording with no effect on the work, outcomes, or tests is advisory. GSD Core already accepts advisory-only results. How consistently real models classify wording, and the resulting time savings, remain questions for the pilot.
+- Reattaching to the flow reports the current gate, plan-summary count, and last phase commit. The comparison fixture records attempt starts before launch and records normal exits or handled interruptions. It also specifies the browser result required for the first usable calculator milestone. [Comparison recorder](../../tests/fixtures/fake-ab/README.md)
+- The toolkit uses GSD Core's installed UAT classifier before verification when a summary declares coverage. The local historical check identified the malformed summary and the two deferred checks affected by later fixes. External deferrals remain visible at finish.

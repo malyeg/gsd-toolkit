@@ -5,7 +5,7 @@
 // The rule is opt-in, so the first section proves a repo WITHOUT `flow = strict` is untouched.
 // Port of tests/test-worktree-guard.sh. Run: node --test tests/node/worktree-guard.test.ts
 import assert from 'node:assert/strict';
-import { accessSync, appendFileSync, constants, mkdirSync, rmSync, symlinkSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, WIN, env, git, gitAt, gsdt, run, tmp, touch, write } from './g1-helpers.ts';
@@ -85,9 +85,43 @@ test('flow = strict — plan-phase waits for the yes to the screens (ui-agree)',
   write(spec, '# UI spec\n\n## /cart\n## /checkout\n');
   blocked('UI-SPEC changed after the yes → blocked again', 'gsd-plan-phase', '7');
   touch(path.join(PDIR, '07-01-PLAN.md'));
-  allowed('a plan exists → never held to it', 'gsd-plan-phase', '7 --reviews');
+  blocked('an existing plan does not supersede a recorded agreement', 'gsd-plan-phase', '7 --reviews');
+  blocked('execute also waits for the changed screens to be agreed', 'gsd-execute-phase', '7');
+  assert.ok(lastErr.includes('07-UI-SPEC.md changed after the user agreed it'), lastErr);
+  rm(path.join(PDIR, '07-UI-AGREED.md'));
+  allowed('legacy planned phase without an agreement keeps its flow', 'gsd-plan-phase', '7 --reviews');
   rm(spec, path.join(PDIR, '07-UI-AGREED.md'), path.join(PDIR, '07-01-PLAN.md'));
   allowed('no UI-SPEC → plan-phase allowed', 'gsd-plan-phase', '7');
+});
+
+test('a declared material UI deviation blocks execution while the agreed spec stays unchanged', () => {
+  mkrepo('strict', 'phase-7-thing', '07-thing');
+  touch(path.join(PDIR, '07-CONTEXT.md'));
+  const spec = path.join(PDIR, '07-UI-SPEC.md');
+  const plan = path.join(PDIR, '07-01-PLAN.md');
+  const approval = path.join(PDIR, '07-UI-AGREED.md');
+  const review = path.join(PDIR, '07-REVIEWS.md');
+  write(spec, 'The tip chooser uses two columns at 320px with enlarged text.\n');
+  const agree = () => gsdt('ui', ['agree', '7', '--repo', REPO, '--by', 'Ada: phone layout changes within the brief are approved']);
+  assert.equal(agree().status, 0);
+  const revision = readFileSync(approval, 'utf8').match(/^spec: ([0-9a-f]{64})$/m)?.[1];
+  assert.ok(revision);
+  write(plan, `---\nui_deviation_from: ${revision}\n---\n\nAt 320px use one column.\n`);
+  write(review, '## Codex Review\n\n## 07-01\nCheck the approved layout.\n');
+  blocked('execute waits while the approved spec and plan disagree', 'gsd-execute-phase', '7');
+  assert.ok(lastErr.includes('07-01-PLAN.md proposes a material change'), lastErr);
+  const next = gsdt('flow-next', ['7', '--repo', REPO]);
+  assert.match(next.stdout, /^step=ui-agree$/m);
+  assert.match(next.stdout, /reconcile 07-UI-SPEC\.md with the plan and its acceptance criteria/);
+  assert.equal(agree().status, 1, 'the old spec cannot be used to record approval of the deviation');
+  write(spec, 'The tip chooser uses one column at 320px with enlarged text.\n');
+  assert.equal(agree().status, 1, 'a spec edit alone does not resolve a plan deviation');
+  write(plan, `---\nui_deviation_from: ${revision}\nui_deviation_resolved: true\n---\n\nAt 320px use one column.\n`);
+  blocked('reconciling the spec reopens its agreement', 'gsd-execute-phase', '7');
+  assert.ok(lastErr.includes('07-UI-SPEC.md changed after the user agreed it'), lastErr);
+  assert.equal(agree().status, 0, 'record standing authorization against the revised spec');
+  allowed('execute is available after resolving and recording the material change', 'gsd-execute-phase', '7');
+  rm(spec, plan, approval, review);
 });
 
 test('flow = strict — execute-phase needs the cross-AI review', () => {
@@ -306,7 +340,7 @@ test('ui_gates = strict — ui-phase needs the design system and a chosen layout
   allowed('sketch: skip <reason> with the user, the jobs and pages → allowed', 'gsd-ui-phase', '5');
 });
 
-test('ui_gates = strict — ui-review needs the check, the look and the approval', () => {
+test('ui_gates = strict — ui-review follows the check and the look and precedes approval', () => {
   const blockedWhy = (label: string, text: string): void => {
     const r = gsdt('worktree-guard', ['--command', 'gsd-ui-review', '--phase', '5', '--repo', REPO]);
     assert.ok(r.status === 2 && r.out.includes(text), `${label}: exit ${r.status}: ${r.out}`);
@@ -324,15 +358,12 @@ test('ui_gates = strict — ui-review needs the check, the look and the approval
   uiFixLook(PDIR, '05', 'cap1', 'ok', 'R1 R2');
   blockedWhy('a look with rules deleted → blocked', 'lines without an answer');
   uiFixLook(PDIR, '05');
-  blockedWhy('look complete, no approval → blocked', 'the user has not approved');
+  allowed('complete check and look allow review before approval', 'gsd-ui-review', '5');
   uiFixApproval(PDIR, '05', 'cap0');
-  blockedWhy('an approval of older pictures → blocked', 'approved older pictures');
-  uiFixApproval(PDIR, '05');
-  allowed('check + look + approval → allowed', 'gsd-ui-review', '5');
+  allowed('approval from an older capture allows a review of the current pictures', 'gsd-ui-review', '5');
+  rm(path.join(PDIR, '05-UI-APPROVAL.md'));
   write(path.join(PDIR, '05-UI-CHECK.md'), '---\nstatus: skipped\nskipped: no browser here\n---\n');
-  blockedWhy('a skipped check needs a waived approval', 'approved older pictures');
-  write(path.join(PDIR, '05-UI-APPROVAL.md'), '---\nstatus: waived\nreason: no browser here\n---\n');
-  allowed('skipped check + waived approval → allowed', 'gsd-ui-review', '5');
+  allowed('a skipped check permits review before the approval decision', 'gsd-ui-review', '5');
   allowed('other commands are not UI-gated', 'gsd-plan-phase', '5');
   rm(path.join(PDIR, '05-UI-CHECK.md'), path.join(PDIR, '05-UI-LOOK.md'), path.join(PDIR, '05-UI-APPROVAL.md'));
   const r = gsdt('worktree-guard', ['--command', 'gsd-ui-review', '--phase', '5', '--repo', REPO], { env: { GSD_SKIP_GUARD: '1' } });

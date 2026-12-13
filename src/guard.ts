@@ -438,11 +438,17 @@ export function guard(opts: GuardOpts): GuardResult {
       `Run: gsdt-flow-next ${N} and do the stack step first (the gsdt-stack skill; gsdt-stack approve only after the owner's yes)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
     );
   };
-  // The user agrees the screens of the UI-SPEC before the plan: uiAgree (src/ui.ts) is the one answer.
-  const screensWait = (): GuardResult | null => {
+  // The current UI-SPEC must be covered by the owner's agreement.
+  const screensWait = (existingOnly = false): GuardResult | null => {
     if (pdir === '') return null;
-    const ua = uiAgree(dir, pdir, P);
+    const ua = uiAgree(dir, pdir, P, existingOnly);
     if (!ua.open) return null;
+    if (ua.state === 'deviation') {
+      return block(
+        `BLOCKED (flow = strict): /${shown} ${N} — ${ua.why}.`,
+        `Run: gsdt-flow-next ${N} and resolve the UI agreement step before proceeding`,
+      );
+    }
     // a recorded "screens: yes" with no UI-SPEC yet: the spec comes first, then the yes
     if (ua.state === 'nospec') {
       return block(
@@ -450,9 +456,12 @@ export function guard(opts: GuardOpts): GuardResult {
         `Run: gsdt-flow-next ${N} and do the steps it names first (design-system and layout when open, then /gsd-ui-phase ${N}, then ui-agree)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
       );
     }
+    const instruction = ua.state === 'changed'
+      ? 'show the user what changed and record their authorization with gsdt-ui agree'
+      : 'show the user the screens; only after the yes: gsdt-ui agree';
     return block(
       `BLOCKED (flow = strict): /${shown} ${N} comes after the user's yes to the screens — ui-agree is open: ${ua.why}.`,
-      `Run: gsdt-flow-next ${N} and do the ui-agree step first (show the user the screens; only after the yes: gsdt-ui agree ${N} --by "<who: their words>")   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+      `Run: gsdt-flow-next ${N} and do the ui-agree step first (${instruction} ${N} --by "<who: their words>")   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
     );
   };
   // The approved stack reaches CONTEXT.md before the plan (stackCarry, src/stack.ts): the plan only, never discuss.
@@ -486,6 +495,7 @@ export function guard(opts: GuardOpts): GuardResult {
       break;
     }
     case 'gsd-execute-phase': {
+      if ((r = screensWait(true))) return r;
       if (` ${args} `.includes(' --gaps-only ')) break;
       if ((r = stackWaits())) return r;
       if ((r = need('REVIEWS.md', 'the cross-AI plan review', `/gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews`))) return r;
