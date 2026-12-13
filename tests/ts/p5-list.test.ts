@@ -240,7 +240,10 @@ test('notices on stderr: stale hooks and a newer release', () => {
   const cache = path.join(d, 'xdg', 'gsd-toolkit');
   write(`${cache}/latest-version`, '99.0.0\n');
   write(`${cache}/latest-gsd-core-version`, '99.0.0\n');
-  const rel = both('a newer release', ['--repo', R], R, { COLUMNS: '90', GSD_UPDATE_NOTICE: 'always', GSD_NO_UPDATE_CHECK: undefined, XDG_CACHE_HOME: `${d}/xdg`, GSD_CLAUDE_SETTINGS: `${d}/claude.json` }, { err: /gsd-toolkit 99\.0\.0 is out/, noGolden: process.platform === 'win32' }); // (the golden carries the machine's own gsd-core notice, which a Windows runner's HOME layout does not give)
+  const installed = path.join(d, 'gsd-core', 'bin', 'gsd_run');
+  write(installed, '#!/bin/sh\n');
+  write(path.join(d, 'gsd-core', 'VERSION'), '1.18.0\n');
+  const rel = both('a newer release', ['--repo', R], R, { COLUMNS: '90', GSD_UPDATE_NOTICE: 'always', GSD_NO_UPDATE_CHECK: undefined, GSD_CLI: installed, XDG_CACHE_HOME: `${d}/xdg`, GSD_CLAUDE_SETTINGS: `${d}/claude.json` }, { err: /gsd-toolkit 99\.0\.0 is out/, noGolden: process.platform === 'win32' }); // (the golden carries the machine's own gsd-core notice, which a Windows runner's HOME layout does not give)
   assert.match(rel.err, /⚠ 2 GSD hook/);
   both('release check off', ['--repo', R], R, { COLUMNS: '90', GSD_UPDATE_NOTICE: 'always', GSD_NO_UPDATE_CHECK: '1', XDG_CACHE_HOME: `${d}/xdg` });
 });
