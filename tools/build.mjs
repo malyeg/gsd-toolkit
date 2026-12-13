@@ -8,7 +8,7 @@
 // src/launch.mjs is shipped as is; it loads dist/commands/<name>.js when the
 // .ts files are absent.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -26,9 +26,11 @@ for (const [cmd, rel] of Object.entries(pkg.bin)) {
     process.exit(1);
   }
   const f = path.join(root, want);
-  writeFileSync(
-    f,
-    `#!/usr/bin/env node\n// ${cmd} — made by tools/build.mjs\nprocess.argv.splice(2, 0, ${JSON.stringify(cmd.slice(5))});\nawait import('../../src/launch.mjs');\n`,
-  );
+  const name = cmd.slice(5);
+  const usageScript = `lib/usage/${name}.mjs`;
+  const entry = existsSync(path.join(root, usageScript))
+    ? `await import('../../${usageScript}');`
+    : `process.argv.splice(2, 0, ${JSON.stringify(name)});\nawait import('../../src/launch.mjs');`;
+  writeFileSync(f, `#!/usr/bin/env node\n// ${cmd} — made by tools/build.mjs\n${entry}\n`);
   chmodSync(f, 0o755);
 }
