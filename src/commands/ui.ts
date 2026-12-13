@@ -579,7 +579,7 @@ function run(argv: string[]): number {
       try {
         if (isFile(sheet)) {
           if (uiFm(CHECK_MD, 'status') === 'passed') sheet = approvalGallery(true).sheet;
-        } else if (uiFm(APPROVAL_MD, 'status') === 'approved') {
+        } else if (uiFm(CHECK_MD, 'status') === 'passed' && uiFm(APPROVAL_MD, 'status') === 'approved' && uiApprovalState(PD, P) === 'ok') {
           sheet = preserveApproval(repoDir, PD, P);
         } else {
           die(`no sheet yet — run: gsdt-ui check ${N}`);

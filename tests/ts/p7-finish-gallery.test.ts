@@ -172,3 +172,21 @@ test('an updated acceptance walk must be shown again before approval', (t) => {
   assert.ok(ui(side, worktree, 'approve', '1').includes(updatedSheet));
   assertGallery(originalSheet);
 });
+
+test('a failed new check never presents the previously approved gallery as its sheet', (t) => {
+  const { side, worktree, gallery } = project(t);
+  const approvedSheet = ui(side, worktree, 'sheet', '1');
+  ui(side, worktree, 'approve', '1');
+  write(path.join(worktree, phasePath, '01-LAYOUT.md'), 'sketch: skip fixture\npages: /\nurl: http://localhost:{port:x}\n');
+
+  const check = runUI(side, worktree, 'check', '1');
+  assert.equal(check.status, 2, check.stdout + check.stderr);
+  assert.match(check.stderr, /bad .*port.*slot/);
+  assert.equal(existsSync(path.join(gallery, 'index.html')), false);
+
+  const sheet = runUI(side, worktree, 'sheet', '1');
+  assert.equal(sheet.status, 1, sheet.stdout + sheet.stderr);
+  assert.match(sheet.stderr, /no sheet yet/);
+  assert.equal(sheet.stdout, '');
+  assertGallery(approvedSheet);
+});
