@@ -258,6 +258,19 @@ Cover, by name: every kind of user; every state; wrong, late and twice; money;
 permissions and privacy (who may open what, with which key, and whether the
 key can be guessed); messages and letters; audit.
 
+For a feature that accepts amounts, state the largest amount the user needs
+to enter and what happens above it. Use the product brief, an existing rule
+or an owner decision as the source. If the limit is open, put the proposed
+value and its reason on the owner sheet. A numeric type’s capacity alone
+does not establish a product limit. Link the decision to worked examples
+at the limit and one input increment above it.
+
+For a split or allocation, show when rounding happens, in which direction,
+and who receives or sees the remainder. Include an exact split and one that
+leaves a remainder. For example, under the Tip Split owner's round-up rule,
+11.50 split three ways shows 3.84 each and 0.02 extra. Use the project's
+own rule when drafting its examples.
+
 Then add:
 
 - **The rules this feature touches** — a table: every existing rule in the code

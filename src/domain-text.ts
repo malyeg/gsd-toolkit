@@ -65,6 +65,11 @@ In a heavy field (medical, money, legal), first do your own short study and
 write your own list of what complete requirements must cover; then read the
 draft and compare.
 
+For amount limits, check the product reason against an example at the maximum
+and one input increment above it. For allocations, work an exact split and an
+uneven one. Check the resulting total against the stated rounding and remainder
+rule. Flag a material choice left open without a question for the owner.
+
 Answer in exactly this form, with nothing before it:
 
 ## A. Checklist
