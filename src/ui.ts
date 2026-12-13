@@ -124,6 +124,18 @@ const SIZES_W: number[] = UI_WIDTHS.split(' ').map(Number);
 
 // ── gates, design, layout ───────────────────────────────────────────────────
 
+/** The visual review follows the capture, so unchanged screenshots keep their review. */
+export function uiReviewProblem(pdir: string, p: string, check: CheckState): string {
+  const review = `${pdir}/${p}-UI-REVIEW.md`;
+  if (!isFile(review)) return 'the visual review has not been done';
+  if (check !== 'passed') return '';
+  const capture = uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture');
+  const reviewed = uiFm(review, 'capture');
+  if (reviewed === '' && uiApprovalState(pdir, p) === 'ok') return ''; // Legacy approved review.
+  if (capture !== '' && reviewed === capture) return '';
+  return reviewed === '' ? 'the visual review does not name this capture' : 'the visual review describes older pictures';
+}
+
 /** gsd_ui_gates — any checkout → warn | strict | off */
 export function uiGates(checkout: string, env?: NodeJS.ProcessEnv): 'warn' | 'strict' | 'off' {
   let v = confGet(findMain(checkout, env), 'ui_gates');

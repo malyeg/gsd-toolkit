@@ -317,7 +317,9 @@ test('gsdt-ui look and approve', () => {
   w(LOOK, read(LOOK).replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture').replace(/^- Q1: $/gm, '- Q1: fixed — the title wraps now'));
   statusR();
   has('every line answered → complete', OUT.v, 'look        complete');
-  has('…the approval is the open step', OUT.v, 'open        ui-approve: the user has not approved the pages');
+  has('…the visual review is the open step', OUT.v, 'open        ui-review: the visual review has not been done');
+  w(path.join(PD, '05-UI-REVIEW.md'), '---\ncapture: capB\n---\n');
+  is('shows the reviewed gallery before approval', g('gsdt-ui', ['sheet', '5'], R).status, 0);
   r = g('gsdt-ui', ['approve', '5'], R);
   is('approve → exit 0', r.status, 0);
   is('the approval names the capture', `${status(APPR)}/${fmv(APPR, 'capture')}`, 'approved/capB');
@@ -692,7 +694,7 @@ test('gsdt-bootstrap-repo: --no-ui and the instructions', () => {
   has('the rules (gsdt-rules) carry the screens rule', rules, 'Screens: every screen uses the design system');
   has('the flow order names the UI steps', rules, 'design');
   has('…the checks of the built pages', rules, 'with screens: UI check, UI look, owner test → verify work');
-  has('…the approval after the code review', rules, 'with screens: UI approval, UI review');
+  has('…the approval after the visual review', rules, 'with screens: UI review, UI approval');
   has('…and try it before you show it', rules, 'Try it before you show it');
   has('…and the commands', rules, 'gsdt-ui check <N>');
   fileHasnt('.gsd.conf leaves ui_gates at the default', path.join(plain, '.gsd.conf'), /^ui_gates/m);

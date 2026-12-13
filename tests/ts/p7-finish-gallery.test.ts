@@ -36,6 +36,7 @@ function project(t: TestContext) {
     'app.css': 'body { color: black; }\n',
     '.planning/design/DESIGN.md': '- R1: Readable headings\n',
     [`${phasePath}/01-UI-SPEC.md`]: '# Catalog\n',
+    [`${phasePath}/01-UI-REVIEW.md`]: '---\ncapture: cap1\n---\n\n# Visual review\n',
     [`${phasePath}/01-UI-CHECK.md`]: '---\nstatus: passed\ncapture: cap1\n---\n\n## Shots\n\n- / | 375 | home-375.png\n',
     [`${phasePath}/01-UI-LOOK.md`]: '---\ncapture: cap1\n---\n\n## / at 375px\n\n- R1: ok — The catalog heading is readable on a phone.\n',
   });
@@ -50,6 +51,7 @@ function project(t: TestContext) {
 }
 
 function legacyApproval(worktree: string): void {
+  rmSync(path.join(worktree, phasePath, '01-UI-REVIEW.md'));
   write(path.join(worktree, phasePath, '01-UI-APPROVAL.md'), '---\nstatus: approved\ncapture: cap1\nby: Owner\napproved: 2026-12-13\n---\n');
   commitAll(worktree, 'approve the UI using the legacy record');
 }
@@ -144,6 +146,7 @@ test('approval refuses changed image bytes from the native capture', (t) => {
   const capture = captureDigest(gallery, ['home-375.png']).slice(0, 12);
   write(check, readFileSync(check, 'utf8').replace('capture: cap1', `capture: ${capture}\nrunner: playwright`));
   write(look, readFileSync(look, 'utf8').replace('capture: cap1', `capture: ${capture}`));
+  write(path.join(phaseDir, '01-UI-REVIEW.md'), `---\ncapture: ${capture}\n---\n`);
   const reviewedSheet = ui(side, worktree, 'sheet', '1');
   assertGallery(reviewedSheet);
 
@@ -189,4 +192,35 @@ test('a failed new check never presents the previously approved gallery as its s
   assert.match(sheet.stderr, /no sheet yet/);
   assert.equal(sheet.stdout, '');
   assertGallery(approvedSheet);
+});
+
+test('approval requires a sheet shown after the visual review of this capture', (t) => {
+  const { side, worktree, gallery } = project(t);
+  const phaseDir = path.join(worktree, phasePath);
+  const review = path.join(phaseDir, '01-UI-REVIEW.md');
+  rmSync(review);
+  const preview = ui(side, worktree, 'sheet', '1');
+  assertGallery(preview);
+  const beforeReview = runUI(side, worktree, 'approve', '1');
+  assert.match(beforeReview.stderr, /visual review has not been done/);
+  write(review, '---\ncapture: cap1\n---\n');
+  const withoutShowing = runUI(side, worktree, 'approve', '1');
+  assert.match(withoutShowing.stderr, /reviewed gallery has not been shown/);
+  assert.equal(ui(side, worktree, 'sheet', '1'), preview);
+  assert.ok(ui(side, worktree, 'approve', '1').includes(preview));
+
+  for (const name of ['01-UI-CHECK.md', '01-UI-LOOK.md']) {
+    const file = path.join(phaseDir, name);
+    write(file, readFileSync(file, 'utf8').replace('capture: cap1', 'capture: cap2'));
+  }
+  writeFileSync(path.join(gallery, 'home-375.png'), galleryFiles['accept/a1-1.png']);
+  const updatedPreview = ui(side, worktree, 'sheet', '1');
+  assert.notEqual(updatedPreview, preview);
+  assert.match(runUI(side, worktree, 'approve', '1').stderr, /visual review describes older pictures/);
+  write(review, '---\ncapture: cap2\n---\n');
+  assert.match(runUI(side, worktree, 'approve', '1').stderr, /gallery changed since it was shown/);
+  assert.equal(ui(side, worktree, 'sheet', '1'), updatedPreview);
+  assert.ok(ui(side, worktree, 'approve', '1').includes(updatedPreview));
+  assert.match(readFileSync(path.join(phaseDir, '01-UI-APPROVAL.md'), 'utf8'), /^capture: cap2$/m);
+  assertGallery(preview);
 });

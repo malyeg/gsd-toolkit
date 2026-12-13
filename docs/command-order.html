@@ -332,7 +332,7 @@
 
         <div class="branch">
           <span class="dash"></span>
-          <span class="opt"><span class="n-cmd">gsdt-ui approve N → /gsd-ui-review N</span><span class="n-sub">if it has screens, after code fixes</span></span>
+          <span class="opt"><span class="n-cmd">/gsd-ui-review N → gsdt-ui approve N</span><span class="n-sub">if it has screens, after code fixes</span></span>
         </div>
 
         <div class="node">
@@ -411,7 +411,7 @@
       <li class="step">
         <span class="num">9</span>
         <span class="cmd">/gsd-verify-work N</span>
-        <span class="why">Agent-driven UAT checks the phase promises and records the result. The agent starts the app and tries every item itself first (with <code>workflow.deep_verify</code> on, which <code>gsdt-start</code> sets, a helper clicks through the new screens in a browser); you are asked only what it could not check. After a passed owner test (step 9), of what was agreed you are asked only its unclear lines. Do not add an unconditional fourth approval gate.</span>
+        <span class="why">Agent-driven UAT checks the phase promises and records the result. The agent starts the app and tries every item itself first (with <code>workflow.deep_verify</code> on, which <code>gsdt-start</code> sets, a helper clicks through the new screens in a browser); you are asked only what it could not check. After a passed owner test (step 8), of what was agreed you are asked only its unclear lines. Do not add an unconditional fourth approval gate.</span>
       </li>
 
       <li class="step">
@@ -423,7 +423,7 @@
       <li class="step">
         <span class="num">11</span>
         <span class="cmd">/gsd-ui-review N<span class="tag tag-fe">screens only</span></span>
-        <span class="why">The pages were checked, looked at and owner-tested in step 9 (a code fix since then means a new check). Now you look at the sheet (the owner test's lines on top, then the jobs, as strips of pictures, each with a link to try it) and say yes (<code>gsdt-ui approve N</code>). Then the review scores the built screens and compares them with the chosen sketch. Do it after the code review, not before.</span>
+        <span class="why">The visual reviewer compares the built screens with the chosen sketch. After any visual fixes, refresh the checks and review the final pictures. Show the owner that gallery with <code>gsdt-ui sheet N</code>. Record their yes with <code>gsdt-ui approve N</code>.</span>
       </li>
 
       <li class="step">

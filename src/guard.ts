@@ -404,13 +404,13 @@ export function guard(opts: GuardOpts): GuardResult {
       const step = gate.slice(0, gate.includes('|') ? gate.indexOf('|') : undefined);
       if (step === 'ui-check' || step === 'ui-look') return uiBlock(`the pages checked first — ${gate.slice(gate.lastIndexOf('|') + 1)}`, uiStepCmd(step, N));
     } else if (cmd === 'gsd-ui-review') {
-      // check → look → approval, each for the pages as they are now. A phase
+      // Check and look precede review. Owner approval follows review. A phase
       // whose UI review is already on the base branch predates these steps.
       if (pdir === '') return uiBlock('a phase folder with the UI check of the built pages', `gsdt-ui check ${N}`);
       if (!uiExempt(dir, pdir, P, env)) {
         const gate = uiGate(dir, pdir, P, '', env);
-        if (gate !== '') {
-          const step = gate.slice(0, gate.includes('|') ? gate.indexOf('|') : undefined);
+        const step = gate.slice(0, gate.includes('|') ? gate.indexOf('|') : undefined);
+        if (step === 'ui-check' || step === 'ui-look') {
           return uiBlock(`the UI steps before it — ${gate.slice(gate.lastIndexOf('|') + 1)}`, uiStepCmd(step, N));
         }
       }

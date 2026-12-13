@@ -2,13 +2,13 @@
 
 ## Resume here
 
-**Phase 3 is in progress.** The disposable calculator replay, browser execution report and merge-time UAT reminders are implemented. Next, finish checking visual review and final owner approval on unchanged and changed captures. The owner deferred paid comparisons until after the final changes. Phase 2’s local fixtures remain available via `node --test tests/node/fake-ab-context-replay.test.ts`.
+**Phase 3 is complete locally. The paid pilots are paused at the owner's request.** The [one-phase calculator brief](../tests/fixtures/fake-ab/one-phase-brief.md) is ready for a future before-and-after run. When the owner elects to run it, agree on an enforceable ceiling and run both versions from the same clean starter. The original simulations remain available for reference.
 
 **Worktree:** `/Users/siminds-ops/projects/gsd-toolkit/.claude/worktrees/fix-fake-ab-findings`
 
 **Branch:** `fix-fake-ab-findings`. Implementation baseline for the 12 numbered findings: `145887f`.
 
-**Last checkpoint:** 2026-12-13. Phase 1 landed locally in `0ffcd54` and `4a2cf8b`. Phase 2’s local implementation is `5c6044a`. Its fixtures and instructions cover context reuse, fresh sessions, changed skill versions and lost context. The original simulations remain available for comparison.
+**Last checkpoint:** 2026-12-13. The local toolkit changes cover durable approval evidence, verifier freshness, versioned skill reuse, requirements limits and rounding, browser evidence, deferred UAT and visual review before final approval. Automated browser evidence leaves physical-phone observations open.
 
 From a new session, open the worktree above, read this file, run `git status -sb` and `git log -5 --oneline`, then continue the next action. From the main checkout, `git show fix-fake-ab-findings:docs/plan-fake-ab-follow-up.md` also retrieves the committed plan.
 
@@ -19,10 +19,10 @@ From a new session, open the worktree above, read this file, run `git status -sb
 | 0. Baseline | Complete | All 12 original findings audited, local fixes through `145887f`, and all 34 Codex invocations analyzed. Preserve the open live-verification items in phase 6. |
 | 1. Preserve approval evidence and verify the final revision | Complete | Approved gallery remains readable after worktree cleanup. Changing a covered file surfaces stale verification and identifies the affected evidence. A clean retry is safe. |
 | 2. Reduce repeated context | Local replay complete · paid replay deferred | Prepare local fixtures for p2.0 and p2.3. Scope skill reuse to the current context and version. Return concise helper results with accessible full diagnostics. Demonstrate unchanged gate progression, and retain these cases for a later targeted comparison if needed. |
-| 3. Strengthen requirements, browser evidence and approval order | In progress | Requirements explicitly settle business limits and rounding. Browser checks record what ran. The owner sees the final capture after visual fixes. Device deferrals remain visible at merge. |
-| 4. Pilot targeted TDD | Queued after 3 | Compare two runs of one calculator slice, from the same approved example through acceptance. Record red-to-green evidence, defects, usage and time including rework. |
-| 5. Pilot process sizing and review budgets | Queued | Run two separate comparisons. First vary the phase structure for the tiny app. Then vary the limit on repeated reviews of the same unresolved finding. Document adopt, revise or drop for each proposal. |
-| 6. Verify the integrated workflow | Queued | Run the updated toolkit through fresh Claude and Codex simulations. Verify the original 12 findings, with explicit evidence for helper completion and transfer scope. Publish the comparison and remaining device or provider limitations in the simulation audit. |
+| 3. Strengthen requirements, browser evidence and approval order | Complete locally | Requirements explicitly settle business limits and rounding. Browser checks record what ran. The owner sees the final capture after visual fixes. Device deferrals remain visible at merge. |
+| 4. Pilot targeted TDD | Paid pilot deferred | Compare two runs of one calculator slice, from the same approved example through acceptance. Record red-to-green evidence, defects, usage and time including rework. |
+| 5. Pilot process sizing and review budgets | Paid pilots deferred | Run two separate comparisons. First vary the phase structure for the tiny app. Then vary the limit on repeated reviews of the same unresolved finding. Document adopt, revise or drop for each proposal. |
+| 6. Verify the integrated workflow | Live simulation deferred | Run the updated toolkit through fresh Claude and Codex simulations. Verify the original 12 findings, with explicit evidence for helper completion and transfer scope. Publish the comparison and remaining device or provider limitations in the simulation audit. |
 
 ## Implementation notes
 
@@ -61,5 +61,6 @@ Broad helper delegation and headless session restarts stay deferred pending meas
 | 2026-12-13 | 2 → 3 | Owner deferred paid runs and proposed a final one-phase calculator comparison. Local implementation and regression checkpoint `16e5971`. | Begin phase 3 locally with requirements and worked examples. |
 | 2026-12-13 | 3 requirements | Updated the draft and reviewer instructions after `a91f34d`. The writer sources the business limit and gives boundary examples. The reviewer checks exact and uneven splits against the agreed rounding rule. | Exercise browser evidence and outstanding device checks in a disposable fixture. |
 | 2026-12-13 | 3 browser and device evidence | From `a2a2961`, [the disposable calculator command](../tests/fixtures/fake-ab/README.md) passed 15 development and four production browser checks. TAP also counts two enclosing tests. The toolkit lists executed check IDs per page and viewport. A missing Chromium binary exits 2 with an error report. Normal finish displays the names of skipped or deferred UAT checks and the path to their report. Replaying the historical UAT surfaced all three deferred phone observations. | Verify the visual review and owner approval order before closing phase 3. |
+| 2026-12-13 | 3 approval and pilot handoff | Following `f03ba0d`, flow routes visual review before final owner approval. Previewing a gallery before review cannot supply the required showing. CLI tests cover an unchanged capture and a later changed capture. The real Chromium toolkit suite passed 17 tests (264 assertions). The disposable calculator replay passed 19 substantive checks. The [comparison brief](../tests/fixtures/fake-ab/one-phase-brief.md) fixes the inputs and expected results for both versions. Its $1,000 and 12-person limits are proposed fixture assumptions. | Paid pilots stay paused until the owner chooses to start the comparison. |
 
 At each completed work chunk or pause, update **Resume here** and the phase status. Append one row with the date, commit or worktree state, relevant test or artifact, and the exact next action. Record failed attempts or pending owner decisions that affect that action. Commit the tracker update with the work it describes so a new session can recover both.

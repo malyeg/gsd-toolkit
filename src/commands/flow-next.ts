@@ -19,7 +19,7 @@ import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, sessionProvider } from '../provider.ts';
-import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiScreensAnswer, uiTasks } from '../ui.ts';
+import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
@@ -86,8 +86,8 @@ Order:
                an owner test committed after the last UAT with unclear
                lines opens it again for those lines)
   code-review  <P>-REVIEW.md; not clean → <P>-REVIEW-FIX  /gsd-code-review [--fix]
+  ui-review    <P>-UI-REVIEW.md names the final capture  /gsd-ui-review
   ui-approve   <P>-UI-APPROVAL.md names that capture      gsdt-ui sheet, gsdt-ui approve
-  ui-review    <P>-UI-REVIEW.md (screens only)            /gsd-ui-review
   validate     <P>-VALIDATION.md nyquist_compliant: true,  /gsd-validate-phase
                or a "## Validation Audit" with its result
                under it (manual-only left)
@@ -721,18 +721,22 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('code-review', `/gsd-code-review ${N} --fix`, '', '', `REVIEW.md status: ${st}`);
     }
   }
+  if (UI === 'yes') {
+    const check = uiCheckState(REPO, pd, P, 'nostale');
+    const review = GATES === 'off' || uiExempt(REPO, pd, P) ? '' : uiReviewProblem(pd, P, check);
+    if (review !== '' || !has('UI-REVIEW.md')) {
+      let rvNote = 'phase has screens';
+      if (GATES !== 'off' && check === 'passed') {
+        rvNote = `${review || rvNote}: hold the pictures in ${P}-SHOTS/ and ${P}-UI-LOOK.md against the chosen sketch and the layout rules in ${P}-LAYOUT.md / DESIGN.md, and the walked jobs against the ease rules. Record the reviewed capture in the frontmatter of ${P}-UI-REVIEW.md only after any visual fixes and rechecks`;
+      }
+      emit('ui-review', `/gsd-ui-review ${N}`, '', '', rvNote);
+    }
+  }
   // 11 ui-approve — the user sees the sheet only after the agent checked,
-  // looked at and walked the pages (above) and the code review is done.
+  // looked at, walked and reviewed the pages.
   if (gstep === 'ui-check' || gstep === 'ui-look' || gstep === 'ui-approve') {
     const why = gstep === 'ui-approve' ? gwhy : 'after the look';
     emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet (the jobs come first, step by step, each with a link to try it) and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>" (only on the user's word; the reason says who said it)`, why);
-  }
-  if (UI === 'yes' && !has('UI-REVIEW.md')) {
-    let rvNote = 'phase has screens';
-    if (GATES !== 'off' && uiCheckState(REPO, pd, P, 'nostale') === 'passed') {
-      rvNote = `phase has screens: hold the pictures in ${P}-SHOTS/ and ${P}-UI-LOOK.md against the chosen sketch and the layout rules in ${P}-LAYOUT.md / DESIGN.md, and the walked jobs against the ease rules, not only the code`;
-    }
-    emit('ui-review', `/gsd-ui-review ${N}`, '', '', rvNote);
   }
   // 11b validate — every requirement gets a test (/gsd-validate-phase), after
   // all code fixes so the tests see the final code; before secure, the last

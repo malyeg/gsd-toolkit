@@ -37,6 +37,7 @@ import {
   uiGates,
   uiGlobalRoot,
   uiInputsState,
+  uiReviewProblem,
   uiLayoutState,
   uiLayoutTemplate,
   uiLookAnswers,
@@ -472,7 +473,7 @@ function run(argv: string[]): number {
   const CHECK_MD = `${PD}/${P}-UI-CHECK.md`;
   const LOOK_MD = `${PD}/${P}-UI-LOOK.md`;
   const APPROVAL_MD = `${PD}/${P}-UI-APPROVAL.md`;
-  function approvalGallery(show: boolean): { sheet: string; record: string } {
+  function approvalGallery(mode: 'show' | 'preview' | 'approve'): { sheet: string; record: string } {
     const sheet = path.join(SHOTS_DIR, 'index.html');
     const html = readFileSync(sheet, 'utf8');
     const withAccept = acceptSheetApply(html, acceptSheetBlock(PD, P));
@@ -482,9 +483,12 @@ function run(argv: string[]): number {
     const dir = git(repoDir, ['rev-parse', '--absolute-git-dir']);
     if (dir.status !== 0) throw new Error('could not locate the worktree Git directory');
     const shown = path.join(chomp(dir.stdout), `gsdt-shown-gallery-${P}`);
-    if (show) writeFileSync(shown, gallery.record);
-    else if (isFile(shown) && readFileSync(shown, 'utf8') !== gallery.record) {
-      throw new Error(`the gallery changed since it was shown. Show gsdt-ui sheet ${N} and ask for approval again`);
+    if (mode === 'show') writeFileSync(shown, gallery.record);
+    if (mode === 'approve') {
+      if (!isFile(shown)) throw new Error(`the reviewed gallery has not been shown. Run gsdt-ui sheet ${N} and ask for approval`);
+      if (readFileSync(shown, 'utf8') !== gallery.record) {
+        throw new Error(`the gallery changed since it was shown. Show gsdt-ui sheet ${N} and ask for approval again`);
+      }
     }
     return gallery;
   }
@@ -561,7 +565,10 @@ function run(argv: string[]): number {
       else if (uiExempt(repoDir, PD, P)) out('open        nothing — the UI review of this phase is already on the base branch\n');
       else {
         const gate = uiGate(repoDir, PD, P);
-        if (gate !== '') out(`open        ${gate.slice(0, gate.indexOf('|') < 0 ? gate.length : gate.indexOf('|'))}: ${gate.slice(gate.lastIndexOf('|') + 1)}\n`);
+        const step = gate.split('|')[0];
+        const review = uiCheckState(repoDir, PD, P) === 'passed' && (step === '' || step === 'ui-approve') ? visualReviewProblem() : '';
+        if (review !== '') out(`open        ui-review: ${review}\n`);
+        else if (step !== '') out(`open        ${step}: ${gate.slice(gate.lastIndexOf('|') + 1)}\n`);
         else out('open        nothing\n');
       }
       return 0;
@@ -578,7 +585,11 @@ function run(argv: string[]): number {
       let sheet = `${SHOTS_DIR}/index.html`;
       try {
         if (isFile(sheet)) {
-          if (uiFm(CHECK_MD, 'status') === 'passed') sheet = approvalGallery(true).sheet;
+          if (uiFm(CHECK_MD, 'status') === 'passed') {
+            const step = uiGate(repoDir, PD, P).split('|')[0];
+            const ready = step !== 'ui-check' && step !== 'ui-look' && visualReviewProblem() === '';
+            sheet = approvalGallery(ready ? 'show' : 'preview').sheet;
+          }
         } else if (uiFm(CHECK_MD, 'status') === 'passed' && uiFm(APPROVAL_MD, 'status') === 'approved' && uiApprovalState(PD, P) === 'ok') {
           sheet = preserveApproval(repoDir, PD, P);
         } else {
@@ -810,6 +821,11 @@ function run(argv: string[]): number {
     return 0;
   }
 
+  function visualReviewProblem(): string {
+    if (uiGates(repoDir) === 'off' || uiExempt(repoDir, PD, P)) return '';
+    return uiReviewProblem(PD, P, 'passed');
+  }
+
   function doApprove(): number {
     const who = git(repoDir, ['config', 'user.name']).stdout.replace(/\n+$/, '') || 'unknown';
     if (waiving) {
@@ -827,10 +843,12 @@ function run(argv: string[]): number {
   (if the user does not want to look: gsdt-ui approve ${N} --waive "<reason>")`);
     }
     if (uiCheckState(repoDir, PD, P) !== 'passed') die(`the check was skipped, so there are no pictures to approve — gsdt-ui approve ${N} --waive "<reason>"`);
+    const why = visualReviewProblem();
+    if (why !== '') die(`not ready for approval — ${why}. Run /gsd-ui-review ${N} before showing the sheet`);
     const cap = uiFm(CHECK_MD, 'capture');
     let gallery;
     try {
-      gallery = approvalGallery(false);
+      gallery = approvalGallery('approve');
     } catch (e) {
       die(`could not preserve capture ${cap}: ${(e as Error).message}`);
     }

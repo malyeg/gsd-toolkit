@@ -358,7 +358,16 @@ test('gsdt-ui: src/commands/ui.ts, step by step', async () => {
     { label: 'look: new capture carries was: lines', argv: ['look', '5'], rc: 0 },
     { label: 'status: open after was', argv: ['status', '5'] },
     { label: 'look: every line answered', argv: ['status', '5'], pre: answerAll, expect: /look        complete/ },
-    { label: 'approve', argv: ['approve', '5'], rc: 0, expect: /records the approval of capture capB/ },
+    {
+      label: 'approve',
+      argv: ['approve', '5'],
+      pre: (w) => {
+        write(path.join(w.pd, '05-UI-REVIEW.md'), '---\ncapture: capB\n---\n');
+        sh(w.app, w.bin, ['sheet', '5']);
+      },
+      rc: 0,
+      expect: /records the approval of capture capB/,
+    },
     {
       label: 'status after approval, committed',
       argv: ['status', '5'],

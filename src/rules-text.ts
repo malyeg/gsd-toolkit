@@ -14,7 +14,7 @@ Inside the worktree, run \`gsdt-flow-next <N>\` before every phase action:
 discuss → UI decision → with screens: design
 system, layout (sketch), UI phase → plan → independent review → replan →
 execute → verifier/gap loop → with screens: UI check, UI look, owner test → verify work →
-code review/fix → with screens: UI approval, UI review → security → done. The human decisions are discuss,
+code review/fix → with screens: UI review, UI approval → security → done. The human decisions are discuss,
 the design system and sketch, UI approval, and review findings. Never bypass a guard unless the user explicitly requests
 \`GSD_SKIP_GUARD=1\`.
 
