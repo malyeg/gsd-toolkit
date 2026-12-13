@@ -1,0 +1,287 @@
+{
+  "full": {
+    "sha256": {
+      "index.html": "a18e6a23c783cd4258a16196635d559e6299fb2aae9d35ddc70ce82195376444",
+      "style.html": "87e8334eae7df1efc8b57c2f2b459dfbf933e7a9f3852e0a95f6595a8f538b0c",
+      "styles.css": "5ad44ce95dfbfdad4011aa9b97235306529d3fca710a4f233b0ee879546b6530",
+      "src/main.ts": "e79abcbd9372ce43cdadd06f371c075c127a881b6aaab8998c9a390608412cf7",
+      "src/split.ts": "7299c25a84eb70e61adf80d46beb344cc7998e165cb0faba558a948b784dd082",
+      "dist/main.js": "75d57facbfa773461cfce67dc37f2fb76c0edfd9976ed0ddee91f92f0bd6706a",
+      "dist/split.js": "a91baee161db60ade1f7073aa8af6cd07cfcdfbfa48f00886ce3e43c38fd552a"
+    },
+    "steps": {
+      "ui_check": {
+        "seconds": 9.316,
+        "exit": 0
+      },
+      "accept_walk": {
+        "seconds": 14.003,
+        "exit": 0
+      },
+      "independent": {
+        "seconds": 0.64,
+        "exit": 0
+      },
+      "edit_assertion": {
+        "seconds": 0.467,
+        "exit": 0
+      }
+    },
+    "cases": [
+      {
+        "bill": "12.00",
+        "people": "3",
+        "expectedEach": "4.00",
+        "expectedExtra": "0.00",
+        "invalidField": null,
+        "pass": true
+      },
+      {
+        "bill": "10.00",
+        "people": "3",
+        "expectedEach": "3.34",
+        "expectedExtra": "0.02",
+        "invalidField": null,
+        "pass": true
+      },
+      {
+        "bill": "10.00",
+        "people": "0",
+        "expectedEach": null,
+        "expectedExtra": null,
+        "invalidField": "people",
+        "pass": true
+      },
+      {
+        "bill": "10.00",
+        "people": "2",
+        "expectedEach": "5.00",
+        "expectedExtra": "0.00",
+        "invalidField": null,
+        "pass": true
+      },
+      {
+        "bill": "1000.00",
+        "people": "12",
+        "expectedEach": "83.34",
+        "expectedExtra": "0.08",
+        "invalidField": null,
+        "pass": true
+      },
+      {
+        "bill": "1000.01",
+        "people": "12",
+        "expectedEach": null,
+        "expectedExtra": null,
+        "invalidField": "bill",
+        "pass": true
+      },
+      {
+        "bill": "0.01",
+        "people": "1",
+        "expectedEach": "0.01",
+        "expectedExtra": "0.00",
+        "invalidField": null,
+        "pass": true
+      },
+      {
+        "bill": "0.00",
+        "people": "1",
+        "expectedEach": null,
+        "expectedExtra": null,
+        "invalidField": "bill",
+        "pass": true
+      },
+      {
+        "bill": "1.001",
+        "people": "1",
+        "expectedEach": null,
+        "expectedExtra": null,
+        "invalidField": "bill",
+        "pass": true
+      },
+      {
+        "bill": "12.00",
+        "people": "13",
+        "expectedEach": null,
+        "expectedExtra": null,
+        "invalidField": "people",
+        "pass": true
+      },
+      {
+        "bill": "12.00",
+        "people": "2.5",
+        "expectedEach": null,
+        "expectedExtra": null,
+        "invalidField": "people",
+        "pass": true
+      }
+    ],
+    "diagnostics": {
+      "narrowLayout": {
+        "width": 320,
+        "scrollWidth": 320,
+        "pass": true
+      },
+      "keyboard": {
+        "bill": true,
+        "people": true,
+        "pass": true
+      },
+      "externalRequests": [],
+      "offlineCalculation": {
+        "pass": true
+      }
+    },
+    "errors": [],
+    "editAssertion": {
+      "message": "The bill cannot exceed $1,000.00.",
+      "result": "Fix the field marked in red to see the split.",
+      "otherMessage": "Enter a bill from $0.01 to $1,000.00, in whole cents.",
+      "restored": true
+    }
+  },
+  "targeted": {
+    "sha256": {
+      "index.html": "a18e6a23c783cd4258a16196635d559e6299fb2aae9d35ddc70ce82195376444",
+      "style.html": "87e8334eae7df1efc8b57c2f2b459dfbf933e7a9f3852e0a95f6595a8f538b0c",
+      "styles.css": "5ad44ce95dfbfdad4011aa9b97235306529d3fca710a4f233b0ee879546b6530",
+      "src/main.ts": "e79abcbd9372ce43cdadd06f371c075c127a881b6aaab8998c9a390608412cf7",
+      "src/split.ts": "7299c25a84eb70e61adf80d46beb344cc7998e165cb0faba558a948b784dd082",
+      "dist/main.js": "75d57facbfa773461cfce67dc37f2fb76c0edfd9976ed0ddee91f92f0bd6706a",
+      "dist/split.js": "a91baee161db60ade1f7073aa8af6cd07cfcdfbfa48f00886ce3e43c38fd552a"
+    },
+    "steps": {
+      "scoped_walk": {
+        "seconds": 2.528,
+        "exit": 0
+      },
+      "independent": {
+        "seconds": 0.621,
+        "exit": 0
+      },
+      "edit_assertion": {
+        "seconds": 0.471,
+        "exit": 0
+      }
+    },
+    "cases": [
+      {
+        "bill": "12.00",
+        "people": "3",
+        "expectedEach": "4.00",
+        "expectedExtra": "0.00",
+        "invalidField": null,
+        "pass": true
+      },
+      {
+        "bill": "10.00",
+        "people": "3",
+        "expectedEach": "3.34",
+        "expectedExtra": "0.02",
+        "invalidField": null,
+        "pass": true
+      },
+      {
+        "bill": "10.00",
+        "people": "0",
+        "expectedEach": null,
+        "expectedExtra": null,
+        "invalidField": "people",
+        "pass": true
+      },
+      {
+        "bill": "10.00",
+        "people": "2",
+        "expectedEach": "5.00",
+        "expectedExtra": "0.00",
+        "invalidField": null,
+        "pass": true
+      },
+      {
+        "bill": "1000.00",
+        "people": "12",
+        "expectedEach": "83.34",
+        "expectedExtra": "0.08",
+        "invalidField": null,
+        "pass": true
+      },
+      {
+        "bill": "1000.01",
+        "people": "12",
+        "expectedEach": null,
+        "expectedExtra": null,
+        "invalidField": "bill",
+        "pass": true
+      },
+      {
+        "bill": "0.01",
+        "people": "1",
+        "expectedEach": "0.01",
+        "expectedExtra": "0.00",
+        "invalidField": null,
+        "pass": true
+      },
+      {
+        "bill": "0.00",
+        "people": "1",
+        "expectedEach": null,
+        "expectedExtra": null,
+        "invalidField": "bill",
+        "pass": true
+      },
+      {
+        "bill": "1.001",
+        "people": "1",
+        "expectedEach": null,
+        "expectedExtra": null,
+        "invalidField": "bill",
+        "pass": true
+      },
+      {
+        "bill": "12.00",
+        "people": "13",
+        "expectedEach": null,
+        "expectedExtra": null,
+        "invalidField": "people",
+        "pass": true
+      },
+      {
+        "bill": "12.00",
+        "people": "2.5",
+        "expectedEach": null,
+        "expectedExtra": null,
+        "invalidField": "people",
+        "pass": true
+      }
+    ],
+    "diagnostics": {
+      "narrowLayout": {
+        "width": 320,
+        "scrollWidth": 320,
+        "pass": true
+      },
+      "keyboard": {
+        "bill": true,
+        "people": true,
+        "pass": true
+      },
+      "externalRequests": [],
+      "offlineCalculation": {
+        "pass": true
+      }
+    },
+    "errors": [],
+    "editAssertion": {
+      "message": "The bill cannot exceed $1,000.00.",
+      "result": "Fix the field marked in red to see the split.",
+      "otherMessage": "Enter a bill from $0.01 to $1,000.00, in whole cents.",
+      "restored": true
+    }
+  },
+  "changedPicturesComparedWithUnedited": [
+    "a4-5.png",
+    "a4-6.png",
+    "a6-0.png"
+  ]
+}

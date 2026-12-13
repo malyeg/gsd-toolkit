@@ -81,7 +81,11 @@ breakdown is missing. Claude output before a final result is reported only when
 a completed stream message supplies it. Treat the Claude whole-tree counters
 and estimated cost as an alternative view of the same Claude usage and avoid
 adding them to the parent or helper counters. If Claude resets the conversation, the report lists the whole-tree snapshots
-for the separate sessions. The Codex JSON stream may omit
+for the separate sessions. An empty receipt from a local command such as
+`/clear` leaves token usage and cost unknown. For an older journal that lacks
+session boundary records, replay the preserved provider stream to recover
+those boundaries and use the original journal for timing and exit status. The
+Codex JSON stream may omit
 all usage when a turn stops before completion. A completed process alone
 provides no evidence about provider usage or billed cost. See [Claude usage and cost tracking](https://code.claude.com/docs/en/agent-sdk/cost-tracking.md) and [Codex token accounting](https://github.com/openai/symphony/blob/main/elixir/docs/token_accounting.md).
 
