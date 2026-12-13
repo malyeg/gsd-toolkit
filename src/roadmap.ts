@@ -35,6 +35,9 @@ function readLinesEol(file: string): { lines: string[]; eol: '\r\n' | '\n' } | n
 
 // ── roadmap-audit.pl ────────────────────────────────────────────────────────
 
+// GSD Core can write a padded heading and an unpadded Progress row for one phase.
+const phaseKey = (phase: string): string => phase.replace(/\b0+(?=\d)/g, '');
+
 type Box = { tick: string; own: string | null; text: string };
 
 const ownPhaseRe = new RegExp(`\\*\\*Phase${S}+${NUM}${S}*:`);
@@ -57,7 +60,7 @@ export function roadmapAuditBytes(file: string): string {
   if (raw === null) return '';
   const L = raw.map((l) => (l.endsWith('\n') ? l.slice(0, -1) : l)); // chomp
   const detail: string[] = [];
-  const rowFor = new Map<string, number>();
+  const rowFor = new Set<string>();
   const boxes: Box[] = [];
   const progress = new Set<string>();
   let inTable = false;
@@ -69,13 +72,13 @@ export function roadmapAuditBytes(file: string): string {
     if (b) {
       const own = ownPhase(l);
       boxes.push({ tick: b[1] as string, own, text: l });
-      if (own !== null && !rowFor.has(own)) rowFor.set(own, i);
+      if (own !== null) rowFor.add(phaseKey(own));
     }
     if (tableHeadRe.test(l)) inTable = true;
     if (inTable && !l.startsWith('|')) inTable = false;
     if (inTable) {
       const p = progressRe.exec(l);
-      if (p) progress.add(p[1] as string);
+      if (p) progress.add(phaseKey(p[1] as string));
     }
   }
   const phases = [...new Set(detail)];
@@ -83,15 +86,16 @@ export function roadmapAuditBytes(file: string): string {
   for (const p of phases) {
     // 999.x = gsd-core's backlog (`/gsd-capture --backlog`): written under
     // `## Backlog` with no checklist or Progress row, by design.
+    const key = phaseKey(p);
     const backlog = parseInt(p.split('.')[0] as string, 10) === 999;
-    if (!backlog && !rowFor.has(p)) out += `NOROW|${p}\n`;
-    if (!backlog && !progress.has(p)) out += `NOPROG|${p}\n`;
-    const mine = boxes.find((x) => x.own !== null && x.own === p);
+    if (!backlog && !rowFor.has(key)) out += `NOROW|${p}\n`;
+    if (!backlog && !progress.has(key)) out += `NOPROG|${p}\n`;
+    const mine = boxes.find((x) => x.own !== null && phaseKey(x.own) === key);
     if (mine && mine.tick === 'x') continue;
-    const re = new RegExp(`-${S}*\\[ \\]${S}*[^\\n]*Phase${S}+0*${p.replace(/\./g, '\\.')}[:${SC}]`, 'i');
+    const re = new RegExp(`-${S}*\\[ \\]${S}*[^\\n]*Phase${S}+${key.split('.').map((part) => `0*${part}`).join('\\.')}[:${SC}]`, 'i');
     const hit = boxes.find((x) => x.tick === ' ' && re.test(x.text));
     if (!hit) continue;
-    if (hit.own !== null && hit.own === p) continue;
+    if (hit.own !== null && phaseKey(hit.own) === key) continue;
     let what: string;
     if (hit.own !== null) what = `Phase ${hit.own}'s`;
     else {

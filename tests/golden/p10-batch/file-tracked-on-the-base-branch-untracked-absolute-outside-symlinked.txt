@@ -738,6 +738,8 @@ branch refs/heads/batch-<DATE>-b
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -825,6 +827,8 @@ branch refs/heads/batch-<DATE>-second
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none

@@ -382,6 +382,7 @@ test('sketch: skip drops only the sketch; a look with one answer on most lines i
   has('status: agreed ok', st(), 'agreed      ok');
   rmSync(path.join(SPD, '05-UI-SPEC.md'));
   is('gsdt-ui agree with no UI-SPEC → exit 1', g('gsdt-ui', ['agree', '5', '--by', 'x: y'], S).status, 1);
+  w(path.join(SPD, '05-UI-SPEC.md'), '# spec\n');
   // check walks the jobs written under a skipped sketch
   w(SL, `user: a shopper on a phone\nsketch: skip a small change\npages: /\nurl: http://localhost:${PORT}\n\n## Tasks\n\n### T1: Buy a thing\nstart: /\nbudget: 1\n- click: Buy\n- see: Bought\n`);
   mkexec(path.join(STUB, 'runner'), RUNNER);

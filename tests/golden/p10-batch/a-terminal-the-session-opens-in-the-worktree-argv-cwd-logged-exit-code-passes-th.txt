@@ -52,6 +52,8 @@ branch refs/heads/batch-<DATE>-fix-a
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -141,6 +143,8 @@ branch refs/heads/batch-<DATE>-fix-a-2
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -251,6 +255,8 @@ branch refs/heads/batch-<DATE>-fix-a-2
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -383,6 +389,8 @@ branch refs/heads/batch-<DATE>-twice
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -528,6 +536,8 @@ branch refs/heads/batch-<DATE>-twice
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -683,6 +693,8 @@ branch refs/heads/batch-<DATE>-x
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -859,6 +871,8 @@ branch refs/heads/batch-<DATE>-x-2
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -1057,6 +1071,8 @@ branch refs/heads/batch-<DATE>-x-3
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -1265,6 +1281,8 @@ branch refs/heads/batch-<DATE>-x-3
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -1520,6 +1538,8 @@ branch refs/heads/batch-<DATE>-x-3
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -1711,6 +1731,8 @@ branch refs/heads/batch-<DATE>-in
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -1782,6 +1804,8 @@ branch refs/heads/batch-<DATE>-in
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -1864,6 +1888,8 @@ branch refs/heads/batch-<DATE>-fix-a
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
