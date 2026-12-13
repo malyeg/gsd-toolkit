@@ -122,7 +122,7 @@ export interface Palette { colors: Record<string, { target: string; count: numbe
 export interface Conf { button: Record<string, string>; expect: Record<string, string>; waivers: Waiver[]; state?: unknown; secrets?: Array<[string, string]>; style?: Palette }
 interface Finding { check: string; target: string; msg: string }
 interface Note { check: string; msg: string }
-export interface Shot { page: string; width: number; file: string; found: Finding[]; asked: Note[]; listed: Note[]; unchecked: Note[] }
+export interface Shot { checks: string[]; page: string; width: number; file: string; found: Finding[]; asked: Note[]; listed: Note[]; unchecked: Note[] }
 export interface WalkStep { n: number; label: string; file: string }
 /** one job walked at one width */
 export interface Walk { id: string; name: string; width: number; start: string; actions: number; budget: number | null; done: boolean; steps: WalkStep[]; found: Finding[]; asked: Note[]; listed: Note[] }
@@ -536,6 +536,7 @@ function contextOptions(conf: Conf, width: number, height: number): Record<strin
 }
 
 async function shoot(browser: PwBrowser, job: Job, conf: Conf, pagePath: string, [width, height]: readonly [number, number], file: string): Promise<Shot> {
+  const checks = ['C6', 'C8']; // page errors and navigation are observed even when loading fails
   const found: Finding[] = [];
   const asked: Note[] = [];
   const listed: Note[] = [];
@@ -578,6 +579,7 @@ async function shoot(browser: PwBrowser, job: Job, conf: Conf, pagePath: string,
 
   if (loaded) {
     const m: Measured = await page.evaluate(measure, { minfont: job.minfont, okImages });
+    checks.push('C1', 'C2', 'C4', 'C5');
     if (m.c1) add('C1', m.c1.target, `the page scrolls sideways by ${m.c1.over}px; the widest element ends at ${m.c1.right}px`);
     for (const s of m.c4) add('C4', s.target, `text at ${s.px}px (minimum ${job.minfont}px): "${s.text}"${s.count > 1 ? ` — ${s.count} elements` : ''}`);
     for (const b of m.c5) add('C5', b.target, `image did not load: ${b.src}`);
@@ -587,6 +589,7 @@ async function shoot(browser: PwBrowser, job: Job, conf: Conf, pagePath: string,
     if (job.axeSource) {
       try {
         const c = await contrast(page, job.axeSource);
+        checks.push('C3');
         for (const v of c.violations) add('C3', v.target, `contrast ${v.ratio ?? '?'}:1 (needs ${String(v.need ?? '4.5').replace(/:1$/, '')}:1), ${v.fg ?? '?'} on ${v.bg ?? '?'}`);
         if (c.incomplete.length) {
           asked.push({ check: 'C3', msg: cell(`contrast could not be measured for ${c.incomplete.length} element(s) (text over a picture or a gradient?): ${c.incomplete.slice(0, 5).map((n) => n.target).join('; ')}`) });
@@ -598,13 +601,19 @@ async function shoot(browser: PwBrowser, job: Job, conf: Conf, pagePath: string,
 
     const want = conf.button[pagePath];
     if (want && want !== 'none') {
-      const wrong = await mainButton(page, want, width, height).catch((e) => `could not be tested: ${firstLine(e)}`);
-      if (wrong) add('C7', want, `the main button is ${wrong}`);
+      try {
+        const wrong = await mainButton(page, want, width, height);
+        checks.push('C7');
+        if (wrong) add('C7', want, `the main button is ${wrong}`);
+      } catch (e) {
+        add('C7', want, `the main button could not be tested: ${firstLine(e)}`);
+      }
     }
     // C11 — colors and fonts that are not in the design system (the style page itself is the measure)
     if (conf.style && !samePage(job, pagePath)) {
       try {
         for (const f of drift(await page.evaluate(palette), conf.style, job.stylepage ?? '')) add(f.check, f.target, f.msg);
+        checks.push('C11');
       } catch (e) {
         unchecked.push({ check: 'C11', msg: cell(`the colors and fonts could not be read: ${firstLine(e)}`) });
       }
@@ -620,7 +629,7 @@ async function shoot(browser: PwBrowser, job: Job, conf: Conf, pagePath: string,
     add('C8', 'picture', `no picture: ${firstLine(e)}`);
   }
   await context.close();
-  return { page: pagePath, width, file: shot ? file : '', found, asked, listed, unchecked };
+  return { checks, page: pagePath, width, file: shot ? file : '', found, asked, listed, unchecked };
 }
 
 // ── a walked job (docs/plan-ux.md) ──────────────────────────────────────────
@@ -925,6 +934,7 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[], walk
     '---',
     `status: ${status}`, `capture: ${capture}`, `taken: ${taken}`, `code: ${job.code || ''}`,
     `url: ${job.url}`, `runner: ${runner}`, `axe: ${job.axever || 'none'}`,
+    `page_checks_executed: ${shots.reduce((total, s) => total + s.checks.length, 0)}`,
     `failures: ${failures.length}`, `waived: ${waived.length}`, `questions: ${questions.length}`, `unchecked: ${unchecked.length}`, `walks: ${walks.length}`,
     '---', '',
     job.mode === 'walk' ? `# UX walk: ${job.phase}` : accept ? `# Phase ${job.phase} owner test walk` : `# Phase ${job.phase} UI check`, '',
@@ -933,6 +943,7 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[], walk
     job.mode === 'walk' || accept ? 'Fields: check | page or job | width | target | what.'
       : `\`${job.shots || 'SHOTS'}/\` (local, not committed). Fields: check | page or job | width | target | what.`, '',
     ...(job.user ? [`For: ${cut(job.user)}`, ''] : []),
+    section('Page checks executed', shots.map(s => `${s.page} | ${s.width} | ${s.checks.join(', ')}`), 'No page checks ran.'),
     section('Failures', failures, 'None.'),
     section('Waived', waived, 'None.'),
     section('Questions', questions, 'None.'),

@@ -90,6 +90,8 @@ test('a clean page passes', { skip: NO_BROWSER }, () => {
   const rc = check();
   is('exit 0', rc, 0);
   is('status: passed, nothing open', `${fmv('status')}/${fmv('failures')}/${fmv('unchecked')}/${fmv('questions')}`, 'passed/0/0/0');
+  is('counts each executed check once per width', fmv('page_checks_executed'), '24');
+  is('reports the executed checks for each page width', finds('Page checks executed', '/good.html | [0-9]* | C6, C8, C1, C2, C4, C5, C3, C7$'), 3);
   is('three pictures are listed', finds('Shots', '/good.html | '), 3);
   is('…and are on disk, with the sheet', `${files(path.join(PD, '07-SHOTS')).filter((f) => /^good-html-.*\.png$/.test(f)).length}/${existsSync(path.join(PD, '07-SHOTS/index.html')) ? 'sheet' : ''}`, '3/sheet');
   fileHas('the report names the runner and its version', CHECK, /^runner: [@a-z/]* [0-9]/m);
@@ -128,6 +130,7 @@ test('one page per check', { skip: NO_BROWSER }, () => {
   is('C7 main_button: none is not reported', finds('Not checked', 'C7 | /wide.html'), 0);
   is('C8 the expected text is missing', finds('Failures', 'C8 | /error.html | 375 | expect | the text "Text that is not on the page" is not visible'), 1);
   is('C8 the page is another page (a redirect)', finds('Failures', 'C8 | /redirect.html | 375 | load | '), 1);
+  is('a 404 records only the checks that ran', finds('Page checks executed', '/nope.html | [0-9]* | C6, C8$'), 3);
   is('C8 HTTP 404', finds('Failures', 'C8 | /nope.html | 375 | load | HTTP 404'), 1);
   is('C2 clipped text is a question', finds('Questions', 'Q[0-9]* | /clip.html | 375 | C2 | possible clipped text in 1 element(s): div.box'), 1);
   is('C2 text cut with dots on purpose is not asked about', finds('Questions', '.*div.dots'), 0);
@@ -225,6 +228,15 @@ test('bad LAYOUT lines stop the run', { skip: NO_BROWSER }, () => {
   layout('pages: /good.html', 'main_button: /good.html = Go', 'main_button: /good.html = Stop');
   refuses('two main_button: lines for one page', 'main_button: has two lines for /good.html');
   is('no pictures stay after a run that could not finish', files(path.join(PD, '07-SHOTS'), ['.gitignore']).length, 0);
+});
+
+test('a missing Chromium binary records the failed launch', { skip: NO_BROWSER }, () => {
+  layout('pages: /good.html', 'main_button: Get started');
+  const r = g(['check', '7'], { GSD_PLAYWRIGHT_ROOT: PWROOT, PLAYWRIGHT_BROWSERS_PATH: path.join(W, 'no-browsers') });
+  is('the command reports an unexecuted check', r.status, 2);
+  is('the report records an error', fmv('status'), 'error');
+  fileHas('the report names the failed browser launch', CHECK, /has no browser yet/);
+  is('a failed launch carries no capture', fmv('capture'), '');
 });
 
 test("finding the project's Playwright", { skip: NO_BROWSER }, () => {

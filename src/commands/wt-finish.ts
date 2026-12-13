@@ -61,7 +61,45 @@ import { err, inherit, out } from '../stdio.ts';
 import { grepq, worktreeOf } from './wt-new.ts';
 import { preserveApproval } from '../gallery.ts';
 import { DOMAIN_DIR, domainFold } from '../domain.ts';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+
+/** Report explicitly skipped or deferred checks from the landed UAT evidence. */
+function reportDeferredUat(checkout: string, branch: string): void {
+  const phase = phaseDir(checkout, branch);
+  if (phase === null) return;
+  let files: string[];
+  try {
+    files = readdirSync(phase.pd).sort();
+  } catch {
+    return;
+  }
+  for (const name of files) {
+    if (!name.startsWith(`${phase.p}-`) || !name.endsWith('UAT.md')) continue;
+    const file = path.join(phase.pd, name);
+    if (!isFile(file)) continue;
+    let report: string;
+    try {
+      report = readFileSync(file, 'utf8');
+    } catch {
+      continue;
+    }
+    const tests = report.split(/^##[ \t]+/m).find((section) => /^Tests[ \t]*\r?\n/i.test(section));
+    if (tests === undefined) continue;
+    const checks = new Set<string>();
+    for (const test of tests.split(/^###[ \t]+/m).slice(1)) {
+      const [heading = '', ...details] = test.split(/\r?\n/);
+      const title = heading.replace(/^\d+\.[ \t]+/, '').trim();
+      const result = details.find((line) => /^[ \t]*result:/i.test(line));
+      if (title !== '' && result !== undefined && /^[ \t]*result:[ \t]*(skipped|deferred)[ \t]*$/i.test(result)) {
+        checks.add(title);
+      }
+    }
+    if (checks.size === 0) continue;
+    err(`⚠ phase ${phase.n} merged with skipped or deferred UAT checks\n`);
+    for (const title of checks) err(`  - ${title}\n`);
+    err(`  See ${path.relative(checkout, file).split(path.sep).join('/')} for follow-up.\n`);
+  }
+}
 
 /** bash `exit N` after the output so far */
 class Stop extends Error {
@@ -314,6 +352,8 @@ function run(argv: string[]): number {
   } else {
     out("• no 'origin' remote — skipping push\n");
   }
+
+  if (KIND === 'phase') reportDeferredUat(MAIN, BRANCH);
 
   // ── the knowledge base: fold the landed <P>-DOMAIN.md (docs/plan-gsdt-domain.md §8) ──
   // After the merge and the push, so it never holds a landing back; a failure only warns.

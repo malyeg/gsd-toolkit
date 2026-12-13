@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**Phase 3 is in progress.** Draft and review guidance now covers business limits and rounding examples. Next, exercise the browser verifier locally and record which checks ran, which failed to launch and which still need a physical device. The owner deferred paid comparisons until after the final changes. Phase 2’s local fixtures remain available via `node --test tests/node/fake-ab-context-replay.test.ts`.
+**Phase 3 is in progress.** The disposable calculator replay, browser execution report and merge-time UAT reminders are implemented. Next, finish checking visual review and final owner approval on unchanged and changed captures. The owner deferred paid comparisons until after the final changes. Phase 2’s local fixtures remain available via `node --test tests/node/fake-ab-context-replay.test.ts`.
 
 **Worktree:** `/Users/siminds-ops/projects/gsd-toolkit/.claude/worktrees/fix-fake-ab-findings`
 
@@ -60,5 +60,6 @@ Broad helper delegation and headless session restarts stay deferred pending meas
 | 2026-12-13 | 2 regression checks | After `d92765f`, the helper guidance and doctor snapshots were checked against the updated skills. The build passed. All 33 focused gallery, freshness, acceptance and replay tests passed. The wider run overlapped edits. Its affected acceptance, flow, helper and doctor cases passed on rerun. Eight other failing assertions reproduced at baseline `f6b198e`: five batch snapshots, the GSD upgrade notice, and two end-to-end assertions involving the missing decimal-phase Progress row. | Live comparison pending an owner-approved, enforceable usage ceiling. |
 | 2026-12-13 | 2 → 3 | Owner deferred paid runs and proposed a final one-phase calculator comparison. Local implementation and regression checkpoint `16e5971`. | Begin phase 3 locally with requirements and worked examples. |
 | 2026-12-13 | 3 requirements | Updated the draft and reviewer instructions after `a91f34d`. The writer sources the business limit and gives boundary examples. The reviewer checks exact and uneven splits against the agreed rounding rule. | Exercise browser evidence and outstanding device checks in a disposable fixture. |
+| 2026-12-13 | 3 browser and device evidence | From `a2a2961`, [the disposable calculator command](../tests/fixtures/fake-ab/README.md) passed 15 development and four production browser checks. TAP also counts two enclosing tests. The toolkit lists executed check IDs per page and viewport. A missing Chromium binary exits 2 with an error report. Normal finish displays the names of skipped or deferred UAT checks and the path to their report. Replaying the historical UAT surfaced all three deferred phone observations. | Verify the visual review and owner approval order before closing phase 3. |
 
 At each completed work chunk or pause, update **Resume here** and the phase status. Append one row with the date, commit or worktree state, relevant test or artifact, and the exact next action. Record failed attempts or pending owner decisions that affect that action. Commit the tracker update with the work it describes so a new session can recover both.
