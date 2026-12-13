@@ -133,6 +133,8 @@ review and the owner's decision on its findings.
 | `secure` | Invoke/follow `gsd-secure-phase <N>` as the last code gate. |
 | `done` | Print the finish line. Do **not** run `gsdt-finish` unless the user says so: it deletes the directory this session stands in and must be the session's last action. |
 
+With `GSDT_TARGETED_RECHECKS=1`, after a local edit whose impact you can map to a strict subset of the existing owner-test scenarios, use `gsdt-accept recheck <N> <A-id> [<A-id> ...]` for intermediate feedback. Name every affected scenario and inspect the pictures against its expected outcome. For shared code, layout or requirements changes, or when impact is uncertain, run the normal full checks. Once the fixes are ready, follow the normal flow for current UI and acceptance evidence, review and approval.
+
 For a phase with screens, compare each plan and its acceptance criteria with the agreed UI-SPEC when planning completes, when reviewing findings, and before execution. If a plan proposes a material change to the visible layout, a user interaction, or what passes a screen test, write `ui_deviation_from: <spec hash from UI-AGREED.md>` in that plan's frontmatter. Record the old behavior, proposed behavior, and evidence in the plan. This opens `ui-agree` even if the original spec is still unchanged. If the changed behavior is needed, revise the UI-SPEC and the affected plan and acceptance criteria together. Once they agree, record `ui_deviation_resolved: true` in the plan. If the plan returns to the agreed behavior, remove its deviation fields. Run `gsdt-flow-next` again before implementation.
 
 After every step: run `gsdt-flow-next` again. Loop until `step=done`.
