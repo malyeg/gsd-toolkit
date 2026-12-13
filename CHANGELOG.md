@@ -40,6 +40,13 @@ Fixes from a test run of a new project (Claude and Codex).
   phase worktree. If Git rejects the commit, attach restores the original config so the
   next attach can retry. It preserves intervening edits and reports them for review.
 
+## 0.26.0
+
+- Record Claude and Codex token usage for a workflow step with `gsdt-record-attempt` and read the journals with `gsdt-report-usage`. The report identifies incomplete calls, tracks native Claude helpers and separates cache reads, cache writes and output. Separately launched reviewers can record their own journals.
+- Phase planning can recover a completed review after interruption when its inputs still match. Requirements now include concrete limits and worked examples. Phase sessions can reuse a skill while its version and context match.
+- UI approval covers the reviewed capture. Changed screens or acceptance evidence reopen the relevant checks. Approved galleries stay accessible after worktree cleanup, browser verification lists the checks that ran, and finish reports stale verification and deferred device checks.
+- `/gsdt-flow` accepts the phase number from the current phase branch. Roadmap auditing recognizes padded decimal phase numbers in headings and Progress rows.
+
 ## 0.25.0
 
 A Codex phase session now starts each flow step fresh, as a Claude one does, and one bug of 0.24.0 is fixed.
