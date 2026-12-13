@@ -12,7 +12,7 @@ import path from 'node:path';
 import { acceptanceProblem, base, chomp, commandOnPath, git, isDir, isFile, phaseBranch, phaseDir, toolkitRepo } from '../common.ts';
 import {
   AcceptCannot, AcceptNotTaken, acceptAuditInputs, acceptCoverage, acceptFiles, acceptFixesText, acceptParse, acceptPaths, acceptPipeline, acceptRecordError,
-  acceptRoomRemove, acceptRoomWall, acceptSecretNames, acceptSpec, acceptStage, acceptStep, acceptTestsRead, acceptText, acceptUrlLocal, acceptWalkFromReport, acceptWidth,
+  acceptRoomRemove, acceptRoomWall, acceptSecretNames, acceptSpec, acceptStage, acceptStep, acceptTestsRead, acceptText, acceptUrlLocal, acceptWidth,
   checkPictures, layoutJobs, layoutPagesOf,
 } from '../accept.ts';
 import type { AcceptFiles, AcceptOwner, AcceptPaths, AcceptResult, AcceptWalker } from '../accept.ts';
@@ -22,7 +22,7 @@ import type { PhasePlace } from '../domain-cli.ts';
 import { GSD_GEMINI_GONE, providerGone, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, reviewerFor, reviewerKnown, reviewerPick, reviewerRun, sessionProvider, shellQuote } from '../provider.ts';
 import { relUnder } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
-import { uiCheckState, uiField, uiFm, uiInputsState, uiTasks } from '../ui.ts';
+import { uiCheckState, uiField, uiFm, uiTasks } from '../ui.ts';
 import { acceptWalk, pagesWalk, resolveUrl } from './ui.ts';
 
 export const HELP = `
@@ -49,12 +49,6 @@ Usage:
                      for (a fallback helper works in that room)
   gsdt-accept run [<N>] --from <file> --reviewer "<who> (fallback: <why>)" [--fresh]
                      hand in that helper's answer
-  gsdt-accept recheck <N> <A-id> [<A-id> ...]
-                     intermediate browser feedback after a scoped edit
-                     (opt in with GSDT_TARGETED_RECHECKS=1). Walk only the
-                     named, previously defined scenarios and save their
-                     pictures outside the worktree. After edits, the normal
-                     UI and owner tests supply the final evidence.
   gsdt-accept overrule [<N>] <A-id> --by "<who>: <why>"
                      after the owner's yes: a fail line the owner accepts. A
                      landed phase (its branch gone, its folder on the base):
@@ -132,60 +126,6 @@ const { die, usage } = C;
 
 type RunOpts = { fresh: boolean; printBrief: boolean; from: string; reviewer: string };
 
-/** Use the same sign-in, URL, Playwright and steps for final and intermediate walks. */
-function phaseWalker(top: string, n: string, layout: string, user: string): AcceptWalker {
-  const lay = uiTasks(layout);
-  return (scenarios, width, outDir) => {
-    const signProblems = lay.problems.filter((x) => x.startsWith('Sign in') || x.startsWith('two ## Sign in'));
-    if (signProblems.length > 0) return { ok: false, error: `## Sign in in ${path.basename(layout)} cannot be walked: ${signProblems.join('; ')}` };
-    const u = resolveUrl(top, layout, parseInt(n.split('.')[0] as string, 10));
-    if (!u.ok) return { ok: false, error: u.error };
-    return acceptWalk({
-      repoDir: top, url: u.url, signin: lay.signin, user, approot: uiField(layout, 'app'),
-      approotFrom: `app: in ${path.basename(layout)}`, label: n, scenarios, width, outDir,
-    });
-  };
-}
-
-function doRecheck(repo: string, phase: string, ids: string[]): number {
-  if (process.env.GSDT_TARGETED_RECHECKS !== '1') usage('recheck requires GSDT_TARGETED_RECHECKS=1');
-  if (ids.length === 0 || new Set(ids).size !== ids.length || ids.some((id) => !/^A[0-9]+$/.test(id))) {
-    usage('recheck needs distinct scenario IDs: gsdt-accept recheck <N> <A-id> [<A-id> ...]');
-  }
-  const { top, n, pd, p } = phasePlace(C, repo, phase, 'recheck');
-  const final = `gsdt-ui check ${n}, gsdt-ui look ${n}, then gsdt-accept run ${n}`;
-  const F = acceptFiles(pd, p);
-  const tests = acceptTestsRead(F.tests);
-  const spec = acceptSpec(top, pd, p);
-  const oldLayout = uiFm(F.check, 'code').split('+')[1];
-  const inputs = uiInputsState(top, pd, p);
-  const newLayout = inputs.split('+')[1];
-  const check = uiCheckState(top, pd, p, 'nostale');
-  if (tests === null || tests.problems.length > 0 || spec.hash === '' || tests.header.get('spec') !== spec.hash
-      || check !== 'passed' || !oldLayout || oldLayout === 'none' || oldLayout !== newLayout) {
-    return die(`requirements, scenarios or layout lack matching evidence. Run the full checks: ${final}`);
-  }
-  const selected = tests.scenarios.filter((s) => ids.includes(s.id));
-  if (selected.length !== ids.length) return die(`unknown or unwalkable scenario IDs: ${ids.filter((id) => !selected.some((s) => s.id === id)).join(', ')}`);
-  if (selected.length === tests.scenarios.length) return die(`selection covers every scenario. Run the full checks: ${final}`);
-
-  const output = mkdtempSync(path.join(tmpdir(), 'gsdt-recheck-'));
-  const { user } = layoutJobs(F.layout);
-  const walk = phaseWalker(top, n, F.layout, user)(selected, acceptWidth(F.layout), output);
-  if (!walk.ok) {
-    rmSync(output, { recursive: true, force: true });
-    err(`✖ targeted walk could not run: ${walk.error}\n`);
-    return 3;
-  }
-  const report = path.join(output, 'RECHECK.md');
-  writeFileSync(report, walk.report.replace(/^code:[^\r\n]*$/m, `code: ${inputs}`));
-  const walked = acceptWalkFromReport(walk.report, new Map(selected.map((s) => [s.id, ''])));
-  for (const w of walked) say(`  ${w.id}: ${w.done ? 'walk complete' : w.stopped}`);
-  say(`Intermediate browser evidence for ${ids.join(', ')}: ${report}`);
-  say(`Inspect the pictures against each expected outcome. Final evidence: ${final}`);
-  return walked.every((w) => w.done) && /^status: passed\r?$/m.test(walk.report) ? 0 : 1;
-}
-
 /**
  * The inputs of the pipeline, gathered from the phase (the only place that reads the phase
  * folder): the requirements, the user and jobs and pages of the LAYOUT, the knowledge base, the
@@ -239,12 +179,19 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
       die(`${rel(F.acc)}: ${step.why}. Fix the screen, run gsdt-ui check ${n}, then ${cmd} again; or, with the owner's yes: gsdt-accept overrule ${n} <A-id> --by "<who>: <why>"`);
     }
     const jobs = layoutJobs(F.layout);
-    const walkPhase = phaseWalker(top, n, F.layout, jobs.user);
-    const walker: AcceptWalker = (scenarios, width, outDir) => {
-      // The pictures stay local, like the check's.
+    const lay = uiTasks(F.layout);
+    const walker: AcceptWalker = (scenarios, w, outDir) => {
+      const signProblems = lay.problems.filter((x) => x.startsWith('Sign in') || x.startsWith('two ## Sign in'));
+      if (signProblems.length > 0) return { ok: false, error: `## Sign in in ${path.basename(F.layout)} cannot be walked: ${signProblems.join('; ')}` };
+      const u = resolveUrl(top, F.layout, parseInt(n.split('.')[0] as string, 10));
+      if (!u.ok) return { ok: false, error: u.error };
+      // the pictures stay local, like the check's
       mkdirSync(F.shots, { recursive: true });
       if (!isFile(`${F.shots}/.gitignore`)) writeFileSync(`${F.shots}/.gitignore`, '*\n');
-      return walkPhase(scenarios, width, outDir);
+      return acceptWalk({
+        repoDir: top, url: u.url, signin: lay.signin, user: jobs.user, approot: uiField(F.layout, 'app'), approotFrom: `app: in ${path.basename(F.layout)}`,
+        label: n, scenarios, width: w, outDir,
+      });
     };
     const domainDir = `${top}/${DOMAIN_DIR}`;
     const res = acceptPipeline({
@@ -724,11 +671,6 @@ function run(argv: string[]): number {
       if (o.from === '' && reviewerSet) usage('--reviewer goes with --from');
       return doRun(repo, pos[0] ?? '', o);
     }
-    case 'recheck': {
-      if (runOnly || bySet) usage('recheck takes no options but --repo');
-      if (pos.length < 2) usage('recheck needs a phase and scenario IDs');
-      return doRecheck(repo, pos[0] as string, pos.slice(1));
-    }
     case 'overrule': {
       if (runOnly) usage('--fresh, --print-brief, --from and --reviewer go with run');
       // overrule [<N>] <A-id>
@@ -742,7 +684,7 @@ function run(argv: string[]): number {
       if (pos.length > 1) usage(`one phase number only (got ${pos.join(' ')})`);
       return doStatus(repo, pos[0] ?? '');
     default:
-      return usage(`unknown subcommand: ${sub} (run, recheck, overrule, status, audit)`);
+      return usage(`unknown subcommand: ${sub} (run, overrule, status, audit)`);
   }
 }
 

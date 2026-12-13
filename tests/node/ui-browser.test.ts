@@ -561,32 +561,6 @@ test('gsdt-accept run: the real walk of the scenarios, a stub reviewer judges th
   // takes the same pictures byte for byte, so the verdicts stand and the reviewer is not asked
   w(path.join(AR, 'README.md'), 'app, with a change no screen shows\n');
   git(AR, 'add', '-A'); git(AR, 'commit', '-qm', 'a change no screen shows');
-  const enabled = { GSDT_TARGETED_RECHECKS: '1' };
-  const disabled = acc(['recheck', '7', 'A1'], { GSDT_TARGETED_RECHECKS: '' });
-  is('targeted feedback requires opt-in', disabled.status, 64);
-  const broad = acc(['recheck', '7', 'A1', 'A2', 'A3', 'A4'], enabled);
-  is('a full selection falls back to normal checks', broad.status, 1);
-  const unknown = acc(['recheck', '7', 'A5'], enabled);
-  has('a cannot-test line cannot be walked', unknown.stderr, 'unknown or unwalkable scenario IDs: A5');
-  const layoutFile = path.join(APD, '07-LAYOUT.md');
-  const layoutBefore = read(layoutFile);
-  w(layoutFile, layoutBefore + '\n');
-  const changedLayout = acc(['recheck', '7', 'A1'], enabled);
-  has('a layout change requires full checks', changedLayout.stderr, 'requirements, scenarios or layout lack matching evidence');
-  w(layoutFile, layoutBefore);
-  const recheck = acc(['recheck', '7', 'A1'], enabled);
-  is(`the selected scenario was walked (${recheck.out})`, recheck.status, 0);
-  const report = /^Intermediate browser evidence for A1: (.*)$/m.exec(recheck.stdout)?.[1] ?? '';
-  ok('intermediate report is outside the phase', report !== '' && !report.startsWith(AR), recheck.out);
-  if (report !== '' && path.basename(path.dirname(report)).startsWith('gsdt-recheck-')) {
-    try {
-      has('the report includes the selected case', read(report), /^- A1 \| 375 .* \| done$/m);
-      hasnt('no unrelated cases walked', read(report), /^- A[2-5] \|/m);
-      ok('the targeted end state was captured', existsSync(path.join(path.dirname(report), 'a1-5.png')));
-    } finally { rmSync(path.dirname(report), { recursive: true, force: true }); }
-  }
-  is('the prior evidence is unchanged', `${read(ACCF) === a}/${read(TESTS) === tt}/${read(WALK) === walk1}/${mtimes() === before}`, 'true/true/true/true');
-  is('no new verdict was requested', accCalls(AIN).length, 3);
   const ck2 = gsdt(ENV, 'gsdt-ui', ['check', '7'], { cwd: AR, env: { GSD_PLAYWRIGHT_ROOT: PWROOT, UAT_PASSWORD: SECRET } });
   is('the UI check passes again', ck2.status, 0);
   const code1 = fmvOf(ACCF, 'code');
@@ -597,7 +571,6 @@ test('gsdt-accept run: the real walk of the scenarios, a stub reviewer judges th
   has('…the verdicts stand', r4.stdout, 'the verdicts stand');
   is('…no reviewer run: real pictures of unchanged screens are the same bytes', accCalls(AIN).length, 3);
   is('…walked again, for the new code', fmvOf(WALK, 'code'), code2);
-  for (const id of ['A1', 'A2', 'A3', 'A4']) has('the final walk still includes every scenario', read(WALK), new RegExp(`^- ${id} \\|`, 'm'));
   const a4 = read(ACCF);
   is('ACCEPTANCE: the new code', fmvOf(ACCF, 'code'), code2);
   has('…the kept lines as they were', a4, /^- A2 \| fail \| A visit can be cancelled \| the walk stopped: step 2 click: Cancel visit: .* \(a2-2\.png\)$/m);
