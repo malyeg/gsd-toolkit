@@ -1349,7 +1349,7 @@ class Doctor {
     const known = new Set([
       ...'base wtdir install test premerge flow flow_since flow_skip providers provider agent_command review_provider start_mode compact_at session_name session_prefix remote_control'.split(' '),
       ...'tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '),
-      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance'.split(' '),
+      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance example_test_files'.split(' '),
       ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model codex_helper_model codex_exec_model'.split(' '),
     ]);
     const trim = (s: string): string => s.replace(new RegExp(`^${SP}+`), '').replace(new RegExp(`${SP}+$`), '');

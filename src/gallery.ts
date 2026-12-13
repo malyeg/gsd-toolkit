@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { acceptSheetApply, acceptSheetBlock } from './accept.ts';
 import { captureDigest } from './capture.ts';
 import { chomp, findMain, git } from './common.ts';
 import { uiFm, uiCheckList } from './ui.ts';
@@ -55,6 +56,30 @@ export function savedGallery(repo: string, p: string, cap: string, record: strin
   return sheet;
 }
 
+function relocateSketch(html: string, repo: string, source: string, archiveDir: string): string {
+  return html.replace(/(<p>Chosen sketch: <a href=")([^"]+)(")/, (link, before: string, url: string, after: string) => {
+    const sketch = path.relative(repo, path.resolve(source, url));
+    if (!sketch.startsWith('.planning' + path.sep)) return link;
+    const target = path.join(findMain(repo), sketch);
+    return before + path.relative(archiveDir, target).split(path.sep).join('/') + '/' + after;
+  });
+}
+
+// Verify the archived bytes and compare the evidence that would be shown today.
+// A checkout without local pictures can still validate the tracked acceptance text.
+export function galleryIsCurrent(pd: string, p: string, cap: string, record: string): boolean {
+  const repo = path.resolve(pd, '../../..');
+  const archive = path.dirname(savedGallery(repo, p, cap, record));
+  const source = path.join(pd, p + '-SHOTS');
+  const live = existsSync(source) && readdirSync(source).some(name => name !== '.gitignore');
+  const dir = live ? source : archive;
+  const sheet = readFileSync(path.join(dir, 'index.html'), 'utf8');
+  const current = acceptSheetApply(sheet, acceptSheetBlock(pd, p, path.join(dir, 'accept')));
+  if (!live) return current === sheet;
+  const html = relocateSketch(current, repo, source, archive);
+  return captureDigest(source, galleryFiles(source), html) === path.basename(archive);
+}
+
 export function saveGallery(repo: string, pd: string, p: string, cap: string): { sheet: string; record: string } {
   const source = path.join(pd, p + '-SHOTS');
   const shared = commonDir(repo);
@@ -79,12 +104,7 @@ export function saveGallery(repo: string, pd: string, p: string, cap: string): {
     // Resolve it from the landed checkout when the archive moves into .git.
     const index = path.join(stage, 'index.html');
     const html = readFileSync(index, 'utf8');
-    const relocated = html.replace(/(<p>Chosen sketch: <a href=")([^"]+)(")/, (link, before: string, url: string, after: string) => {
-      const sketch = path.relative(repo, path.resolve(source, url));
-      if (!sketch.startsWith('.planning' + path.sep)) return link;
-      const target = path.join(findMain(repo), sketch);
-      return before + path.relative(stage, target).split(path.sep).join('/') + '/' + after;
-    });
+    const relocated = relocateSketch(html, repo, source, stage);
     if (relocated !== html) writeFileSync(index, relocated);
     const digest = fingerprint(stage);
     const dest = path.join(root, digest);

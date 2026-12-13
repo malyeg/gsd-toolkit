@@ -483,10 +483,11 @@ function run(argv: string[]): number {
     const dir = git(repoDir, ['rev-parse', '--absolute-git-dir']);
     if (dir.status !== 0) throw new Error('could not locate the worktree Git directory');
     const shown = path.join(chomp(dir.stdout), `gsdt-shown-gallery-${P}`);
-    if (mode === 'show') writeFileSync(shown, gallery.record);
+    const reviewedGallery = gallery.record + '\n' + domainHashFile(path.join(PD, P + '-UI-REVIEW.md'));
+    if (mode === 'show') writeFileSync(shown, reviewedGallery);
     if (mode === 'approve') {
       if (!isFile(shown)) throw new Error(`the reviewed gallery has not been shown. Run gsdt-ui sheet ${N} and ask for approval`);
-      if (readFileSync(shown, 'utf8') !== gallery.record) {
+      if (readFileSync(shown, 'utf8') !== reviewedGallery) {
         throw new Error(`the gallery changed since it was shown. Show gsdt-ui sheet ${N} and ask for approval again`);
       }
     }

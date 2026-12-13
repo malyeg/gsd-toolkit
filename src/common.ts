@@ -43,7 +43,8 @@ import path from 'node:path';
 import { baserefState } from './claude-settings.ts';
 import { WIN, relUnder, resolveWin, spawnSyncX as spawnSync } from './spawn.ts';
 import { allPlansRan, rowUnticked } from './roadmap.ts'; // import cycle too: call-time only
-import { uiFinishGate, uiFm } from './ui.ts'; // import cycle: ui.ts uses common.ts too; both only call at run time
+import { uiFinishGate } from './ui.ts'; // import cycle: ui.ts uses common.ts too; both only call at run time
+import { frontmatterValues } from './planning.ts'; // import cycle too: call-time only
 import { domainGate } from './domain.ts'; // import cycle too: call-time only
 import { STACK_FILE, stackStep, stackWhat } from './stack.ts'; // import cycle too: call-time only
 import { acceptParse, acceptStatusOf, acceptStep } from './accept.ts'; // import cycle too: call-time only
@@ -957,13 +958,16 @@ export function verifyDebtGate(worktree: string, branch: string): Gate {
 export function verificationFreshnessWarning(checkout: string, branch: string, stage = ''): string {
   const pd = phaseDir(checkout, branch);
   if (pd === null) return '';
-  // Prefilter names only to avoid starting GSD Core for phases without a fingerprint.
-  // GSD Core selects the actual report when several filenames exist.
+  // GSD Core treats either key as a declaration, even when its value is blank.
+  // Skip legacy reports with neither key. GSD Core selects and evaluates the report.
   let fingerprinted: string[];
   try {
     fingerprinted = readdirSync(pd.pd)
       .filter((name) => name === 'VERIFICATION.md' || name.endsWith('-VERIFICATION.md'))
-      .filter((name) => uiFm(path.join(pd.pd, name), 'covered_digest') !== '');
+      .filter((name) => {
+        const fields = frontmatterValues((readUtf8(path.join(pd.pd, name)) ?? '').split('\n'));
+        return fields.has('covered_files') || fields.has('covered_digest');
+      });
   } catch {
     return '';
   }

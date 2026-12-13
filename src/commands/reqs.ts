@@ -65,12 +65,13 @@ what the answers change first, or say why it needs no change with
 --as-written "<why>". When git cannot tell (the sheet was never committed), it
 approves and says it could not check.
 
-examples: a plan names an id anywhere in its *-PLAN.md; a test is any file
-outside .planning/ (tracked, or untracked and not ignored) that names it, or a
-line of <P>-VALIDATION.md that names it (checked by hand: it says who). The id
-is a whole word: EX-1 is not EX-10. A SPEC with no EX- id has nothing to show.
-Exit 0 when every example has a plan and, once a plan has a SUMMARY, a test;
-1 when one is missing.
+examples: a plan names an id anywhere in its *-PLAN.md. A test reference comes
+from a conventional test file outside .planning/. Add comma-separated Git-relative
+globs in example_test_files in .gsd.conf for custom test paths. For manual results,
+record "- EX-1: checked by hand by <name>" in <P>-VALIDATION.md. The command
+reports references without running the tests. A SPEC without EX- ids has
+nothing to show. Exit 0 when every example has a plan and, once a plan has a
+SUMMARY, a test reference or manual result. Exit 1 when one is missing.
 
 Exit: 0 done; 1 wrong place, missing file or refused; 3 (review) the reviewer
 could not run or its answer does not count — reason=usage-limit | not-installed
@@ -553,13 +554,16 @@ function doExamples(repo: string, n0: string): number {
     return 0;
   }
   for (const e of cov.examples) {
-    const test = e.tests.length > 0 ? e.tests.join(', ') : e.byHand !== '' ? `by hand (${p}-VALIDATION.md: ${e.byHand})` : 'none';
+    const evidence = [
+      e.tests.length > 0 ? `test reference: ${e.tests.join(', ')}` : '',
+      e.byHand !== '' ? `manual result: ${p}-VALIDATION.md: ${e.byHand}` : '',
+    ].filter(Boolean);
     say(`${e.id}  ${e.text}`);
-    say(`    plan: ${e.plans.length > 0 ? e.plans.join(', ') : 'none'}   test: ${test}`);
+    say(`    plan: ${e.plans.length > 0 ? e.plans.join(', ') : 'none'}   ${evidence.join('   ') || 'test evidence: none'}`);
   }
   const testsDue = cov.executed && cov.noTest.length > 0;
   if (cov.noPlan.length > 0) say(`✖ no plan names ${cov.noPlan.join(', ')}: each plan names the examples it builds, with the outcome it expects and the test that will prove it`);
-  if (cov.noTest.length > 0) say(`${testsDue ? '✖' : '•'} no test names ${cov.noTest.join(', ')}${testsDue ? '' : ' yet'}: a test names the id it proves`);
+  if (cov.noTest.length > 0) say(`${testsDue ? '✖' : '•'} no test reference or manual result for ${cov.noTest.join(', ')}${testsDue ? '' : ' yet'}`);
   return cov.noPlan.length > 0 || testsDue ? 1 : 0;
 }
 

@@ -645,9 +645,9 @@ export function specExamples(specText: string): SpecExample[] {
 export type ExampleCover = SpecExample & {
   /** the plans that name it (`03-02` for `03-02-PLAN.md`) */
   plans: string[];
-  /** the files outside `.planning/` that name it (tracked, or untracked and not ignored) */
+  /** test files outside `.planning/` that reference the example */
   tests: string[];
-  /** the line of `<P>-VALIDATION.md` that names it: checked by hand, and it says who ('' = none) */
+  /** completed manual check with the reviewer's name ('' = none) */
   byHand: string;
 };
 export type ExampleCoverage = {
@@ -656,17 +656,35 @@ export type ExampleCoverage = {
   executed: boolean;
   /** the ids no plan names */
   noPlan: string[];
-  /** the ids no test names and no VALIDATION line checks */
+  /** the ids with neither a test reference nor a completed manual check */
   noTest: string[];
 };
+
+const TEST_DIR_RE = /^(?:tests?|specs?|__tests__|e2e|cypress)$/i;
+const TEST_FILE_RE = /(?:^test[_.-]|[_.-](?:test|spec|tests)\.)/i;
+const CAMEL_TEST_FILE_RE = /(?:^Test[A-Z0-9]|(?:Tests?|Spec)\.)/;
+const TEST_SOURCE_RE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|php|java|kts?|scala|cs|fs|swift|dart|sh|bats|feature|robot|exs|r)$/i;
+const TEST_SUPPORT_DIR_RE = /^(?:fixtures?|__fixtures__|__snapshots__|mocks?|__mocks__|helpers?|support|testdata)$/i;
+const PENDING_TEST_RE = /\b(?:TODO|FIXME|pending|skipped)\s*:|\.(?:skip|todo|fixme)\s*\(/i;
+
+function exampleTestFile(file: string, extraGlobs: string[]): boolean {
+  if (extraGlobs.some((glob) => path.posix.matchesGlob(file, glob))) return true;
+  const parts = file.split('/');
+  const name = parts.pop() ?? '';
+  return TEST_SOURCE_RE.test(name) && !parts.some((part) => TEST_SUPPORT_DIR_RE.test(part)) &&
+    (TEST_FILE_RE.test(name) || CAMEL_TEST_FILE_RE.test(name) ||
+      parts.some((part) => TEST_DIR_RE.test(part)) || /\.bats$/i.test(name));
+}
+
+/** The explicit result keeps planned manual checks from counting as completed. */
+const MANUAL_EXAMPLE_RE = /^\s*(?:[-*+]|[0-9]+\.)\s+(?:\[x\]\s+)?(?:\*\*)?(EX-[0-9]+)(?:\*\*)?\s*:\s*checked by hand by\s+(?=[\p{L}\p{N}])([^,\n]+)(?:,.*)?$/iu;
 
 /**
  * exampleCoverage — THE answer to "which worked examples of `<P>-SPEC.md` have no plan and no test",
  * for the phase folder `pd` in `checkout`. gsdt-reqs examples, gsdt-flow-next's notes and the
  * guard's strict execute rule ask it. A plan names an id anywhere in the file (body or frontmatter);
- * a test is any tracked or untracked, not ignored, text file outside `.planning/` that names it
- * (`git grep --untracked`, so the project's own ignores count); a line of `<P>-VALIDATION.md` that
- * names it counts as checked by hand. No SPEC, or a SPEC with no id: no examples (never a problem).
+ * a test reference comes from a conventional or configured test file. Git ignores apply to
+ * untracked files. A completed manual check is recorded in `<P>-VALIDATION.md`.
  */
 export function exampleCoverage(checkout: string, pd: string, P: string): ExampleCoverage {
   const cov: ExampleCoverage = { examples: [], executed: false, noPlan: [], noTest: [] };
@@ -693,20 +711,35 @@ export function exampleCoverage(checkout: string, pd: string, P: string): Exampl
       if (isFile(`${pd}/${stem}-SUMMARY.md`)) cov.executed = true;
       return { id: stem, text: read(`${pd}/${n}`) };
     });
-  // every line outside .planning/ that may name an id, once: `<file>\0<line>`
+  const extraGlobs = confGet(checkout, 'example_test_files').split(',').map((glob) => glob.trim()).filter(Boolean);
+  // Search tests outside .planning/, with the same tracked/untracked rules as the working tree.
   const hits: [string, string][] = [];
   const g = git(checkout, ['grep', '-I', '-z', '--untracked', '-E', '-e', 'EX-[0-9]', '--', '.', ':(exclude).planning']);
   if (g.status === 0) {
     for (const l of g.stdout.split('\n')) {
       const z = l.indexOf('\0');
-      if (z > 0) hits.push([l.slice(0, z), l.slice(z + 1)]);
+      const file = l.slice(0, z);
+      const line = l.slice(z + 1);
+      if (z > 0 && exampleTestFile(file, extraGlobs) && !PENDING_TEST_RE.test(line)) hits.push([file, line]);
     }
   }
-  const validation = read(`${pd}/${P}-VALIDATION.md`).split('\n');
+  const checkedByHand = new Map<string, string>();
+  let fence = false;
+  for (const line of read(`${pd}/${P}-VALIDATION.md`).split('\n')) {
+    if (/^[ \t]*(?:```|~~~)/.test(line)) {
+      fence = !fence;
+      continue;
+    }
+    if (fence) continue;
+    const match = MANUAL_EXAMPLE_RE.exec(line);
+    if (match?.[1] && match[2] && !/^(?:todo|tbd|pending|n\/a)$/i.test(match[2].trim())) {
+      if (!checkedByHand.has(match[1])) checkedByHand.set(match[1], line.trim());
+    }
+  }
   for (const ex of exs) {
     const re = exampleIdRe(ex.id);
     const tests = [...new Set(hits.filter(([, t]) => re.test(t)).map(([f]) => f))].sort();
-    const byHand = (validation.find((l) => re.test(l)) ?? '').trim();
+    const byHand = checkedByHand.get(ex.id) ?? '';
     const c: ExampleCover = { ...ex, plans: plans.filter((p) => re.test(p.text)).map((p) => p.id), tests, byHand };
     cov.examples.push(c);
     if (c.plans.length === 0) cov.noPlan.push(ex.id);

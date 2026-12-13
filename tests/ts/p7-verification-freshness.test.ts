@@ -85,6 +85,20 @@ test('finish uses the report selected by GSD Core when another report has a dige
   assert.doesNotMatch(r.err, /VERIFICATION\.md is stale/);
 });
 
+for (const [label, fields] of [
+  ['only covered files', `covered_files:\n  - ${css}\n`],
+  ['only a blank digest', 'covered_digest:\n'],
+]) {
+  test(`finish asks GSD Core to check a report with ${label}`, (t) => {
+    const { s, w } = verificationFixture(t, { legacy: true });
+    write(path.join(w, pd, '01-VERIFICATION.md'), `---\nstatus: passed\n${fields}---\n`);
+    commitAll(w, 'record an incomplete verification fingerprint');
+    const r = runStep(s, fin(['1'], { env: E({ VERIFICATION_STATUS_OUTPUT: '{"status":"stale"}' }) }));
+    assert.equal(r.rc, 0, r.err);
+    assert.match(r.err, /01-VERIFICATION\.md is stale/);
+  });
+}
+
 test('finish reports verification made stale by the combined tree', (t) => {
   const { s, w } = verificationFixture(t);
   write(path.join(s.R, css), changedCss);

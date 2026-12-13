@@ -3,6 +3,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { uiFixAccept } from '../node/ui-fixture.ts';
+import { uiCodeState } from '../../src/ui.ts';
 import { captureDigest } from '../../src/capture.ts';
 import { envFor } from './p6-helpers.ts';
 import { commitAll, fin, git, makeSide, phase, runStep, tools, write, type Side } from './p7-helpers.ts';
@@ -223,4 +225,77 @@ test('approval requires a sheet shown after the visual review of this capture', 
   assert.ok(ui(side, worktree, 'approve', '1').includes(updatedPreview));
   assert.match(readFileSync(path.join(phaseDir, '01-UI-APPROVAL.md'), 'utf8'), /^capture: cap2$/m);
   assertGallery(preview);
+});
+
+test('strict finish checks the reviewed capture and current acceptance pictures after approval', (t) => {
+  const { side, worktree, gallery } = project(t);
+  const review = path.join(worktree, phasePath, '01-UI-REVIEW.md');
+  ui(side, worktree, 'sheet', '1');
+  ui(side, worktree, 'approve', '1');
+  const before = git(side.origin, 'rev-parse', 'main');
+  for (const content of ['', '---\ncapture: old\n---\n', '# Review without a capture\n']) {
+    if (content) write(review, content);
+    else rmSync(review);
+    commitAll(worktree, 'edit review');
+    const result = runStep(side, fin(['1']));
+    assert.notEqual(result.rc, 0);
+    assert.match(result.err, /visual review/);
+    assert.equal(git(side.origin, 'rev-parse', 'main'), before);
+  }
+  write(review, '---\ncapture: cap1\n---\n');
+  commitAll(worktree, 'restore current review');
+  writeFileSync(path.join(gallery, 'accept/a1-1.png'), galleryFiles['home-375.png']);
+  assert.match(ui(side, worktree, 'status', '1'), /approval +stale/);
+  const changed = runStep(side, fin(['1']));
+  assert.notEqual(changed.rc, 0);
+  assert.match(changed.err, /older pictures/);
+  assert.equal(git(side.origin, 'rev-parse', 'main'), before);
+  ui(side, worktree, 'sheet', '1');
+  ui(side, worktree, 'approve', '1');
+  commitAll(worktree, 'approve changed gallery');
+  const finished = runStep(side, fin(['1']));
+  assert.equal(finished.rc, 0, finished.err);
+});
+
+test('strict finish checks merged UI inputs again before push, including on retry', (t) => {
+  const { side, worktree } = project(t);
+  const check = path.join(worktree, phasePath, '01-UI-CHECK.md');
+  const code = uiCodeState(worktree);
+  assert.ok(code);
+  write(check, readFileSync(check, 'utf8').replace('status: passed', 'status: passed\ncode: ' + code));
+  ui(side, worktree, 'sheet', '1');
+  ui(side, worktree, 'approve', '1');
+  commitAll(worktree, 'approve current code');
+  write(path.join(side.R, 'parallel.css'), 'body { color: blue; }\n');
+  commitAll(side.R, 'parallel UI change');
+  git(side.R, 'push', 'origin', 'main');
+  const before = git(side.origin, 'rev-parse', 'main');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = runStep(side, fin(['1']));
+    assert.notEqual(result.rc, 0);
+    assert.match(result.err, /UI evidence changed/);
+    assert.equal(git(side.origin, 'rev-parse', 'main'), before);
+    assert.ok(existsSync(worktree));
+  }
+});
+
+test('editing a tracked owner-test result reopens approval before the sheet is regenerated', (t) => {
+  const { side, worktree, gallery } = project(t);
+  const pd = path.join(worktree, phasePath);
+  write(path.join(gallery, 'index.html'), '<body>\n' + galleryFiles['index.html'].toString() + '</body>\n');
+  const result = { id: 'A1', verdict: 'pass' as const, name: 'Catalog', saw: 'One result', picture: 'a1-1.png' };
+  uiFixAccept(worktree, pd, '01', { results: [result] });
+  ui(side, worktree, 'sheet', '1');
+  ui(side, worktree, 'approve', '1');
+  assert.match(ui(side, worktree, 'status', '1'), /approval +ok/);
+  uiFixAccept(worktree, pd, '01', { results: [{ ...result, saw: 'Two results' }] });
+  assert.match(ui(side, worktree, 'status', '1'), /approval +stale/);
+  assert.match(readFileSync(path.join(gallery, 'index.html'), 'utf8'), /One result/);
+  ui(side, worktree, 'sheet', '1');
+  ui(side, worktree, 'approve', '1');
+  commitAll(worktree, 'approve the updated owner test');
+  const finished = runStep(side, fin(['1']));
+  assert.equal(finished.rc, 0, finished.err);
+  const archived = ui(side, side.R, 'sheet', '1');
+  assert.match(readFileSync(archived, 'utf8'), /Two results/);
 });

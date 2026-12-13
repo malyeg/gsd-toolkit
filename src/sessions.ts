@@ -1,7 +1,7 @@
 // sessions.ts — one small note per Claude or Codex session of a set-up repo: is it working,
 // or is it the user's turn, since when, and the last thing it said. Written by the
 // `gsdt-notify --hook` user hooks (Claude: UserPromptSubmit, Stop, Notification,
-// PreToolUse(AskUserQuestion), SessionEnd; Codex: UserPromptSubmit, Stop, PermissionRequest,
+// PreToolUse(AskUserQuestion), SubagentStop, SessionEnd; Codex: UserPromptSubmit, Stop, PermissionRequest,
 // SessionEnd), read by gsdt-list, gsdt-board and gsdt-doctor --all.
 //
 // Machine-local: ${XDG_CONFIG_HOME:-~/.config}/gsd/sessions/<session id>.json. Never in
@@ -13,8 +13,8 @@ import path from 'node:path';
 import { findMain, git, toolkitRepo } from './common.ts';
 import { WIN, normalizePath, spawnSyncX } from './spawn.ts';
 
-/** working: a turn runs. waiting: the turn ended, the user's move. asking: a question or permission prompt mid-turn. background: the turn ended but its background work still runs. */
-export type SessionState = 'working' | 'waiting' | 'asking' | 'background';
+/** waiting and asking indicate user input. Idle indicates an ordinary end of turn. */
+export type SessionState = 'working' | 'waiting' | 'asking' | 'background' | 'idle' | 'unknown';
 
 export type SessionNote = {
   id: string;
@@ -28,7 +28,7 @@ export type SessionNote = {
   state: SessionState;
   /** ms since the epoch: when it entered this state */
   since: number;
-  /** ms since the epoch: the last hook */
+  /** ms since the epoch: the last hook on disk, or more recent transcript activity in a reader's view */
   updated: number;
   /** one line: the question it stopped on, or its last line */
   last: string;
@@ -37,6 +37,8 @@ export type SessionNote = {
   pid: number;
   /** the agent: 'claude' or 'codex' (a note written before this field: 'claude') */
   provider: SessionProvider;
+  /** Task IDs last reported by Stop. Empty IDs are tasks that cannot be matched to a completion event. */
+  backgroundTaskIds?: string[];
 };
 
 export type SessionProvider = 'claude' | 'codex';
@@ -71,6 +73,8 @@ const FORGET_MS = 14 * 24 * 3600 * 1000;
 const UNKNOWN_PID_MS = 3 * 24 * 3600 * 1000;
 /** an "asking" note whose transcript moved on this much later was answered */
 const ANSWERED_MS = 20 * 1000;
+/** Background tasks have no regular heartbeat. Old observations can no longer confirm activity. */
+const BACKGROUND_FRESH_MS = 15 * 60 * 1000;
 
 const nz = (s: string | undefined): string | undefined => (s === undefined || s === '' ? undefined : s);
 
@@ -79,6 +83,9 @@ export function sessionsDir(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 const safeId = (id: string): string => id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+
+const looksLikeQuestion = (line: string): boolean => /[?？؟]["'”’»)]*$/u.test(line);
+const stoppedState = (last: string): SessionState => looksLikeQuestion(last) ? 'waiting' : 'idle';
 
 /** The line worth showing from a reply: its last line with a question mark, else its last line. Markdown marks dropped. */
 export function lastLine(text: string, max = 160): string {
@@ -89,7 +96,7 @@ export function lastLine(text: string, max = 160): string {
   if (lines.length === 0) return '';
   let pick = lines[lines.length - 1] as string;
   for (let i = lines.length - 1; i >= 0 && i >= lines.length - 12; i--) {
-    if ((lines[i] as string).includes('?')) {
+    if (looksLikeQuestion(lines[i] as string)) {
       pick = lines[i] as string;
       break;
     }
@@ -111,7 +118,8 @@ function readNote(file: string): SessionNote | null {
       cwd: s(j.cwd),
       top: s(j.top),
       main: j.main,
-      state: state === 'working' || state === 'waiting' || state === 'asking' || state === 'background' ? state : 'working',
+      state: state === 'waiting' ? stoppedState(s(j.last))
+        : state === 'asking' || state === 'background' || state === 'idle' || state === 'unknown' ? state : 'working',
       since: n(j.since),
       updated: n(j.updated),
       last: s(j.last),
@@ -119,6 +127,9 @@ function readNote(file: string): SessionNote | null {
       pid: n(j.pid),
       // a note written before the field was a Claude session's
       provider: j.provider === 'codex' ? 'codex' : 'claude',
+      ...(Array.isArray(j.backgroundTaskIds) && j.backgroundTaskIds.every((id) => typeof id === 'string')
+        ? { backgroundTaskIds: j.backgroundTaskIds }
+        : {}),
     };
   } catch {
     return null;
@@ -235,15 +246,17 @@ function alive(pid: number): boolean | null {
   }
 }
 
-/** Did the session's transcript move on well after the note's last hook? (an "asking" note with no hook to say it was answered) */
-function movedOn(note: SessionNote): boolean {
-  if (note.transcript === '') return false;
+function transcriptActivity(note: SessionNote): number {
+  if (note.transcript === '') return 0;
   try {
-    return statSync(note.transcript).mtimeMs - note.updated > ANSWERED_MS;
+    return statSync(note.transcript).mtimeMs;
   } catch {
-    return false;
+    return 0;
   }
 }
+
+/** Did the transcript move on after a question with no hook to say it was answered? */
+const movedOn = (note: SessionNote): boolean => transcriptActivity(note) - note.updated > ANSWERED_MS;
 
 function prune(dir: string, now: number): void {
   let names: string[];
@@ -289,13 +302,25 @@ export function recordHook(payload: unknown, fallbackCwd: string, env: NodeJS.Pr
   const old = readNote(file);
   let state: SessionState;
   let last = old?.last ?? '';
+  let backgroundTaskIds: string[] | undefined;
   if (event === 'UserPromptSubmit') {
     state = 'working';
     last = '';
   } else if (event === 'Stop') {
-    const bg = p.background_tasks;
-    state = Array.isArray(bg) && bg.length > 0 ? 'background' : 'waiting';
+    if (Array.isArray(p.background_tasks)) {
+      backgroundTaskIds = p.background_tasks.map((task: unknown) => {
+        const id = (task as { id?: unknown } | null)?.id;
+        return typeof id === 'string' ? id : '';
+      });
+    }
     last = lastLine(str('last_assistant_message'));
+    state = backgroundTaskIds?.length ? 'background' : stoppedState(last);
+  } else if (event === 'SubagentStop') {
+    const agent = str('agent_id');
+    if (old?.state !== 'background' || agent === '' || !old.backgroundTaskIds?.includes(agent)) return null;
+    backgroundTaskIds = old.backgroundTaskIds.filter((task) => task !== agent);
+    state = backgroundTaskIds.length ? 'background' : stoppedState(last);
+    if (state === 'idle') last = 'Background work ended.';
   } else if (event === 'PreToolUse') {
     if (str('tool_name') !== 'AskUserQuestion') return null;
     state = 'asking';
@@ -309,13 +334,18 @@ export function recordHook(payload: unknown, fallbackCwd: string, env: NodeJS.Pr
     const c = ti !== null && typeof ti === 'object' && typeof ti.command === 'string' ? ti.command : '';
     last = c !== '' ? lastLine(`asks to run: ${c}`) : 'asks for your approval';
   } else if (event === 'Notification') {
-    if (NOT_WAITING.has(str('notification_type'))) return null;
-    // the turn already ended (Stop): "Claude is waiting for your input" adds nothing
-    if (old !== null && (old.state === 'waiting' || old.state === 'background')) return null;
-    state = 'asking';
-    // the prompt of a question already noted (AskUserQuestion, then its dialog): keep the question
-    if (old !== null && old.state === 'asking' && !movedOn(old)) last = old.last;
-    else last = lastLine(str('message')) || 'is waiting for you';
+    const kind = str('notification_type');
+    if (kind === 'agent_completed' && old?.state === 'background' && !old.backgroundTaskIds?.some(Boolean)) {
+      // Older events can report a completion without identifying which task ended.
+      state = 'unknown';
+    } else {
+      // An idle reminder reports no new question or approval request.
+      if (NOT_WAITING.has(kind) || kind === 'idle_prompt') return null;
+      state = 'asking';
+      // the prompt of a question already noted (AskUserQuestion, then its dialog): keep the question
+      if (old !== null && old.state === 'asking' && !movedOn(old)) last = old.last;
+      else last = lastLine(str('message')) || 'is waiting for you';
+    }
   } else return null;
   // asked, answered, and asking again: a new wait, not the old one
   const sameWait = old !== null && old.state === state && old.since > 0 && !(state === 'asking' && movedOn(old));
@@ -355,6 +385,7 @@ export function recordHook(payload: unknown, fallbackCwd: string, env: NodeJS.Pr
     transcript: str('transcript_path') || (old?.transcript ?? ''),
     pid: Number.isFinite(pidEnv) && pidEnv > 1 ? pidEnv : (old?.pid ?? 0),
     provider,
+    ...(state === 'background' && backgroundTaskIds !== undefined ? { backgroundTaskIds } : {}),
   };
   mkdirSync(dir, { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
@@ -395,12 +426,18 @@ export function readSessions(main: string, env: NodeJS.ProcessEnv = process.env,
     }
     if (a === null && now - note.updated > UNKNOWN_PID_MS) continue;
     if (now - note.updated > FORGET_MS) continue;
-    if (note.state === 'asking' && movedOn(note)) {
+    const activity = transcriptActivity(note);
+    if (note.state === 'asking' && activity - note.updated > ANSWERED_MS) {
       // no hook says "the prompt was answered": the transcript moving on does
       note.state = 'working';
-      note.since = statSync(note.transcript).mtimeMs;
+      note.since = activity;
       note.last = '';
     }
+    note.updated = Math.max(note.updated, activity);
+    // The daemon and an unrelated window cannot confirm that this turn is still running.
+    if (a === null && note.provider === 'codex' && note.state === 'working') note.state = 'unknown';
+    // This also covers old hook installations and tasks with no completion hook.
+    if (note.state === 'background' && now - note.updated >= BACKGROUND_FRESH_MS) note.state = 'unknown';
     out.push(note);
   }
   return out.sort((x, y) => x.since - y.since || (x.id < y.id ? -1 : 1));

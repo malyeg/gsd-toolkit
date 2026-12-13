@@ -22,6 +22,7 @@ import { WIN, relUnder } from './spawn.ts';
 import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, run } from './common.ts';
 import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
 // accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
+import { galleryIsCurrent } from './gallery.ts';
 import { codexMcpNames } from './accept.ts';
 
 export const UI_STUB = '<!-- gsd:design-stub';
@@ -131,7 +132,7 @@ export function uiReviewProblem(pdir: string, p: string, check: CheckState): str
   if (check !== 'passed') return '';
   const capture = uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture');
   const reviewed = uiFm(review, 'capture');
-  if (reviewed === '' && uiApprovalState(pdir, p) === 'ok') return ''; // Legacy approved review.
+  if (reviewed === '' && !uiFm(`${pdir}/${p}-UI-APPROVAL.md`, 'gallery') && uiApprovalState(pdir, p) === 'ok') return ''; // Legacy approved review.
   if (capture !== '' && reviewed === capture) return '';
   return reviewed === '' ? 'the visual review does not name this capture' : 'the visual review describes older pictures';
 }
@@ -720,7 +721,8 @@ export function uiInputsState(checkout: string, pdir: string, p: string, env?: N
 
 /** gsd_ui_exempt — true when the phase's UI review is already on the base branch */
 export function uiExempt(checkout: string, pdir: string, p: string, env?: NodeJS.ProcessEnv): boolean {
-  // Only a review that was MERGED exempts a phase from the newer steps; one
+  if (uiFm(`${pdir}/${p}-UI-APPROVAL.md`, 'gallery')) return false;
+  // Only a legacy review that was MERGED exempts a phase from the newer steps; one
   // written in the phase's own worktree exempts nothing.
   const main = findMain(checkout, env);
   const b = base(main !== '' ? main : checkout, env);
@@ -892,8 +894,10 @@ export function uiLookState(checkout: string, pdir: string, p: string): LookStat
   if (open) return 'open';
   if (bad) return 'bad';
   // the boilerplate test holds only until the user's yes to this capture: an approved look is never reopened
-  const appr = uiApprovalState(pdir, p);
-  if (appr !== 'ok' && appr !== 'waived' && uiLookRepeat(f) !== null) return 'repeated';
+  if (uiLookRepeat(f) !== null) {
+    const approval = uiApprovalState(pdir, p);
+    if (approval !== 'ok' && approval !== 'waived') return 'repeated';
+  }
   return 'complete';
 }
 
@@ -908,7 +912,14 @@ export function uiApprovalState(pdir: string, p: string): ApprovalState {
       return uiFm(f, 'reason') !== '' ? 'waived' : 'missing';
     case 'approved': {
       const cap = uiFm(f, 'capture');
-      return cap !== '' && cap === uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture') ? 'ok' : 'stale';
+      if (!cap || cap !== uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture')) return 'stale';
+      const record = uiFm(f, 'gallery');
+      if (!record) return 'ok';
+      try {
+        return galleryIsCurrent(pdir, p, cap, record) ? 'ok' : 'stale';
+      } catch {
+        return 'stale';
+      }
     }
     default:
       return 'missing';
@@ -949,6 +960,10 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
         return `ui-look|open|${p}-UI-LOOK.md has lines without an answer`;
     }
   }
+  if (uiFm(`${pdir}/${p}-UI-APPROVAL.md`, 'gallery')) {
+    const review = uiReviewProblem(pdir, p, cs);
+    if (review) return `ui-review|open|${review}`;
+  }
   switch (uiApprovalState(pdir, p)) {
     case 'ok':
     case 'waived':
@@ -967,6 +982,8 @@ export function uiStepCmd(step: string, n: string): string {
       return `gsdt-ui check ${n}`;
     case 'ui-look':
       return `gsdt-ui look ${n}, then answer every line`;
+    case 'ui-review':
+      return `/gsd-ui-review ${n}`;
     case 'ui-approve':
       return `show the user the sheet (gsdt-ui sheet ${n}); on a yes: gsdt-ui approve ${n}`;
     default:
@@ -975,14 +992,14 @@ export function uiStepCmd(step: string, n: string): string {
 }
 
 /** gsd_ui_finish_gate — ok = false: refuse the finish (ui_gates = strict); `stderr` is what bash printed */
-export function uiFinishGate(mainCheckout: string, branch: string, worktree: string): { ok: boolean; stderr: string } {
+export function uiFinishGate(mainCheckout: string, branch: string, worktree: string, previouslyRequired = false): { ok: boolean; stderr: string } {
   const gates = uiGates(mainCheckout);
   if (gates === 'off') return { ok: true, stderr: '' };
   const ph = phaseDir(worktree, branch);
   if (ph === null) return { ok: true, stderr: '' };
   const { pd, p, n } = ph;
   if (!uiPhaseScreens(pd, p)) return { ok: true, stderr: '' };
-  if (uiExempt(worktree, pd, p)) return { ok: true, stderr: '' };
+  if (!previouslyRequired && uiExempt(worktree, pd, p)) return { ok: true, stderr: '' };
   const gate = uiGate(worktree, pd, p);
   if (gate === '') return { ok: true, stderr: '' };
   const why = gate.slice(gate.lastIndexOf('|') + 1);

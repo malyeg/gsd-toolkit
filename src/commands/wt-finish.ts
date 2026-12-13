@@ -59,6 +59,7 @@ import {
 } from '../common.ts';
 import { err, inherit, out } from '../stdio.ts';
 import { grepq, worktreeOf } from './wt-new.ts';
+import { uiExempt, uiFinishGate, uiPhaseScreens } from '../ui.ts';
 import { preserveApproval } from '../gallery.ts';
 import { DOMAIN_DIR, domainFold } from '../domain.ts';
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -247,9 +248,11 @@ function run(argv: string[]): number {
   // ── UI steps of a phase with screens (ui_gates), then the test audit (flow = strict) ──
   // After the sync: a phase whose UI review is already on the base branch is left alone. A batch has no phase folder.
   let unverified: string | undefined;
+  let reportedGateWarnings = '';
   if (KIND === 'phase') {
     const g = finishGates(MAIN, BRANCH, DEST);
     unverified = g.unverified;
+    reportedGateWarnings = g.stderr;
     if (g.stderr !== '') err(g.stderr);
     if (!g.ok) {
       err(`  Nothing was merged. The ${KIND} worktree is kept.\n`);
@@ -258,6 +261,7 @@ function run(argv: string[]): number {
   }
 
   const phase = KIND === 'phase' ? phaseDir(DEST, BRANCH) : null;
+  const phaseNeedsUI = phase && uiPhaseScreens(phase.pd, phase.p) && !uiExempt(DEST, phase.pd, phase.p);
   if (phase) {
     try {
       const sheet = preserveApproval(DEST, phase.pd, phase.p);
@@ -318,6 +322,13 @@ function run(argv: string[]): number {
   const validateCombined = (stage: string): boolean => {
     if (!validateFinish(MAIN, stage)) return false;
     if (KIND === 'phase') {
+      const ui = uiFinishGate(MAIN, BRANCH, MAIN, Boolean(phaseNeedsUI));
+      if (ui.stderr && !reportedGateWarnings.includes(ui.stderr)) err(ui.stderr);
+      reportedGateWarnings = ui.stderr;
+      if (!ui.ok) {
+        err(`✗ UI evidence changed (${stage}). The merge is local and the phase worktree is kept. Sync the phase with ${BASE}, refresh its UI evidence, and retry finish.\n`);
+        return false;
+      }
       const warning = verificationFreshnessWarning(MAIN, BRANCH, stage);
       if (warning !== '') err(warning);
     }

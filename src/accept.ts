@@ -1147,7 +1147,7 @@ export const ACCEPT_SHEET_END = '<!-- gsdt-accept:end -->';
  * `code:` line that is not the check's): the
  * owner's yes on the pages is given with the result lines in view. An overruled fail says so.
  */
-export function acceptSheetBlock(pd: string, p: string): string {
+export function acceptSheetBlock(pd: string, p: string, walkDir?: string): string {
   const F = acceptFiles(pd, p);
   if (acceptanceProblem(F.acc) !== null) return '';
   const d = acceptParse(readText(F.acc) ?? '');
@@ -1157,7 +1157,7 @@ export function acceptSheetBlock(pd: string, p: string): string {
   const n = (v: string): number => d.results.filter((r) => r.verdict === v).length;
   const color: Record<string, string> = { pass: '#15803d', fail: '#b91c1c', unclear: '#a16207' };
   const li = d.results.map((r) => {
-    const pic = r.picture !== '' && SAFE_PNG.test(r.picture) && isFile(`${F.walkDir}/${r.picture}`)
+    const pic = r.picture !== '' && SAFE_PNG.test(r.picture) && isFile(`${walkDir ?? F.walkDir}/${r.picture}`)
       ? ` (<a href="accept/${encodeURIComponent(r.picture)}">${escHtml(r.picture)}</a>)`
       : r.picture !== '' ? ` (${escHtml(r.picture)})` : '';
     const owner = over.has(r.id) ? ` — <b>accepted by the owner:</b> ${escHtml(over.get(r.id) as string)}` : '';
@@ -1406,12 +1406,20 @@ export function acceptAsk(rp: string, room: string, brief: string, wall: Reviewe
     const r = spawnSync(rs.cmd, rs.args, { cwd: room, input: brief, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, timeout: 45 * 60 * 1000 });
     const stderr = r.stderr ?? '';
     const answer = rs.output === 'file' ? (readText(outFile) ?? '') : lf(r.stdout ?? '');
-    if (r.error && answer.trim() === '') throw new AcceptCannot('empty', `${rs.cmd} did not run: ${r.error.message}`, next);
-    if (GAP_USAGE_LIMIT_RE.test(answer) || (answer.trim() === '' && GAP_USAGE_LIMIT_RE.test(stderr))) throw new AcceptCannot('usage-limit', `${rp} hit its usage limit`, next);
-    if (answer.trim() === '') {
-      const last = stderr.trim().split('\n').slice(-1)[0] ?? '';
-      throw new AcceptCannot('empty', `${rp} gave no answer${r.status !== 0 && r.status !== null ? ` (exit ${r.status})` : ''}${last !== '' ? `: ${last}` : ''}`, next);
+    const failed = r.error !== undefined || r.status !== 0;
+    const empty = answer.trim() === '';
+    if (GAP_USAGE_LIMIT_RE.test(answer) || ((failed || empty) && GAP_USAGE_LIMIT_RE.test(stderr))) {
+      throw new AcceptCannot('usage-limit', `${rp} hit its usage limit`, next);
     }
+    if (failed) {
+      const errorCode = (r.error as NodeJS.ErrnoException | undefined)?.code;
+      const detail = errorCode !== undefined ? `process error ${errorCode}`
+        : r.signal !== null ? `terminated by ${r.signal}`
+        : r.status !== null ? `exit ${r.status}` : 'process did not complete';
+      // The error detail is committed in the acceptance record. Keep reviewer output out of it.
+      throw new AcceptCannot('reviewer-failed', `${rp} did not complete the review (${detail})`, next);
+    }
+    if (empty) throw new AcceptCannot('empty', `${rp} gave no answer`, next);
     return answer;
   } finally {
     rmSync(tmp, { recursive: true, force: true });

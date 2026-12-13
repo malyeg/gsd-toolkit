@@ -562,7 +562,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   let exCov: ExampleCoverage | null = null;
   const EXC = (): ExampleCoverage => (exCov ??= exampleCoverage(REPO, pd, P));
   const exNoPlan = (): string => (EXC().noPlan.length > 0 ? `no plan names ${EXC().noPlan.join(', ')} of ${P}-SPEC.md: name each in the plan that builds it, with the outcome it expects (gsdt-reqs examples ${N}). ` : '');
-  const exNoTest = (): string => (EXC().noTest.length > 0 ? `no test names ${EXC().noTest.join(', ')} of ${P}-SPEC.md: write a test that names the id it proves, or a line in ${P}-VALIDATION.md for one checked by hand, saying who (gsdt-reqs examples ${N}). ` : '');
+  const exNoTest = (): string => (EXC().noTest.length > 0 ? `no test reference or manual result for ${EXC().noTest.join(', ')} of ${P}-SPEC.md: write a test that names the id it proves, or record "- EX-<n>: checked by hand by <name>" in ${P}-VALIDATION.md (gsdt-reqs examples ${N}). ` : '');
   if (PLANS === '') {
     let planRun: string;
     if (has('RESEARCH.md')) planRun = `/gsd-plan-phase ${N}`;

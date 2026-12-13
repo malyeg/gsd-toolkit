@@ -8,6 +8,7 @@ import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
+  AcceptCannot, acceptAsk,
   ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptAuditInputs, acceptCodeSame, acceptCoverage, acceptPaths, acceptPipeline, acceptStage, acceptFiles, acceptFixesText, acceptMergedFailed, acceptUrlLocal, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
   acceptSecretNames, acceptSpec, acceptStatusOf, acceptStep, acceptTestsRead, acceptTestsText, acceptText, acceptUnclear,
   acceptJudgedWalks, acceptKeep, acceptReqGaps, acceptReqIdsIn, acceptReqRecord, acceptReqs, acceptWalkFromReport, acceptWalkRead, acceptWalkSig, acceptWalkText, acceptWidth, checkPictures, layoutJobs, layoutPagesOf, roadmapPhaseSection, scenarioHash,
@@ -17,7 +18,7 @@ import { ACCEPT_STEPS, judgeBrief, sendBack, testsBrief } from '../../src/accept
 import { acceptanceProblem } from '../../src/common.ts';
 import { reviewerRun, roomPermissionArgs, roomWallCheckArgv } from '../../src/provider.ts';
 import { uiTasksText } from '../../src/ui.ts';
-import { repo, sh, tmp, write } from './helpers.ts';
+import { repo, sh, tmp, withEnv, write } from './helpers.ts';
 
 const git = (cwd: string, ...a: string[]): string => sh(cwd, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
 
@@ -627,6 +628,30 @@ test('the room: the requirements, the jobs, the pages, the knowledge base and th
 });
 
 // ── the reviewer's run ──────────────────────────────────────────────────────
+
+for (const reviewer of ['codex', 'claude']) {
+  test(`acceptAsk: rejects a complete-looking answer from ${reviewer} after a nonzero exit`, () => {
+    const room = tmp();
+    write(path.join(room, reviewer), `#!/usr/bin/env node
+const output = process.argv.indexOf('-o');
+const answer = ${JSON.stringify(ANSWER1)};
+if (output >= 0) require('node:fs').writeFileSync(process.argv[output + 1], answer);
+else process.stdout.write(answer);
+if (process.env.TEST_REVIEWER_EXIT === '9') process.stderr.write('private provider detail\\n');
+process.exitCode = Number(process.env.TEST_REVIEWER_EXIT);
+`, 0o755);
+    const ask = () => acceptAsk(reviewer, room, 'Test the screen', { readRoots: [], codexLegacy: true }, [], 'Try the fallback');
+    withEnv({ PATH: `${room}${path.delimiter}${process.env.PATH}`, TEST_REVIEWER_EXIT: '9' }, () => {
+      assert.throws(ask, (e: unknown) => e instanceof AcceptCannot
+        && e.reason === 'reviewer-failed'
+        && e.detail === `${reviewer} did not complete the review (exit 9)`
+        && e.next === 'Try the fallback');
+    });
+    withEnv({ PATH: `${room}${path.delimiter}${process.env.PATH}`, TEST_REVIEWER_EXIT: '0' }, () => {
+      assert.equal(ask(), ANSWER1);
+    });
+  });
+}
 
 test('reviewerRun: the gap review is unchanged; in a room the wall is harder', () => {
   assert.deepEqual(reviewerRun('codex', '/wt', '/o.md'), { cmd: 'codex', args: ['exec', '--ephemeral', '-s', 'read-only', '-C', '/wt', '--skip-git-repo-check', '-o', '/o.md', '-'], env: {}, output: 'file' });

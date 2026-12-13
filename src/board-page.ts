@@ -72,7 +72,7 @@ export const BOARD_PAGE = `<!DOCTYPE html>
 <header>
   <h1>GSD board</h1>
   <span class="muted small" id="when">loading…</span>
-  <span class="legend"><span><i class="dot you"></i>your turn</span><span><i class="dot work"></i>working</span><span><i class="dot idle"></i>no session</span></span>
+  <span class="legend"><span><i class="dot you"></i>your turn</span><span><i class="dot work"></i>working</span><span><i class="dot idle"></i>no activity confirmed</span></span>
 </header>
 <main>
   <div id="offline"></div>
@@ -84,19 +84,24 @@ const EVERY = 15000;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ago = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 const yours = (s) => s.state === 'waiting' || s.state === 'asking';
-const dotOf = (ss) => ss.some(yours) ? 'you' : ss.length ? 'work' : 'idle';
+const dotOf = (ss) => ss.some(yours) ? 'you' : ss.some((s) => s.state === 'working' || s.state === 'background') ? 'work' : 'idle';
 const STEP = { 'verify-work': 'test it', 'code-review': 'code review', 'ui-check': 'check pages', 'ui-look': 'look at pages', 'acceptance': 'owner test', 'ui-approve': 'your yes on pages', 'design-system': 'design system', 'ui-phase': 'screen spec', 'ui-decision': 'screens?', done: 'ready to land' };
 const stepName = (s) => STEP[s] ?? s;
 // the ticket tag (tk-<id>, from before 0.23.0) at the end of a title is not for reading
 const clean = (t) => String(t ?? '').replace(/\\s+tk-[a-z0-9]+$/i, '');
 const said = (s) => s.last || (s.state === 'asking' ? 'asks you something' : 'stopped');
-const STATE = { waiting: 'your turn', asking: 'asks you', working: 'working', background: 'background work' };
+const STATE = { waiting: 'your turn', asking: 'asks you', working: 'working', background: 'background work reported', idle: 'idle', unknown: 'activity unconfirmed' };
 // how long a session has been in its state: "now", "5 min", "2 h", "3 d"
 const dur = (ms) => { const m = Math.floor(Math.max(0, ms) / 60000); return m < 1 ? 'now' : m < 60 ? m + ' min' : m < 2880 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' d'; };
 // a Codex session says so (a Claude one, the default, does not)
 const nameOf = (s) => (s.title || 'a session with no name') + (s.provider === 'codex' ? ' (Codex)' : '');
-// one line per session: its name, what it does, since when, and (your turn) what it stopped on
-const sessLine = (s) => '<span class="said' + (yours(s) ? ' you' : '') + '"><b>' + esc(nameOf(s)) + '</b> · ' + esc(STATE[s.state] ?? s.state) + ' · ' + dur(Date.now() - s.since) + (yours(s) ? ' — ' + esc(said(s)) : '') + '</span>';
+const sessLine = (s) => {
+  const now = Date.now();
+  const age = s.state === 'unknown' ? 'last activity ' + ago(now - s.updated) : dur(now - s.since);
+  const recent = s.updated > s.since && s.state !== 'unknown' ? ' · last activity ' + ago(now - s.updated) : '';
+  const summary = yours(s) || s.state === 'idle' && s.last ? ' — ' + esc(said(s)) : '';
+  return '<span class="said' + (yours(s) ? ' you' : '') + '"><b>' + esc(nameOf(s)) + '</b> · ' + esc(STATE[s.state] ?? s.state) + ' · ' + age + recent + summary + '</span>';
+};
 let data = [];
 let readAt = 0;
 
