@@ -501,13 +501,13 @@ function run(argv: string[]): number | Promise<number> {
     inheritSelf('planning-repair', ['--repo', MAIN], { stdio: ['inherit', 'ignore', 'ignore'] });
   };
 
-  const workflowDefaults = (): void => {
-    // The toolkit's defaults, set in the claim commit. Only an UNSET key is filled:
-    // a project that chose false keeps it.
-    if (!isFile(`${MAIN}/.planning/config.json`)) return;
+  const workflowDefaults = (gsdRun: string = GSD_RUN, dir: string = MAIN): void => {
+    // The toolkit's defaults, set in the claim commit (attach: in the phase worktree, a commit of
+    // their own). Only an UNSET key is filled: a project that chose false keeps it.
+    if (!isFile(`${dir}/.planning/config.json`)) return;
     const turnOn = (key: string, said: string, failed: string): void => {
-      if (workflowFlag(MAIN, key) !== '') return;
-      const rc = inherit(GSD_RUN, ['query', 'config-set', `workflow.${key}`, 'true', '--project-dir', MAIN], { stdio: ['inherit', 'ignore', 'ignore'] });
+      if (workflowFlag(dir, key) !== '') return;
+      const rc = inherit(gsdRun, ['query', 'config-set', `workflow.${key}`, 'true', '--project-dir', dir], { stdio: ['inherit', 'ignore', 'ignore'] });
       if (rc === 0) out(said);
       else err(failed);
     };
@@ -522,6 +522,30 @@ function run(argv: string[]): number | Promise<number> {
     // what the user meets, not on the first load. Needs Chrome; without one
     // gsd-core says so and reviews as before.
     turnOn('ui_interaction_capture', '▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)\n', '⚠ could not turn on interaction capture — set workflow.ui_interaction_capture to true in .planning/config.json\n');
+  };
+
+  // A phase the planning session claimed (gsdt-init → gsdt-start -p 1) had no claim commit, so the
+  // defaults were never set: set the unset ones in the phase worktree, in a commit of
+  // .planning/config.json only on the phase branch (attach never commits on the base); the finish
+  // lands it. Phases started side by side make the same change, which merges cleanly.
+  const DEFAULT_KEYS = ['tdd_mode', 'deep_verify', 'ui_interaction_capture'];
+  const attachDefaults = (dir: string): void => {
+    const cfg = '.planning/config.json';
+    if (!isFile(`${dir}/${cfg}`) || DEFAULT_KEYS.every((k) => workflowFlag(dir, k) !== '')) return;
+    if (chomp(git(dir, ['status', '--porcelain', '--', cfg]).stdout) !== '') {
+      err(`⚠ ${cfg} has uncommitted changes in the worktree — the toolkit's defaults (TDD mode, deep verify, interaction capture) were not set\n`);
+      return;
+    }
+    const c = cli();
+    if (c === null) {
+      err(`⚠ ${cliMissing()} — the toolkit's defaults (TDD mode, deep verify, interaction capture) were not set\n`);
+      return;
+    }
+    workflowDefaults(c, dir);
+    if (chomp(git(dir, ['status', '--porcelain', '--', cfg]).stdout) === '') return;
+    if (git(dir, ['commit', '-q', '-m', 'docs(gsd): the toolkit\'s workflow defaults', '--', cfg]).status !== 0) {
+      err(`⚠ could not commit ${cfg} (the toolkit's defaults) in the worktree — commit it there\n`);
+    }
   };
 
   /** the STATE.md "Roadmap Evolution" note (the same one the /gsd-phase skill writes) */
@@ -730,6 +754,7 @@ function run(argv: string[]): number | Promise<number> {
   }
   if (DEST === '' || !isDir(DEST)) die(`could not locate the new worktree for phase ${N}`);
   if (BRIEF_TEXT !== null) saveBrief(DEST, N, BRIEF_TEXT);
+  if (ATTACH !== '') attachDefaults(DEST);
   out(compactSettings(MAIN, DEST, COMPACT));
 
   const g = guardArgv(['--command', `gsd-${START_MODE === 'discuss' ? 'discuss-phase' : START_MODE}`, '--phase', N, '--repo', DEST], { env: process.env, cwd: process.cwd() });

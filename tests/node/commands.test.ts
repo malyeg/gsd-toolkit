@@ -228,6 +228,27 @@ describe('gsdt-start — TDD mode is the default', () => {
   });
 });
 
+describe('gsdt-start -p — a phase the planning session claimed gets the defaults too', () => {
+  it('in the phase worktree, one commit of config.json on the phase branch; the base is not touched', () => {
+    const R = path.join(W, 'tdd-attach');
+    project(R, '', { '.planning/config.json': '{\n  "workflow": {\n    "research": true\n  }\n}\n' });
+    const mainHead = gitOut(R, ['rev-parse', 'HEAD']).trim();
+    const r = start(R, ['-p', '1', '--no-launch']);
+    is('start -p 1 succeeds', r.status, 0);
+    const wt = gitOut(R, ['worktree', 'list', '--porcelain']).split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9)).find((d) => /phase-1-/.test(d)) ?? '';
+    ok('the phase worktree exists', wt !== '');
+    is('tdd_mode turned on in the phase branch', T.tdd(wt), true);
+    is('deep_verify too', T.deepVerify(wt), true);
+    has('…and says so', r.out, 'TDD mode on');
+    is('the base branch is not touched (attach never commits there)', gitOut(R, ['rev-parse', 'HEAD']).trim(), mainHead);
+    is('…and its config keeps no tdd_mode', T.tdd(R), undefined);
+    const commits = gitOut(wt, ['rev-list', '--count', `${mainHead}..HEAD`]).trim();
+    is('one commit on the phase branch', commits, '1');
+    start(R, ['-p', '1', '--no-launch']);
+    is('attaching again adds no commit', gitOut(wt, ['rev-list', '--count', `${mainHead}..HEAD`]).trim(), '1');
+  });
+});
+
 describe('gsdt-wt-finish — a conflicting merge aborts cleanly', () => {
   it('finish refuses, names the conflict, leaves main, origin and the worktree alone', () => {
     const R = path.join(W, 'conflict');
