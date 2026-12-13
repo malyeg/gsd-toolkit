@@ -245,6 +245,7 @@ branch refs/heads/phase-2-tagged-tk-zz-9
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -338,6 +339,7 @@ branch refs/heads/phase-2-tagged-tk-zz-9
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -450,6 +452,7 @@ branch refs/heads/phase-2-plain-work
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -543,6 +546,7 @@ branch refs/heads/phase-2-plain-work
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── lock
 none

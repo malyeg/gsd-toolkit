@@ -26,8 +26,8 @@ Fixes from a test run of a new project (Claude and Codex).
   variables and was taken for the other agent, so the plan review could pick the builder's own
   AI. With both kinds set, the nearest agent among the command's parent processes now decides.
 - The rules say money, legal, privacy and product calls are always the owner's to make.
-- `.claude/worktrees/` is ignored (bootstrap's `.gitignore`, and the clone's exclude list at each
-  `gsdt-start`): gsd-core's executors leave files there, for every agent, and `gsdt-finish` refused
+- `.claude/worktrees/` and `.planning/state.json` are ignored (bootstrap's `.gitignore`, and the clone's exclude list at each
+  `gsdt-start`): gsd-core leaves files there (its executors' worktrees, its rebuilt state), for every agent, and `gsdt-finish` refused
   the phase for them.
 - The `gsdt-flow` skill: never end the turn while a helper of the step still runs (in a headless
   run the helper dies with the turn).

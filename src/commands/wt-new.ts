@@ -317,7 +317,7 @@ function run(argv: string[]): number {
  * the clone's exclude list (shared by all its worktrees) covers a repo whose .gitignore lacks the lines.
  */
 /** what must never read as uncommitted work in a worktree (bootstrap's .gitignore lines too) */
-export const LOCAL_IGNORES = ['.gsd-install.status', '.gsd-install.log', '.claude/settings.local.json', '.claude/worktrees/'];
+export const LOCAL_IGNORES = ['.gsd-install.status', '.gsd-install.log', '.claude/settings.local.json', '.claude/worktrees/', '.planning/state.json'];
 
 function excludeLocal(MAIN: string): void {
   const ex = git(MAIN, ['rev-parse', '--git-path', 'info/exclude']);

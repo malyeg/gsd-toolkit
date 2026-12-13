@@ -113,6 +113,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -231,7 +232,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -240,7 +241,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 99 insertions(+), 2 deletions(-)
+ 11 files changed, 100 insertions(+), 2 deletions(-)
 init
 t
 
@@ -378,6 +379,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -609,6 +611,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -851,6 +854,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -968,7 +972,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -977,7 +981,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 99 insertions(+)
+ 11 files changed, 100 insertions(+)
 init
 t
 

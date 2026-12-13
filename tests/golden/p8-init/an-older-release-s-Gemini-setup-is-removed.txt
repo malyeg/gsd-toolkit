@@ -114,6 +114,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -221,7 +222,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -230,7 +231,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 92 insertions(+), 1 deletion(-)
+ 11 files changed, 93 insertions(+), 1 deletion(-)
 init
 t
 
@@ -367,6 +368,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -474,7 +476,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -483,7 +485,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 92 insertions(+), 1 deletion(-)
+ 11 files changed, 93 insertions(+), 1 deletion(-)
 init
 t
 
@@ -625,6 +627,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -732,7 +735,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  3 +--
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -741,7 +744,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 92 insertions(+), 2 deletions(-)
+ 11 files changed, 93 insertions(+), 2 deletions(-)
 init
 t
 
@@ -883,6 +886,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -990,7 +994,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -999,7 +1003,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 92 insertions(+), 1 deletion(-)
+ 11 files changed, 93 insertions(+), 1 deletion(-)
 init
 t
 
@@ -1116,6 +1120,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -1221,7 +1226,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  3 +--
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -1230,7 +1235,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 76 insertions(+), 2 deletions(-)
+ 10 files changed, 77 insertions(+), 2 deletions(-)
 init
 t
 
@@ -1374,6 +1379,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -1496,7 +1502,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -1506,7 +1512,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 12 files changed, 105 insertions(+), 1 deletion(-)
+ 12 files changed, 106 insertions(+), 1 deletion(-)
 init
 t
 
@@ -1650,6 +1656,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -1757,7 +1764,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -1767,7 +1774,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 12 files changed, 92 insertions(+), 4 deletions(-)
+ 12 files changed, 93 insertions(+), 4 deletions(-)
 init
 t
 
@@ -1910,6 +1917,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -2023,7 +2031,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
  GEMINI.md                               |  3 ---
@@ -2032,7 +2040,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 91 insertions(+), 3 deletions(-)
+ 11 files changed, 92 insertions(+), 3 deletions(-)
 init
 t
 
@@ -2176,6 +2184,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -2283,7 +2292,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
  GEMINI.md                               |  6 ------
@@ -2292,7 +2301,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 91 insertions(+), 6 deletions(-)
+ 11 files changed, 92 insertions(+), 6 deletions(-)
 init
 t
 
@@ -2434,6 +2443,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -2552,7 +2562,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -2561,7 +2571,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 99 insertions(+)
+ 11 files changed, 100 insertions(+)
 init
 t
 
@@ -2703,6 +2713,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -2820,7 +2831,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -2829,7 +2840,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 99 insertions(+)
+ 11 files changed, 100 insertions(+)
 init
 t
 
@@ -2952,6 +2963,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -3204,6 +3216,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -3319,7 +3332,7 @@ t
  .claude/settings.json                   | 15 +++++++++++++++
  .gemini/settings.json                   | 15 ---------------
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -3328,7 +3341,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 12 files changed, 99 insertions(+), 15 deletions(-)
+ 12 files changed, 100 insertions(+), 15 deletions(-)
 init
 t
 
@@ -3470,6 +3483,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -3585,7 +3599,7 @@ t
  .claude/settings.json                   | 15 +++++++++++++++
  .gemini/settings.json                   | 15 ---------------
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -3594,7 +3608,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 12 files changed, 99 insertions(+), 15 deletions(-)
+ 12 files changed, 100 insertions(+), 15 deletions(-)
 init
 t
 
@@ -3752,6 +3766,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -3867,7 +3882,7 @@ t
  .claude/settings.json                   | 15 +++++++++++++++
  .gemini/settings.json                   |  5 +----
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -3876,7 +3891,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 12 files changed, 100 insertions(+), 4 deletions(-)
+ 12 files changed, 101 insertions(+), 4 deletions(-)
 init
 t
 
@@ -4021,6 +4036,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -4135,7 +4151,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -4144,7 +4160,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 99 insertions(+)
+ 11 files changed, 100 insertions(+)
 init
 t
 
@@ -4289,6 +4305,7 @@ not json gsdt-worktree-guard
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -4403,7 +4420,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -4412,7 +4429,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 99 insertions(+)
+ 11 files changed, 100 insertions(+)
 init
 t
 
@@ -4556,6 +4573,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -4670,7 +4688,7 @@ t
 
  .claude/settings.json                   | 15 +++++++++++++++
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -4679,7 +4697,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 99 insertions(+)
+ 11 files changed, 100 insertions(+)
 init
 t
 
@@ -4824,6 +4842,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -4932,7 +4951,7 @@ t
  .claude/settings.json                   | 15 +++++++++++++++
  .gemini/settings.json                   | 15 ---------------
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -4942,7 +4961,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 13 files changed, 92 insertions(+), 19 deletions(-)
+ 13 files changed, 93 insertions(+), 19 deletions(-)
 init
 t
 
@@ -5081,6 +5100,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -5189,7 +5209,7 @@ t
  .claude/settings.json                   | 15 +++++++++++++++
  .gemini/settings.json                   | 15 ---------------
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -5199,7 +5219,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 13 files changed, 92 insertions(+), 19 deletions(-)
+ 13 files changed, 93 insertions(+), 19 deletions(-)
 init
 t
 
@@ -5346,6 +5366,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -5454,7 +5475,7 @@ t
  .claude/settings.json                   | 15 +++++++++++++++
  .gemini/settings.json                   | 15 ---------------
  .gitattributes                          |  2 ++
- .gitignore                              |  4 ++++
+ .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  CLAUDE.md                               | 14 ++++++++++++++
@@ -5464,7 +5485,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 13 files changed, 92 insertions(+), 19 deletions(-)
+ 13 files changed, 93 insertions(+), 19 deletions(-)
 init
 t
 
@@ -5733,6 +5754,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.log
 .claude/settings.local.json
 .claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 

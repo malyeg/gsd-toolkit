@@ -380,7 +380,7 @@ function run(argv: string[]): number {
     copyShim(`${PKG}/shims/${rel}`, `${DEST}/${rel}`);
     say(`✔ ${rel} (shim)`);
   }
-  for (const pat of ['.gsd-install.status', '.gsd-install.log', '.claude/settings.local.json', '.claude/worktrees/']) {
+  for (const pat of ['.gsd-install.status', '.gsd-install.log', '.claude/settings.local.json', '.claude/worktrees/', '.planning/state.json']) {
     const gi = `${DEST}/.gitignore`;
     const text = readLatin1(gi);
     if (text !== null && text.split('\n').includes(pat)) continue;
