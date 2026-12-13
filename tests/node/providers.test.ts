@@ -24,6 +24,7 @@ import {
   reviewerPick,
   rulesText,
   sessionProvider,
+  agentOfArgs,
   startModeResolve,
 } from '../../src/provider.ts';
 import { commandOnPath } from '../../src/common.ts';
@@ -1021,8 +1022,16 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
     const r = helper(OUTSIDE, { CODEX_THREAD_ID: 't1' });
     assert.equal(r.status, 0, r.out);
     assert.ok(r.stdout.includes(HLP_CODEX) && !r.stdout.includes(HLP_CLAUDE) && !r.stdout.includes(' -m '), r.stdout);
-    assert.ok(r.stdout.includes('never a helper inside this session') && r.stdout.includes('-i <picture>') && r.stdout.includes('allow it to run outside the sandbox'), r.stdout);
-    assert.ok(r.stdout.includes('an empty answer file') && /never do the helper's job yourself/.test(r.stdout.replace(/\s+/g, ' ')), r.stdout);
+    assert.ok(r.stdout.includes('never a helper inside this session') && r.stdout.includes('-i <picture>'), r.stdout);
+    const flat = r.stdout.replace(/\s+/g, ' ');
+    assert.match(flat, /Before queuing any helper or batch, check that the user's explicit approval covers the recipient \(a fresh Codex helper at OpenAI\), every payload and the step/);
+    assert.match(flat, /wait for approval of any scope the user has yet to approve/);
+    assert.match(flat, /If the host requires approval .* use its approval flow and quote the user's authorization/);
+    assert.match(flat, /stop queuing helpers .* Report the actual reason. Do not retry a refused transfer or route it through another tool/);
+    assert.match(flat, /an empty answer.*Leave the step open/);
+    assert.match(flat, /--skip-git-repo-check if the prepared folder is outside a Git repository/);
+    assert.ok(flat.includes('> <stdout log> 2> <stderr log>'));
+    assert.match(flat, /Report the exit status and relevant paths/);
     assert.ok(r.stdout.length < 1500, String(r.stdout.length));
   });
   it('gsdt-rules helper in Codex, codex_helper_model set: -m <model> on the line', () => {
@@ -1161,12 +1170,84 @@ describe('the reviewer is never the builder\'s own AI (sessionProvider, reviewer
     assert.equal(sessionProvider({ CLAUDE_CODE_ENTRYPOINT: 'cli' }), 'claude');
     assert.equal(sessionProvider({ CODEX_THREAD_ID: 't1' }), 'codex');
     assert.equal(sessionProvider({ CODEX_SANDBOX: 'seatbelt' }), 'codex');
-    assert.equal(sessionProvider({ CLAUDECODE: '1', CODEX_THREAD_ID: 't1' }), 'claude', 'Claude Code\'s own variable first');
-    assert.equal(sessionProvider({ GSD_SESSION_PROVIDER: 'codex', CLAUDECODE: '1' }), 'codex', 'the pin wins');
+    const both = { CLAUDECODE: '1', CODEX_THREAD_ID: 't1' };
+    assert.equal(sessionProvider(both, () => null), 'ambiguous', 'both set and ps unavailable');
+    assert.equal(sessionProvider(both, () => ['/bin/zsh -c gsdt-flow-next 1', '/opt/homebrew/bin/codex exec --json hi', '-zsh', 'claude --name x']), 'codex', 'a Codex started from a Claude shell');
+    assert.equal(sessionProvider(both, () => ['bash', 'node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js -p hi', 'codex']), 'claude', 'a Claude started from a Codex shell');
+    assert.equal(sessionProvider(both, () => ['bash', 'make']), 'ambiguous', 'no agent among the ancestors');
+    assert.equal(sessionProvider({ CODEX_THREAD_ID: 't1' }, () => ['claude']), 'codex', 'one kind only: ps is not asked');
+    assert.equal(agentOfArgs('/Users/x/.nvm/versions/node/v24/bin/node /Users/x/.nvm/versions/node/v24/lib/node_modules/@openai/codex/bin/codex.js exec'), 'codex');
+    assert.equal(agentOfArgs('vim claude.md'), '');
+    assert.equal(agentOfArgs('bash /tmp/claude'), '');
+    assert.equal(agentOfArgs('bash -c echo /tmp/node_modules/@openai/codex/bin/codex.js'), '');
+    assert.equal(agentOfArgs('node /tmp/script.js /tmp/node_modules/@openai/codex/bin/codex.js'), '');
+    assert.equal(agentOfArgs('"/Applications/Visual Studio Code.app/Contents/Resources/codex" app-server'), 'codex');
+    assert.equal(agentOfArgs('/tmp/codex-aarch64-apple-darwin exec'), 'codex');
+    assert.equal(agentOfArgs('/Users/x/.local/share/claude/versions/2.1.346 -p'), 'claude');
+    assert.equal(agentOfArgs('gsdt-flow-next 1'), '');
+    assert.equal(sessionProvider({ ...both, GSD_SESSION_PROVIDER: 'codex' }, () => ['claude']), 'codex', 'the pin wins');
     assert.equal(sessionProvider({ GSD_SESSION_PROVIDER: 'custom' }), 'custom');
     assert.equal(sessionProvider({ GSD_SESSION_PROVIDER: '', CLAUDECODE: '1' }), '', 'pinned empty = not known');
     assert.equal(sessionProvider({ GSD_SESSION_PROVIDER: 'agy' }), '', 'not a session provider = not known');
     assert.equal(sessionProvider({ CLAUDECODE: '' }), '', 'an empty variable says nothing');
+  });
+  it('ambiguous builder: the Claude and Codex reviewers require a resolved session', () => {
+    for (const configured of ['', 'codex', 'claude']) {
+      assert.deepEqual(reviewerPick(configured, 'ambiguous'), { reviewer: '', warning: '' });
+    }
+    assert.deepEqual(reviewerPick('agy', 'ambiguous'), { reviewer: 'agy', warning: '' });
+  });
+  it('gsdt-rules helper uses the executable path from ps, or asks for a provider when ps fails', { skip: winSkip('process ancestry uses ps on Unix') }, () => {
+    const bin = tmp('nested-agents');
+    const env = { CLAUDECODE: '1', CODEX_THREAD_ID: 'nested', GSD_SESSION_PROVIDER: undefined, PATH: joinPath([bin, ...hostPath()]) };
+    stubExe(bin, 'ps', 'echo "1 /Applications/Visual Studio Code.app/Contents/Resources/codex"', '');
+    const detected = run('rules', ['helper'], { env });
+    assert.equal(detected.status, 0, detected.out);
+    assert.match(detected.stdout, /^A fresh helper \(Codex\)/);
+    stubExe(bin, 'ps', 'exit 1', '');
+    const ambiguous = run('rules', ['helper'], { env });
+    assert.equal(ambiguous.status, 64, ambiguous.out);
+    assert.match(ambiguous.stderr, /GSD_SESSION_PROVIDER/);
+    const pinned = run('rules', ['helper'], { env: { ...env, GSD_SESSION_PROVIDER: 'codex' } });
+    assert.equal(pinned.status, 0, pinned.out);
+    assert.match(pinned.stdout, /fresh helper \(Codex\)/);
+    const chosen = run('rules', ['helper', '--provider', 'codex'], { env });
+    assert.equal(chosen.status, 0, chosen.out);
+    assert.match(chosen.stdout, /fresh helper \(Codex\)/);
+  });
+  it('flow allows discussion and an existing review, but asks for a provider before selecting a reviewer', { skip: winSkip('process ancestry uses ps on Unix') }, () => {
+    const bin = tmp('flow-no-ps');
+    stubExe(bin, 'ps', 'exit 1', '');
+    const env = { CLAUDECODE: '1', CODEX_THREAD_ID: 'nested', GSD_SESSION_PROVIDER: undefined, PATH: joinPath([bin, ...hostPath()]) };
+    const root = repo(tmp('ambiguous-flow'));
+    const phase = path.join(root, '.planning', 'phases', '07-thing');
+    mkdirSync(phase, { recursive: true });
+    gitOk(root, ['checkout', '-b', 'phase-7-thing']);
+    write(path.join(phase, '07-SPEC.md'), '# Requirements\n\n1. A thing works.\n');
+    const next = (e: Env = env): Run => run('flow-next', ['7', '--no-ui', '--repo', root], { env: e });
+    const discuss = next();
+    assert.equal(discuss.status, 0, discuss.out);
+    assert.match(discuss.stdout, /step=discuss\nrun=\/gsd-discuss-phase 7/);
+    write(path.join(phase, '07-CONTEXT.md'), '# Context\n');
+    write(path.join(phase, '07-01-PLAN.md'), '# Plan\n');
+    const review = next();
+    assert.equal(review.status, 0, review.out);
+    assert.match(review.stdout, /step=review\nstop=.*GSD_SESSION_PROVIDER/);
+    assert.doesNotMatch(review.stdout, /run=\/gsd-review/);
+    const pinned = next({ ...env, GSD_SESSION_PROVIDER: 'codex' });
+    assert.match(pinned.stdout, /step=review\nrun=\/gsd-review --phase 7 --claude/);
+    write(path.join(phase, '07-REVIEWS.md'), '## Claude Review\n\nNo findings.\n');
+    const replan = next();
+    assert.match(replan.stdout, /step=replan\nrun=\/gsd-plan-phase 7 --reviews/);
+    write(path.join(phase, '07-REQS-DRAFT.md'), '# Draft\n');
+    const reqsArgs = ['review', '7', '--repo', root];
+    const reqs = run('reqs', reqsArgs, { env });
+    assert.equal(reqs.status, 64, reqs.out);
+    assert.match(reqs.stderr, /GSD_SESSION_PROVIDER/);
+    assert.equal(existsSync(path.join(phase, '07-GAP-REVIEW.md')), false);
+    const brief = run('reqs', [...reqsArgs, '--print-brief'], { env });
+    assert.equal(brief.status, 0, brief.out);
+    assert.match(brief.stdout, /gap reviewer/);
   });
   const SAME = 'the reviewer is the same AI as the builder';
   for (const [session, unset] of [['claude', 'codex'], ['codex', 'claude'], ['', 'codex']] as const) {

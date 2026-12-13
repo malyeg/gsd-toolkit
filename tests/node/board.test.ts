@@ -69,7 +69,12 @@ describe('the board page', () => {
         { n: '2', title: 'Cart tk-abc123', plans: { done: 0, total: 1 }, stage: 'plan', branch: 'phase-2-cart', worktree: '/r/shop-wt', next: 'acceptance', sessions: [sess('working', 'shop-2-cart'), sess('asking', 'shop-2-<b>', 'One phase or two?')] },
       ],
       batches: [{ branch: 'batch-1-fixes', worktree: '/r/b', sessions: [sess('background', 'fixes')] }],
-      otherSessions: [{ ...sess('working', 'shop-planning', '', 130), where: 'main checkout' }, { ...sess('waiting', '', 'Done. Shall I publish?'), where: 'poc' }],
+      otherSessions: [
+        { ...sess('working', 'shop-planning', '', 130), where: 'main checkout' },
+        { ...sess('waiting', '', 'Done. Shall I publish?'), where: 'poc' },
+        { ...sess('idle', 'tests', 'Tests passed.'), where: 'test' },
+        { ...sess('unknown', 'other', '', 60), where: 'other', provider: 'codex', updated: now - 60 * 60_000 },
+      ],
       todos: { files: 2, boxes: 3 },
       at: now,
     },
@@ -110,13 +115,15 @@ describe('the board page', () => {
     assert.match(top, /Waiting on you \(2\)/);
     assert.match(top, /shop · phase 2 <span class="who muted small">shop-2-&lt;b&gt;<\/span>/, 'the name, escaped');
     assert.match(top, /shop · poc <span class="who muted small">a session with no name<\/span>.*Done\. Shall I publish\?/);
-    assert.doesNotMatch(top, /shop-planning|shop-2-cart/, 'a working session does not wait on you');
+    assert.doesNotMatch(top, /shop-planning|shop-2-cart|Tests passed\.|activity unconfirmed/);
     const cards = els.repos?.innerHTML ?? '';
     assert.match(cards, /<b>shop-2-cart<\/b> · working · 5 min<\/span>/, 'a working session of a phase, by name');
     assert.match(cards, /<span class="said you"><b>shop-2-&lt;b&gt;<\/b> · asks you · 5 min — One phase or two\?<\/span>/);
-    assert.match(cards, /batch-1-fixes.*<b>fixes<\/b> · background work · 5 min/);
+    assert.match(cards, /batch-1-fixes.*<b>fixes<\/b> · background work reported · 5 min/);
     assert.match(cards, /<span class="title">main checkout<\/span><span><\/span><span class="said"><b>shop-planning<\/b> · working · 2 h<\/span>/, 'a working session outside a phase is on the card');
-    assert.match(cards, /1 in work · 2 other sessions · 2 todos/);
+    assert.match(cards, /<b>tests<\/b> · idle · 5 min — Tests passed\./);
+    assert.match(cards, /<b>other \(Codex\)<\/b> · activity unconfirmed · last activity 1 h ago/);
+    assert.match(cards, /1 in work · 4 other sessions · 2 todos/);
     assert.match(cards, />Cart<\/span>/, 'the ticket tag is hidden');
     assert.match(cards, /Could not read it: no ROADMAP/);
     assert.match(cards, />owner test</, 'the acceptance step reads as the owner test');

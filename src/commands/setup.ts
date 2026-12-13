@@ -456,6 +456,7 @@ export function userHook(provider: string, mode: 'on' | 'off', binDir: string, p
     // …and notes its state for gsdt-list: a turn starts, ends, the session closes (src/sessions.ts)
     ['UserPromptSubmit', null, notifyCmd],
     ['Stop', null, notifyCmd],
+    ['SubagentStop', null, notifyCmd],
     ['SessionEnd', null, notifyCmd],
   ];
   if (!applyHooks(hooks, wanted, mode, settings, provider)) return;

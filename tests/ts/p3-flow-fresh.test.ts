@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { register as registerClaudeMod } from '../../mods/gsdt-flow-fresh/hooks/register.ts';
 import { flowNext } from '../../src/commands/flow-next.ts';
 import { FRESH_MIN, KEEP_CONTEXT_STEPS, codexContext, freshNeed, freshRestart, freshSettings, lastFresh, readRecord, recordPath, removeRecord, worktreeNotes, writeRecord } from '../../src/flow-fresh.ts';
 import type { FreshInput, LaunchRecord } from '../../src/flow-fresh.ts';
@@ -20,6 +21,165 @@ test('the mod and this file agree: the steps that keep the context, and the size
   assert.deepEqual([...set.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), [...KEEP_CONTEXT_STEPS].sort());
   const min = /const MIN_TOKENS = ([0-9_]+)/.exec(mod)?.[1] ?? '';
   assert.equal(Number(min.replace(/_/g, '')), FRESH_MIN);
+});
+
+function claudeMod({ surfaces = ['terminal'], model = 'opus' } = {}) {
+  const hooks = new Map();
+  const commands: { command: string; args?: string }[] = [];
+  const scheduled: (() => Promise<void>)[] = [];
+  let id = 'first';
+  let cwd = '/work/phase-one';
+  registerClaudeMod((event, matcher, callback) => {
+    hooks.set(callback ? `${event}:${matcher.tool}` : event, callback ?? matcher);
+  });
+  const $ = {
+    session: {
+      id: async () => id,
+      cwd: async () => cwd,
+      surfaces: async () => surfaces,
+      model: async () => model,
+      usage: async () => ({ context: { tokens: 150_000 } }),
+    },
+    vcs: {
+      detect: async ({ path }: { path: string }) => {
+        const root = /^\/work\/phase-(?:one|two)(?=\/|$)/.exec(path)?.[0];
+        return root ? { root, mainRoot: '/work/main' } : null;
+      },
+    },
+    env: { get: async () => undefined },
+    clock: { after: (_delay: number, callback: () => Promise<void>) => scheduled.push(callback) },
+    ui: { toast: () => {} },
+    command: {
+      run: async (command: { command: string; args?: string }) => {
+        commands.push(command);
+        if (command.command === 'clear') await end();
+      },
+    },
+  };
+  const pass = async (event: unknown) => event;
+  async function end() {
+    await hooks.get('session.end')($, { reason: 'clear', sessionId: id }, pass);
+    id += '-cleared';
+  }
+  return {
+    commands,
+    scheduled,
+    end,
+    setSession: (nextId: string) => { id = nextId; },
+    setCwd: (nextCwd: string) => { cwd = nextCwd; },
+    prompt: (name = 'gsdt-flow', result = {}) =>
+      hooks.get('prompt.submit')($, { command: { name } }, async () => result),
+    skill: (result = {}, agentId?: string) =>
+      hooks.get('tool.run:Skill')($, { skill: 'gsdt-flow', agentId }, async () => result),
+    bash: (step: string, command = 'gsdt-flow-next 1') =>
+      hooks.get('tool.run:Bash')($, { command }, async () => ({ result: { stdout: `step=${step}\n` } })),
+    turn: () => hooks.get('turn.complete')($, { reason: 'answer' }, pass),
+    agent: (fields = {}) =>
+      hooks.get('agent.spawn')($, { tool_use_id: 'toolu_test', background: true, ...fields }, pass),
+    remoteAgent: () =>
+      hooks.get('tool.run:Agent')($, { tool_use_id: 'toolu_remote', isolation: 'remote' },
+        () => hooks.get('agent.spawn')($, { tool_use_id: 'toolu_remote', background: true }, pass)),
+  };
+}
+
+test('Claude mod: flow entry, per-session gating, and reset on actual session end', async () => {
+  const mod = claudeMod();
+  await mod.prompt('gsdt-flow', { drop: 'blocked' });
+  await mod.skill({ deny: 'blocked' });
+  await mod.skill({ isError: true });
+  await mod.skill({}, 'helper');
+  await mod.bash('discuss');
+  assert.equal((await mod.bash('plan')).isEnd, undefined);
+
+  await mod.prompt('toolkit:gsdt-flow');
+  await mod.bash('discuss');
+  mod.setSession('other');
+  await mod.bash('discuss');
+  assert.equal((await mod.bash('plan')).isEnd, undefined);
+  mod.setSession('first');
+  assert.equal((await mod.bash('plan')).isEnd, true);
+  await mod.end();
+  await mod.turn();
+  assert.equal(mod.scheduled.length, 0);
+  await mod.bash('discuss');
+  assert.equal((await mod.bash('plan')).isEnd, undefined);
+
+  await mod.skill();
+  assert.equal((await mod.bash('plan')).isEnd, undefined);
+  assert.equal((await mod.bash('execute')).isEnd, true);
+});
+
+test('Claude mod: only local flow commands restart, and redirects stay out of the skill arguments', async () => {
+  const mod = claudeMod();
+  await mod.prompt();
+  const local = 'gsdt-flow-next 1.2 --no-ui';
+  await mod.bash('discuss', local);
+  for (const check of [
+    `cd /other && ${local}`,
+    `${local} --repo /other`,
+    `${local} 2>/dev/null; echo done`,
+    `${local} 2>&1 | cat`,
+    `${local} --all`,
+    `${local} --json`,
+    `echo '${local}'`,
+  ]) assert.equal((await mod.bash('plan', check)).isEnd, undefined, check);
+
+  assert.equal((await mod.bash('plan', `${local} 2>/dev/null`)).isEnd, true);
+  await mod.turn();
+  assert.equal(mod.scheduled.length, 1);
+  await mod.scheduled.shift()?.();
+  assert.deepEqual(mod.commands, [
+    { command: 'clear' },
+    { command: 'gsdt-flow', args: '1.2 --no-ui' },
+  ]);
+
+  // The plugin's own restart works even if its prompt hook is skipped.
+  assert.equal((await mod.bash('plan', local)).isEnd, undefined);
+  assert.equal((await mod.bash('execute', `${local} 2>&1`)).isEnd, true);
+});
+
+test('Claude mod: a bare lookup or queued restart cannot move to a different worktree', async () => {
+  const mod = claudeMod();
+  await mod.prompt();
+  await mod.bash('discuss');
+
+  mod.setCwd('/work/phase-two');
+  assert.equal((await mod.bash('plan')).isEnd, undefined, 'even linked copies of the same repo differ');
+
+  mod.setCwd('/work/phase-one/src');
+  assert.equal((await mod.bash('plan')).isEnd, true, 'subfolders of the original worktree work');
+  await mod.turn();
+  assert.equal(mod.scheduled.length, 1);
+
+  mod.setCwd('/work/phase-two');
+  await mod.scheduled.shift()?.();
+  assert.deepEqual(mod.commands, []);
+});
+
+test('Claude mod: a headless flow continues the turn and foregrounds ordinary step helpers', async () => {
+  const mod = claudeMod({ surfaces: [], model: 'fable' });
+  assert.equal((await mod.agent()).background, true);
+  await mod.prompt();
+  assert.equal((await mod.agent()).background, true, 'no phase step yet');
+  await mod.bash('plan');
+  assert.equal((await mod.agent()).background, false);
+  assert.equal((await mod.remoteAgent()).background, true);
+  for (const unrelated of [
+    { tool_use_id: '', fork: true },
+    { isTeammate: true },
+    { workflow: { runId: 'wf_x', agentIndex: 1 } },
+    { resume: { agentId: 'helper' } },
+  ]) assert.equal((await mod.agent(unrelated)).background, true);
+  assert.equal((await mod.bash('execute')).isEnd, undefined);
+  await mod.turn();
+  assert.equal(mod.scheduled.length, 0);
+  await mod.bash('done');
+  assert.equal((await mod.agent()).background, true);
+
+  const interactive = claudeMod();
+  await interactive.prompt();
+  await interactive.bash('plan');
+  assert.equal((await interactive.agent()).background, true);
 });
 
 test('freshNeed: each condition flipped', () => {
@@ -95,9 +255,10 @@ test('the Codex log: the context size and model from its end; the last flow-next
   assert.equal(lastFresh(rollout({ real: true, flowOut: 'step=plan\nrun=/gsd-plan-phase 7\n' })), null, 'the real shape with no fresh= line');
   assert.deepEqual(lastFresh(rollout({ flowOut: 'step=plan\nfresh=plan\n', typedAfter: true }))?.typedAfter, true);
   assert.deepEqual(lastFresh(rollout({ flowOut: '{"phase":"7","step":"plan","fresh":"plan","fresh_model":"gpt-z"}\n' })), { step: 'plan', model: 'gpt-z', typedAfter: false });
-  // freshRestart: only a waiting note
+  // freshRestart: only stopped turns with a matching transcript marker
   const tr = rollout({ flowOut: 'step=plan\nfresh=plan\n' });
   const note = (state: SessionNote['state'], transcript = tr): SessionNote => ({ id: 'n', title: '', cwd: '/x', top: '/x', main: '/x', state, since: 1, updated: 1, last: '', transcript, pid: 0, provider: 'codex' });
+  assert.deepEqual(freshRestart(note('idle')), { id: 'n', step: 'plan', model: '' });
   assert.deepEqual(freshRestart(note('waiting')), { id: 'n', step: 'plan', model: '' });
   assert.equal(freshRestart(note('working')), null);
   assert.equal(freshRestart(note('asking')), null);

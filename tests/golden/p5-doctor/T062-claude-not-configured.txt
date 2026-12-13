@@ -50,7 +50,6 @@ rc=1
 [1mcontext[0m
 
 [1mworktrees[0m
-  [32m✔[0m worktree.baseRef = "head" (a wave's plans can run in parallel)
   [32m✔[0m no stale worktree records
   [32m✔[0m every phase and batch branch has its worktree
   [32m✔[0m main checkout is on 'develop'
@@ -120,6 +119,8 @@ Some of these are safe to run for you:  gsdt-doctor --fix
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ### repo/.gsd.conf
 base = develop

@@ -38,7 +38,7 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
-  gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
+  gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
   gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
@@ -163,7 +163,7 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
-  gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
+  gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
   gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
@@ -290,7 +290,7 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
-  gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
+  gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
   gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
@@ -417,7 +417,7 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
-  gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
+  gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
   gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
@@ -574,7 +574,7 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
-  gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
+  gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
   gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
@@ -16428,7 +16428,7 @@ check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        complete  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
 screenshots ok  (.planning/phases/05-shop/05-SHOTS.md, gsdt-ui shots)
-open        nothing
+open        ui-review: the visual review has not been done
 
 --- stderr
 
@@ -16743,6 +16743,7 @@ tasksnone	the sketch was skipped
 rc=0
 --- stdout
 ✔ .planning/phases/05-shop/05-UI-APPROVAL.md records the approval of capture capB
+  sheet: <W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 
 --- stderr
 
@@ -16822,6 +16823,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -16908,6 +16910,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -17143,6 +17150,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -17229,6 +17237,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -17459,6 +17472,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -17545,6 +17559,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -17780,6 +17799,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -17866,6 +17886,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -18102,6 +18127,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -18188,6 +18214,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -18416,6 +18447,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -18502,6 +18534,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -18731,6 +18768,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -18817,6 +18855,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -19052,6 +19095,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -19138,6 +19182,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -19373,6 +19422,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -19459,6 +19509,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -19694,6 +19749,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -19780,6 +19836,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -20013,6 +20074,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -20099,6 +20161,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -20337,6 +20404,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -20423,6 +20491,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -20661,6 +20734,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -20747,6 +20821,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -20978,6 +21057,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -21064,6 +21144,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -21381,6 +21466,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
 
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
+
 --- file .planning/phases/05.1-patch/
 
 --- file .planning/phases/05.1-patch/.keep
@@ -21679,6 +21769,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
 
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
+
 --- file .planning/phases/05.1-patch/
 
 --- file .planning/phases/05.1-patch/.keep
@@ -21958,6 +22053,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
 
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
+
 --- file .planning/phases/05.1-patch/
 
 --- file .planning/phases/05.1-patch/.keep
@@ -22236,6 +22336,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -22524,6 +22629,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
 
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
+
 --- file .planning/phases/05.1-patch/
 
 --- file .planning/phases/05.1-patch/.keep
@@ -22806,6 +22916,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -23129,6 +23244,11 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 - Q1: fixed — the title wraps now
   was: bad — the title is cut off
   asks (C2): possible clipped text in 1 element(s): div.box "long | text"
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -23503,6 +23623,11 @@ pictures, in order:
 - E7: 
 - E8: 
 - E9: 
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -23885,6 +24010,11 @@ pictures, in order:
 - E8: 
 - E9: 
 
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
+
 --- file .planning/phases/05.1-patch/
 
 --- file .planning/phases/05.1-patch/.keep
@@ -24034,7 +24164,7 @@ check       passed  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        complete  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    waived  (.planning/phases/05-shop/05-UI-APPROVAL.md)
 screenshots skip  (.planning/phases/05-shop/05-SHOTS.md, gsdt-ui shots)
-open        nothing
+open        ui-review: the visual review describes older pictures
 
 --- stderr
 
@@ -24265,6 +24395,11 @@ pictures, in order:
 - E7: ok — E7 clear in the pictures
 - E8: ok — E8 clear in the pictures
 - E9: ok — E9 clear in the pictures
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -24639,6 +24774,11 @@ pictures, in order:
 - E8: ok — E8 clear in the pictures
 - E9: ok — E9 clear in the pictures
 
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
+
 --- file .planning/phases/05.1-patch/
 
 --- file .planning/phases/05.1-patch/.keep
@@ -25012,6 +25152,11 @@ pictures, in order:
 - E8: ok — E8 clear in the pictures
 - E9: ok — E9 clear in the pictures
 
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
+
 --- file .planning/phases/05.1-patch/
 
 --- file .planning/phases/05.1-patch/.keep
@@ -25384,6 +25529,11 @@ pictures, in order:
 - E7: ok — E7 clear in the pictures
 - E8: ok — E8 clear in the pictures
 - E9: ok — E9 clear in the pictures
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -25760,6 +25910,11 @@ pictures, in order:
 - E8: ok — E8 clear in the pictures
 - E9: ok — E9 clear in the pictures
 
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
+
 --- file .planning/phases/05.1-patch/
 
 --- file .planning/phases/05.1-patch/.keep
@@ -26132,6 +26287,11 @@ pictures, in order:
 - E7: ok — E7 clear in the pictures
 - E8: ok — E8 clear in the pictures
 - E9: ok — E9 clear in the pictures
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -26511,6 +26671,11 @@ pictures, in order:
 - E8: ok — E8 clear in the pictures
 - E9: ok — E9 clear in the pictures
 
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
+
 --- file .planning/phases/05.1-patch/
 
 --- file .planning/phases/05.1-patch/.keep
@@ -26884,6 +27049,11 @@ pictures, in order:
 - E7: ok — E7 clear in the pictures
 - E8: ok — E8 clear in the pictures
 - E9: ok — E9 clear in the pictures
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 
@@ -27262,6 +27432,11 @@ pictures, in order:
 - E8: ok — E8 clear in the pictures
 - E9: ok — E9 clear in the pictures
 
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
+
 --- file .planning/phases/05.1-patch/
 
 --- file .planning/phases/05.1-patch/.keep
@@ -27635,6 +27810,11 @@ pictures, in order:
 - E8: ok — E8 clear in the pictures
 - E9: ok — E9 clear in the pictures
 
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
+
 --- file .planning/phases/05.1-patch/
 
 --- file .planning/phases/05.1-patch/.keep
@@ -28006,6 +28186,11 @@ pictures, in order:
 - E7: ok — E7 clear in the pictures
 - E8: ok — E8 clear in the pictures
 - E9: ok — E9 clear in the pictures
+
+--- file .planning/phases/05-shop/05-UI-REVIEW.md
+---
+capture: capB
+---
 
 --- file .planning/phases/05.1-patch/
 

@@ -13,10 +13,11 @@ the verify walk; "does it do what was agreed" to the owner test after the look
 (`gsdt-accept`, the `gsdt-domain` skill, part accept).
 
 Start it through the active provider's skill mechanism (Claude:
-`/gsdt-ux style | design | review | audit …`; Codex: `$gsdt-ux …`). In a flow
-step, load the whole skill first, then follow the part the step names. An
-agent with no skill mechanism reads the whole file (`gsdt-rules skill gsdt-ux`
-prints its path).
+`/gsdt-ux style | design | review | audit …`; Codex: `$gsdt-ux …`).
+In a flow step, check `gsdt-rules skill gsdt-ux --version`.
+Reuse the whole skill if that version is still in your current session
+context. Otherwise read the full file at the path printed by
+`gsdt-rules skill gsdt-ux`. Follow the part named by the current gate.
 
 Four ideas carry all of it:
 
@@ -309,8 +310,10 @@ in order and answer from them alone.
   Compare with the step that was really taken. Where it guessed another thing,
   hesitated or gave up, the screen is not clear: that is the answer to write,
   `bad` when it could not go on. A small, cheap model is right for this; a
-  first-time user is no expert. Start it as `gsdt-rules helper` says. If no
-  helper can run, tell the user and stop: never answer E1 yourself.
+  first-time user is no expert. Start it as `gsdt-rules helper` says. If no helper can run, tell
+  the user and stop: never answer E1 yourself. For Codex, settle approval for the full set of briefs and screenshots before
+  queuing any helper calls. If the host refuses a transfer, stop and give
+  the user its reason.
 - **E2**: read every word in the pictures aloud as the user. A word they would
   not say is a finding.
 - **E3**: between each picture and the next, what tells the user their action

@@ -170,6 +170,8 @@ rc=1
 .claude/settings.local.json
 .gsd-install.status
 .gsd-install.log
+.claude/worktrees/
+.planning/state.json
 
 ### repo/.gsd.conf
 base = develop

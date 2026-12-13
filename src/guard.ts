@@ -19,7 +19,7 @@ import { uiAgree, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPha
 import { domainGate, exampleCoverage } from './domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from './stack.ts';
 import { acceptStep } from './accept.ts';
-import { reviewerFor, sessionProvider } from './provider.ts';
+import { REVIEW_PROVIDER_AMBIGUOUS, reviewerFor, sessionProvider } from './provider.ts';
 
 export type GuardResult = { rc: number; stdout: string; stderr: string };
 export type GuardOpts = {
@@ -404,13 +404,13 @@ export function guard(opts: GuardOpts): GuardResult {
       const step = gate.slice(0, gate.includes('|') ? gate.indexOf('|') : undefined);
       if (step === 'ui-check' || step === 'ui-look') return uiBlock(`the pages checked first — ${gate.slice(gate.lastIndexOf('|') + 1)}`, uiStepCmd(step, N));
     } else if (cmd === 'gsd-ui-review') {
-      // check → look → approval, each for the pages as they are now. A phase
+      // Check and look precede review. Owner approval follows review. A phase
       // whose UI review is already on the base branch predates these steps.
       if (pdir === '') return uiBlock('a phase folder with the UI check of the built pages', `gsdt-ui check ${N}`);
       if (!uiExempt(dir, pdir, P, env)) {
         const gate = uiGate(dir, pdir, P, '', env);
-        if (gate !== '') {
-          const step = gate.slice(0, gate.includes('|') ? gate.indexOf('|') : undefined);
+        const step = gate.slice(0, gate.includes('|') ? gate.indexOf('|') : undefined);
+        if (step === 'ui-check' || step === 'ui-look') {
           return uiBlock(`the UI steps before it — ${gate.slice(gate.lastIndexOf('|') + 1)}`, uiStepCmd(step, N));
         }
       }
@@ -438,11 +438,17 @@ export function guard(opts: GuardOpts): GuardResult {
       `Run: gsdt-flow-next ${N} and do the stack step first (the gsdt-stack skill; gsdt-stack approve only after the owner's yes)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
     );
   };
-  // The user agrees the screens of the UI-SPEC before the plan: uiAgree (src/ui.ts) is the one answer.
-  const screensWait = (): GuardResult | null => {
+  // The current UI-SPEC must be covered by the owner's agreement.
+  const screensWait = (existingOnly = false): GuardResult | null => {
     if (pdir === '') return null;
-    const ua = uiAgree(dir, pdir, P);
+    const ua = uiAgree(dir, pdir, P, existingOnly);
     if (!ua.open) return null;
+    if (ua.state === 'deviation') {
+      return block(
+        `BLOCKED (flow = strict): /${shown} ${N} — ${ua.why}.`,
+        `Run: gsdt-flow-next ${N} and resolve the UI agreement step before proceeding`,
+      );
+    }
     // a recorded "screens: yes" with no UI-SPEC yet: the spec comes first, then the yes
     if (ua.state === 'nospec') {
       return block(
@@ -450,9 +456,12 @@ export function guard(opts: GuardOpts): GuardResult {
         `Run: gsdt-flow-next ${N} and do the steps it names first (design-system and layout when open, then /gsd-ui-phase ${N}, then ui-agree)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
       );
     }
+    const instruction = ua.state === 'changed'
+      ? 'show the user what changed and record their authorization with gsdt-ui agree'
+      : 'show the user the screens; only after the yes: gsdt-ui agree';
     return block(
       `BLOCKED (flow = strict): /${shown} ${N} comes after the user's yes to the screens — ui-agree is open: ${ua.why}.`,
-      `Run: gsdt-flow-next ${N} and do the ui-agree step first (show the user the screens; only after the yes: gsdt-ui agree ${N} --by "<who: their words>")   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+      `Run: gsdt-flow-next ${N} and do the ui-agree step first (${instruction} ${N} --by "<who: their words>")   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
     );
   };
   // The approved stack reaches CONTEXT.md before the plan (stackCarry, src/stack.ts): the plan only, never discuss.
@@ -481,11 +490,16 @@ export function guard(opts: GuardOpts): GuardResult {
       if ((r = screensWait())) return r;
       break;
     }
+    case 'gsd-review': {
+      if (reviewerFor(main, sessionProvider(env)).reviewer === '') return block(`BLOCKED: ${REVIEW_PROVIDER_AMBIGUOUS}`);
+      break;
+    }
     case 'gsd-execute-phase': {
+      if ((r = screensWait(true))) return r;
       if (` ${args} `.includes(' --gaps-only ')) break;
       if ((r = stackWaits())) return r;
       if ((r = need('REVIEWS.md', 'the cross-AI plan review', `/gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews`))) return r;
-      const rp = reviewerFor(main, sessionProvider(env)).reviewer;
+      const rp = reviewerFor(main, sessionProvider(env)).reviewer || confGet(main, 'review_provider');
       // a phase past the review (planReviewPast: a plan ran, or the replan happened) keeps the old
       // answer for a file with no reviewer section
       const why = reviewsProblem(`${pdir}/${P}-REVIEWS.md`, rp, planReviewPast(dir, pdir, P));

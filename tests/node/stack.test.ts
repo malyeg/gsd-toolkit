@@ -158,7 +158,7 @@ describe('gsdt-flow-next — the stack step of the Foundation phase', () => {
     assert.deepEqual(vals(o, 'step'), ['stack'], o);
     assert.deepEqual(vals(o, 'run'), ['gsdt-stack init']);
     has('missing: the givens first', o, /^stop=the owner chooses the stack — first ask the owner for their givens/m);
-    const LOAD = /^note=first load the gsdt-stack skill, whole, before any work of this step.*gsdt-rules skill gsdt-stack prints its path/m;
+    const LOAD = /^note=check gsdt-rules skill gsdt-stack --version.*read the whole file from gsdt-rules skill gsdt-stack/m;
     has('missing: load the gsdt-stack skill first', o, LOAD);
     has('…research is a proposal', o, '.planning/research/STACK.md is a proposal, never the decision');
     stack(wt1, 'init');

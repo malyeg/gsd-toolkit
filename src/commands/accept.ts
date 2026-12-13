@@ -19,7 +19,7 @@ import type { AcceptFiles, AcceptOwner, AcceptPaths, AcceptResult, AcceptWalker 
 import { DOMAIN_DIR, domainToday } from '../domain.ts';
 import { cli, phasePlace, place, Quit, readFromFile, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { GSD_GEMINI_GONE, providerGone, REVIEWER_CHOICES, reviewerFor, reviewerKnown, reviewerPick, reviewerRun, sessionProvider, shellQuote } from '../provider.ts';
+import { GSD_GEMINI_GONE, providerGone, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, reviewerFor, reviewerKnown, reviewerPick, reviewerRun, sessionProvider, shellQuote } from '../provider.ts';
 import { relUnder } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
 import { uiCheckState, uiField, uiFm, uiTasks } from '../ui.ts';
@@ -213,7 +213,10 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
     }
     return report(F, rel, n, res.results, res.owner);
   } catch (e) {
-    if (e instanceof AcceptCannot) return cannot(e);
+    if (e instanceof AcceptCannot) {
+      if (e.reason === 'ambiguous-provider') usage(e.detail);
+      return cannot(e);
+    }
     if (e instanceof AcceptNotTaken) {
       err(`✖ gsdt-accept run: the answer does not count — reason=incomplete: ${e.message}\n`);
       err(`  nothing recorded; have the helper answer in the brief's form (${cmd} --print-brief), then hand it in again\n`);
@@ -408,7 +411,8 @@ function doAudit(repo: string, o: AuditOpts): number {
     rp = rv.reviewer;
   }
   if (providerGone(rp)) usage(`${picked ? '--reviewer' : 'review_provider'} = gemini: ${GSD_GEMINI_GONE}; use ${REVIEWER_CHOICES}`);
-  if (picked && !reviewerKnown(rp)) usage(`--reviewer ${rp}: unknown; use ${REVIEWER_CHOICES}`);
+  if (picked && rp !== '' && !reviewerKnown(rp)) usage(`--reviewer ${rp}: unknown; use ${REVIEWER_CHOICES}`);
+  if (rp === '' && !o.printBrief && o.from === '') usage(REVIEW_PROVIDER_AMBIGUOUS);
   const who = o.from !== '' ? o.reviewer.trim() : rp;
   const sameAi = rv.warning !== '' && o.from === '' && !o.printBrief;
   if (sameAi) err(`⚠ gsdt-accept audit: ${rv.warning} (${picked ? '--reviewer' : 'review_provider'} = ${rp}, and ${rp} runs this session)\n`);

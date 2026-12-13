@@ -172,11 +172,11 @@ test('walks the order as artifacts appear', () => {
   fm('REVIEW.md', 'issues_found');
   assert.equal(step(), 'code-review', 'issues_found, no FIX → code-review');
   touch(path.join(PD, '07-REVIEW-FIX.md'));
-  assert.equal(step(), 'ui-approve', 'FIX present → ui-approve (the user sees the sheet last)');
+  assert.equal(step(), 'ui-review', 'code review fixed → visual review');
+  write(path.join(PD, '07-UI-REVIEW.md'), '---\ncapture: cap1\n---\n');
+  assert.equal(step(), 'ui-approve', 'visual review complete → owner approval');
   uiFixApproval(PD, '07');
-  assert.equal(step(), 'ui-review', 'approved → ui-review');
-  touch(path.join(PD, '07-UI-REVIEW.md'));
-  assert.equal(step(), 'validate', 'UI-REVIEW → validate (no VALIDATION.md)');
+  assert.equal(step(), 'validate', 'approval → validate (no VALIDATION.md)');
   assert.equal(join(vals(out('7', REPO), 'run')), '/gsd-validate-phase 7', '…run= is validate-phase');
   const val = path.join(PD, '07-VALIDATION.md');
   write(val, '---\nphase: 7\nstatus: draft\nnyquist_compliant: false\n---\n\n# Validation\n\n---\n');
@@ -211,7 +211,7 @@ test('details', () => {
   rm(path.join(PD, '07-REVIEWS.md'), path.join(PD, '07-UI-REVIEW.md'));
   assert.equal(count(out('7', REPO, '--all'), /^step=/), 3, '--all with two gaps lists 3 (review, ui-review, done)');
   rm(path.join(PD, '07-UI-APPROVAL.md'));
-  assert.equal(`${vals(out('7', REPO, '--all'), 'step').join(' ')} `, 'review ui-approve ui-review done ', '--all with the approval gone lists 4');
+  assert.equal(`${vals(out('7', REPO, '--all'), 'step').join(' ')} `, 'review ui-review ui-approve done ', '--all with the approval gone lists 4');
   uiFixApproval(PD, '07');
   assert.equal(count(lines(out('7', REPO, '--json')).slice(0, 1).join('\n'), /"step":"review"/), 1, '--json emits one object');
   assert.equal(join(vals(out('7', REPO), 'then')), '/gsd-plan-phase 7 --reviews', 'review has a then= replan');
@@ -261,7 +261,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
 
   assert.equal(ustep('--ui'), 'design-system', '--ui, no DESIGN.md → design-system');
   assert.equal(urun('--ui'), 'gsdt-ui design', '…run= gsdt-ui design');
-  assert.match(out('5', U, '--ui'), /^note=.*first load the gsdt-ux skill, whole, before any work of this step.*gsdt-rules skill gsdt-ux prints its path/m, 'design-system: load the gsdt-ux skill first');
+  assert.match(out('5', U, '--ui'), /^note=.*check gsdt-rules skill gsdt-ux --version.*read the whole file from gsdt-rules skill gsdt-ux/m, 'design-system: load the gsdt-ux skill first');
   assert.equal(count(out('5', U, '--ui'), /^stop=.*styles\.refero\.design/), 1, '…stop= offers real design systems');
   gsdt('ui', ['design', '--repo', U]);
   // the look is picked by eye first: three built style options, one winner, then DESIGN.md is filled
@@ -281,7 +281,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   edit(DESIGN, (l) => (l.includes('gsd:design-stub') ? null : l));
   assert.equal(ustep('--ui'), 'layout', 'filled DESIGN.md → layout');
   assert.equal(urun('--ui'), 'gsdt-ui layout 5', '…run= gsdt-ui layout 5');
-  assert.match(out('5', U, '--ui'), /^note=.*first load the gsdt-ux skill, whole, before any work of this step.*gsdt-rules skill gsdt-ux prints its path/m, 'layout: load the gsdt-ux skill first');
+  assert.match(out('5', U, '--ui'), /^note=.*check gsdt-rules skill gsdt-ux --version.*read the whole file from gsdt-rules skill gsdt-ux/m, 'layout: load the gsdt-ux skill first');
   assert.match(out('5', U, '--ui'), /^stop=agree with the user who uses these screens.*05-SPEC\.md and 05-BRIEFING\.md \(when they are there\) already say.*never ask the user to confirm a guess/m, 'layout: start from what is agreed');
   assert.equal(count(out('5', U, '--ui'), /^stop=agree with the user who uses these screens and the 1–3 jobs/), 1, '…stop= the user and the jobs come first');
   gsdt('ui', ['layout', '5', '--repo', U]);
@@ -340,7 +340,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   rm(path.join(U, '.gsd.conf'));
   assert.equal(ustep(), 'ui-check', 'warn (default) → ui-check before ui-review');
   assert.equal(urun(), 'gsdt-ui check 5', '…run= gsdt-ui check 5');
-  assert.equal(`${vals(out('5', U, '--all'), 'step').join(' ')} `, 'ui-check ui-look acceptance ui-approve ui-review validate secure done ', '…--all lists check, look, the owner test, approve, review');
+  assert.equal(`${vals(out('5', U, '--all'), 'step').join(' ')} `, 'ui-check ui-look acceptance ui-review ui-approve validate secure done ', '…--all lists check, look, the owner test, review, approve');
   const CHECK = path.join(UPD, '05-UI-CHECK.md');
   write(CHECK, '---\nstatus: error\nerror: nothing answers at http://localhost:3005\n---\n');
   assert.equal(ustep(), 'ui-check', 'a run that could not finish → ui-check');
@@ -354,7 +354,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   uiFixCheck(UPD, '05', 'passed', 'cap1', state());
   assert.equal(ustep(), 'ui-look', 'check made on this code → ui-look');
   assert.equal(urun(), 'gsdt-ui look 5', '…run= gsdt-ui look 5');
-  assert.match(out('5', U), /^note=.*first load the gsdt-ux skill, whole, before any work of this step.*gsdt-rules skill gsdt-ux prints its path/m, 'ui-look: load the gsdt-ux skill first');
+  assert.match(out('5', U), /^note=.*check gsdt-rules skill gsdt-ux --version.*read the whole file from gsdt-rules skill gsdt-ux/m, 'ui-look: load the gsdt-ux skill first');
   assert.match(out('5', U), /^note=.*E1 comes from a fresh helper.*how to start one: gsdt-rules helper\), never from you: if no helper can run, tell the user and stop/m, 'ui-look: E1 names gsdt-rules helper, never the builder');
   commit('ui check');
   assert.equal(ustep(), 'ui-look', 'a commit of .planning files keeps it fresh');
@@ -374,18 +374,30 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   assert.equal(ustep(), 'acceptance', 'every picture and rule answered → acceptance');
   write(path.join(UPD, '05-SPEC.md'), '# Requirements\n\n1. A thing can be bought.\n');
   uiFixAccept(U, UPD, '05');
-  assert.equal(ustep(), 'ui-approve', 'owner test passed (verify-work and the code review are done) → ui-approve');
+  assert.equal(ustep(), 'ui-review', 'owner test passed (verify-work and code review are done) → visual review');
+  assert.equal(count(unote(), /hold the pictures in 05-SHOTS\//), 1, '…the note holds the pictures against the sketch');
+  const review = path.join(UPD, '05-UI-REVIEW.md');
+  write(review, '---\ncapture: cap1\n---\n');
+  assert.equal(ustep(), 'ui-approve', 'reviewed capture → owner approval');
   assert.equal(count(out('5', U), /^stop=show the user the sheet/), 1, '…stop= asks the user first');
   assert.equal(join(vals(out('5', U), 'then')), 'gsdt-ui approve 5', '…then= gsdt-ui approve 5');
   uiFixApproval(UPD, '05', 'cap0');
   assert.equal(ustep(), 'ui-approve', 'an approval of older pictures → ui-approve');
   uiFixApproval(UPD, '05', 'cap1');
-  assert.equal(ustep(), 'ui-review', 'approved → ui-review');
-  assert.equal(count(unote(), /hold the pictures in 05-SHOTS\//), 1, '…the note holds the pictures against the sketch');
+  assert.equal(ustep(), 'validate', 'approved capture moves on');
+  uiFixCheck(UPD, '05', 'passed', 'cap1', state());
+  assert.equal(ustep(), 'validate', 'a recheck with unchanged screenshots keeps review and approval');
+  uiFixCheck(UPD, '05', 'passed', 'cap2', state());
+  uiFixLook(UPD, '05', 'cap2');
+  uiFixAccept(U, UPD, '05', { capture: 'cap2' });
+  assert.equal(ustep(), 'ui-review', 'changed screenshots reopen review before approval');
+  assert.match(unote(), /visual review describes older pictures/);
+  write(review, '---\ncapture: cap2\n---\n');
+  assert.equal(ustep(), 'ui-approve', 'the changed capture was reviewed before approval');
   write(CHECK, '---\nstatus: skipped\nskipped: the app needs a VPN\n---\n');
   assert.equal(ustep(), 'ui-approve', 'skipped check, approval of pictures → ui-approve');
   write(path.join(UPD, '05-UI-APPROVAL.md'), '---\nstatus: waived\nreason: the app needs a VPN\n---\n');
-  assert.equal(`${ustep()}/${unote()}`, 'ui-review/phase has screens', 'skipped check + waived approval → ui-review');
+  assert.equal(ustep(), 'validate', 'skipped check + waived approval moves on');
   // A review written in the phase's own worktree exempts nothing…
   rm(CHECK, path.join(UPD, '05-UI-APPROVAL.md'), path.join(UPD, '05-UI-LOOK.md'));
   touch(path.join(UPD, '05-UI-REVIEW.md'));
@@ -510,14 +522,14 @@ test('domain steps: every step in order from a fresh claim; --all', () => {
   assert.equal(dstep(wt, '--all'), 'study\ndraft\ngap-review\napprove\ndiscuss\nkeep\nui-decision\nplan\nreview\nverify-work\ncode-review\nvalidate\nsecure\ndone', '--all: every domain step to come, in order');
   const o = dn(wt).stdout;
   assert.match(o, /^then=commit \.planning\/phases\/02-open-approvals\/02-BRIEFING\.md$/m);
-  assert.match(o, /^note=.*first load the gsdt-domain skill, whole, before any work of this step.*\. Then its part study/m, 'study: load the skill first, then the part');
+  assert.match(o, /^note=.*check gsdt-rules skill gsdt-domain --version.*\. Then its part study/m, 'study: load the skill first, then the part');
   const domainSteps = ['study', 'draft', 'gap-review', 'approve', 'keep'];
   let seen = 0;
   for (const block of dn(wt, '--all').stdout.split(/^--$/m)) {
     const st = vals(block, 'step')[0] ?? '';
     if (!domainSteps.includes(st)) continue;
     seen++;
-    assert.match(block, /^note=(?:[^\n]*?\. )?first load the gsdt-domain skill, whole, before any work of this step/m, `${st}: the note says to load the skill first`);
+    assert.match(block, /^note=(?:[^\n]*?\. )?check gsdt-rules skill gsdt-domain --version/m, `${st}: the note says to load the skill first`);
   }
   assert.equal(seen, domainSteps.length, '--all: every domain step was checked');
   assert.equal(count(o, /^run=/), 0, 'study: no run=');
@@ -532,7 +544,7 @@ test('domain steps: every step in order from a fresh claim; --all', () => {
   assert.equal(rv.status, 0, rv.out);
   assert.equal(dstep(wt), 'gap-review', 'a finding without its answer');
   assert.equal(count(dn(wt).stdout, /^run=/), 0, 'run= is not printed once a review counts');
-  assert.match(dn(wt).stdout, /^note=finding\(s\) without an answer line under ## Answers: G1\. first load the gsdt-domain skill, whole, before any work of this step/m, 'answers missing: why, then the load');
+  assert.match(dn(wt).stdout, /^note=finding\(s\) without an answer line under ## Answers: G1\. check gsdt-rules skill gsdt-domain --version/m, 'answers missing: why, then the load');
   writeFileSync(p('GAP-REVIEW.md'), `${readFileSync(p('GAP-REVIEW.md'), 'utf8')}\n## Answers\n\n- G1: partly — the rule is narrower; fixed\n`);
   assert.equal(dstep(wt), 'gap-review', 'answered partly, but the draft is as reviewed');
   assert.match(dn(wt).stdout, /^note=G1 is answered real or partly, but 02-REQS-DRAFT\.md is unchanged since the review/m);
@@ -542,7 +554,9 @@ test('domain steps: every step in order from a fresh claim; --all', () => {
   assert.match(ap, /^stop=write \.planning\/phases\/02-open-approvals\/02-REQS-SHEET\.md first \(the gsdt-domain skill, "The sheet and the yes"\) and commit it; then show it to the user and wait for the yes/m, 'no sheet yet: write it first');
   assert.match(ap, /then update \.planning\/phases\/02-open-approvals\/02-REQS-DRAFT\.md with what the answers change/, 'the answers reach the draft');
   assert.match(ap, /^then=gsdt-reqs approve 2, then commit$/m);
-  write(p('REQS-SHEET.md'), '# sheet\n\n## Your answers\n\nall recommended — the owner, 2026-12-07\n');
+  const disclosure = gsdt('reqs', ['sheet-review', '2'], { cwd: wt, env: denv });
+  assert.equal(disclosure.status, 0, disclosure.out);
+  write(p('REQS-SHEET.md'), `# sheet\n\n${disclosure.stdout.trim()}\n\n## Your answers\n\nall recommended — the owner, 2026-12-07\n`);
   const a = gsdt('reqs', ['approve', '2'], { cwd: wt, env: denv });
   assert.equal(a.status, 0, a.out);
   assert.equal(dstep(wt), 'discuss', 'approved → discuss');

@@ -66,6 +66,8 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -157,6 +159,8 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -257,6 +261,8 @@ branch refs/heads/phase-2-second-thing
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -381,6 +387,8 @@ branch refs/heads/phase-3.1-decimal
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -520,6 +528,8 @@ branch refs/heads/phase-3.1-decimal
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -644,6 +654,8 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -723,6 +735,8 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -808,6 +822,8 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -892,6 +908,8 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -1026,6 +1044,8 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -1105,6 +1125,8 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -1145,6 +1167,8 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
+• phase 1, 0/0 plans have summaries; next: discuss
+  Last phase commit: <sha> init
 
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
@@ -1189,6 +1213,8 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -1276,6 +1302,8 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -1355,6 +1383,8 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -1434,6 +1464,8 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none

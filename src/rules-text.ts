@@ -14,7 +14,7 @@ Inside the worktree, run \`gsdt-flow-next <N>\` before every phase action:
 discuss → UI decision → with screens: design
 system, layout (sketch), UI phase → plan → independent review → replan →
 execute → verifier/gap loop → with screens: UI check, UI look, owner test → verify work →
-code review/fix → with screens: UI approval, UI review → security → done. The human decisions are discuss,
+code review/fix → with screens: UI review, UI approval → security → done. The human decisions are discuss,
 the design system and sketch, UI approval, and review findings. Never bypass a guard unless the user explicitly requests
 \`GSD_SKIP_GUARD=1\`.
 
@@ -97,12 +97,11 @@ source once, in parts, and writes the brief before it goes on.
 // new project starts with. @@LIST@@ = \`reservedList\`; the two "=" lines are added per reserved phase.
 export const RULES_RESERVED = `
 New project: the roadmap starts with @@LIST@@, in that
-order, before any feature phase. Later phases build on them; without them,
-phases that run side by side each make their own and clash. gsd-core's
-roadmapper derives phases from the requirements: give each of these its own
-group in REQUIREMENTS.md, name them and their order when you start the
-roadmapper, and check the roadmap before you ask the user to approve it.
+order, before feature phases. Give each its own group in REQUIREMENTS.md,
+tell the roadmapper their order and check it before asking for approval.
 \`gsdt-init\` checks it again when the session closes.
+For unsettled money rules (including rounding), ask with an example.
+Record any open choice in PROJECT.md. A blanket yes leaves it open.
 `;
 export const RULES_RESERVED_FOUNDATION = `"Foundation" = what every phase needs: the stack and the folder layout, the
 base data model, the test setup and CI, the pre-merge check
@@ -138,6 +137,7 @@ printed before it. If the user does not understand, ask again shorter, with
 an example.
 When a step says stop, or wait for the user: ask in plain text and end your
 turn. Never assume the answer, also when your own defaults tell you to go on.
+Money, legal, privacy and product calls are the owner's: always ask.
 A command that needs the network (a review, a push) may be refused by your
 sandbox: ask the user to allow it; never skip the step or report it as done.
 `;
@@ -150,6 +150,8 @@ export const HELPER_CLAUDE = `A fresh helper (Claude): start a subagent.
   never your reasoning, your notes or what you saw while building.
 - Use the model the step names; none named: the session's.
 - When the step hands an answer in (--from <file>), save its answer to a file.
+- Ask for a short result with the answer or diagnostics path and a concrete
+  next step. Open the full answer or diagnostics when the step requires it.
 - If it cannot run, tell the user and stop the step: never do the helper's
   job yourself, and never report it as done.
 `;
@@ -159,18 +161,24 @@ export const HELPER_CODEX = `A fresh helper (Codex): a new process, never a help
 Write the brief the step names to a file (only that: never your reasoning or
 notes), then run:
 
-  codex exec --ephemeral -s read-only -C <folder>@@MODEL@@ -o <answer file> - < <brief file>
+  codex exec --ephemeral -s read-only -C <folder>@@MODEL@@ -o <answer file> - < <brief file> > <stdout log> 2> <stderr log>
 
-- <folder>: where the helper works (the step names it: the room, the sketch,
-  the worktree).
+- <folder>: use the room, sketch or worktree the step names. Add
+  --skip-git-repo-check if the prepared folder is outside a Git repository.
 - Pictures: add -i <picture> for each one, right after --ephemeral, never
   last (it would take the - as a picture).
-- It needs the network, which this session's sandbox does not have: ask the
-  user to allow it to run outside the sandbox; never skip the step.
-- Its answer is <answer file>: hand that file in where the step says.
-- If it cannot run (refused, a usage limit, an empty answer file), tell the
-  user and stop the step: never do the helper's job yourself, and never
-  report it as done.
+- The brief and files the helper reads go to OpenAI. Before queuing any
+  helper or batch, check that the user's explicit approval covers the
+  recipient (a fresh Codex helper at OpenAI), every payload and the step.
+  Name the brief and files or screenshot sets. Ask in plain text and wait
+  for approval of any scope the user has yet to approve.
+- If the host requires approval to run with network access outside its
+  sandbox, use its approval flow and quote the user's authorization.
+- Keep the answer and logs outside tracked files. Report the exit status and
+  relevant paths. Open the full result as needed. On refusal, usage limit or
+  an empty answer, stop queuing helpers for this step. Report the actual reason.
+  Do not retry a refused transfer or route it through another tool.
+  Leave the step open.
 `;
 
 export const HELPER_OTHER = `Another agent (neither of these): ask the user who should be the helper,

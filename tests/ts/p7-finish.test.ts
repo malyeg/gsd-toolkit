@@ -5,6 +5,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import assert from 'node:assert/strict';
 import { test } from './golden.ts';
 import {
   E,
@@ -14,10 +15,12 @@ import {
   batch,
   fin,
   git,
+  makeSide,
   noGhPath,
   onMain,
   phase,
   racer,
+  runStep,
   scenario,
   tools,
   write,
@@ -127,6 +130,49 @@ test('an old tracker setup (before 0.23.0) is ignored: no tracker child after th
   const old = { roadmap: TK, conf: TRACKER_CONF };
   scenario(old, both(P, addTracker), [fin(['1'], { rc: 0, out: /merged into 'main', pushed, and cleaned up\.\n\nIf your shell/, not: /ticket|tracker(?![/\w-])/ })]);
   scenario(old, both(P, addTracker), [fin(['1', '--pr'], { rc: 0, not: /ticket|tracker(?![/\w-])/ })]);
+});
+
+test('finish reports skipped and deferred UAT checks once after landing', () => {
+  const s = makeSide('new', { conf: RACE_CONF });
+  tools(s);
+  racer(s);
+  const uat = '.planning/phases/03-tip-calculator/03-UAT.md';
+  phase(s, '3', 'tip-calculator', {
+    'f.txt': 'feature\n',
+    [uat]: [
+      '---',
+      'status: complete',
+      '---',
+      '',
+      '## Tests',
+      '',
+      '### 1. First visit and immediate results',
+      'result: pass',
+      '',
+      '### 2. Resume the split on a phone',
+      'result: skipped',
+      'reason: Owner requested a manual follow-up.',
+      '',
+      '### 3. Hear a correction and the settled share',
+      'result: deferred',
+      '',
+      '### 4. Correct the number of people',
+      'result: pending',
+      '',
+      '## Summary',
+      '',
+      'skipped: 1',
+      '',
+    ].join('\r\n'),
+  });
+
+  const result = runStep(s, fin(['3']));
+  assert.equal(result.rc, 0);
+  assert.match(result.out, /push rejected/);
+  assert.match(result.out, /merged into 'main', pushed, and cleaned up/);
+  assert.equal(result.err.match(/merged with skipped or deferred UAT checks/g)?.length, 1);
+  assert.ok(result.err.includes(`  - Resume the split on a phone\n  - Hear a correction and the settled share\n  See ${uat} for follow-up.\n`));
+  assert.doesNotMatch(result.err, /First visit|Correct the number of people/);
 });
 
 test('roadmap bookkeeping: the doctor note, quiet when there is none', () => {

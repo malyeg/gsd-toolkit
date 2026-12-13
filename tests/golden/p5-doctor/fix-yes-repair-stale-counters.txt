@@ -110,6 +110,8 @@ Changed files (not committed — review with git diff, then commit):
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ### repo/.gsd.conf
 base = develop

@@ -1,4 +1,4 @@
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 // gsdt-flow-fresh — part of gsd-toolkit, installed by gsdt-setup.
 //
@@ -11,6 +11,12 @@ import type { Register } from 'claude-code'
 // other than the one before, and the context is already big, the mod ends the
 // turn there, then runs /clear and /gsdt-flow <the same arguments>. The new
 // session asks gsdt-flow-next again and starts that step fresh.
+//
+// Only a session that runs the flow itself: /gsdt-flow was typed (or the gsdt-flow skill
+// called) in it. A session that runs gsdt-flow-next only to look (a driver, a check in
+// another repo) is left alone. Nor a headless run (`claude -p`, the SDK): nobody is there
+// to type, so the turn would only end empty, with no /clear and /gsdt-flow after it.
+// In a headless flow step, run local Agent helpers in the foreground instead.
 //
 // GSDT_FLOW_FRESH=0 in the environment turns it off; GSDT_FLOW_FRESH_MIN=<tokens>
 // moves the size below which a session is not worth clearing.
@@ -30,33 +36,77 @@ const KEEP_CONTEXT_STEPS = new Set(['ui-decision', 'ui-agree', 'replan', 'done']
 const EXEC_MODEL = 'opus'
 /** the step that builds */
 const EXEC_STEP = 'execute'
-/** `gsdt-flow-next <args>` in a shell command, up to the next separator */
-const FLOW_NEXT = /(?:^|[\s;&|(])gsdt-flow-next\s+([^\n;&|)<>]*)/
+/** Match the local flow call and an optional trailing redirect, without carrying
+ *  the redirect into the restarted skill. Reject compound commands and --repo. */
+const FLOW_NEXT = /^[ \t]*gsdt-flow-next[ \t]+([0-9]+(?:\.[0-9]+)*(?:[ \t]+--(?:no-)?ui)?)(?:[ \t]+[0-9]*>[ \t]*(?:&[0-9]+|[\w./-]+))?[ \t]*$/
+/** the flow skill's name: `gsdt-flow`, or a plugin's `<plugin>:gsdt-flow` */
+const FLOW_SKILL = /^(?:[^:\s]+:)?gsdt-flow$/
+
+type FlowSession = {
+  worktree: string
+  lastStep?: string
+  pending?: { args: string; clear: boolean; model?: string }
+}
 
 export const register: Register = on => {
-  /** the step the last gsdt-flow-next of the main session named */
-  let lastStep: string | undefined
-  /** set when a turn was ended for a fresh start or a model switch */
-  let pending: { args: string; clear: boolean; model?: string } | undefined
+  const sessions = new Map<string, FlowSession>()
+  const remoteCalls = new Set<string>()
+  const enterFlow = (id: string, worktree: string) => {
+    if (sessions.get(id)?.worktree !== worktree) sessions.set(id, { worktree })
+  }
+
+  async function currentWorktree($: Pick<EngineInterface, 'session' | 'vcs'>): Promise<string> {
+    const cwd = await $.session.cwd()
+    // session.repo().root is shared by all linked worktrees. Resolve the current copy.
+    const copy = await $.vcs.detect({ path: cwd }).catch(() => null)
+    return copy?.root ?? cwd
+  }
+
+  on('prompt.submit', async ($, e, next) => {
+    const name = e.command?.name
+    const result = await next(e)
+    if (name !== undefined && FLOW_SKILL.test(name) && result.drop === undefined) {
+      enterFlow(await $.session.id(), await currentWorktree($))
+    }
+    return result
+  })
+
+  on('session.end', ($, e, next) => {
+    // A /clear ends this conversation even though the process keeps running.
+    sessions.delete(e.sessionId)
+    return next(e)
+  })
+
+  on('tool.run', { tool: 'Skill' }, async ($, e, next) => {
+    const ran = await next(e)
+    if (e.agentId === undefined && FLOW_SKILL.test(e.skill) && !('deny' in ran && ran.deny !== undefined) && !ran.isError) {
+      enterFlow(await $.session.id(), await currentWorktree($))
+    }
+    return ran
+  })
 
   on('tool.run', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
     if (e.agentId !== undefined || 'deny' in ran && ran.deny !== undefined || ran.isError) return ran
-    const m = FLOW_NEXT.exec(e.command)
-    if (!m) return ran
-    const args = (m[1] ?? "").trim().replace(/\s+/g, ' ')
-    if (/(^|\s)--(all|json|help)\b/.test(args) || !/^\S/.test(args)) return ran
+    const args = FLOW_NEXT.exec(e.command)?.[1]?.replace(/[ \t]+/g, ' ')
+    if (args === undefined) return ran
     const stdout = (ran.result as { stdout?: string } | undefined)?.stdout ?? ''
     const step = /^step=(\S+)/m.exec(stdout)?.[1]
     if (step === undefined) return ran
 
-    const before = lastStep
-    lastStep = step
+    const id = await $.session.id()
+    const session = sessions.get(id)
+    if (session === undefined || await currentWorktree($) !== session.worktree) return ran
+    const before = session.lastStep
+    session.lastStep = step
+    // Headless runs cannot start /clear and /gsdt-flow after ending the turn.
+    if ((await $.session.surfaces()).length === 0) return ran
     const model = await execModel(step, before)
     const clear = await freshWanted(step, before)
     if (!clear && model === undefined) return ran
 
-    pending = { args, clear, model }
+    if (sessions.get(id) !== session) return ran
+    session.pending = { args, clear, model }
     const what = [clear ? 'cleared' : '', model !== undefined ? `switched to ${model}` : ''].filter(Boolean).join(' and ')
     return {
       ...ran,
@@ -88,23 +138,52 @@ export const register: Register = on => {
     }
   })
 
+  on('tool.run', { tool: 'Agent' }, async ($, e, next) => {
+    if (e.isolation !== 'remote') return next(e)
+    remoteCalls.add(e.tool_use_id)
+    try {
+      return await next(e)
+    } finally {
+      remoteCalls.delete(e.tool_use_id)
+    }
+  })
+
+  on('agent.spawn', async ($, e, next) => {
+    if (!e.background || e.tool_use_id === '' || remoteCalls.has(e.tool_use_id) || e.isTeammate || e.workflow || e.resume) return next(e)
+    const session = sessions.get(await $.session.id())
+    if (!session?.lastStep || session.lastStep === 'done' || (await $.session.surfaces()).length !== 0) return next(e)
+    if (await currentWorktree($) !== session.worktree) return next(e)
+    // Claude still forces background for remote isolation or an agent definition that requires it.
+    return next({ ...e, background: false })
+  })
+
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
-    if (e.agentId !== undefined || pending === undefined) return done
-    const { args, clear, model } = pending
-    pending = undefined
+    if (e.agentId !== undefined) return done
+    const id = await $.session.id()
+    const session = sessions.get(id)
+    if (session?.pending === undefined) return done
+    const { args, clear, model } = session.pending
+    session.pending = undefined
     if (e.reason !== 'answer') return done // the person stopped it: leave the session as it is
     const by = [clear ? '/clear' : '', model !== undefined ? `/model ${model}` : '', `/gsdt-flow ${args}`].filter(Boolean).join(', then ')
     // Outside the hook: a command can not run inside a hook the turn waits on.
     $.clock.after(1, async () => {
       try {
+        if (sessions.get(id) !== session || await currentWorktree($) !== session.worktree) return
         $.ui.toast(`gsdt-flow-fresh: ${by}`)
-        if (clear) {
-          await $.command.run({ command: 'clear' })
-          lastStep = undefined
-        }
+        if (clear) await $.command.run({ command: 'clear' })
         if (model !== undefined) await $.command.run({ command: 'model', args: model })
-        await $.command.run({ command: 'gsdt-flow', args })
+        if (await currentWorktree($) !== session.worktree) return
+        const restartedId = await $.session.id()
+        // A plugin's own command can skip its hooks. Arm the fresh flow before it starts.
+        enterFlow(restartedId, session.worktree)
+        try {
+          await $.command.run({ command: 'gsdt-flow', args })
+        } catch (err) {
+          if (restartedId !== id) sessions.delete(restartedId)
+          throw err
+        }
       } catch (err) {
         $.ui.toast(`gsdt-flow-fresh: could not start the next step (${String(err)}); type ${by}`)
       }

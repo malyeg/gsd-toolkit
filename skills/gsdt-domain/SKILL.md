@@ -15,9 +15,10 @@ against what was agreed, as he would before saying yes.
 
 Start it through the active provider's skill mechanism (Claude:
 `/gsdt-domain seed | study | draft | review | keep | accept …`; Codex: `$gsdt-domain …`).
-In a flow step, load the whole skill first, then follow the part the step
-names. An agent with no skill mechanism reads the whole file (`gsdt-domain
-skill` prints its path).
+In a flow step, check `gsdt-rules skill gsdt-domain --version`.
+Reuse the whole skill if that version is still in your current session
+context. Otherwise read the full file at the path printed by
+`gsdt-rules skill gsdt-domain`. Follow the part named by the current gate.
 
 Five rules carry all of it:
 
@@ -58,8 +59,8 @@ Three commands do the file work; this skill holds the know-how:
   `fold`, `resolve <key> [--keep <n>]`.
 - `gsdt-reqs` — a phase's requirements, in the phase worktree:
   `review <N>` (`--print-brief`; `--from <file> --reviewer "<who>"`;
-  `--from <file> --second --reviewer "<who>"`; `--no-second "<who said it: their words>"`) and
-  `approve <N>`.
+  `--from <file> --second --reviewer "<who>"`; `--no-second "<who said it: their words>"`),
+  `sheet-review <N> [--check]`, and `approve <N>`.
 - `gsdt-accept` — the owner test, in the phase worktree: `run <N>`
   (`--fresh`; `--print-brief`; `--from <file> --reviewer "<who> (fallback: <why>)"`),
   `overrule <N> <A-id> --by "<who>: <why>"`, `status <N>`; and `audit`, for a
@@ -257,6 +258,19 @@ Cover, by name: every kind of user; every state; wrong, late and twice; money;
 permissions and privacy (who may open what, with which key, and whether the
 key can be guessed); messages and letters; audit.
 
+For a feature that accepts amounts, state the largest amount the user needs
+to enter and what happens above it. Use the product brief, an existing rule
+or an owner decision as the source. If the limit is open, put the proposed
+value and its reason on the owner sheet. A numeric type’s capacity alone
+does not establish a product limit. Link the decision to worked examples
+at the limit and one input increment above it.
+
+For a split or allocation, show when rounding happens, in which direction,
+and who receives or sees the remainder. Include an exact split and one that
+leaves a remainder. For example, under the Tip Split owner's round-up rule,
+11.50 split three ways shows 3.84 each and 0.02 extra. Use the project's
+own rule when drafting its examples.
+
 Then add:
 
 - **The rules this feature touches** — a table: every existing rule in the code
@@ -283,6 +297,10 @@ Then add:
   options; the one you recommend and why; one line on what happens if he picks
   the other; who else must agree (a funder, a lawyer). Before you recommend,
   check that the recommendation does not go against a decision he already made.
+  Carry forward open money choices from PROJECT.md and REQUIREMENTS.md that
+  affect this phase. For each unresolved choice, start a line with a stable ID such as
+  `MONEY-1: Who pays the leftover cent?` and keep it in the draft through
+  approval. Reuse a specific decision the owner already made with its source.
 - **Needs a real expert** — the legal, medical and money points where the
   sources are thin, and who to ask.
 
@@ -383,22 +401,31 @@ it tired: short plain words, no code names, no file paths, about 900 words.
 4. **Your decisions** — numbered, lettered options, "I recommend … because …",
    "If you pick the other: …", who else must agree. Biggest first. Show each
    decision with its example in plain words (EX-<n>): what happens to the
-   person with each option.
-5. **Checked and closed** — who reviewed (one reviewer or two; if a `full`
-   phase had only one, say why), and what they found that is fixed now.
+   person with each option. Include each unresolved money choice with its
+   question and draft ID on the same line, exactly as written in the draft.
+5. **Checked and closed** — run `gsdt-reqs sheet-review <N>` and copy the
+   printed review disclosure as a standalone paragraph. Describe the
+   findings you fixed below it. Use the disclosure for reviewer names,
+   the number of reviews, and any reason a reviewer could not run.
 6. **Needs a real expert** — what, and who.
 
 End with how to answer ("1a 2b … or: all recommended"). This one page with one
 answer line is the exception to "one question at a time"; a follow-up question
 goes one at a time again.
 
-Commit it, then show it. He may ask "what about X?": answer from the briefing
+Run `gsdt-reqs sheet-review <N> --check` before showing the sheet, including
+when resuming. If the sheet misrepresented who reviewed, replace that claim
+and ask for a new answer on the corrected sheet. Commit the checked sheet,
+then show it. He may ask "what about X?": answer from the briefing
 and fix the draft. Settle the big unknowns before you ask for a blanket yes.
 
 After his answers:
 
 1. Write them under `## Your answers` in the sheet, in his words, with the
-   date. Update the draft with what they change (a pick other than the one
+   date. For each money choice add a line such as `MONEY-1: Round each share
+   up and show the extra cents.` Record the owner's choice or their actual
+   option letter. A general standing approval leaves the money question open.
+   Update the draft with what they change (a pick other than the one
    you recommended changes a rule). Commit.
 2. Run `gsdt-reqs approve <N>`. It writes `<P>-SPEC-APPROVAL.md` and renames
    the draft to `<P>-SPEC.md`. Commit. It refuses a draft that has not

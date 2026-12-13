@@ -30,6 +30,7 @@ const ME = String(process.pid);
 test('lastLine: the question when there is one, else the last line; markdown dropped; cut short', () => {
   assert.equal(lastLine('Done.\n\n**Which one, 1 or 2?**\n\n1. **a** (recommended)\n2. b\n'), 'Which one, 1 or 2?');
   assert.equal(lastLine('I fixed it.\n\nAll `tests` pass.\n'), 'All tests pass.');
+  assert.equal(lastLine('Details at https://example.test/?id=1\nAll tests passed.'), 'All tests passed.');
   assert.equal(lastLine('Is it?\n' + 'x\n'.repeat(20)), 'x', 'a question far above the end is not the wait');
   assert.equal(lastLine(''), '');
   assert.equal(lastLine('  \n\n'), '');
@@ -65,6 +66,10 @@ test('recordHook: a turn starts, ends, asks, and the session closes', () => {
   assert.equal(c?.state, 'background');
   assert.ok(c !== null && !yourTurn(c));
   assert.equal(ev('Notification', { notification_type: 'idle_prompt' }, T0 + 12 * MIN), null);
+  // A normal Stop leaves the session open without asking the user to act.
+  const idle = ev('Stop', { last_assistant_message: 'All tests passed.' }, T0 + 13 * MIN);
+  assert.ok(idle !== null && !yourTurn(idle));
+  assert.equal(idle.state, 'idle');
   // a question box, then its dialog's notification: one wait, the question kept
   ev('UserPromptSubmit', {}, T0 + 20 * MIN);
   const q = ev('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'One phase or two?' }] } }, T0 + 21 * MIN);
@@ -84,6 +89,32 @@ test('recordHook: a turn starts, ends, asks, and the session closes', () => {
   assert.equal(ev('SessionEnd', { reason: 'other' }, T0 + 40 * MIN), null);
   assert.deepEqual(readdirSync(sessionsDir(env)), []);
   assert.deepEqual(readSessions(R, env, T0 + 40 * MIN), []);
+});
+
+test('background work stays visible until the last tracked helper exits', () => {
+  const R = repo('helpers', 'base = main\n');
+  const env = envWith(ME);
+  const ev = (event: string, more: Record<string, unknown>, at: number) =>
+    recordHook({ hook_event_name: event, session_id: 'parent', cwd: R, ...more }, '/', env, at);
+  ev('Stop', {
+    last_assistant_message: 'The helpers are running.',
+    background_tasks: [{ id: 'a', type: 'subagent' }, { id: 'b', type: 'subagent' }],
+  }, T0);
+  // A notice without a task ID cannot say which tracked task finished.
+  assert.equal(ev('Notification', { notification_type: 'agent_completed' }, T0 + MIN), null);
+  assert.equal(ev('SubagentStop', { agent_id: 'unrelated' }, T0 + 2 * MIN), null);
+  const stale = readSessions(R, env, T0 + 60 * MIN)[0];
+  assert.deepEqual([stale?.state, stale?.updated], ['unknown', T0]);
+  const one = ev('SubagentStop', { agent_id: 'a' }, T0 + 3 * MIN);
+  assert.deepEqual([one?.state, one?.since, one?.updated, one?.backgroundTaskIds], ['background', T0, T0 + 3 * MIN, ['b']]);
+  assert.equal(ev('SubagentStop', { agent_id: 'a' }, T0 + 4 * MIN), null);
+  ev('SubagentStop', { agent_id: 'b' }, T0 + 5 * MIN);
+  const after = readSessions(R, env, T0 + 60 * MIN)[0];
+  assert.deepEqual([after?.state, after?.last, after?.updated], ['idle', 'Background work ended.', T0 + 5 * MIN]);
+  assert.ok(after !== undefined && !yourTurn(after));
+  // A completion for tasks reported without IDs makes activity uncertain.
+  ev('Stop', { background_tasks: [{}] }, T0 + 10 * MIN);
+  assert.equal(ev('Notification', { notification_type: 'agent_completed' }, T0 + 11 * MIN)?.state, 'unknown');
 });
 
 test('recordHook: nothing outside a set-up repo, nothing without a session id, a hostile id is made safe', () => {
@@ -196,9 +227,10 @@ test('Codex: the pid is the window, never the shared daemon; a note with no pid 
   writeFileSync(ps, `1 ${daemon}\n2 /opt/bin/codex exec --ephemeral -s read-only -\n3 node /usr/local/bin/codex app-server\n`);
   assert.deepEqual(shown(ps), ['cx-n', 'cx-w']);
   assert.ok(existsSync(`${sessionsDir(env)}/cx-d.json`));
-  // a window runs: shown
+  // A window runs, but it cannot confirm that the daemon's session is still working.
   writeFileSync(ps, `1 ${daemon}\n77 codex\n`);
   assert.deepEqual(shown(ps), ['cx-d', 'cx-n', 'cx-w']);
+  assert.deepEqual(readSessions(R, env, T0 + 60 * MIN).filter((n) => n.id === 'cx-d').map((n) => [n.state, n.updated]), [['unknown', T0]]);
   // ps cannot tell: the 3-day rule
   assert.deepEqual(shown(`${tmp()}/none`), ['cx-d', 'cx-n', 'cx-w']);
   assert.ok(!readSessions(R, { ...env, GSD_PS_STUB: `${tmp()}/none` }, T0 + 4 * 24 * 60 * MIN).some((n) => n.id === 'cx-d'));
@@ -265,7 +297,7 @@ test('renderFlight: marks, next step, age, name, what it last said; nothing in f
       '    ▶ 64                      next: execute  working 3m · shop-64-resume',
       '    ◆ 65                      next: layout   your turn 20m · shop-65-help',
       '                                             Which look for the help panel?',
-      '    ▶ 65                      next: layout   background work 1m',
+      '    ▶ 65                      next: layout   background work reported 1m',
       '    ◆ batch-2026-12-04-fix-a                 asks you now',
       '                                             Claude needs your permission to us…',
       '',

@@ -22,6 +22,7 @@ import {
   baseref,
   baserefEnsure,
   chomp,
+  claudeConfigured,
   cli,
   commandOnPath,
   confGet,
@@ -1188,8 +1189,8 @@ class Doctor {
       }
     }
 
-    // T034 — worktree.baseRef = "head".
-    if (IS_GSD_REPO) {
+    // T034 — worktree.baseRef = "head" (Claude's setting: only when Claude is a provider).
+    if (IS_GSD_REPO && claudeConfigured(MAIN)) {
       const bad: string[] = [];
       let odd = false;
       let wt = '';
@@ -1348,7 +1349,7 @@ class Doctor {
     const known = new Set([
       ...'base wtdir install test premerge flow flow_since flow_skip providers provider agent_command review_provider start_mode compact_at session_name session_prefix remote_control'.split(' '),
       ...'tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '),
-      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance'.split(' '),
+      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance example_test_files'.split(' '),
       ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model codex_helper_model codex_exec_model'.split(' '),
     ]);
     const trim = (s: string): string => s.replace(new RegExp(`^${SP}+`), '').replace(new RegExp(`${SP}+$`), '');
@@ -1670,7 +1671,7 @@ class Doctor {
         // each dir T034 found; gsdt-init above may have done the main one
         for (const wt of this.basereFix) {
           if (wt === '') continue;
-          const line = baserefEnsure(wt);
+          const line = baserefEnsure(wt, wt, MAIN);
           if (line !== '') out(`${line}\n`);
         }
         return true;

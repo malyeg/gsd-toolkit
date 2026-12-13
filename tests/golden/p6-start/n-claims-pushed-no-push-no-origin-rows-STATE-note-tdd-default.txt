@@ -87,6 +87,8 @@ branch refs/heads/phase-2-shopping-cart
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -213,6 +215,8 @@ branch refs/heads/phase-3-second-one
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -337,6 +341,8 @@ branch refs/heads/phase-2-shopping-cart
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -429,6 +435,8 @@ branch refs/heads/phase-2-a
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -534,6 +542,8 @@ branch refs/heads/phase-3-b
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -656,6 +666,8 @@ branch refs/heads/phase-2-a
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -757,6 +769,8 @@ branch refs/heads/phase-2-a
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none
@@ -853,6 +867,8 @@ branch refs/heads/phase-2-caf-1-n-s-100-n
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── lock
 none

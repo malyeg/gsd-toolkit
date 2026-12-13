@@ -84,6 +84,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -305,6 +307,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -518,6 +522,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -740,6 +746,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->

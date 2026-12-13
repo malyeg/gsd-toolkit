@@ -228,6 +228,146 @@ describe('gsdt-start — TDD mode is the default', () => {
   });
 });
 
+describe('the headless planning handoff', () => {
+  it('warns on attach about local planning commits and clears after publication', () => {
+    const R = project(path.join(W, 'local plan'));
+    write(path.join(R, '.planning/PROJECT.md'), '# Interview decisions\n');
+    commit(R, 'record the plan locally');
+    const head = gitOut(R, ['rev-parse', 'HEAD']);
+    const attach = () => start(R, ['-p', '1', '--no-launch']);
+    const local = attach();
+    is('attach succeeds', local.status, 0);
+    has('names the recorded upstream', local.out, 'ahead of the recorded origin/main');
+    is('the base stayed local', gitOut(R, ['rev-parse', 'HEAD']), head);
+    gitOk(R, ['push', 'origin', 'main']);
+    hasnt('published plan needs no warning', attach().out, 'Local planning commits');
+    gitOk(R, ['remote', 'rename', 'origin', 'team']);
+    gitOk(R, ['branch', '--unset-upstream']);
+    write(path.join(R, '.planning/research/STACK.md'), 'Choices from the planning session\n');
+    commit(R, 'record unpushed research');
+    has('an untracked branch with a single named remote and planning research', attach().out, 'ahead of the recorded team/main');
+  });
+});
+
+describe('gsdt-start -p — a phase the planning session claimed gets the defaults too', () => {
+  it('in the phase worktree, one commit of config.json on the phase branch; the base is not touched', () => {
+    const R = path.join(W, 'tdd-attach');
+    project(R, '', { '.planning/config.json': '{\n  "workflow": {\n    "research": true\n  }\n}\n' });
+    const mainHead = gitOut(R, ['rev-parse', 'HEAD']).trim();
+    const r = start(R, ['-p', '1', '--no-launch']);
+    is('start -p 1 succeeds', r.status, 0);
+    const wt = gitOut(R, ['worktree', 'list', '--porcelain']).split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9)).find((d) => /phase-1-/.test(d)) ?? '';
+    ok('the phase worktree exists', wt !== '');
+    is('tdd_mode turned on in the phase branch', T.tdd(wt), true);
+    is('deep_verify too', T.deepVerify(wt), true);
+    has('…and says so', r.out, 'TDD mode on');
+    is('the base branch is not touched (attach never commits there)', gitOut(R, ['rev-parse', 'HEAD']).trim(), mainHead);
+    is('…and its config keeps no tdd_mode', T.tdd(R), undefined);
+    const commits = gitOut(wt, ['rev-list', '--count', `${mainHead}..HEAD`]).trim();
+    is('one commit on the phase branch', commits, '1');
+    start(R, ['-p', '1', '--no-launch']);
+    is('attaching again adds no commit', gitOut(wt, ['rev-list', '--count', `${mainHead}..HEAD`]).trim(), '1');
+  });
+
+  it('restores rejected defaults and retries without including other staged files', { skip: WIN }, () => {
+    const R = project(path.join(W, 'tdd-attach-retry'), '', { '.planning/config.json': '{"workflow":{}}\n' });
+    const hooks = path.join(R, '.git', 'audit-hooks');
+    const reject = write(path.join(hooks, 'pre-commit'), '#!/bin/sh\nexit 1\n', 0o755);
+    gitOk(R, ['config', 'core.hooksPath', hooks]);
+    has('the failed commit restores the config', start(R, ['-p', '1', '--no-launch']).stderr, 'restored its original contents');
+    const wt = worktreeOf(R, 'phase-1-');
+    const gitDir = gitOut(wt, ['rev-parse', '--absolute-git-dir']);
+    is('config is clean after rollback', gitOut(wt, ['status', '--short', '--', '.planning/config.json']), '');
+    rmSync(reject);
+    write(path.join(wt, 'unrelated.txt'), 'other staged work');
+    gitOk(wt, ['add', '--', 'unrelated.txt']);
+    const before = gitOut(wt, ['rev-parse', 'HEAD']);
+    const mergeHead = path.join(gitDir, 'MERGE_HEAD');
+    write(mergeHead, `${before}\n`);
+    has('a pending merge defers retry', start(R, ['-p', '1', '--no-launch']).stderr, 'a Git operation is in progress');
+    is('the merge was not committed', gitOut(wt, ['rev-parse', 'HEAD']), before);
+    is('config still clean during merge', gitOut(wt, ['status', '--short', '--', '.planning/config.json']), '');
+    rmSync(mergeHead);
+    is('retry succeeds once Git is ready', start(R, ['-p', '1', '--no-launch']).status, 0);
+    is('retry commits only config', gitOut(wt, ['show', '--name-only', '--format=', 'HEAD']), '.planning/config.json');
+    is('unrelated file remains staged', gitOut(wt, ['diff', '--cached', '--name-only']), 'unrelated.txt');
+    is('TDD is set', T.tdd(wt), true);
+  });
+
+  it('preserves config edits made by a rejecting commit hook', { skip: WIN }, () => {
+    const R = project(path.join(W, 'tdd-attach-hook-edit'), '', { '.planning/config.json': '{"workflow":{}}\n' });
+    const hooks = path.join(R, '.git', 'audit-hooks');
+    const reject = write(path.join(hooks, 'pre-commit'), `#!/bin/sh\nprintf '{"workflow":{"tdd_mode":false}}\\n' > .planning/config.json\nexit 1\n`, 0o755);
+    gitOk(R, ['config', 'core.hooksPath', hooks]);
+    const first = start(R, ['-p', '1', '--no-launch']);
+    has('failed commit leaves the changes for the user', first.stderr, 'could not commit .planning/config.json safely');
+    const wt = worktreeOf(R, 'phase-1-');
+    const cfg = path.join(wt, '.planning', 'config.json');
+    is('hook edit was preserved', read(cfg), '{"workflow":{"tdd_mode":false}}\n');
+    rmSync(reject);
+    gitOk(wt, ['add', '--', '.planning/config.json']);
+    const retry = start(R, ['-p', '1', '--no-launch']);
+    has('retry warns configuration is still uncommitted', retry.stderr, 'workflow defaults are missing from the phase commit');
+    is('config remains staged', gitOut(wt, ['diff', '--cached', '--name-only']), '.planning/config.json');
+    is('config was not committed', T.tdd(wt), undefined);
+  });
+
+  it('does not commit manual changes made after rollback', { skip: WIN }, () => {
+    const R = project(path.join(W, 'tdd-attach-manual'), '', { '.planning/config.json': '{"workflow":{}}\n' });
+    const hooks = path.join(R, '.git', 'audit-hooks');
+    const reject = write(path.join(hooks, 'pre-commit'), '#!/bin/sh\nexit 1\n', 0o755);
+    gitOk(R, ['config', 'core.hooksPath', hooks]);
+    has('initial rejection restores config', start(R, ['-p', '1', '--no-launch']).stderr, 'restored its original contents');
+    const wt = worktreeOf(R, 'phase-1-');
+    const cfg = path.join(wt, '.planning', 'config.json');
+    const local = '{"workflow":{"tdd_mode":false},"manual":true}\n';
+    write(cfg, local);
+    rmSync(reject);
+    const retry = start(R, ['-p', '1', '--no-launch']);
+    has('retry explains the uncommitted workflow defaults', retry.stderr, 'workflow defaults are missing from the phase commit');
+    is('retry keeps the edit', read(cfg), local);
+    is('retry does not silently commit the edit', T.tdd(wt), undefined);
+  });
+});
+
+describe('migration of tracked generated state', () => {
+  it('preserves local bytes and staged work in the selected worktree', () => {
+    const R = project(path.join(W, 'tracked-state'), '', { '.planning/state.json': '{"generated":1}\n' });
+    const state = '.planning/state.json';
+    is('make the phase worktree', gsdt('gsdt-wt-new', ['--phase', '1'], { cwd: R }).status, 0);
+    const wt = worktreeOf(R, 'phase-1-');
+    const file = path.join(wt, state);
+    write(file, '{"generated":2}\n');
+    const dirtyState = fails('finish blocks a tracked state change', gsdt('gsdt-wt-finish', ['1'], { cwd: R }));
+    has('finish suggests the state-only migration', dirtyState.stderr, 'gsdt-migrate --untrack-generated-state');
+    gitOk(wt, ['add', '--', state]);
+    fails('refuses a staged state edit', gsdt('gsdt-migrate', ['--untrack-generated-state', '--repo', wt], { cwd: R }));
+    is('state edit stays staged', gitOut(wt, ['diff', '--cached', '--name-status']), `M\t${state}`);
+    gitOk(wt, ['reset', '-q', 'HEAD', '--', state]);
+    write(path.join(wt, 'unrelated.txt'), 'user work');
+    gitOk(wt, ['add', '--', 'unrelated.txt']);
+    is('migration stages the generated state deletion', gsdt('gsdt-migrate', ['--untrack-generated-state', '--repo', wt], { cwd: R }).status, 0);
+    is('exact staged paths', gitOut(wt, ['diff', '--cached', '--name-status']), `D\t${state}\nA\tunrelated.txt`);
+    is('local file bytes survive', read(file), '{"generated":2}\n');
+    is('base still tracks its file', gitOut(R, ['ls-files', '--', state]), state);
+    is('the surviving file is ignored', git(wt, ['check-ignore', '-q', '--', state]).status, 0);
+    is('rerunning leaves the index alone', gsdt('gsdt-migrate', ['--untrack-generated-state'], { cwd: wt }).status, 0);
+    const dirtyWork = fails('ordinary dirty worktree checks still apply', gsdt('gsdt-wt-finish', ['1'], { cwd: R }));
+    hasnt('the staged deletion and other edits need no state migration hint', dirtyWork.stderr, 'gsdt-migrate --untrack-generated-state');
+  });
+
+  it('refuses when repository ignore rules expose the local copy', () => {
+    const R = project(path.join(W, 'tracked-state-negated'), '', {
+      '.planning/state.json': '{"generated":1}\n',
+      '.gitignore': '!/.planning/state.json\n',
+    });
+    const r = fails('the repository ignore rule wins', gsdt('gsdt-migrate', ['--untrack-generated-state'], { cwd: R }));
+    has('the error identifies the ignore rules', r.stderr, 'update your Git ignore rules');
+    is('the file is still tracked', gitOut(R, ['ls-files', '--', '.planning/state.json']), '.planning/state.json');
+    is('no removal is staged', gitOut(R, ['diff', '--cached', '--name-status']), '');
+  });
+});
+
 describe('gsdt-wt-finish — a conflicting merge aborts cleanly', () => {
   it('finish refuses, names the conflict, leaves main, origin and the worktree alone', () => {
     const R = path.join(W, 'conflict');
@@ -876,6 +1016,25 @@ describe('worktree.baseRef = head — a wave\'s plans can run in parallel', () =
     is("another value is the user's: kept", baseref(wt), 'origin');
     has('…and said', r.out, 'keeps worktree.baseRef = "origin"');
   });
+  it('a Codex-only main does not propagate legacy settings into a stale phase checkout', () => {
+    const R = project(path.join(W, 'codex-legacy-settings'), 'providers = claude\n', {
+      '.gitignore': '.claude/settings.local.json\n',
+    });
+    gitOk(R, ['branch', 'phase-1-catalog']);
+    const conf = path.join(R, '.gsd.conf');
+    write(conf, read(conf).replace('providers = claude', 'providers = codex'));
+    commit(R, 'switch to Codex');
+    const legacy = path.join(R, '.claude', 'settings.local.json');
+    write(legacy, '{"worktree":{"baseRef":"head"}}\n');
+    is('reattach the existing phase', gsdt('gsdt-wt-new', ['--phase', '1'], { cwd: R }).status, 0);
+    const wt = worktreeOf(R, 'phase-1-');
+    ok('phase still has an old Claude config', read(path.join(wt, '.gsd.conf')).includes('providers = claude'));
+    ok('no Claude settings file was copied or created', !exists(path.join(wt, '.claude', 'settings.local.json')));
+    is('reuse the phase', gsdt('gsdt-wt-new', ['--phase', '1'], { cwd: R }).status, 0);
+    ok('no Claude settings file was copied on reuse', !exists(path.join(wt, '.claude', 'settings.local.json')));
+    is('legacy settings are preserved on disk', baseref(R), 'head');
+    hasnt('Doctor skips T034 in the Codex-only project', gsdt('gsdt-doctor', ['--json'], { cwd: R }).stdout, 'T034');
+  });
   it("no .gitignore line: still set (the repo's exclude list covers it)", () => {
     const R = path.join(W, 'baseref-noignore');
     project(R);
@@ -1180,7 +1339,7 @@ describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requireme
     is('gsdt-reqs: no subcommand: exit 64', gsdt('gsdt-reqs', []).status, 64);
     const u = gsdt('gsdt-reqs', ['seed']);
     is('gsdt-reqs: an unknown subcommand: exit 64', u.status, 64);
-    has('…names the three', u.stderr, 'unknown subcommand: seed (review, approve, examples)');
+    has('lists the requirements commands', u.stderr, 'unknown subcommand: seed (review, sheet-review, approve, examples)');
     is('gsdt-reqs: an unknown option: exit 64', gsdt('gsdt-reqs', ['review', '--json']).status, 64);
   });
   it('the skill matches the commands', () => {

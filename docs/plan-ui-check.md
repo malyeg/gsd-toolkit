@@ -167,13 +167,33 @@ waive: C3 | /blog | 375 | .brand-tag | brand color, agreed with <user> [#31]
   now finds the CLI in `app:`, `apps/*` and `packages/*` too, and gives
   pictures a hashed name.
 
+### Browser evidence
+
+With the application running locally, execute `gsdt-ui check <N>` from the phase
+worktree. A verifier can use this command with the installed Playwright even
+when its session has no browser connector. For a nonstandard installation,
+set `GSD_PLAYWRIGHT_ROOT` to the folder containing Playwright’s `node_modules`.
+
+The UI check report names the page checks executed at each viewport and gives
+their total in `page_checks_executed`. A navigation failure can leave only the
+page-error monitor (C6) and navigation check (C8) running. Read the failures,
+waivers, questions and unchecked items for their outcomes. Job walks are listed
+separately. If Chromium cannot start, exit 2 and the error report give the
+reason. Phone hardware observations belong in the phase UAT.
+
 ### 4. Screenshot sheet
 
 `gsdt-ui check` writes `<P>-SHOTS/index.html`: the result on top, every
 picture grouped by page, the chosen sketch named beside them. A static file,
 git-ignored like the PNGs. Every text is HTML-escaped; picture names carry a
 hash of the page path, so `/a/b` and `/a-b` never collide `[#23]`.
-`gsdt-ui sheet <N>` prints its path (and opens it on a terminal).
+For a passed capture, `gsdt-ui sheet <N>` prints and opens a copy in the
+clone’s shared Git directory. Give the owner that path. The sheet, screenshots
+and acceptance walk remain readable there after finish removes the worktree.
+Approval records the relative gallery path. Run `gsdt-ui sheet <N>` from the
+landed checkout to reopen it. A clone on another machine needs its own copy
+of the evidence. Finish archives a legacy approval from its local pictures
+before merging and reports a missing or damaged gallery so it can be restored.
 
 ### 5. Rules checklist `[#24]`
 
@@ -227,15 +247,15 @@ verify-work, so the agent checks the pages before the user is asked to try
 them; until then all four came after the code review):
 
 ```
-ui-check → ui-look → verify-work → code-review → ui-approve → ui-review
+ui-check → ui-look → acceptance → verify-work → code-review → ui-review → ui-approve
 ```
 
 | Step | Done when | Command |
 |---|---|---|
 | `ui-check` | `<P>-UI-CHECK.md` is `passed` (or `skipped`) and not stale | `gsdt-ui check <N>`; on failure fix the code and re-run |
 | `ui-look` | `<P>-UI-LOOK.md` complete for the capture | `gsdt-ui look <N>`, then the agent fills it |
+| `ui-review` | The visual review covers the final capture | `/gsd-ui-review <N>` |
 | `ui-approve` | `<P>-UI-APPROVAL.md` names the capture (or is waived) | the agent shows the sheet and **stops for the user**; on a yes: `gsdt-ui approve <N>` |
-| `ui-review` | `<P>-UI-REVIEW.md` (as today) | `/gsd-ui-review <N>` |
 
 - **One shared answer.** `gsd_ui_gate` in `lib/ui.sh` names the first open UI
   step. `gsdt-flow-next`, the guard, `gsdt-finish` and doctor all ask it.

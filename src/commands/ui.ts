@@ -17,12 +17,13 @@ import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
-import { commandOnPath, confGet, git, gsdPkg, isDir, isFile } from '../common.ts';
+import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile } from '../common.ts';
 import { domainHashFile, gitIgnored } from '../domain.ts';
 import {
   UI_WIDTHS,
   uiAgree,
   uiAgreeText,
+  uiPlanDeviationProblem,
   uiApprovalState,
   uiCheckList,
   uiCheckState,
@@ -37,6 +38,7 @@ import {
   uiGates,
   uiGlobalRoot,
   uiInputsState,
+  uiReviewProblem,
   uiLayoutState,
   uiLayoutTemplate,
   uiLookAnswers,
@@ -53,6 +55,7 @@ import {
   uxRules,
 } from '../ui.ts';
 import type { TaskDef } from '../ui.ts';
+import { preserveApproval, saveGallery } from '../gallery.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
 
 class Quit extends Error {
@@ -471,6 +474,26 @@ function run(argv: string[]): number {
   const CHECK_MD = `${PD}/${P}-UI-CHECK.md`;
   const LOOK_MD = `${PD}/${P}-UI-LOOK.md`;
   const APPROVAL_MD = `${PD}/${P}-UI-APPROVAL.md`;
+  function approvalGallery(mode: 'show' | 'preview' | 'approve'): { sheet: string; record: string } {
+    const sheet = path.join(SHOTS_DIR, 'index.html');
+    const html = readFileSync(sheet, 'utf8');
+    const withAccept = acceptSheetApply(html, acceptSheetBlock(PD, P));
+    if (withAccept !== html) writeFileSync(sheet, withAccept);
+    const cap = uiFm(CHECK_MD, 'capture');
+    const gallery = saveGallery(repoDir, PD, P, cap);
+    const dir = git(repoDir, ['rev-parse', '--absolute-git-dir']);
+    if (dir.status !== 0) throw new Error('could not locate the worktree Git directory');
+    const shown = path.join(chomp(dir.stdout), `gsdt-shown-gallery-${P}`);
+    const reviewedGallery = gallery.record + '\n' + domainHashFile(path.join(PD, P + '-UI-REVIEW.md'));
+    if (mode === 'show') writeFileSync(shown, reviewedGallery);
+    if (mode === 'approve') {
+      if (!isFile(shown)) throw new Error(`the reviewed gallery has not been shown. Run gsdt-ui sheet ${N} and ask for approval`);
+      if (readFileSync(shown, 'utf8') !== reviewedGallery) {
+        throw new Error(`the gallery changed since it was shown. Show gsdt-ui sheet ${N} and ask for approval again`);
+      }
+    }
+    return gallery;
+  }
   const SPEC_MD = `${PD}/${P}-UI-SPEC.md`;
   const AGREED_MD = `${PD}/${P}-UI-AGREED.md`;
   const SCREENS_MD = `${PD}/${P}-SCREENS.md`;
@@ -525,6 +548,8 @@ function run(argv: string[]): number {
     case 'agree': {
       if (!isFile(SPEC_MD)) die(`no ${rel(SPEC_MD)}: there are no screens to agree yet — run /gsd-ui-phase ${N} first`);
       if (gitIgnored(repoDir, AGREED_MD)) die(`${rel(AGREED_MD)} is git-ignored: it would be lost with the worktree`);
+      const deviation = uiPlanDeviationProblem(PD, P);
+      if (deviation) die(deviation);
       writeFileSync(AGREED_MD, uiAgreeText(N, P, domainHashFile(SPEC_MD), oneLine(BY)));
       echo(`✔ ${rel(AGREED_MD)} records the user's yes to the screens of ${rel(SPEC_MD)} — commit it. Next: gsdt-flow-next ${N}`);
       return 0;
@@ -544,7 +569,10 @@ function run(argv: string[]): number {
       else if (uiExempt(repoDir, PD, P)) out('open        nothing — the UI review of this phase is already on the base branch\n');
       else {
         const gate = uiGate(repoDir, PD, P);
-        if (gate !== '') out(`open        ${gate.slice(0, gate.indexOf('|') < 0 ? gate.length : gate.indexOf('|'))}: ${gate.slice(gate.lastIndexOf('|') + 1)}\n`);
+        const step = gate.split('|')[0];
+        const review = uiCheckState(repoDir, PD, P) === 'passed' && (step === '' || step === 'ui-approve') ? visualReviewProblem() : '';
+        if (review !== '') out(`open        ui-review: ${review}\n`);
+        else if (step !== '') out(`open        ${step}: ${gate.slice(gate.lastIndexOf('|') + 1)}\n`);
         else out('open        nothing\n');
       }
       return 0;
@@ -558,17 +586,27 @@ function run(argv: string[]): number {
       return doApprove();
 
     case 'sheet': {
-      if (!isFile(`${SHOTS_DIR}/index.html`)) die(`no sheet yet — run: gsdt-ui check ${N}`);
-      // the owner test's result lines on top, when <P>-ACCEPTANCE.md counts for this capture
-      // (docs/plan-acceptance.md §6); an older block goes when it no longer does
-      const sheet = `${SHOTS_DIR}/index.html`;
-      const html = readFileSync(sheet, 'utf8');
-      const withAccept = acceptSheetApply(html, acceptSheetBlock(PD, P));
-      if (withAccept !== html) writeFileSync(sheet, withAccept);
-      echo(`${SHOTS_DIR}/index.html`);
+      let sheet = `${SHOTS_DIR}/index.html`;
+      try {
+        if (isFile(sheet)) {
+          if (uiFm(CHECK_MD, 'status') === 'passed') {
+            const step = uiGate(repoDir, PD, P).split('|')[0];
+            const ready = step !== 'ui-check' && step !== 'ui-look' && visualReviewProblem() === '';
+            sheet = approvalGallery(ready ? 'show' : 'preview').sheet;
+          }
+        } else if (uiFm(CHECK_MD, 'status') === 'passed' && uiFm(APPROVAL_MD, 'status') === 'approved' && uiApprovalState(PD, P) === 'ok') {
+          sheet = preserveApproval(repoDir, PD, P);
+        } else {
+          die(`no sheet yet — run: gsdt-ui check ${N}`);
+        }
+      } catch (e) {
+        if (e instanceof Quit) throw e;
+        die(`could not open the capture gallery: ${(e as Error).message}`);
+      }
+      echo(sheet);
       if (process.stdout.isTTY) {
         const opener = WIN ? 'explorer' : commandOnPath('open') ? 'open' : commandOnPath('xdg-open') ? 'xdg-open' : '';
-        if (opener !== '') spawnSync(opener, [`${SHOTS_DIR}/index.html`], { stdio: 'ignore' });
+        if (opener !== '') spawnSync(opener, [sheet], { stdio: 'ignore' });
       }
       return 0;
     }
@@ -787,6 +825,11 @@ function run(argv: string[]): number {
     return 0;
   }
 
+  function visualReviewProblem(): string {
+    if (uiGates(repoDir) === 'off' || uiExempt(repoDir, PD, P)) return '';
+    return uiReviewProblem(PD, P, 'passed');
+  }
+
   function doApprove(): number {
     const who = git(repoDir, ['config', 'user.name']).stdout.replace(/\n+$/, '') || 'unknown';
     if (waiving) {
@@ -804,12 +847,20 @@ function run(argv: string[]): number {
   (if the user does not want to look: gsdt-ui approve ${N} --waive "<reason>")`);
     }
     if (uiCheckState(repoDir, PD, P) !== 'passed') die(`the check was skipped, so there are no pictures to approve — gsdt-ui approve ${N} --waive "<reason>"`);
+    const why = visualReviewProblem();
+    if (why !== '') die(`not ready for approval — ${why}. Run /gsd-ui-review ${N} before showing the sheet`);
     const cap = uiFm(CHECK_MD, 'capture');
+    let gallery;
+    try {
+      gallery = approvalGallery('approve');
+    } catch (e) {
+      die(`could not preserve capture ${cap}: ${(e as Error).message}`);
+    }
     writeFileSync(
       APPROVAL_MD,
-      `---\nstatus: approved\ncapture: ${cap}\nby: ${who}\napproved: ${now()}\n---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
+      `---\nstatus: approved\ncapture: ${cap}\ngallery: ${gallery.record}\nby: ${who}\napproved: ${now()}\n---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
     );
-    echo(`✔ ${rel(APPROVAL_MD)} records the approval of capture ${cap}`);
+    echo(`✔ ${rel(APPROVAL_MD)} records the approval of capture ${cap}\n  sheet: ${gallery.sheet}`);
     return 0;
   }
 

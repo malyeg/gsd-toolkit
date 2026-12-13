@@ -616,9 +616,21 @@ test('exampleCoverage: a plan, a test file (tracked and untracked), a VALIDATION
   write(path.join(r, 'tests', 'refund.test.ts'), "it('EX-1: refunds the deposit', () => {});\n");
   commitAll(r, 'plans + a test');
   write(path.join(r, 'tests', 'late.test.ts'), "it('EX-10 free', () => {});\n");
+  write(path.join(r, 'README.md'), 'TODO: write tests for EX-3.\n');
+  write(path.join(r, 'src', 'reminder.ts'), '// Implements EX-3.\n');
+  write(path.join(r, 'tests', 'reminder.test.ts'), "it.todo('EX-3 reminder');\n");
+  write(path.join(r, 'tests', 'fixtures', 'reminders.ts'), "export const reference = 'EX-3';\n");
   write(path.join(r, '.gitignore'), 'ignored/\n');
   write(path.join(r, 'ignored', 'x.test.ts'), 'EX-2\n');
-  write(path.join(pd, '07-VALIDATION.md'), '---\nnyquist_compliant: true\n---\n\n- EX-2: checked by hand by Mohamed, 2026-12-12\n');
+  write(path.join(pd, '07-VALIDATION.md'), [
+    '---', 'nyquist_compliant: true', '---', '',
+    '- EX-2: waiting for manual validation',
+    '- EX-2: checked by hand by Mohamed, 2026-12-12',
+    '- [ ] EX-3: checked by hand by Sara',
+    '- EX-3: pending manual verification',
+    '- EX-3: checked by hand by TBD',
+    '```', '- EX-3: checked by hand by Sara', '```', '',
+  ].join('\n'));
   c = exampleCoverage(r, pd, '07');
   const by = Object.fromEntries(c.examples.map((e) => [e.id, e]));
   assert.deepEqual(by['EX-1']?.plans, ['07-01', '07-02'], 'any occurrence in a plan counts');
@@ -628,9 +640,16 @@ test('exampleCoverage: a plan, a test file (tracked and untracked), a VALIDATION
   assert.deepEqual(by['EX-10']?.tests, ['tests/late.test.ts'], 'untracked, not ignored');
   assert.deepEqual(by['EX-2']?.tests, [], 'an ignored file and the plans (.planning/) are no test');
   assert.equal(by['EX-2']?.byHand, '- EX-2: checked by hand by Mohamed, 2026-12-12');
+  assert.deepEqual(by['EX-3']?.tests, [], 'docs, implementation, test fixtures and TODOs do not count');
+  assert.equal(by['EX-3']?.byHand, '', 'an uncompleted check and an example in a fence do not count');
   assert.deepEqual(c.noPlan, ['EX-3']);
   assert.deepEqual(c.noTest, ['EX-3']);
   assert.equal(c.executed, false);
   write(path.join(pd, '07-01-SUMMARY.md'), 'done\n');
   assert.equal(exampleCoverage(r, pd, '07').executed, true, 'a SUMMARY: the build started');
+  write(path.join(r, '.gsd.conf'), 'example_test_files = scenarios/**/*.yaml, checks/check.sql\n');
+  write(path.join(r, 'scenarios', 'receipts', 'reminder.yaml'), 'case: EX-3\n');
+  assert.deepEqual(exampleCoverage(r, pd, '07').examples.find((e) => e.id === 'EX-3')?.tests, ['scenarios/receipts/reminder.yaml']);
+  write(path.join(pd, '07-VALIDATION.md'), '- [x] EX-2: checked by hand by Mohamed\n');
+  assert.equal(exampleCoverage(r, pd, '07').examples.find((e) => e.id === 'EX-2')?.byHand, '- [x] EX-2: checked by hand by Mohamed');
 });

@@ -209,7 +209,7 @@ function wrapWt(p: Phase, w: number): string[] {
 }
 
 /** One Claude or Codex session, as the "in flight" section shows it. */
-export type FlightSession = { state: SessionState; since: number; title: string; last: string; provider: SessionProvider };
+export type FlightSession = { state: SessionState; since: number; updated: number; title: string; last: string; provider: SessionProvider };
 /** Worktrees and sessions in flight (the section under the table). */
 export type Flight = {
   /** ms since the epoch */
@@ -220,16 +220,23 @@ export type Flight = {
   others: (FlightSession & { where: string })[];
 };
 
-const STATE_TEXT: Record<SessionState, string> = { waiting: 'your turn', asking: 'asks you', working: 'working', background: 'background work' };
-const stateMark = (s: SessionState): string => (s === 'waiting' || s === 'asking' ? '◆' : '▶');
+const STATE_TEXT: Record<SessionState, string> = {
+  waiting: 'your turn', asking: 'asks you', working: 'working', background: 'background work reported',
+  idle: 'idle', unknown: 'activity unconfirmed',
+};
+const stateMark = (s: SessionState): string => (s === 'waiting' || s === 'asking' ? '◆' : s === 'unknown' ? '?' : s === 'idle' ? '–' : '▶');
 
 /** The "in flight" section: '' when nothing is attached and no session is known. */
 export function renderFlight(f: Flight, idOf: (branch: string) => string, termcols: number): string {
   if (f.rows.length === 0 && f.others.length === 0) return '';
   const clipTo = (s: string, w: number): string => (len(s) <= w ? s : `${Array.from(s).slice(0, Math.max(1, w - 1)).join('')}…`);
   // a Codex session says so; a Claude one (the default) keeps the line it always had
-  const what = (s: FlightSession, id: string): string => `${STATE_TEXT[s.state]} ${ago(f.now - s.since)}${s.provider === 'codex' ? ' · codex' : ''}${s.title !== '' && s.title !== id ? ` · ${s.title}` : ''}`;
-  const said = (s: FlightSession, indent: number): string => (s.last !== '' && (s.state === 'waiting' || s.state === 'asking') ? `${' '.repeat(indent)}${clipTo(s.last, Math.max(20, termcols - indent))}\n` : '');
+  const what = (s: FlightSession, id: string): string => {
+    const latest = s.state === 'unknown' ? ` · last activity ${ago(f.now - s.updated)}` : ` ${ago(f.now - s.since)}`;
+    const activity = s.updated > s.since && s.state !== 'unknown' ? ` · last activity ${ago(f.now - s.updated)}` : '';
+    return `${STATE_TEXT[s.state]}${latest}${s.provider === 'codex' ? ' · codex' : ''}${s.title !== '' && s.title !== id ? ` · ${s.title}` : ''}${activity}`;
+  };
+  const said = (s: FlightSession, indent: number): string => (s.last !== '' && (s.state === 'idle' || s.state === 'waiting' || s.state === 'asking') ? `${' '.repeat(indent)}${clipTo(s.last, Math.max(20, termcols - indent))}\n` : '');
   let out = '';
   if (f.rows.length > 0) {
     const rows = f.rows.map((r) => ({ ...r, id: idOf(r.branch), nx: r.next !== '' ? `next: ${r.next}` : '' }));
@@ -528,7 +535,7 @@ export function buildFlight(main: string, branches: string[], batches: string[],
       return normalizePath(p);
     }
   };
-  const view = (n: SessionNote): FlightSession => ({ state: n.state, since: n.since, title: n.title, last: n.last, provider: n.provider });
+  const view = (n: SessionNote): FlightSession => ({ state: n.state, since: n.since, updated: n.updated, title: n.title, last: n.last, provider: n.provider });
   const mainReal = real(main);
   const taken = new Set<string>();
   const rows: Flight['rows'] = [];

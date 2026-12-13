@@ -275,6 +275,7 @@ export function settle(s: Side): void {
 
 export const norm = (s: Side, text: string): string =>
   subst(subst(text, s.root, '<T>'), s.pkg, '<PKG>')
+    .replace(/Last phase commit: [0-9a-f]+ /g, 'Last phase commit: <sha> ')
     .replace(/HEAD is now at [0-9a-f]+/g, 'HEAD is now at <sha>')
     .replace(/\b[0-9a-f]{40}\b/g, '<sha40>');
 

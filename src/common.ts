@@ -44,6 +44,7 @@ import { baserefState } from './claude-settings.ts';
 import { WIN, relUnder, resolveWin, spawnSyncX as spawnSync } from './spawn.ts';
 import { allPlansRan, rowUnticked } from './roadmap.ts'; // import cycle too: call-time only
 import { uiFinishGate } from './ui.ts'; // import cycle: ui.ts uses common.ts too; both only call at run time
+import { frontmatterValues } from './planning.ts'; // import cycle too: call-time only
 import { domainGate } from './domain.ts'; // import cycle too: call-time only
 import { STACK_FILE, stackStep, stackWhat } from './stack.ts'; // import cycle too: call-time only
 import { acceptParse, acceptStatusOf, acceptStep } from './accept.ts'; // import cycle too: call-time only
@@ -86,6 +87,26 @@ export function run(
 /** `git -C <dir> …` */
 export function git(dir: string, args: string[], opts: { inheritStderr?: boolean; env?: NodeJS.ProcessEnv } = {}): RunResult {
   return run('git', ['-C', dir, ...args], opts);
+}
+
+/** Add clone-local ignore patterns shared by the linked worktrees. */
+export function excludeLocal(dir: string, patterns: readonly string[]): boolean {
+  const result = git(dir, ['rev-parse', '--git-path', 'info/exclude']);
+  if (result.status !== 0 || chomp(result.stdout) === '') return false;
+  const file = path.resolve(dir, chomp(result.stdout));
+  try {
+    mkdirSync(path.dirname(file), { recursive: true });
+    const previous = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    const existing = lf(previous).split('\n');
+    const missing = patterns.filter((pattern) => !existing.includes(pattern));
+    if (missing.length > 0) {
+      const separator = previous !== '' && !previous.endsWith('\n') ? '\n' : '';
+      appendFileSync(file, separator + missing.join('\n') + '\n');
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** What `$( … )` does: drop every trailing newline. */
@@ -651,8 +672,10 @@ export function acceptanceProblem(file: string): string | null {
 /** gsd_workflow_flag — "true" | "false" | "" for workflow.<key> in .planning/config.json */
 export function workflowFlag(checkout: string, key: string): string {
   // bash asks python (and answers '' without one); parsing in-process gives the same answer.
-  const text = readUtf8(`${checkout}/.planning/config.json`);
-  if (text === null) return '';
+  return workflowFlagInConfig(readUtf8(`${checkout}/.planning/config.json`) ?? '', key);
+}
+
+export function workflowFlagInConfig(text: string, key: string): string {
   try {
     const d: unknown = JSON.parse(text);
     if (d === null || typeof d !== 'object' || Array.isArray(d)) return '';
@@ -931,6 +954,55 @@ export function verifyDebtGate(worktree: string, branch: string): Gate {
   };
 }
 
+/** Reports digest drift using the same versioned fingerprint as the verifier. */
+export function verificationFreshnessWarning(checkout: string, branch: string, stage = ''): string {
+  const pd = phaseDir(checkout, branch);
+  if (pd === null) return '';
+  // GSD Core treats either key as a declaration, even when its value is blank.
+  // Skip legacy reports with neither key. GSD Core selects and evaluates the report.
+  let fingerprinted: string[];
+  try {
+    fingerprinted = readdirSync(pd.pd)
+      .filter((name) => name === 'VERIFICATION.md' || name.endsWith('-VERIFICATION.md'))
+      .filter((name) => {
+        const fields = frontmatterValues((readUtf8(path.join(pd.pd, name)) ?? '').split('\n'));
+        return fields.has('covered_files') || fields.has('covered_digest');
+      });
+  } catch {
+    return '';
+  }
+  if (fingerprinted.length === 0) return '';
+  const context = stage === '' ? '' : ` (${stage})`;
+  const directory = relUnder(checkout, pd.pd);
+  const unavailable = (report: string): string =>
+    `⚠ phase ${pd.n}: could not check ${report} freshness${context}. Run gsd_run query verification.status "${directory}" with a current GSD Core.\n`;
+  const candidate = fingerprinted.length === 1 ? fingerprinted[0] as string : 'verification report';
+  const gsd = cli();
+  if (gsd === null) return unavailable(candidate);
+  const resolved = run(gsd, ['query', 'verification.resolve-file', directory, '--raw'], { cwd: checkout });
+  if (resolved.status !== 0) return unavailable(candidate);
+  const report = path.basename(chomp(resolved.stdout));
+  if (!fingerprinted.includes(report)) return '';
+  const result = run(gsd, ['query', 'verification.status', directory], { cwd: checkout });
+  const failed = unavailable(report);
+  if (result.status !== 0) return failed;
+  try {
+    const output = result.stdout.trim();
+    // GSD Core spills large JSON responses to a temporary file.
+    const json = output.startsWith('@file:') ? readFileSync(output.slice('@file:'.length), 'utf8') : output;
+    const status = JSON.parse(json) as { status?: unknown; next_action?: unknown; staleCheckIndeterminate?: unknown } | null;
+    if (status?.staleCheckIndeterminate === true) return failed;
+    if (status?.status === 'passed' || status?.status === 'human_needed' || status?.status === 'gaps_found') return '';
+    if (status?.status !== 'stale') return failed;
+    const action = typeof status.next_action === 'string' && status.next_action.trim() !== ''
+      ? status.next_action.trim()
+      : `Run /gsd-execute-phase ${pd.n} to refresh this report.`;
+    return `⚠ phase ${pd.n}: ${report} is stale${context}.\n  ${action}\n`;
+  } catch {
+    return failed;
+  }
+}
+
 /**
  * gsd_finish_gates — the UI steps, then the test audit. ok = false: refuse.
  * `stderr` is everything bash wrote to stderr, in order.
@@ -952,6 +1024,7 @@ export function finishGates(mainCheckout: string, branch: string, worktree: stri
     if (ok) {
       const v = verifyDebtGate(g.wt, branch);
       stderr += v.stderr;
+      stderr += verificationFreshnessWarning(g.wt, branch);
       unverified = v.unverified;
     }
   }
@@ -1078,8 +1151,14 @@ export function baseref(mode: 'check' | 'ensure', dir: string): string {
   return baserefState('ensure', baserefFiles(dir));
 }
 
-/** gsd_baseref_ensure — one line saying what happened ('' for head); never fails */
-export function baserefEnsure(dir: string, label: string = dir): string {
+/** Claude is one of the repo's providers: only then is Claude's worktree.baseRef worth setting */
+export function claudeConfigured(dir: string): boolean {
+  return confProviders(dir).split(',').some((p) => p.trim() === 'claude');
+}
+
+/** gsd_baseref_ensure — one line saying what happened ('' for head, or no Claude in providers); never fails */
+export function baserefEnsure(dir: string, label: string = dir, configDir: string = dir): string {
+  if (!claudeConfigured(configDir)) return '';
   const st = baseref('ensure', dir);
   if (st === 'set') return `✔ ${label}/.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)`;
   if (st === 'head') return '';

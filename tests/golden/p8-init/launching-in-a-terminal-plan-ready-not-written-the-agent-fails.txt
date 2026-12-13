@@ -15,7 +15,6 @@ Providers   : custom (default: custom)
 ✔ scripts/gsdt-derive-port.sh (shim)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
-✔ ./.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)
 ✔ .gitattributes (merge=gsd-planning for .planning/ROADMAP.md + STATE.md)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
@@ -97,13 +96,6 @@ cwd: <T>/shop
 gsdt-planning-merge %O %A %B %P
 
 --- full tree
-── .claude/settings.local.json [-]
-{
-  "worktree": {
-    "baseRef": "head"
-  }
-}
-
 ── .gitattributes [-]
 .planning/ROADMAP.md merge=gsd-planning
 .planning/STATE.md merge=gsd-planning
@@ -112,6 +104,8 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -239,7 +233,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  5 +++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -248,7 +242,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 86 insertions(+)
 init
 t
 
@@ -289,7 +283,6 @@ Providers   : custom (default: custom)
 ✔ scripts/gsdt-derive-port.sh (shim)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
-✔ ./.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)
 ✔ .gitattributes (merge=gsd-planning for .planning/ROADMAP.md + STATE.md)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
@@ -371,13 +364,6 @@ cwd: <T>/shop
 gsdt-planning-merge %O %A %B %P
 
 --- full tree
-── .claude/settings.local.json [-]
-{
-  "worktree": {
-    "baseRef": "head"
-  }
-}
-
 ── .gitattributes [-]
 .planning/ROADMAP.md merge=gsd-planning
 .planning/STATE.md merge=gsd-planning
@@ -386,6 +372,8 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -509,7 +497,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  5 +++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -518,7 +506,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 86 insertions(+)
 init
 t
 
@@ -559,7 +547,6 @@ Providers   : custom (default: custom)
 ✔ scripts/gsdt-derive-port.sh (shim)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
-✔ ./.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)
 ✔ .gitattributes (merge=gsd-planning for .planning/ROADMAP.md + STATE.md)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
@@ -640,13 +627,6 @@ cwd: <T>/shop
 gsdt-planning-merge %O %A %B %P
 
 --- full tree
-── .claude/settings.local.json [-]
-{
-  "worktree": {
-    "baseRef": "head"
-  }
-}
-
 ── .gitattributes [-]
 .planning/ROADMAP.md merge=gsd-planning
 .planning/STATE.md merge=gsd-planning
@@ -655,6 +635,8 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -782,7 +764,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  5 +++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -791,7 +773,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 86 insertions(+)
 init
 t
 
@@ -832,7 +814,6 @@ Providers   : custom (default: custom)
 ✔ scripts/gsdt-derive-port.sh (shim)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
-✔ ./.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)
 ✔ .gitattributes (merge=gsd-planning for .planning/ROADMAP.md + STATE.md)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
@@ -914,13 +895,6 @@ cwd: <T>/shop
 gsdt-planning-merge %O %A %B %P
 
 --- full tree
-── .claude/settings.local.json [-]
-{
-  "worktree": {
-    "baseRef": "head"
-  }
-}
-
 ── .gitattributes [-]
 .planning/ROADMAP.md merge=gsd-planning
 .planning/STATE.md merge=gsd-planning
@@ -929,6 +903,8 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -1056,7 +1032,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  5 +++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -1065,7 +1041,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 86 insertions(+)
 init
 t
 
@@ -1182,13 +1158,6 @@ cwd: <T>/shop
 gsdt-planning-merge %O %A %B %P
 
 --- full tree
-── .claude/settings.local.json [-]
-{
-  "worktree": {
-    "baseRef": "head"
-  }
-}
-
 ── .gitattributes [-]
 .planning/ROADMAP.md merge=gsd-planning
 .planning/STATE.md merge=gsd-planning
@@ -1197,6 +1166,8 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -1324,7 +1295,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  5 +++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -1333,7 +1304,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 86 insertions(+)
 init
 t
 
@@ -1374,7 +1345,6 @@ Providers   : custom (default: custom)
 ✔ scripts/gsdt-derive-port.sh (shim)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
-✔ ./.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)
 ✔ .gitattributes (merge=gsd-planning for .planning/ROADMAP.md + STATE.md)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
@@ -1438,13 +1408,6 @@ init
 gsdt-planning-merge %O %A %B %P
 
 --- full tree
-── .claude/settings.local.json [-]
-{
-  "worktree": {
-    "baseRef": "head"
-  }
-}
-
 ── .gitattributes [-]
 .planning/ROADMAP.md merge=gsd-planning
 .planning/STATE.md merge=gsd-planning
@@ -1453,6 +1416,8 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -1567,7 +1532,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  5 +++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -1576,7 +1541,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 86 insertions(+)
 init
 t
 
@@ -1677,13 +1642,6 @@ init
 gsdt-planning-merge %O %A %B %P
 
 --- full tree
-── .claude/settings.local.json [-]
-{
-  "worktree": {
-    "baseRef": "head"
-  }
-}
-
 ── .gitattributes [-]
 .planning/ROADMAP.md merge=gsd-planning
 .planning/STATE.md merge=gsd-planning
@@ -1692,6 +1650,8 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -1806,7 +1766,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  5 +++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -1815,7 +1775,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 86 insertions(+)
 init
 t
 
@@ -1856,7 +1816,6 @@ Providers   : custom (default: custom)
 ✔ scripts/gsdt-derive-port.sh (shim)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
-✔ ./.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)
 ✔ .gitattributes (merge=gsd-planning for .planning/ROADMAP.md + STATE.md)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
@@ -1921,13 +1880,6 @@ init
 gsdt-planning-merge %O %A %B %P
 
 --- full tree
-── .claude/settings.local.json [-]
-{
-  "worktree": {
-    "baseRef": "head"
-  }
-}
-
 ── .gitattributes [-]
 .planning/ROADMAP.md merge=gsd-planning
 .planning/STATE.md merge=gsd-planning
@@ -1936,6 +1888,8 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -2053,7 +2007,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  5 +++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -2062,7 +2016,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 86 insertions(+)
 init
 t
 
@@ -2103,7 +2057,6 @@ Providers   : custom (default: custom)
 ✔ scripts/gsdt-derive-port.sh (shim)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
-✔ ./.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)
 ✔ .gitattributes (merge=gsd-planning for .planning/ROADMAP.md + STATE.md)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
@@ -2187,13 +2140,6 @@ cwd: <T>/shop
 gsdt-planning-merge %O %A %B %P
 
 --- full tree
-── .claude/settings.local.json [-]
-{
-  "worktree": {
-    "baseRef": "head"
-  }
-}
-
 ── .gitattributes [-]
 .planning/ROADMAP.md merge=gsd-planning
 .planning/STATE.md merge=gsd-planning
@@ -2202,6 +2148,8 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -2331,7 +2279,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  5 +++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -2340,7 +2288,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 86 insertions(+)
 init
 t
 
@@ -2383,7 +2331,6 @@ Providers   : custom (default: custom)
 ✔ scripts/gsdt-derive-port.sh (shim)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
-✔ ./.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)
 ✔ .gitattributes (merge=gsd-planning for .planning/ROADMAP.md + STATE.md)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
@@ -2444,13 +2391,6 @@ init
 gsdt-planning-merge %O %A %B %P
 
 --- full tree
-── .claude/settings.local.json [-]
-{
-  "worktree": {
-    "baseRef": "head"
-  }
-}
-
 ── .gitattributes [-]
 .planning/ROADMAP.md merge=gsd-planning
 .planning/STATE.md merge=gsd-planning
@@ -2459,6 +2399,8 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -2573,7 +2515,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  5 +++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -2582,7 +2524,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 86 insertions(+)
 init
 t
 
@@ -2623,7 +2565,6 @@ Providers   : custom (default: custom)
 ✔ scripts/gsdt-derive-port.sh (shim)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
-✔ ./.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)
 ✔ .gitattributes (merge=gsd-planning for .planning/ROADMAP.md + STATE.md)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
@@ -2690,13 +2631,6 @@ init
 gsdt-planning-merge %O %A %B %P
 
 --- full tree
-── .claude/settings.local.json [-]
-{
-  "worktree": {
-    "baseRef": "head"
-  }
-}
-
 ── .gitattributes [-]
 .planning/ROADMAP.md merge=gsd-planning
 .planning/STATE.md merge=gsd-planning
@@ -2705,6 +2639,8 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -2821,7 +2757,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  5 +++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -2830,7 +2766,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 86 insertions(+)
 init
 t
 

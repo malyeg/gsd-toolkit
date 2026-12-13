@@ -12,7 +12,7 @@ Inside the worktree, run `gsdt-flow-next <N>` before every phase action:
 discuss → UI decision → with screens: design
 system, layout (sketch), UI phase → plan → independent review → replan →
 execute → verifier/gap loop → with screens: UI check, UI look, owner test → verify work →
-code review/fix → with screens: UI approval, UI review → security → done. The human decisions are discuss,
+code review/fix → with screens: UI review, UI approval → security → done. The human decisions are discuss,
 the design system and sketch, UI approval, and review findings. Never bypass a guard unless the user explicitly requests
 `GSD_SKIP_GUARD=1`.
 
@@ -65,6 +65,7 @@ printed before it. If the user does not understand, ask again shorter, with
 an example.
 When a step says stop, or wait for the user: ask in plain text and end your
 turn. Never assume the answer, also when your own defaults tell you to go on.
+Money, legal, privacy and product calls are the owner's: always ask.
 A command that needs the network (a review, a push) may be refused by your
 sandbox: ask the user to allow it; never skip the step or report it as done.
 
@@ -90,7 +91,7 @@ Inside the worktree, run `gsdt-flow-next <N>` before every phase action:
 discuss → UI decision → with screens: design
 system, layout (sketch), UI phase → plan → independent review → replan →
 execute → verifier/gap loop → with screens: UI check, UI look, owner test → verify work →
-code review/fix → with screens: UI approval, UI review → security → done. The human decisions are discuss,
+code review/fix → with screens: UI review, UI approval → security → done. The human decisions are discuss,
 the design system and sketch, UI approval, and review findings. Never bypass a guard unless the user explicitly requests
 `GSD_SKIP_GUARD=1`.
 
@@ -124,6 +125,7 @@ printed before it. If the user does not understand, ask again shorter, with
 an example.
 When a step says stop, or wait for the user: ask in plain text and end your
 turn. Never assume the answer, also when your own defaults tell you to go on.
+Money, legal, privacy and product calls are the owner's: always ask.
 A command that needs the network (a review, a push) may be refused by your
 sandbox: ask the user to allow it; never skip the step or report it as done.
 
@@ -149,7 +151,7 @@ Inside the worktree, run `gsdt-flow-next <N>` before every phase action:
 discuss → UI decision → with screens: design
 system, layout (sketch), UI phase → plan → independent review → replan →
 execute → verifier/gap loop → with screens: UI check, UI look, owner test → verify work →
-code review/fix → with screens: UI approval, UI review → security → done. The human decisions are discuss,
+code review/fix → with screens: UI review, UI approval → security → done. The human decisions are discuss,
 the design system and sketch, UI approval, and review findings. Never bypass a guard unless the user explicitly requests
 `GSD_SKIP_GUARD=1`.
 
@@ -202,6 +204,7 @@ printed before it. If the user does not understand, ask again shorter, with
 an example.
 When a step says stop, or wait for the user: ask in plain text and end your
 turn. Never assume the answer, also when your own defaults tell you to go on.
+Money, legal, privacy and product calls are the owner's: always ask.
 A command that needs the network (a review, a push) may be refused by your
 sandbox: ask the user to allow it; never skip the step or report it as done.
 
@@ -227,7 +230,7 @@ Inside the worktree, run `gsdt-flow-next <N>` before every phase action:
 discuss → UI decision → with screens: design
 system, layout (sketch), UI phase → plan → independent review → replan →
 execute → verifier/gap loop → with screens: UI check, UI look, owner test → verify work →
-code review/fix → with screens: UI approval, UI review → security → done. The human decisions are discuss,
+code review/fix → with screens: UI review, UI approval → security → done. The human decisions are discuss,
 the design system and sketch, UI approval, and review findings. Never bypass a guard unless the user explicitly requests
 `GSD_SKIP_GUARD=1`.
 
@@ -280,6 +283,7 @@ printed before it. If the user does not understand, ask again shorter, with
 an example.
 When a step says stop, or wait for the user: ask in plain text and end your
 turn. Never assume the answer, also when your own defaults tell you to go on.
+Money, legal, privacy and product calls are the owner's: always ask.
 A command that needs the network (a review, a push) may be refused by your
 sandbox: ask the user to allow it; never skip the step or report it as done.
 

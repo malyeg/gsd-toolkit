@@ -3,7 +3,7 @@
 // so a production env never goes there. Used by gsdt-wt-new (copy) and gsdt-doctor (T035, what a worktree lacks).
 import { copyFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { confGet, git, isFile } from './common.ts';
+import { claudeConfigured, confGet, git, isFile } from './common.ts';
 
 /** the env names a worktree gets: `.env` and `.env.<part>[.<part>…]` whose parts are all in this list */
 export const ENV_SAFE_PARTS = ['local', 'dev', 'develop', 'development', 'e2e', 'test'];
@@ -43,9 +43,11 @@ export function localFiles(main: string): LocalFiles {
     return (ls.status === 0 ? ls.stdout.split('\n') : []).filter((rel) => rel !== '' && !rel.endsWith('/') && !/(^|\/)node_modules\//.test(rel) && isFile(`${main}/${rel}`));
   };
   const chosen = ignored(extra);
+  const allowClaudeSettings = claudeConfigured(main);
   const copy: string[] = [];
   const skipped: string[] = [];
-  for (const rel of [...ignored(['.mcp.json', '.claude/settings.local.json', ...(noEnv ? [] : ['**/.env', '**/.env.*'])]), ...chosen]) {
+  const defaults = ['.mcp.json', ...(allowClaudeSettings ? ['.claude/settings.local.json'] : []), ...(noEnv ? [] : ['**/.env', '**/.env.*'])];
+  for (const rel of [...ignored(defaults), ...chosen]) {
     if (copy.includes(rel) || skipped.includes(rel)) continue;
     if (isEnvName(rel) && !envSafe(rel) && !chosen.includes(rel)) skipped.push(rel);
     else copy.push(rel);

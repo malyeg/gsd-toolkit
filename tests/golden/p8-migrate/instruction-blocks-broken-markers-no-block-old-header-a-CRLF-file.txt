@@ -84,6 +84,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -302,6 +304,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -512,6 +516,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -751,6 +757,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -970,6 +978,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -1209,6 +1219,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -1428,6 +1440,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -1666,6 +1680,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd.conf: 644 # .gsd.conf â committed, inspectable GSD worktree configuration.
 base = main
@@ -1861,6 +1877,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd.conf: 644 # .gsd.conf â committed, inspectable GSD worktree configuration.
 base = main

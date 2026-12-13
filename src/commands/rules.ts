@@ -3,9 +3,10 @@
 //
 // `--hook` is the Claude and Codex SessionStart hook and must never break a session:
 // stdin is read (only its cwd is used), nothing goes to stderr, and it always returns 0.
-import { readSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, readSync } from 'node:fs';
 import { skillFileOf, skillNames, chomp, findMain, flowMode, base, wtdir, confProviders, isDir, isFile, toolkitRepo } from '../common.ts';
-import { modelValidate, repoValues, rulesText, sessionProvider } from '../provider.ts';
+import { modelValidate, repoValues, rulesText, REVIEW_PROVIDER_AMBIGUOUS, sessionProvider } from '../provider.ts';
 import { HELPER_CLAUDE, HELPER_CODEX, HELPER_OTHER } from '../rules-text.ts';
 import { uiGates } from '../ui.ts';
 import { domainSeeded } from '../domain.ts';
@@ -37,9 +38,10 @@ Usage:
                            stdin (only its cwd), prints the rules with a header in
                            a repo with .gsd.conf, nothing elsewhere; always
                            exits 0.
-  gsdt-rules skill <name>   print the path of a packaged skill's SKILL.md
-                           (for an agent with no skill folder), exit 0;
-                           an unknown name exits 64
+  gsdt-rules skill <name>   print the path of a packaged skill's SKILL.md.
+                           An unknown name exits 64.
+  gsdt-rules skill <name> --version
+                           print the SHA-256 of the packaged skill
   gsdt-rules helper [--provider claude|codex|custom]
                            how to start a fresh helper (a step that says
                            "a fresh helper"), for the agent that asks: a
@@ -144,6 +146,10 @@ function helperMain(argv: string[]): number {
     err('gsdt-rules: helper [--provider claude|codex|custom] (see --help)\n');
     return 64;
   }
+  if (agent === 'ambiguous') {
+    err(`gsdt-rules helper: ${REVIEW_PROVIDER_AMBIGUOUS}, or select the current agent with --provider.\n`);
+    return 64;
+  }
   // know-how, not repo state: outside a set-up repo there is no key, so no -m
   const m = findMain('.');
   const model = m !== '' && toolkitRepo(m) ? confGet(m, 'codex_helper_model') : '';
@@ -151,17 +157,28 @@ function helperMain(argv: string[]): number {
   return 0;
 }
 
+export function skillVersion(file: string): string {
+  return createHash('sha256').update(readFileSync(file)).digest('hex');
+}
+
 export function main(argv: string[]): number {
   if (argv[0] === 'helper') return helperMain(argv.slice(1));
   if (argv[0] === 'skill') {
     const name = argv[1] ?? '';
     const known = skillNames();
-    if (argv.length !== 2 || !known.includes(name)) {
+    const version = argv.length === 3 && argv[2] === '--version';
+    if ((argv.length !== 2 && !version) || !known.includes(name)) {
       err(`gsdt-rules: skill <name>: ${name === '' ? 'a name is needed' : `no skill named ${name}`}; the skills are ${known.join(', ')}\n`);
       return 64;
     }
-    out(`${skillFileOf(name)}\n`);
-    return 0;
+    const file = skillFileOf(name);
+    try {
+      out(`${version ? skillVersion(file) : file}\n`);
+      return 0;
+    } catch (e) {
+      err(`gsdt-rules: could not read ${file} (${(e as Error).message})\n`);
+      return 1;
+    }
   }
   let repo = '';
   let hook = false;

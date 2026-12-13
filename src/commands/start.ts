@@ -8,9 +8,10 @@
 // its output is captured and printed once it is done), gsdt-planning-repair,
 // gsdt-flow-next (children). The ROADMAP rows and STATE.md note
 // are edited in-process (no perl).
+import { planningPushNotice } from '../planning-push.ts';
 import { addRepo } from '../repos.ts';
 import { WIN, relUnder, selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { isatty } from 'node:tty';
 import path from 'node:path';
 import {
@@ -34,6 +35,7 @@ import {
   phaseBranch,
   releaseLock,
   workflowFlag,
+  workflowFlagInConfig,
 } from '../common.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
@@ -422,8 +424,11 @@ function run(argv: string[]): number | Promise<number> {
   addRepo(MAIN);
   const ROADMAP =`${MAIN}/.planning/ROADMAP.md`;
   if (!isFile(ROADMAP)) die(`${MAIN} has no .planning/ROADMAP.md — initialize GSD first (/gsd-new-project)`);
-  // Planning files over planning_max_kib: every GSD step reads them. strict refuses a NEW
-  // phase (nothing is claimed yet); attaching to an existing phase only warns.
+  if (ATTACH !== '') {
+    const notice = planningPushNotice(MAIN);
+    if (notice) err(`${notice}\n`);
+  }
+  // Strict planning-size limits apply before a new phase is claimed. Attaching only warns.
   const SIZE = planningSize(MAIN);
   const sizeLines = planningSizeNotice(SIZE);
   if (sizeLines.length > 0 && SIZE.mode === 'strict' && ATTACH === '') {
@@ -501,13 +506,13 @@ function run(argv: string[]): number | Promise<number> {
     inheritSelf('planning-repair', ['--repo', MAIN], { stdio: ['inherit', 'ignore', 'ignore'] });
   };
 
-  const workflowDefaults = (): void => {
-    // The toolkit's defaults, set in the claim commit. Only an UNSET key is filled:
-    // a project that chose false keeps it.
-    if (!isFile(`${MAIN}/.planning/config.json`)) return;
+  const workflowDefaults = (gsdRun: string = GSD_RUN, dir: string = MAIN): void => {
+    // The toolkit's defaults, set in the claim commit (attach: in the phase worktree, a commit of
+    // their own). Only an UNSET key is filled: a project that chose false keeps it.
+    if (!isFile(`${dir}/.planning/config.json`)) return;
     const turnOn = (key: string, said: string, failed: string): void => {
-      if (workflowFlag(MAIN, key) !== '') return;
-      const rc = inherit(GSD_RUN, ['query', 'config-set', `workflow.${key}`, 'true', '--project-dir', MAIN], { stdio: ['inherit', 'ignore', 'ignore'] });
+      if (workflowFlag(dir, key) !== '') return;
+      const rc = inherit(gsdRun, ['query', 'config-set', `workflow.${key}`, 'true', '--project-dir', dir], { stdio: ['inherit', 'ignore', 'ignore'] });
       if (rc === 0) out(said);
       else err(failed);
     };
@@ -522,6 +527,99 @@ function run(argv: string[]): number | Promise<number> {
     // what the user meets, not on the first load. Needs Chrome; without one
     // gsd-core says so and reviews as before.
     turnOn('ui_interaction_capture', '▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)\n', '⚠ could not turn on interaction capture — set workflow.ui_interaction_capture to true in .planning/config.json\n');
+  };
+
+  // A phase the planning session claimed (gsdt-init → gsdt-start -p 1) had no claim commit, so the
+  // defaults were never set: set the unset ones in the phase worktree, in a commit of
+  // .planning/config.json only on the phase branch (attach never commits on the base); the finish
+  // lands it. Phases started side by side make the same change, which merges cleanly.
+  const DEFAULT_KEYS = ['tdd_mode', 'deep_verify', 'ui_interaction_capture'];
+  const attachDefaults = (dir: string): void => {
+    const cfg = '.planning/config.json';
+    const file = path.join(dir, cfg);
+    if (!isFile(file)) return;
+    const status = git(dir, ['status', '--porcelain', '--', cfg]);
+    if (status.status !== 0) {
+      err(`⚠ could not check ${cfg}; the toolkit's defaults were not set\n`);
+      return;
+    }
+    if (chomp(status.stdout) !== '') {
+      const head = git(dir, ['show', `HEAD:${cfg}`]);
+      if (head.status !== 0 || DEFAULT_KEYS.some((key) => workflowFlagInConfig(head.stdout, key) === '')) {
+        err(`⚠ ${cfg} has uncommitted changes and the workflow defaults are missing from the phase commit. Review and commit the config, or restore it and rerun gsdt-start -p.\n`);
+      }
+      return;
+    }
+    if (DEFAULT_KEYS.every((key) => workflowFlag(dir, key) !== '')) return;
+    if (git(dir, ['ls-files', '--error-unmatch', '--', cfg]).status !== 0) {
+      err(`⚠ ${cfg} is outside Git's index; track the config before attaching to set and commit the workflow defaults.\n`);
+      return;
+    }
+    const gitDir = git(dir, ['rev-parse', '--absolute-git-dir']);
+    const privateDir = gitDir.status === 0 ? chomp(gitDir.stdout) : '';
+    const gitOperationInProgress = (): boolean =>
+      privateDir === '' || ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'REBASE_HEAD',
+        'rebase-apply', 'rebase-merge', 'sequencer', 'BISECT_START'].some((name) => existsSync(path.join(privateDir, name)));
+    if (gitOperationInProgress()) {
+      err(`⚠ a Git operation is in progress or its state could not be checked; finish it before setting the workflow defaults.\n`);
+      return;
+    }
+    const c = cli();
+    if (c === null) {
+      err(`⚠ ${cliMissing()} — the toolkit's defaults (TDD mode, deep verify, interaction capture) were not set\n`);
+      return;
+    }
+    const head = git(dir, ['rev-parse', 'HEAD']);
+    const branch = git(dir, ['symbolic-ref', '--quiet', 'HEAD']);
+    const readConfig = (): { mode: number; bytes: Buffer } | null => {
+      try {
+        const stat = lstatSync(file);
+        return stat.isFile() ? { mode: stat.mode & 0o7777, bytes: readFileSync(file) } : null;
+      } catch {
+        return null;
+      }
+    };
+    const unchangedIndex = (): boolean =>
+      git(dir, ['diff', '--cached', '--quiet', '--', cfg]).status === 0;
+    const sameCheckout = (): boolean =>
+      !gitOperationInProgress() && git(dir, ['rev-parse', 'HEAD']).stdout === head.stdout &&
+      git(dir, ['symbolic-ref', '--quiet', 'HEAD']).stdout === branch.stdout && unchangedIndex();
+    const original = readConfig();
+    if (head.status !== 0 || branch.status !== 0 || original === null || !sameCheckout() ||
+      git(dir, ['diff', '--quiet', '--', cfg]).status !== 0) {
+      err(`⚠ could not safely set defaults in ${cfg}; set them by hand if needed.\n`);
+      return;
+    }
+    workflowDefaults(c, dir);
+    const written = readConfig();
+    if (written !== null && original.mode === written.mode && original.bytes.equals(written.bytes)) return;
+    if (written !== null && sameCheckout() &&
+      git(dir, ['commit', '-q', '-m', "docs(gsd): the toolkit's workflow defaults", '--', cfg]).status === 0) return;
+
+    // Roll back only the bytes and mode we just wrote. A failed commit hook can
+    // edit or stage the config, and other tools can move HEAD during the attempt.
+    if (written !== null) {
+      let temporary = '';
+      try {
+        temporary = mkdtempSync(path.join(path.dirname(file), '.gsdt-defaults-'));
+        const saved = path.join(temporary, 'config.json');
+        writeFileSync(saved, original.bytes);
+        chmodSync(saved, original.mode);
+        if (sameCheckout()) {
+          const current = readConfig();
+          if (current !== null && current.mode === written.mode && current.bytes.equals(written.bytes)) {
+            renameSync(saved, file);
+            err(`⚠ could not commit ${cfg}; restored its original contents. Resolve the Git error and rerun gsdt-start -p.\n`);
+            return;
+          }
+        }
+      } catch {
+        // Leave the user's checkout as it is if rollback is unavailable.
+      } finally {
+        if (temporary !== '') rmSync(temporary, { recursive: true, force: true });
+      }
+    }
+    err(`⚠ could not commit ${cfg} safely. Review and commit it in the worktree, or restore it and rerun gsdt-start -p.\n`);
   };
 
   /** the STATE.md "Roadmap Evolution" note (the same one the /gsd-phase skill writes) */
@@ -730,6 +828,7 @@ function run(argv: string[]): number | Promise<number> {
   }
   if (DEST === '' || !isDir(DEST)) die(`could not locate the new worktree for phase ${N}`);
   if (BRIEF_TEXT !== null) saveBrief(DEST, N, BRIEF_TEXT);
+  if (ATTACH !== '') attachDefaults(DEST);
   out(compactSettings(MAIN, DEST, COMPACT));
 
   const g = guardArgv(['--command', `gsd-${START_MODE === 'discuss' ? 'discuss-phase' : START_MODE}`, '--phase', N, '--repo', DEST], { env: process.env, cwd: process.cwd() });
@@ -755,8 +854,15 @@ function run(argv: string[]): number | Promise<number> {
       dirs = [];
     }
     if (dirs.length > 0) {
-      const rc = inheritSelf('flow-next', [N, '--repo', DEST], { stdio: ['inherit', 'ignore', 'inherit'] });
-      if (rc !== 0) return rc;
+      const preview = flowNext([N, '--repo', DEST, '--checkpoint'], { ...process.env, GSD_SESSION_PROVIDER: PROVIDER }, DEST);
+      if (preview.stderr) err(preview.stderr);
+      if (preview.rc !== 0) return preview.rc;
+      if (ATTACH !== '') {
+        for (const line of preview.stdout.split('\n')) {
+          if (line.startsWith('checkpoint=')) out(`• ${line.slice('checkpoint='.length)}\n`);
+          if (line.startsWith('last_phase_commit=')) out(`  Last phase commit: ${line.slice('last_phase_commit='.length)}\n`);
+        }
+      }
     }
   }
 
@@ -836,9 +942,9 @@ function codexFresh(main: string, dest: string, n: string, command: string, prom
       if (note === undefined) return null;
       const r = freshRestart(note);
       if (r === null) return null;
-      // read the note once more just before: still waiting, nothing new since
+      // read the note once more just before: same stopped turn, nothing new since
       const again = noteById(r.id);
-      if (again === null || again.state !== 'waiting' || again.updated !== note.updated) return null;
+      if (again === null || again.state !== note.state || again.updated !== note.updated) return null;
       const next = r.model !== '' ? r.model : cur;
       const av = providerArgv('codex', command, prompt, next, compact, session);
       if (!av.ok) return null;

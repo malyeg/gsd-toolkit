@@ -7,6 +7,39 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Unreleased
+
+Fixes from a test run of a new project (Claude and Codex).
+
+- Flow steps can reuse a skill already available in the current context after checking
+  its content version. Failed requirements reviews print a local diagnostics path.
+- The UI approval sheet and acceptance walk stay available in the local clone after
+  finish removes a phase worktree. Finish preserves the pictures for older approvals.
+- Finish reports verification that became stale on the phase or merged branch,
+  including changes pulled during a push retry.
+
+- The Claude fresh-session hook recognizes the flow's local phase lookup, isolates session
+  state and resets on clear. Redirect file descriptors stay out of phase arguments. Headless
+  turns continue, and ordinary local Agent helpers in an active headless flow step run in
+  the foreground.
+- Nested Claude and Codex sessions use the nearest identifiable agent to choose a reviewer.
+  If ancestry is unavailable, automatic review waits for an explicit builder identity.
+  Requirements approval checks the reviewer disclosure against the recorded gap review.
+- Phase attach, seed and init report local planning changes relative to the recorded upstream
+  and show how to publish them. The commands leave publication to the operator.
+- Codex-only worktrees skip Claude settings when copying local files. Doctor uses the same
+  provider configuration as the worktree setup.
+- Initial planning asks about unsettled money policy. Phase requirements label open money
+  choices, and approval requires a recorded answer for each one.
+- Setup and worktree creation ignore generated worker and state files. For an already tracked
+  state file, `gsdt-migrate --untrack-generated-state` stages its removal from the index and
+  preserves the working file.
+- The Codex helper recipe checks that approval covers the recipient, files and step before
+  launching a batch. It honors existing scoped approval and stops on refusal.
+- Phase attach applies missing TDD, deep verification and interaction-capture defaults in the
+  phase worktree. If Git rejects the commit, attach restores the original config so the
+  next attach can retry. It preserves intervening edits and reports them for review.
+
 ## 0.25.0
 
 A Codex phase session now starts each flow step fresh, as a Claude one does, and one bug of 0.24.0 is fixed.

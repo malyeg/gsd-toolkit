@@ -21,7 +21,9 @@ import path from 'node:path';
 import { WIN, relUnder } from './spawn.ts';
 import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, run } from './common.ts';
 import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
+import { frontmatterValues } from './planning.ts';
 // accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
+import { galleryIsCurrent } from './gallery.ts';
 import { codexMcpNames } from './accept.ts';
 
 export const UI_STUB = '<!-- gsd:design-stub';
@@ -124,6 +126,18 @@ const SIZES_W: number[] = UI_WIDTHS.split(' ').map(Number);
 
 // ── gates, design, layout ───────────────────────────────────────────────────
 
+/** The visual review follows the capture, so unchanged screenshots keep their review. */
+export function uiReviewProblem(pdir: string, p: string, check: CheckState): string {
+  const review = `${pdir}/${p}-UI-REVIEW.md`;
+  if (!isFile(review)) return 'the visual review has not been done';
+  if (check !== 'passed') return '';
+  const capture = uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture');
+  const reviewed = uiFm(review, 'capture');
+  if (reviewed === '' && !uiFm(`${pdir}/${p}-UI-APPROVAL.md`, 'gallery') && uiApprovalState(pdir, p) === 'ok') return ''; // Legacy approved review.
+  if (capture !== '' && reviewed === capture) return '';
+  return reviewed === '' ? 'the visual review does not name this capture' : 'the visual review describes older pictures';
+}
+
 /** gsd_ui_gates — any checkout → warn | strict | off */
 export function uiGates(checkout: string, env?: NodeJS.ProcessEnv): 'warn' | 'strict' | 'off' {
   let v = confGet(findMain(checkout, env), 'ui_gates');
@@ -220,14 +234,14 @@ export function uiWinner(sketchDir: string): string {
 
 export type LayoutState = 'missing' | 'nosketch' | 'badsketch' | 'nowinner' | 'nopages' | 'skip' | 'nouser' | 'notasks' | 'badtasks' | 'ok';
 
-/** true when the phase folder holds a `<P>-NN-PLAN.md` */
-function uiHasPlan(pdir: string, p: string): boolean {
+/** The phase's `<P>-NN-PLAN.md` files. */
+function uiPlanFiles(pdir: string, p: string): string[] {
   const re = new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
-  try {
-    return readdirSync(pdir).some((n) => re.test(n) && isFile(`${pdir}/${n}`));
-  } catch {
-    return false;
-  }
+  return globDir(pdir).filter((n) => re.test(n) && isFile(`${pdir}/${n}`));
+}
+
+function uiHasPlan(pdir: string, p: string): boolean {
+  return uiPlanFiles(pdir, p).length > 0;
 }
 
 /**
@@ -272,19 +286,33 @@ export function uiAgreeState(checkout: string, pdir: string, p: string): AgreeSt
   return h !== '' && h === domainHashFile(spec) ? 'ok' : 'changed';
 }
 
+/** A plan can record the agreed revision its proposed material UI change departs from. */
+export function uiPlanDeviationProblem(pdir: string, p: string): string {
+  const revision = domainHashFile(`${pdir}/${p}-UI-SPEC.md`);
+  for (const name of uiPlanFiles(pdir, p)) {
+    const metadata = frontmatterValues(lines(readText(`${pdir}/${name}`) ?? ''));
+    const from = metadata.get('ui_deviation_from');
+    if (from === undefined) continue;
+    if (!/^[0-9a-f]{64}$/.test(from)) return `${name} has an invalid ui_deviation_from value — use the spec hash from ${p}-UI-AGREED.md`;
+    if (revision === '' || from === revision || metadata.get('ui_deviation_resolved') !== 'true') {
+      return `${name} proposes a material change to the agreed screens — reconcile ${p}-UI-SPEC.md with the plan and its acceptance criteria`;
+    }
+  }
+  return '';
+}
+
 /**
- * uiAgree — THE answer to "is the ui-agree step open": the user agrees the screens <P>-UI-SPEC.md
- * describes before the plan. Open when the UI-SPEC is there, no `<P>-NN-PLAN.md` is, and no valid
- * <P>-UI-AGREED.md (its `spec:` hash matches the UI-SPEC as it is now; a git-ignored one does not
- * count). Also open with no UI-SPEC when <P>-SCREENS.md records `screens: yes` (the spec comes
- * first, then the yes): the plan never runs past a recorded yes. A phase with a plan is never held
- * to it. gsdt-flow-next, the guard and gsdt-ui status ask it.
- * `<P>-SCREENS.md` is newer than every released phase, so no older phase is held by that rule.
+ * Require agreement before planning and keep an existing agreement tied to the current UI spec.
+ * Older planned phases without an agreement retain their existing flow.
  */
-export function uiAgree(checkout: string, pdir: string, p: string): { open: boolean; state: AgreeState; why: string } {
+export function uiAgree(checkout: string, pdir: string, p: string, existingOnly = false): { open: boolean; state: AgreeState | 'deviation'; why: string } {
   const state = uiAgreeState(checkout, pdir, p);
-  if (state === 'ok' || uiHasPlan(pdir, p)) return { open: false, state, why: '' };
+  const deviation = uiPlanDeviationProblem(pdir, p);
+  if (deviation) return { open: true, state: 'deviation', why: deviation };
+  const recorded = isFile(`${pdir}/${p}-UI-AGREED.md`);
+  if (state === 'ok' || (!recorded && (existingOnly || uiHasPlan(pdir, p)))) return { open: false, state, why: '' };
   if (state === 'nospec') {
+    if (recorded) return { open: true, state, why: `${p}-UI-AGREED.md exists but ${p}-UI-SPEC.md is missing — restore or update the UI-SPEC first` };
     if (uiScreensAnswer(pdir, p) !== 'yes') return { open: false, state, why: '' };
     return { open: true, state, why: `the phase has screens (${p}-SCREENS.md) and no ${p}-UI-SPEC.md yet: /gsd-ui-phase first (gsdt-flow-next names the design-system and layout steps before it), then gsdt-ui agree` };
   }
@@ -292,13 +320,13 @@ export function uiAgree(checkout: string, pdir: string, p: string): { open: bool
   const recRel = `${relUnder(checkout, pdir)}/${p}-UI-AGREED.md`;
   let why = `no ${p}-UI-AGREED.md: the user has not agreed the screens yet`;
   if (state === 'ignored') why = `${p}-UI-AGREED.md is git-ignored: it counts for nothing, it would be lost with the worktree`;
-  else if (state === 'changed') why = `${p}-UI-SPEC.md changed after the user agreed it: show what changed (git diff $(git log -1 --format=%h -- ${recRel}) -- ${specRel}) and ask again`;
+  else if (state === 'changed') why = `${p}-UI-SPEC.md changed after the user agreed it: show what changed (git diff $(git log -1 --format=%h -- ${recRel}) -- ${specRel}) and record authorization for the revision`;
   return { open: true, state, why };
 }
 
 /** the text of <P>-UI-AGREED.md */
 export function uiAgreeText(n: string, p: string, specHash: string, by: string): string {
-  return `spec: ${specHash}\nby: ${by}\ndate: ${domainToday()}\n\n# Phase ${n}: the screens are agreed\n\nThe user agreed the screens ${p}-UI-SPEC.md describes, before the plan.\nA change to ${p}-UI-SPEC.md before the first plan asks again.\n`;
+  return `spec: ${specHash}\nby: ${by}\ndate: ${domainToday()}\n\n# Phase ${n}: the screens are agreed\n\nThis record covers the screens described in this revision of ${p}-UI-SPEC.md.\n`;
 }
 
 // ── does the phase have screens? (<P>-SCREENS.md) ───────────────────────────
@@ -708,7 +736,8 @@ export function uiInputsState(checkout: string, pdir: string, p: string, env?: N
 
 /** gsd_ui_exempt — true when the phase's UI review is already on the base branch */
 export function uiExempt(checkout: string, pdir: string, p: string, env?: NodeJS.ProcessEnv): boolean {
-  // Only a review that was MERGED exempts a phase from the newer steps; one
+  if (uiFm(`${pdir}/${p}-UI-APPROVAL.md`, 'gallery')) return false;
+  // Only a legacy review that was MERGED exempts a phase from the newer steps; one
   // written in the phase's own worktree exempts nothing.
   const main = findMain(checkout, env);
   const b = base(main !== '' ? main : checkout, env);
@@ -880,8 +909,10 @@ export function uiLookState(checkout: string, pdir: string, p: string): LookStat
   if (open) return 'open';
   if (bad) return 'bad';
   // the boilerplate test holds only until the user's yes to this capture: an approved look is never reopened
-  const appr = uiApprovalState(pdir, p);
-  if (appr !== 'ok' && appr !== 'waived' && uiLookRepeat(f) !== null) return 'repeated';
+  if (uiLookRepeat(f) !== null) {
+    const approval = uiApprovalState(pdir, p);
+    if (approval !== 'ok' && approval !== 'waived') return 'repeated';
+  }
   return 'complete';
 }
 
@@ -896,7 +927,14 @@ export function uiApprovalState(pdir: string, p: string): ApprovalState {
       return uiFm(f, 'reason') !== '' ? 'waived' : 'missing';
     case 'approved': {
       const cap = uiFm(f, 'capture');
-      return cap !== '' && cap === uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture') ? 'ok' : 'stale';
+      if (!cap || cap !== uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture')) return 'stale';
+      const record = uiFm(f, 'gallery');
+      if (!record) return 'ok';
+      try {
+        return galleryIsCurrent(pdir, p, cap, record) ? 'ok' : 'stale';
+      } catch {
+        return 'stale';
+      }
     }
     default:
       return 'missing';
@@ -937,6 +975,10 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
         return `ui-look|open|${p}-UI-LOOK.md has lines without an answer`;
     }
   }
+  if (uiFm(`${pdir}/${p}-UI-APPROVAL.md`, 'gallery')) {
+    const review = uiReviewProblem(pdir, p, cs);
+    if (review) return `ui-review|open|${review}`;
+  }
   switch (uiApprovalState(pdir, p)) {
     case 'ok':
     case 'waived':
@@ -955,6 +997,8 @@ export function uiStepCmd(step: string, n: string): string {
       return `gsdt-ui check ${n}`;
     case 'ui-look':
       return `gsdt-ui look ${n}, then answer every line`;
+    case 'ui-review':
+      return `/gsd-ui-review ${n}`;
     case 'ui-approve':
       return `show the user the sheet (gsdt-ui sheet ${n}); on a yes: gsdt-ui approve ${n}`;
     default:
@@ -963,14 +1007,25 @@ export function uiStepCmd(step: string, n: string): string {
 }
 
 /** gsd_ui_finish_gate — ok = false: refuse the finish (ui_gates = strict); `stderr` is what bash printed */
-export function uiFinishGate(mainCheckout: string, branch: string, worktree: string): { ok: boolean; stderr: string } {
+export function uiFinishGate(mainCheckout: string, branch: string, worktree: string, previouslyRequired = false): { ok: boolean; stderr: string } {
   const gates = uiGates(mainCheckout);
-  if (gates === 'off') return { ok: true, stderr: '' };
+  const strictFlow = confGet(mainCheckout, 'flow') === 'strict';
+  if (gates === 'off' && !strictFlow) return { ok: true, stderr: '' };
   const ph = phaseDir(worktree, branch);
   if (ph === null) return { ok: true, stderr: '' };
   const { pd, p, n } = ph;
+  const agreement = uiAgree(worktree, pd, p, true);
+  if (agreement.open) {
+    const policy = strictFlow ? 'flow = strict' : gates === 'strict' ? 'ui_gates = strict' : '';
+    const skip = process.env.GSD_SKIP_GUARD === '1';
+    const guidance = `Run gsdt-flow-next ${n} in the phase worktree to resolve UI agreement.\n`;
+    const msg = `phase ${n} has an open UI agreement step: ${agreement.why}.\n  ${guidance}`;
+    if (policy && !skip) return { ok: false, stderr: `✗ (${policy}) ${msg}` };
+    return { ok: true, stderr: `⚠ ${msg}${policy ? '  (GSD_SKIP_GUARD=1 — finishing anyway)\n' : ''}` };
+  }
+  if (gates === 'off') return { ok: true, stderr: '' };
   if (!uiPhaseScreens(pd, p)) return { ok: true, stderr: '' };
-  if (uiExempt(worktree, pd, p)) return { ok: true, stderr: '' };
+  if (!previouslyRequired && uiExempt(worktree, pd, p)) return { ok: true, stderr: '' };
   const gate = uiGate(worktree, pd, p);
   if (gate === '') return { ok: true, stderr: '' };
   const why = gate.slice(gate.lastIndexOf('|') + 1);

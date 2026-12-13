@@ -427,6 +427,12 @@ group('rule 4: flow = strict', (add) => {
 group('rule 5: ui_gates = strict', (add) => {
   const mkUi = (files: Record<string, string>, extra = '', branch = 'phase-5-thing'): string =>
     mk({ conf: `base = develop\ninstall = none\nui_gates = strict\n${extra}`, branch, files });
+  const ready = mkUi({
+    '.planning/design/DESIGN.md': '- R1: Readable headings\n',
+    '.planning/phases/05-thing/05-UI-CHECK.md': '---\nstatus: passed\ncapture: cap1\n---\n\n## Shots\n\n- / | 375 | home-375.png\n',
+    '.planning/phases/05-thing/05-UI-LOOK.md': '---\ncapture: cap1\n---\n\n## / at 375px\n\n- R1: ok — The heading fits on a phone.\n',
+  });
+  assert.equal(guard({ command: 'gsd-ui-review', args: '5', repo: ready }).rc, 0, 'strict mode permits review before owner approval');
   const STUB = '<!-- gsd:design-stub';
   const sketchReadme = '---\nwinner: a\n---\n';
   const layoutOk = 'user: a shopper\ntasks: none a page to read\nsketch: .planning/sketches/s1\npages: /home\nurl: http://localhost:3000\n';

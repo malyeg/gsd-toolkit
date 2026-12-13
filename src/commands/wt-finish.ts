@@ -50,15 +50,34 @@ import {
   isPrHelper,
   originLacks,
   phaseBranch,
+  phaseDir,
   registerMergeDriver,
   testCmd,
   confGet,
+  verificationFreshnessWarning,
   wtdir,
 } from '../common.ts';
 import { err, inherit, out } from '../stdio.ts';
 import { grepq, worktreeOf } from './wt-new.ts';
+import { uiExempt, uiFinishGate, uiPhaseScreens } from '../ui.ts';
+import { preserveApproval } from '../gallery.ts';
 import { DOMAIN_DIR, domainFold } from '../domain.ts';
+import { deferredUatChecks } from '../uat.ts';
 import { existsSync, rmSync } from 'node:fs';
+
+/** Report explicitly skipped or deferred checks from the landed UAT evidence. */
+function reportDeferredUat(checkout: string, branch: string): void {
+  const phase = phaseDir(checkout, branch);
+  if (phase === null) return;
+  for (const { file, checks } of deferredUatChecks(phase.pd, phase.p)) {
+    err(`⚠ phase ${phase.n} merged with skipped or deferred UAT checks\n`);
+    for (const check of checks) {
+      const context = check.until === 'external' ? ' (external check)' : check.until === 'review-fix' ? ' (local review-fix recheck)' : '';
+      err(`  - ${check.title}${context}\n`);
+    }
+    err(`  See ${path.relative(checkout, file).split(path.sep).join('/')} for follow-up.\n`);
+  }
+}
 
 /** bash `exit N` after the output so far */
 class Stop extends Error {
@@ -135,8 +154,17 @@ function run(argv: string[]): number {
   let DEST = worktreeOf(MAIN, BRANCH);
   if (DEST === '') DEST = `${path.dirname(MAIN)}/${wtdir(MAIN)}/${BRANCH}`;
 
-  if (isDir(DEST) && chomp(git(DEST, ['status', '--porcelain'], { inheritStderr: true }).stdout) !== '') {
-    fail(`error: ${DEST} has uncommitted changes — commit them in the worktree first`);
+  if (isDir(DEST)) {
+    const status = git(DEST, ['status', '--porcelain'], { inheritStderr: true });
+    if (status.status !== 0) fail(`error: could not check worktree status in ${DEST}`);
+    if (chomp(status.stdout) !== '') {
+      let hint = '';
+      if (/^[^?\n]{2} \.planning\/state\.json$/m.test(status.stdout) &&
+        git(DEST, ['ls-files', '--error-unmatch', '--', '.planning/state.json']).status === 0) {
+        hint = '\n  For tracked generated state, resolve any staged edits or conflicts in .planning/state.json, then run gsdt-migrate --untrack-generated-state in that worktree. Review the staged removal and handle other changes separately.';
+      }
+      fail(`error: ${DEST} has uncommitted changes — commit them in the worktree first${hint}`);
+    }
   }
   const cur = chomp(git(MAIN, ['branch', '--show-current'], { inheritStderr: true }).stdout);
   if (cur !== BASE) fail(`error: main checkout is on '${cur}', not '${BASE}' (git -C "${MAIN}" checkout ${BASE}), then re-run.`);
@@ -197,13 +225,26 @@ function run(argv: string[]): number {
   // ── UI steps of a phase with screens (ui_gates), then the test audit (flow = strict) ──
   // After the sync: a phase whose UI review is already on the base branch is left alone. A batch has no phase folder.
   let unverified: string | undefined;
+  let reportedGateWarnings = '';
   if (KIND === 'phase') {
     const g = finishGates(MAIN, BRANCH, DEST);
     unverified = g.unverified;
+    reportedGateWarnings = g.stderr;
     if (g.stderr !== '') err(g.stderr);
     if (!g.ok) {
       err(`  Nothing was merged. The ${KIND} worktree is kept.\n`);
       return 1;
+    }
+  }
+
+  const phase = KIND === 'phase' ? phaseDir(DEST, BRANCH) : null;
+  const phaseNeedsUI = phase && uiPhaseScreens(phase.pd, phase.p) && !uiExempt(DEST, phase.pd, phase.p);
+  if (phase) {
+    try {
+      const sheet = preserveApproval(DEST, phase.pd, phase.p);
+      if (sheet) out(`• approved gallery: ${sheet}\n`);
+    } catch (e) {
+      fail(`error: could not preserve the approved gallery: ${(e as Error).message}. Restore the evidence and retry finish. The phase worktree is kept.`);
     }
   }
 
@@ -255,7 +296,22 @@ function run(argv: string[]): number {
     return 1;
   }
   if (!repairPlanning('the phase merge')) return 1;
-  if (!validateFinish(MAIN, 'combined tree after phase merge')) return 1;
+  const validateCombined = (stage: string): boolean => {
+    if (!validateFinish(MAIN, stage)) return false;
+    if (KIND === 'phase') {
+      const ui = uiFinishGate(MAIN, BRANCH, MAIN, Boolean(phaseNeedsUI));
+      if (ui.stderr && !reportedGateWarnings.includes(ui.stderr)) err(ui.stderr);
+      reportedGateWarnings = ui.stderr;
+      if (!ui.ok) {
+        err(`✗ UI evidence changed (${stage}). The merge is local and the phase worktree is kept. Sync the phase with ${BASE}, refresh its UI evidence, and retry finish.\n`);
+        return false;
+      }
+      const warning = verificationFreshnessWarning(MAIN, BRANCH, stage);
+      if (warning !== '') err(warning);
+    }
+    return true;
+  };
+  if (!validateCombined('combined tree after phase merge')) return 1;
 
   if (HAS_ORIGIN) {
     out(`▶ pushing '${BASE}'…\n`);
@@ -275,7 +331,7 @@ function run(argv: string[]): number {
       }
       // This pull is the divergence case union handles worst — another session moved the base branch under us.
       if (!repairPlanning(`the origin/${BASE} sync`)) return 1;
-      if (!validateFinish(MAIN, 'combined tree after remote retry')) return 1;
+      if (!validateCombined('combined tree after remote retry')) return 1;
     }
     if (!pushed) {
       err(`✗ could not push '${BASE}' after 3 attempts — push manually, then re-run to clean up.\n`);
@@ -284,6 +340,8 @@ function run(argv: string[]): number {
   } else {
     out("• no 'origin' remote — skipping push\n");
   }
+
+  if (KIND === 'phase') reportDeferredUat(MAIN, BRANCH);
 
   // ── the knowledge base: fold the landed <P>-DOMAIN.md (docs/plan-gsdt-domain.md §8) ──
   // After the merge and the push, so it never holds a landing back; a failure only warns.

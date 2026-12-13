@@ -23,6 +23,10 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
+  gsdt-migrate --untrack-generated-state [--repo DIR]
+                           stop tracking .planning/state.json in this
+                           checkout. Keep the on-disk copy and stage only
+                           its removal from Git. Does not commit.
   gsdt-migrate --check     quiet; exit 1 when the repo or this clone still
                            uses an old name (not step 7: install replaces
                            those hooks, and doctor's T008 sees a stale one)
@@ -100,6 +104,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -256,6 +262,10 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
+  gsdt-migrate --untrack-generated-state [--repo DIR]
+                           stop tracking .planning/state.json in this
+                           checkout. Keep the on-disk copy and stage only
+                           its removal from Git. Does not commit.
   gsdt-migrate --check     quiet; exit 1 when the repo or this clone still
                            uses an old name (not step 7: install replaces
                            those hooks, and doctor's T008 sees a stale one)
@@ -333,6 +343,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -489,6 +501,10 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
+  gsdt-migrate --untrack-generated-state [--repo DIR]
+                           stop tracking .planning/state.json in this
+                           checkout. Keep the on-disk copy and stage only
+                           its removal from Git. Does not commit.
   gsdt-migrate --check     quiet; exit 1 when the repo or this clone still
                            uses an old name (not step 7: install replaces
                            those hooks, and doctor's T008 sees a stale one)
@@ -566,6 +582,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -754,6 +772,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -910,6 +930,10 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
+  gsdt-migrate --untrack-generated-state [--repo DIR]
+                           stop tracking .planning/state.json in this
+                           checkout. Keep the on-disk copy and stage only
+                           its removal from Git. Does not commit.
   gsdt-migrate --check     quiet; exit 1 when the repo or this clone still
                            uses an old name (not step 7: install replaces
                            those hooks, and doctor's T008 sees a stale one)
@@ -987,6 +1011,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -1175,6 +1201,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -1363,6 +1391,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -1551,6 +1581,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -1739,6 +1771,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -1927,6 +1961,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->
@@ -2143,6 +2179,8 @@ lock: false
 .gitignore: 644 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
+.planning/state.json
 
 .gsd/INSTRUCTIONS.md: 644 
 <!-- gsd-toolkit:canonical:start -->

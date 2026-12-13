@@ -25,6 +25,7 @@ import {
   base,
   chomp,
   confProviders,
+  excludeLocal,
   findMain,
   git,
   GSD_OLD_PREMERGE,
@@ -72,6 +73,10 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
+  gsdt-migrate --untrack-generated-state [--repo DIR]
+                           stop tracking .planning/state.json in this
+                           checkout. Keep the on-disk copy and stage only
+                           its removal from Git. Does not commit.
   gsdt-migrate --check     quiet; exit 1 when the repo or this clone still
                            uses an old name (not step 7: install replaces
                            those hooks, and doctor's T008 sees a stale one)
@@ -227,10 +232,37 @@ function logicalPwd(): string {
   return cwd;
 }
 
+function untrackGeneratedState(checkout: string, die: (message: string) => number): number {
+  const state = '.planning/state.json';
+  const entry = git(checkout, ['ls-files', '--stage', '--', state]);
+  if (entry.status !== 0) return die(`could not inspect Git's index for ${state}`);
+  if (entry.stdout !== '') {
+    if (!/^100(?:644|755) [a-f0-9]+ 0\t\.planning\/state\.json\n$/.test(entry.stdout)) {
+      return die(`${state} has a conflicting or unusual index entry; resolve it before migrating`);
+    }
+    if (git(checkout, ['diff', '--cached', '--quiet', '--', state]).status !== 0) {
+      return die(`${state} has staged changes; resolve those changes before migrating`);
+    }
+  }
+  if (git(checkout, ['check-ignore', '--no-index', '-q', '--', state]).status !== 0 &&
+    (!excludeLocal(checkout, [state]) || git(checkout, ['check-ignore', '--no-index', '-q', '--', state]).status !== 0)) {
+    return die(`could not ignore ${state}; update your Git ignore rules before migrating`);
+  }
+  if (entry.stdout === '') {
+    out(`✔ ${state} is already outside Git's index (any local copy is kept)\n`);
+    return 0;
+  }
+  const result = git(checkout, ['rm', '--cached', '--', state], { inheritStderr: true });
+  if (result.status !== 0) return die(`could not untrack ${state}; the worktree file was kept`);
+  out(`✔ staged removal of ${state} from Git; the worktree file was kept. Review git diff --cached and commit the staged removal.\n`);
+  return 0;
+}
+
 export function main(argv: string[]): number {
   let mode: 'dry' | 'apply' | 'check' = 'dry';
   let repo = '';
   let commitFlag = false;
+  let untrackState = false;
   const die = (msg: string): number => {
     err(`✖ ${msg}\n`);
     return 2;
@@ -242,6 +274,9 @@ export function main(argv: string[]): number {
       i++;
     } else if (a === '--check') {
       mode = 'check';
+      i++;
+    } else if (a === '--untrack-generated-state') {
+      untrackState = true;
       i++;
     } else if (a === '--commit') {
       commitFlag = true;
@@ -258,15 +293,19 @@ export function main(argv: string[]): number {
     }
   }
 
+  if (untrackState && (mode !== 'dry' || commitFlag)) return die('--untrack-generated-state is a separate migration; use it with --repo only');
   if (commitFlag && mode !== 'apply') return die('--commit only works with --apply (see gsdt-migrate --help)');
 
-  const pkg = gsdPkg();
   const arg = repo || '.';
-  if (git(arg, ['rev-parse', '--show-toplevel']).status !== 0) return die(`not a git repo: ${repo || logicalPwd()}`);
+  const top = git(arg, ['rev-parse', '--show-toplevel']);
+  if (top.status !== 0) return die(`not a git repo: ${repo || logicalPwd()}`);
   const MAIN = findMain(arg);
   if (MAIN === '') return die(`could not find the main checkout of ${repo || logicalPwd()}`);
 
-  if (mode === 'apply' && !acquireLock(MAIN)) return 1;
+  if ((mode === 'apply' || untrackState) && !acquireLock(MAIN)) return 1;
+  if (untrackState) return untrackGeneratedState(chomp(top.stdout), die);
+
+  const pkg = gsdPkg();
 
   let CHANGES = 0;
   let PROBLEMS = 0;

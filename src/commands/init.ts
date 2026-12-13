@@ -4,6 +4,7 @@
 // ROADMAP is there. --no-launch, or no terminal, prints the command instead. Provider adapters
 // choose the actual CLI argv. Port of the bash bin/gsdt-init (parity oracle:
 // tests/fixtures/p8-old-bins/gsdt-init).
+import { planningPushNotice } from '../planning-push.ts';
 import { addRepo } from '../repos.ts';
 import { existsSync, lstatSync, readFileSync, readSync, readdirSync } from 'node:fs';
 import { isatty } from 'node:tty';
@@ -447,6 +448,10 @@ function run(argv: string[]): number | Promise<number> {
     if (repoHasCode(DEST) || stackState(DEST) === 'ok') return;
     say(`⚠ the tech stack is not approved by the owner yet (${STACK_FILE} is ${stackWhat(stackState(DEST))}) — the Foundation phase asks first (its stack step)`);
   };
+  const pushLine = (): void => {
+    const notice = planningPushNotice(MAINCO);
+    if (notice) say(notice);
+  };
   // After the plan: gsdt-domain seed, run as the command with this terminal (it makes the
   // batch-<date>-domain-seed worktree and opens the session there; a clean seed lands itself).
   // It never changes init's exit code; when it could not start it said why on stderr.
@@ -477,6 +482,7 @@ function run(argv: string[]): number | Promise<number> {
     reviewNotice();
     uiNotice();
     seedLine();
+    pushLine();
     say();
     say('  Health check:  gsdt-doctor');
     say('  Start features with:  gsdt-start -n "<description>"');
@@ -561,12 +567,14 @@ function run(argv: string[]): number | Promise<number> {
         stackLine();
         uiNotice();
         if (!seeding) seedLine();
+        pushLine();
         return 0;
       }
       say(`✔ plan ready: ${phases} phase(s) in .planning/ROADMAP.md`);
       stackLine();
       uiNotice();
       if (!seeding) seedLine();
+      pushLine();
       if (first !== '') say(`Next:  gsdt-start -p ${first}   (one per phase; each gets its own worktree and session)`);
       else say('Next:  gsdt-start -n "<description>"   (one per feature)');
       say('TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.');

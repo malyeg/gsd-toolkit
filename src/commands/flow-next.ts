@@ -18,13 +18,15 @@ import { chomp, commitTime, confGet, findMain, git, GsdExit, isDir, isFile, lf, 
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
-import { GSD_GEMINI_GONE, REVIEWER_CHOICES, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, sessionProvider } from '../provider.ts';
-import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiScreensAnswer, uiTasks } from '../ui.ts';
+import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, sessionProvider } from '../provider.ts';
+import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
 import { acceptCoverageOf, acceptStep } from '../accept.ts';
+import { summaryCoverageProblems, uatChecksAfterReviewFix } from '../uat.ts';
 import { freshFor, freshStop } from '../flow-fresh.ts';
+import { recoverReview, reviewRecoveryAvailable, reviewRunDirectory } from '../review-recovery.ts';
 
 export const HELP = `
 gsdt-flow-next — which phase-flow step comes next, read from the phase folder.
@@ -72,6 +74,7 @@ Order:
                (a REVIEWS.md with no reviewer section counts
                once a plan ran or the replan happened)
   execute      a SUMMARY for every PLAN                   /gsd-execute-phase
+  summary-coverage repair malformed SUMMARY coverage       GSD Core UAT classifier
   verifier     <P>-VERIFICATION.md exists                  (execute-phase re-run)
   gaps         <P>-VERIFICATION.md status gaps_found      --gaps / --gaps-only
   ui-check     <P>-UI-CHECK.md passed, code unchanged     gsdt-ui check
@@ -86,8 +89,9 @@ Order:
                an owner test committed after the last UAT with unclear
                lines opens it again for those lines)
   code-review  <P>-REVIEW.md; not clean → <P>-REVIEW-FIX  /gsd-code-review [--fix]
+  uat-refresh  deferred local checks after review fixes   targeted checks and updated UAT
+  ui-review    <P>-UI-REVIEW.md names the final capture  /gsd-ui-review
   ui-approve   <P>-UI-APPROVAL.md names that capture      gsdt-ui sheet, gsdt-ui approve
-  ui-review    <P>-UI-REVIEW.md (screens only)            /gsd-ui-review
   validate     <P>-VALIDATION.md nyquist_compliant: true,  /gsd-validate-phase
                or a "## Validation Audit" with its result
                under it (manual-only left)
@@ -102,6 +106,9 @@ Usage:
     --ui      this phase has screens (settles ui-decision without a UI-SPEC)
               With neither, the answer recorded in <P>-SCREENS.md (gsdt-ui
               screens) is used; a flag wins over it.
+    --checkpoint  include plan and summary counts and the last phase commit
+    --review-run-dir  create a durable run directory for the configured review lane
+    --recover-review  save a completed review that matches the current plans
     --all     print every remaining step, not just the next one
     --json    one JSON object per step
 
@@ -219,7 +226,7 @@ function pad2(n: string): string {
 }
 
 /** the sentence a step note starts with when the step names a toolkit skill: load it first, whole */
-const skillLoadText = (skill: string, pathCmd: string): string => `first load the ${skill} skill, whole, before any work of this step: through your skill mechanism, or with none read the whole file (${pathCmd} prints its path); a grep of a few lines is not loading it`;
+const skillLoadText = (skill: string): string => `check gsdt-rules skill ${skill} --version. Reuse the whole skill only if that version is still available in your current session context. On first use, a version change, a new session or lost context, read the whole file from gsdt-rules skill ${skill} before working on this step`;
 /** gsdt-flow-next's jstr: only `\` and `"`; `$( )` drops trailing newlines */
 const jstr = (s: string): string => chomp(s.replace(/\\/g, '\\\\').replace(/"/g, '\\"'));
 
@@ -257,6 +264,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   let UI = '';
   let ALL = false;
   let JSON_ = false;
+  let checkpoint = false;
+  let reviewAction: 'prepare' | 'recover' | undefined;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] as string;
     switch (a) {
@@ -276,6 +285,14 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
         break;
       case '--all':
         ALL = true;
+        break;
+      case '--checkpoint':
+        checkpoint = true;
+        break;
+      case '--review-run-dir':
+      case '--recover-review':
+        if (reviewAction) fail(64, 'choose one review action');
+        reviewAction = a === '--review-run-dir' ? 'prepare' : 'recover';
         break;
       case '--json':
         JSON_ = true;
@@ -301,7 +318,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const REV = reviewerFor(REPO, sessionProvider(env));
   const RP = REV.reviewer;
   if (providerGone(RP)) fail(64, `review_provider = gemini: ${GSD_GEMINI_GONE}; set review_provider to ${REVIEWER_CHOICES} in .gsd.conf (agy = Gemini models)`);
-  if (!reviewerKnown(RP)) fail(64, `invalid review_provider '${RP}'; use ${REVIEWER_CHOICES}`);
+  if (RP !== '' && !reviewerKnown(RP)) fail(64, `invalid review_provider '${RP}'; use ${REVIEWER_CHOICES}`);
   if (N === '') {
     const r = git(REPO, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const br = chomp(r.stdout);
@@ -329,15 +346,34 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     P = found.p;
   }
   if (pd === '') fail(1, `no .planning/phases/${P}-* directory in ${REPO}`);
+  if (reviewAction) {
+    try {
+      const action = reviewAction === 'prepare' ? reviewRunDirectory : recoverReview;
+      so.push(action(REPO, pd, P, RP) + '\n');
+    } catch (error) {
+      fail(1, (error as Error).message);
+    }
+    throw new Stop(0);
+  }
 
   // ── helpers (bash: has, fm, jstr, emit) ───────────────────────────────────
   const has = (suffix: string): boolean => isFile(`${pd}/${P}-${suffix}`);
   const fm = (suffix: string, key: string): string => frontmatterValue(`${pd}/${P}-${suffix}`, key);
   /** ${pd#"$REPO"/} */
   const relPd = relUnder(REPO, pd);
+  const phasePlanPattern = new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
+  const plans = names(pd).filter(name => phasePlanPattern.test(name) && isFile(`${pd}/${name}`)).map(name => `${pd}/${name}`);
+  const summaries = plans.map(file => file.replace(/-PLAN\.md$/, '-SUMMARY.md')).filter(isFile);
   let emitted = 0;
   const emit = (step: string, run: string, then: string, stop: string, note0: string): void => {
     // the steps a reviewer does: a reviewer that is the builder's own AI is said first (words, never a gate)
+    const needsReviewer = run !== '' && RP === '' && (step === 'gap-review' || step === 'review');
+    if (needsReviewer) {
+      run = '';
+      then = '';
+      stop = REVIEW_PROVIDER_AMBIGUOUS;
+      note0 = '';
+    }
     const note = REV.warning !== '' && (step === 'gap-review' || step === 'review' || step === 'acceptance') ? `${REV.warning} (review_provider = ${RP}, and ${RP} runs this session): name another reviewer in .gsd.conf, or remove the key.${note0 !== '' ? ` ${note0}` : ''}` : note0;
     // --all is a preview, not authorization to execute future steps. Location
     // was checked above; the current executable step is checked on normal calls.
@@ -354,13 +390,23 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     // a Codex session that gsdt-start watches: a new step in a big context (or `execute` on
     // another model) starts in a fresh session (src/flow-fresh.ts freshNeed, the one answer).
     // No launch record, not Codex, or any read failing: null, and the output is as it always was.
-    const fr = ALL ? null : freshFor(REPO, step, env);
+    const fr = ALL || needsReviewer ? null : freshFor(REPO, step, env);
     const fresh = fr !== null && fr.fresh ? fr : null;
     const stopOut = fresh !== null ? freshStop(step) : stop;
+    let progress: { plans: number; summaries: number; lastPhaseCommit: string | null } | undefined;
+    if (checkpoint && emitted === 1) {
+      const last = git(REPO, ['log', '-1', '--format=%h %s', '--', relPd], { env });
+      progress = { plans: plans.length, summaries: summaries.length, lastPhaseCommit: last.status === 0 ? chomp(last.stdout) || null : null };
+    }
     if (JSON_) {
       const fj = fresh !== null ? `,"fresh":"${step}","fresh_model":"${jstr(fresh.model)}"` : '';
-      so.push(`{"phase":"${N}","step":"${step}","run":"${jstr(run)}","then":"${jstr(then)}","stop":"${jstr(stopOut)}","note":"${jstr(note)}"${fj}}\n`);
+      const details = progress ? `,"checkpoint":${JSON.stringify(progress)}` : '';
+      so.push(`{"phase":"${N}","step":"${step}","run":"${jstr(run)}","then":"${jstr(then)}","stop":"${jstr(stopOut)}","note":"${jstr(note)}"${fj}${details}}\n`);
     } else {
+      if (progress) {
+        so.push(`checkpoint=phase ${N}, ${progress.summaries}/${progress.plans} plans have summaries; next: ${step}\n`);
+        if (progress.lastPhaseCommit) so.push(`last_phase_commit=${progress.lastPhaseCommit}\n`);
+      }
       if (emitted > 1) so.push('--\n');
       so.push(`step=${step}\n`);
       if (fresh !== null) so.push(`fresh=${step}${fresh.model !== '' ? ` model=${fresh.model}` : ''}\n`);
@@ -374,7 +420,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
 
   // screens? A UI-SPEC or LAYOUT on disk settles it; otherwise --ui/--no-ui, then the answer
   // recorded in <P>-SCREENS.md (gsdt-ui screens).
-  if (has('UI-SPEC.md') || has('LAYOUT.md')) UI = 'yes';
+  if (has('UI-SPEC.md') || has('LAYOUT.md') || has('UI-AGREED.md')) UI = 'yes';
   else if (UI === '') UI = uiScreensAnswer(pd, P);
   const GATES = uiGates(REPO);
 
@@ -382,7 +428,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // discuss, then keep. domainGate (src/domain.ts) is the one answer; --all
   // lists every domain step still to come by the same table.
   const DG = domainGate(REPO, pd, P, env);
-  const skillLoad = skillLoadText('gsdt-domain', 'gsdt-domain skill');
+  const skillLoad = skillLoadText('gsdt-domain');
   const domainEmit = (s: DomainStep, open: boolean): void => {
     const why = open ? `${DG.why}. ` : '';
     const rel = (suffix: string): string => `${relPd}/${P}-${suffix}`;
@@ -421,7 +467,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const SS = stackStep(REPO, pd, N);
   if (SS.open) {
     const sf = STACK_FILE;
-    const sload = skillLoadText('gsdt-stack', 'gsdt-rules skill gsdt-stack');
+    const sload = skillLoadText('gsdt-stack');
     const snote = `${sload}. Then: the Foundation phase builds the stack; the owner chooses it, part by part, before discuss and the plan. .planning/research/STACK.md is a proposal, never the decision; where they differ, ${sf} wins`;
     const givens = `first ask the owner for their givens in one question (accounts and clouds they already pay for, what they or their team can maintain, budget per month, deadline, where the data must live); then for each part 2–3 options in plain words with your pick first, the hard-to-change parts one question at a time; write one line per part in ${sf}`;
     switch (SS.state) {
@@ -456,13 +502,6 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // 2c stack-context — a CONTEXT.md written without the approved stack (src/stack.ts stackCarry): before the plan
   if (SC.open) emit('stack-context', '', `commit ${relPd}/${P}-CONTEXT.md`, '', `${SC.why}. Write into ${relPd}/${P}-CONTEXT.md ${stackLocked}. After a new approval, replace the old stack line and parts there, never add to them`);
   // 3 screens?
-  const planFiles = (): string[] => {
-    const re = new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
-    return names(pd)
-      .filter((n) => re.test(n) && isFile(`${pd}/${n}`))
-      .map((n) => `${pd}/${n}`);
-  };
-  const plans = planFiles();
   const PLANS = plans.length > 0 ? 'yes' : '';
   if (UI === '' && PLANS === '') {
     emit('ui-decision', '', `gsdt-ui screens ${N} yes|no --by "<who: their words, or where it is written>", then commit ${relPd}/${P}-SCREENS.md`, `does phase ${N} have screens? if ${P}-SPEC.md, discuss or this session already says it, use that and name where it is written; otherwise ask once. Then record it with gsdt-ui screens ${N} yes|no --by "…", commit, and run gsdt-flow-next again (no --ui or --no-ui needed then)`, 'UI is agreed BEFORE planning; plan-phase would otherwise auto-generate an un-agreed UI-SPEC');
@@ -471,7 +510,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // ui-review, which checks code against it) has a layout to hold the screens to.
   if (UI === 'yes' && GATES !== 'off' && !has('UI-SPEC.md')) {
     // The look is chosen by eye first (three built style options, one winner), then written down.
-    const uxLoad = skillLoadText('gsdt-ux', 'gsdt-rules skill gsdt-ux');
+    const uxLoad = skillLoadText('gsdt-ux');
     const dnote = `${uxLoad}. Then its part style: one design system for every phase with screens; it is filled once, usually by the first such phase. ui_gates = off in .gsd.conf turns the UI gates off`;
     const dfile = '.planning/design/DESIGN.md';
     const styleRun = '/gsd-sketch <one sample screen of this product, in three clearly different styles>';
@@ -535,14 +574,16 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const uiNote = GATES === 'off' ? '' : `follow .planning/design/DESIGN.md and ${relPd}/${P}-LAYOUT.md (the user, the jobs under ## Tasks, the chosen sketch); add the layout: sections top to bottom, the one main focus, the main button; the words on the screens are the user's own words for the job`;
     emit('ui-phase', `/gsd-ui-phase ${N}`, '', 'run it now, without asking first; the next step (ui-agree) asks the user to agree the screens', uiNote);
   }
-  // 4b ui-agree — the user's yes to the screens the UI-SPEC describes, recorded before the plan
-  // (src/ui.ts uiAgree, THE answer). A phase with a plan is never held to it. With no UI-SPEC yet
-  // (a recorded "screens: yes") ui-phase above comes first; --all previews this step after it.
-  if (UI === 'yes' && PLANS === '') {
+  // 4b ui-agree — the agreed screen spec stays current through planning and execution.
+  if (UI === 'yes') {
     const UA = uiAgree(REPO, pd, P);
-    if (UA.open || (ALL && !has('UI-SPEC.md'))) {
+    if (UA.state === 'deviation') {
+      emit('ui-agree', '', '', '', `${UA.why}. Compare the prototype or research with what was approved. Update the UI-SPEC, affected plans and tests together and set ui_deviation_resolved: true in the affected plans. If keeping the existing design, align the plans with it and remove their deviation fields. Then run gsdt-flow-next again`);
+    } else if (UA.open || (ALL && PLANS === '' && !has('UI-SPEC.md'))) {
       const arel = `${relPd}/${P}-UI-AGREED.md`;
-      emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>", then commit ${arel}`, `show the user the screens ${P}-UI-SPEC.md describes — per page: what is on it top to bottom, the main button, and what differs from the chosen sketch — and wait for the yes; never take a yes from memory`, UA.open && has('UI-SPEC.md') ? `${UA.why}. The plan comes after the yes` : 'after the UI-SPEC: the plan comes after the yes');
+      const stop = PLANS === '' ? `show the user the screens ${P}-UI-SPEC.md describes — per page: what is on it top to bottom, the main button, and what differs from the chosen sketch — and wait for the yes; never take a yes from memory` : 'show what changed and how it affects the planned acceptance checks. Cite existing owner authorization if it explicitly covers the change. Otherwise get the owner’s approval';
+      const next = PLANS === '' ? 'The plan comes after the yes' : 'Update the agreement before executing the plan';
+      emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>", then commit ${arel}`, stop, UA.open && has('UI-SPEC.md') ? `${UA.why}. ${next}` : 'after the UI-SPEC: the plan comes after the yes');
     }
   }
   // 5 plan — always settle the research question, or plan-phase stops to ask
@@ -555,7 +596,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   let exCov: ExampleCoverage | null = null;
   const EXC = (): ExampleCoverage => (exCov ??= exampleCoverage(REPO, pd, P));
   const exNoPlan = (): string => (EXC().noPlan.length > 0 ? `no plan names ${EXC().noPlan.join(', ')} of ${P}-SPEC.md: name each in the plan that builds it, with the outcome it expects (gsdt-reqs examples ${N}). ` : '');
-  const exNoTest = (): string => (EXC().noTest.length > 0 ? `no test names ${EXC().noTest.join(', ')} of ${P}-SPEC.md: write a test that names the id it proves, or a line in ${P}-VALIDATION.md for one checked by hand, saying who (gsdt-reqs examples ${N}). ` : '');
+  const exNoTest = (): string => (EXC().noTest.length > 0 ? `no test reference or manual result for ${EXC().noTest.join(', ')} of ${P}-SPEC.md: write a test that names the id it proves, or record "- EX-<n>: checked by hand by <name>" in ${P}-VALIDATION.md (gsdt-reqs examples ${N}). ` : '');
   if (PLANS === '') {
     let planRun: string;
     if (has('RESEARCH.md')) planRun = `/gsd-plan-phase ${N}`;
@@ -572,11 +613,12 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   let revBad = '';
   // a phase past the review (a plan ran, or the replan happened: planReviewPast, src/common.ts) keeps
   // the old answer for a file with no reviewer section (never pulled back)
-  if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP, planReviewPast(REPO, pd, P)) ?? '');
+  if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP || confGet(REPO, 'review_provider'), planReviewPast(REPO, pd, P)) ?? '');
   if (!has('REVIEWS.md') || revBad !== '') {
     const flag = providerReviewFlag(RP);
-    const reviewRun = flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
-    let reviewNote = `independent reviewer: ${RP}; external gsd-review capability required for automatic delegation. If unavailable, hand off the plans to a separate reviewer session and record ${P}-REVIEWS.md; never skip the gate.`;
+    const recover = !has('REVIEWS.md') && reviewRecoveryAvailable(REPO, pd, P, RP);
+    let reviewRun = flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
+    let reviewNote = RP === '' ? '' : `independent reviewer: ${RP}; external gsd-review capability required for automatic delegation. If unavailable, hand off the plans to a separate reviewer session and record ${P}-REVIEWS.md; never skip the gate.`;
     // A rerun costs a full review, and a large file may be a real one this check
     // misread: have it looked at first.
     if (revBad !== '') {
@@ -590,6 +632,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       if (revBad === REVIEWS_NO_SECTION) reviewNote = `${reviewNote} A review made by hand puts its findings under a ## <Reviewer> Review heading (e.g. ## Claude Review), as gsd-core writes one per reviewer.`;
     }
     if (RP === 'codex') reviewNote = `${reviewNote} On a Codex usage limit: run gsdt-codex-wait --wait-only as a background job (it waits for the reset Codex gave, without calling Codex), delete ${P}-REVIEWS.md if one was written, then run this step again.`;
+    if (recover) {
+      reviewRun = `gsdt-flow-next ${N} --recover-review`;
+      reviewNote = `A completed ${RP} review matches the current phase inputs. Recover it locally, read and verify the findings, and commit ${P}-REVIEWS.md before presenting the findings to the user.`;
+    }
     emit('review', reviewRun, `/gsd-plan-phase ${N} --reviews`, 'show the user the independent findings before the replan; verify each against the plans, never accept on trust', reviewNote);
   }
   // 6b replan — the --reviews replan leaves no artifact of its own, so use git:
@@ -601,12 +647,14 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('replan', `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans`);
     }
   }
-  // 7 execute
-  let missing = 0;
-  for (const f of planFiles()) {
-    if (!isFile(f)) continue;
-    if (!isFile(`${f.slice(0, -'-PLAN.md'.length)}-SUMMARY.md`)) missing++;
+  if (PLANS !== '' && !names(pd).some((name) => name.startsWith(P + '-') && name.endsWith('UAT.md'))) {
+    const problems = summaryCoverageProblems(REPO, summaries);
+    if (problems.length > 0) {
+      emit('summary-coverage', '', '', '', `repair coverage in ${problems.join(', ')}. Check each corrected summary with gsd_run query uat.classify-coverage --summary <file> before UAT`);
+    }
   }
+  // 7 execute
+  const missing = plans.length - summaries.length;
   if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}`, '', '', `${exNoPlan()}${missing} plan(s) without a SUMMARY; execute-phase runs code review and the verifier itself`);
   // 7b verifier — all plans done but the verifier never wrote its report
   if (PLANS !== '' && missing === 0 && !has('VERIFICATION.md')) {
@@ -643,7 +691,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     }
     if (gstep === 'ui-check' || gstep === 'ui-look') {
       const why = gstep === 'ui-look' ? gwhy : 'after the check';
-      emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: ${skillLoadText('gsdt-ux', 'gsdt-rules skill gsdt-ux')}. Then its part review: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. A bad line means: fix the page and check again`);
+      emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: ${skillLoadText('gsdt-ux')}. Then its part review: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. A bad line means: fix the page and check again`);
     }
   }
   // 8c acceptance — the owner test (src/accept.ts acceptStep, THE answer): the repo's reviewer, who
@@ -656,8 +704,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const arel = `${relPd}/${P}-ACCEPTANCE.md`;
     const commitBoth = `commit ${arel} and ${relPd}/${P}-ACCEPTANCE-TESTS.md`;
     const fallback = `Exit 3 = it could not run (${arel} says why: status: error). A reviewer with no run of its own (agy, custom), or one that cannot run here: a fresh helper that has not seen the code takes the room (how to start one: gsdt-rules helper): gsdt-accept run ${N} --print-brief, then gsdt-accept run ${N} --from <file> --reviewer "<agent> (fallback: <why>)", once per reviewer stage; if no helper can run, tell the user and stop`;
-    const aLoad = `${skillLoadText('gsdt-domain', 'gsdt-domain skill')}. Then its part accept`;
-    const what = `the owner test: the reviewer (${RP}) plays the business owner who never saw the code — it writes test scenarios from the requirements, they are walked in a browser in this worktree (start the app first), and it judges the pictures`;
+    const aLoad = `${skillLoadText('gsdt-domain')}. Then its part accept`;
+    const what = `the owner test: the reviewer${RP === '' ? '' : ` (${RP})`} plays the business owner who never saw the code — it writes test scenarios from the requirements, they are walked in a browser in this worktree (start the app first), and it judges the pictures`;
     const overrule = `take the line to the owner and, after the owner's yes, record it: gsdt-accept overrule ${N} <A-id> --by "<who>: <why>". Never argue with the reviewer in the file`;
     if (lookOpen && !AS.open) emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `after the look: ${aLoad}: ${what}`);
     else if (lookOpen) emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `after the look — ${AS.why}: ${aLoad}: ${what}`);
@@ -714,18 +762,26 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('code-review', `/gsd-code-review ${N} --fix`, '', '', `REVIEW.md status: ${st}`);
     }
   }
+  const rechecks = uatChecksAfterReviewFix(REPO, pd, P);
+  if (rechecks.length > 0) {
+    emit('uat-refresh', '', '', '', `review fixes are recorded for deferred local checks. Rerun only these checks and update the UAT evidence: ${rechecks.join('; ')}`);
+  }
+  if (UI === 'yes') {
+    const check = uiCheckState(REPO, pd, P, 'nostale');
+    const review = GATES === 'off' || uiExempt(REPO, pd, P) ? '' : uiReviewProblem(pd, P, check);
+    if (review !== '' || !has('UI-REVIEW.md')) {
+      let rvNote = 'phase has screens';
+      if (GATES !== 'off' && check === 'passed') {
+        rvNote = `${review || rvNote}: hold the pictures in ${P}-SHOTS/ and ${P}-UI-LOOK.md against the chosen sketch and the layout rules in ${P}-LAYOUT.md / DESIGN.md, and the walked jobs against the ease rules. Record the reviewed capture in the frontmatter of ${P}-UI-REVIEW.md only after any visual fixes and rechecks`;
+      }
+      emit('ui-review', `/gsd-ui-review ${N}`, '', '', rvNote);
+    }
+  }
   // 11 ui-approve — the user sees the sheet only after the agent checked,
-  // looked at and walked the pages (above) and the code review is done.
+  // looked at, walked and reviewed the pages.
   if (gstep === 'ui-check' || gstep === 'ui-look' || gstep === 'ui-approve') {
     const why = gstep === 'ui-approve' ? gwhy : 'after the look';
     emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet (the jobs come first, step by step, each with a link to try it) and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>" (only on the user's word; the reason says who said it)`, why);
-  }
-  if (UI === 'yes' && !has('UI-REVIEW.md')) {
-    let rvNote = 'phase has screens';
-    if (GATES !== 'off' && uiCheckState(REPO, pd, P, 'nostale') === 'passed') {
-      rvNote = `phase has screens: hold the pictures in ${P}-SHOTS/ and ${P}-UI-LOOK.md against the chosen sketch and the layout rules in ${P}-LAYOUT.md / DESIGN.md, and the walked jobs against the ease rules, not only the code`;
-    }
-    emit('ui-review', `/gsd-ui-review ${N}`, '', '', rvNote);
   }
   // 11b validate — every requirement gets a test (/gsd-validate-phase), after
   // all code fixes so the tests see the final code; before secure, the last
