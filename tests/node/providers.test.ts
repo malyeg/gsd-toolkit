@@ -1030,6 +1030,8 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
     assert.match(flat, /stop queuing helpers .* Report the actual reason. Do not retry a refused transfer or route it through another tool/);
     assert.match(flat, /an empty answer.*Leave the step open/);
     assert.match(flat, /--skip-git-repo-check if the prepared folder is outside a Git repository/);
+    assert.ok(flat.includes('> <stdout log> 2> <stderr log>'));
+    assert.match(flat, /Report the exit status and relevant paths/);
     assert.ok(r.stdout.length < 1500, String(r.stdout.length));
   });
   it('gsdt-rules helper in Codex, codex_helper_model set: -m <model> on the line', () => {

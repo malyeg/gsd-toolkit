@@ -174,10 +174,9 @@ notes), then run:
   for approval of any scope the user has yet to approve.
 - If the host requires approval to run with network access outside its
   sandbox, use its approval flow and quote the user's authorization.
-- Keep the answer and logs in local files outside tracked project files.
-  Report the exit status, reason and relevant file paths briefly. Open the
-  full answer or logs as needed to finish the step. On refusal, usage limit
-  or an empty answer, stop queuing helpers for this step and report why.
+- Keep the answer and logs outside tracked files. Report the exit status and
+  relevant paths. Open the full result as needed. On refusal, usage limit or
+  an empty answer, stop queuing helpers for this step. Report the actual reason.
   Do not retry a refused transfer or route it through another tool.
   Leave the step open.
 `;
