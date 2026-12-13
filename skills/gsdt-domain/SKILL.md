@@ -385,7 +385,10 @@ it tired: short plain words, no code names, no file paths, about 900 words.
    decision with its example in plain words (EX-<n>): what happens to the
    person with each option.
 5. **Checked and closed** — who reviewed (one reviewer or two; if a `full`
-   phase had only one, say why), and what they found that is fixed now.
+   phase had only one, say why), and what they found that is fixed now. When
+   the review's `reviewer:` line says `fallback`, say it plainly: the other AI
+   could not review (and why), so a fresh helper of the same AI that wrote the
+   draft did. Never call that review independent or "cross-AI".
 6. **Needs a real expert** — what, and who.
 
 End with how to answer ("1a 2b … or: all recommended"). This one page with one

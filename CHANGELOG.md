@@ -29,6 +29,8 @@ Fixes from a test run of a new project (Claude and Codex).
 - `.claude/worktrees/` and `.planning/state.json` are ignored (bootstrap's `.gitignore`, and the clone's exclude list at each
   `gsdt-start`): gsd-core leaves files there (its executors' worktrees, its rebuilt state), for every agent, and `gsdt-finish` refused
   the phase for them.
+- The `gsdt-domain` skill: when the gap review was a fallback (the other AI could not run), the
+  owner's sheet says so and never calls that review independent.
 - The `gsdt-flow` skill: never end the turn while a helper of the step still runs (in a headless
   run the helper dies with the turn).
 
