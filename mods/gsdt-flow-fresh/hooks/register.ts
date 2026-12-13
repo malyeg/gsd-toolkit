@@ -7,7 +7,7 @@ import type { Register } from 'claude-code'
 // tokens), re-read on every call. A step needs none of it: it reads its inputs
 // from the phase folder, and gsdt-flow-next rebuilds where the phase is.
 //
-// So: when gsdt-flow-next (run by the main session, not a helper) names a step
+// So: when gsdt-flow-next (run by the main session, not a helper, as the bare call /gsdt-flow makes) names a step
 // other than the one before, and the context is already big, the mod ends the
 // turn there, then runs /clear and /gsdt-flow <the same arguments>. The new
 // session asks gsdt-flow-next again and starts that step fresh.
@@ -30,8 +30,11 @@ const KEEP_CONTEXT_STEPS = new Set(['ui-decision', 'ui-agree', 'replan', 'done']
 const EXEC_MODEL = 'opus'
 /** the step that builds */
 const EXEC_STEP = 'execute'
-/** `gsdt-flow-next <args>` in a shell command, up to the next separator */
-const FLOW_NEXT = /(?:^|[\s;&|(])gsdt-flow-next\s+([^\n;&|)<>]*)/
+/** the call /gsdt-flow makes, and nothing else: the whole command is `gsdt-flow-next <N> [--ui|--no-ui]`
+ *  (a trailing `2>&1` allowed). A command that does more (a `cd`, a pipe, a second command) is someone
+ *  looking at a phase, not a session driving it: it never clears. The arguments are the phase and the
+ *  flag only, so a redirect never reaches /gsdt-flow. */
+const FLOW_NEXT = /^\s*gsdt-flow-next\s+([0-9]+(?:\.[0-9]+)*(?:\s+--(?:no-)?ui)?)(?:\s+2>&1)?\s*$/
 
 export const register: Register = on => {
   /** the step the last gsdt-flow-next of the main session named */
@@ -44,8 +47,7 @@ export const register: Register = on => {
     if (e.agentId !== undefined || 'deny' in ran && ran.deny !== undefined || ran.isError) return ran
     const m = FLOW_NEXT.exec(e.command)
     if (!m) return ran
-    const args = (m[1] ?? "").trim().replace(/\s+/g, ' ')
-    if (/(^|\s)--(all|json|help)\b/.test(args) || !/^\S/.test(args)) return ran
+    const args = (m[1] ?? '').trim().replace(/\s+/g, ' ')
     const stdout = (ran.result as { stdout?: string } | undefined)?.stdout ?? ''
     const step = /^step=(\S+)/m.exec(stdout)?.[1]
     if (step === undefined) return ran
