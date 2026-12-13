@@ -22,6 +22,7 @@ import {
   baseref,
   baserefEnsure,
   chomp,
+  claudeConfigured,
   cli,
   commandOnPath,
   confGet,
@@ -1188,8 +1189,8 @@ class Doctor {
       }
     }
 
-    // T034 — worktree.baseRef = "head".
-    if (IS_GSD_REPO) {
+    // T034 — worktree.baseRef = "head" (Claude's setting: only when Claude is a provider).
+    if (IS_GSD_REPO && claudeConfigured(MAIN)) {
       const bad: string[] = [];
       let odd = false;
       let wt = '';

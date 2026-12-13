@@ -12,6 +12,11 @@ import type { Register } from 'claude-code'
 // turn there, then runs /clear and /gsdt-flow <the same arguments>. The new
 // session asks gsdt-flow-next again and starts that step fresh.
 //
+// Only a session that runs the flow itself: /gsdt-flow was typed (or the gsdt-flow skill
+// called) in it. A session that runs gsdt-flow-next only to look (a driver, a check in
+// another repo) is left alone. Nor a headless run (`claude -p`, the SDK): nobody is there
+// to type, so the turn would only end empty, with no /clear and /gsdt-flow after it.
+//
 // GSDT_FLOW_FRESH=0 in the environment turns it off; GSDT_FLOW_FRESH_MIN=<tokens>
 // moves the size below which a session is not worth clearing.
 //
@@ -30,18 +35,40 @@ const KEEP_CONTEXT_STEPS = new Set(['ui-decision', 'ui-agree', 'replan', 'done']
 const EXEC_MODEL = 'opus'
 /** the step that builds */
 const EXEC_STEP = 'execute'
-/** `gsdt-flow-next <args>` in a shell command, up to the next separator */
-const FLOW_NEXT = /(?:^|[\s;&|(])gsdt-flow-next\s+([^\n;&|)<>]*)/
+/** `gsdt-flow-next <args>` in a shell command, up to the next separator or redirect
+ *  (`gsdt-flow-next 1 2>&1` → `1`, not `1 2`) */
+const FLOW_NEXT = /(?:^|[\s;&|(])gsdt-flow-next\s+([^\n;&|)<>]*?)(?=\s+[0-9]*[<>]|[<>\n;&|)]|$)/
+/** the flow skill's name: `gsdt-flow`, or a plugin's `<plugin>:gsdt-flow` */
+const FLOW_SKILL = /^(?:[^:\s]+:)?gsdt-flow$/
 
 export const register: Register = on => {
   /** the step the last gsdt-flow-next of the main session named */
   let lastStep: string | undefined
   /** set when a turn was ended for a fresh start or a model switch */
   let pending: { args: string; clear: boolean; model?: string } | undefined
+  /** this session runs the flow: /gsdt-flow was typed, or the skill called, since the last /clear */
+  let inFlow = false
+
+  on('prompt.submit', async ($, e, next) => {
+    const name = e.command?.name
+    if (name !== undefined && FLOW_SKILL.test(name)) inFlow = true
+    else if (name === 'clear') {
+      inFlow = false
+      lastStep = undefined
+    }
+    return next(e)
+  })
+
+  on('tool.run', { tool: 'Skill' }, async ($, e, next) => {
+    const ran = await next(e)
+    if (e.agentId === undefined && FLOW_SKILL.test(e.skill)) inFlow = true
+    return ran
+  })
 
   on('tool.run', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
     if (e.agentId !== undefined || 'deny' in ran && ran.deny !== undefined || ran.isError) return ran
+    if (!inFlow) return ran
     const m = FLOW_NEXT.exec(e.command)
     if (!m) return ran
     const args = (m[1] ?? "").trim().replace(/\s+/g, ' ')
@@ -52,6 +79,8 @@ export const register: Register = on => {
 
     const before = lastStep
     lastStep = step
+    // headless: no one types, and nothing would run /clear and /gsdt-flow after the turn
+    if ((await $.session.surfaces()).length === 0) return ran
     const model = await execModel(step, before)
     const clear = await freshWanted(step, before)
     if (!clear && model === undefined) return ran

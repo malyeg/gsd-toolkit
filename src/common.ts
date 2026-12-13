@@ -1078,8 +1078,14 @@ export function baseref(mode: 'check' | 'ensure', dir: string): string {
   return baserefState('ensure', baserefFiles(dir));
 }
 
-/** gsd_baseref_ensure — one line saying what happened ('' for head); never fails */
+/** Claude is one of the repo's providers: only then is Claude's worktree.baseRef worth setting */
+export function claudeConfigured(dir: string): boolean {
+  return confProviders(dir).split(',').some((p) => p.trim() === 'claude');
+}
+
+/** gsd_baseref_ensure — one line saying what happened ('' for head, or no Claude in providers); never fails */
 export function baserefEnsure(dir: string, label: string = dir): string {
+  if (!claudeConfigured(dir)) return '';
   const st = baseref('ensure', dir);
   if (st === 'set') return `✔ ${label}/.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)`;
   if (st === 'head') return '';

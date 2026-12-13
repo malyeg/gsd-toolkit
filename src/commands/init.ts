@@ -447,6 +447,17 @@ function run(argv: string[]): number | Promise<number> {
     if (repoHasCode(DEST) || stackState(DEST) === 'ok') return;
     say(`⚠ the tech stack is not approved by the owner yet (${STACK_FILE} is ${stackWhat(stackState(DEST))}) — the Foundation phase asks first (its stack step)`);
   };
+  // The planning session commits the plan on the base branch but does not push it: until the
+  // first claim or finish pushes, it is only in this clone. One line naming the push; init
+  // never pushes a shared branch itself. Exit code unchanged.
+  const pushLine = (): void => {
+    const up = git(MAINCO, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']);
+    if (up.status !== 0) return;
+    const n = Number.parseInt(chomp(git(MAINCO, ['rev-list', '--count', '@{upstream}..HEAD']).stdout), 10);
+    if (!(n > 0)) return;
+    const upstream = chomp(up.stdout);
+    say(`⚠ the plan is only in this clone: ${n} commit(s) not pushed to ${upstream} — push it: git -C ${MAINCO} push`);
+  };
   // After the plan: gsdt-domain seed, run as the command with this terminal (it makes the
   // batch-<date>-domain-seed worktree and opens the session there; a clean seed lands itself).
   // It never changes init's exit code; when it could not start it said why on stderr.
@@ -561,12 +572,14 @@ function run(argv: string[]): number | Promise<number> {
         stackLine();
         uiNotice();
         if (!seeding) seedLine();
+        pushLine();
         return 0;
       }
       say(`✔ plan ready: ${phases} phase(s) in .planning/ROADMAP.md`);
       stackLine();
       uiNotice();
       if (!seeding) seedLine();
+      pushLine();
       if (first !== '') say(`Next:  gsdt-start -p ${first}   (one per phase; each gets its own worktree and session)`);
       else say('Next:  gsdt-start -n "<description>"   (one per feature)');
       say('TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.');

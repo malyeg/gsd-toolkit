@@ -7,6 +7,22 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Unreleased
+
+Fixes from a test run of a new project (Claude and Codex).
+
+- The fresh-session mod (`gsdt-flow-fresh`) acts only in a session that runs the flow itself
+  (`/gsdt-flow` typed, or the skill called). A session that runs `gsdt-flow-next` only to look,
+  even for another repo, is left alone; before, it could end that session's turn and plan
+  `/clear` there.
+- The mod does nothing in a headless run (`claude -p`, the SDK): nobody is there to type, so
+  the turn only ended empty.
+- The mod reads `gsdt-flow-next 1 2>&1` as phase `1`, not `1 2`.
+- A repo with no Claude in `providers` no longer gets `.claude/settings.local.json`
+  (`worktree.baseRef` is Claude's setting), and doctor no longer reports T034 there.
+- `gsdt-init`: when the planning session closes with the plan committed but not pushed, one
+  line says so and names the push.
+
 ## 0.25.0
 
 A Codex phase session now starts each flow step fresh, as a Claude one does, and one bug of 0.24.0 is fixed.

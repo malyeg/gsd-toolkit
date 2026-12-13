@@ -4453,7 +4453,6 @@ Providers   : codex (default: codex)
 ✔ scripts/gsdt-derive-port.sh (shim)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
-✔ ./.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)
 ✔ .gitattributes (merge=gsd-planning for .planning/ROADMAP.md + STATE.md)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
@@ -4524,13 +4523,6 @@ init
 gsdt-planning-merge %O %A %B %P
 
 --- full tree
-── .claude/settings.local.json [-]
-{
-  "worktree": {
-    "baseRef": "head"
-  }
-}
-
 ── .gitattributes [-]
 .planning/ROADMAP.md merge=gsd-planning
 .planning/STATE.md merge=gsd-planning

@@ -446,8 +446,10 @@ t('worktree.baseRef in .claude/settings.local.json', () => {
   sc(L('{"model": "x"}'), (s) => void s, [init(NL, { rc: 0 })]);
   // the file git tracks before init: the pattern in .gitignore does not un-track it
   sc(withFiles({ '.claude/settings.local.json': '{"model": "tracked"}' }), null, [init(['--no-commit', ...NL], { rc: 0, out: /is tracked by git — not changed/ })]);
-  // gemini-only / codex-only repos still get the local file written (as the bash did)
-  sc(FRESH, null, [init(['--provider', 'codex', ...NL], { rc: 0 })]);
+  // a codex-only repo gets no Claude setting: worktree.baseRef is Claude's
+  sc(FRESH, null, [init(['--provider', 'codex', ...NL], { rc: 0, not: /baseRef/ })]);
+  // Claude among several providers: written
+  sc(FRESH, null, [init(['--providers', 'codex,claude', ...NL], { rc: 0, out: /worktree\.baseRef = "head"/ })]);
   // CLAUDE_CONFIG_DIR
   sc(FRESH, null, [init(NL, { rc: 0, env: (s: Side) => ({ CLAUDE_CONFIG_DIR: path.join(s.root, 'cfg') }) })]);
 });
