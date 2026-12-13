@@ -50,13 +50,16 @@ import {
   isPrHelper,
   originLacks,
   phaseBranch,
+  phaseDir,
   registerMergeDriver,
   testCmd,
   confGet,
+  verificationFreshnessWarning,
   wtdir,
 } from '../common.ts';
 import { err, inherit, out } from '../stdio.ts';
 import { grepq, worktreeOf } from './wt-new.ts';
+import { preserveApproval } from '../gallery.ts';
 import { DOMAIN_DIR, domainFold } from '../domain.ts';
 import { existsSync, rmSync } from 'node:fs';
 
@@ -216,6 +219,16 @@ function run(argv: string[]): number {
     }
   }
 
+  const phase = KIND === 'phase' ? phaseDir(DEST, BRANCH) : null;
+  if (phase) {
+    try {
+      const sheet = preserveApproval(DEST, phase.pd, phase.p);
+      if (sheet) out(`• approved gallery: ${sheet}\n`);
+    } catch (e) {
+      fail(`error: could not preserve the approved gallery: ${(e as Error).message}. Restore the evidence and retry finish. The phase worktree is kept.`);
+    }
+  }
+
   // ── pre-merge check hook (repo-specific validations) ─────────────────────
   // Runs after the sync so it sees the freshest base; nonzero exit aborts with nothing merged.
   const PREMERGE = confGet(MAIN, 'premerge') || 'scripts/gsdt-premerge-check.sh';
@@ -264,7 +277,15 @@ function run(argv: string[]): number {
     return 1;
   }
   if (!repairPlanning('the phase merge')) return 1;
-  if (!validateFinish(MAIN, 'combined tree after phase merge')) return 1;
+  const validateCombined = (stage: string): boolean => {
+    if (!validateFinish(MAIN, stage)) return false;
+    if (KIND === 'phase') {
+      const warning = verificationFreshnessWarning(MAIN, BRANCH, stage);
+      if (warning !== '') err(warning);
+    }
+    return true;
+  };
+  if (!validateCombined('combined tree after phase merge')) return 1;
 
   if (HAS_ORIGIN) {
     out(`▶ pushing '${BASE}'…\n`);
@@ -284,7 +305,7 @@ function run(argv: string[]): number {
       }
       // This pull is the divergence case union handles worst — another session moved the base branch under us.
       if (!repairPlanning(`the origin/${BASE} sync`)) return 1;
-      if (!validateFinish(MAIN, 'combined tree after remote retry')) return 1;
+      if (!validateCombined('combined tree after remote retry')) return 1;
     }
     if (!pushed) {
       err(`✗ could not push '${BASE}' after 3 attempts — push manually, then re-run to clean up.\n`);

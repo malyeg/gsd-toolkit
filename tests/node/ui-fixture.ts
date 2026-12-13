@@ -2,9 +2,9 @@
 //   uiFixCheck(dir, P, status, capture, code)   <P>-UI-CHECK.md for / and /cart at 375px. An empty code = "not compared".
 //   uiFixLook(dir, P, capture, verdict, rules)  <P>-UI-LOOK.md answering every rule for both pictures
 //   uiFixApproval(dir, P, capture)
-//   uiFixAll(dir, P)                            a passed check, a complete look, an approval
+//   uiFixAll(dir, P)                            a passed check, a complete look, an approval and its gallery
 //   uiFixAccept(repo, dir, P, …)                <P>-ACCEPTANCE.md (the owner test) for a capture and the requirements as they are now
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { acceptSpec, acceptStatusOf, acceptText } from '../../src/accept.ts';
 import type { AcceptOwner, AcceptReqLine, AcceptResult } from '../../src/accept.ts';
@@ -39,6 +39,12 @@ export function uiFixAll(dir: string, P: string): void {
   uiFixCheck(dir, P);
   uiFixLook(dir, P);
   uiFixApproval(dir, P);
+  const gallery = path.join(dir, `${P}-SHOTS`);
+  mkdirSync(gallery, { recursive: true });
+  writeFileSync(path.join(gallery, '.gitignore'), '*\n');
+  writeFileSync(path.join(gallery, 'index.html'), '<img src="home-375-aaaaaa.png"><img src="cart-375-bbbbbb.png">\n');
+  writeFileSync(path.join(gallery, 'home-375-aaaaaa.png'), 'home screenshot\n');
+  writeFileSync(path.join(gallery, 'cart-375-bbbbbb.png'), 'cart screenshot\n');
 }
 
 /** the owner test's result lines: one pass, one unclear (verify-work asks the user that one) */

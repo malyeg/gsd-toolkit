@@ -19,6 +19,7 @@
 // The job file is `key<TAB>value` lines; page, main_button, expect, waive and
 // task may repeat (bin/gsdt-ui writes it from <P>-LAYOUT.md and .gsd.conf).
 // `task` and `signin` hold one JSON object each (src/ui.ts TaskDef).
+import { captureDigest } from './capture.ts';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -912,12 +913,8 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[], walk
   if (job.c11?.listed) listed.push(`C11 | * | * | ${cell(job.c11.listed, 400)}`);
   for (const w of conf.waivers) if (!w.used) listed.push(`waive | ${w.page} | ${w.size} | matched nothing: ${w.check} ${cell(w.target)}`);
 
-  const h = createHash('sha256');
   const pictured = [...shots.filter((x) => x.file).map((x) => x.file), ...walks.flatMap((w) => w.steps.map((st) => st.file))];
-  for (const file of pictured.sort((a, b) => (a < b ? -1 : 1))) {
-    h.update(file + '\0' + createHash('sha256').update(fs.readFileSync(path.join(job.out, file))).digest('hex') + '\n');
-  }
-  const capture = h.digest('hex').slice(0, 12);
+  const capture = captureDigest(job.out, pictured).slice(0, 12);
   const failed = failures.length > 0 || (job.strict && unchecked.length > 0);
   const status = failed ? 'failed' : 'passed';
   const taken = new Date().toISOString().replace(/\.\d+Z$/, 'Z');

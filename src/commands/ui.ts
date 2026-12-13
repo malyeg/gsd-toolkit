@@ -17,7 +17,7 @@ import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
-import { commandOnPath, confGet, git, gsdPkg, isDir, isFile } from '../common.ts';
+import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile } from '../common.ts';
 import { domainHashFile, gitIgnored } from '../domain.ts';
 import {
   UI_WIDTHS,
@@ -53,6 +53,7 @@ import {
   uxRules,
 } from '../ui.ts';
 import type { TaskDef } from '../ui.ts';
+import { preserveApproval, saveGallery } from '../gallery.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
 
 class Quit extends Error {
@@ -471,6 +472,22 @@ function run(argv: string[]): number {
   const CHECK_MD = `${PD}/${P}-UI-CHECK.md`;
   const LOOK_MD = `${PD}/${P}-UI-LOOK.md`;
   const APPROVAL_MD = `${PD}/${P}-UI-APPROVAL.md`;
+  function approvalGallery(show: boolean): { sheet: string; record: string } {
+    const sheet = path.join(SHOTS_DIR, 'index.html');
+    const html = readFileSync(sheet, 'utf8');
+    const withAccept = acceptSheetApply(html, acceptSheetBlock(PD, P));
+    if (withAccept !== html) writeFileSync(sheet, withAccept);
+    const cap = uiFm(CHECK_MD, 'capture');
+    const gallery = saveGallery(repoDir, PD, P, cap);
+    const dir = git(repoDir, ['rev-parse', '--absolute-git-dir']);
+    if (dir.status !== 0) throw new Error('could not locate the worktree Git directory');
+    const shown = path.join(chomp(dir.stdout), `gsdt-shown-gallery-${P}`);
+    if (show) writeFileSync(shown, gallery.record);
+    else if (isFile(shown) && readFileSync(shown, 'utf8') !== gallery.record) {
+      throw new Error(`the gallery changed since it was shown. Show gsdt-ui sheet ${N} and ask for approval again`);
+    }
+    return gallery;
+  }
   const SPEC_MD = `${PD}/${P}-UI-SPEC.md`;
   const AGREED_MD = `${PD}/${P}-UI-AGREED.md`;
   const SCREENS_MD = `${PD}/${P}-SCREENS.md`;
@@ -558,17 +575,23 @@ function run(argv: string[]): number {
       return doApprove();
 
     case 'sheet': {
-      if (!isFile(`${SHOTS_DIR}/index.html`)) die(`no sheet yet — run: gsdt-ui check ${N}`);
-      // the owner test's result lines on top, when <P>-ACCEPTANCE.md counts for this capture
-      // (docs/plan-acceptance.md §6); an older block goes when it no longer does
-      const sheet = `${SHOTS_DIR}/index.html`;
-      const html = readFileSync(sheet, 'utf8');
-      const withAccept = acceptSheetApply(html, acceptSheetBlock(PD, P));
-      if (withAccept !== html) writeFileSync(sheet, withAccept);
-      echo(`${SHOTS_DIR}/index.html`);
+      let sheet = `${SHOTS_DIR}/index.html`;
+      try {
+        if (isFile(sheet)) {
+          if (uiFm(CHECK_MD, 'status') === 'passed') sheet = approvalGallery(true).sheet;
+        } else if (uiFm(APPROVAL_MD, 'status') === 'approved') {
+          sheet = preserveApproval(repoDir, PD, P);
+        } else {
+          die(`no sheet yet — run: gsdt-ui check ${N}`);
+        }
+      } catch (e) {
+        if (e instanceof Quit) throw e;
+        die(`could not open the capture gallery: ${(e as Error).message}`);
+      }
+      echo(sheet);
       if (process.stdout.isTTY) {
         const opener = WIN ? 'explorer' : commandOnPath('open') ? 'open' : commandOnPath('xdg-open') ? 'xdg-open' : '';
-        if (opener !== '') spawnSync(opener, [`${SHOTS_DIR}/index.html`], { stdio: 'ignore' });
+        if (opener !== '') spawnSync(opener, [sheet], { stdio: 'ignore' });
       }
       return 0;
     }
@@ -805,11 +828,17 @@ function run(argv: string[]): number {
     }
     if (uiCheckState(repoDir, PD, P) !== 'passed') die(`the check was skipped, so there are no pictures to approve — gsdt-ui approve ${N} --waive "<reason>"`);
     const cap = uiFm(CHECK_MD, 'capture');
+    let gallery;
+    try {
+      gallery = approvalGallery(false);
+    } catch (e) {
+      die(`could not preserve capture ${cap}: ${(e as Error).message}`);
+    }
     writeFileSync(
       APPROVAL_MD,
-      `---\nstatus: approved\ncapture: ${cap}\nby: ${who}\napproved: ${now()}\n---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
+      `---\nstatus: approved\ncapture: ${cap}\ngallery: ${gallery.record}\nby: ${who}\napproved: ${now()}\n---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
     );
-    echo(`✔ ${rel(APPROVAL_MD)} records the approval of capture ${cap}`);
+    echo(`✔ ${rel(APPROVAL_MD)} records the approval of capture ${cap}\n  sheet: ${gallery.sheet}`);
     return 0;
   }
 

@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { captureDigest } from '../../src/capture.ts';
+import { envFor } from './p6-helpers.ts';
+import { commitAll, fin, git, makeSide, phase, runStep, tools, write, type Side } from './p7-helpers.ts';
+
+const phasePath = '.planning/phases/01-catalog';
+const galleryFiles = {
+  'index.html': Buffer.from('<img src="home-375.png"><img src="accept/a1-1.png">\n'),
+  'home-375.png': Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQVDIGAACuAGcVHqFfAAAAAElFTkSuQmCC', 'base64'),
+  'accept/a1-1.png': Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPomLkKAAN4AcwrREGbAAAAAElFTkSuQmCC', 'base64'),
+};
+
+function runUI(side: Side, cwd: string, ...args: string[]) {
+  return spawnSync(path.join(side.pkg, 'bin/gsdt-ui'), args, {
+    cwd,
+    env: envFor(side),
+    encoding: 'utf8',
+  });
+}
+
+function ui(side: Side, cwd: string, ...args: string[]): string {
+  const result = runUI(side, cwd, ...args);
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
+function project(t: TestContext) {
+  const side = makeSide('new', { conf: 'install = none\ntest = none\nui_gates = strict\n' });
+  t.after(() => rmSync(side.root, { recursive: true, force: true }));
+  tools(side);
+  const worktree = phase(side, '1', 'catalog', {
+    'app.css': 'body { color: black; }\n',
+    '.planning/design/DESIGN.md': '- R1: Readable headings\n',
+    [`${phasePath}/01-UI-SPEC.md`]: '# Catalog\n',
+    [`${phasePath}/01-UI-CHECK.md`]: '---\nstatus: passed\ncapture: cap1\n---\n\n## Shots\n\n- / | 375 | home-375.png\n',
+    [`${phasePath}/01-UI-LOOK.md`]: '---\ncapture: cap1\n---\n\n## / at 375px\n\n- R1: ok — The catalog heading is readable on a phone.\n',
+  });
+  const gallery = path.join(worktree, phasePath, '01-SHOTS');
+  write(path.join(gallery, '.gitignore'), '*\n');
+  for (const [name, content] of Object.entries(galleryFiles)) {
+    const file = path.join(gallery, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, content);
+  }
+  return { side, worktree, gallery };
+}
+
+function legacyApproval(worktree: string): void {
+  write(path.join(worktree, phasePath, '01-UI-APPROVAL.md'), '---\nstatus: approved\ncapture: cap1\nby: Owner\napproved: 2026-12-13\n---\n');
+  commitAll(worktree, 'approve the UI using the legacy record');
+}
+
+function assertGallery(sheet: string): void {
+  for (const [name, content] of Object.entries(galleryFiles)) {
+    assert.deepEqual(readFileSync(path.join(path.dirname(sheet), name)), content, name);
+  }
+}
+
+test('the sheet shown for approval is readable after finish removes the worktree', (t) => {
+  const { side, worktree } = project(t);
+  const sheet = ui(side, worktree, 'sheet', '1');
+  assertGallery(sheet);
+  const approvalOutput = ui(side, worktree, 'approve', '1');
+  const approval = readFileSync(path.join(worktree, phasePath, '01-UI-APPROVAL.md'), 'utf8');
+  commitAll(worktree, 'approve the UI');
+  const result = runStep(side, fin(['1']));
+  assert.equal(result.rc, 0, result.err);
+  assert.equal(existsSync(worktree), false);
+  assert.match(git(side.origin, 'show', 'main:app.css'), /color: black/);
+  assertGallery(sheet);
+  assert.ok(approvalOutput.includes(sheet), approvalOutput);
+  const archiveRef = /^gallery: (.+)$/m.exec(approval)?.[1];
+  assert.ok(archiveRef);
+  assert.equal(path.isAbsolute(archiveRef), false);
+  assert.equal(path.join(side.R, '.git', archiveRef), path.normalize(sheet));
+  assert.equal(ui(side, side.R, 'sheet', '1'), sheet);
+  assert.doesNotMatch(git(side.origin, 'ls-tree', '-r', '--name-only', 'main'), /01-SHOTS\/|\.png$/m);
+});
+
+test('a legacy approval survives an interrupted archive and retries through cleanup', (t) => {
+  const { side, worktree, gallery } = project(t);
+  legacyApproval(worktree);
+  const previousMain = git(side.origin, 'rev-parse', 'main');
+  const archiveRoot = path.join(side.R, '.git', 'gsdt-galleries');
+  write(archiveRoot, 'obstructed archive directory');
+
+  const interrupted = runStep(side, fin(['1']));
+  assert.notEqual(interrupted.rc, 0, interrupted.out + interrupted.err);
+  assert.match(interrupted.err, /gallery|archive/i);
+  assertGallery(path.join(gallery, 'index.html'));
+  assert.equal(git(side.origin, 'rev-parse', 'main'), previousMain);
+  rmSync(archiveRoot);
+
+  const retry = runStep(side, fin(['1']));
+  assert.equal(retry.rc, 0, retry.err);
+  assert.equal(existsSync(worktree), false);
+  assert.equal(git(side.origin, 'rev-parse', 'main'), git(side.R, 'rev-parse', 'main'));
+  const archivedSheet = ui(side, side.R, 'sheet', '1');
+  assertGallery(archivedSheet);
+  assert.ok(retry.out.includes(archivedSheet), retry.out);
+});
+
+test('finish reuses the legacy archive when cleanup stopped after removing the worktree', {
+  skip: process.platform === 'win32' && 'a PATH stub named git is not run on Windows',
+}, (t) => {
+  const { side, worktree } = project(t);
+  legacyApproval(worktree);
+  const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  const stub = write(path.join(side.stub, 'git'), `#!/bin/sh
+case " $* " in
+  *" branch -d phase-1-catalog "*)
+    echo "interrupted branch cleanup" >&2
+    exit 1 ;;
+esac
+exec "${realGit}" "$@"
+`, 0o755);
+
+  const interrupted = runStep(side, fin(['1']));
+  assert.notEqual(interrupted.rc, 0, interrupted.out + interrupted.err);
+  assert.match(interrupted.err, /interrupted branch cleanup/);
+  assert.equal(existsSync(worktree), false);
+  assert.equal(git(side.origin, 'rev-parse', 'main'), git(side.R, 'rev-parse', 'main'));
+  assert.match(git(side.R, 'branch', '--list', 'phase-1-catalog'), /phase-1-catalog/);
+  const archivedSheet = ui(side, side.R, 'sheet', '1');
+  assertGallery(archivedSheet);
+  rmSync(stub);
+
+  const retry = runStep(side, fin(['1']));
+  assert.equal(retry.rc, 0, retry.err);
+  assert.equal(git(side.R, 'branch', '--list', 'phase-1-catalog'), '');
+  assertGallery(archivedSheet);
+  assert.equal(ui(side, side.R, 'sheet', '1'), archivedSheet);
+});
+
+test('approval refuses changed image bytes from the native capture', (t) => {
+  const { side, worktree, gallery } = project(t);
+  const phaseDir = path.join(worktree, phasePath);
+  const check = path.join(phaseDir, '01-UI-CHECK.md');
+  const look = path.join(phaseDir, '01-UI-LOOK.md');
+  const capture = captureDigest(gallery, ['home-375.png']).slice(0, 12);
+  write(check, readFileSync(check, 'utf8').replace('capture: cap1', `capture: ${capture}\nrunner: playwright`));
+  write(look, readFileSync(look, 'utf8').replace('capture: cap1', `capture: ${capture}`));
+  const reviewedSheet = ui(side, worktree, 'sheet', '1');
+  assertGallery(reviewedSheet);
+
+  writeFileSync(path.join(gallery, 'home-375.png'), galleryFiles['accept/a1-1.png']);
+  const rejected = runUI(side, worktree, 'approve', '1');
+  assert.notEqual(rejected.status, 0, rejected.stdout);
+  assert.match(rejected.stderr, /pictures do not match capture/);
+  assert.equal(existsSync(path.join(phaseDir, '01-UI-APPROVAL.md')), false);
+  assertGallery(reviewedSheet);
+});
+
+test('an updated acceptance walk must be shown again before approval', (t) => {
+  const { side, worktree, gallery } = project(t);
+  const originalSheet = ui(side, worktree, 'sheet', '1');
+  const changedWalk = galleryFiles['home-375.png'];
+  writeFileSync(path.join(gallery, 'accept/a1-1.png'), changedWalk);
+
+  const rejected = runUI(side, worktree, 'approve', '1');
+  assert.notEqual(rejected.status, 0, rejected.stdout);
+  assert.match(rejected.stderr, /gallery changed since it was shown/);
+  assert.equal(existsSync(path.join(worktree, phasePath, '01-UI-APPROVAL.md')), false);
+
+  const updatedSheet = ui(side, worktree, 'sheet', '1');
+  assert.notEqual(updatedSheet, originalSheet);
+  assert.deepEqual(readFileSync(path.join(path.dirname(updatedSheet), 'accept/a1-1.png')), changedWalk);
+  assert.ok(ui(side, worktree, 'approve', '1').includes(updatedSheet));
+  assertGallery(originalSheet);
+});

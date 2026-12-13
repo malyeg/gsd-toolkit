@@ -38,7 +38,7 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
-  gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
+  gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
   gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
@@ -163,7 +163,7 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
-  gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
+  gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
   gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
@@ -290,7 +290,7 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
-  gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
+  gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
   gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
@@ -417,7 +417,7 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
-  gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
+  gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
   gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
@@ -574,7 +574,7 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
-  gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
+  gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
   gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
@@ -16743,6 +16743,7 @@ tasksnone	the sketch was skipped
 rc=0
 --- stdout
 ✔ .planning/phases/05-shop/05-UI-APPROVAL.md records the approval of capture capB
+  sheet: <W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 
 --- stderr
 
@@ -16822,6 +16823,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -17143,6 +17145,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -17459,6 +17462,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -17780,6 +17784,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -18102,6 +18107,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -18416,6 +18422,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -18731,6 +18738,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -19052,6 +19060,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -19373,6 +19382,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -19694,6 +19704,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -20013,6 +20024,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -20337,6 +20349,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -20661,6 +20674,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---
@@ -20978,6 +20992,7 @@ html
 ---
 status: approved
 capture: capB
+gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
 ---

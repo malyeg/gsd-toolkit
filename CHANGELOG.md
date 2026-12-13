@@ -11,6 +11,11 @@ becomes its release notes.
 
 Fixes from a test run of a new project (Claude and Codex).
 
+- The UI approval sheet and acceptance walk stay available in the local clone after
+  finish removes a phase worktree. Finish preserves the pictures for older approvals.
+- Finish reports verification that became stale on the phase or merged branch,
+  including changes pulled during a push retry.
+
 - The Claude fresh-session hook recognizes the flow's local phase lookup, isolates session
   state and resets on clear. Redirect file descriptors stay out of phase arguments. Headless
   turns continue, and ordinary local Agent helpers in an active headless flow step run in

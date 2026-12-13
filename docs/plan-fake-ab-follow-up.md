@@ -2,13 +2,13 @@
 
 ## Resume here
 
-**Current phase:** 1, ready for local implementation. **Next action:** in a disposable phase worktree, create an approved gallery, finish the phase through the CLI and try opening the original approval link. Capture the failing assertion before changing the toolkit. Start with the disposable fixtures in `tests/ts/p7-helpers.ts` and the screenshot and walk fixtures in `tests/ts/p18-accept.test.ts`. Run `node --test tests/ts/p7-wt-finish.test.ts tests/ts/p18-accept.test.ts`. Separately edit a verifier-covered stylesheet after verification and check what finish reports.
+**Current phase:** 2, local replay and skill reuse. **Next action:** run the p2.0 and p2.3 fixtures against the phase 2 changes, then agree on an enforceable usage ceiling before starting paired provider runs.
 
 **Worktree:** `/Users/siminds-ops/projects/gsd-toolkit/.claude/worktrees/fix-fake-ab-findings`
 
 **Branch:** `fix-fake-ab-findings`. Implementation baseline for the 12 numbered findings: `145887f`.
 
-**Last checkpoint:** 2026-12-13. Audit and planning complete. The new implementation phases and paid pilots are pending. No pilot budget has been set. Local fixtures and regression tests can proceed.
+**Last checkpoint:** 2026-12-13. Phase 1 passed local CLI reproduction and recovery checks. The original simulation directories are intact. Live pilots still need an agreed budget.
 
 From a new session, open the worktree above, read this file, run `git status -sb` and `git log -5 --oneline`, then continue the next action. From the main checkout, `git show fix-fake-ab-findings:docs/plan-fake-ab-follow-up.md` also retrieves the committed plan.
 
@@ -17,8 +17,8 @@ From a new session, open the worktree above, read this file, run `git status -sb
 | Phase | Status | Deliverable and completion check |
 |---|---|---|
 | 0. Baseline | Complete | All 12 original findings audited, local fixes through `145887f`, and all 34 Codex invocations analyzed. Preserve the open live-verification items in phase 6. |
-| 1. Preserve approval evidence and verify the final revision | Ready | Approved gallery remains readable after worktree cleanup. Changing a covered file surfaces stale verification and identifies the affected evidence. A clean retry is safe. |
-| 2. Reduce repeated context | Queued after 1 | Prepare local fixtures for p2.0 and p2.3. Scope skill reuse to the current context and version. Return concise helper results with accessible full diagnostics. Demonstrate unchanged gate progression, then measure the live comparison within the agreed budget. |
+| 1. Preserve approval evidence and verify the final revision | Complete | Approved gallery remains readable after worktree cleanup. Changing a covered file surfaces stale verification and identifies the affected evidence. A clean retry is safe. |
+| 2. Reduce repeated context | In progress | Prepare local fixtures for p2.0 and p2.3. Scope skill reuse to the current context and version. Return concise helper results with accessible full diagnostics. Demonstrate unchanged gate progression, then measure the live comparison within the agreed budget. |
 | 3. Strengthen requirements, browser evidence and approval order | Queued | Requirements explicitly settle business limits and rounding. Browser checks record what ran. The owner sees the final capture after visual fixes. Device deferrals remain visible at merge. |
 | 4. Pilot targeted TDD | Queued after 3 | Compare two runs of one calculator slice, from the same approved example through acceptance. Record red-to-green evidence, defects, usage and time including rework. |
 | 5. Pilot process sizing and review budgets | Queued | Run two separate comparisons. First vary the phase structure for the tiny app. Then vary the limit on repeated reviews of the same unresolved finding. Document adopt, revise or drop for each proposal. |
@@ -51,5 +51,6 @@ Broad helper delegation and headless session restarts stay deferred pending meas
 | Date | Phase | Evidence | Next action |
 |---|---|---|---|
 | 2026-12-13 | 0 | [Simulation audit](/Users/siminds-ops/projects/fake-ab/VERIFICATION.md) and [Codex run analysis](/Users/siminds-ops/projects/fake-ab/CODEX-RUN-ANALYSIS.md). Fix branch baseline `145887f`. | Begin phase 1 with the disposable finish reproduction. |
+| 2026-12-13 | 1 | Before the fix, reading the owner’s original link after a successful CLI finish raised ENOENT. The same test now reopens the sheet and walk pictures after cleanup. Older approvals survive archive and branch-cleanup interruptions. The archive link has the form `<git-common-dir>/gsdt-galleries/<phase>/<capture>/<sha256>/index.html`. A disposable copy of the historical phase 2 gallery passed the native runner’s digest check for `ba1e86b7f2ab`. In a disposable repository the installed GSD Core reported `src/style.css` stale after the verified bytes changed. Finish warns before landing and checks the combined revision on every push attempt. Run `node --test tests/ts/p7-{finish-gallery,verification-freshness,wt-finish}.test.ts tests/ts/p18-accept.test.ts`. | Run the local phase 2 context fixtures. |
 
 At each completed work chunk or pause, update **Resume here** and the phase status. Append one row with the date, commit or worktree state, relevant test or artifact, and the exact next action. Record failed attempts or pending owner decisions that affect that action. Commit the tracker update with the work it describes so a new session can recover both.

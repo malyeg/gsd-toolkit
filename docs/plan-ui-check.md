@@ -173,7 +173,13 @@ waive: C3 | /blog | 375 | .brand-tag | brand color, agreed with <user> [#31]
 picture grouped by page, the chosen sketch named beside them. A static file,
 git-ignored like the PNGs. Every text is HTML-escaped; picture names carry a
 hash of the page path, so `/a/b` and `/a-b` never collide `[#23]`.
-`gsdt-ui sheet <N>` prints its path (and opens it on a terminal).
+For a passed capture, `gsdt-ui sheet <N>` prints and opens a copy in the
+clone’s shared Git directory. Give the owner that path. The sheet, screenshots
+and acceptance walk remain readable there after finish removes the worktree.
+Approval records the relative gallery path. Run `gsdt-ui sheet <N>` from the
+landed checkout to reopen it. A clone on another machine needs its own copy
+of the evidence. Finish archives a legacy approval from its local pictures
+before merging and reports a missing or damaged gallery so it can be restored.
 
 ### 5. Rules checklist `[#24]`
 

@@ -43,7 +43,7 @@ import path from 'node:path';
 import { baserefState } from './claude-settings.ts';
 import { WIN, relUnder, resolveWin, spawnSyncX as spawnSync } from './spawn.ts';
 import { allPlansRan, rowUnticked } from './roadmap.ts'; // import cycle too: call-time only
-import { uiFinishGate } from './ui.ts'; // import cycle: ui.ts uses common.ts too; both only call at run time
+import { uiFinishGate, uiFm } from './ui.ts'; // import cycle: ui.ts uses common.ts too; both only call at run time
 import { domainGate } from './domain.ts'; // import cycle too: call-time only
 import { STACK_FILE, stackStep, stackWhat } from './stack.ts'; // import cycle too: call-time only
 import { acceptParse, acceptStatusOf, acceptStep } from './accept.ts'; // import cycle too: call-time only
@@ -953,6 +953,36 @@ export function verifyDebtGate(worktree: string, branch: string): Gate {
   };
 }
 
+/** Reports digest drift using the same versioned fingerprint as the verifier. */
+export function verificationFreshnessWarning(checkout: string, branch: string, stage = ''): string {
+  const pd = phaseDir(checkout, branch);
+  if (pd === null) return '';
+  const report = `${pd.p}-VERIFICATION.md`;
+  // Older reports have no fingerprint to compare. Leave their completion checks to verifyDebtGate.
+  if (uiFm(`${pd.pd}/${report}`, 'covered_digest') === '') return '';
+  const context = stage === '' ? '' : ` (${stage})`;
+  const unavailable = `⚠ phase ${pd.n}: could not check ${report} freshness${context}. Run gsd_run query verification.status "${relUnder(checkout, pd.pd)}" with a current GSD Core.\n`;
+  const gsd = cli();
+  if (gsd === null) return unavailable;
+  const result = run(gsd, ['query', 'verification.status', relUnder(checkout, pd.pd)], { cwd: checkout });
+  if (result.status !== 0) return unavailable;
+  try {
+    const output = result.stdout.trim();
+    // GSD Core spills large JSON responses to a temporary file.
+    const json = output.startsWith('@file:') ? readFileSync(output.slice('@file:'.length), 'utf8') : output;
+    const status = JSON.parse(json) as { status?: unknown; next_action?: unknown; staleCheckIndeterminate?: unknown } | null;
+    if (status?.staleCheckIndeterminate === true) return unavailable;
+    if (status?.status === 'passed' || status?.status === 'human_needed' || status?.status === 'gaps_found') return '';
+    if (status?.status !== 'stale') return unavailable;
+    const action = typeof status.next_action === 'string' && status.next_action.trim() !== ''
+      ? status.next_action.trim()
+      : `Run /gsd-execute-phase ${pd.n} to refresh this report.`;
+    return `⚠ phase ${pd.n}: ${report} is stale${context}.\n  ${action}\n`;
+  } catch {
+    return unavailable;
+  }
+}
+
 /**
  * gsd_finish_gates — the UI steps, then the test audit. ok = false: refuse.
  * `stderr` is everything bash wrote to stderr, in order.
@@ -974,6 +1004,7 @@ export function finishGates(mainCheckout: string, branch: string, worktree: stri
     if (ok) {
       const v = verifyDebtGate(g.wt, branch);
       stderr += v.stderr;
+      stderr += verificationFreshnessWarning(g.wt, branch);
       unverified = v.unverified;
     }
   }

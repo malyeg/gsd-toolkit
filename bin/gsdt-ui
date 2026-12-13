@@ -33,7 +33,7 @@
 #   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
 #   gsdt-ui approve [<N>] --waive "<reason>"
 #                                 record that the user chose not to look
-#   gsdt-ui sheet [<N>]            print the path of the sheet (<P>-SHOTS/index.html)
+#   gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
 #   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
 #                                 checks, no Node script); --skip "<reason>"
 #   gsdt-ui status [<N>]           design / layout / agreed / check / look / approval state
