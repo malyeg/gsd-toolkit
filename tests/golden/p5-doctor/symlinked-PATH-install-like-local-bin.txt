@@ -142,6 +142,10 @@ rc=1
 -> <W>/pkg/bin/gsdt-planning-merge
 ### ibin/gsdt-planning-repair
 -> <W>/pkg/bin/gsdt-planning-repair
+### ibin/gsdt-record-attempt
+-> <W>/pkg/bin/gsdt-record-attempt
+### ibin/gsdt-report-usage
+-> <W>/pkg/bin/gsdt-report-usage
 ### ibin/gsdt-repos
 -> <W>/pkg/bin/gsdt-repos
 ### ibin/gsdt-reqs
