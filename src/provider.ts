@@ -27,7 +27,7 @@ import {
 } from './rules-text.ts';
 import { claudeEnv, parseJson } from './claude-settings.ts';
 import type { JVal } from './claude-settings.ts';
-import { WIN } from './spawn.ts';
+import { WIN, spawnSyncX } from './spawn.ts';
 import { chomp, confGet, eolOf, git, gsdPkg, isExec, isFile, lf, toEol } from './common.ts';
 import type { Failure, Result } from './common.ts';
 import { hookPaths } from './hook-paths.ts';
@@ -110,15 +110,56 @@ export const CODEX_SESSION_VARS = ['CODEX_THREAD_ID', 'CODEX_SANDBOX'] as const;
 
 /**
  * Which agent runs this command: `claude`, `codex`, `custom`, or '' (not known). `GSD_SESSION_PROVIDER`
- * first (tests pin it; set but empty = not known), then Claude Code's own variables (both are set in a
- * command Claude Code runs), then Codex's. Never a guess beyond that.
+ * first (tests pin it; set but empty = not known), then the agents' own variables: Claude Code's (both
+ * are set in a command Claude Code runs), Codex's. Never a guess beyond that.
+ *
+ * Both kinds set = one agent was started from the other's shell (a Codex run from a Claude terminal
+ * inherits CLAUDECODE; a Claude run from Codex, CODEX_THREAD_ID): the nearest agent among this
+ * process's ancestors runs the command (`ancestors`, by `ps`). No answer from there (no `ps`,
+ * Windows): Claude's variables first, as before.
  */
-export function sessionProvider(env: NodeJS.ProcessEnv = process.env): string {
+export function sessionProvider(env: NodeJS.ProcessEnv = process.env, ancestors: () => string[] | null = processAncestors): string {
   const pinned = env.GSD_SESSION_PROVIDER;
   if (pinned !== undefined) return pinned === 'claude' || pinned === 'codex' || pinned === 'custom' ? pinned : '';
-  if ((env.CLAUDECODE ?? '') !== '' || (env.CLAUDE_CODE_ENTRYPOINT ?? '') !== '') return 'claude';
-  if (CODEX_SESSION_VARS.some((k) => (env[k] ?? '') !== '')) return 'codex';
+  const claude = (env.CLAUDECODE ?? '') !== '' || (env.CLAUDE_CODE_ENTRYPOINT ?? '') !== '';
+  const codex = CODEX_SESSION_VARS.some((k) => (env[k] ?? '') !== '');
+  if (claude && codex) {
+    for (const args of ancestors() ?? []) {
+      const a = agentOfArgs(args);
+      if (a !== '') return a;
+    }
+  }
+  if (claude) return 'claude';
+  if (codex) return 'codex';
   return '';
+}
+
+/** the agent a process's command line is ('' = neither): `claude`, `codex`, or their npm launchers */
+export function agentOfArgs(args: string): string {
+  const words = args.trim().split(/\s+/).slice(0, 2).map((w) => w.replace(/^.*[\\/]/, ''));
+  for (const w of words) {
+    if (/^codex(\.js|\.exe)?$/.test(w)) return 'codex';
+    if (/^claude(\.exe)?$/.test(w)) return 'claude';
+  }
+  if (/[\\/]@openai[\\/]codex[\\/]/.test(args)) return 'codex';
+  if (/[\\/]@anthropic-ai[\\/]claude-code[\\/]/.test(args)) return 'claude';
+  return '';
+}
+
+/** the command lines of this process's ancestors, nearest first (at most 40); null = no `ps` (Windows) */
+function processAncestors(): string[] | null {
+  if (WIN) return null;
+  const out: string[] = [];
+  let pid = process.ppid;
+  for (let i = 0; i < 40 && pid > 1; i++) {
+    const r = spawnSyncX('ps', ['-o', 'ppid=,args=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    if (r.status !== 0 || typeof r.stdout !== 'string') return out.length > 0 ? out : null;
+    const m = /^\s*([0-9]+)\s+(.*)$/.exec(r.stdout.trim());
+    if (!m) break;
+    out.push(m[2] as string);
+    pid = Number.parseInt(m[1] as string, 10);
+  }
+  return out;
 }
 
 export const SAME_AI_WARNING = 'the reviewer is the same AI as the builder';

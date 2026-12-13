@@ -24,6 +24,7 @@ import {
   reviewerPick,
   rulesText,
   sessionProvider,
+  agentOfArgs,
   startModeResolve,
 } from '../../src/provider.ts';
 import { commandOnPath } from '../../src/common.ts';
@@ -1161,7 +1162,15 @@ describe('the reviewer is never the builder\'s own AI (sessionProvider, reviewer
     assert.equal(sessionProvider({ CLAUDE_CODE_ENTRYPOINT: 'cli' }), 'claude');
     assert.equal(sessionProvider({ CODEX_THREAD_ID: 't1' }), 'codex');
     assert.equal(sessionProvider({ CODEX_SANDBOX: 'seatbelt' }), 'codex');
-    assert.equal(sessionProvider({ CLAUDECODE: '1', CODEX_THREAD_ID: 't1' }), 'claude', 'Claude Code\'s own variable first');
+    const both = { CLAUDECODE: '1', CODEX_THREAD_ID: 't1' };
+    assert.equal(sessionProvider(both, () => null), 'claude', 'both set, no ps: Claude Code\'s own variable first');
+    assert.equal(sessionProvider(both, () => ['/bin/zsh -c gsdt-flow-next 1', '/opt/homebrew/bin/codex exec --json hi', '-zsh', 'claude --name x']), 'codex', 'a Codex started from a Claude shell');
+    assert.equal(sessionProvider(both, () => ['bash', 'node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js -p hi', 'codex']), 'claude', 'a Claude started from a Codex shell');
+    assert.equal(sessionProvider(both, () => ['bash', 'make']), 'claude', 'no agent among the ancestors: as before');
+    assert.equal(sessionProvider({ CODEX_THREAD_ID: 't1' }, () => ['claude']), 'codex', 'one kind only: ps is not asked');
+    assert.equal(agentOfArgs('/Users/x/.nvm/versions/node/v24/bin/node /Users/x/.nvm/versions/node/v24/lib/node_modules/@openai/codex/bin/codex.js exec'), 'codex');
+    assert.equal(agentOfArgs('vim claude.md'), '');
+    assert.equal(agentOfArgs('gsdt-flow-next 1'), '');
     assert.equal(sessionProvider({ GSD_SESSION_PROVIDER: 'codex', CLAUDECODE: '1' }), 'codex', 'the pin wins');
     assert.equal(sessionProvider({ GSD_SESSION_PROVIDER: 'custom' }), 'custom');
     assert.equal(sessionProvider({ GSD_SESSION_PROVIDER: '', CLAUDECODE: '1' }), '', 'pinned empty = not known');

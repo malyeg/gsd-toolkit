@@ -22,6 +22,10 @@ Fixes from a test run of a new project (Claude and Codex).
   (`worktree.baseRef` is Claude's setting), and doctor no longer reports T034 there.
 - `gsdt-init`: when the planning session closes with the plan committed but not pushed, one
   line says so and names the push.
+- A Codex started from a Claude terminal (or a Claude from a Codex one) inherits the other's
+  variables and was taken for the other agent, so the plan review could pick the builder's own
+  AI. With both kinds set, the nearest agent among the command's parent processes now decides.
+- The rules say money, legal, privacy and product calls are always the owner's to make.
 
 ## 0.25.0
 

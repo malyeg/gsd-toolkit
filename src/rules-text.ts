@@ -138,6 +138,7 @@ printed before it. If the user does not understand, ask again shorter, with
 an example.
 When a step says stop, or wait for the user: ask in plain text and end your
 turn. Never assume the answer, also when your own defaults tell you to go on.
+Money, legal, privacy and product calls are the owner's: always ask.
 A command that needs the network (a review, a push) may be refused by your
 sandbox: ask the user to allow it; never skip the step or report it as done.
 `;
