@@ -291,7 +291,9 @@ function claimsIndependence(sheet: string): boolean {
   const prose = sheet.replace(/[*_`]/g, '');
   return Array.from(prose.matchAll(INDEPENDENCE_CLAIM)).some((claim) => {
     const prefix = prose.slice(0, claim.index);
-    return !/\b(?:no|not|never|without)\b[^.!?;:\n]*$/i.test(prefix);
+    if (/\b(?:no|not|never|without)\b[^.!?;:\n]*$/i.test(prefix)) return false;
+    const after = prose.slice(claim.index + claim[0].length);
+    return !/^\s+(?:(?:was|were|is|are)\s+(?:unavailable|missing|requested|declined|not\s+available)|(?:could|did)\s+not\s+(?:run|review))\b/i.test(after);
   });
 }
 

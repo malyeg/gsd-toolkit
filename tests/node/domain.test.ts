@@ -301,7 +301,7 @@ describe('gsdt-reqs sheet-review', () => {
     fails('appending the disclosure cannot excuse a contradictory claim', reqs(ph, ['approve', '7']));
     write(sheet, `${SHEET()}\n${disclosure}\n`);
     fails('putting the disclosure in the owner answers does not disclose it to the owner', reqs(ph, ['approve', '7']));
-    write(sheet, sheetWith(`The users have independent accounts. There was no independent reviewer.\n\n${disclosure}`)
+    write(sheet, sheetWith(`The users have independent accounts. There was no independent reviewer. Cross-AI review was unavailable.\n\n${disclosure}`)
       .replace('1b 2a', 'An independent reviewer was requested later. 1b 2a'));
     is('the corrected sheet checks', reqs(ph, ['sheet-review', '7', '--check']).status, 0);
     is('the corrected sheet can be approved with fresh answers', reqs(ph, ['approve', '7']).status, 0);
