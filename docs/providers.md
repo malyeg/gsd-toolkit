@@ -200,11 +200,13 @@ an error (a usage limit: Codex's "hit your usage limit", Claude's "hit your
 
 The reviewer is never meant to be the builder's own AI. `reviewerFor`
 (`src/provider.ts`) is the one answer to who reviews; the plan review, the gap
-review, the owner test and the guard all ask it. It knows which agent runs the
-command from `GSD_SESSION_PROVIDER` (`claude`, `codex`, `custom`; empty = not
-known), else Claude Code's own variables (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`),
-else Codex's (`CODEX_THREAD_ID`, `CODEX_SANDBOX`: not yet checked in a live
-session). It never guesses beyond that. With `review_provider` not set, the
+review, the owner test and the guard all ask it. Set `GSD_SESSION_PROVIDER` to `claude`, `codex` or `custom` to identify the
+agent running a toolkit command. Otherwise the toolkit reads the Claude Code
+and Codex session variables. If both are present, it checks the nearest agent
+in the process tree. If the sandbox blocks inspection or no agent can be
+identified, set `GSD_SESSION_PROVIDER` to the current builder for the review
+command. For example, inside Codex run
+`GSD_SESSION_PROVIDER=codex gsdt-reqs review 1`. With `review_provider` not set, the
 reviewer is the other agent: a Codex session gets `/gsd-review … --claude` and
 `gsdt-reqs review` runs `claude`. With `review_provider` set to the session's
 own agent, it is still used, but `gsdt-flow-next` puts "the reviewer is the

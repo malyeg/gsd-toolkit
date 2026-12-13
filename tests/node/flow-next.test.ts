@@ -542,7 +542,9 @@ test('domain steps: every step in order from a fresh claim; --all', () => {
   assert.match(ap, /^stop=write \.planning\/phases\/02-open-approvals\/02-REQS-SHEET\.md first \(the gsdt-domain skill, "The sheet and the yes"\) and commit it; then show it to the user and wait for the yes/m, 'no sheet yet: write it first');
   assert.match(ap, /then update \.planning\/phases\/02-open-approvals\/02-REQS-DRAFT\.md with what the answers change/, 'the answers reach the draft');
   assert.match(ap, /^then=gsdt-reqs approve 2, then commit$/m);
-  write(p('REQS-SHEET.md'), '# sheet\n\n## Your answers\n\nall recommended — the owner, 2026-12-07\n');
+  const disclosure = gsdt('reqs', ['sheet-review', '2'], { cwd: wt, env: denv });
+  assert.equal(disclosure.status, 0, disclosure.out);
+  write(p('REQS-SHEET.md'), `# sheet\n\n${disclosure.stdout.trim()}\n\n## Your answers\n\nall recommended — the owner, 2026-12-07\n`);
   const a = gsdt('reqs', ['approve', '2'], { cwd: wt, env: denv });
   assert.equal(a.status, 0, a.out);
   assert.equal(dstep(wt), 'discuss', 'approved → discuss');

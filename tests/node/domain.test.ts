@@ -280,6 +280,50 @@ describe('gsdt-reqs review', () => {
 const SHEET = (answers = '1b 2a — Mohamed, 2026-12-07'): string =>
   `# Phase 7 — what you are agreeing to\n\n## The story\n\n1. Sara at the desk…\n\n## Your decisions\n\n1. a) … b) …\n\n## Your answers\n\n${answers}\n`;
 
+describe('gsdt-reqs sheet-review', () => {
+  const sheetWith = (disclosure: string): string => SHEET().replace('## Your answers', `## Checked and closed\n\n${disclosure}\n\n## Your answers`);
+  it('requires an honest disclosure for the legacy Codex fallback', () => {
+    const ph = phase();
+    const review = path.join(ph.pd, '07-GAP-REVIEW.md');
+    const sheet = path.join(ph.pd, '07-REQS-SHEET.md');
+    is('publishes the fallback', reqs(ph, ['review', '7', '--from', ANSWER, '--reviewer', 'Codex (fallback: configured reviewer returned an empty response)']).status, 0);
+    write(review, reviewOf(ph).replace('fallback: yes\n', ''));
+    answerAll(ph, 2);
+    const printed = reqs(ph, ['sheet-review', '7']);
+    is('prints the recorded review disclosure', printed.status, 0);
+    const disclosure = printed.stdout.trim();
+    has('repeats the actual reason', disclosure, 'configured reviewer returned an empty response');
+    has('names the fallback without assuming its relationship to the writer', disclosure, 'A fallback reviewer reviewed the draft (Codex)');
+    write(sheet, sheetWith('One independent Codex reviewer found five gaps.'));
+    fails('rejects the misleading sheet before display', reqs(ph, ['sheet-review', '7', '--check']));
+    fails('rejects the misleading sheet at approval', reqs(ph, ['approve', '7']));
+    write(sheet, sheetWith(`One independent Codex reviewer found five gaps.\n\n${disclosure}`));
+    fails('appending the disclosure cannot excuse a contradictory claim', reqs(ph, ['approve', '7']));
+    write(sheet, `${SHEET()}\n${disclosure}\n`);
+    fails('putting the disclosure in the owner answers does not disclose it to the owner', reqs(ph, ['approve', '7']));
+    write(sheet, sheetWith(`The users have independent accounts. There was no independent reviewer.\n\n${disclosure}`)
+      .replace('1b 2a', 'An independent reviewer was requested later. 1b 2a'));
+    is('the corrected sheet checks', reqs(ph, ['sheet-review', '7', '--check']).status, 0);
+    is('the corrected sheet can be approved with fresh answers', reqs(ph, ['approve', '7']).status, 0);
+  });
+
+  it('names a configured same-AI reviewer, a fallback without a reason, and a second reviewer', () => {
+    const same = phase('light', 'review_provider = codex\n');
+    is('runs a configured same-AI reviewer', reqs(same, ['review', '7'], { GSD_SESSION_PROVIDER: 'codex' }).status, 0);
+    has('discloses configured same-AI review', reqs(same, ['sheet-review', '7']).stdout, 'configured reviewer used the same AI as the draft writer (codex)');
+    const fallback = phase();
+    is('hands in a fallback without a reason', reqs(fallback, ['review', '7', '--from', ANSWER, '--reviewer', 'Claude helper']).status, 0);
+    has('does not invent a reason', reqs(fallback, ['sheet-review', '7']).stdout, 'The reason was not recorded.');
+    const sameFallback = phase();
+    is('records a same-AI fallback', reqs(sameFallback, ['review', '7', '--from', ANSWER, '--reviewer', 'Codex (fallback: unavailable)'], { GSD_SESSION_PROVIDER: 'codex' }).status, 0);
+    has('discloses the corroborated same-AI fallback', reqs(sameFallback, ['sheet-review', '7']).stdout, 'same AI as the draft writer');
+    const full = phase('full');
+    is('runs the first review', reqs(full, ['review', '7']).status, 0);
+    is('adds the second review', reqs(full, ['review', '7', '--from', ANSWER, '--second', '--reviewer', 'Claude helper']).status, 0);
+    has('names both reviewers', reqs(full, ['sheet-review', '7']).stdout, 'First reviewer: codex. Second reviewer: Claude helper.');
+  });
+});
+
 describe('gsdt-reqs approve', () => {
   it('happy path: a reviewer finding changed the draft, the owner picked a non-recommended option', () => {
     const ph = phase();
@@ -331,6 +375,9 @@ describe('gsdt-reqs approve', () => {
     is('full phase, no second: line → refused', nf.status, 1);
     has('…says why', nf.stderr, 'second review');
     is('--no-second', reqs(f, ['review', '7', '--no-second', 'the user said one is enough']).status, 0);
+    const disclosure = reqs(f, ['sheet-review', '7']).stdout.trim();
+    has('the sheet tells the owner why the second review was omitted', disclosure, 'the user said one is enough');
+    write(path.join(f.pd, '07-REQS-SHEET.md'), SHEET().replace('## Your answers', `## Checked and closed\n\n${disclosure}\n\n## Your answers`));
     is('then approve', reqs(f, ['approve', '7']).status, 0);
     const own = phase();
     rmSync(path.join(own.pd, '07-REQS-DRAFT.md'));

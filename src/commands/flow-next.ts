@@ -18,7 +18,7 @@ import { chomp, commitTime, confGet, findMain, git, GsdExit, isDir, isFile, lf, 
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
-import { GSD_GEMINI_GONE, REVIEWER_CHOICES, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, sessionProvider } from '../provider.ts';
+import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, sessionProvider } from '../provider.ts';
 import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
@@ -301,7 +301,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const REV = reviewerFor(REPO, sessionProvider(env));
   const RP = REV.reviewer;
   if (providerGone(RP)) fail(64, `review_provider = gemini: ${GSD_GEMINI_GONE}; set review_provider to ${REVIEWER_CHOICES} in .gsd.conf (agy = Gemini models)`);
-  if (!reviewerKnown(RP)) fail(64, `invalid review_provider '${RP}'; use ${REVIEWER_CHOICES}`);
+  if (RP !== '' && !reviewerKnown(RP)) fail(64, `invalid review_provider '${RP}'; use ${REVIEWER_CHOICES}`);
   if (N === '') {
     const r = git(REPO, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const br = chomp(r.stdout);
@@ -338,6 +338,13 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   let emitted = 0;
   const emit = (step: string, run: string, then: string, stop: string, note0: string): void => {
     // the steps a reviewer does: a reviewer that is the builder's own AI is said first (words, never a gate)
+    const needsReviewer = run !== '' && RP === '' && (step === 'gap-review' || step === 'review');
+    if (needsReviewer) {
+      run = '';
+      then = '';
+      stop = REVIEW_PROVIDER_AMBIGUOUS;
+      note0 = '';
+    }
     const note = REV.warning !== '' && (step === 'gap-review' || step === 'review' || step === 'acceptance') ? `${REV.warning} (review_provider = ${RP}, and ${RP} runs this session): name another reviewer in .gsd.conf, or remove the key.${note0 !== '' ? ` ${note0}` : ''}` : note0;
     // --all is a preview, not authorization to execute future steps. Location
     // was checked above; the current executable step is checked on normal calls.
@@ -354,7 +361,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     // a Codex session that gsdt-start watches: a new step in a big context (or `execute` on
     // another model) starts in a fresh session (src/flow-fresh.ts freshNeed, the one answer).
     // No launch record, not Codex, or any read failing: null, and the output is as it always was.
-    const fr = ALL ? null : freshFor(REPO, step, env);
+    const fr = ALL || needsReviewer ? null : freshFor(REPO, step, env);
     const fresh = fr !== null && fr.fresh ? fr : null;
     const stopOut = fresh !== null ? freshStop(step) : stop;
     if (JSON_) {
@@ -572,11 +579,11 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   let revBad = '';
   // a phase past the review (a plan ran, or the replan happened: planReviewPast, src/common.ts) keeps
   // the old answer for a file with no reviewer section (never pulled back)
-  if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP, planReviewPast(REPO, pd, P)) ?? '');
+  if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP || confGet(REPO, 'review_provider'), planReviewPast(REPO, pd, P)) ?? '');
   if (!has('REVIEWS.md') || revBad !== '') {
     const flag = providerReviewFlag(RP);
     const reviewRun = flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
-    let reviewNote = `independent reviewer: ${RP}; external gsd-review capability required for automatic delegation. If unavailable, hand off the plans to a separate reviewer session and record ${P}-REVIEWS.md; never skip the gate.`;
+    let reviewNote = RP === '' ? '' : `independent reviewer: ${RP}; external gsd-review capability required for automatic delegation. If unavailable, hand off the plans to a separate reviewer session and record ${P}-REVIEWS.md; never skip the gate.`;
     // A rerun costs a full review, and a large file may be a real one this check
     // misread: have it looked at first.
     if (revBad !== '') {
@@ -657,7 +664,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const commitBoth = `commit ${arel} and ${relPd}/${P}-ACCEPTANCE-TESTS.md`;
     const fallback = `Exit 3 = it could not run (${arel} says why: status: error). A reviewer with no run of its own (agy, custom), or one that cannot run here: a fresh helper that has not seen the code takes the room (how to start one: gsdt-rules helper): gsdt-accept run ${N} --print-brief, then gsdt-accept run ${N} --from <file> --reviewer "<agent> (fallback: <why>)", once per reviewer stage; if no helper can run, tell the user and stop`;
     const aLoad = `${skillLoadText('gsdt-domain', 'gsdt-domain skill')}. Then its part accept`;
-    const what = `the owner test: the reviewer (${RP}) plays the business owner who never saw the code — it writes test scenarios from the requirements, they are walked in a browser in this worktree (start the app first), and it judges the pictures`;
+    const what = `the owner test: the reviewer${RP === '' ? '' : ` (${RP})`} plays the business owner who never saw the code — it writes test scenarios from the requirements, they are walked in a browser in this worktree (start the app first), and it judges the pictures`;
     const overrule = `take the line to the owner and, after the owner's yes, record it: gsdt-accept overrule ${N} <A-id> --by "<who>: <why>". Never argue with the reviewer in the file`;
     if (lookOpen && !AS.open) emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `after the look: ${aLoad}: ${what}`);
     else if (lookOpen) emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `after the look — ${AS.why}: ${aLoad}: ${what}`);

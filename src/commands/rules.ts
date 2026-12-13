@@ -5,7 +5,7 @@
 // stdin is read (only its cwd is used), nothing goes to stderr, and it always returns 0.
 import { readSync } from 'node:fs';
 import { skillFileOf, skillNames, chomp, findMain, flowMode, base, wtdir, confProviders, isDir, isFile, toolkitRepo } from '../common.ts';
-import { modelValidate, repoValues, rulesText, sessionProvider } from '../provider.ts';
+import { modelValidate, repoValues, rulesText, REVIEW_PROVIDER_AMBIGUOUS, sessionProvider } from '../provider.ts';
 import { HELPER_CLAUDE, HELPER_CODEX, HELPER_OTHER } from '../rules-text.ts';
 import { uiGates } from '../ui.ts';
 import { domainSeeded } from '../domain.ts';
@@ -142,6 +142,10 @@ function helperMain(argv: string[]): number {
   if (argv.length === 2 && argv[0] === '--provider' && ['claude', 'codex', 'custom'].includes(argv[1] as string)) agent = argv[1] as string;
   else if (argv.length > 0) {
     err('gsdt-rules: helper [--provider claude|codex|custom] (see --help)\n');
+    return 64;
+  }
+  if (agent === 'ambiguous') {
+    err(`gsdt-rules helper: ${REVIEW_PROVIDER_AMBIGUOUS}, or select the current agent with --provider.\n`);
     return 64;
   }
   // know-how, not repo state: outside a set-up repo there is no key, so no -m

@@ -58,8 +58,8 @@ Three commands do the file work; this skill holds the know-how:
   `fold`, `resolve <key> [--keep <n>]`.
 - `gsdt-reqs` — a phase's requirements, in the phase worktree:
   `review <N>` (`--print-brief`; `--from <file> --reviewer "<who>"`;
-  `--from <file> --second --reviewer "<who>"`; `--no-second "<who said it: their words>"`) and
-  `approve <N>`.
+  `--from <file> --second --reviewer "<who>"`; `--no-second "<who said it: their words>"`),
+  `sheet-review <N> [--check]`, and `approve <N>`.
 - `gsdt-accept` — the owner test, in the phase worktree: `run <N>`
   (`--fresh`; `--print-brief`; `--from <file> --reviewer "<who> (fallback: <why>)"`),
   `overrule <N> <A-id> --by "<who>: <why>"`, `status <N>`; and `audit`, for a
@@ -384,18 +384,20 @@ it tired: short plain words, no code names, no file paths, about 900 words.
    "If you pick the other: …", who else must agree. Biggest first. Show each
    decision with its example in plain words (EX-<n>): what happens to the
    person with each option.
-5. **Checked and closed** — who reviewed (one reviewer or two; if a `full`
-   phase had only one, say why), and what they found that is fixed now. When
-   the review's `reviewer:` line says `fallback`, say it plainly: the other AI
-   could not review (and why), so a fresh helper of the same AI that wrote the
-   draft did. Never call that review independent or "cross-AI".
+5. **Checked and closed** — run `gsdt-reqs sheet-review <N>` and copy the
+   printed review disclosure as a standalone paragraph. Describe the
+   findings you fixed below it. Use the disclosure for reviewer names,
+   the number of reviews, and any reason a reviewer could not run.
 6. **Needs a real expert** — what, and who.
 
 End with how to answer ("1a 2b … or: all recommended"). This one page with one
 answer line is the exception to "one question at a time"; a follow-up question
 goes one at a time again.
 
-Commit it, then show it. He may ask "what about X?": answer from the briefing
+Run `gsdt-reqs sheet-review <N> --check` before showing the sheet, including
+when resuming. If the sheet misrepresented who reviewed, replace that claim
+and ask for a new answer on the corrected sheet. Commit the checked sheet,
+then show it. He may ask "what about X?": answer from the briefing
 and fix the draft. Settle the big unknowns before you ask for a blanket yes.
 
 After his answers:

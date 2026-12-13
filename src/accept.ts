@@ -18,7 +18,7 @@ import path from 'node:path';
 import { acceptanceProblem, commandOnPath, confGet, findMain, GAP_USAGE_LIMIT_RE, isDir, isFile, lf, phaseDir } from './common.ts';
 import { judgeBrief, sendBack, testsBrief } from './accept-text.ts';
 import { domainToday } from './domain.ts';
-import { reviewerRun, roomWallCheckArgv } from './provider.ts';
+import { REVIEW_PROVIDER_AMBIGUOUS, reviewerRun, roomWallCheckArgv } from './provider.ts';
 import type { ReviewerRoom } from './provider.ts';
 import { spawnSyncX as spawnSync } from './spawn.ts';
 import { TASK_WIDTHS, uiCheckList, uiExempt, uiField, uiFm, uiGates, uiPhaseScreens, uiTasks, uiTasksText } from './ui.ts';
@@ -1392,6 +1392,7 @@ export function acceptRecordError(paths: AcceptPaths, o: { n: string; p: string;
 
 /** run the reviewer once in the room; the answer, or AcceptCannot */
 export function acceptAsk(rp: string, room: string, brief: string, wall: ReviewerRoom, secrets: string[], next: string): string {
+  if (rp === '') throw new AcceptCannot('ambiguous-provider', REVIEW_PROVIDER_AMBIGUOUS, '');
   const tmp = mkdtempSync(path.join(tmpdir(), 'gsdt-accept-'));
   try {
     const outFile = path.join(tmp, 'answer.md');

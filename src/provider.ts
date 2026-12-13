@@ -109,14 +109,14 @@ export function providerReviewFlag(p: string): string | null {
 export const CODEX_SESSION_VARS = ['CODEX_THREAD_ID', 'CODEX_SANDBOX'] as const;
 
 /**
- * Which agent runs this command: `claude`, `codex`, `custom`, or '' (not known). `GSD_SESSION_PROVIDER`
- * first (tests pin it; set but empty = not known), then the agents' own variables: Claude Code's (both
- * are set in a command Claude Code runs), Codex's. Never a guess beyond that.
+ * Which agent runs this command: `claude`, `codex`, `custom`, `ambiguous`, or '' (no markers).
+ * An explicit `GSD_SESSION_PROVIDER` wins (an empty value means no known provider). Otherwise
+ * use Claude Code's and Codex's own variables.
  *
  * Both kinds set = one agent was started from the other's shell (a Codex run from a Claude terminal
  * inherits CLAUDECODE; a Claude run from Codex, CODEX_THREAD_ID): the nearest agent among this
- * process's ancestors runs the command (`ancestors`, by `ps`). No answer from there (no `ps`,
- * Windows): Claude's variables first, as before.
+ * process's ancestors runs the command. When ancestry is unavailable (including inside some
+ * sandboxes and on Windows), leave the provider ambiguous.
  */
 export function sessionProvider(env: NodeJS.ProcessEnv = process.env, ancestors: () => string[] | null = processAncestors): string {
   const pinned = env.GSD_SESSION_PROVIDER;
@@ -125,42 +125,65 @@ export function sessionProvider(env: NodeJS.ProcessEnv = process.env, ancestors:
   const codex = CODEX_SESSION_VARS.some((k) => (env[k] ?? '') !== '');
   if (claude && codex) {
     for (const args of ancestors() ?? []) {
-      const a = agentOfArgs(args);
-      if (a !== '') return a;
+      const agent = agentOfArgs(args);
+      if (agent !== '') return agent;
     }
+    return 'ambiguous';
   }
   if (claude) return 'claude';
   if (codex) return 'codex';
   return '';
 }
 
-/** the agent a process's command line is ('' = neither): `claude`, `codex`, or their npm launchers */
-export function agentOfArgs(args: string): string {
-  const words = args.trim().split(/\s+/).slice(0, 2).map((w) => w.replace(/^.*[\\/]/, ''));
-  for (const w of words) {
-    if (/^codex(\.js|\.exe)?$/.test(w)) return 'codex';
-    if (/^claude(\.exe)?$/.test(w)) return 'claude';
-  }
-  if (/[\\/]@openai[\\/]codex[\\/]/.test(args)) return 'codex';
-  if (/[\\/]@anthropic-ai[\\/]claude-code[\\/]/.test(args)) return 'claude';
+function agentOfExecutable(path: string): string {
+  const name = path.split(/[\\/]/).at(-1) ?? '';
+  if (/^codex(?:-(?:aarch64|x86_64)-(?:apple-darwin|unknown-linux-(?:gnu|musl)))?(?:\.exe)?$/.test(name)) return 'codex';
+  if (/^claude(?:\.exe)?$/.test(name) || /(?:^|\/)\.local\/share\/claude\/versions\/[0-9]+\.[0-9]+\.[0-9]+$/.test(path)) return 'claude';
   return '';
 }
 
-/** the command lines of this process's ancestors, nearest first (at most 40); null = no `ps` (Windows) */
+/** the agent a process's command line is ('' = neither): `claude`, `codex`, or their npm launchers */
+export function agentOfArgs(args: string): string {
+  // Inspect the executable, or Node's entry script. Shell arguments and prompt text can
+  // contain names and package paths for either agent.
+  const match = /^(?:"([^"]+)"|'([^']+)'|(\S+))(?:\s+([\s\S]*))?$/.exec(args.trim());
+  const executable = match?.[1] ?? match?.[2] ?? match?.[3] ?? '';
+  const native = agentOfExecutable(executable);
+  if (native !== '') return native;
+  if (!/(?:^|[\\/])node(?:\.exe)?$/.test(executable)) return '';
+  const script = /^(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(match?.[4] ?? '');
+  const entry = (script?.[1] ?? script?.[2] ?? script?.[3] ?? '').replace(/\\/g, '/');
+  if (/(?:^|\/)@openai\/codex\/bin\/codex\.js$/.test(entry)) return 'codex';
+  if (/(?:^|\/)@anthropic-ai\/claude-code\/cli\.js$/.test(entry)) return 'claude';
+  return '';
+}
+
+/** Walk up to 40 ancestors. Read only the executable except when Node wraps an agent CLI. */
 function processAncestors(): string[] | null {
   if (WIN) return null;
-  const out: string[] = [];
+  const ps = (columns: string, pid: number): string => {
+    const result = spawnSyncX('ps', ['-ww', '-o', columns, '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 1000 });
+    return result.status === 0 ? result.stdout.trim() : '';
+  };
   let pid = process.ppid;
   for (let i = 0; i < 40 && pid > 1; i++) {
-    const r = spawnSyncX('ps', ['-o', 'ppid=,args=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    if (r.status !== 0 || typeof r.stdout !== 'string') return out.length > 0 ? out : null;
-    const m = /^\s*([0-9]+)\s+(.*)$/.exec(r.stdout.trim());
-    if (!m) break;
-    out.push(m[2] as string);
-    pid = Number.parseInt(m[1] as string, 10);
+    const row = /^([0-9]+)\s+([\s\S]*)$/.exec(ps('ppid=,comm=', pid));
+    if (!row) return null;
+    const command = row[2] as string;
+    // comm has only the executable, so spaces in a bundle path do not need quoting.
+    const native = agentOfExecutable(command);
+    if (native !== '') return [native];
+    if (/(?:^|[\\/])node(?:\.exe)?$/.test(command)) {
+      const args = ps('args=', pid);
+      if (args === '') return null;
+      if (agentOfArgs(args) !== '') return [args];
+    }
+    pid = Number.parseInt(row[1] as string, 10);
   }
-  return out;
+  return null;
 }
+
+export const REVIEW_PROVIDER_AMBIGUOUS = 'both Claude and Codex session markers are set and the current agent could not be identified. Set GSD_SESSION_PROVIDER to the agent running this session (claude or codex), then run the command again';
 
 export const SAME_AI_WARNING = 'the reviewer is the same AI as the builder';
 
@@ -168,9 +191,11 @@ export const SAME_AI_WARNING = 'the reviewer is the same AI as the builder';
  * THE answer to "who reviews" for a `review_provider` value (`key`, '' = not set) and the session's
  * agent (`sessionProvider`). Not set: the other agent (`claude` for a Codex session, `codex` for a
  * Claude session or one not known). Set: that value, as written (the callers still check it is a
- * reviewer); set to the session's own agent, it is used and `warning` says so (a warning, never a gate).
+ * reviewer); set to the session's own agent, it is used and `warning` says so. An ambiguous
+ * session cannot select Claude or Codex until the builder is identified; its reviewer is ''.
  */
 export function reviewerPick(key: string, session: string): { reviewer: string; warning: string } {
+  if (session === 'ambiguous' && (key === '' || key === 'claude' || key === 'codex')) return { reviewer: '', warning: '' };
   if (key === '') return { reviewer: session === 'codex' ? 'claude' : 'codex', warning: '' };
   return { reviewer: key, warning: session !== '' && key === session ? SAME_AI_WARNING : '' };
 }

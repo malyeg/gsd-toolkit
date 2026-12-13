@@ -24,13 +24,14 @@ Fixes from a test run of a new project (Claude and Codex).
   line says so and names the push.
 - A Codex started from a Claude terminal (or a Claude from a Codex one) inherits the other's
   variables and was taken for the other agent, so the plan review could pick the builder's own
-  AI. With both kinds set, the nearest agent among the command's parent processes now decides.
+  AI. With both kinds set, the nearest identifiable agent among the parent processes decides.
+  When the builder is still ambiguous, the review waits for an explicit session provider.
 - The rules say money, legal, privacy and product calls are always the owner's to make.
 - `.claude/worktrees/` and `.planning/state.json` are ignored (bootstrap's `.gitignore`, and the clone's exclude list at each
   `gsdt-start`): gsd-core leaves files there (its executors' worktrees, its rebuilt state), for every agent, and `gsdt-finish` refused
   the phase for them.
-- The `gsdt-domain` skill: when the gap review was a fallback (the other AI could not run), the
-  owner's sheet says so and never calls that review independent.
+- Requirements sheets disclose a fallback using the recorded gap review. Approval checks
+  the disclosure before accepting the owner's answers.
 - `gsdt-rules helper` (Codex): ask the user first, naming what goes to the fresh Codex helper, and
   quote that yes when asking to run outside the sandbox; a refused run is not tried again. Codex's
   own check refused the helper three times when the yes named only Claude, and the turn died.

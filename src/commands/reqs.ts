@@ -13,7 +13,7 @@ import { briefingLevel, DOMAIN_DIR, domainGate, domainHash, domainHashFile, doma
 import { cli, phasePlace as cliPhasePlace, Quit, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace as DomainPhasePlace } from '../domain-cli.ts';
 import { reviewBrief } from '../domain-text.ts';
-import { reviewerFor, reviewerRun, sessionProvider } from '../provider.ts';
+import { REVIEW_PROVIDER_AMBIGUOUS, reviewerFor, reviewerRun, sessionProvider } from '../provider.ts';
 import { spawnSyncX as spawnSync } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
 
@@ -37,6 +37,9 @@ Usage:
                      a full phase: no second review — only on the user's
                      word; otherwise hand in a second review of the current
                      draft
+  gsdt-reqs sheet-review [<N>] [--check]
+                     print the review disclosure to copy into the owner's
+                     sheet, or check the sheet before showing it
   gsdt-reqs approve [<N>]
                      after the owner's yes: write <P>-SPEC-APPROVAL.md and
                      rename the draft to <P>-SPEC.md (or record a changed SPEC)
@@ -52,7 +55,7 @@ Usage:
   <N>      phase number; default: from the current phase-<N>-* branch
   --repo   the checkout to work in (default: the current one)
 
-All three run only in the phase's own phase-<N>-* worktree.
+All commands run only in the phase's own phase-<N>-* worktree.
 
 approve refuses a draft that has not changed since the owner's answers were
 recorded in the sheet (the draft just before the last commit that changed
@@ -129,6 +132,7 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
   const fallbackNext = `start a fresh helper (how to start one: gsdt-rules helper) that has not seen the draft being made, give it the text of gsdt-reqs review ${n} --print-brief, save its answer to a file, then: gsdt-reqs review ${n} --from <file> --reviewer "<your agent> (fallback: <why>)"`;
 
   // --no-second: a full phase says why there is no second review
+  if (/[\r\n]/.test(o.reviewer) || /[\r\n]/.test(o.noSecond)) usage('reviewer names and reasons must each fit on one line');
   if (o.noSecondSet) {
     if (o.noSecond.trim() === '') usage('--no-second needs a reason: gsdt-reqs review <N> --no-second "<why>"');
     const why = gapReviewProblem(reviewFile);
@@ -186,9 +190,13 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
     answer = readFromFile(o.from);
     reviewer = o.reviewer.trim();
     fallback = true;
+    const author = sessionProvider();
+    sameAi = (author === 'codex' || author === 'claude') &&
+      reviewer.toLowerCase().split(/[\s(]/, 1)[0] === author;
   } else {
     const rv = reviewerFor(main, sessionProvider());
     const rp = rv.reviewer;
+    if (rp === '') usage(REVIEW_PROVIDER_AMBIGUOUS);
     if (rv.warning !== '') {
       err(`⚠ gsdt-reqs review: ${rv.warning} (review_provider = ${rp}, and ${rp} runs this session); name another reviewer in .gsd.conf, or remove the key\n`);
       sameAi = true;
@@ -230,7 +238,7 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
     ['reviewer', reviewer],
     ['date', domainToday()],
   ];
-  // the reviewer is the builder's own AI: said in the file too (words, never a gate)
+  if (fallback) head.push(['fallback', 'yes']);
   if (sameAi) head.push(['same-ai', 'yes']);
   if (fallback && level === 'full') {
     head.push(['second', "none — the first review is a fallback: the repo's reviewer could not run, and two helpers of one agent are not two different readers"]);
@@ -274,6 +282,81 @@ function readFromFile(f: string): string {
   return readText(f);
 }
 
+// ── owner-facing review disclosure ──────────────────────────────────────────
+
+const REVIEW_DISCLOSURE_PREFIX = 'Review disclosure: ';
+const INDEPENDENCE_CLAIM = /\b(?:independent|cross[\s\p{Pd}]*ai|external|unaffiliated)\s+(?:(?:Claude|Codex|AI|human)\s+)?review(?:ers?|s)?\b|\b(?:reviewed|checked)\s+independently\b/giu;
+
+function claimsIndependence(sheet: string): boolean {
+  const prose = sheet.replace(/[*_`]/g, '');
+  return Array.from(prose.matchAll(INDEPENDENCE_CLAIM)).some((claim) => {
+    const prefix = prose.slice(0, claim.index);
+    return !/\b(?:no|not|never|without)\b[^.!?;:\n]*$/i.test(prefix);
+  });
+}
+
+function reviewDisclosure(review: string): { line: string; required: boolean; limited: boolean } {
+  const { header, hasSecondPart, parts } = gapReviewParse(review);
+  const name = header.get('reviewer') ?? '';
+  const second = header.get('second') ?? '';
+  const legacyFallback = /\s*\(fallback(?:\s*:\s*([\s\S]*?))?\)\s*$/i.exec(name);
+  const fallback = header.get('fallback') === 'yes' || legacyFallback !== null ||
+    /^none\s*—\s*the first review is a fallback\b/i.test(second);
+  const sameAi = header.get('same-ai') === 'yes';
+  const reviewerName = (legacyFallback ? name.slice(0, legacyFallback.index) : name).trim() || 'Name not recorded';
+  const fallbackWhy = legacyFallback?.[1]?.trim();
+  let disclosure: string;
+  if (fallback) {
+    const helper = sameAi ? 'A helper using the same AI as the draft writer' : 'A fallback reviewer';
+    disclosure = `The configured reviewer could not review. ${fallbackWhy ? `Recorded reason: ${fallbackWhy}.` : 'The reason was not recorded.'} ${helper} reviewed the draft (${reviewerName}).`;
+  } else if (sameAi) {
+    disclosure = `The configured reviewer used the same AI as the draft writer (${reviewerName}).`;
+  } else {
+    disclosure = `First reviewer: ${reviewerName}.`;
+  }
+  if (hasSecondPart) {
+    disclosure += ` Second reviewer: ${second || parts[1]?.who || 'name not recorded'}.`;
+  } else if (second !== '') {
+    const reason = /^none\s*(?:[—–-]\s*)?/i.test(second) ? second.replace(/^none\s*(?:[—–-]\s*)?/i, '') : '';
+    disclosure += ` There was no second review. ${reason ? `Recorded reason: ${reason}.` : 'The reason was not recorded.'}`;
+  }
+  return {
+    line: REVIEW_DISCLOSURE_PREFIX + disclosure,
+    required: fallback || sameAi || hasSecondPart || second !== '' || name === '',
+    limited: fallback || sameAi || name === '',
+  };
+}
+
+function checkSheetDisclosure(sheet: string, disclosure: ReturnType<typeof reviewDisclosure>, n: string, strict = false): void {
+  const lines = lf(sheet).replace(ANSWERS_RE, '').split('\n');
+  const declarations = lines.filter((line) => line.trimStart().startsWith(REVIEW_DISCLOSURE_PREFIX));
+  if (disclosure.limited && claimsIndependence(lines.filter((line) => line !== disclosure.line).join('\n'))) {
+    die(`the sheet claims reviewer independence that the review record does not establish. Remove the claim, run gsdt-reqs sheet-review ${n}, and show the corrected sheet to the owner for a new answer`);
+  }
+  if (strict || disclosure.required || declarations.length > 0) {
+    if (declarations.length !== 1 || declarations[0] !== disclosure.line) {
+      die(`the sheet must contain the current review disclosure as a standalone line. Run gsdt-reqs sheet-review ${n}, replace the old text, and show the corrected sheet to the owner for a new answer`);
+    }
+  }
+}
+
+function doSheetReview(repo: string, n0: string, check: boolean): number {
+  const { n, pd, p, rel } = phasePlace(repo, n0, 'sheet-review');
+  const review = `${pd}/${p}-GAP-REVIEW.md`;
+  const problem = gapReviewProblem(review);
+  if (problem !== null) die(`${rel(review)} does not count yet (${problem})`);
+  const disclosure = reviewDisclosure(readText(review));
+  if (!check) {
+    say(disclosure.line);
+    return 0;
+  }
+  const sheet = `${pd}/${p}-REQS-SHEET.md`;
+  if (!isFile(sheet)) die(`no ${rel(sheet)}: write the sheet first`);
+  checkSheetDisclosure(readText(sheet), disclosure, n, true);
+  say(`✔ ${rel(sheet)} has the current review disclosure`);
+  return 0;
+}
+
 // ── approve ─────────────────────────────────────────────────────────────────
 
 function doApprove(repo: string, n0: string, asWritten: string | null): number {
@@ -315,7 +398,9 @@ function doApprove(repo: string, n0: string, asWritten: string | null): number {
     if (gitIgnored(top, x)) die(`${rel(x)} is git-ignored: it would be lost with the worktree`);
   }
   if (!isFile(sheet)) die(`no ${rel(sheet)}: write the sheet, show it to the user, and write the answers under ## Your answers first`);
-  if (answersOf(readText(sheet)) === '') {
+  const sheetText = readText(sheet);
+  checkSheetDisclosure(sheetText, reviewDisclosure(readText(review)), n);
+  if (answersOf(sheetText) === '') {
     die(`${rel(sheet)} has no answers under ## Your answers: show the sheet to the user, write the answers in their words with the date, then approve`);
   }
   // the owner's answers reach the draft: it must differ from the draft as it was just before the
@@ -429,6 +514,7 @@ function run(argv: string[]): number {
   let n = '';
   const ro: ReviewOpts = { from: '', second: false, reviewer: '', noSecond: '', noSecondSet: false, printBrief: false };
   let asWritten: string | null = null;
+  let checkSheet = false;
   const need = (i: number, what: string): string => {
     const v = args[i + 1];
     if (v === undefined) usage(`${args[i]} needs ${what}`);
@@ -456,6 +542,9 @@ function run(argv: string[]): number {
       case '--print-brief':
         ro.printBrief = true;
         break;
+      case '--check':
+        checkSheet = true;
+        break;
       case '--as-written':
         asWritten = need(i++, 'a reason');
         if (asWritten.trim() === '') usage('--as-written needs a reason: gsdt-reqs approve <N> --as-written "<why>"');
@@ -471,6 +560,7 @@ function run(argv: string[]): number {
         n = a;
     }
   }
+  if (checkSheet && sub !== 'sheet-review') usage('--check goes with sheet-review');
   switch (sub) {
     case 'review': {
       const modes = [ro.printBrief, ro.noSecondSet, ro.from !== ''].filter(Boolean).length;
@@ -480,11 +570,12 @@ function run(argv: string[]): number {
     }
     case 'approve':
       return doApprove(repo, n, asWritten);
+    case 'sheet-review':
     case 'examples':
-      if (ro.from !== '' || ro.second || ro.reviewer !== '' || ro.noSecondSet || ro.printBrief || asWritten !== null) usage('examples takes only [<N>] and --repo');
-      return doExamples(repo, n);
+      if (ro.from !== '' || ro.second || ro.reviewer !== '' || ro.noSecondSet || ro.printBrief || asWritten !== null) usage(`${sub} takes only [<N>] and --repo${sub === 'sheet-review' ? ' and --check' : ''}`);
+      return sub === 'sheet-review' ? doSheetReview(repo, n, checkSheet) : doExamples(repo, n);
     default:
-      return usage(`unknown subcommand: ${sub} (review, approve, examples)`);
+      return usage(`unknown subcommand: ${sub} (review, sheet-review, approve, examples)`);
   }
 }
 

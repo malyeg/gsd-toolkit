@@ -19,7 +19,7 @@ import { uiAgree, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPha
 import { domainGate, exampleCoverage } from './domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from './stack.ts';
 import { acceptStep } from './accept.ts';
-import { reviewerFor, sessionProvider } from './provider.ts';
+import { REVIEW_PROVIDER_AMBIGUOUS, reviewerFor, sessionProvider } from './provider.ts';
 
 export type GuardResult = { rc: number; stdout: string; stderr: string };
 export type GuardOpts = {
@@ -481,11 +481,15 @@ export function guard(opts: GuardOpts): GuardResult {
       if ((r = screensWait())) return r;
       break;
     }
+    case 'gsd-review': {
+      if (reviewerFor(main, sessionProvider(env)).reviewer === '') return block(`BLOCKED: ${REVIEW_PROVIDER_AMBIGUOUS}`);
+      break;
+    }
     case 'gsd-execute-phase': {
       if (` ${args} `.includes(' --gaps-only ')) break;
       if ((r = stackWaits())) return r;
       if ((r = need('REVIEWS.md', 'the cross-AI plan review', `/gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews`))) return r;
-      const rp = reviewerFor(main, sessionProvider(env)).reviewer;
+      const rp = reviewerFor(main, sessionProvider(env)).reviewer || confGet(main, 'review_provider');
       // a phase past the review (planReviewPast: a plan ran, or the replan happened) keeps the old
       // answer for a file with no reviewer section
       const why = reviewsProblem(`${pdir}/${P}-REVIEWS.md`, rp, planReviewPast(dir, pdir, P));
