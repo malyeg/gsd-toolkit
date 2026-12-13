@@ -55,14 +55,19 @@ checker, a reviewer): wait for its result. In a headless run (`claude -p`,
 task handle, wait on it until completion and read the result before ending
 the turn or advancing the flow.
 
-A step that names a toolkit skill starts by loading that skill, whole, before
-any other work of the step — again in each new session, and also when the step
-is only the fixing and answering after a review. The skills: `gsdt-domain` for
-`study`, `draft`, `gap-review`, `approve`, `keep` and `acceptance`; `gsdt-ux`
-for `design-system`, `layout` and `ui-look`; `gsdt-stack` for `stack`. Use your
-skill mechanism; with none, read the whole file (`gsdt-domain skill`, or
-`gsdt-rules skill <name>`, prints its path). Reading a few lines of it with
-grep is not loading it.
+Before working on a step that names a toolkit skill, check
+`gsdt-rules skill <name> --version`. Reuse it when you previously read the
+whole skill at that version and still have it in this session's context.
+Otherwise read the whole file at the path printed by `gsdt-rules skill <name>`.
+Reload after a version change, in a new session, or whenever the full skill or
+its version was lost, including after compaction. Keep the loaded version in
+your current context. Run `gsdt-flow-next <N>` again after every state change.
+Its current output determines the gate, even when the next step uses the same
+skill or has the same name.
+
+Use `gsdt-domain` for `study`, `draft`, `gap-review`, `approve`, `keep` and
+`acceptance`, `gsdt-ux` for `design-system`, `layout` and `ui-look`, and
+`gsdt-stack` for `stack`.
 
 | step | what you do |
 |---|---|

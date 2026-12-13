@@ -15,9 +15,10 @@ against what was agreed, as he would before saying yes.
 
 Start it through the active provider's skill mechanism (Claude:
 `/gsdt-domain seed | study | draft | review | keep | accept …`; Codex: `$gsdt-domain …`).
-In a flow step, load the whole skill first, then follow the part the step
-names. An agent with no skill mechanism reads the whole file (`gsdt-domain
-skill` prints its path).
+In a flow step, check `gsdt-rules skill gsdt-domain --version`.
+Reuse the whole skill if that version is still in your current session
+context. Otherwise read the full file at the path printed by
+`gsdt-rules skill gsdt-domain`. Follow the part named by the current gate.
 
 Five rules carry all of it:
 

@@ -13,10 +13,11 @@ the verify walk; "does it do what was agreed" to the owner test after the look
 (`gsdt-accept`, the `gsdt-domain` skill, part accept).
 
 Start it through the active provider's skill mechanism (Claude:
-`/gsdt-ux style | design | review | audit …`; Codex: `$gsdt-ux …`). In a flow
-step, load the whole skill first, then follow the part the step names. An
-agent with no skill mechanism reads the whole file (`gsdt-rules skill gsdt-ux`
-prints its path).
+`/gsdt-ux style | design | review | audit …`; Codex: `$gsdt-ux …`).
+In a flow step, check `gsdt-rules skill gsdt-ux --version`.
+Reuse the whole skill if that version is still in your current session
+context. Otherwise read the full file at the path printed by
+`gsdt-rules skill gsdt-ux`. Follow the part named by the current gate.
 
 Four ideas carry all of it:
 

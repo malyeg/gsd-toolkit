@@ -219,7 +219,7 @@ function pad2(n: string): string {
 }
 
 /** the sentence a step note starts with when the step names a toolkit skill: load it first, whole */
-const skillLoadText = (skill: string, pathCmd: string): string => `first load the ${skill} skill, whole, before any work of this step: through your skill mechanism, or with none read the whole file (${pathCmd} prints its path); a grep of a few lines is not loading it`;
+const skillLoadText = (skill: string): string => `check gsdt-rules skill ${skill} --version. Reuse the whole skill only if that version is still available in your current session context. On first use, a version change, a new session or lost context, read the whole file from gsdt-rules skill ${skill} before working on this step`;
 /** gsdt-flow-next's jstr: only `\` and `"`; `$( )` drops trailing newlines */
 const jstr = (s: string): string => chomp(s.replace(/\\/g, '\\\\').replace(/"/g, '\\"'));
 
@@ -389,7 +389,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // discuss, then keep. domainGate (src/domain.ts) is the one answer; --all
   // lists every domain step still to come by the same table.
   const DG = domainGate(REPO, pd, P, env);
-  const skillLoad = skillLoadText('gsdt-domain', 'gsdt-domain skill');
+  const skillLoad = skillLoadText('gsdt-domain');
   const domainEmit = (s: DomainStep, open: boolean): void => {
     const why = open ? `${DG.why}. ` : '';
     const rel = (suffix: string): string => `${relPd}/${P}-${suffix}`;
@@ -428,7 +428,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const SS = stackStep(REPO, pd, N);
   if (SS.open) {
     const sf = STACK_FILE;
-    const sload = skillLoadText('gsdt-stack', 'gsdt-rules skill gsdt-stack');
+    const sload = skillLoadText('gsdt-stack');
     const snote = `${sload}. Then: the Foundation phase builds the stack; the owner chooses it, part by part, before discuss and the plan. .planning/research/STACK.md is a proposal, never the decision; where they differ, ${sf} wins`;
     const givens = `first ask the owner for their givens in one question (accounts and clouds they already pay for, what they or their team can maintain, budget per month, deadline, where the data must live); then for each part 2–3 options in plain words with your pick first, the hard-to-change parts one question at a time; write one line per part in ${sf}`;
     switch (SS.state) {
@@ -478,7 +478,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // ui-review, which checks code against it) has a layout to hold the screens to.
   if (UI === 'yes' && GATES !== 'off' && !has('UI-SPEC.md')) {
     // The look is chosen by eye first (three built style options, one winner), then written down.
-    const uxLoad = skillLoadText('gsdt-ux', 'gsdt-rules skill gsdt-ux');
+    const uxLoad = skillLoadText('gsdt-ux');
     const dnote = `${uxLoad}. Then its part style: one design system for every phase with screens; it is filled once, usually by the first such phase. ui_gates = off in .gsd.conf turns the UI gates off`;
     const dfile = '.planning/design/DESIGN.md';
     const styleRun = '/gsd-sketch <one sample screen of this product, in three clearly different styles>';
@@ -650,7 +650,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     }
     if (gstep === 'ui-check' || gstep === 'ui-look') {
       const why = gstep === 'ui-look' ? gwhy : 'after the check';
-      emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: ${skillLoadText('gsdt-ux', 'gsdt-rules skill gsdt-ux')}. Then its part review: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. A bad line means: fix the page and check again`);
+      emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: ${skillLoadText('gsdt-ux')}. Then its part review: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. A bad line means: fix the page and check again`);
     }
   }
   // 8c acceptance — the owner test (src/accept.ts acceptStep, THE answer): the repo's reviewer, who
@@ -663,7 +663,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const arel = `${relPd}/${P}-ACCEPTANCE.md`;
     const commitBoth = `commit ${arel} and ${relPd}/${P}-ACCEPTANCE-TESTS.md`;
     const fallback = `Exit 3 = it could not run (${arel} says why: status: error). A reviewer with no run of its own (agy, custom), or one that cannot run here: a fresh helper that has not seen the code takes the room (how to start one: gsdt-rules helper): gsdt-accept run ${N} --print-brief, then gsdt-accept run ${N} --from <file> --reviewer "<agent> (fallback: <why>)", once per reviewer stage; if no helper can run, tell the user and stop`;
-    const aLoad = `${skillLoadText('gsdt-domain', 'gsdt-domain skill')}. Then its part accept`;
+    const aLoad = `${skillLoadText('gsdt-domain')}. Then its part accept`;
     const what = `the owner test: the reviewer${RP === '' ? '' : ` (${RP})`} plays the business owner who never saw the code — it writes test scenarios from the requirements, they are walked in a browser in this worktree (start the app first), and it judges the pictures`;
     const overrule = `take the line to the owner and, after the owner's yes, record it: gsdt-accept overrule ${N} <A-id> --by "<who>: <why>". Never argue with the reviewer in the file`;
     if (lookOpen && !AS.open) emit('acceptance', `gsdt-accept run ${N}`, commitBoth, '', `after the look: ${aLoad}: ${what}`);

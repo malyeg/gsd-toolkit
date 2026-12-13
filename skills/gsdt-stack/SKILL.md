@@ -13,9 +13,11 @@ in plain words, with your pick, and their yes, written down in
 `.planning/STACK-CHOICE.md`.
 
 Start it through the active provider's skill mechanism (Claude:
-`/gsdt-stack`; Codex: `$gsdt-stack`). In a flow step, load the whole skill
-first. An agent with no skill mechanism reads the whole file (`gsdt-rules skill
-gsdt-stack` prints its path).
+`/gsdt-stack`; Codex: `$gsdt-stack`).
+In a flow step, check `gsdt-rules skill gsdt-stack --version`.
+Reuse the whole skill if that version is still in your current session
+context. Otherwise read the full file at the path printed by
+`gsdt-rules skill gsdt-stack`. Follow the part named by the current gate.
 
 ## When
 

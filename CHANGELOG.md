@@ -11,6 +11,8 @@ becomes its release notes.
 
 Fixes from a test run of a new project (Claude and Codex).
 
+- Flow steps can reuse a skill already available in the current context after checking
+  its content version. Failed requirements reviews print a local diagnostics path.
 - The UI approval sheet and acceptance walk stay available in the local clone after
   finish removes a phase worktree. Finish preserves the pictures for older approvals.
 - Finish reports verification that became stale on the phase or merged branch,

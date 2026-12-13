@@ -26,7 +26,8 @@ The know-how is the gsdt-domain skill; gsdt-flow-next says which step is open.
 Usage:
   gsdt-reqs review [<N>]
                      run the repo's reviewer (review_provider) on the draft;
-                     publishes <P>-GAP-REVIEW.md only when the answer counts
+                     publishes <P>-GAP-REVIEW.md only when the answer counts.
+                     Failed reviewer output is available at a local diagnostics path.
   gsdt-reqs review [<N>] --print-brief
                      the reviewer's brief, as text (for a fallback helper)
   gsdt-reqs review [<N>] --from <file> --reviewer "<who> (fallback: <why>)"
@@ -73,7 +74,7 @@ Exit 0 when every example has a plan and, once a plan has a SUMMARY, a test;
 
 Exit: 0 done; 1 wrong place, missing file or refused; 3 (review) the reviewer
 could not run or its answer does not count — reason=usage-limit | not-installed
-| no-run-for-provider | empty | incomplete | draft-changed — nothing published;
+| no-run-for-provider | empty | incomplete | reviewer-failed | draft-changed — nothing published;
 64 usage.
 
 \`study = off\` in .gsd.conf turns the steps off for the repo. The project's
@@ -92,10 +93,25 @@ const phasePlace = (repo: string, n0: string, sub: string): PhasePlace => cliPha
 const header = (lines: [string, string][]): string => lines.map(([k, v]) => `${k}: ${v}`).join('\n');
 
 /** exit 3: nothing published */
-function notCounted(reason: string, detail: string, next: string): never {
+function notCounted(reason: string, detail: string, next: string, diagnostics = ''): never {
   err(`✖ gsdt-reqs review: nothing published — reason=${reason}: ${detail}\n`);
   if (next !== '') err(`  next: ${next}\n`);
+  if (diagnostics !== '') err(`  diagnostics: ${diagnostics}\n`);
   throw new Quit(3);
+}
+
+function saveProviderDiagnostics(content: string): string {
+  let dir = '';
+  try {
+    dir = mkdtempSync(path.join(tmpdir(), 'gsdt-reqs-diagnostics-'));
+    const file = path.join(dir, 'diagnostics.log');
+    writeFileSync(file, content, { mode: 0o600 });
+    return file;
+  } catch {
+    if (dir !== '') rmSync(dir, { recursive: true, force: true });
+    err('  could not save provider diagnostics\n');
+    return '';
+  }
 }
 
 function answerReason(text: string, stderr = ''): [string, string] | null {
@@ -185,6 +201,7 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
   let reviewer: string;
   let fallback = false;
   let sameAi = false;
+  let providerDiagnostics: (() => string) | undefined;
   if (o.from !== '') {
     if (o.reviewer.trim() === '') usage('--from needs --reviewer "<who> (fallback: <why>)"');
     answer = readFromFile(o.from);
@@ -220,9 +237,22 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
       });
       const stderr = r.stderr ?? '';
       answer = rs.output === 'file' ? readText(outFile) : lf(r.stdout ?? '');
-      if (r.error && answer.trim() === '') notCounted('empty', `${rs.cmd} did not run: ${r.error.message}`, fallbackNext);
+      providerDiagnostics = () => saveProviderDiagnostics([
+        `provider: ${rp}\nexit: ${r.status}\nsignal: ${r.signal ?? ''}\nerror: ${r.error?.message ?? ''}`,
+        `stdout:\n${r.stdout ?? ''}`,
+        `stderr:\n${stderr}`,
+        ...(rs.output === 'file' ? [`answer file:\n${answer}`] : []),
+      ].join('\n'));
       const bad = answerReason(answer, stderr);
-      if (bad !== null) notCounted(bad[0], `${rp}: ${bad[1]}${r.status !== 0 && r.status !== null ? ` (exit ${r.status})` : ''}`, fallbackNext);
+      const exit = r.status !== 0 && r.status !== null ? ` (exit ${r.status})` : '';
+      if (r.error && answer.trim() === '') {
+        notCounted('empty', `${rs.cmd} did not run: ${r.error.message}`, fallbackNext, providerDiagnostics());
+      }
+      if (bad !== null) notCounted(bad[0], `${rp}: ${bad[1]}${exit}`, fallbackNext, providerDiagnostics());
+      if (r.error || r.status !== 0) {
+        const detail = r.error?.message ?? (r.signal ? `terminated by ${r.signal}` : 'unsuccessful exit');
+        notCounted('reviewer-failed', `${rp}: ${detail}${exit}`, fallbackNext, providerDiagnostics());
+      }
       reviewer = rp;
     } finally {
       rmSync(tmp, { recursive: true, force: true });
@@ -231,7 +261,7 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
   const bad = answerReason(answer);
   if (bad !== null) notCounted(bad[0], bad[1], fallback ? 'have the helper answer in the brief\'s form, then hand it in again' : fallbackNext);
   if (domainHashFile(draft) !== draftHash) {
-    notCounted('draft-changed', `${rel(draft)} changed while it was reviewed`, `gsdt-reqs review ${n} again (do not touch the draft while it is reviewed)`);
+    notCounted('draft-changed', `${rel(draft)} changed while it was reviewed`, `gsdt-reqs review ${n} again (do not touch the draft while it is reviewed)`, providerDiagnostics?.());
   }
   const head: [string, string][] = [
     ['draft', draftHash],
@@ -252,7 +282,7 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
   const why = gapReviewProblem(tmpReview);
   if (why !== null) {
     rmSync(tmpReview, { force: true });
-    notCounted('incomplete', why, fallbackNext);
+    notCounted('incomplete', why, fallbackNext, providerDiagnostics?.());
   }
   renameSync(tmpReview, reviewFile);
   const ids = gapReviewParse(text).parts.flatMap((x) => x.findings);

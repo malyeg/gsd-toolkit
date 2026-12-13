@@ -150,6 +150,8 @@ export const HELPER_CLAUDE = `A fresh helper (Claude): start a subagent.
   never your reasoning, your notes or what you saw while building.
 - Use the model the step names; none named: the session's.
 - When the step hands an answer in (--from <file>), save its answer to a file.
+- Ask for a short result with the answer or diagnostics path and a concrete
+  next step. Open the full answer or diagnostics when the step requires it.
 - If it cannot run, tell the user and stop the step: never do the helper's
   job yourself, and never report it as done.
 `;
@@ -159,7 +161,7 @@ export const HELPER_CODEX = `A fresh helper (Codex): a new process, never a help
 Write the brief the step names to a file (only that: never your reasoning or
 notes), then run:
 
-  codex exec --ephemeral -s read-only -C <folder>@@MODEL@@ -o <answer file> - < <brief file>
+  codex exec --ephemeral -s read-only -C <folder>@@MODEL@@ -o <answer file> - < <brief file> > <stdout log> 2> <stderr log>
 
 - <folder>: use the room, sketch or worktree the step names. Add
   --skip-git-repo-check if the prepared folder is outside a Git repository.
@@ -172,8 +174,10 @@ notes), then run:
   for approval of any scope the user has yet to approve.
 - If the host requires approval to run with network access outside its
   sandbox, use its approval flow and quote the user's authorization.
-- Read the answer from <answer file>. On refusal, usage limit or an empty
-  answer, stop queuing helpers for this step. Report the actual reason.
+- Keep the answer and logs in local files outside tracked project files.
+  Report the exit status, reason and relevant file paths briefly. Open the
+  full answer or logs as needed to finish the step. On refusal, usage limit
+  or an empty answer, stop queuing helpers for this step and report why.
   Do not retry a refused transfer or route it through another tool.
   Leave the step open.
 `;
