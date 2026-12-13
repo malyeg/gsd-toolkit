@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**Phase 3 and the five follow-up fixes are complete locally. Paid pilots remain paused at the owner's request.** The [one-phase calculator brief](../tests/fixtures/fake-ab/one-phase-brief.md) is ready for a future before-and-after run. When the owner elects to run it, agree on an enforceable ceiling and run both versions from the same clean starter. The original simulations remain available for reference.
+**Phase 3 and the five follow-up fixes are complete locally. Paid pilots remain paused at the owner's request.** The [one-phase calculator brief](../tests/fixtures/fake-ab/one-phase-brief.md) is ready for a future before-and-after run. When the owner elects to run it, agree on an enforceable ceiling and run both versions from the same clean starter. The [audit of the interrupted Claude run](fake-ab/claude-run-audit.md) includes the recovered external review and further improvement candidates.
 
 **Worktree:** `/Users/siminds-ops/projects/gsd-toolkit/.claude/worktrees/fix-fake-ab-findings`
 
