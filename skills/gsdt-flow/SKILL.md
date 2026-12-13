@@ -49,6 +49,10 @@ it?". Pause only where a step needs the user's answer — the gates below,
 reached inside or at the end of a step. Ignore a GSD skill's own "next up"
 suggestion; `gsdt-flow-next` decides what comes next.
 
+Never end your turn while a helper of the step still runs (a planner, a
+checker, a reviewer): wait for its result. In a headless run (`claude -p`,
+`codex exec`) a helper left running dies with the turn and its work is lost.
+
 A step that names a toolkit skill starts by loading that skill, whole, before
 any other work of the step — again in each new session, and also when the step
 is only the fixing and answering after a review. The skills: `gsdt-domain` for

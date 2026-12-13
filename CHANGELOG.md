@@ -26,6 +26,8 @@ Fixes from a test run of a new project (Claude and Codex).
   variables and was taken for the other agent, so the plan review could pick the builder's own
   AI. With both kinds set, the nearest agent among the command's parent processes now decides.
 - The rules say money, legal, privacy and product calls are always the owner's to make.
+- The `gsdt-flow` skill: never end the turn while a helper of the step still runs (in a headless
+  run the helper dies with the turn).
 
 ## 0.25.0
 
