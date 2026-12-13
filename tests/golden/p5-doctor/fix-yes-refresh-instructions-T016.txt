@@ -145,6 +145,7 @@ Nothing to commit (git shows no changed files).
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ### repo/.gsd.conf
 base = develop

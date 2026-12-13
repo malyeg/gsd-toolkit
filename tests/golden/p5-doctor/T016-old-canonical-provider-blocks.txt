@@ -125,6 +125,7 @@ Some of these are safe to run for you:  gsdt-doctor --fix
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ### repo/.gsd.conf
 base = develop

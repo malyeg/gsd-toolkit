@@ -105,6 +105,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -232,7 +233,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  4 ++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -241,7 +242,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 85 insertions(+)
 init
 t
 
@@ -372,6 +373,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -495,7 +497,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  4 ++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -504,7 +506,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 85 insertions(+)
 init
 t
 
@@ -634,6 +636,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -761,7 +764,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  4 ++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -770,7 +773,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 85 insertions(+)
 init
 t
 
@@ -901,6 +904,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -1028,7 +1032,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  4 ++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -1037,7 +1041,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 85 insertions(+)
 init
 t
 
@@ -1162,6 +1166,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -1289,7 +1294,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  4 ++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -1298,7 +1303,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 85 insertions(+)
 init
 t
 
@@ -1410,6 +1415,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -1524,7 +1530,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  4 ++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -1533,7 +1539,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 85 insertions(+)
 init
 t
 
@@ -1642,6 +1648,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -1756,7 +1763,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  4 ++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -1765,7 +1772,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 85 insertions(+)
 init
 t
 
@@ -1878,6 +1885,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -1995,7 +2003,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  4 ++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -2004,7 +2012,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 85 insertions(+)
 init
 t
 
@@ -2137,6 +2145,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -2266,7 +2275,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  4 ++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -2275,7 +2284,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 85 insertions(+)
 init
 t
 
@@ -2386,6 +2395,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -2500,7 +2510,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  4 ++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -2509,7 +2519,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 85 insertions(+)
 init
 t
 
@@ -2624,6 +2634,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── .gsd/INSTRUCTIONS.md [-]
 
@@ -2740,7 +2751,7 @@ chore: add gsd-toolkit workflow
 t
 
  .gitattributes                          |  2 ++
- .gitignore                              |  3 +++
+ .gitignore                              |  4 ++++
  .gsd.conf                               | 10 ++++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 13 +++++++++++++
@@ -2749,7 +2760,7 @@ t
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 84 insertions(+)
+ 10 files changed, 85 insertions(+)
 init
 t
 

@@ -54,6 +54,7 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -143,6 +144,7 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -223,6 +225,7 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -302,6 +305,7 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -382,6 +386,7 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -462,6 +467,7 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -547,6 +553,7 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -636,6 +643,7 @@ branch refs/heads/phase-1-catalog
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none

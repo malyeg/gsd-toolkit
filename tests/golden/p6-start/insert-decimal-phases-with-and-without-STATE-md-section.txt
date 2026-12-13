@@ -64,6 +64,7 @@ branch refs/heads/phase-01.1-hotfix-reset-email
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -158,6 +159,7 @@ branch refs/heads/phase-01.1-hotfix-reset-email
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -256,6 +258,7 @@ branch refs/heads/phase-01.1-hotfix-reset-email
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -358,6 +361,7 @@ branch refs/heads/phase-01.1-hotfix-reset-email
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -452,6 +456,7 @@ branch refs/heads/phase-01.1-x
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -551,6 +556,7 @@ branch refs/heads/phase-01.1-x
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none

@@ -51,6 +51,7 @@ branch refs/heads/batch-2026-11-12-fixes
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -122,6 +123,7 @@ branch refs/heads/batch-2026-11-12-fixes
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -202,6 +204,7 @@ branch refs/heads/batch-2026-11-12-fixes
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -293,6 +296,7 @@ D  .planning/ROADMAP.md
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none

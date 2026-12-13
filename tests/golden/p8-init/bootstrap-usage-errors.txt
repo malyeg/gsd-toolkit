@@ -1542,6 +1542,7 @@ gsdt-planning-merge %O %A %B %P
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── .gsd/INSTRUCTIONS.md [-]
 

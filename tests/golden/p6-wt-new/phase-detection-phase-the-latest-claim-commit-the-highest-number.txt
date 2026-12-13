@@ -61,6 +61,7 @@ branch refs/heads/phase-02-padded
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -153,6 +154,7 @@ branch refs/heads/phase-9-nine
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -254,6 +256,7 @@ branch refs/heads/phase-9-nine
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -367,6 +370,7 @@ branch refs/heads/phase-9-nine
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -490,6 +494,7 @@ branch refs/heads/phase-10.1-ten-point-one
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -577,6 +582,7 @@ branch refs/heads/phase-9-nine
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -662,6 +668,7 @@ branch refs/heads/phase-3-three
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -748,6 +755,7 @@ branch refs/heads/phase-1-fix-the-caf-api-v2
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -838,6 +846,7 @@ branch refs/heads/phase-2-feature
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -949,6 +958,7 @@ branch refs/heads/phase-3-feature
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -1081,6 +1091,7 @@ branch refs/heads/phase-4-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none
@@ -1304,6 +1315,7 @@ branch refs/heads/phase-12-twelve
 .gsd-install.status
 .gsd-install.log
 .claude/settings.local.json
+.claude/worktrees/
 
 ── lock
 none

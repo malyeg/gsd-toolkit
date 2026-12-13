@@ -232,6 +232,7 @@ function run(argv: string[]): number {
       out(`• branch '${NAME}' already has a worktree — reusing it.\n`);
       // a worktree made before an env file existed (or before 0.11.7 copied env files) gets what it lacks
       for (const l of copyLocalFiles(MAIN, WT)) out(`${l}\n`);
+      excludeLocal(MAIN);
       // A worktree made before the toolkit set it (or by hand) lacks it.
       const line = baserefEnsure(WT);
       if (line !== '') out(`${line}\n`);
@@ -258,37 +259,7 @@ function run(argv: string[]): number {
   // everything. The env files migrations and tests need (local/dev/test/e2e only, never prod): src/local-files.ts.
   for (const l of copyLocalFiles(MAIN, DEST)) out(`${l}\n`);
 
-  // The status/log files and the local settings must never read as uncommitted work. Bootstrap ignores them in
-  // .gitignore; the repo-local exclude list covers a repo whose .gitignore lost the lines.
-  const ex = git(MAIN, ['rev-parse', '--git-path', 'info/exclude']);
-  let excl = ex.status === 0 ? chomp(ex.stdout) : '';
-  if (excl !== '' && !excl.startsWith('/')) excl = `${MAIN}/${excl}`;
-  let canMk = false;
-  if (excl !== '') {
-    try {
-      mkdirSync(path.dirname(excl), { recursive: true });
-      canMk = true;
-    } catch {
-      canMk = false;
-    }
-  }
-  if (excl !== '' && canMk) {
-    for (const pat of ['.gsd-install.status', '.gsd-install.log', '.claude/settings.local.json']) {
-      let cur: Buffer | null = null;
-      try {
-        cur = readFileSync(excl);
-      } catch {
-        cur = null;
-      }
-      if (cur !== null && cur.toString('utf8').split('\n').includes(pat)) continue;
-      try {
-        if (cur !== null && cur.length > 0 && cur[cur.length - 1] !== 0x0a) appendFileSync(excl, '\n');
-        appendFileSync(excl, `${pat}\n`);
-      } catch {
-        // like `printf … >> file 2>/dev/null`'s failure under `[ … ] && …`: not fatal in practice
-      }
-    }
-  }
+  excludeLocal(MAIN);
 
   const line = baserefEnsure(DEST);
   if (line !== '') out(`${line}\n`);
@@ -339,3 +310,43 @@ function run(argv: string[]): number {
   return 0;
 }
 
+/**
+ * The status/log files, the local settings and the agents' own worktrees (gsd-core's executors and
+ * fixers work in `.claude/worktrees/`, for every agent, and count on it being ignored) must never read
+ * as uncommitted work: `gsdt-finish` refuses a worktree with any. Bootstrap ignores them in .gitignore;
+ * the clone's exclude list (shared by all its worktrees) covers a repo whose .gitignore lacks the lines.
+ */
+/** what must never read as uncommitted work in a worktree (bootstrap's .gitignore lines too) */
+export const LOCAL_IGNORES = ['.gsd-install.status', '.gsd-install.log', '.claude/settings.local.json', '.claude/worktrees/'];
+
+function excludeLocal(MAIN: string): void {
+  const ex = git(MAIN, ['rev-parse', '--git-path', 'info/exclude']);
+  let excl = ex.status === 0 ? chomp(ex.stdout) : '';
+  if (excl !== '' && !excl.startsWith('/')) excl = `${MAIN}/${excl}`;
+  let canMk = false;
+  if (excl !== '') {
+    try {
+      mkdirSync(path.dirname(excl), { recursive: true });
+      canMk = true;
+    } catch {
+      canMk = false;
+    }
+  }
+  if (excl !== '' && canMk) {
+    for (const pat of LOCAL_IGNORES) {
+      let cur: Buffer | null = null;
+      try {
+        cur = readFileSync(excl);
+      } catch {
+        cur = null;
+      }
+      if (cur !== null && cur.toString('utf8').split('\n').includes(pat)) continue;
+      try {
+        if (cur !== null && cur.length > 0 && cur[cur.length - 1] !== 0x0a) appendFileSync(excl, '\n');
+        appendFileSync(excl, `${pat}\n`);
+      } catch {
+        // like `printf … >> file 2>/dev/null`'s failure under `[ … ] && …`: not fatal in practice
+      }
+    }
+  }
+}
