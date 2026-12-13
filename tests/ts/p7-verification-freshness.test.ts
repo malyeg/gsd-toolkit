@@ -6,34 +6,41 @@ import test, { type TestContext } from 'node:test';
 import { E, RACE_CONF, commitAll, fin, git, makeSide, phase, racer, runStep, tools, write } from './p7-helpers.ts';
 
 const pd = '.planning/phases/01-catalog';
-const report = `${pd}/01-VERIFICATION.md`;
 const css = 'src/style.css';
 const verifiedCss = 'body { color: black; }\n';
 const changedCss = 'body { color: navy; }\n';
 const hash = (s: string): string => createHash('sha256').update(s).digest('hex');
 const stale = /01-VERIFICATION\.md is stale[^\n]*\n[^\n]*src\/style\.css/;
 
-function verificationFixture(t: TestContext, { legacy = false, conf }: { legacy?: boolean; conf?: string } = {}) {
+function verificationFixture(t: TestContext, {
+  legacy = false,
+  conf,
+  reportName = '01-VERIFICATION.md',
+}: { legacy?: boolean; conf?: string; reportName?: string } = {}) {
   const s = makeSide('new', { conf, files: { [css]: verifiedCss } });
   t.after(() => rmSync(s.root, { recursive: true, force: true }));
   tools(s);
   const w = phase(s, '1', 'catalog', {
     'feature.txt': 'feature\n',
-    [report]: `---\nstatus: passed\n${legacy ? '' : `covered_files:\n  - ${css}\ncovered_digest: "v4:sha256:${hash(`v4\n${css}\n${hash(verifiedCss)}\n`)}"\n`}---\n`,
+    [`${pd}/${reportName}`]: `---\nstatus: passed\n${legacy ? '' : `covered_files:\n  - ${css}\ncovered_digest: "v4:sha256:${hash(`v4\n${css}\n${hash(verifiedCss)}\n`)}"\n`}---\n`,
   });
   // Exercise the canonical gsd-core command boundary without requiring a local install.
   write(path.join(s.stub, 'gsd_run'), `#!/usr/bin/env node
 const { readFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');
+const path = require('node:path');
 const [verb, query, dir] = process.argv.slice(2);
+const reportPath = dir ? path.resolve(dir, ${JSON.stringify(reportName)}) : '';
 if (verb === 'runtime-identity' && query === '--raw') {
   console.log(JSON.stringify({ packageName: '@opengsd/gsd-core' }));
+} else if (verb === 'query' && query === 'verification.resolve-file') {
+  console.log(reportPath);
 } else if (verb === 'query' && query === 'verification.status') {
   if (process.env.VERIFICATION_STATUS_OUTPUT) {
     console.log(process.env.VERIFICATION_STATUS_OUTPUT);
     process.exit(0);
   }
-  const report = readFileSync(dir + '/01-VERIFICATION.md', 'utf8');
+  const report = readFileSync(reportPath, 'utf8');
   const digest = report.match(/covered_digest: "v4:sha256:([a-f0-9]+)"/)?.[1];
   const hash = (value) => createHash('sha256').update(value).digest('hex');
   const css = 'src/style.css';
@@ -55,6 +62,27 @@ test('finish reports a stylesheet edit after verification', (t) => {
   const r = runStep(s, fin(['1']));
   assert.equal(r.rc, 0, r.err);
   assert.match(r.err, stale);
+});
+
+for (const reportName of ['VERIFICATION.md', '1-VERIFICATION.md', '01-CORRECTION-VERIFICATION.md']) {
+  test(`finish checks a stale digest in ${reportName}`, (t) => {
+    const { s, w } = verificationFixture(t, { reportName });
+    write(path.join(w, css), changedCss);
+    commitAll(w, 'adjust stylesheet after verification');
+    const r = runStep(s, fin(['1']));
+    assert.equal(r.rc, 0, r.err);
+    assert.ok(r.err.includes(`${reportName} is stale`), r.err);
+    assert.match(r.err, /src\/style\.css/);
+  });
+}
+
+test('finish uses the report selected by GSD Core when another report has a digest', (t) => {
+  const { s, w } = verificationFixture(t, { legacy: true });
+  write(path.join(w, pd, 'VERIFICATION.md'), '---\nstatus: passed\ncovered_digest: "v4:sha256:unused"\n---\n');
+  commitAll(w, 'add an older verification report');
+  const r = runStep(s, fin(['1'], { env: E({ VERIFICATION_STATUS_OUTPUT: '{"status":"stale"}' }) }));
+  assert.equal(r.rc, 0, r.err);
+  assert.doesNotMatch(r.err, /VERIFICATION\.md is stale/);
 });
 
 test('finish reports verification made stale by the combined tree', (t) => {

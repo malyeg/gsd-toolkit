@@ -957,29 +957,45 @@ export function verifyDebtGate(worktree: string, branch: string): Gate {
 export function verificationFreshnessWarning(checkout: string, branch: string, stage = ''): string {
   const pd = phaseDir(checkout, branch);
   if (pd === null) return '';
-  const report = `${pd.p}-VERIFICATION.md`;
-  // Older reports have no fingerprint to compare. Leave their completion checks to verifyDebtGate.
-  if (uiFm(`${pd.pd}/${report}`, 'covered_digest') === '') return '';
+  // Prefilter names only to avoid starting GSD Core for phases without a fingerprint.
+  // GSD Core selects the actual report when several filenames exist.
+  let fingerprinted: string[];
+  try {
+    fingerprinted = readdirSync(pd.pd)
+      .filter((name) => name === 'VERIFICATION.md' || name.endsWith('-VERIFICATION.md'))
+      .filter((name) => uiFm(path.join(pd.pd, name), 'covered_digest') !== '');
+  } catch {
+    return '';
+  }
+  if (fingerprinted.length === 0) return '';
   const context = stage === '' ? '' : ` (${stage})`;
-  const unavailable = `⚠ phase ${pd.n}: could not check ${report} freshness${context}. Run gsd_run query verification.status "${relUnder(checkout, pd.pd)}" with a current GSD Core.\n`;
+  const directory = relUnder(checkout, pd.pd);
+  const unavailable = (report: string): string =>
+    `⚠ phase ${pd.n}: could not check ${report} freshness${context}. Run gsd_run query verification.status "${directory}" with a current GSD Core.\n`;
+  const candidate = fingerprinted.length === 1 ? fingerprinted[0] as string : 'verification report';
   const gsd = cli();
-  if (gsd === null) return unavailable;
-  const result = run(gsd, ['query', 'verification.status', relUnder(checkout, pd.pd)], { cwd: checkout });
-  if (result.status !== 0) return unavailable;
+  if (gsd === null) return unavailable(candidate);
+  const resolved = run(gsd, ['query', 'verification.resolve-file', directory, '--raw'], { cwd: checkout });
+  if (resolved.status !== 0) return unavailable(candidate);
+  const report = path.basename(chomp(resolved.stdout));
+  if (!fingerprinted.includes(report)) return '';
+  const result = run(gsd, ['query', 'verification.status', directory], { cwd: checkout });
+  const failed = unavailable(report);
+  if (result.status !== 0) return failed;
   try {
     const output = result.stdout.trim();
     // GSD Core spills large JSON responses to a temporary file.
     const json = output.startsWith('@file:') ? readFileSync(output.slice('@file:'.length), 'utf8') : output;
     const status = JSON.parse(json) as { status?: unknown; next_action?: unknown; staleCheckIndeterminate?: unknown } | null;
-    if (status?.staleCheckIndeterminate === true) return unavailable;
+    if (status?.staleCheckIndeterminate === true) return failed;
     if (status?.status === 'passed' || status?.status === 'human_needed' || status?.status === 'gaps_found') return '';
-    if (status?.status !== 'stale') return unavailable;
+    if (status?.status !== 'stale') return failed;
     const action = typeof status.next_action === 'string' && status.next_action.trim() !== ''
       ? status.next_action.trim()
       : `Run /gsd-execute-phase ${pd.n} to refresh this report.`;
     return `⚠ phase ${pd.n}: ${report} is stale${context}.\n  ${action}\n`;
   } catch {
-    return unavailable;
+    return failed;
   }
 }
 
