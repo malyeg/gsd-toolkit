@@ -6,8 +6,11 @@ description: "Drive one GSD phase through the provider-neutral resumable order. 
 # gsdt-flow — one phase, in order, resumable
 
 Start this installed skill through the active provider's supported mechanism.
-Claude may use `/gsdt-flow <N>`; Codex uses `$gsdt-flow` with the phase number
-in the request. The shell entrypoint is `gsdt-flow-next <N>` for every provider.
+Claude may use `/gsdt-flow [<N>]`; Codex uses `$gsdt-flow [<N>]`. The phase number is
+optional: with none, `<N>` is the number in the current branch `phase-<N>-*`
+(precondition 1) — take it from there and never ask the user for it. The shell
+entrypoint is `gsdt-flow-next <N>` for every provider: always pass the number, also
+when the user gave none (the fresh-session watch reads it from that call).
 
 You are the driver. Use this agent's real skill invocation mechanism when the
 named GSD skill is installed. If it has no direct skill-chaining interface,
@@ -28,7 +31,8 @@ same command resumes a half-finished phase after a crash or a `/clear`.
 ## Preconditions (check, do not assume)
 
 1. You are inside the phase worktree: `git branch --show-current` is
-   `phase-<N>-*`. If not, stop and relay `gsdt-start -p <N>` to the user —
+   `phase-<N>-*` (no number given: this is where `<N>` comes from). If not, stop and relay
+   `gsdt-start -p <N>` to the user (no number known: `gsdt-list` shows the phases) —
    never do phase work from the main checkout.
 2. `command -v gsdt-flow-next` exists (toolkit installed). If not, relay the install line from the toolkit README to the user.
 
