@@ -8,9 +8,10 @@
 // its output is captured and printed once it is done), gsdt-planning-repair,
 // gsdt-flow-next (children). The ROADMAP rows and STATE.md note
 // are edited in-process (no perl).
+import { planningPushNotice } from '../planning-push.ts';
 import { addRepo } from '../repos.ts';
 import { WIN, relUnder, selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { isatty } from 'node:tty';
 import path from 'node:path';
 import {
@@ -34,6 +35,7 @@ import {
   phaseBranch,
   releaseLock,
   workflowFlag,
+  workflowFlagInConfig,
 } from '../common.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
@@ -422,8 +424,11 @@ function run(argv: string[]): number | Promise<number> {
   addRepo(MAIN);
   const ROADMAP =`${MAIN}/.planning/ROADMAP.md`;
   if (!isFile(ROADMAP)) die(`${MAIN} has no .planning/ROADMAP.md — initialize GSD first (/gsd-new-project)`);
-  // Planning files over planning_max_kib: every GSD step reads them. strict refuses a NEW
-  // phase (nothing is claimed yet); attaching to an existing phase only warns.
+  if (ATTACH !== '') {
+    const notice = planningPushNotice(MAIN);
+    if (notice) err(`${notice}\n`);
+  }
+  // Strict planning-size limits apply before a new phase is claimed. Attaching only warns.
   const SIZE = planningSize(MAIN);
   const sizeLines = planningSizeNotice(SIZE);
   if (sizeLines.length > 0 && SIZE.mode === 'strict' && ATTACH === '') {
@@ -531,9 +536,32 @@ function run(argv: string[]): number | Promise<number> {
   const DEFAULT_KEYS = ['tdd_mode', 'deep_verify', 'ui_interaction_capture'];
   const attachDefaults = (dir: string): void => {
     const cfg = '.planning/config.json';
-    if (!isFile(`${dir}/${cfg}`) || DEFAULT_KEYS.every((k) => workflowFlag(dir, k) !== '')) return;
-    if (chomp(git(dir, ['status', '--porcelain', '--', cfg]).stdout) !== '') {
-      err(`⚠ ${cfg} has uncommitted changes in the worktree — the toolkit's defaults (TDD mode, deep verify, interaction capture) were not set\n`);
+    const file = path.join(dir, cfg);
+    if (!isFile(file)) return;
+    const status = git(dir, ['status', '--porcelain', '--', cfg]);
+    if (status.status !== 0) {
+      err(`⚠ could not check ${cfg}; the toolkit's defaults were not set\n`);
+      return;
+    }
+    if (chomp(status.stdout) !== '') {
+      const head = git(dir, ['show', `HEAD:${cfg}`]);
+      if (head.status !== 0 || DEFAULT_KEYS.some((key) => workflowFlagInConfig(head.stdout, key) === '')) {
+        err(`⚠ ${cfg} has uncommitted changes and the workflow defaults are missing from the phase commit. Review and commit the config, or restore it and rerun gsdt-start -p.\n`);
+      }
+      return;
+    }
+    if (DEFAULT_KEYS.every((key) => workflowFlag(dir, key) !== '')) return;
+    if (git(dir, ['ls-files', '--error-unmatch', '--', cfg]).status !== 0) {
+      err(`⚠ ${cfg} is outside Git's index; track the config before attaching to set and commit the workflow defaults.\n`);
+      return;
+    }
+    const gitDir = git(dir, ['rev-parse', '--absolute-git-dir']);
+    const privateDir = gitDir.status === 0 ? chomp(gitDir.stdout) : '';
+    const gitOperationInProgress = (): boolean =>
+      privateDir === '' || ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'REBASE_HEAD',
+        'rebase-apply', 'rebase-merge', 'sequencer', 'BISECT_START'].some((name) => existsSync(path.join(privateDir, name)));
+    if (gitOperationInProgress()) {
+      err(`⚠ a Git operation is in progress or its state could not be checked; finish it before setting the workflow defaults.\n`);
       return;
     }
     const c = cli();
@@ -541,11 +569,57 @@ function run(argv: string[]): number | Promise<number> {
       err(`⚠ ${cliMissing()} — the toolkit's defaults (TDD mode, deep verify, interaction capture) were not set\n`);
       return;
     }
-    workflowDefaults(c, dir);
-    if (chomp(git(dir, ['status', '--porcelain', '--', cfg]).stdout) === '') return;
-    if (git(dir, ['commit', '-q', '-m', 'docs(gsd): the toolkit\'s workflow defaults', '--', cfg]).status !== 0) {
-      err(`⚠ could not commit ${cfg} (the toolkit's defaults) in the worktree — commit it there\n`);
+    const head = git(dir, ['rev-parse', 'HEAD']);
+    const branch = git(dir, ['symbolic-ref', '--quiet', 'HEAD']);
+    const readConfig = (): { mode: number; bytes: Buffer } | null => {
+      try {
+        const stat = lstatSync(file);
+        return stat.isFile() ? { mode: stat.mode & 0o7777, bytes: readFileSync(file) } : null;
+      } catch {
+        return null;
+      }
+    };
+    const unchangedIndex = (): boolean =>
+      git(dir, ['diff', '--cached', '--quiet', '--', cfg]).status === 0;
+    const sameCheckout = (): boolean =>
+      !gitOperationInProgress() && git(dir, ['rev-parse', 'HEAD']).stdout === head.stdout &&
+      git(dir, ['symbolic-ref', '--quiet', 'HEAD']).stdout === branch.stdout && unchangedIndex();
+    const original = readConfig();
+    if (head.status !== 0 || branch.status !== 0 || original === null || !sameCheckout() ||
+      git(dir, ['diff', '--quiet', '--', cfg]).status !== 0) {
+      err(`⚠ could not safely set defaults in ${cfg}; set them by hand if needed.\n`);
+      return;
     }
+    workflowDefaults(c, dir);
+    const written = readConfig();
+    if (written !== null && original.mode === written.mode && original.bytes.equals(written.bytes)) return;
+    if (written !== null && sameCheckout() &&
+      git(dir, ['commit', '-q', '-m', "docs(gsd): the toolkit's workflow defaults", '--', cfg]).status === 0) return;
+
+    // Roll back only the bytes and mode we just wrote. A failed commit hook can
+    // edit or stage the config, and other tools can move HEAD during the attempt.
+    if (written !== null) {
+      let temporary = '';
+      try {
+        temporary = mkdtempSync(path.join(path.dirname(file), '.gsdt-defaults-'));
+        const saved = path.join(temporary, 'config.json');
+        writeFileSync(saved, original.bytes);
+        chmodSync(saved, original.mode);
+        if (sameCheckout()) {
+          const current = readConfig();
+          if (current !== null && current.mode === written.mode && current.bytes.equals(written.bytes)) {
+            renameSync(saved, file);
+            err(`⚠ could not commit ${cfg}; restored its original contents. Resolve the Git error and rerun gsdt-start -p.\n`);
+            return;
+          }
+        }
+      } catch {
+        // Leave the user's checkout as it is if rollback is unavailable.
+      } finally {
+        if (temporary !== '') rmSync(temporary, { recursive: true, force: true });
+      }
+    }
+    err(`⚠ could not commit ${cfg} safely. Review and commit it in the worktree, or restore it and rerun gsdt-start -p.\n`);
   };
 
   /** the STATE.md "Roadmap Evolution" note (the same one the /gsd-phase skill writes) */

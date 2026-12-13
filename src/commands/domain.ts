@@ -6,6 +6,7 @@
 // know-how is the gsdt-domain skill (`gsdt-domain skill` prints its path);
 // which step is open is src/domain.ts domainGate.
 // Launcher: bin/gsdt-domain -> src/launch.mjs domain.
+import { planningPushNotice } from '../planning-push.ts';
 import { isatty } from 'node:tty';
 import path from 'node:path';
 import { acquireLock, base, chomp, commandOnPath, confGet, git, gsdPkg, skillFileOf, isDir, isFile, releaseLock } from '../common.ts';
@@ -197,6 +198,8 @@ function doSeed(repo: string, resume: boolean, providerOpt: string, print: boole
     return launch(fl.wt);
   }
   if (pl.top !== MAIN || pl.branch !== BASE) die(`gsdt-domain seed runs in the main checkout on '${BASE}' (here: ${pl.top} on '${pl.branch}')`);
+  const notice = planningPushNotice(MAIN);
+  if (notice) err(`${notice}\n`);
   if (!acquireLock(MAIN)) return 1;
   let dest = '';
   try {

@@ -11,36 +11,27 @@ becomes its release notes.
 
 Fixes from a test run of a new project (Claude and Codex).
 
-- The fresh-session mod (`gsdt-flow-fresh`) acts only in a session that runs the flow itself
-  (`/gsdt-flow` typed, or the skill called). A session that runs `gsdt-flow-next` only to look,
-  even for another repo, is left alone; before, it could end that session's turn and plan
-  `/clear` there.
-- The mod does nothing in a headless run (`claude -p`, the SDK): nobody is there to type, so
-  the turn only ended empty.
-- The mod reads `gsdt-flow-next 1 2>&1` as phase `1`, not `1 2`.
-- A repo with no Claude in `providers` no longer gets `.claude/settings.local.json`
-  (`worktree.baseRef` is Claude's setting), and doctor no longer reports T034 there.
-- `gsdt-init`: when the planning session closes with the plan committed but not pushed, one
-  line says so and names the push.
-- A Codex started from a Claude terminal (or a Claude from a Codex one) inherits the other's
-  variables and was taken for the other agent, so the plan review could pick the builder's own
-  AI. With both kinds set, the nearest identifiable agent among the parent processes decides.
-  When the builder is still ambiguous, the review waits for an explicit session provider.
-- The rules say money, legal, privacy and product calls are always the owner's to make.
-- `.claude/worktrees/` and `.planning/state.json` are ignored (bootstrap's `.gitignore`, and the clone's exclude list at each
-  `gsdt-start`): gsd-core leaves files there (its executors' worktrees, its rebuilt state), for every agent, and `gsdt-finish` refused
-  the phase for them.
-- Requirements sheets disclose a fallback using the recorded gap review. Approval checks
-  the disclosure before accepting the owner's answers.
-- `gsdt-rules helper` (Codex): ask the user first, naming what goes to the fresh Codex helper, and
-  quote that yes when asking to run outside the sandbox; a refused run is not tried again. Codex's
-  own check refused the helper three times when the yes named only Claude, and the turn died.
-- TDD mode, deep verify and interaction capture were never turned on in a project made by
-  `gsdt-init`: its phases come from the planning session, and `gsdt-start -p <N>` skipped the
-  claim that sets them. Attaching now sets the unset ones in the phase worktree, in one commit of
-  `.planning/config.json` on the phase branch (the base branch is not touched).
-- The `gsdt-flow` skill: never end the turn while a helper of the step still runs (in a headless
-  run the helper dies with the turn).
+- The Claude fresh-session hook recognizes the flow's local phase lookup, isolates session
+  state and resets on clear. Redirect file descriptors stay out of phase arguments. Headless
+  turns continue, and ordinary local Agent helpers in an active headless flow step run in
+  the foreground.
+- Nested Claude and Codex sessions use the nearest identifiable agent to choose a reviewer.
+  If ancestry is unavailable, automatic review waits for an explicit builder identity.
+  Requirements approval checks the reviewer disclosure against the recorded gap review.
+- Phase attach, seed and init report local planning changes relative to the recorded upstream
+  and show how to publish them. The commands leave publication to the operator.
+- Codex-only worktrees skip Claude settings when copying local files. Doctor uses the same
+  provider configuration as the worktree setup.
+- Initial planning asks about unsettled money policy. Phase requirements label open money
+  choices, and approval requires a recorded answer for each one.
+- Setup and worktree creation ignore generated worker and state files. For an already tracked
+  state file, `gsdt-migrate --untrack-generated-state` stages its removal from the index and
+  preserves the working file.
+- The Codex helper recipe checks that approval covers the recipient, files and step before
+  launching a batch. It honors existing scoped approval and stops on refusal.
+- Phase attach applies missing TDD, deep verification and interaction-capture defaults in the
+  phase worktree. If Git rejects the commit, attach restores the original config so the
+  next attach can retry. It preserves intervening edits and reports them for review.
 
 ## 0.25.0
 

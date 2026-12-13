@@ -238,6 +238,8 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
     ['reviewer', reviewer],
     ['date', domainToday()],
   ];
+  const moneyIds = [...moneyChoices(readText(draft)).keys()];
+  if (moneyIds.length > 0) head.push(['money-choices', moneyIds.join(' ')]);
   if (fallback) head.push(['fallback', 'yes']);
   if (sameAi) head.push(['same-ai', 'yes']);
   if (fallback && level === 'full') {
@@ -342,6 +344,31 @@ function checkSheetDisclosure(sheet: string, disclosure: ReturnType<typeof revie
   }
 }
 
+/** The author labels known money choices in the draft; the owner can answer in their own words. */
+function moneyChoices(text: string): Map<string, string> {
+  return new Map(Array.from(lf(text).matchAll(/^[ \t]*(?:[-*] )?(MONEY-[1-9]\d*):[ \t]*([^\n]*)$/gm),
+    (m) => [m[1]!, m[2]!.trim()]));
+}
+
+function checkMoneyChoices(draft: string, sheet: string, reviewFile: string, approving: boolean): void {
+  const draftChoices = moneyChoices(draft);
+  for (const id of fileKey(reviewFile, 'money-choices').split(/\s+/).filter(Boolean)) {
+    if (!draftChoices.has(id)) die(`the reviewed money choice ${id} is missing from the draft; keep its question through approval`);
+  }
+  const choices = moneyChoices(lf(sheet).replace(ANSWERS_RE, ''));
+  for (const [id, question] of draftChoices) {
+    if (!question || choices.get(id) !== question) die(`show the owner the money choice ${id} on the sheet using the question from the draft before asking for approval`);
+  }
+  if (!approving) return;
+  const answers = moneyChoices(answersOf(sheet));
+  for (const id of choices.keys()) {
+    const answer = answers.get(id);
+    if (!answer || /^(?:pending|tbd|unanswered|ask (?:the )?owner|all recommended|all recommendations|as recommended)[.!]?$/i.test(answer)) {
+      die(`record the owner's specific choice for ${id} under ## Your answers (option letter or their words) before approving`);
+    }
+  }
+}
+
 function doSheetReview(repo: string, n0: string, check: boolean): number {
   const { n, pd, p, rel } = phasePlace(repo, n0, 'sheet-review');
   const review = `${pd}/${p}-GAP-REVIEW.md`;
@@ -354,7 +381,9 @@ function doSheetReview(repo: string, n0: string, check: boolean): number {
   }
   const sheet = `${pd}/${p}-REQS-SHEET.md`;
   if (!isFile(sheet)) die(`no ${rel(sheet)}: write the sheet first`);
-  checkSheetDisclosure(readText(sheet), disclosure, n, true);
+  const sheetText = readText(sheet);
+  checkSheetDisclosure(sheetText, disclosure, n, true);
+  checkMoneyChoices(readText(`${pd}/${p}-REQS-DRAFT.md`), sheetText, review, false);
   say(`✔ ${rel(sheet)} has the current review disclosure`);
   return 0;
 }
@@ -402,6 +431,7 @@ function doApprove(repo: string, n0: string, asWritten: string | null): number {
   if (!isFile(sheet)) die(`no ${rel(sheet)}: write the sheet, show it to the user, and write the answers under ## Your answers first`);
   const sheetText = readText(sheet);
   checkSheetDisclosure(sheetText, reviewDisclosure(readText(review)), n);
+  checkMoneyChoices(readText(draft), sheetText, review, true);
   if (answersOf(sheetText) === '') {
     die(`${rel(sheet)} has no answers under ## Your answers: show the sheet to the user, write the answers in their words with the date, then approve`);
   }

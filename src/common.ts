@@ -88,6 +88,26 @@ export function git(dir: string, args: string[], opts: { inheritStderr?: boolean
   return run('git', ['-C', dir, ...args], opts);
 }
 
+/** Add clone-local ignore patterns shared by the linked worktrees. */
+export function excludeLocal(dir: string, patterns: readonly string[]): boolean {
+  const result = git(dir, ['rev-parse', '--git-path', 'info/exclude']);
+  if (result.status !== 0 || chomp(result.stdout) === '') return false;
+  const file = path.resolve(dir, chomp(result.stdout));
+  try {
+    mkdirSync(path.dirname(file), { recursive: true });
+    const previous = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    const existing = lf(previous).split('\n');
+    const missing = patterns.filter((pattern) => !existing.includes(pattern));
+    if (missing.length > 0) {
+      const separator = previous !== '' && !previous.endsWith('\n') ? '\n' : '';
+      appendFileSync(file, separator + missing.join('\n') + '\n');
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** What `$( … )` does: drop every trailing newline. */
 export function chomp(s: string): string {
   return s.replace(/\n+$/, '');
@@ -651,8 +671,10 @@ export function acceptanceProblem(file: string): string | null {
 /** gsd_workflow_flag — "true" | "false" | "" for workflow.<key> in .planning/config.json */
 export function workflowFlag(checkout: string, key: string): string {
   // bash asks python (and answers '' without one); parsing in-process gives the same answer.
-  const text = readUtf8(`${checkout}/.planning/config.json`);
-  if (text === null) return '';
+  return workflowFlagInConfig(readUtf8(`${checkout}/.planning/config.json`) ?? '', key);
+}
+
+export function workflowFlagInConfig(text: string, key: string): string {
   try {
     const d: unknown = JSON.parse(text);
     if (d === null || typeof d !== 'object' || Array.isArray(d)) return '';
@@ -1084,8 +1106,8 @@ export function claudeConfigured(dir: string): boolean {
 }
 
 /** gsd_baseref_ensure — one line saying what happened ('' for head, or no Claude in providers); never fails */
-export function baserefEnsure(dir: string, label: string = dir): string {
-  if (!claudeConfigured(dir)) return '';
+export function baserefEnsure(dir: string, label: string = dir, configDir: string = dir): string {
+  if (!claudeConfigured(configDir)) return '';
   const st = baseref('ensure', dir);
   if (st === 'set') return `✔ ${label}/.claude/settings.local.json: worktree.baseRef = "head" (plans in a wave can run in parallel)`;
   if (st === 'head') return '';

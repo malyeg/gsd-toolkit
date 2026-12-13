@@ -1024,9 +1024,12 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
     assert.ok(r.stdout.includes(HLP_CODEX) && !r.stdout.includes(HLP_CLAUDE) && !r.stdout.includes(' -m '), r.stdout);
     assert.ok(r.stdout.includes('never a helper inside this session') && r.stdout.includes('-i <picture>'), r.stdout);
     const flat = r.stdout.replace(/\s+/g, ' ');
-    assert.ok(flat.includes('ask the user in plain text and wait') && flat.includes('to a fresh Codex helper (OpenAI) outside the sandbox') && flat.includes('quoting that yes'), 'the yes names the Codex helper, and the sandbox request quotes it');
-    assert.ok(flat.includes('do not try again with the same request'), 'a refused run is not retried');
-    assert.ok(r.stdout.includes('an empty answer file') && /never do the helper's job yourself/.test(r.stdout.replace(/\s+/g, ' ')), r.stdout);
+    assert.match(flat, /Before queuing any helper or batch, check that the user's explicit approval covers the recipient \(a fresh Codex helper at OpenAI\), every payload and the step/);
+    assert.match(flat, /wait for approval of any scope the user has yet to approve/);
+    assert.match(flat, /If the host requires approval .* use its approval flow and quote the user's authorization/);
+    assert.match(flat, /stop queuing helpers .* Report the actual reason. Do not retry a refused transfer or route it through another tool/);
+    assert.match(flat, /an empty answer.*Leave the step open/);
+    assert.match(flat, /--skip-git-repo-check if the prepared folder is outside a Git repository/);
     assert.ok(r.stdout.length < 1500, String(r.stdout.length));
   });
   it('gsdt-rules helper in Codex, codex_helper_model set: -m <model> on the line', () => {

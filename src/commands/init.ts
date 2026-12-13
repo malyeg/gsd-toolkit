@@ -4,6 +4,7 @@
 // ROADMAP is there. --no-launch, or no terminal, prints the command instead. Provider adapters
 // choose the actual CLI argv. Port of the bash bin/gsdt-init (parity oracle:
 // tests/fixtures/p8-old-bins/gsdt-init).
+import { planningPushNotice } from '../planning-push.ts';
 import { addRepo } from '../repos.ts';
 import { existsSync, lstatSync, readFileSync, readSync, readdirSync } from 'node:fs';
 import { isatty } from 'node:tty';
@@ -447,16 +448,9 @@ function run(argv: string[]): number | Promise<number> {
     if (repoHasCode(DEST) || stackState(DEST) === 'ok') return;
     say(`⚠ the tech stack is not approved by the owner yet (${STACK_FILE} is ${stackWhat(stackState(DEST))}) — the Foundation phase asks first (its stack step)`);
   };
-  // The planning session commits the plan on the base branch but does not push it: until the
-  // first claim or finish pushes, it is only in this clone. One line naming the push; init
-  // never pushes a shared branch itself. Exit code unchanged.
   const pushLine = (): void => {
-    const up = git(MAINCO, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']);
-    if (up.status !== 0) return;
-    const n = Number.parseInt(chomp(git(MAINCO, ['rev-list', '--count', '@{upstream}..HEAD']).stdout), 10);
-    if (!(n > 0)) return;
-    const upstream = chomp(up.stdout);
-    say(`⚠ the plan is only in this clone: ${n} commit(s) not pushed to ${upstream} — push it: git -C ${MAINCO} push`);
+    const notice = planningPushNotice(MAINCO);
+    if (notice) say(notice);
   };
   // After the plan: gsdt-domain seed, run as the command with this terminal (it makes the
   // batch-<date>-domain-seed worktree and opens the session there; a clean seed lands itself).
@@ -488,6 +482,7 @@ function run(argv: string[]): number | Promise<number> {
     reviewNotice();
     uiNotice();
     seedLine();
+    pushLine();
     say();
     say('  Health check:  gsdt-doctor');
     say('  Start features with:  gsdt-start -n "<description>"');

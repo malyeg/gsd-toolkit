@@ -97,12 +97,11 @@ source once, in parts, and writes the brief before it goes on.
 // new project starts with. @@LIST@@ = \`reservedList\`; the two "=" lines are added per reserved phase.
 export const RULES_RESERVED = `
 New project: the roadmap starts with @@LIST@@, in that
-order, before any feature phase. Later phases build on them; without them,
-phases that run side by side each make their own and clash. gsd-core's
-roadmapper derives phases from the requirements: give each of these its own
-group in REQUIREMENTS.md, name them and their order when you start the
-roadmapper, and check the roadmap before you ask the user to approve it.
+order, before feature phases. Give each its own group in REQUIREMENTS.md,
+tell the roadmapper their order and check it before asking for approval.
 \`gsdt-init\` checks it again when the session closes.
+For unsettled money rules (including rounding), ask with an example.
+Record any open choice in PROJECT.md. A blanket yes leaves it open.
 `;
 export const RULES_RESERVED_FOUNDATION = `"Foundation" = what every phase needs: the stack and the folder layout, the
 base data model, the test setup and CI, the pre-merge check
@@ -162,21 +161,21 @@ notes), then run:
 
   codex exec --ephemeral -s read-only -C <folder>@@MODEL@@ -o <answer file> - < <brief file>
 
-- <folder>: where the helper works (the step names it: the room, the sketch,
-  the worktree).
+- <folder>: use the room, sketch or worktree the step names. Add
+  --skip-git-repo-check if the prepared folder is outside a Git repository.
 - Pictures: add -i <picture> for each one, right after --ephemeral, never
   last (it would take the - as a picture).
-- It needs the network, which this session's sandbox does not have, and it
-  sends the brief and the pictures to OpenAI. Before the first one in this
-  session, ask the user in plain text and wait: "May I send <what: the
-  brief, N screenshots> to a fresh Codex helper (OpenAI) outside the
-  sandbox, for <the step>?" Then ask to run it outside the sandbox, quoting
-  that yes (Codex's own check refuses a transfer the user's yes did not
-  name). Never skip the step.
-- Its answer is <answer file>: hand that file in where the step says.
-- If it cannot run (refused, a usage limit, an empty answer file), do not
-  try again with the same request: tell the user and stop the step: never do the helper's job yourself, and never
-  report it as done.
+- The brief and files the helper reads go to OpenAI. Before queuing any
+  helper or batch, check that the user's explicit approval covers the
+  recipient (a fresh Codex helper at OpenAI), every payload and the step.
+  Name the brief and files or screenshot sets. Ask in plain text and wait
+  for approval of any scope the user has yet to approve.
+- If the host requires approval to run with network access outside its
+  sandbox, use its approval flow and quote the user's authorization.
+- Read the answer from <answer file>. On refusal, usage limit or an empty
+  answer, stop queuing helpers for this step. Report the actual reason.
+  Do not retry a refused transfer or route it through another tool.
+  Leave the step open.
 `;
 
 export const HELPER_OTHER = `Another agent (neither of these): ask the user who should be the helper,

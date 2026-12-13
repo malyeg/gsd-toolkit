@@ -1671,7 +1671,7 @@ class Doctor {
         // each dir T034 found; gsdt-init above may have done the main one
         for (const wt of this.basereFix) {
           if (wt === '') continue;
-          const line = baserefEnsure(wt);
+          const line = baserefEnsure(wt, wt, MAIN);
           if (line !== '') out(`${line}\n`);
         }
         return true;

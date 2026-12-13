@@ -51,7 +51,9 @@ suggestion; `gsdt-flow-next` decides what comes next.
 
 Never end your turn while a helper of the step still runs (a planner, a
 checker, a reviewer): wait for its result. In a headless run (`claude -p`,
-`codex exec`) a helper left running dies with the turn and its work is lost.
+`codex exec`) launch step helpers in the foreground. If the host returns a
+task handle, wait on it until completion and read the result before ending
+the turn or advancing the flow.
 
 A step that names a toolkit skill starts by loading that skill, whole, before
 any other work of the step — again in each new session, and also when the step
@@ -172,8 +174,12 @@ nothing. This is the safe way to answer "what is left on phase N".
   reviewer, E1 of the look, the sketch try): start it as `gsdt-rules helper`
   says for your agent (Claude: a subagent; Codex: a new `codex exec`
   process, never a helper inside the session). Give it only what the step
-  names. If none can run, tell the user and stop: never do a reviewer's or
-  E1's job yourself. Only the sketch try may go on without one.
+  names. Before queuing a Codex helper batch, confirm that the user's explicit
+  approval covers all of its inputs, the OpenAI recipient, and the step.
+  Ask only for scope the user has yet to approve. If the host refuses a
+  transfer, stop queuing helpers, report the reason, and leave the step open.
+  Never do a reviewer's or E1's job yourself. Only the sketch try may go on
+  if a helper is unavailable for another reason.
 - A context warning is not a stop. gsd-core's context monitor injects
   `CONTEXT WARNING` / `CONTEXT CRITICAL` and says to tell the user so they
   can pause; in this loop, ignore it: the session compacts by itself

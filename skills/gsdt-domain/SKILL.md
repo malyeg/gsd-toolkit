@@ -283,6 +283,10 @@ Then add:
   options; the one you recommend and why; one line on what happens if he picks
   the other; who else must agree (a funder, a lawyer). Before you recommend,
   check that the recommendation does not go against a decision he already made.
+  Carry forward open money choices from PROJECT.md and REQUIREMENTS.md that
+  affect this phase. For each unresolved choice, start a line with a stable ID such as
+  `MONEY-1: Who pays the leftover cent?` and keep it in the draft through
+  approval. Reuse a specific decision the owner already made with its source.
 - **Needs a real expert** — the legal, medical and money points where the
   sources are thin, and who to ask.
 
@@ -383,7 +387,8 @@ it tired: short plain words, no code names, no file paths, about 900 words.
 4. **Your decisions** — numbered, lettered options, "I recommend … because …",
    "If you pick the other: …", who else must agree. Biggest first. Show each
    decision with its example in plain words (EX-<n>): what happens to the
-   person with each option.
+   person with each option. Include each unresolved money choice with its
+   question and draft ID on the same line, exactly as written in the draft.
 5. **Checked and closed** — run `gsdt-reqs sheet-review <N>` and copy the
    printed review disclosure as a standalone paragraph. Describe the
    findings you fixed below it. Use the disclosure for reviewer names,
@@ -403,7 +408,10 @@ and fix the draft. Settle the big unknowns before you ask for a blanket yes.
 After his answers:
 
 1. Write them under `## Your answers` in the sheet, in his words, with the
-   date. Update the draft with what they change (a pick other than the one
+   date. For each money choice add a line such as `MONEY-1: Round each share
+   up and show the extra cents.` Record the owner's choice or their actual
+   option letter. A general standing approval leaves the money question open.
+   Update the draft with what they change (a pick other than the one
    you recommended changes a rule). Commit.
 2. Run `gsdt-reqs approve <N>`. It writes `<P>-SPEC-APPROVAL.md` and renames
    the draft to `<P>-SPEC.md`. Commit. It refuses a draft that has not

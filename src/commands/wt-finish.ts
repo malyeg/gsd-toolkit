@@ -135,8 +135,17 @@ function run(argv: string[]): number {
   let DEST = worktreeOf(MAIN, BRANCH);
   if (DEST === '') DEST = `${path.dirname(MAIN)}/${wtdir(MAIN)}/${BRANCH}`;
 
-  if (isDir(DEST) && chomp(git(DEST, ['status', '--porcelain'], { inheritStderr: true }).stdout) !== '') {
-    fail(`error: ${DEST} has uncommitted changes — commit them in the worktree first`);
+  if (isDir(DEST)) {
+    const status = git(DEST, ['status', '--porcelain'], { inheritStderr: true });
+    if (status.status !== 0) fail(`error: could not check worktree status in ${DEST}`);
+    if (chomp(status.stdout) !== '') {
+      let hint = '';
+      if (/^[^?\n]{2} \.planning\/state\.json$/m.test(status.stdout) &&
+        git(DEST, ['ls-files', '--error-unmatch', '--', '.planning/state.json']).status === 0) {
+        hint = '\n  For tracked generated state, resolve any staged edits or conflicts in .planning/state.json, then run gsdt-migrate --untrack-generated-state in that worktree. Review the staged removal and handle other changes separately.';
+      }
+      fail(`error: ${DEST} has uncommitted changes — commit them in the worktree first${hint}`);
+    }
   }
   const cur = chomp(git(MAIN, ['branch', '--show-current'], { inheritStderr: true }).stdout);
   if (cur !== BASE) fail(`error: main checkout is on '${cur}', not '${BASE}' (git -C "${MAIN}" checkout ${BASE}), then re-run.`);

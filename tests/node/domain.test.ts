@@ -325,6 +325,30 @@ describe('gsdt-reqs sheet-review', () => {
 });
 
 describe('gsdt-reqs approve', () => {
+  it('requires the owner to settle a known money choice, including with --as-written', () => {
+    const ph = phase();
+    const draft = path.join(ph.pd, '07-REQS-DRAFT.md');
+    const sheet = path.join(ph.pd, '07-REQS-SHEET.md');
+    const question = 'MONEY-1: Who pays the leftover cent?';
+    write(draft, readFileSync(draft, 'utf8') + '\n' + question + '\n');
+    is('reviewed', reqs(ph, ['review', '7']).status, 0);
+    answerAll(ph, 2);
+    const approve = () => reqs(ph, ['approve', '7', '--as-written', 'unchanged']);
+    write(sheet, SHEET());
+    has('question must be on the sheet', approve().stderr, 'show the owner the money choice MONEY-1');
+    const reviewedDraft = readFileSync(draft, 'utf8');
+    write(draft, reviewedDraft.replace(question, 'Use the recommended rounding.'));
+    has('a reviewed choice survives draft revision', approve().stderr, 'reviewed money choice MONEY-1 is missing');
+    write(draft, reviewedDraft);
+    const presented = SHEET().replace('## Your decisions', '## Your decisions\n\n' + question);
+    write(sheet, presented.replace(question, 'MONEY-1: What color is the screen?') + '\nMONEY-1: Green.\n');
+    has('the owner sees the actual question', approve().stderr, 'question from the draft');
+    write(sheet, presented + '\nMONEY-1: all recommended\n');
+    has('blanket approval leaves it open', approve().stderr, 'specific choice for MONEY-1');
+    write(sheet, presented + '\nMONEY-1: Round up and show the extra cents.\n');
+    is('specific answer accepted', approve().status, 0);
+  });
+
   it('happy path: a reviewer finding changed the draft, the owner picked a non-recommended option', () => {
     const ph = phase();
     is('review', reqs(ph, ['review', '7']).status, 0);
