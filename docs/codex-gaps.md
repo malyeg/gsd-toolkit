@@ -176,15 +176,24 @@ Checked by hand in a real Codex session (codex-cli 0.177.3, toolkit 0.24.0,
 session knows the rules without running anything; a typed `$gsd-new-project`
 in a folder with no setup shows "Blocked by hook" with the guard's `BLOCKED:`
 lines, and no model turn; `gsdt-list` shows the session as `codex`, "your
-turn" after its answer, and the note's pid is Codex itself.
+turn" after its answer (the note's pid was Codex's shared background process,
+not the window: fixed in 0.25.0, see "The note's pid" above).
 
 Still to check by hand: a notification on an approval prompt (this also shows
 whether `PermissionRequest` fires); a helper started as `gsdt-rules helper`
 says.
 
-Still to check by hand for gaps 1 and 2: a real restart (`GSDT_FLOW_FRESH_MIN=1`
-forces one at the next step), the terminal after it, and `gsdt-list` during and
-after.
+Checked by hand for gaps 1 and 2 (codex-cli 0.177.3, 2026-12-13, small
+sessions with a stand-in `gsdt-flow-next`, no phase): `runSupervised` closed a
+real Codex window after its answer and opened a new one in the same terminal,
+the terminal back to normal in between (echo on, line mode); a command run by
+Codex sees `CODEX_THREAD_ID` = the `session_id` its hooks get; the `fresh=`
+line is found in a real session log (Codex logs a command's output as parts,
+one of them JSON holding the text).
+
+Still to check by hand for gaps 1 and 2: a whole phase (`GSDT_FLOW_FRESH_MIN=1`
+forces a restart at the next step) — that Codex ends its turn on `fresh=`, and
+`gsdt-list` during and after.
 
 Not built: gap 9 (`codex_batch_model`, the owner's pick: wait for a real
 Codex batch), 7, 10, 12, 13 (Codex has no such thing).

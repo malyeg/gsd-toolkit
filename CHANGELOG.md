@@ -7,6 +7,16 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.25.0
+
+A Codex phase session now starts each flow step fresh, as a Claude one does, and one bug of 0.24.0 is fixed.
+
+- **Codex: a fresh session for each flow step.** `gsdt-start -p <N> --flow --provider codex`, in a terminal, stays the parent of the Codex window it opens. When that session's `gsdt-flow-next` names a new step and the context holds 100k tokens or more, it prints `fresh=<step>` and tells the agent to end its turn; `gsdt-start` then closes the window and opens a new one on the same phase. Never before `ui-decision`, `ui-agree`, `replan` or `done`, never while the session works or waits on an approval, never when something was typed after the turn. `GSDT_FLOW_FRESH=0` = off, `GSDT_FLOW_FRESH_MIN=<tokens>` moves the line. It needs the toolkit's Codex hooks (approved with `/hooks`; without them `gsdt-start` says so and launches as before). Not on Windows. A window opened by hand is never restarted. Text typed but not sent is lost at a restart. Without such a launch, `gsdt-flow-next` prints exactly what it printed before.
+- **Codex: a model for `execute`.** New `.gsd.conf` key `codex_exec_model = <model id>` (or `GSD_CODEX_EXEC_MODEL` in `gsdt-start`'s environment): the `execute` step starts in a fresh session with `-m <model>` when the session is on another model, whatever the context size. Empty or `default` = no switch; `GSDT_FLOW_EXEC_MODEL=0` turns it off as it does for Claude (a model name in it is Claude's and is never given to Codex). Doctor: T059 for a value that is not one model id.
+- **Fixed: a closed Codex window stayed in `gsdt-list`.** Codex runs its hooks from a shared background process, not from the window, so the note kept a pid that never dies. A note now keeps the hook's parent only when it is the window; a Codex note with no pid is shown only while a Codex window runs on the machine.
+- **Fixed: doctor called `codex_helper_model` an unknown key** (T017). It and `codex_exec_model` are known keys now.
+- Checked on a real Codex (codex-cli 0.177.3): the restart of a window in one terminal, the session id a command sees, and the `fresh=` line in a real session log. Not yet seen over a whole phase: that Codex ends its turn when told to. If it does not, the session goes on as before.
+
 ## 0.24.0
 
 Two things: the gates check more (found by a fresh look at the flow and by a Codex review of the toolkit), and a Codex session now gets most of what a Claude session has. No phase that is already past a step is pulled back by a new check.
