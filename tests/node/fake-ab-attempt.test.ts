@@ -246,3 +246,36 @@ test('Codex receipts explicitly declared per-turn are additive', (t) => {
   assert.equal(summary.scopes[0].usage.uncachedInputTokens, 20);
   assert.equal(summary.scopes[0].usage.outputTokens, 6);
 });
+
+test('a resumed Claude session counts only growth and excludes empty reset receipts', (t) => {
+  const { file } = attempt(t);
+  const init = (session_id: string) => ({ type: 'system', subtype: 'init', session_id });
+  const reset = (session_id: string) => ({ type: 'conversation_reset', session_id });
+  const receipt = (session_id: string, uuid: string, cost: number, output = cost * 10) => ({
+    type: 'result', session_id, uuid, total_cost_usd: cost,
+    usage: { input_tokens: output, cache_read_input_tokens: output, output_tokens: output },
+    modelUsage: cost ? { model: { inputTokens: cost * 10, outputTokens: cost * 10 } } : {},
+  });
+  const first = [
+    init('a'), receipt('a', 'r1', 2), reset('a'),
+    init('b'), receipt('b', 'r2', 0), receipt('b', 'r3', 1),
+  ];
+  const second = [
+    init('a'), receipt('a', 'r4', 2, 0), receipt('a', 'r5', 3, 10), reset('a'),
+    init('c'), receipt('c', 'r6', 0), receipt('c', 'r7', 1), reset('c'),
+    init('d'), receipt('d', 'r8', 0),
+  ];
+  const files = [first, second].map((events, index) => {
+    const log = file + index;
+    assert.equal(spawnSync(process.execPath, command(log, 'claude', 'parent', 'multi-step', events)).status, 0);
+    return log;
+  });
+  const rows = report(...files);
+  assert.deepEqual(rows.flatMap(row => row.wholeTree.sessions.map(s =>
+    [s.session, s.status, s.usage?.estimatedCostUsd])), [
+    ['a', 'observed', 2], ['b', 'observed', 1], ['a', 'observed', 1],
+    ['c', 'observed', 1], ['d', 'missing', undefined],
+  ]);
+  assert.equal(rows[1].scopes[0].status, 'partial');
+  assert.equal(rows[1].scopes[0].usage.outputTokens, 20);
+});
