@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+SELF="$0"
+while [ -L "$SELF" ]; do
+  tgt=$(readlink "$SELF")
+  case "$tgt" in /*) SELF="$tgt" ;; *) SELF="$(dirname "$SELF")/$tgt" ;; esac
+done
+command -v node >/dev/null 2>&1 || { echo "gsdt-report-usage: needs Node.js >= 24 (node not found on PATH)" >&2; exit 1; }
+exec node "$(cd "$(dirname "$SELF")/.." && pwd)/lib/usage/report-usage.mjs" "$@"

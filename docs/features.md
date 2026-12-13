@@ -3,6 +3,18 @@
 Everything the toolkit does, by area. Each line names where it lives.
 Flags and config keys are complete as of 2026-09-25; `<cmd> --help` is authoritative.
 
+## Measure provider usage by workflow step
+
+Wrap each provider command with `gsdt-record-attempt`. Use a new journal for each invocation and include every journal from the session when you run `gsdt-report-usage`. For example, run a Claude planning step with a prompt saved in `plan-prompt.txt`:
+
+```sh
+gsdt-record-attempt plan.jsonl --provider claude --step plan --role parent -- \
+  claude -p --verbose --include-partial-messages --output-format stream-json < plan-prompt.txt
+gsdt-report-usage plan.jsonl
+```
+
+The recorder passes through the provider output and saves accounting events as they arrive. Wrap an independent Codex review with `--provider codex --step review --role reviewer` and use `codex exec --json`. Give separately launched helpers their own journal with `--role helper`. The report flags incomplete or missing counters when a provider stops early. Claude's whole-tree usage already includes its native helpers. See the [recording examples](../tests/fixtures/fake-ab/README.md).
+
 ## 1. Repo setup
 
 | Feature | Where |

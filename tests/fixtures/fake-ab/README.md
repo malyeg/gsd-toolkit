@@ -34,11 +34,44 @@ node tests/fixtures/fake-ab/record-attempt.mjs /tmp/tip-split-smoke.jsonl -- nod
 
 The first record is flushed before launch. A normal exit, launch failure, or
 handled interruption adds the end time and elapsed milliseconds. A lone start
-record means the attempt has no observed end, for example after a forced kill.
-Keep it in the comparison and mark its duration and final provider usage
-unknown unless another timestamped source establishes them. A command exit
-alone does not establish provider success or cost. Preserve the provider's
-final usage record separately and difference cumulative totals by session.
+record leaves the attempt in flight as of the last recorded event. Keep it in
+the comparison and mark the end time and duration unknown.
+
+Use `gsdt-record-attempt` and `gsdt-report-usage` from an installed toolkit, or run
+the corresponding scripts in `lib/usage` directly with Node. Label each provider
+invocation with its workflow step and role and save the raw provider stream.
+Use Claude's stream JSON mode for the parent and prefer foreground native helpers
+when the workflow supports them. Run Codex with JSON output for a separately
+launched review. For example, these commands capture a planning turn and its
+subsequent independent review in their respective worktrees.
+
+```sh
+gsdt-record-attempt "$logs/plan.jsonl" --provider claude --step plan --role parent -- \
+  claude -p --output-format stream-json --verbose --include-partial-messages < "$brief" > "$logs/plan.stream"
+gsdt-record-attempt "$logs/review.jsonl" --provider codex --step review --role reviewer -- \
+  codex exec --ephemeral --json -s read-only - < "$review_brief" > "$logs/review.stream"
+gsdt-report-usage "$logs/plan.jsonl" "$logs/review.jsonl"
+```
+
+The recorder flushes accounting data as it receives it. For a Claude turn, it
+deduplicates assistant messages by provider message ID and tracks native helper
+scopes by tool call ID. A helper launched as a separate process needs its own
+wrapper with `--role helper`. An independent reviewer needs its own wrapper with
+`--role reviewer`. Keep all the attempt journals, including timed-out retries,
+so the report can difference cumulative snapshots in session order. When an
+earlier snapshot is missing or interrupted without usable totals, the report
+leaves the affected difference unknown.
+
+Check each scope's execution and usage status before quoting totals. A
+terminated process can leave an unfinished helper or model call in the journal.
+A helper's provider-reported total may be available even when its token
+breakdown is missing. Claude output before a final result is reported only when
+a completed stream message supplies it. Treat the Claude whole-tree counters
+and estimated cost as an alternative view of the same Claude usage and avoid
+adding them to the parent or helper counters. If Claude resets the conversation, the report lists the whole-tree snapshots
+for the separate sessions. The Codex JSON stream may omit
+all usage when a turn stops before completion. A completed process alone
+provides no evidence about provider usage or billed cost. See [Claude usage and cost tracking](https://code.claude.com/docs/en/agent-sdk/cost-tracking.md) and [Codex token accounting](https://github.com/openai/symphony/blob/main/elixir/docs/token_accounting.md).
 
 For both versions, record when the first browser check actually submits a
 $12 bill for three people and observes $4.00 each and $0.00 extra. Save the
