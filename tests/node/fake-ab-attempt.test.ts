@@ -193,3 +193,56 @@ test('multiple Codex turn receipts from the same invocation use the latest cumul
   assert.equal(summary.scopes[0].usage.uncachedInputTokens, 20);
   assert.equal(summary.scopes[0].usage.outputTokens, 6);
 });
+
+test('Claude attributes unique observed messages to tool-confirmed gates and pins helpers to their launch gate', (t) => {
+  const { file } = attempt(t);
+  const assistant = (id: string, input: number, content: object[] = [], scope: string | null = null) => ({
+    type: 'assistant', session_id: 's', parent_tool_use_id: scope,
+    message: { id, content, usage: { input_tokens: input, output_tokens: 1 } },
+  });
+  const bash = (id: string, command: string) => ({ type: 'tool_use', id, name: 'Bash', input: { command } });
+  const reply = (id: string, output: string) => ({
+    type: 'user', session_id: 's', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output }] },
+  });
+  const events = [
+    assistant('m1', 10, [bash('preview', 'gsdt-flow-next 1 --all')]),
+    reply('preview', 'step=discuss'),
+    assistant('m2', 20, [bash('gate-plan', 'date && gsdt-flow-next 1 2>&1')]),
+    reply('gate-plan', 'timestamp\nstep=plan\nrun=/gsd-plan-phase 1'),
+    assistant('m2', 20),
+    assistant('m3', 30, [{ type: 'tool_use', id: 'research', name: 'Agent' }]),
+    reply('unmatched', 'step=secure'),
+    assistant('m4', 40, [bash('gate-review', 'gsdt-flow-next 1 --json')]),
+    reply('gate-review', '{"phase":"1","step":"review","run":"/gsd-review"}'),
+    assistant('m5', 50),
+    assistant('helper-m1', 80, [], 'research'),
+    { type: 'result', session_id: 's', usage: { input_tokens: 150, output_tokens: 37 } },
+  ];
+  assert.equal(spawnSync(process.execPath, command(file, 'claude', 'parent', 'multi-step', events)).status, 0);
+  const [summary] = report(file);
+  assert.deepEqual(summary.stepBoundaries.map(boundary => boundary.step), ['plan', 'review']);
+  assert.deepEqual(summary.scopes[0].stepUsage.map(row => [row.step, row.messages, row.observedUsage.uncachedInputTokens]), [
+    ['unattributed', 2, 30], ['plan', 2, 70], ['review', 1, 50],
+  ]);
+  assert.equal(summary.scopes[0].usage.outputTokens, 37);
+  assert.equal(summary.scopes[0].stepUsage[1].observedUsage.outputTokens, undefined);
+  assert.equal(summary.scopes[1].step, 'plan');
+  assert.equal(summary.scopes[1].stepUsage[0].observedUsage.uncachedInputTokens, 80);
+});
+
+test('Codex receipts explicitly declared per-turn are additive', (t) => {
+  const { file } = attempt(t);
+  const events = [
+    { type: 'thread.started', thread_id: 'delta-turns' },
+    { type: 'turn.started' },
+    { type: 'turn.completed', usage: { input_tokens: 20, cached_input_tokens: 5, output_tokens: 4 } },
+    { type: 'turn.started' },
+    { type: 'turn.completed', usage: { input_tokens: 10, cached_input_tokens: 5, output_tokens: 2 } },
+  ];
+  const args = command(file, 'codex', 'reviewer', 'review', events);
+  args.splice(args.indexOf('--'), 0, '--codex-usage', 'per-turn');
+  assert.equal(spawnSync(process.execPath, args).status, 0);
+  const [summary] = report(file);
+  assert.equal(summary.scopes[0].usage.uncachedInputTokens, 20);
+  assert.equal(summary.scopes[0].usage.outputTokens, 6);
+});

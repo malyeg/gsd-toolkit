@@ -62,6 +62,18 @@ so the report can difference cumulative snapshots in session order. When an
 earlier snapshot is missing or interrupted without usable totals, the report
 leaves the affected difference unknown.
 
+For a Claude invocation that advances through several workflow gates, use
+`--step multi-step`. The report changes attribution after a matched Bash
+`gsdt-flow-next` result identifies the current gate. It records native helpers
+under the gate where they started. Activity before the first observed boundary
+is listed as unattributed. The per-step rows contain observed message counters.
+Keep invocation receipts alongside them because Claude's final output and cost
+can span several gates without exposing a per-gate breakdown.
+
+Codex CLI 0.177.4 emits cumulative usage. For a Codex CLI whose
+`turn.completed` events carry per-turn usage, pass `--codex-usage per-turn` to
+the recorder. See the [0.177.4 JSONL event processor](https://raw.githubusercontent.com/openai/codex/rust-v0.177.4/codex-rs/exec/src/event_processor_with_jsonl_output.rs) and the [Codex main branch implementation](https://raw.githubusercontent.com/openai/codex/main/codex-rs/exec/src/event_processor_with_jsonl_output.rs).
+
 Check each scope's execution and usage status before quoting totals. A
 terminated process can leave an unfinished helper or model call in the journal.
 A helper's provider-reported total may be available even when its token
