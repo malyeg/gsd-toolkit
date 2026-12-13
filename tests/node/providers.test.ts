@@ -1022,7 +1022,10 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
     const r = helper(OUTSIDE, { CODEX_THREAD_ID: 't1' });
     assert.equal(r.status, 0, r.out);
     assert.ok(r.stdout.includes(HLP_CODEX) && !r.stdout.includes(HLP_CLAUDE) && !r.stdout.includes(' -m '), r.stdout);
-    assert.ok(r.stdout.includes('never a helper inside this session') && r.stdout.includes('-i <picture>') && r.stdout.includes('allow it to run outside the sandbox'), r.stdout);
+    assert.ok(r.stdout.includes('never a helper inside this session') && r.stdout.includes('-i <picture>'), r.stdout);
+    const flat = r.stdout.replace(/\s+/g, ' ');
+    assert.ok(flat.includes('ask the user in plain text and wait') && flat.includes('to a fresh Codex helper (OpenAI) outside the sandbox') && flat.includes('quoting that yes'), 'the yes names the Codex helper, and the sandbox request quotes it');
+    assert.ok(flat.includes('do not try again with the same request'), 'a refused run is not retried');
     assert.ok(r.stdout.includes('an empty answer file') && /never do the helper's job yourself/.test(r.stdout.replace(/\s+/g, ' ')), r.stdout);
     assert.ok(r.stdout.length < 1500, String(r.stdout.length));
   });

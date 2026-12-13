@@ -166,11 +166,16 @@ notes), then run:
   the worktree).
 - Pictures: add -i <picture> for each one, right after --ephemeral, never
   last (it would take the - as a picture).
-- It needs the network, which this session's sandbox does not have: ask the
-  user to allow it to run outside the sandbox; never skip the step.
+- It needs the network, which this session's sandbox does not have, and it
+  sends the brief and the pictures to OpenAI. Before the first one in this
+  session, ask the user in plain text and wait: "May I send <what: the
+  brief, N screenshots> to a fresh Codex helper (OpenAI) outside the
+  sandbox, for <the step>?" Then ask to run it outside the sandbox, quoting
+  that yes (Codex's own check refuses a transfer the user's yes did not
+  name). Never skip the step.
 - Its answer is <answer file>: hand that file in where the step says.
-- If it cannot run (refused, a usage limit, an empty answer file), tell the
-  user and stop the step: never do the helper's job yourself, and never
+- If it cannot run (refused, a usage limit, an empty answer file), do not
+  try again with the same request: tell the user and stop the step: never do the helper's job yourself, and never
   report it as done.
 `;
 

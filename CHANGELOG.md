@@ -31,6 +31,9 @@ Fixes from a test run of a new project (Claude and Codex).
   the phase for them.
 - The `gsdt-domain` skill: when the gap review was a fallback (the other AI could not run), the
   owner's sheet says so and never calls that review independent.
+- `gsdt-rules helper` (Codex): ask the user first, naming what goes to the fresh Codex helper, and
+  quote that yes when asking to run outside the sandbox; a refused run is not tried again. Codex's
+  own check refused the helper three times when the yes named only Claude, and the turn died.
 - The `gsdt-flow` skill: never end the turn while a helper of the step still runs (in a headless
   run the helper dies with the turn).
 
