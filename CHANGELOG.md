@@ -9,6 +9,8 @@ becomes its release notes.
 
 ## Unreleased
 
+- Worked-example checks report numeric values or units that disagree with the approved spec in a plan or test. Strict flow flags contradictory plans before execution.
+
 Fixes from a test run of a new project (Claude and Codex).
 
 - Flow steps can reuse a skill already available in the current context after checking

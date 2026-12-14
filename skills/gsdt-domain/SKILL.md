@@ -321,7 +321,12 @@ Then add:
   the rejected outcome ("Sara cancels 3 days before; the €50 deposit is
   refunded — not: the deposit is kept"), so a test can tell the two apart. The
   plan names each id with the outcome it expects, and a test names the id it
-  proves; `gsdt-reqs examples <N>` shows which have no plan and no test.
+  proves. For explicit numeric outcomes, add a named value and unit on the
+  example line, such as `[expect duration = 5 ms]`. Use the same field in the
+  plan and test. In a test that uses a numeric literal, attach the field and
+  unit to the assertion itself, for example
+  `assert.equal(duration, 5 /* 07/EX-2 expect duration in ms */)`.
+  `gsdt-reqs examples <N>` reports conflicting values and missing coverage.
 - **Guesses** — one per OWNER unknown: the answer you recommend, **marked as a
   guess**, and what it rests on (a source, an earlier decision, a web find).
   Do not turn the unknowns into questions. A sentence that rests on a guess

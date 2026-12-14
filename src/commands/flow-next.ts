@@ -388,7 +388,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       run = '';
       then = '';
       stop = REVIEW_PROVIDER_AMBIGUOUS;
-      note0 = '';
+      if (step === 'gap-review') note0 = '';
     }
     const note = REV.warning !== '' && (step === 'gap-review' || step === 'review' || step === 'acceptance') ? `${REV.warning} (review_provider = ${RP}, and ${RP} runs this session): name another reviewer in .gsd.conf, or remove the key.${note0 !== '' ? ` ${note0}` : ''}` : note0;
     // --all is a preview, not authorization to execute future steps. Location
@@ -614,6 +614,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const EXC = (): ExampleCoverage => (exCov ??= exampleCoverage(REPO, pd, P));
   const exNoPlan = (): string => (EXC().noPlan.length > 0 ? `no plan names ${EXC().noPlan.join(', ')} of ${P}-SPEC.md: name each in the plan that builds it, with the outcome it expects (gsdt-reqs examples ${N}). ` : '');
   const exNoTest = (): string => (EXC().noTest.length > 0 ? `no test reference or manual result for ${EXC().noTest.join(', ')} of ${P}-SPEC.md: write a test that names the id it proves, or record "- EX-<n>: checked by hand by <name>" in ${P}-VALIDATION.md (gsdt-reqs examples ${N}). ` : '');
+  const exMismatches = (): string => (EXC().mismatches.length > 0 ? `Worked example outcome mismatches in ${P}-SPEC.md coverage: ${EXC().mismatches.join(' | ')}. Run gsdt-reqs examples ${N} and align the outcomes with the SPEC. ` : '');
   if (PLANS === '') {
     const phaseResearch = readText(`${pd}/${P}-RESEARCH.md`)?.trim();
     const reuseResearch = !!phaseResearch && !phaseResearch.includes('<!-- gsd:write-continue -->');
@@ -667,7 +668,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       reviewRun = `gsdt-flow-next ${N} --recover-review`;
       reviewNote = `A completed ${RP} review matches the current phase inputs. Recover it locally, read and verify the findings, and commit ${P}-REVIEWS.md before presenting the findings to the user.`;
     }
-    emit('review', reviewRun, `/gsd-plan-phase ${N} --reviews`, 'show the user the independent findings before the replan; verify each against the plans, never accept on trust', reviewNote);
+    emit('review', reviewRun, `/gsd-plan-phase ${N} --reviews`, 'show the user the independent findings before the replan; verify each against the plans, never accept on trust', `${exMismatches()}${RP === '' ? '' : reviewNote}`.trim());
   }
   // 6b replan — the --reviews replan leaves no artifact of its own, so use git:
   // a plan committed after REVIEWS.md means it happened (commit_docs is on in a
@@ -675,7 +676,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // reviewReplanned (src/common.ts) is the one definition.
   if (has('REVIEWS.md') && revBad === '' && PLANS !== '') {
     if (!reviewReplanned(REPO, pd, P)) {
-      emit('replan', `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans`);
+      emit('replan', `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}${exMismatches()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans`);
     }
   }
   if (PLANS !== '' && !names(pd).some((name) => name.startsWith(P + '-') && name.endsWith('UAT.md'))) {
@@ -686,10 +687,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   }
   // 7 execute
   const missing = plans.length - summaries.length;
-  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}`, '', '', `${exNoPlan()}${missing} plan(s) without a SUMMARY; execute-phase runs code review and the verifier itself`);
+  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}`, '', '', `${exNoPlan()}${exMismatches()}${missing} plan(s) without a SUMMARY; execute-phase runs code review and the verifier itself`);
   // 7b verifier — all plans done but the verifier never wrote its report
   if (PLANS !== '' && missing === 0 && !has('VERIFICATION.md')) {
-    emit('verifier', `/gsd-execute-phase ${N}`, '', '', 'every plan has a SUMMARY but there is no VERIFICATION.md; with all plans complete, execute-phase only runs the verifier');
+    emit('verifier', `/gsd-execute-phase ${N}`, '', '', `${exMismatches()}every plan has a SUMMARY but there is no VERIFICATION.md; with all plans complete, execute-phase only runs the verifier`);
   }
   // 8 gaps
   if (fm('VERIFICATION.md', 'status') === 'gaps_found') {
@@ -819,7 +820,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // gate. Same test as the guard and doctor (gsd_validation_problem).
   const valBad = validationProblem(pd, P, REPO, validationPast(pd, P));
   if (valBad !== null) {
-    emit('validate', `/gsd-validate-phase ${N}`, '', '', `${exNoTest()}${valBad}: find requirements without a test and write the missing tests (implementation files stay read-only). A gap the user leaves to a person is recorded as manual-only`);
+    emit('validate', `/gsd-validate-phase ${N}`, '', '', `${exNoTest()}${exMismatches()}${valBad}: find requirements without a test and write the missing tests (implementation files stay read-only). A gap the user leaves to a person is recorded as manual-only`);
   }
   // 12 secure — the last code gate
   if (!has('SECURITY.md')) {
@@ -829,7 +830,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if ((o === '' ? '0' : o) !== '0') emit('secure', `/gsd-secure-phase ${N}`, '', '', `${o} open threat(s)`);
   }
 
-  emit('done', 'gsdt-finish', '', 'gsdt-finish deletes the worktree the session is standing in — it must be the LAST action', exNoTest().trim());
+  emit('done', 'gsdt-finish', '', 'gsdt-finish deletes the worktree the session is standing in — it must be the LAST action', `${exNoTest()}${exMismatches()}`.trim());
   return { rc: 0, stdout: so.join(''), stderr: se.join('') };
 }
 

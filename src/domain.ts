@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { base, chomp, confGet, findMain, gapReviewParse, gapReviewProblem, git, isDir, isFile, lf } from './common.ts';
+import { exampleClaims, exampleOutcomes, outcomeDifferences } from './example-results.ts';
 import { relUnder } from './spawn.ts';
 
 /** The knowledge base, relative to a checkout. */
@@ -658,6 +659,8 @@ export type ExampleCoverage = {
   noPlan: string[];
   /** the ids with neither a test reference nor a completed manual check */
   noTest: string[];
+  mismatches: string[];
+  planMismatches: string[];
 };
 
 const TEST_DIR_RE = /^(?:tests?|specs?|__tests__|e2e|cypress)$/i;
@@ -687,7 +690,7 @@ const MANUAL_EXAMPLE_RE = /^\s*(?:[-*+]|[0-9]+\.)\s+(?:\[x\]\s+)?(?:\*\*)?(EX-[0
  * untracked files. A completed manual check is recorded in `<P>-VALIDATION.md`.
  */
 export function exampleCoverage(checkout: string, pd: string, P: string): ExampleCoverage {
-  const cov: ExampleCoverage = { examples: [], executed: false, noPlan: [], noTest: [] };
+  const cov: ExampleCoverage = { examples: [], executed: false, noPlan: [], noTest: [], mismatches: [], planMismatches: [] };
   let spec = '';
   try {
     spec = readFileSync(`${pd}/${P}-SPEC.md`, 'utf8');
@@ -736,9 +739,40 @@ export function exampleCoverage(checkout: string, pd: string, P: string): Exampl
       if (!checkedByHand.has(match[1])) checkedByHand.set(match[1], line.trim());
     }
   }
+  const expected = new Map(exs.map((ex) => [ex.id, exampleOutcomes(ex.text)]));
+  if ([...expected.values()].some((fields) => fields.length > 0)) {
+    // EX identifiers restart in each phase. An unqualified test claim must
+    // identify one example among the phase specs in this checkout.
+    const repeated = new Set<string>();
+    const phases = path.dirname(pd);
+    for (const sibling of names(phases)) {
+      const dir = path.join(phases, sibling);
+      if (path.resolve(dir) === path.resolve(pd)) continue;
+      for (const file of plainSpecs(dir)) {
+        for (const other of specExamples(read(path.join(dir, file)))) repeated.add(other.id);
+      }
+    }
+    const compare = (file: string, line: string, plan: boolean): void => {
+      for (const claim of exampleClaims(line)) {
+        if (claim.phase && claim.phase !== P) continue;
+        if (!plan && !claim.phase && repeated.has(claim.id)) continue;
+        for (const difference of outcomeDifferences(expected.get(claim.id) ?? [], claim.outcomes)) {
+          const message = `${claim.id} in ${file}: ${difference}`;
+          if (!cov.mismatches.includes(message)) cov.mismatches.push(message);
+          if (plan && !cov.planMismatches.includes(message)) cov.planMismatches.push(message);
+        }
+      }
+    };
+    for (const plan of plans) {
+      for (const line of plan.text.split('\n')) compare(`${plan.id}-PLAN.md`, line, true);
+    }
+    for (const [file, line] of hits) compare(file, line, false);
+  }
   for (const ex of exs) {
     const re = exampleIdRe(ex.id);
-    const tests = [...new Set(hits.filter(([, t]) => re.test(t)).map(([f]) => f))].sort();
+    const tests = [...new Set(hits.filter(([, line]) => re.test(line) &&
+      exampleClaims(line).some((claim) => claim.id === ex.id && (!claim.phase || claim.phase === P)))
+      .map(([file]) => file))].sort();
     const byHand = checkedByHand.get(ex.id) ?? '';
     const c: ExampleCover = { ...ex, plans: plans.filter((p) => re.test(p.text)).map((p) => p.id), tests, byHand };
     cov.examples.push(c);

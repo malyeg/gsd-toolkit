@@ -606,7 +606,7 @@ test('exampleCoverage: a plan, a test file (tracked and untracked), a VALIDATION
   const r = repo();
   const pd = path.join(r, '.planning', 'phases', '07-x');
   const cov0 = exampleCoverage(r, pd, '07');
-  assert.deepEqual(cov0, { examples: [], executed: false, noPlan: [], noTest: [] }, 'no SPEC: nothing');
+  assert.deepEqual(cov0, { examples: [], executed: false, noPlan: [], noTest: [], mismatches: [], planMismatches: [] }, 'no SPEC: nothing');
   write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. A thing works.\n');
   assert.equal(exampleCoverage(r, pd, '07').examples.length, 0, 'a SPEC with no id: nothing');
   write(path.join(pd, '07-SPEC.md'), '## Rule trace\n\n- EX-1: refund — not: keep\n- EX-2: no refund on the day\n- EX-10: desk cancel is free\n- EX-3: a reminder\n');
@@ -647,6 +647,8 @@ test('exampleCoverage: a plan, a test file (tracked and untracked), a VALIDATION
   assert.equal(by['EX-3']?.byHand, '', 'an uncompleted check and an example in a fence do not count');
   assert.deepEqual(c.noPlan, ['EX-3']);
   assert.deepEqual(c.noTest, ['EX-3']);
+  assert.deepEqual(c.planMismatches, [], 'legacy plan references still count');
+  assert.deepEqual(c.mismatches, [], 'legacy test references still count');
   assert.equal(c.executed, false);
   write(path.join(pd, '07-01-SUMMARY.md'), 'done\n');
   assert.equal(exampleCoverage(r, pd, '07').executed, true, 'a SUMMARY: the build started');
@@ -655,4 +657,70 @@ test('exampleCoverage: a plan, a test file (tracked and untracked), a VALIDATION
   assert.deepEqual(exampleCoverage(r, pd, '07').examples.find((e) => e.id === 'EX-3')?.tests, ['scenarios/receipts/reminder.yaml']);
   write(path.join(pd, '07-VALIDATION.md'), '- [x] EX-2: checked by hand by Mohamed\n');
   assert.equal(exampleCoverage(r, pd, '07').examples.find((e) => e.id === 'EX-2')?.byHand, '- [x] EX-2: checked by hand by Mohamed');
+});
+
+test('exampleCoverage: compares money outputs in plans and ignores rejected alternatives', () => {
+  const r = repo();
+  const pd = path.join(r, '.planning', 'phases', '07-x');
+  const plan = path.join(pd, '07-01-PLAN.md');
+  write(path.join(pd, '07-SPEC.md'), '- EX-1: $12 / 3 → $4.00 each and $0.00 extra — not: $12 each\n');
+  write(plan, '- EX-1: $12 / 3 => 1,200 cents/share\n');
+  let coverage = exampleCoverage(r, pd, '07');
+  assert.deepEqual(coverage.noPlan, []);
+  assert.equal(coverage.planMismatches.length, 1);
+  assert.match(coverage.planMismatches[0]!, /EX-1\b/);
+
+  write(plan, '- EX-1: $12 / 3 => 400 cents per person — not: 1,200 cents/share\n');
+  coverage = exampleCoverage(r, pd, '07');
+  assert.deepEqual(coverage.planMismatches, []);
+
+  write(path.join(pd, '07-SPEC.md'), [
+    '- EX-1: before and after correction → $4.00 each then $5.00 each',
+  ].join('\n'));
+  write(plan, 'EX-1 → 900 cents/share');
+  assert.deepEqual(exampleCoverage(r, pd, '07').planMismatches, [], 'successive outcomes are ambiguous');
+});
+
+test('exampleCoverage: compares explicit expectations by phase, example ID and unit', () => {
+  const r = repo();
+  const pd = path.join(r, '.planning', 'phases', '07-x');
+  const testFile = path.join(r, 'tests', 'timeout.test.ts');
+  write(path.join(pd, '07-SPEC.md'), [
+    '- EX-2: timeout [expect duration = 5 ms]',
+    '- EX-3: attempts [expect retries = 2]',
+  ].join('\n'));
+  write(path.join(r, '.planning', 'phases', '08-y', '08-SPEC.md'), '- EX-2: timeout [expect duration = 10 ms]\n');
+  write(path.join(pd, '07-01-PLAN.md'), [
+    '- EX-3 [expect retries = 2], EX-2 [expect duration = 5 ms]',
+  ].join('\n'));
+  write(testFile, [
+    "it('08/EX-2 [expect duration = 10 ms]', () => {});",
+    "it('EX-3 [expect retries = 2], 07/EX-2 [expect duration = 5 s]', () => {});",
+  ].join('\n'));
+  let coverage = exampleCoverage(r, pd, '07');
+  assert.deepEqual(coverage.noTest, []);
+  assert.deepEqual(coverage.planMismatches, []);
+  assert.equal(coverage.mismatches.length, 1);
+  assert.match(coverage.mismatches[0]!, /EX-2\b/);
+
+  write(testFile, [
+    "it('08/EX-2 [expect duration = 10 ms]', () => {});",
+    "it('EX-3 [expect retries = 2], 07/EX-2 [expect duration = 5 ms]', () => {});",
+  ].join('\n'));
+  coverage = exampleCoverage(r, pd, '07');
+  assert.deepEqual(coverage.mismatches, []);
+  write(testFile, "it('08/EX-2 [expect duration = 10 ms]', () => {});");
+  assert.ok(exampleCoverage(r, pd, '07').noTest.includes('EX-2'), 'another phase cannot supply test evidence');
+});
+
+test('exampleCoverage: compares the annotated numeric literal used by a test assertion', () => {
+  const r = repo();
+  const pd = path.join(r, '.planning', 'phases', '07-x');
+  write(path.join(pd, '07-SPEC.md'), '- EX-1: split $12 by 3 → $4.00 each');
+  const file = path.join(r, 'tests', 'calculator.test.ts');
+  write(file, 'assert.equal(share, 1200 /* 07/EX-1 expect share in cents */);');
+  const coverage = exampleCoverage(r, pd, '07');
+  assert.match(coverage.mismatches.join(' '), /expected \$4.00 each, found 1200 cents/);
+  write(file, 'assert.equal(share, 400 /* 07/EX-1 expect share in cents */);');
+  assert.deepEqual(exampleCoverage(r, pd, '07').mismatches, []);
 });

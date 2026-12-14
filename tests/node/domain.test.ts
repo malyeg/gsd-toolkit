@@ -1813,6 +1813,53 @@ const exNext = (ph: Ph): ReturnType<typeof gsdt> => gsdt('flow-next', ['7', '--r
 const noteOf = (r: ReturnType<typeof gsdt>): string => /^note=(.*)$/m.exec(r.stdout)?.[1] ?? '';
 
 describe('worked examples (EX-<n>)', () => {
+  it('reports explicit plan and test outcomes that contradict the SPEC', () => {
+    const ph = exPhase('# Requirements\n\n- EX-1: split $12 by 3 → 400 cents per person\n', 'flow = strict\n');
+    const ex = (): ReturnType<typeof gsdt> => gsdt('reqs', ['examples'], { cwd: ph.wt });
+    const plan = path.join(ph.pd, '07-01-PLAN.md');
+    const test = path.join(ph.wt, 'tests', 'split.test.ts');
+    write(plan, '- EX-1 → 1,200 cents per person\n');
+    commit(ph.wt, 'plan');
+
+    let r = ex();
+    is('contradicting plan: exit 1', r.status, 1);
+    has('CLI identifies the contradicting example', r.stdout, /✖ [^\n]*\bEX-1\b/);
+    has('CLI names the expected outcome', r.stdout, '400 cents per person');
+    has('CLI names the conflicting outcome', r.stdout, '1,200 cents per person');
+    has('review note explains the mismatch', noteOf(exNext(ph)), '1,200 cents per person');
+
+    write(path.join(ph.pd, '07-REVIEWS.md'), EX_REVIEWS);
+    has('replan note explains the mismatch', noteOf(exNext(ph)), '1,200 cents per person');
+    commit(ph.wt, 'review + plan');
+    write(plan, '# Split\n\n- EX-1 → 1,200 cents per person\n');
+    commit(ph.wt, 'replan');
+    const g = guard(ph, 'gsd-execute-phase');
+    is('strict execute blocks the mismatch', g.status, 2);
+    has('guard names the conflicting outcome', g.stderr, '1,200 cents per person');
+    is('gaps-only remains allowed', guard(ph, 'gsd-execute-phase', '7 --gaps-only').status, 0);
+
+    write(plan, '- EX-1 → 400 cents per person\n');
+    is('matching plan: exit 0', ex().status, 0);
+    is('matching plan: strict execute allowed', guard(ph, 'gsd-execute-phase').status, 0);
+    write(test, "it('07/EX-1 → 1,200 cents per person', () => {});\n");
+    r = ex();
+    is('contradicting test: exit 1', r.status, 1);
+    has('CLI names the conflicting test', r.stdout, /✖ [^\n]*tests\/split\.test\.ts/);
+    is('test-only mismatch leaves strict execution available', guard(ph, 'gsd-execute-phase').status, 0);
+    has('execute note explains the test mismatch', noteOf(exNext(ph)), '1,200 cents per person');
+
+    write(path.join(ph.pd, '07-01-SUMMARY.md'), 'done\n');
+    write(path.join(ph.pd, '07-VERIFICATION.md'), '---\nstatus: passed\n---\n');
+    write(path.join(ph.pd, '07-UAT.md'), '---\nstatus: complete\n---\n');
+    write(path.join(ph.pd, '07-REVIEW.md'), '---\nstatus: clean\n---\n');
+    has('validate note explains the test mismatch', noteOf(exNext(ph)), '1,200 cents per person');
+    write(path.join(ph.pd, '07-VALIDATION.md'), '---\nnyquist_compliant: true\n---\n');
+    write(path.join(ph.pd, '07-SECURITY.md'), '---\nthreats_open: 0\n---\n');
+    has('done note explains remaining mismatches', noteOf(exNext(ph)), '1,200 cents per person');
+    write(test, "it('07/EX-1 → 400 cents per person', () => {});\n");
+    is('matching plan and test: exit 0', ex().status, 0);
+  });
+
   it('gsdt-reqs examples: one line per example, the plan and the test; exit 0 / 1 / 64', () => {
     const ph = exPhase(EX_TWO);
     const ex = (...a: string[]): ReturnType<typeof gsdt> => gsdt('reqs', ['examples', ...a], { cwd: ph.wt });

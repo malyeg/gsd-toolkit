@@ -509,15 +509,21 @@ export function guard(opts: GuardOpts): GuardResult {
           `Open it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
         );
       }
-      // Each worked example of the SPEC (EX-<n>) is named in a plan before the build: exampleCoverage
-      // (src/domain.ts) is the one answer. A SPEC with no id (every phase from before) has none; a
-      // phase whose build started (a plan has a SUMMARY) is never held. The test side is words only.
+      // Before the build, each worked example is named in a plan and explicit plan outcomes
+      // agree with the SPEC. Once a plan has a SUMMARY, report contradictions without blocking.
       if (pdir !== '') {
         const ex = exampleCoverage(dir, pdir, P);
         if (!ex.executed && ex.noPlan.length > 0) {
           return block(
             `BLOCKED (flow = strict): /${shown} ${N} comes after every worked example of ${P}-SPEC.md is named in a plan — no plan names ${ex.noPlan.join(', ')}.`,
             `Run: gsdt-reqs examples ${N}, then name each in the plan that builds it, with the outcome it expects and the test that will prove it (/gsd-plan-phase ${N} or edit the plan)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+          );
+        }
+        if (!ex.executed && ex.planMismatches.length > 0) {
+          return block(
+            `BLOCKED (flow = strict): /${shown} ${N} comes after the plans agree with the worked example outcomes in ${P}-SPEC.md.`,
+            ...ex.planMismatches,
+            `Run: gsdt-reqs examples ${N}, then align the plan outcomes with the SPEC (/gsd-plan-phase ${N} or edit the plan)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
           );
         }
       }

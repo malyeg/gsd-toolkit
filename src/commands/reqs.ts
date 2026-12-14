@@ -71,7 +71,8 @@ globs in example_test_files in .gsd.conf for custom test paths. For manual resul
 record "- EX-1: checked by hand by <name>" in <P>-VALIDATION.md. The command
 reports references without running the tests. A SPEC without EX- ids has
 nothing to show. Exit 0 when every example has a plan and, once a plan has a
-SUMMARY, a test reference or manual result. Exit 1 when one is missing.
+SUMMARY, a test reference or manual result. Exit 1 for missing coverage or
+an explicit outcome that contradicts the SPEC.
 
 Exit: 0 done; 1 wrong place, missing file or refused; 3 (review) the reviewer
 could not run or its answer does not count — reason=usage-limit | not-installed
@@ -564,7 +565,8 @@ function doExamples(repo: string, n0: string): number {
   const testsDue = cov.executed && cov.noTest.length > 0;
   if (cov.noPlan.length > 0) say(`✖ no plan names ${cov.noPlan.join(', ')}: each plan names the examples it builds, with the outcome it expects and the test that will prove it`);
   if (cov.noTest.length > 0) say(`${testsDue ? '✖' : '•'} no test reference or manual result for ${cov.noTest.join(', ')}${testsDue ? '' : ' yet'}`);
-  return cov.noPlan.length > 0 || testsDue ? 1 : 0;
+  for (const mismatch of cov.mismatches) say(`✖ ${mismatch}`);
+  return cov.noPlan.length > 0 || testsDue || cov.mismatches.length > 0 ? 1 : 0;
 }
 
 // ── main ────────────────────────────────────────────────────────────────────
