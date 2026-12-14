@@ -68,12 +68,15 @@ const upe = (name: unknown, args: unknown, cwd?: unknown): string =>
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 const git = (cwd: string, ...a: string[]): string => sh(cwd, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a]);
+const configPath = '.planning/config.json';
+const tddConfig = '{"workflow":{"tdd_mode":true}}';
 
 /** A set-up repo (develop + .gsd.conf) on `branch`, with files (relative path → content). */
 function mk(opts: { conf?: string | null; branch?: string; files?: Record<string, string>; dir?: string } = {}): string {
   const conf = opts.conf === undefined ? 'base = develop\ninstall = none\n' : opts.conf;
   const d = repo(opts.dir, conf ?? undefined);
   if (opts.branch) git(d, 'checkout', '-q', '-b', opts.branch);
+  if (conf !== null) write(path.join(d, configPath), tddConfig);
   for (const [f, c] of Object.entries(opts.files ?? {})) write(path.join(d, f), c);
   return d;
 }
@@ -81,6 +84,56 @@ function mk(opts: { conf?: string | null; branch?: string; files?: Record<string
 const FEATURE = ['gsd-flow', 'gsd-review', 'gsd-discuss-phase', 'gsd-plan-phase', 'gsd-execute-phase', 'gsd-ui-phase', 'gsd-mvp-phase', 'gsd-spec-phase', 'gsd-ai-integration-phase', 'gsd-verify-work', 'gsd-secure-phase', 'gsd-validate-phase', 'gsd-code-review', 'gsd-add-tests', 'gsd-extract-learnings', 'gsd-ui-review', 'gsd-eval-review'];
 const OTHER = ['gsd-progress', 'gsd-map-codebase', 'review', 'gsd-'];
 const VALID = '---\nnyquist_compliant: true\nwave_0_complete: true\n---\n';
+
+test('managed planning and execution need TDD in the phase checkout', () => {
+  const root = tmp();
+  const base = mk({ dir: path.join(root, 'main'), conf: null });
+  const phase = path.join(root, 'phase');
+  git(base, 'worktree', 'add', '-qb', 'phase-7-x', phase);
+  write(path.join(base, '.gsd.conf'), 'base = develop\ninstall = none\nflow = off\n');
+  write(path.join(base, configPath), tddConfig);
+  const config = path.join(phase, configPath);
+  const commands = [
+    ['gsd-plan-phase', '7'],
+    ['gsd-plan-phase', '7 --reviews'],
+    ['gsd-plan-phase', '7 --gaps'],
+    ['gsd-plan-phase', '7 --prd spec.md'],
+    ['gsd-execute-phase', '7'],
+    ['gsd-execute-phase', '7 --gaps-only'],
+  ] as const;
+  for (const [value, rc] of [[null, 2], ['{}', 2], ['invalid', 2], ['{"tdd_mode":true}', 2], ['{"workflow":{"tdd_mode":false}}', 2],
+    ['{"workflow":{"tdd_mode":"true"}}', 2], [tddConfig, 0]] as const) {
+    if (value !== null) write(config, value);
+    for (const [command, args] of commands) {
+      const r = guardArgv(['--global', '--command', command, '--args', args, '--repo', phase], { env: { ...process.env, GSD_SKIP_GUARD: '' } });
+      assert.equal(r.rc, rc, `${command} ${args}: ${value}`);
+      if (rc === 2) {
+        assert.match(r.stderr, /\.planning\/config\.json/);
+        assert.match(r.stderr, /workflow\.tdd_mode.*true/);
+      }
+    }
+  }
+  write(config, '{"workflow":{"tdd_mode":false}}');
+  const hook = { hook_event_name: 'UserPromptSubmit', prompt: '$gsd-execute-phase 7', cwd: phase };
+  const opts = { stdin: JSON.stringify(hook), env: { ...process.env, GSD_SKIP_GUARD: '' } };
+  assert.match(guardArgv(['--global'], opts).stderr, /\$gsd-execute-phase 7/);
+  assert.equal(guardArgv(['--global'], { ...opts, env: { ...opts.env, GSD_SKIP_GUARD: '1' } }).rc, 0);
+
+  write(path.join(base, '.gsd.conf'), 'base = develop\ninstall = none\nflow = strict\n');
+  for (const [command, args] of [['gsd-plan-phase', '7 --prd spec.md'], ['gsd-execute-phase', '7 --gaps-only']] as const) {
+    const r = guardArgv(['--command', command, '--args', args, '--repo', phase], { env: opts.env });
+    assert.equal(r.rc, 2);
+    assert.match(r.stderr, /workflow\.tdd_mode.*true/);
+  }
+});
+
+test('TDD policy leaves unmanaged phase commands alone', () => {
+  const phase = mk({ conf: 'tracker = custom\n', branch: 'phase-7-x', files: { [configPath]: '{}' } });
+  const argv = ['--command', 'gsd-plan-phase', '--args', '7', '--repo', phase];
+  for (const args of [argv, ['--global', ...argv]]) {
+    assert.equal(guardArgv(args, { env: { ...process.env, GSD_SKIP_GUARD: '' } }).rc, 0);
+  }
+});
 
 // ── usage, escape hatch, argv ───────────────────────────────────────────────
 group('usage errors, --help and the escape hatch', (add) => {
@@ -303,6 +356,7 @@ group('nested agent-* workers', (add) => {
     git(top, 'worktree', 'add', '-q', '-b', parentBranch, wt);
     const worker = path.join(wt, '.claude', 'worktrees', 'agent-1');
     git(wt, 'worktree', 'add', '-q', '-b', workerBranch, worker);
+    write(path.join(worker, configPath), tddConfig);
     return { top, worker };
   };
   for (const wb of ['agent-1', 'worktree-agent-1']) {
@@ -314,7 +368,7 @@ group('nested agent-* workers', (add) => {
       add(`worker ${wb} under ${pb} rule 1`, ['--command', 'gsd-phase', '--args', '--edit 7', '--repo', worker]);
       add(`worker ${wb} under ${pb} via cwd`, ['--command', 'gsd-plan-phase', '--args', '7'], { cwd: worker });
       add(`worker ${wb} under ${pb} via payload cwd`, [], { stdin: skill('gsd-plan-phase', '7', worker) });
-      add(`worker ${wb} under ${pb} via a subdir`, ['--command', 'gsd-plan-phase', '--args', '7', '--repo', path.join(worker, '.planning')]);
+      add(`worker ${wb} under ${pb} via a subdir`, ['--command', 'gsd-plan-phase', '--args', '7', '--repo', path.join(worker, 'missing')]);
     }
   }
   // a worker whose parent checkout is a different repository never inherits
@@ -404,6 +458,7 @@ group('rule 4: flow = strict', (add) => {
   const top = mk({ conf: 'base = develop\ninstall = none\n' });
   const wt = path.join(tmp(), 'wt-7');
   git(top, 'worktree', 'add', '-q', '-b', 'phase-7-thing', wt);
+  write(path.join(wt, configPath), tddConfig);
   mkdirSync(path.join(wt, '.planning/phases/07-thing'), { recursive: true });
   add('worktree, policy off in main', ['--command', 'gsd-plan-phase', '--args', '7', '--repo', wt]);
   writeFileSync(path.join(top, '.gsd.conf'), conf());

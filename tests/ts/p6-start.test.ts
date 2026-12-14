@@ -87,9 +87,9 @@ test('-n claims: pushed, --no-push, no origin; rows, STATE note, tdd default', (
     start(['-n', 'second one', NL, '--no-push'], { rc: 0, out: /--no-push: remember to push/ }),
   ]);
   scenario({ roadmap: ROADMAP_RICH, noOrigin: true }, null, [start(['-n', 'shopping cart', NL], { rc: 0, out: /no 'origin' remote — claim stays local/ })]);
-  // STATE.md with no evolution section, a missing STATE.md, tdd_mode chosen false
+  // STATE.md with no evolution section, a missing STATE.md, previously disabled TDD
   scenario({ state: '# State\n' }, null, [start(['-n', 'a', NL], { rc: 0 }), start(['-n', 'b', NL], { rc: 0 })]);
-  scenario({ config: '{"workflow": {"tdd_mode": false}}' }, null, [start(['-n', 'a', NL], { rc: 0, not: /TDD mode on/ })]);
+  scenario({ config: '{"workflow": {"tdd_mode": false}}' }, null, [start(['-n', 'a', NL], { rc: 0, out: /TDD mode on/ })]);
   scenario({ config: '{"workflow": {}}' }, null, [start(['-n', 'a', NL], { rc: 0, out: /TDD mode on for this project/ })]);
   // characters that would mean something in a regexp replacement / printf
   scenario({ state: '### Roadmap Evolution\n\n- old\n' }, null, [start(['-n', 'café $1 $& \\n %s 100% ünï', NL], { rc: 0 })]);

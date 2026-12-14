@@ -62,6 +62,7 @@ import type { Supervisor } from '../stdio.ts';
 import { freshRestart, freshSettings, removeRecord, worktreeNotes, writeRecord } from '../flow-fresh.ts';
 import { codexHooksMissing, codexNotifyMissing } from '../hook-paths.ts';
 import { noteById, removeNote } from '../sessions.ts';
+import { WORKFLOW_CONFIG, ensureTddMode, validateTddConfig } from '../workflow-config.ts';
 import { flowNext } from './flow-next.ts';
 import { updateNotice } from '../version.ts';
 import { grepq, phaseHeadingRe, worktreeOf } from './wt-new.ts';
@@ -514,7 +515,37 @@ function run(argv: string[]): number | Promise<number> {
     inheritSelf('planning-repair', ['--repo', MAIN], { stdio: ['inherit', 'ignore', 'ignore'] });
   };
 
-  const workflowDefaults = (gsdRun: string = GSD_RUN, dir: string = MAIN): void => {
+  const cfg = WORKFLOW_CONFIG;
+  const sayTdd = (): void => out('▶ TDD mode on for this project (workflow.tdd_mode)\n');
+  const tddError = (dir: string, error: unknown): never =>
+    die(`could not enable workflow.tdd_mode in ${path.join(dir, cfg)}: ${error instanceof Error ? error.message : String(error)}`);
+  const enforceTdd = (dir: string): boolean => {
+    try {
+      return ensureTddMode(dir);
+    } catch (error) {
+      return tddError(dir, error);
+    }
+  };
+  const requireTdd = (dir: string): void => {
+    if (workflowFlag(dir, 'tdd_mode') !== 'true') {
+      die(`workflow.tdd_mode must be true in ${path.join(dir, cfg)} before starting the session. Review the config and rerun gsdt-start.`);
+    }
+  };
+  const configIgnored = (dir: string): boolean => {
+    const result = git(dir, ['check-ignore', '--quiet', '--', cfg]);
+    if (result.status === 0) return true;
+    if (result.status === 1) return false;
+    return die(`could not check whether ${cfg} is ignored in ${dir}`);
+  };
+  const requireCommittedTdd = (dir: string): void => {
+    if (configIgnored(dir)) return;
+    const tracked = git(dir, ['show', `HEAD:${cfg}`]);
+    if (tracked.status !== 0 || workflowFlagInConfig(tracked.stdout, 'tdd_mode') !== 'true') {
+      die(`workflow.tdd_mode must be true in the tracked ${cfg}. Review the config in ${dir} before starting the session.`);
+    }
+  };
+
+  const workflowDefaults = (gsdRun: string, dir: string): void => {
     // The toolkit's defaults, set in the claim commit (attach: in the phase worktree, a commit of
     // their own). Only an UNSET key is filled: a project that chose false keeps it.
     if (!isFile(`${dir}/.planning/config.json`)) return;
@@ -524,8 +555,6 @@ function run(argv: string[]): number | Promise<number> {
       if (rc === 0) out(said);
       else err(failed);
     };
-    // TDD: GSD's tdd_mode.
-    turnOn('tdd_mode', '▶ TDD mode on for this project (workflow.tdd_mode; turn it off with /gsd-settings)\n', '⚠ could not turn on TDD mode — set it with /gsd-settings\n');
     // Deep verify (gsd-core, off by default there): before /gsd-verify-work asks
     // the user to try new screens, an agent clicks through them in a browser and
     // hands the user only what it could not check.
@@ -538,14 +567,13 @@ function run(argv: string[]): number | Promise<number> {
   };
 
   // A phase the planning session claimed (gsdt-init → gsdt-start -p 1) had no claim commit, so the
-  // defaults were never set: set the unset ones in the phase worktree, in a commit of
+  // defaults were never set. Enable TDD and set the unset defaults in the phase worktree in a commit of
   // .planning/config.json only on the phase branch (attach never commits on the base); the finish
   // lands it. Phases started side by side make the same change, which merges cleanly.
-  const DEFAULT_KEYS = ['tdd_mode', 'deep_verify', 'ui_interaction_capture'];
+  const DEFAULT_KEYS = ['deep_verify', 'ui_interaction_capture'];
   const attachDefaults = (dir: string): void => {
-    const cfg = '.planning/config.json';
     const file = path.join(dir, cfg);
-    if (!isFile(file)) return;
+    const needsTdd = workflowFlag(dir, 'tdd_mode') !== 'true';
     const status = git(dir, ['status', '--porcelain', '--', cfg]);
     if (status.status !== 0) {
       err(`⚠ could not check ${cfg}; the toolkit's defaults were not set\n`);
@@ -553,13 +581,16 @@ function run(argv: string[]): number | Promise<number> {
     }
     if (chomp(status.stdout) !== '') {
       const head = git(dir, ['show', `HEAD:${cfg}`]);
-      if (head.status !== 0 || DEFAULT_KEYS.some((key) => workflowFlagInConfig(head.stdout, key) === '')) {
+      if (needsTdd || head.status !== 0 || workflowFlagInConfig(head.stdout, 'tdd_mode') !== 'true' ||
+        DEFAULT_KEYS.some((key) => workflowFlagInConfig(head.stdout, key) === '')) {
         err(`⚠ ${cfg} has uncommitted changes and the workflow defaults are missing from the phase commit. Review and commit the config, or restore it and rerun gsdt-start -p.\n`);
       }
       return;
     }
-    if (DEFAULT_KEYS.every((key) => workflowFlag(dir, key) !== '')) return;
-    if (git(dir, ['ls-files', '--error-unmatch', '--', cfg]).status !== 0) {
+    if (!needsTdd && DEFAULT_KEYS.every((key) => workflowFlag(dir, key) !== '')) return;
+    const tracked = git(dir, ['ls-files', '--error-unmatch', '--', cfg]).status === 0;
+    const ignored = !tracked && configIgnored(dir);
+    if (!tracked && !ignored && existsSync(file)) {
       err(`⚠ ${cfg} is outside Git's index; track the config before attaching to set and commit the workflow defaults.\n`);
       return;
     }
@@ -573,9 +604,14 @@ function run(argv: string[]): number | Promise<number> {
       return;
     }
     const c = cli();
-    if (c === null) {
-      err(`⚠ ${cliMissing()} — the toolkit's defaults (TDD mode, deep verify, interaction capture) were not set\n`);
+    if (ignored) {
+      // Keep local settings in the worktree that owns them and respect its ignore rules.
+      if (needsTdd && enforceTdd(dir)) sayTdd();
+      if (c !== null) workflowDefaults(c, dir);
       return;
+    }
+    if (c === null && tracked && DEFAULT_KEYS.some((key) => workflowFlag(dir, key) === '')) {
+      err(`⚠ ${cliMissing()} — deep verify and interaction capture defaults were not set\n`);
     }
     const head = git(dir, ['rev-parse', 'HEAD']);
     const branch = git(dir, ['symbolic-ref', '--quiet', 'HEAD']);
@@ -593,20 +629,29 @@ function run(argv: string[]): number | Promise<number> {
       !gitOperationInProgress() && git(dir, ['rev-parse', 'HEAD']).stdout === head.stdout &&
       git(dir, ['symbolic-ref', '--quiet', 'HEAD']).stdout === branch.stdout && unchangedIndex();
     const original = readConfig();
-    if (head.status !== 0 || branch.status !== 0 || original === null || !sameCheckout() ||
+    if (head.status !== 0 || branch.status !== 0 || tracked !== (original !== null) || !sameCheckout() ||
       git(dir, ['diff', '--quiet', '--', cfg]).status !== 0) {
       err(`⚠ could not safely set defaults in ${cfg}; set them by hand if needed.\n`);
       return;
     }
-    workflowDefaults(c, dir);
+    const turnedOn = needsTdd && enforceTdd(dir);
+    if (c !== null) workflowDefaults(c, dir);
     const written = readConfig();
-    if (written !== null && original.mode === written.mode && original.bytes.equals(written.bytes)) return;
-    if (written !== null && sameCheckout() &&
-      git(dir, ['commit', '-q', '-m', "docs(gsd): the toolkit's workflow defaults", '--', cfg]).status === 0) return;
+    if (written !== null && original !== null && original.mode === written.mode && original.bytes.equals(written.bytes)) return;
+    const added = !tracked && written !== null && sameCheckout() &&
+      git(dir, ['add', '--intent-to-add', '--', cfg]).status === 0;
+    if (written !== null && sameCheckout() && (tracked || added) &&
+      git(dir, ['commit', '-q', '-m', "docs(gsd): the toolkit's workflow defaults", '--', cfg]).status === 0) {
+      if (turnedOn) {
+        requireCommittedTdd(dir);
+        sayTdd();
+      }
+      return;
+    }
 
     // Roll back only the bytes and mode we just wrote. A failed commit hook can
     // edit or stage the config, and other tools can move HEAD during the attempt.
-    if (written !== null) {
+    if (written !== null && original !== null) {
       let temporary = '';
       try {
         temporary = mkdtempSync(path.join(path.dirname(file), '.gsdt-defaults-'));
@@ -627,7 +672,25 @@ function run(argv: string[]): number | Promise<number> {
         if (temporary !== '') rmSync(temporary, { recursive: true, force: true });
       }
     }
+    if (!tracked && written !== null && sameCheckout()) {
+      const current = readConfig();
+      if (current !== null && current.mode === written.mode && current.bytes.equals(written.bytes) &&
+        (!added || git(dir, ['reset', '-q', '--', cfg]).status === 0)) {
+        try {
+          rmSync(file);
+        } catch {
+          // Leave the new file for review if it cannot be removed.
+        }
+      }
+    }
     err(`⚠ could not commit ${cfg} safely. Review and commit it in the worktree, or restore it and rerun gsdt-start -p.\n`);
+    if (turnedOn) die('could not commit the required TDD setting on the phase branch');
+  };
+
+  const claimDefaults = (): void => {
+    if (enforceTdd(MAIN)) sayTdd();
+    workflowDefaults(GSD_RUN, MAIN);
+    requireTdd(MAIN);
   };
 
   /** the STATE.md "Roadmap Evolution" note (the same one the /gsd-phase skill writes) */
@@ -660,9 +723,10 @@ function run(argv: string[]): number | Promise<number> {
     if (N === '') die(`claim did not add a '### Phase N:' heading to ROADMAP.md — inspect ${MAIN}/.planning/ROADMAP.md`);
     addRoadmapRows();
     stateNote(`Phase ${N} added: ${DESC}`);
-    workflowDefaults();
+    claimDefaults();
     must(gitShow(MAIN, ['add', '.planning']));
     must(gitShow(MAIN, ['commit', '-q', '-m', `docs(gsd): claim phase ${N} — ${DESC}`]));
+    requireCommittedTdd(MAIN);
   };
 
   const insertPhase = (): void => {
@@ -685,12 +749,18 @@ function run(argv: string[]): number | Promise<number> {
     // Reuse the slug the SDK derived (avoids the '(INSERTED)' suffix leaking into the worktree name).
     if (SLUG === '') SLUG = pick('slug');
     stateNote(`Phase ${N} inserted after Phase ${INSERT}: ${DESC}`);
-    workflowDefaults();
+    claimDefaults();
     must(gitShow(MAIN, ['add', '.planning']));
     must(gitShow(MAIN, ['commit', '-q', '-m', `docs(gsd): insert phase ${N} (after ${INSERT}) — ${DESC}`]));
+    requireCommittedTdd(MAIN);
   };
 
   const doClaim = (): void => {
+    try {
+      validateTddConfig(MAIN);
+    } catch (error) {
+      return tddError(MAIN, error);
+    }
     if (INSERT !== '') insertPhase();
     else claim();
   };
@@ -835,8 +905,12 @@ function run(argv: string[]): number | Promise<number> {
     DEST = worktreeOf(MAIN, BRANCH);
   }
   if (DEST === '' || !isDir(DEST)) die(`could not locate the new worktree for phase ${N}`);
-  if (BRIEF_TEXT !== null) saveBrief(DEST, N, BRIEF_TEXT);
-  if (ATTACH !== '') attachDefaults(DEST);
+  if (ATTACH !== '' || workflowFlag(DEST, 'tdd_mode') !== 'true') attachDefaults(DEST);
+  requireTdd(DEST);
+  if (BRIEF_TEXT !== null) {
+    saveBrief(DEST, N, BRIEF_TEXT);
+    requireTdd(DEST);
+  }
   out(compactSettings(MAIN, DEST, COMPACT));
 
   const g = guardArgv(['--command', `gsd-${START_MODE === 'discuss' ? 'discuss-phase' : START_MODE}`, '--phase', N, '--repo', DEST], { env: process.env, cwd: process.cwd() });

@@ -818,6 +818,11 @@ test('instruction members / integrated / commandGuardsActive', () => {
 // ── the generated text: byte for byte ───────────────────────────────────────
 
 test('rules text, repo values, canonical block, entry block', () => {
+  for (const domain of [false, true]) {
+    const rules = P.rulesText('off', domain);
+    assert.match(rules, /workflow\.tdd_mode/);
+    assert.match(rules, /fail for the intended reason/);
+  }
   for (const ui of ['on', 'off', '', 'x']) {
     same(`rulesText ${ui}`, ui === '' ? P.rulesText() : P.rulesText(ui), { raw: true });
   }

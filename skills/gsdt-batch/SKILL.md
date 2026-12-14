@@ -171,6 +171,11 @@ their own: `git add <files> && git commit -m "docs(batch): inputs <slug>"`.
 
 ## 7. Real items
 
+For every behavior change, include the test-first steps in the item passed to
+the quick, batch or fast executor. Reproduce the missing behavior with a
+failing test, confirm the intended failure, implement the change, then run
+the test again. Include the command and both outcomes in the item summary.
+
 - 2 or more: run the provider's `gsd-quick-batch` skill with
   `--file <ABSOLUTE path of the enriched file>` plus the user's flags. It
   refuses fewer than 2 items.

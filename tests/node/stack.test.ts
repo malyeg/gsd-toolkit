@@ -34,6 +34,7 @@ function project(name: string, conf = 'base = develop\ninstall = none\n', extra:
   git(main, 'init', '-q', '-b', 'develop');
   write(path.join(main, '.gsd.conf'), conf);
   write(path.join(main, '.planning/ROADMAP.md'), ROADMAP);
+  write(path.join(main, '.planning/config.json'), '{"workflow":{"tdd_mode":true}}\n');
   write(path.join(main, '.planning/phases/01-foundation/.keep'), '');
   write(path.join(main, '.planning/phases/02-catalog/.keep'), '');
   for (const [f, t] of Object.entries(extra)) write(path.join(main, f), t);

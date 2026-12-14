@@ -24,6 +24,13 @@ the final action because it removes the worktree. Provider hooks are early
 feedback only; \`gsdt-flow-next\` invokes the mandatory neutral guard. Arbitrary
 shell commands outside GSD are outside this enforcement boundary.
 
+Use test-driven development for every new or changed software behavior, including
+bug fixes and quick or delegated tasks. Set workflow.tdd_mode to true when
+creating the GSD project config. In phase plans mark behavioral tasks for TDD.
+Run a focused test first and see it fail for the intended reason, implement the
+change, run the test to green, then refactor. Record the test command and both
+outcomes in the task summary. For a documentation-only task, check the document.
+
 For several quick tasks or a fix brief, tell the user to run
 \`gsdt-batch '<task list or brief>'\` in a terminal (the script, not the skill):
 it makes a \`batch-*\` worktree and a fresh, cheaper session there. Never

@@ -26,6 +26,8 @@
 #   5.  UI gates             → OPT-IN via `ui_gates = strict` (lib/ui.sh):
 #       ui-phase needs DESIGN.md and <P>-LAYOUT.md; ui-review needs the UI
 #       check, look and approval of the built pages.
+#   6.  TDD mode             → toolkit-managed plan-phase and execute-phase
+#       require workflow.tdd_mode: true in the phase worktree's .planning/config.json.
 #
 # --global: the user-level hook install.sh registers (~/.claude). It fires in
 # EVERY repo: where the toolkit is not set up (toolkitRepo: a .gsd.conf with

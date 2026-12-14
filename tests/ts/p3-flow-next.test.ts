@@ -72,6 +72,7 @@ function mk(o: Mk = {}): { r: string; pd: string } {
   const dir = o.dir ?? '07-thing';
   const pd = path.join(r, '.planning', 'phases', dir);
   mkdirSync(pd, { recursive: true });
+  write(path.join(r, '.planning/config.json'), '{"workflow":{"tdd_mode":true}}');
   for (const [f, c] of Object.entries(o.files ?? {})) write(f.startsWith('/') ? path.join(r, f) : path.join(pd, f), c);
   if (o.commit !== false) commitAt(r, '2026-01-01T10:00:00');
   return { r, pd };
@@ -129,22 +130,24 @@ group('discuss, ui-decision, --ui / --no-ui', (add) => {
 
 group('plan: RESEARCH.md and workflow.research', (addCase) => {
   const add: Add = (label, ...args) => addCase(label.trimEnd(), ...args);
-  const cfg = (c: string): Record<string, string> => ({ '/.planning/config.json': c, ...P7(['CONTEXT.md']) });
+  const rawConfig = (text: string): Record<string, string> => ({ '/.planning/config.json': text, ...P7(['CONTEXT.md']) });
+  const cfg = (workflow: Record<string, boolean | string>): Record<string, string> =>
+    rawConfig(JSON.stringify({ workflow: { ...workflow, tdd_mode: true } }));
   const research = '# Phase 7 Technical Research\n\nThe existing app uses integer cents for currency.\n';
   // These settings are seeded together by GSD, including when research was not
   // separately requested for the phase.
-  const seeded = cfg('{"workflow":{"research":true,"plan_check":true,"verifier":true,"nyquist_validation":true}}');
+  const seeded = cfg({ research: true, plan_check: true, verifier: true, nyquist_validation: true });
   for (const [label, files] of [
     ['none', P7(['CONTEXT.md'])],
-    ['research false', cfg('{"workflow":{"research":false}}')],
-    ['research true', cfg('{"workflow":{"research":true}}')],
-    ['broken json', cfg('not json')],
-    ['workflow null', cfg('{"workflow":null}')],
-    ['research string', cfg('{"workflow":{"research":"false"}}')],
-    ['empty RESEARCH.md', { ...cfg('{"workflow":{"research":false}}'), '07-RESEARCH.md': '' }],
+    ['research false', cfg({ research: false })],
+    ['research true', cfg({ research: true })],
+    ['broken json', rawConfig('not json')],
+    ['workflow null', rawConfig('{"workflow":null}')],
+    ['research string', cfg({ research: 'false' })],
+    ['empty RESEARCH.md', { ...cfg({ research: false }), '07-RESEARCH.md': '' }],
     ['truncated RESEARCH.md', { ...seeded, '07-RESEARCH.md': research + '<!-- gsd:write-continue -->\n' }],
-    ['RESEARCH.md', { ...cfg('{"workflow":{"research":false}}'), '07-RESEARCH.md': research }],
-    ['Nyquist off', cfg('{"workflow":{"research":true,"nyquist_validation":false}}')],
+    ['RESEARCH.md', { ...cfg({ research: false }), '07-RESEARCH.md': research }],
+    ['Nyquist off', cfg({ research: true, nyquist_validation: false })],
   ] as [string, Record<string, string>][]) states(add, `plan ${label}`, mk({ files }).r, '7', ['--no-ui']);
   const calc = mk({ files: {
     ...seeded,
@@ -156,7 +159,7 @@ group('plan: RESEARCH.md and workflow.research', (addCase) => {
     '07-CONTEXT.md': '# Vendor integration\n\nOpen question: does the vendor guarantee idempotent payment retries? The answer determines whether to build local reconciliation.\n',
   } });
   states(add, 'named unknown requires separate research', service.r, '7', ['--no-ui', '--research']);
-  states(add, 'explicit phase research respects project setting off', mk({ files: cfg('{"workflow":{"research":false}}') }).r, '7', ['--no-ui', '--research']);
+  states(add, 'explicit phase research respects project setting off', mk({ files: cfg({ research: false }) }).r, '7', ['--no-ui', '--research']);
   states(add, 'explicit phase research refreshes valid artifact', mk({ files: { ...seeded, '07-RESEARCH.md': research } }).r, '7', ['--no-ui', '--research']);
 });
 

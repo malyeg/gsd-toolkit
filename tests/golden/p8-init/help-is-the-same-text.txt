@@ -30,8 +30,10 @@ misses something it learned, and lands it by itself when clean. Each phase
 then studies its field before it asks you anything.
 
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
-exists), the workflow files are still repaired/synced from the source, but the
-planning state is never touched — you're just pointed back to gsdt-start.
+exists), the workflow files are repaired/synced and TDD mode is checked.
+
+Project setup enables TDD mode (workflow.tdd_mode) so GSD plans eligible
+changes with tests first.
 
 USAGE
   gsdt-init [options]          # run from INSIDE the target repo
@@ -85,9 +87,8 @@ EXAMPLES
 
 AFTER INITIALIZATION
   gsdt-start -n "<description>"   begin each feature (claim + worktree + session).
-                              The first claim also turns on GSD's TDD mode
-                              (workflow.tdd_mode) and deep verify
-                              (workflow.deep_verify) unless the project set them.
+                              This also checks TDD mode and defaults deep verify
+                              (workflow.deep_verify) when the project left it unset.
   gsdt-finish                  land it (merge back, push, clean up)
 
 RELATED
@@ -181,8 +182,10 @@ misses something it learned, and lands it by itself when clean. Each phase
 then studies its field before it asks you anything.
 
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
-exists), the workflow files are still repaired/synced from the source, but the
-planning state is never touched — you're just pointed back to gsdt-start.
+exists), the workflow files are repaired/synced and TDD mode is checked.
+
+Project setup enables TDD mode (workflow.tdd_mode) so GSD plans eligible
+changes with tests first.
 
 USAGE
   gsdt-init [options]          # run from INSIDE the target repo
@@ -236,9 +239,8 @@ EXAMPLES
 
 AFTER INITIALIZATION
   gsdt-start -n "<description>"   begin each feature (claim + worktree + session).
-                              The first claim also turns on GSD's TDD mode
-                              (workflow.tdd_mode) and deep verify
-                              (workflow.deep_verify) unless the project set them.
+                              This also checks TDD mode and defaults deep verify
+                              (workflow.deep_verify) when the project left it unset.
   gsdt-finish                  land it (merge back, push, clean up)
 
 RELATED
@@ -393,8 +395,10 @@ misses something it learned, and lands it by itself when clean. Each phase
 then studies its field before it asks you anything.
 
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
-exists), the workflow files are still repaired/synced from the source, but the
-planning state is never touched — you're just pointed back to gsdt-start.
+exists), the workflow files are repaired/synced and TDD mode is checked.
+
+Project setup enables TDD mode (workflow.tdd_mode) so GSD plans eligible
+changes with tests first.
 
 USAGE
   gsdt-init [options]          # run from INSIDE the target repo
@@ -448,9 +452,8 @@ EXAMPLES
 
 AFTER INITIALIZATION
   gsdt-start -n "<description>"   begin each feature (claim + worktree + session).
-                              The first claim also turns on GSD's TDD mode
-                              (workflow.tdd_mode) and deep verify
-                              (workflow.deep_verify) unless the project set them.
+                              This also checks TDD mode and defaults deep verify
+                              (workflow.deep_verify) when the project left it unset.
   gsdt-finish                  land it (merge back, push, clean up)
 
 RELATED
@@ -757,8 +760,10 @@ misses something it learned, and lands it by itself when clean. Each phase
 then studies its field before it asks you anything.
 
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
-exists), the workflow files are still repaired/synced from the source, but the
-planning state is never touched — you're just pointed back to gsdt-start.
+exists), the workflow files are repaired/synced and TDD mode is checked.
+
+Project setup enables TDD mode (workflow.tdd_mode) so GSD plans eligible
+changes with tests first.
 
 USAGE
   gsdt-init [options]          # run from INSIDE the target repo
@@ -812,9 +817,8 @@ EXAMPLES
 
 AFTER INITIALIZATION
   gsdt-start -n "<description>"   begin each feature (claim + worktree + session).
-                              The first claim also turns on GSD's TDD mode
-                              (workflow.tdd_mode) and deep verify
-                              (workflow.deep_verify) unless the project set them.
+                              This also checks TDD mode and defaults deep verify
+                              (workflow.deep_verify) when the project left it unset.
   gsdt-finish                  land it (merge back, push, clean up)
 
 RELATED

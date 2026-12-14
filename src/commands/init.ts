@@ -9,7 +9,7 @@ import { addRepo } from '../repos.ts';
 import { existsSync, lstatSync, readFileSync, readSync, readdirSync } from 'node:fs';
 import { isatty } from 'node:tty';
 import path from 'node:path';
-import { chomp, commandOnPath, confGet, findMain, git, lf, migrateRefuse, planningHook, readStdinLine } from '../common.ts';
+import { chomp, commandOnPath, confGet, findMain, git, lf, migrateRefuse, planningHook, readStdinLine, workflowFlag } from '../common.ts';
 import {
   compactResolve,
   sessionResolve,
@@ -33,6 +33,7 @@ import { RESERVED_DESIGN, repoHasCode, reservedList, reservedPhases, reservedPro
 import { STACK_FILE, stackState, stackWhat } from '../stack.ts';
 import { SEED_FIX, SEED_MISSING, domainSeedInFlight, domainSeedReport, domainSeeded } from '../domain.ts';
 import { updateNotice } from '../version.ts';
+import { ensureTddMode, WORKFLOW_CONFIG } from '../workflow-config.ts';
 import { die, guarded, main as bootstrap, Stop, stopOn } from './bootstrap-repo.ts';
 
 const HELP = `gsdt-init — set up GSD in a repo that doesn't have it yet
@@ -63,8 +64,10 @@ misses something it learned, and lands it by itself when clean. Each phase
 then studies its field before it asks you anything.
 
 Safe to re-run: if the repo is already initialized (.planning/ROADMAP.md
-exists), the workflow files are still repaired/synced from the source, but the
-planning state is never touched — you're just pointed back to gsdt-start.
+exists), the workflow files are repaired/synced and TDD mode is checked.
+
+Project setup enables TDD mode (workflow.tdd_mode) so GSD plans eligible
+changes with tests first.
 
 USAGE
   gsdt-init [options]          # run from INSIDE the target repo
@@ -118,9 +121,8 @@ EXAMPLES
 
 AFTER INITIALIZATION
   gsdt-start -n "<description>"   begin each feature (claim + worktree + session).
-                              The first claim also turns on GSD's TDD mode
-                              (workflow.tdd_mode) and deep verify
-                              (workflow.deep_verify) unless the project set them.
+                              This also checks TDD mode and defaults deep verify
+                              (workflow.deep_verify) when the project left it unset.
   gsdt-finish                  land it (merge back, push, clean up)
 
 RELATED
@@ -136,6 +138,45 @@ const say = (s = ''): void => out(`${s}\n`);
 
 function readLine(): string | null {
   return readStdinLine();
+}
+
+function reconcileTddMode(repo: string, commit: boolean, createdBySession = false): void {
+  if (workflowFlag(repo, 'tdd_mode') === 'true') return;
+  const cfg = WORKFLOW_CONFIG;
+  const status = git(repo, ['status', '--porcelain', '--untracked-files=all', '--', cfg]);
+  if (status.status !== 0) die(`could not check Git status for ${cfg}`);
+  const pending = chomp(status.stdout);
+  const newSessionFile = createdBySession && pending === `?? ${cfg}`;
+  if (pending !== '' && !newSessionFile) {
+    die(`${cfg} has uncommitted changes. Set workflow.tdd_mode to true, commit your changes, and rerun gsdt-init.`);
+  }
+  // A config-only commit must not make an uncommitted plan look ready for seeding.
+  const planCommitted = commit && git(repo, ['cat-file', '-e', 'HEAD:.planning/ROADMAP.md']).status === 0;
+  const ignored = planCommitted ? git(repo, ['check-ignore', '--quiet', '--', cfg]).status : 0;
+  if (ignored !== 0 && ignored !== 1) die(`could not check whether Git ignores ${cfg}`);
+  const commitConfig = planCommitted && ignored === 1;
+  if (commitConfig) {
+    const gitDir = git(repo, ['rev-parse', '--absolute-git-dir']);
+    const markers = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'REBASE_HEAD', 'rebase-apply', 'rebase-merge', 'sequencer'];
+    if (gitDir.status !== 0) die('could not check whether a Git operation is in progress');
+    if (markers.some((marker) => existsSync(path.join(chomp(gitDir.stdout), marker)))) {
+      die('finish the Git operation before committing the TDD setting, then rerun gsdt-init');
+    }
+  }
+  try {
+    if (!ensureTddMode(repo)) return;
+  } catch (e) {
+    die(`could not set workflow.tdd_mode in ${cfg} (${(e as Error).message})`);
+  }
+  if (commitConfig) {
+    if (git(repo, ['ls-files', '--error-unmatch', '--', cfg]).status !== 0) {
+      if (git(repo, ['add', '--', cfg], { inheritStderr: true }).status !== 0) die(`could not stage ${cfg}`);
+    }
+    if (git(repo, ['commit', '--only', '-qm', 'chore: enable TDD mode', '--', cfg], { inheritStderr: true }).status !== 0) {
+      die(`could not commit ${cfg}. Review and commit the TDD setting before starting a phase.`);
+    }
+  }
+  say(`✔ TDD mode enabled in ${cfg} (workflow.tdd_mode)`);
 }
 
 const DOC_NAME = [/^.*adr.*\.md$/i, /^.*prd.*\.md$/i, /^.*rfc.*\.md$/i, /^spec.*\.md$/i, /^requirements.*\.md$/i, /^architecture.*\.md$/i, /^design.*\.md$/i];
@@ -476,8 +517,9 @@ function run(argv: string[]): number | Promise<number> {
   };
 
   if (ALREADY) {
+    reconcileTddMode(DEST, COMMIT);
     say(`• ${DEST} already has GSD planning state (.planning/ROADMAP.md) —`);
-    say('  workflow files were repaired/synced, planning state left untouched.');
+    say('  workflow files were repaired/synced and TDD mode is enabled.');
     say();
     reviewNotice();
     uiNotice();
@@ -539,10 +581,18 @@ function run(argv: string[]): number | Promise<number> {
     say(`▶ opening ${PROVIDER} in ${DEST} to make the plan (/gsd-${MODE === 'ingest' ? 'ingest-docs' : 'new-project'})…`);
     say('  Answer its questions; close the session when it has written the roadmap.');
     say();
+    // GSD's config-new-project skips existing files. Let the interview write its
+    // full config, then check TDD before running the next setup step.
+    const hadConfig = existsSync(path.join(DEST, WORKFLOW_CONFIG));
     return runSession(ARGV[0] as string, ARGV.slice(1), DEST).then(async (rc) => {
     say();
     const roadmap = `${DEST}/.planning/ROADMAP.md`;
     if (existsSync(roadmap)) {
+      const tddResult = guarded(() => {
+        reconcileTddMode(DEST, COMMIT, !hadConfig);
+        return 0;
+      });
+      if (tddResult !== 0) return tddResult;
       // the plan is there: the knowledge base next (asked yes), before the closing lines
       const seeding = SEED && confGet(MAINCO, 'study') !== 'off' && !domainSeeded(MAINCO);
       if (seeding) await autoSeed(PROVIDER);
@@ -577,7 +627,6 @@ function run(argv: string[]): number | Promise<number> {
       pushLine();
       if (first !== '') say(`Next:  gsdt-start -p ${first}   (one per phase; each gets its own worktree and session)`);
       else say('Next:  gsdt-start -n "<description>"   (one per feature)');
-      say('TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.');
       return 0;
     }
     err('✖ the session closed before the plan was written (no .planning/ROADMAP.md).\n');
@@ -597,6 +646,6 @@ function run(argv: string[]): number | Promise<number> {
   seedLine();
   say(`Next:  ${NEXT}`);
   say('Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish');
-  say('TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.');
+  say('TDD mode (tests first) is enabled during project setup.');
   return 0;
 }

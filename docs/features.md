@@ -52,7 +52,7 @@ Product questions follow the project's domain evidence. Before asking for a mate
 | Parallel-safe claim: pull, push with rebase-and-retry, auto-renumber the loser | `gsdt-start` |
 | Duplicate-description guard (case-insensitive) | `gsdt-start` |
 | Claim bookkeeping: checklist + Progress rows and STATE.md counters land in the claim commit | `gsdt-start`, `src/roadmap.ts` |
-| TDD by default: the claim commit sets `workflow.tdd_mode: true` in `.planning/config.json` when the key is unset (a project's own `false` is kept), so plans list their test cases for the plan review | `gsdt-start` |
+| Toolkit projects require `workflow.tdd_mode: true`. Project creation and phase start apply the setting. For each software behavior change, plan a failing test, observe its failure, implement the change and rerun the test. Quick tasks and delegated fixes follow the same test-first rule. Managed phase planning and execution require TDD in the phase worktree even with strict flow off. | `gsdt-init`, `gsdt-start`, `gsdt-worktree-guard` |
 | A phase is named with `-n "<description>"`; no ticket is needed or moved. `--ticket`, `--cu`, `--no-ticket` (and `--tracker`, `--tracker-command` on `gsdt-init` / `gsdt-bootstrap-repo`) are refused with a "was removed" line | `gsdt-start`, `gsdt-init` |
 | Opens the session in the worktree by default (in a terminal); `--no-launch` prints the command instead, as does a run with no terminal | `gsdt-start` |
 | `--flow` runs the current step (default), `--auto` continues until owner input, a blocker, or completion, and `--no-flow` opens discuss-phase directly. `start_mode = discuss` changes the repo default | `gsdt-start`, `src/provider.ts` |

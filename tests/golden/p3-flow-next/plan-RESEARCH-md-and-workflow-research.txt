@@ -30,9 +30,9 @@ out="{\"phase\":\"7\",\"step\":\"plan\",\"run\":\"/gsd-plan-phase 7 --skip-resea
 err=""
 @@@ 7 @@@
 plan broken json
-rc=0
-out="step=plan\nrun=/gsd-plan-phase 7 --skip-research\nnote=Plan from the agreed scope and existing project evidence. If a technical unknown could materially change the design, implementation, or verification, name the question and run a focused probe or rerun gsdt-flow-next 7 --research for a separate research pass. Before running plan-phase, ensure 07-VALIDATION.md captures the test strategy, commands, and acceptance checks from the agreed scope. Use the upstream validation template for a missing file and carry those checks into the plans.\n"
-err=""
+rc=2
+out=""
+err="BLOCKED: /gsd-plan-phase 7 requires workflow.tdd_mode: true in the phase worktree's .planning/config.json.\nSet workflow.tdd_mode to the JSON boolean true in that worktree, then rerun. (Use GSD_SKIP_GUARD=1 only if the user asked to bypass the guard.)\n"
 @@@ 8 @@@
 plan broken json --all --json
 rc=0
@@ -40,9 +40,9 @@ out="{\"phase\":\"7\",\"step\":\"plan\",\"run\":\"/gsd-plan-phase 7 --skip-resea
 err=""
 @@@ 9 @@@
 plan workflow null
-rc=0
-out="step=plan\nrun=/gsd-plan-phase 7 --skip-research\nnote=Plan from the agreed scope and existing project evidence. If a technical unknown could materially change the design, implementation, or verification, name the question and run a focused probe or rerun gsdt-flow-next 7 --research for a separate research pass. Before running plan-phase, ensure 07-VALIDATION.md captures the test strategy, commands, and acceptance checks from the agreed scope. Use the upstream validation template for a missing file and carry those checks into the plans.\n"
-err=""
+rc=2
+out=""
+err="BLOCKED: /gsd-plan-phase 7 requires workflow.tdd_mode: true in the phase worktree's .planning/config.json.\nSet workflow.tdd_mode to the JSON boolean true in that worktree, then rerun. (Use GSD_SKIP_GUARD=1 only if the user asked to bypass the guard.)\n"
 @@@ 10 @@@
 plan workflow null --all --json
 rc=0

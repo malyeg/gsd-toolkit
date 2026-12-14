@@ -305,11 +305,37 @@ const gitc = (cwd: string, ...a: string[]): string => sh(cwd, 'git', ['-c', 'use
 function phase(files: Record<string, string>): string {
   const r = repo(undefined, 'base = develop\ninstall = none\n');
   gitc(r, 'checkout', '-q', '-b', 'phase-7-thing');
+  write(path.join(r, '.planning/config.json'), '{"workflow":{"tdd_mode":true}}');
   for (const [f, c] of Object.entries(files)) write(path.join(r, '.planning/phases/07-thing', f), c);
   gitc(r, 'add', '-A');
   gitc(r, 'commit', '-q', '-m', 'c');
   return r;
 }
+
+test('gsdt-flow-next checks TDD on the current planning and execution commands', () => {
+  const context = { '07-CONTEXT.md': '' };
+  const plans = { ...context, '07-01-PLAN.md': '', '07-REVIEWS.md': '## Codex Review\n\nPassed\n' };
+  for (const [step, files, command] of [
+    ['plan', context, 'gsd-plan-phase'],
+    ['execute', plans, 'gsd-execute-phase'],
+  ] as const) {
+    const r = phase(files);
+    const config = path.join(r, '.planning/config.json');
+    const args = ['7', '--repo', r, '--no-ui'];
+    const env = { ...process.env, GSD_SKIP_GUARD: '' };
+    write(config, '{"workflow":{"tdd_mode":false}}');
+    for (const mode of [[], ['--auto']]) {
+      const blocked = flowNext([...args, ...mode], env, r);
+      assert.equal(blocked.rc, 2);
+      assert.match(blocked.stderr, new RegExp(command + ' 7 requires workflow\\.tdd_mode: true'));
+    }
+    assert.equal(flowNext([...args, '--all'], env, r).rc, 0);
+    write(config, '{"workflow":{"tdd_mode":true}}');
+    const allowed = flowNext(args, env, r);
+    assert.equal(allowed.rc, 0);
+    assert.match(allowed.stdout, new RegExp(`^step=${step}\\n`));
+  }
+});
 
 test('gsdt-flow-next: fresh= only with a live record, the caller\'s own note and a big context (or execute on another model); byte-identical otherwise', () => {
   const planR = phase({ '07-CONTEXT.md': '' });

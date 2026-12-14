@@ -4,9 +4,15 @@ rc=0
 --- stdout
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 ▶ claiming phase: shopping cart
+▶ TDD mode on for this project (workflow.tdd_mode)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
 ✔ phase 2 claimed (committed on main)
   push rejected (parallel session got there first) — syncing…
   phase 2 was claimed by the other session too — renumbering…
+▶ TDD mode on for this project (workflow.tdd_mode)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
 ✔ re-claimed as phase 3
 ✔ claim pushed to origin/main
 ▶ creating worktree: <T>/shop-worktrees/phase-3-shopping-cart   (branch 'phase-3-shopping-cart' off main)
@@ -65,7 +71,13 @@ branch refs/heads/phase-3-shopping-cart
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true,
+    "deep_verify": true,
+    "ui_interaction_capture": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -93,6 +105,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-3-shopping-cart/.gsd-install.status
 skipped
 
@@ -114,6 +127,9 @@ rc=0
 --- stdout
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 ▶ claiming phase: shopping cart
+▶ TDD mode on for this project (workflow.tdd_mode)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
 ✔ phase 2 claimed (committed on main)
   push rejected (parallel session got there first) — syncing…
 ✔ claim pushed to origin/main
@@ -171,7 +187,13 @@ branch refs/heads/phase-2-shopping-cart
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true,
+    "deep_verify": true,
+    "ui_interaction_capture": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -199,6 +221,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 other.txt
 ── wt phase-2-shopping-cart/.gsd-install.status
 skipped
@@ -221,6 +244,9 @@ rc=0
 --- stdout
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 ▶ inserting phase after 1: urgent
+▶ TDD mode on for this project (workflow.tdd_mode)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
 ✔ phase 01.1 inserted after phase 1 (committed on main)
 ✔ claim pushed to origin/main
 ▶ creating worktree: <T>/shop-worktrees/phase-01.1-urgent   (branch 'phase-01.1-urgent' off main)
@@ -276,7 +302,13 @@ branch refs/heads/phase-01.1-urgent
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true,
+    "deep_verify": true,
+    "ui_interaction_capture": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -303,6 +335,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-01.1-urgent/.gsd-install.status
 skipped
 

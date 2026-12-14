@@ -1,7 +1,6 @@
 // src/guard.ts — the worktree guard (port of bin/gsdt-worktree-guard; the old
 // script is kept as the parity oracle in tests/fixtures/p3-old-bins/).
-// Rules 0, 0b, 1, 2, 3, 4 and 5; see src/commands/worktree-guard.ts for the help.
-// Exit codes: 0 allow, 2 block, 64 usage. Messages are byte-for-byte the bash ones.
+// See bin/gsdt-worktree-guard for the rules. Exit codes: 0 allow, 2 block, 64 usage.
 //
 // The Claude hook payload is read the way the bash guard read it with jq
 // (the fallback Python reader is gone): `.command_name // .tool_input.skill`,
@@ -13,7 +12,7 @@
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { WIN } from './spawn.ts';
 import path from 'node:path';
-import { chomp, confGet, findMain, git, installCmd, isDir, isFile, planReviewPast, reviewsProblem, toolkitRepo, validationPast, validationProblem } from './common.ts';
+import { chomp, confGet, findMain, git, installCmd, isDir, isFile, planReviewPast, reviewsProblem, toolkitRepo, validationPast, validationProblem, workflowFlag } from './common.ts';
 import { unmarkedDone } from './roadmap.ts';
 import { uiAgree, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
 import { domainGate, exampleCoverage } from './domain.ts';
@@ -294,7 +293,11 @@ export function guard(opts: GuardOpts): GuardResult {
       `Run gsdt-init in a terminal in this repo instead: it installs the toolkit's files, then opens a session that runs /${shown}. (Or GSD_SKIP_GUARD=1 if the user asked to skip it.)`,
     );
   }
-  if (GLOBAL && !hasConf) return done(0);
+  const requiresTdd = cmd === 'gsd-plan-phase' || cmd === 'gsd-execute-phase';
+  // Older phase worktrees may predate toolkit setup in the main checkout.
+  const policyMain = !hasConf && requiresTdd && top.status === 0 ? findMain(dir, env) : undefined;
+  const managed = hasConf || (policyMain !== undefined && policyMain !== '' && toolkitRepo(policyMain));
+  if (GLOBAL && !managed) return done(0);
 
   // Rule 0b — GSD skills that clash with one-phase-per-worktree (set-up repos)
   if (hasConf) {
@@ -366,10 +369,18 @@ export function guard(opts: GuardOpts): GuardResult {
   // Rules 4 and 5 — opt-in artifact gates. Policy is read from the MAIN
   // checkout's .gsd.conf, not the worktree's copy, so turning it on takes
   // effect for worktrees branched before the key existed.
-  const main = findMain(dir, env);
+  const main = policyMain ?? findMain(dir, env);
   const FLOW_STRICT = confGet(main, 'flow') === 'strict';
   const UI_STRICT = uiGates(dir, env) === 'strict';
-  if (!FLOW_STRICT && !UI_STRICT) return done(0);
+  // GSD plans and executes using the phase checkout's config. This requirement
+  // applies independently of the optional artifact gates.
+  const checkTdd = (): GuardResult => requiresTdd && managed && workflowFlag(dir, 'tdd_mode') !== 'true'
+    ? block(
+      `BLOCKED: /${shown} ${N} requires workflow.tdd_mode: true in the phase worktree's .planning/config.json.`,
+      'Set workflow.tdd_mode to the JSON boolean true in that worktree, then rerun. (Use GSD_SKIP_GUARD=1 only if the user asked to bypass the guard.)',
+    )
+    : done(0);
+  if (!FLOW_STRICT && !UI_STRICT) return checkTdd();
   // The phase dir may be padded (08-, 02.1-) or not (7.1-); artifacts inside it
   // carry the dir's own prefix, so P is taken from the dir that exists.
   const nn = pnorm(N);
@@ -416,7 +427,7 @@ export function guard(opts: GuardOpts): GuardResult {
       }
     }
   }
-  if (!FLOW_STRICT) return done(0);
+  if (!FLOW_STRICT) return checkTdd();
   // A requirements draft waits (its gap review or the owner's yes): discuss and plan
   // come after it. domainGate (src/domain.ts) is the one answer.
   const draftWaits = (): GuardResult | null => {
@@ -550,7 +561,7 @@ export function guard(opts: GuardOpts): GuardResult {
       break;
     }
   }
-  return done(0);
+  return checkTdd();
 }
 
 /** The whole command: GSD_SKIP_GUARD, argv, then the guard. */

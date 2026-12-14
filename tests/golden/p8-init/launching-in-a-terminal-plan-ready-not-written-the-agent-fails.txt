@@ -35,10 +35,10 @@ Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
   Answer its questions; close the session when it has written the roadmap.
 
 
+✔ TDD mode enabled in .planning/config.json (workflow.tdd_mode)
 ✔ plan ready: 5 phase(s) in .planning/ROADMAP.md
 ⚠ the tech stack is not approved by the owner yet (.planning/STACK-CHOICE.md is missing) — the Foundation phase asks first (its stack step)
 Next:  gsdt-start -p 1   (one per phase; each gets its own worktree and session)
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
 
 --- stderr
 
@@ -74,7 +74,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -153,6 +158,13 @@ study = off
 ### Phase 4: second
 
 #### Phase 5.1: third
+
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
 
 ── AGENTS.md [-]
 
@@ -304,6 +316,7 @@ Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
   Answer its questions; close the session when it has written the roadmap.
 
 
+✔ TDD mode enabled in .planning/config.json (workflow.tdd_mode)
 ⚠ plan written (3 phase(s) in .planning/ROADMAP.md), but it does not start with the reserved phases:
     phase 1 should be "Foundation" — it is "first"
     phase 2 should be "Design system" — it is "second"
@@ -343,7 +356,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -418,6 +436,13 @@ study = off
 ### Phase 4: second
 
 #### Phase 5.1: third
+
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
 
 ── AGENTS.md [-]
 
@@ -568,10 +593,10 @@ Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
   Answer its questions; close the session when it has written the roadmap.
 
 
+✔ TDD mode enabled in .planning/config.json (workflow.tdd_mode)
 ✔ plan ready: 5 phase(s) in .planning/ROADMAP.md
 ⚠ the tech stack is not approved by the owner yet (.planning/STACK-CHOICE.md is missing) — the Foundation phase asks first (its stack step)
 Next:  gsdt-start -p 1   (one per phase; each gets its own worktree and session)
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
 
 --- stderr
 
@@ -607,7 +632,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -686,6 +716,13 @@ study = off
 ### Phase 4: second
 
 #### Phase 5.1: third
+
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
 
 ── AGENTS.md [-]
 
@@ -837,10 +874,10 @@ Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
   Answer its questions; close the session when it has written the roadmap.
 
 
+✔ TDD mode enabled in .planning/config.json (workflow.tdd_mode)
 ✔ plan ready: 5 phase(s) in .planning/ROADMAP.md
 ⚠ the tech stack is not approved by the owner yet (.planning/STACK-CHOICE.md is missing) — the Foundation phase asks first (its stack step)
 Next:  gsdt-start -p 1   (one per phase; each gets its own worktree and session)
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
 
 --- stderr
 
@@ -876,7 +913,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -955,6 +997,13 @@ study = off
 ### Phase 4: second
 
 #### Phase 5.1: third
+
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
 
 ── AGENTS.md [-]
 
@@ -1096,7 +1145,7 @@ Providers   : custom (default: custom)
 Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
 
 • <T>/shop already has GSD planning state (.planning/ROADMAP.md) —
-  workflow files were repaired/synced, planning state left untouched.
+  workflow files were repaired/synced and TDD mode is enabled.
 
 Review the tracked changes with:  git -C <T>/shop diff
 Also set, and NOT visible to git diff (per clone, not versioned):
@@ -1140,7 +1189,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -1219,6 +1273,13 @@ study = off
 ### Phase 4: second
 
 #### Phase 5.1: third
+
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
 
 ── AGENTS.md [-]
 
@@ -2087,10 +2148,10 @@ Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
   Answer its questions; close the session when it has written the roadmap.
 
 
+✔ TDD mode enabled in .planning/config.json (workflow.tdd_mode)
 ✔ plan ready: 5 phase(s) in .planning/ROADMAP.md
 ⚠ the tech stack is not approved by the owner yet (.planning/STACK-CHOICE.md is missing) — the Foundation phase asks first (its stack step)
 Next:  gsdt-start -p 1   (one per phase; each gets its own worktree and session)
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
 
 --- stderr
 
@@ -2126,7 +2187,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -2205,6 +2271,13 @@ study = off
 ### Phase 4: second
 
 #### Phase 5.1: third
+
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
 
 ── AGENTS.md [-]
 
@@ -2358,7 +2431,7 @@ Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
 
 Next:  cd <T>/shop && /bin/true Initialize\ GSD\ planning\ for\ this\ repository.\ Use\ the\ gsd-new-project\ skill\ if\ available\;\ otherwise\ follow\ the\ installed\ GSD\ planning\ documentation.
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
+TDD mode (tests first) is enabled during project setup.
 
 --- stderr
 
@@ -2587,13 +2660,15 @@ Providers   : custom (default: custom)
 ✅ provider-neutral GSD workflow installed (default: custom)
 Next: gsdt-init --no-launch (preserves custom), or gsdt-start -n "<desc>"
 
+✔ TDD mode enabled in .planning/config.json (workflow.tdd_mode)
 • <T>/shop already has GSD planning state (.planning/ROADMAP.md) —
-  workflow files were repaired/synced, planning state left untouched.
+  workflow files were repaired/synced and TDD mode is enabled.
 
 Review the tracked changes with:  git -C <T>/shop diff
 Also set, and NOT visible to git diff (per clone, not versioned):
   • git config merge.gsd-planning.driver
   • .git/hooks/post-merge (not versioned)
+⚠ Local planning commits on main are ahead of the recorded origin/main. To publish them, run git -C <T>/shop push origin refs/heads/main:refs/heads/main
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -2602,8 +2677,9 @@ Also set, and NOT visible to git diff (per clone, not versioned):
 
 --- files left behind
 ── log
-chore: add gsd-toolkit workflow
+chore: enable TDD mode
 init
+chore: add gsd-toolkit workflow
 
 ── branches
 main
@@ -2623,7 +2699,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -2690,6 +2771,13 @@ study = off
 # Roadmap
 
 ### Phase 1: catalog
+
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
 
 ── AGENTS.md [-]
 
@@ -2764,6 +2852,16 @@ command -v gsdt-planning-repair >/dev/null 2>&1 || exit 0
 gsdt-planning-repair || true
 
 ── git log
+chore: enable TDD mode
+t
+
+ .planning/config.json | 5 +++++
+ 1 file changed, 5 insertions(+)
+init
+t
+
+ .planning/ROADMAP.md | 3 +++
+ 1 file changed, 3 insertions(+)
 chore: add gsd-toolkit workflow
 t
 
@@ -2778,11 +2876,6 @@ t
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
  10 files changed, 87 insertions(+)
-init
-t
-
- .planning/ROADMAP.md | 3 +++
- 1 file changed, 3 insertions(+)
 
 ── git ls-files
 .gitattributes
@@ -2790,6 +2883,7 @@ t
 .gsd.conf
 .gsd/INSTRUCTIONS.md
 .planning/ROADMAP.md
+.planning/config.json
 AGENTS.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh

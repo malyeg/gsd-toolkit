@@ -188,6 +188,9 @@ rc=0
 --- stdout
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 ▶ claiming phase: tagged tk-ZZ-9
+▶ TDD mode on for this project (workflow.tdd_mode)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
 ✔ phase 2 claimed (committed on main)
 ✔ claim pushed to origin/main
 ▶ creating worktree: <T>/shop-worktrees/phase-2-tagged-tk-zz-9   (branch 'phase-2-tagged-tk-zz-9' off main)
@@ -233,7 +236,13 @@ branch refs/heads/phase-2-tagged-tk-zz-9
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true,
+    "deep_verify": true,
+    "ui_interaction_capture": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -260,6 +269,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-2-tagged-tk-zz-9/.gsd-install.status
 skipped
 
@@ -327,7 +337,13 @@ branch refs/heads/phase-2-tagged-tk-zz-9
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true,
+    "deep_verify": true,
+    "ui_interaction_capture": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -354,6 +370,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog-tk-abc-1/.gsd-install.status
 skipped
 
@@ -374,6 +391,7 @@ skipped
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-2-tagged-tk-zz-9/.gsd-install.status
 skipped
 
@@ -395,6 +413,9 @@ rc=0
 --- stdout
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 ▶ claiming phase: plain work
+▶ TDD mode on for this project (workflow.tdd_mode)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
 ✔ phase 2 claimed (committed on main)
 ✔ claim pushed to origin/main
 ▶ creating worktree: <T>/shop-worktrees/phase-2-plain-work   (branch 'phase-2-plain-work' off main)
@@ -440,7 +461,13 @@ branch refs/heads/phase-2-plain-work
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true,
+    "deep_verify": true,
+    "ui_interaction_capture": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -467,6 +494,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-2-plain-work/.gsd-install.status
 skipped
 
@@ -534,7 +562,13 @@ branch refs/heads/phase-2-plain-work
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true,
+    "deep_verify": true,
+    "ui_interaction_capture": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -561,6 +595,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -581,6 +616,7 @@ skipped
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-2-plain-work/.gsd-install.status
 skipped
 

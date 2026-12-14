@@ -45,6 +45,7 @@ function mkrepo(flow: string, branch: string, phaseDir: string): void {
   git(REPO, 'init', '-q', '-b', 'develop');
   git(REPO, 'commit', '-q', '--allow-empty', '-m', 'init');
   write(path.join(REPO, '.gsd.conf'), `base = develop\ninstall = none\n${flow !== '' ? `flow = ${flow}\n` : ''}`);
+  write(path.join(REPO, '.planning/config.json'), '{"workflow":{"tdd_mode":true}}');
   git(REPO, 'checkout', '-q', '-b', branch);
   PDIR = path.join(REPO, '.planning', 'phases', phaseDir);
   mkdirSync(PDIR, { recursive: true });
@@ -53,7 +54,7 @@ const rm = (...fs: string[]): void => {
   for (const f of fs) rmSync(f, { force: true });
 };
 
-test('flow unset — the rule is opt-in, nothing is blocked', () => {
+test('flow unset — artifact gates are opt-in', () => {
   mkrepo('', 'phase-7-thing', '07-thing');
   allowed('plan-phase without CONTEXT passes', 'gsd-plan-phase', '7');
   allowed('execute-phase without REVIEWS passes', 'gsd-execute-phase', '7');

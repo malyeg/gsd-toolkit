@@ -4,6 +4,9 @@ rc=0
 --- stdout
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 ▶ inserting phase after 1: hotfix reset email
+▶ TDD mode on for this project (workflow.tdd_mode)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
 ✔ phase 01.1 inserted after phase 1 (committed on main)
 ✔ claim pushed to origin/main
 ▶ creating worktree: <T>/shop-worktrees/phase-01.1-hotfix-reset-email   (branch 'phase-01.1-hotfix-reset-email' off main)
@@ -53,7 +56,13 @@ branch refs/heads/phase-01.1-hotfix-reset-email
 - Phase 01.1 inserted after Phase 1: hotfix reset email
 
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true,
+    "deep_verify": true,
+    "ui_interaction_capture": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -81,6 +90,7 @@ init
 .planning/
 .planning/ROADMAP.md
 .planning/STATE.md
+.planning/config.json
 ── wt phase-01.1-hotfix-reset-email/.gsd-install.status
 skipped
 
@@ -149,7 +159,13 @@ branch refs/heads/phase-01.1-hotfix-reset-email
 - Phase 01.1 inserted after Phase 1: second hotfix
 
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true,
+    "deep_verify": true,
+    "ui_interaction_capture": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -178,6 +194,7 @@ init
 .planning/
 .planning/ROADMAP.md
 .planning/STATE.md
+.planning/config.json
 ── wt phase-01.1-hotfix-reset-email/.gsd-install.status
 skipped
 
@@ -249,7 +266,13 @@ branch refs/heads/phase-01.1-hotfix-reset-email
 - Phase 01.1 inserted after Phase 1: urgent db backfill
 
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true,
+    "deep_verify": true,
+    "ui_interaction_capture": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -279,6 +302,7 @@ init
 .planning/
 .planning/ROADMAP.md
 .planning/STATE.md
+.planning/config.json
 ── wt phase-01.1-hotfix-reset-email/.gsd-install.status
 skipped
 
@@ -353,7 +377,13 @@ branch refs/heads/phase-01.1-hotfix-reset-email
 - Phase 01.1 inserted after Phase 1: hotfix reset email
 
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true,
+    "deep_verify": true,
+    "ui_interaction_capture": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -384,6 +414,7 @@ init
 .planning/
 .planning/ROADMAP.md
 .planning/STATE.md
+.planning/config.json
 ── wt phase-01.1-hotfix-reset-email/.gsd-install.status
 skipped
 
@@ -404,6 +435,9 @@ step 1 (gsdt-start --insert 1 x --no-launch --no-push)
 rc=0
 --- stdout
 ▶ inserting phase after 1: x
+▶ TDD mode on for this project (workflow.tdd_mode)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
 ✔ phase 01.1 inserted after phase 1 (committed on main)
 • --no-push: remember to push 'main' so other sessions see the claim
 ▶ creating worktree: <T>/shop-worktrees/phase-01.1-x   (branch 'phase-01.1-x' off main)
@@ -449,7 +483,13 @@ branch refs/heads/phase-01.1-x
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true,
+    "deep_verify": true,
+    "ui_interaction_capture": true
+  }
+}
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -475,6 +515,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-01.1-x/.gsd-install.status
 skipped
 
@@ -496,7 +537,7 @@ rc=0
 --- stdout
 ▶ syncing 'main' with origin (picking up other sessions' claims)…
 ▶ inserting phase after 1: x
-▶ TDD mode on for this project (workflow.tdd_mode; turn it off with /gsd-settings)
+▶ TDD mode on for this project (workflow.tdd_mode)
 ▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
 ▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
 ✔ phase 01.1 inserted after phase 1 (committed on main)

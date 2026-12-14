@@ -9,6 +9,8 @@ becomes its release notes.
 
 ## Unreleased
 
+- Toolkit projects require test-driven development for behavior changes. Project creation and phase start enable TDD, including in existing projects where it was previously disabled.
+
 Fixes from a test run of a new project (Claude and Codex).
 
 - Flow steps can reuse a skill already available in the current context after checking

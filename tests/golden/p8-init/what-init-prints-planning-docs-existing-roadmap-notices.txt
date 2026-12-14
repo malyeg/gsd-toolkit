@@ -40,7 +40,7 @@ Optional, for better screens (the UI gates work without them):
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-ingest-docs
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
+TDD mode (tests first) is enabled during project setup.
 
 --- stderr
 
@@ -309,7 +309,7 @@ Optional, for better screens (the UI gates work without them):
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
+TDD mode (tests first) is enabled during project setup.
 
 --- stderr
 
@@ -574,7 +574,7 @@ Optional, for better screens (the UI gates work without them):
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
+TDD mode (tests first) is enabled during project setup.
 
 --- stderr
 
@@ -846,7 +846,7 @@ Optional, for better screens (the UI gates work without them):
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-ingest-docs
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
+TDD mode (tests first) is enabled during project setup.
 
 --- stderr
 
@@ -1119,7 +1119,7 @@ Optional, for better screens (the UI gates work without them):
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
+TDD mode (tests first) is enabled during project setup.
 
 --- stderr
 
@@ -1395,7 +1395,7 @@ Optional, for better screens (the UI gates work without them):
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-ingest-docs
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
+TDD mode (tests first) is enabled during project setup.
 
 --- stderr
 
@@ -1664,7 +1664,7 @@ Optional, for better screens (the UI gates work without them):
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
+TDD mode (tests first) is enabled during project setup.
 
 --- stderr
 
@@ -1915,8 +1915,9 @@ Providers   : claude (default: claude)
 ✅ provider-neutral GSD workflow installed (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
+✔ TDD mode enabled in .planning/config.json (workflow.tdd_mode)
 • <T>/shop already has GSD planning state (.planning/ROADMAP.md) —
-  workflow files were repaired/synced, planning state left untouched.
+  workflow files were repaired/synced and TDD mode is enabled.
 
 Review the tracked changes with:  git -C <T>/shop diff
 Also set, and NOT visible to git diff (per clone, not versioned):
@@ -1926,6 +1927,7 @@ Also set, and NOT visible to git diff (per clone, not versioned):
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
+⚠ Local planning commits on main are ahead of the recorded origin/main. To publish them, run git -C <T>/shop push origin refs/heads/main:refs/heads/main
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -1934,8 +1936,9 @@ Optional, for better screens (the UI gates work without them):
 
 --- files left behind
 ── log
-chore: add gsd-toolkit workflow
+chore: enable TDD mode
 init
+chore: add gsd-toolkit workflow
 
 ── branches
 main
@@ -1955,7 +1958,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -2045,6 +2053,13 @@ providers = claude
 
 ### Phase 1: catalog
 
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── CLAUDE.md [-]
 
 <!-- gsd-toolkit:provider:start -->
@@ -2119,6 +2134,16 @@ command -v gsdt-planning-repair >/dev/null 2>&1 || exit 0
 gsdt-planning-repair || true
 
 ── git log
+chore: enable TDD mode
+t
+
+ .planning/config.json | 5 +++++
+ 1 file changed, 5 insertions(+)
+init
+t
+
+ .planning/ROADMAP.md | 3 +++
+ 1 file changed, 3 insertions(+)
 chore: add gsd-toolkit workflow
 t
 
@@ -2134,11 +2159,6 @@ t
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
  11 files changed, 101 insertions(+)
-init
-t
-
- .planning/ROADMAP.md | 3 +++
- 1 file changed, 3 insertions(+)
 
 ── git ls-files
 .claude/settings.json
@@ -2147,6 +2167,7 @@ t
 .gsd.conf
 .gsd/INSTRUCTIONS.md
 .planning/ROADMAP.md
+.planning/config.json
 CLAUDE.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -2185,7 +2206,7 @@ Providers   : claude (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
 • <T>/shop already has GSD planning state (.planning/ROADMAP.md) —
-  workflow files were repaired/synced, planning state left untouched.
+  workflow files were repaired/synced and TDD mode is enabled.
 
 Review the tracked changes with:  git -C <T>/shop diff
 Also set, and NOT visible to git diff (per clone, not versioned):
@@ -2195,6 +2216,7 @@ Also set, and NOT visible to git diff (per clone, not versioned):
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
+⚠ Local planning commits on main are ahead of the recorded origin/main. To publish them, run git -C <T>/shop push origin refs/heads/main:refs/heads/main
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -2203,8 +2225,9 @@ Optional, for better screens (the UI gates work without them):
 
 --- files left behind
 ── log
-chore: add gsd-toolkit workflow
+chore: enable TDD mode
 init
+chore: add gsd-toolkit workflow
 
 ── branches
 main
@@ -2224,7 +2247,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -2314,6 +2342,13 @@ providers = claude
 
 ### Phase 1: catalog
 
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── CLAUDE.md [-]
 
 <!-- gsd-toolkit:provider:start -->
@@ -2388,6 +2423,16 @@ command -v gsdt-planning-repair >/dev/null 2>&1 || exit 0
 gsdt-planning-repair || true
 
 ── git log
+chore: enable TDD mode
+t
+
+ .planning/config.json | 5 +++++
+ 1 file changed, 5 insertions(+)
+init
+t
+
+ .planning/ROADMAP.md | 3 +++
+ 1 file changed, 3 insertions(+)
 chore: add gsd-toolkit workflow
 t
 
@@ -2403,11 +2448,6 @@ t
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
  11 files changed, 101 insertions(+)
-init
-t
-
- .planning/ROADMAP.md | 3 +++
- 1 file changed, 3 insertions(+)
 
 ── git ls-files
 .claude/settings.json
@@ -2416,6 +2456,7 @@ t
 .gsd.conf
 .gsd/INSTRUCTIONS.md
 .planning/ROADMAP.md
+.planning/config.json
 CLAUDE.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -2459,8 +2500,9 @@ Providers   : claude,codex (default: claude)
 ✅ provider-neutral GSD workflow installed (default: claude)
 Next: gsdt-init --no-launch (preserves claude,codex), or gsdt-start -n "<desc>"
 
+✔ TDD mode enabled in .planning/config.json (workflow.tdd_mode)
 • <T>/shop already has GSD planning state (.planning/ROADMAP.md) —
-  workflow files were repaired/synced, planning state left untouched.
+  workflow files were repaired/synced and TDD mode is enabled.
 
 Review the tracked changes with:  git -C <T>/shop diff
 Also set, and NOT visible to git diff (per clone, not versioned):
@@ -2471,6 +2513,7 @@ Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
   • codex: add the Playwright MCP server (npx @playwright/mcp@latest) to the codex config
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
+⚠ Local planning commits on main are ahead of the recorded origin/main. To publish them, run git -C <T>/shop push origin refs/heads/main:refs/heads/main
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -2479,8 +2522,9 @@ Optional, for better screens (the UI gates work without them):
 
 --- files left behind
 ── log
-chore: add gsd-toolkit workflow
+chore: enable TDD mode
 init
+chore: add gsd-toolkit workflow
 
 ── branches
 main
@@ -2500,7 +2544,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -2590,6 +2639,13 @@ providers = claude,codex
 
 ### Phase 1: catalog
 
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
@@ -2680,6 +2736,16 @@ command -v gsdt-planning-repair >/dev/null 2>&1 || exit 0
 gsdt-planning-repair || true
 
 ── git log
+chore: enable TDD mode
+t
+
+ .planning/config.json | 5 +++++
+ 1 file changed, 5 insertions(+)
+init
+t
+
+ .planning/ROADMAP.md | 3 +++
+ 1 file changed, 3 insertions(+)
 chore: add gsd-toolkit workflow
 t
 
@@ -2696,11 +2762,6 @@ t
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
  12 files changed, 115 insertions(+)
-init
-t
-
- .planning/ROADMAP.md | 3 +++
- 1 file changed, 3 insertions(+)
 
 ── git ls-files
 .claude/settings.json
@@ -2709,6 +2770,7 @@ t
 .gsd.conf
 .gsd/INSTRUCTIONS.md
 .planning/ROADMAP.md
+.planning/config.json
 AGENTS.md
 CLAUDE.md
 scripts/gsdt-derive-port.sh
@@ -2751,14 +2813,16 @@ Providers   : claude (default: claude)
 ✅ provider-neutral GSD workflow installed (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
+✔ TDD mode enabled in .planning/config.json (workflow.tdd_mode)
 • <T>/shop already has GSD planning state (.planning/ROADMAP.md) —
-  workflow files were repaired/synced, planning state left untouched.
+  workflow files were repaired/synced and TDD mode is enabled.
 
 Review the tracked changes with:  git -C <T>/shop diff
 Also set, and NOT visible to git diff (per clone, not versioned):
   • git config merge.gsd-planning.driver
   • .git/hooks/post-merge (not versioned)
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
+⚠ Local planning commits on main are ahead of the recorded origin/main. To publish them, run git -C <T>/shop push origin refs/heads/main:refs/heads/main
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -2767,8 +2831,9 @@ Also set, and NOT visible to git diff (per clone, not versioned):
 
 --- files left behind
 ── log
-chore: add gsd-toolkit workflow
+chore: enable TDD mode
 init
+chore: add gsd-toolkit workflow
 
 ── branches
 main
@@ -2788,7 +2853,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -2878,6 +2948,13 @@ ui_gates = off
 
 ### Phase 1: catalog
 
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── CLAUDE.md [-]
 
 <!-- gsd-toolkit:provider:start -->
@@ -2952,6 +3029,16 @@ command -v gsdt-planning-repair >/dev/null 2>&1 || exit 0
 gsdt-planning-repair || true
 
 ── git log
+chore: enable TDD mode
+t
+
+ .planning/config.json | 5 +++++
+ 1 file changed, 5 insertions(+)
+init
+t
+
+ .planning/ROADMAP.md | 3 +++
+ 1 file changed, 3 insertions(+)
 chore: add gsd-toolkit workflow
 t
 
@@ -2967,11 +3054,6 @@ t
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
  11 files changed, 101 insertions(+)
-init
-t
-
- .planning/ROADMAP.md | 3 +++
- 1 file changed, 3 insertions(+)
 
 ── git ls-files
 .claude/settings.json
@@ -2980,6 +3062,7 @@ t
 .gsd.conf
 .gsd/INSTRUCTIONS.md
 .planning/ROADMAP.md
+.planning/config.json
 CLAUDE.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -3023,14 +3106,16 @@ Providers   : claude,codex (default: claude)
 ✅ provider-neutral GSD workflow installed (default: claude)
 Next: gsdt-init --no-launch (preserves claude,codex), or gsdt-start -n "<desc>"
 
+✔ TDD mode enabled in .planning/config.json (workflow.tdd_mode)
 • <T>/shop already has GSD planning state (.planning/ROADMAP.md) —
-  workflow files were repaired/synced, planning state left untouched.
+  workflow files were repaired/synced and TDD mode is enabled.
 
 Review the tracked changes with:  git -C <T>/shop diff
 Also set, and NOT visible to git diff (per clone, not versioned):
   • git config merge.gsd-planning.driver
   • .git/hooks/post-merge (not versioned)
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
+⚠ Local planning commits on main are ahead of the recorded origin/main. To publish them, run git -C <T>/shop push origin refs/heads/main:refs/heads/main
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -3039,8 +3124,9 @@ Also set, and NOT visible to git diff (per clone, not versioned):
 
 --- files left behind
 ── log
-chore: add gsd-toolkit workflow
+chore: enable TDD mode
 init
+chore: add gsd-toolkit workflow
 
 ── branches
 main
@@ -3060,7 +3146,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -3143,6 +3234,13 @@ providers = claude,codex
 # Roadmap
 
 ### Phase 1: catalog
+
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
 
 ── AGENTS.md [-]
 
@@ -3234,6 +3332,17 @@ command -v gsdt-planning-repair >/dev/null 2>&1 || exit 0
 gsdt-planning-repair || true
 
 ── git log
+chore: enable TDD mode
+t
+
+ .planning/config.json | 5 +++++
+ 1 file changed, 5 insertions(+)
+init
+t
+
+ .gsd.conf            | 2 ++
+ .planning/ROADMAP.md | 3 +++
+ 2 files changed, 5 insertions(+)
 chore: add gsd-toolkit workflow
 t
 
@@ -3249,12 +3358,6 @@ t
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
  11 files changed, 107 insertions(+)
-init
-t
-
- .gsd.conf            | 2 ++
- .planning/ROADMAP.md | 3 +++
- 2 files changed, 5 insertions(+)
 
 ── git ls-files
 .claude/settings.json
@@ -3263,6 +3366,7 @@ t
 .gsd.conf
 .gsd/INSTRUCTIONS.md
 .planning/ROADMAP.md
+.planning/config.json
 AGENTS.md
 CLAUDE.md
 scripts/gsdt-derive-port.sh
@@ -3315,7 +3419,7 @@ Optional, for better screens (the UI gates work without them):
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
+TDD mode (tests first) is enabled during project setup.
 
 --- stderr
 
@@ -3585,7 +3689,7 @@ Optional, for better screens (the UI gates work without them):
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
+TDD mode (tests first) is enabled during project setup.
 
 --- stderr
 
@@ -3849,8 +3953,9 @@ Providers   : claude (default: claude)
 ✅ provider-neutral GSD workflow installed (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
+✔ TDD mode enabled in .planning/config.json (workflow.tdd_mode)
 • <T>/shop already has GSD planning state (.planning/ROADMAP.md) —
-  workflow files were repaired/synced, planning state left untouched.
+  workflow files were repaired/synced and TDD mode is enabled.
 
 Review the tracked changes with:  git -C <T>/shop diff
 Also set, and NOT visible to git diff (per clone, not versioned):
@@ -3860,6 +3965,7 @@ Also set, and NOT visible to git diff (per clone, not versioned):
 Optional, for better screens (the UI gates work without them):
   • claude: /plugin marketplace add anthropics/claude-code  then  /plugin install frontend-design@claude-code-plugins;  claude mcp add playwright npx @playwright/mcp@latest
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
+⚠ Local planning commits on main are ahead of the recorded origin/main. To publish them, run git -C <T>/shop push origin refs/heads/main:refs/heads/main
 
   Health check:  gsdt-doctor
   Start features with:  gsdt-start -n "<description>"
@@ -3868,8 +3974,9 @@ Optional, for better screens (the UI gates work without them):
 
 --- files left behind
 ── log
-chore: add gsd-toolkit workflow
+chore: enable TDD mode
 init
+chore: add gsd-toolkit workflow
 
 ── branches
 main
@@ -3889,7 +3996,12 @@ branch refs/heads/main
 ── .planning/STATE.md
 (none)
 ── .planning/config.json
-(none)
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── .git/info/exclude
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
@@ -3992,6 +4104,13 @@ gsdt-planning-repair || true
 
 ### Phase 1: catalog
 
+── .planning/config.json [-]
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
+
 ── CLAUDE.md [-]
 
 <!-- gsd-toolkit:provider:start -->
@@ -4061,6 +4180,18 @@ exec gsdt-worktree-guard "$@"
 ── post-merge hook [none]
 
 ── git log
+chore: enable TDD mode
+t
+
+ .planning/config.json | 5 +++++
+ 1 file changed, 5 insertions(+)
+init
+t
+
+ .husky/pre-commit    | 1 +
+ .planning/ROADMAP.md | 3 +++
+ README.md            | 1 +
+ 3 files changed, 5 insertions(+)
 chore: add gsd-toolkit workflow
 t
 
@@ -4077,13 +4208,6 @@ t
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
  12 files changed, 109 insertions(+)
-init
-t
-
- .husky/pre-commit    | 1 +
- .planning/ROADMAP.md | 3 +++
- README.md            | 1 +
- 3 files changed, 5 insertions(+)
 
 ── git ls-files
 .claude/settings.json
@@ -4094,6 +4218,7 @@ t
 .husky/post-merge
 .husky/pre-commit
 .planning/ROADMAP.md
+.planning/config.json
 CLAUDE.md
 README.md
 scripts/gsdt-derive-port.sh
@@ -4146,7 +4271,7 @@ Optional, for better screens (the UI gates work without them):
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
+TDD mode (tests first) is enabled during project setup.
 
 --- stderr
 
@@ -4411,7 +4536,7 @@ Optional, for better screens (the UI gates work without them):
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — once the plan is committed, run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
 Next:  cd <T>/shop && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-planning --remote-control shop-planning /gsd-new-project
 Then per feature:  gsdt-start -n "<description>"  →  work  →  gsdt-finish
-TDD mode (tests first) turns on at the first gsdt-start; turn it off with /gsd-settings.
+TDD mode (tests first) is enabled during project setup.
 
 --- stderr
 

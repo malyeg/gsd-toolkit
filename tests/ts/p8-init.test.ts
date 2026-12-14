@@ -4,7 +4,7 @@
 // and every file the commands leave (contents + the executable bit; the full tree, backups included),
 // the commits, the hook and the merge driver. Normalized: the temp root and the package dir.
 // Run: node --test tests/ts/p8-init.test.ts   (P8_ONLY=<regex> runs the tests whose name matches)
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -481,6 +481,51 @@ t('init inside a linked worktree and from a subfolder', () => {
 });
 
 // ── more checks on the new side ────────────────────────────────
+
+t('TDD init leaves native config creation to the planning session', () => {
+  const n = makeSide('new', FRESH);
+  const result = runStep(n, init(NL));
+  assert.equal(result.rc, 0, result.out + result.err);
+  assert.equal(existsSync(path.join(n.R, '.planning/config.json')), false);
+  assert.match(result.out, /TDD mode.*project setup/);
+});
+
+test('TDD init reconciles config written by a launched planning session', { skip: NOPTY || (only !== null && !only.test('TDD init reconciles config written by a launched planning session')) }, () => {
+  const n = makeSide('new', FRESH);
+  const agent = path.join(n.stub, 'setup-project');
+  write(agent, `#!/bin/sh
+set -eu
+test ! -e .planning/config.json
+mkdir -p .planning
+printf '{"workflow":{"research":false},"model_profile":"balanced"}\\n' > .planning/config.json
+printf '# Roadmap\\n\\n## Phase 1: Foundation\\n' > .planning/ROADMAP.md
+git add -- .planning
+git commit -qm 'agent writes project config'
+`, 0o755);
+  const result = runStep(n, init(['--no-ui', '--no-study', '--agent', agent], { tty: true }));
+  assert.equal(result.rc, 0, result.out + result.err);
+  assert.deepEqual(JSON.parse(sh(n.R, 'git', ['show', 'HEAD:.planning/config.json'])), {
+    workflow: { research: false, tdd_mode: true },
+    model_profile: 'balanced',
+  });
+});
+
+t('TDD init reconciles a clean config and keeps dirty config edits byte for byte', () => {
+  const n = makeSide('new', { config: '{"workflow":{"research":false,"tdd_mode":false},"model_profile":"balanced"}\n' });
+  const file = path.join(n.R, '.planning/config.json');
+  const initResult = runStep(n, init(NL));
+  assert.equal(initResult.rc, 0, initResult.out + initResult.err);
+  assert.deepEqual(JSON.parse(sh(n.R, 'git', ['show', 'HEAD:.planning/config.json'])), {
+    workflow: { research: false, tdd_mode: true },
+    model_profile: 'balanced',
+  });
+  const dirty = '{"workflow":{"research":true,"tdd_mode":false},"model_profile":"quality"}\n';
+  writeFileSync(file, dirty);
+  const rerun = runStep(n, init(NL));
+  assert.equal(rerun.rc, 1, rerun.out + rerun.err);
+  assert.match(rerun.err, /config\.json has uncommitted changes/);
+  assert.equal(readFileSync(file, 'utf8'), dirty);
+});
 
 t('a .gsd.conf with no final newline keeps its last line', () => {
   const n = makeSide('new', withFiles({ '.gsd.conf': 'providers = claude' }));

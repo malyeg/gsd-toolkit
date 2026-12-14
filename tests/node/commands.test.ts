@@ -193,12 +193,12 @@ describe('gsdt-start — opens the session by default (in a terminal)', () => {
   });
 });
 
-describe('gsdt-start — TDD mode is the default', () => {
+describe('gsdt-start — TDD mode is enforced', () => {
   const R = path.join(W, 'tdd');
   project(R);
-  it('no config.json (before /gsd-new-project) → claim still works, makes no config.json', () => {
+  it('creates a missing config in the claim commit', () => {
     is('no config.json (before /gsd-new-project) → claim still works', start(R, ['-n', 'no config yet', '--no-launch']).status, 0);
-    ok('…and makes no config.json', !exists(path.join(R, '.planning', 'config.json')));
+    is('TDD is enabled in the claim', T.tdd(R), true);
   });
   it('tdd_mode unset → the claim commit turns it on', () => {
     write(path.join(R, '.planning', 'config.json'), '{\n  "workflow": {\n    "research": true\n  }\n}\n');
@@ -211,13 +211,27 @@ describe('gsdt-start — TDD mode is the default', () => {
     is('deep_verify unset → turned on too', T.deepVerify(R), true);
     has('…and says so', r.out, 'deep verify on');
   });
-  it('tdd_mode false (the project chose) → kept', () => {
-    write(path.join(R, '.planning', 'config.json'), '{\n  "workflow": {\n    "tdd_mode": false\n  }\n}\n');
+  it('a new claim enables an explicitly disabled TDD setting', () => {
+    write(path.join(R, '.planning', 'config.json'), '{\n  "workflow": {\n    "tdd_mode": false, "research": false\n  }\n}\n');
     commit(R, 'tdd-off');
     gitOk(R, ['push', '-q']);
-    start(R, ['-n', 'after opting out', '--no-launch']);
-    is('tdd_mode false (the project chose) → kept', T.tdd(R), false);
+    is('claim succeeds', start(R, ['-n', 'after opting out', '--no-launch']).status, 0);
+    is('tdd_mode is true', T.tdd(R), true);
+    is('research retains its configured value', cfgWorkflow(R).research, false);
     is('…and deep_verify, still unset, is turned on on its own', T.deepVerify(R), true);
+  });
+  it('enables TDD locally when a claim ignores its config', () => {
+    const repo = project(path.join(W, 'tdd-claim-ignored'), '', { '.gitignore': '.planning/config.json\n' });
+    const cfg = '.planning/config.json';
+    write(path.join(repo, cfg), '{"workflow":{"tdd_mode":false,"research":false}}\n');
+    is('claim succeeds', start(repo, ['-n', 'ignored config', '--no-launch']).status, 0);
+    const wt = worktreeOf(repo, 'phase-2-');
+    const local = JSON.parse(read(path.join(repo, cfg)));
+    is('local TDD is enabled', local.workflow.tdd_mode, true);
+    is('local research setting is retained', local.workflow.research, false);
+    is('phase TDD is enabled', JSON.parse(read(path.join(wt, cfg))).workflow.tdd_mode, true);
+    is('the base config remains ignored', gitOut(repo, ['status', '--porcelain', '--ignored', '--', cfg]), '!! .planning/config.json');
+    is('the phase config remains ignored', gitOut(wt, ['status', '--porcelain', '--ignored', '--', cfg]), '!! .planning/config.json');
   });
   it('--insert turns it on too', () => {
     write(path.join(R, '.planning', 'config.json'), '{\n  "workflow": {}\n}\n');
@@ -225,6 +239,17 @@ describe('gsdt-start — TDD mode is the default', () => {
     gitOk(R, ['push', '-q']);
     start(R, ['--insert', '1', 'hotfix', '--no-launch']);
     is('--insert turns it on too', T.tdd(R), true);
+  });
+  it('rejects malformed config before recording a claim', () => {
+    const invalid = '{"workflow":["keep this"]}\n';
+    const repo = project(path.join(W, 'tdd-malformed'), '', { '.planning/config.json': invalid });
+    const before = gitOut(repo, ['rev-parse', 'HEAD']);
+    const refused = fails('cannot safely enable TDD', start(repo, ['-n', 'should not get claimed', '--no-launch']));
+    has('explains the config problem', refused.stderr, 'workflow must be a JSON object');
+    hasnt('no session command', refused.out, 'Next:');
+    is('no claim commit', gitOut(repo, ['rev-parse', 'HEAD']), before);
+    is('no edits to the planning files', gitOut(repo, ['status', '--short', '--', '.planning']), '');
+    is('malformed config is preserved', read(path.join(repo, '.planning', 'config.json')), invalid);
   });
 });
 
@@ -250,6 +275,49 @@ describe('the headless planning handoff', () => {
 });
 
 describe('gsdt-start -p — a phase the planning session claimed gets the defaults too', () => {
+  it('repairs an ignored config on attach without committing local settings', () => {
+    const repo = project(path.join(W, 'tdd-attach-ignored'), '', { '.gitignore': '.planning/config.json\n' });
+    const cfg = '.planning/config.json';
+    is('prepare a phase worktree', gsdt('gsdt-wt-new', ['--phase', '1'], { cwd: repo }).status, 0);
+    const wt = worktreeOf(repo, 'phase-1-');
+    write(path.join(wt, cfg), '{"workflow":{"tdd_mode":false,"deep_verify":false},"local":true}\n');
+    const before = gitOut(wt, ['rev-parse', 'HEAD']);
+    is('attach succeeds', start(repo, ['-p', '1', '--no-launch']).status, 0);
+    const local = JSON.parse(read(path.join(wt, cfg)));
+    is('local TDD is enabled', local.workflow.tdd_mode, true);
+    is('the deep verify choice is preserved', local.workflow.deep_verify, false);
+    is('the top-level setting is preserved', local.local, true);
+    is('the phase HEAD is unchanged', gitOut(wt, ['rev-parse', 'HEAD']), before);
+    is('config remains ignored', gitOut(wt, ['status', '--porcelain', '--ignored', '--', cfg]), '!! .planning/config.json');
+  });
+
+  it('commits a new config only in the attached phase worktree', () => {
+    const R = project(path.join(W, 'tdd-attach-missing'));
+    const attached = start(R, ['-p', '1', '--no-launch']);
+    is('attach succeeds', attached.status, 0);
+    const wt = worktreeOf(R, 'phase-1-');
+    is('TDD is enabled in the phase commit', T.tdd(wt), true);
+    is('the checkout is clean afterward', gitOut(wt, ['status', '--short', '--', '.planning']), '');
+    ok('the base config remains absent', !exists(path.join(R, '.planning', 'config.json')));
+  });
+
+  it('repairs a legacy TDD value on resume and refuses a dirty disable', () => {
+    const R = project(path.join(W, 'tdd-resume'), '', { '.planning/config.json': '{"workflow":{"tdd_mode":"false","deep_verify":false}}\n' });
+    is('prepare an existing phase worktree', gsdt('gsdt-wt-new', ['--phase', '1'], { cwd: R }).status, 0);
+    const wt = worktreeOf(R, 'phase-1-');
+    const resume = () => start(R, ['-p', '1', '--no-launch']);
+    is('resume repairs config', resume().status, 0);
+    is('phase committed TDD on', T.tdd(wt), true);
+    is('phase retains deep verify setting', T.deepVerify(wt), false);
+    is('base keeps original value', T.tdd(R), 'false');
+    const file = path.join(wt, '.planning', 'config.json');
+    const local = '{"workflow":{"tdd_mode":false},"local":true}\n';
+    write(file, local);
+    const refused = fails('resume refuses with TDD disabled in a dirty config', resume());
+    hasnt('there is no session command to run', refused.out, 'Next:');
+    is('local edits are preserved', read(file), local);
+  });
+
   it('in the phase worktree, one commit of config.json on the phase branch; the base is not touched', () => {
     const R = path.join(W, 'tdd-attach');
     project(R, '', { '.planning/config.json': '{\n  "workflow": {\n    "research": true\n  }\n}\n' });
@@ -274,7 +342,7 @@ describe('gsdt-start -p — a phase the planning session claimed gets the defaul
     const hooks = path.join(R, '.git', 'audit-hooks');
     const reject = write(path.join(hooks, 'pre-commit'), '#!/bin/sh\nexit 1\n', 0o755);
     gitOk(R, ['config', 'core.hooksPath', hooks]);
-    has('the failed commit restores the config', start(R, ['-p', '1', '--no-launch']).stderr, 'restored its original contents');
+    has('the failed commit restores the config', fails('a rejected TDD commit blocks start', start(R, ['-p', '1', '--no-launch'])).stderr, 'restored its original contents');
     const wt = worktreeOf(R, 'phase-1-');
     const gitDir = gitOut(wt, ['rev-parse', '--absolute-git-dir']);
     is('config is clean after rollback', gitOut(wt, ['status', '--short', '--', '.planning/config.json']), '');

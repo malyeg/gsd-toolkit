@@ -66,6 +66,7 @@ type Ph = { main: string; wt: string; pd: string };
 /** a seeded project (INDEX.md on main, pushed) and a phase-7 worktree with a briefing and a draft */
 function phase(level = 'targeted', conf = ''): Ph {
   const main = project(fresh('p'), conf, {
+    '.planning/config.json': '{"workflow":{"tdd_mode":true}}\n',
     '.planning/domain/INDEX.md': '# Index\n\n- approval.md — approvals\n',
     '.planning/domain/SOURCES.md': '# Sources\n\n- docs/ref/ — the reference screens\n- https://fra.gov.eg/ — the regulator\n',
     '.planning/domain/approval.md': '# approval\n\n- [decision·confirmed] approval.reserve-size — An open approval holds the highest price. (3-CONTEXT D-1, 2026-09-15)\n',
@@ -1799,7 +1800,7 @@ describe('gsdt-accept overrule on the base (a landed phase)', () => {
 const EX_REVIEWS = '## Codex Review\n\nfine\n\n## Consensus Summary\nok\n';
 /** a phase-7 worktree (no knowledge base: the domain steps are off) with a SPEC and a CONTEXT */
 function exPhase(spec: string, conf = ''): Ph {
-  const main = project(fresh('ex'), conf);
+  const main = project(fresh('ex'), conf, { '.planning/config.json': '{"workflow":{"tdd_mode":true}}\n' });
   const wt = path.join(path.dirname(main), `${path.basename(main)}-wt7`);
   gitOk(main, ['worktree', 'add', '-q', '-b', 'phase-7-refunds', wt]);
   const pd = path.join(wt, '.planning', 'phases', '07-refunds');

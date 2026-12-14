@@ -10,6 +10,9 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
+▶ TDD mode on for this project (workflow.tdd_mode)
 
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
@@ -20,6 +23,7 @@ Preparing worktree (new branch 'phase-1-catalog')
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -81,6 +85,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -113,6 +118,7 @@ Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WIN
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -174,6 +180,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -201,6 +208,9 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/phase-2-second-thing   (phase 2)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
+▶ TDD mode on for this project (workflow.tdd_mode)
 
 Next:  cd <T>/shop-worktrees/phase-2-second-thing && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-2-second-thing --remote-control shop-2-second-thing /gsd-discuss-phase\ 2
 
@@ -211,6 +221,7 @@ Preparing worktree (new branch 'phase-2-second-thing')
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -276,6 +287,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -296,6 +308,7 @@ skipped
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-2-second-thing/.gsd-install.status
 skipped
 
@@ -323,6 +336,9 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/phase-3.1-decimal   (phase 3.1)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
+▶ TDD mode on for this project (workflow.tdd_mode)
 
 Next:  cd <T>/shop-worktrees/phase-3.1-decimal && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-3.1-decimal --remote-control shop-3.1-decimal /gsdt-flow\ 3.1
 
@@ -333,6 +349,7 @@ Preparing worktree (new branch 'phase-3.1-decimal')
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -402,6 +419,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -422,6 +440,7 @@ skipped
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-2-second-thing/.gsd-install.status
 skipped
 
@@ -442,6 +461,7 @@ skipped
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-3.1-decimal/.gsd-install.status
 skipped
 
@@ -474,6 +494,7 @@ Next:  cd <T>/shop-worktrees/phase-2-second-thing && env CLAUDE_CODE_AUTO_COMPAC
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -543,6 +564,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -563,6 +585,7 @@ skipped
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-2-second-thing/.gsd-install.status
 skipped
 
@@ -583,6 +606,7 @@ skipped
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-3.1-decimal/.gsd-install.status
 skipped
 
@@ -610,6 +634,9 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
+▶ TDD mode on for this project (workflow.tdd_mode)
 
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
@@ -620,6 +647,7 @@ Preparing worktree (new branch 'phase-1-catalog')
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -669,6 +697,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -701,6 +730,7 @@ Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WIN
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -750,6 +780,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -778,6 +809,9 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
+▶ TDD mode on for this project (workflow.tdd_mode)
 
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
@@ -788,6 +822,7 @@ Preparing worktree (checking out 'phase-1-catalog')
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -837,6 +872,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -864,6 +900,9 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
+▶ TDD mode on for this project (workflow.tdd_mode)
 
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
@@ -874,6 +913,7 @@ Preparing worktree (checking out 'phase-1-catalog')
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -923,6 +963,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -1000,6 +1041,9 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
+▶ TDD mode on for this project (workflow.tdd_mode)
 
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsd-discuss-phase\ 1
 
@@ -1010,6 +1054,7 @@ Preparing worktree (new branch 'phase-1-catalog')
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -1059,6 +1104,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -1091,6 +1137,7 @@ Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WIN
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -1140,6 +1187,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -1167,6 +1215,9 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
+▶ TDD mode on for this project (workflow.tdd_mode)
 • phase 1, 0/0 plans have summaries; next: discuss
   Last phase commit: <sha> init
 
@@ -1179,6 +1230,7 @@ Preparing worktree (new branch 'phase-1-catalog')
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -1228,6 +1280,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 .planning/phases/
 .planning/phases/01-catalog/
 .planning/phases/01-catalog/.gitkeep
@@ -1258,6 +1311,9 @@ HEAD is now at <sha> init
 ▶ skipped dependency install
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
+▶ deep verify on for this project (workflow.deep_verify: an agent tries new screens before you are asked to; set it to false in .planning/config.json to turn it off)
+▶ interaction capture on for this project (workflow.ui_interaction_capture: the UI review also looks at screens after clicks; set it to false in .planning/config.json to turn it off)
+▶ TDD mode on for this project (workflow.tdd_mode)
 
 Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000 claude --name shop-1-catalog --remote-control shop-1-catalog /gsdt-flow\ 1
 
@@ -1268,6 +1324,7 @@ Preparing worktree (new branch 'phase-1-catalog')
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -1317,6 +1374,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -1349,6 +1407,7 @@ Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WIN
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -1398,6 +1457,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 
@@ -1430,6 +1490,7 @@ Next:  cd <T>/shop-worktrees/phase-1-catalog && env CLAUDE_CODE_AUTO_COMPACT_WIN
 --- files left behind
 ── log
 init
+docs(gsd): the toolkit's workflow defaults
 
 ── branches
 main
@@ -1479,6 +1540,7 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/config.json
 ── wt phase-1-catalog/.gsd-install.status
 skipped
 

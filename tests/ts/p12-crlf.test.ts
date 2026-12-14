@@ -115,6 +115,7 @@ function build(eol: 'lf' | 'crlf', name: string): World {
     COLUMNS: '120',
   };
   write(path.join(repo, '.gsd.conf'), CONF);
+  write(path.join(repo, '.planning/config.json'), '{\n  "workflow": { "tdd_mode": true }\n}\n');
   write(path.join(repo, '.planning/ROADMAP.md'), ROADMAP);
   write(path.join(repo, '.planning/STATE.md'), STATE);
   write(path.join(repo, '.planning/phases/01-alpha/01-CONTEXT.md'), '# Context\n\nDecisions.\n');
