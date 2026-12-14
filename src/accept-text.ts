@@ -67,6 +67,9 @@ Do not edit or create any file. Do not praise. Do not guess how the code works.
 
 Write the test scenarios you would walk before saying yes:
 - Every requirement gets at least one scenario, or a line under "## Cannot test on a screen".${idRule}
+- Use the agreed requirements and their examples as the expected behavior. A comparator
+  in the knowledge base can help you understand a workflow. If an expected outcome is
+  still open, report the gap under "## Cannot test on a screen".
 - A scenario is only for what a picture of these pages, at one screen size, can show. A
   requirement no picture can settle goes under "## Cannot test on a screen" once, with the
   reason, never as a scenario: how it looks on another device or screen size, color contrast
@@ -166,6 +169,8 @@ ${where(b.room)} It holds:
 - JOBS.md, PAGES.md — who uses the screens, and the pages
 
 Open the pictures and look at them yourself. Judge only what they show. Never "it probably works".
+When the agreed requirement leaves the expected outcome open, say what remains unresolved
+and mark the result unclear.
 Do not edit or create any file.
 
 Write exactly one line for each of: ${b.ids.join(', ')}.${cannot}${stopped}${already}

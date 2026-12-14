@@ -346,6 +346,10 @@ test('gsdt-flow-next: fresh= only with a live record, the caller\'s own note and
   // the rest is what it always was
   assert.equal(big.stdout.replace('fresh=plan model=gpt-a ui=no\n', '').replace(/^stop=.*\n/m, ''), plain.stdout.replace(/^stop=.*\n/m, ''));
   assert.equal(big.stderr, plain.stderr);
+  const research = run(planR, ['--research']);
+  assert.equal(research.rc, 0);
+  assert.match(research.stdout, /^run=\/gsd-plan-phase 7 --research$/m);
+  assert.doesNotMatch(research.stdout, /^fresh=/m, 'a new session would lose the explicit research request');
   // --json: the keys; --all: never
   const j = JSON.parse(run(planR, ['--json']).stdout) as Record<string, string>;
   assert.deepEqual([j.fresh, j.fresh_model, j.fresh_ui], ['plan', 'gpt-a', 'no']);

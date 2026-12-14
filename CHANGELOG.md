@@ -14,6 +14,9 @@ Fixes from a test run of a new project (Claude and Codex).
 - `gsdt-flow` runs the current step and reports what comes next. Pass `--auto` to
   the skill or `gsdt-start` to continue until required owner input, a blocker,
   or completion. The flag applies to that run only.
+- Technical planning starts with the approved scope and project checks. A
+  consequential unknown can trigger focused research. Product questions carry
+  the requested comparison evidence and a recommendation on the first ask.
 
 - Flow steps can reuse a skill already available in the current context after checking
   its content version. Failed requirements reviews print a local diagnostics path.

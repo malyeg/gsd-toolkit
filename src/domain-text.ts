@@ -70,6 +70,14 @@ and one input increment above it. For allocations, work an exact split and an
 uneven one. Check the resulting total against the stated rounding and remainder
 rule. Flag a material choice left open without a question for the owner.
 
+For each material owner question about product behavior, check the agreed
+scope and previous decisions first. Check the supporting evidence from the
+relevant comparators the owner named or the project recorded, using
+authoritative sources where available. Flag a skipped relevant comparator,
+overstated evidence, missing uncertainty, or a question presented before the
+evidence and recommended default. An owner-only fact needs no external
+lookup.
+
 Answer in exactly this form, with nothing before it:
 
 ## A. Checklist

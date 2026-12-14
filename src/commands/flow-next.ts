@@ -108,6 +108,7 @@ Usage:
               screens) is used; a flag wins over it.
     --checkpoint  include plan and summary counts and the last phase commit
     --auto    permit a fresh-session handoff during an automatic flow
+    --research  request a technical research pass for this plan if enabled by the project
     --review-run-dir  create a durable run directory for the configured review lane
     --recover-review  save a completed review that matches the current plans
     --all     print every remaining step, not just the next one
@@ -116,6 +117,11 @@ Usage:
 stack is the owner's choice of the tech stack (src/stack.ts stackStep): only
 in the roadmap's "Foundation" phase, while the main checkout has no code and
 the phase has run nothing (no SUMMARY). Every other phase has none.
+
+Planning reuses existing phase research and otherwise starts from the agreed
+context and requirements. Use --research for a consequential technical unknown
+that needs a separate research pass. workflow.research = false in
+.planning/config.json disables separate research passes.
 
 study, draft, gap-review, approve and keep are the business-analyst steps
 (src/domain.ts domainGate); they run only in a repo whose base branch has
@@ -265,6 +271,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   let UI = '';
   let ALL = false;
   let auto = false;
+  let planResearch = false;
   let JSON_ = false;
   let checkpoint = false;
   let reviewAction: 'prepare' | 'recover' | undefined;
@@ -290,6 +297,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
         break;
       case '--auto':
         auto = true;
+        break;
+      case '--research':
+        planResearch = true;
         break;
       case '--checkpoint':
         checkpoint = true;
@@ -396,7 +406,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     // a Codex session that gsdt-start watches: a new step in a big context (or `execute` on
     // another model) starts in a fresh session (src/flow-fresh.ts freshNeed, the one answer).
     // No launch record, not Codex, or any read failing: null, and the output is as it always was.
-    const fr = auto && !ALL && !checkpoint && !reviewAction && !needsReviewer ? freshFor(REPO, step, env) : null;
+    // An explicit plan research request belongs to this session. A relaunch would lose the flag.
+    const fr = auto && !ALL && !checkpoint && !reviewAction && !needsReviewer && !(step === 'plan' && planResearch) ? freshFor(REPO, step, env) : null;
     const fresh = fr !== null && fr.fresh ? fr : null;
     const stopOut = fresh !== null ? freshStop(step) : stop;
     let progress: { plans: number; summaries: number; lastPhaseCommit: string | null } | undefined;
@@ -593,11 +604,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>", then commit ${arel}`, stop, UA.open && has('UI-SPEC.md') ? `${UA.why}. ${next}` : 'after the UI-SPEC: the plan comes after the yes');
     }
   }
-  // 5 plan — always settle the research question, or plan-phase stops to ask
-  // it (it asks whenever RESEARCH.md is missing and no flag was given). Never
-  // --auto: that also chains into execute and skips the review gate.
-  // workflow.research in .planning/config.json (GSD's own setting) picks the
-  // answer; unreadable or unset = research (the plan checker wants its test list).
+  // 5 plan — pass an explicit flag when phase research is missing so plan-phase
+  // does not pause to ask. Upstream seeds workflow.research=true, so a true
+  // value alone does not imply this phase needs a separate research pass.
+  // Never forward --auto to plan-phase: it also chains into execution.
   // the worked examples of the SPEC (EX-<n>): exampleCoverage (src/domain.ts) is the one answer.
   // Words only here (the guard holds execute under flow = strict); a SPEC with no id says nothing.
   let exCov: ExampleCoverage | null = null;
@@ -605,14 +615,28 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const exNoPlan = (): string => (EXC().noPlan.length > 0 ? `no plan names ${EXC().noPlan.join(', ')} of ${P}-SPEC.md: name each in the plan that builds it, with the outcome it expects (gsdt-reqs examples ${N}). ` : '');
   const exNoTest = (): string => (EXC().noTest.length > 0 ? `no test reference or manual result for ${EXC().noTest.join(', ')} of ${P}-SPEC.md: write a test that names the id it proves, or record "- EX-<n>: checked by hand by <name>" in ${P}-VALIDATION.md (gsdt-reqs examples ${N}). ` : '');
   if (PLANS === '') {
-    let planRun: string;
-    if (has('RESEARCH.md')) planRun = `/gsd-plan-phase ${N}`;
-    else if (workflowFlag(REPO, 'research') === 'false') planRun = `/gsd-plan-phase ${N} --skip-research`;
-    else planRun = `/gsd-plan-phase ${N} --research`;
+    const phaseResearch = readText(`${pd}/${P}-RESEARCH.md`)?.trim();
+    const reuseResearch = !!phaseResearch && !phaseResearch.includes('<!-- gsd:write-continue -->');
+    const researchOff = workflowFlag(REPO, 'research') === 'false';
+    const researchFlag = planResearch && !researchOff ? ' --research' : reuseResearch ? '' : ' --skip-research';
+    const planRun = `/gsd-plan-phase ${N}${researchFlag}`;
+    const planNotes: string[] = [];
+    if (planResearch && researchOff) {
+      planNotes.push('This project has workflow.research set to false in .planning/config.json. Use a focused probe. A separate research pass requires workflow.research to be enabled.');
+    }
+    if (researchFlag === ' --skip-research') {
+      planNotes.push(`Plan from the agreed scope and existing project evidence. If a technical unknown could materially change the design, implementation, or verification, name the question and run a focused probe${researchOff ? '' : ` or rerun gsdt-flow-next ${N} --research for a separate research pass`}.`);
+      if (!researchOff && workflowFlag(REPO, 'nyquist_validation') !== 'false') {
+        planNotes.push(`Before running plan-phase, ensure ${P}-VALIDATION.md captures the test strategy, commands, and acceptance checks from the agreed scope. Use the upstream validation template for a missing file and carry those checks into the plans.`);
+      }
+    } else if (researchFlag === ' --research') {
+      planNotes.push('Give the researcher the specific technical question and the decision its answer will inform. Carry forward prior findings that still apply.');
+    }
     const exIds = EXC().examples.map((e) => e.id);
     const exPlan = exIds.length > 0 ? `each worked example of ${P}-SPEC.md (${exIds.join(', ')}) is named in a plan, with the outcome it expects and the test that will prove it (gsdt-reqs examples ${N} shows what is missing)` : '';
     const stackPlan = SC.applies ? `the plan follows ${STACK_FILE}, the owner's approved stack (locked in ${P}-CONTEXT.md); where ${research} differs, the choice file wins` : '';
-    emit('plan', planRun, '', '', [exPlan, stackPlan].filter((x) => x !== '').join('. '));
+    const planConstraints = [exPlan, stackPlan].filter((x) => x !== '').join('. ');
+    emit('plan', planRun, '', '', [...planNotes, planConstraints].filter((x) => x !== '').join(' '));
   }
   // 6 cross-AI review — a REVIEWS.md whose reviewer failed (e.g. hit the Codex
   // usage limit) is no review: same test as the guard (gsd_reviews_problem).

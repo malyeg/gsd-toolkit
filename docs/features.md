@@ -15,6 +15,12 @@ gsdt-report-usage plan.jsonl
 
 The recorder passes through the provider output and saves accounting events as they arrive. Wrap an independent Codex review with `--provider codex --step review --role reviewer` and use `codex exec --json`. Give separately launched helpers their own journal with `--role helper`. The report flags incomplete or missing counters when a provider stops early. Claude's whole-tree usage already includes its native helpers. See the [recording examples](../tests/fixtures/fake-ab/README.md).
 
+## Planning and owner decisions
+
+`gsdt-flow` starts technical planning from the agreed outcome, project code and test commands. When those inputs settle the implementation, the planner skips a separate research pass. For a consequential open question, it can use a focused check or request broader research at the plan gate with `gsdt-flow-next <N> --research`. The phase still goes through its normal plan review and verification.
+
+Product questions follow the project's domain evidence. Before asking for a material decision, the agent checks approved scope and earlier decisions, then presents the relevant comparison, source and recommendation together. Both rules apply in single-step and `--auto` mode.
+
 ## 1. Repo setup
 
 | Feature | Where |

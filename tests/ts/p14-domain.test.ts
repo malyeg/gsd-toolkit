@@ -559,6 +559,9 @@ test('the gap reviewer\'s brief: the ask is <P>-BRIEF.md and/or <P>-TICKET.md wh
   assert.ok(reviewBrief({ ...b, ticket: true }).includes('- the ask: .planning/phases/07-x/07-TICKET.md, and the phase 7 row of .planning/ROADMAP.md'), 'a phase from before');
   assert.ok(reviewBrief({ ...b, ticket: false, brief: true }).includes('- the ask: .planning/phases/07-x/07-BRIEF.md, and the phase 7 row of .planning/ROADMAP.md'), 'the agreed brief');
   assert.ok(reviewBrief({ ...b, ticket: true, brief: true }).includes('- the ask: .planning/phases/07-x/07-BRIEF.md, .planning/phases/07-x/07-TICKET.md, and the phase 7 row'), 'both');
+  const text = reviewBrief({ ...b, ticket: false });
+  assert.match(text, /relevant comparators the owner named or the project recorded/);
+  assert.match(text, /question presented before the\s+evidence and recommended default/);
 });
 
 // ── the worked examples of a SPEC (EX-<n>) ──────────────────────────────────

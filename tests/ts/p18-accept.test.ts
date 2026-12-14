@@ -514,6 +514,7 @@ test('the briefs: a business owner who never saw the code; the strict answer for
     'Work only there; open no other path', 'At most 15 scenarios', 'starts with UAT', 'never', '{env:…}', '## Scenarios', '### A1:', 'req: "', 'start: /',
     '## Cannot test on a screen', 'the way it most often goes wrong', 'Do not edit or create any file']) assert.ok(t.includes(s), s);
   for (const s of ACCEPT_STEPS) assert.ok(t.includes(s), s);
+  assert.match(t, /Use the agreed requirements and their examples as the expected behavior/);
   for (const s of ['only for what a picture of these pages, at one screen size, can show', 'goes under "## Cannot test on a screen" once, with the\n  reason, never as a scenario', 'another device or screen size', 'color contrast', 'a production build']) assert.ok(t.includes(s), `not testable on a screen: ${s}`);
   assert.ok(!t.includes('requirements are thin'), 'a SPEC is not thin');
   assert.ok(testsBrief({ n: '7', read: 'ROADMAP', thin: true, domain: false, room: '/x/room', max: 15 }).includes('The requirements are thin'));
@@ -524,6 +525,7 @@ test('the briefs: a business owner who never saw the code; the strict answer for
   assert.ok(acceptScenariosParse(ex).scenarios.length >= 1);
 
   const j = judgeBrief({ n: '7', ids: ['A1', 'A2', 'A3'], cannot: ['A3'], retry: true, room: '' });
+  assert.match(j, /When the agreed requirement leaves the expected outcome open, say what remains unresolved\s+and mark the result unclear/);
   for (const s of ['business owner of phase 7', 'SCENARIOS.md', 'WALK.md', 'walk/', 'Never "it probably works"', 'A1, A2, A3', 'A3 is a "cannot test" line',
     '- pass —', '- fail —', '- retry —', '- unclear —', '## Results', '## Retry', '| a1-4.png']) assert.ok(j.includes(s), s);
   const j2 = judgeBrief({ n: '7', ids: ['A2'], cannot: [], retry: false, room: '' });

@@ -97,6 +97,18 @@ Use `gsdt-domain` for `study`, `draft`, `gap-review`, `approve`, `keep` and
 `acceptance`, `gsdt-ux` for `design-system`, `layout` and `ui-look`, and
 `gsdt-stack` for `stack`.
 
+### Planning scope and technical research
+
+Start from the approved brief or SPEC, locked decisions, relevant project code and existing test commands. For each task, name the agreed outcome it delivers or protects and how to verify it. Reuse existing requirement IDs or plain language from the brief. When a task uses a worked example, recompute its expected result and check its units against the brief. Pass the approved outcome and these checks to the planner and reviewer. If this is enough to write an executable plan, write it now.
+
+When an implementation choice is genuinely open, state the question, which decision its answer changes, and the observable check. Try the closest project example, the relevant public API documentation, or a minimal executable probe. Inspect dependency source only if those cannot resolve the question and the answer matters to the phase. Stop as soon as the decision is supported. Pass the same question and stopping condition to any researcher. If broader research is warranted before the plan is written, query the same plan gate with `gsdt-flow-next <N> --research`, preserving the invocation's UI and auto flags. If the project disables the upstream research hook, use a focused project check. A full research pass requires enabling the hook. Record the result once in the existing phase artifacts.
+
+Apply the same scope check during review, replanning and gap closure. For each proposed addition identify the agreed behavior, necessary prerequisite, or concrete correctness, security or accessibility risk it protects, and what would fail without it. Keep substantiated findings and their severity. If the proposal only broadens a checker, adds a hypothetical feature, or anticipates a future phase, record the reason in the review disposition and keep it outside the current plan. A draft or a reviewer's suggestion alone cannot expand approved scope.
+
+### Before a product decision reaches the owner
+
+Use the product behavior check in the `gsdt-domain` skill at requirements approval, discussion, replan and UAT. First check the source requirement and previously approved decisions. Apply an existing answer when it settles the question. For a genuinely open product choice, use the product comparisons the project or owner requested. Give the decision-specific behavior and source link, your recommendation for this product, and the trade-off **in the first question**. If the preferred comparator is inconclusive, say what you checked and include any relevant evidence from another requested comparator. For evidence about an adjacent feature, name the feature and explain the limit of the comparison. Reuse relevant evidence already in the briefing or decision log and carry new evidence into that record. Ask directly for facts only the owner knows. This applies even when technical planning research is skipped.
+
 During `discuss`, include the following checker guidance in the process notes
 of `<P>-CONTEXT.md`, which GSD Core supplies to each plan checker. For
 `plan`, `replan`, and `gaps`, also pass the rule in the handoff to

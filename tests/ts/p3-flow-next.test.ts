@@ -127,8 +127,13 @@ group('discuss, ui-decision, --ui / --no-ui', (add) => {
   states(add, 'plan present --ui', c.r, '7', ['--ui']);
 });
 
-group('plan: RESEARCH.md and workflow.research', (add) => {
+group('plan: RESEARCH.md and workflow.research', (addCase) => {
+  const add: Add = (label, ...args) => addCase(label.trimEnd(), ...args);
   const cfg = (c: string): Record<string, string> => ({ '/.planning/config.json': c, ...P7(['CONTEXT.md']) });
+  const research = '# Phase 7 Technical Research\n\nThe existing app uses integer cents for currency.\n';
+  // These settings are seeded together by GSD, including when research was not
+  // separately requested for the phase.
+  const seeded = cfg('{"workflow":{"research":true,"plan_check":true,"verifier":true,"nyquist_validation":true}}');
   for (const [label, files] of [
     ['none', P7(['CONTEXT.md'])],
     ['research false', cfg('{"workflow":{"research":false}}')],
@@ -136,8 +141,23 @@ group('plan: RESEARCH.md and workflow.research', (add) => {
     ['broken json', cfg('not json')],
     ['workflow null', cfg('{"workflow":null}')],
     ['research string', cfg('{"workflow":{"research":"false"}}')],
-    ['RESEARCH.md', { ...P7(['CONTEXT.md', 'RESEARCH.md']), '/.planning/config.json': '{"workflow":{"research":false}}' }],
+    ['empty RESEARCH.md', { ...cfg('{"workflow":{"research":false}}'), '07-RESEARCH.md': '' }],
+    ['truncated RESEARCH.md', { ...seeded, '07-RESEARCH.md': research + '<!-- gsd:write-continue -->\n' }],
+    ['RESEARCH.md', { ...cfg('{"workflow":{"research":false}}'), '07-RESEARCH.md': research }],
+    ['Nyquist off', cfg('{"workflow":{"research":true,"nyquist_validation":false}}')],
   ] as [string, Record<string, string>][]) states(add, `plan ${label}`, mk({ files }).r, '7', ['--no-ui']);
+  const calc = mk({ files: {
+    ...seeded,
+    '07-CONTEXT.md': '# Calculator\n\nImplement addition, subtraction, multiplication, and division as pure functions. Division by zero yields an error.\n',
+  } });
+  states(add, 'deterministic calculator with GSD defaults', calc.r, '7', ['--no-ui']);
+  const service = mk({ files: {
+    ...seeded,
+    '07-CONTEXT.md': '# Vendor integration\n\nOpen question: does the vendor guarantee idempotent payment retries? The answer determines whether to build local reconciliation.\n',
+  } });
+  states(add, 'named unknown requires separate research', service.r, '7', ['--no-ui', '--research']);
+  states(add, 'explicit phase research respects project setting off', mk({ files: cfg('{"workflow":{"research":false}}') }).r, '7', ['--no-ui', '--research']);
+  states(add, 'explicit phase research refreshes valid artifact', mk({ files: { ...seeded, '07-RESEARCH.md': research } }).r, '7', ['--no-ui', '--research']);
 });
 
 group('no ticket step (removed in 0.23.0): tracker keys, tags and TICKET.md are plain', (add) => {

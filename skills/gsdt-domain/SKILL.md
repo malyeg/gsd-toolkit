@@ -179,6 +179,37 @@ Its input may carry `--finish` (step 10).
     hand. Not clean → do not land: say which point failed and print the
     `gsdt-finish <seed-branch>` line.
 
+## Before asking the owner about product behavior
+
+Use this check in study, draft, review follow-up, approval and acceptance/UAT,
+including when resuming a phase. A choice is material when it affects the
+workflow, money, a legal duty, permissions or what a user sees.
+
+1. Read the agreed brief, scope and prior decisions first. Carry a settled
+   choice forward with its source. Keep any comparison within that scope.
+2. For a material open choice that product research can inform, look for the
+   owner's recorded product preferences and comparators in the brief, decision
+   files and domain sources. Use them first where applicable. For example,
+   when the owner named Maximo as a comparator, check its relevant workflow
+   before recommending a local approach. Start with existing evidence and
+   fill consequential gaps with authoritative sources such as official
+   product documentation. Record what each source supports, the relevant
+   version or context where known, and any uncertainty or missing evidence.
+3. Before posing the first question about that choice, show the evidence,
+   explain its implications for the agreed scope, state your recommended
+   default and why, and ask only for the decision that remains. Record this
+   in the briefing or draft so the approval sheet and later sessions can
+   reuse it. If evidence is unavailable, say what you checked, what is still
+   unknown and what your recommendation assumes. Include any relevant comparison
+   already available from another system. If it describes an adjacent feature,
+   explain exactly which part transfers and which part remains open.
+
+An owner-only fact or decision, such as who can sign for the organization
+or whether the owner accepts a trade-off, needs no external lookup on its
+own. Use the existing record and ask directly for the missing fact or
+decision. When a decision also has a product or field question, research
+that part first.
+
 ## study — learn before anyone is asked
 
 Output: `<P>-BRIEFING.md`. You run alone; you do not stop for the user.
@@ -202,8 +233,9 @@ Output: `<P>-BRIEFING.md`. You run alone; you do not stop for the user.
    permissions and who sees what · messages · audit · every existing rule in
    the code or in an earlier decision that this feature could clash with.
 4. **Sort each unknown into one kind:**
-   - `OWNER` — only the owner can decide it. No lookup. It becomes a guess or
-     a decision in the draft.
+   - `OWNER` — only the owner can supply the fact or make the decision. It
+     becomes a guess or a decision in the draft. Track a product or field
+     question that informs it separately as `WORLD`.
    - `CODE` — the code or the docs answer it. Answer it now, with file and line.
    - `WORLD` — a law, the practice of the field, how other products do it.
      It **matters** when a wrong guess would change a rule, money, a legal
@@ -218,8 +250,10 @@ Output: `<P>-BRIEFING.md`. You run alone; you do not stop for the user.
    The user changes it with a word: "study this fully", "light", "skip". A skip
    is only on the user's word, and is written down: `level: skip` and a reason
    that says who said it.
-6. **Look up the ones that matter.** The named sources first — open the files
-   themselves; look at a screenshot, do not guess what it shows. Then the web.
+6. **Look up the ones that matter.** Apply the product behavior check above.
+   Read the named sources first — open the files themselves; look at a
+   screenshot, do not guess what it shows. Then use the web for remaining
+   gaps.
    Give the lookups to a helper on the cheapest model your agent offers
    (Claude: a subagent on Haiku), one self-contained question each: name the
    country and the field in the question, no project names. Tell the helper:
@@ -232,7 +266,8 @@ Output: `<P>-BRIEFING.md`. You run alone; you do not stop for the user.
    `not-confirmed`. "Not found" is a result: it becomes "I don't know — ask …".
 7. **Write the briefing:** `level:` first; `## The ask`; how the job is done today; the
    existing rules the feature touches (each with its source); the facts, each
-   with its kind and source; what comparable products do; the common mistakes;
+   with its kind and source; what relevant comparators do, how that informs
+   your recommendation, and uncertainties; the common mistakes;
    the unknown list with its kinds. Commit it. Show a five-line "what I
    learned".
 
@@ -295,8 +330,10 @@ Then add:
   would cost money, break a legal duty or change what a user sees, AND the
   evidence does not settle it. For each: the question in plain words; 2–3
   options; the one you recommend and why; one line on what happens if he picks
-  the other; who else must agree (a funder, a lawyer). Before you recommend,
-  check that the recommendation does not go against a decision he already made.
+  the other; who else must agree (a funder, a lawyer). Apply the product
+  behavior check above when a decision can be informed by research. Bring
+  forward the evidence from study, or close a consequential gap before the
+  decision is shown to the owner.
   Carry forward open money choices from PROJECT.md and REQUIREMENTS.md that
   affect this phase. For each unresolved choice, start a line with a stable ID such as
   `MONEY-1: Who pays the leftover cent?` and keep it in the draft through
@@ -368,14 +405,19 @@ not read another reviewer's findings.
 - Every finding names its source: a file and line, a decision id, a quote, a
   source file, or a worked example with numbers that breaks the draft.
   No source → label it `OPINION`.
+- Flag a material owner question about product behavior if the draft skips
+  a relevant recorded comparator, overstates its evidence, or lacks a
+  source-backed recommendation with uncertainty identified. Check that it
+  preserves settled scope and decisions.
 - Say "I don't know" where you cannot know, and who could answer. Say which
   part needs a real expert.
 
 **Back with the writer.** Check each finding against the source it names:
 real, partly real, or wrong (say why). Never accept one because the reviewer
 said so, and never defend the draft out of pride. Fix the draft. A finding you
-cannot fix becomes an owner decision or a "needs a real expert" line. Keep the
-decisions at 10 or fewer.
+cannot fix becomes an owner decision or a "needs a real expert" line. Before
+adding a material owner question, apply the product behavior check to the
+new finding. Keep the decisions at 10 or fewer.
 
 Then write one line per finding under `## Answers` in `<P>-GAP-REVIEW.md`:
 `- G<n>: real | partly | wrong — <what you changed, or why it is wrong>`.
@@ -390,6 +432,8 @@ for it.
 
 Write `<P>-REQS-SHEET.md`. It is the only thing the owner reads, and he reads
 it tired: short plain words, no code names, no file paths, about 900 words.
+Before showing it, including on resume, apply the product behavior check to
+each material open choice.
 
 1. **The story** — one walk-through per kind of user, numbered steps, one
    example with names and numbers: what each person does and sees. Write it so
@@ -398,8 +442,10 @@ it tired: short plain words, no code names, no file paths, about 900 words.
 2. **What changed from the ask** — what the draft adds, drops or changes.
 3. **Guesses that matter** — the few that change money, a legal duty or what a
    user sees. One line each, with what it rests on.
-4. **Your decisions** — numbered, lettered options, "I recommend … because …",
-   "If you pick the other: …", who else must agree. Biggest first. Show each
+4. **Your decisions** — for each choice research can inform, put the relevant
+   evidence (with source links), uncertainty and recommended default before
+   the question. Give numbered, lettered options, the consequence of each
+   option and who else must agree. Biggest first. Show each
    decision with its example in plain words (EX-<n>): what happens to the
    person with each option. Include each unresolved money choice with its
    question and draft ID on the same line, exactly as written in the draft.
@@ -441,7 +487,8 @@ again and ask again. Never take a yes from memory.
 
 **If discuss changes a rule**, change `<P>-SPEC.md` and its checks together,
 and bring the discussion's decisions in line with it. The flow then opens
-`approve` again: show the user what changed since his yes
+`approve` again. Apply the product behavior check to the change before
+asking the owner. Show the user what changed since his yes
 (`git diff` of the SPEC), ask, and run `gsdt-reqs approve <N>` once more.
 
 A phase whose folder already has a SPEC the user wrote himself
@@ -513,6 +560,16 @@ requirements seen working on a screen; 1 has no test: R7"). A requirement no
 scenario names is recorded `no test` — it does not fail the step, and
 verify-work asks the user about it with the `unclear` lines.
 
+Before surfacing a material acceptance or UAT question, check the agreed
+requirement, its examples, the reviewer's evidence and any settled owner
+decision. For an open question that product research can inform, follow the
+product behavior check above. Reuse the briefing and named comparators, and
+fill consequential evidence gaps before showing the question. Give the owner
+the evidence, what is still uncertain and your recommendation first. Where
+the remaining issue is owner-only, present the agreed outcome and observed
+result and ask for that call. The approved requirements define the test
+outcomes. Route proposed rule changes through approval.
+
 **A fail.** The reviewer says the pictures show a requirement does not hold.
 Check the picture it names first. Then one of two:
 
@@ -521,8 +578,9 @@ Check the picture it names first. Then one of two:
    fail is open: these three are the way out.
 2. The line is the owner's call (the reviewer misread the requirement, or the
    owner wants it this way): take it to the owner in plain words — what was
-   agreed, what the reviewer expected, what the picture shows — and, only
-   after their yes, record it:
+   agreed, what the reviewer expected, what the picture shows, and your
+   recommendation. Apply the acceptance question check above before asking.
+   Only after their yes, record it:
    `gsdt-accept overrule <N> <A-id> --by "<who>: <why>"`, then commit.
 
 Never argue with the reviewer in the file, never edit a result line, never
@@ -604,8 +662,9 @@ the room, the scenarios, the walk and the judging.
   inside the repo): `ACCEPTANCE.md`, `ACCEPTANCE-TESTS.md`, `FIXES.md`,
   `pictures/`, `walk/`. Exit 0 = it ran, also with fail lines: read the
   report. Exit 3 `reason=…` = it could not run; the files say so.
-- Show the user the fails (with their pictures) and the unclear lines as
-  questions. `FIXES.md` holds one item per fail line. After the user's yes:
+- Show the user the fails with their pictures. Use the acceptance question
+  check above before asking about an unclear line. `FIXES.md` holds one item
+  per fail line. After the user's yes:
   small fixes go to `gsdt-batch --file <out>/FIXES.md`; a missing feature or
   a changed flow goes to the `gsdt-idea` skill. A reviewer can be wrong:
   check the picture before you fix. An audit has no overrule.
