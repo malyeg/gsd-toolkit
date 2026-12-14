@@ -84,16 +84,16 @@ $gsd-discuss-phase 2.1 — discuss GSD phase 2.1 with the user and write its con
 $gsd-discuss-phase fix 'a' "b" $x `y` — é — discuss GSD phase fix 'a' "b" $x `y` — é with the user and write its context artifact; obey .gsd/INSTRUCTIONS.md.
 @@@ 29 @@@
 # prompt codex/flow/
-$gsdt-flow  — drive phase : start by running gsdt-flow-next  and obey every reported gate.
+$gsdt-flow  — start by running gsdt-flow-next  and obey every reported gate. Run one step, then report the next gate and pause for the owner.
 @@@ 30 @@@
 # prompt codex/flow/7
-$gsdt-flow 7 — drive phase 7: start by running gsdt-flow-next 7 and obey every reported gate.
+$gsdt-flow 7 — start by running gsdt-flow-next 7 and obey every reported gate. Run one step, then report the next gate and pause for the owner.
 @@@ 31 @@@
 # prompt codex/flow/2.1
-$gsdt-flow 2.1 — drive phase 2.1: start by running gsdt-flow-next 2.1 and obey every reported gate.
+$gsdt-flow 2.1 — start by running gsdt-flow-next 2.1 and obey every reported gate. Run one step, then report the next gate and pause for the owner.
 @@@ 32 @@@
 # prompt codex/flow/fix 'a' "b" $x `y` — é
-$gsdt-flow fix 'a' "b" $x `y` — é — drive phase fix 'a' "b" $x `y` — é: start by running gsdt-flow-next fix 'a' "b" $x `y` — é and obey every reported gate.
+$gsdt-flow fix 'a' "b" $x `y` — é — start by running gsdt-flow-next fix 'a' "b" $x `y` — é and obey every reported gate. Run one step, then report the next gate and pause for the owner.
 @@@ 33 @@@
 # prompt codex/batch/
 $gsdt-batch 
@@ -156,16 +156,16 @@ Discuss GSD phase 2.1 with the user and write its context artifact; obey .gsd/IN
 Discuss GSD phase fix 'a' "b" $x `y` — é with the user and write its context artifact; obey .gsd/INSTRUCTIONS.md.
 @@@ 53 @@@
 # prompt custom/flow/
-Drive GSD phase  by running gsdt-flow-next  before every phase step; obey every gate in .gsd/INSTRUCTIONS.md.
+Run gsdt-flow-next  and perform the one GSD phase step it reports, honoring .gsd/INSTRUCTIONS.md and every owner gate. After that step, run gsdt-flow-next  --checkpoint to report the next gate, then pause for the owner.
 @@@ 54 @@@
 # prompt custom/flow/7
-Drive GSD phase 7 by running gsdt-flow-next 7 before every phase step; obey every gate in .gsd/INSTRUCTIONS.md.
+Run gsdt-flow-next 7 and perform the one GSD phase step it reports, honoring .gsd/INSTRUCTIONS.md and every owner gate. After that step, run gsdt-flow-next 7 --checkpoint to report the next gate, then pause for the owner.
 @@@ 55 @@@
 # prompt custom/flow/2.1
-Drive GSD phase 2.1 by running gsdt-flow-next 2.1 before every phase step; obey every gate in .gsd/INSTRUCTIONS.md.
+Run gsdt-flow-next 2.1 and perform the one GSD phase step it reports, honoring .gsd/INSTRUCTIONS.md and every owner gate. After that step, run gsdt-flow-next 2.1 --checkpoint to report the next gate, then pause for the owner.
 @@@ 56 @@@
 # prompt custom/flow/fix 'a' "b" $x `y` — é
-Drive GSD phase fix 'a' "b" $x `y` — é by running gsdt-flow-next fix 'a' "b" $x `y` — é before every phase step; obey every gate in .gsd/INSTRUCTIONS.md.
+Run gsdt-flow-next fix 'a' "b" $x `y` — é and perform the one GSD phase step it reports, honoring .gsd/INSTRUCTIONS.md and every owner gate. After that step, run gsdt-flow-next fix 'a' "b" $x `y` — é --checkpoint to report the next gate, then pause for the owner.
 @@@ 57 @@@
 # prompt custom/batch/
 Run this task list or brief as one batch, following the gsdt-batch skill steps (scout, sort, gsd-quick-batch, gsd-fast, gsdt-batch-report): 

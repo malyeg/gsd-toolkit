@@ -647,11 +647,11 @@ OPTIONS
   --model <id>    session model override; 'default' uses the CLI's own default
   --agent-command <path> executable override (add --no-launch to print)
   --agent <value> compatibility alias: known provider or custom executable
-  --flow          start/resume the complete gsdt-flow workflow (the default).
-                  The flow reads existing phase artifacts and continues at
-                  the next step. Overrides start_mode = discuss.
-                  Codex, in a terminal: gsdt-start watches the window and opens
-                  a fresh one when gsdt-flow-next says a step starts fresh.
+  --flow          run the next gsdt-flow step (the default), then pause.
+                  Overrides start_mode = discuss.
+  --auto          continue through gsdt-flow until an owner gate or completion.
+                  Implies --flow. In a terminal, gsdt-start also watches
+                  Codex and opens a fresh window when the flow requests one.
   --no-flow       start with discuss-phase only, for this run (for every run:
                   start_mode = discuss in .gsd.conf).
   --launch        open the session with the configured provider. The default:

@@ -740,7 +740,7 @@ export function sessionResolve(repo: string, what: string): Result<Session> {
 // ── prompts, argv, rendering ────────────────────────────────────────────────
 
 /**
- * gsd_provider_prompt — provider, kind (discuss|flow|batch|domain-seed|new|ingest), phase-or-text ('' for an unknown kind);
+ * gsd_provider_prompt — provider, kind (discuss|flow|flow-auto|batch|domain-seed|new|ingest), phase-or-text ('' for an unknown kind);
  * finish: domain-seed only, the seed lands itself when clean (gsdt-domain seed --finish)
  */
 export function providerPrompt(p: string, kind: string, n = '', finish = false): string {
@@ -753,14 +753,20 @@ export function providerPrompt(p: string, kind: string, n = '', finish = false):
       if (p === 'custom') return `Discuss GSD phase ${n} with the user and write its context artifact; obey .gsd/INSTRUCTIONS.md.`;
       return '';
     case 'flow':
-      if (p === 'claude') return `/gsdt-flow ${n}`;
+    case 'flow-auto': {
+      const auto = kind === 'flow-auto';
+      const args = auto ? `${n} --auto` : n;
+      if (p === 'claude') return `/gsdt-flow ${args}`;
       if (p === 'codex') {
-        return `$gsdt-flow ${n} — drive phase ${n}: start by running gsdt-flow-next ${n} and obey every reported gate.`;
+        return `$gsdt-flow ${args} — start by running gsdt-flow-next ${args} and obey every reported gate. ${auto ? 'Continue until an owner gate or completion.' : 'Run one step, then report the next gate and pause for the owner.'}`;
       }
       if (p === 'custom') {
-        return `Drive GSD phase ${n} by running gsdt-flow-next ${n} before every phase step; obey every gate in .gsd/INSTRUCTIONS.md.`;
+        return auto
+          ? `Drive GSD phase ${n} by running gsdt-flow-next ${args} before every phase step. Obey every gate in .gsd/INSTRUCTIONS.md and continue until an owner gate or completion.`
+          : `Run gsdt-flow-next ${args} and perform the one GSD phase step it reports, honoring .gsd/INSTRUCTIONS.md and every owner gate. After that step, run gsdt-flow-next ${args} --checkpoint to report the next gate, then pause for the owner.`;
       }
       return '';
+    }
     case 'batch':
       if (p === 'claude') return `/gsdt-batch ${n}`;
       // The skill call comes first, so a `$` in the user's text (n) is only ever an argument of it.

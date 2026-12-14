@@ -429,7 +429,7 @@ rc=127
 
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
 
-Next (after installing it or changing agent_command):  cd <T>/shop-worktrees/phase-1-catalog && nonexistent-cli Drive\ GSD\ phase\ 1\ by\ running\ gsdt-flow-next\ 1\ before\ every\ phase\ step\;\ obey\ every\ gate\ in\ .gsd/INSTRUCTIONS.md.
+Next (after installing it or changing agent_command):  cd <T>/shop-worktrees/phase-1-catalog && nonexistent-cli Run\ gsdt-flow-next\ 1\ and\ perform\ the\ one\ GSD\ phase\ step\ it\ reports\,\ honoring\ .gsd/INSTRUCTIONS.md\ and\ every\ owner\ gate.\ After\ that\ step\,\ run\ gsdt-flow-next\ 1\ --checkpoint\ to\ report\ the\ next\ gate\,\ then\ pause\ for\ the\ owner.
 
 --- stderr
 ⚠ no knowledge base: phases skip the business steps (study, draft, review, approve, keep) — run: gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)
@@ -518,7 +518,6 @@ HEAD is now at <sha> init
 ✅ worktree ready: <T>/shop-worktrees/phase-1-catalog   (phase 1)
 
 ▶ opening codex session in <T>/shop-worktrees/phase-1-catalog…
-⚠ no fresh Codex session between flow steps: the toolkit's Codex hooks are missing in <T>/home/.codex/hooks.json (SessionStart, UserPromptSubmit, Stop, SessionEnd), so the session cannot be seen — fix: gsdt-setup --agent codex, then type /hooks in Codex to approve them
 
 --- stderr
 
@@ -588,7 +587,7 @@ skipped
 }
 
 ── agent.log
-argv: [-c] [model_auto_compact_token_limit=300000] [--model] [o3] [$gsdt-flow 1 — drive phase 1: start by running gsdt-flow-next 1 and obey every reported gate.]
+argv: [-c] [model_auto_compact_token_limit=300000] [--model] [o3] [$gsdt-flow 1 — start by running gsdt-flow-next 1 and obey every reported gate. Run one step, then report the next gate and pause for the owner.]
 cwd: <T>/shop-worktrees/phase-1-catalog
 lock: free
 

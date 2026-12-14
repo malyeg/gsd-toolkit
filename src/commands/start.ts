@@ -111,11 +111,11 @@ OPTIONS
   --model <id>    session model override; 'default' uses the CLI's own default
   --agent-command <path> executable override (add --no-launch to print)
   --agent <value> compatibility alias: known provider or custom executable
-  --flow          start/resume the complete gsdt-flow workflow (the default).
-                  The flow reads existing phase artifacts and continues at
-                  the next step. Overrides start_mode = discuss.
-                  Codex, in a terminal: gsdt-start watches the window and opens
-                  a fresh one when gsdt-flow-next says a step starts fresh.
+  --flow          run the next gsdt-flow step (the default), then pause.
+                  Overrides start_mode = discuss.
+  --auto          continue through gsdt-flow until an owner gate or completion.
+                  Implies --flow. In a terminal, gsdt-start also watches
+                  Codex and opens a fresh window when the flow requests one.
   --no-flow       start with discuss-phase only, for this run (for every run:
                   start_mode = discuss in .gsd.conf).
   --launch        open the session with the configured provider. The default:
@@ -275,6 +275,8 @@ function run(argv: string[]): number | Promise<number> {
   let LAUNCH_ASKED = false; // --launch/--agent named: a missing executable is an error
   let FORCE_NOLAUNCH = false;
   let START_MODE_CLI = '';
+  let AUTO = false;
+  let NO_FLOW = false;
   let PUSH = true;
   let BRIEF_FILE = '';
   const need = (i: number, msg: string): string => {
@@ -351,7 +353,12 @@ function run(argv: string[]): number | Promise<number> {
         i++;
         break;
       case '--no-flow':
+        NO_FLOW = true;
         START_MODE_CLI = 'discuss';
+        i++;
+        break;
+      case '--auto':
+        AUTO = true;
         i++;
         break;
       case '--launch':
@@ -372,6 +379,7 @@ function run(argv: string[]): number | Promise<number> {
         i++;
     }
   }
+  if (AUTO && NO_FLOW) die('--auto and --no-flow are mutually exclusive');
   // --no-launch always wins, whatever order it appeared in.
   if (FORCE_NOLAUNCH) LAUNCH = false;
   if (ATTACH !== '' && DESC !== '') err(`⚠ ignoring "${DESC}" — -p/--phase attaches to phase ${ATTACH} as titled in ROADMAP.md\n`);
@@ -457,7 +465,7 @@ function run(argv: string[]): number | Promise<number> {
   const mr = modelResolve(MAIN, PROVIDER, MODEL_CLI);
   if (!mr.ok) stopOn(mr);
   const MODEL = (mr as { ok: true; value: string }).value;
-  const sr = startModeResolve(MAIN, START_MODE_CLI);
+  const sr = startModeResolve(MAIN, AUTO ? 'flow' : START_MODE_CLI);
   if (!sr.ok) stopOn(sr);
   const START_MODE = (sr as { ok: true; value: string }).value;
   const cr = compactResolve(MAIN);
@@ -868,7 +876,7 @@ function run(argv: string[]): number | Promise<number> {
 
   // ── open the session ───────────────────────────────────────────────────────
   // The adapter builds an argv array; no shell template expansion is used.
-  const PROMPT = providerPrompt(PROVIDER, START_MODE, N);
+  const PROMPT = providerPrompt(PROVIDER, AUTO ? 'flow-auto' : START_MODE, N);
   const sn = sessionResolve(MAIN, path.basename(DEST));
   if (!sn.ok) stopOn(sn);
   const av = providerArgv(PROVIDER, AGENT_COMMAND, PROMPT, MODEL, COMPACT, (sn as { ok: true; value: Session }).value);
@@ -881,8 +889,8 @@ function run(argv: string[]): number | Promise<number> {
     out(`▶ opening ${PROVIDER} session in ${DEST}…\n`);
     // bash `exec`'d the agent: release the lock first (a session can last hours), then hand the terminal over.
     releaseLock();
-    if (PROVIDER === 'codex' && START_MODE === 'flow') {
-      const sup = codexFresh(MAIN, DEST, N, AGENT_COMMAND, PROMPT, MODEL, COMPACT, (sn as { ok: true; value: Session }).value);
+    if (PROVIDER === 'codex' && AUTO) {
+      const sup = codexFresh(MAIN, DEST, N, AGENT_COMMAND, MODEL, COMPACT, (sn as { ok: true; value: Session }).value);
       if (sup !== null) return runSupervised(ARGV, DEST, sup);
     }
     return runSession(ARGV[0] as string, ARGV.slice(1), DEST);
@@ -904,7 +912,7 @@ function run(argv: string[]): number | Promise<number> {
  * null = launch as always: off (GSDT_FLOW_FRESH=0), Windows, or the Codex hooks that write the
  * session's note are missing (one line says why and the fix).
  */
-function codexFresh(main: string, dest: string, n: string, command: string, prompt: string, model: string, compact: string, session: Session): Supervisor | null {
+function codexFresh(main: string, dest: string, n: string, command: string, model: string, compact: string, session: Session): Supervisor | null {
   const fs = freshSettings(main);
   if (fs.off || WIN) return null;
   const hooks = providerUserHookFile('codex') as string;
@@ -918,6 +926,7 @@ function codexFresh(main: string, dest: string, n: string, command: string, prom
   const flowEnv: NodeJS.ProcessEnv = { ...process.env };
   for (const k of ['CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_SESSION_ID']) delete flowEnv[k];
   let cur = model;
+  let uiFlag = '';
   /** the session this window runs: the first note seen after it started (a helper's note comes later) */
   let bound = '';
   const poll = Number.parseInt(process.env.GSD_FLOW_FRESH_POLL_MS ?? '', 10);
@@ -928,7 +937,7 @@ function codexFresh(main: string, dest: string, n: string, command: string, prom
       // the step the window opens on: asked of gsdt-flow-next, never re-derived
       // a failure here only means no fresh start for this window (no record: flow-next prints as always)
       try {
-        const r = flowNext([n, '--repo', dest], flowEnv, dest);
+        const r = flowNext([n, '--repo', dest, ...(uiFlag ? [uiFlag] : [])], flowEnv, dest);
         const startStep = r.rc === 0 ? (/^step=(\S+)/m.exec(r.stdout)?.[1] ?? '') : '';
         writeRecord({ worktree: dest, pid: process.pid, phase: n, startStep, min: fs.min, off: false, execModel: fs.execModel, model: cur, at: Date.now() });
       } catch {
@@ -946,10 +955,13 @@ function codexFresh(main: string, dest: string, n: string, command: string, prom
       const again = noteById(r.id);
       if (again === null || again.state !== note.state || again.updated !== note.updated) return null;
       const next = r.model !== '' ? r.model : cur;
+      const override = r.ui === 'yes' ? '--ui' : r.ui === 'no' ? '--no-ui' : '';
+      const prompt = providerPrompt('codex', 'flow-auto', override ? `${n} ${override}` : n);
       const av = providerArgv('codex', command, prompt, next, compact, session);
       if (!av.ok) return null;
       const changed = next !== cur && next !== '';
       cur = next;
+      uiFlag = override;
       return {
         argv: av.value,
         line: `▶ a fresh codex session for step ${r.step}${changed ? `, on ${next}` : ''}…`,

@@ -10,7 +10,8 @@ sessions; only one session may mutate that worktree at a time. Run \`gsdt-list\`
 before claiming work; attach or hand off with
 \`gsdt-start -p <N>\` or claim new work with \`gsdt-start -n "<desc>"\`.
 
-Inside the worktree, run \`gsdt-flow-next <N>\` before every phase action:
+Use \`gsdt-flow\` for one step, then show the next. Continue only with \`--auto\`.
+Run \`gsdt-flow-next <N>\` before every phase action:
 discuss → UI decision → with screens: design
 system, layout (sketch), UI phase → plan → independent review → replan →
 execute → verifier/gap loop → with screens: UI check, UI look, owner test → verify work →
@@ -220,8 +221,9 @@ export const ENTRY_TEMPLATE = `<!-- gsd-toolkit:provider:start -->
 
 Read and follow \`.gsd/INSTRUCTIONS.md\` (this repo's settings and core rules).
 @@HOW@@
-Use the \`gsdt-flow\` skill when it is available; otherwise run
-\`gsdt-flow-next <N>\` and follow each printed action.
+Use the \`gsdt-flow\` skill for the current step and report what comes next.
+If the skill is unavailable, run \`gsdt-flow-next <N>\` and follow its action.
+Continue through later steps only when the user requests \`--auto\`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.

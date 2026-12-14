@@ -152,8 +152,9 @@ AGENTS.md: 644
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsd-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -170,8 +171,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsd-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsd-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -391,8 +393,9 @@ AGENTS.md: 644
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsd-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -409,8 +412,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsd-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsd-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -630,8 +634,9 @@ AGENTS.md: 644
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsd-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -648,8 +653,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsd-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsd-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -820,8 +826,9 @@ AGENTS.md: 644
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsd-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -838,8 +845,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsd-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsd-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1059,8 +1067,9 @@ AGENTS.md: 644
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsd-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1077,8 +1086,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsd-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsd-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1249,8 +1259,9 @@ AGENTS.md: 644
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsd-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1267,8 +1278,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsd-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsd-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1439,8 +1451,9 @@ AGENTS.md: 644
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsd-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1457,8 +1470,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsd-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsd-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1629,8 +1643,9 @@ AGENTS.md: 644
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsd-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1647,8 +1662,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsd-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsd-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1819,8 +1835,9 @@ AGENTS.md: 644
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsd-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1837,8 +1854,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsd-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsd-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -2009,8 +2027,9 @@ AGENTS.md: 644
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsd-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -2027,8 +2046,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsd-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsd-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -2227,8 +2247,9 @@ AGENTS.md: 644
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsd-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -2245,8 +2266,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsd-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsd-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsd-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsd-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.

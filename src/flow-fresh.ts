@@ -213,18 +213,19 @@ function outText(v: unknown, depth = 0): string {
   }
   return '';
 }
-/** `fresh=<step>[ model=<model>]` on a line of its own (text), or the JSON keys */
-const FRESH_LINE = /(?:^|\n)fresh=([A-Za-z0-9._-]+)(?:[ \t]+model=([A-Za-z0-9._:/-]+))?[ \t]*(?:\r?\n|$)/;
-const FRESH_JSON = /"fresh":"([A-Za-z0-9._-]+)"(?:,"fresh_model":"([^"\\]*)")?/;
+/** The handoff marker on a line of its own (text), or the JSON keys. */
+const FRESH_LINE = /(?:^|\n)fresh=([A-Za-z0-9._-]+)(?:[ \t]+model=([A-Za-z0-9._:/-]+))?(?:[ \t]+ui=(yes|no))?[ \t]*(?:\r?\n|$)/;
+const FRESH_JSON = /"fresh":"([A-Za-z0-9._-]+)"(?:,"fresh_model":"([^"\\]*)")?(?:,"fresh_ui":"(yes|no)")?/;
+type FreshMarker = { step: string; model: string; ui?: string };
 
 /**
  * The last gsdt-flow-next output in a Codex log, read from its end: the `fresh=` it holds, and
  * whether the user typed anything after it. null = no gsdt-flow-next output in the window, or its
  * last one holds no `fresh=`. Text is matched, never printed.
  */
-export function lastFresh(file: string): { step: string; model: string; typedAfter: boolean } | null {
+export function lastFresh(file: string): (FreshMarker & { typedAfter: boolean }) | null {
   const lines = codexLogTail(file, 4 << 20);
-  const calls = new Set<string>();
+  const calls = new Map<string, boolean>();
   let last = -1;
   let text = '';
   lines.forEach((o, i) => {
@@ -232,16 +233,18 @@ export function lastFresh(file: string): { step: string; model: string; typedAft
     const p = o.payload;
     const id = typeof p.call_id === 'string' ? p.call_id : '';
     if (id === '') return;
-    if (CALL.has(String(p.type)) && /gsdt-flow-next/.test(asText(p.arguments) + asText(p.input) + asText(p.action))) calls.add(id);
-    else if (CALL_OUT.has(String(p.type)) && calls.has(id)) {
+    if (CALL.has(String(p.type))) {
+      const input = asText(p.arguments) + asText(p.input) + asText(p.action);
+      if (/\bgsdt-flow-next\b/.test(input)) calls.set(id, /\s--auto(?=[\s"'\\]|$)/.test(input));
+    } else if (CALL_OUT.has(String(p.type)) && calls.has(id)) {
       last = i;
-      text = outText(p.output);
+      text = calls.get(id) ? outText(p.output) : '';
     }
   });
   if (last < 0) return null;
   const m = FRESH_LINE.exec(text) ?? FRESH_JSON.exec(text);
   if (m === null) return null;
-  return { step: m[1] as string, model: m[2] ?? '', typedAfter: lines.slice(last + 1).some(codexTyped) };
+  return { step: m[1] as string, model: m[2] ?? '', ...(m[3] ? { ui: m[3] } : {}), typedAfter: lines.slice(last + 1).some(codexTyped) };
 }
 
 // ── gsdt-flow-next's question ────────────────────────────────────────────────────────────────
@@ -285,9 +288,10 @@ export function worktreeNotes(worktree: string, since: number, env: NodeJS.Proce
  * (the turn ended; never `working` or `asking`), and the last gsdt-flow-next output in its log holds
  * `fresh=` with nothing typed after it. `id` = the session's note.
  */
-export function freshRestart(note: SessionNote): { id: string; step: string; model: string } | null {
+export function freshRestart(note: SessionNote): ({ id: string } & FreshMarker) | null {
   if ((note.state !== 'idle' && note.state !== 'waiting') || note.transcript === '') return null;
   const f = lastFresh(note.transcript);
   if (f === null || f.typedAfter) return null;
-  return { id: note.id, step: f.step, model: f.model };
+  const { typedAfter: _, ...marker } = f;
+  return { id: note.id, ...marker };
 }

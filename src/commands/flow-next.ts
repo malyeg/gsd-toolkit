@@ -107,6 +107,7 @@ Usage:
               With neither, the answer recorded in <P>-SCREENS.md (gsdt-ui
               screens) is used; a flag wins over it.
     --checkpoint  include plan and summary counts and the last phase commit
+    --auto    permit a fresh-session handoff during an automatic flow
     --review-run-dir  create a durable run directory for the configured review lane
     --recover-review  save a completed review that matches the current plans
     --all     print every remaining step, not just the next one
@@ -147,8 +148,8 @@ count; with Codex the note points at gsdt-codex-wait --wait-only.
 Output (text): key=value lines — step, run, then (optional second command),
 stop (why the skill must pause for the user after this step), note.
 
-fresh=<step> [model=<model>] (right after step=; "fresh" and "fresh_model" in
---json) only in a Codex session opened by gsdt-start --flow, which watches it:
+fresh=<step> [model=<model>] [ui=<yes|no>] (right after step=; "fresh", "fresh_model" and "fresh_ui" in
+--json) only with --auto in a Codex session opened by gsdt-start --auto:
 this step starts in a fresh session. End the turn now and do not run run=;
 gsdt-start closes the window and opens a new one on this step (src/flow-fresh.ts).
 `;
@@ -263,6 +264,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   let REPO = '';
   let UI = '';
   let ALL = false;
+  let auto = false;
   let JSON_ = false;
   let checkpoint = false;
   let reviewAction: 'prepare' | 'recover' | undefined;
@@ -286,6 +288,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       case '--all':
         ALL = true;
         break;
+      case '--auto':
+        auto = true;
+        break;
       case '--checkpoint':
         checkpoint = true;
         break;
@@ -306,6 +311,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
         N = a;
     }
   }
+  const uiOverride = UI;
   if (REPO === '') {
     REPO = bashPwd(env, cwd);
     // from a subfolder of a worktree the phase folders are at the top level, not under cwd
@@ -390,7 +396,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     // a Codex session that gsdt-start watches: a new step in a big context (or `execute` on
     // another model) starts in a fresh session (src/flow-fresh.ts freshNeed, the one answer).
     // No launch record, not Codex, or any read failing: null, and the output is as it always was.
-    const fr = ALL || needsReviewer ? null : freshFor(REPO, step, env);
+    const fr = auto && !ALL && !checkpoint && !reviewAction && !needsReviewer ? freshFor(REPO, step, env) : null;
     const fresh = fr !== null && fr.fresh ? fr : null;
     const stopOut = fresh !== null ? freshStop(step) : stop;
     let progress: { plans: number; summaries: number; lastPhaseCommit: string | null } | undefined;
@@ -399,7 +405,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       progress = { plans: plans.length, summaries: summaries.length, lastPhaseCommit: last.status === 0 ? chomp(last.stdout) || null : null };
     }
     if (JSON_) {
-      const fj = fresh !== null ? `,"fresh":"${step}","fresh_model":"${jstr(fresh.model)}"` : '';
+      const ui = uiOverride !== '' ? `,"fresh_ui":"${uiOverride}"` : '';
+      const fj = fresh !== null ? `,"fresh":"${step}","fresh_model":"${jstr(fresh.model)}"${ui}` : '';
       const details = progress ? `,"checkpoint":${JSON.stringify(progress)}` : '';
       so.push(`{"phase":"${N}","step":"${step}","run":"${jstr(run)}","then":"${jstr(then)}","stop":"${jstr(stopOut)}","note":"${jstr(note)}"${fj}${details}}\n`);
     } else {
@@ -409,7 +416,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       }
       if (emitted > 1) so.push('--\n');
       so.push(`step=${step}\n`);
-      if (fresh !== null) so.push(`fresh=${step}${fresh.model !== '' ? ` model=${fresh.model}` : ''}\n`);
+      if (fresh !== null) so.push(`fresh=${step}${fresh.model !== '' ? ` model=${fresh.model}` : ''}${uiOverride !== '' ? ` ui=${uiOverride}` : ''}\n`);
       if (run !== '') so.push(`run=${run}\n`);
       if (then !== '') so.push(`then=${then}\n`);
       if (stopOut !== '') so.push(`stop=${stopOut}\n`);

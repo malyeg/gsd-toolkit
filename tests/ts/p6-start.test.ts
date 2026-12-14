@@ -282,6 +282,15 @@ test('the launch: a stub agent under a terminal, the executable check without on
   scenario({}, null, [start((s) => ['-p', '1', '--agent-command', path.join(s.stub, 'agent')], { rc: 0, out: /Next:/ })]);
 });
 
+test('automatic flow is explicit and overrides the configured discuss mode', () => {
+  scenario({ conf: 'install = none\nstart_mode = discuss\n' }, null, [
+    start(['-p', '1', NL], { rc: 0, out: /\/gsd-discuss-phase/ }),
+    start(['-p', '1', NL, '--flow'], { rc: 0, out: /\/gsdt-flow\\ 1\n/ }),
+    start(['-p', '1', NL, '--auto'], { rc: 0, out: /\/gsdt-flow\\ 1\\ --auto/ }),
+    start(['-p', '1', NL, '--auto', '--no-flow'], { rc: 1, err: /--auto and --no-flow are mutually exclusive/ }),
+  ]);
+});
+
 // A fake `codex` for the watched launch (src/flow-fresh.ts, runSupervised): it plays a window — writes a
 // rollout log whose last gsdt-flow-next output holds fresh=, and the session's note through the real
 // `gsdt-notify --hook` with Codex payloads — then waits to be killed. Its second start exits 7.
@@ -301,20 +310,19 @@ const id = 'sess-' + n;
 const log = dir + '/rollout-' + n + '.jsonl';
 const L = (type, payload) => JSON.stringify({ timestamp: '2026-12-12T10:00:00Z', type, payload });
 const lines = [L('session_meta', { id, cwd: process.cwd() }), L('turn_context', { model: 'gpt-a' }), L('event_msg', { type: 'user_message', message: '$gsdt-flow 1' }),
-  L('response_item', { type: 'function_call', name: 'exec_command', call_id: 'c1', arguments: JSON.stringify({ cmd: 'gsdt-flow-next 1' }) }),
-  L('response_item', { type: 'function_call_output', call_id: 'c1', output: 'step=plan\\nfresh=plan model=gpt-new\\nrun=/gsd-plan-phase 1\\n' }),
+  L('response_item', { type: 'function_call', name: 'exec_command', call_id: 'c1', arguments: JSON.stringify({ cmd: 'gsdt-flow-next 1 --no-ui' + (mode === 'manual' ? '' : ' --auto') }) }),
+  L('response_item', { type: 'function_call_output', call_id: 'c1', output: 'step=plan\\nfresh=plan model=gpt-new ui=no\\nrun=/gsd-plan-phase 1\\n' }),
   L('event_msg', { type: 'token_count', info: { last_token_usage: { input_tokens: 150000 } } })];
 if (mode === 'typed') lines.push(L('event_msg', { type: 'user_message', message: 'one more thing' }));
 fs.writeFileSync(log, lines.join('\\n') + '\\n');
 const hook = (event, more) => spawnSync(process.env.FAKE_NOTIFY, ['--hook'], { input: JSON.stringify({ hook_event_name: event, session_id: id, cwd: process.cwd(), transcript_path: log, model: 'gpt-a', turn_id: 't', ...more }), env: { ...process.env, CLAUDE_PID: '', CLAUDE_PROJECT_DIR: '' } });
 hook('UserPromptSubmit', { prompt: '$gsdt-flow 1' });
 if (mode !== 'working') hook('Stop', { last_assistant_message: 'starting a fresh session for plan' });
-if (mode !== 'restart') setTimeout(() => process.exit(3), 1500);
-setInterval(() => {}, 1000);
+setTimeout(() => process.exit(mode === 'restart' ? 11 : 3), mode === 'restart' ? 6000 : 1500);
 `;
 
 test('a Codex flow session, watched: restarted fresh on fresh= once the turn ended; never while working or after a typed line; hooks missing = launched as always', { skip: NOPTY }, () => {
-  const run = (mode: string, extra: Record<string, string> = {}, hooks = true) => {
+  const run = (mode: string, extra: Record<string, string> = {}, hooks = true, auto = true) => {
     const s = makeSide('new', {});
     const dir = path.join(s.root, 'fake');
     mkdirSync(dir, { recursive: true });
@@ -329,7 +337,7 @@ test('a Codex flow session, watched: restarted fresh on fresh= once the turn end
     const cfg = path.join(s.root, 'config');
     const r = runStep(s, {
       cmd: 'start',
-      args: ['-p', '1', '--provider', 'codex', '--agent-command', fake],
+      args: ['-p', '1', '--provider', 'codex', '--agent-command', fake, ...(auto ? ['--auto'] : [])],
       tty: true,
       env: { XDG_CONFIG_HOME: cfg, GSD_CODEX_HOOKS: hookFile, FAKE_DIR: dir, FAKE_MODE: mode, FAKE_NOTIFY: `${bin}/gsdt-notify`, GSD_FLOW_FRESH_POLL_MS: '100', ...extra },
     });
@@ -344,7 +352,8 @@ test('a Codex flow session, watched: restarted fresh on fresh= once the turn end
   assert.equal(a.argv.length, 2, 'started twice');
   assert.ok(!(a.argv[0] as string[]).includes('--model'));
   assert.deepEqual((a.argv[1] as string[]).slice(-3, -1), ['--model', 'gpt-new'], 'the model fresh= named');
-  assert.match((a.argv[1] as string[]).at(-1) as string, /^\$gsdt-flow 1 /, 'the flow prompt again');
+  assert.match((a.argv[0] as string[]).at(-1) as string, /^\$gsdt-flow 1 --auto /, 'automatic from launch');
+  assert.match((a.argv[1] as string[]).at(-1) as string, /^\$gsdt-flow 1 --no-ui --auto /, 'the automatic flow and its UI choice survive restart');
   assert.deepEqual(a.notes, [], "the closed session's note is removed (no SessionEnd ran)");
   assert.deepEqual(a.records, [], 'the launch record is removed at the end');
   // the turn never ended: never killed
@@ -367,6 +376,15 @@ test('a Codex flow session, watched: restarted fresh on fresh= once the turn end
   const e = run('restart', { GSDT_FLOW_FRESH: '0', FAKE_MODE: 'exit' });
   assert.equal(e.r.rc, 9);
   assert.doesNotMatch(e.r.out, /fresh Codex session/);
+  // Manual calls must never restart, even in a watched window.
+  const manualLookup = run('manual');
+  assert.equal(manualLookup.r.rc, 3);
+  assert.equal(manualLookup.argv.length, 1);
+  const manualLaunch = run('manual', {}, true, false);
+  assert.equal(manualLaunch.r.rc, 3);
+  assert.equal(manualLaunch.argv.length, 1);
+  assert.match(manualLaunch.argv[0]?.at(-1) ?? '', /^\$gsdt-flow 1 — .*Run one step/);
+  assert.doesNotMatch(manualLaunch.r.out, /fresh Codex session/);
 });
 
 test('stale hooks and update notice stay on stderr', () => {

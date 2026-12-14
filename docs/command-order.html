@@ -250,6 +250,7 @@
 
   <section>
     <h2>The whole loop</h2>
+    <p><code>/gsdt-flow [N]</code> runs the current step and shows what comes next. Use <code>--auto</code> to continue until the owner needs to respond, a blocker comes up, or the phase is done. In Codex, use <code>$gsdt-flow</code>.</p>
     <p><code>gsdt-flow-next N</code> is authoritative: call it after each action.
       <code>--all</code> previews remaining steps, not permission to skip gates.
       Slash names below identify external planning skills; use your provider's
@@ -265,7 +266,7 @@
       <div class="flow">
 
         <div class="node cap">
-          <span class="n-cmd">gsdt-start -n "description" --flow</span>
+          <span class="n-cmd">gsdt-start -n "description"</span>
           <span class="n-sub">on the configured base branch; run the printed session command</span>
         </div>
         <div class="link"></div>
@@ -362,8 +363,8 @@
 
       <li class="step">
         <span class="num">1</span>
-        <span class="cmd">gsdt-start -n "description" --flow<span class="tag tag-must">on base</span></span>
-        <span class="why">Claims a phase, creates its worktree, and prints a provider session command. Run that command, or request --launch. Without --flow, start uses discuss-only behavior unless configured otherwise.</span>
+        <span class="cmd">gsdt-start -n "description"<span class="tag tag-must">on base</span></span>
+        <span class="why">Claims a phase and creates its worktree. In a terminal it opens the provider session. The default flow runs one step and waits. Add <code>--auto</code> to continue until a required owner decision, a blocker, or completion.</span>
       </li>
 
       <li class="step">

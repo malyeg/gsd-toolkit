@@ -147,18 +147,18 @@ On branch `codex-fixes` (from `domain-skill-load`; pushed, not merged), 2026-12-
 - **Gap 11:** `gsdt-batch-report` reads Codex's session logs. No real Codex
   batch has been run yet: tested on made-up logs only.
 - **Gaps 1, 2 (a fresh context between flow steps, the model before
-  `execute`):** `gsdt-start -p <N> --flow --provider codex`, in a terminal,
+  `execute`):** `gsdt-start -p <N> --auto --provider codex`, in a terminal,
   stays the parent of the Codex window and watches it (`src/flow-fresh.ts`,
-  `runSupervised` in `src/stdio.ts`). When `gsdt-flow-next`, run by that
+  `runSupervised` in `src/stdio.ts`). When `gsdt-flow-next <N> --auto`, run by that
   session, names a new step and the context holds 100k tokens or more (read
   from the session's own log), or the step is `execute` and `codex_exec_model`
   (or `GSD_CODEX_EXEC_MODEL`) names a model the session is not on, it prints
   `fresh=<step>` and tells the agent to end its turn. Once the turn ended and
   nothing was typed after it, `gsdt-start` closes the window and opens a new
-  one on the same phase (with `-m <model>`). The same steps keep the context as
+  one on the same phase with `--auto`, any UI override, and the selected model. The same steps keep the context as
   in the Claude mod (`ui-decision`, `ui-agree`, `replan`, `done`), and the same
   env names (`GSDT_FLOW_FRESH=0`, `GSDT_FLOW_FRESH_MIN`). Limits: only a window
-  opened by `gsdt-start --flow` in a terminal (a Codex window opened by hand is
+  opened by `gsdt-start --auto` in a terminal (a Codex window opened by hand is
   never restarted); it needs the toolkit's Codex hooks, approved with `/hooks`
   (without them `gsdt-start` says so and launches as before); not on Windows;
   the window is closed by a signal, so Codex's own "session ended" housekeeping

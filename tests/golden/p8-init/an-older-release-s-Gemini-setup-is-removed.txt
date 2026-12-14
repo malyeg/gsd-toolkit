@@ -150,8 +150,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -225,13 +226,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 93 insertions(+), 1 deletion(-)
+ 11 files changed, 94 insertions(+), 1 deletion(-)
 init
 t
 
@@ -404,8 +405,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -479,13 +481,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 93 insertions(+), 1 deletion(-)
+ 11 files changed, 94 insertions(+), 1 deletion(-)
 init
 t
 
@@ -663,8 +665,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -738,13 +741,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  3 +--
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 93 insertions(+), 2 deletions(-)
+ 11 files changed, 94 insertions(+), 2 deletions(-)
 init
 t
 
@@ -922,8 +925,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -997,13 +1001,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 93 insertions(+), 1 deletion(-)
+ 11 files changed, 94 insertions(+), 1 deletion(-)
 init
 t
 
@@ -1155,8 +1159,9 @@ providers = codex
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsdt-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1229,13 +1234,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  3 +--
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- AGENTS.md                               | 13 +++++++++++++
+ AGENTS.md                               | 14 ++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 10 files changed, 77 insertions(+), 2 deletions(-)
+ 10 files changed, 78 insertions(+), 2 deletions(-)
 init
 t
 
@@ -1414,8 +1419,9 @@ providers = codex,claude
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsdt-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1430,8 +1436,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1505,14 +1512,14 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- AGENTS.md                               | 13 +++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ AGENTS.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 12 files changed, 106 insertions(+), 1 deletion(-)
+ 12 files changed, 108 insertions(+), 1 deletion(-)
 init
 t
 
@@ -1692,8 +1699,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -1767,14 +1775,14 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  GEMINI.md                               |  3 ---
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 12 files changed, 93 insertions(+), 4 deletions(-)
+ 12 files changed, 94 insertions(+), 4 deletions(-)
 init
 t
 
@@ -1953,8 +1961,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -2033,14 +2042,14 @@ t
  .gitattributes                          |  2 ++
  .gitignore                              |  5 +++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  GEMINI.md                               |  3 ---
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 92 insertions(+), 3 deletions(-)
+ 11 files changed, 93 insertions(+), 3 deletions(-)
 init
 t
 
@@ -2220,8 +2229,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -2294,14 +2304,14 @@ t
  .gitattributes                          |  2 ++
  .gitignore                              |  5 +++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  GEMINI.md                               |  6 ------
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 92 insertions(+), 6 deletions(-)
+ 11 files changed, 93 insertions(+), 6 deletions(-)
 init
 t
 
@@ -2486,8 +2496,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -2565,13 +2576,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 100 insertions(+)
+ 11 files changed, 101 insertions(+)
 init
 t
 
@@ -2756,8 +2767,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -2834,13 +2846,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 100 insertions(+)
+ 11 files changed, 101 insertions(+)
 init
 t
 
@@ -3004,8 +3016,9 @@ providers = codex
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsdt-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -3018,8 +3031,9 @@ follow repository-specific policy from that older text.
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsdt-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -3259,8 +3273,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -3335,13 +3350,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 12 files changed, 100 insertions(+), 15 deletions(-)
+ 12 files changed, 101 insertions(+), 15 deletions(-)
 init
 t
 
@@ -3526,8 +3541,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -3602,13 +3618,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 12 files changed, 100 insertions(+), 15 deletions(-)
+ 12 files changed, 101 insertions(+), 15 deletions(-)
 init
 t
 
@@ -3809,8 +3825,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -3885,13 +3902,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 12 files changed, 101 insertions(+), 4 deletions(-)
+ 12 files changed, 102 insertions(+), 4 deletions(-)
 init
 t
 
@@ -4079,8 +4096,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -4154,13 +4172,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 100 insertions(+)
+ 11 files changed, 101 insertions(+)
 init
 t
 
@@ -4348,8 +4366,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -4423,13 +4442,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 100 insertions(+)
+ 11 files changed, 101 insertions(+)
 init
 t
 
@@ -4616,8 +4635,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -4691,13 +4711,13 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 11 files changed, 100 insertions(+)
+ 11 files changed, 101 insertions(+)
 init
 t
 
@@ -4878,8 +4898,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -4954,14 +4975,14 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  GEMINI.md                               |  3 ---
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 13 files changed, 93 insertions(+), 19 deletions(-)
+ 13 files changed, 94 insertions(+), 19 deletions(-)
 init
 t
 
@@ -5136,8 +5157,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -5212,14 +5234,14 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  GEMINI.md                               |  3 ---
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 13 files changed, 93 insertions(+), 19 deletions(-)
+ 13 files changed, 94 insertions(+), 19 deletions(-)
 init
 t
 
@@ -5402,8 +5424,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.
@@ -5478,14 +5501,14 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 14 ++++++++++++++
+ CLAUDE.md                               | 15 +++++++++++++++
  GEMINI.md                               |  3 ---
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 13 files changed, 93 insertions(+), 19 deletions(-)
+ 13 files changed, 94 insertions(+), 19 deletions(-)
 init
 t
 
@@ -5790,8 +5813,9 @@ Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
 them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
 before any GSD or phase work and follow its output.
-Use the `gsdt-flow` skill when it is available; otherwise run
-`gsdt-flow-next <N>` and follow each printed action.
+Use the `gsdt-flow` skill for the current step and report what comes next.
+If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
+Continue through later steps only when the user requests `--auto`.
 For toolkit command syntax and workflow order, this marked adapter and the
 canonical document supersede older unmarked GSD text in this file. Continue to
 follow repository-specific policy from that older text.

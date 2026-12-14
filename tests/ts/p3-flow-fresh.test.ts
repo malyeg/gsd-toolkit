@@ -71,7 +71,7 @@ function claudeMod({ surfaces = ['terminal'], model = 'opus' } = {}) {
       hooks.get('prompt.submit')($, { command: { name } }, async () => result),
     skill: (result = {}, agentId?: string) =>
       hooks.get('tool.run:Skill')($, { skill: 'gsdt-flow', agentId }, async () => result),
-    bash: (step: string, command = 'gsdt-flow-next 1') =>
+    bash: (step: string, command = 'gsdt-flow-next 1 --auto') =>
       hooks.get('tool.run:Bash')($, { command }, async () => ({ result: { stdout: `step=${step}\n` } })),
     turn: () => hooks.get('turn.complete')($, { reason: 'answer' }, pass),
     agent: (fields = {}) =>
@@ -112,7 +112,7 @@ test('Claude mod: flow entry, per-session gating, and reset on actual session en
 test('Claude mod: only local flow commands restart, and redirects stay out of the skill arguments', async () => {
   const mod = claudeMod();
   await mod.prompt();
-  const local = 'gsdt-flow-next 1.2 --no-ui';
+  const local = 'gsdt-flow-next 1.2 --no-ui --auto';
   await mod.bash('discuss', local);
   for (const check of [
     `cd /other && ${local}`,
@@ -121,6 +121,7 @@ test('Claude mod: only local flow commands restart, and redirects stay out of th
     `${local} 2>&1 | cat`,
     `${local} --all`,
     `${local} --json`,
+    `${local} --checkpoint`,
     `echo '${local}'`,
   ]) assert.equal((await mod.bash('plan', check)).isEnd, undefined, check);
 
@@ -130,7 +131,7 @@ test('Claude mod: only local flow commands restart, and redirects stay out of th
   await mod.scheduled.shift()?.();
   assert.deepEqual(mod.commands, [
     { command: 'clear' },
-    { command: 'gsdt-flow', args: '1.2 --no-ui' },
+    { command: 'gsdt-flow', args: '1.2 --no-ui --auto' },
   ]);
 
   // The plugin's own restart works even if its prompt hook is skipped.
@@ -154,6 +155,16 @@ test('Claude mod: a bare lookup or queued restart cannot move to a different wor
   mod.setCwd('/work/phase-two');
   await mod.scheduled.shift()?.();
   assert.deepEqual(mod.commands, []);
+});
+
+test('Claude mod: manual lookups in a flow session never restart, including execute on Fable', async () => {
+  const mod = claudeMod({ model: 'fable' });
+  await mod.prompt();
+  await mod.bash('discuss');
+  assert.equal((await mod.bash('plan', 'gsdt-flow-next 1 --ui')).isEnd, undefined);
+  assert.equal((await mod.bash('execute', 'gsdt-flow-next 1 --ui')).isEnd, undefined);
+  await mod.turn();
+  assert.deepEqual(mod.scheduled, []);
 });
 
 test('Claude mod: a headless flow continues the turn and foregrounds ordinary step helpers', async () => {
@@ -217,17 +228,18 @@ test('freshSettings: env wins over codex_exec_model; 0/off/default/bad = none', 
 });
 
 /** a Codex rollout log: a turn_context, a flow-next call + output, token counts */
-function rollout(o: { tokens?: number; model?: string; flowOut?: string; typedAfter?: boolean; json?: boolean; pad?: number; real?: boolean } = {}): string {
+function rollout(o: { tokens?: number; model?: string; flowOut?: string; typedAfter?: boolean; json?: boolean; pad?: number; real?: boolean; manual?: boolean } = {}): string {
   const L = (type: string, payload: unknown) => JSON.stringify({ timestamp: '2026-12-12T10:00:00Z', type, payload });
   const lines = [L('session_meta', { id: 's', cwd: '/x' }), L('turn_context', { model: o.model ?? 'gpt-a' })];
   lines.push(L('event_msg', { type: 'user_message', message: '$gsdt-flow 7' }));
   lines.push(L('event_msg', { type: 'token_count', info: null }));
+  const command = o.manual ? 'gsdt-flow-next 7' : 'gsdt-flow-next 7 --auto';
   if (o.flowOut !== undefined && o.real) {
     // the shape a real codex-cli 0.177.3 log has: a custom tool call, the output in parts, one part JSON holding the text
-    lines.push(L('response_item', { type: 'custom_tool_call', name: 'exec', call_id: 'c1', status: 'completed', input: 'text(await tools.exec_command({cmd:"/usr/local/bin/gsdt-flow-next 7"}))\n' }));
+    lines.push(L('response_item', { type: 'custom_tool_call', name: 'exec', call_id: 'c1', status: 'completed', input: `text(await tools.exec_command({cmd:"/usr/local/bin/${command}"}))\n` }));
     lines.push(L('response_item', { type: 'custom_tool_call_output', call_id: 'c1', output: [{ type: 'input_text', text: 'Script completed\nWall time 0.4 seconds\nOutput:\n' }, { type: 'input_text', text: JSON.stringify({ chunk_id: 'c41299', wall_time_seconds: 0.25, exit_code: 0, original_token_count: 20, output: o.flowOut }) }] }));
   } else if (o.flowOut !== undefined) {
-    lines.push(L('response_item', { type: 'function_call', name: 'exec_command', call_id: 'c1', arguments: JSON.stringify({ cmd: 'gsdt-flow-next 7' }) }));
+    lines.push(L('response_item', { type: 'function_call', name: 'exec_command', call_id: 'c1', arguments: JSON.stringify({ cmd: command }) }));
     lines.push(L('response_item', { type: 'function_call_output', call_id: 'c1', output: o.flowOut }));
     // another command after it: not flow-next, does not count
     lines.push(L('response_item', { type: 'custom_tool_call', name: 'exec', call_id: 'c2', input: 'ls' }));
@@ -249,6 +261,7 @@ test('the Codex log: the context size and model from its end; the last flow-next
   assert.deepEqual(codexContext(`${tmp()}/none.jsonl`), { tokens: 0, model: '' });
   assert.equal(lastFresh(rollout({})), null, 'no flow-next in the log');
   assert.equal(lastFresh(rollout({ flowOut: 'step=plan\nrun=/gsd-plan-phase 7\n' })), null, 'no fresh= line');
+  assert.equal(lastFresh(rollout({ flowOut: 'step=plan\nfresh=plan\n', manual: true })), null, 'manual output cannot hand off');
   assert.deepEqual(lastFresh(rollout({ flowOut: 'Output:\nstep=plan\nfresh=plan\nrun=x\n' })), { step: 'plan', model: '', typedAfter: false });
   assert.deepEqual(lastFresh(rollout({ flowOut: 'step=execute\nfresh=execute model=gpt-x\n' })), { step: 'execute', model: 'gpt-x', typedAfter: false });
   assert.deepEqual(lastFresh(rollout({ real: true, flowOut: 'step=plan\nfresh=plan model=gpt-x\nrun=/gsd-plan-phase 7\nstop=end your turn\n' })), { step: 'plan', model: 'gpt-x', typedAfter: false }, 'the shape of a real log: the model has no stray backslash');
@@ -303,7 +316,7 @@ test('gsdt-flow-next: fresh= only with a live record, the caller\'s own note and
   const execR = phase({ '07-CONTEXT.md': '', '07-01-PLAN.md': '', '07-REVIEWS.md': '## Claude Review\n\nok\n\n## Codex Review\n\nok\n' });
   const cfg = `${tmp()}/config`;
   const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: cfg, CODEX_THREAD_ID: 'thread-1', PWD: undefined };
-  const run = (r: string, more: string[] = []) => flowNext(['7', '--repo', r, '--no-ui', ...more], env, r);
+  const run = (r: string, more: string[] = [], auto = true) => flowNext(['7', '--repo', r, '--no-ui', ...(auto ? ['--auto'] : []), ...more], env, r);
   const note = (tr: string, id = 'thread-1') => {
     mkdirSync(sessionsDir(env), { recursive: true });
     writeFileSync(`${sessionsDir(env)}/${id}.json`, JSON.stringify({ id, title: '', cwd: '/x', top: '/x', main: '/x', state: 'working', since: 1, updated: 1, last: '', transcript: tr, pid: 0, provider: 'codex' }));
@@ -327,16 +340,18 @@ test('gsdt-flow-next: fresh= only with a live record, the caller\'s own note and
   const big = run(planR);
   assert.equal(big.rc, 0);
   const lines = big.stdout.split('\n');
-  assert.deepEqual(lines.slice(0, 2), ['step=plan', 'fresh=plan model=gpt-a'], 'the model the session is on, read from its log');
+  assert.deepEqual(lines.slice(0, 2), ['step=plan', 'fresh=plan model=gpt-a ui=no'], 'the model comes from the log and the UI choice from the invocation');
   assert.ok(lines.includes('stop=this step starts in a fresh session: end your turn now with one short line ("starting a fresh session for plan") and do nothing else — do not run run=; gsdt-start reopens Codex on this step'), big.stdout);
   assert.ok(lines.some((l) => l.startsWith('run=/gsd-plan-phase 7')), 'run= stays for the next session');
   // the rest is what it always was
-  assert.equal(big.stdout.replace('fresh=plan model=gpt-a\n', '').replace(/^stop=.*\n/m, ''), plain.stdout.replace(/^stop=.*\n/m, ''));
+  assert.equal(big.stdout.replace('fresh=plan model=gpt-a ui=no\n', '').replace(/^stop=.*\n/m, ''), plain.stdout.replace(/^stop=.*\n/m, ''));
   assert.equal(big.stderr, plain.stderr);
   // --json: the keys; --all: never
   const j = JSON.parse(run(planR, ['--json']).stdout) as Record<string, string>;
-  assert.deepEqual([j.fresh, j.fresh_model], ['plan', 'gpt-a']);
+  assert.deepEqual([j.fresh, j.fresh_model, j.fresh_ui], ['plan', 'gpt-a', 'no']);
   assert.doesNotMatch(run(planR, ['--all']).stdout, /fresh/);
+  assert.doesNotMatch(run(planR, ['--checkpoint']).stdout, /fresh/);
+  assert.deepEqual(run(planR, [], false), plain, 'manual lookup inside a watched session');
   // a small context: as always
   note(rollout({ tokens: 50_000 }));
   same('small context');
@@ -361,7 +376,7 @@ test('gsdt-flow-next: fresh= only with a live record, the caller\'s own note and
   assert.match(ex0.stdout, /^step=execute\n/, ex0.stdout + ex0.stderr);
   note(rollout({ tokens: 20_000, model: 'gpt-a' }));
   record(execR, { execModel: 'gpt-x', startStep: 'plan' });
-  assert.match(run(execR).stdout, /^step=execute\nfresh=execute model=gpt-x\n/);
+  assert.match(run(execR).stdout, /^step=execute\nfresh=execute model=gpt-x ui=no\n/);
   note(rollout({ tokens: 20_000, model: 'gpt-x' }));
   assert.doesNotMatch(run(execR).stdout, /fresh/, 'already on the exec model');
   removeRecord(execR, env);

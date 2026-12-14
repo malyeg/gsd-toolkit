@@ -212,9 +212,10 @@ test('Claude attributes unique observed messages to tool-confirmed gates and pin
     assistant('m2', 20),
     assistant('m3', 30, [{ type: 'tool_use', id: 'research', name: 'Agent' }]),
     reply('unmatched', 'step=secure'),
-    assistant('m4', 40, [bash('gate-review', 'gsdt-flow-next 1 --json')]),
+    assistant('m4', 40, [bash('gate-review', 'gsdt-flow-next 1 --auto --json')]),
     reply('gate-review', '{"phase":"1","step":"review","run":"/gsd-review"}'),
-    assistant('m5', 50),
+    assistant('m5', 50, [bash('report-next', 'gsdt-flow-next 1 --checkpoint')]),
+    reply('report-next', 'checkpoint=next: replan\nstep=replan'),
     assistant('helper-m1', 80, [], 'research'),
     { type: 'result', session_id: 's', usage: { input_tokens: 150, output_tokens: 37 } },
   ];

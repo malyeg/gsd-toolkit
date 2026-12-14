@@ -250,18 +250,27 @@ describe('start mode (gsdt-start discuss/flow selection)', () => {
   gitOk(R, ['add', '.']);
   gitOk(R, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'planning']);
   const fake = ['--provider', 'custom', '--agent-command', 'fake-provider'];
-  it('gsdt-start defaults to the flow', () => {
-    const r = startP(R, [...fake, '--no-launch']);
-    assert.match(r.out, /fake-provider Drive.*GSD.*phase.*7/);
-  });
+  const oneStep = (...flags: string[]) => {
+    const r = startP(R, [...fake, ...flags, '--no-launch']);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /fake-provider Run.*gsdt-flow-next.*7.*one.*phase.*step/);
+    assert.match(r.out, /gsdt-flow-next.*7.*--checkpoint.*next.*gate.*pause/);
+    assert.doesNotMatch(r.out, /--auto\b/);
+  };
+  it('gsdt-start defaults to one flow step', () => oneStep());
   it('gsdt-start suppresses stale worker next steps', () => assert.ok(!startP(R, [...fake, '--no-launch']).out.includes('Open an agent session there')));
   it('gsdt-start honors start_mode = discuss', () => {
     writeFileSync(path.join(R, '.gsd.conf'), `${rd(path.join(R, '.gsd.conf'))}start_mode = discuss\n`);
     assert.match(startP(R, [...fake, '--no-launch']).out, /fake-provider Discuss.*GSD.*phase.*7/);
   });
-  it('--flow overrides start_mode = discuss', () => assert.match(startP(R, [...fake, '--flow', '--no-launch']).out, /fake-provider Drive.*GSD.*phase.*7/));
+  it('--flow overrides start_mode = discuss', () => oneStep('--flow'));
   it('--no-flow overrides earlier --flow', () => assert.match(startP(R, [...fake, '--flow', '--no-flow', '--no-launch']).out, /fake-provider Discuss.*GSD.*phase.*7/));
-  it('--flow overrides earlier --no-flow', () => assert.match(startP(R, [...fake, '--no-flow', '--flow', '--no-launch']).out, /fake-provider Drive.*GSD.*phase.*7/));
+  it('--flow overrides earlier --no-flow', () => oneStep('--no-flow', '--flow'));
+  it('--auto launches the automatic flow even when start_mode = discuss', () => {
+    const r = startP(R, ['--auto', '--provider', 'codex', '--no-launch']);
+    assert.equal(r.status, 0, r.out);
+    assert.ok(r.out.includes(String.raw`\$gsdt-flow\ 7\ --auto`), r.out);
+  });
 
   describe('bootstrap adapters and idempotence', () => {
     it('start prints selected session model', () => {

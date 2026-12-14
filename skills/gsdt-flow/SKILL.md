@@ -1,12 +1,12 @@
 ---
 name: gsdt-flow
-description: "Drive one GSD phase through the provider-neutral resumable order. Use when asked to run, continue, or inspect a phase end-to-end. gsdt-flow-next is the authoritative state machine and command-level guard."
+description: "Drive one GSD phase through the provider-neutral resumable order. Run one step by default, continue through successive steps with --auto, or preview the phase with --dry-run. gsdt-flow-next is the authoritative state machine and command-level guard."
 ---
 
 # gsdt-flow — one phase, in order, resumable
 
 Start this installed skill through the active provider's supported mechanism.
-Claude may use `/gsdt-flow [<N>]`; Codex uses `$gsdt-flow [<N>]`. The phase number is
+Claude may use `/gsdt-flow [<N>] [--auto]`; Codex uses `$gsdt-flow [<N>] [--auto]`. The phase number is
 optional: with none, `<N>` is the number in the current branch `phase-<N>-*`
 (precondition 1) — take it from there and never ask the user for it. The shell
 entrypoint is `gsdt-flow-next <N>` for every provider: always pass the number, also
@@ -36,7 +36,15 @@ same command resumes a half-finished phase after a crash or a `/clear`.
    never do phase work from the main checkout.
 2. `command -v gsdt-flow-next` exists (toolkit installed). If not, relay the install line from the toolkit README to the user.
 
-## The loop
+## Choose the scope of this invocation
+
+- **Default:** Run one current workflow step. Finish its required work, including its helpers and evidence. Report the result and the next step, then end the turn. Running the skill again resumes from the phase artifacts.
+- **`--auto`:** Run successive workflow steps until a required owner decision, a blocker, or `step=done`. Continue after a decision only when the owner supplies it. The flag applies to this invocation and its automatic session handoffs. A new invocation without the flag runs one step.
+- **`--dry-run`:** Show the remaining steps and stop, even if `--auto` is present.
+
+For example, `/gsdt-flow 7` runs the current step for phase 7. If it completes planning, report that review is next and stop. `/gsdt-flow 7 --auto` can start that review immediately and must still present its findings to the owner.
+
+## Run the current step
 
 On entry or after an interruption, run `gsdt-flow-next <N> --checkpoint` with
 the same UI flag as the session. Tell the user how many plans have summaries,
@@ -44,19 +52,19 @@ the current gate, and what you are doing next. Use the phase artifacts for this
 report even when the position or totals in STATE.md disagree.
 
 ```
-Bash: gsdt-flow-next <N> [--ui|--no-ui]
+Bash: gsdt-flow-next <N> [--ui|--no-ui] [--auto]
 ```
 
-Read `step=`, `run=`, `then=`, `stop=`, `note=`. Then:
+Pass `--auto` to an executable next-step query only when this skill was invoked with `--auto`. Omit it from checkpoint and preview queries. Never forward this flag to a GSD subskill.
+
+Read `step=`, `run=`, `then=`, `stop=`, and `note=`.
 
 A `fresh=<step>` line means this step starts in a fresh session: end your turn
 now with one short line ("starting a fresh session for <step>"), do nothing
 else, and do not run `run=`; the launcher opens a new session on this step.
 
-The order is already agreed: start each step without asking "shall I run
-it?". Pause only where a step needs the user's answer — the gates below,
-reached inside or at the end of a step. Ignore a GSD skill's own "next up"
-suggestion; `gsdt-flow-next` decides what comes next.
+Start the selected step immediately. Honor the approval gates below in both modes.
+A `then=` instruction that finishes the current step, such as committing its evidence, belongs to that step. If it starts a different step, apply the invocation mode before running it. When an invoked GSD skill reaches its next-step suggestion or configured auto-advance, return control to this driver before launching another step. Keep the project's GSD settings intact. `gsdt-flow-next` decides what comes next.
 
 Never end your turn while a helper of the step still runs (a planner, a
 checker, a reviewer): wait for its result. In a headless run (`claude -p`,
@@ -83,9 +91,7 @@ whole skill at that version and still have it in this session's context.
 Otherwise read the whole file at the path printed by `gsdt-rules skill <name>`.
 Reload after a version change, in a new session, or whenever the full skill or
 its version was lost, including after compaction. Keep the loaded version in
-your current context. Run `gsdt-flow-next <N>` again after every state change.
-Its current output determines the gate, even when the next step uses the same
-skill or has the same name.
+your current context. After a state change, consult the phase artifacts and the next-step query before doing further work. A changed gate is a stopping point in single-step mode, including when a fix reopens an earlier gate.
 
 Use `gsdt-domain` for `study`, `draft`, `gap-review`, `approve`, `keep` and
 `acceptance`, `gsdt-ux` for `design-system`, `layout` and `ui-look`, and
@@ -120,7 +126,7 @@ review and the owner's decision on its findings.
 | `ui-phase` | Invoke/follow `gsd-ui-phase <N>`, following `note=` (DESIGN.md and the chosen sketch). Start it at once — never ask whether to run it. Before asking for agreement on a narrow-screen promise the sketch has not demonstrated, use the smallest browser prototype that tests it. Check the narrowest required viewport, the required enlarged text, and the longest realistic content. Record the measurements and any resulting spec change. The yes to the screens is the next step, `ui-agree`. |
 | `ui-agree` | Resolve any plan deviation named in `note=` using the guidance below. Show the user the screens `<P>-UI-SPEC.md` describes, including what is on each page from top to bottom, the main button, and changes to the agreed design or chosen sketch. For a revised spec, show the changed behavior and evidence. If the owner already authorized that specific scope, cite their words. Otherwise **stop** and ask for agreement. Record the authorization with `gsdt-ui agree <N> --by "<who: their words>"`, then commit `<P>-UI-AGREED.md`. |
 | `plan` | Invoke/follow the `run=` command exactly, flags included. `--research` / `--skip-research` answers the research question up front so planning does not stop to ask; never add `--auto` (it chains into execute and skips the review). When `note=` names worked examples (`EX-<n>` of `<P>-SPEC.md`), each plan names the ones it builds, with the outcome it expects and the test that will prove it; `gsdt-reqs examples <N>` shows what is missing (with `flow = strict`, execute is refused until every example is in a plan). |
-| `review` | Run the configured independent review. Check each finding against the plans (real, partly real, wrong), then **stop**: show the user the findings, checked, before the replan; never fold a finding in on trust. Then replan with `--reviews`. If the review capability is unavailable, print the required next step and wait; do not treat the gate as complete. If the reviewer hit its usage limit (Codex: "hit your usage limit"), run `gsdt-codex-wait --wait-only` as a background job (a foreground call is cut off; it waits for the reset and keeps a Mac awake), delete a `<P>-REVIEWS.md` the failed review left, then run the step again. Exit 75 = it gave up: tell the user; the gate stays open. A review made by hand (a separate reviewer session) puts its findings under a `## <Reviewer> Review` heading, as gsd-core does: a file with no such section is no review — unless the phase is already past the review (a plan ran, or a plan was committed after it). |
+| `review` | Run the configured independent review. Check each finding against the plans (real, partly real, wrong), then **stop**: show the user the findings, checked, before the replan; never fold a finding in on trust. Replanning with `--reviews` belongs to the separate `replan` step. If the review capability is unavailable, print the required next step and wait; do not treat the gate as complete. If the reviewer hit its usage limit (Codex: "hit your usage limit"), run `gsdt-codex-wait --wait-only` as a background job (a foreground call is cut off; it waits for the reset and keeps a Mac awake), delete a `<P>-REVIEWS.md` the failed review left, then run the step again. Exit 75 = it gave up: tell the user; the gate stays open. A review made by hand (a separate reviewer session) puts its findings under a `## <Reviewer> Review` heading, as gsd-core does: a file with no such section is no review — unless the phase is already past the review (a plan ran, or a plan was committed after it). |
 | `replan` | Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked against the plans (real, partly real, wrong). If this session has not shown them (a new or cleared session), check them and show them now, and **stop** for the user. Then invoke/follow `gsd-plan-phase <N> --reviews`. Never fold a finding in on trust. |
 | `verifier` / `execute` | Invoke/follow `gsd-execute-phase <N>`; completed plans make it verifier-only. As each SUMMARY is written, run `gsd_run query uat.classify-coverage --summary <file>` and repair schema errors while the verification details are at hand. |
 | `summary-coverage` | Repair the named coverage blocks using the GSD Core SUMMARY template. Keep each deliverable’s test and latest result. Run the classifier again before continuing. A prose-only legacy SUMMARY can omit coverage. |
@@ -139,14 +145,16 @@ review and the owner's decision on its findings.
 
 For a phase with screens, compare each plan and its acceptance criteria with the agreed UI-SPEC when planning completes, when reviewing findings, and before execution. If a plan proposes a material change to the visible layout, a user interaction, or what passes a screen test, write `ui_deviation_from: <spec hash from UI-AGREED.md>` in that plan's frontmatter. Record the old behavior, proposed behavior, and evidence in the plan. This opens `ui-agree` even if the original spec is still unchanged. If the changed behavior is needed, revise the UI-SPEC and the affected plan and acceptance criteria together. Once they agree, record `ui_deviation_resolved: true` in the plan. If the plan returns to the agreed behavior, remove its deviation fields. Run `gsdt-flow-next` again before implementation.
 
-After every step: run `gsdt-flow-next` again. Loop until `step=done`.
+At the end of a step:
+- In single-step mode, run `gsdt-flow-next <N> --checkpoint` to identify what is next, report it and stop. If the step remains open, explain what it still needs. If the phase is done, print the finish line.
+- In `--auto` mode, honor any owner stop, then query `gsdt-flow-next <N> --auto` and follow the next step. Loop until `step=done`. Finishing or merging still requires the user's instruction.
 When this skill was started with `--ui` or `--no-ui` after the phase number,
 pass that flag to every `gsdt-flow-next` call.
 
-In Claude, the gsd-toolkit mod `gsdt-flow-fresh` may end the turn right after a
+In automatic mode on Claude, the gsd-toolkit mod `gsdt-flow-fresh` may end the turn right after a
 `gsdt-flow-next` call that names a new step, with a note `gsdt-flow-fresh: …
 Do nothing more in this turn.` Then do nothing more: the session is cleared (or,
-before `execute` on Fable, switched to Opus) and `/gsdt-flow` starts that step
+before `execute` on Fable, switched to Opus) and `/gsdt-flow <N> --auto` starts that step
 again. Nothing is lost: every step reads its inputs from the phase folder.
 Before executing a `then=` follow-up, validate that exact command too:
 `gsdt-worktree-guard --command <gsd-command> --args "<phase and flags>" --repo "$PWD"`.
@@ -229,8 +237,9 @@ nothing. This is the safe way to answer "what is left on phase N".
   can pause; in this loop, ignore it: the session compacts by itself
   (`compact_at`), and `gsdt-flow-next` rebuilds the state from the phase
   folder. Keep going — never stop to suggest `/clear`, `/gsd-pause-work` or
-  re-running this skill. After a compact, run `gsdt-flow-next <N>` and
-  continue from the step it names.
+  re-running this skill. After a compact, check the current gate and resume within
+  the original scope. If the single step is already complete, report the next
+  step and stop.
 - `gsdt-flow-next` may print `⚠ planning files over …` on stderr. It is not a
   stop either: tell the user once, in one line, and keep going.
 - One phase per session. For the next phase the user opens a new worktree

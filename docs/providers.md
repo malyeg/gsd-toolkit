@@ -10,7 +10,7 @@
 | Toolkit rules (`gsdt-rules`) | loaded by a user-level `SessionStart` hook (`gsdt-rules --hook`, every session source); the `CLAUDE.md` entry is the fallback | the same `SessionStart` hook in `~/.codex/hooks.json` (once approved with `/hooks`; it reads the payload's `cwd`); the `AGENTS.md` entry (run `gsdt-rules` first) is the fallback; custom has only the entry |
 | Desktop notifications (`gsdt-notify --hook`, set-up repos only) | `Notification`, `PreToolUse(AskUserQuestion)` | `PermissionRequest` (an approval prompt). Codex's own `tui.notifications` setting in `~/.codex/config.toml` also gives desktop notifications, with no toolkit hook |
 | Session tracking (`gsdt-list` "in flight", `gsdt-board`, `gsdt-repos`) | `UserPromptSubmit`, `Stop`, `SessionEnd` (+ the two above) → a note in `~/.config/gsd/sessions/`; a dead session is found by `CLAUDE_PID` | `UserPromptSubmit`, `Stop`, `PermissionRequest`, `SessionEnd` → the same note, marked `codex`. The note keeps the hook's parent process only when it is the window itself (a window started with `-c` overrides); in Codex's normal mode the parent is the shared daemon (`codex app-server … --managed-daemon`), so the note has no pid and is shown while any Codex window runs on the machine (`ps`; no `ps` or Windows: hidden after 3 days) |
-| Fresh context between flow steps | the `gsdt-flow-fresh` mod: a new step in a context of 100k tokens or more (`GSDT_FLOW_FRESH_MIN`) ends the turn, `/clear`, `/gsdt-flow <args>`; `GSDT_FLOW_FRESH=0` = off | `gsdt-start --flow --provider codex` in a terminal watches the window it opened (`src/flow-fresh.ts`): `gsdt-flow-next` prints `fresh=<step>` for a new step in a context of 100k tokens or more (read from the session's log), the agent ends its turn, and `gsdt-start` closes the window and opens a new one on the same phase. Same steps kept, same env names. Needs the toolkit's Codex hooks (approved with `/hooks`); not on Windows; a window opened by hand is never restarted; the closed session stays in `codex resume` |
+| Fresh context between flow steps | the `gsdt-flow-fresh` mod in `/gsdt-flow --auto`: a new step in a context of 100k tokens or more (`GSDT_FLOW_FRESH_MIN`) ends the turn, `/clear`, `/gsdt-flow <args>`; `GSDT_FLOW_FRESH=0` = off | `gsdt-start --auto --provider codex` in a terminal watches the window it opened (`src/flow-fresh.ts`): `gsdt-flow-next` prints `fresh=<step>` for a new step in a context of 100k tokens or more (read from the session's log), the agent ends its turn, and `gsdt-start` closes the window and opens a new one on the same phase in the same flow mode. Needs the toolkit's Codex hooks (approved with `/hooks`); not on Windows; a window opened by hand is never restarted; the closed session stays in `codex resume` |
 | Model before `execute` | the same mod: a Fable session gets `/model opus` (`GSDT_FLOW_EXEC_MODEL=<model>`, `0` = off) | the same watch: `execute` starts in a fresh session with `-m <model>` when `GSD_CODEX_EXEC_MODEL` or `codex_exec_model` names one and the session is on another (`GSDT_FLOW_EXEC_MODEL=0` = off here too; a model name in it is Claude's and is not used); later steps stay on it |
 | Skill file (an agent with no skill folder) | `gsdt-rules skill <name>` prints the path of a packaged skill's `SKILL.md` (`gsdt-domain skill` for `gsdt-domain`) | same |
 | Playwright MCP tip (`gsdt-doctor`, deep verify on, a project with screens) | a tip when no Playwright server is in the repo's `.mcp.json` or `~/.claude.json` (user-wide or this project's) | a tip, per agent in `providers`, when no `[mcp_servers.<name>]` of `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`) has `playwright` in its name; only the server names are read |
@@ -57,10 +57,12 @@ override. Empty entries, duplicate names, unknown names, and whitespace within
 the comma-separated list are rejected before worktree creation. Fix the list
 in `.gsd.conf`; `gsdt-doctor` reports invalid provider configuration as `T050`.
 
-By default, `gsdt-start` opens or prints the full `gsdt-flow` session, which
-resumes the phase at its first unfinished step from existing artifacts.
-`--no-flow` opens only the provider's discuss-phase prompt for one invocation;
-`start_mode = discuss` makes that the repo's default, and `--flow` overrides it.
+By default, `gsdt-start` opens or prints a `gsdt-flow` session that runs the
+first unfinished step, reports the next one, and waits. Invoke the skill again
+for the next step. Use `gsdt-start --auto` or pass `--auto` to the skill to
+continue until a required owner decision, a blocker, or completion. If the
+repo sets `start_mode = discuss`, `--flow` or `--auto` selects the phase flow.
+Use `--no-flow` to launch the provider's discuss-phase prompt directly.
 
 ### Gemini
 
@@ -107,7 +109,7 @@ paths without whitespace, not templates. Model IDs cannot contain whitespace.
 | Session provider | `--provider` (legacy `--agent` mapping), `GSD_PROVIDER`, first `providers` entry, legacy `provider`, deprecated `GSD_AGENT`, Claude compatibility default |
 | Executable | `--agent-command`, `GSD_AGENT_COMMAND`, `GSD_<PROVIDER>_COMMAND`, `<provider>_command`, legacy `agent_command` for repo default only, built-in name |
 | Model | `--model`, `GSD_MODEL`, `GSD_<PROVIDER>_MODEL`, `<provider>_model`, CLI default |
-| Start behavior | `--flow` / `--no-flow`, `start_mode`, `flow` default |
+| Start behavior | `--flow` / `--auto` / `--no-flow`, `start_mode`, one flow step by default |
 | Compact point | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` already exported (Claude), `GSD_COMPACT_AT`, `compact_at`, `300000` |
 
 Initialization persists the integration set selected by `--providers`; without
@@ -120,7 +122,7 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 | `claude_command`, `codex_command`, `custom_command` | Provider executable; custom requires one |
 | `claude_model`, `codex_model` | Optional model ID; `default` omits the flag |
 | `codex_helper_model` | Optional model ID for a fresh helper in a Codex session (a second gap review, a fallback reviewer, E1 of the look, the sketch try): `gsdt-rules helper` then shows `codex exec … -m <model>`. Not set or `default`: no `-m`, the session's model. A value that is not one model ID is left out, and `gsdt-rules helper` says so (doctor: T059, a warning) |
-| `codex_exec_model` | Optional model ID that `execute` gets in a Codex session opened by `gsdt-start --flow` (a fresh session with `-m <model>`; the steps after it stay on it). Not set or `default`: no switch. `GSD_CODEX_EXEC_MODEL=<model>` in `gsdt-start`'s environment wins (`0` or `off`, there or in `GSDT_FLOW_EXEC_MODEL`, = no switch; a model name in `GSDT_FLOW_EXEC_MODEL` is the Claude mod's and is never given to Codex); `GSDT_FLOW_FRESH=0` turns the fresh sessions off, `GSDT_FLOW_FRESH_MIN=<tokens>` moves the size (default 100000). A value that is not one model ID is no switch (doctor: T059, a warning) |
+| `codex_exec_model` | Optional model ID that `execute` gets in a Codex session opened by `gsdt-start --auto` (a fresh session with `-m <model>`; the steps after it stay on it). Not set or `default`: no switch. `GSD_CODEX_EXEC_MODEL=<model>` in `gsdt-start`'s environment wins (`0` or `off`, there or in `GSDT_FLOW_EXEC_MODEL`, = no switch; a model name in `GSDT_FLOW_EXEC_MODEL` is the Claude mod's and is never given to Codex); `GSDT_FLOW_FRESH=0` turns the fresh sessions off, `GSDT_FLOW_FRESH_MIN=<tokens>` moves the size (default 100000). A value that is not one model ID is no switch (doctor: T059, a warning) |
 | `review_provider` | Independent reviewer: `claude`, `codex`, `agy` (gsd-core's Antigravity lane: Gemini models), or `custom`. `agy` is a reviewer only, not a session provider. Not set: the other agent than the one that runs the session (`claude` in a Codex session, `codex` in a Claude session or one not known). Set to the session's own agent: it is used, with a warning (see below) |
 | `start_mode` | `flow` (default) or `discuss` |
 | `session_name` | `on` (default) or `off`. On: a launched Claude session is named `<prefix>-<N>-<slug>` (`claude --name`; `phase-` and an old `tk-<id>` tag dropped, cut to 48 characters; `gsdt-init`: `<prefix>-planning`; a batch: `<prefix>-batch-…`). Env `GSD_SESSION_NAME` wins. Codex and custom: nothing |

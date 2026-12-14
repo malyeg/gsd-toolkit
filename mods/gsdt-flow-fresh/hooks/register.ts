@@ -2,7 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 // gsdt-flow-fresh — part of gsd-toolkit, installed by gsdt-setup.
 //
-// /gsdt-flow runs a phase step after step in one session, and each step used to
+// /gsdt-flow --auto runs a phase step after step, and each step used to
 // start with everything the earlier ones left in the context (often 100–240k
 // tokens), re-read on every call. A step needs none of it: it reads its inputs
 // from the phase folder, and gsdt-flow-next rebuilds where the phase is.
@@ -13,8 +13,8 @@ import type { EngineInterface, Register } from 'claude-code'
 // session asks gsdt-flow-next again and starts that step fresh.
 //
 // Only a session that runs the flow itself: /gsdt-flow was typed (or the gsdt-flow skill
-// called) in it. A session that runs gsdt-flow-next only to look (a driver, a check in
-// another repo) is left alone. Nor a headless run (`claude -p`, the SDK): nobody is there
+// called) in it, and the lookup must carry --auto. A manual lookup leaves the turn alone.
+// Nor a headless run (`claude -p`, the SDK): nobody is there
 // to type, so the turn would only end empty, with no /clear and /gsdt-flow after it.
 // In a headless flow step, run local Agent helpers in the foreground instead.
 //
@@ -38,7 +38,7 @@ const EXEC_MODEL = 'opus'
 const EXEC_STEP = 'execute'
 /** Match the local flow call and an optional trailing redirect, without carrying
  *  the redirect into the restarted skill. Reject compound commands and --repo. */
-const FLOW_NEXT = /^[ \t]*gsdt-flow-next[ \t]+([0-9]+(?:\.[0-9]+)*(?:[ \t]+--(?:no-)?ui)?)(?:[ \t]+[0-9]*>[ \t]*(?:&[0-9]+|[\w./-]+))?[ \t]*$/
+const FLOW_NEXT = /^[ \t]*gsdt-flow-next[ \t]+([0-9]+(?:\.[0-9]+)*(?:[ \t]+--(?:auto|ui|no-ui))*)(?:[ \t]+[0-9]*>[ \t]*(?:&[0-9]+|[\w./-]+))?[ \t]*$/
 /** the flow skill's name: `gsdt-flow`, or a plugin's `<plugin>:gsdt-flow` */
 const FLOW_SKILL = /^(?:[^:\s]+:)?gsdt-flow$/
 
@@ -97,10 +97,18 @@ export const register: Register = on => {
     const id = await $.session.id()
     const session = sessions.get(id)
     if (session === undefined || await currentWorktree($) !== session.worktree) return ran
+    const headless = (await $.session.surfaces()).length === 0
+    // Manual calls may establish the active step for headless helper handling.
+    // They must never enqueue a handoff, or leave an earlier handoff armed.
+    if (!args.split(' ').includes('--auto')) {
+      if (headless) session.lastStep = step
+      session.pending = undefined
+      return ran
+    }
     const before = session.lastStep
     session.lastStep = step
     // Headless runs cannot start /clear and /gsdt-flow after ending the turn.
-    if ((await $.session.surfaces()).length === 0) return ran
+    if (headless) return ran
     const model = await execModel(step, before)
     const clear = await freshWanted(step, before)
     if (!clear && model === undefined) return ran

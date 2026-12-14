@@ -96,7 +96,7 @@ gsdt-init                # asks: screens, study the business;
 
 # 3. Work on a phase
 gsdt-start -p 1          # an existing phase; or: gsdt-start -n "description" for new work
-# ... the agent session runs the phase flow in the worktree ...
+# ... run /gsdt-flow again for each next step (Codex: $gsdt-flow) ...
 gsdt-finish              # test, merge, push, remove the worktree
 
 # Any time
@@ -111,6 +111,12 @@ gsdt-doctor              # what is wrong, and how to fix it
 > → `gsdt-start`, …); `gsd-*` is gsd-core's prefix. Run the old `gsd-update`
 > one last time, then in each repo `gsdt-migrate` (shows the changes),
 > `gsdt-migrate --apply`, and commit. See [docs/migration.md](docs/migration.md#0100-commands-renamed-to-gsdt-).
+
+`gsdt-start` opens the current step by default. After it finishes, the agent
+shows what comes next and waits. Run `/gsdt-flow [N]` again to take that step
+(Codex: `$gsdt-flow [N]`). Add `--auto` to the skill or to `gsdt-start` to keep
+going until a required owner decision, a blocker, or the phase is done. Pass
+`--auto` again when starting a new run in that mode.
 
 Every command has `--help`. The full order of a phase, and which steps run
 in the worktree vs the main checkout, is in
@@ -137,7 +143,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 | Command | What it does |
 |---|---|
 | `gsdt-init` | Sets up a repo from zero, then opens the session that writes the plan (`/gsd-new-project`, or `/gsd-ingest-docs` when docs exist). It asks whether the project has screens and whether the agent should study the business before each phase (on yes it seeds the knowledge base right after the plan). A new project's roadmap starts with reserved phases: "Foundation" in a repo with no code yet, then "Design system" in a project with screens. The session is told, and `gsdt-init` checks the roadmap when it closes. |
-| `gsdt-start` | Claims a phase and opens a session in its worktree. `-n "desc"` for a new phase, `-p <N>` for an existing one, `--insert <N>` for a hotfix, `--brief <file>` to save the agreed brief in the phase, `--provider <name>` to pick the agent. |
+| `gsdt-start` | Claims a phase and opens a session in its worktree. `-n "desc"` for a new phase, `-p <N>` for an existing one, `--insert <N>` for a hotfix, `--brief <file>` to save the agreed brief in the phase, `--provider <name>` to pick the agent, `--auto` to continue through the flow until owner input, a blocker, or completion. |
 | `gsdt-list` | Shows every phase: number, plans done, stage, worktree. Under the table, what is in flight: each attached phase's next step, and each Claude session of the repo — working, or your turn (with the question it stopped on). Read-only. `--milestones` lists the milestones (archived ones, then the current one); `--milestone v1.0` shows one's phases. |
 | `gsdt-board` | A page in your browser with every GSD repo: one card each with how many phases are done, the phases in work and their next step, and on top what is waiting on you. Refreshes itself every 15 s. Read-only; Ctrl-C stops it. |
 | `gsdt-finish` | Tests, merges into the base branch, pushes, then removes the worktree and branch. `--pr` opens a GitHub PR instead. |
@@ -176,7 +182,7 @@ words instead of typing commands:
 | Skill | Use it to |
 |---|---|
 | `gsdt-worktrees` | Start, finish, list or set up phases with the commands above. |
-| `gsdt-flow` | Run or resume one phase from start to finish, step by step. |
+| `gsdt-flow` | Run the current phase step, then report what comes next. Use `--auto` to continue through subsequent steps until owner input, a blocker, or completion. |
 | `gsdt-doctor` | Run `gsdt-doctor` and fix what it finds, asking first. |
 | `gsdt-tracker` | Read, update, create or search ClickUp tickets with the standalone `gsdt-tracker`. |
 | `gsdt-batch` | Run a batch of small tasks (started with `gsdt-batch`). |

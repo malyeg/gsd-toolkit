@@ -11,6 +11,10 @@ becomes its release notes.
 
 Fixes from a test run of a new project (Claude and Codex).
 
+- `gsdt-flow` runs the current step and reports what comes next. Pass `--auto` to
+  the skill or `gsdt-start` to continue until required owner input, a blocker,
+  or completion. The flag applies to that run only.
+
 - Flow steps can reuse a skill already available in the current context after checking
   its content version. Failed requirements reviews print a local diagnostics path.
 - The UI approval sheet and acceptance walk stay available in the local clone after

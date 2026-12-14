@@ -56,7 +56,7 @@ What it does:
     gsdt-notify (gsdt-list sees the session; a notification when it waits for your approval).
     Codex runs them only after you approve them once: open Codex and type /hooks
   - Claude: adds the gsdt-flow-fresh mod to CLAUDE_CODE_PLUGIN_DIRS in ~/.claude/settings.json
-    (your other folders kept): each /gsdt-flow step of a phase starts in a cleared
+    (your other folders kept): /gsdt-flow --auto can start a step in a cleared
     session (GSDT_FLOW_FRESH=0 turns it off), and a Fable session switches to Opus
     before the execute step (GSDT_FLOW_EXEC_MODEL=0 turns that off)
   - installs gsd-core (npx) for each agent that has none
@@ -468,7 +468,7 @@ export function userHook(provider: string, mode: 'on' | 'off', binDir: string, p
     out(`✔ ${provider} user hook: /gsd-new-project only after gsdt-init → ${settings}\n`);
     out(`✔ ${provider} user hook: sessions in a set-up repo load gsdt-rules → ${settings}\n`);
     out(`✔ ${provider} user hook: a session waiting for you in a set-up repo shows a notification (gsdt-notify) → ${settings}\n`);
-    if (modOn) out(`✔ ${provider}: each /gsdt-flow step starts in a cleared session (the gsdt-flow-fresh mod) → ${settings}\n`);
+    if (modOn) out(`✔ ${provider}: /gsdt-flow --auto can start steps in a cleared session (the gsdt-flow-fresh mod) → ${settings}\n`);
   } else if (next !== text) {
     out(`✂ ${provider} user hook removed from ${settings}\n`);
   }
