@@ -9,8 +9,6 @@ becomes its release notes.
 
 ## Unreleased
 
-- Toolkit projects require test-driven development for behavior changes. Project creation and phase start enable TDD, including in existing projects where it was previously disabled.
-
 Fixes from a test run of a new project (Claude and Codex).
 
 - Flow steps can reuse a skill already available in the current context after checking
@@ -41,6 +39,12 @@ Fixes from a test run of a new project (Claude and Codex).
 - Phase attach applies missing TDD, deep verification and interaction-capture defaults in the
   phase worktree. If Git rejects the commit, attach restores the original config so the
   next attach can retry. It preserves intervening edits and reports them for review.
+
+## 0.28.0
+
+- Toolkit projects enable test-driven development during setup. Starting or reattaching to a phase enables TDD when the setting was missing or disabled.
+- Managed planning and execution require `workflow.tdd_mode: true` in the phase worktree. For behavior changes, including bug fixes and delegated tasks, run a focused test and confirm the intended failure before implementing the change. Rerun the test and record both outcomes.
+- The launcher respects Git ignore rules and preserves unrelated settings. If uncommitted config changes prevent it from enabling TDD safely, it explains how to resolve them.
 
 ## 0.27.1
 
