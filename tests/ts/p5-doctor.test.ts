@@ -197,8 +197,11 @@ const norm = (s: string, W: string): string => subst(s, W, '<W>').replace(new Re
 const only = process.env.P5_ONLY ? new RegExp(process.env.P5_ONLY) : null;
 
 /** one run as text: exit code, stdout, stderr (the world's root dir is <W>) */
-const runText = (argv: string[], r: { out: string; err: string; rc: number }, W: string): string =>
-  norm(`run [${argv.join(' ')}]\nrc=${r.rc}\n--- stdout\n${r.out}--- stderr\n${r.err}`, W);
+const runText = (argv: string[], r: { out: string; err: string; rc: number }, W: string): string => {
+  // macOS Git can emit this warning when sandboxed.
+  const err = r.err.replace(/^git: warning: confstr\(\) failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using \/tmp instead\r?\n/gm, '');
+  return norm(`run [${argv.join(' ')}]\nrc=${r.rc}\n--- stdout\n${r.out}--- stderr\n${err}`, W);
+};
 /** the files left behind, readable: a path line, then its content (a long file as its length + sha1) */
 const filesText = (W: string): string => {
   const snap = snapshot(W);
@@ -593,6 +596,13 @@ const S: Sc[] = [
     expect: /not reachable/,
   },
 ];
+
+test('doctor golden excludes the macOS Git temp directory warning', () => {
+  const warning = "git: warning: confstr() failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead\n";
+  const out = 'doctor output\n';
+  const err = 'git: warning: another diagnostic\n';
+  assert.equal(runText([], { out, err: warning + err, rc: 1 }, '/example/world'), runText([], { out, err, rc: 1 }, '/example/world'));
+});
 
 // each scenario is a test of its own (the goldens are saved per test, so they run one at a time)
 for (const sc of S) {

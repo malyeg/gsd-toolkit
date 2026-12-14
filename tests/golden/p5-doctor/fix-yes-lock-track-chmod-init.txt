@@ -126,7 +126,6 @@ Changed files (not committed — review with git diff, then commit):
   ?? scripts/gsdt-planning-repair.sh
   ?? scripts/hooks/
 --- stderr
-git: warning: confstr() failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead
 
 @@@ 2 @@@
 ### home/.config/gsd/repos

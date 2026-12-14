@@ -1332,7 +1332,7 @@ describe('the gsdt-idea skill — the step before gsdt-start', () => {
     has('flow skill: discuss starts from <P>-BRIEF.md', read(FLOW), 'First read `<P>-BRIEF.md`');
     has('…or a saved <P>-TICKET.md', read(FLOW), 'in a phase from before, `<P>-TICKET.md`');
     hasnt('flow skill: no ticket step', read(FLOW), '| `ticket` |');
-    has('the toolkit rules (gsdt-rules) send an idea to the skill', rulesText('off'), 'run the\n`gsdt-idea` skill on it first');
+    has('the toolkit rules send a rough idea to the skill before a phase claim', rulesText('off'), /rough idea[^.]*`gsdt-idea`[^.]*before claiming a phase/i);
   });
 });
 
