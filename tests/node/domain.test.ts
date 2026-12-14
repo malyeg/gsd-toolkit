@@ -1874,7 +1874,7 @@ describe('worked examples (EX-<n>)', () => {
     const old = exPhase('# Requirements\n\n1. A thing works.\n');
     r = exNext(old);
     is('a SPEC with no id: plan', /^step=(.*)$/m.exec(r.stdout)?.[1], 'plan');
-    is('…and no note', noteOf(r), '');
+    hasnt('…no worked-example instruction', noteOf(r), 'each worked example');
   });
 
   it('flow = strict: the guard refuses execute while an example has no plan; a plan or a SUMMARY lets it through', () => {

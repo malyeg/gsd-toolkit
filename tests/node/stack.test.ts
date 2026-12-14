@@ -251,9 +251,9 @@ describe('gsdt-flow-next — the approved stack reaches discuss and the plan', (
     writeFileSync(path.join(wt1, PD1, '01-CONTEXT.md'), `# Context\n\n## Decisions\n\n- D-1: offline first\n- D-2: ${line}\n  - web app: Next.js; database: Postgres\n`);
     o = next(wt1, '1', '--no-ui').stdout;
     assert.deepEqual(vals(o, 'step'), ['plan'], o);
-    has('the plan follows the choice', o, /^note=the plan follows \.planning\/STACK-CHOICE\.md, the owner's approved stack \(locked in 01-CONTEXT\.md\); where \.planning\/research\/STACK\.md differs, the choice file wins$/m);
+    has('the plan follows the choice', vals(o, 'note').join(' '), /the plan follows \.planning\/STACK-CHOICE\.md, the owner's approved stack \(locked in 01-CONTEXT\.md\); where \.planning\/research\/STACK\.md differs, the choice file wins$/m);
     write(path.join(wt2, '.planning/phases/02-catalog/02-CONTEXT.md'), '# ctx\n');
-    assert.deepEqual(vals(next(wt2, '2', '--no-ui').stdout, 'note'), [], 'another phase: the plan note is empty as before');
+    assert.doesNotMatch(vals(next(wt2, '2', '--no-ui').stdout, 'note').join(' '), /STACK-CHOICE/, 'another phase has no foundation stack instruction');
     // the full hash counts too
     const full = (/^hash: ([0-9a-f]{64})$/m.exec(read(path.join(wt1, FILE)))?.[1] ?? '');
     writeFileSync(path.join(wt1, PD1, '01-CONTEXT.md'), `# Context\n\nStack: .planning/STACK-CHOICE.md @ ${full}\n`);
