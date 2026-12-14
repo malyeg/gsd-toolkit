@@ -917,6 +917,7 @@ describe('provider-neutral guard and doctor', () => {
       gitOk(R, ['checkout', '-q', '-b', 'phase-7-test']);
       mkdirSync(path.join(R, '.planning', 'phases', '07-test'), { recursive: true });
       writeFileSync(path.join(R, '.gsd.conf'), `providers = ${p}\nflow = strict\ninstall = none\n`);
+      writeFileSync(path.join(R, '.planning', 'config.json'), '{"workflow":{"tdd_mode":true}}');
       assert.equal(guard(), 2);
     });
     it(`${p} strict flow permits completed discuss`, () => {

@@ -53,8 +53,9 @@ Providers   : claude (default: claude)
 ✅ provider-neutral GSD workflow installed (default: claude)
 Next: gsdt-init --no-launch (preserves claude), or gsdt-start -n "<desc>"
 
+✔ TDD mode enabled in .planning/config.json (workflow.tdd_mode)
 • <W>/repo already has GSD planning state (.planning/ROADMAP.md) —
-  workflow files were repaired/synced, planning state left untouched.
+  workflow files were repaired/synced and TDD mode is enabled.
 
 Review the tracked changes with:  git -C <W>/repo diff
 Also set, and NOT visible to git diff (per clone, not versioned):
@@ -102,6 +103,7 @@ Changed files (not committed — review with git diff, then commit):
   ?? .claude/
   ?? .gitattributes
   ?? .gsd/
+  ?? .planning/config.json
   ?? CLAUDE.md
   ?? scripts/
 --- stderr
@@ -205,6 +207,13 @@ worktrees `../repo-worktrees/`.
 ### Phase 1: One
 
 ### Phase 2: Two
+
+### repo/.planning/config.json
+{
+  "workflow": {
+    "tdd_mode": true
+  }
+}
 
 ### repo/CLAUDE.md
 

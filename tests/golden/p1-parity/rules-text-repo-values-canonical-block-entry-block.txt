@@ -2,11 +2,9 @@
 # rulesText on
 # GSD worktree workflow
 
-The shell commands are the source of truth. One feature equals one phase and
-worktree. Several configured providers may hand the same phase between their
-sessions; only one session may mutate that worktree at a time. Run `gsdt-list`
-before claiming work; attach or hand off with
-`gsdt-start -p <N>` or claim new work with `gsdt-start -n "<desc>"`.
+The shell commands are the source of truth. One phase and worktree per feature;
+one writer per worktree across providers. Run `gsdt-list` before claiming.
+Attach or hand off with `gsdt-start -p <N>`; claim with `gsdt-start -n "<desc>"`.
 
 Use `gsdt-flow` for one step, then show the next. Continue only with `--auto`.
 Run `gsdt-flow-next <N>` before every phase action:
@@ -22,26 +20,20 @@ the final action because it removes the worktree. Provider hooks are early
 feedback only; `gsdt-flow-next` invokes the mandatory neutral guard. Arbitrary
 shell commands outside GSD are outside this enforcement boundary.
 
-Use test-driven development for every new or changed software behavior, including
-bug fixes and quick or delegated tasks. Set workflow.tdd_mode to true when
-creating the GSD project config. In phase plans mark behavioral tasks for TDD.
-Run a focused test first and see it fail for the intended reason, implement the
-change, run the test to green, then refactor. Record the test command and both
-outcomes in the task summary. For a documentation-only task, check the document.
+Set workflow.tdd_mode to true. For each behavior change, including quick and
+delegated fixes, see a focused test fail for the intended reason before coding.
+Run it to green, then refactor. Record the command and results.
 
 For several quick tasks or a fix brief, tell the user to run
 `gsdt-batch '<task list or brief>'` in a terminal (the script, not the skill):
 it makes a `batch-*` worktree and a fresh, cheaper session there. Never
 `/gsd-quick-batch`. `/gsdt-batch` only works inside a `batch-*` worktree.
 
-An idea or a rough requirement is not ready for `gsdt-start`: run the
-`gsdt-idea` skill on it first. It talks it through, claims nothing, and
-ends with an agreed brief and the command to start.
+For a rough idea, use `gsdt-idea` to agree the brief before claiming a phase.
 
-Try it before you show it: never show the user a new or changed screen, or ask
-them to test one, before you have opened it yourself in a headless browser
-(Playwright), used its main path and looked at the result. This holds in a
-phase, a quick task, a batch and plain chat. Then say what you checked, and ask
+Try it before you show it: open changed screens in headless Playwright, use
+the main path and inspect the result before asking the user to try it. This
+includes phase, quick, batch and plain chat. Report what you checked; ask
 only about what you could not check.
 
 Screens: every screen uses the design system in `.planning/design/DESIGN.md`
@@ -89,11 +81,9 @@ summary. A note that says "own phase" or "later" with neither is lost work.
 # rulesText off
 # GSD worktree workflow
 
-The shell commands are the source of truth. One feature equals one phase and
-worktree. Several configured providers may hand the same phase between their
-sessions; only one session may mutate that worktree at a time. Run `gsdt-list`
-before claiming work; attach or hand off with
-`gsdt-start -p <N>` or claim new work with `gsdt-start -n "<desc>"`.
+The shell commands are the source of truth. One phase and worktree per feature;
+one writer per worktree across providers. Run `gsdt-list` before claiming.
+Attach or hand off with `gsdt-start -p <N>`; claim with `gsdt-start -n "<desc>"`.
 
 Use `gsdt-flow` for one step, then show the next. Continue only with `--auto`.
 Run `gsdt-flow-next <N>` before every phase action:
@@ -109,26 +99,20 @@ the final action because it removes the worktree. Provider hooks are early
 feedback only; `gsdt-flow-next` invokes the mandatory neutral guard. Arbitrary
 shell commands outside GSD are outside this enforcement boundary.
 
-Use test-driven development for every new or changed software behavior, including
-bug fixes and quick or delegated tasks. Set workflow.tdd_mode to true when
-creating the GSD project config. In phase plans mark behavioral tasks for TDD.
-Run a focused test first and see it fail for the intended reason, implement the
-change, run the test to green, then refactor. Record the test command and both
-outcomes in the task summary. For a documentation-only task, check the document.
+Set workflow.tdd_mode to true. For each behavior change, including quick and
+delegated fixes, see a focused test fail for the intended reason before coding.
+Run it to green, then refactor. Record the command and results.
 
 For several quick tasks or a fix brief, tell the user to run
 `gsdt-batch '<task list or brief>'` in a terminal (the script, not the skill):
 it makes a `batch-*` worktree and a fresh, cheaper session there. Never
 `/gsd-quick-batch`. `/gsdt-batch` only works inside a `batch-*` worktree.
 
-An idea or a rough requirement is not ready for `gsdt-start`: run the
-`gsdt-idea` skill on it first. It talks it through, claims nothing, and
-ends with an agreed brief and the command to start.
+For a rough idea, use `gsdt-idea` to agree the brief before claiming a phase.
 
-Try it before you show it: never show the user a new or changed screen, or ask
-them to test one, before you have opened it yourself in a headless browser
-(Playwright), used its main path and looked at the result. This holds in a
-phase, a quick task, a batch and plain chat. Then say what you checked, and ask
+Try it before you show it: open changed screens in headless Playwright, use
+the main path and inspect the result before asking the user to try it. This
+includes phase, quick, batch and plain chat. Report what you checked; ask
 only about what you could not check.
 
 Asking the user (a decision, an approval, a discuss question): one question
@@ -157,11 +141,9 @@ summary. A note that says "own phase" or "later" with neither is lost work.
 # rulesText 
 # GSD worktree workflow
 
-The shell commands are the source of truth. One feature equals one phase and
-worktree. Several configured providers may hand the same phase between their
-sessions; only one session may mutate that worktree at a time. Run `gsdt-list`
-before claiming work; attach or hand off with
-`gsdt-start -p <N>` or claim new work with `gsdt-start -n "<desc>"`.
+The shell commands are the source of truth. One phase and worktree per feature;
+one writer per worktree across providers. Run `gsdt-list` before claiming.
+Attach or hand off with `gsdt-start -p <N>`; claim with `gsdt-start -n "<desc>"`.
 
 Use `gsdt-flow` for one step, then show the next. Continue only with `--auto`.
 Run `gsdt-flow-next <N>` before every phase action:
@@ -177,26 +159,20 @@ the final action because it removes the worktree. Provider hooks are early
 feedback only; `gsdt-flow-next` invokes the mandatory neutral guard. Arbitrary
 shell commands outside GSD are outside this enforcement boundary.
 
-Use test-driven development for every new or changed software behavior, including
-bug fixes and quick or delegated tasks. Set workflow.tdd_mode to true when
-creating the GSD project config. In phase plans mark behavioral tasks for TDD.
-Run a focused test first and see it fail for the intended reason, implement the
-change, run the test to green, then refactor. Record the test command and both
-outcomes in the task summary. For a documentation-only task, check the document.
+Set workflow.tdd_mode to true. For each behavior change, including quick and
+delegated fixes, see a focused test fail for the intended reason before coding.
+Run it to green, then refactor. Record the command and results.
 
 For several quick tasks or a fix brief, tell the user to run
 `gsdt-batch '<task list or brief>'` in a terminal (the script, not the skill):
 it makes a `batch-*` worktree and a fresh, cheaper session there. Never
 `/gsd-quick-batch`. `/gsdt-batch` only works inside a `batch-*` worktree.
 
-An idea or a rough requirement is not ready for `gsdt-start`: run the
-`gsdt-idea` skill on it first. It talks it through, claims nothing, and
-ends with an agreed brief and the command to start.
+For a rough idea, use `gsdt-idea` to agree the brief before claiming a phase.
 
-Try it before you show it: never show the user a new or changed screen, or ask
-them to test one, before you have opened it yourself in a headless browser
-(Playwright), used its main path and looked at the result. This holds in a
-phase, a quick task, a batch and plain chat. Then say what you checked, and ask
+Try it before you show it: open changed screens in headless Playwright, use
+the main path and inspect the result before asking the user to try it. This
+includes phase, quick, batch and plain chat. Report what you checked; ask
 only about what you could not check.
 
 Screens: every screen uses the design system in `.planning/design/DESIGN.md`
@@ -244,11 +220,9 @@ summary. A note that says "own phase" or "later" with neither is lost work.
 # rulesText x
 # GSD worktree workflow
 
-The shell commands are the source of truth. One feature equals one phase and
-worktree. Several configured providers may hand the same phase between their
-sessions; only one session may mutate that worktree at a time. Run `gsdt-list`
-before claiming work; attach or hand off with
-`gsdt-start -p <N>` or claim new work with `gsdt-start -n "<desc>"`.
+The shell commands are the source of truth. One phase and worktree per feature;
+one writer per worktree across providers. Run `gsdt-list` before claiming.
+Attach or hand off with `gsdt-start -p <N>`; claim with `gsdt-start -n "<desc>"`.
 
 Use `gsdt-flow` for one step, then show the next. Continue only with `--auto`.
 Run `gsdt-flow-next <N>` before every phase action:
@@ -264,26 +238,20 @@ the final action because it removes the worktree. Provider hooks are early
 feedback only; `gsdt-flow-next` invokes the mandatory neutral guard. Arbitrary
 shell commands outside GSD are outside this enforcement boundary.
 
-Use test-driven development for every new or changed software behavior, including
-bug fixes and quick or delegated tasks. Set workflow.tdd_mode to true when
-creating the GSD project config. In phase plans mark behavioral tasks for TDD.
-Run a focused test first and see it fail for the intended reason, implement the
-change, run the test to green, then refactor. Record the test command and both
-outcomes in the task summary. For a documentation-only task, check the document.
+Set workflow.tdd_mode to true. For each behavior change, including quick and
+delegated fixes, see a focused test fail for the intended reason before coding.
+Run it to green, then refactor. Record the command and results.
 
 For several quick tasks or a fix brief, tell the user to run
 `gsdt-batch '<task list or brief>'` in a terminal (the script, not the skill):
 it makes a `batch-*` worktree and a fresh, cheaper session there. Never
 `/gsd-quick-batch`. `/gsdt-batch` only works inside a `batch-*` worktree.
 
-An idea or a rough requirement is not ready for `gsdt-start`: run the
-`gsdt-idea` skill on it first. It talks it through, claims nothing, and
-ends with an agreed brief and the command to start.
+For a rough idea, use `gsdt-idea` to agree the brief before claiming a phase.
 
-Try it before you show it: never show the user a new or changed screen, or ask
-them to test one, before you have opened it yourself in a headless browser
-(Playwright), used its main path and looked at the result. This holds in a
-phase, a quick task, a batch and plain chat. Then say what you checked, and ask
+Try it before you show it: open changed screens in headless Playwright, use
+the main path and inspect the result before asking the user to try it. This
+includes phase, quick, batch and plain chat. Report what you checked; ask
 only about what you could not check.
 
 Screens: every screen uses the design system in `.planning/design/DESIGN.md`
