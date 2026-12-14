@@ -11,13 +11,6 @@ becomes its release notes.
 
 Fixes from a test run of a new project (Claude and Codex).
 
-- `gsdt-flow` runs the current step and reports what comes next. Pass `--auto` to
-  the skill or `gsdt-start` to continue until required owner input, a blocker,
-  or completion. The flag applies to that run only.
-- Technical planning starts with the approved scope and project checks. A
-  consequential unknown can trigger focused research. Product questions carry
-  the requested comparison evidence and a recommendation on the first ask.
-
 - Flow steps can reuse a skill already available in the current context after checking
   its content version. Failed requirements reviews print a local diagnostics path.
 - The UI approval sheet and acceptance walk stay available in the local clone after
@@ -46,6 +39,12 @@ Fixes from a test run of a new project (Claude and Codex).
 - Phase attach applies missing TDD, deep verification and interaction-capture defaults in the
   phase worktree. If Git rejects the commit, attach restores the original config so the
   next attach can retry. It preserves intervening edits and reports them for review.
+
+## 0.27.0
+
+- `/gsdt-flow` runs one step by default. Use `/gsdt-flow --auto` in a session or `gsdt-start -p <N> --flow --auto` from a terminal to continue through successive steps until owner input, a blocker or completion.
+- Planning starts from approved requirements, project code and tests. It reuses completed research and skips a separate research pass by default. For a consequential technical question, use `gsdt-flow-next <N> --research` when project research is enabled.
+- Before asking about an open product decision, the domain and flow skills check earlier decisions, present the requested comparison evidence or explain gaps, and recommend an outcome. Planners and reviewers check worked examples against the agreed scope.
 
 ## 0.26.0
 
