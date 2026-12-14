@@ -9,8 +9,6 @@ becomes its release notes.
 
 ## Unreleased
 
-- Worked-example checks report numeric values or units that disagree with the approved spec in a plan or test. Strict flow flags contradictory plans before execution.
-
 Fixes from a test run of a new project (Claude and Codex).
 
 - Flow steps can reuse a skill already available in the current context after checking
@@ -41,6 +39,11 @@ Fixes from a test run of a new project (Claude and Codex).
 - Phase attach applies missing TDD, deep verification and interaction-capture defaults in the
   phase worktree. If Git rejects the commit, attach restores the original config so the
   next attach can retry. It preserves intervening edits and reports them for review.
+
+## 0.27.1
+
+- `gsdt-reqs examples` reports when a plan or annotated test expects a different numeric value or unit from the approved example. Strict flow blocks the first execution of a contradictory plan.
+- A split of $12 among three people accepts either $4.00 each or 400 cents per person and flags 1,200 cents per person.
 
 ## 0.27.0
 
