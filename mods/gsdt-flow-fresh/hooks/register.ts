@@ -48,18 +48,20 @@ type FlowSession = {
   pending?: { args: string; clear: boolean; model?: string }
 }
 
+/** the worktree the session runs in. Top level on purpose: Claude Code loads a
+ *  module only when every function that is given `$` is declared at the top of the file. */
+async function currentWorktree($: Pick<EngineInterface, 'session' | 'vcs'>): Promise<string> {
+  const cwd = await $.session.cwd()
+  // session.repo().root is shared by all linked worktrees. Resolve the current copy.
+  const copy = await $.vcs.detect({ path: cwd }).catch(() => null)
+  return copy?.root ?? cwd
+}
+
 export const register: Register = on => {
   const sessions = new Map<string, FlowSession>()
   const remoteCalls = new Set<string>()
   const enterFlow = (id: string, worktree: string) => {
     if (sessions.get(id)?.worktree !== worktree) sessions.set(id, { worktree })
-  }
-
-  async function currentWorktree($: Pick<EngineInterface, 'session' | 'vcs'>): Promise<string> {
-    const cwd = await $.session.cwd()
-    // session.repo().root is shared by all linked worktrees. Resolve the current copy.
-    const copy = await $.vcs.detect({ path: cwd }).catch(() => null)
-    return copy?.root ?? cwd
   }
 
   on('prompt.submit', async ($, e, next) => {

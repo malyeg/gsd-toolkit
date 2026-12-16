@@ -23,6 +23,14 @@ test('the mod and this file agree: the steps that keep the context, and the size
   assert.equal(Number(min.replace(/_/g, '')), FRESH_MIN);
 });
 
+test('the mod loads: a helper that takes $ is declared at the top of the file', () => {
+  // Claude Code refuses the whole module when `$` is passed to a function that
+  // is not a top-level declaration (a nested one does not count).
+  const mod = readFileSync(path.join(PKG, 'mods/gsdt-flow-fresh/hooks/register.ts'), 'utf8');
+  const nested = mod.split('\n').filter((l) => /^\s+(?:async\s+)?function\s+\w+\s*\(\s*\$/.test(l));
+  assert.deepEqual(nested, []);
+});
+
 function claudeMod({ surfaces = ['terminal'], model = 'opus' } = {}) {
   const hooks = new Map();
   const commands: { command: string; args?: string }[] = [];
