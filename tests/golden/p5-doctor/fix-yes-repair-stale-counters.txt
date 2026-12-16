@@ -10,12 +10,13 @@ rc=1
   [31m✖[0m configured provider codex executable 'codex' is unavailable [2m→ install it, set codex_command, or use print-only [T057][0m
   • codex skills not installed — bash <W>/pkg/install.sh --version <VERSION> --reuse-install-config --agent codex
   [31m✖[0m no Claude SessionStart hook runs gsdt-rules in <W>/home/.claude/settings.json — sessions miss the toolkit rules [2m→ bash <W>/pkg/install.sh --version <VERSION> --reuse-install-config [T062][0m
-  • STATE.md: progress bar recomputed to 0% (was Progress: [█████░░░░░] 50%)
+  [31m✖[0m .planning counters are out of date (a repair recomputes them from the phase folders) [2m→ gsdt-planning-repair [T029][0m
+      · STATE.md: progress bar recomputed to 0% (was Progress: [█████░░░░░] 50%)
   [31m✖[0m Phase 1 has no checklist row — completing it ticks nothing, silently [2m→ edit .planning/ROADMAP.md [T022][0m
   [31m✖[0m Phase 1 is missing from the Progress table [2m→ edit .planning/ROADMAP.md [T023][0m
   [31m✖[0m Phase 2 has no checklist row — completing it ticks nothing, silently [2m→ edit .planning/ROADMAP.md [T022][0m
   [31m✖[0m Phase 2 is missing from the Progress table [2m→ edit .planning/ROADMAP.md [T023][0m
-  [33m⚠[0m no knowledge base: phases skip the business steps (study, draft, review, approve, keep) [2m→ gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never) [T092][0m
+  [33m⚠[0m no knowledge base: phases skip the business steps (study, draft, review, approve, keep) [2m→ cd <W>/repo && gsdt-domain seed  (once; or study = off in .gsd.conf to never) [T092][0m
   [33m⚠[0m the tech stack is not the owner's choice yet: .planning/STACK-CHOICE.md is missing [2m→ gsdt-stack init, fill it with the owner (the gsdt-stack skill), then gsdt-stack approve after the owner's yes [T093][0m
   [32m✔[0m 20 checks passed (--verbose to list them)
 
@@ -39,7 +40,7 @@ Checking again:
   [31m✖[0m Phase 1 is missing from the Progress table [2m→ edit .planning/ROADMAP.md [T023][0m
   [31m✖[0m Phase 2 has no checklist row — completing it ticks nothing, silently [2m→ edit .planning/ROADMAP.md [T022][0m
   [31m✖[0m Phase 2 is missing from the Progress table [2m→ edit .planning/ROADMAP.md [T023][0m
-  [33m⚠[0m no knowledge base: phases skip the business steps (study, draft, review, approve, keep) [2m→ gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never) [T092][0m
+  [33m⚠[0m no knowledge base: phases skip the business steps (study, draft, review, approve, keep) [2m→ cd <W>/repo && gsdt-domain seed  (once; or study = off in .gsd.conf to never) [T092][0m
   [33m⚠[0m the tech stack is not the owner's choice yet: .planning/STACK-CHOICE.md is missing [2m→ gsdt-stack init, fill it with the owner (the gsdt-stack skill), then gsdt-stack approve after the owner's yes [T093][0m
   [32m✔[0m 20 checks passed (--verbose to list them)
 

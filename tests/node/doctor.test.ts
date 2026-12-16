@@ -593,7 +593,8 @@ describe('the knowledge base (gsdt-domain): study, T091, T040, the "domain" fiel
     json(K);
     assert.deepEqual(dj(), { seeded: false, on: false, disputed: [], unfolded: [] });
     hasnt('"T091"');
-    has('"code":"T092","message":"no knowledge base: phases skip the business steps (study, draft, review, approve, keep)","fix":"gsdt-domain seed  (once, in the main checkout; or study = off in .gsd.conf to never)"');
+    // the fix is a line to paste: the cd into the main checkout comes with it
+    has(`"code":"T092","message":"no knowledge base: phases skip the business steps (study, draft, review, approve, keep)","fix":"cd ${K} && gsdt-domain seed  (once; or study = off in .gsd.conf to never)"`);
     hasnt(/"findings":\[[^\]]*T092/);
     // a warning: the exit status is what the findings make it, with or without T092
     const withT092 = gsdt('doctor', ['--repo', K], { env: baseEnv() });
@@ -602,7 +603,7 @@ describe('the knowledge base (gsdt-domain): study, T091, T040, the "domain" fiel
     assert.equal(withT092.status, without.status, 'T092 does not change the exit status');
     conf(K, 'base = develop\n');
     OUT = withT092.out;
-    has(/⚠.*no knowledge base: phases skip the business steps \(study, draft, review, approve, keep\).*→ gsdt-domain seed  \(once, in the main checkout; or study = off in \.gsd\.conf to never\) \[T092\]/);
+    has(`→ cd ${K} && gsdt-domain seed  (once; or study = off in .gsd.conf to never) [T092]`);
     doc(K);
     has('[T092]');
     // never in --fix: not a safe fix
@@ -955,10 +956,12 @@ describe('--fix is offered only when a fix would change something', () => {
     hasnt('safe to run for you');
   });
   it('…and no note about it', () => hasnt('progress bar recomputed'));
-  it('a stale percent → a note', () => {
+  it('a stale counter → a finding (T029), what it would change listed under it', () => {
     writeFileSync(state, '# Project State\n\n## Current Position\n\nPhase: 1 of 2\nProgress: [█████░░░░░] 50%\n');
     doc(F);
-    has('progress bar recomputed to 0%');
+    has(/\.planning counters are out of date .*→ gsdt-planning-repair \[T029\]/);
+    has('· STATE.md: progress bar recomputed to 0%');
+    hasnt('• STATE.md: progress bar recomputed');
   });
   it('…and the --fix offer', () => has('safe to run for you'));
   it('a judgment finding (T025) is not auto-fixed', () => {
@@ -1233,5 +1236,25 @@ describe('the tech stack, the owner\'s choice (T093, a warning)', () => {
     rmSync(FILE);
     json(S);
     assert.deepEqual(warnings(), [], 'a repo with code and no file: nothing');
+  });
+});
+
+describe('Node switching: the nvm note names gsdt-setup --shell, until the ~/.zshrc block is there', () => {
+  it('no block: a note with the fix', () => {
+    OUT = gsdt('doctor', ['--repo', R], { env: { ...baseEnv(), GSD_SETUP_NVM: 'v24.1.0' } }).out;
+    has('installed for Node v24.1.0 only');
+    has('gsdt-setup --shell');
+  });
+  it('the block there: only with --verbose, and no fix to name', () => {
+    writeFileSync(path.join(HOME, '.zshrc'), '# >>> gsd-toolkit: Node switching >>>\n# <<< gsd-toolkit: Node switching <<<\n');
+    try {
+      OUT = gsdt('doctor', ['--repo', R], { env: { ...baseEnv(), GSD_SETUP_NVM: 'v24.1.0' } }).out;
+      hasnt('installed for Node v24.1.0');
+      OUT = gsdt('doctor', ['--verbose', '--repo', R], { env: { ...baseEnv(), GSD_SETUP_NVM: 'v24.1.0' } }).out;
+      has(/installed for Node v24\.1\.0 only.*~\/\.zshrc keeps gsdt-\* working/);
+      hasnt('gsdt-setup --shell');
+    } finally {
+      rmSync(path.join(HOME, '.zshrc'), { force: true });
+    }
   });
 });

@@ -114,6 +114,7 @@ import {
   uiPlaywrightMcp,
   uiStack,
 } from '../ui.ts';
+import { VM_RE, shellHasBlock, zshrcShown } from '../node-switch.ts';
 import { DOMAIN_DIR, SEED_FIX, SEED_MISSING, domainGate, domainOn, domainSeedNeed, domainSeeded, domainStatus } from '../domain.ts';
 import { gsdVersion, installMode, readManifest, setupManifestPath } from '../version.ts';
 import { codexHooksMissing } from '../hook-paths.ts';
@@ -333,7 +334,7 @@ class Doctor {
       case 'T010': case 'T011': case 'T012': case 'T013': case 'T014': case 'T016': case 'T052': case 'T058': case 'T061':
         this.safe('init');
         break;
-      case 'T020':
+      case 'T020': case 'T029':
         this.safe('repair');
         break;
       case 'T090':
@@ -453,9 +454,14 @@ class Doctor {
     else pass(`PATH commands resolve to ${pkg}`);
     // A Node version manager installs global packages per Node version: switching versions (nvm use, fnm use)
     // leaves the gsdt-* commands behind, and the Claude hooks (absolute paths into that folder) stop quietly.
-    const vm = /[\\/](?:\.nvm[\\/]versions[\\/]node|fnm[\\/]node-versions|\.volta[\\/]tools[\\/]image[\\/]node)[\\/]([^\\/]+)[\\/]/.exec(realOrSelf(pkg));
-    if (resolved !== '' && vm !== null) {
-      note(`installed for Node ${vm[1]} only (a version manager's folder): after switching Node versions, install again (the curl line in the README, or gsdt-update from the old version) — until then gsdt-* is missing and the Claude hooks do nothing`);
+    // For nvm + zsh, gsdt-setup --shell adds a ~/.zshrc block that warns and keeps gsdt-* working (src/node-switch.ts).
+    const vmNode = process.env.GSD_SETUP_NVM || VM_RE.exec(realOrSelf(pkg))?.[1];
+    if (resolved !== '' && vmNode) {
+      if (shellHasBlock()) {
+        tip(`installed for Node ${vmNode} only (a version manager's folder): the block in ${zshrcShown()} keeps gsdt-* working after \`nvm use\` and warns when a new default Node needs the install; the Claude hooks need Node ≥ 24 where the session starts`);
+      } else {
+        note(`installed for Node ${vmNode} only (a version manager's folder): after switching Node versions, install again (the curl line in the README, or gsdt-update from the old version) — until then gsdt-* is missing and the Claude hooks do nothing. nvm + zsh: gsdt-setup --shell warns you and keeps gsdt-* working`);
+      }
     }
 
     const gsdAgent = DOCTOR_PROVIDER === 'codex' ? 'codex' : 'claude';
@@ -869,9 +875,14 @@ class Doctor {
         switch (rr.rc) {
           case 0:
             pass('.planning is coherent');
-            // the bash made these notes in a pipeline subshell: shown in the text report, never in --json
-            for (const l of ls) if (l.startsWith('  - ') && !o.json) out(`  • ${l.slice(4)}\n`);
-            if (ls.some((l) => l.startsWith('• a repair would update:'))) safe('repair');
+            // T029: a counter the files no longer agree with (a phase count, a percent) is wrong for everyone
+            // who reads it: a finding, its fix the repair (safe). Notes that change nothing stay notes.
+            if (ls.some((l) => l.startsWith('• a repair would update:'))) {
+              fail('.planning counters are out of date (a repair recomputes them from the phase folders)', 'gsdt-planning-repair', 'T029');
+              if (!o.json) for (const l of ls) if (l.startsWith('  - ')) out(`      · ${l.slice(4)}\n`);
+            } else if (!o.json) {
+              for (const l of ls) if (l.startsWith('  - ')) out(`  • ${l.slice(4)}\n`);
+            }
             break;
           case 1:
             fail('.planning contradicts itself (union-merge damage)', 'gsdt-planning-repair', 'T020');
@@ -1581,7 +1592,8 @@ class Doctor {
     if (!seeded && !isFile(`${MAIN}/${DOMAIN_DIR}/INDEX.md`)) {
       // T092: a set-up repo (a ROADMAP) not seeded — the phases skip the business steps without a word
       const need = domainSeedNeed(MAIN);
-      if (need?.need === 'seed') this.warn(SEED_MISSING, SEED_FIX, 'T092');
+      // the fix is a line to paste: the cd into the main checkout replaces "in the main checkout"
+      if (need?.need === 'seed') this.warn(SEED_MISSING, `cd ${MAIN} && ${SEED_FIX.replace('once, in the main checkout;', 'once;')}`, 'T092');
       else if (need?.need === 'resume') this.note(`the knowledge base is being seeded (branch ${need.br}, not landed yet) — finish it: gsdt-domain seed --resume`);
       return;
     }

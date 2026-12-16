@@ -24,6 +24,7 @@ import path from 'node:path';
 import { PY_SPACE, dumpJson, parseJson, readStrict } from '../claude-settings.ts';
 import type { JVal } from '../claude-settings.ts';
 import {
+  readStdinLine,
   GSD_SKILL_MARK,
   gsdPkg,
   isDir,
@@ -32,6 +33,8 @@ import {
   skillOwned,
 } from '../common.ts';
 import { coreSync } from '../core.ts';
+import { isatty } from 'node:tty';
+import { nvmNode, shellApply, shellIsZsh, zshrcShown } from '../node-switch.ts';
 import { codexHooksMissing } from '../hook-paths.ts';
 import { providerListValidate, providerSkillRoot, providerUserHookFile } from '../provider.ts';
 import { WIN, shellPath } from '../spawn.ts';
@@ -41,7 +44,7 @@ import { installMode, readManifest, setupManifestPath } from '../version.ts';
 const HELP = `gsdt-setup — machine-level setup for the npm install (npm i -g gsd-toolkit)
 
 Usage:
-  gsdt-setup [--agent claude|codex]... [--all-agents] [--no-user-hook] [--no-core]
+  gsdt-setup [--agent claude|codex]... [--all-agents] [--no-user-hook] [--no-core] [--shell|--no-shell]
 
 What it does:
   - copies the toolkit's skills into each agent's skill dir (Claude: ~/.claude/skills,
@@ -59,6 +62,10 @@ What it does:
     (your other folders kept): /gsdt-flow --auto can start a step in a cleared
     session (GSDT_FLOW_FRESH=0 turns it off), and a Fable session switches to Opus
     before the execute step (GSDT_FLOW_EXEC_MODEL=0 turns that off)
+  - Node from nvm, shell zsh: asks (in a terminal; else one line names --shell) to add a marked
+    block to ~/.zshrc that sources ~/.config/gsd/nvm.zsh. It warns when your default Node has
+    no gsd-toolkit, and keeps gsdt-* working after \`nvm use <other>\` (run with the Node that
+    has the toolkit). The answer is recorded; later runs refresh nvm.zsh and do not ask again
   - installs gsd-core (npx) for each agent that has none
   - npm install: moves a 0.10.x release install off ~/.local/bin (its gsd*-links, its runtime);
     from a git checkout it leaves that install alone and says so
@@ -70,13 +77,15 @@ Options:
   --all-agents             claude and codex
   --no-user-hook           no user hooks (Claude and Codex) and no gsdt-flow-fresh mod (and remove ours)
   --no-core                do not install gsd-core
+  --shell                  add the Node-switching block to ~/.zshrc (nvm), without asking
+  --no-shell               remove it (and nvm.zsh), and do not ask again
   -h, --help               this text
 
 The hooks run the commands from the bin dir: GSD_BIN_DIR, else the first PATH folder
 holding this package's gsdt-worktree-guard (npm's bin dir after npm i -g).
 
 Env: GSD_BIN_DIR, GSD_CLAUDE_SKILL_DIR, GSD_CODEX_SKILL_DIR, GSD_CLAUDE_SETTINGS, GSD_CODEX_HOOKS,
-     GSD_OLD_BIN_DIR (the 0.10.x bin dir, default ~/.local/bin), GSD_NO_CORE=1
+     GSD_OLD_BIN_DIR (the 0.10.x bin dir, default ~/.local/bin), GSD_NO_CORE=1, ZDOTDIR
 `;
 
 const HOME = (): string => (process.env.HOME ?? process.env.USERPROFILE ?? '');
@@ -547,6 +556,38 @@ function cleanOldInstall(pkg: string, oldBin: string, dry = false): boolean {
 
 // ── main ─────────────────────────────────────────────────────────────────────
 
+/**
+ * The Node-switching block (src/node-switch.ts): a flag does what it says; a recorded answer is kept
+ * (on: nvm.zsh refreshed, a block the user took out stays out); else, for nvm + zsh, ask in a
+ * terminal (Enter = yes) or name --shell. Returns what to record ('' = nothing).
+ */
+function nodeSwitching(pkg: string, flag: '' | 'on' | 'off', recorded: string): '' | 'on' | 'off' {
+  const rc = zshrcShown();
+  if (flag !== '') {
+    shellApply(flag);
+    out(flag === 'on' ? `• ${rc}: gsdt-* keep working when you switch Node (nvm); open a new terminal\n` : `• ${rc}: the Node-switching block is removed\n`);
+    return flag;
+  }
+  if (recorded === 'off') return 'off';
+  if (recorded === 'on') {
+    shellApply('on', process.env, false);
+    return 'on';
+  }
+  const v = nvmNode(realpathLoose(pkg));
+  if (v === null || !shellIsZsh()) return '';
+  if (process.env.GSD_SHELL_ASK === 'always' || (isatty(0) && isatty(1))) {
+    out(`\nThe toolkit is installed for Node ${v} only (nvm). After \`nvm use <other>\` or a new default Node, gsdt-* is gone.\n`);
+    out(`Add 3 lines to ${rc} that warn you and keep gsdt-* working? [Y/n] `);
+    const a = (readStdinLine() ?? 'n').trim().toLowerCase();
+    const mode = a === '' || a === 'y' || a === 'yes' ? 'on' : 'off';
+    shellApply(mode);
+    out(mode === 'on' ? `• ${rc}: added; open a new terminal\n` : `• not added (later: gsdt-setup --shell)\n`);
+    return mode;
+  }
+  out(`• Node ${v} is nvm's: after \`nvm use <other>\` gsdt-* is gone — gsdt-setup --shell adds 3 lines to ${rc} that keep it working\n`);
+  return '';
+}
+
 export function main(argv: string[]): number {
   const pkg = gsdPkg();
   let providers: string[] = [];
@@ -555,6 +596,7 @@ export function main(argv: string[]): number {
   };
   let hookMode = '';
   let core = true;
+  let shellFlag: '' | 'on' | 'off' = '';
   const fail = (msg: string): number => {
     err(`${msg}\n`);
     return 1;
@@ -579,6 +621,12 @@ export function main(argv: string[]): number {
         break;
       case '--no-core':
         core = false;
+        break;
+      case '--shell':
+        shellFlag = 'on';
+        break;
+      case '--no-shell':
+        shellFlag = 'off';
         break;
       case '-h':
       case '--help':
@@ -650,6 +698,8 @@ export function main(argv: string[]): number {
 
   if (core && nz(process.env.GSD_NO_CORE) === undefined) for (const p of providers) coreSync(p, 'install');
 
+  const shell = WIN ? '' : nodeSwitching(pkg, shellFlag, rec.shell ?? '');
+
   const lines = [`providers\t${list}`];
   if (mode !== 'on') lines.push(`user_hook\t${mode}`);
   for (const p of providers) lines.push(`${p}_skills\t${realpathLoose(skillDirs[p] as string)}`);
@@ -657,6 +707,7 @@ export function main(argv: string[]): number {
   if (mode === 'on' && providers.includes('codex') && codexHooksMissing(providerUserHookFile('codex') as string).length === 0) {
     lines.push(`codex_hooks\t${providerUserHookFile('codex') as string}`);
   }
+  if (shell !== '') lines.push(`shell\t${shell}`);
   lines.push(`bin\t${bin}`);
   mkdirSync(path.dirname(manifestFile), { recursive: true });
   const tmp = `${manifestFile}.tmp`;
