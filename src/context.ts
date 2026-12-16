@@ -18,6 +18,8 @@ export const CONTEXT_BIG_KIB = 32;
 
 /** a CLAUDE.md over this is noted: Claude loads it whole at the start of every session */
 export const CLAUDE_MD_BIG_KIB = 16;
+/** Claude's memory index (MEMORY.md) over this is noted: it should be one short line per memory */
+export const CLAUDE_MEMORY_BIG_KIB = 8;
 
 /**
  * Bytes of the "Technology Stack" block gsd-core writes into a CLAUDE.md

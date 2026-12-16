@@ -1258,3 +1258,20 @@ describe('Node switching: the nvm note names gsdt-setup --shell, until the ~/.zs
     }
   });
 });
+
+describe("Claude's memory index: over 8 KiB, a note (Claude loads it at every session start)", () => {
+  const memDir = (): string => path.join(HOME, '.claude/projects', realpathSync(R).replace(/[^a-zA-Z0-9]/g, '-'), 'memory');
+  it('a big MEMORY.md: a note with the fix; a short one: nothing', () => {
+    mkdirSync(memDir(), { recursive: true });
+    try {
+      writeFileSync(path.join(memDir(), 'MEMORY.md'), '- [A memory](a.md) — a line that holds far too much detail for an index\n'.repeat(160));
+      doc(R);
+      has(/Claude's memory index for this repo \(MEMORY\.md; \/memory in a Claude session opens it\) is 11 KiB \(~2\.9k tokens\) — .*one short line per memory/);
+      writeFileSync(path.join(memDir(), 'MEMORY.md'), '- [A memory](a.md) — short\n');
+      doc(R);
+      hasnt("Claude's memory index");
+    } finally {
+      rmSync(path.join(HOME, '.claude/projects'), { recursive: true, force: true });
+    }
+  });
+});

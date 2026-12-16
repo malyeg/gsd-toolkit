@@ -45,6 +45,7 @@ import {
 } from '../common.ts';
 import {
   CLAUDE_MD_BIG_KIB,
+  CLAUDE_MEMORY_BIG_KIB,
   CONTEXT_BIG_KIB,
   gsdStackBlockBytes,
   PLANNING_READ_FILES,
@@ -1144,6 +1145,20 @@ class Doctor {
             ? `Claude loads it at the start of every session; ${Math.floor(stack / 1024)} KiB of it is gsd-core's Technology Stack block, a copy of the stack research: replace the text between <!-- GSD:stack-start --> and <!-- GSD:stack-end --> with one line that points to .planning/research/STACK.md (or .planning/codebase/STACK.md)`
             : 'Claude loads it at the start of every session; move rarely needed parts into docs it can open when it needs them';
         bigFile(rel, why, false, CLAUDE_MD_BIG_KIB);
+      }
+      // Claude's auto memory: MEMORY.md is an index Claude loads at every session start (the
+      // memory files it points to are read only when needed), so its size is paid every time.
+      const memDir = `${agentHome('claude')}/projects/${MAIN.replace(/[^a-zA-Z0-9]/g, '-')}/memory`;
+      let memBytes = 0;
+      try {
+        memBytes = statSync(`${memDir}/MEMORY.md`).size;
+      } catch {
+        memBytes = 0;
+      }
+      if (memBytes > CLAUDE_MEMORY_BIG_KIB * 1024) {
+        const why = 'Claude loads it at the start of every session; keep one short line per memory there and move the details into the memory files it points to';
+        note(`Claude's memory index for this repo (MEMORY.md; /memory in a Claude session opens it) is ${Math.floor(memBytes / 1024)} KiB (${tokensFmt(memBytes)}) — ${why}`);
+        ctxFilesJson += `${ctxFilesJson !== '' ? ',' : ''}{"path":"claude memory: MEMORY.md","kib":${Math.floor(memBytes / 1024)},"tokens":${Math.floor(memBytes / 4)},"fix":"${jstr(why)}"}`;
       }
       tip('claude: for CLAUDE.md, memory, MCP servers and plugins, run /doctor and /skill-doctor in a Claude session; /context shows the real numbers');
     }
