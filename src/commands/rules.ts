@@ -5,6 +5,7 @@
 // stdin is read (only its cwd is used), nothing goes to stderr, and it always returns 0.
 import { createHash } from 'node:crypto';
 import { readFileSync, readSync } from 'node:fs';
+import path from 'node:path';
 import { skillFileOf, skillNames, chomp, findMain, flowMode, base, wtdir, confProviders, isDir, isFile, toolkitRepo } from '../common.ts';
 import { modelValidate, repoValues, rulesText, REVIEW_PROVIDER_AMBIGUOUS, sessionProvider } from '../provider.ts';
 import { HELPER_CLAUDE, HELPER_CODEX, HELPER_OTHER } from '../rules-text.ts';
@@ -42,6 +43,10 @@ Usage:
                            An unknown name exits 64.
   gsdt-rules skill <name> --version
                            print the SHA-256 of the packaged skill
+  gsdt-rules step <step>    what one flow step asks (the step= name of
+                           gsdt-flow-next), plus the shared parts that apply to
+                           it: one part of the gsdt-flow skill's steps.md, so a
+                           session never loads them all. An unknown step exits 64.
   gsdt-rules helper [--provider claude|codex|custom]
                            how to start a fresh helper (a step that says
                            "a fresh helper"), for the agent that asks: a
@@ -161,8 +166,51 @@ export function skillVersion(file: string): string {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
 }
 
+/** One part of the flow skill's steps.md: its step names (from the backticks of the heading), or the
+ * steps it applies to (its `applies:` line) when it is a shared part. */
+export interface FlowStepPart {
+  steps: string[];
+  applies: string[];
+  text: string;
+}
+
+/** Split steps.md at its `## ` headings. */
+export function flowStepParts(text: string): FlowStepPart[] {
+  const parts: FlowStepPart[] = [];
+  for (const chunk of text.replace(/\r\n/g, '\n').split(/^(?=## )/m)) {
+    if (!chunk.startsWith('## ')) continue;
+    const head = chunk.slice(0, chunk.indexOf('\n') < 0 ? chunk.length : chunk.indexOf('\n'));
+    const steps = [...head.matchAll(/`([a-z-]+)`/g)].map((m) => m[1] as string);
+    const ap = /^applies: (.+)$/m.exec(chunk);
+    const applies = steps.length === 0 && ap ? (ap[1] as string).split(',').map((x) => x.trim()).filter((x) => x !== '') : [];
+    parts.push({ steps, applies, text: `${chunk.trimEnd()}\n` });
+  }
+  return parts;
+}
+
+function stepMain(argv: string[]): number {
+  const name = argv[0] ?? '';
+  const file = path.join(path.dirname(skillFileOf('gsdt-flow')), 'steps.md');
+  let parts: FlowStepPart[];
+  try {
+    parts = flowStepParts(readFileSync(file, 'utf8'));
+  } catch (e) {
+    err(`gsdt-rules: could not read ${file} (${(e as Error).message})\n`);
+    return 1;
+  }
+  const own = parts.filter((p) => p.steps.includes(name));
+  if (argv.length !== 1 || own.length === 0) {
+    const known = parts.flatMap((p) => p.steps);
+    err(`gsdt-rules: step <step>: ${name === '' ? 'a step is needed' : `no step named ${name}`}; the steps are ${known.join(', ')}\n`);
+    return 64;
+  }
+  out([...own, ...parts.filter((p) => p.applies.includes(name))].map((p) => p.text).join('\n'));
+  return 0;
+}
+
 export function main(argv: string[]): number {
   if (argv[0] === 'helper') return helperMain(argv.slice(1));
+  if (argv[0] === 'step') return stepMain(argv.slice(1));
   if (argv[0] === 'skill') {
     const name = argv[1] ?? '';
     const known = skillNames();

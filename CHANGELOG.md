@@ -9,6 +9,9 @@ becomes its release notes.
 
 ## Unreleased
 
+- A smaller start for every `/gsdt-flow` session: the `gsdt-flow` skill went from 35 KB to 12 KB. What each step asks now lives in `skills/gsdt-flow/steps.md`, and the new `gsdt-rules step <step>` prints only the part for the current step (plus the shared parts that apply to it). The skill also says to read long documents by part (headings first, then the needed section), never a whole long doc with `cat`.
+- `gsdt-doctor` notes a Claude memory index (`MEMORY.md` of the repo's Claude project) over 8 KiB: Claude loads it at every session start, so it should be one short line per memory.
+
 Fixes from a test run of a new project (Claude and Codex).
 
 - The Claude mod `gsdt-flow-fresh` loads again: Claude Code refused the whole module, with
