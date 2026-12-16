@@ -18,6 +18,10 @@ Fixes from a test run of a new project (Claude and Codex).
   percent) are now a finding, T029, fixed by `gsdt-planning-repair` (also with `--fix`),
   with what would change listed under it. Before they were notes.
 - Doctor T092 (no knowledge base) gives a line to paste: `cd <main checkout> && gsdt-domain seed`.
+- Node switching (nvm + zsh): `gsdt-setup` (also run by `gsdt-update`) asks once to add a
+  block to `~/.zshrc`. It warns when your default Node has no gsd-toolkit, and keeps `gsdt-*`
+  working after `nvm use <other>`. `--shell` / `--no-shell` choose without asking; under
+  `curl | bash` setup only prints the `--shell` line.
 
 - Flow steps can reuse a skill already available in the current context after checking
   its content version. Failed requirements reviews print a local diagnostics path.

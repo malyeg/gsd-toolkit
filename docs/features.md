@@ -222,6 +222,7 @@ Product questions follow the project's domain evidence. Before asking for a mate
 | Per-session model (`--model`, `GSD_MODEL`, `GSD_<P>_MODEL`, `<p>_model`, `default`) | `src/provider.ts` |
 | Sequential cross-provider handoff on one phase (`gsdt-start -p N --provider X`) | `gsdt-start` |
 | Skills installed per agent (`gsdt-setup --agent …` / `--all-agents`) | `src/commands/setup.ts`, `src/provider.ts` |
+| Node switching (nvm + zsh): `gsdt-setup` asks once (in a terminal; otherwise it prints one line naming `--shell`) to add a marked block to `~/.zshrc` (`$ZDOTDIR/.zshrc`) that sources `~/.config/gsd/nvm.zsh`. That file warns when the default Node has no gsd-toolkit (a new 24.x needs the install again) and, after `nvm use <other>`, defines `gsdt-*` as functions that run the newest Node folder holding the toolkit with that folder's own `node`. The answer is recorded in the setup manifest (`shell on|off`); each later run refreshes `nvm.zsh` and never re-adds a block the user removed. `--shell` adds it without asking, `--no-shell` removes it. The Claude hooks are not covered: they need Node ≥ 24 where the session starts. Doctor's nvm note names `gsdt-setup --shell` until the block is there | `src/node-switch.ts`, `src/commands/setup.ts`, `gsdt-doctor` |
 
 ## 8. Visibility and diagnostics
 

@@ -5,6 +5,7 @@
 // Run: node --test tests/ts/p11-setup.test.ts
 import { spawnSync } from 'node:child_process';
 import {
+  appendFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -580,4 +581,115 @@ test('help text lists the options', () => {
   const w = world();
   const r = setup(w, ['--help']);
   for (const o of ['--agent', '--all-agents', '--no-user-hook', '--no-core']) assert.ok(r.out.includes(o), o);
+});
+
+// ── Node switching (nvm): the ~/.zshrc lines ─────────────────────────────────
+// A toolkit installed into an nvm Node folder is gone after `nvm use <other>` or a new default
+// Node. With the user's yes, setup writes ~/.config/gsd/nvm.zsh and adds a marked block to
+// ~/.zshrc that sources it. GSD_SETUP_NVM=<version> stands for "the package is in nvm's folder".
+
+const zshrc = (w: World): string => path.join(w.home, '.zshrc');
+const nvmZsh = (w: World): string => path.join(w.home, '.config', 'gsd', 'nvm.zsh');
+const manifest = (w: World): string => read(path.join(w.home, '.config', 'gsd', 'setup-manifest')) ?? '';
+const NVM = { GSD_SETUP_NVM: 'v24.1.0' };
+const blocks = (s: string): number => s.split('# >>> gsd-toolkit: Node switching >>>').length - 1;
+
+test('Node switching: --shell adds the block once (the rest of ~/.zshrc kept) and records it', () => {
+  const w = world();
+  linkGuard(w.bin);
+  write(zshrc(w), 'export A=1\n');
+  const r = setup(w, ['--shell'], { GSD_BIN_DIR: w.bin, ...NVM });
+  assert.equal(r.rc, 0, r.err);
+  const rc = read(zshrc(w)) ?? '';
+  assert.ok(rc.startsWith('export A=1\n'), rc);
+  assert.equal(blocks(rc), 1);
+  assert.ok(rc.includes(`source "${nvmZsh(w)}"`), rc);
+  assert.match(read(nvmZsh(w)) ?? '', /_gsdt_check/);
+  assert.match(manifest(w), /\nshell\ton\n/);
+  assert.match(r.out, /~\/\.zshrc/);
+  const again = setup(w, ['--shell'], { GSD_BIN_DIR: w.bin, ...NVM });
+  assert.equal(again.rc, 0, again.err);
+  assert.equal(blocks(read(zshrc(w)) ?? ''), 1);
+});
+
+test('Node switching: --no-shell takes the block and the file away, the rest kept, and records it', () => {
+  const w = world();
+  linkGuard(w.bin);
+  write(zshrc(w), 'export A=1\n');
+  setup(w, ['--shell'], { GSD_BIN_DIR: w.bin, ...NVM });
+  appendFileSync(zshrc(w), 'export B=2\n');
+  const r = setup(w, ['--no-shell'], { GSD_BIN_DIR: w.bin, ...NVM });
+  assert.equal(r.rc, 0, r.err);
+  assert.equal(read(zshrc(w)), 'export A=1\nexport B=2\n');
+  assert.equal(existsSync(nvmZsh(w)), false);
+  assert.match(manifest(w), /\nshell\toff\n/);
+  // a later plain run neither asks nor says it again
+  const later = setup(w, [], { GSD_BIN_DIR: w.bin, ...NVM, SHELL: '/bin/zsh' });
+  assert.doesNotMatch(later.out, /--shell/);
+  assert.equal(read(zshrc(w)), 'export A=1\nexport B=2\n');
+});
+
+test('Node switching: no terminal → one line naming --shell; nothing written, nothing recorded', () => {
+  const w = world();
+  linkGuard(w.bin);
+  const r = setup(w, [], { GSD_BIN_DIR: w.bin, ...NVM, SHELL: '/bin/zsh' });
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /Node v24\.1\.0 .*nvm.*gsdt-setup --shell/);
+  assert.equal(existsSync(zshrc(w)), false);
+  assert.doesNotMatch(manifest(w), /\nshell\t/);
+});
+
+test('Node switching: not in nvm\'s folder, or not zsh → nothing said', () => {
+  const w = world();
+  linkGuard(w.bin);
+  assert.doesNotMatch(setup(w, [], { GSD_BIN_DIR: w.bin, SHELL: '/bin/zsh' }).out, /--shell/);
+  assert.doesNotMatch(setup(w, [], { GSD_BIN_DIR: w.bin, ...NVM, SHELL: '/bin/bash' }).out, /--shell/);
+});
+
+test('Node switching: recorded on → the file is refreshed, a block the user took out stays out', () => {
+  const w = world();
+  linkGuard(w.bin);
+  setup(w, ['--shell'], { GSD_BIN_DIR: w.bin, ...NVM });
+  writeFileSync(zshrc(w), 'export A=1\n');
+  writeFileSync(nvmZsh(w), 'old\n');
+  const r = setup(w, [], { GSD_BIN_DIR: w.bin, ...NVM, SHELL: '/bin/zsh' });
+  assert.equal(r.rc, 0, r.err);
+  assert.match(read(nvmZsh(w)) ?? '', /_gsdt_check/);
+  assert.equal(read(zshrc(w)), 'export A=1\n');
+});
+
+test('Node switching: the question (Enter = yes, n = no), recorded either way', () => {
+  for (const [answer, want] of [['\n', 'on'], ['n\n', 'off']] as const) {
+    const w = world();
+    linkGuard(w.bin);
+    const r = spawnSync('node', [path.join(PKG, 'src', 'launch.mjs'), 'setup'], {
+      encoding: 'utf8',
+      input: answer,
+      env: { GSD_SETUP_MODE: 'npm', ...w.env, GSD_BIN_DIR: w.bin, ...NVM, SHELL: '/bin/zsh', GSD_SHELL_ASK: 'always' },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /\[Y\/n\]/);
+    assert.match(manifest(w), new RegExp(`\\nshell\\t${want}\\n`));
+    assert.equal(blocks(read(zshrc(w)) ?? ''), want === 'on' ? 1 : 0);
+  }
+});
+
+test('Node switching: the zsh lines warn about a default Node without the toolkit and run gsdt-* with the Node that has it', { skip: spawnSync('zsh', ['-c', 'true']).status !== 0 && 'no zsh' }, () => {
+  const w = world();
+  linkGuard(w.bin);
+  setup(w, ['--shell'], { GSD_BIN_DIR: w.bin, ...NVM });
+  const nvmDir = path.join(w.root, 'nvm');
+  const v24 = path.join(nvmDir, 'versions', 'node', 'v24.1.0');
+  mkdirSync(path.join(v24, 'lib', 'node_modules', 'gsd-toolkit', 'src'), { recursive: true });
+  write(path.join(v24, 'bin', 'node'), '#!/bin/sh\necho "node $*"\n', 0o755);
+  write(path.join(v24, 'bin', 'gsdt-list'), '#!/bin/sh\n', 0o755);
+  mkdirSync(path.join(nvmDir, 'versions', 'node', 'v22.1.0', 'bin'), { recursive: true });
+  // a stand-in nvm: the default is v22 (no toolkit), and v22 is in use
+  const script = `nvm() { [[ $1 == version ]] && echo v22.1.0; return 0; }
+source ${JSON.stringify(nvmZsh(w))}
+gsdt-list a 'b c'`;
+  const r = spawnSync('zsh', ['-f', '-c', script], { encoding: 'utf8', env: { HOME: w.home, NVM_DIR: nvmDir, PATH: `${path.join(nvmDir, 'versions', 'node', 'v22.1.0', 'bin')}:/usr/bin:/bin` } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /gsd-toolkit is not installed for Node v22\.1\.0/);
+  assert.ok(r.stdout.includes(`node ${v24}/lib/node_modules/gsd-toolkit/src/launch.mjs list a b c`), r.stdout);
 });

@@ -1238,3 +1238,23 @@ describe('the tech stack, the owner\'s choice (T093, a warning)', () => {
     assert.deepEqual(warnings(), [], 'a repo with code and no file: nothing');
   });
 });
+
+describe('Node switching: the nvm note names gsdt-setup --shell, until the ~/.zshrc block is there', () => {
+  it('no block: a note with the fix', () => {
+    OUT = gsdt('doctor', ['--repo', R], { env: { ...baseEnv(), GSD_SETUP_NVM: 'v24.1.0' } }).out;
+    has('installed for Node v24.1.0 only');
+    has('gsdt-setup --shell');
+  });
+  it('the block there: only with --verbose, and no fix to name', () => {
+    writeFileSync(path.join(HOME, '.zshrc'), '# >>> gsd-toolkit: Node switching >>>\n# <<< gsd-toolkit: Node switching <<<\n');
+    try {
+      OUT = gsdt('doctor', ['--repo', R], { env: { ...baseEnv(), GSD_SETUP_NVM: 'v24.1.0' } }).out;
+      hasnt('installed for Node v24.1.0');
+      OUT = gsdt('doctor', ['--verbose', '--repo', R], { env: { ...baseEnv(), GSD_SETUP_NVM: 'v24.1.0' } }).out;
+      has(/installed for Node v24\.1\.0 only.*~\/\.zshrc keeps gsdt-\* working/);
+      hasnt('gsdt-setup --shell');
+    } finally {
+      rmSync(path.join(HOME, '.zshrc'), { force: true });
+    }
+  });
+});

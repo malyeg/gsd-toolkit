@@ -114,6 +114,7 @@ import {
   uiPlaywrightMcp,
   uiStack,
 } from '../ui.ts';
+import { VM_RE, shellHasBlock, zshrcShown } from '../node-switch.ts';
 import { DOMAIN_DIR, SEED_FIX, SEED_MISSING, domainGate, domainOn, domainSeedNeed, domainSeeded, domainStatus } from '../domain.ts';
 import { gsdVersion, installMode, readManifest, setupManifestPath } from '../version.ts';
 import { codexHooksMissing } from '../hook-paths.ts';
@@ -453,9 +454,14 @@ class Doctor {
     else pass(`PATH commands resolve to ${pkg}`);
     // A Node version manager installs global packages per Node version: switching versions (nvm use, fnm use)
     // leaves the gsdt-* commands behind, and the Claude hooks (absolute paths into that folder) stop quietly.
-    const vm = /[\\/](?:\.nvm[\\/]versions[\\/]node|fnm[\\/]node-versions|\.volta[\\/]tools[\\/]image[\\/]node)[\\/]([^\\/]+)[\\/]/.exec(realOrSelf(pkg));
-    if (resolved !== '' && vm !== null) {
-      note(`installed for Node ${vm[1]} only (a version manager's folder): after switching Node versions, install again (the curl line in the README, or gsdt-update from the old version) — until then gsdt-* is missing and the Claude hooks do nothing`);
+    // For nvm + zsh, gsdt-setup --shell adds a ~/.zshrc block that warns and keeps gsdt-* working (src/node-switch.ts).
+    const vmNode = process.env.GSD_SETUP_NVM || VM_RE.exec(realOrSelf(pkg))?.[1];
+    if (resolved !== '' && vmNode) {
+      if (shellHasBlock()) {
+        tip(`installed for Node ${vmNode} only (a version manager's folder): the block in ${zshrcShown()} keeps gsdt-* working after \`nvm use\` and warns when a new default Node needs the install; the Claude hooks need Node ≥ 24 where the session starts`);
+      } else {
+        note(`installed for Node ${vmNode} only (a version manager's folder): after switching Node versions, install again (the curl line in the README, or gsdt-update from the old version) — until then gsdt-* is missing and the Claude hooks do nothing. nvm + zsh: gsdt-setup --shell warns you and keeps gsdt-* working`);
+      }
     }
 
     const gsdAgent = DOCTOR_PROVIDER === 'codex' ? 'codex' : 'claude';
