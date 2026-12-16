@@ -1310,6 +1310,8 @@ describe('lint — gsd-* is gsd-core\'s prefix (0.10.0)', () => {
 
 /** the flow skill and its steps file, which `gsdt-rules step` prints a part of */
 const flowAll = (): string => `${read(path.join(PKG, 'skills/gsdt-flow/SKILL.md'))}\n${read(path.join(PKG, 'skills/gsdt-flow/steps.md'))}`;
+/** a skill split into SKILL.md and parts.md (gsdt-domain, gsdt-ux): both, as `gsdt-rules skill <name> --part` prints them */
+const skillAll = (name: string): string => `${read(path.join(PKG, `skills/${name}/SKILL.md`))}\n${read(path.join(PKG, `skills/${name}/parts.md`))}`;
 
 describe('the gsdt-idea skill — the step before gsdt-start', () => {
   const SK = path.join(PKG, 'skills/gsdt-idea/SKILL.md');
@@ -1355,7 +1357,7 @@ describe('gsdt-stack — the tech stack, the owner\'s choice: the skill matches 
 
 describe('gsdt-accept — the owner test: the skills match the command', () => {
   it('every form the skills name is in --help', () => {
-    const sk = read(path.join(PKG, 'skills/gsdt-domain/SKILL.md'));
+    const sk = skillAll('gsdt-domain');
     const h = gsdt('gsdt-accept', ['--help']).stdout;
     const forms = ['gsdt-accept run', '--print-brief', '--from <file> --reviewer', '--fresh', 'gsdt-accept overrule', '--by "<who>: <why>"', 'gsdt-accept status', 'gsdt-accept audit --phase <N>', '--reqs <reqs-file>', '--remote', '--out', 'reason=no-requirements', 'reason=remote', 'reason=incomplete', 'reason=no-wall'];
     for (const c of forms) has(`the skill names ${c}`, sk, c);
@@ -1404,7 +1406,7 @@ describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requireme
     const r = gsdt('gsdt-reqs', ['--help']);
     is('gsdt-reqs --help: exit 0', r.status, 0);
     for (const c of ['gsdt-reqs review [<N>]', '--print-brief', '--from <file> --reviewer', '--from <file> --second --reviewer', '--no-second', 'gsdt-reqs approve [<N>]', '--as-written "<why>"', '--repo', 'reason=usage-limit']) has(`gsdt-reqs --help names ${c}`, r.stdout, c);
-    for (const sk of ['gsdt-domain', 'gsdt-flow']) has(`the ${sk} skill names approve --as-written`, (sk === 'gsdt-flow' ? flowAll() : read(path.join(PKG, `skills/${sk}/SKILL.md`))), 'gsdt-reqs approve <N> --as-written "<why>"');
+    for (const sk of ['gsdt-domain', 'gsdt-flow']) has(`the ${sk} skill names approve --as-written`, (sk === 'gsdt-flow' ? flowAll() : skillAll(sk)), 'gsdt-reqs approve <N> --as-written "<why>"');
     hasnt('gsdt-reqs --help: no knowledge-base subcommand', r.stdout, /gsdt-reqs (seed|status|sources|facts|fold|resolve)/);
     is('gsdt-reqs -h: exit 0', gsdt('gsdt-reqs', ['-h']).status, 0);
     is('gsdt-reqs: no subcommand: exit 64', gsdt('gsdt-reqs', []).status, 64);
@@ -1414,7 +1416,7 @@ describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requireme
     is('gsdt-reqs: an unknown option: exit 64', gsdt('gsdt-reqs', ['review', '--json']).status, 64);
   });
   it('the skill matches the commands', () => {
-    const sk = read(path.join(PKG, 'skills/gsdt-domain/SKILL.md'));
+    const sk = skillAll('gsdt-domain');
     has('its name', sk, /^name: gsdt-domain$/);
     hasnt('provider-neutral: no literal Skill() calls', sk, 'Skill(');
     for (const c of ['gsdt-reqs review <N> --print-brief', 'gsdt-reqs review <N> --from <file>', '--second --reviewer', 'gsdt-reqs review <N> --no-second', 'gsdt-reqs approve <N>', 'gsdt-domain facts --base', 'gsdt-domain resolve <key> --keep <n>', 'gsdt-domain status', 'gsdt-domain sources']) {
@@ -1428,8 +1430,8 @@ describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requireme
 
 describe('a fresh helper: one answer (gsdt-rules helper), and the builder never judges in its place', () => {
   const FN = read(path.join(PKG, 'src/commands/flow-next.ts'));
-  const UX = read(path.join(PKG, 'skills/gsdt-ux/SKILL.md'));
-  const DOM = read(path.join(PKG, 'skills/gsdt-domain/SKILL.md'));
+  const UX = skillAll('gsdt-ux');
+  const DOM = skillAll('gsdt-domain');
   const FLOW = flowAll();
   const flat = (s: string): string => s.replace(/\s+/g, ' ');
   it('every flow note that needs a helper names gsdt-rules helper', () => {
@@ -1453,8 +1455,10 @@ describe('a fresh helper: one answer (gsdt-rules helper), and the builder never 
   it('no skill and no flow note lets the builder do E1, the second review or the owner test itself', () => {
     const texts: Array<[string, string]> = [['src/commands/flow-next.ts', FN], ['src/commands/ui.ts', read(path.join(PKG, 'src/commands/ui.ts'))]];
     for (const d of readdirSync(path.join(PKG, 'skills'))) {
-      const f = path.join(PKG, 'skills', d, 'SKILL.md');
-      if (existsSync(f)) texts.push([`skills/${d}`, read(f)]);
+      for (const n of ['SKILL.md', 'parts.md', 'steps.md']) {
+        const f = path.join(PKG, 'skills', d, n);
+        if (existsSync(f)) texts.push([`skills/${d}/${n}`, read(f)]);
+      }
     }
     for (const [name, t] of texts) {
       for (const re of [/no helpers in this agent/i, /do it yourself from (the|its) pictures/i, /a new read-only session of the agent/i, /answer E1 when a fresh helper is available/i]) {
@@ -1492,5 +1496,77 @@ describe('the flow skill stays small: each step\'s text comes from gsdt-rules st
   });
   it('big documents are read by part, not whole', () => {
     has('the flow skill says so', SK, 'never `cat` a whole long document');
+  });
+});
+
+describe('the domain and ux skills stay small: each part comes from gsdt-rules skill --part', () => {
+  const KIB = 1024;
+  // the part each skill's SKILL.md table names, with one sentence only that part (or a shared part of it) holds
+  const PARTS: Record<string, Record<string, string>> = {
+    'gsdt-domain': {
+      seed: 'Hold the roadmap against what you learned.',
+      study: 'Write how the job is done today',
+      draft: 'Use gsd-core\'s spec format',
+      review: 'Back with the writer.',
+      sheet: 'It is the only thing the owner reads',
+      keep: 'Nothing to keep is written down too',
+      accept: 'When you are the reviewer (a fallback helper)',
+      audit: 'Nothing reads an audit',
+    },
+    'gsdt-ux': {
+      style: 'One sample screen, three times.',
+      design: 'Try the hardest job first.',
+      review: 'E1 is not yours to answer.',
+      audit: 'Write a walk file',
+    },
+  };
+  const LIMITS: Record<string, { skill: number; part: number }> = { 'gsdt-domain': { skill: 10 * KIB, part: 15 * KIB }, 'gsdt-ux': { skill: 7 * KIB, part: 13 * KIB } };
+  for (const [name, parts] of Object.entries(PARTS)) {
+    const SK = read(path.join(PKG, `skills/${name}/SKILL.md`));
+    it(`${name}: SKILL.md is small and its table names every part`, () => {
+      ok(`${name} SKILL.md is ${Buffer.byteLength(SK)} bytes`, Buffer.byteLength(SK) < (LIMITS[name]?.skill ?? 0));
+      ok(`${name}: the description is short (${/^description: (.*)$/m.exec(SK)?.[1]?.length} chars)`, (/^description: (.*)$/m.exec(SK)?.[1]?.length ?? 9999) <= 650);
+      for (const p of Object.keys(parts)) has(`${name}: the table names part ${p}`, SK, `\`gsdt-rules skill ${name} --part ${p}\``);
+      has(`${name}: a direct call picks the part`, SK, 'pick the part');
+    });
+    it(`${name}: every part prints with exit 0, its own sentence and under the limit`, () => {
+      for (const [p, marker] of Object.entries(parts)) {
+        const r = gsdt('gsdt-rules', ['skill', name, '--part', p]);
+        is(`${name} --part ${p}: exit`, r.status, 0);
+        has(`${name} --part ${p}: its sentence`, r.stdout, marker);
+        hasnt(`${name} --part ${p}: no frontmatter`, r.stdout, /^description:/m);
+        ok(`${name} --part ${p} is ${Buffer.byteLength(r.stdout)} bytes`, Buffer.byteLength(r.stdout) < (LIMITS[name]?.part ?? 0));
+        for (const [q, other] of Object.entries(parts)) if (q !== p && !['review', 'accept', 'audit'].includes(q)) hasnt(`${name} --part ${p}: not part ${q}`, r.stdout, other);
+      }
+    });
+    it(`${name}: an unknown part exits 64 and lists the parts`, () => {
+      const r = gsdt('gsdt-rules', ['skill', name, '--part', 'nope']);
+      is('exit', r.status, 64);
+      has('lists them', r.stderr, new RegExp(`no part named nope; the parts are ${Object.keys(parts).join(', ')}`));
+    });
+  }
+  it('the shared parts go with the parts they apply to', () => {
+    const part = (n: string, p: string): string => gsdt('gsdt-rules', ['skill', n, '--part', p]).stdout;
+    for (const p of ['study', 'draft', 'review', 'sheet', 'accept', 'audit']) has(`domain ${p}: the product behavior check`, part('gsdt-domain', p), 'Before asking the owner about product behavior');
+    hasnt('domain keep: no product behavior check', part('gsdt-domain', 'keep'), 'Before asking the owner about product behavior');
+    for (const p of ['seed', 'study', 'keep']) has(`domain ${p}: the fact line`, part('gsdt-domain', p), 'A fact is one line');
+    for (const p of ['review', 'audit']) has(`ux ${p}: the ease rules`, part('gsdt-ux', p), '| E1 | A first-time user finds each next action without help');
+    for (const p of ['design', 'review', 'audit']) has(`ux ${p}: pick the pattern`, part('gsdt-ux', p), 'Most "popup or page?" questions have a known answer.');
+    hasnt('ux style: not the pattern table', part('gsdt-ux', 'style'), 'Most "popup or page?" questions');
+  });
+  it('a skill with no parts.md exits 64; skill <name> and --version are unchanged', () => {
+    const r = gsdt('gsdt-rules', ['skill', 'gsdt-stack', '--part', 'x']);
+    is('exit', r.status, 64);
+    has('says it has no parts', r.stderr, 'gsdt-stack has no parts');
+    is('skill <name>: the path', gsdt('gsdt-rules', ['skill', 'gsdt-domain']).stdout, `${path.join(PKG, 'skills/gsdt-domain/SKILL.md')}\n`);
+    has('skill <name> --version: a sha256', gsdt('gsdt-rules', ['skill', 'gsdt-ux', '--version']).stdout, /^[0-9a-f]{64}\n$/);
+    has('--help names --part', gsdt('gsdt-rules', ['--help']).stdout, 'gsdt-rules skill <name> --part <part>');
+  });
+  it('each flow step that names one of these skills has its part', () => {
+    const FN = read(path.join(PKG, 'src/commands/flow-next.ts'));
+    const calls = [...FN.matchAll(/(dLoad|uxLoad)\('([a-z-]+)'\)/g)].map((m) => [m[1] === 'dLoad' ? 'gsdt-domain' : 'gsdt-ux', m[2] as string] as const);
+    ok('the loads were found', calls.length >= 9);
+    for (const [n, p] of calls) is(`${n} --part ${p}: exit`, gsdt('gsdt-rules', ['skill', n, '--part', p]).status, 0);
+    hasnt('flow-next: no whole-file load of these skills', FN, /skillLoadText\('gsdt-(domain|ux)'\)/);
   });
 });

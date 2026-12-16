@@ -53,8 +53,8 @@ describe('gsdt-flow-next — the acceptance step', () => {
     assert.deepEqual(vals(o, 'step'), ['acceptance'], o);
     assert.deepEqual(vals(o, 'run'), ['gsdt-accept run 5']);
     assert.deepEqual(vals(o, 'then'), ['commit .planning/phases/05-shop/05-ACCEPTANCE.md and .planning/phases/05-shop/05-ACCEPTANCE-TESTS.md']);
-    has('missing: why', o, /^note=the owner test never ran \(no 05-ACCEPTANCE\.md\): check gsdt-rules skill gsdt-domain --version.*Then its part accept: the owner test: the reviewer \(codex\) plays the business owner who never saw the code/m);
-    has('…load the gsdt-domain skill first, then its part accept', o, /^note=[^\n]*check gsdt-rules skill gsdt-domain --version.*read the whole file from gsdt-rules skill gsdt-domain.*\. Then its part accept/m);
+    has('missing: why', o, /^note=the owner test never ran \(no 05-ACCEPTANCE\.md\): run gsdt-rules skill gsdt-domain --part accept and follow what it prints \(run it again after a compact or a \/clear\): the owner test: the reviewer \(codex\) plays the business owner who never saw the code/m);
+    has('…load the part accept of the gsdt-domain skill first', o, /^note=[^\n]*run gsdt-rules skill gsdt-domain --part accept and follow what it prints/m);
     has('…a fail: fix or take it to the owner', o, 'gsdt-accept overrule 5 <A-id> --by "<who>: <why>". Never argue with the reviewer in the file');
     has('…the fallback for a reviewer that cannot run', o, 'gsdt-accept run 5 --print-brief, then gsdt-accept run 5 --from <file> --reviewer "<agent> (fallback: <why>)"');
     has('…how to start the helper, and stop when none can run', o, /takes the room \(how to start one: gsdt-rules helper\).*once per reviewer stage; if no helper can run, tell the user and stop/);
@@ -62,7 +62,7 @@ describe('gsdt-flow-next — the acceptance step', () => {
     uiFixAccept(wt, pd, '05', { error: 'nothing answers at http://localhost:3005' });
     o = next(wt).stdout;
     assert.deepEqual(vals(o, 'run'), ['gsdt-accept run 5'], o);
-    has('error: what could not run', o, /^note=the last owner test could not run: nothing answers at http:\/\/localhost:3005: check gsdt-rules skill gsdt-domain --version.*Then its part accept: fix what could not run/m);
+    has('error: what could not run', o, /^note=the last owner test could not run: nothing answers at http:\/\/localhost:3005: run gsdt-rules skill gsdt-domain --part accept and follow what it prints \(run it again after a compact or a \/clear\): fix what could not run/m);
     // a file that does not count reads as missing
     writeFileSync(path.join(pd, '05-ACCEPTANCE.md'), 'status: retry\n');
     has('a file that does not count', next(wt).stdout, /^note=05-ACCEPTANCE\.md: 0 scenario\(s\) wait for their retry/m);
@@ -70,17 +70,17 @@ describe('gsdt-flow-next — the acceptance step', () => {
     uiFixAccept(wt, pd, '05', { capture: 'cap0' });
     o = next(wt).stdout;
     assert.deepEqual(vals(o, 'run'), ['gsdt-accept run 5']);
-    has('stale capture: why, and run it again', o, /^note=05-ACCEPTANCE\.md tested other pictures \(capture cap0, now cap1\): check gsdt-rules skill gsdt-domain --version.*Then its part accept: run it again/m);
+    has('stale capture: why, and run it again', o, /^note=05-ACCEPTANCE\.md tested other pictures \(capture cap0, now cap1\): run gsdt-rules skill gsdt-domain --part accept and follow what it prints \(run it again after a compact or a \/clear\): run it again/m);
     // stale: other requirements
     uiFixAccept(wt, pd, '05', { spec: 'old' });
-    has('stale requirements', next(wt).stdout, /^note=the requirements changed after the owner test: check gsdt-rules skill gsdt-domain --version.*Then its part accept: run it again/m);
+    has('stale requirements', next(wt).stdout, /^note=the requirements changed after the owner test: run gsdt-rules skill gsdt-domain --part accept and follow what it prints \(run it again after a compact or a \/clear\): run it again/m);
     // failed: fix the screen, or the owner's word
     uiFixAccept(wt, pd, '05', { results: FAIL });
     o = next(wt).stdout;
     assert.deepEqual(vals(o, 'step'), ['acceptance']);
     assert.deepEqual(vals(o, 'run'), [], 'failed: nothing to run until the screen is fixed');
     assert.deepEqual(vals(o, 'then'), ['gsdt-ui check 5, gsdt-ui look 5, then gsdt-accept run 5']);
-    has('failed: the line', o, /^note=failed: A3 A thing cannot be bought twice \(see \.planning\/phases\/05-shop\/05-ACCEPTANCE\.md\)\. check gsdt-rules skill gsdt-domain --version.*Then its part accept: fix the screen/m);
+    has('failed: the line', o, /^note=failed: A3 A thing cannot be bought twice \(see \.planning\/phases\/05-shop\/05-ACCEPTANCE\.md\)\. run gsdt-rules skill gsdt-domain --part accept and follow what it prints \(run it again after a compact or a \/clear\): fix the screen/m);
     has('…or the owner', o, 'gsdt-accept overrule 5 <A-id> --by "<who>: <why>". Never argue with the reviewer in the file');
     // ok after the owner's word: verify-work asks only the unclear line
     uiFixAccept(wt, pd, '05', { results: FAIL, owner: [{ id: 'A3', text: 'accepted 2026-12-08 Mo: a second order is fine' }] });
@@ -108,7 +108,7 @@ describe('gsdt-flow-next — the acceptance step', () => {
     has('by requirement: the line, the warning, the untested asked', o, /\. The owner test \(05-ACCEPTANCE\.md\) passed — 1 of 3 requirements seen working on a screen; 1 needs other evidence; 1 has no test: R3 \(the user checks them in verify-work\); ⚠ no line failed, but most of what was agreed was not seen working on a screen: 2 of 3 requirements need other evidence or have no test\. Of what was agreed, ask the user only these: A2 — The buyer gets an email: not on a screen; R3 — A thing can be returned \(no scenario tested it\)$/m);
     // stale: the check ran again on changed code (same capture); a file with no code: line is current
     uiFixAccept(wt, pd, '05', { code: 'other-code' });
-    has('stale code: why, and run it again', next(wt).stdout, /^note=05-ACCEPTANCE\.md tested older code \(the UI check ran again on changed code\): check gsdt-rules skill gsdt-domain --version.*Then its part accept: run it again — a new capture or changed code walks/m);
+    has('stale code: why, and run it again', next(wt).stdout, /^note=05-ACCEPTANCE\.md tested older code \(the UI check ran again on changed code\): run gsdt-rules skill gsdt-domain --part accept and follow what it prints \(run it again after a compact or a \/clear\): run it again — a new capture or changed code walks/m);
     uiFixAccept(wt, pd, '05', { code: uiCodeState(wt, env()) });
     assert.deepEqual(all(wt).includes('acceptance'), false, 'the same code: ok');
     // ok, nothing unclear: the verify-work note as before
@@ -191,7 +191,7 @@ describe('gsdt-flow-next — the acceptance step', () => {
     uiFixAccept(wt, pd, '05');
     const b = all(wt);
     assert.deepEqual(b.slice(0, 3), ['ui-look', 'acceptance', 'verify-work'], b.join(' '));
-    has('…a preview says after the look', next(wt, '--all').stdout, /^note=after the look: check gsdt-rules skill gsdt-domain --version.*Then its part accept: the owner test/m);
+    has('…a preview says after the look', next(wt, '--all').stdout, /^note=after the look: run gsdt-rules skill gsdt-domain --part accept and follow what it prints \(run it again after a compact or a \/clear\): the owner test/m);
     // the check is stale (new code): check, look, then the owner test again
     write(path.join(wt, 'app.js'), 'code\n');
     assert.equal(step(wt), 'ui-check');

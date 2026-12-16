@@ -786,7 +786,7 @@ export function providerPrompt(p: string, kind: string, n = '', finish = false):
         return `$gsdt-domain seed${finish ? ' --finish' : ''} — fill this project's knowledge base (.planning/domain/) once, from its past decisions, its own notes and the sources the user names. Commit, then show the user the short summary and the gaps it found in the roadmap.${land}`;
       }
       if (p === 'custom') {
-        return `Fill this project's knowledge base (.planning/domain/) once: follow the part "seed" of the gsdt-domain skill, the file ${n} (gsdt-domain skill prints its path). Commit, then show the user the short summary and the gaps it found in the roadmap.${land}`;
+        return `Fill this project's knowledge base (.planning/domain/) once: follow the part seed of the gsdt-domain skill: run gsdt-rules skill gsdt-domain --part seed and follow what it prints (the skill file: ${n}). Commit, then show the user the short summary and the gaps it found in the roadmap.${land}`;
       }
       return '';
     }

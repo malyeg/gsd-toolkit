@@ -263,7 +263,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
 
   assert.equal(ustep('--ui'), 'design-system', '--ui, no DESIGN.md → design-system');
   assert.equal(urun('--ui'), 'gsdt-ui design', '…run= gsdt-ui design');
-  assert.match(out('5', U, '--ui'), /^note=.*check gsdt-rules skill gsdt-ux --version.*read the whole file from gsdt-rules skill gsdt-ux/m, 'design-system: load the gsdt-ux skill first');
+  assert.match(out('5', U, '--ui'), /^note=.*run gsdt-rules skill gsdt-ux --part style and follow what it prints \(run it again after a compact or a \/clear\)/m, 'design-system: load its part of the gsdt-ux skill first');
   assert.equal(count(out('5', U, '--ui'), /^stop=.*styles\.refero\.design/), 1, '…stop= offers real design systems');
   gsdt('ui', ['design', '--repo', U]);
   // the look is picked by eye first: three built style options, one winner, then DESIGN.md is filled
@@ -283,7 +283,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   edit(DESIGN, (l) => (l.includes('gsd:design-stub') ? null : l));
   assert.equal(ustep('--ui'), 'layout', 'filled DESIGN.md → layout');
   assert.equal(urun('--ui'), 'gsdt-ui layout 5', '…run= gsdt-ui layout 5');
-  assert.match(out('5', U, '--ui'), /^note=.*check gsdt-rules skill gsdt-ux --version.*read the whole file from gsdt-rules skill gsdt-ux/m, 'layout: load the gsdt-ux skill first');
+  assert.match(out('5', U, '--ui'), /^note=.*run gsdt-rules skill gsdt-ux --part design and follow what it prints \(run it again after a compact or a \/clear\)/m, 'layout: load its part of the gsdt-ux skill first');
   assert.match(out('5', U, '--ui'), /^stop=agree with the user who uses these screens.*05-SPEC\.md and 05-BRIEFING\.md \(when they are there\) already say.*never ask the user to confirm a guess/m, 'layout: start from what is agreed');
   assert.equal(count(out('5', U, '--ui'), /^stop=agree with the user who uses these screens and the 1–3 jobs/), 1, '…stop= the user and the jobs come first');
   gsdt('ui', ['layout', '5', '--repo', U]);
@@ -356,7 +356,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   uiFixCheck(UPD, '05', 'passed', 'cap1', state());
   assert.equal(ustep(), 'ui-look', 'check made on this code → ui-look');
   assert.equal(urun(), 'gsdt-ui look 5', '…run= gsdt-ui look 5');
-  assert.match(out('5', U), /^note=.*check gsdt-rules skill gsdt-ux --version.*read the whole file from gsdt-rules skill gsdt-ux/m, 'ui-look: load the gsdt-ux skill first');
+  assert.match(out('5', U), /^note=.*run gsdt-rules skill gsdt-ux --part review and follow what it prints \(run it again after a compact or a \/clear\)/m, 'ui-look: load its part of the gsdt-ux skill first');
   assert.match(out('5', U), /^note=.*E1 comes from a fresh helper.*how to start one: gsdt-rules helper\), never from you: if no helper can run, tell the user and stop/m, 'ui-look: E1 names gsdt-rules helper, never the builder');
   commit('ui check');
   assert.equal(ustep(), 'ui-look', 'a commit of .planning files keeps it fresh');
@@ -524,14 +524,16 @@ test('domain steps: every step in order from a fresh claim; --all', () => {
   assert.equal(dstep(wt, '--all'), 'study\ndraft\ngap-review\napprove\ndiscuss\nkeep\nui-decision\nplan\nreview\nverify-work\ncode-review\nvalidate\nsecure\ndone', '--all: every domain step to come, in order');
   const o = dn(wt).stdout;
   assert.match(o, /^then=commit \.planning\/phases\/02-open-approvals\/02-BRIEFING\.md$/m);
-  assert.match(o, /^note=.*check gsdt-rules skill gsdt-domain --version.*\. Then its part study/m, 'study: load the skill first, then the part');
+  assert.match(o, /^note=.*run gsdt-rules skill gsdt-domain --part study and follow what it prints \(run it again after a compact or a \/clear\)/m, 'study: load its part of the skill first');
   const domainSteps = ['study', 'draft', 'gap-review', 'approve', 'keep'];
   let seen = 0;
   for (const block of dn(wt, '--all').stdout.split(/^--$/m)) {
     const st = vals(block, 'step')[0] ?? '';
     if (!domainSteps.includes(st)) continue;
     seen++;
-    assert.match(block, /^note=(?:[^\n]*?\. )?check gsdt-rules skill gsdt-domain --version/m, `${st}: the note says to load the skill first`);
+    const part = ({ study: 'study', draft: 'draft', 'gap-review': 'review', approve: 'sheet', keep: 'keep' } as Record<string, string>)[st];
+    assert.match(block, new RegExp(`^note=(?:[^\\n]*?\\. )?run gsdt-rules skill gsdt-domain --part ${part} and follow what it prints`, 'm'), `${st}: the note says to load its part (${part}) first`);
+    assert.doesNotMatch(block, /read the whole file/, `${st}: never the whole skill`);
   }
   assert.equal(seen, domainSteps.length, '--all: every domain step was checked');
   assert.equal(count(o, /^run=/), 0, 'study: no run=');
@@ -546,7 +548,7 @@ test('domain steps: every step in order from a fresh claim; --all', () => {
   assert.equal(rv.status, 0, rv.out);
   assert.equal(dstep(wt), 'gap-review', 'a finding without its answer');
   assert.equal(count(dn(wt).stdout, /^run=/), 0, 'run= is not printed once a review counts');
-  assert.match(dn(wt).stdout, /^note=finding\(s\) without an answer line under ## Answers: G1\. check gsdt-rules skill gsdt-domain --version/m, 'answers missing: why, then the load');
+  assert.match(dn(wt).stdout, /^note=finding\(s\) without an answer line under ## Answers: G1\. run gsdt-rules skill gsdt-domain --part review/m, 'answers missing: why, then the load');
   writeFileSync(p('GAP-REVIEW.md'), `${readFileSync(p('GAP-REVIEW.md'), 'utf8')}\n## Answers\n\n- G1: partly — the rule is narrower; fixed\n`);
   assert.equal(dstep(wt), 'gap-review', 'answered partly, but the draft is as reviewed');
   assert.match(dn(wt).stdout, /^note=G1 is answered real or partly, but 02-REQS-DRAFT\.md is unchanged since the review/m);

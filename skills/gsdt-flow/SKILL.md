@@ -67,7 +67,8 @@ checker, a reviewer): wait for its result. In a headless run (`claude -p`,
 task handle, wait on it until completion and read the result before ending
 the turn or advancing the flow.
 
-Before working on a step that names a toolkit skill, check
+A step note that names `gsdt-rules skill <name> --part <part>` needs only
+that part: run it and follow what it prints. Before working on a step that names another toolkit skill, check
 `gsdt-rules skill <name> --version`. Reuse it when you previously read the
 whole skill at that version and still have it in this session's context.
 Otherwise read the whole file at the path printed by `gsdt-rules skill <name>`.
@@ -85,8 +86,8 @@ read the whole steps file; that one part is all the step needs.
 
 | uses this skill | for the steps |
 |---|---|
-| `gsdt-domain` | `study`, `draft`, `gap-review`, `approve`, `keep`, `acceptance` |
-| `gsdt-ux` | `design-system`, `layout`, `ui-look` |
+| `gsdt-domain` (`--part`) | `study`, `draft`, `gap-review` (review), `approve` (sheet), `keep`, `acceptance` (accept) |
+| `gsdt-ux` (`--part`) | `design-system` (style), `layout` (design), `ui-look` (review) |
 | `gsdt-stack` | `stack` |
 
 At the end of a step:
