@@ -7,7 +7,7 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
-## Unreleased
+## 0.29.0
 
 - A smaller start for every `/gsdt-flow` session: the `gsdt-flow` skill went from 35 KB to 12 KB. What each step asks now lives in `skills/gsdt-flow/steps.md`, and the new `gsdt-rules step <step>` prints only the part for the current step (plus the shared parts that apply to it). The skill also says to read long documents by part (headings first, then the needed section), never a whole long doc with `cat`.
 - The `gsdt-domain` (41 KB) and `gsdt-ux` (23 KB) skills are split the same way: a small SKILL.md (7 KB and 4 KB) with the shared know-how and a table of parts, and the parts in `parts.md`. The new `gsdt-rules skill <name> --part <part>` prints the shared text, the part and the shared parts that apply to it, and each domain and UI flow step names its own part (`study`, `draft`, `review`, `sheet`, `keep`, `accept`; `style`, `design`, `review`), so a step never loads the whole skill. Both skill descriptions are about half as long.
