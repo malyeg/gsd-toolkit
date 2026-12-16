@@ -333,7 +333,7 @@ class Doctor {
       case 'T010': case 'T011': case 'T012': case 'T013': case 'T014': case 'T016': case 'T052': case 'T058': case 'T061':
         this.safe('init');
         break;
-      case 'T020':
+      case 'T020': case 'T029':
         this.safe('repair');
         break;
       case 'T090':
@@ -869,9 +869,14 @@ class Doctor {
         switch (rr.rc) {
           case 0:
             pass('.planning is coherent');
-            // the bash made these notes in a pipeline subshell: shown in the text report, never in --json
-            for (const l of ls) if (l.startsWith('  - ') && !o.json) out(`  • ${l.slice(4)}\n`);
-            if (ls.some((l) => l.startsWith('• a repair would update:'))) safe('repair');
+            // T029: a counter the files no longer agree with (a phase count, a percent) is wrong for everyone
+            // who reads it: a finding, its fix the repair (safe). Notes that change nothing stay notes.
+            if (ls.some((l) => l.startsWith('• a repair would update:'))) {
+              fail('.planning counters are out of date (a repair recomputes them from the phase folders)', 'gsdt-planning-repair', 'T029');
+              if (!o.json) for (const l of ls) if (l.startsWith('  - ')) out(`      · ${l.slice(4)}\n`);
+            } else if (!o.json) {
+              for (const l of ls) if (l.startsWith('  - ')) out(`  • ${l.slice(4)}\n`);
+            }
             break;
           case 1:
             fail('.planning contradicts itself (union-merge damage)', 'gsdt-planning-repair', 'T020');
@@ -1581,7 +1586,8 @@ class Doctor {
     if (!seeded && !isFile(`${MAIN}/${DOMAIN_DIR}/INDEX.md`)) {
       // T092: a set-up repo (a ROADMAP) not seeded — the phases skip the business steps without a word
       const need = domainSeedNeed(MAIN);
-      if (need?.need === 'seed') this.warn(SEED_MISSING, SEED_FIX, 'T092');
+      // the fix is a line to paste: the cd into the main checkout replaces "in the main checkout"
+      if (need?.need === 'seed') this.warn(SEED_MISSING, `cd ${MAIN} && ${SEED_FIX.replace('once, in the main checkout;', 'once;')}`, 'T092');
       else if (need?.need === 'resume') this.note(`the knowledge base is being seeded (branch ${need.br}, not landed yet) — finish it: gsdt-domain seed --resume`);
       return;
     }
