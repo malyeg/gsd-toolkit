@@ -140,7 +140,7 @@ describe('configuration and rendering', () => {
   it('the domain-seed prompt per provider', () => {
     assert.equal(providerPrompt('claude', 'domain-seed', '/pkg/skills/gsdt-domain/SKILL.md'), '/gsdt-domain seed');
     assert.match(providerPrompt('codex', 'domain-seed', '/pkg/skills/gsdt-domain/SKILL.md'), /^\$gsdt-domain seed — fill this project/);
-    assert.match(providerPrompt('custom', 'domain-seed', '/pkg/skills/gsdt-domain/SKILL.md'), /the part "seed" of the gsdt-domain skill, the file \/pkg\/skills\/gsdt-domain\/SKILL\.md/);
+    assert.match(providerPrompt('custom', 'domain-seed', '/pkg/skills/gsdt-domain/SKILL.md'), /the part seed of the gsdt-domain skill: run gsdt-rules skill gsdt-domain --part seed and follow what it prints \(the skill file: \/pkg\/skills\/gsdt-domain\/SKILL\.md\)/);
   });
   it('rendering shell-quotes cwd and prompt', () => assert.ok(providerRender('/tmp/a b', 'fake', 'quote " and $ safe').includes('/tmp/a\\ b')));
   it('missing executable still renders in print-only mode', () => {

@@ -43,6 +43,12 @@ Usage:
                            An unknown name exits 64.
   gsdt-rules skill <name> --version
                            print the SHA-256 of the packaged skill
+  gsdt-rules skill <name> --part <part>
+                           one part of a skill split into SKILL.md and
+                           parts.md (gsdt-domain, gsdt-ux): the shared
+                           SKILL.md text, then the part, then the shared
+                           parts that apply to it. An unknown part, or a
+                           skill with no parts.md, exits 64.
   gsdt-rules step <step>    what one flow step asks (the step= name of
                            gsdt-flow-next), plus the shared parts that apply to
                            it: one part of the gsdt-flow skill's steps.md, so a
@@ -188,6 +194,56 @@ export function flowStepParts(text: string): FlowStepPart[] {
   return parts;
 }
 
+/** One part of a skill's parts.md: its name (the first backticked word of its heading), or the parts
+ * it applies to (its `applies:` line) when it is a shared part. */
+export interface SkillPart {
+  name: string;
+  applies: string[];
+  text: string;
+}
+
+/** Split a skill's parts.md at its `## ` headings. */
+export function skillParts(text: string): SkillPart[] {
+  const parts: SkillPart[] = [];
+  for (const chunk of text.replace(/\r\n/g, '\n').split(/^(?=## )/m)) {
+    if (!chunk.startsWith('## ')) continue;
+    const name = /^## `([a-z-]+)`/.exec(chunk)?.[1] ?? '';
+    const ap = /^applies: (.+)$/m.exec(chunk);
+    const applies = name === '' && ap ? (ap[1] as string).split(',').map((x) => x.trim()).filter((x) => x !== '') : [];
+    parts.push({ name, applies, text: `${chunk.trimEnd()}\n` });
+  }
+  return parts;
+}
+
+/** SKILL.md without its frontmatter */
+const skillBody = (text: string): string => text.replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n+/, '');
+
+function skillPartMain(name: string, part: string): number {
+  const file = skillFileOf(name);
+  const pfile = path.join(path.dirname(file), 'parts.md');
+  if (!isFile(pfile)) {
+    err(`gsdt-rules: skill ${name} has no parts; print the whole skill: gsdt-rules skill ${name}\n`);
+    return 64;
+  }
+  let parts: SkillPart[];
+  let body: string;
+  try {
+    parts = skillParts(readFileSync(pfile, 'utf8'));
+    body = skillBody(readFileSync(file, 'utf8'));
+  } catch (e) {
+    err(`gsdt-rules: could not read ${pfile} (${(e as Error).message})\n`);
+    return 1;
+  }
+  const own = parts.filter((p) => p.name !== '' && p.name === part);
+  if (own.length === 0) {
+    const known = parts.map((p) => p.name).filter((n) => n !== '');
+    err(`gsdt-rules: skill ${name} --part <part>: ${part === '' ? 'a part is needed' : `no part named ${part}`}; the parts are ${known.join(', ')}\n`);
+    return 64;
+  }
+  out([`${body.trimEnd()}\n`, ...own, ...parts.filter((p) => p.applies.includes(part))].map((p) => (typeof p === 'string' ? p : p.text)).join('\n'));
+  return 0;
+}
+
 function stepMain(argv: string[]): number {
   const name = argv[0] ?? '';
   const file = path.join(path.dirname(skillFileOf('gsdt-flow')), 'steps.md');
@@ -215,10 +271,12 @@ export function main(argv: string[]): number {
     const name = argv[1] ?? '';
     const known = skillNames();
     const version = argv.length === 3 && argv[2] === '--version';
-    if ((argv.length !== 2 && !version) || !known.includes(name)) {
+    const part = (argv.length === 3 || argv.length === 4) && argv[2] === '--part';
+    if ((argv.length !== 2 && !version && !part) || !known.includes(name)) {
       err(`gsdt-rules: skill <name>: ${name === '' ? 'a name is needed' : `no skill named ${name}`}; the skills are ${known.join(', ')}\n`);
       return 64;
     }
+    if (part) return skillPartMain(name, argv[3] ?? '');
     const file = skillFileOf(name);
     try {
       out(`${version ? skillVersion(file) : file}\n`);
