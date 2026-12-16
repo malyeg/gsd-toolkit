@@ -43,7 +43,8 @@ function stdout(result: Run): string {
   return result.stdout;
 }
 
-function replay(name: string, load: LoadSkill, walk: (gate: () => string, repo: string) => void, scoped = false) {
+/** Walk the gates; each one names the skill part to print, and only that part is read. */
+function replay(name: string, walk: (gate: () => string, repo: string) => void) {
   const repo = tmp('tip-split');
   const phaseDir = path.join(repo, '.planning', 'phases', '02-design-system');
   write(path.join(phaseDir, '.gitkeep'), '');
@@ -52,22 +53,21 @@ function replay(name: string, load: LoadSkill, walk: (gate: () => string, repo: 
   stdout(git(repo, 'commit', '-qm', 'seed'));
   stdout(git(repo, 'checkout', '-qb', 'phase-2-design-system'));
 
-  const file = skillPath(name);
   const gates: string[] = [];
+  const parts: string[] = [];
   let bytes = 0;
-  let versionBytes = 0;
   walk(() => {
     const result = stdout(gsdt('flow-next', ['2', '--repo', repo]));
-    assert.ok(result.includes(`gsdt-rules skill ${name} --version`));
-    assert.match(result, /version is still available in your current session context/);
+    const m = result.match(new RegExp(`gsdt-rules skill ${name} --part ([a-z-]+)`));
+    assert.ok(m, result);
+    assert.doesNotMatch(result, /read the whole file/);
+    const part = m[1] as string;
+    parts.push(part);
     gates.push(result);
-    const version = scoped ? stdout(gsdt('rules', ['skill', name, '--version'])) : '';
-    if (scoped) assert.equal(version.trim(), skillVersion(file));
-    versionBytes += Buffer.byteLength(version);
-    bytes += load(file, version.trim()).byteLength;
+    bytes += Buffer.byteLength(stdout(gsdt('rules', ['skill', name, '--part', part])));
     return result;
   }, repo);
-  return { gates, bytes, versionBytes };
+  return { gates, parts, bytes };
 }
 
 function checkGate(output: string, step: string, run: string[] = []): void {
@@ -75,7 +75,7 @@ function checkGate(output: string, step: string, run: string[] = []): void {
   assert.deepEqual(vals(output, 'run'), run);
 }
 
-test('p2.0 reuses the domain skill across study, draft, gap review and approval', (t) => {
+test('p2.0 reads only the domain skill part of each step across study, draft, gap review and approval', (t) => {
   function walk(gate: () => string, repo: string): void {
     const artifact = (suffix: string) => path.join(repo, '.planning', 'phases', '02-design-system', `02-${suffix}.md`);
     const commit = (message: string): void => {
@@ -141,10 +141,10 @@ test('p2.0 reuses the domain skill across study, draft, gap review and approval'
     checkGate(approval, 'approve');
     assert.match(approval, /^stop=write .*02-REQS-SHEET\.md first.*wait for the yes/m);
   }
-  compare(t, 'gsdt-domain', walk, 4);
+  compare(t, 'gsdt-domain', walk, 4, ['study', 'draft', 'review', 'sheet']);
 });
 
-test('p2.3 reuses the UX skill when same-named design gates change their instructions', (t) => {
+test('p2.3 reads only the UX skill part of each design gate', (t) => {
   function walk(gate: () => string, repo: string): void {
     write(path.join(repo, '.planning', 'phases', '02-design-system', '02-CONTEXT.md'), '# Use a phone.\n');
     write(path.join(repo, '.planning', 'phases', '02-design-system', '02-SCREENS.md'), 'screens: yes\n');
@@ -166,19 +166,18 @@ test('p2.3 reuses the UX skill when same-named design gates change their instruc
     checkGate(layout, 'layout', ['gsdt-ui layout 2']);
     assert.match(layout, /^stop=agree with the user who uses these screens/m);
   }
-  compare(t, 'gsdt-ux', walk, 3);
+  compare(t, 'gsdt-ux', walk, 3, ['style', 'design']);
 });
 
-function compare(t: TestContext, skill: string, walk: Parameters<typeof replay>[2], reads: number): void {
-  const control = replay(skill, (file) => readFileSync(file), walk);
-  const treatment = replay(skill, scopedLoader(newScope()), walk, true);
-  assert.equal(control.gates.length, reads);
-  assert.deepEqual(treatment.gates, control.gates);
-  const skillBytes = readFileSync(skillPath(skill)).byteLength;
-  assert.equal(control.bytes, reads * skillBytes);
-  assert.equal(treatment.bytes, skillBytes + (reads - 1) * reuseReference(skill).byteLength);
-  assert.ok(treatment.bytes + treatment.versionBytes < control.bytes);
-  t.diagnostic(`${skill} skill return bytes: ${control.bytes} repeated, ${treatment.bytes} scoped plus ${treatment.versionBytes} for version checks`);
+function compare(t: TestContext, skill: string, walk: Parameters<typeof replay>[1], reads: number, parts: string[]): void {
+  const run = replay(skill, walk);
+  assert.equal(run.gates.length, reads);
+  assert.deepEqual([...new Set(run.parts)], parts);
+  const dir = path.dirname(skillPath(skill));
+  const whole = readFileSync(path.join(dir, 'SKILL.md')).byteLength + readFileSync(path.join(dir, 'parts.md')).byteLength;
+  // every gate reads its part again (after a compact it must), and that is still far less than the whole skill once per gate
+  assert.ok(run.bytes < reads * whole * 0.5, `${run.bytes} vs ${reads * whole}`);
+  t.diagnostic(`${skill}: ${run.bytes} bytes of parts over ${reads} gates, against ${reads * whole} for the whole skill each time`);
 }
 
 test('skill reuse reloads whole content for a changed version, fresh session or lost context', () => {

@@ -274,6 +274,9 @@ test('end to end: the whole journey in a fake project', { skip: SKIP }, async (t
     ok('planning files coherent', rr.status === 0, rr.out);
     const roadmapPath = path.join(shop, '.planning', 'ROADMAP.md');
     writeFileSync(roadmapPath, readFileSync(roadmapPath, 'utf8').replace(new RegExp(`^- \\[ \\] \\*\\*Phase ${CART_N}:`, 'm'), `- [x] **Phase ${CART_N}:`));
+    // a tick by hand leaves STATE.md's counters behind (doctor T029, a finding): the repair it names brings them up
+    const fixed = cmd('gsdt-planning-repair', [], shop);
+    ok('the repair after the hand tick runs', fixed.status === 0, fixed.out);
     git(shop, ['commit', '-qam', `docs: mark phase ${CART_N} complete`]);
     // once ticked, T040 sees the flow steps this test skipped on purpose (it stopped at the verifier): the only finding
     const d1 = cmd('gsdt-doctor', ['--quiet'], shop);

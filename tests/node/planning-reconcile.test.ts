@@ -711,7 +711,9 @@ test('gsdt-doctor tells you what to run', () => {
   // colour codes sit between words and break plain matches
   const out = plain(g('doctor', ['--verbose', '--repo', SUMM]).out);
   assert.equal(count(out, /finding\(s\)\./), 1, 'the summary says what to run');
-  assert.equal(count(out, /→ cd /), 0, "no repeated 'cd … &&' on findings");
+  // a warning may carry a whole line to paste (T092: cd into the main checkout, then the seed); a finding never does
+  assert.equal(count(out, /✖.*→ cd /), 0, "no repeated 'cd … &&' on findings");
+  assert.equal(count(out, /→ cd .* && gsdt-domain seed/), 1, 'the seed warning is one line to paste');
   assert.equal(count(out, /^ {2}cd .*[\\/]summary$/), 1, 'the cd is given once');
   assert.equal(count(out, /^ {2}gsdt-init$/), 1, 'gsdt-init listed once, not 3×');
   assert.equal(count(out, /re-run gsdt-doctor to confirm/), 1, 'and it says how to confirm');
