@@ -215,8 +215,11 @@ export function skillParts(text: string): SkillPart[] {
   return parts;
 }
 
-/** SKILL.md without its frontmatter */
-const skillBody = (text: string): string => text.replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n+/, '');
+/** Once a part is selected, its invocation menu has served its purpose. */
+const skillBody = (text: string): string => text
+  .replace(/\r\n/g, '\n')
+  .replace(/^---\n[\s\S]*?\n---\n+/, '')
+  .replace(/^<!-- part-menu -->\n[\s\S]*?^<!-- \/part-menu -->\n+/m, '');
 
 function skillPartMain(name: string, part: string): number {
   const file = skillFileOf(name);

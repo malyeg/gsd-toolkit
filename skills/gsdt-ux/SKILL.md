@@ -12,15 +12,11 @@ the design system and the layout rules; "does it work" belongs to the tests and
 the verify walk; "does it do what was agreed" to the owner test after the look
 (`gsdt-accept`, the `gsdt-domain` skill, part accept).
 
+<!-- part-menu -->
 Start it through the active provider's skill mechanism (Claude:
 `/gsdt-ux style | design | review | audit …`; Codex: `$gsdt-ux …`).
-This file holds what every part needs; the parts themselves are in
-`parts.md` beside it. Never read that file whole: run the line of the part
-you need and follow what it prints (this text, the part, and the shared
-parts that apply to it: the ease rules, "Pick the pattern"). A flow step
-names its part. When invoked directly (not through the flow), pick the part
-from what the user asked and run its line. Run it again after a compact or
-a `/clear`.
+For a direct invocation, pick the part from the table. A flow step names the
+part it needs. Run that command to load the shared rules and the selected part.
 
 | part | what | flow step | run |
 |---|---|---|---|
@@ -28,6 +24,9 @@ a `/clear`.
 | design | the user and the jobs before the sketch | `layout` | `gsdt-rules skill gsdt-ux --part design` |
 | review | judge the walked jobs after the build | `ui-look` | `gsdt-rules skill gsdt-ux --part review` |
 | audit | screens that already exist | — | `gsdt-rules skill gsdt-ux --part audit` |
+<!-- /part-menu -->
+
+After compaction or a `/clear`, rerun the command for the current part.
 
 Four ideas carry all of it:
 

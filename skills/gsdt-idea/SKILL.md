@@ -85,6 +85,10 @@ Done when:
 Open questions: (what nobody answered yet; discuss picks these up)
 ```
 
+When a source informs the brief, name its relevant heading, row, or item beside
+the requirement or open question it supports. Put constraints shared by several
+questions with the phase scope. Use the source's own title or wording.
+
 Show it and ask for a yes to this exact text. Change it until the user
 agrees, or stop when they say no.
 

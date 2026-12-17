@@ -7,6 +7,11 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.29.1
+
+- Phase discussions load references for the current question and follow dependencies or conflicting evidence as needed. New briefs point to the relevant heading, row, or item. Discussion still checks every in-scope requirement before closing.
+- Domain and UX skill parts omit the menu once a part has been selected. Product questions receive their evidence checklist directly, and requirements approval still loads the full sheet instructions.
+
 ## 0.29.0
 
 - A smaller start for every `/gsdt-flow` session: the `gsdt-flow` skill went from 35 KB to 12 KB. What each step asks now lives in `skills/gsdt-flow/steps.md`, and the new `gsdt-rules step <step>` prints only the part for the current step (plus the shared parts that apply to it). The skill also says to read long documents by part (headings first, then the needed section), never a whole long doc with `cat`.

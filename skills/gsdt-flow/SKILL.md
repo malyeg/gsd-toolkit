@@ -68,7 +68,7 @@ task handle, wait on it until completion and read the result before ending
 the turn or advancing the flow.
 
 A step note that names `gsdt-rules skill <name> --part <part>` needs only
-that part: run it and follow what it prints. Before working on a step that names another toolkit skill, check
+that part: run it and follow what it prints. For an unsplit skill, check
 `gsdt-rules skill <name> --version`. Reuse it when you previously read the
 whole skill at that version and still have it in this session's context.
 Otherwise read the whole file at the path printed by `gsdt-rules skill <name>`.
@@ -177,11 +177,9 @@ nothing. This is the safe way to answer "what is left on phase N".
   step and stop.
 - `gsdt-flow-next` may print `⚠ planning files over …` on stderr. It is not a
   stop either: tell the user once, in one line, and keep going.
-- Read long documents by part. A source a step names (a plan, a brief,
-  a workflow, a design doc) may be tens of KB: list its headings first
-  (`grep -n "^#" <file>`), then read only the sections the step needs
-  (`sed -n "<from>,<to>p"`); never `cat` a whole long document, and never
-  read several at once "to have them": each read stays in the context for the
-  rest of the session.
+- Honor required full reads. For other long sources, find the heading, row or
+  symbol for the current task or decision. Read its constraints and dependencies;
+  widen the read for missing or conflicting evidence. Reuse verified evidence
+  already in context. For an excerpt, never `cat` a whole long document.
 - One phase per session. For the next phase the user opens a new worktree
   session via `gsdt-start`.

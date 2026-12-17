@@ -1489,6 +1489,17 @@ describe('the flow skill stays small: each step\'s text comes from gsdt-rules st
     has('discuss: the brief first', d, 'First read `<P>-BRIEF.md`');
     hasnt('discuss: not the review part', d, 'gsdt-codex-wait');
   });
+  it('product questions use the evidence check without loading the approval sheet', () => {
+    for (const step of ['discuss', 'replan', 'verify-work']) {
+      const result = gsdt('gsdt-rules', ['step', step]);
+      is(step + ' exit', result.status, 0);
+      hasnt(step + ' avoids approval material', result.stdout, 'gsdt-domain --part sheet');
+      for (const rule of ['source link', 'trade-off', 'adjacent feature', 'owner knows']) {
+        has(step + ' preserves ' + rule, result.stdout, rule);
+      }
+    }
+    has('scoped loads finish the lookup', SK, 'For an unsplit skill');
+  });
   it('an unknown step exits 64 and lists the steps', () => {
     const r = gsdt('gsdt-rules', ['step', 'nope']);
     is('exit', r.status, 64);
@@ -1496,6 +1507,22 @@ describe('the flow skill stays small: each step\'s text comes from gsdt-rules st
   });
   it('big documents are read by part, not whole', () => {
     has('the flow skill says so', SK, 'never `cat` a whole long document');
+  });
+  it('scopes project references to the current task while honoring full-read requirements', () => {
+    has('selection unit', SK, 'current task or decision');
+    has('required inputs', SK, 'required full reads');
+    has('incomplete evidence', SK, 'missing or conflicting evidence');
+  });
+  it('hands decision-scoped evidence and completion checks to live discussion', () => {
+    const d = gsdt('gsdt-rules', ['step', 'discuss']).stdout;
+    for (const marker of ['next unanswered question', 'checkpoint', 'heading, row, or item', 'project-wide constraints', 'remaining questions', 'required evidence', 'record the deciding source', 'unresolved conflict']) {
+      has('discuss includes ' + marker, d, marker);
+    }
+  });
+  it('lets new briefs attach a precise source to each open question before approval', () => {
+    const idea = read(path.join(PKG, 'skills/gsdt-idea/SKILL.md'));
+    has('brief source pointers', idea, 'heading, row, or item');
+    ok('source pointers are part of the proposed brief', idea.indexOf('heading, row, or item') < idea.indexOf('Show it and ask for a yes to this exact text'));
   });
 });
 
@@ -1538,6 +1565,14 @@ describe('the domain and ux skills stay small: each part comes from gsdt-rules s
         ok(`${name} --part ${p} is ${Buffer.byteLength(r.stdout)} bytes`, Buffer.byteLength(r.stdout) < (LIMITS[name]?.part ?? 0));
         for (const [q, other] of Object.entries(parts)) if (q !== p && !['review', 'accept', 'audit'].includes(q)) hasnt(`${name} --part ${p}: not part ${q}`, r.stdout, other);
       }
+    });
+    it(`${name}: a selected part omits navigation and keeps the shared rules`, () => {
+      const part = name === 'gsdt-domain' ? 'study' : 'style';
+      const result = gsdt('gsdt-rules', ['skill', name, '--part', part]);
+      is('part lookup succeeds', result.status, 0);
+      hasnt('no table for choosing other parts', result.stdout, '| part | what | flow step | run |');
+      const shared = name === 'gsdt-domain' ? 'Say where every fact comes from' : 'A screen exists for a job';
+      has('common quality rules', result.stdout, shared);
     });
     it(`${name}: an unknown part exits 64 and lists the parts`, () => {
       const r = gsdt('gsdt-rules', ['skill', name, '--part', 'nope']);

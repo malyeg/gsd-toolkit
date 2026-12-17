@@ -13,14 +13,11 @@ before he reads anything, and what he confirms is kept for the next phase.
 When the screens are built, a reviewer who never saw the code tests them
 against what was agreed, as he would before saying yes.
 
+<!-- part-menu -->
 Start it through the active provider's skill mechanism (Claude:
 `/gsdt-domain seed | study | draft | review | keep | accept …`; Codex: `$gsdt-domain …`).
-This file holds what every part needs; the parts themselves are in
-`parts.md` beside it. Never read that file whole: run the line of the part
-you need and follow what it prints (this text, the part, and the shared
-parts that apply to it). A flow step names its part. When invoked directly
-(not through the flow), pick the part from what the user asked and run its
-line. Run it again after a compact or a `/clear`.
+For a direct invocation, pick the part from the table. A flow step names the
+part it needs. Run that command to load the shared rules and the selected part.
 
 | part | what | flow step | run |
 |---|---|---|---|
@@ -32,6 +29,9 @@ line. Run it again after a compact or a `/clear`.
 | keep | save what was learned: `<P>-DOMAIN.md` | `keep` | `gsdt-rules skill gsdt-domain --part keep` |
 | accept | the owner test, and a fallback reviewer | `acceptance` | `gsdt-rules skill gsdt-domain --part accept` |
 | audit | the owner test of closed phases and old apps | — | `gsdt-rules skill gsdt-domain --part audit` |
+<!-- /part-menu -->
+
+After compaction or a `/clear`, rerun the command for the current part.
 
 Five rules carry all of it:
 
