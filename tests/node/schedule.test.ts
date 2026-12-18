@@ -125,3 +125,11 @@ test('examples and ambiguous parallel notes cannot make a dependency ready', () 
   assert.equal(result.phases.length, 3);
   assert.match(result.phases[2].reason, /unclear/i);
 });
+
+test('a real feature branch whose slug ends in -pr is still a claim', () => {
+  const { main, schedule } = fixture('### Phase 6: Open PR\n**Depends on**: None\n');
+  assert.equal(git(main, 'branch', 'phase-6-open-pr').status, 0);
+  const plan = schedule();
+  assert.deepEqual(plan.waves, []);
+  assert.match(plan.phases[0].reason, /branch/);
+});

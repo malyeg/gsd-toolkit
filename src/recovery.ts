@@ -11,7 +11,9 @@ export const phaseKey = (n: string): string => n.replace(/^0+(?=\d)/, '');
 export function phaseBranches(branches: string[], n: string): string[] {
   return branches.filter(b => {
     const id = /^phase-(\d+(?:\.\d+)?)-/.exec(b)?.[1];
-    return id && phaseKey(id) === phaseKey(n) && !b.endsWith('-pr');
+    // Match gsdt-start: a -pr suffix alone may be part of the feature slug.
+    const helper = b.endsWith('-pr') && branches.includes(b.slice(0, -3));
+    return id && phaseKey(id) === phaseKey(n) && !helper;
   });
 }
 
