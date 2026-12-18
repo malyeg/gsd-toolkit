@@ -154,6 +154,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 
 | Command | What it does |
 |---|---|
+| `gsdt-compact [PATH] [--deep]` | Scan Markdown for repeated prose, unused link definitions and missing targets. [See the agent workflow](#compact-markdown) for edits. |
 | `gsdt-batch` | Runs several quick tasks as one batch, in its own `batch-*` worktree and a fresh session. Scouts files first, sends tiny items to `gsd-fast`, and reports the cost. Land it with `gsdt-finish batch-…`, or let a clean batch land by itself (`--finish`, or `batch_finish = auto` in `.gsd.conf`). Use it instead of `/gsd-quick-batch`. |
 | `gsdt-batch-report` | Tokens a batch used, per role and per item (read-only, from Claude Code's transcripts). |
 | `gsdt-domain` | The project's knowledge base (`.planning/domain/`): `seed` fills it once (in its own batch worktree; `gsdt-init` runs it after the plan, and a clean seed lands itself); `status`, `facts`, `sources`, `skill` show it; `fold` and `resolve <key>` care for it in the main checkout. |
@@ -186,10 +187,48 @@ words instead of typing commands:
 | `gsdt-doctor` | Run `gsdt-doctor` and fix what it finds, asking first. |
 | `gsdt-tracker` | Read, update, create or search ClickUp tickets with the standalone `gsdt-tracker`. |
 | `gsdt-batch` | Run a batch of small tasks (started with `gsdt-batch`). |
+| `gsdt-compact` | Shorten Markdown, reconcile later decisions and verified gaps, and review historical material. Starts with a read-only audit. |
 | `gsdt-idea` | Start from an idea or a rough requirement: talk it through, then get the agreed brief and the `gsdt-start` line. Claims nothing until you run that line. |
 | `gsdt-domain` | Be the business analyst: learn the project's field once (the seed), then for each phase study, write the requirements, get them reviewed, and ask you only what the owner must decide. When the screens are built: the owner test (what to do with a fail) and the audit of a closed phase or an old app. |
 | `gsdt-stack` | Choose the tech stack with you: your givens first (accounts you pay for, who maintains it, budget, deadline, where the data lives), then 2–3 options per part in plain words with a pick, the hard-to-change ones one question at a time. |
 | `gsdt-ux` | Make screens easy to use: agree the user and their jobs before a sketch, pick the right pattern (a popup or its own page, a dropdown or a search), judge the built jobs with fresh eyes, or audit a screen you already have and get a fix list. |
+
+### Compact Markdown
+
+In a Git checkout, use `$gsdt-compact` in Codex or `/gsdt-compact` in Claude.
+The default audit covers agent instructions, skills and active planning files.
+A path limits the scope. Use `--all` for project Markdown, `--deep` for
+cross-file comparisons and historical review, or `--full` to include files
+unchanged since the last verified run.
+
+| Agent request | Result |
+|---|---|
+| `$gsdt-compact --deep` | Review repetition, conflicting instructions, decisions and gaps without editing. |
+| `$gsdt-compact docs/ --apply` | Propose a batch and wait for approval before editing. |
+| `$gsdt-compact AGENTS.md --auto` | Apply high-confidence cuts. Leave changes to behavioral rules for approval. |
+
+Semantic edits require independent review. Deletions of whole files,
+archival, requirement changes and conflicting decisions need explicit
+approval. Doctor and finish can suggest an audit. Neither launches one.
+
+For a mechanical report in a terminal, run `gsdt-compact --all --deep --json`.
+The scanner uses Git's tracked and non-ignored untracked Markdown, skipping
+symlinks and common dependency and build directories. It estimates tokens
+as bytes divided by four. It checks relative Markdown file links and repeated
+prose of at least 32 characters. An unlinked document may still have readers.
+
+Only the agent handles `--apply` and `--auto`. After a verified batch it can
+record local hashes and dependency metadata under the worktree's Git directory.
+Later scans recheck files mechanically and narrow the agent's review using
+links and requirement IDs. See `gsdt-compact --help` for snapshot options.
+
+Before approved edits the skill saves local Markdown originals, including
+uncommitted text, under the worktree's Git directory. Use
+`gsdt-compact --history` to find a run. `gsdt-compact --rollback <run-id>`
+restores its original files and removes files created by the batch. It
+refuses conflicting content. Stop concurrent writers first. Backups persist
+locally and may contain sensitive text. Rollback leaves the Git index,
+commits and non-Markdown assets alone.
 
 ## Providers
 

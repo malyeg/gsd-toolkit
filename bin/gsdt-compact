@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# gsdt-compact — inspect Markdown. See --help for scopes.
+set -uo pipefail
+
+# Written in TypeScript (src/commands/compact.ts, which holds the --help text);
+# this launcher only finds the package.
+SELF=$0
+while [ -L "$SELF" ]; do t=$(readlink "$SELF"); case "$t" in /*) SELF=$t ;; *) SELF="$(dirname "$SELF")/$t" ;; esac; done
+if ! command -v node >/dev/null 2>&1; then
+  echo "gsdt-compact: needs Node.js >= 24 (node not found on PATH)" >&2
+  exit 1
+fi
+exec node "$(cd "$(dirname "$SELF")/.." && pwd)/src/launch.mjs" compact "$@"

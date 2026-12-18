@@ -30,6 +30,7 @@ it makes a `batch-*` worktree and a fresh, cheaper session there. Never
 `/gsd-quick-batch`. `/gsdt-batch` only works inside a `batch-*` worktree.
 
 For a rough idea, use `gsdt-idea` to agree the brief before claiming a phase.
+After completing a milestone, recommend the `gsdt-compact --deep` skill for a history audit.
 
 Try it before you show it: open changed screens in headless Playwright, use
 the main path and inspect the result before asking the user to try it. This
@@ -109,6 +110,7 @@ it makes a `batch-*` worktree and a fresh, cheaper session there. Never
 `/gsd-quick-batch`. `/gsdt-batch` only works inside a `batch-*` worktree.
 
 For a rough idea, use `gsdt-idea` to agree the brief before claiming a phase.
+After completing a milestone, recommend the `gsdt-compact --deep` skill for a history audit.
 
 Try it before you show it: open changed screens in headless Playwright, use
 the main path and inspect the result before asking the user to try it. This
@@ -169,6 +171,7 @@ it makes a `batch-*` worktree and a fresh, cheaper session there. Never
 `/gsd-quick-batch`. `/gsdt-batch` only works inside a `batch-*` worktree.
 
 For a rough idea, use `gsdt-idea` to agree the brief before claiming a phase.
+After completing a milestone, recommend the `gsdt-compact --deep` skill for a history audit.
 
 Try it before you show it: open changed screens in headless Playwright, use
 the main path and inspect the result before asking the user to try it. This
@@ -248,6 +251,7 @@ it makes a `batch-*` worktree and a fresh, cheaper session there. Never
 `/gsd-quick-batch`. `/gsdt-batch` only works inside a `batch-*` worktree.
 
 For a rough idea, use `gsdt-idea` to agree the brief before claiming a phase.
+After completing a milestone, recommend the `gsdt-compact --deep` skill for a history audit.
 
 Try it before you show it: open changed screens in headless Playwright, use
 the main path and inspect the result before asking the user to try it. This

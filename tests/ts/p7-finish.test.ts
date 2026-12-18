@@ -132,6 +132,15 @@ test('an old tracker setup (before 0.23.0) is ignored: no tracker child after th
   scenario(old, both(P, addTracker), [fin(['1', '--pr'], { rc: 0, not: /ticket|tracker(?![/\w-])/ })]);
 });
 
+test('finish recommends a manual audit after landing oversized planning files', () => {
+  const s = makeSide('new', {});
+  tools(s);
+  phase(s, '1', 'catalog', { '.planning/PROJECT.md': 'x'.repeat(70 * 1024) });
+  const result = runStep(s, fin(['1']));
+  assert.equal(result.rc, 0, result.err);
+  assert.match(result.out, /gsdt-compact/);
+});
+
 test('finish reports skipped and deferred UAT checks once after landing', () => {
   const s = makeSide('new', { conf: RACE_CONF });
   tools(s);

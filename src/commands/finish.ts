@@ -6,6 +6,7 @@
 // gsdt-start does gsdt-wt-new), and afterwards the roadmap bookkeeping note and
 // the "cd" line. Children: gsdt-wt-finish, gsdt-doctor
 // (from PATH, as bash did), gh.
+import { planningSize } from '../context.ts';
 import { addRepo } from '../repos.ts';
 import { spawnSyncX as spawnSync } from '../spawn.ts';
 import { existsSync, readFileSync } from 'node:fs';
@@ -295,6 +296,11 @@ function run(argv: string[]): number {
   process.chdir(MAIN);
   const wrc = inheritSelf('wt-finish', [ID, BASE]);
   if (wrc !== 0) return wrc;
+
+  const size = planningSize(MAIN);
+  if (size.big.length) {
+    out('Large planning files after merge. Use the gsdt-compact skill for a read-only audit.\n');
+  }
 
   // ── roadmap bookkeeping (best-effort, never blocks) ──────────────────────
   // The merge is the moment the phase's tracking rows land on the base branch, so it is the last cheap chance to notice that

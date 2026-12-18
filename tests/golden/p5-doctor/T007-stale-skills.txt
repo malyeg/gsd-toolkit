@@ -95,8 +95,12 @@ base = develop
 
 ### skills/gsdt-batch/SKILL.md
 <12299 chars sha1 28dce45218b304f3da42d56b40e474a039b9aeb8>
+### skills/gsdt-compact/SKILL.md
+<3631 chars sha1 6c94f7b8522cbf49b3362753b5ff984202c2c81f>
+### skills/gsdt-compact/guide.md
+<7136 chars sha1 9bb957ddff41b041c44cdc79f4557d47b8ee0ae9>
 ### skills/gsdt-doctor/SKILL.md
-<7884 chars sha1 5577d86eadea9370c68f08e3d4edb4fd901180bc>
+<7974 chars sha1 47d764909e894f57c4e32f91747c41ab831c223d>
 ### skills/gsdt-domain/SKILL.md
 <6566 chars sha1 a974b598464c0f16ffc2b6229ec541e241b4df19>
 ### skills/gsdt-domain/parts.md
@@ -116,4 +120,4 @@ base = develop
 ### skills/gsdt-ux/parts.md
 <20350 chars sha1 f4a8aa057e295059ee021581de3d2e6f156cff6d>
 ### skills/gsdt-worktrees/SKILL.md
-<12052 chars sha1 d94b24fe1e0d9241cc7009373d2c18af4453a02f>
+<12180 chars sha1 1d0c8c48316b2fc05786643959e0441b16f3d863>

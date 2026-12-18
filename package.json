@@ -11,6 +11,7 @@
     "gsdt-board": "dist/bin/gsdt-board.js",
     "gsdt-bootstrap-repo": "dist/bin/gsdt-bootstrap-repo.js",
     "gsdt-codex-wait": "dist/bin/gsdt-codex-wait.js",
+    "gsdt-compact": "dist/bin/gsdt-compact.js",
     "gsdt-derive-port": "dist/bin/gsdt-derive-port.js",
     "gsdt-doctor": "dist/bin/gsdt-doctor.js",
     "gsdt-domain": "dist/bin/gsdt-domain.js",

@@ -70,7 +70,7 @@ test('pack', { skip: SKIP }, () => {
   const miss = want.filter((n) => !list.includes(`dist/bin/${n}.js`));
   is('every bin entry is in the tarball', miss.join(' '), '');
   for (const f of ['src/launch.mjs', 'dist/commands/start.js', 'dist/tracker/cli.js', 'shims/scripts/hooks/gsdt-worktree-guard.sh',
-    'skills/gsdt-flow/SKILL.md', 'lib/vendor/axe-core/axe.min.js', 'mods/gsdt-flow-fresh/hooks/register.ts', 'mods/gsdt-flow-fresh/.claude-plugin/plugin.json', 'VERSION', 'LICENSE']) {
+    'skills/gsdt-compact/SKILL.md', 'dist/bin/gsdt-compact.js', 'skills/gsdt-flow/SKILL.md', 'lib/vendor/axe-core/axe.min.js', 'mods/gsdt-flow-fresh/hooks/register.ts', 'mods/gsdt-flow-fresh/.claude-plugin/plugin.json', 'VERSION', 'LICENSE']) {
     ok(`ships ${f}`, list.includes(f));
   }
   // the Claude mod is the one .ts shipped: Claude Code compiles a mod's module itself
@@ -181,6 +181,7 @@ test('gsdt-setup (temp HOME)', { skip: SKIP }, async (t) => {
     is('gsdt-setup rc', r.status, 0);
     hasnt('setup: no module error', r.out, 'Cannot find module');
     for (const a of [path.join(H, '.claude', 'skills'), path.join(H, '.agents', 'skills')]) {
+      has('compact skill installed', tryRead(path.join(a, 'gsdt-compact', 'SKILL.md')), 'name: gsdt-compact');
       const f = path.join(a, 'gsdt-flow', 'SKILL.md');
       ok(`skill gsdt-flow in ${a} (agents kept from the 0.10.x install)`, existsSync(f), r.out);
       const lines = tryRead(f).split('\n'); if (lines[lines.length - 1] === '') lines.pop();

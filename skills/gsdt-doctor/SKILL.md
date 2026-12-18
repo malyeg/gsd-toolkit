@@ -60,7 +60,8 @@ and follow gsd-core's `gsd-surface` skill with `disable <group>`. Never edit
 ## 4. Big GSD files
 
 For each `big_files` entry, say its size and why it costs (GSD reads it at
-nearly every step). The fix is `gsd-complete-milestone`, and it is only right
+nearly every step). Recommend `$gsdt-compact` in Codex or `/gsdt-compact` in
+Claude for concise edits to oversized context text. `gsd-complete-milestone` is only right
 when the current milestone has shipped: it archives the milestone, moves its
 phase folders and rewrites STATE.md. Ask the user whether the milestone is
 done; run it only on a clear yes. Never trim ROADMAP.md, STATE.md or

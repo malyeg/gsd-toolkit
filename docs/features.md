@@ -45,6 +45,7 @@ Product questions follow the project's domain evidence. Before asking for a mate
 
 | Feature | Where |
 |---|---|
+| [Markdown compaction](../README.md#compact-markdown) with read-only inventory, dependency-aware review, superseded decisions, verified gaps, approval and historical consolidation | `gsdt-compact`, `skills/gsdt-compact` |
 | Before a phase: an idea or a rough requirement (plain words) is talked through and sorted (drop, later, small job, one phase, several); it ends with the agreed brief, saved to a file outside the repo, and the `gsdt-start --flow -n "<Title>" --brief <file>` line (pasting the brief as the first message of the phase session still works). Claims nothing, writes nothing to the repo, reads and writes no tickets | `skills/gsdt-idea` |
 | Claim a new phase in one step: claim → push → worktree → session (`-n "desc"`; a bare description is refused) | `gsdt-start` |
 | The agreed brief of a new phase has a home: `--brief <file>` saves it as `<P>-BRIEF.md` in the phase's folder, committed on the phase branch (not the claim); discuss, the gap reviewer and the owner test (with no SPEC) read it as the ask, like the `<P>-TICKET.md` of older phases. Refused when the file is missing or empty, and with `-p` when the phase has one | `gsdt-start` |

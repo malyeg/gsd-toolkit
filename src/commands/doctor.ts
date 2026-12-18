@@ -1101,6 +1101,7 @@ class Doctor {
         .join(',');
       ctxAgentsJson += `${ctxAgentsJson !== '' ? ',' : ''}{"name":"${p}","skills":${nSk},"skill_tokens":${Math.floor(cSk / 4)},"agents":${nAg},"agent_tokens":${Math.floor(cAg / 4)},"hideable":[${hide}]}`;
     }
+    let oversizedMarkdown = false;
     /** quiet: the file is already in a warning, so only the --json context entry */
     const bigFile = (rel: string, why: string, quiet = false, limitKib = CONTEXT_BIG_KIB): void => {
       let b = 0;
@@ -1110,6 +1111,7 @@ class Doctor {
         return;
       }
       if (!(b > limitKib * 1024)) return;
+      oversizedMarkdown = true;
       if (!quiet) note(`${rel} is ${Math.floor(b / 1024)} KiB (${tokensFmt(b)}) — ${why}`);
       ctxFilesJson += `${ctxFilesJson !== '' ? ',' : ''}{"path":"${jstr(rel)}","kib":${Math.floor(b / 1024)},"tokens":${Math.floor(b / 4)},"fix":"${jstr(why)}"}`;
     };
@@ -1162,6 +1164,7 @@ class Doctor {
       }
       tip('claude: for CLAUDE.md, memory, MCP servers and plugins, run /doctor and /skill-doctor in a Claude session; /context shows the real numbers');
     }
+    if (oversizedMarkdown) note('Review oversized Markdown with the gsdt-compact skill (read-only audit by default).');
 
     // ── worktree hygiene ────────────────────────────────────────────────────
     section('worktrees');

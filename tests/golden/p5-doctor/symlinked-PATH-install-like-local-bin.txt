@@ -120,6 +120,8 @@ rc=1
 -> <W>/pkg/bin/gsdt-bootstrap-repo
 ### ibin/gsdt-codex-wait
 -> <W>/pkg/bin/gsdt-codex-wait
+### ibin/gsdt-compact
+-> <W>/pkg/bin/gsdt-compact
 ### ibin/gsdt-derive-port
 -> <W>/pkg/bin/gsdt-derive-port
 ### ibin/gsdt-doctor

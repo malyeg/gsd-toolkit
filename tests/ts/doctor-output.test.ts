@@ -113,6 +113,15 @@ test('an optional tip shows only with --verbose; it is in --json notes either wa
   for (const l of tips) assert.ok(j.notes.includes(l.slice(4)), `JSON keeps the tip: ${l}`);
 });
 
+test('oversized planning files recommend gsdt-compact in text and JSON', () => {
+  const { repo, run } = world();
+  writeFileSync(path.join(repo, '.planning/STATE.md'), 'x'.repeat(70 * 1024));
+  const output = plain(run([]).out);
+  assert.match(output, /gsdt-compact/);
+  const json = JSON.parse(run(['--json']).out) as { notes: string[] };
+  assert.ok(json.notes.some((note) => note.includes('gsdt-compact')));
+});
+
 test('--fix prunes a worktree record whose folder is gone (W027)', () => {
   const { W, repo, run } = world();
   const wt = path.join(W, 'gone-wt');

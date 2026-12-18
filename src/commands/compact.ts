@@ -1,0 +1,159 @@
+// Mechanical scan and explicit recovery for the gsdt-compact skill.
+import { recovery } from '../compact-recovery.ts';
+import { digest, evidence, review } from '../compact-review.ts';
+import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { analyzeMarkdown } from '../compact-markdown.ts';
+import { chomp, git } from '../common.ts';
+import { PLANNING_READ_FILES } from '../context.ts';
+import { err, out } from '../stdio.ts';
+
+const help = `gsdt-compact — inspect Markdown in a Git checkout
+Usage: gsdt-compact [--audit] [--all | PATH] [--deep] [--json]
+  gsdt-compact --history [--json]       list local runs
+  gsdt-compact --prepare PLAN [--json]  save originals before approved edits
+  gsdt-compact --complete ID [--json]   verify approved file hashes
+  gsdt-compact --rollback ID [--json]   restore originals unless edits conflict
+PLAN is a JSON array of {path, before, after}. Use repo-relative Markdown
+paths and SHA-256 hex hashes of exact bytes, or null for an absent file.
+Recovery actions stand alone. Backups remain in the worktree Git directory.
+  --full           review all files even if unchanged
+  --compare FILE   compare with an earlier --json report from this scope
+  --record HASH    explicitly save reviewed snapshot metadata under Git
+                   (use the snapshot from --json, never with --audit)
+Default: agent instructions, active planning files and skills. Paths are
+relative to your current directory. --all includes other project Markdown.
+--deep groups repeated prose across documents. Tokens are estimated at
+4 bytes each. For edits use the gsdt-compact agent skill with --apply or --auto.
+`;
+const tokens = (bytes: number) => Math.ceil(bytes / 4);
+const excluded = /(^|\/)(node_modules|dist|vendor|\.git|coverage|build)\//;
+function priority(p: string) {
+  if (/(^|\/)(AGENTS|CLAUDE)\.md$/i.test(p)) return 0;
+  if (PLANNING_READ_FILES.some(f => p === '.planning/' + f)) return 1;
+  if (p.startsWith('.planning/')) return 2;
+  if (/(^|\/)skills\//.test(p)) return 3;
+  return 4;
+}
+
+function inventory(root: string, target: string, all: boolean) {
+  const list = git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ':(icase)*.md']);
+  if (list.status) throw new Error(list.stderr || 'Cannot list Markdown files');
+  const files: string[] = [];
+  for (const p of new Set(list.stdout.split('\0').filter(Boolean))) {
+    if (target && p !== target && !p.startsWith(target + '/')) continue;
+    if (!target && (excluded.test(p) || (!all && (priority(p) > 3 || p.startsWith('.planning/milestones/'))))) continue;
+    const absolute = path.join(root, p);
+    if (lstatSync(absolute, {throwIfNoEntry: false})?.isFile() && realpathSync(absolute) === absolute) files.push(p);
+  }
+  if (target && !files.length) throw new Error('No eligible Markdown in ' + target);
+  return files.sort((a, b) => priority(a) - priority(b) || a.localeCompare(b));
+}
+
+function resolveLink(source: string, link: string) {
+  if (/^(?:[a-z][\w+.-]*:|\/|\\)/i.test(link)) return;
+  let file: string;
+  try { file = decodeURIComponent(link.split(/[?#]/)[0]!); } catch { return; }
+  if (!/\.md$/i.test(file) || /[\\:\0]/.test(file)) return;
+  const resolved = path.posix.join(path.posix.dirname(source), file);
+  if (!resolved.startsWith('../')) return resolved;
+}
+
+function scan(root: string, paths: string[], deep: boolean) {
+  const missing: {location: string; target: string}[] = [];
+  const inbound = new Set<string>();
+  const unused: string[] = [];
+  const groups = new Map<string, {bytes: number; locations: string[]}>();
+  const files = paths.map(p => {
+    const data = readFileSync(path.join(root, p));
+    const text = data.toString('utf8');
+    const md = analyzeMarkdown(text);
+    const links = new Set<string>();
+    for (const {line, target} of md.links) {
+      const linked = resolveLink(p, target);
+      if (!linked) continue;
+      if (!statSync(path.join(root, linked), {throwIfNoEntry: false})?.isFile()) {
+        missing.push({location: p + ':' + line, target: linked});
+      } else {
+        links.add(linked);
+        if (linked !== p) inbound.add(linked);
+      }
+    }
+    for (const {line} of md.unused) unused.push(p + ':' + line);
+    for (const {text, line} of md.paragraphs) {
+      if (text.length < 32) continue;
+      const key = (deep ? '' : p + '\0') + text;
+      const group = groups.get(key) ?? {bytes: Buffer.byteLength(text), locations: []};
+      group.locations.push(p + ':' + line);
+      groups.set(key, group);
+    }
+    return {path: p, bytes: data.length, tokens: tokens(data.length), hash: digest(data), ...evidence(text, md.protectedLines), links: [...links]};
+  });
+  const bytes = files.reduce((n, f) => n + f.bytes, 0);
+  const duplicates = [...groups.values()].filter(g => g.locations.length > 1);
+  const duplicateBytes = duplicates.reduce((n, g) => n + g.bytes * (g.locations.length - 1), 0);
+  const unlinked = paths.filter(p => priority(p) === 4 && !/(^|\/)(README|CHANGELOG|CONTRIBUTING|LICENSE|SKILL)\.md$/i.test(p) && !inbound.has(p));
+  return {files, bytes, tokens: tokens(bytes), duplicates, duplicateBytes, unused, missing, unlinked};
+}
+
+function render(data: ReturnType<typeof scan> & ReturnType<typeof review>) {
+  const selected = new Set(data.review);
+  return [
+    data.files.length + ' Markdown files, ' + data.bytes + ' bytes (~' + data.tokens + ' tokens)',
+    data.review.length + ' to review (*), ' + data.removed.length + ' removed since last review',
+    ...data.files.map(f => (selected.has(f.path) ? '* ' : '  ') + f.path + '  ' + f.bytes + ' bytes (~' + f.tokens + ' tokens)'),
+    ...(data.comparison?.archived.map(f => 'Archived unchanged  ' + f.from + ' → ' + f.to) ?? []),
+    ...(data.comparison ? ['Saved ' + data.comparison.savedBytes + ' bytes (~' + data.comparison.savedTokens + ' tokens)', ...data.comparison.issues] : []),
+    'Repeated prose (~' + tokens(data.duplicateBytes) + ' tokens, review before removing)',
+    ...data.duplicates.map(g => '  ' + g.locations.join(' = ')),
+    ...data.unused.map(p => 'Possibly unused definition  ' + p),
+    ...data.missing.map(m => 'Missing Markdown target  ' + m.location + ' → ' + m.target),
+    ...data.unlinked.map(p => 'No inbound Markdown link in scope  ' + p),
+  ].join('\n') + '\n';
+}
+
+export function main(args: string[]) {
+  if (args.includes('--help') || args.includes('-h')) { out(help); return 0; }
+  try {
+    const result = git('.', ['rev-parse', '--show-toplevel']);
+    if (result.status) throw new Error('Run inside a Git checkout.');
+    const root = realpathSync(chomp(result.stdout));
+    const flags = args.filter(a => a !== '--json');
+    const [action, value] = flags;
+    if (action && ['--history', '--prepare', '--complete', '--rollback'].includes(action)) {
+      if (flags.length !== (action === '--history' ? 1 : 2) || value?.startsWith('-')) throw new Error(help);
+      const report = recovery(root, action, value ?? '');
+      const runs = Array.isArray(report) ? report : [report];
+      const summary = runs.map(r => [r.id, r.status, r.created, r.files.length + ' files'].join('  ')).join('\n');
+      out((args.includes('--json') ? JSON.stringify(report) : summary || 'No saved runs.') + '\n');
+      return 0;
+    }
+    const options = new Set(['--audit', '--all', '--deep', '--json', '--full']);
+    const inputs: string[] = [];
+    let record, compare;
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i]!;
+      if (a === '--record' || a === '--compare') {
+        const value = args[++i];
+        if (!value || value.startsWith('-')) throw new Error('Missing argument for ' + a);
+        if (a === '--record') record = value;
+        else compare = value;
+      } else if (!options.has(a)) inputs.push(a);
+    }
+    if (record && (args.includes('--audit') || compare)) throw new Error('Record a verified snapshot separately');
+    const all = args.includes('--all');
+    if (inputs.length > 1 || inputs[0]?.startsWith('-') || (all && inputs.length)) throw new Error(help);
+    const target = inputs[0] ? path.relative(root, path.resolve(inputs[0])).split(path.sep).join('/') : '';
+    if (target === '..' || target.startsWith('../') || path.isAbsolute(target)) throw new Error('Target must be inside the checkout');
+    const deep = args.includes('--deep');
+    const wide = all || inputs.length > 0;
+    const scanned = scan(root, inventory(root, target, wide), deep);
+    const data = {...scanned, ...review(root, target || (wide ? '.' : ''), deep, scanned,
+      {full: args.includes('--full'), record, compare})};
+    out(args.includes('--json') ? JSON.stringify(data) + '\n' : render(data));
+    return 0;
+  } catch (e) {
+    err('gsdt-compact: ' + (e instanceof Error ? e.message : String(e)) + '\n');
+    return 2;
+  }
+}
