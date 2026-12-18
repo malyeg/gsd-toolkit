@@ -217,3 +217,69 @@ test('default excludes shipped phases and nested invocation stays inside the int
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).files.length, 2);
 });
+
+test('only a verified, unchanged audit may return a short repeat result', t => {
+  const { cwd, write, scan, run } = fixture(t);
+  write('AGENTS.md', 'Preserve examples');
+  for (let i = 0; i < 20; i++) write('docs/' + i + '.md', 'Policy ' + i);
+  const args = ['--all', '--audit', '--changes'];
+  const first = scan(...args);
+  assert.equal(first.review.length, 21);
+  assert.equal(scan(...args).review.length, 21, 'reading twice cannot approve an audit');
+  scan('--all', '--record', first.snapshot);
+  const normal = scan('--all', '--audit');
+  assert.equal(normal.files.length, 21, 'default JSON remains complete');
+  const short = scan(...args);
+  assert.equal(short.unchanged, true);
+  assert.equal(short.fileCount, 21);
+  assert.deepEqual(short.review, []);
+  assert.deepEqual(short.removed, []);
+  assert.ok(JSON.stringify(short).length < JSON.stringify(normal).length / 5);
+  assert.equal(scan(...args, '--full').review.length, 21);
+  assert.equal(scan(...args, '--deep').review.length, 21);
+  assert.equal(scan('--audit', '--changes', 'docs').review.length, 20);
+  assert.notEqual(run('--changes', '--record', normal.snapshot).status, 0);
+  assert.notEqual(run('--changes', '--audit', '--json', '--compare', 'fake').status, 0);
+  write('docs/1.md', 'Revised terms');
+  assert.deepEqual(scan(...args).review, ['docs/1.md']);
+  rmSync(path.join(cwd, 'docs/2.md'));
+  assert.deepEqual(scan(...args).removed, ['docs/2.md']);
+});
+
+test('changed rules or source, missing evidence and damaged audit records force review', t => {
+  const { cwd, write, scan, run } = fixture(t);
+  const git = (...args: string[]) => execFileSync('git', args, { cwd });
+  write('AGENTS.md', 'Review terms');
+  write('docs/a.md', 'Terms');
+  write('app.ts', 'const x = 1');
+  git('add', '-A');
+  const repeat = () => scan('--audit', '--all', '--changes');
+  const original = scan('--all');
+  scan('--all', '--record', original.snapshot);
+  assert.equal(repeat().unchanged, true);
+  write('app.ts', 'const x = 2');
+  assert.equal(repeat().review.length, 2, 'dirty source');
+  git('add', 'app.ts');
+  assert.equal(repeat().review.length, 2, 'staged source');
+  assert.notEqual(run('--all', '--record', original.snapshot).status, 0);
+  write('app.ts', 'const x = 1');
+  git('add', 'app.ts');
+  assert.equal(repeat().unchanged, true);
+  write('AGENTS.md', 'New policy');
+  assert.equal(repeat().review.length, 2, 'all files inherit changed instructions');
+  write('AGENTS.md', 'Review terms');
+  const cache = '.git/gsdt-compact-' + original.scope + '.json';
+  const saved = JSON.parse(readFileSync(path.join(cwd, cache), 'utf8'));
+  write(cache, JSON.stringify({...saved, snapshot: 'invalid'}));
+  assert.equal(repeat().review.length, 2);
+  write(cache, '{');
+  assert.equal(repeat().review.length, 2);
+  rmSync(path.join(cwd, cache));
+  assert.equal(repeat().review.length, 2);
+});
+
+test('the compact skill skips duplicate classification only after a verified match', () => {
+  const skill = readFileSync(path.resolve(import.meta.dirname, '../../skills/gsdt-compact/SKILL.md'), 'utf8');
+  assert.match(skill, /gsdt-compact --audit --json --changes/);
+  assert.match(skill, /unchanged[\s\S]*classification/);
+});

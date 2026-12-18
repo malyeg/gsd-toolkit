@@ -96,7 +96,7 @@ base = develop
 ### skills/gsdt-batch/SKILL.md
 <12299 chars sha1 28dce45218b304f3da42d56b40e474a039b9aeb8>
 ### skills/gsdt-compact/SKILL.md
-<3631 chars sha1 6c94f7b8522cbf49b3362753b5ff984202c2c81f>
+<3561 chars sha1 9d27b099437428030029bc9cce0c2918b43abb44>
 ### skills/gsdt-compact/guide.md
 <7136 chars sha1 9bb957ddff41b041c44cdc79f4557d47b8ee0ae9>
 ### skills/gsdt-doctor/SKILL.md
@@ -108,7 +108,7 @@ base = develop
 ### skills/gsdt-flow/SKILL.md
 <12155 chars sha1 46296248e7a1b95362f2ab9866f8e070a27ef67b>
 ### skills/gsdt-flow/steps.md
-<24384 chars sha1 d7d6bfabd05c4753f4d4477528c65ea95ec5f698>
+<24094 chars sha1 67f7e34b804eff0e81706f47c10c77e5a6d1b62e>
 ### skills/gsdt-idea/SKILL.md
 <5123 chars sha1 6099d12a4fd6c25fc2c0c1ab4bb1b808da062389>
 ### skills/gsdt-stack/SKILL.md

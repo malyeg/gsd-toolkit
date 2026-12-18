@@ -18,6 +18,7 @@ PLAN is a JSON array of {path, before, after}. Use repo-relative Markdown
 paths and SHA-256 hex hashes of exact bytes, or null for an absent file.
 Recovery actions stand alone. Backups remain in the worktree Git directory.
   --full           review all files even if unchanged
+  --changes        short result for a verified repeat (--audit --json only)
   --compare FILE   compare with an earlier --json report from this scope
   --record HASH    explicitly save reviewed snapshot metadata under Git
                    (use the snapshot from --json, never with --audit)
@@ -128,7 +129,7 @@ export function main(args: string[]) {
       out((args.includes('--json') ? JSON.stringify(report) : summary || 'No saved runs.') + '\n');
       return 0;
     }
-    const options = new Set(['--audit', '--all', '--deep', '--json', '--full']);
+    const options = new Set(['--audit', '--all', '--deep', '--json', '--full', '--changes']);
     const inputs: string[] = [];
     let record, compare;
     for (let i = 0; i < args.length; i++) {
@@ -141,6 +142,10 @@ export function main(args: string[]) {
       } else if (!options.has(a)) inputs.push(a);
     }
     if (record && (args.includes('--audit') || compare)) throw new Error('Record a verified snapshot separately');
+    const changes = args.includes('--changes');
+    if (changes && (!args.includes('--audit') || !args.includes('--json') || compare || record)) {
+      throw new Error('--changes requires --audit --json and cannot compare or record');
+    }
     const all = args.includes('--all');
     if (inputs.length > 1 || inputs[0]?.startsWith('-') || (all && inputs.length)) throw new Error(help);
     const target = inputs[0] ? path.relative(root, path.resolve(inputs[0])).split(path.sep).join('/') : '';
@@ -149,7 +154,11 @@ export function main(args: string[]) {
     const wide = all || inputs.length > 0;
     const scanned = scan(root, inventory(root, target, wide), deep);
     const data = {...scanned, ...review(root, target || (wide ? '.' : ''), deep, scanned,
-      {full: args.includes('--full'), record, compare})};
+      {full: args.includes('--full'), record, compare, changes})};
+    if (data.unchanged) {
+      out(JSON.stringify({unchanged: true, fileCount: data.files.length, review: [], removed: []}) + '\n');
+      return 0;
+    }
     out(args.includes('--json') ? JSON.stringify(data) + '\n' : render(data));
     return 0;
   } catch (e) {

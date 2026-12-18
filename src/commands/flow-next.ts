@@ -109,8 +109,9 @@ Usage:
     --checkpoint  include plan and summary counts and the last phase commit
     --auto    permit a fresh-session handoff during an automatic flow
     --research  request a technical research pass for this plan if enabled by the project
-    --review-run-dir  create a durable run directory for the configured review lane
-    --recover-review  save a completed review that matches the current plans
+    --review-run-dir  prepare a review unless one can be recovered
+    --fresh-review-run-dir  explicitly prepare another review
+    --recover-review  save a matching completed review
     --all     print every remaining step, not just the next one
     --json    one JSON object per step
 
@@ -281,7 +282,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   let planResearch = false;
   let JSON_ = false;
   let checkpoint = false;
-  let reviewAction: 'prepare' | 'recover' | undefined;
+  let reviewAction: 'prepare' | 'fresh' | 'recover' | undefined;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] as string;
     switch (a) {
@@ -312,9 +313,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
         checkpoint = true;
         break;
       case '--review-run-dir':
+      case '--fresh-review-run-dir':
       case '--recover-review':
         if (reviewAction) fail(64, 'choose one review action');
-        reviewAction = a === '--review-run-dir' ? 'prepare' : 'recover';
+        reviewAction = a === '--recover-review' ? 'recover' : a === '--fresh-review-run-dir' ? 'fresh' : 'prepare';
         break;
       case '--json':
         JSON_ = true;
@@ -371,8 +373,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   if (pd === '') fail(1, `no .planning/phases/${P}-* directory in ${REPO}`);
   if (reviewAction) {
     try {
-      const action = reviewAction === 'prepare' ? reviewRunDirectory : recoverReview;
-      so.push(action(REPO, pd, P, RP) + '\n');
+      const result = reviewAction === 'recover'
+        ? recoverReview(REPO, pd, P, RP)
+        : reviewRunDirectory(REPO, pd, P, RP, reviewAction === 'fresh');
+      so.push(result + '\n');
     } catch (error) {
       fail(1, (error as Error).message);
     }

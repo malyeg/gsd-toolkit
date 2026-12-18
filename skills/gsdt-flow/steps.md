@@ -130,18 +130,14 @@ Print the finish line. Do **not** run `gsdt-finish` unless the user says so: it 
 
 applies: review, replan
 
-For a plan review, run a printed `--recover-review` command directly in the worktree.
-Commit the restored phase review and present the verified findings at the usual
-owner stop. For a fresh external GSD Core review, get a directory with
-`gsdt-flow-next <N> --review-run-dir` before dispatching. Give the review helper
-that exact path in its instructions. In the Core review workflow's
-`gather_context` step, use this path as `RUN_DIR` in place of the `mktemp`
-command. Pass it to every native lane command and keep it until the phase
-review is saved. If the slash command cannot pass the path to the helper,
-follow its installed workflow with the explicit directory in the review session.
-If project source changes prevent a durable run, use the installed workflow's
-normal run directory and continue the review.
-On interruption, call `gsdt-flow-next` before launching any reviewer again.
+After interruption run `gsdt-flow-next` again. Before dispatch, get a directory
+with `gsdt-flow-next <N> --review-run-dir`. If either reports `--recover-review`,
+recover locally, verify and commit the report and present findings at the
+owner stop. For an explicit rerun use `--fresh-review-run-dir`.
+Give the helper that exact directory as `RUN_DIR` in Core's `gather_context`
+and every native lane. Keep it until the review is saved. If the slash command
+cannot pass it, follow the installed workflow with that directory in the review
+session. For dirty source use the workflow's normal directory.
 
 ## Planning scope and technical research
 

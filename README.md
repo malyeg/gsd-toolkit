@@ -223,6 +223,11 @@ archival, requirement changes and conflicting decisions need explicit
 approval. Doctor and finish can suggest an audit. Neither launches one.
 
 For a mechanical report in a terminal, run `gsdt-compact --all --deep --json`.
+For repeat checks use `gsdt-compact --audit --json --changes` with the same
+scope and depth as the verified baseline. An exact match returns a short
+`unchanged` result. Use `--full` when external decisions or ignored inputs
+change. New edits still need verification.
+
 The scanner uses Git's tracked and non-ignored untracked Markdown, skipping
 symlinks and common dependency and build directories. It estimates tokens
 as bytes divided by four. It checks relative Markdown file links and repeated

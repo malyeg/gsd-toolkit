@@ -87,3 +87,62 @@ test('flow recovers a complete GSD Core lane after an interruption and preserves
   assert.equal(run('--recover-review').status, 1, 'an existing canonical review is protected');
   assert.equal(vals(run().stdout, 'step')[0], 'replan');
 });
+
+function finishedLane() {
+  const parent = tmp('repeat-review');
+  const main = path.join(parent, 'main');
+  const repo = path.join(parent, 'wt');
+  git(parent, 'init', '-qb', 'main', main);
+  git(main, 'commit', '-q', '--allow-empty', '-m', 'init');
+  git(main, 'worktree', 'add', '-qb', 'phase-2-terms', repo);
+  const dir = path.join(repo, '.planning/phases/02-terms');
+  write(path.join(dir, '02-CONTEXT.md'), '# Terms\n');
+  write(path.join(dir, '02-01-PLAN.md'), '# Check terms\n');
+  const run = (...args: string[]) => gsdt('flow-next', ['2', '--no-ui', '--repo', repo, ...args], {
+    env: { GSD_SESSION_PROVIDER: 'claude' },
+  });
+  const lane = run('--review-run-dir');
+  assert.equal(lane.status, 0, lane.out);
+  const root = lane.stdout.trim();
+  const reviewPath = path.join(root, 'gsd-review-codex.md');
+  const prompt = path.join(root, 'gsd-review-prompt.md');
+  write(prompt, '#### .planning/phases/02-terms/02-01-PLAN.md\n# Check terms\n');
+  write(reviewPath, '## 02-01\n\nKeep the validation tests.\n');
+  write(path.join(root, 'gsd-review-lane-result-codex.json'), JSON.stringify({slug:'codex', ok:true, stubbed:false, reviewPath}));
+  return { dir, repo, run, root, prompt };
+}
+
+test('rechecking just before dispatch avoids a duplicate review and preserves explicit fresh runs', () => {
+  const { dir, run, root } = finishedLane();
+  assert.match(run().stdout, /--recover-review/);
+  const duplicate = run('--review-run-dir');
+  assert.equal(duplicate.status, 1);
+  assert.equal(duplicate.stdout, '');
+  assert.match(duplicate.stderr, /--recover-review/);
+  assert.equal(existsSync(path.join(dir, '02-REVIEWS.md')), false);
+  const forced = run('--fresh-review-run-dir');
+  assert.equal(forced.status, 0, forced.out);
+  assert.notEqual(forced.stdout.trim(), root);
+  assert.equal(run('--fresh-review-run-dir', '--recover-review').status, 64);
+  assert.match(run().stdout, /show the user/);
+});
+
+test('extra context and research inputs invalidate completed review evidence', () => {
+  const { dir, run } = finishedLane();
+  for (const name of ['02-other-CONTEXT.md', '02-02-RESEARCH.md', '02-BRIEF.md', '02-VALIDATION.md']) {
+    const extra = path.join(dir, name);
+    write(extra, 'New constraints\n');
+    assert.doesNotMatch(run().stdout, /--recover-review/, name);
+    assert.equal(run('--recover-review').status, 1);
+    assert.equal(run('--review-run-dir').status, 0);
+    unlinkSync(extra);
+  }
+  assert.match(run().stdout, /--recover-review/);
+});
+
+test('a prompt containing only a prefix match cannot justify reuse', () => {
+  const { run, prompt } = finishedLane();
+  write(prompt, '#### .planning/phases/02-terms/02-01-PLAN.md\n# Check termsXYZ\n');
+  assert.equal(run('--recover-review').status, 1);
+  assert.equal(run('--review-run-dir').status, 0);
+});

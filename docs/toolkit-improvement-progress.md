@@ -12,14 +12,13 @@ Phases 1–2 were carried onto the release in `8bae182`.
 | 2 | Reduce the cost of checking work before claiming | Verified locally | All phases, progress, branches, sessions and warnings retained, fewer measured tokens |
 | 3 | Recover from interrupted phases | Verified locally | Identify the guarded next step, preserve edits and avoid duplicate writers |
 | 4 | Schedule independent work with dependencies | Verified locally | Block cycles, conflicting writers and unfinished prerequisites, preserve serial behavior |
-| 5 | Avoid repeating reviews on unchanged evidence | Entry | Invalidate on changed inputs, rules or missing evidence, retain required reviews |
+| 5 | Avoid repeating reviews on unchanged evidence | Verified locally | Invalidate on changed inputs, rules or missing evidence, retain required reviews |
 
-**Resume at phase 5.** Check redundant plan review dispatch and verified
-repeat compact audits. Preserve all owner, independent and security reviews.
-
-Keep separate work on `gsdt-compact`
-and `mods/codex-cache-timer` intact, including shared rules and snapshots.
-The later phases are directions to investigate. Confirm an actual gap first.
+**All five phases are complete on the local branch.** The task branch
+contains the full change set. Use `git log --oneline origin/main..HEAD`
+and `git diff --stat origin/main...HEAD` to inspect it. No push, merge,
+release, global installation or changes to running sessions were performed.
+Keep the primary checkout and separate cache timer work intact.
 
 ## Checks at both ends of every phase
 
@@ -47,6 +46,7 @@ npm run typecheck
 git diff --check
 node --test --test-concurrency=5 tests/node/{list,attention,board,board-capacity,e2e,npm}.test.ts tests/ts/{p1-parity,p5-list,p13-sessions}.test.ts
 node --test --test-concurrency=5 tests/node/{flow-next,worktree-guard,accept-step,commands}.test.ts tests/ts/{p3-flow-fresh,p3-flow-next,p3-guard,p5-guard-env}.test.ts
+node --test tests/node/{schedule,compact,compact-markdown,compact-recovery,review-recovery}.test.ts
 ```
 
 For changes to shared rules or cross-command behavior run the full suite.
@@ -81,6 +81,44 @@ node --test --test-reporter=tap --test-concurrency=9 tests/node/*.test.ts tests/
   stayed at 929 tokens, the brief at 300, and help fell from 721 to 686.
   A repeat audit of 101 verified Markdown files returned 11,292 tokens even
   with no files in the review set.
+- **Phase 5** three compact tests first failed for the missing repeat audit
+  option and skill instructions. Three review tests exposed duplicate
+  dispatch, ignored context files and a partial prompt match. The focused
+  suites then passed 25 compact and four review tests. The short response
+  requires an explicitly verified prior record. No audit creates one.
+  Recovery still requires the independent review result and owner stop.
+  The starting set grew from 306 tests in phase 3 to the three groups above.
+  All 343 checks on the final source passed with zero skips. An extra
+  scheduler case first failed on a real feature slug ending in `-pr`.
+  Commit `223b4e4` aligns detection with `gsdt-start`. The full run began
+  before this correction. The 343 checks include the regression case.
+  The isolated full run passed all 2,102 tests in 160 suites, with zero
+  failures, skips or cancellations on macOS and Node 24.22.1. Typecheck,
+  diff checks, real Core and Chromium tests passed. The final fetch still
+  showed v0.30.0 at `cfbdbef`. Both test runs overlap and should not be
+  added together. Other operating systems have not been exercised here.
+
+### Final measurements for phases 3–5
+
+| Measured path | Before | After |
+|---|---:|---:|
+| Codex startup hook | 929 | 929 |
+| 20-phase pre-claim list | 300 | 300 |
+| List help | 713 | 686 |
+| Plan review step instructions | 1,132 | 1,072 |
+| Replan step instructions | 1,379 | 1,319 |
+| Compact skill | 767 | 752 |
+| Repeat compact audit of 101 unchanged files | 11,292 | 17 |
+
+Tokens use o200k_base. The full, brief, compact and JSON inventories and
+both attention views were unchanged on the 20-phase sample. Of 46 helper
+and workflow sections, 44 were identical and two were shorter. The new
+compact result compares a full repeated JSON audit with the opt-in short
+response. It measures tool output, not total model cost. Digests vary
+slightly by location. Another 101-file sample in an offline npm install
+returned 10,790 tokens in full and 17 with the flag. That package also
+preserved local edits on recovery and held an occupied phase out of the
+schedule. A change to tracked source reopened review of all 101 files.
 
 - **Phase 1** added the attention queue, board filtering and bounded repo
   reads. On macOS and Node 24.22.1 the first full run had 2,073 passes,

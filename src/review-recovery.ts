@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { chomp, git, lf } from './common.ts';
+import { chomp, git, gsdPkg, lf } from './common.ts';
 
 const headings = new Map([['claude', 'Claude'], ['codex', 'Codex'], ['agy', 'Antigravity']]);
 
@@ -21,7 +21,8 @@ function inputSnapshot(repo: string, phaseDir: string, phase: string, reviewer: 
   if (status.status !== 0 || tree.status !== 0) throw new Error('could not identify the reviewed project source');
   if (status.stdout !== '') throw new Error('commit project source changes before preparing or recovering a durable plan review');
   const plans = new Map<string, Buffer>();
-  for (const name of readdirSync(phaseDir).sort()) {
+  const names = readdirSync(phaseDir).sort();
+  for (const name of names) {
     if (name.endsWith('-PLAN.md')) plans.set(name, readFileSync(path.join(phaseDir, name)));
   }
   if (!plans.size) throw new Error('the phase has no plans to review');
@@ -34,10 +35,15 @@ function inputSnapshot(repo: string, phaseDir: string, phase: string, reviewer: 
   const add = (name: string, bytes: Buffer | null): void => {
     hash.update(JSON.stringify([name, bytes?.length ?? null])).update(bytes ?? '');
   };
+  // Core collects every context and research file in the phase. The
+  // instructions for the reviewer are evidence too.
+  for (const name of ['skills/gsdt-flow/steps.md', 'skills/gsdt-flow/SKILL.md']) {
+    add('toolkit/' + name, readFileSync(path.join(gsdPkg(), name)));
+  }
   for (const name of [
     '.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/REQUIREMENTS.md',
-    '.planning/config.json', '.gsd.conf',
-    ...['CONTEXT', 'RESEARCH', 'SPEC', 'UI-SPEC'].map(suffix => path.join(phasePath, phase + '-' + suffix + '.md')),
+    '.planning/config.json', '.gsd.conf', '.planning/STACK-CHOICE.md',
+    ...names.filter(name => /-(?:CONTEXT|RESEARCH|SPEC|BRIEF|VALIDATION)\.md$/.test(name)).map(name => path.join(phasePath, name)),
   ]) {
     try {
       add(name, readFileSync(path.join(repo, name)));
@@ -53,8 +59,12 @@ function inputSnapshot(repo: string, phaseDir: string, phase: string, reviewer: 
 }
 
 /** GSD Core writes directly to this private, durable run directory. */
-export function reviewRunDirectory(repo: string, phaseDir: string, phase: string, reviewer: string): string {
-  const { root } = inputSnapshot(repo, phaseDir, phase, reviewer);
+export function reviewRunDirectory(repo: string, phaseDir: string, phase: string, reviewer: string, fresh = false): string {
+  const current = inputSnapshot(repo, phaseDir, phase, reviewer);
+  const { root } = current;
+  if (!fresh && !lstatSync(path.join(phaseDir, phase + '-REVIEWS.md'), { throwIfNoEntry: false }) && completedReview(current)) {
+    throw new Error('A matching review completed. Run gsdt-flow-next --recover-review in this worktree, or use --fresh-review-run-dir for an intentional rerun.');
+  }
   mkdirSync(root, { recursive: true, mode: 0o700 });
   return mkdtempSync(path.join(root, 'gsd-review-'));
 }
@@ -93,7 +103,7 @@ function completedReview(current: ReturnType<typeof inputSnapshot>): Result | nu
       }
       // Confirm that Core received every current plan and returned a section for each one.
       if (![...current.plans].every(([name, bytes]) =>
-        prompt.includes('#### ' + current.phasePath + '/' + name + '\n' + lf(bytes.toString('utf8')).trimEnd()) &&
+        ('\n' + prompt + '\n').includes('\n#### ' + current.phasePath + '/' + name + '\n' + lf(bytes.toString('utf8')).trimEnd() + '\n') &&
         sections.has(name.slice(0, -'-PLAN.md'.length))
       )) continue;
       results.push({
