@@ -7,6 +7,13 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.30.0
+
+- Audit Markdown with `$gsdt-compact` in Codex or `/gsdt-compact` in Claude. The default audit is read-only. Use `--deep` to review duplicate guidance and check whether later decisions or verified gap fixes supersede earlier text.
+- Use the skill's `--apply` mode to review proposed edits before approving them. `--auto` handles high-confidence cuts. Changes to requirements, conflicting decisions, file deletions and archival still need explicit approval.
+- Run `gsdt-compact --all --deep --json` for a terminal report. Use `--history` and `--rollback <run-id>` to inspect and restore local edits. Rollback stops if files have conflicting changes.
+- `gsdt-doctor` and `gsdt-finish` can recommend an audit when planning files grow large. They leave the documents unchanged.
+
 ## 0.29.1
 
 - Phase discussions load references for the current question and follow dependencies or conflicting evidence as needed. New briefs point to the relevant heading, row, or item. Discussion still checks every in-scope requirement before closing.
