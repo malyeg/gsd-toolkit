@@ -1,0 +1,151 @@
+# Toolkit improvement plan and handoff
+
+Last updated 2026-12-18. Local work on main based on `4721882` (0.29.1).
+Read this file and run `git status --short` before resuming. Changes are in
+the working tree. No release, global install or live session changes.
+
+| Phase | Goal | Status | Evidence required to close |
+|---|---|---|---|
+| 1 | Surface questions and follow-ups across repos | Verified locally | Board, CLI, browser and package checks, unchanged startup cost |
+| 2 | Reduce the cost of checking work before claiming | Verified locally | All phases, progress, branches, sessions and warnings retained, fewer measured tokens |
+| 3 | Recover from interrupted phases | Proposed | Reproduce an interruption, identify the safe next step, preserve existing work and guard decisions |
+| 4 | Schedule independent work with dependencies | Proposed | Block cycles, conflicting writers and unfinished prerequisites, preserve serial behavior |
+| 5 | Avoid repeating reviews on unchanged evidence | Proposed | Invalidate on changed inputs, rules or missing evidence, retain required reviews |
+
+**Resume at phase 3 entry.** Codex should capture a fresh working copy, run
+the checks below and reproduce an interruption in a disposable worktree.
+Compare `gsdt-list --brief`, `gsdt-flow-next` and guard decisions with the
+existing phase evidence. Include a second writer and stale session notes.
+Do not launch, resume or stop a real session for the test. If a gap exists,
+write a failing regression test before changing recovery behavior.
+
+Keep separate work on `gsdt-compact`
+and `mods/codex-cache-timer` intact, including shared rules and snapshots.
+The later phases are directions to investigate. Confirm an actual gap first.
+
+## Checks at both ends of every phase
+
+1. Record the base revision, local changes and representative outputs before
+   editing. Use isolated copies of the working tree including untracked
+   sources. Package tests rebuild dist. Use temporary repos and homes.
+2. Run the checks below before and after, plus tests for affected commands,
+   hooks, guards and workflows. Use the same environment, fixtures and flags.
+   Require real GSD Core and Chromium for the integration checks.
+3. For each behavior change, run a focused regression test and verify its
+   failure before implementing. Re-run it and review any golden changes.
+4. Compare startup rules, existing CLI and JSON output, phase coverage,
+   warnings and token counts with the entry snapshot. Measure the changed
+   path separately. Use o200k_base on identical inputs. These are output
+   sizes, not total session usage. Check runtime separately when relevant.
+5. Record results, skips, failures, fixes and the next action here. Investigate
+   regressions before advancing. Repeat checks if files change during testing.
+
+Run from the isolated checkout with GSD Core 1.18.0's bin directory on PATH,
+Playwright and Chromium available, and both GSD_TEST_REQUIRE_GSD and
+GSD_TEST_REQUIRE_BROWSER set to 1.
+
+```sh
+npm run typecheck
+git diff --check
+node --test --test-concurrency=5 tests/node/{list,attention,board,board-capacity,e2e,npm}.test.ts tests/ts/{p1-parity,p5-list,p13-sessions}.test.ts
+node --test --test-concurrency=5 tests/node/{flow-next,worktree-guard,accept-step,commands}.test.ts tests/ts/{p3-flow-fresh,p3-flow-next,p3-guard,p5-guard-env}.test.ts
+```
+
+For changes to shared rules or cross-command behavior run the full suite.
+This includes both groups above.
+
+```sh
+node --test --test-reporter=tap --test-concurrency=9 tests/node/*.test.ts tests/ts/*.test.ts tests/os/*.test.ts
+```
+
+## Verification log
+
+- **Phase 1** added the attention queue, board filtering and bounded repo
+  reads. On macOS and Node 24.22.1 the first full run had 2,073 passes,
+  one missing GSD executable on PATH and one stale doctor snapshot for the
+  concurrent compact command. Both passed on targeted reruns after correcting
+  PATH and the snapshot. The final 47 affected checks passed. Typecheck,
+  packaging and Chromium checks passed. Six existing ShellCheck warnings
+  remained. All 48 rule outputs matched the pre-phase working copy. Startup
+  stayed at 929 tokens and the 20-phase table at 3,192. Median board time
+  for ten local repos fell from 609 to 468 ms over seven runs.
+- **Phase 2 entry** passed typecheck, whitespace checks and all 301 tests
+  above (101 core, 200 workflow and guard) with no skips on the phase 1 snapshot.
+- **Phase 2 implementation** added `gsdt-list --brief` and routed pre-claim
+  checks in rules, worktrees and idea guidance. Per-listing session grouping
+  cut filesystem lookups from 12 to 3 for three checkouts and four notes.
+  All five new cases failed first, then all 11 list tests passed. Two
+  provider tests caught a change to the opening rule. Restored the wording
+  and both passed. Reviewed the three changed help and rule snapshots.
+  Typecheck and whitespace checks passed. The full run caught a shortened
+  rough-idea rule. Restored “before claiming a phase” and confirmed the
+  original test passed. The fresh copy passed all 817 checks (both entry
+  groups, new cases, providers, batch, compact, doctor, reserved names and
+  stack) without skips. Two more doctor tests detected the new lengths and
+  hashes for the two edited skills. Reviewed all four changed entries and
+  reran both tests successfully with updated snapshots. An offline npm
+  install in a temporary directory produced byte-identical brief output to
+  source on both the 20-phase and 120-phase fixtures.
+- **Phase 2 comparison** matched 46 of 46 helper, step and skill rule outputs.
+  The default table, compact table, list and board JSON and both attention
+  modes matched after normalizing timestamps. In a separate replay with
+  missing paths, aliases, repeated session IDs and both providers, 150 of
+  150 session states and 750 of 750 formatted outputs matched.
+- **Phase 2 exit** the full run had 2,086 passes, three failures (the rule
+  and two doctor snapshots described above) and zero skips. All three
+  passed together on the final working tree. The 817-test rerun overlaps
+  the full suite. No known outstanding failures. The full suite was not
+  repeated from scratch after the corrections. Tested on macOS only.
+  Median run times over 13 interleaved runs were effectively flat for 20
+  phases (258 to 257 ms) and 120 phases (152 to 149 ms). In an isolated
+  matching benchmark with 20 attached batches and 100 session notes,
+  median grouping time fell from 18.27 to 0.22 ms over 31 runs.
+
+## Phase 2 token baseline
+
+Counts use js-tiktoken 1.0.21, o200k_base, 120 columns and Codex. The
+reference is the local phase 1 tree including separate compact work.
+
+| Output | Before | After | Change |
+|---|---:|---:|---:|
+| Startup hook | 929 | 929 | 0 |
+| 20 phases, mixed progress and one open question, default table | 3,192 | 3,192 | 0 |
+| Same inventory, pre-claim guidance now uses `--brief` | 3,192 | 300 | −90.6% |
+| 120 phases, eight completed plans each, pre-claim | 16,182 | 1,480 | −90.9% |
+| List help | 740 | 713 | −27 |
+| Idea skill | 1,337 | 1,329 | −8 |
+| Worktrees skill | 3,292 | 3,290 | −2 |
+
+The README and feature reference grew by 31 and 19 tokens respectively.
+These docs are outside the startup hook. No model calls are needed to list
+phases. Actual session costs depend on what is read and how often.
+
+For a repeatable check after reopening the session, create a fresh Git repo
+on main with only a roadmap. Use a temporary home and a separate install of
+js-tiktoken outside the toolkit. From the checkout, run the commands below
+in bash or zsh. Set `TOKENIZER` to the absolute path of the installed
+`node_modules/js-tiktoken` directory. Count stdout including its final newline.
+
+```sh
+(
+  set -eu
+  export HOME="$(mktemp -d)"
+  export XDG_CONFIG_HOME="$HOME/.config" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  export GSD_SESSION_PROVIDER=codex GSD_NO_UPDATE_CHECK=1 COLUMNS=120
+  repo="$HOME/repo"
+  git init -qb main "$repo"
+  mkdir -p "$repo/.planning"
+  for n in 1 5 20 120; do
+    awk -v n="$n" 'BEGIN {for(i=1;i<=n;i++) print "### Phase " i ": Feature " i}' > "$repo/.planning/ROADMAP.md"
+    for mode in --full --brief; do
+      node src/launch.mjs list --repo "$repo" "$mode" > "$HOME/out"
+      node -e 'const e=require(process.argv[1]).getEncoding("o200k_base")
+        console.log(process.argv[2], process.argv[3], e.encode(require("node:fs").readFileSync(0,"utf8")).length)' "$TOKENIZER" "$n" "$mode" < "$HOME/out"
+    done
+  done
+)
+```
+
+The empty-plan fixture gives full/brief counts of 142/52, 658/100,
+2,638/280 and 16,069/1,480 respectively. Use it to check for drift.
+Also inspect a populated repo for missing information before accepting savings.

@@ -29,9 +29,9 @@ checkout: it only reads.
 
 ## 2. Look before you talk
 
-Keep it short; this is a check, not research.
+Keep this check short.
 
-- `gsdt-list`, and `.planning/ROADMAP.md` (backlog phases 999.x too): does a
+- Check `gsdt-list --brief` and `.planning/ROADMAP.md` including 999.x. Does a
   phase already cover it? Then say so and name `gsdt-start -p <N>`.
 - The code and docs, just enough to say what the product does today.
 

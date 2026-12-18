@@ -1,5 +1,5 @@
-// board-page.ts — the one page gsdt-board serves. It reads /api/status (an array of
-// `gsdt-list --json` objects, or { repo, path, error }) and draws one card per repo.
+// board-page.ts — the one page gsdt-board serves. It reads the same status rows and
+// attention queue as the CLI in a single request to /api/overview.
 // Everything from the data is escaped before it goes into the page.
 
 export const BOARD_PAGE = `<!DOCTYPE html>
@@ -21,11 +21,35 @@ export const BOARD_PAGE = `<!DOCTYPE html>
   }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
-  header { display: flex; align-items: baseline; gap: 16px; padding: 18px 28px 6px; flex-wrap: wrap; }
+  header, main { max-width: 1320px; margin: auto; padding-inline: clamp(16px,4vw,52px); }
+  header, .section-head, .brand { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header, .section-head { justify-content: space-between; }
+  header { padding-block: 28px 18px; }
+  .brand svg { color: var(--work); }
+  #when { border-left: 1px solid var(--line); padding-left: 14px; }
+  h2 { margin: 0; font-size: 16px; }
+  .section-head { margin: 24px 0 12px; }
+  #search, button { border: 1px solid var(--line); color: var(--ink); background: var(--card); font: inherit; border-radius: 7px; }
+  #search { width: min(320px,100%); padding: 9px 14px; font-size: 14px; }
+  button { font-size: 13px; padding: 6px 11px; cursor: pointer; white-space: nowrap; color: var(--work); font-weight: 500; }
+  button:hover { background: var(--work-bg); }
+  :focus-visible { outline: 2px solid var(--work); outline-offset: 2px; }
+  .queue { border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .task { display: grid; align-items: baseline; grid-template-columns: 130px minmax(150px,1fr) minmax(0,2fr); gap: 8px 16px; padding: 14px 18px; }
+  .task + .task { border-top: 1px solid var(--line); }
+  .task .label { font-size: 13px; color: var(--work); font-weight: 600; }
+  .task .ready { color: var(--ok); }
+  .task .error { color: var(--bad); }
+  .task .disputed, .task .check { color: var(--you); }
+  .action { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  code { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--muted); user-select: all; white-space: pre-wrap; }
+  #followups details { padding: 0 18px 12px; }
+  #followups summary { color: var(--work); }
+  .task, .wait-row, .card, td { overflow-wrap: anywhere; min-width: 0; }
   h1 { font-size: 20px; margin: 0; }
   .muted { color: var(--muted); }
   .small { font-size: 13px; }
-  main { padding: 14px 28px 40px; }
+  main { padding-bottom: 40px; }
   .banner { border-radius: 12px; padding: 12px 16px; margin-bottom: 18px; }
   .banner h2 { font-size: 15px; margin: 0; }
   .waiting { background: var(--you-bg); border: 1px solid color-mix(in srgb, var(--you) 35%, transparent); }
@@ -36,14 +60,14 @@ export const BOARD_PAGE = `<!DOCTYPE html>
   .wait-row { display: grid; grid-template-columns: minmax(200px, auto) 1fr auto; gap: 12px; padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--you) 18%, transparent); }
   .wait-row:first-of-type { border-top: 0; margin-top: 6px; }
   .said { font-style: italic; color: var(--muted); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%,370px), 1fr)); gap: 16px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
   .card h3 { margin: 0; font-size: 16px; display: flex; justify-content: space-between; gap: 8px; }
   .card.error { border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
   .card.error .why { color: var(--bad); margin-top: 6px; }
   .bar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; margin: 8px 0 4px; display: flex; }
   .bar span { display: block; height: 100%; }
-  .row { display: grid; grid-template-columns: 22px 44px 1fr auto; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
+  .row { display: grid; grid-template-columns: 14px 44px minmax(0,1fr) auto; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
   .row .said { grid-column: 3 / -1; font-size: 13px; margin-top: -4px; }
   .said b { font-style: normal; font-weight: 600; color: var(--ink); }
   .said.you b { color: var(--you); }
@@ -59,24 +83,39 @@ export const BOARD_PAGE = `<!DOCTYPE html>
   td { padding: 3px 6px; border-top: 1px solid var(--line); vertical-align: top; }
   td.n { text-align: right; color: var(--muted); width: 40px; }
   .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
-  .legend { display: flex; gap: 14px; align-items: center; font-size: 13px; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 13px; color: var(--muted); }
   .legend span { display: inline-flex; gap: 6px; align-items: center; }
   @media (max-width: 700px) {
     header, main { padding-left: 14px; padding-right: 14px; }
     .wait-row { grid-template-columns: 1fr auto; } .wait-row .said { grid-column: 1 / -1; grid-row: 2; }
-    .grid { grid-template-columns: 1fr; }
+    .grid, .task { grid-template-columns: minmax(0,1fr); }
+    .task { gap: 4px; padding: 14px; }
+    .action { grid-column: 1; align-items: start; flex-direction: column; gap: 7px; margin-top: 5px; }
+    #search { width: 100%; }
+    .brand { gap: 8px; }
+    #when { font-size: 12px; }
+    .legend { gap: 8px; font-size: 12px; }
+    .step { white-space: normal; max-width: 110px; }
+    .title { white-space: normal; }
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>GSD board</h1>
-  <span class="muted small" id="when">loading…</span>
-  <span class="legend"><span><i class="dot you"></i>your turn</span><span><i class="dot work"></i>working</span><span><i class="dot idle"></i>no activity confirmed</span></span>
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="30" height="30" fill="currentColor" aria-hidden="true"><rect x="1" y="3" width="8" height="26" rx="2"/><rect x="12" y="3" width="8" height="18" rx="2"/><rect x="23" y="3" width="8" height="11" rx="2"/></svg>
+    <h1>GSD board</h1>
+    <span class="muted small" id="when">loading…</span>
+  </div>
+  <input id="search" type="search" aria-label="Filter repositories by name, phase or session" placeholder="Find a repo, phase or session">
 </header>
 <main>
-  <div id="offline"></div>
+  <div id="offline" role="alert"></div>
   <section class="banner waiting none" id="waiting"><h2>Loading…</h2></section>
+  <section id="followups"></section>
+  <div class="section-head"><h2 id="count">Repositories</h2>
+    <span class="legend"><span><i class="dot you"></i>your turn</span><span><i class="dot work"></i>working</span><span><i class="dot idle"></i>no activity confirmed</span></span>
+  </div>
   <div class="grid" id="repos"></div>
 </main>
 <script>
@@ -102,23 +141,48 @@ const sessLine = (s) => {
   const summary = yours(s) || s.state === 'idle' && s.last ? ' — ' + esc(said(s)) : '';
   return '<span class="said' + (yours(s) ? ' you' : '') + '"><b>' + esc(nameOf(s)) + '</b> · ' + esc(STATE[s.state] ?? s.state) + ' · ' + age + recent + summary + '</span>';
 };
-let data = [];
-let readAt = 0;
+const byId = (id) => document.getElementById(id);
+let data = [], queue = [];
+let readAt = 0, loading = false;
+const expanded = new Set();
 
-function drawWaiting() {
-  const rows = [];
-  for (const r of data) {
-    if (r.error) continue;
-    for (const p of r.phases) for (const s of p.sessions.filter(yours)) rows.push({ where: r.repo + ' · phase ' + p.n, s });
-    for (const b of r.batches) for (const s of b.sessions.filter(yours)) rows.push({ where: r.repo + ' · ' + b.branch, s });
-    for (const s of r.otherSessions.filter(yours)) rows.push({ where: r.repo + ' · ' + s.where, s });
-  }
+function drawWaiting(items) {
+  const rows = items.filter(i => i.kind === 'question').map(i => ({ where: i.repo + ' · ' + i.where, s: i.session }));
   const el = document.getElementById('waiting');
   el.className = 'banner waiting' + (rows.length ? '' : ' none');
   if (!rows.length) { el.innerHTML = '<h2>Nothing is waiting on you</h2>'; return; }
   el.innerHTML = '<h2>Waiting on you (' + rows.length + ')</h2>' + rows.map(({ where, s }) =>
     '<div class="wait-row"><b>' + esc(where) + ' <span class="who muted small">' + esc(nameOf(s)) + '</span></b><span class="said">' + esc(said(s)) + '</span><span class="muted small">' + ago(Date.now() - s.since) + '</span></div>').join('');
 }
+
+function drawTasks(items) {
+  const tasks = items.filter(i => i.kind !== 'question');
+  const row = (i) => {
+    const target = i.command || i.worktree || i.path;
+    const type = i.command ? 'command' : 'path';
+    const session = i.session ? ' · ' + nameOf(i.session) : '';
+    return '<div class="task"><span class="label ' + esc(i.kind) + '">' + esc(i.label) + '</span>'
+      + '<b>' + esc([i.repo, i.where].filter(Boolean).join(' · ')) + '</b><span>' + esc(i.detail + session) + '</span>'
+      + '<div class="action"><code>' + esc(target) + '</code><button type="button" data-copy="' + type + '">Copy ' + type + '</button></div></div>';
+  };
+  const more = tasks.length > 4 ? '<details data-repo="more"' + (expanded.has('more') ? ' open' : '') + '><summary>Show ' + (tasks.length - 4) + ' more</summary>' + tasks.slice(4).map(row).join('') + '</details>' : '';
+  byId('followups').innerHTML = tasks.length ? '<div class="section-head"><h2>Follow-ups · ' + tasks.length + '</h2></div><div class="queue">' + tasks.slice(0, 4).map(row).join('') + more + '</div>' : '';
+}
+
+document.addEventListener('click', async (event) => {
+  const button = event.target;
+  if (!button.dataset.copy) return;
+  try {
+    await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+    button.textContent = 'Copied';
+  } catch {
+    button.textContent = 'Select text to copy';
+  }
+});
+document.addEventListener('toggle', (event) => {
+  const key = event.target.dataset.repo;
+  if (key) event.target.open ? expanded.add(key) : expanded.delete(key);
+}, true);
 
 function card(r) {
   if (r.error) return '<article class="card error"><h3><span>' + esc(r.repo) + '</span></h3><div class="muted small">' + esc(r.path) + '</div><div class="why small">Could not read it: ' + esc(r.error) + '</div></article>';
@@ -130,7 +194,7 @@ function card(r) {
     return '<div class="row"><i class="dot ' + dotOf(p.sessions) + '"></i><span class="muted">' + esc(p.n) + '</span><span class="title" title="' + esc(p.title) + '">' + esc(clean(p.title)) + '</span><span class="step ' + cls + '">' + esc(step) + '</span>'
       + p.sessions.map(sessLine).join('') + '</div>';
   };
-  const rows = live.map((p) => line(p, stepName(p.next ?? p.stage), '')).join('')
+  const rows = live.map((p) => line(p, p.next ? stepName(p.next) : p.stage === 'done' ? 'check worktree' : p.stage, '')).join('')
     + verify.map((p) => line(p, 'not marked done', 'verify')).join('')
     + r.batches.filter((b) => b.worktree).map((b) => '<div class="row"><i class="dot ' + dotOf(b.sessions) + '"></i><span class="muted">batch</span><span class="title">' + esc(b.branch) + '</span><span class="step">batch</span>' + b.sessions.map(sessLine).join('') + '</div>').join('')
     // the repo's sessions outside a phase or batch worktree (a planning session in the main checkout, side work): working ones too
@@ -141,39 +205,61 @@ function card(r) {
   if (r.otherSessions.length) facts.push(r.otherSessions.length + (r.otherSessions.length === 1 ? ' other session' : ' other sessions'));
   if (r.todos.files) facts.push(r.todos.files + ' todos');
   return '<article class="card"><h3><span title="' + esc(r.path) + '">' + esc(r.repo) + (r.milestone ? ' <span class="muted small">' + esc(r.milestone) + '</span>' : '') + '</span><span class="muted small">' + done + '/' + n + ' done</span></h3>'
-    + '<div class="bar"><span style="width:' + pct(done) + '%;background:var(--ok)"></span><span style="width:' + pct(live.length) + '%;background:var(--work)"></span></div>'
+    + '<div class="bar"><span style="width:' + pct(done) + '%;background:var(--ok)"></span><span style="width:' + pct(live.filter(p => p.stage !== 'done').length) + '%;background:var(--work)"></span></div>'
     + '<div class="muted small">' + facts.join(' · ') + '</div>'
     + (rows || '<div class="empty">Nothing in work.</div>')
-    + (n ? '<details><summary>All ' + n + ' phases</summary><table>' + all + '</table></details>' : '')
+    + (n ? '<details data-repo="' + esc(r.path) + '"' + (expanded.has(r.path) ? ' open' : '') + '><summary>All ' + n + ' phases</summary><table>' + all + '</table></details>' : '')
     + '</article>';
 }
 
-function draw() {
-  drawWaiting();
-  const el = document.getElementById('repos');
-  el.innerHTML = data.length ? data.map(card).join('') : '<div class="empty">No GSD repos known yet. gsdt-init, gsdt-start and gsdt-finish add the repo they run in; or start the board with a folder to look in: gsdt-board ~/projects</div>';
+function matches(r, query) {
+  if (!query) return true;
+  const hit = (s) => String(s ?? '').toLowerCase().includes(query);
+  const session = (s) => [s.title, s.provider, s.where, s.last].some(hit);
+  if ([r.repo, r.path, r.error].some(hit)) return true;
+  if (r.error) return false;
+  return [...r.phases, ...r.batches].some(p => [p.title, p.branch, p.worktree, p.next, p.n && 'phase ' + p.n].some(hit) || p.sessions.some(session))
+    || r.otherSessions.some(session);
 }
+function draw() {
+  const query = (byId('search').value || '').trim().toLowerCase();
+  const visible = data.filter(r => matches(r, query));
+  const paths = new Set(visible.map(r => r.path));
+  const items = queue.filter(i => paths.has(i.path));
+  drawWaiting(items);
+  drawTasks(items);
+  byId('count').textContent = 'Repositories · ' + visible.length + (query ? ' of ' + data.length : '');
+  byId('repos').innerHTML = visible.length ? visible.map(card).join('')
+    : '<div class="empty">' + (query ? 'No matching repositories. Try a different name.' : 'No GSD repos known yet. Run gsdt-init in a repo or try gsdt-board ~/projects.') + '</div>';
+}
+document.addEventListener('input', draw);
 
 function tick() {
-  document.getElementById('when').textContent = readAt ? 'updated ' + ago(Date.now() - readAt) + ' · refreshes every ' + EVERY / 1000 + ' s while this tab is in view' : 'loading…';
+  document.getElementById('when').textContent = readAt ? 'updated ' + ago(Date.now() - readAt) + ' · auto-refresh 15s' : 'loading…';
 }
 
 async function load() {
+  if (document.hidden || loading) return;
+  loading = true;
   try {
-    const r = await fetch('/api/status', { cache: 'no-store' });
+    const r = await fetch('/api/overview', { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    data = await r.json();
+    const result = await r.json();
+    data = result.repos;
+    queue = result.attention;
     readAt = Date.now();
     document.getElementById('offline').innerHTML = '';
     draw();
   } catch (e) {
     document.getElementById('offline').innerHTML = '<div class="banner offline"><h2>The board stopped answering. Start it again in a terminal: gsdt-board</h2></div>';
+  } finally {
+    loading = false;
   }
   tick();
 }
 load();
 // a hidden tab asks for nothing: each refresh reads every repo
-setInterval(() => { if (!document.hidden) load(); }, EVERY);
+setInterval(load, EVERY);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - readAt >= EVERY) load(); });
 setInterval(tick, 5000);
 </script>

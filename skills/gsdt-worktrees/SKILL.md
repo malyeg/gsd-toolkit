@@ -27,7 +27,7 @@ blocks these (Codex: these rules are the guard). Use the toolkit command:
 | Don't run | Why | Run instead |
 |---|---|---|
 | `/gsd-autonomous` | every phase in one checkout; skips review, validate, secure | `gsdt-start --auto` per phase, or `/gsdt-flow --auto` in its session |
-| `/gsd-manager` | several phases as background agents in one checkout | `gsdt-list`, then `gsdt-start` per phase |
+| `/gsd-manager` | several phases as background agents in one checkout | `gsdt-list --brief`, then `gsdt-start` per phase |
 | `/gsd-workspace`, `/gsd-workstreams` | GSD's own isolation fights the toolkit's | `gsdt-start -n "<desc>"` |
 | `/gsd-phase` (add), `--insert` | the claim is not pushed (number races), ROADMAP rows missing | `gsdt-start -n` / `gsdt-start --insert <N>` |
 | `/gsd-phase --remove` | renumbers later phases that may have worktrees | only when `gsdt-list` shows no later phase in flight |
@@ -44,8 +44,7 @@ For "what next", trust `gsdt-flow-next` over `/gsd-progress`.
 
 ## The rule that matters most
 
-**Never claim a phase without checking first.** Run `gsdt-list`, read it, and
-decide:
+**Before every claim**, run `gsdt-list --brief` and read all phases and sessions.
 
 | The work is… | Command |
 |---|---|
@@ -78,7 +77,7 @@ in fresh words and get a second phase for it. State the intent explicitly.
 
 | Command | Use |
 |---|---|
-| `gsdt-list [--compact]` | Read-only table of every phase: number, description, plan progress, lifecycle stage, worktree state. **Run this before starting anything.** `--milestones` lists archived milestones; `--milestone <v>` shows an archived milestone's phases. |
+| `gsdt-list --brief` | Read-only phase numbers, titles, plan counts, stages, worktrees and sessions. Use `gsdt-list` for a table or `--compact` to clip cells. `--milestones` lists archives. `--milestone <v>` shows one milestone. |
 | `gsdt-start` | `-n "<desc>"` new · `-p <N>` attach · `--insert <N> "<desc>"` decimal hotfix · `--slug` · `--brief <file>` (the agreed brief → `<P>-BRIEF.md`, committed on the phase branch) · `--repo <path>` · `--provider <name>` · `--agent-command <path>` · `--model <id>` · `--flow` / `--auto` / `--no-flow` · `--launch` / `--no-launch` (opens the session by default in a terminal; from an agent's shell, with no terminal, it only prints) · `--no-push`. A repo with a roadmap and no knowledge base gets one stderr line, `⚠ no knowledge base: phases skip the business steps … — run: gsdt-domain seed …`: tell the user, and run the seed only on their yes (or `study = off` to never). It never blocks the start. |
 | `gsdt-finish [<N>]` | Land the phase. No argument = infer from the current worktree branch. Runs the repo's pre-merge check or its test suite first. `--pr` opens a GitHub PR instead of merging (worktree stays; re-run after it lands). |
 | `gsdt-doctor` | Read-only health check: toolkit install, shims, `.planning` merge safety, planning-file coherence, worktree hygiene. Each finding names the command that fixes it, with a code; `--json` for scripts; `--fix` runs only the mechanical, undoable fixes, after asking. Also notes what GSD adds to the context. To fix findings with the user (incl. a too-big context), use the `gsdt-doctor` skill. |

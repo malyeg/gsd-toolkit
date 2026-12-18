@@ -180,26 +180,21 @@ rc=0
 gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
-  gsdt-list [--repo <path>] [--compact]
+  gsdt-list [--repo <path>] [--compact | --brief]
+  gsdt-list --attention [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
-  gsdt-list --milestone <version> [--repo <path>] [--compact]
+  gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
 
-  By default long PHASE/WORKTREE cells wrap across lines to fit the screen
-  (nothing truncated). Use --compact for the one-line-per-phase view.
-
 OPTIONS
-  --repo <path>   main checkout of the target repo
-                  (default: derived from the current directory)
-  --compact, -c   one line per phase, clipping each cell to fit (old default)
-  --milestones    list the milestones: the archived ones (/gsd-complete-milestone
-                  moved them to .planning/milestones/), then the current one
-                  (STATE.md's milestone:) — version, name, phases, shipped
-  --milestone <v> the phase table of one milestone (v1.0 or 1.0): an archived
-                  one from .planning/milestones/<v>-ROADMAP.md and <v>-phases/;
-                  the current one is the usual table
-  --json          the same facts as one JSON object (for programs, e.g.
-                  gsdt-board): repo, path, phases (n, title, plans
+  --repo <path>   main checkout (default: detected from the current directory)
+  --compact, -c   clip table cells to one line (default wraps)
+  --brief         all phases without borders, padding or clipping
+  --attention     questions and follow-ups in priority order. With --json,
+                  print an action array. For all repos use gsdt-board --attention.
+  --milestones    archived and current versions, names, phase counts and ship dates
+  --milestone <v> phases of one archived or current milestone (v1.0 or 1.0)
+  --json          one object with repo, path, phases (n, title, plans
                   {done,total}, stage, branch, worktree, next, sessions),
                   batches, otherSessions, todos, at. No notices on stderr.
   -h, --help      show this help
@@ -207,7 +202,7 @@ OPTIONS
 COLUMNS
   N         phase number — what gsdt-start -p <N> attaches to
   PHASE     description from the '### Phase N:' heading in ROADMAP.md
-  PLANS     plans executed/total (a plan is done once it has a SUMMARY),
+  PLANS     plans executed/total (a matching SUMMARY marks a plan done),
             e.g. 5/6 · ✔ = all executed · — = none yet
   STAGE     furthest lifecycle step reached, from the phase's artifact files:
             spec → discuss → ui → plan → execute → verify → done
@@ -218,15 +213,12 @@ COLUMNS
             (- [x] **Phase N): work done outside GSD, like a baseline.
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
-  Under the table, "in flight": one line per attached phase or batch
-  worktree — the phase's next flow step (what gsdt-flow-next says there)
-  and its Claude and Codex sessions (a Codex one is marked "codex"):
-  ◆ your turn (the session stopped or asks you something; the line under
-  it is what it last said), ▶ working, · no session seen. "other
-  sessions" are sessions of this repo outside those worktrees (the main
-  checkout, a side worktree). Sessions are noted on this machine by the
-  gsdt-notify user hooks (gsdt-setup; Codex: after you approve them with
-  /hooks), from their next turn on.
+  "In flight" shows attached phase and batch worktrees, each phase's
+  next step from gsdt-flow-next and its Claude or Codex sessions.
+  ◆ your turn (question below), ▶ working or background, – idle,
+  ? unconfirmed, · no session seen. "Other sessions" covers the main
+  checkout and side worktrees. Tracking starts on the next turn after
+  gsdt-setup installs gsdt-notify hooks (approve in Codex with /hooks).
 
   Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.

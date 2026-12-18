@@ -91,6 +91,37 @@ test('WORKTREE and in-flight state', () => {
   assert.equal(cell(OUT, '6', 5), '—', 'a *-pr branch is not the phase branch');
 });
 
+test('only summaries matching existing plans count as executed', () => {
+  const repo = tmp('list-summary-coverage');
+  const phases = path.join(repo, '.planning', 'phases');
+  write(path.join(repo, '.planning', 'ROADMAP.md'), [
+    '### Phase 1: partially executed',
+    '### Phase 2: orphan summary',
+    '### Phase 3: all executed',
+    '',
+  ].join('\n'));
+  for (const f of [
+    '01-partial/01-01-PLAN.md',
+    '01-partial/01-01-SUMMARY.md',
+    '01-partial/01-02-PLAN.md',
+    '01-partial/01-03-SUMMARY.md',
+    '02-orphan/02-01-PLAN.md',
+    '02-orphan/02-02-SUMMARY.md',
+    '03-executed/03-custom-plan.MD',
+    '03-executed/03-CUSTOM-Summary.md',
+    '03-executed/03-orphan-SUMMARY.md',
+  ]) touch(path.join(phases, f));
+  git(repo, 'init', '-qb', 'main');
+  const result = gsdt('list', ['--repo', repo, '--compact']);
+  assert.equal(result.status, 0, result.out);
+  assert.equal(cell(result.out, '1', 3), '1/2');
+  assert.equal(cell(result.out, '1', 4), 'execute');
+  assert.equal(cell(result.out, '2', 3), '0/1');
+  assert.equal(cell(result.out, '2', 4), 'plan');
+  assert.equal(cell(result.out, '3', 3), '✔');
+  assert.equal(cell(result.out, '3', 4), 'verify');
+});
+
 test('layout', () => {
   assert.equal(count(OUT, /^│/), 11, '--compact: one line per phase');
   const wide = gsdt('list', ['--repo', R], { env: { COLUMNS: '70' } }).out;
@@ -114,4 +145,100 @@ test('layout', () => {
   assert.ok(bare.out.length > 0, 'renders without a terminal or COLUMNS');
   const noRoadmap = gsdt('list', ['--repo', WORK]);
   assert.notEqual(noRoadmap.status, 0, 'a repo without ROADMAP.md is refused');
+});
+
+test('listing plans uses directory entries without a separate stat per artifact', async (t) => {
+  const { listPhases } = await import('../../src/commands/list.ts');
+  const { default: fs } = await import('node:fs');
+  const { syncBuiltinESMExports } = await import('node:module');
+  const root = tmp('list-entries');
+  const phase = path.join(root, '01-first');
+  touch(path.join(phase, '01-01-PLAN.md'));
+  touch(path.join(phase, '01-01-SUMMARY.md'));
+  fs.mkdirSync(path.join(phase, '01-02-PLAN.md'));
+  fs.mkdirSync(path.join(phase, '01-02-SUMMARY.md'));
+  const stat = t.mock.method(fs, 'statSync');
+  syncBuiltinESMExports();
+  t.after(() => { stat.mock.restore(); syncBuiltinESMExports(); });
+  const input = { text: '### Phase 1: First', phasesRoot: root, wt: new Map(), branches: [] };
+  assert.deepEqual(listPhases(input).phases[0]?.plans, { done: 1, total: 1 });
+  const files = stat.mock.calls.filter(c => /-(PLAN|SUMMARY)\.md$/.test(String(c.arguments[0])));
+  assert.equal(files.length, 0);
+});
+
+test('--brief keeps every JSON phase and its progress on one untruncated line', () => {
+  const result = gsdt('list', ['--repo', R, '--brief'], { env: { COLUMNS: '20' } });
+  assert.equal(result.status, 0, result.out);
+  const { phases } = JSON.parse(gsdt('list', ['--repo', R, '--json']).stdout);
+  assert.equal(phases.length, 10);
+  const rows = lines(result.stdout).filter(l => /^\d/.test(l));
+  assert.equal(rows.length, phases.length);
+  for (const [i, p] of phases.entries()) {
+    assert.equal(rows[i], `${p.n} ${p.plans.done}/${p.plans.total} ${p.stage} ${p.branch ?? '—'}${p.worktree ? ' ●' : ''} | ${p.title}`);
+  }
+  assert.ok(Buffer.byteLength(result.stdout) < Buffer.byteLength(OUT) / 2);
+  assert.match(result.stdout, /in flight/);
+});
+
+test('--brief retains questions, next steps, other writers and warnings even without headings', async () => {
+  const { renderBrief } = await import('../../src/commands/list.ts');
+  const branch = 'phase-7-δοκιμή';
+  const last = 'Do we need to keep the archived data from previous versions when migrating these accounts to the new service, including تاريخ المعاملات؟';
+  const s = { state: 'asking', since: 1, updated: 1, title: 'Review', last, provider: 'codex' } as const;
+  const side = 'side-worktree-with-a-long-name-that-must-survive';
+  for (const text of ['### Phase 7: مرحبا', '']) {
+    const out = renderBrief({
+      text, roadmap: 'ROADMAP.md', phasesRoot: P, branches: [branch], wt: new Map([[branch, WT7]]),
+      batches: ['batch-a'], disputed: ['billing.policy'], todos: { files: 1, boxes: 3 },
+      flight: { now: 10, rows: [{ branch, next: 'execute', sessions: [s] }], others: [{ ...s, where: side, state: 'working' }] },
+    });
+    for (const part of [text ? 'مرحبا' : 'no phases found', branch, 'next: execute', last, side, 'working', 'codex', 'batch-a', 'billing.policy', '3 open checkboxes']) {
+      assert.ok(out.includes(part), part);
+    }
+  }
+});
+
+test('--brief supports one archive and rejects conflicting formats explicitly', () => {
+  const repo = tmp('brief-archive');
+  git(repo, 'init', '-qb', 'main');
+  write(path.join(repo, '.planning', 'milestones', 'v1.0-ROADMAP.md'), '### Phase 02.1: Archived\n');
+  const result = gsdt('list', ['--repo', repo, '--milestone', '1.0', '--brief']);
+  assert.equal(result.status, 0, result.out);
+  assert.match(result.stdout, /^02\.1 0\/0 — — \| Archived$/m);
+  assert.match(result.stdout, /milestone v1.0 \(archived\)/);
+  assert.doesNotMatch(result.stdout, /new phase/);
+  for (const flag of ['--json', '--attention', '--milestones', '--compact', '-c', '--full']) {
+    const bad = gsdt('list', [flag, '--brief', '--repo', R]);
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /--brief cannot be combined/);
+    assert.equal(bad.stdout, '');
+  }
+});
+
+test('pre-claim instructions use the complete --brief inventory', async () => {
+  const { RULES_BASE } = await import('../../src/rules-text.ts');
+  const { PKG, read } = await import('./g1-helpers.ts');
+  assert.ok(RULES_BASE.includes('Run `gsdt-list --brief` before claiming.'));
+  for (const skill of ['gsdt-worktrees', 'gsdt-idea']) {
+    assert.ok(read(path.join(PKG, 'skills', skill, 'SKILL.md')).includes('`gsdt-list --brief`'), skill);
+  }
+});
+
+test('in-flight matching resolves each distinct checkout once across worktrees and notes', async t => {
+  const { buildFlight } = await import('../../src/commands/list.ts');
+  const { default: fs } = await import('node:fs');
+  const { syncBuiltinESMExports } = await import('node:module');
+  const side = tmp('side');
+  const wt = new Map([['batch-a', WT7], ['batch-b', side]]);
+  const notes = [WT7, R, side, WT7].map((top, i) => ({
+    id: String(i), title: String(i), top, main: R, cwd: top, state: 'working' as const, since: 1, updated: 1,
+    last: '', transcript: '', pid: 0, provider: 'codex' as const,
+  }));
+  const real = t.mock.method(fs, 'realpathSync');
+  syncBuiltinESMExports();
+  t.after(() => { real.mock.restore(); syncBuiltinESMExports(); });
+  const flight = buildFlight(R, [], [...wt.keys()], wt, notes);
+  assert.deepEqual(flight.rows.map(r => r.sessions.map(s => s.title)), [['0', '3'], ['2']]);
+  assert.deepEqual(flight.others.map(s => s.where), ['main checkout']);
+  assert.equal(real.mock.callCount(), 3);
 });

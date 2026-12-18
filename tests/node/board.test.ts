@@ -7,6 +7,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import vm from 'node:vm';
+import { attention, type StatusRow } from '../../src/attention.ts';
 import { BOARD_PAGE } from '../../src/board-page.ts';
 import { LAUNCH, envWith, gitOk, gsdt, tmp, write } from './g2-helpers.ts';
 import type { Env } from './g2-helpers.ts';
@@ -56,17 +57,20 @@ describe('gsdt-board --json', () => {
   });
 });
 
-// The page's own script, run against a stand-in document: what it draws from /api/status.
+// The page's own script, run against a stand-in document: what it draws from /api/overview.
 describe('the board page', () => {
   const now = Date.now();
-  const sess = (state: string, title: string, last = '', min = 5) => ({ state, title, last, since: now - min * 60_000 });
-  const DATA = [
+  const sess = (state: import('../../src/sessions.ts').SessionState, title: string, last = '', min = 5) => ({
+    state, title, last, since: now - min * 60_000, updated: now - min * 60_000, provider: 'claude' as const,
+  });
+  const DATA: StatusRow[] = [
     {
       repo: 'shop',
       path: '/r/shop',
       phases: [
         { n: '1', title: 'Catalog', plans: { done: 1, total: 1 }, stage: 'done', branch: null, worktree: null, next: null, sessions: [] },
         { n: '2', title: 'Cart tk-abc123', plans: { done: 0, total: 1 }, stage: 'plan', branch: 'phase-2-cart', worktree: '/r/shop-wt', next: 'acceptance', sessions: [sess('working', 'shop-2-cart'), sess('asking', 'shop-2-<b>', 'One phase or two?')] },
+        { n: '3', title: 'Refunds <urgent>', plans: { done: 1, total: 2 }, stage: 'execute', branch: null, worktree: null, next: null, sessions: [] },
       ],
       batches: [{ branch: 'batch-1-fixes', worktree: '/r/b', sessions: [sess('background', 'fixes')] }],
       otherSessions: [
@@ -80,24 +84,26 @@ describe('the board page', () => {
     },
     { repo: 'broken', path: '/r/broken', error: 'no ROADMAP' },
   ];
-  type El = { innerHTML: string; textContent: string; className: string };
-  const run = async (hidden: boolean): Promise<{ els: Record<string, El>; fetches: number; timers: (() => void)[]; events: Record<string, () => void>; doc: { hidden: boolean } }> => {
+  type El = { value?: string; innerHTML: string; textContent: string; className: string };
+  const run = async (hidden: boolean, data = DATA): Promise<{ clipboard: string[]; els: Record<string, El>; fetches: number; timers: (() => void)[]; events: Record<string, (event?: unknown) => void>; doc: { hidden: boolean } }> => {
     const script = (/<script>([\s\S]*)<\/script>/.exec(BOARD_PAGE) ?? [])[1] as string;
     const els: Record<string, El> = {};
     const timers: (() => void)[] = [];
-    const events: Record<string, () => void> = {};
+    const events: Record<string, (event?: unknown) => void> = {};
     const st = { fetches: 0 };
     const doc = {
       hidden,
       getElementById: (id: string): El => (els[id] ??= { innerHTML: '', textContent: '', className: '' }),
-      addEventListener: (name: string, fn: () => void): void => void (events[name] = fn),
+      addEventListener: (name: string, fn: (event?: unknown) => void): void => void (events[name] = fn),
     };
+    const clipboard: string[] = [];
     const ctx = {
+      navigator: { clipboard: { writeText: async (value: string) => clipboard.push(value) } },
       document: doc,
       setInterval: (fn: () => void): number => timers.push(fn),
       fetch: async (): Promise<unknown> => {
         st.fetches++;
-        return { ok: true, status: 200, json: async () => DATA };
+        return { ok: true, status: 200, json: async () => ({ repos: data, attention: attention(data) }) };
       },
       Date,
       Math,
@@ -106,7 +112,7 @@ describe('the board page', () => {
     };
     vm.runInNewContext(script, ctx);
     await new Promise((r) => setTimeout(r, 20));
-    return { els, timers, events, doc, get fetches() { return st.fetches; } };
+    return { clipboard, els, timers, events, doc, get fetches() { return st.fetches; } };
   };
 
   it('names every session: on top the ones that wait, in the card the working ones and the ones outside a phase', async () => {
@@ -127,6 +133,55 @@ describe('the board page', () => {
     assert.match(cards, />Cart<\/span>/, 'the ticket tag is hidden');
     assert.match(cards, /Could not read it: no ROADMAP/);
     assert.match(cards, />owner test</, 'the acceptance step reads as the owner test');
+  });
+  it('exposes interrupted work and a copyable command, escapes titles, and filters locally across refreshes', async () => {
+    const r = await run(false);
+    const queue = () => r.els.followups?.innerHTML ?? '';
+    assert.match(queue(), /Refunds &lt;urgent&gt;/);
+    assert.match(queue(), /gsdt-start -p 3 --repo/);
+    assert.doesNotMatch(queue(), /gsdt-start -p 2/);
+    assert.match(queue(), /Copy command/);
+    assert.match(queue(), /gsd-capture --list/);
+    assert.match(queue(), /broken/);
+    r.els.search!.value = 'REFUNDS';
+    r.events.input?.();
+    assert.match(r.els.repos!.innerHTML, /shop/);
+    assert.doesNotMatch(r.els.repos!.innerHTML, /broken/);
+    assert.equal(r.fetches, 1);
+    await r.timers[0]!();
+    assert.doesNotMatch(queue(), /broken/);
+    r.els.search!.value = 'no such repo';
+    r.events.input?.();
+    assert.match(r.els.repos!.innerHTML, /No matching/);
+    assert.doesNotMatch(r.els.waiting!.innerHTML, /shop/);
+  });
+  it('a ticked phase with an attached worktree still needs a flow result before it is ready to land', async () => {
+    const shop = DATA[0]!;
+    assert.ok('phases' in shop);
+    const phase = { ...shop.phases[0]!, branch: 'phase-1-shop', worktree: '/r/shop-1' };
+    const r = await run(false, [{ ...shop, phases: [phase] }]);
+    assert.doesNotMatch(r.els.repos!.innerHTML, /ready to land/);
+    assert.match(r.els.repos!.innerHTML, /width:0.0%;background:var\(--work\)/, 'progress counts a phase only once');
+    assert.match(r.els.followups!.innerHTML, /Check worktree/);
+    assert.doesNotMatch(r.els.followups!.innerHTML, /gsdt-start/);
+  });
+  it('copies the selected command without running it and keeps expanded phase tables open', async () => {
+    const r = await run(false);
+    const button = { dataset: { copy: 'command' }, previousElementSibling: { textContent: 'gsdt-start -p 3 --repo /r/shop' } };
+    await r.events.click!({ target: button });
+    assert.deepEqual(r.clipboard, [button.previousElementSibling.textContent]);
+    assert.equal(r.fetches, 1);
+    r.events.toggle!({ target: { dataset: { repo: '/r/shop' }, open: true } });
+    await r.timers[0]!();
+    assert.match(r.els.repos!.innerHTML, /<details [^>]*open/);
+  });
+  it('skips the initial fetch when opened hidden and coalesces overlapping refreshes', async () => {
+    const r = await run(true);
+    assert.equal(r.fetches, 0);
+    r.doc.hidden = false;
+    r.events.visibilitychange!();
+    r.timers[0]!();
+    assert.equal(r.fetches, 1);
   });
   it('a hidden tab reads nothing; it reads again when it is looked at', async () => {
     const r = await run(false);
@@ -170,6 +225,14 @@ describe('gsdt-board server', () => {
   it('/api/status is the --json array', async () => {
     const rows = (await (await fetch(`${await url}/api/status`)).json()) as Row[];
     assert.deepEqual(rows.map((x) => x.repo), ['shop']);
+  });
+  it('serves the same attention queue as the terminal alongside the unmodified status', async () => {
+    const r = await fetch(`${await url}/api/overview`);
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    assert.deepEqual(body.repos, await (await fetch(`${await url}/api/status`)).json());
+    assert.deepEqual(body.attention, JSON.parse(JSON.stringify(attention(body.repos))));
+    assert.match(body.attention[0].command, /gsdt-start -p 2 --repo/);
   });
   it('answers only to its own address, only GET, nothing else', async () => {
     const u = await url;

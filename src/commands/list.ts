@@ -8,9 +8,10 @@
 // through %ENV, undecoded, so a non-ASCII branch name was printed as latin1
 // mojibake; `bytes()` keeps that (never reached by ASCII names).
 import { WIN, normalizePath, spawnSyncX as spawnSync } from '../spawn.ts';
-import { readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, type Dirent } from 'node:fs';
 import path from 'node:path';
 import { git, isDir, isFile, lf, pendingTodos } from '../common.ts';
+import { attention, renderAttention } from '../attention.ts';
 import { flowNext } from './flow-next.ts';
 import { DOMAIN_DIR, domainStatus } from '../domain.ts';
 import { ago, readSessions, type SessionNote, type SessionProvider, type SessionState } from '../sessions.ts';
@@ -20,26 +21,21 @@ import { updateNotice } from '../version.ts';
 const HELP = `gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
-  gsdt-list [--repo <path>] [--compact]
+  gsdt-list [--repo <path>] [--compact | --brief]
+  gsdt-list --attention [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
-  gsdt-list --milestone <version> [--repo <path>] [--compact]
+  gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
 
-  By default long PHASE/WORKTREE cells wrap across lines to fit the screen
-  (nothing truncated). Use --compact for the one-line-per-phase view.
-
 OPTIONS
-  --repo <path>   main checkout of the target repo
-                  (default: derived from the current directory)
-  --compact, -c   one line per phase, clipping each cell to fit (old default)
-  --milestones    list the milestones: the archived ones (/gsd-complete-milestone
-                  moved them to .planning/milestones/), then the current one
-                  (STATE.md's milestone:) — version, name, phases, shipped
-  --milestone <v> the phase table of one milestone (v1.0 or 1.0): an archived
-                  one from .planning/milestones/<v>-ROADMAP.md and <v>-phases/;
-                  the current one is the usual table
-  --json          the same facts as one JSON object (for programs, e.g.
-                  gsdt-board): repo, path, phases (n, title, plans
+  --repo <path>   main checkout (default: detected from the current directory)
+  --compact, -c   clip table cells to one line (default wraps)
+  --brief         all phases without borders, padding or clipping
+  --attention     questions and follow-ups in priority order. With --json,
+                  print an action array. For all repos use gsdt-board --attention.
+  --milestones    archived and current versions, names, phase counts and ship dates
+  --milestone <v> phases of one archived or current milestone (v1.0 or 1.0)
+  --json          one object with repo, path, phases (n, title, plans
                   {done,total}, stage, branch, worktree, next, sessions),
                   batches, otherSessions, todos, at. No notices on stderr.
   -h, --help      show this help
@@ -47,7 +43,7 @@ OPTIONS
 COLUMNS
   N         phase number — what gsdt-start -p <N> attaches to
   PHASE     description from the '### Phase N:' heading in ROADMAP.md
-  PLANS     plans executed/total (a plan is done once it has a SUMMARY),
+  PLANS     plans executed/total (a matching SUMMARY marks a plan done),
             e.g. 5/6 · ✔ = all executed · — = none yet
   STAGE     furthest lifecycle step reached, from the phase's artifact files:
             spec → discuss → ui → plan → execute → verify → done
@@ -58,15 +54,12 @@ COLUMNS
             (- [x] **Phase N): work done outside GSD, like a baseline.
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
-  Under the table, "in flight": one line per attached phase or batch
-  worktree — the phase's next flow step (what gsdt-flow-next says there)
-  and its Claude and Codex sessions (a Codex one is marked "codex"):
-  ◆ your turn (the session stopped or asks you something; the line under
-  it is what it last said), ▶ working, · no session seen. "other
-  sessions" are sessions of this repo outside those worktrees (the main
-  checkout, a side worktree). Sessions are noted on this machine by the
-  gsdt-notify user hooks (gsdt-setup; Codex: after you approve them with
-  /hooks), from their next turn on.
+  "In flight" shows attached phase and batch worktrees, each phase's
+  next step from gsdt-flow-next and its Claude or Codex sessions.
+  ◆ your turn (question below), ▶ working or background, – idle,
+  ? unconfirmed, · no session seen. "Other sessions" covers the main
+  checkout and side worktrees. Tracking starts on the next turn after
+  gsdt-setup installs gsdt-notify hooks (approve in Codex with /hooks).
 
   Then the batch-* branches of gsdt-batch runs not landed yet
   (● = worktree attached). Land one with gsdt-finish <branch>.
@@ -113,14 +106,16 @@ function dirIn(cache: Map<string, Map<string, string>>, proot: string, n: string
   let m = cache.get(proot);
   if (!m) {
     m = new Map();
-    let names: string[] = [];
+    let entries: Dirent[] = [];
     try {
-      names = readdirSync(proot);
+      entries = readdirSync(proot, { withFileTypes: true });
     } catch {
       // no phases dir
     }
-    for (const d of names) {
-      if (d.startsWith('.') || !isDir(`${proot}/${d}`)) continue;
+    for (const entry of entries) {
+      const d = entry.name;
+      if (d.startsWith('.')) continue;
+      if (!entry.isDirectory() && !(entry.isSymbolicLink() && isDir(`${proot}/${d}`))) continue;
       m.set(norm(d.replace(/-[^\n]*$/, '')), `${proot}/${d}`);
     }
     cache.set(proot, m);
@@ -136,19 +131,22 @@ function scan(cache: Map<string, Map<string, string>>, phasesRoot: string, n: st
   const r: Scan = { fp: 0, fs: 0, planning: false, ui: false, discuss: false, spec: false };
   const dir = (wtroot ? dirIn(cache, `${wtroot}/.planning/phases`, n) : undefined) || dirIn(cache, phasesRoot, n);
   if (!dir) return r;
-  let names: string[];
+  let entries: Dirent[];
   try {
-    names = readdirSync(dir);
+    entries = readdirSync(dir, { withFileTypes: true });
   } catch {
     return r;
   }
-  for (const f of names) {
-    if (/-PLAN\.md$/i.test(f)) {
-      r.fp++;
-      continue;
-    }
-    if (/-SUMMARY\.md$/i.test(f)) {
-      r.fs++;
+  // Read file types with the listing. Only a symlink needs a separate stat.
+  const plans: string[] = [];
+  const summaries = new Set<string>();
+  for (const entry of entries) {
+    const f = entry.name;
+    if (/-(PLAN|SUMMARY)\.md$/i.test(f)) {
+      if (!entry.isFile() && !(entry.isSymbolicLink() && isFile(`${dir}/${f}`))) continue;
+      const name = f.toLowerCase();
+      if (name.endsWith('-plan.md')) plans.push(name.slice(0, -'-plan.md'.length));
+      else summaries.add(name.slice(0, -'-summary.md'.length));
       continue;
     }
     if (/RESEARCH\.md$/i.test(f) || /PATTERNS\.md$/i.test(f) || /PLAN-OUTLINE\.md$/i.test(f)) r.planning = true;
@@ -157,6 +155,8 @@ function scan(cache: Map<string, Map<string, string>>, phasesRoot: string, n: st
     if (/CONTEXT\.md$/i.test(f) || /DISCUSSION-LOG\.md$/i.test(f) || /(TICKET|STORY)\.md$/i.test(f) || /DISCUSS-CHECKPOINT\.json$/i.test(f)) r.discuss = true;
     if (/SPEC\.md$/i.test(f) && !/UI-SPEC\.md$/i.test(f)) r.spec = true;
   }
+  r.fp = plans.length;
+  for (const plan of plans) if (summaries.has(plan)) r.fs++;
   return r;
 }
 
@@ -227,7 +227,7 @@ const STATE_TEXT: Record<SessionState, string> = {
 const stateMark = (s: SessionState): string => (s === 'waiting' || s === 'asking' ? '◆' : s === 'unknown' ? '?' : s === 'idle' ? '–' : '▶');
 
 /** The "in flight" section: '' when nothing is attached and no session is known. */
-export function renderFlight(f: Flight, idOf: (branch: string) => string, termcols: number): string {
+export function renderFlight(f: Flight, idOf: (branch: string) => string, termcols?: number): string {
   if (f.rows.length === 0 && f.others.length === 0) return '';
   const clipTo = (s: string, w: number): string => (len(s) <= w ? s : `${Array.from(s).slice(0, Math.max(1, w - 1)).join('')}…`);
   // a Codex session says so; a Claude one (the default) keeps the line it always had
@@ -236,7 +236,12 @@ export function renderFlight(f: Flight, idOf: (branch: string) => string, termco
     const activity = s.updated > s.since && s.state !== 'unknown' ? ` · last activity ${ago(f.now - s.updated)}` : '';
     return `${STATE_TEXT[s.state]}${latest}${s.provider === 'codex' ? ' · codex' : ''}${s.title !== '' && s.title !== id ? ` · ${s.title}` : ''}${activity}`;
   };
-  const said = (s: FlightSession, indent: number): string => (s.last !== '' && (s.state === 'idle' || s.state === 'waiting' || s.state === 'asking') ? `${' '.repeat(indent)}${clipTo(s.last, Math.max(20, termcols - indent))}\n` : '');
+  const said = (s: FlightSession, indent: number): string => {
+    if (!s.last || !['idle', 'waiting', 'asking'].includes(s.state)) return '';
+    if (termcols === undefined) return `      ${s.last}\n`;
+    return `${' '.repeat(indent)}${clipTo(s.last, Math.max(20, termcols - indent))}\n`;
+  };
+  const label = (s: string, width: number): string => termcols === undefined ? s : padR(clipTo(s, width), width);
   let out = '';
   if (f.rows.length > 0) {
     const rows = f.rows.map((r) => ({ ...r, id: idOf(r.branch), nx: r.next !== '' ? `next: ${r.next}` : '' }));
@@ -244,7 +249,7 @@ export function renderFlight(f: Flight, idOf: (branch: string) => string, termco
     const wX = rows.reduce((w, r) => Math.max(w, len(r.nx)), 0);
     out += '\n  in flight (◆ your turn · ▶ working · · no session seen):\n';
     for (const r of rows) {
-      const head = `${padR(clipTo(r.id, wI), wI)}${wX > 0 ? `  ${padR(r.nx, wX)}` : ''}`;
+      const head = termcols === undefined ? [r.id, r.nx].filter(Boolean).join(' ') : `${label(r.id, wI)}${wX > 0 ? `  ${padR(r.nx, wX)}` : ''}`;
       if (r.sessions.length === 0) out += `    · ${head}`.replace(/ +$/, '') + '\n';
       for (const s of r.sessions) {
         out += `    ${stateMark(s.state)} ${head}  ${what(s, r.id)}\n`;
@@ -256,7 +261,7 @@ export function renderFlight(f: Flight, idOf: (branch: string) => string, termco
     const wI = Math.min(34, f.others.reduce((w, s) => Math.max(w, len(s.where)), 0));
     out += '\n  other sessions:\n';
     for (const s of f.others) {
-      out += `    ${stateMark(s.state)} ${padR(clipTo(s.where, wI), wI)}  ${what(s, s.where)}\n`;
+      out += `    ${stateMark(s.state)} ${label(s.where, wI)}  ${what(s, s.where)}\n`;
       out += said(s, 6 + wI + 2);
     }
   }
@@ -498,6 +503,21 @@ export function renderList(inp: ListInput): string {
     if (i < phases.length - 1) out += rule('├', '┼', '┤', '┈');
   });
   out += rule('└', '┴', '┘');
+  return out + listFooter(inp, phaseOf, show, termcols);
+}
+
+/** A complete inventory for pre-claim checks, independent of terminal width. */
+export function renderBrief(inp: Gathered): string {
+  const { phases, phaseOf } = listPhases(inp);
+  let out = phases.length ? 'N PLANS STAGE WORKTREE | PHASE\n' : `no phases found in ${inp.roadmap}\n`;
+  for (const p of phases) {
+    out += `${p.n} ${p.plans.done}/${p.plans.total} ${p.stage} ${p.branch ?? '—'}${p.worktree ? ' ●' : ''} | ${p.title}\n`;
+  }
+  return out + listFooter(inp, phaseOf, s => s);
+}
+
+function listFooter(inp: Gathered, phaseOf: Map<string, string>, show: (s: string) => string, termcols?: number): string {
+  let out = '';
   if (inp.milestone !== undefined) {
     out += `  milestone ${inp.milestone} (archived) · all milestones: gsdt-list --milestones · current: gsdt-list\n`;
     return out;
@@ -528,15 +548,23 @@ const lineList = (s: string): string[] => s.split('\n').filter((l) => l !== '');
 
 /** What is in flight in this repo: its attached phase/batch worktrees (with the phase's next flow step) and its Claude and Codex sessions. Read-only. */
 export function buildFlight(main: string, branches: string[], batches: string[], wt: Map<string, string>, notes: SessionNote[], now: number = Date.now()): Flight {
+  const paths = new Map<string, string>();
   const real = (p: string): string => {
+    const cached = paths.get(p);
+    if (cached !== undefined) return cached;
+    let resolved: string;
     try {
-      return normalizePath(realpathSync(p));
+      resolved = realpathSync(p);
     } catch {
-      return normalizePath(p);
+      resolved = p;
     }
+    const key = normalizePath(resolved);
+    paths.set(p, key);
+    return key;
   };
   const view = (n: SessionNote): FlightSession => ({ state: n.state, since: n.since, updated: n.updated, title: n.title, last: n.last, provider: n.provider });
   const mainReal = real(main);
+  const byCheckout = Map.groupBy(notes, n => real(n.top));
   const taken = new Set<string>();
   const rows: Flight['rows'] = [];
   for (const br of [...branches.filter((b) => !b.endsWith('-pr')), ...batches]) {
@@ -554,7 +582,7 @@ export function buildFlight(main: string, branches: string[], batches: string[],
         // no step to show
       }
     }
-    const here = notes.filter((n) => real(n.top) === at);
+    const here = byCheckout.get(at) ?? [];
     for (const n of here) taken.add(n.id);
     rows.push({ branch: br, next, sessions: here.map(view) });
   }
@@ -616,8 +644,16 @@ export type RepoStatus = {
 };
 
 export function repoStatus(main: string, g: Gathered): RepoStatus {
-  const { phases } = listPhases(g);
+  const { phases, phaseOf } = listPhases(g);
   const rowOf = new Map((g.flight?.rows ?? []).map((r) => [r.branch, r]));
+  // A phase can leave the roadmap while its checkout and session are still
+  // open. Keep those sessions visible even without a phase to attach them to.
+  const others = [...(g.flight?.others ?? [])];
+  for (const [branch, row] of rowOf) {
+    if (branch.startsWith('phase-') && !phaseOf.has(branch)) {
+      for (const s of row.sessions) others.push({ ...s, where: branch });
+    }
+  }
   return {
     repo: path.basename(main),
     path: main,
@@ -627,11 +663,18 @@ export function repoStatus(main: string, g: Gathered): RepoStatus {
       return { ...p, next: r !== undefined && r.next !== '' ? r.next : null, sessions: r?.sessions ?? [] };
     }),
     batches: g.batches.map((b) => ({ branch: b, worktree: g.wt.get(b) ?? null, sessions: rowOf.get(b)?.sessions ?? [] })),
-    otherSessions: g.flight?.others ?? [],
+    otherSessions: others,
     todos: g.todos ?? { files: 0, boxes: 0 },
     ...((g.disputed ?? []).length > 0 ? { disputed: g.disputed } : {}),
     at: g.flight?.now ?? Date.now(),
   };
+}
+
+// Both --repo and the board resolve subdirectories to their checkout root.
+export function listRoot(repo: string): string {
+  const r = git(repo, ['rev-parse', '--show-toplevel']);
+  if (r.status !== 0) die(`--repo is not a git checkout: ${repo}`);
+  return r.stdout.replace(/\n+$/, '');
 }
 
 export function main(argv: string[]): number {
@@ -642,6 +685,9 @@ export function main(argv: string[]): number {
     let listMilestones = false;
     let milestone: string | undefined;
     let json = false;
+    let focused = false;
+    let brief = false;
+    let tableFormat = false;
     for (let i = 0; i < argv.length; ) {
       const a = argv[i] as string;
       if (a === '-h' || a === '--help') {
@@ -653,7 +699,11 @@ export function main(argv: string[]): number {
         repo = argv[i + 1] as string;
         i += 2;
       } else if (a === '-c' || a === '--compact') {
+        tableFormat = true;
         full = false;
+        i++;
+      } else if (a === '--brief') {
+        brief = true;
         i++;
       } else if (a === '--milestones') {
         listMilestones = true;
@@ -662,14 +712,20 @@ export function main(argv: string[]): number {
         if (argv.length - i < 2 || (argv[i + 1] as string) === '') die('--milestone needs a version (e.g. v1.0; see gsdt-list --milestones)');
         milestone = argv[i + 1] as string;
         i += 2;
+      } else if (a === '--attention') {
+        focused = true;
+        i++;
       } else if (a === '--json') {
         json = true;
         i++;
       } else if (a === '--full') {
+        tableFormat = true;
         full = true; // accepted for back-compat (now the default)
         i++;
       } else die(`unknown argument: ${a} (see gsdt-list --help)`);
     }
+    if (brief && (json || focused || listMilestones || tableFormat)) die('--brief cannot be combined with --json, --attention, --milestones, --compact or --full');
+    if (focused && (listMilestones || milestone !== undefined)) die('--attention is for current work only, omit milestone options');
     if (listMilestones && milestone !== undefined) die('use --milestones or --milestone <version>, not both');
     if (listMilestones && json) die('--json is for the phase table, not --milestones');
 
@@ -681,9 +737,7 @@ export function main(argv: string[]): number {
     // ── locate the main checkout (same detection as gsdt-start) ──
     let main: string;
     if (repo !== '') {
-      const r = git(repo, ['rev-parse', '--show-toplevel']);
-      if (r.status !== 0) die(`--repo is not a git checkout: ${repo}`);
-      main = r.stdout.replace(/\n+$/, '');
+      main = listRoot(repo);
     } else {
       if (git('.', ['rev-parse', '--show-toplevel']).status !== 0) die('not inside a git repo — cd into the target repo or pass --repo <path>');
       const w = git('.', ['worktree', 'list', '--porcelain']);
@@ -721,8 +775,17 @@ export function main(argv: string[]): number {
       err(`cannot read ${f}\n`);
       return (e as NodeJS.ErrnoException).code === 'EACCES' ? 13 : 255;
     }
+    if (focused) {
+      const items = attention([repoStatus(main, g)]);
+      process.stdout.write(json ? JSON.stringify(items) + '\n' : renderAttention(items));
+      return 0;
+    }
     if (json) {
       process.stdout.write(`${JSON.stringify(repoStatus(main, g))}\n`);
+      return 0;
+    }
+    if (brief) {
+      process.stdout.write(renderBrief(g));
       return 0;
     }
     // COLUMNS first: without a terminal (pipes, CI) tput cannot know the width.

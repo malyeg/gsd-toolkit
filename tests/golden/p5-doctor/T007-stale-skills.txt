@@ -110,7 +110,7 @@ base = develop
 ### skills/gsdt-flow/steps.md
 <24384 chars sha1 d7d6bfabd05c4753f4d4477528c65ea95ec5f698>
 ### skills/gsdt-idea/SKILL.md
-<5144 chars sha1 049e917284f0bf41623888877c8d7bece854c31b>
+<5123 chars sha1 6099d12a4fd6c25fc2c0c1ab4bb1b808da062389>
 ### skills/gsdt-stack/SKILL.md
 <7393 chars sha1 dc9f2d8d810baac52a37fbf70394730a984194cf>
 ### skills/gsdt-tracker/SKILL.md
@@ -120,4 +120,4 @@ base = develop
 ### skills/gsdt-ux/parts.md
 <20350 chars sha1 f4a8aa057e295059ee021581de3d2e6f156cff6d>
 ### skills/gsdt-worktrees/SKILL.md
-<12180 chars sha1 1d0c8c48316b2fc05786643959e0441b16f3d863>
+<12148 chars sha1 70a98490daf94dba0982997ac3185fbc0918875c>

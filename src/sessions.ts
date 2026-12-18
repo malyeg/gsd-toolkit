@@ -454,4 +454,4 @@ export function ago(ms: number): string {
 }
 
 /** Is it the user's move in this session? */
-export const yourTurn = (n: SessionNote): boolean => n.state === 'waiting' || n.state === 'asking';
+export const yourTurn = (n: Pick<SessionNote, 'state'>): boolean => n.state === 'waiting' || n.state === 'asking';

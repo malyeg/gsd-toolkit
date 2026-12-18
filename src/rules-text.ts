@@ -4,8 +4,8 @@
 
 export const RULES_BASE = `# GSD worktree workflow
 
-The shell commands are the source of truth. One phase and worktree per feature;
-one writer per worktree across providers. Run \`gsdt-list\` before claiming.
+The shell commands are the source of truth. One phase and worktree per feature,
+one writer per worktree across providers. Run \`gsdt-list --brief\` before claiming.
 Attach or hand off with \`gsdt-start -p <N>\`; claim with \`gsdt-start -n "<desc>"\`.
 
 Use \`gsdt-flow\` for one step, then show the next. Continue only with \`--auto\`.
@@ -31,7 +31,7 @@ For several quick tasks or a fix brief, tell the user to run
 it makes a \`batch-*\` worktree and a fresh, cheaper session there. Never
 \`/gsd-quick-batch\`. \`/gsdt-batch\` only works inside a \`batch-*\` worktree.
 
-For a rough idea, use \`gsdt-idea\` to agree the brief before claiming a phase.
+For rough ideas, agree the brief with \`gsdt-idea\` before claiming a phase.
 After completing a milestone, recommend the \`gsdt-compact --deep\` skill for a history audit.
 
 Try it before you show it: open changed screens in headless Playwright, use

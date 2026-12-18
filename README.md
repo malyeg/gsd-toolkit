@@ -101,6 +101,8 @@ gsdt-finish              # test, merge, push, remove the worktree
 
 # Any time
 gsdt-list                # what is in flight
+gsdt-board --attention   # questions and follow-ups across repos
+gsdt-board               # searchable local dashboard
 gsdt-doctor              # what is wrong, and how to fix it
 ```
 
@@ -144,11 +146,14 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 |---|---|
 | `gsdt-init` | Sets up a repo from zero, then opens the session that writes the plan (`/gsd-new-project`, or `/gsd-ingest-docs` when docs exist). It asks whether the project has screens and whether the agent should study the business before each phase (on yes it seeds the knowledge base right after the plan). A new project's roadmap starts with reserved phases: "Foundation" in a repo with no code yet, then "Design system" in a project with screens. The session is told, and `gsdt-init` checks the roadmap when it closes. |
 | `gsdt-start` | Claims a phase and opens a session in its worktree. `-n "desc"` for a new phase, `-p <N>` for an existing one, `--insert <N>` for a hotfix, `--brief <file>` to save the agreed brief in the phase, `--provider <name>` to pick the agent, `--auto` to continue through the flow until owner input, a blocker, or completion. |
-| `gsdt-list` | Shows every phase: number, plans done, stage, worktree. Under the table, what is in flight: each attached phase's next step, and each Claude session of the repo — working, or your turn (with the question it stopped on). Read-only. `--milestones` lists the milestones (archived ones, then the current one); `--milestone v1.0` shows one's phases. |
-| `gsdt-board` | A page in your browser with every GSD repo: one card each with how many phases are done, the phases in work and their next step, and on top what is waiting on you. Refreshes itself every 15 s. Read-only; Ctrl-C stops it. |
+| `gsdt-list` | Shows phases, plan progress, worktrees, next steps and Claude or Codex sessions. Use `--brief` for the full list without table borders, `--attention` for follow-ups, `--milestones` for history or `--milestone v1.0` for one milestone. |
+| `gsdt-board` | Search repos, phases and sessions. Refreshes every 15 seconds while visible. Ctrl-C stops it. `--attention` prints a terminal report with the oldest questions first. |
 | `gsdt-finish` | Tests, merges into the base branch, pushes, then removes the worktree and branch. `--pr` opens a GitHub PR instead. |
 | `gsdt-doctor` | Checks the repo's setup and names the fix for each finding. Prints findings, newer versions and notes that need action, plus one line counting the checks that passed; `--verbose` lists them all. `--json` for CI; `--fix` runs the safe fixes (incl. `git worktree prune` for stale worktree records) after asking. |
 | `gsdt-update` | Installs the latest toolkit from npm and the latest gsd-core. `--check` only compares. |
+
+Both views are read-only. Reply in the named session. Before resuming,
+check for open agents that local hooks may have missed.
 
 **Occasional use**
 
@@ -424,6 +429,8 @@ Architecture: [docs/architecture.md](docs/architecture.md).
 | [copy-install.md](docs/copy-install.md) | Retired: the 0.10.x installer |
 
 ## Development
+
+[Toolkit improvement plan, verification results and resume instructions](docs/toolkit-improvement-progress.md)
 
 ```sh
 git clone git@github.com:malyeg/gsd-toolkit.git && cd gsd-toolkit
