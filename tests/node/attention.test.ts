@@ -116,3 +116,92 @@ test('PowerShell resume commands quote apostrophes and omit paths with ambiguous
   }
   assert.equal(resumeCommand('/shop', '2; extra', false), undefined);
 });
+
+function interrupted() {
+  const home = tmp('recover-');
+  const env = { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, '.config'), GSD_SESSION_PROVIDER: 'claude' };
+  const main = path.join(home, 'main');
+  const top = path.join(home, 'work');
+  gitOk(home, ['init', '-qb', 'main', main]);
+  write(path.join(main, '.planning/ROADMAP.md'), '### Phase 2.1: Interrupted\n### Phase 3: Missing\n');
+  write(path.join(main, '.gsd.conf'), 'base = main\nui_gates = off\nstudy = off\n');
+  gitOk(main, ['add', '.']);
+  gitOk(main, ['commit', '-qm', 'start']);
+  gitOk(main, ['worktree', 'add', '-qb', 'phase-2.1-test', top]);
+  const dir = path.join(top, '.planning/phases/02.1-test');
+  for (const name of ['01-PLAN', '01-SUMMARY', '02-PLAN', '03-SUMMARY']) write(path.join(dir, '02.1-' + name + '.md'), 'x');
+  gitOk(top, ['add', '.']);
+  gitOk(top, ['commit', '-qm', 'checkpoint one']);
+  const list = (...flags: string[]) => gsdt('list', ['--repo', main, ...flags], { env });
+  const recover = (n = '2.1') => {
+    const r = list('--recover', n, '--json');
+    assert.equal(r.status, 0, r.out);
+    return JSON.parse(r.stdout);
+  };
+  const note = (id: string, state: string, age = 0) => {
+    const now = Date.now() - age;
+    write(path.join(env.XDG_CONFIG_HOME, 'gsd/sessions', id + '.json'), JSON.stringify({
+      id, main, top, since: now, updated: now, state, title: 'Session ' + id, last: 'Use option B?',
+    }));
+  };
+  return { main, top, list, recover, note, env };
+}
+
+test('recovery reads the actual guarded checkpoint, protects local edits, and performs no writes', () => {
+  const { top, list, recover, env } = interrupted();
+  const expected = gsdt('flow-next', ['2.1', '--checkpoint', '--json'], { cwd: top, env });
+  assert.equal(expected.status, 0, expected.out);
+  const flow = JSON.parse(expected.stdout);
+  const result = recover();
+  assert.equal(result.status, 'resume');
+  assert.equal(result.step, flow.step);
+  assert.equal(result.stop, flow.stop);
+  assert.deepEqual(result.checkpoint, flow.checkpoint);
+  assert.equal(result.checkpoint.summaries, 1);
+  assert.equal(result.checkpoint.plans, 2);
+  assert.match(result.checkpoint.lastPhaseCommit, /checkpoint one/);
+  assert.match(result.command, /gsdt-start -p 2\.1 --repo/);
+  write(path.join(top, 'unfinished.txt'), 'keep');
+  const before = gitOk(top, ['status', '--porcelain']);
+  const dirty = recover();
+  assert.equal(dirty.status, 'inspect');
+  assert.equal(dirty.command, undefined);
+  const text = list('--recover', '2.1');
+  assert.match(text.stdout, /1\/2/);
+  assert.match(text.stdout, /uncommitted/i);
+  assert.equal(gitOk(top, ['status', '--porcelain']), before);
+});
+
+test('recovery isolates active, waiting, stale and idle sessions without inviting a second writer', () => {
+  const { recover, note } = interrupted();
+  note('a', 'idle');
+  assert.equal(recover().status, 'continue');
+  note('b', 'background', 16 * 60 * 1000);
+  assert.equal(recover().status, 'inspect');
+  note('c', 'working');
+  assert.equal(recover().status, 'busy');
+  note('d', 'asking');
+  const result = recover();
+  assert.equal(result.status, 'reply');
+  assert.equal(result.sessions.length, 4);
+  assert.equal(result.command, undefined);
+  assert.match(result.detail, /Use option B/);
+});
+
+test('an inaccessible phase or failed gate never advertises a new writer', () => {
+  const { main, top, recover, list } = interrupted();
+  gitOk(main, ['worktree', 'add', '-qb', 'phase-3-empty', top + '-3']);
+  const queue = JSON.parse(list('--attention', '--json').stdout);
+  const item = queue.find((x: {phase: string}) => x.phase === '3');
+  assert.equal(item.kind, 'worktree');
+  assert.equal(item.command, undefined);
+  const blocked = recover('3');
+  assert.equal(blocked.status, 'blocked');
+  assert.match(blocked.detail, /no .planning\/phases/);
+  assert.equal(blocked.command, undefined);
+  gitOk(main, ['branch', 'phase-2.1-other']);
+  assert.equal(recover().status, 'blocked');
+  for (const args of [['--recover'], ['--recover','1x'], ['--recover','77'], ['--recover','2.1','--brief'], ['--attention','--recover','3']]) {
+    assert.notEqual(list(...args).status, 0);
+  }
+});

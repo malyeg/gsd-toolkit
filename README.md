@@ -153,7 +153,9 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 | `gsdt-update` | Installs the latest toolkit from npm and the latest gsd-core. `--check` only compares. |
 
 Both views are read-only. Reply in the named session. Before resuming,
-check for open agents that local hooks may have missed.
+check for open agents that local hooks may have missed. After an interruption,
+run `gsdt-list --recover 7` from the main checkout for phase 7's checkpoint,
+local changes and session status. It never starts or stops a writer.
 
 **Occasional use**
 

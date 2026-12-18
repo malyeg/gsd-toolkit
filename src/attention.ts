@@ -58,7 +58,7 @@ export function attention(rows: StatusRow[]): AttentionItem[] {
       const title = p.title + (p.next ? ' · next ' + p.next : '');
       if (occupied(p.sessions, place, title)) continue;
       if (p.worktree && p.next === 'done') add('ready', p.title + ' · review before finishing', place);
-      else if (p.worktree && p.stage === 'done' && !p.next) {
+      else if (p.worktree && !p.next) {
         add('worktree', p.title + ' · flow step unavailable, check gsdt-flow-next', place, { session: p.sessions[0] });
       } else if (p.sessions.length) add('resume', title + ' · continue in the existing session', place, { session: p.sessions[0] });
       else if (!p.worktree && p.stage === 'verify') add('verify', p.title + ' · check verification and the roadmap', place);

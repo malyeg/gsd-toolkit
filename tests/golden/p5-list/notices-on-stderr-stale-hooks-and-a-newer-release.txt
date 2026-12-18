@@ -181,7 +181,7 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
-  gsdt-list --attention [--json] [--repo <path>]
+  gsdt-list (--attention | --recover <N>) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
@@ -190,8 +190,8 @@ OPTIONS
   --repo <path>   main checkout (default: detected from the current directory)
   --compact, -c   clip table cells to one line (default wraps)
   --brief         all phases without borders, padding or clipping
-  --attention     questions and follow-ups in priority order. With --json,
-                  print an action array. For all repos use gsdt-board --attention.
+  --attention     prioritized follow-ups (all repos: gsdt-board --attention)
+  --recover <N>   inspect writers, edits and guarded checkpoint without launching
   --milestones    archived and current versions, names, phase counts and ship dates
   --milestone <v> phases of one archived or current milestone (v1.0 or 1.0)
   --json          one object with repo, path, phases (n, title, plans

@@ -12,6 +12,7 @@ import { readFileSync, readdirSync, realpathSync, type Dirent } from 'node:fs';
 import path from 'node:path';
 import { git, isDir, isFile, lf, pendingTodos } from '../common.ts';
 import { attention, renderAttention } from '../attention.ts';
+import { phaseKey, recoverPhase, renderRecovery } from '../recovery.ts';
 import { flowNext } from './flow-next.ts';
 import { DOMAIN_DIR, domainStatus } from '../domain.ts';
 import { ago, readSessions, type SessionNote, type SessionProvider, type SessionState } from '../sessions.ts';
@@ -22,7 +23,7 @@ const HELP = `gsdt-list — list GSD phases: number, description, plan progress,
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
-  gsdt-list --attention [--json] [--repo <path>]
+  gsdt-list (--attention | --recover <N>) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
@@ -31,8 +32,8 @@ OPTIONS
   --repo <path>   main checkout (default: detected from the current directory)
   --compact, -c   clip table cells to one line (default wraps)
   --brief         all phases without borders, padding or clipping
-  --attention     questions and follow-ups in priority order. With --json,
-                  print an action array. For all repos use gsdt-board --attention.
+  --attention     prioritized follow-ups (all repos: gsdt-board --attention)
+  --recover <N>   inspect writers, edits and guarded checkpoint without launching
   --milestones    archived and current versions, names, phase counts and ship dates
   --milestone <v> phases of one archived or current milestone (v1.0 or 1.0)
   --json          one object with repo, path, phases (n, title, plans
@@ -686,6 +687,7 @@ export function main(argv: string[]): number {
     let milestone: string | undefined;
     let json = false;
     let focused = false;
+    let recover: string | undefined;
     let brief = false;
     let tableFormat = false;
     for (let i = 0; i < argv.length; ) {
@@ -712,6 +714,10 @@ export function main(argv: string[]): number {
         if (argv.length - i < 2 || (argv[i + 1] as string) === '') die('--milestone needs a version (e.g. v1.0; see gsdt-list --milestones)');
         milestone = argv[i + 1] as string;
         i += 2;
+      } else if (a === '--recover') {
+        if (recover !== undefined || !/^\d+(?:\.\d+)?$/.test(argv[i + 1] ?? '')) die('--recover needs one phase number');
+        recover = argv[i + 1];
+        i += 2;
       } else if (a === '--attention') {
         focused = true;
         i++;
@@ -724,6 +730,7 @@ export function main(argv: string[]): number {
         i++;
       } else die(`unknown argument: ${a} (see gsdt-list --help)`);
     }
+    if (recover !== undefined && (focused || brief || tableFormat || listMilestones || milestone !== undefined)) die('--recover accepts only --repo and --json');
     if (brief && (json || focused || listMilestones || tableFormat)) die('--brief cannot be combined with --json, --attention, --milestones, --compact or --full');
     if (focused && (listMilestones || milestone !== undefined)) die('--attention is for current work only, omit milestone options');
     if (listMilestones && milestone !== undefined) die('use --milestones or --milestone <version>, not both');
@@ -774,6 +781,14 @@ export function main(argv: string[]): number {
       if (e instanceof Die || (e as NodeJS.ErrnoException).path !== f) throw e;
       err(`cannot read ${f}\n`);
       return (e as NodeJS.ErrnoException).code === 'EACCES' ? 13 : 255;
+    }
+    if (recover !== undefined) {
+      const key = phaseKey(recover);
+      const matches = repoStatus(main, g).phases.filter(p => phaseKey(p.n) === key);
+      if (matches.length !== 1) die(`expected one roadmap entry for phase ${recover}, found ${matches.length}`);
+      const result = recoverPhase(main, matches[0]!, g.branches);
+      process.stdout.write(json ? JSON.stringify(result) + '\n' : renderRecovery(result));
+      return 0;
     }
     if (focused) {
       const items = attention([repoStatus(main, g)]);

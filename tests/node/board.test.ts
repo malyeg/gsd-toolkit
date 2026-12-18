@@ -28,6 +28,9 @@ const mkrepo = (dir: string, roadmap: string | null): void => {
 const SHOP = path.join(WORK, 'shop');
 mkrepo(SHOP, '# Roadmap\n\n- [x] **Phase 1: Catalog**\n- [ ] **Phase 2: Cart tk-abc123**\n\n### Phase 1: Catalog\n\n### Phase 2: Cart tk-abc123\n');
 write(path.join(SHOP, '.planning', 'phases', '02-cart', '02-01-PLAN.md'), 'p\n');
+// A copyable resume action requires a phase the worktree can actually read.
+gitOk(SHOP, ['add', '.planning/phases']);
+gitOk(SHOP, ['commit', '-qm', 'cart plan']);
 gitOk(SHOP, ['branch', 'phase-2-cart']);
 gitOk(SHOP, ['worktree', 'add', '-q', path.join(WORK, 'shop-wt'), 'phase-2-cart']);
 const EMPTY = path.join(WORK, 'scan', 'noplan');
@@ -232,6 +235,7 @@ describe('gsdt-board server', () => {
     const body = await r.json();
     assert.deepEqual(body.repos, await (await fetch(`${await url}/api/status`)).json());
     assert.deepEqual(body.attention, JSON.parse(JSON.stringify(attention(body.repos))));
+    assert.ok(body.repos[0].phases[1].next);
     assert.match(body.attention[0].command, /gsdt-start -p 2 --repo/);
   });
   it('answers only to its own address, only GET, nothing else', async () => {

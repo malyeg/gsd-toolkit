@@ -1,23 +1,21 @@
 # Toolkit improvement plan and handoff
 
-Last updated 2026-12-18. Local work on main based on `4721882` (0.29.1).
-Read this file and run `git status --short` before resuming. Changes are in
-the working tree. No release, global install or live session changes.
+Last updated 2026-12-18. Continue on `task/toolkit-improvements-3-5`
+in `.claude/worktrees/toolkit-improvements-3-5` (base `cfbdbef`, v0.30.0).
+Run `git worktree list` and `git status --short --branch` before resuming.
+The primary checkout holds earlier work on v0.29.1. Do not overwrite it.
+Phases 1–2 were carried onto the release in `8bae182`.
 
 | Phase | Goal | Status | Evidence required to close |
 |---|---|---|---|
 | 1 | Surface questions and follow-ups across repos | Verified locally | Board, CLI, browser and package checks, unchanged startup cost |
 | 2 | Reduce the cost of checking work before claiming | Verified locally | All phases, progress, branches, sessions and warnings retained, fewer measured tokens |
-| 3 | Recover from interrupted phases | Proposed | Reproduce an interruption, identify the safe next step, preserve existing work and guard decisions |
-| 4 | Schedule independent work with dependencies | Proposed | Block cycles, conflicting writers and unfinished prerequisites, preserve serial behavior |
-| 5 | Avoid repeating reviews on unchanged evidence | Proposed | Invalidate on changed inputs, rules or missing evidence, retain required reviews |
+| 3 | Recover from interrupted phases | Verified locally | Identify the guarded next step, preserve edits and avoid duplicate writers |
+| 4 | Schedule independent work with dependencies | Entry | Block cycles, conflicting writers and unfinished prerequisites, preserve serial behavior |
+| 5 | Avoid repeating reviews on unchanged evidence | Planned | Invalidate on changed inputs, rules or missing evidence, retain required reviews |
 
-**Resume at phase 3 entry.** Codex should capture a fresh working copy, run
-the checks below and reproduce an interruption in a disposable worktree.
-Compare `gsdt-list --brief`, `gsdt-flow-next` and guard decisions with the
-existing phase evidence. Include a second writer and stale session notes.
-Do not launch, resume or stop a real session for the test. If a gap exists,
-write a failing regression test before changing recovery behavior.
+**Resume at phase 4.** Build a read-only schedule from explicit dependencies
+in ROADMAP.md. Keep all launch and guard decisions with the existing workflow.
 
 Keep separate work on `gsdt-compact`
 and `mods/codex-cache-timer` intact, including shared rules and snapshots.
@@ -59,6 +57,19 @@ node --test --test-reporter=tap --test-concurrency=9 tests/node/*.test.ts tests/
 ```
 
 ## Verification log
+
+- **Phase 3** started on v0.30.0 with 306/306 checks passing and no skips.
+  Startup was 929 tokens and the 20-phase brief 300. Three new tests failed
+  on the missing recovery action and on a resume suggestion after a failed
+  flow check. All nine attention tests passed after the change. Reviewed
+  two list help snapshots. The change is read-only and uses the real guard.
+  Exit had 331 passes, one board fixture failure and no skips. The fixture
+  expected a resume command but had no plan in the attached worktree.
+  Committed the plan in the fixture before branching. The 22 board and
+  attention tests passed on rerun. Startup, brief and 46 rule sections
+  were unchanged. List help grew by eight tokens. A fresh fetch confirmed
+  `cfbdbef` with `gsdt-compact` from `c317170`. Use this verified state as
+  phase 4 entry. Each exit doubles as the next entry for identical code.
 
 - **Phase 1** added the attention queue, board filtering and bounded repo
   reads. On macOS and Node 24.22.1 the first full run had 2,073 passes,
