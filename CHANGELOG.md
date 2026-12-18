@@ -7,6 +7,14 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.31.0
+
+- Find open questions and interrupted work with `gsdt-list --attention` or `gsdt-board --attention`. The browser board also supports searching across repos, phases and sessions.
+- Use `gsdt-list --brief` for a compact inventory that keeps every phase, branch and session visible. Preview parallel work with `gsdt-list --schedule` and check for overlapping files before starting a wave.
+- Run `gsdt-list --recover 7` from the main checkout to inspect phase 7. Recovery checks for active sessions, local edits and ambiguous branches before suggesting an attach command. It never starts an agent.
+- Plan reviews can resume after interruption when the evidence still matches. Changes to briefs, validation files, tickets or stories require a fresh review. Progress counts now pair each plan with its own summary.
+- Use `gsdt-compact --audit --json --changes` to get a short result for an unchanged, verified audit. Record the verified hash with `gsdt-compact --record <snapshot>` at the same scope and depth. Ordinary audits remain scoped to the selected Markdown.
+
 ## 0.30.0
 
 - Audit Markdown with `$gsdt-compact` in Codex or `/gsdt-compact` in Claude. The default audit is read-only. Use `--deep` to review duplicate guidance and check whether later decisions or verified gap fixes supersede earlier text.

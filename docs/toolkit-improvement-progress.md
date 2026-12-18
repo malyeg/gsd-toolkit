@@ -1,9 +1,7 @@
 # Toolkit improvement plan and handoff
 
-Last updated 2026-12-18. Continue on `task/toolkit-improvements-3-5`
-in `.claude/worktrees/toolkit-improvements-3-5` (base `cfbdbef`, v0.30.0).
-Run `git worktree list` and `git status --short --branch` before resuming.
-The primary checkout holds earlier work on v0.29.1. Do not overwrite it.
+Prepared for v0.31.0 on 2026-12-18 in the dedicated worktree for
+`task/toolkit-improvements-3-5` (base `cfbdbef`, v0.30.0).
 Phases 1–2 were carried onto the release in `8bae182`.
 
 | Phase | Goal | Status | Evidence required to close |
@@ -15,11 +13,10 @@ Phases 1–2 were carried onto the release in `8bae182`.
 | 5 | Avoid repeating reviews on unchanged evidence | Verified locally | Invalidate on changed inputs, rules or missing evidence, retain required reviews |
 | 6 | Resolve the six Claude findings and two smaller notes | Verified locally | All 2,117 tests passed, token comparison complete and Claude re-review passed |
 
-**All five planned phases and the review fixes are complete locally.** The task branch
-contains the full change set. Use `git log --oneline origin/main..HEAD`
-and `git diff --stat origin/main...HEAD` to inspect it. No push, merge,
-release, global installation or changes to running sessions were performed.
-Keep the primary checkout and separate cache timer work intact.
+**All five planned phases and the review fixes passed local verification.**
+The owner approved the merge and release after the independent review.
+See the [release workflow](../.github/workflows/release.yml) for publication
+checks. The primary checkout and separate cache timer work were left intact.
 
 ## Checks at both ends of every phase
 
@@ -92,7 +89,7 @@ Inventory counts other spellings that the guarded flow does not execute.
 
 Claude's final read-only review of `4beb0a2..1059dd1` found no concrete
 regressions and judged it OK to merge. The offline npm install passed
-recovery, scheduling and repeat-audit checks. No merge was performed.
+recovery, scheduling and repeat-audit checks.
 
 | Output measured with o200k_base | Before fixes | After fixes |
 |---|---:|---:|
