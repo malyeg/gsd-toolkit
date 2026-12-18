@@ -2,6 +2,13 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Working in this repository
+
+Follow [AGENTS.md](AGENTS.md) for all changes, including docs and releases.
+Use a dedicated Git worktree and branch per writing session. Check existing
+worktrees and status first. Leave other sessions' work untouched and integrate
+the latest upstream changes in your own worktree before landing.
+
 ## What this is
 
 An extension to GSD, written in TypeScript on Node ≥ 24 and shipped as the npm package `gsd-toolkit`, installed from the GitHub release (`curl … install.sh | bash`, which runs `npm install -g` on the release's `.tgz` and then `gsdt-setup`; the npm registry is optional). It runs on macOS, Linux and Windows without WSL (Git for Windows required). The bash launchers in `bin/` remain for running from a checkout; the repo's shims, the `tests/*.sh` suites and the installers (`install.sh`, `lib/install.sh` = the bridge from 0.10.x) are still bash. It does three things:
