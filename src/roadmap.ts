@@ -236,19 +236,21 @@ export function roadmapRows(file: string, phase?: string): RowsResult {
   return { rc: 0, stderr: '', changed };
 }
 
-/**
- * Phases that look done but were never marked complete (doctor T027): ROADMAP's checklist row is
- * "- [ ] **Phase N", its .planning/phases/<N>-* folder has plans and every plan has a SUMMARY, and no
- * phase-N-* branch is open (so it is merged, not in flight). gsd-core ticks the row only when
- * /gsd-verify-work sees verification "passed"; a phase landed with "human_needed" stays unticked,
- * and then gsdt-list, T040 and STATE.md all read it as not done.
- * `text` is ROADMAP.md, `phaseDirs` the names in .planning/phases, `plansOf` lists one folder's files.
- */
-/** every plan of a phase folder has a SUMMARY (and there is at least one plan); `files` = the folder's file names */
+/** Orphan summaries must never stand in for a missing plan result. */
+export function planProgress(files: string[]): { done: number; total: number } {
+  const plans: string[] = [];
+  const summaries = new Set<string>();
+  for (const file of files) {
+    const name = file.toLowerCase();
+    if (name.endsWith('-plan.md')) plans.push(name.slice(0, -'-plan.md'.length));
+    else if (name.endsWith('-summary.md')) summaries.add(name.slice(0, -'-summary.md'.length));
+  }
+  return { done: plans.filter(plan => summaries.has(plan)).length, total: plans.length };
+}
+
 export function allPlansRan(files: string[]): boolean {
-  const plans = files.filter((f) => /-PLAN\.md$/i.test(f)).length;
-  const summaries = files.filter((f) => /-SUMMARY\.md$/i.test(f)).length;
-  return plans > 0 && summaries >= plans;
+  const { done, total } = planProgress(files);
+  return total > 0 && done === total;
 }
 
 /** the ROADMAP checklist row of phase `n` is there and unticked (`- [ ] **Phase N`) */
@@ -261,6 +263,14 @@ export function rowUnticked(text: string, n: string): boolean {
   return false;
 }
 
+/**
+ * Phases that look done but were never marked complete (doctor T027): ROADMAP's checklist row is
+ * "- [ ] **Phase N", its .planning/phases/<N>-* folder has plans and every plan has a SUMMARY, and no
+ * phase-N-* branch is open (so it is merged, not in flight). gsd-core ticks the row only when
+ * /gsd-verify-work sees verification "passed"; a phase landed with "human_needed" stays unticked,
+ * and then gsdt-list, T040 and STATE.md all read it as not done.
+ * `text` is ROADMAP.md, `phaseDirs` the names in .planning/phases, `plansOf` lists one folder's files.
+ */
 export function unmarkedDone(text: string, phaseDirs: string[], plansOf: (dir: string) => string[], branches: string[]): string[] {
   const norm = (k: string): string => k.replace(/^0+(?=\d)/, '');
   const dirOf = new Map<string, string>();

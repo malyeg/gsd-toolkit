@@ -146,3 +146,33 @@ test('a prompt containing only a prefix match cannot justify reuse', () => {
   assert.equal(run('--recover-review').status, 1);
   assert.equal(run('--review-run-dir').status, 0);
 });
+
+test('v0.30.0 reviews still recover with the same inputs across workflow prose updates', async () => {
+  const { run, root, dir } = finishedLane();
+  const { createHash } = await import('node:crypto');
+  // This fixture has an empty main commit and exactly one untracked plan and context.
+  // Reproduce the released digest, independent of installed workflow wording.
+  const folder = '.planning/phases/02-terms';
+  // Splitting the empty git ls-tree -z output produces one empty field.
+  const hash = createHash('sha256').update(JSON.stringify([folder, 'refs/heads/phase-2-terms\n', 'codex', ['']]));
+  for (const file of ['.planning/PROJECT.md','.planning/ROADMAP.md','.planning/REQUIREMENTS.md',
+    '.planning/config.json','.gsd.conf', ...['CONTEXT','RESEARCH','SPEC','UI-SPEC'].map(s=>path.join(folder,'02-'+s+'.md')), '02-01-PLAN.md']) {
+    const data = file.endsWith('CONTEXT.md') ? '# Terms\n' : file.endsWith('PLAN.md') ? '# Check terms\n' : null;
+    hash.update(JSON.stringify([file,data?.length ?? null])).update(data ?? '');
+  }
+  assert.equal(path.basename(path.dirname(root)), hash.digest('hex'));
+  assert.equal(run('--recover-review').status, 0);
+  assert.match(readFileSync(path.join(dir,'02-REVIEWS.md'),'utf8'), /Keep the validation tests/);
+});
+
+test('ticket and story files invalidate a plan review when they appear or change', () => {
+  const { run, dir } = finishedLane();
+  for (const name of ['02-TICKET.md', '02-STORY.md']) {
+    const file = path.join(dir, name);
+    write(file, 'New user decisions');
+    assert.doesNotMatch(run().stdout, /--recover-review/, name);
+    assert.equal(run('--recover-review').status, 1);
+    unlinkSync(file);
+    assert.match(run().stdout, /--recover-review/);
+  }
+});

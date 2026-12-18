@@ -254,7 +254,7 @@ test('changed rules or source, missing evidence and damaged audit records force 
   write('app.ts', 'const x = 1');
   git('add', '-A');
   const repeat = () => scan('--audit', '--all', '--changes');
-  const original = scan('--all');
+  const original = repeat();
   scan('--all', '--record', original.snapshot);
   assert.equal(repeat().unchanged, true);
   write('app.ts', 'const x = 2');
@@ -282,4 +282,37 @@ test('the compact skill skips duplicate classification only after a verified mat
   const skill = readFileSync(path.resolve(import.meta.dirname, '../../skills/gsdt-compact/SKILL.md'), 'utf8');
   assert.match(skill, /gsdt-compact --audit --json --changes/);
   assert.match(skill, /unchanged[\s\S]*classification/);
+});
+
+test('ordinary compact audits and records stay scoped when unrelated code changes', t => {
+  const { cwd, write, scan } = fixture(t);
+  const git = (...args: string[]) => execFileSync('git', args, { cwd });
+  write('docs/a.md', 'Terms');
+  write('app.ts', 'before');
+  git('add', '-A');
+  const first = scan('docs', '--audit');
+  write('app.ts', 'after');
+  git('add', 'app.ts');
+  assert.equal(scan('docs').snapshot, first.snapshot);
+  assert.equal(scan('docs','--record',first.snapshot).snapshot, first.snapshot);
+  assert.deepEqual(scan('docs').review, []);
+  const full = scan('docs', '--audit', '--changes');
+  assert.deepEqual(full.review, ['docs/a.md'], 'a legacy record cannot certify a source-aware review');
+  assert.notEqual(full.snapshot, first.snapshot);
+  scan('docs', '--record', full.snapshot);
+  assert.equal(scan('docs','--audit','--changes').unchanged, true);
+});
+
+test('ordinary audit and matching record skip repository-wide source enumeration', t => {
+  const {cwd, write} = fixture(t);
+  write('AGENTS.md','Keep rules');
+  const trace = path.join(cwd, '.git', 'audit-trace');
+  const run = (...args: string[]) => spawnSync(process.execPath, [launcher, 'compact', '--json', ...args],
+    {cwd, encoding: 'utf8', env: {...process.env, GIT_TRACE: trace}});
+  const report = run('--audit');
+  const record = run('--record', JSON.parse(report.stdout).snapshot);
+  assert.equal(record.status, 0, record.stderr);
+  const calls = readFileSync(trace, 'utf8');
+  assert.match(calls, /ls-files/);
+  assert.doesNotMatch(calls, /ls-files .*--(?:modified|stage)/);
 });

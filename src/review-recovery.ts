@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { chomp, git, gsdPkg, lf } from './common.ts';
+import { chomp, git, lf } from './common.ts';
 
 const headings = new Map([['claude', 'Claude'], ['codex', 'Codex'], ['agy', 'Antigravity']]);
 
@@ -35,21 +35,22 @@ function inputSnapshot(repo: string, phaseDir: string, phase: string, reviewer: 
   const add = (name: string, bytes: Buffer | null): void => {
     hash.update(JSON.stringify([name, bytes?.length ?? null])).update(bytes ?? '');
   };
-  // Core collects every context and research file in the phase. The
-  // instructions for the reviewer are evidence too.
-  for (const name of ['skills/gsdt-flow/steps.md', 'skills/gsdt-flow/SKILL.md']) {
-    add('toolkit/' + name, readFileSync(path.join(gsdPkg(), name)));
-  }
-  for (const name of [
+  // Review contract v1 preserves the released field order and absent markers.
+  // Add a version marker here if the review policy changes incompatibly.
+  // Editorial changes to installed workflow instructions do not change evidence.
+  const primary = new Set([
     '.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/REQUIREMENTS.md',
-    '.planning/config.json', '.gsd.conf', '.planning/STACK-CHOICE.md',
-    ...names.filter(name => /-(?:CONTEXT|RESEARCH|SPEC|BRIEF|VALIDATION)\.md$/.test(name)).map(name => path.join(phasePath, name)),
-  ]) {
+    '.planning/config.json', '.gsd.conf',
+    ...['CONTEXT', 'RESEARCH', 'SPEC', 'UI-SPEC'].map(suffix => path.join(phasePath, phase + '-' + suffix + '.md')),
+  ]);
+  const additional = names.filter(name => /(?:^|-)(?:CONTEXT|RESEARCH|SPEC|BRIEF|VALIDATION|TICKET|STORY)\.md$/i.test(name))
+    .map(name => path.join(phasePath, name)).filter(name => !primary.has(name));
+  for (const name of [...primary, '.planning/STACK-CHOICE.md', ...additional]) {
     try {
       add(name, readFileSync(path.join(repo, name)));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      add(name, null);
+      if (primary.has(name)) add(name, null);
     }
   }
   for (const [name, bytes] of plans) add(name, bytes);

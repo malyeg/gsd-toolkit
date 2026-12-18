@@ -155,7 +155,8 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 Both views are read-only. Reply in the named session. Before resuming,
 check for open agents that local hooks may have missed. After an interruption,
 run `gsdt-list --recover 7` from the main checkout for phase 7's checkpoint,
-local changes and session status. It never starts or stops a writer.
+local changes and session status. For claimed phases, the queue points
+to this check before suggesting an attach command.
 
 Use `gsdt-list --schedule` to preview parallel work. Only the first wave is
 ready by dependency. Check for overlapping files and writers, then start
@@ -223,8 +224,10 @@ archival, requirement changes and conflicting decisions need explicit
 approval. Doctor and finish can suggest an audit. Neither launches one.
 
 For a mechanical report in a terminal, run `gsdt-compact --all --deep --json`.
-For repeat checks use `gsdt-compact --audit --json --changes` with the same
-scope and depth as the verified baseline. An exact match returns a short
+Ordinary snapshots cover the selected Markdown. For repeat checks, verify
+the output of `gsdt-compact --audit --json --changes` and save its hash
+with `gsdt-compact --record <snapshot>` at the same scope and depth.
+Rerun the same audit. An exact match returns a short
 `unchanged` result. Use `--full` when external decisions or ignored inputs
 change. New edits still need verification.
 

@@ -205,3 +205,49 @@ test('an inaccessible phase or failed gate never advertises a new writer', () =>
     assert.notEqual(list(...args).status, 0);
   }
 });
+
+test('a padded branch remains claimed and recovery targets the actual branch number', () => {
+  const { top, recover, list } = interrupted();
+  gitOk(top, ['branch', '-m', 'phase-02.1-test']);
+  assert.match(list('--brief').stdout, /phase-02\.1-test ●/);
+  assert.match(recover().command, /gsdt-start -p 02\.1 --repo/);
+});
+
+test('a lone -pr slug keeps its writer visible across all inventory and recovery views', () => {
+  const { top, main, note, list, recover } = interrupted();
+  gitOk(top, ['branch', '-m', 'phase-2.1-open-pr']);
+  gitOk(main, ['branch', 'phase-2.1-open-pr-pr']);
+  note('active', 'working');
+  const row = JSON.parse(list('--json').stdout).phases[0];
+  assert.equal(row.branch, 'phase-2.1-open-pr');
+  assert.equal(row.sessions[0].state, 'working');
+  assert.match(list('--brief').stdout, /phase-2\.1-open-pr ●/);
+  assert.doesNotMatch(list('--brief').stdout, /open-pr-pr/);
+  assert.equal(recover().status, 'busy');
+  assert.deepEqual(JSON.parse(list('--attention','--json').stdout), []);
+});
+
+test('attention directs dirty or ambiguous worktrees to read-only recovery, never a second launch', () => {
+  const { top, main, list, recover } = interrupted();
+  write(path.join(top, 'uncommitted.txt'), 'preserve this');
+  assert.equal(recover().status, 'inspect');
+  const check = () => {
+    const result = list('--attention', '--json');
+    assert.equal(result.status, 0, result.out);
+    assert.doesNotMatch(result.stdout, /gsdt-start/);
+    assert.match(JSON.parse(result.stdout)[0].command, /gsdt-list --recover 2\.1 --repo/);
+  };
+  check();
+  gitOk(main, ['branch', 'phase-2.1-z']);
+  assert.equal(recover().status, 'blocked');
+  check();
+});
+
+test('attention rejects conflicting table switches in either order', () => {
+  for (const flags of [['--attention','--full'], ['-c','--attention'], ['--compact','--attention','--json']]) {
+    const r = gsdt('list', ['--repo', main, ...flags], { env });
+    assert.equal(r.status, 1, r.out);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /--attention/);
+  }
+});

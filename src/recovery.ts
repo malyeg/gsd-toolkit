@@ -1,7 +1,7 @@
 // Recovery is a read-only handoff. Only the real worktree's guarded flow
 // checkpoint can identify a step. A roadmap stage is not sufficient evidence.
 import { resumeCommand } from './attention.ts';
-import { git } from './common.ts';
+import { git, isPrHelperBranch } from './common.ts';
 import { flowNext } from './commands/flow-next.ts';
 import type { FlightSession, RepoStatus } from './commands/list.ts';
 import { yourTurn } from './sessions.ts';
@@ -11,9 +11,7 @@ export const phaseKey = (n: string): string => n.replace(/^0+(?=\d)/, '');
 export function phaseBranches(branches: string[], n: string): string[] {
   return branches.filter(b => {
     const id = /^phase-(\d+(?:\.\d+)?)-/.exec(b)?.[1];
-    // Match gsdt-start: a -pr suffix alone may be part of the feature slug.
-    const helper = b.endsWith('-pr') && branches.includes(b.slice(0, -3));
-    return id && phaseKey(id) === phaseKey(n) && !helper;
+    return id && phaseKey(id) === phaseKey(n) && !isPrHelperBranch(b, branches);
   });
 }
 
@@ -35,7 +33,9 @@ export function recoverPhase(main: string, p: RepoStatus['phases'][number], bran
   if (location.status || location.stdout.trim() !== p.branch || main === worktree) {
     return blocked('Cannot verify the phase checkout. Check git worktree list.');
   }
-  const flow = flowNext([phase, '--checkpoint', '--json'], { ...process.env, PWD: worktree, GSD_SKIP_GUARD: '0' }, worktree);
+  // gsdt-start matches the literal branch prefix, including any leading zeroes.
+  const branchPhase = p.branch.split('-')[1]!;
+  const flow = flowNext([branchPhase, '--checkpoint', '--json'], { ...process.env, PWD: worktree, GSD_SKIP_GUARD: '0' }, worktree);
   if (flow.rc !== 0) return blocked(flow.stderr.trim() || 'Flow check failed.');
   let current;
   try {
@@ -60,7 +60,7 @@ export function recoverPhase(main: string, p: RepoStatus['phases'][number], bran
   }
   if (step === 'done') return { ...report, status: 'done', detail: 'Review before finishing. Owner approval required.' };
   if (sessions.length) return { ...report, status: 'continue', detail: 'Continue in the existing session.' };
-  return { ...report, status: 'resume', detail: 'Check for writers missed by hooks before attaching.', command: resumeCommand(main, phase) };
+  return { ...report, status: 'resume', detail: 'Check for writers missed by hooks before attaching.', command: resumeCommand(main, branchPhase) };
 }
 
 export function renderRecovery(r: Recovery): string {

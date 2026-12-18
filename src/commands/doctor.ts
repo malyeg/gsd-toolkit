@@ -35,6 +35,7 @@ import {
   toolkitRepo,
   lf,
   pendingTodos,
+  phaseFileNames,
   planningStatus,
   run,
   skillDiffers,
@@ -969,7 +970,7 @@ class Doctor {
           const branches = refs.status === 0 ? lineList(refs.stdout) : [];
           const plansOf = (d: string): string[] => {
             try {
-              return readdirSync(`${pdir}/${d}`);
+              return phaseFileNames(`${pdir}/${d}`);
             } catch {
               return [];
             }

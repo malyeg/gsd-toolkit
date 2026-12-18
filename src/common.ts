@@ -127,6 +127,13 @@ export function isFile(p: string): boolean {
     return false;
   }
 }
+
+/** Read file types with the listing. Only symlinks need a separate stat. */
+export function phaseFileNames(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter(e => e.isFile() || (e.isSymbolicLink() && isFile(path.join(dir, e.name))))
+    .map(e => e.name);
+}
 /** bash `[ -d p ]` */
 export function isDir(p: string): boolean {
   try {
@@ -800,10 +807,15 @@ export function phaseBranch(mainCheckout: string, n: string): string {
   const all = chomp(r.stdout).split('\n');
   for (const b of all) {
     if (b === '') continue;
-    if (b.endsWith('-pr') && all.includes(b.slice(0, -3))) continue;
+    if (isPrHelperBranch(b, all)) continue;
     return b;
   }
   return '';
+}
+
+// A feature slug can itself end in -pr. Only a sibling proves it is a helper.
+export function isPrHelperBranch(branch: string, branches: string[]): boolean {
+  return branch.endsWith('-pr') && branches.includes(branch.slice(0, -3));
 }
 
 /** gsd_is_pr_helper — true when it is the -pr helper of another branch */
@@ -935,7 +947,7 @@ export function verifyDebtGate(worktree: string, branch: string): Gate {
   if (pd === null) return { ok: true, stderr: '' };
   let files: string[] = [];
   try {
-    files = readdirSync(pd.pd);
+    files = phaseFileNames(pd.pd);
   } catch {
     return { ok: true, stderr: '' };
   }

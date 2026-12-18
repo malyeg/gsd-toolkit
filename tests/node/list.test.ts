@@ -51,7 +51,7 @@ git(R, 'commit', '-qm', 'roadmap');
 const WT7 = path.join(WORK, 'wt7');
 git(R, 'worktree', 'add', '-qb', 'phase-7-wt', WT7);
 touch(path.join(WT7, '.planning', 'phases', '07-w', '07-01-PLAN.md'));
-git(R, 'branch', 'phase-6-f-pr'); // a PR branch is not the phase branch
+git(R, 'branch', 'phase-6-f-pr'); // no base branch, so -pr belongs to the slug
 
 const compact = gsdt('list', ['--repo', R, '--compact'], { env: { COLUMNS: '70' } });
 const OUT = compact.out;
@@ -88,7 +88,7 @@ test('PLANS and STAGE come from the phase\'s artifact files', () => {
 test('WORKTREE and in-flight state', () => {
   assert.equal(cell(OUT, '7', 5), 'phase-7-wt ●', 'attached worktree is marked ●');
   assert.equal(cell(OUT, '7', 4), 'plan', 'worktree artifacts win over main');
-  assert.equal(cell(OUT, '6', 5), '—', 'a *-pr branch is not the phase branch');
+  assert.equal(cell(OUT, '6', 5), 'phase-6-f-pr');
 });
 
 test('only summaries matching existing plans count as executed', () => {
@@ -241,4 +241,41 @@ test('in-flight matching resolves each distinct checkout once across worktrees a
   assert.deepEqual(flight.rows.map(r => r.sessions.map(s => s.title)), [['0', '3'], ['2']]);
   assert.deepEqual(flight.others.map(s => s.where), ['main checkout']);
   assert.equal(real.mock.callCount(), 3);
+});
+
+test('brief sanitizes controls in titles, session names, questions and other checkouts', async () => {
+  const { renderBrief } = await import('../../src/commands/list.ts');
+  const branch = 'phase-7-feature';
+  const s = { provider: 'claude', state: 'asking', since: 1, updated: 1, title: 'Name\x1b[2J', last: 'Keep\n2 0/1 forged\rtext?' } as const;
+  const out = renderBrief({
+    text: '### Phase 7: Title\u202e', roadmap: 'ROADMAP.md', phasesRoot: P, branches: [branch],
+    wt: new Map([[branch, WT7]]), batches: [], disputed: ['test\x07'],
+    flight: {now: 1, rows: [{branch, next: 'execute', sessions: [s]}], others: [{...s, where: 'x\x9by'}]},
+  });
+  assert.doesNotMatch(out, /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]|^2 0\/1/m);
+  assert.match(out, /Keep 2 0\/1 forged text\?/);
+});
+
+test('list, doctor and finish only count summaries matching actual plan files', async () => {
+  const { verifyDebtGate } = await import('../../src/common.ts');
+  const repo = tmp('unmatched');
+  const dir = path.join(repo, '.planning/phases/01-cart');
+  git(repo, 'init', '-qb', 'main');
+  write(path.join(repo, '.gsd.conf'), 'base = main\n');
+  write(path.join(repo, '.planning/ROADMAP.md'), '- [ ] **Phase 1: Cart**\n### Phase 1: Cart\n');
+  for (const name of ['01-PLAN', '02-PLAN', '01-SUMMARY', '03-SUMMARY']) touch(path.join(dir, '01-' + name + '.md'));
+  const reports = () => {
+    const phase = JSON.parse(gsdt('list', ['--repo', repo, '--json']).stdout).phases[0];
+    const doctor = gsdt('doctor', ['--json'], {cwd: repo});
+    const warning = JSON.parse(doctor.stdout).warnings.some((w: {code: string}) => w.code === 'T027');
+    return [phase.plans.done, warning, Boolean(verifyDebtGate(repo,'phase-1-cart').stderr)];
+  };
+  assert.deepEqual(reports(), [1, false, false]);
+  const { mkdirSync, rmdirSync } = await import('node:fs');
+  const fake = path.join(dir, '01-02-SUMMARY.md');
+  mkdirSync(fake);
+  assert.deepEqual(reports(), [1, false, false]);
+  rmdirSync(fake);
+  touch(path.join(dir, '01-02-summary.MD'));
+  assert.deepEqual(reports(), [2, true, true]);
 });

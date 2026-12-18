@@ -10,10 +10,11 @@
 import { WIN, normalizePath, spawnSyncX as spawnSync } from '../spawn.ts';
 import { readFileSync, readdirSync, realpathSync, type Dirent } from 'node:fs';
 import path from 'node:path';
-import { git, isDir, isFile, lf, pendingTodos } from '../common.ts';
-import { attention, renderAttention } from '../attention.ts';
-import { phaseKey, recoverPhase, renderRecovery } from '../recovery.ts';
+import { git, isDir, isFile, isPrHelperBranch, lf, pendingTodos, phaseFileNames } from '../common.ts';
+import { attention, cleanLine, renderAttention } from '../attention.ts';
+import { phaseBranches, phaseKey, recoverPhase, renderRecovery } from '../recovery.ts';
 import { renderSchedule, schedule, scheduleRoadmap } from '../schedule.ts';
+import { planProgress } from '../roadmap.ts';
 import { flowNext } from './flow-next.ts';
 import { DOMAIN_DIR, domainStatus } from '../domain.ts';
 import { ago, readSessions, type SessionNote, type SessionProvider, type SessionState } from '../sessions.ts';
@@ -131,32 +132,22 @@ function scan(cache: Map<string, Map<string, string>>, phasesRoot: string, n: st
   const r: Scan = { fp: 0, fs: 0, planning: false, ui: false, discuss: false, spec: false };
   const dir = (wtroot ? dirIn(cache, `${wtroot}/.planning/phases`, n) : undefined) || dirIn(cache, phasesRoot, n);
   if (!dir) return r;
-  let entries: Dirent[];
+  let files: string[];
   try {
-    entries = readdirSync(dir, { withFileTypes: true });
+    files = phaseFileNames(dir);
   } catch {
     return r;
   }
-  // Read file types with the listing. Only a symlink needs a separate stat.
-  const plans: string[] = [];
-  const summaries = new Set<string>();
-  for (const entry of entries) {
-    const f = entry.name;
-    if (/-(PLAN|SUMMARY)\.md$/i.test(f)) {
-      if (!entry.isFile() && !(entry.isSymbolicLink() && isFile(`${dir}/${f}`))) continue;
-      const name = f.toLowerCase();
-      if (name.endsWith('-plan.md')) plans.push(name.slice(0, -'-plan.md'.length));
-      else summaries.add(name.slice(0, -'-summary.md'.length));
-      continue;
-    }
+  const { done, total } = planProgress(files);
+  r.fp = total;
+  r.fs = done;
+  for (const f of files) {
     if (/RESEARCH\.md$/i.test(f) || /PATTERNS\.md$/i.test(f) || /PLAN-OUTLINE\.md$/i.test(f)) r.planning = true;
     if (/UI-SPEC\.md$/i.test(f)) r.ui = true;
     // TICKET.md / STORY.md: saved tickets of phases from before 0.23.0
     if (/CONTEXT\.md$/i.test(f) || /DISCUSSION-LOG\.md$/i.test(f) || /(TICKET|STORY)\.md$/i.test(f) || /DISCUSS-CHECKPOINT\.json$/i.test(f)) r.discuss = true;
     if (/SPEC\.md$/i.test(f) && !/UI-SPEC\.md$/i.test(f)) r.spec = true;
   }
-  r.fp = plans.length;
-  for (const plan of plans) if (summaries.has(plan)) r.fs++;
   return r;
 }
 
@@ -234,17 +225,17 @@ export function renderFlight(f: Flight, idOf: (branch: string) => string, termco
   const what = (s: FlightSession, id: string): string => {
     const latest = s.state === 'unknown' ? ` · last activity ${ago(f.now - s.updated)}` : ` ${ago(f.now - s.since)}`;
     const activity = s.updated > s.since && s.state !== 'unknown' ? ` · last activity ${ago(f.now - s.updated)}` : '';
-    return `${STATE_TEXT[s.state]}${latest}${s.provider === 'codex' ? ' · codex' : ''}${s.title !== '' && s.title !== id ? ` · ${s.title}` : ''}${activity}`;
+    return cleanLine(`${STATE_TEXT[s.state]}${latest}${s.provider === 'codex' ? ' · codex' : ''}${s.title !== '' && s.title !== id ? ` · ${s.title}` : ''}${activity}`);
   };
   const said = (s: FlightSession, indent: number): string => {
     if (!s.last || !['idle', 'waiting', 'asking'].includes(s.state)) return '';
-    if (termcols === undefined) return `      ${s.last}\n`;
-    return `${' '.repeat(indent)}${clipTo(s.last, Math.max(20, termcols - indent))}\n`;
+    if (termcols === undefined) return `      ${cleanLine(s.last)}\n`;
+    return `${' '.repeat(indent)}${clipTo(cleanLine(s.last), Math.max(20, termcols - indent))}\n`;
   };
-  const label = (s: string, width: number): string => termcols === undefined ? s : padR(clipTo(s, width), width);
+  const label = (s: string, width: number): string => termcols === undefined ? cleanLine(s) : padR(clipTo(cleanLine(s), width), width);
   let out = '';
   if (f.rows.length > 0) {
-    const rows = f.rows.map((r) => ({ ...r, id: idOf(r.branch), nx: r.next !== '' ? `next: ${r.next}` : '' }));
+    const rows = f.rows.map((r) => ({ ...r, id: cleanLine(idOf(r.branch)), nx: r.next !== '' ? `next: ${cleanLine(r.next)}` : '' }));
     const wI = Math.min(34, rows.reduce((w, r) => Math.max(w, len(r.id)), 0));
     const wX = rows.reduce((w, r) => Math.max(w, len(r.nx)), 0);
     out += '\n  in flight (◆ your turn · ▶ working · · no session seen):\n';
@@ -412,9 +403,8 @@ export function listPhases(inp: Pick<ListInput, 'text' | 'wt' | 'branches' | 'ph
   const cache = new Map<string, Map<string, string>>();
   const phaseOf = new Map<string, string>(); // phase branch → N
   const phases = phaseHeadings(inp.text, inp.milestone).map((h): PhaseRow => {
-    // match the phase's feature branch; PR branches (/gsd-pr-branch, *-pr) don't count
-    const prefix = `phase-${h.n}-`;
-    const br = inp.branches.find((b) => b.startsWith(prefix) && !b.endsWith('-pr'));
+    const candidates = phaseBranches(inp.branches, h.n);
+    const br = candidates.find(b => b.startsWith(`phase-${h.n}-`)) ?? candidates[0];
     const wtroot = br !== undefined ? inp.wt.get(br) : undefined;
     if (br !== undefined) phaseOf.set(br, h.n);
     const s = scan(cache, inp.phasesRoot, h.n, wtroot ? wtroot : undefined);
@@ -509,17 +499,17 @@ export function renderList(inp: ListInput): string {
 /** A complete inventory for pre-claim checks, independent of terminal width. */
 export function renderBrief(inp: Gathered): string {
   const { phases, phaseOf } = listPhases(inp);
-  let out = phases.length ? 'N PLANS STAGE WORKTREE | PHASE\n' : `no phases found in ${inp.roadmap}\n`;
+  let out = phases.length ? 'N PLANS STAGE WORKTREE | PHASE\n' : `no phases found in ${cleanLine(inp.roadmap)}\n`;
   for (const p of phases) {
-    out += `${p.n} ${p.plans.done}/${p.plans.total} ${p.stage} ${p.branch ?? '—'}${p.worktree ? ' ●' : ''} | ${p.title}\n`;
+    out += cleanLine(`${p.n} ${p.plans.done}/${p.plans.total} ${p.stage} ${p.branch ?? '—'}${p.worktree ? ' ●' : ''} | ${p.title}`) + '\n';
   }
-  return out + listFooter(inp, phaseOf, s => s);
+  return out + listFooter(inp, phaseOf, cleanLine);
 }
 
 function listFooter(inp: Gathered, phaseOf: Map<string, string>, show: (s: string) => string, termcols?: number): string {
   let out = '';
   if (inp.milestone !== undefined) {
-    out += `  milestone ${inp.milestone} (archived) · all milestones: gsdt-list --milestones · current: gsdt-list\n`;
+    out += `  milestone ${cleanLine(inp.milestone)} (archived) · all milestones: gsdt-list --milestones · current: gsdt-list\n`;
     return out;
   }
   out += '  new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached\n';
@@ -534,7 +524,7 @@ function listFooter(inp: Gathered, phaseOf: Map<string, string>, show: (s: strin
     out += `\n  todos waiting: ${t.files} in .planning/todos/pending${boxes} — /gsd-capture --list;\n  a phase-sized one → /gsd-capture --backlog, then /gsd-review-backlog\n`;
   }
   const d = inp.disputed ?? [];
-  if (d.length > 0) out += `\n  disputed facts in .planning/domain/: ${d.join(', ')} — ask the user which holds, then gsdt-domain resolve <key>\n`;
+  if (d.length > 0) out += `\n  disputed facts in .planning/domain/: ${d.map(cleanLine).join(', ')} — ask the user which holds, then gsdt-domain resolve <key>\n`;
   return out;
 }
 
@@ -567,7 +557,7 @@ export function buildFlight(main: string, branches: string[], batches: string[],
   const byCheckout = Map.groupBy(notes, n => real(n.top));
   const taken = new Set<string>();
   const rows: Flight['rows'] = [];
-  for (const br of [...branches.filter((b) => !b.endsWith('-pr')), ...batches]) {
+  for (const br of [...branches.filter(b => !isPrHelperBranch(b, branches)), ...batches]) {
     const dir = wt.get(br);
     if (dir === undefined) continue;
     const at = real(dir);
@@ -743,6 +733,7 @@ export function main(argv: string[]): number {
     if (scheduling && (recover !== undefined || focused || brief || tableFormat || listMilestones || milestone !== undefined)) die('--schedule accepts only --repo and --json');
     if (recover !== undefined && (focused || brief || tableFormat || listMilestones || milestone !== undefined)) die('--recover accepts only --repo and --json');
     if (brief && (json || focused || listMilestones || tableFormat)) die('--brief cannot be combined with --json, --attention, --milestones, --compact or --full');
+    if (focused && tableFormat) die('--attention cannot be combined with --compact or --full');
     if (focused && (listMilestones || milestone !== undefined)) die('--attention is for current work only, omit milestone options');
     if (listMilestones && milestone !== undefined) die('use --milestones or --milestone <version>, not both');
     if (listMilestones && json) die('--json is for the phase table, not --milestones');

@@ -114,8 +114,12 @@ function affected(files: Entry[], old: Entry[]) {
 export function review(root: string, target: string, deep: boolean, data: Inventory,
   options: {full: boolean; record?: string; compare?: string; changes?: boolean}) {
   const scope = digest(JSON.stringify([1, root, target, deep]));
-  const context = reviewContext(root, data.files);
-  const snapshot = fingerprint(scope, data, context);
+  // Preserve Markdown-only snapshots for normal audits and records. A hash
+  // from --changes must also match the current rules and non-selected source.
+  const plain = digest(JSON.stringify([scope, data.files, data.missing]));
+  const bound = options.changes || (options.record !== undefined && options.record !== plain);
+  const context = bound ? reviewContext(root, data.files) : undefined;
+  const snapshot = context === undefined ? plain : fingerprint(scope, data, context);
   const dir = git(root, ['rev-parse', '--absolute-git-dir']);
   if (dir.status) throw new Error('Cannot locate Git metadata');
   const cache = path.join(chomp(dir.stdout), 'gsdt-compact-' + scope + '.json');

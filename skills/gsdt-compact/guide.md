@@ -75,9 +75,12 @@ A move saves context only when readers stop loading the original.
    Correct regressions or undo only your own affected edits, preserving
    concurrent work. Never reset the checkout.
 4. Verify the exact post-edit hashes with `gsdt-compact --complete <run-id>`.
-   Report the ID to the owner. After verification use `gsdt-compact --record <snapshot>`
-   with the same scope and depth and the **post-edit** JSON snapshot hash.
-   This stores a local metadata baseline in the worktree's Git directory.
+   Report the ID to the owner. For repeat checks, run
+   `gsdt-compact --audit --json --changes --full` at the same scope and depth.
+   Confirm the files and source still match what you verified. Save that
+   **post-edit** hash with `gsdt-compact --record <snapshot>` at the same
+   scope and depth. A plain audit hash records only Markdown and cannot
+   skip classification. Metadata stays in the worktree's Git directory.
    Skip recording for partial reviews, unresolved findings or a changed
    snapshot. Remove private temporary copies after verification.
 

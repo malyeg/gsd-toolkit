@@ -21,15 +21,22 @@ export type AttentionItem = {
 const active = (s: FlightSession): boolean => s.state === 'working' || s.state === 'background';
 const unsafe = /[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/u;
 
+const controlChars = new RegExp(unsafe, 'gu');
+export const cleanLine = (s: string): string => s.replace(controlChars, ' ');
+
 // Bash/zsh on Unix, PowerShell on Windows. Only the validated number and
 // quoted main checkout ever enter a command. Never paste an agent's text.
-export function resumeCommand(path: string, phase: string, windows = WIN): string | undefined {
+function phaseCommand(path: string, phase: string, claimed: boolean, windows = WIN): string | undefined {
   if (!/^\d+(?:\.\d+)?$/.test(phase) || unsafe.test(path)) return undefined;
   // PowerShell recognizes typographic quotes as delimiters. For ambiguous
   // paths offer the path alone instead of a command.
   if (windows && /[\u2018-\u201b]/u.test(path)) return undefined;
   const arg = windows ? "'" + path.replaceAll("'", "''") + "'" : shellQuote(path);
-  return 'gsdt-start -p ' + phase + ' --repo ' + arg;
+  return (claimed ? 'gsdt-list --recover ' : 'gsdt-start -p ') + phase + ' --repo ' + arg;
+}
+
+export function resumeCommand(path: string, phase: string, windows = WIN): string | undefined {
+  return phaseCommand(path, phase, false, windows);
 }
 
 export function attention(rows: StatusRow[]): AttentionItem[] {
@@ -63,7 +70,8 @@ export function attention(rows: StatusRow[]): AttentionItem[] {
       } else if (p.sessions.length) add('resume', title + ' · continue in the existing session', place, { session: p.sessions[0] });
       else if (!p.worktree && p.stage === 'verify') add('verify', p.title + ' · check verification and the roadmap', place);
       else if (p.worktree || (p.stage !== 'done' && (p.branch || p.stage !== '—'))) {
-        add('resume', title, place, { command: resumeCommand(path, p.n) });
+        // Recheck the live checkout before attaching, even from a cached board.
+        add('resume', title, place, { command: phaseCommand(path, p.n, Boolean(p.worktree || p.branch)) });
       }
     }
     for (const batch of row.batches) {
@@ -80,8 +88,6 @@ export function attention(rows: StatusRow[]): AttentionItem[] {
 
 export function renderAttention(items: AttentionItem[]): string {
   if (!items.length) return 'Nothing needs attention.\n';
-  const controlChars = new RegExp(unsafe, 'gu');
-  const clean = (s: string): string => s.replace(controlChars, ' ');
   const lines: string[] = [];
   let last = '';
   for (const item of items) {
@@ -91,9 +97,9 @@ export function renderAttention(items: AttentionItem[]): string {
     }
     const s = item.session;
     const identity = s && [s.provider === 'codex' ? 'Codex' : 'Claude', s.title, ago(Date.now() - s.since)].filter(Boolean).join(' · ');
-    lines.push('  ' + clean([item.repo, item.where, identity, item.detail].filter(Boolean).join(' · ')));
+    lines.push('  ' + cleanLine([item.repo, item.where, identity, item.detail].filter(Boolean).join(' · ')));
     if (item.command) lines.push('    ' + item.command);
-    else lines.push('    ' + clean(item.worktree ?? item.path));
+    else lines.push('    ' + cleanLine(item.worktree ?? item.path));
   }
   return lines.join('\n') + '\n';
 }

@@ -236,7 +236,7 @@ describe('gsdt-board server', () => {
     assert.deepEqual(body.repos, await (await fetch(`${await url}/api/status`)).json());
     assert.deepEqual(body.attention, JSON.parse(JSON.stringify(attention(body.repos))));
     assert.ok(body.repos[0].phases[1].next);
-    assert.match(body.attention[0].command, /gsdt-start -p 2 --repo/);
+    assert.match(body.attention[0].command, /gsdt-list --recover 2 --repo/);
   });
   it('answers only to its own address, only GET, nothing else', async () => {
     const u = await url;
