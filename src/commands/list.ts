@@ -591,8 +591,8 @@ export function gather(main: string, ms?: Milestone, scheduleOnly = false): Gath
   if (!isFile(roadmap)) die(`${roadmap} not found — is GSD initialized here?`);
   // phase-* branches and which of them are attached as worktrees
   const refs = (pat: string): string[] => {
-    const format = scheduleOnly ? '%(refname:strip=2)' : '%(refname:short)';
-    const r = git(main, ['for-each-ref', '--format=' + format, pat]);
+    // A tag with the same name makes refname:short return heads/phase-… .
+    const r = git(main, ['for-each-ref', '--format=%(refname:strip=2)', pat]);
     if (scheduleOnly && r.status) die('cannot check phase branches');
     return lineList(r.stdout);
   };

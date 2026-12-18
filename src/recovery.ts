@@ -27,14 +27,28 @@ export function recoverPhase(main: string, p: RepoStatus['phases'][number], bran
   const { n: phase, title, worktree, sessions } = p;
   const base = { phase, title, worktree, sessions };
   const blocked = (detail: string): Recovery => ({ ...base, status: 'blocked', detail });
-  if (phaseBranches(branches, phase).length > 1) return blocked('Multiple phase branches. Check git worktree list before continuing.');
-  if (!worktree) return blocked('No matching attached worktree. Check git worktree list and the phase branch.');
+  const claims = phaseBranches(branches, phase);
+  if (claims.length > 1) return blocked('Multiple phase branches. Check git worktree list before continuing.');
+  const branch = claims[0];
+  if (!branch || branch !== p.branch) return blocked('Cannot verify the phase branch. Check git worktree list.');
+  const branchPhase = branch.split('-')[1]!;
+  // Both the roadmap heading and the branch prefix are literal in gsdt-start.
+  const padding = 'Phase number padding differs between roadmap and branch. Inspect both before attaching.';
+  if (!worktree) {
+    if (branchPhase !== phase) return blocked(padding);
+    if (sessions.length || p.stage === 'done') return blocked('Check sessions and completion before reattaching.');
+    // Confirm the branch is still local and unattached. An incomplete worktree
+    // listing must never be mistaken for an invitation to start another writer.
+    // Require the same unambiguous short name that gsdt-start would use.
+    const ref = git(main, ['for-each-ref', '--format=%(refname:short)%00%(worktreepath)', 'refs/heads/' + branch]);
+    if (ref.status || ref.stdout.trimEnd() !== branch + '\0') return blocked('Cannot verify that the branch is unattached.');
+    return { ...base, status: 'resume', detail: 'Check for writers before reattaching ' + branch + '.',
+      command: resumeCommand(main, phase) };
+  }
   const location = git(worktree, ['symbolic-ref', '--short', 'HEAD']);
   if (location.status || location.stdout.trim() !== p.branch || main === worktree) {
     return blocked('Cannot verify the phase checkout. Check git worktree list.');
   }
-  // gsdt-start matches the literal branch prefix, including any leading zeroes.
-  const branchPhase = p.branch.split('-')[1]!;
   const flow = flowNext([branchPhase, '--checkpoint', '--json'], { ...process.env, PWD: worktree, GSD_SKIP_GUARD: '0' }, worktree);
   if (flow.rc !== 0) return blocked(flow.stderr.trim() || 'Flow check failed.');
   let current;
@@ -60,6 +74,7 @@ export function recoverPhase(main: string, p: RepoStatus['phases'][number], bran
   }
   if (step === 'done') return { ...report, status: 'done', detail: 'Review before finishing. Owner approval required.' };
   if (sessions.length) return { ...report, status: 'continue', detail: 'Continue in the existing session.' };
+  if (branchPhase !== phase) return { ...report, status: 'inspect', detail: padding };
   return { ...report, status: 'resume', detail: 'Check for writers missed by hooks before attaching.', command: resumeCommand(main, branchPhase) };
 }
 

@@ -279,3 +279,14 @@ test('list, doctor and finish only count summaries matching actual plan files', 
   touch(path.join(dir, '01-02-summary.MD'));
   assert.deepEqual(reports(), [2, true, true]);
 });
+
+test('STATE repair ignores orphan summaries, even across phase folders', async () => {
+  const { computeTruth } = await import('../../src/planning.ts');
+  const dir = tmp('state-repair');
+  write(path.join(dir, 'ROADMAP.md'), '### Phase 1: Cart\n### Phase 2: Shipping\n');
+  touch(path.join(dir, 'phases/01-cart/01-01-PLAN.md'));
+  touch(path.join(dir, 'phases/02-ship/01-01-SUMMARY.md'));
+  assert.equal(computeTruth(dir)?.['progress.completed_plans'], 0);
+  touch(path.join(dir, 'phases/01-cart/01-01-summary.MD'));
+  assert.equal(computeTruth(dir)?.['progress.completed_plans'], 1);
+});

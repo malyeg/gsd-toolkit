@@ -206,11 +206,14 @@ test('an inaccessible phase or failed gate never advertises a new writer', () =>
   }
 });
 
-test('a padded branch remains claimed and recovery targets the actual branch number', () => {
+test('a padded branch remains claimed and mismatched roadmap spelling prevents a broken command', () => {
   const { top, recover, list } = interrupted();
   gitOk(top, ['branch', '-m', 'phase-02.1-test']);
   assert.match(list('--brief').stdout, /phase-02\.1-test ●/);
-  assert.match(recover().command, /gsdt-start -p 02\.1 --repo/);
+  const result = recover();
+  assert.equal(result.status, 'inspect');
+  assert.equal(result.command, undefined);
+  assert.match(result.detail, /padding/);
 });
 
 test('a lone -pr slug keeps its writer visible across all inventory and recovery views', () => {
@@ -250,4 +253,52 @@ test('attention rejects conflicting table switches in either order', () => {
     assert.equal(r.stdout, '');
     assert.match(r.stderr, /--attention/);
   }
+});
+
+test('recovery offers reattachment only for a single verified branch without a checkout', () => {
+  const { main, list, recover } = interrupted();
+  assert.equal(recover('3').command, undefined);
+  gitOk(main, ['branch', 'phase-3-search']);
+  const before = gitOk(main, ['worktree', 'list', '--porcelain']);
+  const item = JSON.parse(list('--attention', '--json').stdout).find((x: {phase: string}) => x.phase === '3');
+  assert.match(item.command, /gsdt-list --recover 3 --repo/);
+  const result = recover('3');
+  assert.equal(result.status, 'resume');
+  assert.match(result.command, /gsdt-start -p 3 --repo/);
+  assert.equal(result.checkpoint, undefined);
+  assert.equal(gitOk(main, ['worktree', 'list', '--porcelain']), before);
+  gitOk(main, ['branch', 'phase-3-other']);
+  assert.equal(recover('3').command, undefined);
+});
+
+test('flow checkpoints use the actual summary filename regardless of filesystem case rules', async t => {
+  const { top, env } = interrupted();
+  write(path.join(top, '.planning/phases/02.1-test/02.1-02-summary.MD'), 'done');
+  // Simulate case-sensitive lookup on macOS as well.
+  const { default: fs } = await import('node:fs');
+  const { syncBuiltinESMExports } = await import('node:module');
+  const { flowNext } = await import('../../src/commands/flow-next.ts');
+  const original = fs.statSync;
+  const stat = t.mock.method(fs, 'statSync', (file: string, ...opts: []) => {
+    if (String(file).endsWith('02.1-02-SUMMARY.md')) throw new Error('wrong case');
+    return original(file, ...opts);
+  });
+  syncBuiltinESMExports();
+  t.after(() => { stat.mock.restore(); syncBuiltinESMExports(); });
+  const result = flowNext(['2.1', '--checkpoint', '--json'], {...process.env, ...env, PWD: top}, top);
+  assert.equal(result.rc, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).checkpoint.summaries, 2);
+});
+
+test('a same-named tag never hides the claimed phase or produces an ambiguous attach', () => {
+  const { main, note, list, recover } = interrupted();
+  gitOk(main, ['tag', 'phase-2.1-test']);
+  note('active', 'working');
+  const row = JSON.parse(list('--json').stdout).phases[0];
+  assert.equal(row.branch, 'phase-2.1-test');
+  assert.equal(row.sessions[0].state, 'working');
+  assert.equal(recover().command, undefined);
+  gitOk(main, ['branch', 'phase-3-test']);
+  gitOk(main, ['tag', 'phase-3-test']);
+  assert.equal(recover('3').command, undefined);
 });

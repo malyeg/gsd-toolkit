@@ -236,16 +236,21 @@ export function roadmapRows(file: string, phase?: string): RowsResult {
   return { rc: 0, stderr: '', changed };
 }
 
+// Return real filenames so readers can open mixed-case summaries on Linux.
+export function matchingSummaries(plans: string[], files: string[]): string[] {
+  const byName = new Map(files.filter(f => /-SUMMARY\.md$/i.test(f)).map(f => [f.toLowerCase(), f]));
+  const matches: string[] = [];
+  for (const plan of plans) {
+    const summary = byName.get(plan.toLowerCase().replace(/-plan\.md$/, '-summary.md'));
+    if (summary) matches.push(summary);
+  }
+  return matches;
+}
+
 /** Orphan summaries must never stand in for a missing plan result. */
 export function planProgress(files: string[]): { done: number; total: number } {
-  const plans: string[] = [];
-  const summaries = new Set<string>();
-  for (const file of files) {
-    const name = file.toLowerCase();
-    if (name.endsWith('-plan.md')) plans.push(name.slice(0, -'-plan.md'.length));
-    else if (name.endsWith('-summary.md')) summaries.add(name.slice(0, -'-summary.md'.length));
-  }
-  return { done: plans.filter(plan => summaries.has(plan)).length, total: plans.length };
+  const plans = files.filter(f => /-PLAN\.md$/i.test(f));
+  return { done: matchingSummaries(plans, files).length, total: plans.length };
 }
 
 export function allPlansRan(files: string[]): boolean {

@@ -147,20 +147,13 @@ test('a prompt containing only a prefix match cannot justify reuse', () => {
   assert.equal(run('--review-run-dir').status, 0);
 });
 
-test('v0.30.0 reviews still recover with the same inputs across workflow prose updates', async () => {
+test('v0.30.0 reviews still recover when all inputs were covered by that release', () => {
   const { run, root, dir } = finishedLane();
-  const { createHash } = await import('node:crypto');
-  // This fixture has an empty main commit and exactly one untracked plan and context.
-  // Reproduce the released digest, independent of installed workflow wording.
-  const folder = '.planning/phases/02-terms';
-  // Splitting the empty git ls-tree -z output produces one empty field.
-  const hash = createHash('sha256').update(JSON.stringify([folder, 'refs/heads/phase-2-terms\n', 'codex', ['']]));
-  for (const file of ['.planning/PROJECT.md','.planning/ROADMAP.md','.planning/REQUIREMENTS.md',
-    '.planning/config.json','.gsd.conf', ...['CONTEXT','RESEARCH','SPEC','UI-SPEC'].map(s=>path.join(folder,'02-'+s+'.md')), '02-01-PLAN.md']) {
-    const data = file.endsWith('CONTEXT.md') ? '# Terms\n' : file.endsWith('PLAN.md') ? '# Check terms\n' : null;
-    hash.update(JSON.stringify([file,data?.length ?? null])).update(data ?? '');
+  // Captured with cfbdbef flow-next 2 --no-ui --review-run-dir on the
+  // finishedLane fixture. The release uses platform-specific path separators.
+  if (path.sep === '/') {
+    assert.equal(path.basename(path.dirname(root)), 'ccbfcb8c3105ea73b53b20ffe47030dee133e7018c1bd9f807dc4e6b131c280e');
   }
-  assert.equal(path.basename(path.dirname(root)), hash.digest('hex'));
   assert.equal(run('--recover-review').status, 0);
   assert.match(readFileSync(path.join(dir,'02-REVIEWS.md'),'utf8'), /Keep the validation tests/);
 });

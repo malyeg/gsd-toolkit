@@ -15,6 +15,7 @@
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { chomp, commitTime, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseDir, planReviewPast, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
+import { matchingSummaries } from '../roadmap.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
@@ -389,8 +390,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   /** ${pd#"$REPO"/} */
   const relPd = relUnder(REPO, pd);
   const phasePlanPattern = new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
-  const plans = names(pd).filter(name => phasePlanPattern.test(name) && isFile(`${pd}/${name}`)).map(name => `${pd}/${name}`);
-  const summaries = plans.map(file => file.replace(/-PLAN\.md$/, '-SUMMARY.md')).filter(isFile);
+  const artifacts = names(pd).filter(name => (phasePlanPattern.test(name) || /-SUMMARY\.md$/i.test(name)) && isFile(`${pd}/${name}`));
+  const plans = artifacts.filter(name => phasePlanPattern.test(name));
+  const summaries = matchingSummaries(plans, artifacts).map(name => `${pd}/${name}`);
   let emitted = 0;
   const emit = (step: string, run: string, then: string, stop: string, note0: string): void => {
     // the steps a reviewer does: a reviewer that is the builder's own AI is said first (words, never a gate)

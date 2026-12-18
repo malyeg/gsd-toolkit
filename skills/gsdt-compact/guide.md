@@ -74,23 +74,20 @@ A move saves context only when readers stop loading the original.
    documentation tests and compare workflow steps, statuses and gates.
    Correct regressions or undo only your own affected edits, preserving
    concurrent work. Never reset the checkout.
-4. Verify the exact post-edit hashes with `gsdt-compact --complete <run-id>`.
-   Report the ID to the owner. For repeat checks, run
-   `gsdt-compact --audit --json --changes --full` at the same scope and depth.
-   Confirm the files and source still match what you verified. Save that
-   **post-edit** hash with `gsdt-compact --record <snapshot>` at the same
-   scope and depth. A plain audit hash records only Markdown and cannot
-   skip classification. Metadata stays in the worktree's Git directory.
-   Skip recording for partial reviews, unresolved findings or a changed
-   snapshot. Remove private temporary copies after verification.
+4. Verify post-edit hashes with `gsdt-compact --complete <run-id>`.
+   Report the ID. For short repeats, verify files and source against
+   `gsdt-compact --audit --json --changes --full`. Record its post-edit
+   hash with `gsdt-compact --record <snapshot>`. Keep scope and depth fixed.
+   Plain hashes cover Markdown only. Metadata stays in the worktree Git
+   directory. Never record partial reviews, unresolved findings or changed snapshots.
+   Remove private temporary copies after verification.
 
-Report changes and deferred items with evidence. Include checks, bytes and
-estimated tokens before/after, plus net savings for files actually loaded
-per session. Use observed usage including helpers for compaction cost if
-available. For N sessions estimate gross savings as N times per-session savings.
-Break-even sessions are total tokens spent divided by positive per-session
-savings, rounded up. Label estimates and leave unknown metrics unknown.
-Count newly extracted files in total storage even outside the original scope.
+Report changes, deferrals, evidence, checks, bytes and estimated tokens
+before/after. Include extracted files outside scope in storage totals.
+Count only files actually loaded for net per-session savings. Multiply by
+N for N sessions. Use observed compaction cost including helpers where
+available. Break-even sessions = ceiling(cost / positive per-session savings).
+Label estimates and leave unknowns unknown.
 
 ## Recovery
 

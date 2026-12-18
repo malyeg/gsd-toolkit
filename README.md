@@ -152,11 +152,10 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 | `gsdt-doctor` | Checks the repo's setup and names the fix for each finding. Prints findings, newer versions and notes that need action, plus one line counting the checks that passed; `--verbose` lists them all. `--json` for CI; `--fix` runs the safe fixes (incl. `git worktree prune` for stale worktree records) after asking. |
 | `gsdt-update` | Installs the latest toolkit from npm and the latest gsd-core. `--check` only compares. |
 
-Both views are read-only. Reply in the named session. Before resuming,
-check for open agents that local hooks may have missed. After an interruption,
-run `gsdt-list --recover 7` from the main checkout for phase 7's checkpoint,
-local changes and session status. For claimed phases, the queue points
-to this check before suggesting an attach command.
+Both views are read-only. Reply in the named session. For claimed phases
+the queue suggests a recovery check. For phase 7, run `gsdt-list --recover 7`
+from the main checkout to inspect the checkpoint, edits and sessions. Check for writers
+missed by hooks before attaching.
 
 Use `gsdt-list --schedule` to preview parallel work. Only the first wave is
 ready by dependency. Check for overlapping files and writers, then start
@@ -223,23 +222,19 @@ Semantic edits require independent review. Deletions of whole files,
 archival, requirement changes and conflicting decisions need explicit
 approval. Doctor and finish can suggest an audit. Neither launches one.
 
-For a mechanical report in a terminal, run `gsdt-compact --all --deep --json`.
-Ordinary snapshots cover the selected Markdown. For repeat checks, verify
-the output of `gsdt-compact --audit --json --changes` and save its hash
-with `gsdt-compact --record <snapshot>` at the same scope and depth.
-Rerun the same audit. An exact match returns a short
-`unchanged` result. Use `--full` when external decisions or ignored inputs
-change. New edits still need verification.
+Run `gsdt-compact --all --deep --json` for a mechanical report. Git supplies
+tracked and non-ignored untracked Markdown. The scanner skips symlinks
+and common dependency and build directories, estimates tokens as bytes
+divided by four, and checks relative Markdown links and repeated prose
+of 32+ characters. Unlinked documents may still have readers.
 
-The scanner uses Git's tracked and non-ignored untracked Markdown, skipping
-symlinks and common dependency and build directories. It estimates tokens
-as bytes divided by four. It checks relative Markdown file links and repeated
-prose of at least 32 characters. An unlinked document may still have readers.
-
-Only the agent handles `--apply` and `--auto`. After a verified batch it can
-record local hashes and dependency metadata under the worktree's Git directory.
-Later scans recheck files mechanically and narrow the agent's review using
-links and requirement IDs. See `gsdt-compact --help` for snapshot options.
+Only the agent handles `--apply` and `--auto`. Ordinary snapshots cover
+selected Markdown. For repeat checks, verify `gsdt-compact --audit --json --changes`
+and save its hash with `gsdt-compact --record <snapshot>` at the same scope
+and depth. Hashes and dependencies stay in the worktree's Git directory.
+Repeat scans check files, links and requirement IDs. Exact matches return
+`unchanged`. Use `--full` for changed external decisions or ignored inputs.
+Verify new edits. See `gsdt-compact --help` for snapshot options.
 
 Before approved edits the skill saves local Markdown originals, including
 uncommitted text, under the worktree's Git directory. Use

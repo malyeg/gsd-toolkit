@@ -21,7 +21,8 @@
 //    only for distinct keys; "02" and "2" tie, and Python's order there is
 //    hash-dependent (random per process). Here ties keep insertion order.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { eolOf } from './common.ts';
+import { eolOf, phaseFileNames } from './common.ts';
+import { planProgress } from './roadmap.ts';
 
 export const CORRUPT = 'corrupt';
 export const ADVISORY = 'advisory';
@@ -769,27 +770,29 @@ const isDirectory = (p: string): boolean => {
   }
 };
 
-/** count entries matching pathlib's `phases/*\/*<suffix>` (hidden names included) */
-function globCount(phasesDir: string, suffix: string): number {
-  let n = 0;
+// Pair within each phase so an orphan in another directory cannot count.
+function planningProgress(phasesDir: string): { done: number; total: number } {
+  const counts = { done: 0, total: 0 };
   let subs: string[];
   try {
     subs = readdirSync(phasesDir);
   } catch {
-    return 0;
+    return counts;
   }
   for (const sub of subs) {
     const dir = `${phasesDir}/${sub}`;
     if (!isDirectory(dir)) continue;
-    let names: string[];
+    let files: string[];
     try {
-      names = readdirSync(dir);
+      files = phaseFileNames(dir);
     } catch {
       continue;
     }
-    for (const name of names) if (name.endsWith(suffix)) n++;
+    const { done, total } = planProgress(files);
+    counts.done += done;
+    counts.total += total;
   }
-  return n;
+  return counts;
 }
 
 /** compute_truth: counters from the roadmap and the files on disk (null = no ROADMAP.md) */
@@ -815,8 +818,9 @@ export function computeTruth(planning: string): Truth | null {
   };
   const phasesDir = `${planning}/phases`;
   if (isDirectory(phasesDir)) {
-    truth['progress.total_plans'] = globCount(phasesDir, '-PLAN.md');
-    truth['progress.completed_plans'] = globCount(phasesDir, '-SUMMARY.md');
+    const counts = planningProgress(phasesDir);
+    truth['progress.total_plans'] = counts.total;
+    truth['progress.completed_plans'] = counts.done;
   }
   return truth;
 }
