@@ -13,8 +13,9 @@ Phases 1–2 were carried onto the release in `8bae182`.
 | 3 | Recover from interrupted phases | Verified locally | Identify the guarded next step, preserve edits and avoid duplicate writers |
 | 4 | Schedule independent work with dependencies | Verified locally | Block cycles, conflicting writers and unfinished prerequisites, preserve serial behavior |
 | 5 | Avoid repeating reviews on unchanged evidence | Verified locally | Invalidate on changed inputs, rules or missing evidence, retain required reviews |
+| 6 | Resolve the six Claude findings and two smaller notes | Verified locally | All 2,117 tests passed, token comparison complete and Claude re-review passed |
 
-**All five phases are complete on the local branch.** The task branch
+**All five planned phases and the review fixes are complete locally.** The task branch
 contains the full change set. Use `git log --oneline origin/main..HEAD`
 and `git diff --stat origin/main...HEAD` to inspect it. No push, merge,
 release, global installation or changes to running sessions were performed.
@@ -57,6 +58,69 @@ node --test --test-reporter=tap --test-concurrency=9 tests/node/*.test.ts tests/
 ```
 
 ## Verification log
+
+### Phase 6 review fixes
+
+The starting checkpoint `6de8084` passed 343 checks. New regressions then
+reproduced the review findings. The fixes are saved in `4beb0a2`.
+
+| Review item | Change | Check |
+|---|---|---|
+| Hidden writer | Match a lone `-pr` slug and padded phase IDs. Ignore a helper with an existing base branch. | Active sessions remain visible and hold recovery. |
+| Unsafe attach | The queue and board offer a live `--recover` check for claimed work. | Dirty or ambiguous worktrees receive no launch command. |
+| Lost review | Preserve the v0.30.0 evidence format where inputs match. Workflow wording alone does not invalidate a review. | Recovered a real release-format fixture and retained the owner stop. |
+| Orphan summary | Count only plan files with matching summaries. | List, doctor T027 and finish agree on incomplete and complete fixtures. |
+| Compact scope | Keep plain audit and matching record scoped to Markdown. Reserve source validation for repeat shortcuts. | Git trace confirms no repository-wide source listing for plain audit and matching record. |
+| Terminal controls | Clean user-controlled brief fields. | Escape sequences and embedded line breaks cannot overwrite or forge rows. |
+| Flag conflicts | Reject `--attention` with table formatting. | Checked both argument orders and the `-c` alias. |
+| Legacy evidence | Include ticket and story files. | Changed evidence blocks review reuse. |
+
+Claude Opus 5.5 reviewed the fixes and identified an unattached branch
+with no way to resume. It also requested stronger release evidence. In
+`1059dd1`, recovery checks Git for a sole, unambiguous, unattached branch
+before suggesting reattachment. Mismatched phase padding or a conflicting
+tag suppresses the suggestion. A lone `-pr` branch can also be a leftover
+helper. Inspect it before attaching. Recovery never deletes branches.
+
+An isolated copy of `cfbdbef` produced the digest pinned in the POSIX
+regression test. The new CLI also recovered a two-plan review written by
+that release. Previously untracked evidence such as a validation file,
+brief, ticket, story or stack choice requires a fresh review. STATE repair
+pairs files per phase. Mixed-case summaries work on case-sensitive disks.
+Keep executable plans in the canonical `<phase>-<number>-PLAN.md` format.
+Inventory counts other spellings that the guarded flow does not execute.
+
+Claude's final read-only review of `4beb0a2..1059dd1` found no concrete
+regressions and judged it OK to merge. The offline npm install passed
+recovery, scheduling and repeat-audit checks. No merge was performed.
+
+| Output measured with o200k_base | Before fixes | After fixes |
+|---|---:|---:|
+| Startup hook | 929 | 929 |
+| Full inventory, 20 phases | 3,192 | 3,192 |
+| Brief inventory, same fixture | 300 | 300 |
+| README | 7,168 | 7,151 |
+| Feature reference | 18,791 | 18,782 |
+| Compact guide | 1,476 | 1,471 |
+| Compact skill | 752 | 752 |
+
+All 46 rule outputs matched. The source CLI returned 11,300 tokens for
+the full repeated 101-file report and 17 for the verified shortcut
+(99.85% less output). The offline package returned 10,786 and 17.
+These measurements exclude reviewer usage and overall session cost.
+
+Full verification passed on both fix checkpoints. The first passed 2,113
+tests. The final run on `1059dd1` passed all 2,117 tests in 160 suites,
+including 14 new regression cases. There were no failures, skips or
+cancellations. Runs overlap. Typecheck and whitespace checks also passed.
+Tested on macOS with Node 24.22.1, GSD Core 1.18.0 and Chromium.
+Use the environment above to reproduce the final run.
+
+```sh
+node --test --test-concurrency=9 tests/node/*.test.ts tests/ts/*.test.ts tests/os/*.test.ts
+```
+
+### Earlier verification
 
 - **Phase 3** started on v0.30.0 with 306/306 checks passing and no skips.
   Startup was 929 tokens and the 20-phase brief 300. Three new tests failed
