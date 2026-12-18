@@ -157,6 +157,10 @@ check for open agents that local hooks may have missed. After an interruption,
 run `gsdt-list --recover 7` from the main checkout for phase 7's checkpoint,
 local changes and session status. It never starts or stops a writer.
 
+Use `gsdt-list --schedule` to preview parallel work. Only the first wave is
+ready by dependency. Check for overlapping files and writers, then start
+each selected phase in its own worktree. Rerun after prerequisites land.
+
 **Occasional use**
 
 | Command | What it does |

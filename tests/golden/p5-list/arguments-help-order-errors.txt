@@ -6,7 +6,7 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
-  gsdt-list (--attention | --recover <N>) [--json] [--repo <path>]
+  gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
@@ -17,6 +17,7 @@ OPTIONS
   --brief         all phases without borders, padding or clipping
   --attention     prioritized follow-ups (all repos: gsdt-board --attention)
   --recover <N>   inspect writers, edits and guarded checkpoint without launching
+  --schedule      preview parallel waves from explicit roadmap dependencies
   --milestones    archived and current versions, names, phase counts and ship dates
   --milestone <v> phases of one archived or current milestone (v1.0 or 1.0)
   --json          one object with repo, path, phases (n, title, plans
@@ -25,17 +26,14 @@ OPTIONS
   -h, --help      show this help
 
 COLUMNS
-  N         phase number — what gsdt-start -p <N> attaches to
-  PHASE     description from the '### Phase N:' heading in ROADMAP.md
+  N         phase number for gsdt-start -p <N>
+  PHASE     '### Phase N:' title in ROADMAP.md
   PLANS     plans executed/total (a matching SUMMARY marks a plan done),
             e.g. 5/6 · ✔ = all executed · — = none yet
   STAGE     furthest lifecycle step reached, from the phase's artifact files:
             spec → discuss → ui → plan → execute → verify → done
-            verify = all plans executed but ROADMAP's checklist row is not
-            ticked yet (gsd-core ticks it when /gsd-verify-work passes);
-            done = ticked.
-            A phase with no plan files is done when ROADMAP ticks it
-            (- [x] **Phase N): work done outside GSD, like a baseline.
+            verify = all plans executed, awaiting /gsd-verify-work
+            done = ROADMAP ticked, even for work without plan files
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
   "In flight" shows attached phase and batch worktrees, each phase's
@@ -63,7 +61,7 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
-  gsdt-list (--attention | --recover <N>) [--json] [--repo <path>]
+  gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
@@ -74,6 +72,7 @@ OPTIONS
   --brief         all phases without borders, padding or clipping
   --attention     prioritized follow-ups (all repos: gsdt-board --attention)
   --recover <N>   inspect writers, edits and guarded checkpoint without launching
+  --schedule      preview parallel waves from explicit roadmap dependencies
   --milestones    archived and current versions, names, phase counts and ship dates
   --milestone <v> phases of one archived or current milestone (v1.0 or 1.0)
   --json          one object with repo, path, phases (n, title, plans
@@ -82,17 +81,14 @@ OPTIONS
   -h, --help      show this help
 
 COLUMNS
-  N         phase number — what gsdt-start -p <N> attaches to
-  PHASE     description from the '### Phase N:' heading in ROADMAP.md
+  N         phase number for gsdt-start -p <N>
+  PHASE     '### Phase N:' title in ROADMAP.md
   PLANS     plans executed/total (a matching SUMMARY marks a plan done),
             e.g. 5/6 · ✔ = all executed · — = none yet
   STAGE     furthest lifecycle step reached, from the phase's artifact files:
             spec → discuss → ui → plan → execute → verify → done
-            verify = all plans executed but ROADMAP's checklist row is not
-            ticked yet (gsd-core ticks it when /gsd-verify-work passes);
-            done = ticked.
-            A phase with no plan files is done when ROADMAP ticks it
-            (- [x] **Phase N): work done outside GSD, like a baseline.
+            verify = all plans executed, awaiting /gsd-verify-work
+            done = ROADMAP ticked, even for work without plan files
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
   "In flight" shows attached phase and batch worktrees, each phase's
@@ -120,7 +116,7 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
-  gsdt-list (--attention | --recover <N>) [--json] [--repo <path>]
+  gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
@@ -131,6 +127,7 @@ OPTIONS
   --brief         all phases without borders, padding or clipping
   --attention     prioritized follow-ups (all repos: gsdt-board --attention)
   --recover <N>   inspect writers, edits and guarded checkpoint without launching
+  --schedule      preview parallel waves from explicit roadmap dependencies
   --milestones    archived and current versions, names, phase counts and ship dates
   --milestone <v> phases of one archived or current milestone (v1.0 or 1.0)
   --json          one object with repo, path, phases (n, title, plans
@@ -139,17 +136,14 @@ OPTIONS
   -h, --help      show this help
 
 COLUMNS
-  N         phase number — what gsdt-start -p <N> attaches to
-  PHASE     description from the '### Phase N:' heading in ROADMAP.md
+  N         phase number for gsdt-start -p <N>
+  PHASE     '### Phase N:' title in ROADMAP.md
   PLANS     plans executed/total (a matching SUMMARY marks a plan done),
             e.g. 5/6 · ✔ = all executed · — = none yet
   STAGE     furthest lifecycle step reached, from the phase's artifact files:
             spec → discuss → ui → plan → execute → verify → done
-            verify = all plans executed but ROADMAP's checklist row is not
-            ticked yet (gsd-core ticks it when /gsd-verify-work passes);
-            done = ticked.
-            A phase with no plan files is done when ROADMAP ticks it
-            (- [x] **Phase N): work done outside GSD, like a baseline.
+            verify = all plans executed, awaiting /gsd-verify-work
+            done = ROADMAP ticked, even for work without plan files
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
   "In flight" shows attached phase and batch worktrees, each phase's
@@ -184,7 +178,7 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
-  gsdt-list (--attention | --recover <N>) [--json] [--repo <path>]
+  gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
@@ -195,6 +189,7 @@ OPTIONS
   --brief         all phases without borders, padding or clipping
   --attention     prioritized follow-ups (all repos: gsdt-board --attention)
   --recover <N>   inspect writers, edits and guarded checkpoint without launching
+  --schedule      preview parallel waves from explicit roadmap dependencies
   --milestones    archived and current versions, names, phase counts and ship dates
   --milestone <v> phases of one archived or current milestone (v1.0 or 1.0)
   --json          one object with repo, path, phases (n, title, plans
@@ -203,17 +198,14 @@ OPTIONS
   -h, --help      show this help
 
 COLUMNS
-  N         phase number — what gsdt-start -p <N> attaches to
-  PHASE     description from the '### Phase N:' heading in ROADMAP.md
+  N         phase number for gsdt-start -p <N>
+  PHASE     '### Phase N:' title in ROADMAP.md
   PLANS     plans executed/total (a matching SUMMARY marks a plan done),
             e.g. 5/6 · ✔ = all executed · — = none yet
   STAGE     furthest lifecycle step reached, from the phase's artifact files:
             spec → discuss → ui → plan → execute → verify → done
-            verify = all plans executed but ROADMAP's checklist row is not
-            ticked yet (gsd-core ticks it when /gsd-verify-work passes);
-            done = ticked.
-            A phase with no plan files is done when ROADMAP ticks it
-            (- [x] **Phase N): work done outside GSD, like a baseline.
+            verify = all plans executed, awaiting /gsd-verify-work
+            done = ROADMAP ticked, even for work without plan files
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
   "In flight" shows attached phase and batch worktrees, each phase's
@@ -241,7 +233,7 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
-  gsdt-list (--attention | --recover <N>) [--json] [--repo <path>]
+  gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
@@ -252,6 +244,7 @@ OPTIONS
   --brief         all phases without borders, padding or clipping
   --attention     prioritized follow-ups (all repos: gsdt-board --attention)
   --recover <N>   inspect writers, edits and guarded checkpoint without launching
+  --schedule      preview parallel waves from explicit roadmap dependencies
   --milestones    archived and current versions, names, phase counts and ship dates
   --milestone <v> phases of one archived or current milestone (v1.0 or 1.0)
   --json          one object with repo, path, phases (n, title, plans
@@ -260,17 +253,14 @@ OPTIONS
   -h, --help      show this help
 
 COLUMNS
-  N         phase number — what gsdt-start -p <N> attaches to
-  PHASE     description from the '### Phase N:' heading in ROADMAP.md
+  N         phase number for gsdt-start -p <N>
+  PHASE     '### Phase N:' title in ROADMAP.md
   PLANS     plans executed/total (a matching SUMMARY marks a plan done),
             e.g. 5/6 · ✔ = all executed · — = none yet
   STAGE     furthest lifecycle step reached, from the phase's artifact files:
             spec → discuss → ui → plan → execute → verify → done
-            verify = all plans executed but ROADMAP's checklist row is not
-            ticked yet (gsd-core ticks it when /gsd-verify-work passes);
-            done = ticked.
-            A phase with no plan files is done when ROADMAP ticks it
-            (- [x] **Phase N): work done outside GSD, like a baseline.
+            verify = all plans executed, awaiting /gsd-verify-work
+            done = ROADMAP ticked, even for work without plan files
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
   "In flight" shows attached phase and batch worktrees, each phase's
@@ -361,7 +351,7 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
-  gsdt-list (--attention | --recover <N>) [--json] [--repo <path>]
+  gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
@@ -372,6 +362,7 @@ OPTIONS
   --brief         all phases without borders, padding or clipping
   --attention     prioritized follow-ups (all repos: gsdt-board --attention)
   --recover <N>   inspect writers, edits and guarded checkpoint without launching
+  --schedule      preview parallel waves from explicit roadmap dependencies
   --milestones    archived and current versions, names, phase counts and ship dates
   --milestone <v> phases of one archived or current milestone (v1.0 or 1.0)
   --json          one object with repo, path, phases (n, title, plans
@@ -380,17 +371,14 @@ OPTIONS
   -h, --help      show this help
 
 COLUMNS
-  N         phase number — what gsdt-start -p <N> attaches to
-  PHASE     description from the '### Phase N:' heading in ROADMAP.md
+  N         phase number for gsdt-start -p <N>
+  PHASE     '### Phase N:' title in ROADMAP.md
   PLANS     plans executed/total (a matching SUMMARY marks a plan done),
             e.g. 5/6 · ✔ = all executed · — = none yet
   STAGE     furthest lifecycle step reached, from the phase's artifact files:
             spec → discuss → ui → plan → execute → verify → done
-            verify = all plans executed but ROADMAP's checklist row is not
-            ticked yet (gsd-core ticks it when /gsd-verify-work passes);
-            done = ticked.
-            A phase with no plan files is done when ROADMAP ticks it
-            (- [x] **Phase N): work done outside GSD, like a baseline.
+            verify = all plans executed, awaiting /gsd-verify-work
+            done = ROADMAP ticked, even for work without plan files
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
   "In flight" shows attached phase and batch worktrees, each phase's

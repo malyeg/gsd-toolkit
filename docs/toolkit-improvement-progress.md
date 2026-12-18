@@ -11,11 +11,11 @@ Phases 1–2 were carried onto the release in `8bae182`.
 | 1 | Surface questions and follow-ups across repos | Verified locally | Board, CLI, browser and package checks, unchanged startup cost |
 | 2 | Reduce the cost of checking work before claiming | Verified locally | All phases, progress, branches, sessions and warnings retained, fewer measured tokens |
 | 3 | Recover from interrupted phases | Verified locally | Identify the guarded next step, preserve edits and avoid duplicate writers |
-| 4 | Schedule independent work with dependencies | Entry | Block cycles, conflicting writers and unfinished prerequisites, preserve serial behavior |
-| 5 | Avoid repeating reviews on unchanged evidence | Planned | Invalidate on changed inputs, rules or missing evidence, retain required reviews |
+| 4 | Schedule independent work with dependencies | Verified locally | Block cycles, conflicting writers and unfinished prerequisites, preserve serial behavior |
+| 5 | Avoid repeating reviews on unchanged evidence | Entry | Invalidate on changed inputs, rules or missing evidence, retain required reviews |
 
-**Resume at phase 4.** Build a read-only schedule from explicit dependencies
-in ROADMAP.md. Keep all launch and guard decisions with the existing workflow.
+**Resume at phase 5.** Check redundant plan review dispatch and verified
+repeat compact audits. Preserve all owner, independent and security reviews.
 
 Keep separate work on `gsdt-compact`
 and `mods/codex-cache-timer` intact, including shared rules and snapshots.
@@ -70,6 +70,17 @@ node --test --test-reporter=tap --test-concurrency=9 tests/node/*.test.ts tests/
   were unchanged. List help grew by eight tokens. A fresh fetch confirmed
   `cfbdbef` with `gsdt-compact` from `c317170`. Use this verified state as
   phase 4 entry. Each exit doubles as the next entry for identical code.
+- **Phase 4** repeated the 22 compact checks successfully. The three
+  schedule tests first failed on the missing flag. A fourth exposed example
+  checkboxes and ambiguous conditions unlocking work. All four tests passed
+  after fixes, including cycle detection, blocked descendants, claimed phases
+  and decimal IDs. Checked CI shard coverage and reviewed list help snapshots.
+  This is a read-only dependency preview. File overlap needs human inspection.
+  Exit and phase 5 entry passed 336/336 tests without skips, including
+  compact, recovery, schedule, browser, package and guard tests. Startup
+  stayed at 929 tokens, the brief at 300, and help fell from 721 to 686.
+  A repeat audit of 101 verified Markdown files returned 11,292 tokens even
+  with no files in the review set.
 
 - **Phase 1** added the attention queue, board filtering and bounded repo
   reads. On macOS and Node 24.22.1 the first full run had 2,073 passes,

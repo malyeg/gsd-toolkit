@@ -13,6 +13,7 @@ import path from 'node:path';
 import { git, isDir, isFile, lf, pendingTodos } from '../common.ts';
 import { attention, renderAttention } from '../attention.ts';
 import { phaseKey, recoverPhase, renderRecovery } from '../recovery.ts';
+import { renderSchedule, schedule, scheduleRoadmap } from '../schedule.ts';
 import { flowNext } from './flow-next.ts';
 import { DOMAIN_DIR, domainStatus } from '../domain.ts';
 import { ago, readSessions, type SessionNote, type SessionProvider, type SessionState } from '../sessions.ts';
@@ -23,7 +24,7 @@ const HELP = `gsdt-list — list GSD phases: number, description, plan progress,
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
-  gsdt-list (--attention | --recover <N>) [--json] [--repo <path>]
+  gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
@@ -34,6 +35,7 @@ OPTIONS
   --brief         all phases without borders, padding or clipping
   --attention     prioritized follow-ups (all repos: gsdt-board --attention)
   --recover <N>   inspect writers, edits and guarded checkpoint without launching
+  --schedule      preview parallel waves from explicit roadmap dependencies
   --milestones    archived and current versions, names, phase counts and ship dates
   --milestone <v> phases of one archived or current milestone (v1.0 or 1.0)
   --json          one object with repo, path, phases (n, title, plans
@@ -42,17 +44,14 @@ OPTIONS
   -h, --help      show this help
 
 COLUMNS
-  N         phase number — what gsdt-start -p <N> attaches to
-  PHASE     description from the '### Phase N:' heading in ROADMAP.md
+  N         phase number for gsdt-start -p <N>
+  PHASE     '### Phase N:' title in ROADMAP.md
   PLANS     plans executed/total (a matching SUMMARY marks a plan done),
             e.g. 5/6 · ✔ = all executed · — = none yet
   STAGE     furthest lifecycle step reached, from the phase's artifact files:
             spec → discuss → ui → plan → execute → verify → done
-            verify = all plans executed but ROADMAP's checklist row is not
-            ticked yet (gsd-core ticks it when /gsd-verify-work passes);
-            done = ticked.
-            A phase with no plan files is done when ROADMAP ticks it
-            (- [x] **Phase N): work done outside GSD, like a baseline.
+            verify = all plans executed, awaiting /gsd-verify-work
+            done = ROADMAP ticked, even for work without plan files
   WORKTREE  the phase's phase-<N>-* branch; ● = worktree attached
 
   "In flight" shows attached phase and batch worktrees, each phase's
@@ -596,19 +595,26 @@ export function buildFlight(main: string, branches: string[], batches: string[],
 /** What gsdt-list reads from a repo, before any rendering. Throws Die when the ROADMAP is missing. */
 export type Gathered = Omit<ListInput, 'termcols' | 'full' | 'show'>;
 
-export function gather(main: string, ms?: Milestone): Gathered {
+export function gather(main: string, ms?: Milestone, scheduleOnly = false): Gathered {
   const planning = `${main}/.planning`;
   const roadmap = ms ? ms.roadmap : `${planning}/ROADMAP.md`;
   if (!isFile(roadmap)) die(`${roadmap} not found — is GSD initialized here?`);
   // phase-* branches and which of them are attached as worktrees
-  const refs = (pat: string): string[] => lineList(git(main, ['for-each-ref', '--format=%(refname:short)', pat]).stdout);
+  const refs = (pat: string): string[] => {
+    const format = scheduleOnly ? '%(refname:strip=2)' : '%(refname:short)';
+    const r = git(main, ['for-each-ref', '--format=' + format, pat]);
+    if (scheduleOnly && r.status) die('cannot check phase branches');
+    return lineList(r.stdout);
+  };
   // an archived milestone's phases have landed: no branches, no batches
   const branches = ms ? [] : refs('refs/heads/phase-*');
   // gsdt-batch runs: batch-* branches, listed under the table
-  const batches = ms ? [] : refs('refs/heads/batch-*');
+  const batches = ms || scheduleOnly ? [] : refs('refs/heads/batch-*');
   const wt = new Map<string, string>();
   let cur = '';
-  for (const l of git(main, ['worktree', 'list', '--porcelain']).stdout.split('\n')) {
+  const worktrees = git(main, ['worktree', 'list', '--porcelain']);
+  if (scheduleOnly && worktrees.status) die('cannot check attached worktrees');
+  for (const l of worktrees.stdout.split('\n')) {
     if (l.startsWith('worktree ')) cur = l.slice(9);
     if (l.startsWith('branch ')) wt.set(l.slice(7).replace('refs/heads/', ''), cur);
   }
@@ -619,9 +625,9 @@ export function gather(main: string, ms?: Milestone): Gathered {
     wt,
     branches,
     batches,
-    todos: ms ? undefined : pendingTodos(main),
-    disputed: ms || !isDir(`${main}/${DOMAIN_DIR}`) ? [] : domainStatus(main, main).disputed,
-    ...(ms ? {} : { flight: buildFlight(main, branches, batches, wt, readSessions(main)) }),
+    todos: ms || scheduleOnly ? undefined : pendingTodos(main),
+    disputed: ms || scheduleOnly || !isDir(`${main}/${DOMAIN_DIR}`) ? [] : domainStatus(main, main).disputed,
+    ...(ms || scheduleOnly ? {} : { flight: buildFlight(main, branches, batches, wt, readSessions(main)) }),
     phasesRoot: ms ? ms.phasesRoot : `${planning}/phases`,
     ...(ms ? { milestone: ms.version } : {}),
   };
@@ -688,6 +694,7 @@ export function main(argv: string[]): number {
     let json = false;
     let focused = false;
     let recover: string | undefined;
+    let scheduling = false;
     let brief = false;
     let tableFormat = false;
     for (let i = 0; i < argv.length; ) {
@@ -714,6 +721,9 @@ export function main(argv: string[]): number {
         if (argv.length - i < 2 || (argv[i + 1] as string) === '') die('--milestone needs a version (e.g. v1.0; see gsdt-list --milestones)');
         milestone = argv[i + 1] as string;
         i += 2;
+      } else if (a === '--schedule') {
+        scheduling = true;
+        i++;
       } else if (a === '--recover') {
         if (recover !== undefined || !/^\d+(?:\.\d+)?$/.test(argv[i + 1] ?? '')) die('--recover needs one phase number');
         recover = argv[i + 1];
@@ -730,6 +740,7 @@ export function main(argv: string[]): number {
         i++;
       } else die(`unknown argument: ${a} (see gsdt-list --help)`);
     }
+    if (scheduling && (recover !== undefined || focused || brief || tableFormat || listMilestones || milestone !== undefined)) die('--schedule accepts only --repo and --json');
     if (recover !== undefined && (focused || brief || tableFormat || listMilestones || milestone !== undefined)) die('--recover accepts only --repo and --json');
     if (brief && (json || focused || listMilestones || tableFormat)) die('--brief cannot be combined with --json, --attention, --milestones, --compact or --full');
     if (focused && (listMilestones || milestone !== undefined)) die('--attention is for current work only, omit milestone options');
@@ -774,13 +785,19 @@ export function main(argv: string[]): number {
     }
     let g: Gathered;
     try {
-      g = gather(main, ms);
+      g = gather(main, ms, scheduling);
     } catch (e) {
       const f = ms ? ms.roadmap : `${planning}/ROADMAP.md`;
       // only a ROADMAP that cannot be read is reported as one; anything else keeps its own reason
       if (e instanceof Die || (e as NodeJS.ErrnoException).path !== f) throw e;
       err(`cannot read ${f}\n`);
       return (e as NodeJS.ErrnoException).code === 'EACCES' ? 13 : 255;
+    }
+    if (scheduling) {
+      const text = scheduleRoadmap(g.text);
+      const plan = schedule(text, listPhases({ ...g, text }).phases, g.branches, g.wt);
+      process.stdout.write(json ? JSON.stringify(plan) + '\n' : renderSchedule(plan));
+      return 0;
     }
     if (recover !== undefined) {
       const key = phaseKey(recover);
