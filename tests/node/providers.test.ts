@@ -655,6 +655,14 @@ describe('skill installs (gsdt-setup)', () => {
     assert.ok(existsSync(path.join(sk('claude'), 'gsdt-flow', 'SKILL.md')), r.out);
   });
   it('codex skills installed', () => assert.ok(existsSync(path.join(sk('codex'), 'gsdt-flow', 'SKILL.md'))));
+  it('design skill installed for both providers without a second parts file', () => {
+    setupRun(['--all-agents'], env('xdg-a'));
+    for (const provider of ['claude', 'codex']) {
+      const root = path.join(sk(provider), 'gsdt-design');
+      assert.ok(existsSync(path.join(root, 'SKILL.md')));
+      assert.ok(!existsSync(path.join(root, 'parts.md')));
+    }
+  });
   it('real skill directory preserved as backup', () => assert.ok(existsSync(path.join(sk('claude'), 'gsdt-flow.bak', 'user.txt'))));
   it('repeated skill install stays usable', () => {
     setupRun(['--agent', 'claude'], env('xdg-a'));
@@ -1019,7 +1027,7 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
   });
   it('gsdt-rules: unknown argument → exit 2', () => assert.equal(run('rules', ['--nope']).status, 2));
   it('gsdt-rules --help names the skill subcommand', () => assert.ok(run('rules', ['--help']).out.includes('gsdt-rules skill <name>')));
-  for (const name of ['gsdt-domain', 'gsdt-flow', 'gsdt-stack', 'gsdt-ux']) {
+  for (const name of ['gsdt-design', 'gsdt-domain', 'gsdt-flow', 'gsdt-stack', 'gsdt-ux']) {
     it(`gsdt-rules skill ${name}: prints the path of an existing SKILL.md`, () => {
       const r = run('rules', ['skill', name], { cwd: OUTSIDE });
       assert.equal(r.status, 0, r.out);

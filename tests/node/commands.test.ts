@@ -1384,7 +1384,7 @@ describe('gsdt-ui agree and screens — the flow skill matches --help', () => {
 describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requirements, one skill', () => {
   it('are commands: package.json bin, the launchers, --help', () => {
     const pkg = JSON.parse(read(path.join(PKG, 'package.json'))) as { bin: Record<string, string> };
-    is('33 commands', Object.keys(pkg.bin).length, 33);
+    is('34 commands', Object.keys(pkg.bin).length, 34);
     const lock = JSON.parse(read(path.join(PKG, 'package-lock.json'))) as { packages: Record<string, { bin?: Record<string, string> }> };
     for (const [c, sub] of [['gsdt-domain', 'domain'], ['gsdt-reqs', 'reqs'], ['gsdt-stack', 'stack'], ['gsdt-accept', 'accept'], ['gsdt-compact', 'compact'], ['gsdt-memory', 'memory']] as const) {
       is(`${c}: package.json bin`, pkg.bin[c], `dist/bin/${c}.js`);
@@ -1550,6 +1550,30 @@ describe('the flow skill stays small: each step\'s text comes from gsdt-rules st
   });
 });
 
+describe('screens and design names', () => {
+  it('gsdt-screens has its own help and delegates to gsdt-ui', () => {
+    const help = gsdt('gsdt-screens', ['--help']);
+    is('screens help exits 0', help.status, 0);
+    for (const sub of ['check', 'validate', 'audit', 'findings']) has(`screens help names ${sub}`, help.stdout, `gsdt-screens ${sub}`);
+    const old = gsdt('gsdt-ui', ['status']);
+    const alias = gsdt('gsdt-screens', ['status']);
+    is('same status code', alias.status, old.status);
+    is('same status output', alias.stdout, old.stdout);
+  });
+  it('gsdt-design loads the same parts as gsdt-ux, with layout named design before', () => {
+    for (const [name, old] of [['style', 'style'], ['layout', 'design'], ['validate', 'validate'], ['review', 'review'], ['audit', 'audit']]) {
+      const result = gsdt('gsdt-rules', ['skill', 'gsdt-design', '--part', name]);
+      const legacy = gsdt('gsdt-rules', ['skill', 'gsdt-ux', '--part', old]);
+      is(`${name}: exit`, result.status, 0);
+      is(`${old}: existing exit`, legacy.status, 0);
+      is(`${name}: shares the selected content`, result.stdout.slice(result.stdout.indexOf('\n## `')), legacy.stdout.slice(legacy.stdout.indexOf('\n## `')));
+    }
+    const invalid = gsdt('gsdt-rules', ['skill', 'gsdt-design', '--part', 'nope']);
+    is('unknown part', invalid.status, 64);
+    has('lists public names', invalid.stderr, 'style, layout, validate, review, audit');
+  });
+});
+
 describe('the domain and ux skills stay small: each part comes from gsdt-rules skill --part', () => {
   const KIB = 1024;
   // the part each skill's SKILL.md table names, with one sentence only that part (or a shared part of it) holds
@@ -1567,6 +1591,7 @@ describe('the domain and ux skills stay small: each part comes from gsdt-rules s
     'gsdt-ux': {
       style: 'One sample screen, three times.',
       design: 'Try the hardest job first.',
+      validate: 'Never let the designer sign their own review.',
       review: 'E1 is not yours to answer.',
       audit: 'Write a walk file',
     },

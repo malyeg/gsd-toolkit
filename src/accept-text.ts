@@ -84,7 +84,8 @@ Write the test scenarios you would walk before saying yes:
 - Made-up data starts with UAT (e.g. UAT Ada Lovelace): the test really changes the app's data.
 - Each scenario starts fresh on a page (a path from PAGES.md or one the pictures show), already
   signed in. Never write a password, a key, or {env:…}.
-- A step that checks a result is a "see:" line with the text the screen must show.
+- Use one visible label or cell per "see:" line. Combining several table cells into one
+  phrase can stop the walk. Check row position and relationships in the pictures.
 
 The steps, one per line, these verbs only:
 ${ACCEPT_STEPS.join('\n')}

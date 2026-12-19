@@ -1,0 +1,128 @@
+# Designing and reviewing screens
+
+Use **gsdt-design** for design decisions and independent reviews. Use
+**gsdt-screens** to run the browser checks, prepare review records and see what
+remains open.
+
+## Starting a phase
+
+The owner supplies goals, roles, business constraints, brand preferences and
+significant trade-offs. Reuse answers from earlier phases. The designer chooses
+routine interaction patterns and explains exceptions. For a list, test a short
+edit from a filtered, scrolled page. A single value often works inline. A few
+related changes can use a dialog. A side panel helps rapid comparison. A
+multi-section task can justify a page. Verify that cancelling and saving return
+to the expected item with the filters and keyboard focus intact.
+
+Load only the relevant [standards](../skills/gsdt-design/standards.md) with
+`gsdt-rules skill gsdt-design --part forms`. Other topics are `usability`,
+`visual`, `accessibility`, `scenarios` and `patterns`. For a complete stage,
+load `style`, `layout`, `validate`, `review` or `audit`.
+
+## What happens in the flow
+
+1. **Before specification**, finish the layout and sketch. Run
+   `gsdt-screens validate 5` for Phase 5. A missing record creates
+   `05-DESIGN-REVIEW.md` in the phase directory. The command returns 1 until
+   the review passes. Give a fresh reviewer the job, constraints, realistic
+   data and prototype. Withhold the rationale and known problems until the
+   first attempt. Record the evidence, address findings and rerun validation.
+2. **After specification**, compare the UI specification with the validated
+   interaction. For example, check that a proposed popup has not turned into
+   a form below the table. Record the checked decisions and any corrections
+   in `comparison:`. Replace `spec: pending` in the
+   review with the digest printed by validation after that comparison. Rerun
+   validation before agreement and planning.
+3. **After implementation**, run the usual screen check and picture review.
+   For walked jobs, C12 asks about short editors detached from their rows,
+   C13 flags long choice groups with distant actions, and C14 asks whether a
+   fixed overlay obscures the control just used. These observations prompt
+   investigation. Record what actually happens at the reported size.
+4. **Before acceptance**, run `gsdt-screens audit 5`. A fresh reviewer tries
+   unscripted variations of the job in a running app with isolated data. Try
+   a mistake, interruption, return and repeat. Compare summaries with detail
+   views. Exercise keyboard navigation and relevant languages and sizes.
+   Describe the unscripted route and result under `exploration:` in
+   `05-UX-AUDIT.md` and rerun the command. If the reviewer or browser is
+   unavailable, leave the audit open. Owner acceptance follows this review.
+5. **Check progress** with `gsdt-screens findings 5`. It reads both records
+   without creating them. A missing or incomplete stage remains visible.
+
+The commands validate recorded evidence. The agent coordinates independent
+review and browser exploration. A command alone cannot establish reviewer
+independence, the truth of an observation or permission for an exception.
+
+## Recording findings
+
+Keep the generated keys. Write one concrete observation per prompt, explaining
+any inapplicable check. Use `findings: none` with an empty Findings section
+when no issues were found. Otherwise use `findings: listed` and put one row
+per issue after the heading. Avoid extra pipes and table separators.
+
+```text
+findings: listed
+
+## Findings
+D1 | high | /rooms | Edit row 2 on page 8 | form opened below 30 rows | lost current record | use dialog | fixed | keyboard retest returned focus to row 2 on page 8
+D2 | low | /rooms | Clear search | count remained dim | hard to scan | increase contrast | open | pending
+```
+
+Critical, high and medium issues block progress while open. Low issues and
+suggestions remain visible. A fixed issue needs retest evidence. An accepted
+exception needs an explicit owner decision in the last column in the form
+`owner: name: decision and reason`. Waiving the final gallery does not resolve
+findings. Keep existing rows when updating a review. Retest affected tasks
+before copying a new input, specification or capture digest into the record.
+
+## Compatibility
+
+New layout templates include `design-review: required`. Existing layouts
+can opt in by adding that line or starting validation. An existing design
+review also activates the checks. Keep using `gsdt-ui` and `gsdt-ux` where
+already configured. The older skill calls the layout part `design`. Flow
+instructions may use either command name. Projects with `ui_gates = off`
+retain that setting. An owner-authorized skipped check with no prior audit
+does not create a live audit. Record that absence of coverage.
+
+For an existing application outside a phase use `gsdt-screens walk jobs.md`
+and the audit guidance. This produces a local walk report without changing
+phase records. Never submit live business data during exploration.
+
+## Testing a return to work
+
+Exercise both sides of a transition in a single job. The example assumes a
+test directory with a search field and an entry that opens a detail view.
+Adapt the actions to the application. Keep the user's task and normal route
+intact. The walker never adds navigation or data changes on its own.
+
+```text
+### T2: Return to filtered rooms
+start: /rooms
+at: 375
+height: 667
+budget: 4
+- fill: Find a room = West
+- click: West wing
+- press: Tab
+- click: Back to rooms
+```
+
+Use a second task with `at: 768` for a tablet. Each task can set one optional
+height from 320 to 1600 CSS pixels. The example changes only the walked task.
+Page screenshots and acceptance scenarios retain their standard sizes.
+
+| Question | Measured observation | Reviewer's follow-up |
+| --- | --- | --- |
+| C15 | A typed form field disappeared and returned empty or reverted | Confirm whether save, cancel or a change of scope explains the reset. Check for silent loss on Back. |
+| C16 | A search field or filter reverted after returning | Verify selection, pagination, scroll position and keyboard focus as well. |
+| C17 | Two visible, explicitly linked summaries disagree on a machine-readable number or date | Compare the same record, effective date and draft state. Read free-text summaries separately. |
+| C18 | After a key press, the focused control's center is obscured or outside the viewport, or focus is outside a visible modal | Inspect the focus indicator and keyboard path, including Escape and return. |
+| C19 | A page declaring a known RTL language starts with left-to-right main content | Check the actual language, mixed-direction labels, alignment and navigation order. |
+
+State checks require a secure or loopback browser context, an observed edit
+and a uniquely identifiable field. Per-walk comparisons use ephemeral salted
+digests. Neither the values nor digests are included in these questions.
+Underlying screenshots and written task steps can still contain entered data.
+Use test data and keep captures private. These checks skip sign-in and the
+owner test. If C12–C19 questions change, rerun `look` even if the pictures are
+unchanged. Prior answers are shown for reference and require a fresh judgment.

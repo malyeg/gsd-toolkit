@@ -1,6 +1,6 @@
 ---
 name: gsdt-ux
-description: "Make screens easy for the people who use them. Four uses. style: three clearly different styles of one sample screen to pick from, then the style page. design: before the sketch, agree the user and the 1–3 jobs and choose the pattern (popup or own page, dropdown or search, confirm or undo). review: judge each walked job against the ease rules. audit: walk existing screens with gsdt-ui walk and list the fixes. Use when gsdt-flow-next's design-system, layout or ui-look step names it, when the user wants style options, says a screen is hard to use or confusing, or asks which UI pattern to use."
+description: "Make screens easy for the people who use them. Five uses. style: three clearly different styles of one sample screen to pick from, then the style page. design: before the sketch, agree the user and the 1–3 jobs and choose the pattern (popup or own page, dropdown or search, confirm or undo). validate: independent review before planning. review: judge each walked job against the ease rules. audit: walk existing screens with gsdt-ui walk and list the fixes. Use when gsdt-flow-next's design-system, layout or ui-look step names it, when the user wants style options, says a screen is hard to use or confusing, or asks which UI pattern to use."
 ---
 
 # gsdt-ux — screens that are easy to use
@@ -14,7 +14,7 @@ the verify walk; "does it do what was agreed" to the owner test after the look
 
 <!-- part-menu -->
 Start it through the active provider's skill mechanism (Claude:
-`/gsdt-ux style | design | review | audit …`; Codex: `$gsdt-ux …`).
+`/gsdt-ux style | design | validate | review | audit …`; Codex: `$gsdt-ux …`).
 For a direct invocation, pick the part from the table. A flow step names the
 part it needs. Run that command to load the shared rules and the selected part.
 
@@ -22,6 +22,7 @@ part it needs. Run that command to load the shared rules and the selected part.
 |---|---|---|---|
 | style | the look, picked by eye; the style page | `design-system` | `gsdt-rules skill gsdt-ux --part style` |
 | design | the user and the jobs before the sketch | `layout` | `gsdt-rules skill gsdt-ux --part design` |
+| validate | independent review before planning | — | `gsdt-rules skill gsdt-ux --part validate` |
 | review | judge the walked jobs after the build | `ui-look` | `gsdt-rules skill gsdt-ux --part review` |
 | audit | screens that already exist | — | `gsdt-rules skill gsdt-ux --part audit` |
 <!-- /part-menu -->

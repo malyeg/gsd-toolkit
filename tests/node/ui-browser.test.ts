@@ -334,6 +334,27 @@ test('a job is walked: a picture after each step, a strip on the sheet, ease lin
   has('status: the ease lines are open', g(['status', '7']).out, 'open        ui-look');
 });
 
+test('C12 C13 C14: layout evidence is advisory and distinguishes inline or modal editors', { skip: NO_BROWSER }, () => {
+  layout('pages: /good.html', 'main_button: none', '', '## Tasks', '',
+    '### T1: Distant editor', 'start: /ease.html', 'budget: 2', 'at: 1440',
+    '- click: Ouvrir', '- see: Nom',
+    '### T2: Inline editor', 'start: /ease.html?mode=inline', 'budget: 1', 'at: 1440',
+    '- click: Ouvrir',
+    '### T3: Dialog editor', 'start: /ease.html?mode=dialog', 'budget: 1', 'at: 1440',
+    '- click: Ouvrir',
+    '### T4: Long options', 'start: /ease.html?mode=grid', 'budget: 1', 'at: 1440',
+    '- click: Ouvrir', '- see: Choix',
+    '### T5: Overlay', 'start: /ease.html?mode=overlay', 'budget: 1', 'at: 1440',
+    '- click: Ouvrir');
+  is('diagnostics do not fail the check', check(), 0);
+  is('C12 detects the distant short editor once', finds('Questions', 'Q[0-9]* | T1 | 1440 | C12 | step 1'), 1);
+  is('C12 excludes inline and dialog editors', finds('Questions', 'Q[0-9]* | T[23] | 1440 | C12'), 0);
+  is('C13 detects the long option grid once', finds('Questions', 'Q[0-9]* | T4 | 1440 | C13 | step 1'), 1);
+  is('C13 counts the 30 choices without their hidden form proxies', finds('Questions', 'Q[0-9]* | T4 | 1440 | C13 | step 1: 30 options'), 1);
+  is('C14 detects a newly covering overlay', finds('Questions', 'Q[0-9]* | T5 | 1440 | C14 | step 1'), 1);
+  fileHasnt('diagnostics contain no form values', CHECK, 'private-sample');
+});
+
 test('a step that cannot be done, a job over its budget, and the questions', { skip: NO_BROWSER }, () => {
   const jobs = ['', '## Tasks', '',
     '### T1: Broken', 'start: /flow.html', 'budget: 3', 'at: 375', '- click: New visit', '- click: Submit now', '- see: never',
@@ -630,3 +651,33 @@ test('gsdt-accept audit: real pictures, a real walk, the files in --out, nothing
 });
 
 test.after(() => { for (const s of servers) s.stop(); });
+
+test('C18 checks keyboard focus on short screens and leaves unobscured focus alone', { skip: NO_BROWSER }, () => {
+  layout('pages: /good.html', 'main_button: none', '## Tasks',
+    '### T1: Short phone', 'start: /responsive.html?cover', 'at: 375', 'height: 667', 'budget: 1', '- press: Tab',
+    '### T2: Regular phone', 'start: /responsive.html?cover', 'at: 375', 'budget: 1', '- press: Tab',
+    '### T3: Small unobstructed', 'start: /responsive.html', 'at: 375', 'height: 667', 'budget: 1', '- press: Tab');
+  is('advisories leave the check green', check(), 0);
+  is('only the short covered view needs inspection', finds('Questions', 'Q[0-9]* | T1 | 375 | C18 | step 1'), 1);
+  is('regular and unobstructed views are quiet', finds('Questions', 'Q[0-9]* | T[23] | 375 | C18'), 0);
+  fileHas('short height is visible in the report', CHECK, '375×667');
+});
+
+test('C19 asks about an RTL language rendered left to right at tablet width', { skip: NO_BROWSER }, () => {
+  layout('pages: /good.html', 'main_button: none', '## Tasks',
+    '### T1: Wrong direction', 'start: /responsive.html?wrong', 'at: 768', 'budget: 1', '- press: Tab',
+    '### T2: Correct direction', 'start: /responsive.html', 'at: 768', 'budget: 1', '- press: Tab');
+  is('direction is advisory', check(), 0);
+  is('one question per affected walk', finds('Questions', 'Q[0-9]* | T1 | 768 | C19'), 1);
+  is('correct direction is quiet', finds('Questions', 'Q[0-9]* | T2 | 768 | C19'), 0);
+});
+
+test('C15–C17 bind state questions to the correct walk and step', { skip: NO_BROWSER }, () => {
+  layout('pages: /good.html', 'main_button: none', '## Tasks',
+    '### T1: Resume work', 'start: /state.html?lost', 'at: 768', 'budget: 5',
+    '- fill: Rechercher = product', '- click: Ouvrir', '- fill: Note = sample', '- click: Retour', '- click: Ouvrir');
+  is('advisory only', check(), 0);
+  for (const [code, step] of [['C15', 5], ['C16', 4], ['C17', 0]]) {
+    is('one question from ' + code, finds('Questions', 'Q[0-9]* | T1 | 768 | ' + code + ' | step ' + step), 1);
+  }
+});

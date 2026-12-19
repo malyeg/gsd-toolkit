@@ -510,6 +510,8 @@ test('the width: the first of the phase\'s first job, else 375; the secret names
 
 test('the briefs: a business owner who never saw the code; the strict answer forms', () => {
   const t = testsBrief({ n: '7', read: '07-SPEC.md', thin: false, domain: true, room: '', max: ACCEPT_MAX });
+  assert.match(t, /one visible label or cell per "see:" line/i);
+  assert.match(t, /check row position and relationships in the pictures/i);
   for (const s of ['business owner of phase 7', 'never seen its code', 'REQUIREMENTS.md', 'JOBS.md', 'PAGES.md', 'pictures/', 'domain/',
     'Work only there; open no other path', 'At most 15 scenarios', 'starts with UAT', 'never', '{env:…}', '## Scenarios', '### A1:', 'req: "', 'start: /',
     '## Cannot test on a screen', 'the way it most often goes wrong', 'Do not edit or create any file']) assert.ok(t.includes(s), s);

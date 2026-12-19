@@ -98,6 +98,32 @@ base = develop
 <3561 chars sha1 9d27b099437428030029bc9cce0c2918b43abb44>
 ### skills/gsdt-compact/guide.md
 <7065 chars sha1 36588c7c6e77ed2159d3e7d12849fff449d814ad>
+### skills/gsdt-design/SKILL.md
+---
+name: gsdt-design
+description: "Design, validate, review and audit screens for ease of use. Use for style choices, user jobs and layout patterns before sketching, independent review of proposed screens, judging built screens, or auditing screens already in use."
+---
+
+# gsdt-design â screens that are easy to use
+
+Start through your provider's skill mechanism (Claude: `/gsdt-design style | layout | validate | review | audit â¦`, Codex: `$gsdt-design â¦`). For direct use, pick the part from the table. Run its command to load the shared design rules and the selected part.
+
+| part | what | run |
+|---|---|---|
+| style | the look, picked by eye | `gsdt-rules skill gsdt-design --part style` |
+| layout | the user and jobs before the sketch | `gsdt-rules skill gsdt-design --part layout` |
+| validate | independent review of the proposed screens | `gsdt-rules skill gsdt-design --part validate` |
+| review | judge the walked jobs after the build | `gsdt-rules skill gsdt-design --part review` |
+| audit | screens that already exist | `gsdt-rules skill gsdt-design --part audit` |
+
+Run the current part again after compaction or `/clear`.
+
+Load individual standards with `gsdt-rules skill gsdt-design --part <topic>`.
+Available topics are `usability`, `forms`, `visual`, `accessibility`, `scenarios`
+and `patterns`. Apply the guidance to the task and record justified exceptions.
+
+### skills/gsdt-design/standards.md
+<16315 chars sha1 c41eb9a30e3b51c4c24622f8fd74e6a7e5891c8e>
 ### skills/gsdt-doctor/SKILL.md
 <8774 chars sha1 845af52b437a711d1af3c01449b862cd6ffc5e17>
 ### skills/gsdt-domain/SKILL.md
@@ -105,9 +131,9 @@ base = develop
 ### skills/gsdt-domain/parts.md
 <35839 chars sha1 f3658dbd9acc42d2e2b17b2f2f00fef8e2343191>
 ### skills/gsdt-flow/SKILL.md
-<12251 chars sha1 037ceb7f8c3aec1da319be7b9652eb5b82e96816>
+<12263 chars sha1 2aecb1b732519185d510134a6beb5bef866c5c2e>
 ### skills/gsdt-flow/steps.md
-<25309 chars sha1 266df74b52d2d74095aa518d4645e45fff9126b4>
+<26356 chars sha1 d74f5b28eba3a33aa17212c8b61b4ba94e3a0e38>
 ### skills/gsdt-idea/SKILL.md
 <5185 chars sha1 798d9436ec0623b6ee7b0e93424e77fc4f72e9d9>
 ### skills/gsdt-stack/SKILL.md
@@ -115,8 +141,8 @@ base = develop
 ### skills/gsdt-tracker/SKILL.md
 <3456 chars sha1 4531e7f58a754c264cba57819f3abdb958f72352>
 ### skills/gsdt-ux/SKILL.md
-<3458 chars sha1 8092d0c4f0434d0389fe1a2bcf952c9ea90072c4>
+<3616 chars sha1 229d43d8fc12457b213ba3ed9b18320ddae3bbb4>
 ### skills/gsdt-ux/parts.md
-<20350 chars sha1 f4a8aa057e295059ee021581de3d2e6f156cff6d>
+<24833 chars sha1 1d3a55bc82a6b7a68cb601dc36990046698ab568>
 ### skills/gsdt-worktrees/SKILL.md
 <12376 chars sha1 9047db2f977a4890ee0fc92502e9808c821cbf0e>

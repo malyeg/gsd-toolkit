@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Ease</title>
+<style>
+body { font: 16px sans-serif; margin: 16px; }
+td { height: 85px; } button, input { font: inherit; }
+form { padding: 12px; }
+label.tile, button[role="radio"] { display: block; height: 100px; }
+input.proxy { position: absolute; transform: translateY(-100%); opacity: 0; pointer-events: none; width: 100px; height: 100px; }
+#cover { position: fixed; inset: 0; background: #eee; z-index: 10; }
+[hidden] { display: none !important; }
+</style>
+<main>
+<table><tbody id="rows"><tr><td><button id="trigger">Ouvrir</button></td></tr></tbody></table>
+<form id="editor" hidden><label>Nom <input value="private-sample"></label><button type="button">Valider</button></form>
+<dialog id="modal"></dialog>
+<form id="options" hidden><fieldset id="tiles"><legend>Choix</legend></fieldset><button type="button">Continuer</button></form>
+<div id="cover" hidden>Message</div>
+</main>
+<script>
+const mode = new URLSearchParams(location.search).get('mode');
+for (let i = 0; i < 24; i++) rows.insertAdjacentHTML('beforeend', '<tr><td>Article</td></tr>');
+for (let i = 0; i < 15; i++) tiles.insertAdjacentHTML('beforeend', '<label class="tile"><input type="radio" name="choice"> Option</label>');
+// Composite radio widgets keep a native proxy in the form for submission.
+for (let i = 0; i < 15; i++) tiles.insertAdjacentHTML('beforeend', '<button type="button" role="radio" aria-checked="false">Option</button><input class="proxy" type="radio" name="choice" aria-hidden="true" tabindex="-1">');
+trigger.onclick = () => {
+  if (mode === 'grid') options.hidden = false;
+  else if (mode === 'overlay') cover.hidden = false;
+  else {
+    if (mode === 'inline') trigger.parentElement.append(editor);
+    if (mode === 'dialog') { modal.append(editor); modal.showModal(); }
+    editor.hidden = false;
+  }
+};
+</script></html>

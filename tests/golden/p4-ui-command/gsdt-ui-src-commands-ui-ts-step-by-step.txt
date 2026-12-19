@@ -1563,6 +1563,7 @@ filled
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -1668,6 +1669,7 @@ filled
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -1773,6 +1775,7 @@ filled
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -1885,6 +1888,7 @@ filled
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -1953,6 +1957,7 @@ budget: 3
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -2012,7 +2017,7 @@ agreed      nospec  (.planning/phases/05.1-patch/05.1-UI-AGREED.md)
 check       missing  (.planning/phases/05.1-patch/05.1-UI-CHECK.md)
 look        missing  (.planning/phases/05.1-patch/05.1-UI-LOOK.md)
 approval    missing  (.planning/phases/05.1-patch/05.1-UI-APPROVAL.md)
-open        ui-check: the rendered pages were never checked (no 05.1-UI-CHECK.md)
+open        design-validate: missing 05.1-DESIGN-REVIEW.md
 
 --- stderr
 
@@ -2061,6 +2066,7 @@ filled
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -2129,6 +2135,7 @@ budget: 3
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -2188,7 +2195,7 @@ agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       missing  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    missing  (.planning/phases/05-shop/05-UI-APPROVAL.md)
-open        ui-check: the rendered pages were never checked (no 05-UI-CHECK.md)
+open        design-validate: missing 05-DESIGN-REVIEW.md
 
 --- stderr
 
@@ -2237,6 +2244,7 @@ filled
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -2305,6 +2313,7 @@ budget: 3
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -2406,6 +2415,7 @@ filled
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -2474,6 +2484,7 @@ budget: 3
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -2533,7 +2544,7 @@ agreed      nospec  (.planning/phases/05-shop/05-UI-AGREED.md)
 check       missing  (.planning/phases/05-shop/05-UI-CHECK.md)
 look        missing  (.planning/phases/05-shop/05-UI-LOOK.md)
 approval    missing  (.planning/phases/05-shop/05-UI-APPROVAL.md)
-open        ui-check: the rendered pages were never checked (no 05-UI-CHECK.md)
+open        design-validate: missing 05-DESIGN-REVIEW.md
 
 --- stderr
 
@@ -2582,6 +2593,7 @@ filled
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -2650,6 +2662,7 @@ budget: 3
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -2751,6 +2764,7 @@ filled
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -2819,6 +2833,7 @@ budget: 3
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -2920,6 +2935,7 @@ filled
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -2988,6 +3004,7 @@ budget: 3
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -3097,6 +3114,7 @@ pages: /, /cart
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -3206,6 +3224,7 @@ pages: /, /cart
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -3321,6 +3340,7 @@ pages: /, /cart
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -3434,6 +3454,7 @@ skipped: no browser on this box
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -3555,6 +3576,7 @@ skipped: no browser on this box
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -3681,6 +3703,7 @@ The rendered pages were not checked. The user accepted that:
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -3814,6 +3837,7 @@ The rendered pages were not checked. The user accepted that:
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -3939,6 +3963,7 @@ The rendered pages were not checked. The user accepted that:
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -4064,6 +4089,7 @@ The rendered pages were not checked. The user accepted that:
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -4202,6 +4228,7 @@ The rendered pages were not checked. The user accepted that:
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -4348,6 +4375,7 @@ The rendered pages were not checked. The user accepted that:
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -4488,6 +4516,7 @@ The rendered pages were not checked. The user accepted that:
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -4635,6 +4664,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -4788,6 +4818,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -4941,6 +4972,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -5116,6 +5148,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -5299,6 +5332,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -5484,6 +5518,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -5675,6 +5710,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -5872,6 +5908,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -6076,6 +6113,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -6287,6 +6325,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -6505,6 +6544,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -6723,6 +6763,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -6961,6 +7002,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -7195,6 +7237,7 @@ None.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -7460,6 +7503,7 @@ None.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -7722,6 +7766,7 @@ None.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -7984,6 +8029,7 @@ None.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -8245,6 +8291,7 @@ unchecked: 0
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -8512,6 +8559,7 @@ unchecked: 0
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -8774,6 +8822,7 @@ unchecked: 0
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -9036,6 +9085,7 @@ unchecked: 0
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -9280,6 +9330,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -9521,6 +9572,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -9782,6 +9834,7 @@ None.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -10026,6 +10079,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -10287,6 +10341,7 @@ None.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -10533,6 +10588,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -10777,6 +10833,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -11038,6 +11095,7 @@ None.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -11282,6 +11340,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -11526,6 +11585,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -11770,6 +11830,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -12014,6 +12075,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -12275,6 +12337,7 @@ None.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -12514,6 +12577,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -12759,6 +12823,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -13008,6 +13073,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -13249,6 +13315,7 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -13510,6 +13577,7 @@ None.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -13814,6 +13882,7 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -14125,6 +14194,7 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -14429,6 +14499,7 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -14732,6 +14803,7 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -15043,6 +15115,7 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -15349,6 +15422,7 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -15660,6 +15734,7 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -15975,6 +16050,7 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -16297,6 +16373,7 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -16619,6 +16696,7 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -16939,6 +17017,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -17266,6 +17345,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -17588,6 +17668,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -17915,6 +17996,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -18243,6 +18325,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -18563,6 +18646,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -18884,6 +18968,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -19211,6 +19296,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -19538,6 +19624,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -19865,6 +19952,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -20190,6 +20278,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -20520,6 +20609,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -20850,6 +20940,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -21173,6 +21264,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -21494,6 +21586,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -21797,6 +21890,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -22081,6 +22175,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -22365,6 +22460,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -22657,6 +22753,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -22945,6 +23042,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -23273,6 +23371,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -23652,6 +23751,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -24038,6 +24138,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -24424,6 +24525,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -24802,6 +24904,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -25180,6 +25283,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -25558,6 +25662,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -25938,6 +26043,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -26316,6 +26422,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -26699,6 +26806,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -27078,6 +27186,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -27460,6 +27569,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -27838,6 +27948,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:
@@ -28215,6 +28326,7 @@ capture: capB
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:

@@ -14,6 +14,7 @@
 //    only trailing whitespace is dropped (flow-next's fm() drops all of it);
 //  - uiLookState compares answer text by BYTE length (`LC_ALL=C awk length`);
 //  - awk's `==` on two numeric-looking strings is numeric (lookKeys widths).
+import { inspectReview, reviewRequired } from './design-review.ts';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -346,7 +347,7 @@ export function uiScreensText(n: string, answer: 'yes' | 'no', by: string): stri
 
 export interface TaskStep { verb: string; arg: string }
 export interface TaskDef {
-  id: string; name: string; start: string; budget: number | null; at: number[]; steps: TaskStep[];
+  id: string; name: string; start: string; budget: number | null; at: number[]; height?: number; steps: TaskStep[];
   /** accept mode only: the requirement a scenario tests (`req:`) */
   req?: string;
 }
@@ -449,12 +450,15 @@ export function uiTasksText(text: string, opts: { accept?: boolean } = {}): Task
     }
     if (cur === null) continue;
     const who = cur.id === 'sign-in' ? 'Sign in' : cur.id;
-    const kv = (accept ? /^(start|budget|at|req):[ \t]*(.*)$/ : /^(start|budget|at):[ \t]*(.*)$/).exec(l);
+    const kv = (accept ? /^(start|budget|at|req):[ \t]*(.*)$/ : /^(start|budget|at|height):[ \t]*(.*)$/).exec(l);
     if (kv) {
       const v = kv[2] as string;
       if (kv[1] === 'start') cur.start = v;
       else if (accept) {
         if (kv[1] === 'req') cur.req = v.trim();
+      } else if (kv[1] === 'height') {
+        if (cur.height === undefined && /^\d+$/.test(v) && Number(v) >= 320 && Number(v) <= 1600 && who !== 'Sign in') cur.height = Number(v);
+        else bad(`${who}: height: use one whole number from 320 to 1600 per task`);
       } else if (kv[1] === 'budget') {
         if (/^[0-9]+$/.test(v) && Number(v) >= 1) cur.budget = Number(v);
         else bad(`${who}: budget: must be a number of actions (1 or more), not "${v}"`);
@@ -880,12 +884,20 @@ export function uiLookRepeat(file: string): { text: string; lines: number; oks: 
   return n * 10 > oks * 4 ? { text: top, lines: n, oks } : null;
 }
 
+// Question numbers can be reused for different checks on identical pictures.
+// Keep older captures without these advisory checks compatible.
+export function uiProbeDigest(check: string): string {
+  const rows = uiCheckList(check, 'Questions').filter(row => /^C1[2-9]$/.test(splitPipe(row)[3] ?? ''));
+  return rows.length ? createHash('sha256').update(JSON.stringify(rows)).digest('hex') : '';
+}
+
 /** gsd_ui_look_state */
 export function uiLookState(checkout: string, pdir: string, p: string): LookState {
   const f = `${pdir}/${p}-UI-LOOK.md`;
   if (!isFile(f)) return 'missing';
   const cap = uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture');
   if (cap === '' || uiFm(f, 'capture') !== cap) return 'stale';
+  if (uiFm(f, 'probes') !== uiProbeDigest(`${pdir}/${p}-UI-CHECK.md`)) return 'stale';
   const want = new Set<string>();
   let n = 0;
   for (const k of uiLookKeys(checkout, pdir, p)) {
@@ -974,6 +986,13 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
       default:
         return `ui-look|open|${p}-UI-LOOK.md has lines without an answer`;
     }
+    if (reviewRequired(pdir, p)) {
+      const audit = inspectReview(checkout, pdir, p, 'audit');
+      if (audit.problem) return 'ux-audit|open|' + audit.problem;
+    }
+  }
+  if (cs === 'skipped' && reviewRequired(pdir, p) && isFile(`${pdir}/${p}-UX-AUDIT.md`)) {
+    return 'ui-check|open|a previous audit needs a current check and retest';
   }
   if (uiFm(`${pdir}/${p}-UI-APPROVAL.md`, 'gallery')) {
     const review = uiReviewProblem(pdir, p, cs);
@@ -993,6 +1012,10 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
 /** gsd_ui_step_cmd — the command that closes a step ('' for an unknown step) */
 export function uiStepCmd(step: string, n: string): string {
   switch (step) {
+    case 'design-validate':
+      return `gsdt-screens validate ${n}`;
+    case 'ux-audit':
+      return `gsdt-screens audit ${n}`;
     case 'ui-check':
       return `gsdt-ui check ${n}`;
     case 'ui-look':
@@ -1026,7 +1049,8 @@ export function uiFinishGate(mainCheckout: string, branch: string, worktree: str
   if (gates === 'off') return { ok: true, stderr: '' };
   if (!uiPhaseScreens(pd, p)) return { ok: true, stderr: '' };
   if (!previouslyRequired && uiExempt(worktree, pd, p)) return { ok: true, stderr: '' };
-  const gate = uiGate(worktree, pd, p);
+  const issue = reviewRequired(pd, p) ? inspectReview(worktree, pd, p, 'validate').problem : '';
+  const gate = issue ? 'design-validate|open|' + issue : uiGate(worktree, pd, p);
   if (gate === '') return { ok: true, stderr: '' };
   const why = gate.slice(gate.lastIndexOf('|') + 1);
   const cmd = uiStepCmd(gate.slice(0, gate.includes('|') ? gate.indexOf('|') : undefined), n);
@@ -1231,6 +1255,7 @@ export function uiLayoutTemplate(file: string, n: string): void {
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
+design-review: required
 user:
 sketch:
 pages:

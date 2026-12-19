@@ -22,7 +22,8 @@ import type { PhasePlace } from '../domain-cli.ts';
 import { GSD_GEMINI_GONE, providerGone, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, reviewerFor, reviewerKnown, reviewerPick, reviewerRun, sessionProvider, shellQuote } from '../provider.ts';
 import { relUnder } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
-import { uiCheckState, uiField, uiFm, uiTasks } from '../ui.ts';
+import { inspectReview, reviewRequired } from '../design-review.ts';
+import { uiCheckState, uiField, uiFm, uiGate, uiStepCmd, uiTasks } from '../ui.ts';
 import { acceptWalk, pagesWalk, resolveUrl } from './ui.ts';
 
 export const HELP = `
@@ -143,6 +144,14 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
     throw new Quit(3);
   }
   if (step.state === 'none') die(`phase ${n} has no owner test: ${step.why}`);
+  if (reviewRequired(pd, p)) {
+    const issue = inspectReview(top, pd, p, 'validate').problem;
+    if (issue) die(`gsdt-screens validate ${n} — ${issue}`);
+    const [action, , reason] = uiGate(top, pd, p).split('|');
+    if (action === 'ui-check' || action === 'ui-look' || action === 'ux-audit') {
+      die(`${uiStepCmd(action, n)} — ${reason}`);
+    }
+  }
   const rv = reviewerFor(main, sessionProvider());
   const rp = rv.reviewer;
   const fallback = o.printBrief || o.from !== '';

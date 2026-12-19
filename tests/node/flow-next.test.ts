@@ -317,7 +317,11 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   edit(LAYOUT, (l) => (/^pages:/.test(l) ? 'pages: /, /cart' : l));
   assert.equal(`${ustep()}/${count(out('5', U), /^stop=make the jobs under ## Tasks .* exact.*T1 has no start:.*\(and 1 more\)/)}`, 'layout/1', 'the drafted job is not exact yet → layout, names what is missing');
   edit(LAYOUT, (l) => (l === '- click: Buy' ? 'start: /\nbudget: 1\n- click: Buy\n- see: Bought' : l));
-  assert.equal(ustep(), 'ui-phase', 'user + exact jobs + sketch chosen + pages → ui-phase');
+  assert.equal(ustep(), 'design-validate', 'new layouts need a design review before ui-phase');
+  assert.equal(urun(), 'gsdt-screens validate 5');
+  // Existing layouts without the new policy keep their pre-review workflow.
+  edit(LAYOUT, l => l.startsWith('design-review:') ? null : l);
+  assert.equal(ustep(), 'ui-phase', 'legacy user + exact jobs + sketch chosen + pages → ui-phase');
   assert.equal(
     count(out('5', U), /^note=follow \.planning\/design\/DESIGN\.md and \.planning\/phases\/05-shop\/05-LAYOUT\.md/),
     1,

@@ -156,6 +156,8 @@ rc=1
 -> <W>/pkg/bin/gsdt-reqs
 ### ibin/gsdt-rules
 -> <W>/pkg/bin/gsdt-rules
+### ibin/gsdt-screens
+-> <W>/pkg/bin/gsdt-screens
 ### ibin/gsdt-setup
 -> <W>/pkg/bin/gsdt-setup
 ### ibin/gsdt-stack

@@ -13,6 +13,7 @@
 //  - `pages:` entries are split on commas and blanks (no globbing);
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
+import { inspectReview, prepareReview, reviewRequired } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -44,6 +45,7 @@ import {
   uiLayoutTemplate,
   uiLookAnswers,
   uiLookKeys,
+  uiProbeDigest,
   uiLookState,
   uiMinFont,
   uiPageHash,
@@ -291,6 +293,9 @@ function run(argv: string[]): number {
     case 'shots':
     case 'status':
     case 'walk':
+    case 'validate':
+    case 'audit':
+    case 'findings':
       break;
     case '':
       err(usage());
@@ -523,7 +528,36 @@ function run(argv: string[]): number {
     throw new Quit(2);
   };
 
+  const reviews = reviewRequired(PD, P) && uiGates(repoDir) !== 'off';
+  const designProblem = (): string => reviews ? inspectReview(repoDir, PD, P, 'validate').problem : '';
+  const liveReview = () => {
+    const audit = inspectReview(repoDir, PD, P, 'audit');
+    if (audit.problem) return audit;
+    // The capture in the record can still match a check from an older build.
+    const state = uiCheckState(repoDir, PD, P);
+    return state === 'passed' ? audit : { ...audit, problem: `screen check is ${state}. Run gsdt-screens check ${N}` };
+  };
   switch (sub) {
+    case 'findings':
+    case 'validate':
+    case 'audit': {
+      if (sub === 'validate' && !['ok', 'skip'].includes(uiLayoutState(repoDir, PD, P))) die(`finish ${rel(LAYOUT)} before validation`);
+      if (sub === 'audit' && uiCheckState(repoDir, PD, P) !== 'passed') die(`run gsdt-screens check ${N} first`);
+      let open = false;
+      for (const kind of ['validate', 'audit'] as const) {
+        if (sub !== 'findings' && sub !== kind) continue;
+        const review = kind === 'audit' ? liveReview() : inspectReview(repoDir, PD, P, kind);
+        if (sub !== 'findings' && !isFile(review.file)) {
+          try { prepareReview(repoDir, review); } catch (e) { die(String(e)); }
+          echo(`Created ${rel(review.file)}. Run gsdt-rules skill gsdt-design --part ${kind} and complete the independent review.`);
+          return 1;
+        }
+        echo(`${rel(review.file)} — ${review.problem || 'complete'}`);
+        for (const row of review.rows) echo('  ' + row);
+        if (review.problem) open = true;
+      }
+      return open ? 1 : 0;
+    }
     case 'layout':
       if (isFile(LAYOUT)) {
         echo(`• ${rel(LAYOUT)} already exists — state: ${uiLayoutState(repoDir, PD, P)}`);
@@ -551,6 +585,8 @@ function run(argv: string[]): number {
     case 'agree': {
       if (!isFile(SPEC_MD)) die(`no ${rel(SPEC_MD)}: there are no screens to agree yet — run /gsd-ui-phase ${N} first`);
       if (gitIgnored(repoDir, AGREED_MD)) die(`${rel(AGREED_MD)} is git-ignored: it would be lost with the worktree`);
+      const issue = designProblem();
+      if (issue) die(`${issue}. Run gsdt-screens validate ${N}`);
       const deviation = uiPlanDeviationProblem(PD, P);
       if (deviation) die(deviation);
       writeFileSync(AGREED_MD, uiAgreeText(N, P, domainHashFile(SPEC_MD), oneLine(BY)));
@@ -568,7 +604,9 @@ function run(argv: string[]): number {
       out(`look        ${uiLookState(repoDir, PD, P)}  (${rel(LOOK_MD)})\n`);
       out(`approval    ${uiApprovalState(PD, P)}  (${rel(APPROVAL_MD)})\n`);
       if (isFile(SHOTS_MD)) out(`screenshots ${uiShotsState(PD, P)}  (${rel(SHOTS_MD)}, gsdt-ui shots)\n`);
-      if (UA.open) out(`open        ui-agree: ${UA.why}\n`);
+      const issue = designProblem();
+      if (issue) out(`open        design-validate: ${issue}\n`);
+      else if (UA.open) out(`open        ui-agree: ${UA.why}\n`);
       else if (uiExempt(repoDir, PD, P)) out('open        nothing — the UI review of this phase is already on the base branch\n');
       else {
         const gate = uiGate(repoDir, PD, P);
@@ -594,7 +632,7 @@ function run(argv: string[]): number {
         if (isFile(sheet)) {
           if (uiFm(CHECK_MD, 'status') === 'passed') {
             const step = uiGate(repoDir, PD, P).split('|')[0];
-            const ready = step !== 'ui-check' && step !== 'ui-look' && visualReviewProblem() === '';
+            const ready = step !== 'ui-check' && step !== 'ui-look' && step !== 'ux-audit' && !designProblem() && visualReviewProblem() === '';
             sheet = approvalGallery(ready ? 'show' : 'preview').sheet;
           }
         } else if (uiFm(CHECK_MD, 'status') === 'passed' && uiFm(APPROVAL_MD, 'status') === 'approved' && uiApprovalState(PD, P) === 'ok') {
@@ -723,7 +761,8 @@ function run(argv: string[]): number {
         die(`no passed check yet — run: gsdt-ui check ${N}`);
     }
     const cap = uiFm(CHECK_MD, 'capture');
-    if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap) {
+    const probes = uiProbeDigest(CHECK_MD);
+    if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap && uiFm(LOOK_MD, 'probes') === probes) {
       echo(`• ${rel(LOOK_MD)} is for this capture (${cap}) — state: ${uiLookState(repoDir, PD, P)}`);
       return 0;
     }
@@ -740,7 +779,7 @@ function run(argv: string[]): number {
     };
     const shotsBase = path.basename(SHOTS_DIR);
     const rules = uiRules(repoDir);
-    let t = `---\ncapture: ${cap}\n---\n\n# Phase ${N} UI look\n\n`;
+    let t = `---\ncapture: ${cap}\n${probes ? 'probes: ' + probes + '\n' : ''}---\n\n# Phase ${N} UI look\n\n`;
     t += 'Open each picture below and answer every line after its colon with one of:\n\n';
     t += '    ok — <what you saw>          fixed — <what was wrong, what changed>\n';
     t += '    bad — <what is wrong>        n/a — <why the rule does not apply>\n\n';
@@ -834,6 +873,12 @@ function run(argv: string[]): number {
   }
 
   function doApprove(): number {
+    if (reviews) {
+      const audit = liveReview();
+      const skip = uiCheckState(repoDir, PD, P) === 'skipped' && !isFile(audit.file);
+      const issue = (!skip && audit.problem) || designProblem();
+      if (issue) die(`${issue}. Run gsdt-screens findings ${N}`);
+    }
     const who = git(repoDir, ['config', 'user.name']).stdout.replace(/\n+$/, '') || 'unknown';
     if (waiving) {
       writeFileSync(

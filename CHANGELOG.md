@@ -7,6 +7,13 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.35.0
+
+- **The new `gsdt-design` skill guides screen design from layout through live review.** It covers routine choices such as when to edit a row inline, open a dialog or use a separate page, and how to preserve the user's place after saving or cancelling.
+- New screen layouts require an independent design review before the UI specification, a comparison against that specification and a live UX audit before acceptance. Use `gsdt-screens validate`, `audit` and `findings` to track the reviews. Open medium, high and critical findings block progress. Fixes need retest evidence.
+- Browser checks now flag potential problems with detached editors, hard-to-reach actions, lost form and filter state, conflicting summaries, keyboard focus and right-to-left layouts. Set an optional task height to test shorter screens.
+- Existing layouts can opt in with `design-review: required`. The `gsdt-ui` command and `gsdt-ux` skill remain available. See the [design review guide](https://github.com/malyeg/gsd-toolkit/blob/v0.35.0/docs/design-review.md).
+
 ## 0.34.0
 
 - **Phase completion checks now block a merge or PR when verification is stale, GSD Core cannot confirm completion, or acceptance checks remain open.** `gsdt-finish` keeps the worktree and checks the combined tree again before each push. Legacy reports without a verification fingerprint or recorded UAT results retain the previous warning behavior.

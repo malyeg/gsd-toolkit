@@ -5,7 +5,7 @@ description: "Drive one GSD phase through the provider-neutral resumable order. 
 
 # gsdt-flow — one phase, in order, resumable
 
-Start this installed skill through the active provider's supported mechanism.
+Use the active provider’s skill mechanism.
 Claude may use `/gsdt-flow [<N>] [--auto]`; Codex uses `$gsdt-flow [<N>] [--auto]`. The phase number is
 optional: with none, `<N>` is the number in the current branch `phase-<N>-*`
 (precondition 1) — take it from there and never ask the user for it. The shell
@@ -87,7 +87,7 @@ read the whole steps file; that one part is all the step needs.
 | uses this skill | for the steps |
 |---|---|
 | `gsdt-domain` (`--part`) | `study`, `draft`, `gap-review` (review), `approve` (sheet), `keep`, `acceptance` (accept) |
-| `gsdt-ux` (`--part`) | `design-system` (style), `layout` (design), `ui-look` (review) |
+| `gsdt-design` (`--part`) | `design-system` (style), `layout`, `design-validate` (validate), `ui-look` (review), `ux-audit` (audit) |
 | `gsdt-stack` | `stack` |
 
 At the end of a step:

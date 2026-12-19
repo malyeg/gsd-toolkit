@@ -18,8 +18,8 @@ before(() => installPackage());
 after(() => cleanup());
 
 describe('the installed package', () => {
-  it('ships 33 commands, each a shim in the prefix', () => {
-    assert.equal(COMMANDS.length, 33);
+  it('ships 34 commands, each a shim in the prefix', () => {
+    assert.equal(COMMANDS.length, 34);
     for (const c of COMMANDS) assert.ok(existsSync(path.join(BIN, WIN ? `${c}.cmd` : c)), c);
   });
   for (const c of COMMANDS) {
@@ -35,6 +35,13 @@ describe('the installed package', () => {
       }
     });
   }
+  it('gsdt-design loads the packaged standards and validation rules', () => {
+    for (const [part, expected] of [['forms', /Forms and task surfaces/], ['validate', /independent review before planning/]] as const) {
+      const result = gsdt('gsdt-rules', ['skill', 'gsdt-design', '--part', part]);
+      assert.equal(result.status, 0, result.out);
+      assert.match(result.stdout, expected);
+    }
+  });
   it('gsdt-derive-port gives a number', () => {
     const r = gsdt('gsdt-derive-port', ['300']);
     assert.equal(r.status, 0, r.out);

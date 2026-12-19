@@ -47,7 +47,7 @@ Usage:
                            print the SHA-256 of the packaged skill
   gsdt-rules skill <name> --part <part>
                            one part of a skill split into SKILL.md and
-                           parts.md (gsdt-domain, gsdt-ux): the shared
+                           parts.md (gsdt-domain, gsdt-design, gsdt-ux): the shared
                            SKILL.md text, then the part, then the shared
                            parts that apply to it. An unknown part, or a
                            skill with no parts.md, exits 64.
@@ -230,7 +230,22 @@ const skillBody = (text: string): string => text
   .replace(/^<!-- part-menu -->\n[\s\S]*?^<!-- \/part-menu -->\n+/m, '');
 
 function skillPartMain(name: string, part: string): number {
-  const file = skillFileOf(name);
+  const design = name === 'gsdt-design';
+  const references = new Map([
+    ['usability', 'Interaction and usability'], ['forms', 'Forms and task surfaces'],
+    ['visual', 'Visual quality and density'], ['accessibility', 'Accessibility and internationalization'],
+    ['scenarios', 'Audit with realistic conditions'], ['patterns', 'Reusable anti-patterns'],
+  ]);
+  if (design && references.has(part)) {
+    const source = path.join(path.dirname(skillFileOf(name)), 'standards.md');
+    const text = readFileSync(source, 'utf8').replace(/\r\n/g, '\n');
+    const section = text.split(/^(?=## )/m).find(s => s.startsWith('## ' + references.get(part) + '\n'));
+    if (!section) { err(`gsdt-rules: missing design reference ${part}\n`); return 1; }
+    out(section.trimEnd() + '\n');
+    return 0;
+  }
+  const selected = design && part === 'layout' ? 'design' : part;
+  const file = skillFileOf(design ? 'gsdt-ux' : name);
   const pfile = path.join(path.dirname(file), 'parts.md');
   if (!isFile(pfile)) {
     err(`gsdt-rules: skill ${name} has no parts; print the whole skill: gsdt-rules skill ${name}\n`);
@@ -245,13 +260,14 @@ function skillPartMain(name: string, part: string): number {
     err(`gsdt-rules: could not read ${pfile} (${(e as Error).message})\n`);
     return 1;
   }
-  const own = parts.filter((p) => p.name !== '' && p.name === part);
+  const own = parts.filter((p) => p.name !== '' && p.name === selected);
   if (own.length === 0) {
-    const known = parts.map((p) => p.name).filter((n) => n !== '');
+    const known = parts.map((p) => p.name === 'design' && design ? 'layout' : p.name).filter((n) => n !== '');
+    if (design) known.push(...references.keys());
     err(`gsdt-rules: skill ${name} --part <part>: ${part === '' ? 'a part is needed' : `no part named ${part}`}; the parts are ${known.join(', ')}\n`);
     return 64;
   }
-  out([`${body.trimEnd()}\n`, ...own, ...parts.filter((p) => p.applies.includes(part))].map((p) => (typeof p === 'string' ? p : p.text)).join('\n'));
+  out([`${body.trimEnd()}\n`, ...own, ...parts.filter((p) => p.applies.includes(selected))].map((p) => (typeof p === 'string' ? p : p.text)).join('\n'));
   return 0;
 }
 

@@ -52,9 +52,13 @@ The look is picked by eye first, then written down. Run `run=` when there is one
 
 The job comes before the screen. Run `run=` when there is one (`gsdt-ui layout <N>`, later `gsd-sketch`), then do what `stop=` asks, in this order: agree with the user who uses the screens and the 1–3 jobs they come to do, and write them in `user:` and under `## Tasks` of `<P>-LAYOUT.md` (the `gsdt-ux` skill, part "design", says how); sketch the main job as a click-through; a fresh helper (`gsdt-rules helper`) tries the hardest job with one mistake on the two best variants and the owner sees what happened (`gsdt-ux`, "Try the hardest job first"); the user tries the variants and picks the winner; write its folder in `sketch:`, the URL paths in `pages:` (plus `url:` for the app, e.g. `http://localhost:{port:3100}`, when the project has several apps), and make each task exact (`start:`, `budget:`, the steps as the winner has them); then commit. `sketch: skip <reason>` and `tasks: none <reason>` only when the user agrees; the reason says who said it; a skip drops only the sketch — `user:`, the tasks and `pages:` are still asked for, and `gsdt-ui check` walks the tasks.
 
+## `design-validate`
+
+Run `gsdt-screens validate <N>`. Exit 1 keeps the review open. Ask a fresh reviewer to try the sketch, then follow `gsdt-rules skill gsdt-design --part validate` to record evidence and findings. Resolve significant issues before the specification. Once drafted, compare the UI spec to the validated choices and resolve deviations before updating its fingerprint. Rerun until clean, then commit the record. Preserve earlier findings on refresh.
+
 ## `ui-phase`
 
-Invoke/follow `gsd-ui-phase <N>`, following `note=` (DESIGN.md and the chosen sketch). Start it at once — never ask whether to run it. Before asking for agreement on a narrow-screen promise the sketch has not demonstrated, use the smallest browser prototype that tests it. Check the narrowest required viewport, the required enlarged text, and the longest realistic content. Record the measurements and any resulting spec change. The yes to the screens is the next step, `ui-agree`.
+Invoke/follow `gsd-ui-phase <N>`, following `note=` (DESIGN.md and the chosen sketch). Start it at once — never ask whether to run it. Before asking for agreement on a narrow-screen promise the sketch has not demonstrated, use the smallest browser prototype that tests it. Check the narrowest required viewport, the required enlarged text, and the longest realistic content. Record the measurements and any resulting spec change. Reconcile the specification with any design review before `ui-agree`.
 
 ## `ui-agree`
 
@@ -91,6 +95,10 @@ Start the app in this worktree (its dev script), then run `gsdt-ui check <N>`. I
 ## `ui-look`
 
 Run `gsdt-ui look <N>`. Open **every** picture named in `<P>-UI-LOOK.md` (read the image file) and answer every line: `ok — <what you saw>`, `fixed — …`, `bad — <what is wrong>`, `n/a — <why>`. Write what is in the picture, not what the code should produce. A walked job (`## T1 at 375px`) has ease lines (`- E1:` …): judge them from its pictures in order; E1 is answered by a fresh helper that saw only the user, the job and the pictures (the `gsdt-ux` skill, part "review"; how to start one: `gsdt-rules helper`), never by you: if no helper can run, tell the user and stop. A `bad` line means: fix the page, run `gsdt-ui check <N>` again, then `gsdt-ui look <N>`. Commit the file.
+
+## `ux-audit`
+
+Run `gsdt-screens audit <N>`. Exit 1 creates or identifies an incomplete review. Send a fresh reviewer only the user, goals, permitted test environment and scope. Have them explore without a scripted sequence. Follow `gsdt-rules skill gsdt-design --part audit`. Record evidence in `<P>-UX-AUDIT.md`, then run `gsdt-screens findings <N>`. Fix and retest blockers using TDD before the owner test. After a change, rerun the flow to refresh the capture and affected checks. Keep prior findings and record the results before changing any fingerprints.
 
 ## `acceptance`
 

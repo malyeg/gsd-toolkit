@@ -20,6 +20,8 @@
 // task may repeat (bin/gsdt-ui writes it from <P>-LAYOUT.md and .gsd.conf).
 // `task` and `signin` hold one JSON object each (src/ui.ts TaskDef).
 import { captureDigest } from './capture.ts';
+import { createStateObserver } from './ui-state-probes.ts';
+import { inspectLayout, rememberAction } from './ui-probes.ts';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -115,7 +117,7 @@ export interface Job {
   c11?: { unchecked?: string; listed?: string };
 }
 export interface Step { verb: string; arg: string }
-export interface Task { id: string; name: string; start: string; budget: number | null; at: number[]; steps: Step[] }
+export interface Task { id: string; name: string; start: string; budget: number | null; at: number[]; height?: number; steps: Step[] }
 export interface Waiver { check: string; page: string; size: string; target: string; reason: string; used?: boolean }
 /** what a page paints: each color (#rrggbb) and each font (the first family asked for), with one element that uses it */
 export interface Palette { colors: Record<string, { target: string; count: number }>; fonts: Record<string, { target: string; count: number }> }
@@ -144,7 +146,8 @@ export function readJob(file: string): Job {
     let t: any;
     try { t = JSON.parse(text); } catch { return cannot(`the job file's ${what} is not JSON`); }
     if (!t || typeof t.id !== 'string' || typeof t.start !== 'string' || !Array.isArray(t.steps)) cannot(`the job file's ${what} has no id, start or steps`);
-    return { id: t.id, name: String(t.name ?? ''), start: t.start, budget: typeof t.budget === 'number' ? t.budget : null, at: Array.isArray(t.at) ? t.at.map(Number) : [], steps: t.steps.map((x: any) => ({ verb: String(x.verb), arg: String(x.arg) })) };
+    return { id: t.id, name: String(t.name ?? ''), start: t.start, budget: typeof t.budget === 'number' ? t.budget : null, at: Array.isArray(t.at) ? t.at.map(Number) : [],
+      ...(Number.isInteger(t.height) && t.height >= 320 && t.height <= 1600 ? { height: t.height } : {}), steps: t.steps.map((x: any) => ({ verb: String(x.verb), arg: String(x.arg) })) };
   };
   j.tasks = j.task.map((t: string) => task(t, 'task'));
   if (j.signin) j.signIn = task(j.signin, 'signin');
@@ -716,7 +719,7 @@ function fieldTarget(page: PwPage, name: string): PwLocator {
 }
 
 /** do one step; throws StepFail with the reason in the user's words. Returns notes for the look, and whether "nothing changed" may be asked. */
-async function doStep(page: PwPage, step: Step, secrets: Array<[string, string]>, ms: number): Promise<{ notes: string[]; plain: boolean }> {
+async function doStep(page: PwPage, step: Step, secrets: Array<[string, string]>, ms: number, probe = false): Promise<{ notes: string[]; plain: boolean }> {
   const notes: string[] = [];
   const one = async (loc: PwLocator, name: string, what: string): Promise<PwHandle> => {
     const seen = await visibleOnes(loc, ms);
@@ -731,6 +734,7 @@ async function doStep(page: PwPage, step: Step, secrets: Array<[string, string]>
     case 'click': {
       const name = unq(step.arg);
       const h = await one(clickTarget(page, name), name, 'called');
+      if (probe) await h.evaluate(rememberAction).catch(() => {});
       const tag = String(await h.evaluate((n: any) => n.tagName).catch(() => ''));
       await tried(h.click({ timeout: ms }), 'it could not be clicked (covered, or disabled?)');
       // a native checkbox, radio or option changes no markup: never ask "nothing changed" for it
@@ -739,12 +743,14 @@ async function doStep(page: PwPage, step: Step, secrets: Array<[string, string]>
     case 'fill': {
       const [field, value] = fieldValue(step.arg);
       const h = await one(fieldTarget(page, field), field, 'a field called');
+      if (probe) await h.evaluate(rememberAction).catch(() => {});
       await tried(h.fill(withEnv(value, secrets), { timeout: ms }), 'it could not be typed into');
       return { notes, plain: false };
     }
     case 'select': {
       const [field, value] = fieldValue(step.arg);
       const h = await one(fieldTarget(page, field), field, 'a field called');
+      if (probe) await h.evaluate(rememberAction).catch(() => {});
       await tried(h.selectOption({ label: withEnv(value, secrets) }, { timeout: ms }), `"${value}" could not be chosen`, ' (a drop-down that is not a <select>: use two click: steps)');
       return { notes, plain: false };
     }
@@ -821,6 +827,17 @@ async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, h
   page.on('console', (m) => { if (m.type() === 'error' && w.listed.length < 20) w.listed.push({ check: 'C6', msg: cell(redact(`console error at ${at}: ${m.text()}`, secrets)) }); });
   let lastHash = '';
   const drifted = new Set<string>();
+  const observeState = createStateObserver();
+  const diagnose = async (n: number, action = 'start'): Promise<void> => {
+    if (job.mode === 'accept') return;
+    const [layout, state] = await Promise.all([
+      page.evaluate(inspectLayout, action).catch(() => []),
+      observeState(page, action).catch(() => []),
+    ]);
+    for (const q of [...layout, ...state]) {
+      w.asked.push({ check: q.check, msg: cell(`step ${n}: ${q.msg}`) });
+    }
+  };
   const picture = async (n: number, label: string, dropSame: boolean): Promise<void> => {
     const file = job.mode === 'accept' ? `${t.id.toLowerCase()}-${n}.png` : `task-${t.id.toLowerCase()}-${width}-${n}.png`;
     try {
@@ -848,14 +865,15 @@ async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, h
     await page.addStyleTag({ content: NO_MOTION }).catch(() => {});
     await page.evaluate(watch).catch(() => {});
     await quiet(page, live, rest);
-    await picture(0, `start ${t.start}`, false);
+    await diagnose(0);
+    await picture(0, `start ${t.start}${t.height ? ' (' + width + '×' + height + ')' : ''}`, false);
     for (const [i, s] of t.steps.entries()) {
       const n = i + 1;
       at = `step ${n} ${stepLabel(s)}`;
       const urlBefore = page.url();
       await page.evaluate(watch).catch(() => {});
       let r: { notes: string[]; plain: boolean };
-      try { r = await doStep(page, s, secrets, ms); } catch (e) {
+      try { r = await doStep(page, s, secrets, ms, job.mode !== 'accept'); } catch (e) {
         if (!(e instanceof StepFail)) throw e;
         add('C9', at, e.message);
         await picture(n, `stopped: ${stepLabel(s)}`, false);
@@ -871,6 +889,7 @@ async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, h
         if (took >= SLOW_MS) w.asked.push({ check: 'C9', msg: cell(`step ${n} (${stepLabel(s)}): the page took ${(took / 1000).toFixed(1)} s to answer — does the user see that it is working?`) });
         if (r.plain && changes === 0 && page.url() === urlBefore) w.asked.push({ check: 'C9', msg: cell(`step ${n} (${stepLabel(s)}): nothing changed on the page after it — does the user see a result?`) });
       }
+      await diagnose(n, s.verb);
       // a see: that changed nothing adds no picture to a check; the owner test keeps one per step, so the
       // judge sees each see: that was found (its brief promises a picture after each step)
       await picture(n, stepLabel(s), s.verb === 'see' && job.mode !== 'accept');
@@ -1042,7 +1061,11 @@ export async function runJob(jobFile: string): Promise<number> {
       }
       // the jobs come after the pages: a walk changes the app's data
       for (const t of j.tasks) {
-        for (const size of SIZES) if ((t.at.length ? t.at : [375, 1440]).includes(size[0])) walks.push(await walk(browser, j, conf, t, size));
+        for (const size of SIZES) {
+          if (!(t.at.length ? t.at : [375, 1440]).includes(size[0])) continue;
+          const height = j.mode === 'accept' ? size[1] : t.height ?? size[1];
+          walks.push(await walk(browser, j, conf, t, [size[0], height]));
+        }
       }
     } finally { await browser.close(); }
     if (!shots.some((s) => s.file) && !walks.some((w) => w.steps.length)) cannot('no picture could be taken');

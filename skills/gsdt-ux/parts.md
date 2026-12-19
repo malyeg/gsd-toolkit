@@ -158,6 +158,31 @@ the owner picks, someone who has never seen the sketches tries it.
   and show the options without it; never invent what a user would do. Skip it
   only for a small change to an existing screen, when the sketch is skipped.
 
+## `validate` — independent review before planning
+
+Use `gsdt-screens validate <N>` to prepare the review. Give a fresh reviewer
+the user, job, business constraints and a runnable sketch with realistic test
+data. Withhold the proposed solution, step sequence and previous findings until
+the reviewer tries it. Never let the designer sign their own review. When no
+independent reviewer can run, state the gap and leave the review open.
+
+1. Try the common task and a mistaken choice, then edit, cancel, return and
+   repeat it. Record where attention, focus, selection or data was lost.
+   Check empty and crowded states, long labels, relevant permissions, keyboard,
+   phone and supported reading directions. For an agreed sketch skip, use the
+   existing screen and proposed change. State what could not be tested.
+2. Read the rationale only now. Challenge the pattern, hierarchy, density,
+   labels, navigation, defaults, errors and recovery. Check the actual cost
+   of repeated work. Apply “Pick the pattern” to every interaction, including
+   parts missing from the handoff. Challenge inherited conventions too.
+3. Separate explicit owner decisions from illustrative details. Recommend a
+   simpler alternative with evidence. Resolve routine choices autonomously.
+   Ask only about unresolved business rules, brand direction or material
+   trade-offs. Record observations and findings in the generated review.
+4. Fix the design and repeat affected checks. After the UI spec is written,
+   check that it preserves the validated decisions before planning. Do not
+   approve a new interaction solely because it matches a reference.
+
 ## `review` — after the build (the `ui-look` step)
 
 `gsdt-ui check <N>` has walked each job and taken a picture after every step.
@@ -170,6 +195,14 @@ the owner picks, someone who has never seen the sketches tries it.
   with the user. Change the screen, or ask which word is right.
 - **C10, more actions than the budget.** Cut a step. A higher `budget:` needs
   the user's yes.
+- **C12–C14.** Reproduce the row edit, long option group or covered control
+  at the reported size. Judge whether the user can see the result and finish
+  without hunting. Record the impact and retest any fix on the same task.
+- **C15–C19.** Reopen a draft and a filtered view. Distinguish deliberate
+  resets from lost work. Compare summaries in the same scope and check that
+  keyboard focus is visible and reading order matches the language.
+  Use `at: 768` for tablet or `at: 375` with `height: 667` for a short phone.
+  A quiet report still needs live exploration.
 - **"Nothing changed on the page after …"** The user clicked and saw nothing.
   Give the action a visible result.
 - **"2 things are called …"** The user cannot tell them apart. Rename one.
@@ -183,10 +216,11 @@ in order and answer from them alone.
   only this: the `user:` line, the job's name, and the pictures one at a time,
   WITHOUT the step labels (they give the answer away). For each picture it
   says what it would do next and how sure it is; then it sees the next picture.
-  Compare with the step that was really taken. Where it guessed another thing,
-  hesitated or gave up, the screen is not clear: that is the answer to write,
-  `bad` when it could not go on. A small, cheap model is right for this; a
-  first-time user is no expert. Start it as `gsdt-rules helper` says. If no helper can run, tell
+  Compare the prediction with the action taken. Mark a wrong turn or a
+  dead end `bad` even if the helper succeeds on a second try. Record the
+  tempting control and what it appeared to do. If the helper predicted a
+  different valid route, verify that route before marking it `ok`. Record
+  hesitation and investigate its cause. Start it as `gsdt-rules helper` says. If no helper can run, tell
   the user and stop: never answer E1 yourself. For Codex, settle approval for the full set of briefs and screenshots before
   queuing any helper calls. If the host refuses a transfer, stop and give
   the user its reason.
@@ -220,8 +254,22 @@ answer.
 
 ## `audit` — screens that already exist
 
-For any repo, by hand, when the user says a screen is hard to use. It writes
-nothing to the repo and changes no code.
+For a phase audit, use a fresh reviewer in a separate browser with test data.
+Give them the person and goal without the steps, expected results or existing
+findings. Try an unscripted route before reading any walk. Probe changes of
+scope, lost drafts and conflicting dates or summaries. Test keyboard and phone
+controls. Record mistaken choices even when the user eventually succeeds.
+Use separate visual and accessibility reviewers for risky or complex work.
+If a reviewer cannot run, report the gap and leave the review open.
+
+Use `gsdt-screens audit <N>` for the phase record. Record critical risks to
+data, high-impact mistakes and medium repeated friction as open until retested
+or explicitly accepted by the owner. Keep minor and optional findings visible.
+Record the row, steps, evidence, user impact and remedy. Keep raw screenshots
+local. Test corrections on the new build before refreshing evidence. The
+reviewer never changes code or submits live business data.
+
+For an on-demand audit outside the phase, use the following read-only walk.
 
 1. **Agree the screen, the user and the jobs** with the user, as in design
    steps 2–3, shorter.
@@ -283,22 +331,41 @@ Defaults; a project may change them in `.planning/design/DESIGN.md`
 
 ## Pick the pattern
 
-applies: design, review, audit
+applies: design, validate, review, audit
 
-Most "popup or page?" questions have a known answer. Use these defaults; the
-project's DESIGN.md and its design system win where they say otherwise. On a
-phone a dialog or a side panel becomes a full screen. Your pick follows "The
+Most "popup or page?" questions have a known answer. Test these defaults and the project's
+DESIGN.md against the job. Flag a harmful convention even in an approved
+reference. On a phone use a full screen when a small panel would crowd controls. Your pick follows "The
 pick is the easiest".
 
 **Where a job happens**
 
 | Use | When | Not when |
 |---|---|---|
-| In place (edit in the row, open in the list) | 1–3 fields; the user needs what is around it; done many times a day | it pushes the list around or needs room |
+| In place (edit in the row, open in the list) | one simple value, or a frequent change that needs nearby context | it pushes the list around or needs room |
 | Dialog (popup) | a short job with one outcome (up to about 5 fields); the page behind is the context and the user goes straight back to it; a last question before something that cannot be undone | long forms; the user must look something up elsewhere; it would open a second dialog; it needs its own address |
 | Side panel | one item's details while the list stays in view; the user goes item after item | the item needs the full width, or has parts of its own |
 | Own page | long or in parts (more than about 6 fields); the user may leave and come back; others need a link to it; it has its own tabs | a quick add: the user loses their place in the list |
 | Steps (a wizard) | the order matters; later questions depend on earlier answers; done rarely | done daily: one form is faster |
+
+Consult `gsdt-rules skill gsdt-design --part <topic>` for the reasoning and
+tests behind a decision. Load only the relevant topic from `usability`, `forms`,
+`visual`, `accessibility`, `scenarios` and `patterns`. Resolve routine choices.
+
+**Short edits in a list.** If a row's Edit action opens a form at the bottom of
+the list, judge the pattern as a finding: the user has to leave the item they
+chose and hunt for the form. For a short edit, open a focused dialog on desktop
+and return to the row; use a full-screen dialog on a phone when the available
+space is tight. Keep a single-field edit inline. Give complex changes their own
+page. After save or cancel, preserve the list's filters and pagination, return
+focus to the edited row or its Edit action, and keep the user's scroll position.
+
+During design and audit, explore with realistic data as well as the empty
+state: open a short row edit near the bottom of a filtered list, cancel it, save
+it, switch to another task and return, and inspect any draft. Check that calendar
+views use consistent dates, labels and navigation, and that phone dialogs or
+panels cover the screen cleanly without hiding their close, save or cancel
+actions behind browser or device overlays.
 
 **Picking a value**
 

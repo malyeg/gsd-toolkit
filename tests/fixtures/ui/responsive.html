@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ar">
+<meta charset="utf-8">
+<title>إدارة الغرف</title>
+<style>
+button { margin: 20px; padding: 15px; }
+aside { display:none; position:fixed; top:0; inset-inline:0; height:120px; background:#222; }
+@media (max-height:680px) { .covered:focus-within aside { display:block; } }
+</style>
+<main>
+<button>تعديل الغرفة</button>
+<aside></aside>
+</main>
+<script>
+const mode = new URLSearchParams(location.search);
+if (!mode.has('wrong')) document.documentElement.dir = 'rtl';
+if (mode.has('cover')) document.body.className = 'covered';
+</script>
+</html>

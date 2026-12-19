@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>State checks</title>
+<h1>Éléments</h1>
+<section id="list">
+  <form role="search">
+    <input id="query" type="search" aria-label="Rechercher">
+    <select id="category" aria-label="Catégorie"><option value="">Tout</option><option value="x">X</option></select>
+  </form>
+  <button id="open">Ouvrir</button>
+</section>
+<!-- The same draft form is reopened after visiting another context. -->
+<section id="edit" hidden>
+  <form><textarea id="draft" aria-label="Note"></textarea>
+    <input type="password" id="password" aria-label="Mot de passe">
+    <button type="button" id="leave">Retour</button>
+  </form>
+</section>
+<section>
+  <h2 id="total">Total</h2><h2 id="other">Autre</h2>
+  <output aria-labelledby="total"><data value="3">3</data></output>
+  <output aria-labelledby="total"><data id="number" value="3">3</data></output>
+  <output aria-labelledby="other"><data value="7">7</data></output>
+</section>
+<script>
+const lost = new URL(location.href).searchParams.has('lost');
+const list = document.querySelector('#list');
+const edit = document.querySelector('#edit');
+document.querySelector('#open').onclick = () => {
+  list.hidden = true;
+  edit.hidden = false;
+  if (lost) list.querySelector('form').reset();
+};
+document.querySelector('#leave').onclick = () => {
+  edit.hidden = true;
+  list.hidden = false;
+  if (lost) edit.querySelector('form').reset();
+};
+if (lost) {
+  document.querySelector('#number').value = '5';
+  document.querySelector('#number').textContent = '5';
+}
+</script>

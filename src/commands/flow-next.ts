@@ -21,6 +21,7 @@ import { legacyInstructionProblem } from '../instruction-files.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, sessionProvider } from '../provider.ts';
+import { inspectReview, reviewRequired } from '../design-review.ts';
 import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
@@ -64,6 +65,8 @@ Order:
                before the UI-SPEC; one per project)
   layout       <P>-LAYOUT.md: chosen /gsd-sketch + pages    gsdt-ui layout, /gsd-sketch
                (screens, before the UI-SPEC)
+  design-validate independent prototype review            gsdt-screens validate
+               and comparison after the UI-SPEC
   ui-phase     <P>-UI-SPEC.md (screens only)              /gsd-ui-phase
   ui-agree     <P>-UI-AGREED.md: the user's yes to the    the user's yes, then
                screens of that UI-SPEC (before the plan;  gsdt-ui agree
@@ -83,6 +86,8 @@ Order:
                since (screens only)
   ui-look      <P>-UI-LOOK.md: every picture and rule     gsdt-ui look
                answered, for that capture
+  ux-audit     <P>-UX-AUDIT.md for the current build      gsdt-screens audit
+               and capture, significant findings resolved
   acceptance   <P>-ACCEPTANCE.md for that capture and     gsdt-accept run
                the requirements, no fail left (screens;
                the owner test, by the reviewer)
@@ -135,15 +140,16 @@ study, draft, gap-review, approve and keep are the business-analyst steps
 it, and not with \`study = off\` in .gsd.conf. A phase whose discuss started
 before a briefing, or whose briefing says level: skip, has none.
 
-design-system, layout, ui-check, ui-look and ui-approve are the UI gates
-(lib/ui.sh); \`ui_gates = off\` in .gsd.conf drops them. Phases whose UI-SPEC
-predates them skip the two pre-spec steps; a phase whose UI-REVIEW.md is
-already on the base branch skips the three checks of the rendered pages.
+The UI gates cover design-system, layout, ui-check, ui-look and ui-approve.
+New layouts add design-validate and ux-audit. Existing layouts can opt in
+with \`design-review: required\`. Set \`ui_gates = off\` in .gsd.conf to drop
+the UI gates. A phase whose UI-REVIEW.md is already on the base branch
+skips checks of the rendered pages.
 
 acceptance is the owner test (src/accept.ts acceptStep): the repo's reviewer
 plays the business owner who never saw the code, writes test scenarios from
 the requirements, they are walked in a browser, it judges the pictures. Only
-for a phase with screens, after the look; \`acceptance = off\` in .gsd.conf, a
+for a phase with screens after the look and any required audit. \`acceptance = off\` in .gsd.conf, a
 skipped UI check, or the UI exemption above drops it. Its unclear lines are
 what verify-work asks the user.
 
@@ -605,10 +611,19 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       }
     }
   }
+  const independent = UI === 'yes' && GATES !== 'off' && reviewRequired(pd, P);
+  if (independent) {
+    const review = inspectReview(REPO, pd, P, 'validate');
+    if (review.problem) emit('design-validate', `gsdt-screens validate ${N}`, `commit ${relPd}/${P}-DESIGN-REVIEW.md`, '',
+      `${review.problem}. ${partLoadText('gsdt-design', 'validate')}. Resolve findings and rerun validation before proceeding.`);
+  }
   // 4 ui-phase
   if (UI === 'yes' && !has('UI-SPEC.md')) {
     const uiNote = GATES === 'off' ? '' : `follow .planning/design/DESIGN.md and ${relPd}/${P}-LAYOUT.md (the user, the jobs under ## Tasks, the chosen sketch); add the layout: sections top to bottom, the one main focus, the main button; the words on the screens are the user's own words for the job`;
-    emit('ui-phase', `/gsd-ui-phase ${N}`, '', 'run it now, without asking first; the next step (ui-agree) asks the user to agree the screens', uiNote);
+    const afterSpec = independent
+      ? `run it now, then run gsdt-screens validate ${N} and compare the spec with the reviewed design before ui-agree`
+      : 'run it now, without asking first; the next step (ui-agree) asks the user to agree the screens';
+    emit('ui-phase', `/gsd-ui-phase ${N}`, '', afterSpec, uiNote);
   }
   // 4b ui-agree — the agreed screen spec stays current through planning and execution.
   if (UI === 'yes') {
@@ -744,12 +759,16 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: ${uxLoad('review')}: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. A bad line means: fix the page and check again`);
     }
   }
+  if (gstep === 'ux-audit' || (independent && (gstep === 'ui-check' || gstep === 'ui-look'))) {
+    emit('ux-audit', `gsdt-screens audit ${N}`, `commit ${relPd}/${P}-UX-AUDIT.md`, '',
+      `${gstep === 'ux-audit' ? gwhy : 'after the look'}. ${partLoadText('gsdt-design', 'audit')}. A fresh reviewer tries unscripted tasks in the running app. Fix and retest findings before acceptance.`);
+  }
   // 8c acceptance — the owner test (src/accept.ts acceptStep, THE answer): the repo's reviewer, who
   // never saw the code, tests the phase against what was agreed, on the pictures of the checked
   // pages. It opens once the look is done for the current capture; --all previews it while the
   // check or the look is open (a new check is a new capture).
   const AS = acceptStep(REPO, pd, P, findMain(REPO, env) || REPO, env);
-  const lookOpen = gstep === 'ui-check' || gstep === 'ui-look';
+  const lookOpen = gstep === 'ui-check' || gstep === 'ui-look' || gstep === 'ux-audit';
   if (AS.state !== 'none' && (AS.open || lookOpen)) {
     const arel = `${relPd}/${P}-ACCEPTANCE.md`;
     const commitBoth = `commit ${arel} and ${relPd}/${P}-ACCEPTANCE-TESTS.md`;
@@ -829,7 +848,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   }
   // 11 ui-approve — the user sees the sheet only after the agent checked,
   // looked at, walked and reviewed the pages.
-  if (gstep === 'ui-check' || gstep === 'ui-look' || gstep === 'ui-approve') {
+  if (lookOpen || gstep === 'ui-approve') {
     const why = gstep === 'ui-approve' ? gwhy : 'after the look';
     emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet (the jobs come first, step by step, each with a link to try it) and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>" (only on the user's word; the reason says who said it)`, why);
   }
