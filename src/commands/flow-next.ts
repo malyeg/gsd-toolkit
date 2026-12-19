@@ -17,6 +17,7 @@ import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { chomp, commitTime, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseDir, planReviewPast, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries } from '../roadmap.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
+import { legacyInstructionProblem } from '../instruction-files.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, sessionProvider } from '../provider.ts';
@@ -339,7 +340,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const t = top.status === 0 ? chomp(top.stdout) : '';
     if (t !== '') REPO = normalizePath(t);
   }
-  migrateRefuse(findMain(REPO));
+  const main = findMain(REPO);
+  const instructionProblem = legacyInstructionProblem(REPO, main);
+  if (instructionProblem) fail(1, instructionProblem);
+  migrateRefuse(main);
   // the reviewer: reviewerFor is the one answer (the other agent when review_provider is not set)
   const REV = reviewerFor(REPO, sessionProvider(env));
   const RP = REV.reviewer;

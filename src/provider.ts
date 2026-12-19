@@ -72,7 +72,7 @@ export function providerDefaultCommand(p: string): string | null {
 
 /** gsd_provider_instruction_file — '' for an unknown provider (bash prints nothing) */
 export function providerInstructionFile(p: string): string {
-  return p === 'claude' ? 'CLAUDE.md' : p === 'codex' || p === 'custom' ? 'AGENTS.md' : '';
+  return providerKnown(p) ? 'AGENTS.md' : '';
 }
 
 const nz = (v: string | undefined): string | undefined => (v === undefined || v === '' ? undefined : v);
@@ -494,8 +494,17 @@ before any GSD or phase work and follow its output.`;
 
 /** gsd_provider_entry_block — the providers sharing this instruction file (comma list) */
 export function providerEntryBlock(providers: string): string {
-  const how = `,${providers},`.includes(',claude,') ? ENTRY_HOW_CLAUDE : ENTRY_HOW_DEFAULT;
+  const how = providers === 'claude' ? ENTRY_HOW_CLAUDE : ENTRY_HOW_DEFAULT;
   return ENTRY_TEMPLATE.replace('@@M@@', () => providers).replace('@@HOW@@', () => how);
+}
+
+// Use after marker validation. The match includes the closing marker's line ending.
+export function ownedBlockPattern(kind: string): RegExp {
+  const k = reEscape(kind);
+  return new RegExp(
+    `(?<![^\\n])<!-- gsd-(?:toolkit|worktrees):${k}:start -->\\r?\\n[\\s\\S]*?(?<![^\\n])<!-- gsd-(?:toolkit|worktrees):${k}:end -->(?:\\r?\\n|$)`,
+    'g',
+  );
 }
 
 /**
@@ -530,11 +539,7 @@ export function replaceOwnedBlock(file: string, kind: string, blockFile: string)
     // The block is not written — kept for parity.
     result = '';
   } else if (startRe.test(content)) {
-    const full = new RegExp(
-      `(?<![^\\n])<!-- gsd-(?:toolkit|worktrees):${k}:start -->\\r?\\n[\\s\\S]*?(?<![^\\n])<!-- gsd-(?:toolkit|worktrees):${k}:end -->(?:\\r?\\n|$)`,
-      'g',
-    );
-    result = content.replace(full, () => toEol(block, eol));
+    result = content.replace(ownedBlockPattern(kind), () => toEol(block, eol));
   } else {
     result = `${content}${content.length > 0 && !content.endsWith('\n') ? eol : ''}${eol}${toEol(block, eol)}`;
   }

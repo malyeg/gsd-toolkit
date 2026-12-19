@@ -5,11 +5,11 @@ rc=1
 [1mgsdt-doctor[0m — repo
 <W>/repo
   [31m✖[0m provider executable 'claude' is unavailable (print-only still works) [2m→ install claude or set claude_command in .gsd.conf [T051][0m
-  [31m✖[0m CLAUDE.md integration is missing, malformed or legacy [2m→ gsdt-init --no-launch [T052][0m
+  [31m✖[0m AGENTS.md integration is missing, malformed or legacy [2m→ gsdt-init --no-launch [T052][0m
   • claude native hook absent — inspect provider settings, then gsdt-init --no-launch
   [31m✖[0m configured provider claude executable 'claude' is unavailable [2m→ install it, set claude_command, or use print-only [T057][0m
   • claude skills not installed — bash <W>/pkg/install.sh --version <VERSION> --reuse-install-config --agent claude
-  [31m✖[0m claude instruction adapter is missing or malformed in CLAUDE.md [2m→ gsdt-init --no-launch [T058][0m
+  [31m✖[0m claude instruction adapter is missing or malformed in AGENTS.md [2m→ gsdt-init --no-launch [T058][0m
   [31m✖[0m base branch 'release' exists only on origin [2m→ git branch --track release origin/release [T015][0m
   [31m✖[0m pre-merge script scripts/gsdt-premerge-check.sh is not executable — gsdt-finish will refuse [2m→ chmod +x scripts/gsdt-premerge-check.sh (and commit it) [T019][0m
   [31m✖[0m shims: 5 missing, 0 out of date [2m→ gsdt-init [T010][0m
@@ -59,7 +59,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 
@@ -119,7 +119,7 @@ Changed files (not committed — review with git diff, then commit):
   ?? .gitignore
   ?? .gsd/
   ?? .planning/config.json
-  ?? CLAUDE.md
+  ?? AGENTS.md
   ?? scripts/gsdt-derive-port.sh
   ?? scripts/gsdt-finish-worktree-feature.sh
   ?? scripts/gsdt-new-worktree-feature.sh
@@ -225,7 +225,7 @@ worktrees `../repo-worktrees/`.
   }
 }
 
-### repo/CLAUDE.md
+### repo/AGENTS.md
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)

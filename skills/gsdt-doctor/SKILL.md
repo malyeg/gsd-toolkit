@@ -50,6 +50,19 @@ Bash: gsdt-doctor --fix --yes
 It changes files but never commits. Show `git status --short` and ask before
 committing.
 
+T095 blocks setup, phase work and doctor fixes. Inspect the registered
+checkouts with `gsdt-migrate --instructions --all-worktrees`. If a worktree
+needs synchronization, pick up the migration from the base through the
+project's usual Git workflow. Reconcile any unique instruction edits manually.
+If the file was created by mistake, confirm with the owner before moving it
+aside. When the base needs migration, preview `gsdt-migrate --instructions`
+once on a clean branch based on the current base.
+Review both policies for conflicts, private notes and agent-specific rules.
+After the owner approves the combined file, use
+`gsdt-migrate --instructions --apply` and review the unstaged changes.
+For T096, check Claude's `/memory` and the Project instructions setting.
+Keep personal overrides intact.
+
 ## 3. gsd-core skill groups — do not offer
 
 Do not ask to hide gsd-core skill groups. The saving is a few hundred tokens,

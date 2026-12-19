@@ -2,12 +2,12 @@
 
 | Capability | Claude Code | OpenAI Codex |
 |---|---|---|
-| Project instructions | `CLAUDE.md` | `AGENTS.md` |
+| Project instructions | `AGENTS.md` | `AGENTS.md` |
 | Skills | `~/.claude/skills` | `~/.agents/skills` (`GSD_CODEX_SKILL_DIR` overrides) |
 | Interactive launch | positional prompt | positional prompt |
 | Native guard hook | `PreToolUse(Skill)` | not installed by this toolkit |
 | User-level hook (`gsdt-setup`: `/gsd-new-project` only after `gsdt-init`; in a set-up repo every guard rule) | `PreToolUse(Skill)` + `UserPromptExpansion` (matcher `gsd.*`: a plain word is an exact match) in `~/.claude/settings.json` | `UserPromptSubmit` → `gsdt-worktree-guard --global` in `~/.codex/hooks.json` (`gsdt-setup --agent codex`): a typed prompt whose first word is `$gsd-…` or `/gsd-…` (also `$gsdt-flow`) is judged like Claude's typed command; exit 2 refuses it. What the agent starts by itself is still only `gsdt-flow-next`'s guard. Codex runs the hooks only after the user approved them once with `/hooks` |
-| Toolkit rules (`gsdt-rules`) | loaded by a user-level `SessionStart` hook (`gsdt-rules --hook`, every session source); the `CLAUDE.md` entry is the fallback | the same `SessionStart` hook in `~/.codex/hooks.json` (once approved with `/hooks`; it reads the payload's `cwd`); the `AGENTS.md` entry (run `gsdt-rules` first) is the fallback; custom has only the entry |
+| Toolkit rules (`gsdt-rules`) | loaded by a user-level `SessionStart` hook (`gsdt-rules --hook`, every session source); the `AGENTS.md` entry is the fallback | the same `SessionStart` hook in `~/.codex/hooks.json` (once approved with `/hooks`; it reads the payload's `cwd`); the `AGENTS.md` entry (run `gsdt-rules` first) is the fallback; custom has only the entry |
 | Desktop notifications (`gsdt-notify --hook`, set-up repos only) | `Notification`, `PreToolUse(AskUserQuestion)` | `PermissionRequest` (an approval prompt). Codex's own `tui.notifications` setting in `~/.codex/config.toml` also gives desktop notifications, with no toolkit hook |
 | Session tracking (`gsdt-list` "in flight", `gsdt-board`, `gsdt-repos`) | `UserPromptSubmit`, `Stop`, `SessionEnd` (+ the two above) → a note in `~/.config/gsd/sessions/`; a dead session is found by `CLAUDE_PID` | `UserPromptSubmit`, `Stop`, `PermissionRequest`, `SessionEnd` → the same note, marked `codex`. The note keeps the hook's parent process only when it is the window itself (a window started with `-c` overrides); in Codex's normal mode the parent is the shared daemon (`codex app-server … --managed-daemon`), so the note has no pid and is shown while any Codex window runs on the machine (`ps`; no `ps` or Windows: hidden after 3 days) |
 | Fresh context between flow steps | the `gsdt-flow-fresh` mod in `/gsdt-flow --auto`: a new step in a context of 100k tokens or more (`GSDT_FLOW_FRESH_MIN`) ends the turn, `/clear`, `/gsdt-flow <args>`; `GSDT_FLOW_FRESH=0` = off | `gsdt-start --auto --provider codex` in a terminal watches the window it opened (`src/flow-fresh.ts`): `gsdt-flow-next` prints `fresh=<step>` for a new step in a context of 100k tokens or more (read from the session's log), the agent ends its turn, and `gsdt-start` closes the window and opens a new one on the same phase in the same flow mode. Needs the toolkit's Codex hooks (approved with `/hooks`); not on Windows; a window opened by hand is never restarted; the closed session stays in `codex resume` |
@@ -17,6 +17,19 @@
 | Batch token report (`gsdt-batch-report`) | transcripts in `~/.claude/projects/<repo>/` | session logs in `$CODEX_HOME/sessions/` (a `$gsdt-batch` / `$gsd-quick-batch` prompt in the repo or its worktrees; helpers by their parent thread; tokens from each thread's last `token_count` total) |
 | A fresh helper (a second gap review, a fallback reviewer, E1 of the look, the sketch try; `gsdt-rules helper` prints how, for the agent that asks) | a subagent, given only what the step names | a new process: `codex exec --ephemeral -s read-only -C <folder> -o <answer file> - < <brief file>` (`-i <picture>` right after `--ephemeral`; `-m` from `codex_helper_model`), never a helper inside the session; it needs the network, so the user allows it once. None can run: the step stops, the builder never does the job itself |
 | Required safety | `gsdt-flow-next` command guard | same |
+
+## Shared project instructions
+
+All configured providers use one marked block in `AGENTS.md`. Claude Code
+2.1.277 and later can load it directly. Prefer 2.1.281 or newer. A
+`CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the working directory
+or an ancestor takes precedence by default. Check the loaded files with
+`/memory`. Upgrade older clients before migrating. Even an import-only
+root `CLAUDE.md` stops toolkit workflows. See [Claude Code's loading rules](https://code.claude.com/docs/en/memory#agentsmd)
+and [Codex instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md).
+
+For an existing repo, [preview and review the migration](migration.md#shared-instructions-for-codex-and-claude-code)
+before removing an old instruction file.
 
 ## Session models
 

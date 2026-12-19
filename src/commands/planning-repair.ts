@@ -1,6 +1,7 @@
 // gsdt-planning-repair — port of bin/gsdt-planning-repair. Launcher:
 // bin/gsdt-planning-repair → src/launch.mjs planning-repair. The engine is
 // src/planning.ts (was lib/gsd_planning.py).
+import { legacyInstructionProblem } from '../instruction-files.ts';
 import { spawnSync } from 'node:child_process';
 import { isDir, isFile } from '../common.ts';
 import { repairDir } from '../planning.ts';
@@ -98,6 +99,8 @@ export function main(argv: string[]): number {
       repo = gitOut(['rev-parse', '--show-toplevel']);
       if (repo === '') die('not inside a git repository — pass --repo <path>');
     }
+    const instructionProblem = !check && legacyInstructionProblem(repo);
+    if (instructionProblem) die(instructionProblem);
     if (!isDir(`${repo}/.planning`)) die(`${repo} has no .planning/ directory`);
     // No roadmap yet (fresh project, or archived): nothing to reconcile, and not
     // merge damage — so not a --check failure either.

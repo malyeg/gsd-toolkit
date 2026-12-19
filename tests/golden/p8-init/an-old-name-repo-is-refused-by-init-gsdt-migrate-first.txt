@@ -85,7 +85,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 
@@ -112,7 +112,7 @@ branch refs/heads/main
 ?? .gitignore
 ?? .gsd.conf
 ?? .gsd/
-?? CLAUDE.md
+?? AGENTS.md
 ?? scripts/gsdt-derive-port.sh
 ?? scripts/gsdt-finish-worktree-feature.sh
 ?? scripts/gsdt-new-worktree-feature.sh
@@ -209,7 +209,7 @@ providers = claude
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)

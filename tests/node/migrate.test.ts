@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { providerEntryBlock } from '../../src/provider.ts';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import {
@@ -56,10 +57,11 @@ function mkold(R: string): void {
   w(path.join(R, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 1: One\n');
   w(path.join(R, '.planning/STATE.md'), '# State\n');
   w(path.join(R, '.planning/notes.md'), 'Run gsd-start -p 1, then gsd-finish.\n');
-  w(path.join(R, 'CLAUDE.md'), '# My project\n\nOur own text: run gsd-start for a phase.\n');
   git(R, 'add', '-A'); git(R, 'commit', '-qm', 'init');
   const b = g('gsdt-bootstrap-repo', ['--agents', 'claude,codex'], R);
   if (b.status !== 0) throw new Error(`bootstrap of the fixture failed: ${b.out}`);
+  writeFileSync(path.join(R, 'CLAUDE.md'), '# My project\n\nOur own text: run gsd-start for a phase.\n\n' + providerEntryBlock('claude'));
+  writeFileSync(path.join(R, 'AGENTS.md'), '\n' + providerEntryBlock('codex'));
   for (const rel of SHIMS) { age(path.join(R, rel)); renameSync(path.join(R, rel), path.join(R, oldOf(rel))); }
   for (const f of ['.claude/settings.json', '.gsd/INSTRUCTIONS.md', 'CLAUDE.md', 'AGENTS.md', '.git/hooks/post-merge']) age(path.join(R, f));
   git(R, 'config', 'merge.gsd-planning.driver', 'gsd-planning-merge %O %A %B %P');
@@ -128,15 +130,15 @@ test('dry run: lists everything, changes nothing', () => {
 test('the commands refuse an unmigrated repo', () => {
   for (const c of [['gsdt-start', '-n', 'x', '--no-launch'], ['gsdt-flow-next', '1'], ['gsdt-finish', '1'], ['gsdt-init', '--no-launch']]) {
     const r = g(c[0]!, c.slice(1), R, { GSD_SKIP_GUARD: '1' });
-    is(`${c[0]} refuses (exit 1), even with GSD_SKIP_GUARD=1`, r.status, 1);
-    has('…and names gsdt-migrate', r.out, 'old gsd-* names (before 0.10.0) — run: gsdt-migrate --apply');
+    ok(`${c[0]} refuses, even with GSD_SKIP_GUARD=1`, r.status !== 0);
+    has('…and names instruction migration', r.stderr, 'gsdt-migrate --instructions');
   }
-  has('…also from the phase worktree (checks the main checkout)', g('gsdt-flow-next', ['1'], WT).out, 'gsdt-migrate --apply');
+  has('…also from the phase worktree (checks the main checkout)', g('gsdt-flow-next', ['1'], WT).out, 'gsdt-migrate --instructions');
   has('doctor: T090', g('gsdt-doctor', ['--repo', R, '--quiet'], WORK).out, /old gsd-\* command names.*gsdt-migrate --apply.*T090/);
   const j = g('gsdt-doctor', ['--repo', R, '--json'], WORK);
   let safe: string[] = [];
   try { const d = JSON.parse(j.stdout) as Record<string, string[]>; safe = d.safe_fixes ?? d.safe ?? []; } catch { /* not json: the check below fails with the text */ }
-  ok('doctor --json: migrate is a safe fix', safe.includes('migrate'), j.stdout.slice(0, 300));
+  ok('doctor --json: migration is explicit while root CLAUDE.md exists', !safe.includes('migrate'), j.stdout.slice(0, 300));
 });
 
 test('--apply', async (t: TestContext) => {
@@ -186,19 +188,19 @@ test('--apply', async (t: TestContext) => {
   ok('nothing committed', gitOut(ENV, R, ['log', '-1', '--format=%s']).includes('0.9.0'));
 });
 
-test('after: clean, idempotent, the commands run', () => {
+test('after: name migration clean and idempotent, instruction migration still needed', () => {
   is('--check: exit 0', g('gsdt-migrate', ['--check'], R).status, 0);
   const r = g('gsdt-migrate', ['--apply'], R);
   is('second --apply: exit 0', r.status, 0);
   has('…changes nothing', r.out, 'nothing to migrate');
   is('dry run: exit 0', g('gsdt-migrate', [], R).status, 0);
-  hasnt('gsdt-flow-next no longer refuses', g('gsdt-flow-next', ['1'], R, { GSD_SKIP_GUARD: '1' }).out, 'gsdt-migrate');
-  hasnt('gsdt-start no longer refuses', g('gsdt-start', ['-n', 'x', '--no-launch'], R).out, 'gsdt-migrate');
+  has('gsdt-flow-next still requires instruction migration', g('gsdt-flow-next', ['1'], R, { GSD_SKIP_GUARD: '1' }).out, 'gsdt-migrate --instructions');
+  has('gsdt-start still requires instruction migration', g('gsdt-start', ['-n', 'x', '--no-launch'], R).out, 'gsdt-migrate --instructions');
   OUT = g('gsdt-doctor', ['--repo', R, '--quiet'], WORK).out;
   hasnt('doctor: no T090', OUT, 'T090');
   hasnt('doctor: no T010 (shims current)', OUT, 'T010');
   hasnt('doctor: no T013/T014 (driver, hook)', OUT, /T01[34]/);
-  hasnt('doctor: no T016 (blocks current)', OUT, 'T016');
+  has('doctor: T016 remains until shared instructions are migrated', OUT, 'T016');
 });
 
 test('the open worktree still merges .planning with the driver', () => {
@@ -236,6 +238,12 @@ test('what it leaves to you', () => {
 test('doctor --fix runs it', () => {
   const R3 = path.join(WORK, 'proj3');
   mkold(R3);
+  rmSync(path.join(R3, 'CLAUDE.md'));
+  for (const c of [['gsdt-start', '-n', 'x', '--no-launch'], ['gsdt-flow-next', '1'], ['gsdt-finish', '1'], ['gsdt-init', '--no-launch']]) {
+    const old = g(c[0]!, c.slice(1), R3, { GSD_SKIP_GUARD: '1' });
+    is(`${c[0]} refuses old command names (exit 1)`, old.status, 1);
+    has('…and names command migration', old.out, 'gsdt-migrate --apply');
+  }
   const r = g('gsdt-doctor', ['--repo', R3, '--fix', '--yes'], WORK);
   has('--fix lists it', r.out, 'gsdt-migrate --apply');
   is('…and the repo is migrated', g('gsdt-migrate', ['--check'], R3).status, 0);
@@ -430,6 +438,8 @@ if (!OLDTAG && process.env.CI) {
     git(R4, 'add', '-A'); git(R4, 'commit', '-qm', '0.9.0 setup');
     is('--apply: exit 0', g('gsdt-migrate', ['--apply'], R4).status, 0);
     is('…then --check clean', g('gsdt-migrate', ['--check'], R4).status, 0);
+    git(R4, 'add', '-A'); git(R4, 'commit', '-qm', 'migrate command names');
+    is('--instructions --apply: exit 0', g('gsdt-migrate', ['--instructions', '--apply'], R4).status, 0);
     // This repo names claude + codex as providers. Doctor's T057 wants their executables, which CI does not have:
     // put stand-ins on PATH for this call only, so the check below still sees every other T05x finding.
     const AG = path.join(WORK, 'agents');

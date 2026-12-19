@@ -20,6 +20,7 @@ import { domainGate, exampleCoverage } from './domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from './stack.ts';
 import { acceptStep } from './accept.ts';
 import { REVIEW_PROVIDER_AMBIGUOUS, reviewerFor, sessionProvider } from './provider.ts';
+import { rootInstructionProblem } from './instruction-files.ts';
 
 export type GuardResult = { rc: number; stdout: string; stderr: string };
 export type GuardOpts = {
@@ -302,6 +303,13 @@ export function guard(opts: GuardOpts): GuardResult {
   const managed = hasConf || (policyMain !== undefined && policyMain !== '' && toolkitRepo(policyMain));
   if (GLOBAL && !managed) return done(0);
 
+  // Per-phase ("feature work") commands
+  const FEATURE = ' gsd-flow gsd-review gsd-discuss-phase gsd-plan-phase gsd-execute-phase gsd-ui-phase gsd-mvp-phase gsd-spec-phase gsd-ai-integration-phase gsd-verify-work gsd-secure-phase gsd-validate-phase gsd-code-review gsd-add-tests gsd-extract-learnings gsd-ui-review gsd-eval-review ';
+  if (managed && (FEATURE.includes(` ${cmd} `) || ['gsd-new-project', 'gsd-ingest-docs', 'gsd-phase', 'gsd-complete-milestone'].includes(cmd))) {
+    const problem = rootInstructionProblem(dir, policyMain);
+    if (problem) return block(`BLOCKED: ${problem}`);
+  }
+
   // The upstream milestone skill archives files. Scan them while still active.
   if (cmd === 'gsd-complete-milestone' && hasConf && branch === BASE && top.status === 0) {
     const report = automaticAudit(dir, 'milestone');
@@ -342,8 +350,6 @@ export function guard(opts: GuardOpts): GuardResult {
     return block(`BLOCKED: /gsd-phase must run on '${BASE}' (main checkout), not '${branch}'.`, `ROADMAP.md changes go through ${BASE}. See .gsd/INSTRUCTIONS.md.`);
   }
 
-  // Per-phase ("feature work") commands
-  const FEATURE = ' gsd-flow gsd-review gsd-discuss-phase gsd-plan-phase gsd-execute-phase gsd-ui-phase gsd-mvp-phase gsd-spec-phase gsd-ai-integration-phase gsd-verify-work gsd-secure-phase gsd-validate-phase gsd-code-review gsd-add-tests gsd-extract-learnings gsd-ui-review gsd-eval-review ';
   if (!FEATURE.includes(` ${cmd} `)) return done(0); // progress, help, map-codebase, resume-work, … allowed anywhere
 
   // /gsd-verify-work for a phase already merged (worktree and branch gone, every plan ran, row not ticked:

@@ -23,6 +23,14 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
+  gsdt-migrate --instructions [--apply] [--repo DIR]
+                           preview one shared AGENTS.md in this checkout
+                           (exit 1 pending, 0 done). Review both policies.
+                           --apply writes AGENTS.md and removes CLAUDE.md.
+                           Requires clean tracked inputs. Never stages or commits.
+  gsdt-migrate --instructions --all-worktrees [--repo DIR]
+                           read-only report against the local base branch.
+                           No fetch or sync. Exit 0 clear, 1 action needed, 2 error.
   gsdt-migrate --untrack-generated-state [--repo DIR]
                            stop tracking .planning/state.json in this
                            checkout. Keep the on-disk copy and stage only
@@ -264,6 +272,14 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
+  gsdt-migrate --instructions [--apply] [--repo DIR]
+                           preview one shared AGENTS.md in this checkout
+                           (exit 1 pending, 0 done). Review both policies.
+                           --apply writes AGENTS.md and removes CLAUDE.md.
+                           Requires clean tracked inputs. Never stages or commits.
+  gsdt-migrate --instructions --all-worktrees [--repo DIR]
+                           read-only report against the local base branch.
+                           No fetch or sync. Exit 0 clear, 1 action needed, 2 error.
   gsdt-migrate --untrack-generated-state [--repo DIR]
                            stop tracking .planning/state.json in this
                            checkout. Keep the on-disk copy and stage only
@@ -505,6 +521,14 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
+  gsdt-migrate --instructions [--apply] [--repo DIR]
+                           preview one shared AGENTS.md in this checkout
+                           (exit 1 pending, 0 done). Review both policies.
+                           --apply writes AGENTS.md and removes CLAUDE.md.
+                           Requires clean tracked inputs. Never stages or commits.
+  gsdt-migrate --instructions --all-worktrees [--repo DIR]
+                           read-only report against the local base branch.
+                           No fetch or sync. Exit 0 clear, 1 action needed, 2 error.
   gsdt-migrate --untrack-generated-state [--repo DIR]
                            stop tracking .planning/state.json in this
                            checkout. Keep the on-disk copy and stage only
@@ -938,6 +962,14 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
+  gsdt-migrate --instructions [--apply] [--repo DIR]
+                           preview one shared AGENTS.md in this checkout
+                           (exit 1 pending, 0 done). Review both policies.
+                           --apply writes AGENTS.md and removes CLAUDE.md.
+                           Requires clean tracked inputs. Never stages or commits.
+  gsdt-migrate --instructions --all-worktrees [--repo DIR]
+                           read-only report against the local base branch.
+                           No fetch or sync. Exit 0 clear, 1 action needed, 2 error.
   gsdt-migrate --untrack-generated-state [--repo DIR]
                            stop tracking .planning/state.json in this
                            checkout. Keep the on-disk copy and stage only

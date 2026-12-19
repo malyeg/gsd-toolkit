@@ -157,7 +157,7 @@ test('end to end: the whole journey in a fake project', { skip: SKIP }, async (t
     const r = cmd('gsdt-init', ['--providers', 'claude,codex', '--provider', 'claude', '--no-launch'], shop);
     writeFileSync(path.join(S, 'init.log'), r.out);
     done(r.status, 'gsdt-init succeeds', r.out);
-    ok('2 instruction entrypoints', existsSync(path.join(shop, 'CLAUDE.md')) && existsSync(path.join(shop, 'AGENTS.md')) && !existsSync(path.join(shop, 'GEMINI.md')));
+    ok('one shared instruction entrypoint', !existsSync(path.join(shop, 'CLAUDE.md')) && existsSync(path.join(shop, 'AGENTS.md')) && !existsSync(path.join(shop, 'GEMINI.md')));
     ok('main checkout: worktree.baseRef = head', tryRead(path.join(shop, '.claude', 'settings.local.json')).includes('"baseRef": "head"'));
     ok('claude hook, codex none', tryRead(path.join(shop, '.claude', 'settings.json')).includes('gsdt-worktree-guard') && r.out.includes('codex native guard hook: unsupported'), r.out);
     writeFileSync(path.join(shop, '.gsd.conf'), `${readLF(path.join(shop, '.gsd.conf'))}flow = strict\ntest = test -f README.md && test -f Makefile\n`);

@@ -7,6 +7,7 @@
 // the "cd" line. Children: gsdt-wt-finish, gsdt-doctor
 // (from PATH, as bash did), gh.
 import { automaticAudit } from '../compact-audit.ts';
+import { branchInstructionProblem, legacyInstructionProblem } from '../instruction-files.ts';
 import { planningSize } from '../context.ts';
 import { addRepo } from '../repos.ts';
 import { spawnSyncX as spawnSync } from '../spawn.ts';
@@ -206,6 +207,8 @@ function run(argv: string[]): number {
   const PKG = gsdPkg();
 
   const MAIN = findMain('.');
+  const instructionProblem = legacyInstructionProblem('.', MAIN);
+  if (instructionProblem) die(instructionProblem);
   migrateRefuse(MAIN);
   addRepo(MAIN);
   const BASE =base(MAIN);
@@ -253,13 +256,16 @@ function run(argv: string[]): number {
     if (KIND !== 'batch') PHASE_N = chomp(phaseNumberOf(BR));
     let HEAD_BR = BR;
     if (git(MAIN, ['show-ref', '--verify', '--quiet', `refs/heads/${BR}-pr`]).status === 0) HEAD_BR = `${BR}-pr`;
+    const PR_WT = worktreeOf(MAIN, BR);
+    const branchProblem = branchInstructionProblem(MAIN, BR, PR_WT) ||
+      (HEAD_BR !== BR && branchInstructionProblem(MAIN, HEAD_BR, worktreeOf(MAIN, HEAD_BR)));
+    if (branchProblem) die(branchProblem);
     // The gates below check the phase branch; the PR ships the helper. A helper made before a later
     // fix on the phase branch would ship the old code: refuse before any push.
     if (HEAD_BR !== BR && prHelperStale(MAIN, BR, HEAD_BR)) {
       die(`the PR-helper branch '${HEAD_BR}' is older than the phase branch '${BR}' (its code outside .planning/ differs), no PR was opened: run /gsd-pr-branch again in the phase worktree, or delete '${HEAD_BR}' to open the PR from '${BR}'`);
     }
     // The same UI gate as the merge path (the PR is how this phase reaches the base).
-    const PR_WT = worktreeOf(MAIN, BR);
     let unverified: string | undefined;
     if (KIND !== 'batch') {
       const g = finishGates(MAIN, BR, PR_WT, root => out(automaticAudit(root, 'finish')));

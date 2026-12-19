@@ -52,10 +52,10 @@ codex
 1
 @@@ 17 @@@
 # members old-header/CLAUDE.md
-claude
 
 @@@ 18 @@@
 # members old-header/AGENTS.md
+claude
 
 @@@ 19 @@@
 # integrated no-pointer/claude
@@ -71,10 +71,10 @@ claude
 1
 @@@ 23 @@@
 # members no-pointer/CLAUDE.md
-claude
 
 @@@ 24 @@@
 # members no-pointer/AGENTS.md
+claude
 
 @@@ 25 @@@
 # integrated two-lines/claude
@@ -90,11 +90,11 @@ claude
 1
 @@@ 29 @@@
 # members two-lines/CLAUDE.md
-claude
-codex
 
 @@@ 30 @@@
 # members two-lines/AGENTS.md
+claude
+codex
 
 @@@ 31 @@@
 # integrated bad-markers/claude
@@ -110,11 +110,11 @@ codex
 1
 @@@ 35 @@@
 # members bad-markers/CLAUDE.md
-claude
-claude
 
 @@@ 36 @@@
 # members bad-markers/AGENTS.md
+claude
+claude
 
 @@@ 37 @@@
 # integrated noinstr/claude

@@ -16,7 +16,6 @@ import {
   modelValidate,
   providerArgv,
   providerEntryBlock,
-  providerInstructionFile,
   providerPrompt,
   providerRender,
   providerResolve,
@@ -398,7 +397,7 @@ describe('start mode (gsdt-start discuss/flow selection)', () => {
 describe('bootstrap adapters', () => {
   for (const p of ['claude', 'codex']) {
     const R = path.join(WORK, p);
-    const file = (): string => path.join(R, providerInstructionFile(p));
+    const file = (): string => path.join(R, 'AGENTS.md');
     const sums = (): string => `${rd(path.join(R, '.gsd', 'INSTRUCTIONS.md'))}\0${rd(file())}`;
     it(`${p} canonical instructions`, () => {
       repo(R);
@@ -416,16 +415,40 @@ describe('bootstrap adapters', () => {
   }
   it('Codex creates no Claude integration', () => assert.ok(!existsSync(path.join(WORK, 'codex', 'CLAUDE.md')) && !existsSync(path.join(WORK, 'codex', '.claude', 'settings.json'))));
   it('Claude native hook present', () => assert.ok(rd(path.join(WORK, 'claude', '.claude', 'settings.json')).includes('gsdt-worktree-guard')));
+  it('bootstrap refuses root CLAUDE.md before writing, even for Codex', () => {
+    const R = path.join(WORK, 'legacy-refusal');
+    repo(R);
+    writeFileSync(path.join(R, 'CLAUDE.md'), '@AGENTS.md\n');
+    const r = bootstrap(R, ['--agent', 'codex']);
+    assert.notEqual(r.status, 0, r.out);
+    assert.match(r.stderr, /gsdt-migrate --instructions/);
+    assert.equal(rd(path.join(R, 'CLAUDE.md')), '@AGENTS.md\n');
+    assert.ok(!existsSync(path.join(R, '.gsd.conf')));
+  });
+  it('init refuses a dangling root CLAUDE.md symlink', { skip: winSkip('symlinks need developer mode on Windows') }, () => {
+    const R = path.join(WORK, 'legacy-dangling-link');
+    repo(R);
+    const legacy = path.join(R, 'CLAUDE.md');
+    symlinkSync('missing.md', legacy);
+    const r = init(R, ['--provider', 'codex', '--no-launch']);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /gsdt-migrate --instructions/);
+    assert.ok(lstatSync(legacy).isSymbolicLink());
+    assert.ok(!existsSync(path.join(R, '.gsd.conf')));
+    assert.ok(!existsSync(path.join(R, 'AGENTS.md')));
+  });
   const M = path.join(WORK, 'multi');
   it('multi-provider config', () => {
     repo(M);
-    writeFileSync(path.join(M, 'CLAUDE.md'), 'claude user\n');
     writeFileSync(path.join(M, 'AGENTS.md'), 'codex user\n');
     bootstrap(M, ['--agents', 'claude,codex']);
     assert.ok(lines(path.join(M, '.gsd.conf')).includes('providers = claude,codex'));
   });
+  it('shared provider entry preserves existing notes', () => {
+    assert.ok(!existsSync(path.join(M, 'CLAUDE.md')));
+    assert.equal(lf(rd(path.join(M, 'AGENTS.md'))), `codex user\n\n${lf(providerEntryBlock('claude,codex'))}`);
+  });
   it('new config does not duplicate provider default', () => assert.ok(!lines(path.join(M, '.gsd.conf')).some((l) => l.startsWith('provider ='))));
-  it('multi-provider files preserved', () => assert.ok(rd(path.join(M, 'CLAUDE.md')).includes('claude user') && rd(path.join(M, 'AGENTS.md')).includes('codex user')));
   const MC = path.join(WORK, 'multi-commands');
   it('bootstrap stores per-provider commands', () => {
     repo(MC);
@@ -445,13 +468,11 @@ describe('bootstrap adapters', () => {
   it('legacy Claude instructions preserved byte-for-byte', () => {
     repo(L);
     writeFileSync(path.join(L, 'CLAUDE.md'), legacyText);
-    bootstrap(L, ['--agent', 'claude']);
-    assert.ok(rd(path.join(L, 'CLAUDE.md')).startsWith(legacyText));
-  });
-  it('legacy Claude repository policy remains active', () => assert.ok(rd(path.join(L, 'CLAUDE.md')).includes('repo-specific policy') && rd(path.join(L, 'CLAUDE.md')).includes('keep me')));
-  it('legacy Claude gets one marked canonical adapter', () => {
-    const t = rd(path.join(L, 'CLAUDE.md'));
-    assert.ok(t.split('\n').filter((l) => l.includes('gsd-toolkit:provider:start')).length === 1 && t.includes('supersede older unmarked GSD text'));
+    const r = bootstrap(L, ['--agent', 'claude']);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /gsdt-migrate --instructions/);
+    assert.equal(rd(path.join(L, 'CLAUDE.md')), legacyText);
+    assert.ok(!existsSync(path.join(L, 'AGENTS.md')));
   });
   it('legacy Claude migration creates no backup debris', () => assert.ok(!existsSync(path.join(L, 'CLAUDE.md.gsd-legacy.bak'))));
   const LC = path.join(WORK, 'legacy-config');
@@ -498,7 +519,10 @@ describe('multi-provider init', () => {
     out = init(R, ['--new', '--providers', 'claude,codex', '--provider', 'codex', '--provider-command', 'codex=codex-special', '--no-launch', '--no-commit']).out;
     assert.ok(lines(path.join(R, '.gsd.conf')).includes('providers = claude,codex'));
   });
-  it('init installs every selected adapter', () => assert.ok(rd(path.join(R, 'CLAUDE.md')).includes('provider:start') && rd(path.join(R, 'AGENTS.md')).includes('provider:start')));
+  it('init installs one shared provider entry for all selected providers', () => {
+    assert.equal(existsSync(path.join(R, 'CLAUDE.md')), false);
+    assert.equal(lf(rd(path.join(R, 'AGENTS.md'))).trimStart(), lf(providerEntryBlock('claude,codex')));
+  });
   it('init renders selected provider command', () => assert.ok(out.includes('codex-special'), out));
   it('init defaults session to first listed provider', () => {
     const D = path.join(WORK, 'init-default-provider');
@@ -572,7 +596,7 @@ describe('installer isolation, migration and malformed instruction regressions',
       it(`${p} ${shape} markers fail without changing files`, () => {
         const R = path.join(WORK, `markers-${p}-${shape}`);
         repo(R);
-        const f = path.join(R, providerInstructionFile(p));
+        const f = path.join(R, 'AGENTS.md');
         writeFileSync(f, `${body.join('\n')}\n`);
         const before = rd(f);
         const r = bootstrap(R, ['--agent', p]);
@@ -950,7 +974,7 @@ describe('provider-neutral guard and doctor', () => {
   });
   it('doctor JSON reports stale provider artifact', () => {
     writeFileSync(path.join(WORK, 'codex', '.gsd.conf'), 'providers = codex\n');
-    writeFileSync(path.join(WORK, 'codex', 'CLAUDE.md'), rd(path.join(WORK, 'claude', 'CLAUDE.md')));
+    writeFileSync(path.join(WORK, 'codex', 'CLAUDE.md'), providerEntryBlock('claude'));
     assert.ok(doctorJson(path.join(WORK, 'codex')).text.includes('"code":"T054"'));
   });
 });
@@ -984,7 +1008,7 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
     const t = rd(path.join(WORK, 'claude', '.gsd', 'INSTRUCTIONS.md'));
     assert.ok(t.includes('run `gsdt-rules`') && !t.includes('The shell commands are the source of truth'));
   });
-  it('bootstrap writes the provider entry with gsdt-rules', () => assert.ok(rd(path.join(WORK, 'claude', 'CLAUDE.md')).includes('gsdt-rules')));
+  it('bootstrap writes the provider entry with gsdt-rules', () => assert.ok(rd(path.join(WORK, 'claude', 'AGENTS.md')).includes('gsdt-rules')));
 
   const OUTSIDE = path.join(WORK, 'outside');
   mkdirSync(OUTSIDE, { recursive: true });

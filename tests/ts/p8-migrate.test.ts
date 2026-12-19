@@ -24,6 +24,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { providerEntryBlock } from '../../src/provider.ts';
 import { before } from 'node:test';
 import { test, golden, skipFileOnWindows } from './golden.ts';
 
@@ -112,12 +113,13 @@ before(() => {
   writeFileSync(path.join(R, '.planning/ROADMAP.md'), '# Roadmap\n\n### Phase 1: One\n');
   writeFileSync(path.join(R, '.planning/STATE.md'), '# State\n');
   writeFileSync(path.join(R, '.planning/notes.md'), 'Run gsd-start -p 1, then gsd-finish.\n');
-  writeFileSync(path.join(R, 'CLAUDE.md'), '# My project\n\nOur own text: run gsd-start for a phase.\n');
   git(R, 'add', '-A');
   git(R, 'commit', '-qm', 'init');
   const env = { ...baseEnv(TPL), PATH: `${BOOT}/bin:${process.env.PATH}` };
   const b = spawnSync(`${BOOT}/bin/gsdt-bootstrap-repo`, ['--agents', 'claude,codex'], { cwd: R, env, encoding: 'utf8' });
   assert.equal(b.status, 0, b.stdout + b.stderr);
+  writeFileSync(path.join(R, 'CLAUDE.md'), '# My project\n\nOur own text: run gsd-start for a phase.\n\n' + providerEntryBlock('claude'));
+  writeFileSync(path.join(R, 'AGENTS.md'), '\n' + providerEntryBlock('codex'));
   for (const rel of SHIMS) {
     age(path.join(R, rel));
     mkdirSync(path.dirname(path.join(R, oldOf(rel))), { recursive: true });

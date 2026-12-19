@@ -42,13 +42,14 @@ import {
   ownedBlockGet,
   ownedMarkersValid,
   providerEntryBlock,
-  providerInstructionFile,
   providerInstructionMembers,
   providerUserHookFile,
   replaceOwnedBlock,
   shellQuote,
 } from '../provider.ts';
 import { PyJsonError, pyDumps, pyLoads, type PyJson } from '../pyjson.ts';
+import { reportInstructionWorktrees } from '../instruction-worktrees.ts';
+import { migrateInstructions } from '../instruction-migration.ts';
 import { err, out } from '../stdio.ts';
 
 export const HELP = `
@@ -73,6 +74,14 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
+  gsdt-migrate --instructions [--apply] [--repo DIR]
+                           preview one shared AGENTS.md in this checkout
+                           (exit 1 pending, 0 done). Review both policies.
+                           --apply writes AGENTS.md and removes CLAUDE.md.
+                           Requires clean tracked inputs. Never stages or commits.
+  gsdt-migrate --instructions --all-worktrees [--repo DIR]
+                           read-only report against the local base branch.
+                           No fetch or sync. Exit 0 clear, 1 action needed, 2 error.
   gsdt-migrate --untrack-generated-state [--repo DIR]
                            stop tracking .planning/state.json in this
                            checkout. Keep the on-disk copy and stage only
@@ -263,6 +272,9 @@ export function main(argv: string[]): number {
   let repo = '';
   let commitFlag = false;
   let untrackState = false;
+  let instructions = false;
+  let allWorktrees = false;
+  let checkFlag = false;
   const die = (msg: string): number => {
     err(`✖ ${msg}\n`);
     return 2;
@@ -273,7 +285,14 @@ export function main(argv: string[]): number {
       mode = 'apply';
       i++;
     } else if (a === '--check') {
+      checkFlag = true;
       mode = 'check';
+      i++;
+    } else if (a === '--all-worktrees') {
+      allWorktrees = true;
+      i++;
+    } else if (a === '--instructions') {
+      instructions = true;
       i++;
     } else if (a === '--untrack-generated-state') {
       untrackState = true;
@@ -293,6 +312,10 @@ export function main(argv: string[]): number {
     }
   }
 
+  if (allWorktrees && (!instructions || mode !== 'dry' || untrackState || commitFlag || checkFlag)) {
+    return die('--all-worktrees is read-only. Use gsdt-migrate --instructions --all-worktrees [--repo DIR]');
+  }
+  if (instructions && (untrackState || commitFlag || checkFlag)) return die('--instructions accepts only --apply and --repo DIR');
   if (untrackState && (mode !== 'dry' || commitFlag)) return die('--untrack-generated-state is a separate migration; use it with --repo only');
   if (commitFlag && mode !== 'apply') return die('--commit only works with --apply (see gsdt-migrate --help)');
 
@@ -302,7 +325,9 @@ export function main(argv: string[]): number {
   const MAIN = findMain(arg);
   if (MAIN === '') return die(`could not find the main checkout of ${repo || logicalPwd()}`);
 
+  if (allWorktrees) return reportInstructionWorktrees(MAIN);
   if ((mode === 'apply' || untrackState) && !acquireLock(MAIN)) return 1;
+  if (instructions) return migrateInstructions(chomp(top.stdout), mode === 'apply');
   if (untrackState) return untrackGeneratedState(chomp(top.stdout), die);
 
   const pkg = gsdPkg();
@@ -481,9 +506,9 @@ export function main(argv: string[]): number {
   for (const f of ['CLAUDE.md', 'AGENTS.md']) {
     let members = providerInstructionMembers(`${MAIN}/${f}`)[0] ?? '';
     if (members === '') {
-      const ps = providers.split(',');
-      if (ps[ps.length - 1] === '') ps.pop();
-      for (const p of ps) if (providerInstructionFile(p) === f) members = members !== '' ? `${members},${p}` : p;
+      // A headerless pre-0.10 block predates shared instructions. Only
+      // --instructions may consolidate the two files and their membership.
+      members = providers.split(',').filter(p => f === 'CLAUDE.md' ? p === 'claude' : p === 'codex' || p === 'custom').join(',');
     }
     blockStep(f, 'provider', members || 'claude');
   }

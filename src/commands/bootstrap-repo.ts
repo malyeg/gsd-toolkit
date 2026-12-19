@@ -3,6 +3,7 @@
 // tests/fixtures/p8-old-bins/). `gsdt-init` calls main() in-process. Still outside this file:
 // `bash -n` (the self-check) and `git`. The native hook merge into Claude's settings is done
 // in-process (no jq), written with the python-exact JSON writer.
+import { rootInstructionProblem } from '../instruction-files.ts';
 import { addRepo } from '../repos.ts';
 import { SH, normalizePath, relUnder } from '../spawn.ts';
 import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -37,7 +38,6 @@ import {
   providerHookState,
   readHookJson,
   hooksDisabled,
-  providerInstructionFile,
   providerListValidate,
   providerValidate,
   replaceOwnedBlock,
@@ -273,6 +273,8 @@ function run(argv: string[]): number {
   if (top.status !== 0) die('run this from inside the target git repo');
   const DEST = chomp(top.stdout);
   if (normalizePath(DEST) === normalizePath(PKG)) die("you're inside the toolkit repo itself — cd into the target repo first");
+  const instructionProblem = rootInstructionProblem(DEST);
+  if (instructionProblem) die(instructionProblem);
   addRepo(DEST);
   const DIRTY_BEFORE =chomp(git(DEST, ['status', '--porcelain']).stdout);
   const CONF = `${DEST}/.gsd.conf`;
@@ -325,11 +327,9 @@ function run(argv: string[]): number {
   }
   // Reject ambiguous ownership before changing any repository file. An unmatched, nested, inline,
   // reversed, or duplicate marker must never eat user content.
-  for (const p of splitList(SELECTED)) {
-    const f = `${DEST}/${providerInstructionFile(p)}`;
-    if (!isFile(f)) continue;
-    if (!ownedMarkersValid(f, 'provider')) die(`ambiguous GSD markers in ${f}; repair the start/end pair manually (all files preserved)`);
-  }
+  const agents = `${DEST}/AGENTS.md`;
+  if (pathExists(agents) && !isFile(agents)) die('AGENTS.md must be a readable file. Check for a directory or dangling symlink.');
+  if (!ownedMarkersValid(agents, 'provider')) die(`ambiguous GSD markers in ${agents}; repair the start/end pair manually (all files preserved)`);
   if (!ownedMarkersValid(`${DEST}/.gsd/INSTRUCTIONS.md`, 'canonical')) die('ambiguous canonical GSD markers; repair the start/end pair (all files preserved)');
   if (BASE === '') BASE = base(DEST);
   if (BASE === '') die('could not determine base branch — pass --base <branch>');
@@ -451,14 +451,10 @@ function run(argv: string[]): number {
     say(`✔ ${shown} (${provider} native guard hook)`);
   };
 
+  if (!existsSync(agents)) writeFileSync(agents, '');
+  replaceBlock(agents, 'provider', providerEntryBlock(SELECTED));
+  say(`✔ AGENTS.md (${SELECTED} entrypoint; unrelated content preserved)`);
   for (const p of splitList(SELECTED)) {
-    if (p === 'claude') preserveLegacyClaude(DEST);
-    const entry = providerInstructionFile(p);
-    const members = splitList(SELECTED).filter((m) => providerInstructionFile(m) === entry).join(',');
-    const file = `${DEST}/${entry}`;
-    if (!existsSync(file)) writeFileSync(file, '');
-    replaceBlock(file, 'provider', providerEntryBlock(members));
-    say(`✔ ${entry} (${members} entrypoint; unrelated content preserved)`);
     const meta = providerHookMetadata(p);
     if (meta !== null) mergeHook(p, `${DEST}/${meta.settings}`, meta.event, meta.matcher, meta.command);
     else say(`• ${p} native guard hook: unsupported; command-level guard remains active`);
@@ -505,10 +501,8 @@ function run(argv: string[]): number {
     if (DIRTY_BEFORE !== '') say('⚠ target repo had existing changes — skipped --commit');
     else {
       const files = ['.gsd.conf', '.gsd/INSTRUCTIONS.md', 'scripts', '.gitignore', '.gitattributes'];
-      for (const p of splitList(SELECTED)) {
-        files.push(providerInstructionFile(p));
-        if (p === 'claude') files.push('.claude/settings.json');
-      }
+      files.push('AGENTS.md');
+      if (splitList(SELECTED).includes('claude')) files.push('.claude/settings.json');
       // a removed Gemini file is staged only if git tracked it (else git add dies)
       for (const f of GEMINI_FILES) {
         if (existsSync(`${DEST}/${f}`) || git(DEST, ['ls-files', '--error-unmatch', '--', f]).status === 0) files.push(f);
@@ -567,15 +561,3 @@ function gsdtScripts(dest: string): string[] {
     .sort()
     .map((n) => `${dir}/${n}`);
 }
-
-/** CLAUDE.md with the old unmarked GSD text: it is kept and the marked adapter is appended */
-function preserveLegacyClaude(dest: string): void {
-  const text = readLatin1(`${dest}/CLAUDE.md`);
-  if (text === null) return;
-  const ls = text.split('\n');
-  if (!ls.some((l) => l.startsWith('## GSD planning system'))) return;
-  if (!ls.some((l) => /scripts\/hooks\/gsdt?-worktree-guard.sh/.test(l))) return;
-  if (ls.some((l) => /<!-- gsd-(toolkit|worktrees):provider:start -->/.test(l))) return;
-  say('• preserved unmarked legacy GSD instructions in CLAUDE.md; the marked adapter will be appended');
-}
-

@@ -4,6 +4,7 @@
 // tests/fixtures/p10-old-bins/). wt-new runs as a child with its stdout sent to
 // stderr, like the bash `( … ) >&2`; the session is a child too (Node has no exec),
 // started in the worktree with the terminal passed through.
+import { legacyInstructionProblem } from '../instruction-files.ts';
 import { WIN, normalizePath, selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
 import { realpathSync } from 'node:fs';
 import { isatty } from 'node:tty';
@@ -174,6 +175,8 @@ function run(argv: string[]): number | Promise<number> {
   if (REST.length === 0) die('nothing to run: gsdt-batch "- task one\n- task two", or gsdt-batch --file <path>');
 
   const MAIN = findMain(REPO || process.cwd());
+  const instructionProblem = legacyInstructionProblem(REPO, MAIN);
+  if (instructionProblem) die(instructionProblem, 1);
   if (MAIN === '') die(`not inside a git repository${REPO !== '' ? `: ${REPO}` : ''}`);
   const BASE = base(MAIN);
   if (BASE === '') die(`could not tell the base branch — set 'base = <branch>' in ${MAIN}/.gsd.conf`);

@@ -2,6 +2,7 @@
 // ONE step. Port of the bash bin/gsdt-wt-new (kept as the parity oracle in
 // tests/fixtures/p6-old-bins/). Output, exit codes and the files it writes are the
 // same; the background install is a detached child, as the subshell was.
+import { branchInstructionProblem, legacyInstructionProblem } from '../instruction-files.ts';
 import { SH, spawnX as spawn } from '../spawn.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -161,6 +162,8 @@ function run(argv: string[]): number {
   }
 
   const MAIN = findMain('.');
+  const instructionProblem = legacyInstructionProblem('.', MAIN);
+  if (instructionProblem) fail(instructionProblem);
   if (MAIN === '') fail('error: not inside a git repository');
   // The existing-branch check below and `git worktree add` must not interleave
   // with another run for the same phase. Re-entrant: gsdt-start already holds it.
@@ -220,9 +223,11 @@ function run(argv: string[]): number {
     EXISTING = phaseBranch(MAIN, N);
   }
 
+  let WT = EXISTING ? worktreeOf(MAIN, EXISTING) : '';
+  const branchProblem = branchInstructionProblem(MAIN, EXISTING || BASE, WT);
+  if (branchProblem) fail(branchProblem);
   if (EXISTING !== '') {
     NAME = EXISTING;
-    let WT = worktreeOf(MAIN, NAME);
     if (WT !== '' && !isDir(WT)) {
       // Its folder was deleted by hand: git still lists it. Drop the dead entry and re-attach below.
       out(`• the worktree for '${NAME}' is gone from disk (${WT}) — re-creating it.\n`);

@@ -5,7 +5,7 @@
 // Subcommands: design, layout, screens, agree, check, look, approve, sheet, shots, status, walk.
 // `check` runs the browser runner as a child process (GSD_UI_RUNNER, else
 // `node src/launch.mjs ui-check job.tsv`) and publishes its run folder only
-// when the run finished — see the invariant in CLAUDE.md: a check that could
+// when the run finished — see the invariant in AGENTS.md: a check that could
 // not run records status: error and never leaves an older pass behind.
 //
 // Bash quirks kept on purpose:
@@ -13,6 +13,7 @@
 //  - `pages:` entries are split on commas and blanks (no globbing);
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
+import { rootInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
@@ -353,6 +354,8 @@ function run(argv: string[]): number {
   if (top.status !== 0) die('not inside a git repo');
   const repoDir = top.stdout.replace(/\n+$/, '');
 
+  const instructionProblem = rootInstructionProblem(repoDir);
+  if (instructionProblem) die(instructionProblem);
   if (sub === 'design') {
     const had = uiDesignState(repoDir);
     uiScaffoldDesign(repoDir);

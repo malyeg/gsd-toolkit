@@ -3,6 +3,7 @@
 //
 // `--hook` is the Claude and Codex SessionStart hook and must never break a session:
 // stdin is read (only its cwd is used), nothing goes to stderr, and it always returns 0.
+import { legacyInstructionProblem } from '../instruction-files.ts';
 import { createHash } from 'node:crypto';
 import { readFileSync, readSync } from 'node:fs';
 import path from 'node:path';
@@ -117,8 +118,14 @@ export type Rules = { text: string; exit: number; stderr: string };
 export function rulesFor(repo: string, hook: boolean): Rules {
   let m = findMain(repo || '.');
   if (m === '' || !toolkitRepo(m)) m = '';
+  if (hook && m === '') return { text: '', exit: 0, stderr: '' };
+  const problem = legacyInstructionProblem(repo, m);
+  if (problem) {
+    // SessionStart always succeeds. Give the agent the migration request instead of workflow rules.
+    return hook ? { text: `Stop GSD work. ${problem}\n`, exit: 0, stderr: '' }
+      : { text: '', exit: 1, stderr: `${problem}\n` };
+  }
   if (m === '') {
-    if (hook) return { text: '', exit: 0, stderr: '' };
     if (repo !== '' && !isDir(repo)) return { text: '', exit: 2, stderr: `gsdt-rules: no such directory: ${repo}\n` };
     return { text: rulesText('on'), exit: 0, stderr: '' };
   }

@@ -4,6 +4,7 @@
 // ROADMAP is there. --no-launch, or no terminal, prints the command instead. Provider adapters
 // choose the actual CLI argv. Port of the bash bin/gsdt-init (parity oracle:
 // tests/fixtures/p8-old-bins/gsdt-init).
+import { rootInstructionProblem } from '../instruction-files.ts';
 import { planningPushNotice } from '../planning-push.ts';
 import { addRepo } from '../repos.ts';
 import { existsSync, lstatSync, readFileSync, readSync, readdirSync } from 'node:fs';
@@ -334,6 +335,8 @@ function run(argv: string[]): number | Promise<number> {
   const top = git('.', ['rev-parse', '--show-toplevel']);
   if (top.status !== 0) die('run this from inside the target git repo');
   const DEST = chomp(top.stdout);
+  const instructionProblem = rootInstructionProblem(DEST);
+  if (instructionProblem) die(instructionProblem);
   migrateRefuse(findMain(DEST));
   addRepo(DEST);
 
