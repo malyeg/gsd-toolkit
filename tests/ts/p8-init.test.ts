@@ -281,26 +281,27 @@ const MARK = (kind: string, body = 'old text\n', pre = 'gsd-toolkit'): string =>
 
 t('instruction files: text outside the markers stays, bad markers are refused', () => {
   const both = (extra: Record<string, string>): Project => withFiles(extra);
-  sc(both({ 'CLAUDE.md': '# Mine\n\nkeep this\n', 'AGENTS.md': 'agents text no newline' }), null, [init(['--providers', 'claude,codex', ...NL], { rc: 0 }), init(NL, { rc: 0 })]);
-  sc(both({ 'CLAUDE.md': `intro\n${MARK('provider')}outro\n` }), null, [init(NL, { rc: 0 })]);
-  sc(both({ 'CLAUDE.md': `intro\n${MARK('provider', 'old\n', 'gsd-worktrees')}outro\n`, '.gsd/INSTRUCTIONS.md': MARK('canonical', 'old\n', 'gsd-worktrees') }), null, [init(NL, { rc: 0 }), init(NL, { rc: 0 })]);
-  sc(both({ 'CLAUDE.md': '<!-- gsd-toolkit:provider:start -->\nno end\n' }), null, [init(NL, { fail: true, err: /ambiguous GSD markers in .*CLAUDE\.md; repair the start\/end pair manually \(all files preserved\)/ })]);
-  sc(both({ 'CLAUDE.md': `${MARK('provider')}${MARK('provider')}` }), null, [init(NL, { fail: true, err: /ambiguous GSD markers/ })]);
-  sc(both({ 'CLAUDE.md': '<!-- gsd-toolkit:provider:end -->\n<!-- gsd-toolkit:provider:start -->\n' }), null, [init(NL, { fail: true })]);
-  sc(both({ 'CLAUDE.md': 'x <!-- gsd-toolkit:provider:start --> inline\n<!-- gsd-toolkit:provider:end -->\n' }), null, [init(NL, { fail: true })]);
-  sc(both({ 'AGENTS.md': '<!-- gsd-toolkit:provider:start -->\n' }), null, [init(['--providers', 'claude,codex', ...NL], { fail: true, err: /AGENTS\.md/ }), init(['--provider', 'claude', ...NL], { rc: 0 })]);
+  sc(both({ 'AGENTS.md': '# Mine\n\nkeep this' }), null, [init(['--providers', 'claude,codex', ...NL], { rc: 0 }), init(NL, { rc: 0 })]);
+  sc(both({ 'AGENTS.md': `intro\n${MARK('provider')}outro\n` }), null, [init(NL, { rc: 0 })]);
+  sc(both({ 'AGENTS.md': `intro\n${MARK('provider', 'old\n', 'gsd-worktrees')}outro\n`, '.gsd/INSTRUCTIONS.md': MARK('canonical', 'old\n', 'gsd-worktrees') }), null, [init(NL, { rc: 0 }), init(NL, { rc: 0 })]);
+  sc(both({ 'AGENTS.md': '<!-- gsd-toolkit:provider:start -->\nno end\n' }), null, [init(NL, { fail: true, err: /ambiguous GSD markers in .*AGENTS\.md/ })]);
+  sc(both({ 'AGENTS.md': `${MARK('provider')}${MARK('provider')}` }), null, [init(NL, { fail: true, err: /ambiguous GSD markers/ })]);
+  sc(both({ 'AGENTS.md': '<!-- gsd-toolkit:provider:end -->\n<!-- gsd-toolkit:provider:start -->\n' }), null, [init(NL, { fail: true })]);
+  sc(both({ 'AGENTS.md': 'x <!-- gsd-toolkit:provider:start --> inline\n<!-- gsd-toolkit:provider:end -->\n' }), null, [init(NL, { fail: true })]);
+  sc(both({ 'AGENTS.md': '<!-- gsd-toolkit:provider:start -->\n' }), null, [init(['--providers', 'claude,codex', ...NL], { fail: true, err: /AGENTS\.md/ }), init(['--provider', 'claude', ...NL], { fail: true, err: /AGENTS\.md/ })]);
   sc(both({ '.gsd/INSTRUCTIONS.md': '<!-- gsd-toolkit:canonical:start -->\n' }), null, [init(NL, { fail: true, err: /ambiguous canonical GSD markers; repair the start\/end pair \(all files preserved\)/ })]);
   sc(both({ '.gsd/INSTRUCTIONS.md': 'my notes\n' }), null, [init(NL, { rc: 0 }), init(NL, { rc: 0 })]);
   // the legacy canonical file is backed up (twice: the first backup name is taken)
   const legacy = '<!-- gsd-worktrees:canonical -->\nlegacy line\nworktrees `../x-worktrees/`.\nmy addition\n';
   sc(both({ '.gsd/INSTRUCTIONS.md': legacy }), null, [init(NL, { rc: 0, out: /legacy canonical content backed up to .*INSTRUCTIONS\.md\.bak\n/ })]);
   sc(both({ '.gsd/INSTRUCTIONS.md': legacy, '.gsd/INSTRUCTIONS.md.bak': 'taken' }), null, [init(NL, { rc: 0, out: /\.bak\.1/ })]);
-  // unmarked legacy GSD text in CLAUDE.md is kept, with a note
-  sc(both({ 'CLAUDE.md': '## GSD planning system\n\nuse scripts/hooks/gsd-worktree-guard.sh\n' }), null, [init(NL, { rc: 0, out: /preserved unmarked legacy GSD instructions in CLAUDE\.md/ }), init(NL, { rc: 0, not: /preserved unmarked/ })]);
-  sc(both({ 'CLAUDE.md': '## GSD planning system\nno hook name here\n' }), null, [init(NL, { rc: 0, not: /preserved unmarked/ })]);
+  // Any root CLAUDE.md requires explicit migration first.
+  for (const content of ['', '@AGENTS.md\n', '## GSD planning system\n\nuse scripts/hooks/gsd-worktree-guard.sh\n', MARK('provider'), 'é ünï\n']) {
+    sc(both({ 'CLAUDE.md': content }), null, [init(NL, { fail: true, err: /gsdt-migrate --instructions/ }), init(['--provider', 'codex', ...NL], { fail: true, err: /gsdt-migrate --instructions/ })]);
+  }
+  sc(both({ 'REAL.md': 'real\n' }), (s) => symlinkSync('REAL.md', path.join(s.R, 'CLAUDE.md')), [init(NL, { fail: true, err: /gsdt-migrate --instructions/ })]);
   // CRLF text, a file that is a link
-  scCrlf((c) => both({ 'CLAUDE.md': c ? 'a\r\nb\r\n' : 'a\nb\n' }), [init(NL, { rc: 0 })]);
-  sc(both({ 'CLAUDE.md': 'é ünï\n' }), null, [init(NL, { rc: 0 })]);
+  scCrlf((c) => both({ 'AGENTS.md': c ? 'a\r\nb\r\n' : 'a\nb\n' }), [init(NL, { rc: 0 })]);
   sc(both({ 'REAL.md': 'real\n' }), (s) => symlinkSync('REAL.md', path.join(s.R, 'AGENTS.md')), [init(['--provider', 'codex', ...NL], { rc: 0 })]);
 });
 

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { rulesText } from '../../src/provider.ts';
+import { providerEntryBlock, rulesText } from '../../src/provider.ts';
 import { domainHash } from '../../src/domain.ts';
 import { PKG, WIN, count, exec, farm, fwd, git, gitOk, gitTry, gsdt, hostPath, joinPath, read, slashes, stubExe, tmp, winSkip, write } from './g2-helpers.ts';
 import type { Env } from './g2-helpers.ts';
@@ -721,7 +721,7 @@ describe('instructions older than the toolkit (T016)', () => {
     has('GSD instructions match this toolkit');
   });
   it('text outside the marked blocks is ignored', () => {
-    appendTo(path.join(I, 'CLAUDE.md'), '\nMy own project notes.\n');
+    appendTo(path.join(I, 'AGENTS.md'), '\nMy own project notes.\n');
     json(I);
     hasnt('"T016"');
   });
@@ -740,30 +740,45 @@ describe('instructions older than the toolkit (T016)', () => {
     json(I);
     hasnt('"T016"');
   });
-  it("…and keeps the user's own text", () => has('My own project notes.', read(path.join(I, 'CLAUDE.md'))));
+  it("…and keeps the user's own text", () => has('My own project notes.', read(path.join(I, 'AGENTS.md'))));
   // A project set up before 0.8.0 (package gsd-worktrees, skill gsdw-flow):
-  // its blocks still count as installed, but are out of date; gsdt-init
-  // --no-launch rewrites them in place.
-  it('pre-0.8.0 marker blocks → T016 for every file', () => {
+  // its split blocks need explicit migration before bootstrap refreshes them.
+  it('pre-0.8.0 split blocks → T016 and T095', () => {
+    writeFileSync(path.join(I, 'CLAUDE.md'), `${providerEntryBlock('claude')}\nMy own project notes.\n`);
+    edit('AGENTS.md', () => providerEntryBlock('codex'));
     for (const f of ['.gsd/INSTRUCTIONS.md', 'CLAUDE.md', 'AGENTS.md']) edit(f, (t) => perLine(t, (l) => l.replace('<!-- gsd-toolkit:', '<!-- gsd-worktrees:').replace('gsdt-flow', 'gsdw-flow')));
     edit('CLAUDE.md', (t) => `Top note of mine.\n\n${t}`);
     json(I);
-    has(/older than this toolkit.*INSTRUCTIONS.md CLAUDE.md AGENTS.md/);
+    has(/older than this toolkit[^\n]*INSTRUCTIONS.md/);
+    has('"T095"');
+    has(/older than this toolkit[^\n]*AGENTS.md/);
   });
-  it('…but they still count as installed (no T052)', () => hasnt('"T052"'));
-  it('…(no T058)', () => hasnt('"T058"'));
-  it('gsdt-init rewrites them → no T016', () => {
+  it('…the legacy split lacks Claude membership in AGENTS.md (T052)', () => has('"T052"'));
+  it('…and its Claude adapter is stale (T058)', () => has('"T058"'));
+  it('doctor --fix requires explicit migration and preserves instructions', () => {
+    const names = ['CLAUDE.md', 'AGENTS.md', '.gsd/INSTRUCTIONS.md'];
+    const before = names.map((f) => readFileSync(path.join(I, f)));
+    doctorWith(['--fix', '--yes'], I);
+    has('gsdt-migrate --instructions');
+    assert.deepEqual(names.map((f) => readFileSync(path.join(I, f))), before);
+  });
+  it('explicit migration then bootstrap leaves no T095, T016, T052 or T058', () => {
+    gitOk(I, ['add', '-A']);
+    gitOk(I, ['commit', '-qm', 'legacy instructions']);
+    const migrated = gsdt('migrate', ['--instructions', '--apply'], { cwd: I, env: baseEnv() });
+    assert.equal(migrated.status, 0, migrated.out);
     bootstrap();
     json(I);
-    hasnt('"T016"');
+    hasnt(/"T(?:095|016|052|058)"/);
   });
-  for (const f of ['.gsd/INSTRUCTIONS.md', 'CLAUDE.md', 'AGENTS.md']) {
+  for (const f of ['.gsd/INSTRUCTIONS.md', 'AGENTS.md']) {
     it(`…no old marker left in ${f}`, () => hasnt(/gsd-worktrees:|gsdw-flow/, read(path.join(I, f))));
   }
-  it('…one provider block in CLAUDE.md', () => assert.equal(read(path.join(I, 'CLAUDE.md')).split('\n').filter((l) => l === '<!-- gsd-toolkit:provider:start -->').length, 1));
-  it("…in the same place, the user's text around it kept", () => {
-    const lines = read(path.join(I, 'CLAUDE.md')).replace(/\n$/, '').split('\n');
-    assert.equal(`${lines[0]}:${lines[lines.length - 1]}`, 'Top note of mine.:My own project notes.');
+  it('…root CLAUDE.md removed', () => assert.ok(!existsSync(path.join(I, 'CLAUDE.md'))));
+  it("…user text moved to AGENTS.md", () => {
+    const shared = read(path.join(I, 'AGENTS.md'));
+    assert.ok(shared.includes('Top note of mine.') && shared.includes('My own project notes.'));
+    assert.ok(shared.includes(providerEntryBlock('claude,codex')));
   });
   it('ui_gates changed since the last gsdt-init → no T016 (gsdt-rules reads it live)', () => {
     conf(I, 'base = develop\nproviders = claude,codex\nui_gates = off\n');

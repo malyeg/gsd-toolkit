@@ -20,7 +20,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -143,7 +143,7 @@ test = none
 base = main
 providers = claude
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -228,7 +228,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  1 +
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -248,7 +248,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -278,7 +278,7 @@ Providers   : claude (default: claude)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 • .claude/settings.json already registers the guard
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -401,7 +401,7 @@ test = none
 base = main
 providers = claude
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -486,7 +486,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  1 +
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -506,7 +506,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -540,7 +540,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -663,7 +663,7 @@ wtdir = wts
 providers = claude
 claude_command = /opt/x/claude
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -748,7 +748,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  4 ++--
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -768,7 +768,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -1263,9 +1263,8 @@ Providers   : claude,codex (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude,codex entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
-✔ AGENTS.md (codex entrypoint; unrelated content preserved)
 • codex native guard hook: unsupported; command-level guard remains active
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -1391,28 +1390,11 @@ claude_command = /new/claude
 ── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
-## GSD worktrees (codex adapter)
+## GSD worktrees (claude,codex adapter)
 
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsdt-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill for the current step and report what comes next.
-If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
-Continue through later steps only when the user requests `--auto`.
-For toolkit command syntax and workflow order, this marked adapter and the
-canonical document supersede older unmarked GSD text in this file. Continue to
-follow repository-specific policy from that older text.
-<!-- gsd-toolkit:provider:end -->
-
-── CLAUDE.md [-]
-
-<!-- gsd-toolkit:provider:start -->
-## GSD worktrees (claude adapter)
-
-Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
-The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
-them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
-before any GSD or phase work and follow its output.
 Use the `gsdt-flow` skill for the current step and report what comes next.
 If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
 Continue through later steps only when the user requests `--auto`.
@@ -1490,13 +1472,12 @@ t
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 14 ++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 12 files changed, 108 insertions(+), 1 deletion(-)
+ 11 files changed, 93 insertions(+), 1 deletion(-)
 init
 t
 
@@ -1511,7 +1492,6 @@ t
 .gsd.conf
 .gsd/INSTRUCTIONS.md
 AGENTS.md
-CLAUDE.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -1545,7 +1525,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -1663,7 +1643,7 @@ worktrees `../shop-worktrees/`.
 providers = claude
 ui_gates = off
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -1748,7 +1728,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -1768,7 +1748,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -1802,7 +1782,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -1923,7 +1903,7 @@ worktrees `../shop-worktrees/`.
 providers = claude
 tracker = none
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -2008,7 +1988,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -2028,7 +2008,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -2062,7 +2042,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -2184,7 +2164,7 @@ providers = claude
 tracker = custom
 tracker_command = scripts/mine.sh
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -2268,7 +2248,7 @@ t
  .gitattributes                          |  2 ++
  .gitignore                              |  5 +++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -2288,7 +2268,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -2322,7 +2302,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -2444,7 +2424,7 @@ worktrees `../shop-worktrees/`.
 base = develop
 providers = claude
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -2534,7 +2514,7 @@ t
  .gitattributes                          |  2 ++
  .gitignore                              |  5 +++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -2548,7 +2528,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -2578,7 +2558,7 @@ Providers   : claude (default: claude)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 • .claude/settings.json already registers the guard
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -2701,7 +2681,7 @@ worktrees `../shop-worktrees/`.
 base = main
 providers = claude
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -2797,7 +2777,7 @@ t
  .gitattributes                          |  2 ++
  .gitignore                              |  5 +++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -2811,7 +2791,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -2845,7 +2825,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -2966,7 +2946,7 @@ worktrees `../my-trees/`.
 wtdir = my-trees
 providers = claude
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -3051,7 +3031,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  2 --
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -3071,7 +3051,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -4202,9 +4182,8 @@ Providers   : claude,codex (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude,codex entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
-✔ AGENTS.md (codex entrypoint; unrelated content preserved)
 • codex native guard hook: unsupported; command-level guard remains active
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -4329,28 +4308,11 @@ codex_command = /opt/codex
 ── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
-## GSD worktrees (codex adapter)
+## GSD worktrees (claude,codex adapter)
 
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
 Before any GSD or phase work, run `gsdt-rules` and follow its output: it prints
 the toolkit's rules for the installed version.
-Use the `gsdt-flow` skill for the current step and report what comes next.
-If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
-Continue through later steps only when the user requests `--auto`.
-For toolkit command syntax and workflow order, this marked adapter and the
-canonical document supersede older unmarked GSD text in this file. Continue to
-follow repository-specific policy from that older text.
-<!-- gsd-toolkit:provider:end -->
-
-── CLAUDE.md [-]
-
-<!-- gsd-toolkit:provider:start -->
-## GSD worktrees (claude adapter)
-
-Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
-The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
-them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
-before any GSD or phase work and follow its output.
 Use the `gsdt-flow` skill for the current step and report what comes next.
 If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
 Continue through later steps only when the user requests `--auto`.
@@ -4428,13 +4390,12 @@ t
  .gsd.conf                               |  4 ++--
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
  AGENTS.md                               | 14 ++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
  scripts/gsdt-planning-repair.sh         |  8 ++++++++
  scripts/hooks/gsdt-worktree-guard.sh    |  7 +++++++
- 12 files changed, 109 insertions(+), 2 deletions(-)
+ 11 files changed, 94 insertions(+), 2 deletions(-)
 init
 t
 
@@ -4449,7 +4410,6 @@ t
 .gsd.conf
 .gsd/INSTRUCTIONS.md
 AGENTS.md
-CLAUDE.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -4552,7 +4512,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -4673,7 +4633,7 @@ worktrees `../shop-worktrees/`.
 providers = claude
 claude_command = /legacy/claude
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -4758,7 +4718,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  2 +-
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -4778,7 +4738,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -4812,7 +4772,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -4933,7 +4893,7 @@ worktrees `../shop-worktrees/`.
 providers = claude
 claude_command = /mine
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -5018,7 +4978,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  1 -
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -5038,7 +4998,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -5072,7 +5032,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -5193,7 +5153,7 @@ worktrees `../shop-worktrees/`.
 providers = claude
 claude_command = /x/claude
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -5278,7 +5238,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  1 +
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -5298,7 +5258,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -5328,7 +5288,7 @@ Providers   : claude (default: claude)
 ✔ scripts/gsdt-planning-repair.sh (shim)
 ✔ scripts/hooks/gsdt-worktree-guard.sh (shim)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 • .claude/settings.json already registers the guard
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -5449,7 +5409,7 @@ worktrees `../shop-worktrees/`.
 providers = claude
 claude_command = /x/claude
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -5534,7 +5494,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  1 +
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -5554,7 +5514,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -5588,7 +5548,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -5715,7 +5675,7 @@ providers = claude
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -5802,7 +5762,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -5822,7 +5782,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 pnpm-lock.yaml
 scripts/gsdt-derive-port.sh
@@ -5857,7 +5817,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -5984,7 +5944,7 @@ providers = claude
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -6071,7 +6031,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -6091,7 +6051,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 scripts/gsdt-derive-port.sh
 scripts/gsdt-finish-worktree-feature.sh
@@ -6126,7 +6086,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -6253,7 +6213,7 @@ providers = claude
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -6340,7 +6300,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -6360,7 +6320,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 package-lock.json
 scripts/gsdt-derive-port.sh
@@ -6395,7 +6355,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -6522,7 +6482,7 @@ providers = claude
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -6609,7 +6569,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -6629,7 +6589,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 package.json
 scripts/gsdt-derive-port.sh
@@ -6664,7 +6624,7 @@ Providers   : claude (default: claude)
 ✔ merge driver registered (merge.gsd-planning → gsdt-planning-merge)
 ✔ .git/hooks/post-merge (not versioned) (created)
 ✔ .gsd/INSTRUCTIONS.md (repo settings + core; the rules come from gsdt-rules)
-✔ CLAUDE.md (claude entrypoint; unrelated content preserved)
+✔ AGENTS.md (claude entrypoint; unrelated content preserved)
 ✔ .claude/settings.json (claude native guard hook)
 ✔ self-check (shims parse)
 ✔ bootstrap changes committed
@@ -6791,7 +6751,7 @@ providers = claude
 # flow = strict
 # ui_gates = strict  # UI gates: warn (default), strict, off
 
-── CLAUDE.md [-]
+── AGENTS.md [-]
 
 <!-- gsd-toolkit:provider:start -->
 ## GSD worktrees (claude adapter)
@@ -6880,7 +6840,7 @@ t
  .gitignore                              |  5 +++++
  .gsd.conf                               |  8 ++++++++
  .gsd/INSTRUCTIONS.md                    | 20 ++++++++++++++++++++
- CLAUDE.md                               | 15 +++++++++++++++
+ AGENTS.md                               | 15 +++++++++++++++
  scripts/gsdt-derive-port.sh             |  7 +++++++
  scripts/gsdt-finish-worktree-feature.sh |  7 +++++++
  scripts/gsdt-new-worktree-feature.sh    |  7 +++++++
@@ -6901,7 +6861,7 @@ t
 .gitignore
 .gsd.conf
 .gsd/INSTRUCTIONS.md
-CLAUDE.md
+AGENTS.md
 README.md
 package.json
 scripts/gsdt-derive-port.sh

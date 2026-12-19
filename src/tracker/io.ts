@@ -1,6 +1,6 @@
 // src/tracker/io.ts — gsdt-tracker's output, exits and small helpers. Standalone: this
 // folder (and src/commands/tracker.ts) imports only node:* and itself — nothing else in
-// src/ imports it or runs gsdt-tracker (see CLAUDE.md, "Standalone").
+// src/ imports it or runs gsdt-tracker (see docs/maintainer-guide.md, "Standalone").
 import { readSync, writeSync } from 'node:fs';
 
 /** A bash `exit N` (or a `die`): unwinds to main, which returns N. */

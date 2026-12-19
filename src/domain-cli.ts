@@ -4,6 +4,7 @@
 // that carries a code, the error line under the command's own name, the place
 // a command runs in, and a text file read as LF. The steps themselves are in
 // src/domain.ts.
+import { rootInstructionProblem } from './instruction-files.ts';
 import { readFileSync } from 'node:fs';
 import { chomp, findMain, git, isFile, lf, phaseDir } from './common.ts';
 import { relUnder } from './spawn.ts';
@@ -47,6 +48,8 @@ export function place(c: Cli, repo: string): Place {
   if (t.status !== 0) c.die('not inside a git repository');
   const top = chomp(t.stdout);
   const main = findMain(top) || top;
+  const instructionProblem = rootInstructionProblem(top, main);
+  if (instructionProblem) c.die(instructionProblem);
   const branch = chomp(git(top, ['branch', '--show-current']).stdout);
   return { top, main, branch };
 }

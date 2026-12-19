@@ -512,9 +512,8 @@ follow repository-specific policy from that older text.
 ## GSD worktrees (claude,codex adapter)
 
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
-The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
-them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
-before any GSD or phase work and follow its output.
+Before any GSD or phase work, run `gsdt-rules` and follow its output: it prints
+the toolkit's rules for the installed version.
 Use the `gsdt-flow` skill for the current step and report what comes next.
 If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
 Continue through later steps only when the user requests `--auto`.
@@ -545,9 +544,8 @@ follow repository-specific policy from that older text.
 ## GSD worktrees (custom,claude adapter)
 
 Read and follow `.gsd/INSTRUCTIONS.md` (this repo's settings and core rules).
-The toolkit's rules are the output of `gsdt-rules`: a session-start hook loads
-them ("GSD toolkit rules"); when they are not in your context, run `gsdt-rules`
-before any GSD or phase work and follow its output.
+Before any GSD or phase work, run `gsdt-rules` and follow its output: it prints
+the toolkit's rules for the installed version.
 Use the `gsdt-flow` skill for the current step and report what comes next.
 If the skill is unavailable, run `gsdt-flow-next <N>` and follow its action.
 Continue through later steps only when the user requests `--auto`.

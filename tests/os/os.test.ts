@@ -81,13 +81,14 @@ function journey(label: string, autocrlf: boolean): void {
       assert.ok(existsSync(D('.gsd.conf')), r.out);
       assert.ok(existsSync(D('scripts', 'gsdt-finish-worktree-feature.sh')), 'shims');
       assert.match(read(D('.gitattributes')), /merge=gsd-planning/);
-      assert.match(read(D('CLAUDE.md')), /gsd-toolkit:provider:start/);
+      assert.match(read(D('AGENTS.md')), /gsd-toolkit:provider:start/);
+      assert.ok(!existsSync(D('CLAUDE.md')));
       assert.match(gitOk(p.main, ['config', 'merge.gsd-planning.driver']), /gsdt-planning-merge/);
       gitOk(p.main, ['add', '-A']); gitOk(p.main, ['commit', '-qm', 'gsdt-init']);
-      const before = lf(read(D('CLAUDE.md'))) + lf(read(D('.gsd.conf'))) + lf(read(D('.gitattributes')));
+      const before = lf(read(D('AGENTS.md'))) + lf(read(D('.gsd.conf'))) + lf(read(D('.gitattributes')));
       const r2 = gsdt('gsdt-bootstrap-repo', ['--agent', 'claude'], { cwd: p.main });
       assert.equal(r2.status, 0, r2.out);
-      const after = lf(read(D('CLAUDE.md'))) + lf(read(D('.gsd.conf'))) + lf(read(D('.gitattributes')));
+      const after = lf(read(D('AGENTS.md'))) + lf(read(D('.gsd.conf'))) + lf(read(D('.gitattributes')));
       assert.equal(after, before, 're-run changes nothing');
       assert.equal(git(p.main, ['status', '--porcelain']).stdout.trim(), '', 'tree still clean after the re-run');
       addPlanning(p);

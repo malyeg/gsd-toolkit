@@ -167,7 +167,7 @@ For per-provider executable overrides, use `claude_command` and `codex_command`.
 worktree and planning state; do not run concurrent mutating sessions there.
 
 Legacy Claude repositories receive `.gsd/INSTRUCTIONS.md`, a marked entrypoint
-in `CLAUDE.md`, and an ordered `providers` key. A legacy singular `provider`
+in `AGENTS.md`, and an ordered `providers` key. A legacy singular `provider`
 key remains readable when `providers` is absent; re-running `gsdt-init` writes
 the equivalent one-entry list and removes only that redundant key. Bootstrap never assumes that an
 unmarked `## GSD planning system` section is wholly toolkit-owned: it preserves
@@ -203,12 +203,10 @@ override updates the provider-specific key, and `--provider-command` alone
 preserves an existing configured provider set. To add a new provider, pass the
 complete set with `gsdt-init --providers ...`.
 
-To remove one integration, remove its name from `providers =`, then delete only
-the text between `gsd-toolkit:provider:start` and
-`gsd-toolkit:provider:end` in its instruction file. Remove the matching hook
-entry only if it calls `gsdt-worktree-guard`; do not delete unrelated settings.
-For Codex/custom, which share `AGENTS.md`, re-run `gsdt-init --no-launch` after
-editing the set; do not delete the shared block while either provider remains.
+To remove one integration, remove its name from `providers =`, then run
+`gsdt-init --no-launch` to refresh the shared block for the remaining providers.
+Remove the matching hook entry only if it calls `gsdt-worktree-guard`.
+Keep unrelated settings intact.
 
 To roll back, remove only the marked provider and canonical instruction
 blocks, then remove `providers` (and a legacy `provider`, if still present),
@@ -217,3 +215,60 @@ compatibility default. Existing `.planning/`, merge behavior, and shims remain
 compatible. Preserve any user content outside the canonical block rather than
 deleting its whole file. Restore the canonical `.bak` when rolling back a
 single-marker migration, after checking for subsequent user edits.
+
+## Shared instructions for Codex and Claude Code
+
+Keep shared project instructions in `AGENTS.md` only. Setup, phase commands,
+worktree operations and managed phase hooks stop when they find a root
+`CLAUDE.md`, even if empty, ignored, untracked, a symlink, an import, or
+spelled with different capitalization. This applies to every provider.
+The next run catches accidental creation. Check the file and move it aside
+if it contains nothing you need. The guard never moves or deletes it.
+
+Help, diagnostics and migration remain available. Doctor reports T095 and
+refuses `--fix` until the file is resolved.
+
+To plan the migration across all existing checkouts, run
+`gsdt-migrate --instructions --all-worktrees` (optionally with `--repo DIR`).
+The read-only report inspects registered Git worktrees against the locally
+configured base branch without fetching. It exits 0 when clear, 1 when action
+is needed and 2 for usage or other errors. This mode cannot be combined with
+`--apply`, `--commit` or `--check`.
+
+For each repository, migrate once on a clean dedicated branch based on the
+current base branch. Finish any older command-name migration first and commit
+those changes separately. Land the reviewed instruction migration on the base
+branch, then sync other worktrees through your normal Git workflow. Worktrees
+with unchanged inherited instruction files should receive the migration by
+syncing. Worktrees with unique committed or uncommitted instruction changes
+need manual reconciliation that preserves those edits. The report does not
+sync or write files in any worktree.
+
+1. Run `gsdt-migrate --instructions` in the checkout you want to change.
+   The read-only preview exits 1 if a migration is pending and 0 if there
+   is no root `CLAUDE.md`. You can also select the checkout with `--repo DIR`.
+2. Read the proposed file. It keeps the existing AGENTS policy first, adds
+   the Claude policy unless the entire text matches, and generates one
+   toolkit block from the configured providers. Check for conflicting rules,
+   duplicate paragraphs, private details, and instructions that apply to only
+   one agent. Resolve those with the owner before applying. For long files,
+   use `gsdt-compact --audit --deep` to find repeated material and move
+   reference details to linked docs. Commit input changes and preview again.
+3. Run `gsdt-migrate --instructions --apply` in the same checkout. This writes
+   `AGENTS.md` and removes the root `CLAUDE.md`. Existing instruction files
+   must be tracked and clean. Symlinks, malformed markers, unsafe imports
+   and results over 32 KiB require manual review. Codex's default limit
+   includes other files in its instruction chain, so leave some room.
+4. Review `git status --short` and both files, including any newly created
+   `AGENTS.md`. The command leaves the index untouched. Verify with
+   `gsdt-doctor` on the main checkout and `/memory` in a new Claude session.
+   Commit the reviewed changes together. To undo before committing, restore
+   the tracked inputs from Git and set aside any newly created `AGENTS.md`.
+   If setup was incomplete and `.gsd/INSTRUCTIONS.md` was missing, run
+   `gsdt-init --no-launch` after migration to generate the toolkit block.
+
+Doctor flags legacy root instructions (T095) and local files that can
+override the shared file (T096). The migration leaves `.claude/CLAUDE.md`
+and `CLAUDE.local.md` alone. Check [Claude Code version and loading
+requirements](providers.md#shared-project-instructions) before removing a
+compatibility import.

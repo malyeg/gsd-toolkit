@@ -89,7 +89,7 @@ base = develop
 flow = strict
 ui_gates = off
 `;
-const CLAUDE_MD = `# My project
+const AGENTS_MD = `# My project
 
 Some notes of my own.
 
@@ -124,7 +124,7 @@ function build(eol: 'lf' | 'crlf', name: string): World {
   write(path.join(repo, '.planning/phases/01-alpha/01-REVIEWS.md'), '---\nphase: 1\n---\n# Reviews\n\n## Claude Review\n\n' + 'Fine plan.\n'.repeat(8) + '\n## Codex Review\n\n' + 'Looks right.\n'.repeat(8));
   write(path.join(repo, '.planning/phases/01-alpha/01-VALIDATION.md'), '---\nnyquist_compliant: false\n---\n# Validation\n');
   write(path.join(repo, '.planning/phases/02-beta/02-CONTEXT.md'), '# Context\n');
-  write(path.join(repo, 'CLAUDE.md'), CLAUDE_MD);
+  write(path.join(repo, 'AGENTS.md'), AGENTS_MD);
   g(repo, 'add', '-A');
   g(repo, 'commit', '-qm', 'init');
   const bs = spawnSync('node', [LAUNCH, 'bootstrap-repo', '--agent', 'claude'], { cwd: repo, env, encoding: 'utf8' });
@@ -167,7 +167,7 @@ function same(label: string, argv: string[], extraEnv: Record<string, string> = 
 
 test('the fixture really is CRLF (and the LF one is not)', () => {
   assert.ok(readFileSync(path.join(crlf.repo, '.gsd.conf'), 'utf8').includes('\r\n'));
-  assert.ok(readFileSync(path.join(crlf.repo, 'CLAUDE.md'), 'utf8').includes('\r\n'));
+  assert.ok(readFileSync(path.join(crlf.repo, 'AGENTS.md'), 'utf8').includes('\r\n'));
   assert.ok(readFileSync(path.join(crlf.repo, 'scripts/gsdt-planning-repair.sh'), 'utf8').includes('\r\n'));
   assert.ok(!readFileSync(path.join(lf.repo, '.gsd.conf'), 'utf8').includes('\r'));
 });
@@ -229,7 +229,7 @@ test('the guard: the same decision', () => {
 });
 
 test('marked blocks: found, valid, and read as the same text', () => {
-  for (const [f, kind] of [['CLAUDE.md', 'provider'], ['.gsd/INSTRUCTIONS.md', 'canonical']] as const) {
+  for (const [f, kind] of [['AGENTS.md', 'provider'], ['.gsd/INSTRUCTIONS.md', 'canonical']] as const) {
     assert.ok(ownedMarkersValid(`${crlf.repo}/${f}`, kind), `${f} markers valid`);
     const a = ownedBlockGet(`${lf.repo}/${f}`, kind);
     assert.notEqual(a, '', `${f} has a block`);
@@ -238,20 +238,20 @@ test('marked blocks: found, valid, and read as the same text', () => {
 });
 
 test('bootstrap re-run on a CRLF repo: block replaced once, text outside untouched, endings kept, no T016', () => {
-  const before = readFileSync(path.join(crlf.repo, 'CLAUDE.md'), 'utf8');
+  const before = readFileSync(path.join(crlf.repo, 'AGENTS.md'), 'utf8');
   const starts = (t: string): number => (t.match(/<!-- gsd-toolkit:provider:start -->/g) ?? []).length;
   assert.equal(starts(before), 1);
   // make the block stale, so the re-run really has to replace it
   const stale = before.replace(/(<!-- gsd-toolkit:provider:start -->\r\n)/, '$1STALE LINE\r\n');
-  writeFileSync(path.join(crlf.repo, 'CLAUDE.md'), stale);
+  writeFileSync(path.join(crlf.repo, 'AGENTS.md'), stale);
   const bs = run(crlf, ['bootstrap-repo', '--agent', 'claude']);
   assert.equal(bs.rc, 0, bs.out + bs.err);
-  const after = readFileSync(path.join(crlf.repo, 'CLAUDE.md'), 'utf8');
+  const after = readFileSync(path.join(crlf.repo, 'AGENTS.md'), 'utf8');
   assert.equal(starts(after), 1, 'one block, not two');
   assert.ok(!after.includes('STALE LINE'));
   assert.equal(after, before, 'back to exactly the CRLF text it had');
   assert.ok(!/(^|[^\r])\n/.test(after), 'every line still CRLF');
-  assert.ok(after.startsWith(toCrlf(CLAUDE_MD)), 'the user text outside the block is byte-identical');
+  assert.ok(after.startsWith(toCrlf(AGENTS_MD)), 'the user text outside the block is byte-identical');
   const inst = readFileSync(path.join(crlf.repo, '.gsd/INSTRUCTIONS.md'), 'utf8');
   assert.ok(!/(^|[^\r])\n/.test(inst), 'INSTRUCTIONS.md still CRLF');
   const conf = readFileSync(path.join(crlf.repo, '.gsd.conf'), 'utf8');

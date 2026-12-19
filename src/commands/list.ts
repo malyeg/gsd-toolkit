@@ -7,6 +7,7 @@
 // the roadmap decoded as UTF-8. Branch names and paths came into the Perl
 // through %ENV, undecoded, so a non-ASCII branch name was printed as latin1
 // mojibake; `bytes()` keeps that (never reached by ASCII names).
+import { legacyInstructionProblem } from '../instruction-files.ts';
 import { WIN, normalizePath, spawnSyncX as spawnSync } from '../spawn.ts';
 import { readFileSync, readdirSync, realpathSync, type Dirent } from 'node:fs';
 import path from 'node:path';
@@ -752,6 +753,8 @@ export function main(argv: string[]): number {
       const w = git('.', ['worktree', 'list', '--porcelain']);
       main = (w.stdout.split('\n').find((l) => l.startsWith('worktree ')) ?? '').slice(9);
     }
+    const instructionProblem = legacyInstructionProblem(repo, main);
+    if (instructionProblem) die(instructionProblem);
     const planning = `${main}/.planning`;
     const readOrNull = (f: string): string | null => {
       try {

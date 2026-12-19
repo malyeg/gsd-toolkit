@@ -554,6 +554,40 @@ test('Codex prompts — rule 0 outside a set-up repo, every rule inside one, the
   assert.match(lastErr, /\/gsdt-flow is feature work/, lastErr);
 });
 
+test('legacy root CLAUDE.md blocks phase work in every provider', () => {
+  mkrepo('', 'phase-7-thing', '07-thing');
+  const legacy = path.join(REPO, 'CLAUDE.md');
+  write(legacy, '# Legacy project instructions\n');
+  const subdir = path.join(REPO, 'src');
+  mkdirSync(subdir);
+  const paths = [
+    ['Claude Skill hook', () => guardRun([], skl('gsd-plan-phase', subdir), { GSD_SESSION_PROVIDER: 'claude' })],
+    ['Claude prompt expansion hook', () => guardRun(['--global'], upe('gsdt-flow', subdir), { GSD_SESSION_PROVIDER: 'claude' })],
+    ['Codex prompt hook', () => guardRun(['--global'], cdx('$gsd-execute-phase 7', subdir), { GSD_SESSION_PROVIDER: 'codex', CLAUDE_PROJECT_DIR: BARE })],
+    ['explicit command', () => guardRun(['--command', 'gsd-plan-phase', '--phase', '7', '--repo', subdir], '', { GSD_SESSION_PROVIDER: 'codex' })],
+  ] as const;
+  for (const [label, invoke] of paths) {
+    const result = invoke();
+    assert.equal(result.status, 2, label);
+    assert.match(result.stderr, /CLAUDE\.md/, label);
+    assert.match(result.stderr, /gsdt-migrate --instructions/, label);
+  }
+  for (const command of ['gsd-new-project', 'gsd-ingest-docs', 'gsd-phase --edit 7']) {
+    const result = guardRun(['--global'], cdx('$' + command, subdir));
+    assert.equal(result.status, 2, command);
+    assert.match(result.stderr, /gsdt-migrate --instructions/, command);
+  }
+  gis('normal prompts still pass', gg(cdx('what is next?', subdir)), 0);
+  gis('progress remains available', gg(cdx('$gsd-progress', subdir)), 0);
+  gis('explicit bypass still passes', guardRun(['--global'], cdx('$gsd-plan-phase 7', subdir), { GSD_SKIP_GUARD: '1' }).status, 0);
+  const unconfigured = tmp('legacy-unconfigured');
+  git(unconfigured, 'init', '-q', '-b', 'main');
+  write(path.join(unconfigured, 'CLAUDE.md'), '# Other repository instructions\n');
+  gis('global hook leaves unconfigured repositories alone', gg(cdx('$gsd-plan-phase 7', unconfigured)), 0);
+  rm(legacy);
+  for (const [label, invoke] of paths) assert.equal(invoke().status, 0, label);
+});
+
 test('BLOCKED texts name /gsdt-flow, the skill that exists, not /gsd-flow', () => {
   mkrepo('', 'phase-7-thing', '07-thing');
   git(REPO, 'checkout', '-q', 'develop'); // the base branch: feature work is refused here

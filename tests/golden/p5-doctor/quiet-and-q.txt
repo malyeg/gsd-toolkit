@@ -5,11 +5,11 @@ rc=1
 [1mgsdt-doctor[0m — repo
 <W>/repo
   [31m✖[0m provider executable 'claude' is unavailable (print-only still works) [2m→ install claude or set claude_command in .gsd.conf [T051][0m
-  [31m✖[0m CLAUDE.md integration is missing, malformed or legacy [2m→ gsdt-init --no-launch [T052][0m
+  [31m✖[0m AGENTS.md integration is missing, malformed or legacy [2m→ gsdt-init --no-launch [T052][0m
   • claude native hook absent — inspect provider settings, then gsdt-init --no-launch
   [31m✖[0m configured provider claude executable 'claude' is unavailable [2m→ install it, set claude_command, or use print-only [T057][0m
   • claude skills not installed — bash <W>/pkg/install.sh --version <VERSION> --reuse-install-config --agent claude
-  [31m✖[0m claude instruction adapter is missing or malformed in CLAUDE.md [2m→ gsdt-init --no-launch [T058][0m
+  [31m✖[0m claude instruction adapter is missing or malformed in AGENTS.md [2m→ gsdt-init --no-launch [T058][0m
   [31m✖[0m shims: 5 missing, 0 out of date [2m→ gsdt-init [T010][0m
   [31m✖[0m .gitattributes missing the .planning merge rules [2m→ gsdt-init [T012][0m
   [31m✖[0m merge driver not registered (per-clone; git config is not versioned) [2m→ gsdt-init [T013][0m
@@ -44,11 +44,11 @@ rc=1
 [1mgsdt-doctor[0m — repo
 <W>/repo
   [31m✖[0m provider executable 'claude' is unavailable (print-only still works) [2m→ install claude or set claude_command in .gsd.conf [T051][0m
-  [31m✖[0m CLAUDE.md integration is missing, malformed or legacy [2m→ gsdt-init --no-launch [T052][0m
+  [31m✖[0m AGENTS.md integration is missing, malformed or legacy [2m→ gsdt-init --no-launch [T052][0m
   • claude native hook absent — inspect provider settings, then gsdt-init --no-launch
   [31m✖[0m configured provider claude executable 'claude' is unavailable [2m→ install it, set claude_command, or use print-only [T057][0m
   • claude skills not installed — bash <W>/pkg/install.sh --version <VERSION> --reuse-install-config --agent claude
-  [31m✖[0m claude instruction adapter is missing or malformed in CLAUDE.md [2m→ gsdt-init --no-launch [T058][0m
+  [31m✖[0m claude instruction adapter is missing or malformed in AGENTS.md [2m→ gsdt-init --no-launch [T058][0m
   [31m✖[0m shims: 5 missing, 0 out of date [2m→ gsdt-init [T010][0m
   [31m✖[0m .gitattributes missing the .planning merge rules [2m→ gsdt-init [T012][0m
   [31m✖[0m merge driver not registered (per-clone; git config is not versioned) [2m→ gsdt-init [T013][0m

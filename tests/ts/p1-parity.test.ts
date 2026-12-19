@@ -777,13 +777,13 @@ test('instruction members / integrated / commandGuardsActive', () => {
       write(path.join(r, 'CLAUDE.md'), entry('codex'));
       write(path.join(r, 'AGENTS.md'), entry('codex'));
     } else if (variant === 'old-header') {
-      write(path.join(r, 'CLAUDE.md'), '<!-- gsd-worktrees:provider:start -->\n## GSD worktrees (claude adapter)\nRead and follow `.gsd/INSTRUCTIONS.md` now\n<!-- gsd-worktrees:provider:end -->\n');
+      write(path.join(r, 'AGENTS.md'), '<!-- gsd-worktrees:provider:start -->\n## GSD worktrees (claude adapter)\nRead and follow `.gsd/INSTRUCTIONS.md` now\n<!-- gsd-worktrees:provider:end -->\n');
     } else if (variant === 'no-pointer') {
-      write(path.join(r, 'CLAUDE.md'), entry('claude').replace('Read and follow `.gsd/INSTRUCTIONS.md`', 'Read the docs'));
+      write(path.join(r, 'AGENTS.md'), entry('claude').replace('Read and follow `.gsd/INSTRUCTIONS.md`', 'Read the docs'));
     } else if (variant === 'two-lines') {
-      write(path.join(r, 'CLAUDE.md'), '<!-- gsd-toolkit:provider:start -->\n## GSD worktrees (claude adapter)\n## GSD worktrees (codex adapter)\nRead and follow `.gsd/INSTRUCTIONS.md`\n<!-- gsd-toolkit:provider:end -->\n');
+      write(path.join(r, 'AGENTS.md'), '<!-- gsd-toolkit:provider:start -->\n## GSD worktrees (claude adapter)\n## GSD worktrees (codex adapter)\nRead and follow `.gsd/INSTRUCTIONS.md`\n<!-- gsd-toolkit:provider:end -->\n');
     } else if (variant === 'bad-markers') {
-      write(path.join(r, 'CLAUDE.md'), `${entry('claude')}${entry('claude')}`);
+      write(path.join(r, 'AGENTS.md'), `${entry('claude')}${entry('claude')}`);
     }
     return r;
   };

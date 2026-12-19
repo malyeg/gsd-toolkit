@@ -3,7 +3,7 @@
 // callable standalone too. Port of the bash bin/gsdt-wt-finish (kept as the
 // parity oracle in tests/fixtures/p7-old-bins/).
 //
-// The order is the finish path from CLAUDE.md and must not change: lock → sync
+// The order is the finish path from docs/maintainer-guide.md and must not change: lock → sync
 // origin (abort on failure) → gates → validate before merge → merge (abort on
 // conflict) → planning repair → validate the combined tree → push with 3 retries
 // (pull, repair, validate after each) → cleanup. A failed merge or validation
@@ -33,6 +33,7 @@
 //
 // Still outside this file: gsdt-planning-repair (found on PATH, as bash did) and
 // the project's own pre-merge script / test command (children).
+import { branchInstructionProblem, incomingInstructionProblem, legacyInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, normalizePath, selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
 import path from 'node:path';
 import {
@@ -126,6 +127,8 @@ function run(argv: string[]): number {
   }
 
   const MAIN = findMain('.');
+  const instructionProblem = legacyInstructionProblem('.', MAIN);
+  if (instructionProblem) fail(instructionProblem);
   if (MAIN === '') fail('error: not inside a git repository');
   const BASE = argv[1] !== undefined && argv[1] !== '' ? argv[1] : base(MAIN);
 
@@ -152,6 +155,8 @@ function run(argv: string[]): number {
   if (git(MAIN, ['show-ref', '--verify', '--quiet', `refs/heads/${BRANCH}`]).status !== 0) fail(`error: branch '${BRANCH}' not found`);
   // The branch's actual worktree path, from git itself (a worktree can live outside the conventional sibling dir).
   let DEST = worktreeOf(MAIN, BRANCH);
+  const branchProblem = branchInstructionProblem(MAIN, BRANCH, DEST);
+  if (branchProblem) fail(branchProblem);
   if (DEST === '') DEST = `${path.dirname(MAIN)}/${wtdir(MAIN)}/${BRANCH}`;
 
   if (isDir(DEST)) {
@@ -214,7 +219,10 @@ function run(argv: string[]): number {
 
   if (HAS_ORIGIN) {
     out(`▶ syncing local '${BASE}' with origin…\n`);
-    if (inherit('git', ['-C', MAIN, 'fetch', 'origin', BASE, '--quiet']) !== 0 || inherit('git', ['-C', MAIN, 'merge', '--ff-only', `origin/${BASE}`]) !== 0) {
+    const fetched = inherit('git', ['-C', MAIN, 'fetch', 'origin', BASE, '--quiet']) === 0;
+    const incoming = fetched && incomingInstructionProblem(MAIN, BASE);
+    if (incoming) fail(incoming);
+    if (!fetched || inherit('git', ['-C', MAIN, 'merge', '--ff-only', `origin/${BASE}`]) !== 0) {
       if (originLacks(MAIN, BASE)) {
         fail(`error: origin has no '${BASE}' branch — push it first (git -C "${MAIN}" push -u origin ${BASE}), or set base = <branch> in .gsd.conf. The ${KIND} worktree is kept.`);
       }

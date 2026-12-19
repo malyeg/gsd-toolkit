@@ -37,7 +37,7 @@ The old bash, Python and Perl implementations are deleted. What is left of
 `lib/`: `lib/install.sh`, the bridge from an installed 0.10.x (those releases
 download the git-archive tarball and run it; it hands over to the top-level
 `install.sh`), and `lib/vendor/axe-core/`. The tests are `node:test` files with
-saved goldens (see CLAUDE.md).
+saved goldens (see [test commands](../AGENTS.md#commands)).
 
 ## Windows
 
@@ -85,9 +85,10 @@ automatic, never bypass a guard), and the values `gsdt-init` writes
 (providers, base, worktree dir). `flow` and `ui_gates` stay out: `gsdt-rules`
 reads them live from `.gsd.conf`, so editing them never makes the file
 stale. It changes only when a value or the core changes, so T016 stays
-meaningful. Provider files (`CLAUDE.md`, `AGENTS.md`)
-receive only a marked, replaceable entrypoint pointing to both. Existing
-content outside the markers is preserved.
+meaningful. All providers share `AGENTS.md`, which receives one marked, replaceable
+entrypoint pointing to canonical instructions and `gsdt-rules`. Setup, workflow commands
+and phase hooks check for root `CLAUDE.md` before work. Doctor reports T095
+and leaves migration to `gsdt-migrate --instructions`.
 
 How each provider gets the rules: Claude through a user-level `SessionStart`
 hook (`gsdt-setup`, next to the guard's `--global` hook) that runs

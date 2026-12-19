@@ -13,7 +13,7 @@ rc=0
 
 @@@ 4 @@@
 # instruction file claude
-CLAUDE.md
+AGENTS.md
 @@@ 5 @@@
 # native hook claude
 supported

@@ -8,6 +8,7 @@
 // its output is captured and printed once it is done), gsdt-planning-repair,
 // gsdt-flow-next (children). The ROADMAP rows and STATE.md note
 // are edited in-process (no perl).
+import { incomingInstructionProblem, legacyInstructionProblem } from '../instruction-files.ts';
 import { planningPushNotice } from '../planning-push.ts';
 import { addRepo } from '../repos.ts';
 import { WIN, relUnder, selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
@@ -429,6 +430,8 @@ function run(argv: string[]): number | Promise<number> {
     if (git('.', ['rev-parse', '--show-toplevel']).status !== 0) die('not inside a git repo — cd into the target repo or pass --repo <path>');
     MAIN = findMain('.');
   }
+  const instructionProblem = legacyInstructionProblem(REPO || '.', MAIN);
+  if (instructionProblem) die(instructionProblem);
   migrateRefuse(MAIN);
   addRepo(MAIN);
   const ROADMAP =`${MAIN}/.planning/ROADMAP.md`;
@@ -459,6 +462,10 @@ function run(argv: string[]): number | Promise<number> {
   // Base branch: .gsd.conf override, else detection.
   const BASE = base(MAIN);
   if (BASE === '') die(`could not determine the base branch — set 'base = <branch>' in ${MAIN}/.gsd.conf`);
+  const checkIncoming = (): void => {
+    const problem = incomingInstructionProblem(MAIN, BASE);
+    if (problem) die(problem);
+  };
   const pr = providerResolve(MAIN, PROVIDER_CLI, AGENT_COMMAND_CLI);
   if (!pr.ok) stopOn(pr);
   const PROVIDER = (pr as { ok: true; value: { provider: string; command: string } }).value.provider;
@@ -496,6 +503,7 @@ function run(argv: string[]): number | Promise<number> {
         }
         die(`could not fetch '${BASE}' from origin — check the network/remote, then re-run`);
       }
+      checkIncoming();
       if (git(MAIN, ['merge', '--ff-only', `origin/${BASE}`, '--quiet'], { inheritStderr: true }).status !== 0) {
         die(`local '${BASE}' has diverged from origin — reconcile it first`);
       }
@@ -800,7 +808,9 @@ function run(argv: string[]): number | Promise<number> {
     // ── attach mode: the phase is already claimed — just verify it exists ────
     // Best-effort catch-up first: the phase may have been claimed on another machine.
     if (PUSH && git(MAIN, ['remote', 'get-url', 'origin']).status === 0 && chomp(git(MAIN, ['branch', '--show-current']).stdout) === BASE) {
-      if (gitQuiet(MAIN, ['fetch', 'origin', BASE, '--quiet']) !== 0 || gitQuiet(MAIN, ['merge', '--ff-only', `origin/${BASE}`, '--quiet']) !== 0) {
+      const fetched = gitQuiet(MAIN, ['fetch', 'origin', BASE, '--quiet']) === 0;
+      if (fetched) checkIncoming();
+      if (!fetched || gitQuiet(MAIN, ['merge', '--ff-only', `origin/${BASE}`, '--quiet']) !== 0) {
         err(`⚠ could not update '${BASE}' from origin — using the local copy\n`);
       }
     }
@@ -852,6 +862,7 @@ function run(argv: string[]): number | Promise<number> {
         if (git(MAIN, ['fetch', '--quiet', 'origin', BASE], { inheritStderr: true }).status !== 0) {
           die(`could not fetch origin/${BASE} to resolve the claim race — push '${BASE}' manually`);
         }
+        checkIncoming();
         // Decide the race on origin's roadmap BEFORE merging: the planning merge driver collapses duplicate
         // '### Phase N' sections into one, so counting headings after a rebase never sees the collision.
         const re = phaseHeadingRe(N);

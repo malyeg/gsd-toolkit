@@ -13,6 +13,7 @@
 //  - globs (`<P>-*` dirs, `skills/*`) sort in byte order, bash sorts by locale.
 // Differences (improvements): T062 reads the settings file natively (no python).
 import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, readlinkSync, realpathSync, rmSync, statSync, writeSync } from 'node:fs';
+import { claudeOverrides, legacyInstructionIssue } from '../instruction-files.ts';
 import { tmpdir } from 'node:os';
 import { WIN, normalizePath, relUnder, selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
 import path from 'node:path';
@@ -385,6 +386,8 @@ class Doctor {
     const REPO = repoArg;
     const MAIN = findMain(REPO);
     if (MAIN === '') die(`not a git repository: ${REPO}`);
+    const instructionProblem = legacyInstructionIssue(REPO, MAIN);
+    if (instructionProblem && o.fix) die(instructionProblem.message);
     this.main = MAIN;
     const pkg = this.pkg;
     const note = this.note.bind(this);
@@ -705,9 +708,14 @@ class Doctor {
         const configuredFile = providerInstructionFile(cp);
         if (!providerInstructionIntegrated(MAIN, cp)) fail(`${cp} instruction adapter is missing or malformed in ${configuredFile}`, 'gsdt-init --no-launch', 'T058');
       }
+      if (configured.includes(',claude,')) {
+        for (const rel of claudeOverrides(MAIN)) {
+          this.warn(`${rel} can prevent Claude from loading AGENTS.md`, 'check /memory in Claude Code and enable both project instruction files if needed', 'T096');
+        }
+      }
       for (const f of ['CLAUDE.md', 'AGENTS.md']) {
         if (!ownedMarkersValid(`${MAIN}/${f}`, 'provider')) fail(`mixed/malformed GSD instruction blocks in ${f}`, 'repair the owned marker pair, then gsdt-init --no-launch', 'T055');
-        for (const p of providerInstructionMembers(`${MAIN}/${f}`)) {
+        for (const p of providerInstructionMembers(`${MAIN}/${f}`).flatMap(splitComma)) {
           if (!configured.includes(`,${p},`)) {
             fail(`stale ${p} provider block in ${f}`, 'remove only the stale provider\'s owned entrypoint, preserving shared providers and user content', 'T054');
           }
@@ -721,17 +729,10 @@ class Doctor {
       if (canonNow !== '' && ownedMarkersValid(`${MAIN}/.gsd/INSTRUCTIONS.md`, 'canonical')) {
         if (canonNow !== chomp(canonicalBlock(configuredList, defProv, confBase(MAIN), confWtdir(MAIN)))) staleDocs = ' .gsd/INSTRUCTIONS.md';
       }
-      const seenFiles: string[] = [];
-      for (const p of splitComma(configuredList)) {
-        if (!providerKnown(p)) continue;
-        const f = providerInstructionFile(p);
-        if (seenFiles.includes(f)) continue;
-        seenFiles.push(f);
-        let members = '';
-        for (const m of splitComma(configuredList)) if (providerInstructionFile(m) === f) members = members === '' ? m : `${members},${m}`;
-        const blockNow = chomp(ownedBlockGet(`${MAIN}/${f}`, 'provider'));
-        if (blockNow === '' || !ownedMarkersValid(`${MAIN}/${f}`, 'provider')) continue;
-        if (blockNow !== chomp(providerEntryBlock(members))) staleDocs += ` ${f}`;
+      const members = splitComma(configuredList).filter(providerKnown).join(',');
+      const entry = chomp(ownedBlockGet(`${MAIN}/AGENTS.md`, 'provider'));
+      if (members && entry && ownedMarkersValid(`${MAIN}/AGENTS.md`, 'provider') && entry !== chomp(providerEntryBlock(members))) {
+        staleDocs += ' AGENTS.md';
       }
       // T062 — Claude sessions get the toolkit's rules from `gsdt-rules`.
       if (configured.includes(',claude,') && canonNow !== '') {
@@ -742,7 +743,7 @@ class Doctor {
         } else if (!rulesHookPresent(rulesHook)) {
           const man = readFileText(`${path.dirname(rulesBin)}/.gsd-install-manifest`);
           if (man !== null && lineList(man).includes('user_hook\toff')) {
-            tip('Claude sessions do not load gsdt-rules (installed with --no-user-hook); they follow the entry line in CLAUDE.md');
+            tip('Claude sessions do not load gsdt-rules (installed with --no-user-hook); they follow the entry line in AGENTS.md');
           } else {
             fail(`no Claude SessionStart hook runs gsdt-rules in ${rulesHook} — sessions miss the toolkit rules`, REINSTALL, 'T062');
           }
@@ -1138,8 +1139,8 @@ class Doctor {
       bigFile('AGENTS.md', 'Codex reads only the first 32 KiB by default (project_doc_max_bytes); move rarely needed parts into docs it can open');
     }
     if (provSet.includes(',claude,')) {
-      // Claude loads CLAUDE.md and .claude/CLAUDE.md whole at the start of every session.
-      for (const rel of ['CLAUDE.md', '.claude/CLAUDE.md']) {
+      // Include shared instructions once, even when both agents are configured.
+      for (const rel of ['CLAUDE.md', '.claude/CLAUDE.md', ...(provSet.includes(',codex,') ? [] : ['AGENTS.md'])]) {
         const text = readFileText(`${MAIN}/${rel}`);
         if (text === null) continue;
         const stack = gsdStackBlockBytes(text);
@@ -1291,6 +1292,14 @@ class Doctor {
     }
 
     // ── verdict ─────────────────────────────────────────────────────────────
+    if (instructionProblem) {
+      fail(instructionProblem.message, instructionProblem.fix, 'T095');
+      this.safeList = [];
+      if (!o.json) {
+        out('Resolve T095 first, then run gsdt-doctor again.\n');
+        return 1;
+      }
+    }
     if (o.json) {
       const instructionFile = providerInstructionFile(DOCTOR_PROVIDER);
       const instructionIntegrated = providerInstructionIntegrated(MAIN, DOCTOR_PROVIDER);

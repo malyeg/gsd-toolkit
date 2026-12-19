@@ -180,7 +180,7 @@ each selected phase in its own worktree. Rerun after prerequisites land.
 | `gsdt-notify` | Shows a desktop notification when a Claude session in a set-up repo waits for you (a user hook `gsdt-setup` adds; `GSD_NOTIFY=off` turns it off). |
 | `gsdt-codex-wait` | Waits out a Codex usage limit, then runs the command again. |
 | `gsdt-setup` | Machine setup after `npm i -g`: skills and the Claude user hooks for each agent, and gsd-core where it is missing. Safe to re-run. |
-| `gsdt-migrate` | Moves a repo set up before 0.10.0 to the `gsdt-*` names. Dry run by default; `--apply` changes (and offers to commit), `--check` for CI. |
+| `gsdt-migrate` | Moves a repo set up before 0.10.0 to the `gsdt-*` names. Use `--check` for CI or `--apply` to change files and offer a commit. The separate `--instructions` mode previews a [migration to shared instructions](docs/migration.md#shared-instructions-for-codex-and-claude-code). |
 
 **Called by other commands:** `gsdt-wt-new`, `gsdt-wt-finish`,
 `gsdt-worktree-guard`, `gsdt-flow-next`, `gsdt-planning-merge` (the git merge
@@ -248,7 +248,7 @@ commits and non-Markdown assets alone.
 
 | Provider | Instructions file | Skills folder | Native hook |
 |---|---|---|---|
-| Claude Code | `CLAUDE.md` | `~/.claude/skills` | yes (optional) |
+| Claude Code | `AGENTS.md` | `~/.claude/skills` | yes (optional) |
 | OpenAI Codex | `AGENTS.md` | `~/.agents/skills` | no (the command guard still applies) |
 | `custom` | `AGENTS.md` | none | no |
 
@@ -261,7 +261,16 @@ One phase can move between agents: `gsdt-start -p 7 --provider codex` reuses
 the phase's worktree and work. Take turns, though: only one agent may write
 in a worktree at a time. Run agents in parallel on *different* phases.
 
-Details: [docs/providers.md](docs/providers.md).
+Claude Code 2.1.277+ reads `AGENTS.md` directly when no Claude-specific
+instruction file takes precedence. See [provider details](docs/providers.md).
+For existing projects, run `gsdt-migrate --instructions --all-worktrees`
+to report migration status across registered worktrees against the local base
+branch without fetching. On a dedicated branch based on the current base, run
+`gsdt-migrate --instructions` to preview the combined file, then
+`gsdt-migrate --instructions --apply` after review. The migration leaves the
+changes unstaged. Land the migration on the base and sync other worktrees,
+reconciling any unique instruction edits manually. See the
+[migration guide](docs/migration.md#shared-instructions-for-codex-and-claude-code).
 
 ## Configuration
 
@@ -287,9 +296,10 @@ All logic lives in the installed toolkit. A repo carries only:
 - **`.gsd.conf`**: the settings above.
 - **`.gsd/INSTRUCTIONS.md`**: the repo's settings, a few core rules, and a
   pointer to `gsdt-rules` for the rest. An update changes the rules in every
-  repo, with no step there. Plus a short marked block in `CLAUDE.md` /
-  `AGENTS.md` that points to both. Text outside the markers is never
-  touched.
+  repo, with no step there. All providers share one marked block in
+  `AGENTS.md`. Setup preserves text outside the markers. A root `CLAUDE.md`
+  stops setup and phase work. [Preview the migration](docs/migration.md#shared-instructions-for-codex-and-claude-code)
+  with `gsdt-migrate --instructions`.
 - **`scripts/gsdt-*.sh`**: small, frozen scripts that call the installed
   commands, so `package.json` scripts and hooks work on every checkout.
   Git for Windows' `sh` runs them on Windows.
@@ -445,7 +455,7 @@ Architecture: [docs/architecture.md](docs/architecture.md).
 git clone git@github.com:malyeg/gsd-toolkit.git && cd gsd-toolkit
 npm ci                        # TypeScript and the Node types (dev only)
 npx tsc --noEmit              # type check
-node --test tests/node/commands.test.ts   # one file; all: see CLAUDE.md
+node --test tests/node/commands.test.ts   # one file; all: see AGENTS.md
 ```
 
 The commands are TypeScript. A checkout runs `src/*.ts` directly (Node 24
@@ -456,7 +466,7 @@ never reach an installed copy until a release. Commands that call other
 toolkit commands find them on `PATH`.
 
 The test suites, lint commands and release steps are listed in
-[CLAUDE.md](CLAUDE.md#commands). CI runs all of them (`node:test`) on Linux. Windows and macOS runs are started
+[AGENTS.md](AGENTS.md#commands). CI runs all of them (`node:test`) on Linux. Windows and macOS runs are started
 by hand (Actions → `tests-windows` / `tests-macos`).
 
 ## License

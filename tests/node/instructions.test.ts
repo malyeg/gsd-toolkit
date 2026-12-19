@@ -1,0 +1,479 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { canonicalBlock, providerEntryBlock } from '../../src/provider.ts';
+
+function fixture(t: TestContext, claude?: string, agents?: string) {
+  const home = mkdtempSync(path.join(tmpdir(), 'gsdt-instructions-'));
+  t.after(() => rmSync(home, {recursive: true, force: true}));
+  const repo = path.join(home, 'repo');
+  mkdirSync(repo);
+  const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: home, USERPROFILE: home,
+    GIT_CONFIG_NOSYSTEM: '1', GSD_NO_UPDATE_CHECK: '1', GSD_NO_CORE: '1', GSD_PKG: path.resolve(import.meta.dirname, '../..') };
+  const run = (cmd: string, args: string[]) => spawnSync(cmd, args, {cwd: repo, env, encoding: 'utf8'});
+  function git(...args: string[]) {
+    const r = run('git', args);
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  }
+  const cli = (name: string, ...args: string[]) => run(process.execPath, [path.join(env.GSD_PKG, 'src/launch.mjs'), name, ...args]);
+  const migrate = (...args: string[]) => cli('migrate', '--instructions', ...args);
+  const file = (name: string) => path.join(repo, name);
+  const read = (name: string) => readFileSync(file(name), 'utf8');
+  const write = (name: string, content: string) => writeFileSync(file(name), content);
+  git('init', '-q', '-b', 'main');
+  git('config', 'core.autocrlf', 'false');
+  mkdirSync(file('.gsd'));
+  write('.gsd.conf', 'providers = claude,codex\n');
+  write('.gsd/INSTRUCTIONS.md', canonicalBlock('claude,codex', 'claude', 'main', 'repo-worktrees'));
+  if (claude !== undefined) write('CLAUDE.md', claude);
+  if (agents !== undefined) write('AGENTS.md', agents);
+  function commit() {
+    git('add', '.');
+    git('-c', 'user.name=T', '-c', 'user.email=t@example.org', 'commit', '-qm', 'fixture');
+  }
+  commit();
+  return {repo, git, cli, migrate, file, read, write, commit};
+}
+
+test('doctor identifies a legacy split, and local files that shadow AGENTS.md', t => {
+  const f = fixture(t, 'My rules\n' + providerEntryBlock('claude'), providerEntryBlock('codex'));
+  const doctor = () => JSON.parse(f.cli('doctor', '--json').stdout);
+  assert.match(JSON.stringify(doctor().findings), /T095.*gsdt-migrate --instructions/);
+  f.write('CLAUDE.local.md', 'local');
+  assert.match(JSON.stringify(doctor().warnings), /T096.*CLAUDE.local.md/);
+});
+
+test('preview and apply preserve both policies, replace both blocks once and leave the index alone', t => {
+  const f = fixture(t, 'Claude café\r\n' + providerEntryBlock('claude').replaceAll('\n', '\r\n') + 'tail', 'Codex\r\n' + providerEntryBlock('codex').replaceAll('\n', '\r\n'));
+  const preview = f.migrate();
+  assert.equal(preview.status, 1, preview.stderr);
+  assert.match(preview.stdout, /Codex[\s\S]*Claude café[\s\S]*tail/);
+  assert.equal(f.git('status', '--porcelain'), '');
+  const apply = f.migrate('--apply');
+  assert.equal(apply.status, 0, apply.stderr);
+  const shared = f.read('AGENTS.md');
+  assert.ok(preview.stdout.includes(shared));
+  assert.doesNotMatch(shared, /(?<!\r)\n/);
+  assert.equal(shared.match(/provider:start/g)?.length, 1);
+  assert.match(shared, /claude,codex adapter/);
+  assert.equal(existsSync(f.file('CLAUDE.md')), false);
+  assert.equal(f.git('diff', '--cached', '--name-only'), '');
+  assert.equal(f.migrate().status, 0);
+  assert.equal(f.migrate('--apply').status, 0);
+  assert.equal(f.read('AGENTS.md'), shared);
+});
+
+test('Claude-only migration creates AGENTS.md in the selected worktree', t => {
+  const f = fixture(t, 'Policy\n' + providerEntryBlock('claude'));
+  f.write('.gsd.conf', 'providers = claude\n');
+  f.commit();
+  const wt = path.join(f.repo, '../other');
+  f.git('worktree', 'add', '-qb', 'other', wt);
+  const r = f.migrate('--apply', '--repo', wt);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(readFileSync(path.join(wt, 'AGENTS.md'), 'utf8'), /Policy[\s\S]*claude adapter/);
+  assert.equal(existsSync(path.join(wt, 'CLAUDE.md')), false);
+  assert.equal(f.git('status', '--porcelain'), '');
+});
+
+test('setup stops until migration removes the import and identical text', t => {
+  const f = fixture(t, '@AGENTS.md\nSame rule\n', 'Same rule\n');
+  const init = () => f.cli('init', '--no-launch', '--no-commit');
+  assert.match(init().stderr, /gsdt-migrate --instructions/);
+  assert.equal(f.git('status', '--porcelain'), '');
+  const r = f.migrate('--apply');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(init().status, 0);
+  assert.doesNotMatch(f.read('AGENTS.md'), /@AGENTS.md/);
+  assert.equal(f.read('AGENTS.md').match(/Same rule/g)?.length, 1);
+});
+
+for (const [reason, text, pattern] of [
+  ['malformed', '<!-- gsd-toolkit:provider:start -->\n', /marker/],
+  ['recursive import', 'See @AGENTS.md for more', /import/],
+  ['too large', 'x'.repeat(32768), /32 KiB/],
+  ['dirty', 'abc', /uncommitted/],
+  ['untracked', 'abc', /tracked/],
+  ['symlink', 'abc', /symlink/],
+] as const) {
+  test('migration refuses ' + reason + ' without writes', {skip: reason === 'symlink' && process.platform === 'win32'}, t => {
+    const f = fixture(t, text, 'keep');
+    if (reason === 'dirty') f.write('CLAUDE.md', 'changed');
+    if (reason === 'untracked') f.git('rm', '--cached', 'CLAUDE.md');
+    if (reason === 'symlink') {
+      rmSync(f.file('CLAUDE.md'));
+      symlinkSync('AGENTS.md', f.file('CLAUDE.md'));
+    }
+    const before = f.read('CLAUDE.md');
+    const r = f.migrate('--apply');
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, pattern);
+    assert.equal(f.read('CLAUDE.md'), before);
+    assert.equal(f.read('AGENTS.md'), 'keep');
+  });
+}
+
+test('migration refuses a reverse import before writing', t => {
+  const f = fixture(t, 'Local policy', '@CLAUDE.md\n');
+  const result = f.migrate('--apply');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /import/);
+  assert.equal(f.git('status', '--porcelain'), '');
+});
+
+test('migration preserves Markdown examples containing an import or a Setext heading', t => {
+  const sample = 'How to configure Claude\n=======\n\n```md\n@AGENTS.md\n```\n';
+  const f = fixture(t, sample, 'Shared');
+  const r = f.migrate('--apply');
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(f.read('AGENTS.md').includes(sample));
+});
+
+test('migration refuses changes hidden from git status', t => {
+  const f = fixture(t, 'tracked', 'other');
+  f.git('update-index', '--assume-unchanged', 'CLAUDE.md');
+  f.write('CLAUDE.md', 'private edits');
+  const r = f.migrate('--apply');
+  assert.equal(r.status, 2, r.stdout);
+  assert.equal(f.read('CLAUDE.md'), 'private edits');
+  assert.equal(f.read('AGENTS.md'), 'other');
+});
+
+test('migration does not break an import from a local override', t => {
+  const f = fixture(t, 'tracked', 'other');
+  mkdirSync(f.file('.claude'));
+  f.write('.claude/CLAUDE.md', '@../CLAUDE.md\n');
+  const r = f.migrate('--apply');
+  assert.equal(r.status, 2, r.stdout);
+  assert.match(r.stderr, /\.claude\/CLAUDE.md/);
+  assert.equal(f.read('CLAUDE.md'), 'tracked');
+});
+
+test('doctor reports an ancestor Claude override', t => {
+  const f = fixture(t, undefined, providerEntryBlock('claude,codex'));
+  f.write('../CLAUDE.md', 'personal');
+  const d = JSON.parse(f.cli('doctor', '--json').stdout);
+  assert.match(JSON.stringify(d.warnings), /T096.*CLAUDE.md/);
+});
+
+test('setup refuses a directory in the shared file location before writing', t => {
+  const f = fixture(t);
+  mkdirSync(f.file('AGENTS.md'));
+  const result = f.cli('init', '--no-launch', '--no-commit');
+  assert.notEqual(result.status, 0);
+  assert.equal(f.git('status', '--porcelain'), '');
+});
+
+test('legacy command renames keep the original split until instruction migration', t => {
+  const f = fixture(t, providerEntryBlock('claude'), providerEntryBlock('codex').replace('(codex adapter)', '').replaceAll('gsdt-rules', 'gsd-rules'));
+  const r = f.cli('migrate', '--apply');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(f.read('AGENTS.md'), providerEntryBlock('codex'));
+});
+
+test('setup blocks even when AGENTS.md links to CLAUDE.md', {skip: process.platform === 'win32'}, t => {
+  const f = fixture(t, 'Local policy');
+  symlinkSync('CLAUDE.md', f.file('AGENTS.md'));
+  f.commit();
+  assert.match(f.cli('init', '--no-launch').stderr, /gsdt-migrate --instructions/);
+  assert.equal(f.git('status', '--porcelain'), '');
+  const d = JSON.parse(f.cli('doctor', '--json').stdout);
+  assert.match(JSON.stringify(d.findings), /T095/);
+  assert.deepEqual(d.safe, []);
+});
+
+test('migration keeps distinct Markdown indentation in otherwise similar policies', t => {
+  const f = fixture(t, '    code example\n', 'code example\n');
+  const r = f.migrate('--apply');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(f.read('AGENTS.md'), /code example\n\n    code example\n/);
+});
+
+test('preview identifies the selected checkout and warns when Claude would skip AGENTS.md', t => {
+  const f = fixture(t, 'Policy');
+  f.write('CLAUDE.local.md', 'local');
+  const preview = f.migrate('--repo', f.repo);
+  assert.equal(preview.status, 1);
+  assert.ok(preview.stdout.includes(f.git('rev-parse', '--show-toplevel').trim()));
+  assert.match(preview.stdout, /CLAUDE.local.md.*AGENTS.md/);
+  assert.equal(f.read('CLAUDE.md'), 'Policy');
+});
+
+test('an instruction preview cannot be combined with --check and --apply', t => {
+  const f = fixture(t, 'Policy');
+  const r = f.migrate('--check', '--apply');
+  assert.equal(r.status, 2, r.stdout);
+  assert.equal(f.read('CLAUDE.md'), 'Policy');
+});
+
+for (const cmd of ['start -p 1 --no-launch', 'flow-next 1', 'finish 1', 'batch task', 'wt-new --phase 1',
+  'wt-finish 1', 'stack init', 'domain seed', 'ui design', 'reqs review 1', 'accept run 1', 'planning-repair',
+  'list', 'doctor --fix --yes', 'rules']) {
+  test(cmd + ' stops on an accidental CLAUDE.md before changing anything', t => {
+    const f = fixture(t, undefined, 'shared');
+    f.write('CLAUDE.md', '');
+    const [name, ...args] = cmd.split(' ');
+    const r = f.cli(name!, ...args);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /CLAUDE.md.*gsdt-migrate --instructions/);
+    assert.equal(f.git('status', '--porcelain'), '?? CLAUDE.md\n');
+  });
+}
+
+test('a case variant can be migrated and accidental recreation blocks again', t => {
+  const f = fixture(t, undefined, 'shared');
+  f.write('claude.md', 'policy');
+  f.commit();
+  assert.match(f.cli('start', '-p', '1', '--no-launch').stderr, /claude.md.*gsdt-migrate --instructions/i);
+  assert.equal(f.migrate('--apply').status, 0);
+  assert.match(f.read('AGENTS.md'), /policy/);
+  assert.equal(existsSync(f.file('claude.md')), false);
+  f.write('Claude.md', 'oops');
+  assert.match(f.cli('init', '--no-launch').stderr, /gsdt-migrate --instructions/);
+  assert.equal(f.cli('init', '--help').status, 0);
+});
+
+test('migration can clear the guard before setup when the canonical file is missing', t => {
+  const f = fixture(t, 'policy\n' + providerEntryBlock('claude'));
+  f.git('rm', '-q', '.gsd/INSTRUCTIONS.md');
+  f.commit();
+  assert.equal(f.migrate('--apply').status, 0);
+  assert.equal(f.read('AGENTS.md'), 'policy\n');
+  assert.equal(f.cli('init', '--no-launch', '--no-commit').status, 0);
+});
+
+test('an explicit worktree target is checked even from a clean main checkout', t => {
+  const f = fixture(t);
+  const wt = path.join(f.repo, '../other');
+  f.git('worktree', 'add', '-qb', 'other', wt);
+  writeFileSync(path.join(wt, 'CLAUDE.md'), 'other');
+  const r = f.cli('flow-next', '1', '--repo', wt);
+  assert.match(r.stderr, /other.*gsdt-migrate --instructions/);
+  assert.doesNotMatch(f.cli('flow-next', '1').stderr, /gsdt-migrate --instructions/);
+});
+
+test('a dangling CLAUDE.md symlink still blocks setup', {skip: process.platform === 'win32'}, t => {
+  const f = fixture(t);
+  symlinkSync('missing', f.file('CLAUDE.md'));
+  assert.match(f.cli('init', '--no-launch').stderr, /gsdt-migrate --instructions/);
+});
+
+test('finish checks the phase worktree and the committed tree of an unattached branch', t => {
+  const f = fixture(t);
+  const wt = path.join(f.repo, '../phase');
+  const branch = 'phase-1-example';
+  f.git('worktree', 'add', '-qb', branch, wt);
+  writeFileSync(path.join(wt, 'CLAUDE.md'), 'accident');
+  assert.match(f.cli('wt-finish', '1').stderr, /CLAUDE.md.*gsdt-migrate --instructions/);
+  f.git('-C', wt, 'add', 'CLAUDE.md');
+  f.git('-C', wt, '-c', 'user.name=T', '-c', 'user.email=t@example.org', 'commit', '-qm', 'accident');
+  f.git('worktree', 'remove', wt);
+  assert.match(f.cli('wt-finish', '1').stderr, /CLAUDE.md.*phase-1-example.*gsdt-migrate --instructions/);
+  assert.equal(existsSync(f.file('CLAUDE.md')), false);
+});
+
+test('worktree creation checks the committed base before recreating a removed legacy file', t => {
+  const f = fixture(t, 'old');
+  f.git('rm', 'CLAUDE.md');
+  assert.match(f.cli('wt-new', '--batch', 'batch-example', '--no-install').stderr, /CLAUDE.md.*gsdt-migrate --instructions/);
+  assert.equal(f.git('branch', '--list', 'batch-*'), '');
+});
+
+test('session rules ask for migration instead of loading a second set of instructions', t => {
+  const f = fixture(t, 'old');
+  const hook = () => f.cli('rules', '--hook', '--repo', f.repo);
+  const blocked = hook();
+  assert.equal(blocked.status, 0);
+  assert.match(blocked.stdout, /gsdt-migrate --instructions/);
+  assert.doesNotMatch(blocked.stdout, /GSD toolkit rules/);
+  assert.equal(f.migrate('--apply').status, 0);
+  assert.match(hook().stdout, /GSD toolkit rules/);
+});
+
+test('doctor directs migration to the affected linked worktree before any other fixes', t => {
+  const f = fixture(t);
+  const wt = path.join(f.repo, '../legacy');
+  f.git('worktree', 'add', '-qb', 'legacy', wt);
+  writeFileSync(path.join(wt, 'CLAUDE.md'), 'other worktree');
+  const result = f.cli('doctor', '--repo', wt);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /legacy.*gsdt-migrate --instructions/);
+  assert.doesNotMatch(result.stdout, /finding\(s\).* Run:/);
+});
+
+for (const cmd of ['start', 'wt-finish']) {
+  test(cmd + ' refuses a fast-forward that would bring back CLAUDE.md', t => {
+    const f = fixture(t, undefined, 'shared');
+    mkdirSync(f.file('.planning'));
+    f.write('.planning/ROADMAP.md', '### Phase 1: Example\n');
+    f.commit();
+    const clean = f.git('rev-parse', 'HEAD');
+    f.git('branch', 'phase-1-example');
+    const origin = path.join(f.repo, '../origin');
+    f.git('clone', '-q', f.repo, origin);
+    f.git('remote', 'add', 'origin', origin);
+    writeFileSync(path.join(origin, 'CLAUDE.md'), 'old');
+    f.git('-C', origin, 'add', 'CLAUDE.md');
+    f.git('-C', origin, '-c', 'user.name=T', '-c', 'user.email=t@example.org', 'commit', '-qm', 'split');
+    const r = cmd === 'start' ? f.cli('start', '-p', '1', '--no-launch') : f.cli('wt-finish', '1');
+    assert.match(r.stderr, /CLAUDE.md.*origin\/main.*gsdt-migrate --instructions/);
+    assert.equal(f.git('rev-parse', 'HEAD'), clean);
+    assert.equal(existsSync(f.file('CLAUDE.md')), false);
+  });
+}
+
+function splitWorktrees(t: TestContext) {
+  const f = fixture(t, 'Claude policy\n', 'Shared policy\n');
+  const branch = (name: string, detached = false) => {
+    const dir = path.join(f.repo, '..', 'checkout ' + name);
+    f.git('worktree', 'add', '-q', ...(detached ? ['--detach'] : ['-b', name]), dir);
+    return dir;
+  };
+  const commitAt = (dir: string) => {
+    f.git('-C', dir, 'add', '.');
+    f.git('-C', dir, '-c', 'user.name=T', '-c', 'user.email=t@example.org', 'commit', '-qm', 'branch edit');
+  };
+  const migrateBase = () => {
+    const r = f.migrate('--apply');
+    assert.equal(r.status, 0, r.stderr);
+    f.commit();
+  };
+  const report = (dir = f.repo) => f.migrate('--all-worktrees', '--repo', dir);
+  return { ...f, branch, commitAt, migrateBase, report };
+}
+
+test('worktree report separates inherited, changed, detached and migrated instructions without writes', t => {
+  const f = splitWorktrees(t);
+  const inherited = f.branch('phase-1-example');
+  const changed = f.branch('phase-2-custom');
+  const detached = f.branch('detached', true);
+  writeFileSync(path.join(inherited, 'unrelated'), 'some work');
+  f.commitAt(inherited);
+  writeFileSync(path.join(changed, 'CLAUDE.md'), 'unique branch rule');
+  f.commitAt(changed);
+  f.migrateBase();
+  const snapshot = () => [f.git('worktree', 'list', '--porcelain'), ...[inherited, changed, detached, f.repo].map(
+    dir => f.git('-C', dir, 'status', '--porcelain') + f.git('-C', dir, 'diff', 'HEAD'))];
+  const before = snapshot();
+  const report = f.report(inherited);
+  assert.equal(report.status, 1, report.stderr);
+  assert.match(report.stdout, /main.*Migrated/);
+  assert.match(report.stdout, /phase-1-example.*Needs synchronization.*main/);
+  assert.match(report.stdout, /phase-2-custom.*[Rr]eview.*unique/i);
+  assert.match(report.stdout, /detached.*Needs synchronization/i);
+  assert.ok(report.stdout.includes(inherited));
+  assert.deepEqual(snapshot(), before);
+  assert.equal(readFileSync(path.join(changed, 'CLAUDE.md'), 'utf8'), 'unique branch rule');
+});
+
+test('worktree report uses configured base, identifies pending migration and becomes clear after sync', t => {
+  const f = splitWorktrees(t);
+  f.write('.gsd.conf', 'base = release\nproviders = claude,codex\n');
+  f.commit();
+  f.git('branch', '-m', 'release');
+  const linked = f.branch('main');
+  assert.match(f.report().stdout, /release.*[Mm]igration required/i);
+  assert.equal(f.migrate('--apply').status, 0);
+  assert.match(f.report().stdout, /release.*[Pp]ending/i);
+  f.commit();
+  assert.match(f.report().stdout, /main.*Needs synchronization.*release/);
+  f.git('-C', linked, 'merge', '--ff-only', 'release');
+  const done = f.report();
+  assert.equal(done.status, 0, done.stderr);
+  assert.match(done.stdout, /main.*Migrated/);
+  assert.doesNotMatch(f.cli('flow-next', '1', '--repo', linked).stderr, /synchroniz|gsdt-migrate --instructions/i);
+});
+
+test('worktree guard and migration direct unchanged branches to sync instead of duplicating migration', t => {
+  const f = splitWorktrees(t);
+  const linked = f.branch('phase-1-example');
+  f.migrateBase();
+  const doctor = JSON.parse(f.cli('doctor', '--json', '--repo', linked).stdout);
+  const finding = doctor.findings.find((x: {code: string}) => x.code === 'T095');
+  assert.match(finding.fix, /sync.*main/i);
+  for (const r of [f.cli('flow-next', '1', '--repo', linked), f.cli('wt-finish', '1'), f.migrate('--repo', linked)]) {
+    assert.equal(r.status, 1);
+    assert.match(r.stdout + r.stderr, /sync.*main/i);
+    assert.doesNotMatch(r.stdout + r.stderr, /--instructions --apply/);
+  }
+  const refused = f.migrate('--repo', linked, '--apply');
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /sync.*main/i);
+  assert.equal(f.git('-C', linked, 'status', '--porcelain'), '');
+  f.git('worktree', 'remove', linked);
+  assert.match(f.cli('wt-finish', '1').stderr, /sync.*main/i);
+});
+
+test('worktree guard requires review for unique rules, staged edits, hidden changes and ignored files', t => {
+  const f = splitWorktrees(t);
+  const local = f.branch('local');
+  const staged = f.branch('staged');
+  const hidden = f.branch('hidden');
+  const custom = f.branch('custom');
+  f.migrateBase();
+  const accidental = f.branch('accidental');
+  writeFileSync(path.join(local, 'CLAUDE.md'), 'private uncommitted rule');
+  writeFileSync(path.join(staged, 'AGENTS.md'), 'staged rule');
+  f.git('-C', staged, 'add', 'AGENTS.md');
+  f.git('-C', hidden, 'update-index', '--assume-unchanged', 'CLAUDE.md');
+  writeFileSync(path.join(hidden, 'CLAUDE.md'), 'hidden');
+  writeFileSync(path.join(custom, 'AGENTS.md'), 'branch rule');
+  f.commitAt(custom);
+  writeFileSync(path.join(accidental, '.gitignore'), 'CLAUDE.md\n');
+  writeFileSync(path.join(accidental, 'CLAUDE.md'), 'ignored');
+  const report = f.report();
+  assert.equal(report.status, 1, report.stderr);
+  for (const dir of [local, staged, hidden, custom, accidental]) {
+    const row = report.stdout.split('\n').find(line => line.includes(dir));
+    assert.match(row ?? '', /review/i, dir);
+    const blocked = f.cli('flow-next', '1', '--repo', dir);
+    assert.match(blocked.stderr, /reconcile|preserve/i);
+    assert.doesNotMatch(blocked.stderr, /--instructions --apply/);
+  }
+  assert.equal(f.migrate('--repo', custom, '--apply').status, 2);
+  assert.equal(readFileSync(path.join(custom, 'AGENTS.md'), 'utf8'), 'branch rule');
+});
+
+test('worktree report rejects write modes, handles missing checkouts and never prunes', t => {
+  const f = splitWorktrees(t);
+  const gone = f.branch('missing');
+  rmSync(gone, {recursive: true});
+  for (const flags of [['--apply'], ['--commit'], ['--check'], ['--untrack-generated-state']]) {
+    const r = f.migrate('--all-worktrees', ...flags);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /read.only/i);
+  }
+  assert.equal(f.cli('migrate', '--all-worktrees').status, 2);
+  assert.match(f.cli('migrate', '--help').stdout, /--all-worktrees/);
+  const report = f.report();
+  assert.equal(report.status, 1);
+  assert.match(report.stdout, /missing.*unavailable/i);
+  assert.ok(f.git('worktree', 'list', '--porcelain').includes(gone));
+  assert.equal(f.read('CLAUDE.md'), 'Claude policy\n');
+});
+
+test('a worktree awaiting the base gets one migration recommendation and can host that migration', t => {
+  const f = splitWorktrees(t);
+  const linked = f.branch('migrate-once');
+  assert.match(f.report().stdout, /migrate-once.*Awaiting base migration/);
+  const guard = f.cli('flow-next', '1', '--repo', linked);
+  assert.match(guard.stderr, /migrate once.*main/i);
+  assert.doesNotMatch(guard.stderr, /--instructions --apply/);
+  assert.equal(f.migrate('--repo', linked, '--apply').status, 0);
+  assert.equal(f.read('CLAUDE.md'), 'Claude policy\n');
+  assert.match(f.report().stdout, /migrate-once.*Pending/);
+});
+
+test('a worktree missing the shared file is not reported as migrated or clear', t => {
+  const f = splitWorktrees(t);
+  f.migrateBase();
+  const linked = f.branch('missing-shared');
+  f.git('-C', linked, 'rm', 'AGENTS.md');
+  const report = f.report();
+  assert.equal(report.status, 1);
+  assert.match(report.stdout, /missing-shared.*[Rr]eview.*AGENTS.md/);
+});
