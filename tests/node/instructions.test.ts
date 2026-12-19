@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -39,6 +39,120 @@ function fixture(t: TestContext, claude?: string, agents?: string) {
   return {home, repo, git, cli, migrate, file, read, write, commit};
 }
 
+test('concise instruction summaries keep file contents in the verbose preview only', t => {
+  const f = fixture(t, 'Shared project details\n');
+  const preview = f.migrate();
+  assert.equal(preview.status, 1);
+  assert.match(preview.stdout, /^Ready.*CLAUDE.md.*AGENTS.md/);
+  assert.match(preview.stdout, /--verbose/);
+  assert.match(preview.stdout, /gsdt-migrate --instructions --apply/);
+  assert.doesNotMatch(preview.stdout, /Shared project details|provider:start/);
+  assert.match(f.migrate('--verbose').stdout, /Shared project details/);
+  assert.equal(f.git('status', '--porcelain'), '');
+  const applied = f.migrate('--apply');
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.match(applied.stdout, /^Migrated .*AGENTS.md.*unstaged.*\n$/);
+  assert.match(f.migrate().stdout, /^No project CLAUDE.md to migrate\.\n$/);
+});
+
+test('verbose mode requires a read-only single checkout instruction preview', t => {
+  const f = fixture(t, 'Project policy');
+  assert.match(f.cli('migrate', '--help').stdout, /--verbose/);
+  for (const args of [[], ['--instructions', '--apply'], ['--instructions', '--all-worktrees'], ['--instructions', '--check']]) {
+    const r = f.cli('migrate', '--verbose', ...args);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /--verbose/);
+  }
+  assert.equal(f.git('status', '--porcelain'), '');
+});
+
+test('concise blocker comes first and never prints private rules or suggests apply', t => {
+  const f = fixture(t);
+  f.git('switch', '-qc', 'phase-3');
+  f.write('AGENTS.md', 'Branch rule');
+  f.commit();
+  f.git('switch', '-q', 'main');
+  f.write('CLAUDE.md', 'Private policy');
+  const preview = f.migrate();
+  assert.match(preview.stdout, /^Blocked: CLAUDE.md is untracked/);
+  assert.doesNotMatch(preview.stdout, /Private policy|Branch rule|--apply|provider:start/);
+  const apply = f.migrate('--apply');
+  assert.equal(apply.status, 2);
+  assert.equal(apply.stdout, '');
+  assert.match(apply.stderr, /CLAUDE.md is untracked/);
+  assert.equal(f.read('CLAUDE.md'), 'Private policy');
+});
+
+const backups = (dir: string) => readdirSync(dir).filter(name => name.startsWith('gsdt-instructions-'));
+for (const ignored of [false, true]) {
+  test('generated adapter automatic backup for ' + (ignored ? 'ignored nested file' : 'untracked legacy root'), t => {
+    const f = fixture(t);
+    mkdirSync(f.file('.claude'));
+    const plain = ignored ? 'CLAUDE.md' : '.claude/CLAUDE.md';
+    const generated = ignored ? '.claude/CLAUDE.md' : 'CLAUDE.md';
+    f.write(plain, 'Project policy\n');
+    if (ignored) f.write('.gitignore', '.claude/\n');
+    f.commit();
+    const block = providerEntryBlock('claude');
+    const original = ignored ? block.replaceAll('\n', '\r\n') : '\n' + block.replace(
+      /Use the .*?\nIf the .*?\nContinue .*?\n/,
+      'Use the `gsdt-flow` skill when it is available; otherwise run\n`gsdt-flow-next <N>` and follow each printed action.\n');
+    f.write(generated, original);
+    const dir = f.git('rev-parse', '--absolute-git-dir').trim();
+    const preview = f.migrate();
+    assert.equal(preview.status, 1, preview.stderr);
+    assert.match(preview.stdout, /back up.*CLAUDE\.md/i);
+    assert.match(preview.stdout, /--apply/);
+    assert.doesNotMatch(preview.stdout, /Blocked|Project policy|provider:start/);
+    assert.deepEqual(backups(dir), []);
+    assert.equal(f.read(generated), original);
+    const applied = f.migrate('--apply');
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.equal(backups(dir).length, 1);
+    const backup = path.join(dir, backups(dir)[0]!, generated);
+    assert.equal(readFileSync(backup, 'utf8'), original);
+    assert.ok(applied.stdout.replaceAll('\\', '/').includes(backup.replaceAll('\\', '/')));
+    assert.equal(existsSync(f.file(generated)), false);
+    assert.equal(existsSync(f.file(plain)), false);
+    assert.equal(f.read('AGENTS.md'), 'Project policy\n\n' + providerEntryBlock('claude,codex'));
+    assert.equal(f.git('diff', '--cached', '--name-only'), '');
+    assert.equal(f.migrate('--apply').status, 0);
+    assert.equal(backups(dir).length, 1);
+  });
+}
+
+test('generated backup refuses edited blocks, other blockers and incomplete setup', t => {
+  const f = fixture(t, undefined, 'Shared');
+  const block = providerEntryBlock('claude');
+  for (const text of [block + 'Personal', block.replace('Read and follow', 'Private rule'), block]) {
+    f.write('CLAUDE.md', text);
+    if (text === block) f.write('AGENTS.md', 'Local edit');
+    const r = f.migrate('--apply');
+    assert.equal(r.status, 2);
+    assert.equal(f.read('CLAUDE.md'), text);
+    assert.deepEqual(backups(f.file('.git')), []);
+  }
+  f.write('AGENTS.md', 'Shared');
+  rmSync(f.file('.gsd/INSTRUCTIONS.md'));
+  assert.equal(f.migrate('--apply').status, 2);
+  assert.equal(f.read('CLAUDE.md'), block);
+});
+
+test('generated legacy file can migrate in a linked checkout without touching main', t => {
+  const f = fixture(t, 'Project rules');
+  const dir = path.join(f.home, 'work tree');
+  f.git('worktree', 'add', '-qb', 'instructions', dir);
+  mkdirSync(path.join(dir, '.claude'));
+  writeFileSync(path.join(dir, '.claude/CLAUDE.md'), providerEntryBlock('claude'));
+  const preview = f.migrate('--repo', dir);
+  assert.match(preview.stdout, /--apply --repo .*work\\ tree/);
+  const r = f.migrate('--repo', dir, '--apply');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(backups(f.git('-C', dir, 'rev-parse', '--absolute-git-dir').trim()).length, 1);
+  assert.deepEqual(backups(f.file('.git')), []);
+  assert.equal(f.git('status', '--porcelain'), '');
+});
+
 test('doctor identifies a legacy split, and local files that shadow AGENTS.md', t => {
   const f = fixture(t, 'My rules\n' + providerEntryBlock('claude'), providerEntryBlock('codex'));
   const doctor = () => JSON.parse(f.cli('doctor', '--json').stdout);
@@ -49,7 +163,7 @@ test('doctor identifies a legacy split, and local files that shadow AGENTS.md', 
 
 test('preview and apply preserve both policies, replace both blocks once and leave the index alone', t => {
   const f = fixture(t, 'Claude café\r\n' + providerEntryBlock('claude').replaceAll('\n', '\r\n') + 'tail', 'Codex\r\n' + providerEntryBlock('codex').replaceAll('\n', '\r\n'));
-  const preview = f.migrate();
+  const preview = f.migrate('--verbose');
   assert.equal(preview.status, 1, preview.stderr);
   assert.match(preview.stdout, /Codex[\s\S]*Claude café[\s\S]*tail/);
   assert.equal(f.git('status', '--porcelain'), '');
@@ -488,7 +602,7 @@ test('nested policy alone migrates with actual case and leaves personal instruct
   mkdirSync(f.file('../.claude'));
   f.write('../.claude/CLAUDE.md', 'Global');
   f.commit();
-  const preview = f.migrate();
+  const preview = f.migrate('--verbose');
   assert.equal(preview.status, 1, preview.stdout);
   assert.ok(preview.stdout.includes(name));
   assert.match(preview.stdout, /Nested rule/);
@@ -511,7 +625,7 @@ test('both Claude policies follow AGENTS.md with one generated block and no stal
   mkdirSync(f.file('.claude'));
   f.write('.claude/CLAUDE.md', '@../AGENTS.md\nNested rule\n' + providerEntryBlock('claude'));
   f.commit();
-  const preview = f.migrate();
+  const preview = f.migrate('--verbose');
   assert.equal(preview.status, 1, preview.stderr);
   assert.doesNotMatch(preview.stdout, /can prevent Claude/);
   assert.match(preview.stdout, /Shared[\s\S]*Root rule[\s\S]*Nested rule/);

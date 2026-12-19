@@ -59,9 +59,11 @@ function instructionBase(repo: string) {
 type Base = ReturnType<typeof instructionBase>;
 type Advice = { kind: 'sync' | 'review' | 'base'; fix: string };
 
-function advice(repo: string, ref: string, target: Base, checkout?: string): Advice {
+function advice(repo: string, ref: string, target: Base, checkout?: string, generated: string[] = []): Advice {
   const review: Advice = { kind: 'review', fix: `Preserve and reconcile the instruction changes with ${target.name} manually. Review any accidental file before moving it aside.` };
-  if (!target.tree || (checkout && localChanges(checkout))) return review;
+  // Only explicit migration can verify and back up local generated files.
+  const paths = [...instructionPaths, ...generated.map(name => ':(top,exclude,literal)' + name)];
+  if (!target.tree || (checkout && localChanges(checkout, paths))) return review;
   const fork = git(repo, ['merge-base', '--all', target.ref, ref]);
   const common = chomp(fork.stdout);
   if (fork.status !== 0 || !common || common.includes('\n')) return review;
@@ -77,12 +79,12 @@ function advice(repo: string, ref: string, target: Base, checkout?: string): Adv
 
 // Resolve the configured base from the primary checkout even when invoked
 // inside a stale worktree. Unattached branches have no local edits to inspect.
-export function worktreeAdvice(dir: string, branch?: string): Advice | undefined {
+export function worktreeAdvice(dir: string, branch?: string, generated: string[] = []): Advice | undefined {
   const main = findMain(dir) || dir;
   const target = instructionBase(main);
   const current = branch ?? chomp(git(dir, ['branch', '--show-current']).stdout);
   if (current === target.name || (!target.tree?.shared && !target.tree?.legacy)) return undefined;
-  return advice(dir, branch ? `refs/heads/${branch}` : 'HEAD', target, branch ? undefined : dir);
+  return advice(dir, branch ? `refs/heads/${branch}` : 'HEAD', target, branch ? undefined : dir, generated);
 }
 
 function checkouts(repo: string) {
@@ -140,8 +142,9 @@ function agentsReviews(repo: string, target: string, linked: ReturnType<typeof c
   return reviews;
 }
 
-export function warnAgentsChanges(repo: string, proposed?: string): void {
-  for (const label of agentsReviews(repo, 'HEAD', checkouts(repo), proposed)) out(`⚠ ${label}  ${reviewAgents}\n`);
+export function agentsChangeWarning(repo: string, proposed?: string): string {
+  const labels = agentsReviews(repo, 'HEAD', checkouts(repo), proposed);
+  return labels.size ? `⚠ Review AGENTS.md before merging ${[...labels].join(', ')}.\n` : '';
 }
 
 export function reportInstructionWorktrees(main: string): number {

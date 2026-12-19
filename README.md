@@ -181,7 +181,7 @@ each selected phase in its own worktree. Rerun after prerequisites land.
 | `gsdt-notify` | Shows a desktop notification when a Claude session in a set-up repo waits for you (a user hook `gsdt-setup` adds; `GSD_NOTIFY=off` turns it off). |
 | `gsdt-codex-wait` | Waits out a Codex usage limit, then runs the command again. |
 | `gsdt-setup` | Machine setup after `npm i -g`: skills and the Claude user hooks for each agent, and gsd-core where it is missing. Safe to re-run. |
-| `gsdt-migrate` | Moves a repo set up before 0.10.0 to the `gsdt-*` names. Use `--check` for CI or `--apply` to change files and offer a commit. The separate `--instructions` mode previews a [migration to shared instructions](docs/migration.md#shared-instructions-for-codex-and-claude-code). |
+| `gsdt-migrate` | Moves a repo set up before 0.10.0 to the `gsdt-*` names. Use `--check` for CI or `--apply` to change files and offer a commit. The separate `--instructions` mode summarizes a pending [migration to shared instructions](docs/migration.md#shared-instructions-for-codex-and-claude-code). Add `--verbose` to see the full proposed file. |
 
 **Called by other commands:** `gsdt-wt-new`, `gsdt-wt-finish`,
 `gsdt-worktree-guard`, `gsdt-flow-next`, `gsdt-planning-merge` (the git merge
@@ -293,11 +293,14 @@ instruction file takes precedence. See [provider details](docs/providers.md).
 For existing projects, run `gsdt-migrate --instructions --all-worktrees`
 to report migration status across registered worktrees against the local base
 branch without fetching. On a dedicated branch based on the current base, run
-`gsdt-migrate --instructions` to preview the combined `AGENTS.md` from the
-root `CLAUDE.md` and `.claude/CLAUDE.md` when present, then
-`gsdt-migrate --instructions --apply` after review. The migration leaves the
-changes unstaged. Land the migration on the base and sync other worktrees,
-reconciling any unique instruction edits manually. See the
+`gsdt-migrate --instructions` for a short summary of pending files or blockers.
+Use `gsdt-migrate --instructions --verbose` to preview the full proposed
+`AGENTS.md`, then run `gsdt-migrate --instructions --apply` after review.
+Both preview commands are read-only. Applying requires clean, tracked inputs,
+with an exception for recognized generated Claude instruction files in an
+initialized repo. It backs up those files automatically and leaves the changes
+unstaged. Land the migration on the base and sync other worktrees, reconciling
+any unique instruction edits manually. See the
 [migration guide](docs/migration.md#shared-instructions-for-codex-and-claude-code).
 
 ## Configuration

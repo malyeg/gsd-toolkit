@@ -23,12 +23,14 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
-  gsdt-migrate --instructions [--apply] [--repo DIR]
-                           preview one shared AGENTS.md in this checkout
-                           (exit 1 pending, 0 done). Review all policies.
+  gsdt-migrate --instructions [--verbose | --apply] [--repo DIR]
+                           summarize pending changes or blockers (exit 1)
+                           or report no migration needed (exit 0).
+                           --verbose previews the full proposed AGENTS.md.
                            --apply combines CLAUDE.md and .claude/CLAUDE.md
                            into AGENTS.md and removes the migrated files.
-                           Requires clean tracked inputs. Never stages or commits.
+                           Local generated adapters are backed up automatically.
+                           Other inputs must be clean and tracked. Never stages or commits.
   gsdt-migrate --instructions --all-worktrees [--repo DIR]
                            read-only report against the local base branch.
                            No fetch or sync. Exit 0 clear, 1 action needed, 2 error.
@@ -273,12 +275,14 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
-  gsdt-migrate --instructions [--apply] [--repo DIR]
-                           preview one shared AGENTS.md in this checkout
-                           (exit 1 pending, 0 done). Review all policies.
+  gsdt-migrate --instructions [--verbose | --apply] [--repo DIR]
+                           summarize pending changes or blockers (exit 1)
+                           or report no migration needed (exit 0).
+                           --verbose previews the full proposed AGENTS.md.
                            --apply combines CLAUDE.md and .claude/CLAUDE.md
                            into AGENTS.md and removes the migrated files.
-                           Requires clean tracked inputs. Never stages or commits.
+                           Local generated adapters are backed up automatically.
+                           Other inputs must be clean and tracked. Never stages or commits.
   gsdt-migrate --instructions --all-worktrees [--repo DIR]
                            read-only report against the local base branch.
                            No fetch or sync. Exit 0 clear, 1 action needed, 2 error.
@@ -523,12 +527,14 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
-  gsdt-migrate --instructions [--apply] [--repo DIR]
-                           preview one shared AGENTS.md in this checkout
-                           (exit 1 pending, 0 done). Review all policies.
+  gsdt-migrate --instructions [--verbose | --apply] [--repo DIR]
+                           summarize pending changes or blockers (exit 1)
+                           or report no migration needed (exit 0).
+                           --verbose previews the full proposed AGENTS.md.
                            --apply combines CLAUDE.md and .claude/CLAUDE.md
                            into AGENTS.md and removes the migrated files.
-                           Requires clean tracked inputs. Never stages or commits.
+                           Local generated adapters are backed up automatically.
+                           Other inputs must be clean and tracked. Never stages or commits.
   gsdt-migrate --instructions --all-worktrees [--repo DIR]
                            read-only report against the local base branch.
                            No fetch or sync. Exit 0 clear, 1 action needed, 2 error.
@@ -965,12 +971,14 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
-  gsdt-migrate --instructions [--apply] [--repo DIR]
-                           preview one shared AGENTS.md in this checkout
-                           (exit 1 pending, 0 done). Review all policies.
+  gsdt-migrate --instructions [--verbose | --apply] [--repo DIR]
+                           summarize pending changes or blockers (exit 1)
+                           or report no migration needed (exit 0).
+                           --verbose previews the full proposed AGENTS.md.
                            --apply combines CLAUDE.md and .claude/CLAUDE.md
                            into AGENTS.md and removes the migrated files.
-                           Requires clean tracked inputs. Never stages or commits.
+                           Local generated adapters are backed up automatically.
+                           Other inputs must be clean and tracked. Never stages or commits.
   gsdt-migrate --instructions --all-worktrees [--repo DIR]
                            read-only report against the local base branch.
                            No fetch or sync. Exit 0 clear, 1 action needed, 2 error.

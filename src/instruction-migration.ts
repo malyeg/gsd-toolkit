@@ -1,8 +1,10 @@
 // Explicit, checkout-local consolidation. The old command-name migration runs separately.
-import { lstatSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { confProviders, eolOf, git, isFile, lf, toEol } from './common.ts';
-import { ownedBlockPattern, ownedMarkersValid, providerEntryBlock, providerListValidate } from './provider.ts';
-import { instructionPaths, legacyInstructionNames, warnAgentsChanges, worktreeAdvice } from './instruction-worktrees.ts';
+import { createHash } from 'node:crypto';
+import { dirname } from 'node:path';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chomp, confProviders, eolOf, git, isFile, lf, toEol } from './common.ts';
+import { ownedBlockPattern, ownedMarkersValid, providerEntryBlock, providerListValidate, shellQuote } from './provider.ts';
+import { instructionPaths, legacyInstructionNames, agentsChangeWarning, worktreeAdvice } from './instruction-worktrees.ts';
 import { claudeOverrides, instructionImports } from './instruction-files.ts';
 import { err, out } from './stdio.ts';
 
@@ -34,7 +36,24 @@ function readPolicies(repo: string): Policy[] {
   });
 }
 
-function consolidate(repo: string, agents: string, policies: Policy[]): string {
+function configuredBlock(repo: string): string {
+  if (!isFile(`${repo}/.gsd/INSTRUCTIONS.md`)) return '';
+  const providers = confProviders(repo).replace(/\s/g, '');
+  const invalid = providerListValidate(providers);
+  if (invalid) throw new Error(invalid.message);
+  return providerEntryBlock(providers);
+}
+
+// Markers alone are insufficient. Even a one-line edit inside them is local policy.
+function generatedOnly(text: string, block: string): boolean {
+  if (!block) return false;
+  const body = lf(text).replace(/^\n+|\n+$/g, '');
+  if (body === block.trimEnd() || body === providerEntryBlock('claude').trimEnd()) return true;
+  // Exact Claude template from v0.26.0, before the --auto workflow change.
+  return createHash('sha256').update(body).digest('hex') === 'd0c325dd9412f7b3018b1c1972f851ab06a7ae0d2f004e0f26df10ed664d61f3';
+}
+
+function consolidate(block: string, agents: string, policies: Policy[]): string {
   const eol = eolOf(agents || policies[0]!.text);
   const current = agents.replace(ownedBlockPattern('provider'), '');
   const shared = instructionImports(current);
@@ -57,31 +76,31 @@ function consolidate(repo: string, agents: string, policies: Policy[]): string {
     if (incoming.trim() && !included.has(policy(incoming))) append(incoming);
     included.add(policy(incoming));
   }
-  if (isFile(`${repo}/.gsd/INSTRUCTIONS.md`)) {
-    const providers = confProviders(repo).replace(/\s/g, '');
-    const invalid = providerListValidate(providers);
-    if (invalid) throw new Error(invalid.message);
-    append(providerEntryBlock(providers));
-  }
+  if (block) append(block);
   return result;
 }
 
 // Preview and apply must agree on safety. Inspect all paths, even a tracked
 // file removed on disk, without refreshing the index from a read-only preview.
-function blockers(repo: string, names: string[], hasAgents: boolean): string[] {
+function preflight(repo: string, policies: Policy[], hasAgents: boolean, block: string) {
+  const backups: Policy[] = [];
+  const names = policies.map(p => p.name);
   const problems: string[] = [];
   const index = git(repo, ['ls-files', '-v', '-z', ...instructionPaths]);
-  if (index.status !== 0) return ['Cannot verify the Git index.'];
+  if (index.status !== 0) throw new Error('Cannot verify the Git index.');
   const entries = index.stdout.split('\0').filter(Boolean);
   const inputs = hasAgents ? [...names, 'AGENTS.md'] : names;
   for (const file of inputs) {
     if (entries.includes('H ' + file)) continue;
+    const policy = policies.find(p => p.name === file);
     if (entries.some(e => e.slice(2) === file)) {
       problems.push(`Check the Git index for hidden changes or conflicts in ${file}.`);
+    } else if (policy && generatedOnly(policy.text, block)) {
+      backups.push(policy);
     } else if (git(repo, ['check-ignore', '--quiet', '--', file]).status === 0) {
       problems.push(`${file} is ignored. Review private content and move it aside before migrating project rules.`);
     } else {
-      problems.push(`${file} is untracked. Review it and commit only shared rules, or move the file aside. Inputs must be tracked before migration.`);
+      problems.push(`${file} is untracked. Review it, then commit only shared rules or move it aside.`);
     }
   }
   if (entries.some(e => !inputs.includes(e.slice(2)))) problems.push('Review missing or differently named instruction files in the Git index.');
@@ -93,59 +112,76 @@ function blockers(repo: string, names: string[], hasAgents: boolean): string[] {
   if (!hasAgents && git(repo, ['check-ignore', '--quiet', '--', 'AGENTS.md']).status !== 1) {
     problems.push('AGENTS.md must not be ignored.');
   }
-  return problems;
+  return {problems, backups};
 }
 
-export function migrateInstructions(repo: string, apply: boolean): number {
+function backupGenerated(repo: string, backups: Policy[]): string {
+  if (!backups.length) return '';
+  const gitDir = git(repo, ['rev-parse', '--absolute-git-dir']);
+  if (gitDir.status !== 0 || !chomp(gitDir.stdout)) throw new Error('Cannot locate the Git directory for instruction backups.');
+  const dir = mkdtempSync(`${chomp(gitDir.stdout)}/gsdt-instructions-`);
+  let message = '';
+  for (const {name, text} of backups) {
+    const file = `${dir}/${name}`;
+    mkdirSync(dirname(file), {recursive: true});
+    writeFileSync(file, text, {flag: 'wx', mode: 0o600});
+    message += `Backup: ${file}\n`;
+  }
+  return message;
+}
+
+type Options = {apply: boolean; verbose: boolean; explicitRepo: boolean};
+
+export function migrateInstructions(repo: string, {apply, verbose, explicitRepo}: Options): number {
   const a = `${repo}/AGENTS.md`;
+  let backupMessage = '';
   try {
     const policies = readPolicies(repo);
     if (!policies.length) {
-      warnAgentsChanges(repo);
-      out('No project CLAUDE.md to migrate.\n');
+      out('No project CLAUDE.md to migrate.\n' + agentsChangeWarning(repo));
       return 0;
     }
     const names = policies.map(p => p.name);
     const agents = source(a);
-    const problems = blockers(repo, names, agents !== undefined);
-    const plan = worktreeAdvice(repo);
-    // A clean branch off the legacy base can host the one repository migration.
-    if (plan && plan.kind !== 'base') {
-      if (apply) throw new Error(plan.fix);
-      out(`Checkout: ${repo}\n${plan.fix}\n`);
-      warnAgentsChanges(repo);
-      for (const issue of problems) out(`Blocked: ${issue}\n`);
-      return 1;
-    }
+    const block = configuredBlock(repo);
+    const {problems, backups} = preflight(repo, policies, agents !== undefined, block);
+    const generated = backups.map(p => p.name);
+    const plan = worktreeAdvice(repo, undefined, generated);
+    if (plan && plan.kind !== 'base') problems.unshift(plan.fix);
     const local = `${repo}/CLAUDE.local.md`;
     if (isFile(local) && instructionImports(readFileSync(local, 'utf8')).claude) {
       throw new Error('review the CLAUDE.md import in CLAUDE.local.md before removing project instructions');
     }
-    const result = consolidate(repo, agents ?? '', policies);
-    warnAgentsChanges(repo, result);
-    const bytes = Buffer.byteLength(result);
-    if (bytes > 32 * 1024) problems.push('Over 32 KiB. Move reference material to linked docs before applying.');
-    out(`Checkout: ${repo}\n`);
-    if (!isFile(`${repo}/.gsd/INSTRUCTIONS.md`)) {
-      out('No .gsd/INSTRUCTIONS.md. Run gsdt-init --no-launch after migration to generate the toolkit block.\n');
-    }
+    const result = consolidate(block, agents ?? '', policies);
+    if (Buffer.byteLength(result) > 32 * 1024) problems.push('Over 32 KiB. Move reference material to linked docs before applying.');
+    if (apply && problems.length) throw new Error(problems.join('\n'));
+
+    let notes = agentsChangeWarning(repo, result);
+    if (!block) notes += 'Run gsdt-init --no-launch after migration to generate the toolkit block.\n';
     for (const name of claudeOverrides(repo)) {
-      out(`⚠ ${name} can prevent Claude from loading AGENTS.md. Check /memory and the Project instructions setting.\n`);
+      notes += `⚠ ${name} can prevent Claude from loading AGENTS.md. Check /memory.\n`;
     }
     if (!apply) {
-      out(`Combine ${names.join(', ')} into AGENTS.md (${bytes} bytes). Review conflicts and provider-specific rules before applying.\n\n${result}\n`);
-      for (const issue of problems) out(`Blocked: ${issue}\n`);
-      if (!problems.length) out('To apply, run gsdt-migrate --instructions --apply in this checkout.\n');
+      if (problems.length) {
+        for (const issue of problems) out(`Blocked: ${issue}\n`);
+      } else {
+        out(`Ready to combine ${names.join(', ')} into AGENTS.md. No files changed.\n`);
+        if (generated.length) out(`Will back up generated ${generated.join(', ')} automatically.\n`);
+        const target = explicitRepo ? ' --repo ' + shellQuote(repo) : '';
+        out(`Run gsdt-migrate --instructions --apply${target}\n`);
+        if (!verbose) out('Use --verbose to preview the full file.\n');
+      }
+      out(notes);
+      if (verbose) out(`\n${result}\n`);
       return 1;
     }
-    if (problems.length) throw new Error(problems.join('\n'));
 
-    // Publish the complete result first. Even if an unlink fails, all original
-    // files remain recoverable from the untouched index.
+    // Save local originals before publishing. Tracked files remain in the untouched index.
     const tmp = mkdtempSync(`${repo}/.gsdt-instructions-`);
     try {
       const modeFrom = agents === undefined ? `${repo}/${names[0]}` : a;
       writeFileSync(`${tmp}/AGENTS.md`, result, {mode: lstatSync(modeFrom).mode & 0o777});
+      backupMessage = backupGenerated(repo, backups);
       const latest = readPolicies(repo);
       if (source(a) !== agents || latest.length !== policies.length ||
           latest.some((p, i) => p.name !== policies[i]?.name || p.text !== policies[i]?.text)) {
@@ -156,10 +192,10 @@ export function migrateInstructions(repo: string, apply: boolean): number {
     } finally {
       rmSync(tmp, {recursive: true, force: true});
     }
-    out(`Combined instructions in AGENTS.md and removed ${names.join(', ')}. Review before staging. No commit made.\n`);
+    out(`Migrated ${names.join(', ')} to AGENTS.md. Changes are unstaged.\n${backupMessage}${notes}`);
     return 0;
   } catch (e) {
-    err(`✖ ${e instanceof Error ? e.message : String(e)}\n`);
+    err(`✖ ${e instanceof Error ? e.message : String(e)}\n${backupMessage}`);
     return 2;
   }
 }

@@ -263,31 +263,40 @@ for local edits. Migration never modifies another checkout.
 
 1. Run `gsdt-migrate --instructions` in the checkout you want to change.
    The read-only preview exits 1 if a migration is pending and 0 if there
-   are no legacy project instruction files in either location. You can also
-   select the checkout with `--repo DIR`. A blocked preview explains which files
-   need attention. For an untracked file, review its contents and commit only
-   shared rules, or preserve the file outside the repository and copy the
-   project rules into `AGENTS.md` manually. Keep private rules out of Git.
-   Preview again before applying.
-2. Read the proposed file. It keeps the existing AGENTS policy first, adds
-   the policy from both Claude instruction locations when present, and
-   generates one toolkit block from the configured providers. Identical
-   instruction text is included only once. Check for conflicting rules,
+   are no legacy project instruction files in either location. It prints a short
+   summary of pending files or blockers. You can also select the checkout with
+   `--repo DIR`. For a customized untracked or ignored file, review its
+   contents and commit only shared rules, or preserve the file outside the
+   repository and copy the project rules into `AGENTS.md` manually. Keep
+   private rules out of Git. Preview again before applying.
+2. Run `gsdt-migrate --instructions --verbose` to preview the full proposed
+   file without writing changes. The proposed file keeps the existing AGENTS
+   policy first, adds the policy from both Claude instruction locations when
+   present, and generates one toolkit block from the configured providers.
+   Identical instruction text is included only once. Check for conflicting rules,
    duplicate paragraphs, private details, and instructions that apply to only
    one agent. Resolve those with the owner before applying. For long files,
    use `gsdt-compact --audit --deep` to find repeated material and move
    reference details to linked docs. Commit input changes and preview again.
 3. Run `gsdt-migrate --instructions --apply` in the same checkout. This writes
    `AGENTS.md` and removes the migrated Claude instruction files. Existing
-   instruction files must be tracked and clean. Symlinks, malformed markers,
-   unsafe or conflicting imports, ambiguous capitalization variants and
-   results over 32 KiB require manual review. Codex's default limit
-   includes other files in its instruction chain, so leave some room.
+   instruction files must be tracked and clean, with an exception when
+   `.gsd/INSTRUCTIONS.md` exists and an untracked or ignored Claude instruction
+   file matches a complete recognized generated provider block (current Claude,
+   current configured providers or the v0.26.0 Claude block). In that case the
+   migration automatically backs up the original file inside this checkout's Git
+   metadata directory, prints its backup path and proceeds. Customized untracked
+   or ignored files, symlinks, malformed markers, unsafe or conflicting imports,
+   ambiguous capitalization variants and results over 32 KiB require manual
+   review. Codex's default limit includes other files in its instruction chain,
+   so leave some room.
 4. Review `git status --short` and the instruction file changes, including
    any newly created `AGENTS.md`. The command leaves the index untouched. Verify with
    `gsdt-doctor` on the main checkout and `/memory` in a new Claude session.
    Commit the reviewed changes together. To undo before committing, restore
-   the tracked inputs from Git and set aside any newly created `AGENTS.md`.
+   the tracked inputs from Git, restore any automatically backed-up Claude
+   instruction files from their printed paths and set aside any newly created
+   `AGENTS.md`.
    If setup was incomplete and `.gsd/INSTRUCTIONS.md` was missing, run
    `gsdt-init --no-launch` after migration to generate the toolkit block.
 

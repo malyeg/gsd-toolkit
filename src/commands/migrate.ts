@@ -74,12 +74,14 @@ Usage:
   --commit                 with --apply: commit without asking. Only the
                            files this run changed, nothing else that is
                            staged or modified. Steps 6-7 are never committed.
-  gsdt-migrate --instructions [--apply] [--repo DIR]
-                           preview one shared AGENTS.md in this checkout
-                           (exit 1 pending, 0 done). Review all policies.
+  gsdt-migrate --instructions [--verbose | --apply] [--repo DIR]
+                           summarize pending changes or blockers (exit 1)
+                           or report no migration needed (exit 0).
+                           --verbose previews the full proposed AGENTS.md.
                            --apply combines CLAUDE.md and .claude/CLAUDE.md
                            into AGENTS.md and removes the migrated files.
-                           Requires clean tracked inputs. Never stages or commits.
+                           Local generated adapters are backed up automatically.
+                           Other inputs must be clean and tracked. Never stages or commits.
   gsdt-migrate --instructions --all-worktrees [--repo DIR]
                            read-only report against the local base branch.
                            No fetch or sync. Exit 0 clear, 1 action needed, 2 error.
@@ -274,6 +276,7 @@ export function main(argv: string[]): number {
   let commitFlag = false;
   let untrackState = false;
   let instructions = false;
+  let verbose = false;
   let allWorktrees = false;
   let checkFlag = false;
   const die = (msg: string): number => {
@@ -291,6 +294,9 @@ export function main(argv: string[]): number {
       i++;
     } else if (a === '--all-worktrees') {
       allWorktrees = true;
+      i++;
+    } else if (a === '--verbose') {
+      verbose = true;
       i++;
     } else if (a === '--instructions') {
       instructions = true;
@@ -313,10 +319,13 @@ export function main(argv: string[]): number {
     }
   }
 
+  if (verbose && (!instructions || allWorktrees || mode !== 'dry' || commitFlag || untrackState || checkFlag)) {
+    return die('--verbose is only for gsdt-migrate --instructions [--repo DIR] previews');
+  }
   if (allWorktrees && (!instructions || mode !== 'dry' || untrackState || commitFlag || checkFlag)) {
     return die('--all-worktrees is read-only. Use gsdt-migrate --instructions --all-worktrees [--repo DIR]');
   }
-  if (instructions && (untrackState || commitFlag || checkFlag)) return die('--instructions accepts only --apply and --repo DIR');
+  if (instructions && (untrackState || commitFlag || checkFlag)) return die('--instructions accepts --verbose, --apply or --all-worktrees with optional --repo DIR');
   if (untrackState && (mode !== 'dry' || commitFlag)) return die('--untrack-generated-state is a separate migration; use it with --repo only');
   if (commitFlag && mode !== 'apply') return die('--commit only works with --apply (see gsdt-migrate --help)');
 
@@ -328,7 +337,7 @@ export function main(argv: string[]): number {
 
   if (allWorktrees) return reportInstructionWorktrees(MAIN);
   if ((mode === 'apply' || untrackState) && !acquireLock(MAIN)) return 1;
-  if (instructions) return migrateInstructions(chomp(top.stdout), mode === 'apply');
+  if (instructions) return migrateInstructions(chomp(top.stdout), {apply: mode === 'apply', verbose, explicitRepo: !!repo});
   if (untrackState) return untrackGeneratedState(chomp(top.stdout), die);
 
   const pkg = gsdPkg();
