@@ -165,6 +165,7 @@ each selected phase in its own worktree. Rerun after prerequisites land.
 
 | Command | What it does |
 |---|---|
+| `gsdt-memory --help` | [Manage optional shared notes](docs/memory.md), compare worktrees, inspect native memory settings and summarize token usage from existing logs. |
 | `gsdt-compact [PATH] [--deep] [--verbose]` | Summarize Markdown size and recommend fixes for repeated prose, unused link definitions and missing targets. [See the agent workflow](#compact-markdown) for edits. |
 | `gsdt-batch` | Runs several quick tasks as one batch, in its own `batch-*` worktree and a fresh session. Scouts files first, sends tiny items to `gsd-fast`, and reports the cost. Land it with `gsdt-finish batch-…`, or let a clean batch land by itself (`--finish`, or `batch_finish = auto` in `.gsd.conf`). Use it instead of `/gsd-quick-batch`. |
 | `gsdt-batch-report` | Tokens a batch used, per role and per item (read-only, from Claude Code's transcripts). |

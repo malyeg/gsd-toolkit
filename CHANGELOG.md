@@ -7,6 +7,13 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 1.0.0
+
+- **Action required for repositories with a root `CLAUDE.md`.** Setup and phase commands now stop until you consolidate instructions into `AGENTS.md`. Use Claude Code 2.1.277 or newer for direct support. Run `gsdt-migrate --instructions --all-worktrees` to inventory checkouts. On a clean branch based on the current base, preview with `gsdt-migrate --instructions`, then run `gsdt-migrate --instructions --apply`. Review and commit the unstaged changes, land them and sync the other worktrees. Preserve any unique instruction edits.
+- Optional [shared memory tools](https://github.com/malyeg/gsd-toolkit/blob/v1.0.0/docs/memory.md) can initialize and index project notes, check size and duplication, compare local snapshots and flag overlapping worktree edits. `gsdt-memory native` reads provider settings. `gsdt-memory baseline` aggregates usage from explicitly supplied JSONL logs. These commands make no model calls and leave native memory and session prompts alone.
+- `gsdt-compact` summarizes Markdown findings and suggests fixes by default. Phase completion includes a scoped audit and milestone archival includes a deeper review.
+- The workflow resolves routine engineering and UX choices using available project evidence before asking the owner.
+
 ## 0.31.0
 
 - Find open questions and interrupted work with `gsdt-list --attention` or `gsdt-board --attention`. The browser board also supports searching across repos, phases and sessions.

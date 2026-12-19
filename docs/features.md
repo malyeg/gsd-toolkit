@@ -45,6 +45,7 @@ Product questions follow the project's domain evidence. Before asking for a mate
 
 | Feature | Where |
 |---|---|
+| [Shared memory](memory.md) with explicit indexing, size and repetition checks, local snapshots, worktree comparisons, read-only provider settings and usage baselines | `gsdt-memory` |
 | [Markdown compaction](../README.md#compact-markdown) with read-only inventory, dependency-aware review, superseded decisions, verified gaps, approval and historical consolidation | `gsdt-compact`, `skills/gsdt-compact` |
 | Automatic read-only Markdown audits at phase handoff, before phase merge or PR push, and across active files before milestone archival. Findings and scan errors are advisory. | `gsdt-flow`, `gsdt-finish`, `gsdt-worktree-guard`, `gsdt-rules` |
 | Only an exact, verified `--changes` record permits short repeats. Review changed source or instructions, unreadable evidence and untracked files outside scope. Use `--full` for external or ignored inputs. Comparison, edits and rollback keep separate checks. | `gsdt-compact --audit --json --changes` |
