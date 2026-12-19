@@ -48,7 +48,7 @@ import {
   shellQuote,
 } from '../provider.ts';
 import { PyJsonError, pyDumps, pyLoads, type PyJson } from '../pyjson.ts';
-import { reportInstructionWorktrees } from '../instruction-worktrees.ts';
+import { legacyInstructionNames, reportInstructionWorktrees } from '../instruction-worktrees.ts';
 import { migrateInstructions } from '../instruction-migration.ts';
 import { err, out } from '../stdio.ts';
 
@@ -61,9 +61,9 @@ up before keeps files and settings that name the old commands. This moves
 them. Run it in the repo (any checkout; it works on the main one).
 
 Usage:
-  gsdt-migrate             dry run: list every change, change nothing
-                           (exit 1 when there is anything to do)
-  gsdt-migrate --apply     make the changes, then offer to commit the repo
+  gsdt-migrate             dry run: list command renames and flag pending
+                           instruction migrations (exit 1 if work remains)
+  gsdt-migrate --apply     rename commands, then offer to commit the repo
                            files it changed (steps 1-5 only; never pushes,
                            never checks out). On a terminal it asks
                            "Commit these N files? [y/N]"; with no terminal
@@ -594,18 +594,22 @@ export function main(argv: string[]): number {
   if (NOTES !== '') out(`\nnotes:\n${NOTES}`);
   out('\n');
   const none = CHANGES === 0 && PROBLEMS === 0;
-  if (mode === 'dry') {
-    if (none) {
-      out('✔ nothing to migrate: this repo uses the gsdt-* names\n');
-      return 0;
-    }
+  // Command renames target MAIN. Instruction migration is checkout-local,
+  // so point to the affected checkout even when invoked via --repo.
+  if (mode === 'dry' || none) {
     if (CHANGES !== 0) out(`${CHANGES} change(s). Nothing changed yet — run: gsdt-migrate --apply\n`);
     if (PROBLEMS !== 0) out(`${PROBLEMS} item(s) need a hand fix (✖ above).\n`);
-    return 1;
-  }
-  if (none) {
-    out('✔ nothing to migrate: this repo uses the gsdt-* names\n');
-    return 0;
+    const selected = chomp(top.stdout);
+    let pending = false;
+    for (const dir of new Set([selected, MAIN])) {
+      const names = legacyInstructionNames(dir);
+      if (!names.length) continue;
+      pending = true;
+      const target = repo || selected !== MAIN ? ` --repo ${shellQuote(dir)}` : '';
+      out(`⚠ Found ${names.join(', ')}. Preview instruction migration with gsdt-migrate --instructions${target}\n`);
+    }
+    if (none && !pending) out('✔ nothing to migrate: this repo uses the gsdt-* names\n');
+    return mode === 'dry' && (!none || pending) ? 1 : 0;
   }
   let failed = false;
   if (CHANGES !== 0) {

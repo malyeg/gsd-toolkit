@@ -31,6 +31,7 @@ notes:
 
 15 change(s). Nothing changed yet — run: gsdt-migrate --apply
 2 item(s) need a hand fix (✖ above).
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions
 --stderr--
 --files--
 .claude/settings.json: 644 {

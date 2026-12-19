@@ -192,8 +192,11 @@ test('after: name migration clean and idempotent, instruction migration still ne
   is('--check: exit 0', g('gsdt-migrate', ['--check'], R).status, 0);
   const r = g('gsdt-migrate', ['--apply'], R);
   is('second --apply: exit 0', r.status, 0);
-  has('…changes nothing', r.out, 'nothing to migrate');
-  is('dry run: exit 0', g('gsdt-migrate', [], R).status, 0);
+  has('…points to remaining instructions', r.out, 'gsdt-migrate --instructions');
+  const preview = g('gsdt-migrate', [], R);
+  is('dry run: instructions pending', preview.status, 1);
+  has('dry run: explicit instruction preview', preview.out, 'gsdt-migrate --instructions');
+  hasnt('dry run: no command renames pending', preview.out, 'gsdt-migrate --apply');
   has('gsdt-flow-next still requires instruction migration', g('gsdt-flow-next', ['1'], R, { GSD_SKIP_GUARD: '1' }).out, 'gsdt-migrate --instructions');
   has('gsdt-start still requires instruction migration', g('gsdt-start', ['-n', 'x', '--no-launch'], R).out, 'gsdt-migrate --instructions');
   OUT = g('gsdt-doctor', ['--repo', R, '--quiet'], WORK).out;

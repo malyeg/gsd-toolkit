@@ -10,9 +10,9 @@ up before keeps files and settings that name the old commands. This moves
 them. Run it in the repo (any checkout; it works on the main one).
 
 Usage:
-  gsdt-migrate             dry run: list every change, change nothing
-                           (exit 1 when there is anything to do)
-  gsdt-migrate --apply     make the changes, then offer to commit the repo
+  gsdt-migrate             dry run: list command renames and flag pending
+                           instruction migrations (exit 1 if work remains)
+  gsdt-migrate --apply     rename commands, then offer to commit the repo
                            files it changed (steps 1-5 only; never pushes,
                            never checks out). On a terminal it asks
                            "Commit these N files? [y/N]"; with no terminal
@@ -260,9 +260,9 @@ up before keeps files and settings that name the old commands. This moves
 them. Run it in the repo (any checkout; it works on the main one).
 
 Usage:
-  gsdt-migrate             dry run: list every change, change nothing
-                           (exit 1 when there is anything to do)
-  gsdt-migrate --apply     make the changes, then offer to commit the repo
+  gsdt-migrate             dry run: list command renames and flag pending
+                           instruction migrations (exit 1 if work remains)
+  gsdt-migrate --apply     rename commands, then offer to commit the repo
                            files it changed (steps 1-5 only; never pushes,
                            never checks out). On a terminal it asks
                            "Commit these N files? [y/N]"; with no terminal
@@ -510,9 +510,9 @@ up before keeps files and settings that name the old commands. This moves
 them. Run it in the repo (any checkout; it works on the main one).
 
 Usage:
-  gsdt-migrate             dry run: list every change, change nothing
-                           (exit 1 when there is anything to do)
-  gsdt-migrate --apply     make the changes, then offer to commit the repo
+  gsdt-migrate             dry run: list command renames and flag pending
+                           instruction migrations (exit 1 if work remains)
+  gsdt-migrate --apply     rename commands, then offer to commit the repo
                            files it changed (steps 1-5 only; never pushes,
                            never checks out). On a terminal it asks
                            "Commit these N files? [y/N]"; with no terminal
@@ -952,9 +952,9 @@ up before keeps files and settings that name the old commands. This moves
 them. Run it in the repo (any checkout; it works on the main one).
 
 Usage:
-  gsdt-migrate             dry run: list every change, change nothing
-                           (exit 1 when there is anything to do)
-  gsdt-migrate --apply     make the changes, then offer to commit the repo
+  gsdt-migrate             dry run: list command renames and flag pending
+                           instruction migrations (exit 1 if work remains)
+  gsdt-migrate --apply     rename commands, then offer to commit the repo
                            files it changed (steps 1-5 only; never pushes,
                            never checks out). On a terminal it asks
                            "Commit these N files? [y/N]"; with no terminal
@@ -2182,6 +2182,7 @@ notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
 17 change(s). Nothing changed yet — run: gsdt-migrate --apply
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions
 --stderr--
 --files--
 .claude/settings.json: 644 {

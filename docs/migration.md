@@ -229,6 +229,14 @@ nothing you need. The guard never moves or deletes these files.
 Help, diagnostics and migration remain available. Doctor reports T095 and
 refuses `--fix` until the legacy files are resolved.
 
+The default `gsdt-migrate` dry run also detects pending project instruction
+migration in the selected checkout (the current checkout or `--repo DIR`)
+and the main checkout. It exits 1 when work remains. It reports
+`CLAUDE.md` and `.claude/CLAUDE.md` when present, including ignored
+and untracked files, and directs you to `gsdt-migrate --instructions` for the
+explicit preview. `gsdt-migrate --check` and ordinary `gsdt-migrate --apply`
+remain dedicated to the legacy command-name migration.
+
 To plan the migration across all existing checkouts, run
 `gsdt-migrate --instructions --all-worktrees` (optionally with `--repo DIR`).
 The read-only report inspects registered Git worktrees against the locally

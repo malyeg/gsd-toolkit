@@ -31,6 +31,7 @@ notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
 17 change(s). Nothing changed yet — run: gsdt-migrate --apply
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions
 --stderr--
 --files--
 .claude/settings.json: 644 {
@@ -252,6 +253,8 @@ notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
 17 change(s). Nothing changed yet — run: gsdt-migrate --apply
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions --repo <S>/proj-wt
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions --repo <S>/proj
 --stderr--
 --files--
 .claude/settings.json: 644 {
@@ -473,6 +476,8 @@ notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
 17 change(s). Nothing changed yet — run: gsdt-migrate --apply
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions --repo <S>/proj-wt
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions --repo <S>/proj
 --stderr--
 --files--
 .claude/settings.json: 644 {
@@ -1106,7 +1111,8 @@ notes:
   • open worktree phase-1-one still has the old files: commit this migration on the base branch, then merge it into phase-1-one (or finish phase-1-one first)
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
-✔ nothing to migrate: this repo uses the gsdt-* names
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions --repo <S>/proj-wt
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions --repo <S>/proj
 --stderr--
 --files--
 .claude/settings.json: 644 {

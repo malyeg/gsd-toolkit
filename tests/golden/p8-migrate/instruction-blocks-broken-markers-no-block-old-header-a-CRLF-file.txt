@@ -31,6 +31,7 @@ notes:
 
 16 change(s). Nothing changed yet — run: gsdt-migrate --apply
 1 item(s) need a hand fix (✖ above).
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions
 --stderr--
 --files--
 .claude/settings.json: 644 {
@@ -710,6 +711,7 @@ notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
 17 change(s). Nothing changed yet — run: gsdt-migrate --apply
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions
 --stderr--
 --files--
 .claude/settings.json: 644 {
@@ -1176,6 +1178,7 @@ notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
 17 change(s). Nothing changed yet — run: gsdt-migrate --apply
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions
 --stderr--
 --files--
 .claude/settings.json: 644 {
@@ -1641,6 +1644,7 @@ notes:
   • 2 line(s) of free text still name old gsd-* commands (not changed; fix them if you like): .planning/notes.md:1 CLAUDE.md:3 
 
 16 change(s). Nothing changed yet — run: gsdt-migrate --apply
+⚠ Found CLAUDE.md. Preview instruction migration with gsdt-migrate --instructions
 --stderr--
 --files--
 .claude/settings.json: 644 {

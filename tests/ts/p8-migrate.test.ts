@@ -271,7 +271,10 @@ test('the aged repo: dry run, --check, --apply, --check, second --apply, dry run
   assert.match(r[2]?.out ?? '', /migrated to gsdt-\* \(17 change\(s\), not committed\)/);
   assert.match(r[0]?.out ?? '', /open worktree phase-1-one still has the old files/);
   assert.equal(r[3]?.rc, 0);
-  assert.match(r[4]?.out ?? '', /nothing to migrate/);
+  assert.equal(r[4]?.rc, 0);
+  assert.match(r[4]?.out ?? '', /gsdt-migrate --instructions/);
+  assert.equal(r[5]?.rc, 1);
+  assert.match(r[5]?.out ?? '', /gsdt-migrate --instructions/);
   assert.match(r[0]?.out ?? '', /Makefile:2: /);
 });
 

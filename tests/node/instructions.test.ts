@@ -765,3 +765,59 @@ for (const name of ['start', 'wt-finish']) {
     assert.equal(f.git('status', '--porcelain'), '');
   });
 }
+
+test('plain migrate reports both project files even when command names are current', t => {
+  const f = fixture(t);
+  mkdirSync(f.file('.claude'));
+  f.write('.claude/CLAUDE.md', 'Tracked project rule');
+  f.commit();
+  f.write('CLAUDE.md', 'Untracked project rule');
+  const before = f.git('status', '--porcelain');
+  for (const args of [[], ['--apply']]) {
+    const r = f.cli('migrate', ...args);
+    assert.equal(r.status, args.length ? 0 : 1, r.stdout);
+    assert.match(r.stdout, /\bCLAUDE\.md, \.claude\/CLAUDE\.md/);
+    assert.match(r.stdout, /gsdt-migrate --instructions/);
+    assert.doesNotMatch(r.stdout, /nothing to migrate|project rule|--apply/i);
+    assert.equal(f.git('status', '--porcelain'), before);
+    assert.equal(existsSync(f.file('AGENTS.md')), false);
+    assert.equal(f.read('CLAUDE.md'), 'Untracked project rule');
+    assert.equal(f.read('.claude/CLAUDE.md'), 'Tracked project rule');
+  }
+  const check = f.cli('migrate', '--check');
+  assert.equal(check.status, 0);
+  assert.equal(check.stdout + check.stderr, '');
+  f.commit();
+  assert.equal(f.migrate('--apply').status, 0);
+  const done = f.cli('migrate');
+  assert.equal(done.status, 0, done.stdout);
+  assert.match(done.stdout, /nothing to migrate/);
+});
+
+test('plain migrate sees ignored nested instructions in a selected linked checkout', t => {
+  const f = fixture(t, undefined, 'Shared');
+  f.write('.gitignore', '.ClAuDe/\n');
+  f.commit();
+  const dir = path.join(f.home, 'phase three');
+  f.git('worktree', 'add', '-qb', 'phase-three', dir);
+  mkdirSync(path.join(dir, '.ClAuDe'));
+  writeFileSync(path.join(dir, '.ClAuDe/cLaUdE.md'), 'Private guidance');
+  assert.equal(f.git('-C', dir, 'status', '--porcelain'), '');
+  const r = f.cli('migrate', '--repo', path.join(dir, '.ClAuDe'));
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /\.ClAuDe\/cLaUdE\.md/);
+  assert.match(r.stdout, /gsdt-migrate --instructions --repo .*phase\\ three/);
+  assert.doesNotMatch(r.stdout, /nothing to migrate|Private guidance/);
+  assert.equal(f.cli('migrate').status, 0);
+});
+
+test('plain migrate reports instruction work alongside legacy name changes', t => {
+  const f = fixture(t, 'Existing policy');
+  f.git('config', 'gsd-tracker.profile', 'fixture');
+  const r = f.cli('migrate');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /gsdt-migrate --apply/);
+  assert.match(r.stdout, /gsdt-migrate --instructions/);
+  assert.equal(f.git('config', 'gsd-tracker.profile').trim(), 'fixture');
+  assert.equal(f.read('CLAUDE.md'), 'Existing policy');
+});
