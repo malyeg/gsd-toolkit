@@ -1019,7 +1019,7 @@ export function verificationFreshnessWarning(checkout: string, branch: string, s
  * gsd_finish_gates — the UI steps, then the test audit. ok = false: refuse.
  * `stderr` is everything bash wrote to stderr, in order.
  */
-export function finishGates(mainCheckout: string, branch: string, worktree: string): Gate {
+export function finishGates(mainCheckout: string, branch: string, worktree: string, onReady?: (root: string) => void): Gate {
   let stderr = '';
   const g = gateTree(mainCheckout, branch, worktree);
   if (!g.ok) {
@@ -1040,7 +1040,12 @@ export function finishGates(mainCheckout: string, branch: string, worktree: stri
       unverified = v.unverified;
     }
   }
-  gateTreeDone(mainCheckout, g);
+  // Let callers inspect the same phase files before a temporary checkout is removed.
+  try {
+    if (ok && g.ok) onReady?.(g.wt);
+  } finally {
+    gateTreeDone(mainCheckout, g);
+  }
   return { ok, stderr, unverified };
 }
 

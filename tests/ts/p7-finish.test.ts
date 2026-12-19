@@ -2,7 +2,7 @@
 // stdout, stderr, exit code and the files/commits/branches/worktrees left behind are compared with
 // the saved goldens in tests/golden/p7-finish/. Regenerate with UPDATE_GOLDEN=1 and review the diff.
 // Run: node --test tests/ts/p7-finish.test.ts
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -12,6 +12,7 @@ import {
   RACE_CONF,
   TRACKER_CONF,
   addTracker,
+  commitAll,
   batch,
   fin,
   git,
@@ -132,13 +133,59 @@ test('an old tracker setup (before 0.23.0) is ignored: no tracker child after th
   scenario(old, both(P, addTracker), [fin(['1', '--pr'], { rc: 0, not: /ticket|tracker(?![/\w-])/ })]);
 });
 
-test('finish recommends a manual audit after landing oversized planning files', () => {
-  const s = makeSide('new', {});
+test('finish audits the phase before merge once, even on a push retry, without editing it', () => {
+  const s = makeSide('new', { conf: RACE_CONF });
   tools(s);
-  phase(s, '1', 'catalog', { '.planning/PROJECT.md': 'x'.repeat(70 * 1024) });
+  racer(s);
+  const text = '[missing](lost.md)\n';
+  phase(s, '1', 'catalog', { '.planning/PROJECT.md': text });
   const result = runStep(s, fin(['1']));
   assert.equal(result.rc, 0, result.err);
-  assert.match(result.out, /gsdt-compact/);
+  assert.match(result.out, /gsdt-compact.*before finish[^]*Fix 1 broken link at \.planning\/PROJECT.md:1[^]*▶ merging[^]*push rejected/);
+  assert.equal(result.out.match(/Fix 1 broken link/g)?.length, 1);
+  assert.equal(readFileSync(path.join(s.R, '.planning/PROJECT.md'), 'utf8'), text);
+});
+
+test('finish moves the size advisory before merge and retains the configured size limit', () => {
+  const s = makeSide('new', { conf: 'test = none\nplanning_max_kib = 1\n' });
+  tools(s);
+  phase(s, '1', 'catalog', { '.planning/PROJECT.md': 'x'.repeat(2048) });
+  const result = runStep(s, fin(['1']));
+  assert.equal(result.rc, 0, result.err);
+  assert.match(result.out, /gsdt-compact[^]*PROJECT.md.*1 KiB[^]*▶ merging/);
+  assert.doesNotMatch(result.out, /Large planning files after merge/);
+});
+
+test('batch finish retains the existing size warning without running a phase audit', () => {
+  const s = makeSide('new', {});
+  tools(s);
+  batch(s, 'batch-one', { '.planning/PROJECT.md': 'x'.repeat(70 * 1024) });
+  const result = runStep(s, fin(['batch-one']));
+  assert.equal(result.rc, 0, result.err);
+  assert.match(result.out, /Large planning files after merge/);
+  assert.doesNotMatch(result.out, /gsdt-compact before finish/);
+});
+
+test('finish --pr audits phase content before push even without an attached worktree', () => {
+  const s = makeSide('new', {});
+  tools(s);
+  const dir = phase(s, '1', 'catalog', { 'AGENTS.md': '[missing](lost.md)' });
+  git(s.R, 'worktree', 'remove', dir);
+  const result = runStep(s, fin(['1', '--pr']));
+  assert.equal(result.rc, 0, result.err);
+  assert.match(result.out, /Fix 1 broken link at AGENTS.md:1[^]*▶ pushing 'phase-1-catalog'/);
+});
+
+test('an unreadable Markdown target warns without blocking finish', () => {
+  if (process.platform === 'win32') return;
+  const s = makeSide('new', {});
+  tools(s);
+  const dir = phase(s, '1', 'catalog', { 'AGENTS.md': '[missing](loop.md)' });
+  symlinkSync('loop.md', path.join(dir, 'loop.md'));
+  commitAll(dir, 'circular symlink');
+  const result = runStep(s, fin(['1']));
+  assert.equal(result.rc, 0, result.err);
+  assert.match(result.out, /gsdt-compact.*could not complete[^]*▶ merging/);
 });
 
 test('finish reports skipped and deferred UAT checks once after landing', () => {

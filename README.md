@@ -220,7 +220,23 @@ unchanged since the last verified run.
 
 Semantic edits require independent review. Deletions of whole files,
 archival, requirement changes and conflicting decisions need explicit
-approval. Doctor and finish can suggest an audit. Neither launches one.
+approval. `gsdt-doctor` can suggest a review of oversized files.
+
+Two points in the workflow now include automatic, read-only checks.
+
+- **Phase finish.** At `step=done`, `gsdt-flow` runs `gsdt-compact --audit`
+  before offering the finish command. When you authorize `gsdt-finish`,
+  it checks the current phase files before merging or pushing a PR.
+  A clean check stays quiet. Push retries do not repeat it.
+- **Milestone completion.** On the base branch, the Codex and Claude guard
+  hooks run a deep audit when you invoke `gsd-complete-milestone`. This
+  catches repeated passages across active files before they move into
+  the archive. If no hook result is available, the toolkit rules tell
+  the agent to run `gsdt-compact --audit --deep` before archiving.
+
+Findings and scan errors are advisory. Neither check edits files, records
+a review baseline or authorizes a merge. Direct calls to the upstream
+`gsd_run query milestone.complete` bypass the skill hooks.
 
 In the terminal, `gsdt-compact` prints a read-only table of file counts,
 files to review, bytes and estimated tokens by group. **To review** counts

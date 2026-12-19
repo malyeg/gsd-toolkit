@@ -13,6 +13,7 @@ import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { WIN } from './spawn.ts';
 import path from 'node:path';
 import { chomp, confGet, findMain, git, installCmd, isDir, isFile, planReviewPast, reviewsProblem, toolkitRepo, validationPast, validationProblem, workflowFlag } from './common.ts';
+import { automaticAudit } from './compact-audit.ts';
 import { unmarkedDone } from './roadmap.ts';
 import { uiAgree, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
 import { domainGate, exampleCoverage } from './domain.ts';
@@ -97,7 +98,7 @@ const truthy = (v: unknown): boolean => v !== undefined && v !== null && v !== f
 /** not missing and not null (jq can index `null`, but not `false`) */
 const truthy2 = (v: unknown): boolean => v !== undefined && v !== null;
 
-type Payload = { ok: true; cmd: string; args: string; cwd: string; codex: boolean } | { ok: false };
+type Payload = { ok: true; cmd: string; args: string; cwd: string; codex: boolean; preTool?: boolean } | { ok: false };
 
 /**
  * A typed Codex prompt → the command and args the Claude path would give: the first word must be
@@ -135,7 +136,7 @@ function readPayload(input: string): Payload {
   const args = truthy(p.command_args) ? p.command_args : truthy(targs) ? targs : '';
   if (typeof cmd !== 'string' || typeof args !== 'string') return { ok: false };
   const cwd = truthy(p.cwd) && typeof p.cwd === 'string' ? p.cwd : '';
-  return { ok: true, cmd: chomp(cmd), args: chomp(args), cwd: chomp(cwd), codex: false };
+  return { ok: true, cmd: chomp(cmd), args: chomp(args), cwd: chomp(cwd), codex: false, preTool: p.hook_event_name === 'PreToolUse' };
 }
 
 /** the phases doctor T027 reports: merged (no phase branch), every plan ran, ROADMAP row not ticked */
@@ -219,6 +220,7 @@ export function guard(opts: GuardOpts): GuardResult {
   const done = (rc: number): GuardResult => ({ rc, stdout: '', stderr: out.join('') });
   // a typed Codex prompt: the skills it names are run as `$name` there (a path such as .planning/x or scripts/gsdt-x stays)
   let codex = false;
+  let preTool = false;
   const sigil = (l: string): string => (codex ? l.replace(/(^|[\s(])\/(gsdt?-)/g, '$1$$$2') : l);
   const block = (...lines: string[]): GuardResult => {
     for (const l of lines) out.push(`${sigil(l)}\n`);
@@ -240,6 +242,7 @@ export function guard(opts: GuardOpts): GuardResult {
     args = p.args;
     payloadCwd = p.cwd;
     codex = p.codex;
+    preTool = !!p.preTool;
   }
   if (cmd.startsWith('gsd:')) cmd = `gsd-${cmd.slice(4)}`; // namespaced form of a GSD skill
   if (cmd.includes(':gsd-')) cmd = cmd.slice(cmd.indexOf(':') + 1); // a plugin's form: gsd-core:gsd-plan-phase
@@ -298,6 +301,15 @@ export function guard(opts: GuardOpts): GuardResult {
   const policyMain = !hasConf && requiresTdd && top.status === 0 ? findMain(dir, env) : undefined;
   const managed = hasConf || (policyMain !== undefined && policyMain !== '' && toolkitRepo(policyMain));
   if (GLOBAL && !managed) return done(0);
+
+  // The upstream milestone skill archives files. Scan them while still active.
+  if (cmd === 'gsd-complete-milestone' && hasConf && branch === BASE && top.status === 0) {
+    const report = automaticAudit(dir, 'milestone');
+    const stdout = preTool
+      ? JSON.stringify({hookSpecificOutput: {hookEventName: 'PreToolUse', additionalContext: report}}) + '\n'
+      : report;
+    return {rc: 0, stdout, stderr: ''};
+  }
 
   // Rule 0b — GSD skills that clash with one-phase-per-worktree (set-up repos)
   if (hasConf) {

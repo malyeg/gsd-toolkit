@@ -32,7 +32,9 @@ it makes a \`batch-*\` worktree and a fresh, cheaper session there. Never
 \`/gsd-quick-batch\`. \`/gsdt-batch\` only works inside a \`batch-*\` worktree.
 
 For rough ideas, agree the brief with \`gsdt-idea\` before claiming a phase.
-After completing a milestone, recommend the \`gsdt-compact --deep\` skill for a history audit.
+Before closing a milestone on the base branch, run
+\`gsdt-compact --audit --deep\` unless the milestone hook supplied this audit.
+Report findings before archiving. The audit is advisory and read-only.
 
 Try it before you show it: open changed screens in headless Playwright, use
 the main path and inspect the result before asking the user to try it. This

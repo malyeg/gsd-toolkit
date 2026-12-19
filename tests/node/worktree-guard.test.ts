@@ -517,6 +517,39 @@ test('rule 0b — GSD skills that clash with the worktree model (set-up repos)',
 const cdx = (prompt: unknown, cwd: string): string =>
   JSON.stringify({ session_id: 's', transcript_path: null, cwd, hook_event_name: 'UserPromptSubmit', model: 'gpt-5', permission_mode: 'default', turn_id: 't', prompt });
 
+test('milestone hooks run a deep read-only audit before archival in managed base checkouts', () => {
+  const repo = tmp('milestone');
+  git(repo, 'init', '-q', '-b', 'main');
+  write(path.join(repo, '.gsd.conf'), 'base = main\n');
+  const prose = 'Retain every customer exception when importing records.';
+  const plan = '.planning/phases/01-one/01-PLAN.md';
+  write(path.join(repo, plan), prose);
+  write(path.join(repo, '.planning/PROJECT.md'), prose);
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-qm', 'milestone');
+  for (const input of [cdx('$gsd-complete-milestone v1.0', repo), upe('gsd-complete-milestone', repo),
+    skl('gsd-core:gsd-complete-milestone', repo)]) {
+    const result = guardRun(['--global'], input);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /gsdt-compact.*before milestone[^]*1 repeated passage/);
+    assert.match(result.stdout, /gsdt-compact --deep --verbose/);
+    assert.doesNotMatch(result.stdout, /--apply|--auto|Retain every customer/);
+  }
+  const skill = { ...JSON.parse(skl('gsd-complete-milestone', repo)), hook_event_name: 'PreToolUse' };
+  const preTool = guardRun(['--global'], JSON.stringify(skill));
+  const context = JSON.parse(preTool.stdout).hookSpecificOutput;
+  assert.equal(context.hookEventName, 'PreToolUse');
+  assert.match(context.additionalContext, /1 repeated passage/);
+  assert.equal(readFileSync(path.join(repo, plan), 'utf8'), prose);
+  assert.equal(git(repo, 'status', '--porcelain').stdout, '');
+  for (const input of [cdx('$gsd-audit-milestone', repo), upe('gsd-complete-milestone', BARE),
+    cdx('explain $gsd-complete-milestone', repo)]) {
+    assert.equal(guardRun(['--global'], input).stdout, '');
+  }
+  git(repo, 'checkout', '-qb', 'phase-1-one');
+  assert.equal(guardRun(['--global'], cdx('$gsd-complete-milestone', repo)).stdout, '');
+});
+
 test('Codex prompts — rule 0 outside a set-up repo, every rule inside one, the rest passes', () => {
   const B = tmp('cdxbare');
   git(B, 'init', '-q', '-b', 'main');

@@ -91,8 +91,12 @@ read the whole steps file; that one part is all the step needs.
 | `gsdt-stack` | `stack` |
 
 At the end of a step:
-- In single-step mode, run `gsdt-flow-next <N> --checkpoint` to identify what is next, report it and stop. If the step remains open, explain what it still needs. If the phase is done, print the finish line.
+- In single-step mode, run `gsdt-flow-next <N> --checkpoint` to identify what is next, report it and stop. If the step remains open, explain what it still needs.
 - In `--auto` mode, honor any owner stop, then query `gsdt-flow-next <N> --auto` and follow the next step. Loop until `step=done`. Finishing or merging still requires the user's instruction.
+
+In both modes at `step=done`, run `gsdt-compact --audit` once before the
+finish line. Report only findings or errors. Never edit or block finish.
+
 When this skill was started with `--ui` or `--no-ui` after the phase number,
 pass that flag to every `gsdt-flow-next` call.
 

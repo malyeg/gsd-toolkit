@@ -216,9 +216,16 @@ test('comparison shows savings and detects changed status, missing requirement, 
   ].sort());
 });
 
-test('toolkit rules recommend manual history review after a milestone', async () => {
+test('before milestone completion the rules require the deep audit when the hook did not run', async () => {
   const { rulesText } = await import('../../src/provider.ts');
-  assert.match(rulesText('off'), /after .*milestone.*recommend .*gsdt-compact.*--deep/i);
+  const rules = rulesText('off');
+  assert.match(rules, /Before .*milestone[^]*gsdt-compact --audit --deep.*hook/i);
+  assert.doesNotMatch(rules, /after .*milestone.*recommend .*gsdt-compact/i);
+});
+
+test('the phase handoff reports a read-only audit before offering finish in either flow mode', () => {
+  const flow = readFileSync(path.resolve(import.meta.dirname, '../../skills/gsdt-flow/SKILL.md'), 'utf8');
+  assert.match(flow, /both modes[^]*step=done[^]*gsdt-compact --audit[^]*finish line/i);
 });
 
 test('a missing target outside the selection reopens its referring file', t => {

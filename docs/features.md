@@ -46,6 +46,7 @@ Product questions follow the project's domain evidence. Before asking for a mate
 | Feature | Where |
 |---|---|
 | [Markdown compaction](../README.md#compact-markdown) with read-only inventory, dependency-aware review, superseded decisions, verified gaps, approval and historical consolidation | `gsdt-compact`, `skills/gsdt-compact` |
+| Automatic read-only Markdown audits at phase handoff, before phase merge or PR push, and across active files before milestone archival. Findings and scan errors are advisory. | `gsdt-flow`, `gsdt-finish`, `gsdt-worktree-guard`, `gsdt-rules` |
 | Only an exact, verified `--changes` record permits short repeats. Review changed source or instructions, unreadable evidence and untracked files outside scope. Use `--full` for external or ignored inputs. Comparison, edits and rollback keep separate checks. | `gsdt-compact --audit --json --changes` |
 | Before a phase: an idea or a rough requirement (plain words) is talked through and sorted (drop, later, small job, one phase, several); it ends with the agreed brief, saved to a file outside the repo, and the `gsdt-start --flow -n "<Title>" --brief <file>` line (pasting the brief as the first message of the phase session still works). Claims nothing, writes nothing to the repo, reads and writes no tickets | `skills/gsdt-idea` |
 | Claim a new phase in one step: claim → push → worktree → session (`-n "desc"`; a bare description is refused) | `gsdt-start` |

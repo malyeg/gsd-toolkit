@@ -6,6 +6,7 @@
 // gsdt-start does gsdt-wt-new), and afterwards the roadmap bookkeeping note and
 // the "cd" line. Children: gsdt-wt-finish, gsdt-doctor
 // (from PATH, as bash did), gh.
+import { automaticAudit } from '../compact-audit.ts';
 import { planningSize } from '../context.ts';
 import { addRepo } from '../repos.ts';
 import { spawnSyncX as spawnSync } from '../spawn.ts';
@@ -261,7 +262,7 @@ function run(argv: string[]): number {
     const PR_WT = worktreeOf(MAIN, BR);
     let unverified: string | undefined;
     if (KIND !== 'batch') {
-      const g = finishGates(MAIN, BR, PR_WT);
+      const g = finishGates(MAIN, BR, PR_WT, root => out(automaticAudit(root, 'finish')));
       unverified = g.unverified;
       if (g.stderr !== '') err(g.stderr);
       if (!g.ok) die('no PR was opened');
@@ -297,8 +298,8 @@ function run(argv: string[]): number {
   const wrc = inheritSelf('wt-finish', [ID, BASE]);
   if (wrc !== 0) return wrc;
 
-  const size = planningSize(MAIN);
-  if (size.big.length) {
+  // Batches skip phase gates and keep the existing size reminder.
+  if (KIND === 'batch' && planningSize(MAIN).big.length) {
     out('Large planning files after merge. Use the gsdt-compact skill for a read-only audit.\n');
   }
 

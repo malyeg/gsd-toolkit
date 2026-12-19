@@ -62,6 +62,7 @@ import { grepq, worktreeOf } from './wt-new.ts';
 import { uiExempt, uiFinishGate, uiPhaseScreens } from '../ui.ts';
 import { preserveApproval } from '../gallery.ts';
 import { DOMAIN_DIR, domainFold } from '../domain.ts';
+import { automaticAudit } from '../compact-audit.ts';
 import { deferredUatChecks } from '../uat.ts';
 import { existsSync, rmSync } from 'node:fs';
 
@@ -227,7 +228,7 @@ function run(argv: string[]): number {
   let unverified: string | undefined;
   let reportedGateWarnings = '';
   if (KIND === 'phase') {
-    const g = finishGates(MAIN, BRANCH, DEST);
+    const g = finishGates(MAIN, BRANCH, DEST, root => out(automaticAudit(root, 'finish')));
     unverified = g.unverified;
     reportedGateWarnings = g.stderr;
     if (g.stderr !== '') err(g.stderr);

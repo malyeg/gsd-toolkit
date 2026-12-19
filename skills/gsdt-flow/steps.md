@@ -126,7 +126,7 @@ Invoke/follow `gsd-secure-phase <N>` as the last code gate.
 
 ## `done`
 
-Print the finish line. Do **not** run `gsdt-finish` unless the user says so: it deletes the directory this session stands in and must be the session's last action.
+Run the read-only `gsdt-compact --audit` handoff check once as described in the flow skill, then print the finish line. Do **not** run `gsdt-finish` unless the user says so: it deletes the directory this session stands in and must be the session's last action.
 
 ## Running the plan review
 

@@ -38,8 +38,13 @@ blocks these (Codex: these rules are the guard). Use the toolkit command:
 `/gsd-complete-milestone` and `/gsd-cleanup` reshape ROADMAP.md and move phase
 folders — only on the base branch with no phase in flight. `/gsd-quick` on the
 base branch lands code without `gsdt-finish`'s checks — use it inside a phase
-worktree. After milestone completion, suggest the `gsdt-compact --deep`
-skill for a read-only history audit. Leave execution to the user.
+worktree.
+
+Before `gsd-complete-milestone` archives anything, use the deep audit from
+the milestone hook or run `gsdt-compact --audit --deep` if it is absent.
+Surface actionable findings before archival. The audit is read-only and
+does not block completion. Only compact files on explicit request.
+`gsdt-finish` also checks phase Markdown before a merge or PR push.
 For "what next", trust `gsdt-flow-next` over `/gsd-progress`.
 
 ## The rule that matters most
