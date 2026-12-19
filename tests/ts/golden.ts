@@ -22,7 +22,8 @@ import { test as nodeTest } from 'node:test';
 
 const PKG = path.resolve(import.meta.dirname, '..', '..');
 // the package's own version: a release changes it, so goldens save it as <VERSION>
-const VERSION_RE = new RegExp(`(?<![\\d.])${readFileSync(path.join(PKG, 'VERSION'), 'utf8').trim().replace(/\./g, '\\.')}(?!\\.?\\d)`, 'g');
+const VERSION = readFileSync(path.join(PKG, 'VERSION'), 'utf8').trim();
+const VERSION_RE = new RegExp(`(?<![\\d.])${VERSION.replace(/\./g, '\\.')}(?!\\.?\\d)`, 'g');
 const GOLDEN = path.join(PKG, 'tests', 'golden');
 export const UPDATE = process.env.UPDATE_GOLDEN === '1';
 const DELIM = /^@@@ (\d+) @@@$/;
@@ -174,12 +175,12 @@ export function golden(actual: string, old?: () => string): void {
           .replace(/^(\S+\.\w+) [67][0-7]{2} /gm, '$1 mode=* ') // `name 755 content` lines of a file dump
           .replace(/\bcommit [0-9a-f]{7,40}\b/g, 'commit <sha>')
       : s;
-  const text = nomode(goldenNorm(actual)).replace(VERSION_RE, '<VERSION>');
+  const text = nomode(goldenNorm(actual));
   assert.ok(!text.split('\n').some((l) => DELIM.test(l)), 'text looks like a golden delimiter');
   const n = ++current.n;
   if (UPDATE) {
     if (old) assert.equal(text, goldenNorm(old()), `golden ${n}: new differs from the old code`);
-    current.entries.push(text);
+    current.entries.push(text.replace(VERSION_RE, '<VERSION>'));
     return;
   }
   if (!current.saved) {
@@ -188,5 +189,7 @@ export function golden(actual: string, old?: () => string): void {
   }
   const want = current.saved[n - 1];
   assert.notEqual(want, undefined, `golden ${n} missing in ${path.relative(PKG, current.file)}`);
-  assert.equal(text, nomode(want), `golden ${n} of "${current.name}" (${path.relative(PKG, current.file)})`);
+  // Expand explicit placeholders only. A fixed fixture version (for example
+  // gsd-core 1.0.0) can coincide with the toolkit's release number.
+  assert.equal(text, nomode(want).replaceAll('<VERSION>', VERSION), `golden ${n} of "${current.name}" (${path.relative(PKG, current.file)})`);
 }
