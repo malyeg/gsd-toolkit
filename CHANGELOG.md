@@ -7,6 +7,11 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.33.2
+
+- `gsdt-migrate --instructions` now shows a short summary or explains what blocks migration. Add `--verbose` to read the full proposed `AGENTS.md`.
+- In a project with `.gsd/INSTRUCTIONS.md`, `gsdt-migrate --instructions --apply` now backs up untracked or ignored `CLAUDE.md` and `.claude/CLAUDE.md` files that contain only a recognized toolkit template. It prints the backup location and leaves the migration unstaged. Customized local files still require review.
+
 ## 0.33.1
 
 - Fixed a misleading “nothing to migrate” message. A plain `gsdt-migrate` dry run now lists pending `CLAUDE.md` and `.claude/CLAUDE.md` files, including ignored and untracked files, and exits 1 when work remains. In a linked worktree it points to the affected checkout.
