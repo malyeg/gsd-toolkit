@@ -53,6 +53,87 @@ test('audit ranks recurrent context, measures bytes, reports duplicate locations
   assert.deepEqual(scan('docs/').files.map((f: any) => f.path), ['docs/more.md']);
 });
 
+test('default audit groups a large inventory and suggests a verified relative link without writing', t => {
+  const { cwd, write, run, scan } = fixture(t);
+  write('CLAUDE.md', 'abcd');
+  write('.planning/STATE.md', '[task](.planning/todos/pending/task.md)');
+  write('.planning/todos/pending/task.md', 'Task');
+  for (let i = 0; i < 132; i++) write('skills/' + i + '/SKILL.md', 'a');
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const report = result.stdout;
+  assert.match(report, /Scope\s+Files\s+To review\s+Bytes\s+~Tokens/);
+  assert.match(report, /Instructions\s+1\s+1\s+4\s+1/);
+  assert.match(report, /Skills\s+132\s+132\s+132\s+33/);
+  const data = scan();
+  assert.match(report, new RegExp(`Total\\s+135\\s+135\\s+${data.bytes}\\s+${data.tokens}`));
+  assert.match(report, /Fix 1 broken link.*\.planning\/STATE\.md:1/);
+  assert.match(report, /gsdt-compact --deep/);
+  assert.doesNotMatch(report, /\.planning\/\.planning\//);
+  assert.match(report, /Try todos\/pending\/task\.md/);
+  assert.match(report, /Codex.*\$gsdt-compact --apply/);
+  assert.match(report, /Claude.*\/gsdt-compact --apply/);
+  assert.match(report, /gsdt-compact --verbose/);
+  assert.doesNotMatch(report, /SKILL\.md|Repeated prose|unused definition/i);
+  assert.ok(report.trim().split('\n').length <= 16);
+  assert.equal(existsSync(path.join(cwd, '.git/gsdt-compact-' + data.scope + '.json')), false);
+  assert.equal(data.files.length, 135);
+  assert.deepEqual(data.missing, [{location: '.planning/STATE.md:1', target: '.planning/.planning/todos/pending/task.md'}]);
+});
+
+test('summary bounds each kind of finding and skips guesses for missing targets', t => {
+  const { write, run } = fixture(t);
+  for (let i = 0; i < 40; i++) write('docs/' + i + '.md', rule + '\n\n' + rule + '\n\n[missing](lost.md)\n\n[old]: x.md');
+  const report = run('--all').stdout;
+  assert.match(report, /Fix 40 broken links.*docs\/0.md:5.*docs\/lost.md/);
+  assert.doesNotMatch(report, /Try |docs\/39.md/);
+  assert.match(report, /40 repeated passages.*~630 tokens.*docs\/0.md:1.*docs\/0.md:3/);
+  assert.match(report, /40 possibly unused definitions.*docs\/0.md:7/);
+  assert.match(report, /40 unlinked files.*docs\/0.md/);
+  assert.match(report, /gsdt-compact --all --verbose/);
+  assert.ok(report.trim().split('\n').length <= 16);
+});
+
+test('--verbose restores the detailed inventory and is discoverable in help', t => {
+  const { write, run } = fixture(t);
+  write('docs/39.md', rule + '\n\n' + rule + '\n\n[missing](lost.md)');
+  const details = run('--all', '--verbose');
+  assert.equal(details.status, 0, details.stderr);
+  assert.equal(run('--verbose', '--json').status, 2);
+  assert.match(details.stdout, /^\* docs\/39.md  \d+ bytes/m);
+  assert.match(details.stdout, /docs\/39.md:1 = docs\/39.md:3/);
+  assert.match(details.stdout, /Missing Markdown target  docs\/39.md:5/);
+  assert.match(run('--help').stdout, /--verbose.*file/);
+});
+
+test('empty, clean and previously reviewed scopes get relevant next steps', t => {
+  const { cwd, write, run, scan } = fixture(t);
+  write('README.md', 'Hello');
+  assert.match(run().stdout, /No Markdown files.*gsdt-compact --all/);
+  write('AGENTS.md', 'abcd');
+  write('CLAUDE.md', 'efgh');
+  const clean = run().stdout;
+  assert.match(clean, /No findings/);
+  assert.match(clean, /gsdt-compact --deep/);
+  assert.doesNotMatch(clean, /--apply/);
+  assert.doesNotMatch(run('AGENTS.md').stdout, /--deep/);
+  scan('--record', scan().snapshot);
+  rmSync(path.join(cwd, 'CLAUDE.md'));
+  const repeat = run().stdout;
+  assert.match(repeat, /Total\s+1\s+0\s+4\s+1/);
+  assert.match(repeat, /1 removed since last review/);
+  assert.match(run('--full').stdout, /Total\s+1\s+1\s+4\s+1/);
+});
+
+test('follow-up commands keep the selected path and depth and bound long duplicate groups', t => {
+  const { write, run } = fixture(t);
+  write('docs here/README.md', Array(100).fill(rule).join('\n\n'));
+  const report = run('--audit', 'docs here', '--deep').stdout;
+  assert.match(report, /gsdt-compact 'docs here' --deep --verbose/);
+  assert.match(report, /1 repeated passage .*README.md:1.*README.md:3/);
+  assert.doesNotMatch(report, /README.md:199|--deep --deep/);
+});
+
 test('rejects ambiguous scope, traversal, invalid paths, write modes and symlinks', t => {
   const { cwd, run, write } = fixture(t);
   write('README.md', 'abc');

@@ -165,7 +165,7 @@ each selected phase in its own worktree. Rerun after prerequisites land.
 
 | Command | What it does |
 |---|---|
-| `gsdt-compact [PATH] [--deep]` | Scan Markdown for repeated prose, unused link definitions and missing targets. [See the agent workflow](#compact-markdown) for edits. |
+| `gsdt-compact [PATH] [--deep] [--verbose]` | Summarize Markdown size and recommend fixes for repeated prose, unused link definitions and missing targets. [See the agent workflow](#compact-markdown) for edits. |
 | `gsdt-batch` | Runs several quick tasks as one batch, in its own `batch-*` worktree and a fresh session. Scouts files first, sends tiny items to `gsd-fast`, and reports the cost. Land it with `gsdt-finish batch-…`, or let a clean batch land by itself (`--finish`, or `batch_finish = auto` in `.gsd.conf`). Use it instead of `/gsd-quick-batch`. |
 | `gsdt-batch-report` | Tokens a batch used, per role and per item (read-only, from Claude Code's transcripts). |
 | `gsdt-domain` | The project's knowledge base (`.planning/domain/`): `seed` fills it once (in its own batch worktree; `gsdt-init` runs it after the plan, and a clean seed lands itself); `status`, `facts`, `sources`, `skill` show it; `fold` and `resolve <key>` care for it in the main checkout. |
@@ -221,6 +221,16 @@ unchanged since the last verified run.
 Semantic edits require independent review. Deletions of whole files,
 archival, requirement changes and conflicting decisions need explicit
 approval. Doctor and finish can suggest an audit. Neither launches one.
+
+In the terminal, `gsdt-compact` prints a read-only table of file counts,
+files to review, bytes and estimated tokens by group. **To review** counts
+files that need checking against the last recorded snapshot. On a first
+run it includes every file, even when the scan finds no issues.
+
+The summary shows one example per finding type and suggests next steps.
+Use `gsdt-compact --verbose` for every file and finding, or
+`gsdt-compact --deep` to check for repetition across files. Run the
+suggested `--apply` request in Codex or Claude to review proposed edits.
 
 Run `gsdt-compact --all --deep --json` for a mechanical report. Git supplies
 tracked and non-ignored untracked Markdown. The scanner skips symlinks
