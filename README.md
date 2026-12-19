@@ -293,7 +293,8 @@ instruction file takes precedence. See [provider details](docs/providers.md).
 For existing projects, run `gsdt-migrate --instructions --all-worktrees`
 to report migration status across registered worktrees against the local base
 branch without fetching. On a dedicated branch based on the current base, run
-`gsdt-migrate --instructions` to preview the combined file, then
+`gsdt-migrate --instructions` to preview the combined `AGENTS.md` from the
+root `CLAUDE.md` and `.claude/CLAUDE.md` when present, then
 `gsdt-migrate --instructions --apply` after review. The migration leaves the
 changes unstaged. Land the migration on the base and sync other worktrees,
 reconciling any unique instruction edits manually. See the
@@ -324,8 +325,9 @@ All logic lives in the installed toolkit. A repo carries only:
 - **`.gsd/INSTRUCTIONS.md`**: the repo's settings, a few core rules, and a
   pointer to `gsdt-rules` for the rest. An update changes the rules in every
   repo, with no step there. All providers share one marked block in
-  `AGENTS.md`. Setup preserves text outside the markers. A root `CLAUDE.md`
-  stops setup and phase work. [Preview the migration](docs/migration.md#shared-instructions-for-codex-and-claude-code)
+  `AGENTS.md`. Setup preserves text outside the markers. Either root `CLAUDE.md`
+  or `.claude/CLAUDE.md` stops setup and phase work, regardless of
+  capitalization of the file or directory. [Preview the migration](docs/migration.md#shared-instructions-for-codex-and-claude-code)
   with `gsdt-migrate --instructions`.
 - **`scripts/gsdt-*.sh`**: small, frozen scripts that call the installed
   commands, so `package.json` scripts and hooks work on every checkout.

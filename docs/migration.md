@@ -219,20 +219,22 @@ single-marker migration, after checking for subsequent user edits.
 ## Shared instructions for Codex and Claude Code
 
 Keep shared project instructions in `AGENTS.md` only. Setup, phase commands,
-worktree operations and managed phase hooks stop when they find a root
-`CLAUDE.md`, even if empty, ignored, untracked, a symlink, an import, or
-spelled with different capitalization. This applies to every provider.
-The next run catches accidental creation. Check the file and move it aside
-if it contains nothing you need. The guard never moves or deletes it.
+worktree operations and managed phase hooks stop when they find either root
+`CLAUDE.md` or `.claude/CLAUDE.md`, including empty, ignored, untracked,
+symlink and import-only files. Capitalization of the file and directory
+names is immaterial. This applies to every provider. The next run catches
+accidental creation. Check each file and move it aside if it contains
+nothing you need. The guard never moves or deletes these files.
 
 Help, diagnostics and migration remain available. Doctor reports T095 and
-refuses `--fix` until the file is resolved.
+refuses `--fix` until the legacy files are resolved.
 
 To plan the migration across all existing checkouts, run
 `gsdt-migrate --instructions --all-worktrees` (optionally with `--repo DIR`).
 The read-only report inspects registered Git worktrees against the locally
-configured base branch without fetching. It exits 0 when clear, 1 when action
-is needed and 2 for usage or other errors. This mode cannot be combined with
+configured base branch without fetching, checking both instruction locations
+in each worktree. It exits 0 when clear, 1 when action is needed and 2 for
+usage or other errors. This mode cannot be combined with
 `--apply`, `--commit` or `--check`.
 
 For each repository, migrate once on a clean dedicated branch based on the
@@ -244,31 +246,46 @@ syncing. Worktrees with unique committed or uncommitted instruction changes
 need manual reconciliation that preserves those edits. The report does not
 sync or write files in any worktree.
 
+The report and preview flag independent `AGENTS.md` changes on other local
+branches, remote-tracking branches already fetched, and linked worktrees.
+A warning identifies a possible merge conflict. Review those changes before
+merging. For example, run `git diff main...phase-3-example -- AGENTS.md`
+for committed edits and `git -C <worktree> status --short -- AGENTS.md`
+for local edits. Migration never modifies another checkout.
+
 1. Run `gsdt-migrate --instructions` in the checkout you want to change.
    The read-only preview exits 1 if a migration is pending and 0 if there
-   is no root `CLAUDE.md`. You can also select the checkout with `--repo DIR`.
+   are no legacy project instruction files in either location. You can also
+   select the checkout with `--repo DIR`. A blocked preview explains which files
+   need attention. For an untracked file, review its contents and commit only
+   shared rules, or preserve the file outside the repository and copy the
+   project rules into `AGENTS.md` manually. Keep private rules out of Git.
+   Preview again before applying.
 2. Read the proposed file. It keeps the existing AGENTS policy first, adds
-   the Claude policy unless the entire text matches, and generates one
-   toolkit block from the configured providers. Check for conflicting rules,
+   the policy from both Claude instruction locations when present, and
+   generates one toolkit block from the configured providers. Identical
+   instruction text is included only once. Check for conflicting rules,
    duplicate paragraphs, private details, and instructions that apply to only
    one agent. Resolve those with the owner before applying. For long files,
    use `gsdt-compact --audit --deep` to find repeated material and move
    reference details to linked docs. Commit input changes and preview again.
 3. Run `gsdt-migrate --instructions --apply` in the same checkout. This writes
-   `AGENTS.md` and removes the root `CLAUDE.md`. Existing instruction files
-   must be tracked and clean. Symlinks, malformed markers, unsafe imports
-   and results over 32 KiB require manual review. Codex's default limit
+   `AGENTS.md` and removes the migrated Claude instruction files. Existing
+   instruction files must be tracked and clean. Symlinks, malformed markers,
+   unsafe or conflicting imports, ambiguous capitalization variants and
+   results over 32 KiB require manual review. Codex's default limit
    includes other files in its instruction chain, so leave some room.
-4. Review `git status --short` and both files, including any newly created
-   `AGENTS.md`. The command leaves the index untouched. Verify with
+4. Review `git status --short` and the instruction file changes, including
+   any newly created `AGENTS.md`. The command leaves the index untouched. Verify with
    `gsdt-doctor` on the main checkout and `/memory` in a new Claude session.
    Commit the reviewed changes together. To undo before committing, restore
    the tracked inputs from Git and set aside any newly created `AGENTS.md`.
    If setup was incomplete and `.gsd/INSTRUCTIONS.md` was missing, run
    `gsdt-init --no-launch` after migration to generate the toolkit block.
 
-Doctor flags legacy root instructions (T095) and local files that can
-override the shared file (T096). The migration leaves `.claude/CLAUDE.md`
-and `CLAUDE.local.md` alone. Check [Claude Code version and loading
+Doctor flags legacy project instructions at either location (T095) and
+local files that can override the shared file (T096). `CLAUDE.local.md`,
+ancestor instruction files and personal instructions in the home directory
+remain separate from this migration. Check [Claude Code version and loading
 requirements](providers.md#shared-project-instructions) before removing a
 compatibility import.

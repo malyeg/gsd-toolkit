@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { legacyInstructionNames, worktreeAdvice } from './instruction-worktrees.ts';
+import { instructionTree, legacyInstructionNames, worktreeAdvice } from './instruction-worktrees.ts';
 import { chomp, git, isFile } from './common.ts';
 
 function migrationMessage(name: string, location: string): string {
@@ -31,15 +31,10 @@ function rootInstructionIssue(root: string, main?: string) {
   return undefined;
 }
 
-function legacyNameInTree(main: string, ref: string): string | undefined {
-  const tree = git(main, ['ls-tree', '-z', '--name-only', ref]);
-  return tree.stdout.split('\0').find(entry => entry.toLowerCase() === 'claude.md');
-}
-
 // A fetch may reveal a new split before the local checkout has changed.
 export function incomingInstructionProblem(main: string, base: string): string {
   const ref = `refs/remotes/origin/${base}`;
-  const name = legacyNameInTree(main, ref);
+  const name = instructionTree(main, ref)?.legacy;
   if (!name || git(main, ['merge-base', '--is-ancestor', ref, 'HEAD']).status === 0) return '';
   return `Found ${name} on origin/${base}. Preview with gsdt-migrate --instructions in a checkout of that revision and land the migration before syncing.`;
 }
@@ -51,7 +46,7 @@ export function branchInstructionProblem(main: string, branch: string, checkout 
     const problem = legacyInstructionProblem(checkout);
     if (problem) return problem;
   }
-  const name = legacyNameInTree(main, `refs/heads/${branch}`);
+  const name = instructionTree(main, `refs/heads/${branch}`)?.legacy;
   if (!name) return '';
   const plan = worktreeAdvice(main, branch);
   if (plan) return `Found ${name} on branch ${branch}. Check out that branch. ${plan.fix}`;
@@ -65,7 +60,7 @@ export function claudeOverrides(repo: string): string[] {
   const home = process.env.HOME || process.env.USERPROFILE;
   for (let dir = repo; ; dir = path.dirname(dir)) {
     for (const name of ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md']) {
-      if (dir === repo && name === 'CLAUDE.md') continue;
+      if (dir === repo && name !== 'CLAUDE.local.md') continue;
       if (home && dir === home && name === '.claude/CLAUDE.md') continue;
       const file = path.join(dir, name);
       if (isFile(file)) result.push(path.relative(repo, file).replaceAll('\\', '/'));
@@ -76,7 +71,7 @@ export function claudeOverrides(repo: string): string[] {
 
 // A standalone import is removable when moving Claude's text. Keep Markdown
 // examples verbatim and leave ambiguous inline imports for human review.
-export function instructionImports(text: string) {
+export function instructionImports(text: string, nested = false) {
   let fence = '';
   let agents = false;
   let ambiguous = false;
@@ -88,12 +83,14 @@ export function instructionImports(text: string) {
     }
     fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1] ?? '';
     if (fence || /^(?: {4}|\t)/.test(line)) return line;
-    if (/^@(?:\.\/)?AGENTS\.md\s*$/.test(line)) {
+    if ((nested ? /^@\.\.\/AGENTS\.md\s*$/ : /^@(?:\.\/)?AGENTS\.md\s*$/).test(line)) {
       agents = true;
       return '';
     }
     const prose = line.replace(/`[^`]*`/g, '');
-    if (/@(?:\.\.?\/)*CLAUDE\.md\b/i.test(prose)) claude = true;
+    if (/@(?:\.\.?\/)*(?:\.claude\/)?CLAUDE\.md\b/i.test(prose)) claude = true;
+    // Moving a relative Claude import up a directory changes its target.
+    if (nested && /(?:^|\s)@(?:\.{1,2}\/|[\w.-]+\/|[\w.-]+\.\w+)/.test(prose)) ambiguous = true;
     if (/@(?:\.\.?\/)*AGENTS\.md\b/i.test(prose)) ambiguous = true;
     return line;
   });

@@ -87,8 +87,9 @@ reads them live from `.gsd.conf`, so editing them never makes the file
 stale. It changes only when a value or the core changes, so T016 stays
 meaningful. All providers share `AGENTS.md`, which receives one marked, replaceable
 entrypoint pointing to canonical instructions and `gsdt-rules`. Setup, workflow commands
-and phase hooks check for root `CLAUDE.md` before work. Doctor reports T095
-and leaves migration to `gsdt-migrate --instructions`.
+and phase hooks check for `CLAUDE.md` and `.claude/CLAUDE.md` before work,
+regardless of capitalization. Doctor reports T095 and leaves migration to
+`gsdt-migrate --instructions`.
 
 How each provider gets the rules: Claude through a user-level `SessionStart`
 hook (`gsdt-setup`, next to the guard's `--global` hook) that runs

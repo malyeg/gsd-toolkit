@@ -2,7 +2,7 @@
 import { lstatSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { confProviders, eolOf, git, isFile, lf, toEol } from './common.ts';
 import { ownedBlockPattern, ownedMarkersValid, providerEntryBlock, providerListValidate } from './provider.ts';
-import { legacyInstructionNames, worktreeAdvice } from './instruction-worktrees.ts';
+import { instructionPaths, legacyInstructionNames, warnAgentsChanges, worktreeAdvice } from './instruction-worktrees.ts';
 import { claudeOverrides, instructionImports } from './instruction-files.ts';
 import { err, out } from './stdio.ts';
 
@@ -16,14 +16,30 @@ function source(file: string): string | undefined {
   return text;
 }
 
-function consolidate(repo: string, agents: string, claude: string): string {
-  const eol = eolOf(agents || claude);
+type Policy = { name: string; text: string };
+
+function readPolicies(repo: string): Policy[] {
+  const names = legacyInstructionNames(repo);
+  if (new Set(names.map(name => name.toLowerCase())).size !== names.length) {
+    throw new Error('multiple CLAUDE.md case variants in one location. Reconcile them manually before migration');
+  }
+  return names.map(name => {
+    const folder = name.split('/')[0];
+    if (name.includes('/') && !lstatSync(`${repo}/${folder}`).isDirectory()) {
+      throw new Error(`review the symlink at ${folder} before migrating ${name}`);
+    }
+    const text = source(`${repo}/${name}`);
+    if (text === undefined) throw new Error(`${name} disappeared during migration`);
+    return { name, text };
+  });
+}
+
+function consolidate(repo: string, agents: string, policies: Policy[]): string {
+  const eol = eolOf(agents || policies[0]!.text);
   const current = agents.replace(ownedBlockPattern('provider'), '');
-  const legacy = instructionImports(claude.replace(ownedBlockPattern('provider'), ''));
-  const incoming = legacy.withoutImport;
   const shared = instructionImports(current);
-  if (shared.agents || shared.ambiguous || shared.claude || legacy.ambiguous || legacy.claude) {
-    throw new Error('review the instruction import before migration to avoid a broken or recursive import');
+  if (shared.agents || shared.ambiguous || shared.claude) {
+    throw new Error('review the instruction import in AGENTS.md before migration to avoid a broken or recursive import');
   }
   let result = current;
   function append(text: string) {
@@ -33,7 +49,14 @@ function consolidate(repo: string, agents: string, claude: string): string {
   }
   // Remove only identical whole policies. Similar paragraphs can have different scope.
   const policy = (text: string) => lf(text).replace(/^\n+|\n+$/g, '');
-  if (incoming.trim() && policy(current) !== policy(incoming)) append(incoming);
+  const included = new Set([policy(current)]);
+  for (const { name, text } of policies) {
+    const legacy = instructionImports(text.replace(ownedBlockPattern('provider'), ''), name.includes('/'));
+    if (legacy.ambiguous || legacy.claude) throw new Error(`review the instruction import in ${name} before migration`);
+    const incoming = legacy.withoutImport;
+    if (incoming.trim() && !included.has(policy(incoming))) append(incoming);
+    included.add(policy(incoming));
+  }
   if (isFile(`${repo}/.gsd/INSTRUCTIONS.md`)) {
     const providers = confProviders(repo).replace(/\s/g, '');
     const invalid = providerListValidate(providers);
@@ -43,35 +66,65 @@ function consolidate(repo: string, agents: string, claude: string): string {
   return result;
 }
 
+// Preview and apply must agree on safety. Inspect all paths, even a tracked
+// file removed on disk, without refreshing the index from a read-only preview.
+function blockers(repo: string, names: string[], hasAgents: boolean): string[] {
+  const problems: string[] = [];
+  const index = git(repo, ['ls-files', '-v', '-z', ...instructionPaths]);
+  if (index.status !== 0) return ['Cannot verify the Git index.'];
+  const entries = index.stdout.split('\0').filter(Boolean);
+  const inputs = hasAgents ? [...names, 'AGENTS.md'] : names;
+  for (const file of inputs) {
+    if (entries.includes('H ' + file)) continue;
+    if (entries.some(e => e.slice(2) === file)) {
+      problems.push(`Check the Git index for hidden changes or conflicts in ${file}.`);
+    } else if (git(repo, ['check-ignore', '--quiet', '--', file]).status === 0) {
+      problems.push(`${file} is ignored. Review private content and move it aside before migrating project rules.`);
+    } else {
+      problems.push(`${file} is untracked. Review it and commit only shared rules, or move the file aside. Inputs must be tracked before migration.`);
+    }
+  }
+  if (entries.some(e => !inputs.includes(e.slice(2)))) problems.push('Review missing or differently named instruction files in the Git index.');
+  const status = git(repo, ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=no', ...instructionPaths]);
+  if (status.status !== 0) problems.push('Cannot verify uncommitted changes.');
+  for (const line of status.stdout.trimEnd().split('\n').filter(Boolean)) {
+    problems.push(`${line.slice(3)} has uncommitted changes. Review and commit or set them aside first.`);
+  }
+  if (!hasAgents && git(repo, ['check-ignore', '--quiet', '--', 'AGENTS.md']).status !== 1) {
+    problems.push('AGENTS.md must not be ignored.');
+  }
+  return problems;
+}
+
 export function migrateInstructions(repo: string, apply: boolean): number {
   const a = `${repo}/AGENTS.md`;
   try {
-    const names = legacyInstructionNames(repo);
-    if (names.length > 1) throw new Error('multiple CLAUDE.md case variants. Reconcile them manually before migration');
-    const name = names[0] ?? 'CLAUDE.md';
-    const c = `${repo}/${name}`;
-    const claude = source(c);
-    if (claude === undefined) {
-      out('No root CLAUDE.md to migrate.\n');
+    const policies = readPolicies(repo);
+    if (!policies.length) {
+      warnAgentsChanges(repo);
+      out('No project CLAUDE.md to migrate.\n');
       return 0;
     }
+    const names = policies.map(p => p.name);
+    const agents = source(a);
+    const problems = blockers(repo, names, agents !== undefined);
     const plan = worktreeAdvice(repo);
     // A clean branch off the legacy base can host the one repository migration.
     if (plan && plan.kind !== 'base') {
       if (apply) throw new Error(plan.fix);
       out(`Checkout: ${repo}\n${plan.fix}\n`);
+      warnAgentsChanges(repo);
+      for (const issue of problems) out(`Blocked: ${issue}\n`);
       return 1;
     }
-    for (const name of ['.claude/CLAUDE.md', 'CLAUDE.local.md']) {
-      const override = `${repo}/${name}`;
-      if (isFile(override) && instructionImports(readFileSync(override, 'utf8')).claude) {
-        throw new Error(`review the CLAUDE.md import in ${name} before removing the root file`);
-      }
+    const local = `${repo}/CLAUDE.local.md`;
+    if (isFile(local) && instructionImports(readFileSync(local, 'utf8')).claude) {
+      throw new Error('review the CLAUDE.md import in CLAUDE.local.md before removing project instructions');
     }
-    const agents = source(a);
-    const result = consolidate(repo, agents ?? '', claude);
+    const result = consolidate(repo, agents ?? '', policies);
+    warnAgentsChanges(repo, result);
     const bytes = Buffer.byteLength(result);
-    const large = bytes > 32 * 1024;
+    if (bytes > 32 * 1024) problems.push('Over 32 KiB. Move reference material to linked docs before applying.');
     out(`Checkout: ${repo}\n`);
     if (!isFile(`${repo}/.gsd/INSTRUCTIONS.md`)) {
       out('No .gsd/INSTRUCTIONS.md. Run gsdt-init --no-launch after migration to generate the toolkit block.\n');
@@ -80,32 +133,30 @@ export function migrateInstructions(repo: string, apply: boolean): number {
       out(`⚠ ${name} can prevent Claude from loading AGENTS.md. Check /memory and the Project instructions setting.\n`);
     }
     if (!apply) {
-      out(`Replace root ${name} and AGENTS.md with this AGENTS.md (${bytes} bytes). Review conflicts and provider-specific rules before applying.\n\n${result}\n`);
-      out(large ? 'Over 32 KiB. Move reference material to linked docs before applying.\n' : 'To apply, run gsdt-migrate --instructions --apply in this checkout.\n');
+      out(`Combine ${names.join(', ')} into AGENTS.md (${bytes} bytes). Review conflicts and provider-specific rules before applying.\n\n${result}\n`);
+      for (const issue of problems) out(`Blocked: ${issue}\n`);
+      if (!problems.length) out('To apply, run gsdt-migrate --instructions --apply in this checkout.\n');
       return 1;
     }
-    if (large) throw new Error('over the default Codex limit of 32 KiB. Move reference material to linked docs before migration');
-    for (const file of agents === undefined ? [name] : [name, 'AGENTS.md']) {
-      const index = git(repo, ['ls-files', '-v', '--error-unmatch', '--', file]);
-      if (index.status !== 0) throw new Error(`${file} must be tracked before migration`);
-      if (index.stdout.trimEnd() !== `H ${file}`) throw new Error(`check the Git index for hidden changes or conflicts in ${file}`);
-    }
-    const status = git(repo, ['status', '--porcelain', '--', name, 'AGENTS.md']);
-    if (status.status !== 0 || status.stdout) throw new Error('check for uncommitted changes in CLAUDE.md and AGENTS.md before migration');
-    if (agents === undefined && git(repo, ['check-ignore', '--quiet', '--', 'AGENTS.md']).status !== 1) throw new Error('AGENTS.md must not be ignored');
+    if (problems.length) throw new Error(problems.join('\n'));
 
-    // Publish the complete result first, on the same filesystem. Even if removal
-    // fails, both original files remain recoverable from the untouched index.
+    // Publish the complete result first. Even if an unlink fails, all original
+    // files remain recoverable from the untouched index.
     const tmp = mkdtempSync(`${repo}/.gsdt-instructions-`);
     try {
-      writeFileSync(`${tmp}/AGENTS.md`, result, {mode: lstatSync(agents === undefined ? c : a).mode & 0o777});
-      if (source(a) !== agents || source(c) !== claude) throw new Error('instruction files changed during migration');
+      const modeFrom = agents === undefined ? `${repo}/${names[0]}` : a;
+      writeFileSync(`${tmp}/AGENTS.md`, result, {mode: lstatSync(modeFrom).mode & 0o777});
+      const latest = readPolicies(repo);
+      if (source(a) !== agents || latest.length !== policies.length ||
+          latest.some((p, i) => p.name !== policies[i]?.name || p.text !== policies[i]?.text)) {
+        throw new Error('instruction files changed during migration');
+      }
       renameSync(`${tmp}/AGENTS.md`, a);
-      unlinkSync(c);
+      for (const name of names) unlinkSync(`${repo}/${name}`);
     } finally {
       rmSync(tmp, {recursive: true, force: true});
     }
-    out('Combined instructions in AGENTS.md and removed root CLAUDE.md. Review both policies before staging. No commit made.\n');
+    out(`Combined instructions in AGENTS.md and removed ${names.join(', ')}. Review before staging. No commit made.\n`);
     return 0;
   } catch (e) {
     err(`✖ ${e instanceof Error ? e.message : String(e)}\n`);

@@ -36,7 +36,7 @@ function fixture(t: TestContext, claude?: string, agents?: string) {
     git('-c', 'user.name=T', '-c', 'user.email=t@example.org', 'commit', '-qm', 'fixture');
   }
   commit();
-  return {repo, git, cli, migrate, file, read, write, commit};
+  return {home, repo, git, cli, migrate, file, read, write, commit};
 }
 
 test('doctor identifies a legacy split, and local files that shadow AGENTS.md', t => {
@@ -477,3 +477,291 @@ test('a worktree missing the shared file is not reported as migrated or clear', 
   assert.equal(report.status, 1);
   assert.match(report.stdout, /missing-shared.*[Rr]eview.*AGENTS.md/);
 });
+
+test('nested policy alone migrates with actual case and leaves personal instructions and settings alone', t => {
+  const f = fixture(t);
+  mkdirSync(f.file('.ClAuDe'));
+  const name = '.ClAuDe/claude.md';
+  f.write(name, 'Nested rule\r\n' + providerEntryBlock('claude'));
+  f.write('.ClAuDe/settings.json', '{}');
+  f.write('CLAUDE.local.md', 'Personal');
+  mkdirSync(f.file('../.claude'));
+  f.write('../.claude/CLAUDE.md', 'Global');
+  f.commit();
+  const preview = f.migrate();
+  assert.equal(preview.status, 1, preview.stdout);
+  assert.ok(preview.stdout.includes(name));
+  assert.match(preview.stdout, /Nested rule/);
+  assert.doesNotMatch(preview.stdout, /Global|Personal/);
+  assert.equal(f.git('status', '--porcelain'), '');
+  const result = f.migrate('--apply');
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(preview.stdout.includes(f.read('AGENTS.md')));
+  assert.match(f.read('AGENTS.md'), /Nested rule[\s\S]*claude,codex adapter/);
+  assert.equal(existsSync(f.file(name)), false);
+  assert.equal(f.read('CLAUDE.local.md'), 'Personal');
+  assert.equal(f.read('../.claude/CLAUDE.md'), 'Global');
+  assert.equal(f.read('.ClAuDe/settings.json'), '{}');
+  assert.equal(f.git('diff', '--cached', '--name-only'), '');
+  assert.equal(f.migrate().status, 0);
+});
+
+test('both Claude policies follow AGENTS.md with one generated block and no stale override warning', t => {
+  const f = fixture(t, 'Root rule\n' + providerEntryBlock('claude'), 'Shared\n' + providerEntryBlock('codex'));
+  mkdirSync(f.file('.claude'));
+  f.write('.claude/CLAUDE.md', '@../AGENTS.md\nNested rule\n' + providerEntryBlock('claude'));
+  f.commit();
+  const preview = f.migrate();
+  assert.equal(preview.status, 1, preview.stderr);
+  assert.doesNotMatch(preview.stdout, /can prevent Claude/);
+  assert.match(preview.stdout, /Shared[\s\S]*Root rule[\s\S]*Nested rule/);
+  const r = f.migrate('--apply');
+  assert.equal(r.status, 0, r.stderr);
+  const combined = f.read('AGENTS.md');
+  assert.ok(preview.stdout.includes(combined));
+  assert.doesNotMatch(combined, /@\.\.\//);
+  assert.equal(combined.match(/provider:start/g)?.length, 1);
+  assert.equal(existsSync(f.file('CLAUDE.md')), false);
+  assert.equal(existsSync(f.file('.claude/CLAUDE.md')), false);
+  assert.equal(f.git('diff', '--cached', '--name-only'), '');
+});
+
+test('identical Claude policies are included only once', t => {
+  const f = fixture(t, 'Same rule\n', 'Shared');
+  mkdirSync(f.file('.claude'));
+  f.write('.claude/CLAUDE.md', 'Same rule\r\n');
+  f.commit();
+  assert.equal(f.migrate('--apply').status, 0);
+  assert.equal(f.read('AGENTS.md').match(/Same rule/g)?.length, 1);
+  assert.equal(existsSync(f.file('.claude/CLAUDE.md')), false);
+});
+
+for (const reason of ['untracked', 'ignored', 'dirty', 'hidden', 'large', 'symlink', 'import', 'local import', 'relative import', 'missing']) {
+  test('nested migration refuses ' + reason + ' before changing either policy', {skip: reason === 'symlink' && process.platform === 'win32'}, t => {
+    const f = fixture(t, 'Root', reason === 'import' ? '@.claude/CLAUDE.md\n' : 'Shared');
+    const name = '.claude/CLAUDE.md';
+    mkdirSync(f.file('.claude'));
+    f.write(name, reason === 'large' ? 'x'.repeat(32768) : reason === 'relative import' ? '@./rules.md\n' : 'Nested');
+    if (reason === 'local import') f.write('CLAUDE.local.md', '@./.claude/CLAUDE.md\n');
+    if (reason === 'ignored') f.write('.gitignore', '.claude/\n');
+    if (reason !== 'untracked') f.commit();
+    if (reason === 'dirty') f.write(name, 'Edited');
+    if (reason === 'hidden') f.git('update-index', '--assume-unchanged', name);
+    if (reason === 'missing' || reason === 'symlink') rmSync(f.file(name));
+    if (reason === 'symlink') symlinkSync('../AGENTS.md', f.file(name));
+    const before = f.git('status', '--porcelain');
+    const r = f.migrate('--apply');
+    assert.equal(r.status, 2, r.stdout);
+    assert.equal(f.read('CLAUDE.md'), 'Root');
+    assert.equal(f.read('AGENTS.md'), reason === 'import' ? '@.claude/CLAUDE.md\n' : 'Shared');
+    assert.equal(f.git('status', '--porcelain'), before);
+  });
+}
+
+test('nested migration never reads or removes instructions through a linked parent', {skip: process.platform === 'win32'}, t => {
+  const f = fixture(t, 'Root');
+  mkdirSync(f.file('../outside'));
+  f.write('../outside/CLAUDE.md', 'Private policy');
+  symlinkSync('../outside', f.file('.claude'));
+  assert.equal(f.migrate('--apply').status, 2);
+  assert.doesNotMatch(f.migrate().stdout, /Private policy/);
+  assert.equal(f.read('../outside/CLAUDE.md'), 'Private policy');
+  assert.equal(f.read('CLAUDE.md'), 'Root');
+});
+
+test('nested migration refuses ambiguous case variants on case-sensitive filesystems', t => {
+  const f = fixture(t);
+  mkdirSync(f.file('.claude'));
+  f.write('.claude/CLAUDE.md', 'First');
+  if (existsSync(f.file('.claude/claude.md'))) return t.skip('case-insensitive filesystem');
+  f.write('.claude/claude.md', 'Second');
+  f.commit();
+  assert.match(f.migrate('--apply').stderr, /case variants/);
+  assert.equal(f.git('status', '--porcelain'), '');
+});
+
+test('instruction help lists both project locations', t => {
+  assert.match(fixture(t).cli('migrate', '--help').stdout, /\.claude\/CLAUDE\.md/);
+});
+
+for (const state of ['untracked', 'ignored', 'dirty', 'staged']) {
+  test('preview explains ' + state + ' input and withholds unusable apply advice', t => {
+    const f = fixture(t, undefined, 'Current');
+    f.write('CLAUDE.md', 'Rule');
+    if (state === 'ignored') f.write('.gitignore', 'CLAUDE.md\n');
+    if (state === 'dirty') { f.commit(); f.write('CLAUDE.md', 'Updated rule'); }
+    if (state === 'staged') f.git('add', 'CLAUDE.md');
+    const before = f.git('status', '--porcelain');
+    const r = f.migrate();
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stdout, /CLAUDE\.md.*(untracked|ignored|uncommitted)/i);
+    assert.doesNotMatch(r.stdout, /gsdt-migrate --instructions --apply/);
+    assert.match(r.stdout, /review/i);
+    assert.equal(f.migrate('--apply').status, 2);
+    assert.equal(f.git('status', '--porcelain'), before);
+    assert.equal(f.read('AGENTS.md'), 'Current');
+  });
+}
+
+test('preview and inventory warn about unique AGENTS.md on attached, local-only and remote-tracking branches', t => {
+  const f = splitWorktrees(t);
+  const open = f.branch('phase-3-open');
+  const closed = f.branch('phase-4-closed');
+  const dirty = f.branch('phase-5-dirty');
+  const other = f.branch('phase-6-unrelated');
+  for (const dir of [open, closed]) {
+    f.git('-C', dir, 'rm', 'CLAUDE.md');
+    writeFileSync(path.join(dir, 'AGENTS.md'), 'branch-specific rules');
+    f.commitAt(dir);
+  }
+  f.git('update-ref', 'refs/remotes/origin/remote-only', 'phase-4-closed');
+  f.git('worktree', 'remove', closed);
+  writeFileSync(path.join(dirty, 'AGENTS.md'), 'uncommitted policy');
+  writeFileSync(path.join(other, 'unrelated'), 'work');
+  f.commitAt(other);
+  const show = f.migrate();
+  assert.equal(show.status, 1, show.stderr);
+  for (const report of [show, f.report()]) {
+    for (const ref of ['phase-3-open', 'phase-4-closed', 'origin/remote-only', 'phase-5-dirty']) {
+      assert.ok(report.stdout.split('\n').some(line => line.includes(ref) && line.includes('AGENTS.md') && /review|reconcile/i.test(line)), report.stdout);
+    }
+    assert.doesNotMatch(report.stdout, /phase-6-unrelated.*(review|reconcile)/i);
+    assert.doesNotMatch(report.stdout, /branch-specific rules|uncommitted policy/);
+  }
+  assert.doesNotMatch(f.report().stdout, /phase-3-open.*Migrated/);
+  const apply = f.migrate('--apply');
+  assert.equal(apply.status, 0, apply.stderr);
+  assert.match(apply.stdout, /phase-3-open/);
+  assert.equal(readFileSync(path.join(dirty, 'AGENTS.md'), 'utf8'), 'uncommitted policy');
+});
+
+test('branch warnings skip already merged history and an identical proposed AGENTS.md', t => {
+  const f = splitWorktrees(t);
+  const same = f.branch('phase-3-same');
+  assert.equal(f.migrate('--repo', same, '--apply').status, 0);
+  f.commitAt(same);
+  f.git('branch', 'old');
+  const preview = f.migrate();
+  assert.equal(preview.status, 1, preview.stderr);
+  assert.doesNotMatch(preview.stdout, /phase-3-same|\bold\b/);
+});
+
+test('inventory catches a different AGENTS.md even when all checkouts have removed their Claude files', t => {
+  const f = splitWorktrees(t);
+  const wt = f.branch('phase-3-active');
+  f.git('-C', wt, 'rm', 'CLAUDE.md');
+  writeFileSync(path.join(wt, 'AGENTS.md'), 'Branch-specific policy');
+  f.commitAt(wt);
+  f.migrateBase();
+  const report = f.report();
+  assert.equal(report.status, 1, report.stdout);
+  assert.match(report.stdout, /phase-3-active.*[Rr]eview.*AGENTS.md/);
+  assert.match(f.migrate().stdout, /phase-3-active/);
+});
+
+function nestedGuardFixture(t: TestContext) {
+  const f = fixture(t, undefined, providerEntryBlock('claude,codex'));
+  const { home, repo, git } = f;
+  const write = (name: string, content: string, dir = repo) => {
+    const file = path.join(dir, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, content);
+  };
+  const commit = (dir = repo) => {
+    git('-C', dir, 'add', '.');
+    git('-C', dir, '-c', 'user.name=T', '-c', 'user.email=t@example.org', 'commit', '-qm', 'fixture');
+  };
+  const branch = (name: string) => {
+    const dir = path.join(home, name);
+    git('worktree', 'add', '-qb', name, dir);
+    return dir;
+  };
+  write('.planning/ROADMAP.md', '### Phase 1: Example\n');
+  write('.planning/config.json', '{"workflow":{"tdd_mode":true}}\n');
+  commit();
+  return { ...f, write, commit, branch };
+}
+
+for (const [name, args] of [
+  ['init', ['--no-launch', '--no-commit']],
+  ['bootstrap-repo', ['--agent', 'codex']],
+  ['start', ['-p', '1', '--no-launch']],
+  ['flow-next', ['1']],
+] as const) {
+  test(`${name} refuses an untracked, case-variant nested instruction file`, t => {
+    const f = nestedGuardFixture(t);
+    const legacy = '.ClAuDe/cLaUdE.Md';
+    f.write(legacy, 'Project rules');
+    const status = f.git('status', '--porcelain');
+    const r = f.cli(name, ...args);
+    assert.notEqual(r.status, 0, r.stdout);
+    assert.match(r.stderr, /\.claude\/claude\.md.*gsdt-migrate --instructions/i);
+    assert.equal(f.git('status', '--porcelain'), status);
+  });
+}
+
+test('the phase guard blocks ignored nested instructions in an attached worktree', t => {
+  const f = nestedGuardFixture(t);
+  f.write('.gitignore', '.claude/CLAUDE.md\n');
+  f.commit();
+  const wt = f.branch('phase-1-example');
+  f.write('.claude/CLAUDE.md', 'ignored policy', wt);
+  assert.equal(f.git('-C', wt, 'status', '--porcelain'), '');
+  const r = f.cli('worktree-guard', '--command', 'gsd-plan-phase', '--phase', '1', '--repo', wt);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /\.claude\/CLAUDE\.md.*gsdt-migrate --instructions/i);
+  const doctor = JSON.parse(f.cli('doctor', '--json', '--repo', wt).stdout);
+  assert.match(JSON.stringify(doctor.findings), /T095/);
+});
+
+test('inventory distinguishes inherited nested instructions from branch changes after base migration', t => {
+  const f = nestedGuardFixture(t);
+  f.write('.claude/CLAUDE.md', 'base policy');
+  f.commit();
+  const inherited = f.branch('phase-1-example');
+  const changed = f.branch('phase-2-custom');
+  f.write('.claude/CLAUDE.md', 'branch policy', changed);
+  f.commit(changed);
+  f.git('rm', '.claude/CLAUDE.md');
+  f.write('AGENTS.md', providerEntryBlock('claude,codex') + '\nbase policy');
+  f.commit();
+  const snapshot = () => [f.git('worktree', 'list', '--porcelain'), ...[f.repo, inherited, changed].map(dir => f.git('-C', dir, 'status', '--porcelain'))];
+  const before = snapshot();
+  const report = f.cli('migrate', '--instructions', '--all-worktrees');
+  assert.equal(report.status, 1, report.stdout);
+  assert.match(report.stdout, /main.*Migrated/);
+  assert.match(report.stdout, /phase-1-example.*Needs synchronization.*main/);
+  assert.match(report.stdout, /phase-2-custom.*Review.*unique/i);
+  assert.match(f.cli('flow-next', '1', '--repo', inherited).stderr, /sync.*main/i);
+  assert.match(f.cli('flow-next', '2', '--repo', changed).stderr, /reconcile|preserve/i);
+  assert.deepEqual(snapshot(), before);
+});
+
+test('finish refuses phase branches whose only nested instruction file is committed', t => {
+  const f = nestedGuardFixture(t);
+  const wt = f.branch('phase-1-example');
+  f.write('.ClAuDe/cLaUdE.Md', 'branch rule', wt);
+  f.commit(wt);
+  f.git('worktree', 'remove', wt);
+  const r = f.cli('wt-finish', '1');
+  assert.match(r.stderr, /\.claude\/claude\.md.*phase-1-example.*(?:reconcile|gsdt-migrate --instructions)/i);
+  assert.match(f.git('branch', '--list', 'phase-1-example'), /phase-1-example/);
+});
+
+for (const name of ['start', 'wt-finish']) {
+  test(`${name} refuses incoming nested instructions before syncing`, t => {
+    const f = nestedGuardFixture(t);
+    const before = f.git('rev-parse', 'HEAD');
+    f.git('branch', 'phase-1-example');
+    const origin = path.join(f.home, 'origin');
+    f.git('clone', '-q', f.repo, origin);
+    f.git('remote', 'add', 'origin', origin);
+    f.git('fetch', 'origin');
+    f.write('.ClAuDe/cLaUdE.Md', 'incoming policy', origin);
+    f.commit(origin);
+    const r = name === 'start' ? f.cli(name, '-p', '1', '--no-launch') : f.cli(name, '1');
+    assert.match(r.stderr, /\.claude\/claude\.md.*origin\/main.*gsdt-migrate --instructions/i);
+    assert.equal(f.git('rev-parse', 'HEAD'), before);
+    assert.equal(f.git('status', '--porcelain'), '');
+  });
+}

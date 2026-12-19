@@ -76,8 +76,9 @@ Usage:
                            staged or modified. Steps 6-7 are never committed.
   gsdt-migrate --instructions [--apply] [--repo DIR]
                            preview one shared AGENTS.md in this checkout
-                           (exit 1 pending, 0 done). Review both policies.
-                           --apply writes AGENTS.md and removes CLAUDE.md.
+                           (exit 1 pending, 0 done). Review all policies.
+                           --apply combines CLAUDE.md and .claude/CLAUDE.md
+                           into AGENTS.md and removes the migrated files.
                            Requires clean tracked inputs. Never stages or commits.
   gsdt-migrate --instructions --all-worktrees [--repo DIR]
                            read-only report against the local base branch.

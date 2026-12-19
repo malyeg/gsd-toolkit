@@ -24,8 +24,11 @@ All configured providers use one marked block in `AGENTS.md`. Claude Code
 2.1.277 and later can load it directly. Prefer 2.1.281 or newer. A
 `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the working directory
 or an ancestor takes precedence by default. Check the loaded files with
-`/memory`. Upgrade older clients before migrating. Even an import-only
-root `CLAUDE.md` stops toolkit workflows. See [Claude Code's loading rules](https://code.claude.com/docs/en/memory#agentsmd)
+`/memory`. Upgrade older clients before migrating. Both root `CLAUDE.md`
+and `.claude/CLAUDE.md` stop toolkit workflows, including import-only files
+and case variants of either the file or directory. Personal `CLAUDE.local.md`,
+ancestor instructions and home-directory instructions stay separate from
+the project migration. See [Claude Code's loading rules](https://code.claude.com/docs/en/memory#agentsmd)
 and [Codex instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md).
 
 For an existing repo, [preview and review the migration](migration.md#shared-instructions-for-codex-and-claude-code)
