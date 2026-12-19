@@ -1,12 +1,61 @@
 # Shared project memory
 
-Run `gsdt-memory` from a terminal in a Git worktree. All commands are optional.
-They run locally, call no models and add no text to toolkit prompts, instructions,
-skills or session hooks. Claude and Codex retain their own memory settings.
-Switching agents in a phase keeps the files in that worktree available for
-manual reference. Each agent still needs to be told which note to read.
-Reading notes in a session or passing command output to an agent can use tokens.
-Existing Markdown audits can also include notes within their scan scope.
+Run `gsdt-memory` from a terminal in a Git worktree. The commands run locally,
+call no models and preserve native Claude and Codex settings. By default shared
+notes add no text to instructions, prompts, skills or session hooks. Explicitly
+reading notes in an agent session consumes context. Markdown audits can also
+include notes within their scan scope.
+
+## Selective recall
+
+When switching between Claude and Codex, use the same phase worktree.
+Record any decisions missing from the plan or other shared artifacts.
+The next agent can read them even if it has no access to the previous chat.
+
+```sh
+gsdt-memory record 7 "The sandbox retries the callback once"
+gsdt-memory recall 7
+```
+
+These commands work with reminders off. To remind the agent about the
+lookup during builder steps, set `experimental_memory = selective` in
+that checkout's `.gsd.conf`, or start a session with
+`GSD_MEMORY_MODE=selective`. The environment overrides the file.
+Only `selective` enables reminders. The default is off. Set
+`GSD_MEMORY_MODE=off` to suppress the project's reminders for one session.
+
+On a `phase-7-*` branch, `gsdt-rules step plan` then adds one line.
+
+> For shared context on demand, run gsdt-memory recall 7.
+
+The agent decides whether to run the command. The toolkit never inserts
+note contents into step rules or saves a conversation. A decision left
+only in chat is unavailable to the next agent. Review and commit shared
+notes alongside the relevant artifacts. Keep secrets and private notes
+out of the project.
+
+Reminders apply to study, drafting, stack selection and context, discussion,
+knowledge capture, design, layout, UI specification, planning, replanning,
+execution, gap repair and completion. They leave session hooks, instructions,
+review and verification steps unchanged. Set `GSD_MEMORY_ROLE=reviewer`
+to suppress reminders for an independent reviewer using builder steps.
+
+## What recall returns
+
+`gsdt-memory recall 7` reads the phase note and matching topics linked
+from `MEMORY.md`. A word in a topic slug or link label can match a word in
+the phase slug. For example, `[Payments](.planning/memory/payments.md)`
+matches `07-payments`. A linked topic named `all` applies across phases.
+Use `gsdt-memory recall payments` to read only that topic.
+
+The summary fits whole entries within 1 KiB, starting with recent phase
+decisions and then linked topics. It skips duplicates, code fences,
+comments and frontmatter. Check the source files for omitted details.
+Verify notes against current project rules and code. Keep mandatory
+policies in `AGENTS.md` and enforce them with checks.
+
+See [record, promote, import and compact notes](memory-writing.md) and
+[compare measured workloads](memory-benchmark.md).
 
 ## Start with an index
 
@@ -16,7 +65,7 @@ gsdt-memory index
 gsdt-memory check
 ```
 
-Only `init` creates project files. It adds missing `MEMORY.md` and
+`init` adds missing `MEMORY.md` and
 `.planning/memory/` and preserves existing notes. Edit UTF-8 Markdown by hand.
 Keep secrets, personal notes and conversation logs out of shared files.
 Review and commit the notes you want others to receive through Git.
@@ -91,5 +140,5 @@ tokens are part of output. Compare similar tasks separately by provider.
 These are recorded counts, with no estimate of savings or billing.
 
 Use `--json` for machine-readable results and `--repo DIR` to select a
-worktree for any command except `baseline`. Exit code 0 means success,
+worktree for any command except `baseline` and `compare`. Exit code 0 means success,
 1 means findings or changes, and 2 means invalid usage or an error.

@@ -1,3 +1,6 @@
+import { compareMemory } from '../memory-compare.ts';
+import { writeMemory } from '../memory-write.ts';
+import { recallMemory } from '../memory-recall.ts';
 import { changes, gitText, indexMemory, initMemory, snapshot } from '../memory.ts';
 import { inspectWorktrees } from '../memory-worktrees.ts';
 import { memoryBaseline } from '../memory-baseline.ts';
@@ -10,13 +13,18 @@ Usage: gsdt-memory COMMAND [--repo DIR] [--json]
   init            Create missing MEMORY.md and .planning/memory/
   index           List project, topic and phase notes with sizes and hashes
   check           Report oversized notes and repeated lines
+  recall N|TOPIC  Show a bounded phase handoff or a named topic
+  record N "decision"         Append one phase decision. Prefix durable ones with "project: ".
+  promote N TOPIC [--apply]   Preview or copy durable decisions to a project topic
+  import FILE.md TOPIC [--apply]   Preview or import one reviewed Markdown export
   snapshot        Save a numbered manifest in this worktree's Git directory
   changes [ID]    Compare notes with a snapshot (default latest)
   worktrees       Find possible overlapping edits across linked checkouts
   native          Inspect explicit Claude and Codex settings by scope
   baseline FILE.jsonl ...   Count recorded usage in named files (no repo needed)
+  compare MANIFEST.json     Compare measured memory variants (no repo needed)
 
-No model calls, automatic loading or changes to agent settings.
+No model calls or changes to agent settings. Selective recall reminders are opt-in. Notes are never injected into steps.
 Exit 0 for success, 1 for findings or changes, 2 for usage or read/write errors.
 `;
 
@@ -32,10 +40,16 @@ export async function main(args: string[]): Promise<number> {
   }
   try {
     let repo: string | undefined;
+    let apply = false;
     const positional: string[] = [];
     for (let i = 0; i < args.length; i++) {
       const arg = args[i]!;
       if (arg === '--json') continue;
+      if (arg === '--apply') {
+        if (apply) throw new Error('Pass --apply only once.');
+        apply = true;
+        continue;
+      }
       if (arg === '--repo') {
         if (repo || !args[i + 1] || args[i + 1]!.startsWith('-')) throw new Error('Expected one --repo DIR.');
         repo = args[++i];
@@ -43,6 +57,12 @@ export async function main(args: string[]): Promise<number> {
       else positional.push(arg);
     }
     const [command, ...rest] = positional;
+    if (apply && command !== 'import' && command !== 'promote') throw new Error('--apply requires import or promote.');
+    if (command === 'compare') {
+      if (repo || rest.length !== 1) throw new Error('Expected one comparison manifest without --repo.');
+      const { result, lines, findings } = await compareMemory(rest[0]!);
+      return report(result, lines, findings);
+    }
     if (command === 'baseline') {
       if (repo) throw new Error('Pass log paths directly to baseline without --repo.');
       const result = await memoryBaseline(rest);
@@ -50,8 +70,16 @@ export async function main(args: string[]): Promise<number> {
       const summary = (counters: Record<string, number>) => Object.entries(counters).map(([key, count]) => key + '=' + count).join(' ');
       return report(result, [summary(stats), ...Object.entries(providers).map(([name, totals]) => name + ' ' + summary(totals))]);
     }
-    if (rest.length > (command === 'changes' ? 1 : 0)) throw new Error('Unexpected argument. See gsdt-memory --help.');
     const root = gitText(repo ?? process.cwd(), 'rev-parse', '--show-toplevel');
+    if (command === 'record' || command === 'promote' || command === 'import') {
+      const { result, lines, findings } = writeMemory(root, command, rest, apply);
+      return report(result, lines, findings);
+    }
+    if (command === 'recall') {
+      const result = recallMemory(root, rest);
+      return report(result, [result.text || 'No matching notes.']);
+    }
+    if (rest.length > (command === 'changes' ? 1 : 0)) throw new Error('Unexpected argument. See gsdt-memory --help.');
     switch (command) {
       case 'init': {
         const result = initMemory(root);

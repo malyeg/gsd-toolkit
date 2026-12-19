@@ -3,6 +3,7 @@
 //
 // `--hook` is the Claude and Codex SessionStart hook and must never break a session:
 // stdin is read (only its cwd is used), nothing goes to stderr, and it always returns 0.
+import { stepMemory } from '../memory-recall.ts';
 import { legacyInstructionProblem } from '../instruction-files.ts';
 import { createHash } from 'node:crypto';
 import { readFileSync, readSync } from 'node:fs';
@@ -270,7 +271,7 @@ function stepMain(argv: string[]): number {
     err(`gsdt-rules: step <step>: ${name === '' ? 'a step is needed' : `no step named ${name}`}; the steps are ${known.join(', ')}\n`);
     return 64;
   }
-  out([...own, ...parts.filter((p) => p.applies.includes(name))].map((p) => p.text).join('\n'));
+  out([...own, ...parts.filter((p) => p.applies.includes(name))].map((p) => p.text).join('\n') + stepMemory(name));
   return 0;
 }
 

@@ -10,7 +10,7 @@ export function gitTextRaw(root: string, ...args: string[]): string {
   return result.stdout;
 }
 
-const limits = { project: 1024, topic: 16384, phase: 4096 };
+export const limits = { project: 1024, topic: 16384, phase: 4096 } as const;
 type Kind = keyof typeof limits;
 type Entry = { path: string; kind: Kind; bytes: number; limit: number; sha256: string };
 type Location = { path: string; line: number };
