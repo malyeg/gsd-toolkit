@@ -7,6 +7,12 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.34.0
+
+- **Phase completion checks now block a merge or PR when verification is stale, GSD Core cannot confirm completion, or acceptance checks remain open.** `gsdt-finish` keeps the worktree and checks the combined tree again before each push. Legacy reports without a verification fingerprint or recorded UAT results retain the previous warning behavior.
+- Run `gsdt-flow-next <N>` in the phase worktree to resume. It directs stale reports to `/gsd-execute-phase <N>` and blocking UAT results to `/gsd-verify-work <N>`. Completed plans stay complete. For a previously merged phase with an open roadmap entry, `gsdt-doctor` shows recovery steps.
+- Use `gsdt-memory record` and `gsdt-memory recall` to share decisions across sessions. Enable optional reminders with `experimental_memory = selective` in `.gsd.conf`. You can also compare token use and cost across runs.
+
 ## 0.33.2
 
 - `gsdt-migrate --instructions` now shows a short summary or explains what blocks migration. Add `--verbose` to read the full proposed `AGENTS.md`.
