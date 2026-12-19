@@ -120,6 +120,12 @@ shows what comes next and waits. Run `/gsdt-flow [N]` again to take that step
 going until a required owner decision, a blocker, or the phase is done. Pass
 `--auto` again when starting a new run in that mode.
 
+If verification goes stale after a fix, stay in the phase worktree and run
+`gsdt-flow-next <N>`. It directs you to `/gsd-execute-phase <N>` to refresh
+verification. Completed plans stay complete. If acceptance checks still
+block the phase, follow `/gsd-verify-work <N>` there. `gsdt-finish` keeps
+the worktree when either check fails, including on a push retry.
+
 Every command has `--help`. The full order of a phase, and which steps run
 in the worktree vs the main checkout, is in
 [docs/command-order.html](docs/command-order.html) (open it in a browser).

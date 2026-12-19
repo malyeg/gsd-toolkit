@@ -14,7 +14,7 @@
 //  - globs ($pd/$P-[0-9]*-PLAN.md, $P-*UAT.md, $P-*) list in BYTE order here; bash
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, commitTime, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseDir, planReviewPast, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, commitTime, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planReviewPast, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries } from '../roadmap.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { legacyInstructionProblem } from '../instruction-files.ts';
@@ -100,6 +100,9 @@ Order:
                — not with workflow.nyquist_validation false
   secure       <P>-SECURITY.md, threats_open: 0           /gsd-secure-phase
   done         → gsdt-finish
+               Before done, GSD Core checks verification and UAT evidence.
+               A stale report returns to verifier. A blocking UAT
+               result returns to verify-work even in a complete UAT file.
 
 Usage:
   gsdt-flow-next [<N>] [--repo <dir>] [--no-ui] [--all] [--json]
@@ -845,6 +848,14 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if ((o === '' ? '0' : o) !== '0') emit('secure', `/gsd-secure-phase ${N}`, '', '', `${o} open threat(s)`);
   }
 
+  // Review and security fixes can invalidate the verifier after the first UAT walk.
+  const issue = phaseCompletionProblem(REPO, found);
+  if (issue) {
+    const note = issue.note.replace(/\s+/g, ' ');
+    if (issue.step === 'unavailable') fail(1, note);
+    emit(issue.step, issue.run, issue.step === 'gaps' ? `/gsd-execute-phase ${N} --gaps-only` : '', '', note);
+    throw new Stop(0);
+  }
   emit('done', 'gsdt-finish', '', 'gsdt-finish deletes the worktree the session is standing in — it must be the LAST action', `${exNoTest()}${exMismatches()}`.trim());
   return { rc: 0, stdout: so.join(''), stderr: se.join('') };
 }

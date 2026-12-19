@@ -74,7 +74,7 @@ Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked a
 
 ## `verifier` / `execute`
 
-Invoke/follow `gsd-execute-phase <N>`; completed plans make it verifier-only. As each SUMMARY is written, run `gsd_run query uat.classify-coverage --summary <file>` and repair schema errors while the verification details are at hand.
+Invoke `gsd-execute-phase <N>` in the phase worktree. With all plans complete, resume verification or the pending roadmap update. If a later fix invalidated the report, regenerate it against the current code. As each SUMMARY is written, run `gsd_run query uat.classify-coverage --summary <file>` and repair schema errors while the verification details are at hand.
 
 ## `summary-coverage`
 
@@ -98,7 +98,7 @@ The owner test (the `gsdt-domain` skill, part accept): after the look, before ve
 
 ## `verify-work`
 
-Invoke/follow `gsd-verify-work <N>` and record agent-driven UAT. For a skipped or deferred local check that needs a pending code-review fix, write `deferred_until: review-fix` in its test entry. For a check that needs an external service or physical device, write `deferred_until: external` and record what is needed. Start the app, then use the project's headless browser command to try each item (for example, `gsdt-ui check <N>` for page checks). Record the command, the executed cases and their results, any launch error, and any cases deferred to a physical device. Ask the user only about cases you could not check. After a passed owner test, `note=` lists its `unclear` lines: of what was agreed, ask the user only those. When the owner test ran again after a complete UAT (`<P>-ACCEPTANCE.md` committed later) and has `unclear` lines, the step opens again for those lines only.
+Invoke `gsd-verify-work <N>` and record agent-driven UAT. If GSD Core reports a blocking check in a complete UAT file, revisit that check and preserve the other results. Ask the owner before deferring it. For a skipped or deferred local check that needs a pending code-review fix, write `deferred_until: review-fix` in its test entry. For a check that needs an external service or physical device, write `deferred_until: external` and record what is needed. Start the app, then use the project's headless browser command to try each item (for example, `gsdt-ui check <N>` for page checks). Record the command, the executed cases and their results, any launch error, and any cases deferred to a physical device. Ask the user only about cases you could not check. After a passed owner test, `note=` lists its `unclear` lines: of what was agreed, ask the user only those. When the owner test ran again after a complete UAT (`<P>-ACCEPTANCE.md` committed later) and has `unclear` lines, the step opens again for those lines only.
 
 ## `uat-refresh`
 

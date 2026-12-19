@@ -966,53 +966,107 @@ export function verifyDebtGate(worktree: string, branch: string): Gate {
   };
 }
 
-/** Reports digest drift using the same versioned fingerprint as the verifier. */
-export function verificationFreshnessWarning(checkout: string, branch: string, stage = ''): string {
-  const pd = phaseDir(checkout, branch);
-  if (pd === null) return '';
-  // GSD Core treats either key as a declaration, even when its value is blank.
-  // Skip legacy reports with neither key. GSD Core selects and evaluates the report.
-  let fingerprinted: string[];
-  try {
-    fingerprinted = readdirSync(pd.pd)
-      .filter((name) => name === 'VERIFICATION.md' || name.endsWith('-VERIFICATION.md'))
-      .filter((name) => {
-        const fields = frontmatterValues((readUtf8(path.join(pd.pd, name)) ?? '').split('\n'));
-        return fields.has('covered_files') || fields.has('covered_digest');
-      });
-  } catch {
-    return '';
-  }
-  if (fingerprinted.length === 0) return '';
-  const context = stage === '' ? '' : ` (${stage})`;
-  const directory = relUnder(checkout, pd.pd);
-  const unavailable = (report: string): string =>
-    `⚠ phase ${pd.n}: could not check ${report} freshness${context}. Run gsd_run query verification.status "${directory}" with a current GSD Core.\n`;
-  const candidate = fingerprinted.length === 1 ? fingerprinted[0] as string : 'verification report';
-  const gsd = cli();
-  if (gsd === null) return unavailable(candidate);
-  const resolved = run(gsd, ['query', 'verification.resolve-file', directory, '--raw'], { cwd: checkout });
-  if (resolved.status !== 0) return unavailable(candidate);
-  const report = path.basename(chomp(resolved.stdout));
-  if (!fingerprinted.includes(report)) return '';
-  const result = run(gsd, ['query', 'verification.status', directory], { cwd: checkout });
-  const failed = unavailable(report);
-  if (result.status !== 0) return failed;
+type CompletionProblem = {
+  step: 'verifier' | 'verify-work' | 'gaps' | 'unavailable';
+  run: string;
+  note: string;
+};
+
+/** GSD Core can spill either query's JSON to a temporary file. */
+function coreResult(result: RunResult): Record<string, unknown> | null {
   try {
     const output = result.stdout.trim();
-    // GSD Core spills large JSON responses to a temporary file.
-    const json = output.startsWith('@file:') ? readFileSync(output.slice('@file:'.length), 'utf8') : output;
-    const status = JSON.parse(json) as { status?: unknown; next_action?: unknown; staleCheckIndeterminate?: unknown } | null;
-    if (status?.staleCheckIndeterminate === true) return failed;
-    if (status?.status === 'passed' || status?.status === 'human_needed' || status?.status === 'gaps_found') return '';
-    if (status?.status !== 'stale') return failed;
-    const action = typeof status.next_action === 'string' && status.next_action.trim() !== ''
-      ? status.next_action.trim()
-      : `Run /gsd-execute-phase ${pd.n} to refresh this report.`;
-    return `⚠ phase ${pd.n}: ${report} is stale${context}.\n  ${action}\n`;
+    const json = output.startsWith('@file:') ? readFileSync(output.slice(6).trim(), 'utf8') : output;
+    const value = JSON.parse(json);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
   } catch {
-    return failed;
+    return null;
   }
+}
+
+/** Flow, finish and recovery use Core's verdict. A complete UAT heading can still contain blocking rows. */
+export function phaseCompletionProblem(checkout: string, phase: PhaseDir | null): CompletionProblem | null {
+  if (!phase) return null;
+  const { pd, n } = phase;
+  const directory = relUnder(checkout, pd);
+  const unavailable = (what: string, command: string): CompletionProblem => ({
+    step: 'unavailable', run: '', note: `could not check ${what}. Run gsd_run ${command} with a current GSD Core.`,
+  });
+  const statusCommand = `query verification.status "${directory}"`;
+  let files: string[];
+  try {
+    files = phaseFileNames(pd);
+  } catch {
+    return unavailable('phase evidence', statusCommand);
+  }
+  const reports = files.filter(name => name === 'VERIFICATION.md' || name.endsWith('-VERIFICATION.md'));
+  const verifier = `/gsd-execute-phase ${n}`;
+  const hasResults = files.some(name => name.endsWith('UAT.md') && /^\s*result[ \t]*:/im.test(readUtf8(path.join(pd, name)) ?? ''));
+  if (!reports.length) {
+    return hasResults && allPlansRan(files)
+      ? { step: 'verifier', run: verifier, note: 'Every plan ran but the verification report is missing.' }
+      : null;
+  }
+  const fingerprinted = reports.filter(name => {
+    const fields = frontmatterValues((readUtf8(path.join(pd, name)) ?? '').split('\n'));
+    return fields.has('covered_files') || fields.has('covered_digest');
+  });
+  // Older phases without a fingerprint or any recorded UAT results retain the legacy gates.
+  if (!fingerprinted.length && !hasResults) return null;
+
+  const gsd = cli();
+  const candidate = fingerprinted.length === 1 ? fingerprinted[0] : 'verification report';
+  const failed = unavailable(`${candidate} freshness`, statusCommand);
+  if (!gsd) return failed;
+  const resolved = run(gsd, ['query', 'verification.resolve-file', directory, '--raw'], { cwd: checkout });
+  const report = path.basename(chomp(resolved.stdout));
+  if (resolved.status !== 0 || !reports.includes(report)) return failed;
+  if (!fingerprinted.includes(report) && !hasResults) return null;
+  const result = run(gsd, ['query', 'verification.status', directory], { cwd: checkout });
+  const status = coreResult(result);
+  if (result.status !== 0 || !status || status.staleCheckIndeterminate === true) return failed;
+  if (status.status === 'stale') {
+    const action = typeof status.next_action === 'string' ? status.next_action.trim() : '';
+    return { step: 'verifier', run: verifier, note: `${report} is stale.\n  ${action}`.trim() };
+  }
+  if (status.status === 'gaps_found') return { step: 'gaps', run: `/gsd-plan-phase ${n} --gaps`, note: `${report} reports gaps.` };
+  if (status.status !== 'passed' && status.status !== 'human_needed') return failed;
+
+  // Exit 1 is a negative verdict with diagnostics. Other failures cannot establish completion.
+  const args = ['phase', 'uat-passed', n, '--require-verification'];
+  const check = run(gsd, args, { cwd: checkout });
+  const verdict = coreResult(check);
+  const policy = verdict?.policy as { require_verification?: unknown } | undefined;
+  if (!verdict || typeof verdict.passed !== 'boolean' || ![0, 1].includes(check.status) ||
+      !Array.isArray(verdict.blockers) || !verdict.blockers.every(item => typeof item === 'string') ||
+      (policy !== undefined && policy?.require_verification !== true) ||
+      (check.status === 1 && verdict.passed) || verdict.verification_stale_check_indeterminate === true) {
+    return unavailable('phase completion', args.join(' '));
+  }
+  if (verdict.passed && status.status === 'passed' && !verdict.blockers.length && verdict.no_uat_artifacts !== true) {
+    // A previous run may have stopped between verification and Core's roadmap update.
+    const roadmap = readLatin1(path.join(checkout, '.planning', 'ROADMAP.md'));
+    if (roadmap && rowUnticked(roadmap, n) && allPlansRan(files)) {
+      return { step: 'verifier', run: verifier, note: 'Verification passed. Resume the phase to mark it complete in ROADMAP.md and STATE.md.' };
+    }
+    return null;
+  }
+  const note = verdict.blockers.join(', ') || (status.status === 'human_needed' ? `${report} needs human verification` : 'UAT has no passing evidence');
+  return { step: 'verify-work', run: `/gsd-verify-work ${n}`, note };
+}
+
+export function completionGate(checkout: string, branch: string, stage = ''): Gate {
+  const phase = phaseDir(checkout, branch);
+  const issue = phaseCompletionProblem(checkout, phase);
+  if (!issue || !phase) return { ok: true, stderr: '' };
+  const skip = process.env.GSD_SKIP_GUARD === '1';
+  const context = stage ? ` (${stage})` : '';
+  const action = issue.run ? `  In the phase worktree run ${issue.run}.\n` : '';
+  return {
+    ok: skip,
+    stderr: `${skip ? '⚠' : '✗'} phase ${phase.n}${context}: ${issue.note}\n${action}` +
+      (skip ? '  GSD_SKIP_GUARD=1 — finishing anyway.\n' : ''),
+  };
 }
 
 /**
@@ -1034,10 +1088,14 @@ export function finishGates(mainCheckout: string, branch: string, worktree: stri
     stderr += f.stderr;
     ok = f.ok;
     if (ok) {
-      const v = verifyDebtGate(g.wt, branch);
-      stderr += v.stderr;
-      stderr += verificationFreshnessWarning(g.wt, branch);
-      unverified = v.unverified;
+      const completion = completionGate(g.wt, branch);
+      stderr += completion.stderr;
+      ok = completion.ok;
+      if (ok) {
+        const v = verifyDebtGate(g.wt, branch);
+        stderr += v.stderr;
+        unverified = v.unverified;
+      }
     }
   }
   // Let callers inspect the same phase files before a temporary checkout is removed.

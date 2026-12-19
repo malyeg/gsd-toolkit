@@ -36,6 +36,8 @@ import {
   toolkitRepo,
   lf,
   pendingTodos,
+  phaseCompletionProblem,
+  phaseDir,
   phaseFileNames,
   planningStatus,
   run,
@@ -978,7 +980,17 @@ class Doctor {
           };
           // one line for all of them: a reminder to verify, not a broken setup
           const undone = unmarkedDone(readFileText(ROADMAP) ?? '', dirs, plansOf, branches);
-          if (undone.length === 1) {
+          const recovery = undone.map(n => {
+            const issue = phaseCompletionProblem(MAIN, phaseDir(MAIN, `phase-${n}-merged`));
+            if (!issue) return null;
+            const note = issue.note.replace(/\s+/g, ' ');
+            const action = issue.run ? ` Run gsdt-start -p ${n}, then ${issue.run} in the phase worktree.` : '';
+            return `Phase ${n} — ${note}${action}`;
+          });
+          if (recovery.some(Boolean)) {
+            const fixes = recovery.map((fix, i) => fix ?? `Run /gsd-verify-work ${undone[i]} after its open checks are done.`);
+            this.warn(`Merged phases with incomplete verification (${undone.join(', ')})`, fixes.join(' '), 'T027');
+          } else if (undone.length === 1) {
             this.warn(
               `Phase ${undone[0]} is merged and every plan ran, but its ROADMAP checklist row is not ticked — never marked complete`,
               `/gsd-verify-work ${undone[0]} once its open checks are done (gsd-core ticks it only when verification passed), or tick it by hand`,

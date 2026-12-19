@@ -87,6 +87,7 @@ Product questions follow the project's domain evidence. Before asking for a mate
 | `--pr [--draft]`: push (prefers the `*-pr` branch) and open a GitHub PR instead of merging | `gsdt-finish` |
 | UI gate for a phase with screens: the check of the rendered pages, the look file and the user's approval must be current. `ui_gates = strict` refuses (nothing merged, no PR), `warn` prints a warning; `GSD_SKIP_GUARD=1` escapes | `gsdt-wt-finish`, `gsdt-finish`, `src/ui.ts` (`uiFinishGate`) |
 | Test-audit gate: with `flow = strict`, a phase whose `<P>-VALIDATION.md` is missing or still the plan's draft is refused (nothing merged, no PR); `GSD_SKIP_GUARD=1` escapes | `gsdt-wt-finish`, `gsdt-finish`, `src/common.ts` (`flowFinishGate`) |
+| Before reporting `done`, merging, or opening a PR, check the current verification report and run GSD Core’s `phase uat-passed <N> --require-verification`. A stale report returns to `verifier`. A blocking acceptance check returns to `verify-work`. Recheck the combined tree before each push. The worktree stays available on failure. | `gsdt-flow-next`, `gsdt-finish`, `gsdt-wt-finish`, `phaseCompletionProblem` |
 | Post-finish warning if the roadmap ticks look wrong | `gsdt-finish` |
 
 ## 4. Planning-file integrity

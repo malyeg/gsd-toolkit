@@ -36,7 +36,8 @@
 // pushing. Failure pushes nothing and keeps the phase worktree.
 //
 // Gates (`finishGates`, common.ts): the UI steps (ui_gates) then, with flow = strict,
-// the test audit. A batch (batch-*) has no phase folder: none applies.
+// the test audit. Recheck Core completion on the phase and each combined tree.
+// A batch (batch-*) has no phase folder and skips these gates.
 //
 // Still outside this file: gsdt-planning-repair (found on PATH, as bash did) and
 // the project's own pre-merge script / test command (children).
@@ -62,7 +63,7 @@ import {
   registerMergeDriver,
   testCmd,
   confGet,
-  verificationFreshnessWarning,
+  completionGate,
   wtdir,
 } from '../common.ts';
 import { err, inherit, out } from '../stdio.ts';
@@ -372,8 +373,12 @@ function run(argv: string[]): number {
         err(`✗ UI evidence changed (${stage}). Nothing was pushed and the phase worktree is kept. Sync the phase with ${BASE}, refresh its UI evidence, and retry finish.\n`);
         return false;
       }
-      const warning = verificationFreshnessWarning(W, BRANCH, stage);
-      if (warning !== '') err(warning);
+      const completion = completionGate(W, BRANCH, stage);
+      if (completion.stderr) err(completion.stderr);
+      if (!completion.ok) {
+        err(`  Nothing was pushed. Sync the phase worktree with the latest ${BASE} before refreshing its evidence.\n`);
+        return false;
+      }
     }
     return true;
   };

@@ -44,7 +44,7 @@ USAGE
 
   A batch worktree (made by gsdt-batch) lands the same way as a phase: tests →
   merge → .planning repair → push → remove worktree + branch. The per-phase
-  gates (UI steps, test audit) are skipped for it.
+  gates (UI steps, test audit, phase completion) are skipped for it.
 
 OPTIONS
   --repo <path>   any checkout of the target repo (default: derived from the
@@ -80,6 +80,8 @@ BEHAVIOR
   - Safe to run from inside the worktree being removed; afterwards cd to the
     main checkout (the command prints the path).
   - Refuses if the worktree has uncommitted changes — commit them first.
+  - Checks GSD Core verification and UAT evidence before a merge or PR.
+    On a blocker, run gsdt-flow-next <N> in the phase worktree.
   - Validates the phase and combined base tree, including remote push retries.
     Failed sync/validation prevents push and cleanup; any merge remains local.
   - ROADMAP.md/STATE.md use the reconciling gsd-planning merge driver.
