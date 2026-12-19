@@ -67,6 +67,7 @@ Rules for tests: never touch the real `~/.claude`, `~/.codex`, `~/.local`, `~/.c
 
 ## Invariants to keep
 
+- **Stay on 0.x versions.** The toolkit is still being tested. A breaking change raises the minor number (0.32.0 → 0.33.0), never the major one. Release 1.0.0 only when the owner asks for that number by name; "release it" is not enough.
 - **`gsd-*` = gsd-core, `gsdt-*` = this toolkit.** Never name a command, shim or skill `gsd-*` (a lint in `tests/node/commands.test.ts` checks `bin/` and `shims/`). Since 0.10.0 there are no old-name aliases; what still reads an old name does so only to move it (`gsdt-migrate`, `gsdt-setup` removing a 0.10.x install and replacing old user hooks, `gsdt-migrate` moving the `gsd-tracker.*` git section to `gsdt-tracker.*`, legacy detection in bootstrap/doctor). Not renamed on purpose: the merge driver key `gsd-planning` (open worktrees' `.gitattributes` name it), `.gsd.conf`, `.gsd/`, `GSD_*`, `.git/gsd-cmd.lock`. (The bash `gsd_*` functions became camelCase in `src/`.)
 - One phase = one `phase-<N>-<slug>` worktree; one batch = one `batch-<date>-<slug>` worktree (`gsdt-batch` → `gsdt-wt-new --batch`; `gsdt-finish` lands it without the per-phase gates). The main checkout stays on the base branch. Find a phase's branch with `phaseBranch` (a `/gsd-pr-branch` helper `X-pr` is skipped only when `X` exists, so a slug may end in `-pr`).
 - Claims serialize through the base branch (pull, push, rebase-and-retry; the loser renumbers).

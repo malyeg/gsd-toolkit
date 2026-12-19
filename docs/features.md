@@ -272,7 +272,7 @@ Product questions follow the project's domain evidence. Before asking for a mate
 | "Newer version" notice for gsd-toolkit and gsd-core (npm) in `gsdt-start` / `gsdt-list` / `gsdt-init` (terminal only) and `gsdt-doctor` (also in the default output, `updates` in `--json`); day-long cache, background refresh; `GSD_NO_UPDATE_CHECK=1` | `src/version.ts`, `gsdt-doctor` |
 | Install removes a toolkit skill no longer shipped (renamed or retired) | `src/commands/setup.ts` |
 | Windows without WSL: Git for Windows' `sh` runs the shims, hooks, merge driver and the pre-merge script; commands run through Node, paths are normalized, no exec bit is needed | `src/spawn.ts`, `tests/os/` |
-| Releases (0.10.x, frozen): a push that changes `VERSION` → check → tests → tag + tarball + `SHA256SUMS` → GitHub release; `install.sh` / `lib/install.sh` install it. 1.0.0 onwards is npm (see [releases.md](releases.md)) | `.github/workflows/release.yml`, `tools/release-check.sh`, `tools/release.sh`, `install.sh` |
+| Releases (0.10.x, frozen): a push that changes `VERSION` → check → tests → tag + tarball + `SHA256SUMS` → GitHub release; `install.sh` / `lib/install.sh` install it. 0.11.0 onwards is npm (see [releases.md](releases.md)) | `.github/workflows/release.yml`, `tools/release-check.sh`, `tools/release.sh`, `install.sh` |
 
 ## 10. The ClickUp tool: `gsdt-tracker` ([trackers.md](trackers.md))
 
