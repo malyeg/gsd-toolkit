@@ -46,6 +46,16 @@ function edit(file: string, fn: (l: string) => string | null): void {
   writeFileSync(file, o.join('\n') + (trail ? '\n' : ''));
 }
 
+test('discuss stops only for owner choices and resolves routine defaults in both modes', () => {
+  for (const flags of [[], ['--auto']]) {
+    const result = JSON.parse(out('7', REPO, '--json', ...flags));
+    assert.equal(result.run, '/gsd-discuss-phase 7');
+    assert.match(result.stop, /only .*unresolved business or domain/);
+    assert.match(result.note, /routine .*without asking/);
+    assert.match(result.note, /never auto-answer owner decisions/);
+  }
+});
+
 test('walks the order as artifacts appear', () => {
   assert.equal(step(), 'discuss', 'an empty folder → discuss');
   assert.equal(count(out('7', REPO), /^then=/), 0, '…and discuss has no then=');

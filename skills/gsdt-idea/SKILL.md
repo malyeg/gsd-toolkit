@@ -51,8 +51,9 @@ less is thin: go on to step 4.
 
 - One question at a time, in plain words, at most three options, the one you
   recommend first with a one-line reason.
-- Ask only for what is missing from the four points. Three to six questions
-  is normal. Stop when the four are answered or the user says it is enough.
+- Ask only for missing business or domain details from the four points.
+  Keep routine engineering and UX choices out of the brief's open questions.
+  Stop when the four are answered or the user says it is enough.
 - What the code or the docs can answer (how it works today), find out
   yourself: do not ask the user.
 - **Never invent product intent.** What the product should do is the user's

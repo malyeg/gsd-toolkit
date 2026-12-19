@@ -95,8 +95,8 @@ Output: `<P>-BRIEFING.md`. You run alone; you do not stop for the user.
    bare title is not enough: ask once for two or three lines.
 2. **Write how the job is done today**: who does what, in what order, the
    workarounds, the handoffs. And what outcome would justify the change.
-3. **List every unknown**: a thing you need in order to write complete
-   requirements that step 1 did not answer. Walk these, so none is skipped:
+3. **List every unknown** needed for complete requirements. First resolve
+   routine details using project conventions. Check each of these areas:
    every kind of user · every state (new, changed, partly used, used up,
    expired, cancelled, ended, renewed) · wrong, late, done twice · money ·
    permissions and who sees what · messages · audit · every existing rule in
@@ -108,7 +108,7 @@ Output: `<P>-BRIEFING.md`. You run alone; you do not stop for the user.
    - `CODE` — the code or the docs answer it. Answer it now, with file and line.
    - `WORLD` — a law, the practice of the field, how other products do it.
      It **matters** when a wrong guess would change a rule, money, a legal
-     duty, or what a user sees.
+     duty or the agreed outcome for a user.
 5. **Pick the level, and say it in one line** ("Study: targeted — 3 unknowns:
    …"):
    - `light` — no WORLD unknown matters. No web.
@@ -200,11 +200,10 @@ Then add:
   guess**, and what it rests on (a source, an earlier decision, a web find).
   Do not turn the unknowns into questions. A sentence that rests on a guess
   carries the guess's id.
-- **Decisions only the owner can make** — at most 10. Only where a wrong guess
-  would cost money, break a legal duty or change what a user sees, AND the
-  evidence does not settle it. For each: the question in plain words; 2–3
-  options; the one you recommend and why; one line on what happens if he picks
-  the other; who else must agree (a funder, a lawyer). Apply the product
+- **Decisions only the owner can make** — at most 10. Include only unresolved
+  choices about scope, business rules or domain obligations. Ask in plain
+  words. Give 2–3 options, your recommendation and why, what each option
+  changes and who else must agree (a funder, a lawyer). Apply the product
   behavior check below when a decision can be informed by research. Bring
   forward the evidence from study, or close a consequential gap before the
   decision is shown to the owner.
@@ -279,8 +278,8 @@ each material open choice.
    that a wrong step is easy to spot ("no — the desk looks up the patient, not
    the code").
 2. **What changed from the ask** — what the draft adds, drops or changes.
-3. **Guesses that matter** — the few that change money, a legal duty or what a
-   user sees. One line each, with what it rests on.
+3. **Guesses that matter** — the few that change scope, business rules or
+   obligations. One line each, with what it rests on.
 4. **Your decisions** — for each choice research can inform, put the relevant
    evidence (with source links), uncertainty and recommended default before
    the question. Give numbered, lettered options, the consequence of each
@@ -536,11 +535,15 @@ When a fact is `confirmed`:
 applies: study, draft, review, sheet, accept, audit
 
 Use this check in study, draft, review follow-up, approval and acceptance/UAT,
-including when resuming a phase. A choice is material when it affects the
-workflow, money, a legal duty, permissions or what a user sees.
+including when resuming a phase.
 
 1. Read the agreed brief, scope and prior decisions first. Carry a settled
    choice forward with its source. Keep any comparison within that scope.
+   Resolve routine engineering and UX choices without asking. Follow project
+   conventions and established practice, even for visible behavior like error
+   messages or keeping local controls usable offline. Keep these defaults
+   out of owner guesses and decisions. Escalate only the unresolved business
+   rule, scope or domain obligation, such as who may approve refunds.
 2. For a material open choice that product research can inform, look for the
    owner's recorded product preferences and comparators in the brief, decision
    files and domain sources. Use them first where applicable. For example,

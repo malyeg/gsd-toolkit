@@ -110,7 +110,7 @@ steps; use a normal `gsdt-flow-next` call at each step.
 
 1. `approve` — the user says yes to the requirements sheet (a repo with a knowledge base).
 2. `stack` — the owner chooses the tech stack (the Foundation phase of a repo with no code).
-3. `discuss` — the user answers the questions.
+3. `discuss` — ask only for open business or domain decisions and owner-only facts.
 4. `design-system` and `layout` (screens) — the user picks the look out of three styles, then agrees who uses the screens, their jobs, and the sketch.
 5. `ui-agree` — the user agrees the screens of the UI-SPEC before the plan.
 6. `review` and `replan` — the user sees the reviewer's findings, checked, before the replan.
@@ -135,16 +135,16 @@ nothing. This is the safe way to answer "what is left on phase N".
   before retrying. A running or failed install needs a completed install;
   missing planning artifacts need the named earlier step. Do not repeat an
   unchanged blocked command or use `GSD_SKIP_GUARD=1` unless the user asks.
-- Never auto-answer discuss questions. This is the one thing that makes this
-  skill different from `/gsd-autonomous`.
+- Never auto-answer owner decisions. Resolve routine engineering and UX
+  choices yourself, even when users see the result.
 - Every time you stop for the user — a discuss question, review findings, an
   approval, a `stop=` line — ask so it can be answered in one word. One
   question at a time, in plain words: what changes for the product or its
   users, not which file or function. At most three options, your
   recommendation first with a one-line reason, and what each choice changes.
-  Example: "Should a failed upload retry once? I recommend yes: a short
-  outage then does not make someone start over. No = they see an error and
-  upload again." Say so plainly when a choice is costly or cannot be undone;
+  Example: "Who can approve refunds? I recommend managers only for oversight.
+  Allowing cashiers too speeds up returns."
+  Say so plainly when a choice is costly or cannot be undone;
   never make it sound routine. Put everything needed to answer in the
   question itself, not in text printed before it. Review findings: a short
   list in plain words (what is wrong, what you would do), then the one

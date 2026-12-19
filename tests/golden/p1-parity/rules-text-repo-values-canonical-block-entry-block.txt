@@ -56,17 +56,16 @@ test); verify work asks the user only its unclear lines. After the code review, 
 skip a step without asking. `gsdt-flow-next` asks for each step (`ui_gates` in
 `.gsd.conf`).
 
-Asking the user (a decision, an approval, a discuss question): one question
-at a time, in plain words — say what changes for the product or its users,
-not which file or function. At most three options, the one you recommend
-first with a one-line reason, and for each what choosing it changes. Say so
-plainly when a choice is costly or cannot be undone: never make it sound
-routine. Put everything needed to answer in the question itself, not in text
-printed before it. If the user does not understand, ask again shorter, with
-an example.
+Follow agreed requirements and project conventions. Resolve
+routine engineering and UX choices without asking, even when visible.
+Ask only for missing owner facts or open business or domain decisions
+like scope, money, legal duties, privacy or permissions. Keep approvals.
+
+Ask one self-contained question at a time in plain words. Give up to three
+options, your pick first with a reason. Explain each effect on users and
+flag costly or irreversible choices. If unclear, shorten and give an example.
 When a step says stop, or wait for the user: ask in plain text and end your
 turn. Never assume the answer, also when your own defaults tell you to go on.
-Money, legal, privacy and product calls are the owner's: always ask.
 A command that needs the network (a review, a push) may be refused by your
 sandbox: ask the user to allow it; never skip the step or report it as done.
 
@@ -117,17 +116,16 @@ the main path and inspect the result before asking the user to try it. This
 includes phase, quick, batch and plain chat. Report what you checked; ask
 only about what you could not check.
 
-Asking the user (a decision, an approval, a discuss question): one question
-at a time, in plain words — say what changes for the product or its users,
-not which file or function. At most three options, the one you recommend
-first with a one-line reason, and for each what choosing it changes. Say so
-plainly when a choice is costly or cannot be undone: never make it sound
-routine. Put everything needed to answer in the question itself, not in text
-printed before it. If the user does not understand, ask again shorter, with
-an example.
+Follow agreed requirements and project conventions. Resolve
+routine engineering and UX choices without asking, even when visible.
+Ask only for missing owner facts or open business or domain decisions
+like scope, money, legal duties, privacy or permissions. Keep approvals.
+
+Ask one self-contained question at a time in plain words. Give up to three
+options, your pick first with a reason. Explain each effect on users and
+flag costly or irreversible choices. If unclear, shorten and give an example.
 When a step says stop, or wait for the user: ask in plain text and end your
 turn. Never assume the answer, also when your own defaults tell you to go on.
-Money, legal, privacy and product calls are the owner's: always ask.
 A command that needs the network (a review, a push) may be refused by your
 sandbox: ask the user to allow it; never skip the step or report it as done.
 
@@ -197,17 +195,16 @@ test); verify work asks the user only its unclear lines. After the code review, 
 skip a step without asking. `gsdt-flow-next` asks for each step (`ui_gates` in
 `.gsd.conf`).
 
-Asking the user (a decision, an approval, a discuss question): one question
-at a time, in plain words — say what changes for the product or its users,
-not which file or function. At most three options, the one you recommend
-first with a one-line reason, and for each what choosing it changes. Say so
-plainly when a choice is costly or cannot be undone: never make it sound
-routine. Put everything needed to answer in the question itself, not in text
-printed before it. If the user does not understand, ask again shorter, with
-an example.
+Follow agreed requirements and project conventions. Resolve
+routine engineering and UX choices without asking, even when visible.
+Ask only for missing owner facts or open business or domain decisions
+like scope, money, legal duties, privacy or permissions. Keep approvals.
+
+Ask one self-contained question at a time in plain words. Give up to three
+options, your pick first with a reason. Explain each effect on users and
+flag costly or irreversible choices. If unclear, shorten and give an example.
 When a step says stop, or wait for the user: ask in plain text and end your
 turn. Never assume the answer, also when your own defaults tell you to go on.
-Money, legal, privacy and product calls are the owner's: always ask.
 A command that needs the network (a review, a push) may be refused by your
 sandbox: ask the user to allow it; never skip the step or report it as done.
 
@@ -277,17 +274,16 @@ test); verify work asks the user only its unclear lines. After the code review, 
 skip a step without asking. `gsdt-flow-next` asks for each step (`ui_gates` in
 `.gsd.conf`).
 
-Asking the user (a decision, an approval, a discuss question): one question
-at a time, in plain words — say what changes for the product or its users,
-not which file or function. At most three options, the one you recommend
-first with a one-line reason, and for each what choosing it changes. Say so
-plainly when a choice is costly or cannot be undone: never make it sound
-routine. Put everything needed to answer in the question itself, not in text
-printed before it. If the user does not understand, ask again shorter, with
-an example.
+Follow agreed requirements and project conventions. Resolve
+routine engineering and UX choices without asking, even when visible.
+Ask only for missing owner facts or open business or domain decisions
+like scope, money, legal duties, privacy or permissions. Keep approvals.
+
+Ask one self-contained question at a time in plain words. Give up to three
+options, your pick first with a reason. Explain each effect on users and
+flag costly or irreversible choices. If unclear, shorten and give an example.
 When a step says stop, or wait for the user: ask in plain text and end your
 turn. Never assume the answer, also when your own defaults tell you to go on.
-Money, legal, privacy and product calls are the owner's: always ask.
 A command that needs the network (a review, a push) may be refused by your
 sandbox: ask the user to allow it; never skip the step or report it as done.
 

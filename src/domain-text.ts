@@ -70,6 +70,10 @@ and one input increment above it. For allocations, work an exact split and an
 uneven one. Check the resulting total against the stated rounding and remainder
 rule. Flag a material choice left open without a question for the owner.
 
+Do not turn routine engineering or UX choices into owner decisions.
+Report failures to meet agreed requirements as gaps. Ask only about the
+underlying business rule or scope if it remains unresolved.
+
 For each material owner question about product behavior, check the agreed
 scope and previous decisions first. Check the supporting evidence from the
 relevant comparators the owner named or the project recorded, using

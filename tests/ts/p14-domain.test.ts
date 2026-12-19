@@ -553,6 +553,11 @@ test('fold: archived milestone phases and a staged file of the user', () => {
   assert.equal(sh(main, 'git', ['diff', '--cached', '--name-only']).trim(), 'notes.txt', 'what the user staged stays staged');
 });
 
+test('independent gap review keeps routine defaults out of owner decisions', () => {
+  const text = reviewBrief({ n: '7', relPd: '.planning/phases/07-x', p: '07', index: false, sources: [], ticket: false });
+  assert.match(text, /routine engineering or UX choices.*owner decisions/);
+});
+
 test('the gap reviewer\'s brief: the ask is <P>-BRIEF.md and/or <P>-TICKET.md when there, else the roadmap row', () => {
   const b = { n: '7', relPd: '.planning/phases/07-x', p: '07', index: false, sources: [] };
   assert.ok(reviewBrief({ ...b, ticket: false }).includes('- the ask: the phase 7 row of .planning/ROADMAP.md (and "## The ask" if the draft quotes it)'));

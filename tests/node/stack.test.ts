@@ -235,7 +235,7 @@ describe('gsdt-flow-next — the approved stack reaches discuss and the plan', (
     const line = stackLine(wt1);
     let o = next(wt1, '1').stdout;
     assert.deepEqual(vals(o, 'step'), ['discuss'], o);
-    has('discuss: the choice file and the exact line', o, `note=run it live — never auto-answer. .planning/STACK-CHOICE.md is the owner's approved stack: write into 01-CONTEXT.md the line "${line}" (the file and its approved hash:), then each of its parts as a locked decision; where .planning/research/STACK.md differs, the choice file wins\n`);
+    has('discuss: the choice file and the exact line', vals(o, 'note').join('\n'), `.planning/STACK-CHOICE.md is the owner's approved stack: write into 01-CONTEXT.md the line "${line}" (the file and its approved hash:), then each of its parts as a locked decision; where .planning/research/STACK.md differs, the choice file wins`);
     hasnt('another phase: no choice file in its discuss', next(wt2, '2').stdout, 'STACK-CHOICE');
     write(path.join(wt1, PD1, '01-CONTEXT.md'), '# Context\n\n## Decisions\n\n- D-1: offline first\n');
     o = next(wt1, '1', '--no-ui').stdout;

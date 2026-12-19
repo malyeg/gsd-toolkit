@@ -154,7 +154,7 @@ describe('gsdt-start --brief — the agreed brief has a home', () => {
     const wt = gitOut(R, ['worktree', 'list', '--porcelain']).split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9)).find((w) => w.includes('phase-2-')) as string;
     const fn = gsdt('gsdt-flow-next', ['2', '--repo', wt]);
     has('flow: still discuss', fn.stdout, /^step=discuss$/m);
-    has('…the note names the brief first', fn.stdout, /^note=run it live — never auto-answer\. First read \.planning\/phases\/02-shopping-cart\/02-BRIEF\.md \(the agreed brief: the scope; do not ask again what it answers\)$/m);
+    has('…the note names the brief first', fn.stdout, /^note=run it live .*\. First read \.planning\/phases\/02-shopping-cart\/02-BRIEF\.md \(the agreed brief: the scope; do not ask again what it answers\)$/m);
     // -p: only for a phase that has none
     r = fails('-p of a phase that has its brief', start(R, ['-p', '2', '--brief', BRIEF, '--no-launch']));
     has('…says so', r.out, 'phase 2 already has its brief (.planning/phases/02-shopping-cart/02-BRIEF.md on phase-2-shopping-cart)');
@@ -1488,6 +1488,30 @@ describe('the flow skill stays small: each step\'s text comes from gsdt-rules st
     const d = gsdt('gsdt-rules', ['step', 'discuss']).stdout;
     has('discuss: the brief first', d, 'First read `<P>-BRIEF.md`');
     hasnt('discuss: not the review part', d, 'gsdt-codex-wait');
+  });
+  it('session rules and idea briefs leave routine defaults to the agent', () => {
+    for (const domain of [false, true]) {
+      const rules = rulesText('off', domain);
+      has('resolve defaults', rules, /routine engineering and UX choices.*without asking/);
+      has('retain policy questions', rules, 'money, legal duties, privacy or permissions');
+    }
+    has('idea filters open questions', read(path.join(PKG, 'skills/gsdt-idea/SKILL.md')), 'Keep routine engineering and UX choices out of the brief');
+  });
+  it('discussion resolves routine defaults even when the result is visible', () => {
+    const discuss = gsdt('gsdt-rules', ['step', 'discuss']).stdout;
+    has('local actions', discuss, /offline.*language switching.*account menu/i);
+    has('failed action', discuss, /sign-out fails/);
+    has('policy boundary', discuss, /who may approve refunds/);
+    has('no artificial stop', discuss, 'without inventing a question');
+    hasnt('no retry poll', SK, 'Should a failed upload retry once?');
+    hasnt('no blanket ban on defaults', SK, 'Never auto-answer discuss questions');
+  });
+  it('requirements and reviews exclude routine defaults from owner questions', () => {
+    for (const p of ['study', 'draft', 'review', 'sheet', 'accept', 'audit']) {
+      const text = gsdt('gsdt-rules', ['skill', 'gsdt-domain', '--part', p]).stdout;
+      has(p + ' separates defaults from policy', text, /routine engineering and UX choices.*without asking/);
+      has(p + ' excludes defaults from the sheet', text, /out of owner guesses and decisions/);
+    }
   });
   it('product questions use the evidence check without loading the approval sheet', () => {
     for (const step of ['discuss', 'replan', 'verify-work']) {

@@ -525,8 +525,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const stackRead = SC.applies ? `. ${STACK_FILE} is the owner's approved stack: write into ${P}-CONTEXT.md ${stackLocked}` : '';
   // the agreed brief of the work (gsdt-start --brief) is the scope: read first
   if (has('BRIEF.md')) reads.unshift(`${relPd}/${P}-BRIEF.md (the agreed brief: the scope; do not ask again what it answers)`);
-  const discussNote = `${reads.length > 0 ? `run it live — never auto-answer. First read ${reads.join(' and ')}` : 'run it live — never auto-answer'}${stackRead}`;
-  if (!has('CONTEXT.md')) emit('discuss', `/gsd-discuss-phase ${N}`, '', 'discuss asks the user the open questions', discussNote);
+  const discussNote = `run it live — never auto-answer owner decisions. Resolve routine engineering and UX choices without asking${reads.length > 0 ? `. First read ${reads.join(' and ')}` : ''}${stackRead}`;
+  if (!has('CONTEXT.md')) emit('discuss', `/gsd-discuss-phase ${N}`, '', 'ask only for unresolved business or domain decisions and facts only the owner knows', discussNote);
   // 2b keep — right after discuss, its own checked step (a then= line would disappear with CONTEXT.md)
   if (DG.rest.includes('keep')) domainEmit('keep', DG.step === 'keep');
   // 2c stack-context — a CONTEXT.md written without the approved stack (src/stack.ts stackCarry): before the plan
