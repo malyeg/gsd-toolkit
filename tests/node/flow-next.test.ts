@@ -691,6 +691,8 @@ test('the reviewer is never the builder\'s own AI: reviewerFor per session (GSD_
   o = at('codex');
   assert.deepEqual(vals(o, 'step'), ['review'], o);
   assert.match(o, /Claude Review — reviewer not signed in/);
+  assert.match(o, /claude auth status/);
+  assert.doesNotMatch(o, /delete it/);
   let long = '## Claude Review\n\n';
   for (let i = 1; i <= 8; i++) long += `finding ${i}: a user who has hit your 5-hour limit sees no reset time\n`;
   write(path.join(pd, '07-REVIEWS.md'), long);

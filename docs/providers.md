@@ -217,6 +217,14 @@ an error (a usage limit: Codex's "hit your usage limit", Claude's "hit your
 5-hour limit") does not count. On a Codex usage limit, run
 `gsdt-codex-wait --wait-only` as a background job, then review again.
 
+A Claude login prompt can arrive with a successful exit code. The plan review
+stays open if a plan section contains only that prompt. Check `claude auth status`
+from the session that launches the reviewer. A terminal and an agent may have
+different sign-in states even in the same directory. If the terminal is signed
+in, use that terminal for the approved review in the same worktree. Run
+`gsdt-flow-next <N>` first and follow any `--recover-review` instruction to
+reuse completed work. Keep credentials and account details private.
+
 The reviewer is never meant to be the builder's own AI. `reviewerFor`
 (`src/provider.ts`) is the one answer to who reviews; the plan review, the gap
 review, the owner test and the guard all ask it. Set `GSD_SESSION_PROVIDER` to `claude`, `codex` or `custom` to identify the

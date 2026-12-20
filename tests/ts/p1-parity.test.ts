@@ -131,6 +131,8 @@ test('reviewsProblem: Claude login output is not a review', () => {
     assert.equal(C.reviewsProblem(f, 'claude'), 'Claude Review — reviewer not signed in');
     assert.equal(C.reviewsProblem(f, 'codex'), null);
   }
+  write(f, '## Claude Review\n## 07-01\nFirst plan covered.\n## 07-02\n' + login + '\n');
+  assert.equal(C.reviewsProblem(f, 'claude'), 'Claude Review — reviewer not signed in');
   write(f, '## Claude Review\nThe sign-in page displays “' + login + '” in English only.\n');
   assert.equal(C.reviewsProblem(f, 'claude'), null);
 });

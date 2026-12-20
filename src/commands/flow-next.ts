@@ -14,7 +14,7 @@
 //  - globs ($pd/$P-[0-9]*-PLAN.md, $P-*UAT.md, $P-*) list in BYTE order here; bash
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, commitTime, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planReviewPast, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, commitTime, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planReviewPast, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries } from '../roadmap.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { legacyInstructionProblem } from '../instruction-files.ts';
@@ -29,7 +29,7 @@ import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
 import { acceptCoverageOf, acceptStep } from '../accept.ts';
 import { summaryCoverageProblems, uatChecksAfterReviewFix } from '../uat.ts';
 import { freshFor, freshStop } from '../flow-fresh.ts';
-import { recoverReview, reviewRecoveryAvailable, reviewRunDirectory } from '../review-recovery.ts';
+import { recoverReview, reviewRecoveryState, reviewRunDirectory } from '../review-recovery.ts';
 
 export const HELP = `
 gsdt-flow-next — which phase-flow step comes next, read from the phase folder.
@@ -681,12 +681,14 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP || confGet(REPO, 'review_provider'), planReviewPast(REPO, pd, P)) ?? '');
   if (!has('REVIEWS.md') || revBad !== '') {
     const flag = providerReviewFlag(RP);
-    const recover = !has('REVIEWS.md') && reviewRecoveryAvailable(REPO, pd, P, RP);
+    const recovery = has('REVIEWS.md') ? 'none' : reviewRecoveryState(REPO, pd, P, RP);
     let reviewRun = flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
     let reviewNote = RP === '' ? '' : `independent reviewer: ${RP}; external gsd-review capability required for automatic delegation. If unavailable, hand off the plans to a separate reviewer session and record ${P}-REVIEWS.md; never skip the gate.`;
     // A rerun costs a full review, and a large file may be a real one this check
     // misread: have it looked at first.
-    if (revBad !== '') {
+    if (recovery === 'signed-out' || revBad.endsWith(REVIEW_SIGNED_OUT)) {
+      reviewNote = (revBad || 'Claude returned a login prompt') + '. ' + REVIEW_LOGIN_HELP;
+    } else if (revBad !== '') {
       const revLines = (readFileSync(reviewsFile, 'latin1').match(/\n/g) ?? []).length; // wc -l
       if (revLines > 40) {
         reviewNote = `${P}-REVIEWS.md is not a usable review (${revBad}), but it has ${revLines} lines: open it and check before you delete it, because a rerun costs a full review. If it holds a real review, show the user and do not rerun. If the reviewer really failed, delete it and run again. ${reviewNote}`;
@@ -697,7 +699,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       if (revBad === REVIEWS_NO_SECTION) reviewNote = `${reviewNote} A review made by hand puts its findings under a ## <Reviewer> Review heading (e.g. ## Claude Review), as gsd-core writes one per reviewer.`;
     }
     if (RP === 'codex') reviewNote = `${reviewNote} On a Codex usage limit: run gsdt-codex-wait --wait-only as a background job (it waits for the reset Codex gave, without calling Codex), delete ${P}-REVIEWS.md if one was written, then run this step again.`;
-    if (recover) {
+    if (recovery === 'ready') {
       reviewRun = `gsdt-flow-next ${N} --recover-review`;
       reviewNote = `A completed ${RP} review matches the current phase inputs. Recover it locally, read and verify the findings, and commit ${P}-REVIEWS.md before presenting the findings to the user.`;
     }

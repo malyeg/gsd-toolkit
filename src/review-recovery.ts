@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { chomp, git, lf } from './common.ts';
+import { chomp, reviewHasLoginPrompt, git, lf, REVIEW_LOGIN_HELP } from './common.ts';
 
 const headings = new Map([['claude', 'Claude'], ['codex', 'Codex'], ['agy', 'Antigravity']]);
 
@@ -63,7 +63,7 @@ function inputSnapshot(repo: string, phaseDir: string, phase: string, reviewer: 
 export function reviewRunDirectory(repo: string, phaseDir: string, phase: string, reviewer: string, fresh = false): string {
   const current = inputSnapshot(repo, phaseDir, phase, reviewer);
   const { root } = current;
-  if (!fresh && !lstatSync(path.join(phaseDir, phase + '-REVIEWS.md'), { throwIfNoEntry: false }) && completedReview(current)) {
+  if (!fresh && !lstatSync(path.join(phaseDir, phase + '-REVIEWS.md'), { throwIfNoEntry: false }) && inspectRuns(current).review) {
     throw new Error('A matching review completed. Run gsdt-flow-next --recover-review in this worktree, or use --fresh-review-run-dir for an intentional rerun.');
   }
   mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -77,17 +77,18 @@ function readRegular(file: string): string {
 
 type Result = { body: string; completed: string; model: string; source: string };
 
-function completedReview(current: ReturnType<typeof inputSnapshot>): Result | null {
+function inspectRuns(current: ReturnType<typeof inputSnapshot>): { review: Result | null; signedOut: boolean } {
   let runs: string[];
   try {
     runs = readdirSync(current.root, { withFileTypes: true })
       .filter(entry => entry.isDirectory() && entry.name.startsWith('gsd-review-'))
       .map(entry => path.join(current.root, entry.name));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { review: null, signedOut: false };
     throw error;
   }
   const results: Result[] = [];
+  let signedOut = false;
   for (const run of runs) {
     try {
       const report = path.join(run, 'gsd-review-' + current.slug + '.md');
@@ -97,6 +98,11 @@ function completedReview(current: ReturnType<typeof inputSnapshot>): Result | nu
           result.readCheck?.complete === false || path.normalize(result.reviewPath) !== report) continue;
       const prompt = lf(readRegular(path.join(run, 'gsd-review-prompt.md')));
       const body = lf(readRegular(report)).trim();
+      // Never count a login response as a plan section, even if Core recorded ok:true.
+      if (current.slug === 'claude' && reviewHasLoginPrompt(body)) {
+        signedOut = true;
+        continue;
+      }
       const sections = new Set<string>();
       for (const section of body.split(/^## /m).slice(1)) {
         const newline = section.indexOf('\n');
@@ -118,23 +124,26 @@ function completedReview(current: ReturnType<typeof inputSnapshot>): Result | nu
     }
   }
   results.sort((a, b) => b.completed.localeCompare(a.completed));
-  return results[0] ?? null;
+  return { review: results[0] ?? null, signedOut };
 }
 
-export function reviewRecoveryAvailable(repo: string, phaseDir: string, phase: string, reviewer: string): boolean {
-  if (!headings.has(reviewer)) return false;
+export function reviewRecoveryState(repo: string, phaseDir: string, phase: string, reviewer: string): 'ready' | 'signed-out' | 'none' {
+  if (!headings.has(reviewer)) return 'none';
   try {
-    if (!lstatSync(reviewRoot(repo)).isDirectory()) return false;
-    return completedReview(inputSnapshot(repo, phaseDir, phase, reviewer)) !== null;
+    if (!lstatSync(reviewRoot(repo)).isDirectory()) return 'none';
+    const { review, signedOut } = inspectRuns(inputSnapshot(repo, phaseDir, phase, reviewer));
+    if (review) return 'ready';
+    return signedOut ? 'signed-out' : 'none';
   } catch {
-    return false;
+    return 'none';
   }
 }
 
 /** Publish a complete review without overwriting an existing report. */
 export function recoverReview(repo: string, phaseDir: string, phase: string, reviewer: string): string {
   const current = inputSnapshot(repo, phaseDir, phase, reviewer);
-  const result = completedReview(current);
+  const { review: result, signedOut } = inspectRuns(current);
+  if (!result && signedOut) throw new Error('Claude returned a login prompt. ' + REVIEW_LOGIN_HELP);
   if (result === null) throw new Error('no completed review matches the current phase inputs');
   const file = path.join(phaseDir, phase + '-REVIEWS.md');
   const temporary = path.join(phaseDir, '.gsdt-review-' + randomUUID());

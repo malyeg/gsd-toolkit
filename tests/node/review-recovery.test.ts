@@ -88,7 +88,7 @@ test('flow recovers a complete GSD Core lane after an interruption and preserves
   assert.equal(vals(run().stdout, 'step')[0], 'replan');
 });
 
-function finishedLane() {
+function finishedLane(reviewer: 'codex' | 'claude' = 'codex') {
   const parent = tmp('repeat-review');
   const main = path.join(parent, 'main');
   const repo = path.join(parent, 'wt');
@@ -99,18 +99,55 @@ function finishedLane() {
   write(path.join(dir, '02-CONTEXT.md'), '# Terms\n');
   write(path.join(dir, '02-01-PLAN.md'), '# Check terms\n');
   const run = (...args: string[]) => gsdt('flow-next', ['2', '--no-ui', '--repo', repo, ...args], {
-    env: { GSD_SESSION_PROVIDER: 'claude' },
+    env: { GSD_SESSION_PROVIDER: reviewer === 'codex' ? 'claude' : 'codex' },
   });
   const lane = run('--review-run-dir');
   assert.equal(lane.status, 0, lane.out);
   const root = lane.stdout.trim();
-  const reviewPath = path.join(root, 'gsd-review-codex.md');
+  const reviewPath = path.join(root, `gsd-review-${reviewer}.md`);
   const prompt = path.join(root, 'gsd-review-prompt.md');
   write(prompt, '#### .planning/phases/02-terms/02-01-PLAN.md\n# Check terms\n');
   write(reviewPath, '## 02-01\n\nKeep the validation tests.\n');
-  write(path.join(root, 'gsd-review-lane-result-codex.json'), JSON.stringify({slug:'codex', ok:true, stubbed:false, reviewPath}));
+  write(path.join(root, `gsd-review-lane-result-${reviewer}.json`), JSON.stringify({slug:reviewer, ok:true, stubbed:false, reviewPath}));
   return { dir, repo, run, root, prompt };
 }
+
+test('Claude sign-in text quoted in a real finding stays recoverable', () => {
+  const { root, run } = finishedLane('claude');
+  write(path.join(root, 'gsd-review-claude.md'), '## 02-01\n\nThe error is untranslated. Reproduce with this message.\n```\nNot logged in · Please run /login\n```\n');
+  assert.match(run().stdout, /--recover-review/);
+  assert.equal(run('--recover-review').status, 0);
+  assert.equal(vals(run().stdout, 'step')[0], 'replan');
+});
+
+test('Claude sign-in output under a plan heading cannot be recovered as a finished review', () => {
+  const { dir, root, run } = finishedLane('claude');
+  write(path.join(root, 'gsd-review-claude.md'), '## 02-01\n\nNot logged in · Please run /login\n');
+  assert.equal(run('--recover-review').status, 1);
+  assert.equal(existsSync(path.join(dir, '02-REVIEWS.md')), false);
+  assert.equal(run('--review-run-dir').status, 0, 'the failed attempt must not prevent a retry');
+});
+
+test('Claude sign-in failure without REVIEWS gives local guidance until a matching review succeeds', () => {
+  const { root, run, dir } = finishedLane('claude');
+  const file = path.join(root, 'gsd-review-claude.md');
+  const notice = '> [reviewed-without-source-citations] No citations.\n\nNot logged in · Please run /login\n';
+  write(file, notice);
+  const state = run();
+  assert.equal(vals(state.stdout, 'step')[0], 'review');
+  assert.match(state.stdout, /claude auth status/);
+  assert.doesNotMatch(state.stdout, /--recover-review|delete it/);
+  assert.equal(readFileSync(file, 'utf8'), notice);
+  assert.equal(existsSync(path.join(dir, '02-REVIEWS.md')), false);
+  const next = run('--review-run-dir').stdout.trim();
+  const report = path.join(next, 'gsd-review-claude.md');
+  write(path.join(next, 'gsd-review-prompt.md'), readFileSync(path.join(root, 'gsd-review-prompt.md'), 'utf8'));
+  write(report, '## 02-01\n\nKeep the validation tests.\n');
+  write(path.join(next, 'gsd-review-lane-result-claude.json'), JSON.stringify({slug:'claude', ok:true, stubbed:false, reviewPath:report}));
+  const resumed = run();
+  assert.match(resumed.stdout, /--recover-review/);
+  assert.doesNotMatch(resumed.stdout, /claude auth status/);
+});
 
 test('rechecking just before dispatch avoids a duplicate review and preserves explicit fresh runs', () => {
   const { dir, run, root } = finishedLane();

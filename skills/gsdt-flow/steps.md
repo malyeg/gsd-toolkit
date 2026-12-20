@@ -140,6 +140,13 @@ Run the read-only `gsdt-compact --audit` handoff check once as described in the 
 
 applies: review, replan
 
+If Claude returns a login prompt, keep the review open even when the command
+exits successfully. Check `claude auth status` in the session that launches
+the reviewer. Report only whether it is signed in. If another session already
+has access, run the approved review there in the same worktree, using the
+same reviewer and inputs. Never copy credentials. Check for a recoverable
+review before starting another run.
+
 After interruption run `gsdt-flow-next` again. Before dispatch, get a directory
 with `gsdt-flow-next <N> --review-run-dir`. If either reports `--recover-review`,
 recover locally, verify and commit the report and present findings at the

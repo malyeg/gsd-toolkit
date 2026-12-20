@@ -125,6 +125,15 @@ test('a declared material UI deviation blocks execution while the agreed spec st
   rm(spec, plan, approval, review);
 });
 
+test('Claude sign-in errors keep strict execution blocked with session-specific guidance', () => {
+  mkrepo('strict', 'phase-7-thing', '07-thing');
+  touch(path.join(PDIR, '07-01-PLAN.md'));
+  write(path.join(PDIR, '07-REVIEWS.md'), '## Claude Review\n\nNot logged in · Please run /login\n');
+  blocked('login required', 'gsd-execute-phase', '7', { GSD_SESSION_PROVIDER: 'codex' });
+  assert.match(lastErr, /claude auth status/);
+  assert.doesNotMatch(lastErr, /delete it/);
+});
+
 test('flow = strict — execute-phase needs the cross-AI review', () => {
   // continues on the repo of the previous section (REPO / PDIR carry over)
   blocked('execute without REVIEWS is blocked', 'gsd-execute-phase', '7');

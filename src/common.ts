@@ -357,6 +357,21 @@ export function registerMergeDriver(repo: string): boolean {
  * See the long comment in lib/common.sh for what counts.
  */
 export const REVIEWS_NO_SECTION = 'no reviewer section (## <Reviewer> Review)';
+export const REVIEW_SIGNED_OUT = 'reviewer not signed in';
+export const REVIEW_LOGIN_HELP = 'Run claude auth status in the session launching the review. If it is signed out, sign in there or run the review from a signed-in terminal in the same worktree. Check the result before retrying.';
+
+// Core may wrap the CLI's sign-in response in a citation warning and plan headings.
+// A substantive finding quoting the same words still counts.
+export function reviewHasLoginPrompt(text: string): boolean {
+  if (!/not logged in/i.test(text)) return false;
+  return text.split(/^## /m).some((section, index) => {
+    const lines = section.split('\n');
+    if (index > 0) lines.shift();
+    const content = lines.map(line => line.trim()).filter(line =>
+      line !== '' && line !== '---' && !/^#+ /.test(line) && !line.startsWith('> [reviewed-without-source-citations]'));
+    return content.length > 0 && content.every(line => /^not logged in\s*·\s*please run \/login$/i.test(line));
+  });
+}
 
 /**
  * A file with no `## <Name> Review` section at all is no review: gsd-core writes one per
@@ -372,6 +387,7 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
   const want = asciiLower(`${reviewProvider === 'agy' ? 'antigravity' : reviewProvider} review`);
   let sec = '';
   let base_ = '';
+  let bodyStart = 0;
   let lines = 0;
   let mark = '';
   let total = 0;
@@ -380,10 +396,11 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
   let own = '';
   let fm = false;
   let rule = false;
-  const doneSec = (): void => {
+  const doneSec = (end: number): void => {
     if (sec === '') return;
     total++;
-    const bad = lines === 0 || (mark !== '' && lines <= 5);
+    if (reviewHasLoginPrompt(recs.slice(bodyStart, end).join('\n'))) mark = REVIEW_SIGNED_OUT;
+    const bad = lines === 0 || mark === REVIEW_SIGNED_OUT || (mark !== '' && lines <= 5);
     if (bad) {
       failed++;
       const what = sec + (lines === 0 ? ' is empty' : ` — ${mark}`);
@@ -413,13 +430,14 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
       const lh = asciiLower(h);
       const plan = /^(plan )?[0-9]/.test(lh);
       if (!plan && /review( \([^)]*\))?$/.test(lh)) {
-        doneSec();
+        doneSec(i);
         sec = h;
         base_ = h.replace(/ \([^)]*\)$/, '');
+        bodyStart = i + 1;
         lines = 0;
         mark = '';
       } else if (/^consensus/.test(lh) || (rule && !plan)) {
-        doneSec();
+        doneSec(i);
       }
       rule = false;
       continue;
@@ -431,12 +449,10 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
       lines++;
       const l = asciiLower(line);
       if (GAP_USAGE_LIMIT_RE.test(l)) mark = 'usage limit hit';
-      // Claude can exit successfully with just its login prompt and a Core citation warning.
-      else if (mark === '' && /^not logged in\s*·\s*please run \/login$/.test(l.trim())) mark = 'reviewer not signed in';
       else if (mark === '' && /failed or returned empty|returned empty content/.test(l)) mark = 'reviewer failed';
     }
   }
-  doneSec();
+  doneSec(recs.length);
   if (own !== '') return own;
   if (total > 0 && failed === total && first !== '') return first;
   if (total === 0 && !executed) return REVIEWS_NO_SECTION;

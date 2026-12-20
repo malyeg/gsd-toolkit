@@ -12,7 +12,7 @@
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { WIN } from './spawn.ts';
 import path from 'node:path';
-import { chomp, confGet, findMain, git, installCmd, isDir, isFile, planReviewPast, reviewsProblem, toolkitRepo, validationPast, validationProblem, workflowFlag } from './common.ts';
+import { chomp, confGet, findMain, git, installCmd, isDir, isFile, planReviewPast, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, reviewsProblem, toolkitRepo, validationPast, validationProblem, workflowFlag } from './common.ts';
 import { automaticAudit } from './compact-audit.ts';
 import { unmarkedDone } from './roadmap.ts';
 import { inspectReview, reviewRequired } from './design-review.ts';
@@ -540,7 +540,7 @@ export function guard(opts: GuardOpts): GuardResult {
       if (why !== null) {
         return block(
           `BLOCKED (flow = strict): /${shown} ${N} needs a usable ${P}-REVIEWS.md — ${why}.`,
-          `Open it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+          why.endsWith(REVIEW_SIGNED_OUT) ? REVIEW_LOGIN_HELP : `Open it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
         );
       }
       // Before the build, each worked example is named in a plan and explicit plan outcomes
