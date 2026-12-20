@@ -7,6 +7,12 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.37.0
+
+- `gsdt-flow` asks planners to explain why each plan must wait and to group independent plans in the earliest safe wave. They check shared files, deletions and test data, then compare their proposal with the schedule GSD Core computes from `depends_on`.
+- The existing plan review highlights unnecessary waits and unsafe overlap. You can see the proposed wave changes before deciding which to accept. Worker counts and execution settings stay unchanged.
+- Phase and batch executors use focused tests during development and keep all required checks on schedule. Phase summaries include measured verification times when available, test counts and short failure excerpts.
+
 ## 0.36.0
 
 - `gsdt-doctor` groups findings by section, shows shared fixes once and summarizes passed checks, findings and warnings. Long messages wrap beneath their diagnostic codes.

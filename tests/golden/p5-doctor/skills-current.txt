@@ -93,7 +93,7 @@ base = develop
 ### Phase 2: Two
 
 ### skills/gsdt-batch/SKILL.md
-<12299 chars sha1 28dce45218b304f3da42d56b40e474a039b9aeb8>
+<12374 chars sha1 4bc2fd13f11200b93aa100ea9a34ddaa1992ed61>
 ### skills/gsdt-compact/SKILL.md
 <3561 chars sha1 9d27b099437428030029bc9cce0c2918b43abb44>
 ### skills/gsdt-compact/guide.md
@@ -133,7 +133,7 @@ and `patterns`. Apply the guidance to the task and record justified exceptions.
 ### skills/gsdt-flow/SKILL.md
 <12263 chars sha1 2aecb1b732519185d510134a6beb5bef866c5c2e>
 ### skills/gsdt-flow/steps.md
-<26772 chars sha1 303641f0aea350ea04ad3f0b1cf2a822c4599a0b>
+<30032 chars sha1 8df8ad98763fbe7aeea9d794d2b97062d5c08a03>
 ### skills/gsdt-idea/SKILL.md
 <5185 chars sha1 798d9436ec0623b6ee7b0e93424e77fc4f72e9d9>
 ### skills/gsdt-stack/SKILL.md
