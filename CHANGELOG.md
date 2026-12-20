@@ -7,6 +7,13 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.36.0
+
+- `gsdt-doctor` groups findings by section, shows shared fixes once and summarizes passed checks, findings and warnings. Long messages wrap beneath their diagnostic codes.
+- `gsdt-update --check` compares installed and available versions for the toolkit and each configured agent. Unreachable services now show an incomplete check. During updates you can follow download progress, checksum verification and version changes.
+- Both commands use color automatically in terminals. Use `--color` or `--no-color` to capture the terminal layout. Set `NO_COLOR=1` to disable automatic color. Piped output defaults to plain lines.
+- `gsdt-doctor --json` now returns a single JSON object even when a T020 planning conflict has extra repair details.
+
 ## 0.35.1
 
 - Plan review stays open when Claude returns only a login prompt, even if the command exits successfully or a plan heading appears above the prompt. Recovery still accepts a real finding that quotes the message.
