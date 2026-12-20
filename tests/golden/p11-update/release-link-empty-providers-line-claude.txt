@@ -4,7 +4,7 @@ rc=0
 installed : 1.0.0  (<R>/release/share/gsd-toolkit/releases/1.0.0)
 latest    : unknown (GitHub not reachable)  (acme/gsd-toolkit)
 gsd-core  : claude 1.2.0, latest 1.2.0
-✔ up to date
+⚠ check incomplete
 --stderr--
 --install.sh--
 --npm--

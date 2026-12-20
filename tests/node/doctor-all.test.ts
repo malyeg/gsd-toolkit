@@ -86,6 +86,10 @@ describe('doctor --all', () => {
     const before = readFileSync(REG, 'utf8');
     const mtime = statSync(REG).mtimeMs;
     const r = all([]);
+    assert.doesNotMatch(r.out, /\x1b/);
+    const color = all(['--color']);
+    assert.match(color.out, /\x1b\[31m✖/);
+    assert.equal(strip(color.out), all(['--no-color']).out);
     const o = strip(r.out);
     assert.equal(r.status, 1, o);
     assert.match(o, /✔ good\s+ok · no knowledge base\s+/);

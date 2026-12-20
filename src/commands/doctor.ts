@@ -8,7 +8,6 @@
 // commits. See bin/gsdt-doctor's header for the finding codes.
 //
 // Quirks kept on purpose (parity with the bash):
-//  - a failing T020 prints its "      · …" lines to stdout even with --json;
 //  - flow_skip / flow_since compare numbers the awk way (leading number, else 0);
 //  - globs (`<P>-*` dirs, `skills/*`) sort in byte order, bash sorts by locale.
 // Differences (improvements): T062 reads the settings file natively (no python).
@@ -86,6 +85,7 @@ import {
   staleHooks,
   modelValidate,
 } from '../provider.ts';
+import { terminal, type ColorFlag, type Terminal } from '../terminal.ts';
 import { doctorAll } from '../doctor-all.ts';
 import { localFiles, missingIn } from '../local-files.ts';
 import { roadmapAudit, unmarkedDone } from '../roadmap.ts';
@@ -287,11 +287,14 @@ function pn(v: string): string | null {
 
 // ── the doctor ──────────────────────────────────────────────────────────────
 
-type Opts = { repo: string; verbose: boolean; json: boolean; fix: boolean; yes: boolean };
+type Opts = { color?: ColorFlag; repo: string; verbose: boolean; json: boolean; fix: boolean; yes: boolean };
 
 class Doctor {
   readonly pkg = gsdPkg();
   readonly o: Opts;
+  readonly ui: Terminal;
+  private pendingSection = '';
+  private readonly started = Date.now();
   main = '';
   findings = 0;
   fixes: string[] = [];
@@ -309,26 +312,67 @@ class Doctor {
 
   constructor(o: Opts) {
     this.o = o;
+    this.ui = terminal(o.color);
+  }
+
+  // Only print section titles that actually have visible checks.
+  private row(text: string, fix = ''): void {
+    if (fix !== this.pendingFix) this.flushFix();
+    this.pendingFix = fix;
+    if (this.pendingSection) {
+      out(`\n  ${this.ui.bold(this.pendingSection)}\n`);
+      this.pendingSection = '';
+    }
+    out(`  ${text}\n`);
   }
 
   passed = 0;
   pass(m: string): void {
-    if (this.o.verbose) out(`  \x1b[32m✔\x1b[0m ${m}\n`);
-    else this.passed++;
+    this.passed++;
+    if (this.o.verbose) this.row(`${this.ui.green(this.ui.report ? '✓' : '✔')} ${m}`);
   }
-  /** a note that points at something to do in this repo: shown by default */
   note(m: string): void {
     if (this.o.json) this.notesJson.push(`"${jstr(m)}"`);
-    else out(`  • ${m}\n`);
+    else this.row(`• ${m}`);
   }
-  /** an optional tip or plain information: only with --verbose (still in --json "notes") */
   tip(m: string): void {
-    if (this.o.json) this.notesJson.push(`"${jstr(m)}"`);
-    else if (this.o.verbose) out(`  • ${m}\n`);
+    if (this.o.json || this.o.verbose) this.note(m);
   }
   update(name: string, installed: string, latest: string, cmd: string): void {
-    if (!this.o.json) out(`  \x1b[33m↑\x1b[0m ${name} ${installed} installed, ${latest} available — update: ${cmd}\n`);
+    const u = this.ui;
+    if (!this.o.json) this.row(u.report
+      ? `${u.yellow('↑')} ${name}  ${installed} → ${u.yellow(latest)}    ${u.cyan(cmd)}`
+      : `${u.yellow('↑')} ${name} ${installed} installed, ${latest} available — update: ${cmd}`);
     this.updatesJson.push(`{"name":"${jstr(name)}","installed":"${jstr(installed)}","latest":"${jstr(latest)}","fix":"${jstr(cmd)}"}`);
+  }
+  // Wrap prose only. Keep suggested commands intact for copying.
+  private message(text: string): string {
+    const width = this.ui.width - 8;
+    const lines: string[] = [];
+    let line = '';
+    for (const word of text.split(' ')) {
+      if (line && line.length + 1 + word.length > width) {
+        lines.push(line);
+        line = '';
+      }
+      line += (line ? ' ' : '') + word;
+    }
+    return [...lines, line].join('\n          ');
+  }
+  private issue(msg: string, fix: string, code: string, warning: boolean): void {
+    const u = this.ui;
+    if (u.report) {
+      this.row(`${warning ? u.yellow('!') : u.red('✗')} ${u.dim(code)}  ${this.message(msg)}`, fix);
+    } else {
+      this.row(`${warning ? u.yellow('⚠') : u.red('✖')} ${msg} ${u.dim(`→ ${fix} [${code}]`)}`);
+    }
+  }
+  // Print a shared fix once, below all adjacent checks that it addresses.
+  private pendingFix = '';
+  private flushFix(): void {
+    if (!this.pendingFix) return;
+    out(`          ${this.ui.dim('→')} ${this.ui.cyan(this.pendingFix)}\n`);
+    this.pendingFix = '';
   }
   safe(a: string): void {
     if (!this.safeList.includes(a)) this.safeList.push(a);
@@ -356,17 +400,20 @@ class Doctor {
       this.jsonItems.push(`{"code":"${code}","message":"${jstr(msg)}","fix":"${jstr(fix)}"}`);
       return;
     }
-    out(`  \x1b[31m✖\x1b[0m ${msg} \x1b[2m→ ${fix} [${code}]\x1b[0m\n`);
-    if (!this.fixes.includes(fix)) this.fixes.push(fix);
+    this.issue(msg, fix, code, false);
+    if (!this.ui.report && !this.fixes.includes(fix)) this.fixes.push(fix);
   }
   /** a warning: shown in yellow with its fix, in --json "warnings"; not a finding (exit status unchanged) */
   warn(msg: string, fix: string, code: string): void {
     this.warnCount++;
     if (this.o.json) this.warnItems.push(`{"code":"${code}","message":"${jstr(msg)}","fix":"${jstr(fix)}"}`);
-    else out(`  \x1b[33m⚠\x1b[0m ${msg} \x1b[2m→ ${fix} [${code}]\x1b[0m\n`);
+    else this.issue(msg, fix, code, true);
   }
   section(t: string): void {
-    if (this.o.verbose) out(`\n\x1b[1m${t}\x1b[0m\n`);
+    if (this.ui.report) {
+      this.flushFix();
+      this.pendingSection = t === 'repo setup' ? 'Repository setup' : t[0]!.toUpperCase() + t.slice(1);
+    } else if (this.o.verbose) out(`\n${this.ui.bold(t)}\n`);
   }
 
   // ── the run ───────────────────────────────────────────────────────────────
@@ -429,7 +476,16 @@ class Doctor {
     if (mr.ok) DOCTOR_MODEL = mr.value;
     else MODEL_VALID = false;
 
-    if (!o.json) out(`\x1b[1mgsdt-doctor\x1b[0m — ${path.basename(MAIN)}\n${MAIN}\n`);
+    const curR = git(MAIN, ['branch', '--show-current']);
+    const cur = curR.status === 0 ? chomp(curR.stdout) : '';
+    const ui = this.ui;
+    if (!o.json) {
+      if (ui.report) {
+        out(ui.heading('Doctor'));
+        out(`  ${path.basename(MAIN)}${ui.dim(`  ·  ${cur || 'detached HEAD'}  ·  v${gsdVersion()}`)}\n`);
+        if (o.verbose || o.repo) out(`  ${ui.dim(MAIN)}\n`);
+      } else out(`${ui.bold('gsdt-doctor')} — ${path.basename(MAIN)}\n${MAIN}\n`);
+    }
 
     // ── toolkit ─────────────────────────────────────────────────────────────
     section('toolkit');
@@ -886,12 +942,12 @@ class Doctor {
               fail('.planning counters are out of date (a repair recomputes them from the phase folders)', 'gsdt-planning-repair', 'T029');
               if (!o.json) for (const l of ls) if (l.startsWith('  - ')) out(`      · ${l.slice(4)}\n`);
             } else if (!o.json) {
-              for (const l of ls) if (l.startsWith('  - ')) out(`  • ${l.slice(4)}\n`);
+              for (const l of ls) if (l.startsWith('  - ')) this.row(`• ${l.slice(4)}`);
             }
             break;
           case 1:
             fail('.planning contradicts itself (union-merge damage)', 'gsdt-planning-repair', 'T020');
-            for (const l of ls) if (l.startsWith('  • ')) out(`      ·${l.slice(3)}\n`);
+            if (!o.json) for (const l of ls) if (l.startsWith('  • ')) out(`      ·${l.slice(3)}\n`);
             break;
           default:
             tip('.planning has no ROADMAP.md — nothing to check');
@@ -1262,7 +1318,9 @@ class Doctor {
         safe('baseref');
         fail(
           `worktree.baseRef is not set (in:${bad.map((b) => ` ${b}`).join('')}) — /gsd-execute-phase runs a wave's plans one at a time there`,
-          'gsdt-doctor --fix   (adds worktree.baseRef = "head" to .claude/settings.local.json; other keys kept)',
+          ui.report && !o.json
+            ? 'Set worktree.baseRef to "head" in .claude/settings.local.json'
+            : 'gsdt-doctor --fix   (adds worktree.baseRef = "head" to .claude/settings.local.json; other keys kept)',
           'T034',
         );
       } else if (!odd) {
@@ -1292,8 +1350,6 @@ class Doctor {
 
     const BASE = confBase(MAIN);
     this.base = BASE;
-    const curR = git(MAIN, ['branch', '--show-current']);
-    const cur = curR.status === 0 ? chomp(curR.stdout) : '';
     if (cur === BASE) pass(`main checkout is on '${BASE}'`);
     else fail(`main checkout is on '${cur}', not '${BASE}' (gsdt-finish will refuse)`, `git checkout ${BASE}`, 'T031');
 
@@ -1305,7 +1361,9 @@ class Doctor {
 
     // ── verdict ─────────────────────────────────────────────────────────────
     if (instructionProblem) {
+      if (ui.report) section('Instructions');
       fail(instructionProblem.message, instructionProblem.fix, 'T095');
+      this.flushFix();
       this.safeList = [];
       if (!o.json) {
         out('Resolve T095 first, then run gsdt-doctor again.\n');
@@ -1332,15 +1390,31 @@ class Doctor {
       out(s);
       return this.findings === 0 ? 0 : 1;
     }
-    if (!o.verbose && this.passed > 0) out(`  \x1b[32m✔\x1b[0m ${this.passed} check${this.passed === 1 ? '' : 's'} passed (--verbose to list them)\n`);
+    if (ui.report) {
+      this.flushFix();
+      const n = this.findings, w = this.warnCount;
+      const passed = ui.green(`✓ ${this.passed} passed`);
+      const findings = n ? ui.red(`   ✗ ${n} finding${n === 1 ? '' : 's'}`) : '';
+      const warnings = w ? ui.yellow(`   ! ${w} warning${w === 1 ? '' : 's'}`) : '';
+      const clean = ui.green(`✓ All ${this.passed} checks passed`);
+      out(ui.rule);
+      out(`  ${n || w ? passed + findings + warnings : clean}    ${ui.dim(`${((Date.now() - this.started) / 1000).toFixed(1)}s`)}\n`);
+      if (!o.fix && this.safeList.length > 0) {
+        const target = o.repo ? ` --repo '${MAIN.replaceAll("'", "'\\''")}'` : '';
+        out(`  → Review safe fixes    ${ui.cyan(`gsdt-doctor --fix${target}`)}\n`);
+      }
+      if (!o.fix) return n ? 1 : 0;
+    } else if (!o.verbose && this.passed > 0) {
+      out(`  ${ui.green('✔')} ${this.passed} check${this.passed === 1 ? '' : 's'} passed (--verbose to list them)\n`);
+    }
     out('\n');
     // ── --fix: run the safe actions, then check again ───────────────────────
     if (o.fix) {
       if (this.safeList.length === 0) {
-        if (this.findings !== 0) out('--fix: none of these findings has a safe automatic fix — run the commands below.\n');
+        if (this.findings !== 0) out(`--fix: none of these findings has a safe automatic fix — run the commands ${ui.report ? 'above' : 'below'}.\n`);
       } else {
         const ordered = ['prune', 'unlock', 'track', 'migrate', 'chmod', 'init', 'repair', 'baseref'].filter((a) => this.safeList.includes(a) && !(WIN && a === 'chmod'));
-        out(`\x1b[1m--fix will run (in ${MAIN}):\x1b[0m\n`);
+        out(`${ui.bold(`--fix will run (in ${MAIN}):`)}\n`);
         for (const a of ordered) out(`  ${this.safeLabel(a)}\n`);
         let answer = 'n';
         if (o.yes) answer = 'y';
@@ -1352,13 +1426,13 @@ class Doctor {
           for (const a of ordered) {
             out(`\n▶ ${this.safeLabel(a).replace(/ +\(.*/, '')}\n`);
             if (!this.runSafe(a)) {
-              out('\x1b[31m✖ that fix failed — stopping; nothing after it ran\x1b[0m\n');
+              out(ui.red('✖ that fix failed — stopping; nothing after it ran') + '\n');
               return 1;
             }
           }
           out('\n');
           out('Checking again:\n');
-          const rc = runInheritSelf('doctor', ['--repo', REPO]);
+          const rc = runInheritSelf('doctor', ['--repo', REPO, ...(o.color ? [o.color] : [])]);
           out('\n');
           const changed = lineList(git(MAIN, ['status', '--short']).stdout);
           if (changed.length === 0) {
@@ -1373,15 +1447,16 @@ class Doctor {
       }
       out('\n');
     }
+    if (ui.report) return this.findings ? 1 : 0;
     if (this.findings === 0) {
       const nw = this.warnCount;
-      out(`\x1b[32m✔ no findings\x1b[0m${nw > 0 ? ` (${nw} warning${nw === 1 ? '' : 's'} above)` : ''}\n`);
+      out(`${ui.green('✔ no findings')}${nw > 0 ? ` (${nw} warning${nw === 1 ? '' : 's'} above)` : ''}\n`);
       if (!o.fix && this.safeList.length > 0) {
         out('(gsdt-doctor --fix can tidy the notes above)\n');
       }
       return 0;
     }
-    out(`\x1b[31m${this.findings} finding(s).\x1b[0m Run:\n\n`);
+    out(`${ui.red(`${this.findings} finding(s).`)} Run:\n\n`);
     const top = git('.', ['rev-parse', '--show-toplevel']);
     if ((top.status === 0 ? chomp(top.stdout) : '') !== MAIN) out(`  cd ${MAIN}\n`);
     for (const f of this.fixes) out(`  ${f}\n`);
@@ -1830,6 +1905,11 @@ export function main(argv: string[]): number {
         o.repo = argv[i + 1] as string;
         i += 2;
         break;
+      case '--color':
+      case '--no-color':
+        o.color = a;
+        i++;
+        break;
       case '--quiet': // the default now; kept so old scripts keep working
       case '-q':
         o.verbose = false;
@@ -1871,7 +1951,7 @@ export function main(argv: string[]): number {
   if (all) {
     if (o.fix) return die("--all is read-only and doesn't mix with --fix — run gsdt-doctor --fix in one repo");
     if (o.repo !== '') return die("--all and --repo don't mix");
-    return doctorAll(folders, o.json);
+    return doctorAll(folders, o.json, terminal(o.color));
   }
   if (o.json) o.verbose = false; // --json is one object, whatever else is asked
   try {

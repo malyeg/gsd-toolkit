@@ -36,6 +36,8 @@ Options:
                  full report). By default doctor prints findings, available
                  updates, the notes that point at something to do in this
                  repo, and one line counting the checks that passed.
+  --color        show the colored terminal report, even through a pipe
+  --no-color     show the same report without colors (also honors NO_COLOR)
   --quiet, -q    accepted and ignored: the default output is the quiet one
   --fix          after the check, run the SAFE fixes it found — shown first,
                  then asked (y/N) — and check again. Safe = mechanical and
@@ -145,6 +147,8 @@ Options:
                  full report). By default doctor prints findings, available
                  updates, the notes that point at something to do in this
                  repo, and one line counting the checks that passed.
+  --color        show the colored terminal report, even through a pipe
+  --no-color     show the same report without colors (also honors NO_COLOR)
   --quiet, -q    accepted and ignored: the default output is the quiet one
   --fix          after the check, run the SAFE fixes it found — shown first,
                  then asked (y/N) — and check again. Safe = mechanical and

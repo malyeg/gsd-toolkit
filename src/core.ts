@@ -6,6 +6,7 @@
 import { spawnSyncX as spawnSync } from './spawn.ts';
 import { readFileSync } from 'node:fs';
 import { GSD_CORE_INSTALL, commandOnPath, isExec } from './common.ts';
+import type { Terminal } from './terminal.ts';
 import { out } from './stdio.ts';
 import { versionGt } from './version.ts';
 
@@ -33,12 +34,16 @@ export function coreVersion(provider: string): string {
 
 /**
  * gsd_core_sync — install: only where there is none. update: also where it is
- * older than `latest` ('' = unknown). Never fails: a failed or impossible run
- * prints the command to run.
+ * older than `latest` ('' = unknown). A failed or impossible run prints the
+ * recovery command and returns false for the summary. Sync is best effort.
  */
-export function coreSync(provider: string, mode: 'install' | 'update', latest = ''): void {
+export function coreSync(provider: string, mode: 'install' | 'update', latest = '', ui?: Terminal): boolean {
   const d = coreDir(provider);
-  if (d === null) return;
+  if (d === null) return true;
+  const report = (text: string, ok: boolean): boolean => {
+    out(text);
+    return ok;
+  };
   // --config-dir only when the agent's dir is moved
   const moved = provider === 'claude' ? nz(process.env.CLAUDE_CONFIG_DIR) : nz(process.env.CODEX_HOME);
   const args = [`--${provider}`, '--global', '--profile=full', ...(moved !== undefined ? ['--config-dir', d] : [])];
@@ -49,18 +54,28 @@ export function coreSync(provider: string, mode: 'install' | 'update', latest = 
   if (have !== '') {
     did = 'updated';
     act = 'updating';
-    if (mode === 'install') return out(`• ${provider} already has gsd-core ${have}\n`);
-    if (latest === '') return out(`• ${provider} gsd-core ${have} — the latest is unknown (offline?); later: ${cmd}\n`);
-    if (!versionGt(latest, have)) return out(`✔ ${provider} gsd-core ${have} is the latest\n`);
+    if (mode === 'install') return report(`• ${provider} already has gsd-core ${have}\n`, true);
+    if (latest === '') return report(`• ${provider} gsd-core ${have} — the latest is unknown (offline?); later: ${cmd}\n`, false);
+    if (!versionGt(latest, have)) {
+      if (!ui) out(`✔ ${provider} gsd-core ${have} is the latest\n`);
+      return true;
+    }
   }
-  if (commandOnPath('npx') === null) return out(`⚠ gsd-core not ${did} for ${provider}: no npx (install Node.js), then run:  ${cmd}\n`);
-  out(`▶ ${act} gsd-core for ${provider}${have !== '' ? ` (${have} → ${latest})` : ''}…\n`);
+  if (commandOnPath('npx') === null) return report(`${ui ? ui.yellow('  !') : '⚠'} gsd-core not ${did} for ${provider}: no npx (install Node.js), then run:  ${cmd}\n`, false);
+  out(`${ui ? ui.cyan('  →') : '▶'} ${act} gsd-core for ${provider}${have !== '' ? ` (${have} → ${latest})` : ''}…\n`);
   const r = spawnSync('npx', ['-y', '--package=@opengsd/gsd-core@latest', '--', 'gsd-core', ...args], {
     stdio: ['ignore', 'pipe', 'pipe'],
     encoding: 'utf8',
   });
   const text = `${r.stdout ?? ''}${r.stderr ?? ''}`;
   if (text !== '') for (const line of text.split('\n').slice(0, text.endsWith('\n') ? -1 : undefined)) out(`  ${line}\n`);
-  if (r.status === 0 && isExec(`${d}/gsd-core/bin/gsd_run`)) out(`✔ ${provider} gsd-core ${coreVersion(provider)} → ${d}\n`);
-  else out(`⚠ gsd-core for ${provider} not ${did} (see above); run:  ${cmd}\n`);
+  const ok = r.status === 0 && isExec(`${d}/gsd-core/bin/gsd_run`);
+  if (!ok) return report(`${ui ? ui.yellow('  !') : '⚠'} gsd-core for ${provider} not ${did} (see above); run:  ${cmd}\n`, false);
+  const installed = coreVersion(provider);
+  if (!ui) return report(`✔ ${provider} gsd-core ${installed} → ${d}\n`, true);
+  if (!installed || versionGt(latest, installed)) {
+    const expected = latest ? `expected ${latest}` : 'version unavailable';
+    return report(`  ${ui.yellow('!')} ${provider} gsd-core ${installed || 'unknown'} (${expected})\n    ${ui.cyan(cmd)}\n`, false);
+  }
+  return report(`  ${ui.green('✓')} ${provider} gsd-core ${installed}\n`, true);
 }

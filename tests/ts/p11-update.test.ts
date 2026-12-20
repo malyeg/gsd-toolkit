@@ -52,7 +52,7 @@ case "$1 $2" in
   *) exit 1 ;;
 esac`,
 );
-stub('npx', 'echo "$*" >> "$STUB/npx.log"\nmkdir -p "$HOME/.claude/gsd-core/bin"\n[ -f "$HOME/.claude/gsd-core/bin/gsd_run" ] || { printf "#!/bin/sh\\n" > "$HOME/.claude/gsd-core/bin/gsd_run"; chmod +x "$HOME/.claude/gsd-core/bin/gsd_run"; }\nprintf "1.2.0\\n" > "$HOME/.claude/gsd-core/VERSION"');
+stub('npx', '[ -z "$NPX_FAIL" ] || exit 1\necho "$*" >> "$STUB/npx.log"\nmkdir -p "$HOME/.claude/gsd-core/bin"\n[ -f "$HOME/.claude/gsd-core/bin/gsd_run" ] || { printf "#!/bin/sh\\n" > "$HOME/.claude/gsd-core/bin/gsd_run"; chmod +x "$HOME/.claude/gsd-core/bin/gsd_run"; }\nprintf "1.2.0\\n" > "$HOME/.claude/gsd-core/VERSION"');
 
 let seq = 0;
 type Scn = {
@@ -253,7 +253,7 @@ test('npm: --check on the latest, and with GitHub unreachable', () => {
   const a = npmRun(['--check'], { latest: '1.0.0' });
   assert.match(a.out, /✔ up to date\n$/);
   const b = npmRun(['--check'], {});
-  assert.match(b.out, /latest    : unknown \(GitHub not reachable\)  \(acme\/gsd-toolkit\)\n✔ up to date\n$/);
+  assert.match(b.out, /latest    : unknown \(GitHub not reachable\)  \(acme\/gsd-toolkit\)\n⚠ check incomplete\n$/);
 });
 test('npm: update downloads the release .tgz, checks it, npm installs it, then the new package setup', () => {
   const r = npmRun([], { latest: '1.1.0', release: '1.1.0' });
@@ -465,4 +465,91 @@ test('notice: offline keeps the old value and waits a day (the file is touched)'
   while (Date.now() - t0 < 8000 && Date.now() - statSync(f).mtimeMs > 3600 * 1000) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
   assert.equal(readOr(f), '9.0.0\n', 'the old value stays');
   assert.ok(Date.now() - statSync(f).mtimeMs < 3600 * 1000, 'touched, so the next check waits a day');
+});
+
+test('terminal check aligns versions and counts toolkit and provider updates without installing', () => {
+  const sc = { latest: '1.1.0', core: true, haveCore: '1.2.0', npmCore: '1.2.0', manifest: 'providers\tclaude,codex\n' };
+  const r = npmRun(['--color', '--check'], sc);
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /\x1b\[1mUpdate/);
+  assert.match(r.out, /\x1b\[32m✓ Current/);
+  assert.match(r.out, /\x1b\[33m↑ Available/);
+  assert.match(r.out, /\x1b\[36mgsdt-update/);
+  assert.doesNotMatch(r.out, /\r/);
+  const text = r.out.replace(/\x1b\[[0-9;]*m/g, '');
+  assert.match(text, /Component +Installed +Latest +Status/);
+  assert.match(text, /gsd-core · Claude +1\.2\.0 +1\.2\.0 +✓ Current/);
+  assert.match(text, /gsd-core · Codex +not installed +1\.2\.0/);
+  assert.match(text, /2 updates available/);
+  assert.equal(npmRun(['--no-color', '--check'], sc).out, text);
+  assert.ok(!text.includes(NPMPKG));
+  assert.ok(npmRun(['--verbose', '--check'], sc).out.includes(NPMPKG));
+  assert.equal(r.setup + r.npx, '');
+  assert.doesNotMatch(r.npm, /install/);
+});
+
+test('incomplete checks never claim success when GitHub or npm is offline', () => {
+  for (const sc of [{}, { latest: '1.0.0', core: true, haveCore: '1.2.0' }]) {
+    for (const flags of [[], ['--no-color']]) {
+      const r = npmRun(['--check', ...flags], sc);
+      assert.equal(r.rc, 0, r.err);
+      assert.doesNotMatch(r.out, /up to date/);
+      assert.match(r.out, /[Cc]heck incomplete/);
+    }
+  }
+});
+
+test('terminal update reports completed steps only after success', () => {
+  const sc = { latest: '1.1.0', release: '1.1.0' };
+  const r = npmRun(['--no-color'], sc);
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /✓ Verified checksum[\s\S]*✓ Update complete[\s\S]*1\.0\.0 → 1\.1\.0/);
+  for (const fail of [{ releaseSums: 'bad' as const }, { npmInstallRc: 4 }, { env: { SETUP_RC: '7' } }]) {
+    const bad = npmRun(['--color'], { ...sc, ...fail });
+    assert.equal(bad.rc, 1);
+    assert.doesNotMatch(bad.out, /Update complete/);
+    assert.match(bad.err, /\x1b\[31m/);
+  }
+});
+
+test('terminal checkout and pinned versions give the correct action', () => {
+  const git = runSide('copy', 'direct', ['--color', '--check'], { latest: '1.1.0' }, true);
+  assert.match(git.out, /git checkout/);
+  assert.doesNotMatch(git.out, /Run .*gsdt-update/);
+  const pin = npmRun(['--no-color', '--version', '0.9.0'], { latest: '1.1.0', release: '0.9.0' });
+  assert.match(pin.out, /1\.0\.0 → 0\.9\.0/);
+  assert.doesNotMatch(pin.out, /up to date/);
+});
+
+test('a failed core update does not claim completion or change the best-effort exit code', () => {
+  const r = npmRun(['--color'], { latest: '1.0.0', haveCore: '1.0.0', core: true, npmCore: '1.2.0', env: { NPX_FAIL: '1' } });
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /not updated/);
+  assert.doesNotMatch(r.out, /Update complete/);
+});
+
+test('only an interactive terminal gets automatic color and progress, including at narrow widths', () => {
+  const c = ctx({ latest: '1.1.0', release: '1.1.0' });
+  const entry = pathToFileURL(path.join(NPMPKG, 'src/launch.mjs')).href;
+  const tty = (env: Record<string, string>) => exec(process.execPath, ['--input-type=module', '-e',
+    `Object.assign(process.stdout, { isTTY: true, columns: 48 });
+     process.argv = [process.execPath, 'launch.mjs', 'update'];
+     await import(${JSON.stringify(entry)});`], { ...c.env, TERM: 'xterm', ...env });
+  const result = tty({});
+  assert.equal(result.rc, 0, result.err);
+  assert.match(result.out, /⠋.*Downloading/);
+  assert.doesNotMatch(result.out, /Component +Installed/);
+  for (const env of [{ NO_COLOR: '1' }, { TERM: 'dumb' }]) {
+    const plain = tty(env);
+    assert.equal(plain.rc, 0);
+    assert.match(plain.out, /Update complete/);
+    assert.doesNotMatch(plain.out, /[\x1b\r]/);
+  }
+});
+
+test('a successful npx exit with a stale installed version is not a verified update', () => {
+  const r = npmRun(['--color'], { latest: '1.0.0', core: true, haveCore: '1.0.0', npmCore: '1.3.0' });
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /expected 1\.3\.0/);
+  assert.doesNotMatch(r.out, /✓.*claude gsd-core|Update complete/);
 });

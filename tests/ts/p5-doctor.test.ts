@@ -127,6 +127,8 @@ function runBin(c: Ctx, sc: Sc, argv: string[], cwd: string): Promise<{ out: str
     PATH = fd;
   }
   const env: Record<string, string> = {
+    // Keep checking the historical ANSI line transcripts in this suite.
+    CLICOLOR_FORCE: '1',
     HOME: c.home,
     XDG_CONFIG_HOME: path.join(c.home, '.config'),
     PATH,

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { readRepos, reposPath, scanFolder } from './repos.ts';
 import { readSessions, yourTurn } from './sessions.ts';
 import { selfArgv, spawnSyncX } from './spawn.ts';
+import type { Terminal } from './terminal.ts';
 import { err, out } from './stdio.ts';
 
 /** doctor --json "domain" (docs/plan-gsdt-domain.md §10) */
@@ -36,7 +37,7 @@ function codes(c: string[]): string {
   return [...n].map(([k, v]) => (v > 1 ? `${k}×${v}` : k)).join(', ');
 }
 
-export function doctorAll(folders: string[], json: boolean): number {
+export function doctorAll(folders: string[], json: boolean, ui: Terminal): number {
   const paths: string[] = [];
   const add = (p: string): void => {
     if (!paths.includes(p)) paths.push(p);
@@ -68,10 +69,11 @@ export function doctorAll(folders: string[], json: boolean): number {
     out(`${JSON.stringify(rows.map((r) => ({ repo: r.repo, path: r.path, findings: r.findings, warnings: r.warnings, ...(r.domain !== undefined ? { domain: r.domain } : {}), ...(r.error !== undefined ? { error: r.error } : {}) })))}\n`);
     return bad === 0 ? 0 : 1;
   }
+  if (ui.report) out(ui.heading('Doctor · Repositories'));
   const w = Math.max(0, ...rows.map((r) => r.repo.length));
   for (const r of rows) {
     const ok = r.findings.length === 0 && r.error === undefined;
-    const mark = !ok ? '\x1b[31m✖\x1b[0m' : r.warnings.length > 0 ? '\x1b[33m⚠\x1b[0m' : '\x1b[32m✔\x1b[0m';
+    const mark = !ok ? ui.red('✖') : r.warnings.length > 0 ? ui.yellow('⚠') : ui.green('✔');
     const parts: string[] = [];
     if (r.findings.length > 0) parts.push(`${r.findings.length} finding${r.findings.length === 1 ? '' : 's'}: ${codes(r.findings)}`);
     if (r.warnings.length > 0) parts.push(`${r.warnings.length} warning${r.warnings.length === 1 ? '' : 's'}: ${codes(r.warnings)}`);
@@ -81,7 +83,7 @@ export function doctorAll(folders: string[], json: boolean): number {
     const kb = d === undefined || r.error !== undefined ? '' : !d.seeded ? ' · no knowledge base' : d.disputed.length > 0 ? ` · ${d.disputed.length} disputed` : '';
     // Claude and Codex sessions of this repo where it is the user's move (noted on this machine by the gsdt-notify hooks)
     const turn = readSessions(r.path).filter(yourTurn).length;
-    out(`${mark} ${r.repo.padEnd(w)}  ${what}${kb}${turn > 0 ? ` · ${turn} session${turn === 1 ? '' : 's'} waiting on you (gsdt-list)` : ''}  \x1b[2m${r.path}\x1b[0m\n`);
+    out(`${mark} ${r.repo.padEnd(w)}  ${what}${kb}${turn > 0 ? ` · ${turn} session${turn === 1 ? '' : 's'} waiting on you (gsdt-list)` : ''}  ${ui.dim(r.path)}\n`);
   }
   out(`\n${rows.length} repo${rows.length === 1 ? '' : 's'}, ${bad} with findings${warned > 0 ? `, ${warned} with warnings only` : ''} — run gsdt-doctor in a repo for details\n`);
   if (folders.length > 0) out('(repos are added to the list automatically by gsdt-start / gsdt-init; --all never writes it)\n');

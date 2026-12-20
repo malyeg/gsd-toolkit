@@ -11,6 +11,9 @@ Usage:
   gsdt-update --check           print the installed and latest versions only
   gsdt-update --version <X.Y.Z> install that release (also to go back)
   gsdt-update --no-core         leave gsd-core as it is
+  gsdt-update --verbose         include the install path and release source
+  gsdt-update --color           show the colored report even through a pipe
+  gsdt-update --no-color        show the report without colors
 
 gsd-core is updated for each agent the install chose (claude, codex), with
 the full skill profile; an agent without it gets it.

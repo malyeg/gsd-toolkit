@@ -189,3 +189,33 @@ test('todos waiting in .planning/todos/pending: a note by default and in --json 
   const j = JSON.parse(run(['--json']).out) as { notes: string[]; findings?: unknown[] };
   assert.ok(j.notes.includes(msg));
 });
+
+test('terminal doctor groups issues, highlights fixes once and keeps JSON and pipes plain', () => {
+  const { run } = world();
+  const colored = run(['--color']);
+  assert.equal(colored.rc, 1);
+  assert.match(colored.out, /\x1b\[1mDoctor/);
+  assert.match(colored.out, /\x1b\[31m✗.*T012/);
+  assert.match(colored.out, /\x1b\[33m!.*T092/);
+  assert.match(colored.out, /\x1b\[36mgsdt-init/);
+  const text = plain(colored.out);
+  assert.match(text, /Repository setup[\s\S]*Planning[\s\S]*✓ \d+ passed +✗ \d+ findings +! \d+ warnings/);
+  assert.match(text, /T012[^→]*✗ T013[^→]*✗ T014[^→]*→ gsdt-init\n/);
+  assert.match(text, /gsdt-doctor --fix --repo '/);
+  assert.doesNotMatch(text, /finding\(s\)\. Run/);
+  assert.match(text, /T034 [^\n]*\n {10}[^\s→]/, 'long findings hang below the message, clear of the code');
+  assert.equal((text.match(/gsdt-doctor --fix/g) ?? []).length, 1, 'show the shared safe command only once');
+  const withoutTiming = (s: string) => s.replace(/\d+\.\ds\n/g, '<time>\n');
+  assert.equal(withoutTiming(run(['--no-color']).out), withoutTiming(text));
+  assert.doesNotMatch(run([]).out, /\x1b/);
+  assert.equal(run(['--json', '--color']).out, run(['--json']).out);
+  assert.match(run(['-v', '--no-color']).out, /✓ no stale worktree records/);
+});
+
+test('doctor returns one JSON object even when T020 has repair details', () => {
+  const { repo, run } = world();
+  writeFileSync(path.join(repo, '.planning/ROADMAP.md'), '# Roadmap\n\n- [ ] **Phase 1: One**\n- [x] **Phase 1: One**\n\n### Phase 1: One\n');
+  const result = run(['--json']);
+  assert.ok(JSON.parse(result.out).findings.some((f: { code: string }) => f.code === 'T020'));
+  assert.match(run(['--no-color']).out, /duplicate checklist entry/);
+});

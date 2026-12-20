@@ -156,7 +156,7 @@ Python, Perl and `jq` are not used at runtime. `curl` is optional, as listed.
 | `gsdt-board` | Search repos, phases and sessions. Refreshes every 15 seconds while visible. Ctrl-C stops it. `--attention` prints a terminal report with the oldest questions first. |
 | `gsdt-finish` | Tests, merges into the base branch, pushes, then removes the worktree and branch. `--pr` opens a GitHub PR instead. |
 | `gsdt-doctor` | Checks the repo's setup and names the fix for each finding. Prints findings, newer versions and notes that need action, plus one line counting the checks that passed; `--verbose` lists them all. `--json` for CI; `--fix` runs the safe fixes (incl. `git worktree prune` for stale worktree records) after asking. |
-| `gsdt-update` | Installs the latest toolkit from npm and the latest gsd-core. `--check` only compares. |
+| `gsdt-update` | Installs the latest toolkit release from GitHub and updates gsd-core. `--check` compares versions. `--verbose` includes the installation path and release source. |
 
 Both views are read-only. Reply in the named session. For claimed phases
 the queue suggests a recovery check. For phase 7, run `gsdt-list --recover 7`
@@ -409,6 +409,14 @@ gsdt-update --check            # installed vs latest
 gsdt-update                    # the latest toolkit + gsd-core
 gsdt-update --version 0.11.0    # a given version; going back works too
 ```
+
+In a terminal, `gsdt-update --check` compares versions for the toolkit and each
+configured agent. If GitHub or npm is unreachable, the report marks unverified
+versions. `gsdt-doctor` groups findings by section and shows fixes alongside
+them. Both commands use color automatically. Set `NO_COLOR=1` to turn it off.
+Pipes keep the line-oriented output by default. Use `--color` or `--no-color`
+to capture the terminal layout with or without color. For automation, use
+`gsdt-doctor --json`.
 
 `gsdt-update` finds the latest release on GitHub, downloads its `.tgz` and
 `SHA256SUMS`, checks the checksum, runs `npm install -g` on the file, and then
