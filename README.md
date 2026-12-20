@@ -345,9 +345,29 @@ All logic lives in the installed toolkit. A repo carries only:
   Git for Windows' `sh` runs them on Windows.
 - **`.gitattributes`** and a `post-merge` hook: the planning merge driver
   and repair.
-- **`scripts/gsdt-premerge-check.sh`** (optional, yours): extra checks before
-  each merge. Without it, `gsdt-finish` runs the project's tests. It needs
-  the exec bit on macOS/Linux; on Windows it runs through `sh` and needs none.
+- **`scripts/gsdt-premerge-check.sh`** is an optional [custom validation
+  hook](#custom-validation-hook). Without it, `gsdt-finish` runs the project's
+  tests.
+
+### Custom validation hook
+
+`gsdt-finish` runs `scripts/gsdt-premerge-check.sh <branch> <base>` before
+merging and again before pushing. Set `premerge` in `.gsd.conf` to use a
+different script. Make it executable on macOS and Linux. Windows runs it
+through Git's `sh`. A nonzero exit stops the finish and keeps the worktree.
+
+The hook receives two environment variables on each call.
+
+| `GSDT_VALIDATION_STAGE` | `GSDT_VALIDATION_DIR` (absolute path) | Hook working directory |
+| --- | --- | --- |
+| `before-merge` | Checkout of the phase or batch branch at its tip | Main checkout |
+| `combined` | Detached checkout of the merge result, including any remote changes merged on a push retry | Same as `GSDT_VALIDATION_DIR` |
+
+Use `git -C "$GSDT_VALIDATION_DIR" rev-parse HEAD` to identify the commit
+under test. The branch argument stays the same even when Git detaches the
+worktree, so looking up the branch in `git worktree list` can miss the merge.
+If the original worktree was removed, the toolkit supplies temporary
+checkouts. Read the directory on each invocation.
 
 ## Install
 

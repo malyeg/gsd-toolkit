@@ -148,7 +148,7 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 | `base` | Base branch; detect develop, main, then current branch |
 | `wtdir` | Sibling worktree directory; default `<repo>-worktrees` |
 | `install` | Dependency install command; detect lockfile; `none` disables; run through `sh` (Git for Windows' on Windows) |
-| `premerge` | Validation script; default `scripts/gsdt-premerge-check.sh`; runs through `sh` on Windows (no exec bit needed there); `none` disables the script, not test fallback |
+| `premerge` | [Custom validation hook](../README.md#custom-validation-hook) (default `scripts/gsdt-premerge-check.sh`). Receives `GSDT_VALIDATION_STAGE` and `GSDT_VALIDATION_DIR`. Windows runs it through `sh`. Set `none` to use the test fallback. |
 | `test` | Test command; detected by project type, `none` skips tests; run through `sh` the same way |
 | `flow` | `strict` enables prerequisite checks; unset preserves legacy non-strict behavior |
 | `flow_since` | Minimum phase included in doctor's historical flow-debt report |

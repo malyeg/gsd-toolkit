@@ -7,6 +7,10 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Unreleased
+
+- Custom pre-merge scripts now receive `GSDT_VALIDATION_STAGE` and `GSDT_VALIDATION_DIR` so they can check the branch before merging and the actual merge result before each push, even when Git detaches the worktree.
+
 ## 0.37.0
 
 - `gsdt-flow` asks planners to explain why each plan must wait and to group independent plans in the earliest safe wave. They check shared files, deletions and test data, then compare their proposal with the schedule GSD Core computes from `depends_on`.

@@ -225,7 +225,13 @@ describe('finish: branch rejection, remote sync, push race, combined-tree valida
     gitOk(W, ['clone', '-q', '-b', 'main', remote, racer]);
     write(path.join(racer, 'reject-combined'), 'bad\n');
     commit(racer, 'concurrent');
-    write(path.join(R, 'scripts', 'gsdt-premerge-check.sh'), '#!/bin/sh\ntest ! -f reject-combined\n', 0o755);
+    write(path.join(R, 'scripts', 'gsdt-premerge-check.sh'), `#!/bin/sh
+echo "hook-stage=$GSDT_VALIDATION_STAGE"
+if [ -f reject-combined ]; then
+  test -f "$GSDT_VALIDATION_DIR/reject-combined" && echo "retry tree visible"
+  exit 1
+fi
+`, 0o755);
     commit(R, 'validator');
     gitOk(R, ['push', '-q', 'origin', 'main']);
     gitOk(racer, ['pull', '-q', '--no-rebase', 'origin', 'main']);
@@ -241,12 +247,55 @@ describe('finish: branch rejection, remote sync, push race, combined-tree valida
       gsdt('gsdt-wt-finish', ['1'], { cwd: R, env: { RACE_MARKER: fwd(path.join(W, 'raced')), RACE_CHECKOUT: fwd(racer) } }),
     );
     has('validation failed on the combined tree after the remote retry', r.out, 'validation failed (combined tree after remote retry)');
+    is('the retry reuses the combined stage', r.stdout.match(/^hook-stage=.*/gm)?.join(','), 'hook-stage=before-merge,hook-stage=combined,hook-stage=combined');
+    has('validation directory includes the concurrent change', r.stdout, 'retry tree visible');
+    is('the phase is reattached after failure', gitOut(phase, ['branch', '--show-current']), 'phase-1-feature');
     ok('phase worktree retained', isDir(phase));
     ok('the feature did not reach the remote', git(W, ['--git-dir', remote, 'cat-file', '-e', 'main:feature']).status !== 0);
   });
 });
 
 describe('finish: tests run against combined code', () => {
+  for (const removed of [false, true]) {
+    it(`premerge hook receives the validation stage and tree with a ${removed ? 'removed' : 'nonstandard'} worktree`, () => {
+      const repo = repoWithCommit(path.join(W, `hook-${removed}`));
+      const wt = path.join(W, `phase elsewhere ${removed}`);
+      write(path.join(repo, 'scripts', 'gsdt-premerge-check.sh'), `#!/bin/sh
+set -eu
+echo "stage=$GSDT_VALIDATION_STAGE args=$*"
+dir="$GSDT_VALIDATION_DIR"
+test -f "$dir/feature"
+case "$GSDT_VALIDATION_STAGE" in
+  before-merge)
+    test -d .git
+    test ! -f "$dir/base"
+    test "$(git -C "$dir" rev-parse HEAD)" = "$(git rev-parse "$1")"
+    ;;
+  combined)
+    test -f "$dir/base"
+    test "$(cd "$dir" && pwd -P)" = "$(pwd -P)"
+    test -z "$(git branch --show-current)"
+    ;;
+  *) exit 1 ;;
+esac
+`, 0o755);
+      commit(repo, 'hook');
+      gitOk(repo, ['worktree', 'add', '-qb', 'phase-3-test', wt]);
+      write(path.join(repo, 'base'), '');
+      commit(repo, 'base');
+      write(path.join(wt, 'feature'), '');
+      commit(wt, 'feature');
+      if (removed) gitOk(repo, ['worktree', 'remove', wt]);
+      const r = gsdt('gsdt-wt-finish', ['3'], {
+        cwd: repo, env: { GSDT_VALIDATION_STAGE: 'stale', GSDT_VALIDATION_DIR: 'stale' },
+      });
+      has('before-merge stage and original arguments', r.stdout, 'stage=before-merge args=phase-3-test main');
+      has('combined stage and original arguments', r.stdout, 'stage=combined args=phase-3-test main');
+      is(r.out, r.status, 0);
+      is('temporary trees removed', gitOut(repo, ['worktree', 'list', '--porcelain']).match(/^worktree /gm)?.length, 1);
+    });
+  }
+
   it('test fallback validates combined code and keeps worktree on failure', () => {
     const R = repoWithCommit(path.join(W, 'combined'));
     write(path.join(R, '.gsd.conf'), 'test = sh check.sh\n');

@@ -30,6 +30,8 @@
 // Pre-merge check hook: an executable scripts/gsdt-premerge-check.sh (`premerge = <path>`
 // in .gsd.conf; 'none' disables) runs from the main checkout AFTER the origin sync and
 // BEFORE the merge, as `<script> <branch> <base>`; nonzero aborts with nothing merged.
+// GSDT_VALIDATION_DIR points at the tree to inspect. GSDT_VALIDATION_STAGE is
+// before-merge for the branch and combined for the merge and every push retry.
 // Without that script the project's tests run (`test = <cmd>`, 'none' disables, else
 // detected) in the checkout being validated. The validator runs again on the merged
 // tree (in the phase worktree) after the phase merge and every remote retry, before
@@ -42,7 +44,7 @@
 // Still outside this file: gsdt-planning-repair (found on PATH, as bash did) and
 // the project's own pre-merge script / test command (children).
 import { branchInstructionProblem, incomingInstructionProblem, legacyInstructionProblem } from '../instruction-files.ts';
-import { SH, WIN, normalizePath, selfArgv, spawnSyncX as spawnSync } from '../spawn.ts';
+import { SH, WIN, normalizePath, selfArgv, shellPath, spawnSyncX as spawnSync } from '../spawn.ts';
 import path from 'node:path';
 import {
   acquireLock,
@@ -51,6 +53,8 @@ import {
   commandOnPath,
   findMain,
   finishGates,
+  gateTree,
+  gateTreeDone,
   git,
   GsdExit,
   isDir,
@@ -296,7 +300,8 @@ function run(argv: string[]): number {
   /** validate_finish: false = bash `return 1` (set -e: the command ends with exit 1). Before the merge the script runs in
    *  the main checkout, as it always did; after it, in the merged tree, from that tree's own copy when it has one. */
   const validateFinish = (validationDir: string, stage: string): boolean => {
-    const scriptDir = stage === 'before merge' ? MAIN : validationDir;
+    const beforeMerge = stage === 'before merge';
+    const scriptDir = beforeMerge ? MAIN : validationDir;
     const PREMERGE_PATH = ABS_PREMERGE ? PREMERGE : existsSync(`${scriptDir}/${PREMERGE}`) ? `${scriptDir}/${PREMERGE}` : `${MAIN}/${PREMERGE}`;
     // Windows has no exec bit: the script is run as `sh <script>` there
     if (!WIN && PREMERGE !== 'none' && existsSync(PREMERGE_PATH) && !isExec(PREMERGE_PATH)) {
@@ -306,9 +311,28 @@ function run(argv: string[]): number {
     }
     if (PREMERGE !== 'none' && isExec(PREMERGE_PATH)) {
       out(`▶ pre-merge check (${PREMERGE})…\n`);
-      if ((WIN ? inherit('sh', [PREMERGE_PATH.replace(/\\/g, '/'), BRANCH, BASE], { cwd: scriptDir }) : inherit(PREMERGE_PATH, [BRANCH, BASE], { cwd: scriptDir })) !== 0) {
-        err(`✗ validation failed (${stage}) — not pushing or removing the ${KIND} worktree.\n`);
+      // Only the first call can lack a worktree. A retry must always check the actual merge.
+      const tree = beforeMerge ? gateTree(MAIN, BRANCH, validationDir) : undefined;
+      if (tree && !tree.ok) {
+        err(`✗ could not check out '${BRANCH}' for validation (${stage}) — nothing was merged.\n`);
         return false;
+      }
+      try {
+        const env = {
+          ...process.env,
+          GSDT_VALIDATION_STAGE: beforeMerge ? 'before-merge' : 'combined',
+          GSDT_VALIDATION_DIR: shellPath(path.resolve(tree?.wt ?? validationDir)),
+        };
+        const opts = { cwd: scriptDir, env };
+        const rc = WIN
+          ? inherit('sh', [shellPath(PREMERGE_PATH), BRANCH, BASE], opts)
+          : inherit(PREMERGE_PATH, [BRANCH, BASE], opts);
+        if (rc !== 0) {
+          err(`✗ validation failed (${stage}) — not pushing or removing the ${KIND} worktree.\n`);
+          return false;
+        }
+      } finally {
+        if (tree) gateTreeDone(MAIN, tree);
       }
       return true;
     }
