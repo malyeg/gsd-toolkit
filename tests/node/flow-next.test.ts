@@ -687,6 +687,10 @@ test('the reviewer is never the builder\'s own AI: reviewerFor per session (GSD_
   let o = at('codex');
   assert.deepEqual(vals(o, 'step'), ['review'], o);
   assert.match(o, /not a usable review \(Claude Review — usage limit hit\)/);
+  write(path.join(pd, '07-REVIEWS.md'), '## Claude Review\n\n> [reviewed-without-source-citations] No evidence.\n\nNot logged in · Please run /login\n');
+  o = at('codex');
+  assert.deepEqual(vals(o, 'step'), ['review'], o);
+  assert.match(o, /Claude Review — reviewer not signed in/);
   let long = '## Claude Review\n\n';
   for (let i = 1; i <= 8; i++) long += `finding ${i}: a user who has hit your 5-hour limit sees no reset time\n`;
   write(path.join(pd, '07-REVIEWS.md'), long);

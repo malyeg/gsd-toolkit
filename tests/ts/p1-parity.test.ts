@@ -122,6 +122,19 @@ test('reviewsProblem', () => {
   gold('# missing file\n1');
 });
 
+test('reviewsProblem: Claude login output is not a review', () => {
+  const f = path.join(tmp(), '07-REVIEWS.md');
+  const login = 'Not logged in · Please run /login';
+  const warning = '> [reviewed-without-source-citations] No source evidence.';
+  for (const body of [login, warning + '\n\n' + login]) {
+    write(f, '## Codex Review\nReal findings\n\n## Claude Review\n' + body + '\n');
+    assert.equal(C.reviewsProblem(f, 'claude'), 'Claude Review — reviewer not signed in');
+    assert.equal(C.reviewsProblem(f, 'codex'), null);
+  }
+  write(f, '## Claude Review\nThe sign-in page displays “' + login + '” in English only.\n');
+  assert.equal(C.reviewsProblem(f, 'claude'), null);
+});
+
 test('reviewsProblem: review_provider = agy reads the Antigravity section', () => {
   const dir = tmp();
   const bad = write(path.join(dir, 'bad-REVIEWS.md'), '## Codex Review\nfine review\n\n## Antigravity Review\nAntigravity review failed or returned empty output.\n');

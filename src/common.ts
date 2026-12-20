@@ -431,6 +431,8 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
       lines++;
       const l = asciiLower(line);
       if (GAP_USAGE_LIMIT_RE.test(l)) mark = 'usage limit hit';
+      // Claude can exit successfully with just its login prompt and a Core citation warning.
+      else if (mark === '' && /^not logged in\s*·\s*please run \/login$/.test(l.trim())) mark = 'reviewer not signed in';
       else if (mark === '' && /failed or returned empty|returned empty content/.test(l)) mark = 'reviewer failed';
     }
   }
