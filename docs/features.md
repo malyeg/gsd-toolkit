@@ -21,6 +21,12 @@ The recorder passes through the provider output and saves accounting events as t
 
 Product questions follow the project's domain evidence. Before asking for a material decision, the agent checks approved scope and earlier decisions, then presents the relevant comparison, source and recommendation together. Both rules apply in single-step and `--auto` mode.
 
+## Plan waves within a phase
+
+`gsdt-flow` asks planners to explain each dependency in the plan body and group independent plans in the earliest safe wave. Two plans can work on separate files and still interfere if both tests reset the same database. The existing review checks for both unsafe overlap and unnecessary waits. It shows the proposed waves before the owner decides which changes to accept.
+
+Inspect the guidance with `gsdt-rules step plan` and `gsdt-rules step review`. After saving changed plans, compare the proposed waves with `gsd_run query phase-plan-index <N>`. GSD Core derives the schedule from `depends_on`. Existing project settings determine whether eligible plans can run concurrently. The [wave planning tracker](wave-planning-progress.md) records checks and field results.
+
 ## Focused verification
 
 `gsdt-flow` asks planners to name the smallest reliable command for each behavior and keep broader checks on the project's validation schedule. Executors confirm the intended failure before coding, rerun the test after the fix and check affected callers. For example, if several browser tests depend on a new search label, verify the label first so each remaining test can reach the behavior it covers.

@@ -1489,6 +1489,64 @@ describe('the flow skill stays small: each step\'s text comes from gsdt-rules st
     has('discuss: the brief first', d, 'First read `<P>-BRIEF.md`');
     hasnt('discuss: not the review part', d, 'gsdt-codex-wait');
   });
+  describe('plan waves', () => {
+    const outputs = new Map<string, string>();
+    const guidance = (step: string): string => {
+      const cached = outputs.get(step);
+      if (cached !== undefined) return cached;
+      const result = gsdt('gsdt-rules', ['step', step]);
+      is(step + ' rules exit', result.status, 0);
+      const text = result.stdout.replace(/\s+/g, ' ');
+      outputs.set(step, text);
+      return text;
+    };
+    it('asks for a concrete reason for each dependency in the plans', () => {
+      for (const step of ['plan', 'replan', 'gaps', 'review']) {
+        const rules = guidance(step);
+        has(step + ' preserves Core IDs', rules, /`depends_on`.*full plan ID/);
+        has(step + ' explains the wait', rules, /plan body.*functional.*shared infrastructure.*file conflict.*test conflict/);
+        has(step + ' rejects artificial ordering', rules, 'Plan numbering alone');
+      }
+    });
+    it('groups independent plans while protecting downstream plans and shared resources', () => {
+      for (const step of ['plan', 'replan', 'gaps']) {
+        const rules = guidance(step);
+        has(step + ' groups independent plans', rules, /independent plans.*earliest safe.*`wave`.*downstream/);
+        has(step + ' checks the graph', rules, 'missing, forward or cyclic references');
+        has(step + ' checks edits and deletes', rules, /files_modified.*files_deleted/);
+        has(step + ' checks beyond files', rules, /shared mutable.*test isolation.*uncertain.*apart/);
+        has(step + ' preserves constraints', rules, /completed plans.*verification gates.*execution settings/);
+      }
+    });
+    it('checks the waves Core actually derives from dependencies after saving', () => {
+      for (const step of ['plan', 'replan', 'gaps']) {
+        const rules = guidance(step);
+        has(step + ' orders conflicts explicitly', rules, /required ordering.*`depends_on`/);
+        has(step + ' checks the real schedule', rules, /gsd_run query phase-plan-index <N>.*warnings.*waves/);
+      }
+    });
+    it('keeps the owner review report out of planning and gap execution', () => {
+      for (const step of ['plan', 'gaps']) {
+        hasnt(step + ' has no new review stop', guidance(step), 'At the existing owner stop');
+      }
+    });
+    it('uses the existing independent review and keeps the owner decision', () => {
+      const review = guidance('review');
+      has('both directions', review, /unnecessary waits.*unsafe overlap/);
+      has('single review', review, 'no extra review round');
+      has('reports actual grouping', review, /plan IDs by wave.*before and after/);
+      has('owner still sees findings', review, 'before the replan');
+      has('replan honors decisions', guidance('replan'), 'accepted changes');
+    });
+    it('keeps the wave instructions out of startup, execution and unrelated steps', () => {
+      const heading = '## Plan dependencies and waves';
+      has('present when planning', guidance('plan'), heading);
+      for (const step of ['discuss', 'execute', 'verifier', 'verify-work']) {
+        hasnt(step, guidance(step), heading);
+      }
+      hasnt('startup', rulesText('on', true), heading);
+    });
+  });
   it('focused verification keeps required gates in the shared and delegated rules', () => {
     for (const domain of [false, true]) {
       const rules = rulesText('off', domain).replace(/\s+/g, ' ');

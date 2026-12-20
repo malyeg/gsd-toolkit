@@ -147,6 +147,14 @@ has access, run the approved review there in the same worktree, using the
 same reviewer and inputs. Never copy credentials. Check for a recoverable
 review before starting another run.
 
+During review challenge both unnecessary waits and unsafe overlap with evidence
+from the tasks. If the reviewer prompt is fixed, check both when assessing the
+findings. Use the existing review with no extra review round. At the existing
+owner stop show plan IDs by wave, wave counts before and after any proposed
+regrouping, and remaining constraints. Leave plans untouched during review.
+Apply only accepted changes during replan and report the resulting waves
+before execution.
+
 After interruption run `gsdt-flow-next` again. Before dispatch, get a directory
 with `gsdt-flow-next <N> --review-run-dir`. If either reports `--recover-review`,
 recover locally, verify and commit the report and present findings at the
@@ -175,6 +183,31 @@ Start from the approved brief or SPEC, locked decisions, relevant project code a
 When an implementation choice is genuinely open, state the question, which decision its answer changes, and the observable check. Try the closest project example, the relevant public API documentation, or a minimal executable probe. Inspect dependency source only if those cannot resolve the question and the answer matters to the phase. Stop as soon as the decision is supported. Pass the same question and stopping condition to any researcher. If broader research is warranted before the plan is written, query the same plan gate with `gsdt-flow-next <N> --research`, preserving the invocation's UI and auto flags. If the project disables the upstream research hook, use a focused project check. A full research pass requires enabling the hook. Record the result once in the existing phase artifacts.
 
 Apply the same scope check during review, replanning and gap closure. For each proposed addition identify the agreed behavior, necessary prerequisite, or concrete correctness, security or accessibility risk it protects, and what would fail without it. Keep substantiated findings and their severity. If the proposal only broadens a checker, adds a hypothetical feature, or anticipates a future phase, record the reason in the review disposition and keep it outside the current plan. A draft or a reviewer's suggestion alone cannot expand approved scope.
+
+## Plan dependencies and waves
+
+applies: plan, replan, gaps, review
+
+Pass these checks to the planner, plan checker and existing independent reviewer.
+For each `depends_on` entry use the full plan ID. In the plan body give one
+line naming the reason (functional prerequisite, shared infrastructure, file
+conflict, test conflict or project constraint) and the specific output, path,
+resource or rule. Explain any other forced delay. Plan numbering alone never
+justifies a dependency.
+
+Group independent plans in the earliest safe `wave` after their prerequisites,
+starting at 1. Resolve missing, forward or cyclic references. Compare
+`files_modified` and `files_deleted` across each wave. Give overlapping writes
+or deletes one owner or separate waves. Check shared mutable state and test
+isolation even across disjoint files. If safety is uncertain, keep the plans
+apart and say why. Where useful, give shared setup to one earlier plan so its
+consumers can start together. Encode required ordering in `depends_on`, including
+unresolved conflicts. Remove artificial dependencies. Recompute downstream waves
+and recheck conflicts. Preserve completed plans, verification gates and execution settings.
+
+After saving changed plans, run `gsd_run query phase-plan-index <N>`. Resolve
+dependency warnings and compare the computed waves with the proposal. Changing
+`wave` alone cannot change the dependency graph.
 
 ## Focused verification
 
