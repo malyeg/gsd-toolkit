@@ -7,6 +7,11 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.35.1
+
+- Plan review stays open when Claude returns only a login prompt, even if the command exits successfully or a plan heading appears above the prompt. Recovery still accepts a real finding that quotes the message.
+- `gsdt-flow-next` and the strict execution guard now explain how to check Claude sign-in in the session that runs the review. A complete review matching the current plans takes precedence over a previous sign-in failure.
+
 ## 0.35.0
 
 - **The new `gsdt-design` skill guides screen design from layout through live review.** It covers routine choices such as when to edit a row inline, open a dialog or use a separate page, and how to preserve the user's place after saving or cancelling.
