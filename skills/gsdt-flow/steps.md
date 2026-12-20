@@ -162,15 +162,40 @@ applies: plan, replan, gaps, review
 
 For each behavior change or bug fix, mark its implementation task for TDD
 with `tdd="true"` or use a dedicated `type: tdd` plan. Give the executor
-the observable failing case and the test command. Execute the test, confirm
+the observable failing case and a focused test command. Execute the test, confirm
 the intended failure, implement, rerun to green, then refactor. Carry the
 command and both observed outcomes into the summary and review.
+
+Use the project's test filters where available. Assign broader checks and the
+full suite to the gates in the validation schedule. Preserve any earlier checks
+the project requires. If tests cannot be isolated, use the smallest reliable suite.
 
 Start from the approved brief or SPEC, locked decisions, relevant project code and existing test commands. For each task, name the agreed outcome it delivers or protects and how to verify it. Reuse existing requirement IDs or plain language from the brief. When a task uses a worked example, recompute its expected result and check its units against the brief. For numeric examples, carry the named expected field and unit into the plan and test. Run `gsdt-reqs examples <N>` to find conflicting values. Pass the approved outcome and these checks to the planner and reviewer. If this is enough to write an executable plan, write it now.
 
 When an implementation choice is genuinely open, state the question, which decision its answer changes, and the observable check. Try the closest project example, the relevant public API documentation, or a minimal executable probe. Inspect dependency source only if those cannot resolve the question and the answer matters to the phase. Stop as soon as the decision is supported. Pass the same question and stopping condition to any researcher. If broader research is warranted before the plan is written, query the same plan gate with `gsdt-flow-next <N> --research`, preserving the invocation's UI and auto flags. If the project disables the upstream research hook, use a focused project check. A full research pass requires enabling the hook. Record the result once in the existing phase artifacts.
 
 Apply the same scope check during review, replanning and gap closure. For each proposed addition identify the agreed behavior, necessary prerequisite, or concrete correctness, security or accessibility risk it protects, and what would fail without it. Keep substantiated findings and their severity. If the proposal only broadens a checker, adds a hypothetical feature, or anticipates a future phase, record the reason in the review disposition and keep it outside the current plan. A draft or a reviewer's suggestion alone cannot expand approved scope.
+
+## Focused verification
+
+applies: execute, gaps
+
+Pass these rules to each executor, including for gap fixes. Preserve required
+full reads. For other long documents, start with relevant sections and expand
+as needed to resolve missing or conflicting evidence.
+
+- For each behavior, run the focused test and confirm the intended failure
+  before implementing. If several cases wait on a shared prerequisite, test
+  and fix it first, then run the dependent cases. A setup error, unrelated
+  timeout or empty selection proves nothing. Rerun to green before refactoring.
+- After changes, rerun affected checks, including callers of shared code.
+  Widen the run when impact is uncertain. Avoid extra full-suite runs during
+  iteration. At every required gate run all prescribed checks and repeat any
+  invalidated by fixes. Keep project isolation and timeout settings intact.
+- In the plan SUMMARY, record each verification command, measured elapsed time
+  when available, exit status and test counts, including failures and skips.
+  Use short failure excerpts and retain required evidence. Never rerun just
+  to collect timing.
 
 ## Before a product decision reaches the owner
 

@@ -20,9 +20,10 @@ the final action because it removes the worktree. Provider hooks are early
 feedback only; `gsdt-flow-next` invokes the mandatory neutral guard. Arbitrary
 shell commands outside GSD are outside this enforcement boundary.
 
-Set workflow.tdd_mode to true. For each behavior change, including quick and
-delegated fixes, see a focused test fail for the intended reason before coding.
-Run it to green, then refactor. Record the command and results.
+Set workflow.tdd_mode to true. For each behavior change (including quick and
+delegated fixes), see a focused test fail for the intended reason before coding.
+Rerun to green, then refactor. Log command and results. Keep all required checks
+on schedule.
 
 For several quick tasks or a fix brief, tell the user to run
 `gsdt-batch '<task list or brief>'` in a terminal (the script, not the skill):
@@ -101,9 +102,10 @@ the final action because it removes the worktree. Provider hooks are early
 feedback only; `gsdt-flow-next` invokes the mandatory neutral guard. Arbitrary
 shell commands outside GSD are outside this enforcement boundary.
 
-Set workflow.tdd_mode to true. For each behavior change, including quick and
-delegated fixes, see a focused test fail for the intended reason before coding.
-Run it to green, then refactor. Record the command and results.
+Set workflow.tdd_mode to true. For each behavior change (including quick and
+delegated fixes), see a focused test fail for the intended reason before coding.
+Rerun to green, then refactor. Log command and results. Keep all required checks
+on schedule.
 
 For several quick tasks or a fix brief, tell the user to run
 `gsdt-batch '<task list or brief>'` in a terminal (the script, not the skill):
@@ -163,9 +165,10 @@ the final action because it removes the worktree. Provider hooks are early
 feedback only; `gsdt-flow-next` invokes the mandatory neutral guard. Arbitrary
 shell commands outside GSD are outside this enforcement boundary.
 
-Set workflow.tdd_mode to true. For each behavior change, including quick and
-delegated fixes, see a focused test fail for the intended reason before coding.
-Run it to green, then refactor. Record the command and results.
+Set workflow.tdd_mode to true. For each behavior change (including quick and
+delegated fixes), see a focused test fail for the intended reason before coding.
+Rerun to green, then refactor. Log command and results. Keep all required checks
+on schedule.
 
 For several quick tasks or a fix brief, tell the user to run
 `gsdt-batch '<task list or brief>'` in a terminal (the script, not the skill):
@@ -244,9 +247,10 @@ the final action because it removes the worktree. Provider hooks are early
 feedback only; `gsdt-flow-next` invokes the mandatory neutral guard. Arbitrary
 shell commands outside GSD are outside this enforcement boundary.
 
-Set workflow.tdd_mode to true. For each behavior change, including quick and
-delegated fixes, see a focused test fail for the intended reason before coding.
-Run it to green, then refactor. Record the command and results.
+Set workflow.tdd_mode to true. For each behavior change (including quick and
+delegated fixes), see a focused test fail for the intended reason before coding.
+Rerun to green, then refactor. Log command and results. Keep all required checks
+on schedule.
 
 For several quick tasks or a fix brief, tell the user to run
 `gsdt-batch '<task list or brief>'` in a terminal (the script, not the skill):

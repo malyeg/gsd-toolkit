@@ -1489,6 +1489,47 @@ describe('the flow skill stays small: each step\'s text comes from gsdt-rules st
     has('discuss: the brief first', d, 'First read `<P>-BRIEF.md`');
     hasnt('discuss: not the review part', d, 'gsdt-codex-wait');
   });
+  it('focused verification keeps required gates in the shared and delegated rules', () => {
+    for (const domain of [false, true]) {
+      const rules = rulesText('off', domain).replace(/\s+/g, ' ');
+      has('focused iteration', rules, /quick and delegated fixes.*focused test.*before coding/);
+      has('no waiver for broad checks', rules, 'Keep all required checks on schedule');
+    }
+  });
+  it('focused verification reaches every kind of batch item', () => {
+    const batch = read(path.join(PKG, 'skills/gsdt-batch/SKILL.md')).replace(/\s+/g, ' ');
+    has('quick and fast executors', batch, /quick, batch or fast executor.*focused test.*required checks/);
+  });
+  it('focused verification separates task commands from broader checks during planning', () => {
+    for (const step of ['plan', 'replan', 'review', 'gaps']) {
+      const rules = gsdt('gsdt-rules', ['step', step]).stdout.replace(/\s+/g, ' ');
+      has(step + ' names a runnable test', rules, 'focused test command');
+      has(step + ' preserves the validation schedule', rules, /full suite.*validation schedule/);
+    }
+  });
+  it('focused verification reaches executors and gap fixes without bloating unrelated steps', () => {
+    for (const step of ['execute', 'gaps']) {
+      const rules = gsdt('gsdt-rules', ['step', step]).stdout.replace(/\s+/g, ' ');
+      has(step + ' delegates', rules, 'Pass these rules to each executor');
+      has(step + ' requires real failures', rules, /intended failure.*shared prerequisite/);
+      has(step + ' reruns after a fix', rules, 'rerun affected checks');
+      has(step + ' preserves required checks', rules, 'every required gate');
+    }
+    for (const step of ['discuss', 'plan', 'verifier']) {
+      hasnt(step + ' omits executor notes', gsdt('gsdt-rules', ['step', step]).stdout, 'Pass these rules to each executor');
+    }
+  });
+  it('focused verification delegates required reads and limits optional context', () => {
+    const rules = gsdt('gsdt-rules', ['step', 'execute']).stdout.replace(/\s+/g, ' ');
+    has('executor reading scope', rules, /required full reads.*relevant sections/);
+  });
+  it('focused verification records timings alongside concise evidence', () => {
+    for (const step of ['execute', 'gaps']) {
+      const rules = gsdt('gsdt-rules', ['step', step]).stdout.replace(/\s+/g, ' ');
+      has(step + ' records observed costs', rules, /SUMMARY.*elapsed time.*exit status/);
+      has(step + ' keeps evidence concise', rules, 'failure excerpts');
+    }
+  });
   it('session rules and idea briefs leave routine defaults to the agent', () => {
     for (const domain of [false, true]) {
       const rules = rulesText('off', domain);

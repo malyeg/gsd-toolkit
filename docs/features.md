@@ -21,6 +21,12 @@ The recorder passes through the provider output and saves accounting events as t
 
 Product questions follow the project's domain evidence. Before asking for a material decision, the agent checks approved scope and earlier decisions, then presents the relevant comparison, source and recommendation together. Both rules apply in single-step and `--auto` mode.
 
+## Focused verification
+
+`gsdt-flow` asks planners to name the smallest reliable command for each behavior and keep broader checks on the project's validation schedule. Executors confirm the intended failure before coding, rerun the test after the fix and check affected callers. For example, if several browser tests depend on a new search label, verify the label first so each remaining test can reach the behavior it covers.
+
+The plan summary includes commands, results, short failure excerpts and measured timings when available. Inspect the instructions with `gsdt-rules step plan` and `gsdt-rules step execute`. These instructions guide agents. They leave test runner settings and mandatory verification gates unchanged.
+
 ## 1. Repo setup
 
 | Feature | Where |
