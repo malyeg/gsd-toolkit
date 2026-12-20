@@ -7,7 +7,7 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
-## Unreleased
+## 0.37.1
 
 - Custom pre-merge scripts now receive `GSDT_VALIDATION_STAGE` and `GSDT_VALIDATION_DIR` so they can check the branch before merging and the actual merge result before each push, even when Git detaches the worktree.
 
