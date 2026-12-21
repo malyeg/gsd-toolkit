@@ -96,7 +96,7 @@ base = develop
 ### skills/gsdt-batch/SKILL.md
 <12374 chars sha1 4bc2fd13f11200b93aa100ea9a34ddaa1992ed61>
 ### skills/gsdt-compact/SKILL.md
-<3561 chars sha1 9d27b099437428030029bc9cce0c2918b43abb44>
+<3888 chars sha1 251f6d1bd886369e7ec9b4c1053503e0792b6640>
 ### skills/gsdt-compact/guide.md
 <7065 chars sha1 36588c7c6e77ed2159d3e7d12849fff449d814ad>
 ### skills/gsdt-design/SKILL.md
