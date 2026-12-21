@@ -658,7 +658,8 @@ OPTIONS
                   in a terminal the session opens in the worktree. With no
                   terminal (a script, an agent's shell) the command is printed.
   --no-launch     print the 'cd … && <agent> …' command instead of opening it
-  --no-push       skip pull/push (no-remote or offline workflows)
+  --no-push       skip pull/push (no-remote or offline workflows): a new phase
+                  then starts from the newest base this clone already has
   -h, --help      show this help
 
 EXAMPLES
@@ -719,6 +720,13 @@ PARALLEL SESSIONS
     automatically renumbers and continues.
 
 NOTES
+  - A new phase starts from the newest base: origin is fetched first. When the
+    main checkout cannot catch up (uncommitted changes in the way, another
+    branch checked out) it is left as it is and the phase starts from origin's
+    copy. No network, or a local base with commits of its own that also lacks
+    origin's: nothing is made, and the message says how to go on.
+  - -p on a phase branch that is behind and has no commits of its own offers
+    to fast-forward it (with no terminal: prints the command).
   - The claim is deterministic — gsd-core's query phase.add (next integer) or,
     with --insert/--after, query phase.insert (next decimal after N),
     the same CLIs the /gsd-phase skill uses; no LLM call is made.

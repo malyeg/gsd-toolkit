@@ -1,4 +1,5 @@
 // Read-only triage across real, isolated repositories.
+import { writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -191,13 +192,17 @@ test('recovery isolates active, waiting, stale and idle sessions without invitin
 test('an inaccessible phase or failed gate never advertises a new writer', () => {
   const { main, top, recover, list } = interrupted();
   gitOk(main, ['worktree', 'add', '-qb', 'phase-3-empty', top + '-3']);
-  const queue = JSON.parse(list('--attention', '--json').stdout);
-  const item = queue.find((x: {phase: string}) => x.phase === '3');
+  // a new phase with no folder yet is not a failure: it can start
+  const read3 = (): { kind: string; command?: string } => JSON.parse(list('--attention', '--json').stdout).find((x: {phase: string}) => x.phase === '3');
+  assert.equal(read3().kind, 'resume');
+  // the phase is not in its own worktree's ROADMAP: the gate fails
+  writeFileSync(path.join(top + '-3', '.planning/ROADMAP.md'), '# Roadmap\n');
+  const item = read3();
   assert.equal(item.kind, 'worktree');
   assert.equal(item.command, undefined);
   const blocked = recover('3');
   assert.equal(blocked.status, 'blocked');
-  assert.match(blocked.detail, /no .planning\/phases/);
+  assert.match(blocked.detail, /phase 3 is not in .*ROADMAP\.md/);
   assert.equal(blocked.command, undefined);
   gitOk(main, ['branch', 'phase-2.1-other']);
   assert.equal(recover().status, 'blocked');

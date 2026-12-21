@@ -34,9 +34,9 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1              next: discuss
     · 3              next: discuss
-    · 4
+    · 4              next: discuss
     · phase-8-eight  next: discuss
 --- stderr
 
@@ -66,9 +66,9 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1              next: discuss
     · 3              next: discuss
-    · 4
+    · 4              next: discuss
     · phase-8-eight  next: discuss
 --- stderr
 
@@ -106,9 +106,9 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1              next: discuss
     · 3              next: discuss
-    · 4
+    · 4              next: discuss
     · phase-8-eight  next: discuss
 --- stderr
 
@@ -138,9 +138,9 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1              next: discuss
     · 3              next: discuss
-    · 4
+    · 4              next: discuss
     · phase-8-eight  next: discuss
 --- stderr
 
@@ -173,9 +173,9 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1              next: discuss
     · 3              next: discuss
-    · 4
+    · 4              next: discuss
     · phase-8-eight  next: discuss
 --- stderr
 
@@ -205,9 +205,9 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1              next: discuss
     · 3              next: discuss
-    · 4
+    · 4              next: discuss
     · phase-8-eight  next: discuss
 --- stderr
 
@@ -238,9 +238,9 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1              next: discuss
     · 3              next: discuss
-    · 4
+    · 4              next: discuss
     · phase-8-eight  next: discuss
 --- stderr
 
@@ -270,9 +270,9 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1              next: discuss
     · 3              next: discuss
-    · 4
+    · 4              next: discuss
     · phase-8-eight  next: discuss
 --- stderr
 
@@ -305,9 +305,9 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1                                   next: discuss
     · 3                                   next: discuss
-    · 4
+    · 4                                   next: discuss
     · phase-8-eight                       next: discuss
     · batch-20261102-other-with-a-long-…
 
@@ -342,9 +342,9 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1                                   next: discuss
     · 3                                   next: discuss
-    · 4
+    · 4                                   next: discuss
     · phase-8-eight                       next: discuss
     · batch-20261102-other-with-a-long-…
 
@@ -382,9 +382,9 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1                                   next: discuss
     · 3                                   next: discuss
-    · 4
+    · 4                                   next: discuss
     · phase-8-eight                       next: discuss
     · batch-20261102-other-with-a-long-…
 
@@ -422,11 +422,11 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1                                   next: discuss
     · 3                                   next: discuss
-    · 4
+    · 4                                   next: discuss
     · phase-8-eight                       next: discuss
-    · 9
+    · 9                                   next: discuss
     · batch-20261102-other-with-a-long-…
 
   batches (gsdt-batch; land with gsdt-finish <branch>):
@@ -460,11 +460,11 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1                                   next: discuss
     · 3                                   next: discuss
-    · 4
+    · 4                                   next: discuss
     · phase-8-eight                       next: discuss
-    · 9
+    · 9                                   next: discuss
     · batch-20261102-other-with-a-long-…
 
   batches (gsdt-batch; land with gsdt-finish <branch>):
@@ -501,11 +501,11 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1                                   next: discuss
     · 3                                   next: discuss
-    · 4
+    · 4                                   next: discuss
     · phase-8-eight                       next: discuss
-    · 9
+    · 9                                   next: discuss
     · batch-20261102-other-with-a-long-…
 
   batches (gsdt-batch; land with gsdt-finish <branch>):
@@ -543,11 +543,11 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · 1
+    · 1                                   next: discuss
     · 3                                   next: discuss
-    · 4
+    · 4                                   next: discuss
     · phase-8-eight                       next: discuss
-    · 9
+    · 9                                   next: discuss
     · batch-20261102-other-with-a-long-…
 
   batches (gsdt-batch; land with gsdt-finish <branch>):
@@ -568,12 +568,12 @@ rc=0
   new phase: gsdt-start -n "<desc>" · attach: gsdt-start -p <N> · ● worktree attached
 
   in flight (◆ your turn · ▶ working · · no session seen):
-    · phase-1-one
+    · phase-1-one                         next: discuss
     · 11
     · phase-3-do-the-pr                   next: discuss
-    · phase-4-a-very-long-branch-slug-t…
+    · phase-4-a-very-long-branch-slug-t…  next: discuss
     · phase-8-eight                       next: discuss
-    · phase-9-Ã©-Ã¼
+    · phase-9-Ã©-Ã¼                       next: discuss
     · batch-20261102-other-with-a-long-…
 
   batches (gsdt-batch; land with gsdt-finish <branch>):

@@ -18,6 +18,8 @@ import path from 'node:path';
 import {
   acquireLock,
   base,
+  baseLag,
+  baseStart,
   chomp,
   cli,
   cliMissing,
@@ -28,6 +30,7 @@ import {
   phaseDir,
   GsdExit,
   gsdPkg,
+  inTheWay,
   isDir,
   isFile,
   lf,
@@ -36,6 +39,7 @@ import {
   phaseBranch,
   readStdinLine,
   releaseLock,
+  someOf,
   workflowFlag,
   workflowFlagInConfig,
 } from '../common.ts';
@@ -70,7 +74,7 @@ import { noteById, removeNote } from '../sessions.ts';
 import { WORKFLOW_CONFIG, ensureTddMode, validateTddConfig } from '../workflow-config.ts';
 import { flowNext } from './flow-next.ts';
 import { updateNotice } from '../version.ts';
-import { grepq, phaseHeadingRe, worktreeOf } from './wt-new.ts';
+import { grepq, phaseHeadingRe, roadmapAt, worktreeOf } from './wt-new.ts';
 
 const HELP = `gsdt-start — start a GSD feature in ONE step
 
@@ -128,7 +132,8 @@ OPTIONS
                   in a terminal the session opens in the worktree. With no
                   terminal (a script, an agent's shell) the command is printed.
   --no-launch     print the 'cd … && <agent> …' command instead of opening it
-  --no-push       skip pull/push (no-remote or offline workflows)
+  --no-push       skip pull/push (no-remote or offline workflows): a new phase
+                  then starts from the newest base this clone already has
   -h, --help      show this help
 
 EXAMPLES
@@ -189,6 +194,13 @@ PARALLEL SESSIONS
     automatically renumbers and continues.
 
 NOTES
+  - A new phase starts from the newest base: origin is fetched first. When the
+    main checkout cannot catch up (uncommitted changes in the way, another
+    branch checked out) it is left as it is and the phase starts from origin's
+    copy. No network, or a local base with commits of its own that also lacks
+    origin's: nothing is made, and the message says how to go on.
+  - -p on a phase branch that is behind and has no commits of its own offers
+    to fast-forward it (with no terminal: prints the command).
   - The claim is deterministic — gsd-core's query phase.add (next integer) or,
     with --insert/--after, query phase.insert (next decimal after N),
     the same CLIs the /gsd-phase skill uses; no LLM call is made.
@@ -806,23 +818,102 @@ function run(argv: string[]): number | Promise<number> {
     }
   };
 
+  let HAD_BRANCH = false; // -p: the phase already had its branch (its code is not decided here)
+
+  /**
+   * -p: bring the base up to origin's. The main checkout is only ever fast-forwarded; when it cannot be,
+   * it stays as it is and a new phase starts from origin's copy (baseStart). What would leave a NEW phase on
+   * old code stops here, before anything is made: a warning would scroll away when the session opens.
+   */
+  const syncBase = (): void => {
+    const remote = `origin/${BASE}`;
+    // the ref by name: a clone may track only some branches, and everything below reads origin/<base>
+    if (gitQuiet(MAIN, ['fetch', 'origin', `+refs/heads/${BASE}:refs/remotes/${remote}`, '--quiet']) !== 0) {
+      if (originLacks(MAIN, BASE)) {
+        err(`⚠ origin has no '${BASE}' branch — using the local copy\n`);
+        return;
+      }
+      if (HAD_BRANCH) {
+        err(`⚠ could not fetch '${BASE}' from origin — going on without the newest code\n`);
+        return;
+      }
+      die(
+        `could not fetch '${BASE}' from origin — phase ${N} would start from old code, so nothing was made. Check the network/remote, then re-run`,
+        `to start offline from the newest '${BASE}' this clone has: gsdt-start -p ${N} --no-push`,
+      );
+    }
+    checkIncoming();
+    const lag = baseLag(MAIN, BASE);
+    if (lag === null || lag.behind === 0) return;
+    if (lag.ahead > 0) {
+      const what = `local '${BASE}' has ${lag.ahead} commit(s) of its own and lacks ${lag.behind} of ${remote}`;
+      const fix = `git -C "${MAIN}" merge ${remote}`;
+      if (HAD_BRANCH) {
+        err(`⚠ ${what} — bring them together: ${fix}\n`);
+        return;
+      }
+      die(`${what} — nothing was made. Bring them together, then re-run: ${fix}`, `to start from local '${BASE}' as it is: gsdt-start -p ${N} --no-push`);
+    }
+    const cur = chomp(git(MAIN, ['branch', '--show-current']).stdout);
+    if (cur === BASE && gitQuiet(MAIN, ['merge', '--ff-only', remote, '--quiet']) === 0) return;
+    const files = cur === BASE ? inTheWay(MAIN, remote) : [];
+    const why = cur !== BASE ? `it has ${cur !== '' ? `'${cur}'` : 'a detached HEAD'} checked out` : files.length > 0 ? `uncommitted changes in the way (${someOf(files)})` : 'git could not fast-forward it';
+    err(`⚠ '${BASE}' in the main checkout stays ${lag.behind} commit(s) behind ${remote}: ${why}. It was left as it is.\n`);
+    err(`  Catch up: ${files.length > 0 ? 'commit or stash them, then ' : ''}${cur !== BASE ? `git -C "${MAIN}" fetch origin ${BASE}:${BASE}` : `git -C "${MAIN}" merge --ff-only ${remote}`}\n`);
+  };
+
+  /** -p: a phase branch with no commits of its own that is behind the base: offer to fast-forward it. false = stop. */
+  const offerForward = (dest: string): boolean => {
+    const target = baseStart(MAIN, BASE);
+    const br = chomp(git(dest, ['branch', '--show-current']).stdout);
+    const count = (range: string): number => {
+      const r = git(dest, ['rev-list', '--count', range]);
+      return r.status === 0 ? Number(chomp(r.stdout)) : NaN;
+    };
+    const behind = count(`HEAD..${target}`);
+    if (br === '' || count(`${target}..HEAD`) !== 0 || !(behind > 0)) return true;
+    err(`⚠ '${br}' has no commits of its own and is ${behind} commit(s) behind ${target}: it has old code\n`);
+    // merge, not --ff-only: this run may still commit the workflow defaults on the branch
+    const later = `git -C "${dest}" merge --no-edit ${target}`;
+    if (!isatty(0) || !isatty(1)) {
+      err(`  Bring it up to date: ${later}\n`);
+      return true;
+    }
+    out(`Fast-forward it to ${target} now? [Y/n] `);
+    releaseLock(); // the answer may take long
+    const a = readStdinLine();
+    if (!acquireLock(MAIN)) return false;
+    if (a === null || !['', 'y', 'yes'].includes(a.trim().toLowerCase())) {
+      out(`• left as it is. Later: ${later}\n`);
+      return true;
+    }
+    checkIncoming();
+    if (gitQuiet(dest, ['merge', '--ff-only', '--quiet', target]) !== 0) {
+      const files = inTheWay(dest, target);
+      die(`could not fast-forward '${br}'${files.length > 0 ? `: uncommitted changes in the way (${someOf(files)}). Commit or stash them in ${dest}, then re-run` : ` — try it by hand: ${later}`}`);
+    }
+    out(`✔ '${br}' fast-forwarded to ${target} (reinstall the dependencies there if they changed)\n`);
+    return true;
+  };
+
   const headings = (): string[] => lf(readFileSync(ROADMAP, 'utf8')).split('\n').filter((l) => HEADING_RE.test(l));
 
   if (ATTACH !== '') {
     // ── attach mode: the phase is already claimed — just verify it exists ────
-    // Best-effort catch-up first: the phase may have been claimed on another machine.
-    if (PUSH && git(MAIN, ['remote', 'get-url', 'origin']).status === 0 && chomp(git(MAIN, ['branch', '--show-current']).stdout) === BASE) {
-      const fetched = gitQuiet(MAIN, ['fetch', 'origin', BASE, '--quiet']) === 0;
-      if (fetched) checkIncoming();
-      if (!fetched || gitQuiet(MAIN, ['merge', '--ff-only', `origin/${BASE}`, '--quiet']) !== 0) {
-        err(`⚠ could not update '${BASE}' from origin — using the local copy\n`);
-      }
-    }
+    // Catch up first: the phase may have been claimed, and the one before it landed, on another machine or worktree.
     N = ATTACH;
+    HAD_BRANCH = phaseBranch(MAIN, N) !== '';
+    if (PUSH && git(MAIN, ['remote', 'get-url', 'origin']).status === 0) syncBase();
+    const START = baseStart(MAIN, BASE);
     const re = phaseHeadingRe(N);
-    const line = re === null ? undefined : lf(readFileSync(ROADMAP, 'utf8')).split('\n').find((l) => re.test(l));
-    TITLE = line === undefined || re === null ? '' : line.replace(new RegExp(`${re.source}${SP}*`), '');
-    if (TITLE === '') die(`phase ${N} not found in .planning/ROADMAP.md — omit -p/--phase to claim a new phase`);
+    const titleIn = (text: string): string => {
+      const line = re === null ? undefined : text.split('\n').find((l) => re.test(l));
+      return line === undefined || re === null ? '' : line.replace(new RegExp(`${re.source}${SP}*`), '');
+    };
+    TITLE = titleIn(roadmapAt(MAIN, START, BASE));
+    // a phase that already has its branch may be only in the main checkout's own copy
+    if (TITLE === '' && HAD_BRANCH) TITLE = titleIn(lf(readFileSync(ROADMAP, 'utf8')));
+    if (TITLE === '') die(`phase ${N} not found in .planning/ROADMAP.md${START !== BASE ? ` on ${START}` : ''} — omit -p/--phase to claim a new phase`);
     if (BRIEF_TEXT !== null) {
       const had = briefOnBranch(MAIN, N);
       if (had !== '') die(`phase ${N} already has its brief (${had} on ${phaseBranch(MAIN, N)}) — --brief only saves a new one; edit that file in the phase worktree instead`);
@@ -920,6 +1011,7 @@ function run(argv: string[]): number | Promise<number> {
     DEST = worktreeOf(MAIN, BRANCH);
   }
   if (DEST === '' || !isDir(DEST)) die(`could not locate the new worktree for phase ${N}`);
+  if (HAD_BRANCH && !offerForward(DEST)) return 1;
   if (ATTACH !== '' || workflowFlag(DEST, 'tdd_mode') !== 'true') attachDefaults(DEST);
   requireTdd(DEST);
   if (BRIEF_TEXT !== null) {

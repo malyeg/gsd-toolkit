@@ -13,9 +13,9 @@
 //    (sed does not substitute), which then fails the "invalid phase number" check;
 //  - globs ($pd/$P-[0-9]*-PLAN.md, $P-*UAT.md, $P-*) list in BYTE order here; bash
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
-import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { chomp, commitTime, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planReviewPast, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
-import { matchingSummaries } from '../roadmap.ts';
+import { matchingSummaries, roadmapPhaseTitle, titleSlug } from '../roadmap.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { legacyInstructionProblem } from '../instruction-files.ts';
 import { guardArgv } from '../guard.ts';
@@ -39,7 +39,8 @@ in the checkout you are standing in (a phase worktree) and prints the FIRST
 step whose artifact is missing, in the agreed order. It runs nothing: the
 skill (or you) runs the printed command, then calls this again. Because it
 reads artifacts, it is resumable — after a crash or a /clear it simply says
-where you are. The same artifact list drives the guard's \`flow = strict\`
+where you are. A new phase that is in ROADMAP.md but has no folder yet starts
+at its first step; the folder is made then (not with --checkpoint or --all). The same artifact list drives the guard's \`flow = strict\`
 rule and a repo's pre-merge gate, so what this considers done, they accept.
 
 Order:
@@ -270,11 +271,12 @@ function names(dir: string): string[] {
   }
 }
 
-export function flowNext(argv: string[], env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): Out {
+/** makeFolder: only the command itself makes a new phase's folder; its in-process readers (gsdt-list, --recover, gsdt-start) write nothing. */
+export function flowNext(argv: string[], env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd(), makeFolder = false): Out {
   const so: string[] = [];
   const se: string[] = [];
   try {
-    return flowNextRun(argv, env, cwd, so, se);
+    return flowNextRun(argv, env, cwd, so, se, makeFolder);
   } catch (e) {
     if (e instanceof Stop) return { rc: e.rc, stdout: so.join(''), stderr: se.join('') };
     if (e instanceof GsdExit) {
@@ -285,7 +287,7 @@ export function flowNext(argv: string[], env: NodeJS.ProcessEnv = process.env, c
   }
 }
 
-function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: string[], se: string[]): Out {
+function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: string[], se: string[], makeFolder: boolean): Out {
   const fail = (rc: number, msg: string): never => {
     se.push(`${msg}\n`);
     throw new Stop(rc);
@@ -404,7 +406,27 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     pd = found.pd;
     P = found.p;
   }
-  if (pd === '') fail(1, `no .planning/phases/${P}-* directory in ${REPO}`);
+  if (pd === '') {
+    // A new phase: git keeps no empty folder, so a fresh worktree has none. The ROADMAP says whether the phase exists.
+    const roadmap = `${REPO}/.planning/ROADMAP.md`;
+    if (!isFile(roadmap)) fail(1, `phase ${N} has no folder in .planning/phases/, and there is no ${roadmap} to look it up in`);
+    const title = roadmapPhaseTitle(lf(readFileSync(roadmap, 'utf8')), N);
+    if (title === null) {
+      fail(1, `phase ${N} is not in ${roadmap} and has no folder in .planning/phases/ — check the number with gsdt-list; if the phase was added on another branch or machine, bring this branch up to date with the base branch first`);
+    }
+    if (reviewAction) fail(1, `phase ${N} has no folder yet, so no plan to review — run gsdt-flow-next ${N} for its first step`);
+    // the name gsd-core gives it: the padded number and the title, at most 60 characters
+    const [major, minor] = N.split('.');
+    P = String(parseInt(major as string, 10)).padStart(2, '0') + (minor === undefined ? '' : `.${minor}`);
+    pd = `${REPO}/.planning/phases/${P}-${titleSlug(title as string).slice(0, 60).replace(/-+$/, '') || 'phase'}`;
+    if (makeFolder && !checkpoint && !ALL) {
+      try {
+        mkdirSync(pd, { recursive: true });
+      } catch (error) {
+        fail(1, `could not make ${pd}: ${(error as Error).message}`);
+      }
+    }
+  }
   if (reviewAction) {
     try {
       const result = reviewAction === 'recover'
@@ -917,7 +939,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
 
 export function main(argv: string[]): number {
   process.stdout.on('error', () => {});
-  const r = flowNext(argv);
+  const r = flowNext(argv, process.env, process.cwd(), true);
   if (r.stdout !== '') process.stdout.write(r.stdout);
   if (r.stderr !== '') process.stderr.write(r.stderr);
   return r.rc;
