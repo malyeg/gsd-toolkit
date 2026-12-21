@@ -1508,8 +1508,9 @@ filled
 rc=0
 --- stdout
 ✔ .planning/phases/05-shop/05-LAYOUT.md created
-  Next: agree with the user who uses these screens and the 1–3 jobs they come to do
-        (the gsdt-ux skill says how); write them in user: and under ## Tasks.
+  Next: take who uses these screens from the personas (gsdt-personas show), agree
+        with the user the 1–3 jobs they come to do (the gsdt-ux skill says how);
+        write them in user: and under ## Tasks.
   Then: /gsd-sketch the main job as a click-through, let the user try the variants
         and pick the winner, then fill
         sketch: .planning/sketches/<NNN-name>   and   pages: /path, /other/path
@@ -1550,7 +1551,8 @@ filled
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -1656,7 +1658,8 @@ filled
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -1762,7 +1765,8 @@ filled
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -1833,8 +1837,9 @@ budget: 3
 rc=0
 --- stdout
 ✔ .planning/phases/05.1-patch/05.1-LAYOUT.md created
-  Next: agree with the user who uses these screens and the 1–3 jobs they come to do
-        (the gsdt-ux skill says how); write them in user: and under ## Tasks.
+  Next: take who uses these screens from the personas (gsdt-personas show), agree
+        with the user the 1–3 jobs they come to do (the gsdt-ux skill says how);
+        write them in user: and under ## Tasks.
   Then: /gsd-sketch the main job as a click-through, let the user try the variants
         and pick the winner, then fill
         sketch: .planning/sketches/<NNN-name>   and   pages: /path, /other/path
@@ -1875,7 +1880,8 @@ filled
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -1944,7 +1950,8 @@ budget: 3
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -2053,7 +2060,8 @@ filled
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -2122,7 +2130,8 @@ budget: 3
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -2231,7 +2240,8 @@ filled
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -2300,7 +2310,8 @@ budget: 3
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -2402,7 +2413,8 @@ filled
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -2471,7 +2483,8 @@ budget: 3
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -2580,7 +2593,8 @@ filled
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -2649,7 +2663,8 @@ budget: 3
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -2751,7 +2766,8 @@ filled
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -2820,7 +2836,8 @@ budget: 3
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -2922,7 +2939,8 @@ filled
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -2991,7 +3009,8 @@ budget: 3
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -3101,7 +3120,8 @@ pages: /, /cart
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -3211,7 +3231,8 @@ pages: /, /cart
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -3327,7 +3348,8 @@ pages: /, /cart
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -3441,7 +3463,8 @@ skipped: no browser on this box
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -3563,7 +3586,8 @@ skipped: no browser on this box
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -3690,7 +3714,8 @@ The rendered pages were not checked. The user accepted that:
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -3824,7 +3849,8 @@ The rendered pages were not checked. The user accepted that:
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -3950,7 +3976,8 @@ The rendered pages were not checked. The user accepted that:
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -4076,7 +4103,8 @@ The rendered pages were not checked. The user accepted that:
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -4215,7 +4243,8 @@ The rendered pages were not checked. The user accepted that:
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -4362,7 +4391,8 @@ The rendered pages were not checked. The user accepted that:
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -4503,7 +4533,8 @@ The rendered pages were not checked. The user accepted that:
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -4651,7 +4682,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -4805,7 +4837,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -4959,7 +4992,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -5135,7 +5169,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -5319,7 +5354,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -5505,7 +5541,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -5697,7 +5734,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -5895,7 +5933,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -6100,7 +6139,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -6312,7 +6352,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -6531,7 +6572,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -6750,7 +6792,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -6989,7 +7032,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -7224,7 +7268,8 @@ None.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -7490,7 +7535,8 @@ None.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -7753,7 +7799,8 @@ None.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -8016,7 +8063,8 @@ None.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -8278,7 +8326,8 @@ unchecked: 0
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -8546,7 +8595,8 @@ unchecked: 0
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -8809,7 +8859,8 @@ unchecked: 0
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -9072,7 +9123,8 @@ unchecked: 0
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -9317,7 +9369,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -9559,7 +9612,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -9821,7 +9875,8 @@ None.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -10066,7 +10121,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -10328,7 +10384,8 @@ None.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -10575,7 +10632,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -10820,7 +10878,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -11082,7 +11141,8 @@ None.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -11327,7 +11387,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -11572,7 +11633,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -11817,7 +11879,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -12062,7 +12125,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -12324,7 +12388,8 @@ None.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -12564,7 +12629,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -12810,7 +12876,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -13060,7 +13127,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -13302,7 +13370,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -13564,7 +13633,8 @@ None.
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -13869,7 +13939,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -14181,7 +14252,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -14486,7 +14558,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -14790,7 +14863,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -15102,7 +15176,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -15409,7 +15484,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -15721,7 +15797,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -16037,7 +16114,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -16360,7 +16438,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -16683,7 +16762,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -17004,7 +17084,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -17332,7 +17413,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -17655,7 +17737,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -17983,7 +18066,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -18312,7 +18396,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -18633,7 +18718,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -18955,7 +19041,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -19283,7 +19370,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -19611,7 +19699,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -19939,7 +20028,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -20265,7 +20355,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -20596,7 +20687,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -20927,7 +21019,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -21251,7 +21344,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -21573,7 +21667,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -21877,7 +21972,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -22162,7 +22258,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -22447,7 +22544,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -22740,7 +22838,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -23029,7 +23128,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -23358,7 +23458,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -23738,7 +23839,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -24125,7 +24227,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -24512,7 +24615,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -24891,7 +24995,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -25270,7 +25375,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -25649,7 +25755,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -26030,7 +26137,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -26409,7 +26517,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -26793,7 +26902,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -27173,7 +27283,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -27556,7 +27667,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -27935,7 +28047,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.
@@ -28313,7 +28426,8 @@ capture: capB
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.

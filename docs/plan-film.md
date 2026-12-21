@@ -6,7 +6,8 @@ init|check|status`, `run` up to the runner), part 1b (the runner,
 `src/film-run.ts`), the skill `gsdt-film` and the user docs; then the fixes
 from filming a real app (F2 made precise, one story for `--scene` runs, F1
 names what is on screen, the init stub, the larger frame, the film dir's
-marker). Not released.
+marker); part 3: personas in the layout step and the owner test. Not
+released.
 
 ## The problem
 
@@ -338,9 +339,29 @@ has no film rule; `flowFinishGate` only warns; doctor T040 lists it as debt.
 
 ## 5. Personas for the layout step and the owner test (part 3)
 
-With `personasState` = `ok`: the layout step's `user:` is proposed from the
-file and not asked (the jobs and the sketch still are); the owner test's room
-gets the personas file, and its brief says to use those people and that world.
+Built. `gsdt-personas show [<Name>] [--json]` prints the people (or one), one
+line each in the file's shape (`personaLine`), for a step to paste; exit 3
+`reason=no-personas` when the file is missing or a stub.
+
+- **The layout step** (`gsdt-ux`, part `design`, step 2): `gsdt-personas
+  status`; filled → `gsdt-personas show`, the person whose jobs fit the
+  phase's screens (two only when two kinds of user really use them) becomes
+  `user:` (name, role, situation), and the owner is not asked who the user is;
+  the agent says in one line whom it took. No one fits → the agent adds the
+  person to the file and says so. Missing or a stub → `gsdt-personas init`,
+  fill it, then the same; the owner is asked once only when nothing the
+  project knows says who uses the screens. The jobs and the sketch are agreed
+  with the owner as before. `gsdt-ui layout` and the LAYOUT template say so.
+- **The owner test**: `acceptPersonasFile` gives the room the checkout's
+  `PERSONAS.md` only when `personasState` is `ok`; it is copied and scrubbed
+  like the other files (the wall and the secret handling are unchanged). Both
+  briefs list it; run 1 says to act as the person a scenario is about and to
+  take values from their world (a record the test makes still starts with
+  `UAT`); both say only the requirements decide pass or fail. With no filled
+  file the room and both briefs are byte-identical to before (a test pins
+  the brief hashes).
+- Not here: `flow-next`'s layout lines and the guard's layout message still say
+  "agree with the user who uses these screens" (part 2 owns those files).
 
 ## 6. Journeys and versions (part 4)
 

@@ -10,7 +10,7 @@ Start through your provider's skill mechanism (Claude: `/gsdt-design style | lay
 | part | what | run |
 |---|---|---|
 | style | the look, picked by eye | `gsdt-rules skill gsdt-design --part style` |
-| layout | the user and jobs before the sketch | `gsdt-rules skill gsdt-design --part layout` |
+| layout | the user (from the personas) and jobs before the sketch | `gsdt-rules skill gsdt-design --part layout` |
 | validate | independent review of the proposed screens | `gsdt-rules skill gsdt-design --part validate` |
 | review | judge the walked jobs after the build | `gsdt-rules skill gsdt-design --part review` |
 | audit | screens that already exist | `gsdt-rules skill gsdt-design --part audit` |

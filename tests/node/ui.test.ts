@@ -91,6 +91,8 @@ test('gsdt-ui layout', () => {
   has('phase from the branch; creates LAYOUT', OUT.v, '05-LAYOUT.md created');
   const t = read(LAYOUT);
   ok('template has sketch:, pages: and url:', /^sketch:/m.test(t) && /^pages:/m.test(t) && /^url:/m.test(t));
+  has('the user comes from the personas', OUT.v, 'gsdt-personas show');
+  has('the template says so too', t, 'From .planning/PERSONAS.md (gsdt-personas show');
   w(LAYOUT, 'pages: /, /cart\n');
   OUT.v = g('gsdt-ui', ['layout', '5'], R).out;
   has('an existing LAYOUT is not overwritten', OUT.v, 'already exists');

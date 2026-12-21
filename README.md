@@ -62,7 +62,8 @@ commands.
   Foundation phase asks first when that did not happen.
 - **A video of each phase.** `gsdt-personas init` writes the project's people
   and their world in `.planning/PERSONAS.md` (the agent fills it; nobody
-  approves it). `gsdt-film init <N>` writes the phase's film file from its
+  approves it). The screen design takes its user from that file, and the
+  owner test plays those people. `gsdt-film init <N>` writes the phase's film file from its
   jobs and examples, and `gsdt-film run <N>` plays it in a headless browser
   and puts together a main video and an "other cases" video, with captions,
   in a folder outside the repo. A scene that shows test-looking data, a raw
@@ -187,7 +188,7 @@ each selected phase in its own worktree. Rerun after prerequisites land.
 | `gsdt-reqs` | A phase's requirements: `review N` runs the gap reviewer on the phase's requirements draft, `approve N` turns the draft into the phase's SPEC after your yes. Runs in the phase worktree. |
 | `gsdt-stack` | The project's tech stack, your choice: `init` writes the stub of `.planning/STACK-CHOICE.md`, `status` shows the parts and what is open, `approve` records your yes (the agent runs it only after you said yes). Main checkout or a phase worktree. |
 | `gsdt-accept` | The owner test of a phase with screens: `run N` (the reviewer, who never saw the code, tests the screens against what was agreed), `overrule N <A-id>` (a fail you accept, after your yes), `status N`. `audit` tests a closed phase or any app with no gate, and writes `FIXES.md` for `gsdt-batch`. |
-| `gsdt-personas` | The project's people, `.planning/PERSONAS.md`: `init` writes the stub, `status [--json]` shows the people and what is wrong. Nobody approves it. |
+| `gsdt-personas` | The project's people, `.planning/PERSONAS.md`: `init` writes the stub, `status [--json]` shows the people and what is wrong, `show [<Name>] [--json]` prints them for a step to paste. Nobody approves it. |
 | `gsdt-film` | A video of a phase: `init [<N>]` writes `<P>-FILM.md`, `check` is the lint, `run [<N>] [--part main\|other] [--scene <id>]` films and joins, `status` reads the state. Needs Playwright and `ffmpeg`. |
 | `gsdt-tracker` | A standalone ClickUp tool: reads and updates tickets ([docs/trackers.md](docs/trackers.md)). Works in any repo, GSD or not; GSD never runs it. |
 | `gsdt-screens` | [Screen checks and review records](docs/design-review.md). Use `validate` before planning, `audit` before acceptance and `findings` to inspect progress. |
@@ -223,7 +224,7 @@ words instead of typing commands:
 | `gsdt-film` | Make the video of a finished phase: draft the project's people and their world, write the phase's film file (scenes, steps, captions in the product's words, real-looking data), run the check and the film, fix the take or report the product bug it shows, and take the one look at the tile sheet. |
 | `gsdt-quality` | Prove the work with the cheapest check that really proves it: choose the test level for each behavior, keep a tight test loop while building, find the cause of a failure that comes and goes, and run every required check at a gate. It never drops or weakens a check. |
 | `gsdt-design` | [Design and test screens](docs/design-review.md) with task-based patterns, prototype critique and independent exploration of the built app. |
-| `gsdt-ux` | Make screens easy to use: agree the user and their jobs before a sketch, pick the right pattern (a popup or its own page, a dropdown or a search), judge the built jobs with fresh eyes, or audit a screen you already have and get a fix list. |
+| `gsdt-ux` | Make screens easy to use: take the user from the personas and agree their jobs before a sketch, pick the right pattern (a popup or its own page, a dropdown or a search), judge the built jobs with fresh eyes, or audit a screen you already have and get a fix list. |
 
 ### Compact Markdown
 

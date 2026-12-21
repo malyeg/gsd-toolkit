@@ -571,8 +571,9 @@ function run(argv: string[]): number {
       }
       uiLayoutTemplate(LAYOUT, N);
       echo(`✔ ${rel(LAYOUT)} created`);
-      echo('  Next: agree with the user who uses these screens and the 1–3 jobs they come to do');
-      echo('        (the gsdt-ux skill says how); write them in user: and under ## Tasks.');
+      echo('  Next: take who uses these screens from the personas (gsdt-personas show), agree');
+      echo('        with the user the 1–3 jobs they come to do (the gsdt-ux skill says how);');
+      echo('        write them in user: and under ## Tasks.');
       echo('  Then: /gsd-sketch the main job as a click-through, let the user try the variants');
       echo('        and pick the winner, then fill');
       echo('        sketch: .planning/sketches/<NNN-name>   and   pages: /path, /other/path');

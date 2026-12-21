@@ -112,7 +112,7 @@ Start through your provider's skill mechanism (Claude: `/gsdt-design style | lay
 | part | what | run |
 |---|---|---|
 | style | the look, picked by eye | `gsdt-rules skill gsdt-design --part style` |
-| layout | the user and jobs before the sketch | `gsdt-rules skill gsdt-design --part layout` |
+| layout | the user (from the personas) and jobs before the sketch | `gsdt-rules skill gsdt-design --part layout` |
 | validate | independent review of the proposed screens | `gsdt-rules skill gsdt-design --part validate` |
 | review | judge the walked jobs after the build | `gsdt-rules skill gsdt-design --part review` |
 | audit | screens that already exist | `gsdt-rules skill gsdt-design --part audit` |
@@ -130,7 +130,7 @@ and `patterns`. Apply the guidance to the task and record justified exceptions.
 ### skills/gsdt-domain/SKILL.md
 <6566 chars sha1 a974b598464c0f16ffc2b6229ec541e241b4df19>
 ### skills/gsdt-domain/parts.md
-<35839 chars sha1 f3658dbd9acc42d2e2b17b2f2f00fef8e2343191>
+<35966 chars sha1 e2e68a036d92e8dc10013fe818837180a0ed25ba>
 ### skills/gsdt-film/SKILL.md
 <9258 chars sha1 732e50986c5b35b1f0c62b3591bee95a48c85027>
 ### skills/gsdt-flow/SKILL.md
@@ -148,8 +148,8 @@ and `patterns`. Apply the guidance to the task and record justified exceptions.
 ### skills/gsdt-tracker/SKILL.md
 <3456 chars sha1 4531e7f58a754c264cba57819f3abdb958f72352>
 ### skills/gsdt-ux/SKILL.md
-<3616 chars sha1 229d43d8fc12457b213ba3ed9b18320ddae3bbb4>
+<3654 chars sha1 1aadbba17e0b428bb1df8191b11ef26ace314300>
 ### skills/gsdt-ux/parts.md
-<26716 chars sha1 25793878de0e5e7081d2b854881e16135a94c513>
+<26830 chars sha1 ae3f7e1000392c46d644b5edbb3def4677fc100f>
 ### skills/gsdt-worktrees/SKILL.md
-<12839 chars sha1 89947f5f316028d54bd1bc1b0ac6e7594a85becc>
+<12892 chars sha1 9c85e27cee82d6558bb3b1450cd9ab9cbf2e3ae1>

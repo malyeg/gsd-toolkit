@@ -1395,6 +1395,23 @@ describe('gsdt-accept — the owner test: the skills match the command', () => {
   });
 });
 
+describe('the layout step takes its user from the personas (docs/plan-film.md §5): the skill matches gsdt-personas --help', () => {
+  it('the design part runs gsdt-personas status and show; --help has both forms; the jobs are still agreed', () => {
+    const design = gsdt('gsdt-rules', ['skill', 'gsdt-ux', '--part', 'design']).stdout;
+    const flat = design.replace(/\s+/g, ' ');
+    const hp = gsdt('gsdt-personas', ['--help']).stdout;
+    for (const c of ['gsdt-personas status', 'gsdt-personas show', 'gsdt-personas init']) { has(`the design part names ${c}`, flat, c); has(`gsdt-personas --help names ${c}`, hp, c); }
+    has('--help: the show form', hp, 'gsdt-personas show [<Name>] [--json]');
+    has('the user is not asked', flat, 'Do not ask the user who it is');
+    has('…the tasks still are', flat, 'the tasks are agreed with the user');
+    has('…ask once only with no basis', flat, 'Ask the user, once, only when nothing the project knows says who uses these screens');
+    has('the example user line names a person', design, /^ {3}user: Mona, front-desk lead, /m);
+    hasnt('no old "Ask who" step', design, '**Ask who**');
+    has('the skill\'s never-list', read(path.join(PKG, 'skills/gsdt-ux/SKILL.md')), 'It never decides the jobs alone (the user is from the personas)');
+    has('the owner test carries the personas', skillAll('gsdt-domain').replace(/\s+/g, ' '), 'the personas when the project has them (`.planning/PERSONAS.md`');
+  });
+});
+
 describe('gsdt-ui agree and screens — the flow skill matches --help', () => {
   it('every form the flow skill names is in --help', () => {
     const sk = read(path.join(PKG, 'skills/gsdt-flow/steps.md'));

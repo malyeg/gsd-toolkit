@@ -1242,7 +1242,8 @@ export function uiLayoutTemplate(file: string, n: string): void {
 <!-- gsd:layout — the layout contract for this phase's screens. gsdt-flow-next
      reads user:, the tasks, sketch: and pages:; gsdt-ui check reads the rest.
      - user: one line — who uses these screens, how often, on what, and what
-       they already know. Agreed with the user BEFORE the sketch.
+       they already know. From .planning/PERSONAS.md (gsdt-personas show;
+       the gsdt-ux skill says how), BEFORE the sketch.
      - url (optional): the app to open when the project has several, e.g.
        http://localhost:{port:3100} ({port:<base>} = this phase's port).
      - app (optional): the folder where Playwright is installed, e.g. apps/web.

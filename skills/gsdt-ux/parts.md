@@ -67,23 +67,24 @@ says who said it.
 ## `design` — before the sketch (the `layout` step)
 
 The output is two things in `<P>-LAYOUT.md`: a `user:` line and `## Tasks`.
-They are agreed with the user. Never write them alone.
+The user comes from the personas file; the tasks are agreed with the user.
+Never write the tasks alone.
 
 1. **Read first**: what is already agreed — `<P>-SPEC.md` (the approved
-   requirements; its story says who does what), `<P>-BRIEFING.md`, and the
+   requirements; its story says who does what), `<P>-BRIEFING.md`, the
    knowledge base (`.planning/domain/INDEX.md` and the topic it points to) —
-   then the ask (`<P>-BRIEF.md`, or `<P>-TICKET.md` in a phase from before, when
-   there is one), `<P>-CONTEXT.md`, the
-   screens that exist. Ask only what they do not answer.
-2. **Ask who** (one question at a time, plain words). First say, in one or two
-   plain sentences, which screens this is about and what they are for; then
-   ask. When the files already answer who uses them, say what they say and
-   where (the file), and ask the user only to confirm or correct it. Never
-   offer a guess as if it were known: what no file answers, ask, or look it up
-   in a source the project trusts (the knowledge base's sources, the products
-   it names) and give the link. Ask: who uses this, how
-   often, on what (phone, desk), what they already know, and what they are in
-   the middle of when they open it (in a hurry? someone waiting?).
+   then the ask (`<P>-BRIEF.md`, or `<P>-TICKET.md` in an older phase),
+   `<P>-CONTEXT.md`, the screens that exist. Ask only what they do not answer.
+2. **Who: from the personas.** Run `gsdt-personas status`. Filled: run
+   `gsdt-personas show` and take the person whose jobs fit these screens (two
+   only when two kinds of user really use them). Write `user:` from them: name,
+   role, and their situation (device, how often, what they are in the middle
+   of). Do not ask the user who it is; say in one line whom you took, from
+   `.planning/PERSONAS.md`. When no one fits, add the missing person to that
+   file from the knowledge base and the requirements (as the `gsdt-film` skill
+   teaches), say so in one line and go on. Missing or a stub: `gsdt-personas
+   init`, fill it (people first, then their world), then the same. Ask the
+   user, once, only when nothing the project knows says who uses these screens.
 3. **Ask what for**: the 1–3 jobs they come to do, the most common first. Then:
    what goes wrong most (a missing value, nothing to show yet, no permission)?
    Is there anything that cannot be undone?
@@ -93,7 +94,7 @@ They are agreed with the user. Never write them alone.
    job most often goes wrong.
 
    ```markdown
-   user: a clinic receptionist, on the phone with a patient, 30 times a day
+   user: Mona, front-desk lead, on the phone with a patient, 30 times a day
 
    ## Tasks
 
@@ -280,8 +281,8 @@ never a smaller audit.
 
 For an on-demand audit outside the phase, use the following read-only walk.
 
-1. **Agree the screen, the user and the jobs** with the user, as in design
-   steps 2–3, shorter.
+1. **Agree the screen and the jobs** with the user, as in design steps 2–3,
+   shorter.
 2. **Start the app** in a headless way (ask how if the repo does not say).
    Never the user's own browser.
 3. **Write a walk file** in a temp folder: `url:`, `user:`, `## Sign in` when
