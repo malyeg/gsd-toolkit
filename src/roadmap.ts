@@ -300,3 +300,16 @@ export function unmarkedDone(text: string, phaseDirs: string[], plansOf: (dir: s
   }
   return out;
 }
+
+/** The title of a phase's `### Phase N:` heading (numbers compared without zero padding: 04 = 4), or null when it has none. */
+export function roadmapPhaseTitle(text: string, n: string): string | null {
+  const norm = (k: string): string => k.replace(/^0+(?=\d)/, '');
+  for (const line of text.split('\n')) {
+    const m = /^### Phase (\d+(?:\.\d+)?):(.*)$/.exec(line.trimEnd());
+    if (m && norm(m[1] as string) === norm(n)) return (m[2] as string).trim();
+  }
+  return null;
+}
+
+/** A title as a branch or folder slug ('' when it has no a-z or 0-9). */
+export const titleSlug = (title: string): string => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');

@@ -2,13 +2,15 @@
 // ONE step. Port of the bash bin/gsdt-wt-new (kept as the parity oracle in
 // tests/fixtures/p6-old-bins/). Output, exit codes and the files it writes are the
 // same; the background install is a detached child, as the subshell was.
-import { branchInstructionProblem, legacyInstructionProblem } from '../instruction-files.ts';
+import { branchInstructionProblem, incomingInstructionProblem, legacyInstructionProblem } from '../instruction-files.ts';
 import { SH, spawnX as spawn } from '../spawn.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   acquireLock,
   base,
+  baseLag,
+  baseStart,
   baserefEnsure,
   chomp,
   excludeLocal,
@@ -23,6 +25,7 @@ import {
   wtdir,
 } from '../common.ts';
 import { copyLocalFiles } from '../local-files.ts';
+import { titleSlug } from '../roadmap.ts';
 import { err, inherit, out } from '../stdio.ts';
 
 const HELP = `gsdt-wt-new — create the worktree for a GSD phase in ONE step.
@@ -51,6 +54,9 @@ Usage (from inside the target repo, typically its main checkout):
   - Idempotent per phase: if a phase-<N>-* branch already exists, its
     worktree is reused (re-attached if it was removed) instead of failing.
     PR branches (*-pr) are never treated as the feature branch.
+  - A new branch starts from the base branch, or from origin's copy of it
+    when the local one is only behind it (as last fetched: gsdt-start
+    fetches first, this command does not).
 
 Repo settings (base branch, worktree dir, install cmd): .gsd.conf, see
 gsdt-bootstrap-repo. The old per-repo copy of this logic
@@ -96,6 +102,15 @@ export function highestPhase(nums: string[]): string {
     return x < y ? -1 : x > y ? 1 : 0; // sort's last-resort whole-line comparison
   });
   return sorted[sorted.length - 1] ?? '';
+}
+
+/** ROADMAP.md where new work starts (`start` from baseStart): origin's committed copy, else the main checkout's file. */
+export function roadmapAt(main: string, start: string, baseBranch: string): string {
+  if (start !== baseBranch) {
+    const r = git(main, ['show', `refs/remotes/${start}:.planning/ROADMAP.md`]);
+    if (r.status === 0) return lf(r.stdout);
+  }
+  return lf(readFileSync(`${main}/.planning/ROADMAP.md`, 'utf8'));
 }
 
 /** The worktree git lists for a branch ('' when none) — the awk over `worktree list --porcelain`. */
@@ -169,6 +184,7 @@ function run(argv: string[]): number {
   // with another run for the same phase. Re-entrant: gsdt-start already holds it.
   if (!acquireLock(MAIN)) return 1;
   const BASE = base(MAIN);
+  const START = baseStart(MAIN, BASE);
   const WTDIR = wtdir(MAIN);
   const INSTALL_CMD = installCmd(MAIN);
   if (INSTALL_CMD === '') installMode = 'none';
@@ -185,14 +201,19 @@ function run(argv: string[]): number {
   } else {
     const ROADMAP = `${MAIN}/.planning/ROADMAP.md`;
     if (!isFile(ROADMAP)) fail(`error: ${ROADMAP} not found (is GSD initialized?)`);
-    const lines = (): string[] => lf(readFileSync(ROADMAP, 'utf8')).split('\n');
+    const text = roadmapAt(MAIN, START, BASE).split('\n');
+    const lines = (): string[] => text;
     // Phase number: --phase wins; else the one added in the latest commit (the claim), else the highest in ROADMAP.md.
     if (phase !== '') {
       N = phase;
       const re = phaseHeadingRe(N);
-      if (re === null || !lines().some((l) => re.test(l))) fail(`error: phase ${N} not found in ${ROADMAP}`);
+      const known = (ls: string[]): boolean => re !== null && ls.some((l) => re.test(l));
+      // a phase that already has its branch may be only in the main checkout's own copy
+      if (!known(lines()) && !(phaseBranch(MAIN, N) !== '' && known(lf(readFileSync(ROADMAP, 'utf8')).split('\n')))) {
+        fail(`error: phase ${N} not found in ${START === BASE ? ROADMAP : `${START}:.planning/ROADMAP.md`}`);
+      }
     } else {
-      const shown = git(MAIN, ['show', 'HEAD', '--', '.planning/ROADMAP.md']);
+      const shown = git(MAIN, ['show', START === BASE ? 'HEAD' : START, '--', '.planning/ROADMAP.md']);
       const added = (shown.status === 0 ? shown.stdout : '').split('\n').filter((l) => /^\+### Phase [0-9]+(\.[0-9]+)?:/.test(l));
       const last = added[added.length - 1];
       if (last !== undefined) N = (/^\+### Phase ([0-9]+(?:\.[0-9]+)?):/.exec(last) as RegExpExecArray)[1] as string;
@@ -209,11 +230,7 @@ function run(argv: string[]): number {
       const re = phaseHeadingRe(N);
       const line = re === null ? undefined : lines().find((l) => re.test(l));
       const title = line === undefined || re === null ? '' : line.replace(new RegExp(`${re.source}[ \\t\\n\\r\\f\\v]*`), '');
-      slug = title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+/, '')
-        .replace(/-+$/, '');
+      slug = titleSlug(title);
       if (slug === '') slug = 'feature';
     }
     NAME = `phase-${N}-${slug}`;
@@ -224,7 +241,7 @@ function run(argv: string[]): number {
   }
 
   let WT = EXISTING ? worktreeOf(MAIN, EXISTING) : '';
-  const branchProblem = branchInstructionProblem(MAIN, EXISTING || BASE, WT);
+  const branchProblem = EXISTING === '' && START !== BASE ? incomingInstructionProblem(MAIN, BASE) : branchInstructionProblem(MAIN, EXISTING || BASE, WT);
   if (branchProblem) fail(branchProblem);
   if (EXISTING !== '') {
     NAME = EXISTING;
@@ -255,8 +272,14 @@ function run(argv: string[]): number {
     const rc = inherit('git', ['-C', MAIN, 'worktree', 'add', DEST, NAME]);
     if (rc !== 0) return rc;
   } else {
-    out(`▶ creating worktree: ${DEST}   (branch '${NAME}' off ${BASE})\n`);
-    const rc = inherit('git', ['-C', MAIN, 'worktree', 'add', DEST, '-b', NAME, BASE]);
+    const lag = baseLag(MAIN, BASE);
+    if (START !== BASE) out(`• local '${BASE}' is ${lag?.behind} commit(s) behind ${START} — starting from ${START}\n`);
+    else if (lag !== null && lag.behind > 0) {
+      err(`⚠ starting from local '${BASE}', which has ${lag.ahead} commit(s) of its own and lacks ${lag.behind} commit(s) of origin/${BASE}: this worktree will not have them\n`);
+    }
+    out(`▶ creating worktree: ${DEST}   (branch '${NAME}' off ${START})\n`);
+    // --no-track: a branch made from origin's copy must not have the base as its upstream
+    const rc = inherit('git', ['-C', MAIN, 'worktree', 'add', ...(START !== BASE ? ['--no-track'] : []), DEST, '-b', NAME, START]);
     if (rc !== 0) return rc;
   }
 

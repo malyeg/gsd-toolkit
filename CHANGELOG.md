@@ -7,6 +7,13 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.40.0
+
+- `gsdt-flow-next` starts a brand-new phase at its first step. Before, a phase that was in the ROADMAP but had no folder yet stopped with `no .planning/phases/<P>-* directory`. The command now makes the folder itself; `--checkpoint`, `--all` and `gsdt-list` only read. A phase that is not in the ROADMAP still fails, and the message says what to check.
+- `gsdt-start -p` never starts a new phase from old code without saying so. When uncommitted changes (or another branch) keep the main checkout behind origin, the phase starts from origin's copy and the main checkout stays as it is. With no network, or when the local base has commits of its own and also lacks origin's, nothing is made and the message says how to go on (`--no-push` starts from what this clone has). `gsdt-wt-new` also starts from origin's copy when the local base is only behind it.
+- `gsdt-start -p` on a phase branch that is behind the base and has no commits of its own asks to fast-forward it. With no terminal it prints the command.
+- `gsdt-doctor` reports a base branch 20 or more commits behind origin as a finding (T036) with the command that fixes it. Fewer commits stay a note.
+
 ## 0.39.0
 
 - `gsdt-compact` finds repeated rules in bullets, numbered lists and table cells. Before, it only compared paragraphs, so a file full of repeated bullets could show no findings.

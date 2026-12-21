@@ -827,6 +827,33 @@ export function originLacks(checkout: string, branch: string): boolean {
   return git(checkout, ['ls-remote', '--exit-code', '--heads', 'origin', branch]).status === 2;
 }
 
+/** The local base against origin's as last fetched (no fetch here); null when either ref is missing. */
+export function baseLag(checkout: string, base: string): { ahead: number; behind: number } | null {
+  const r = git(checkout, ['rev-list', '--left-right', '--count', `refs/heads/${base}...refs/remotes/origin/${base}`]);
+  const m = r.status === 0 ? /^(\d+)\s+(\d+)/.exec(r.stdout) : null;
+  return m ? { ahead: Number(m[1]), behind: Number(m[2]) } : null;
+}
+
+/**
+ * Where new work starts: `origin/<base>` when the local base is only behind it (the main checkout could not
+ * catch up: uncommitted changes, another branch), else the local base (current, ahead, or with commits of its own).
+ */
+export function baseStart(checkout: string, base: string): string {
+  const lag = baseLag(checkout, base);
+  return lag !== null && lag.ahead === 0 && lag.behind > 0 ? `origin/${base}` : base;
+}
+
+/** The uncommitted files of a checkout that stop a fast-forward to `to` (git would refuse to overwrite them). */
+export function inTheWay(checkout: string, to: string): string[] {
+  const list = (args: string[]): string[] => git(checkout, args).stdout.split('\0').filter((f) => f !== '');
+  const incoming = new Set(list(['diff', '--name-only', '--no-renames', '-z', 'HEAD', to]));
+  const mine = [...list(['diff', '--name-only', '--no-renames', '-z', 'HEAD']), ...list(['ls-files', '--others', '--exclude-standard', '-z'])];
+  return [...new Set(mine)].filter((f) => incoming.has(f)).sort();
+}
+
+/** A few names from a list, for one message line. */
+export const someOf = (files: string[]): string => files.slice(0, 3).join(', ') + (files.length > 3 ? ` and ${files.length - 3} more` : '');
+
 /** gsd_phase_branch — the phase's feature branch ('' = none) */
 export function phaseBranch(mainCheckout: string, n: string): string {
   const r = git(mainCheckout, ['for-each-ref', '--format=%(refname:short)', `refs/heads/phase-${n}-*`]);

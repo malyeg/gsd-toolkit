@@ -19,6 +19,7 @@ import path from 'node:path';
 import {
   GSD_CORE_INSTALL,
   base as confBase,
+  baseLag,
   baseref,
   baserefEnsure,
   chomp,
@@ -29,6 +30,7 @@ import {
   findMain,
   git,
   gsdPkg,
+  inTheWay,
   isDir,
   isExec,
   isFile,
@@ -41,6 +43,7 @@ import {
   planningStatus,
   run,
   skillDiffers,
+  someOf,
   validationProblem,
   wtdir as confWtdir,
   readStdinLine,
@@ -187,6 +190,8 @@ export function usageText(pkg: string = gsdPkg()): string {
 // ── small helpers ───────────────────────────────────────────────────────────
 
 const SP = '[ \\t\\n\\r\\f\\v]';
+/** T036: from here a base behind origin is a finding; fewer is everyday work, a note */
+const BASE_FAR_BEHIND = 20;
 
 /** jstr — escape a JSON string body: \ and ", ESC dropped (as the bash did), other control characters escaped */
 export function jstr(s: string): string {
@@ -1359,9 +1364,21 @@ class Doctor {
     else fail(`main checkout is on '${cur}', not '${BASE}' (gsdt-finish will refuse)`, `git checkout ${BASE}`, 'T031');
 
     if (git(MAIN, ['show-ref', '--verify', '--quiet', `refs/remotes/origin/${BASE}`]).status === 0) {
-      const r = git(MAIN, ['rev-list', '--count', `${BASE}..origin/${BASE}`]);
-      const behind = r.status === 0 ? chomp(r.stdout) : '0';
-      if (/^[0-9]+$/.test(behind) && Number(behind) > 0) note(`'${BASE}' is ${behind} commit(s) behind origin as of your last fetch (no fetch is done here)`);
+      const lag = baseLag(MAIN, BASE);
+      if (lag !== null && lag.behind > 0) {
+        const msg = `'${BASE}' is ${lag.behind} commit(s) behind origin`;
+        const when = 'as of your last fetch (no fetch is done here)';
+        if (lag.behind < BASE_FAR_BEHIND) note(`${msg} ${when}`);
+        else {
+          // only commands that keep commits and uncommitted changes
+          const files = cur === BASE && lag.ahead === 0 ? inTheWay(MAIN, `origin/${BASE}`) : [];
+          const fix =
+            lag.ahead > 0 ? `${cur !== BASE ? `git checkout ${BASE} && ` : ''}git merge origin/${BASE}`
+            : cur !== BASE ? `git fetch origin ${BASE}:${BASE}`
+            : `${files.length > 0 ? `commit or stash ${someOf(files)} first, then: ` : ''}git pull --ff-only origin ${BASE}`;
+          fail(`${msg}${lag.ahead > 0 ? ` and has ${lag.ahead} commit(s) of its own` : ''} ${when}: work started from it has old code`, fix, 'T036');
+        }
+      }
     }
 
     // ── verdict ─────────────────────────────────────────────────────────────
