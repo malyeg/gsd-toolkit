@@ -74,6 +74,38 @@ exception needs an explicit owner decision in the last column in the form
 findings. Keep existing rows when updating a review. Retest affected tasks
 before copying a new input, specification or capture digest into the record.
 
+## When a review is stale
+
+`inputs:` is one digest over an ordered list: the layout, the requirements,
+`DESIGN.md`, each sketch file and, for the live audit, the capture, the code
+hash and the probes. Below it the record keeps one `source:` line per entry,
+in the same order: a fixed label, then the entry as JSON (a path and its
+digest, empty for a missing file, or the live value).
+
+```text
+inputs: 3f…
+source: layout [".planning/phases/05-shop/05-LAYOUT.md","9a…"]
+source: requirements [".planning/phases/05-shop/05-SPEC.md",""]
+source: design-system [".planning/design/DESIGN.md","c4…"]
+source: sketch [".planning/sketches/001 edit room/index.html","7d…"]
+source: capture "cap1"
+```
+
+When the inputs change, the command uses the stored record only if it
+reproduces the stored `inputs:`. It then names what changed, was added or was
+removed, for example
+`stale review (changed: layout, sketch; full review). Retest changes before updating inputs: …`.
+A file without a record, or with an edited, partial, duplicated or reordered
+one, says `no per-input record; full review` and names nothing. A review that
+is current passes with or without a record. A changed UI specification keeps
+its own message, also next to stale inputs.
+
+The names only show where to look first. They never mark a change as
+editorial, never narrow the review and never refresh a digest. No file content
+or diff is shown and no Git history is read. After the retest, copy the
+`inputs:` line and the `source:` lines that `gsdt-screens validate` or
+`audit` prints into the record by hand.
+
 ## Compatibility
 
 New layout templates include `design-review: required`. Existing layouts

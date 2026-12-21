@@ -148,6 +148,6 @@ and `patterns`. Apply the guidance to the task and record justified exceptions.
 ### skills/gsdt-ux/SKILL.md
 <3616 chars sha1 229d43d8fc12457b213ba3ed9b18320ddae3bbb4>
 ### skills/gsdt-ux/parts.md
-<24833 chars sha1 1d3a55bc82a6b7a68cb601dc36990046698ab568>
+<25326 chars sha1 fb5b26695a5f190060d487f8c2fc1e39fa3febbe>
 ### skills/gsdt-worktrees/SKILL.md
 <12376 chars sha1 9047db2f977a4890ee0fc92502e9808c821cbf0e>

@@ -12,6 +12,10 @@ export interface Review {
   problem: string;
   rows: string[];
   template: string;
+  /** the current inputs: digest */
+  inputs: string;
+  /** the current source record: one `source:` line per input, in the digest's order */
+  record: string[];
 }
 
 export function reviewRequired(dir: string, p: string): boolean {
@@ -55,6 +59,73 @@ function findingsProblem(rows: string[], declared: string): string {
   return '';
 }
 
+// ── the source record ─────────────────────────────────────────────────────────
+// One line per entry of the snapshot behind inputs:, in its order:
+//   source: <label> <the entry as JSON>
+// The JSON is the entry itself (a [path, hash] pair or a live string), so the
+// record re-hashes to inputs: by the same function. The label is a fixed word;
+// it is checked against the entry's place, never trusted. The record only
+// names inputs to look at: it never narrows a review or refreshes a digest.
+type Entry = { label: string; value: unknown };
+const LABEL_WORDS: Record<string, string> = {
+  layout: 'layout', requirements: 'requirements', 'design-system': 'design system', sketch: 'sketch',
+  capture: 'capture', code: 'code', probes: 'probes',
+};
+const LABEL_ORDER = Object.keys(LABEL_WORDS);
+const FULL = 'full review';
+const recordLine = (e: Entry): string => `source: ${e.label} ${JSON.stringify(e.value)}`;
+const digest = (entries: Entry[]): string => domainHash(JSON.stringify(entries.map(e => e.value)));
+const isPair = (v: unknown): v is [string, string] =>
+  Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && typeof v[1] === 'string';
+
+/** The stored record, or null when it is missing, malformed, out of place or does not reproduce `inputs`. */
+function storedRecord(lines: string[], pre: boolean, inputs: string): Entry[] | null {
+  if (!lines.length || !inputs) return null;
+  const entries: Entry[] = [];
+  for (const l of lines) {
+    const m = /^source: ([a-z-]+) (.+)$/.exec(l.trimEnd());
+    if (!m) return null;
+    try {
+      entries.push({ label: m[1]!, value: JSON.parse(m[2]!) });
+    } catch {
+      return null;
+    }
+  }
+  // the places: layout, requirements, design-system, sketch…, then (audit) capture, code[, probes]
+  const want = ['layout', 'requirements', 'design-system'];
+  let i = 0;
+  for (; i < 3; i++) if (entries[i]?.label !== want[i] || !isPair(entries[i]!.value)) return null;
+  for (; entries[i]?.label === 'sketch'; i++) if (!isPair(entries[i]!.value)) return null;
+  const live = pre ? [] : ['capture', 'code', 'probes'];
+  for (const label of live) {
+    const e = entries[i];
+    if (!e && label === 'probes') break;
+    if (e?.label !== label || typeof e.value !== 'string' || (label === 'probes' && !e.value)) return null;
+    i++;
+  }
+  if (i !== entries.length) return null;
+  const keys = new Set(entries.map(entryKey));
+  if (keys.size !== entries.length) return null;
+  return digest(entries) === inputs ? entries : null;
+}
+const entryKey = (e: Entry): string => e.label === 'sketch' && isPair(e.value) ? 'sketch\0' + e.value[0] : e.label;
+
+/** `changed: …; added: …; removed: …; full review` — fixed words only (never a `|`). */
+function recordNames(before: Entry[], now: Entry[]): string {
+  const old = new Map(before.map(e => [entryKey(e), JSON.stringify(e.value)]));
+  const cur = new Map(now.map(e => [entryKey(e), JSON.stringify(e.value)]));
+  const label = (k: string): string => k.split('\0')[0]!;
+  const sets = { changed: new Set<string>(), added: new Set<string>(), removed: new Set<string>() };
+  for (const [k, v] of cur) {
+    if (!old.has(k)) sets.added.add(label(k));
+    else if (old.get(k) !== v) sets.changed.add(label(k));
+  }
+  for (const k of old.keys()) if (!cur.has(k)) sets.removed.add(label(k));
+  const parts = Object.entries(sets).filter(([, s]) => s.size)
+    .map(([what, s]) => `${what}: ${LABEL_ORDER.filter(l => s.has(l)).map(l => LABEL_WORDS[l]).join(', ')}`);
+  return parts.length ? `${parts.join('; ')}; ${FULL}` : '';
+}
+
 export function inspectReview(repo: string, dir: string, p: string, kind: ReviewKind): Review {
   const pre = kind === 'validate';
   const prefix = path.join(dir, p + '-');
@@ -75,13 +146,20 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
       }
     }
   }
-  const files = sources.map(f => [path.relative(repo, f).split(path.sep).join('/'), domainHashFile(f)]);
-  const live = pre ? [] : [capture, uiFm(check, 'code')];
-  if (probes) live.push(probes);
-  const inputs = domainHash(JSON.stringify([...files, ...live]));
+  const fileLabel = ['layout', 'requirements', 'design-system'];
+  const snapshot: Entry[] = sources.map((f, i) => ({
+    label: fileLabel[i] ?? 'sketch',
+    value: [path.relative(repo, f).split(path.sep).join('/'), domainHashFile(f)],
+  }));
+  if (!pre) {
+    snapshot.push({ label: 'capture', value: capture }, { label: 'code', value: uiFm(check, 'code') });
+    if (probes) snapshot.push({ label: 'probes', value: probes });
+  }
+  const inputs = digest(snapshot);
+  const record = snapshot.map(recordLine);
   const template = [
     '# ' + (pre ? 'Independent design review' : 'Exploratory screen audit'),
-    '', 'inputs: ' + inputs, 'spec: ' + spec, ...(pre ? [] : ['capture: ' + capture]), '',
+    '', 'inputs: ' + inputs, ...record, 'spec: ' + spec, ...(pre ? [] : ['capture: ' + capture]), '',
     ...(pre ? ['After the UI specification is written, describe which decisions you compared and any corrections.', 'comparison: pending', '']
       : ['Describe an unscripted task you tried in the running app, the choices you made and the result.', 'exploration:', '']),
     'Record what happened, including mistakes. Use isolated test data.',
@@ -93,7 +171,7 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     'findings:', '', '## Findings', '',
   ].join('\n');
   const rows: string[] = [];
-  const result = (problem: string): Review => ({ file, problem, rows, template });
+  const result = (problem: string): Review => ({ file, problem, rows, template, inputs, record });
   if (!isFile(file)) return result('missing ' + path.basename(file));
   if (gitIgnored(repo, file)) return result(path.basename(file) + ' is ignored by Git');
   const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
@@ -104,10 +182,20 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     const matches = sections[0]!.split('\n').filter(l => l.startsWith(key + ':'));
     return matches.length === 1 ? matches[0]!.slice(key.length + 1).trim() : '';
   };
-  if (field('inputs') !== inputs || (!pre && (!capture || field('capture') !== capture))) {
-    return result(`stale review. Retest changes before updating inputs: ${inputs}${pre ? '' : ' and capture: ' + capture}`);
+  const specProblem = field('spec') !== spec ? 'Check the UI specification against the reviewed design before updating spec: ' + spec : '';
+  const storedInputs = field('inputs');
+  if (storedInputs !== inputs || (!pre && (!capture || field('capture') !== capture))) {
+    // The names only say where to look first: the review stays full and every check below still applies.
+    let names = '';
+    if (storedInputs === inputs) names = `changed: capture; ${FULL}`;
+    else {
+      const stored = storedRecord(sections[0]!.split('\n').filter(l => l.startsWith('source:')), pre, storedInputs);
+      if (stored) names = recordNames(stored, snapshot);
+    }
+    const stale = `stale review (${names || 'no per-input record; ' + FULL}). Retest changes before updating inputs: ${inputs}${pre ? '' : ' and capture: ' + capture}`;
+    return result(specProblem ? `${stale}. ${specProblem}` : stale);
   }
-  if (field('spec') !== spec) return result('Check the UI specification against the reviewed design before updating spec: ' + spec);
+  if (specProblem) return result(specProblem);
   for (const key of Object.keys(prompts)) if (!meaningful(field(key))) return result('needs evidence for ' + key);
   if (pre && spec !== 'pending' && !meaningful(field('comparison'))) {
     return result('needs comparison of the UI specification with the reviewed design');

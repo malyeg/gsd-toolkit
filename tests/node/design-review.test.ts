@@ -257,3 +257,174 @@ test('new usability questions reopen the look and audit even when picture bytes 
   write(file('UI-CHECK'), original);
   assert.match(uiGate(repo, dir, '05'), /^ui-look\|stale/);
 });
+
+// ── the source record: names what changed in a stale review (docs/design-review.md) ──
+import { inspectReview } from '../../src/design-review.ts';
+import { domainHash } from '../../src/domain.ts';
+
+const sourceLines = (t: string) => t.replace(/\r\n/g, '\n').split('\n').filter(l => l.startsWith('source:'));
+const recordHash = (t: string) => domainHash(JSON.stringify(sourceLines(t).map(l => JSON.parse(l.replace(/^source: \S+ /, '')))));
+const inputsOf = (t: string) => /^inputs: (.*)$/m.exec(t.replace(/\r\n/g, '\n'))?.[1];
+/** The reviewer's retest, by hand: the current inputs: and record replace the stored ones. */
+function retested(repo: string, dir: string, kind: 'validate' | 'audit', f: string) {
+  const r = inspectReview(repo, dir, '05', kind);
+  const t = readFileSync(f, 'utf8').split('\n').filter(l => !l.startsWith('source:')).join('\n')
+    .replace(/^inputs: .*$/m, ['inputs: ' + r.inputs, ...r.record].join('\n'))
+    .replace(/^capture: .*$/m, () => 'capture: ' + (/^capture: (.*)$/m.exec(r.template)?.[1] ?? ''));
+  write(f, t);
+  assert.equal(inspectReview(repo, dir, '05', kind).problem, '', 'fresh after the retest');
+}
+const named = (problem: string) => /\((.*?)\)/.exec(problem)?.[1] ?? '';
+
+test('the template carries a source record that reproduces its inputs, and a passing file without one still passes', () => {
+  const { repo, dir, file, call } = setup();
+  call('validate');
+  const t = readFileSync(file('DESIGN-REVIEW'), 'utf8');
+  assert.equal(sourceLines(t).length, 3, t);
+  assert.equal(recordHash(t), inputsOf(t));
+  assert.deepEqual(inspectReview(repo, dir, '05', 'validate').record, sourceLines(t));
+  complete(file('DESIGN-REVIEW'));
+  write(file('DESIGN-REVIEW'), readFileSync(file('DESIGN-REVIEW'), 'utf8').split('\n').filter(l => !l.startsWith('source:')).join('\n'));
+  assert.equal(call('validate').status, 0);
+  write(file('DESIGN-REVIEW'), readFileSync(file('DESIGN-REVIEW'), 'utf8').replace(/\n/g, '\r\n'));
+  assert.equal(call('validate').status, 0, 'CRLF without a record');
+});
+
+test('a stale review without a usable record says full review and names nothing', () => {
+  const { repo, dir, file, call, next } = setup();
+  call('validate');
+  const f = file('DESIGN-REVIEW');
+  complete(f);
+  const good = readFileSync(f, 'utf8');
+  const lines = sourceLines(good);
+  write(repo + '/.planning/design/DESIGN.md', '# Style\nnew colors\n');
+  const variants: Record<string, string> = {
+    none: good.split('\n').filter(l => !l.startsWith('source:')).join('\n'),
+    altered: good.replace(lines[1]!, lines[1]!.replace(/[0-9a-f]"\]$/, 'x"]')),
+    omitted: good.replace(lines[2]! + '\n', ''),
+    duplicated: good.replace(lines[2]!, lines[2]! + '\n' + lines[2]!),
+    reordered: good.replace(lines[0]!, 'TMP').replace(lines[1]!, lines[0]!).replace('TMP', lines[1]!),
+    relabeled: good.replace(lines[2]!, lines[2]!.replace('source: design-system', 'source: requirements')),
+    malformed: good.replace(lines[0]!, 'source: layout [not json'),
+  };
+  for (const [name, text] of Object.entries(variants)) {
+    write(f, text);
+    const r = call('validate');
+    assert.equal(r.status, 1, name);
+    assert.match(r.out, /stale review \(no per-input record; full review\)\. Retest changes before updating inputs: [0-9a-f]{64}/, name);
+    assert.doesNotMatch(r.out, /changed:|added:|removed:/, name);
+    assert.match(next(), /^step=design-validate$/m, name);
+  }
+});
+
+test('a stale review names each changed, added and removed input by a fixed label', () => {
+  const { repo, dir, file, call } = setup();
+  const sk = '.planning/sketches/001 edit room';
+  const sd = repo + '/' + sk + '/';
+  write(file('LAYOUT'), readFileSync(file('LAYOUT'), 'utf8').replace('skip owner agreed', sk));
+  write(sd + 'README.md', '---\nwinner: A\n---\n');
+  write(sd + 'a/index.html', '<dialog>Edit</dialog>');
+  write(sd + 'a/old.css', 'a{}');
+  write(repo + '/.gitignore', 'scratch.html\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'sketch');
+  const f = file('DESIGN-REVIEW');
+  call('validate');
+  complete(f);
+  assert.ok(readFileSync(f, 'utf8').includes('001 edit room/a/index.html'), 'a path with spaces');
+  assert.equal(call('validate').status, 0);
+  const look = (expect: string, what: string) => {
+    const p = inspectReview(repo, dir, '05', 'validate').problem;
+    assert.match(p, /^stale review \(/, what);
+    assert.match(p, /Retest changes before updating inputs: [0-9a-f]{64}/, what);
+    assert.equal(named(p), expect, what);
+    assert.ok(!p.includes('|'), what);
+    retested(repo, dir, 'validate', f);
+  };
+  const ok = (what: string) => assert.equal(inspectReview(repo, dir, '05', 'validate').problem, '', what);
+  write(sd + 'a/index.html', '<table></table>'); // tracked, edited, not committed
+  look('changed: sketch; full review', 'edited sketch file');
+  write(sd + 'a/new.js', 'x()'); // untracked
+  look('added: sketch; full review', 'untracked sketch file');
+  write(sd + 'scratch.html', 'ignored'); // ignored: not in the snapshot
+  ok('an ignored sketch file');
+  write(sd + 'a/shot.png', 'png'); // a file type the snapshot leaves out
+  ok('a picture');
+  unlinkSync(sd + 'a/new.js');
+  look('removed: sketch; full review', 'deleted untracked sketch file');
+  unlinkSync(sd + 'a/old.css'); // still in the index: its hash becomes empty
+  look('changed: sketch; full review', 'deleted tracked sketch file');
+  write(sd + 'README.md', '---\nwinner: A\n---\nredrawn\n'); // same winner label
+  look('changed: sketch; full review', 'same winner');
+  write(file('LAYOUT'), readFileSync(file('LAYOUT'), 'utf8') + 'pages: /rooms, /sites\n');
+  look('changed: layout; full review', 'layout');
+  write(file('SPEC'), 'Edit rooms and sites');
+  look('changed: requirements; full review', 'requirements');
+  unlinkSync(file('SPEC'));
+  look('changed: requirements; full review', 'requirements removed (an empty value)');
+  assert.ok(sourceLines(readFileSync(f, 'utf8')).some(l => /SPEC\.md",""\]$/.test(l)), 'an empty hash is kept');
+  write(file('SPEC'), 'Edit rooms');
+  look('changed: requirements; full review', 'requirements back');
+  write(repo + '/.planning/design/DESIGN.md', '# Style\nnew\n');
+  write(file('LAYOUT'), readFileSync(file('LAYOUT'), 'utf8') + 'url: http://localhost:3000\n');
+  look('changed: layout, design system; full review', 'two at once');
+  write(f, readFileSync(f, 'utf8').replace(/\n/g, '\r\n'));
+  ok('CRLF');
+  write(file('SPEC'), 'Edit rooms twice');
+  look('changed: requirements; full review', 'CRLF stale');
+});
+
+test('the audit names capture, code and probes; the command prints the record to copy', () => {
+  const { repo, dir, file, call } = setup();
+  uiFixCheck(dir, '05');
+  uiFixLook(dir, '05');
+  call('audit');
+  const f = file('UX-AUDIT');
+  complete(f);
+  assert.equal(recordHash(readFileSync(f, 'utf8')), inputsOf(readFileSync(f, 'utf8')));
+  assert.match(readFileSync(f, 'utf8'), /^source: capture "cap1"$/m);
+  assert.equal(call('audit').status, 0);
+  const check = file('UI-CHECK');
+  const probe = '- Q2 | /rooms | 375 | C12 | the filter resets\n';
+  write(check, readFileSync(check, 'utf8').replace('\n## Shots', probe + '\n## Shots'));
+  uiFixLook(dir, '05');
+  const p = inspectReview(repo, dir, '05', 'audit').problem;
+  assert.equal(named(p), 'added: probes; full review');
+  const out = call('audit');
+  assert.equal(out.status, 1);
+  const cur = inspectReview(repo, dir, '05', 'audit');
+  for (const l of cur.record) assert.ok(out.stdout.split('\n').includes(l), 'record line printed: ' + l);
+  assert.ok(!out.out.includes('the filter resets'), 'no content printed');
+  retested(repo, dir, 'audit', f);
+  write(check, readFileSync(check, 'utf8').replace(probe, ''));
+  uiFixLook(dir, '05');
+  assert.equal(named(inspectReview(repo, dir, '05', 'audit').problem), 'removed: probes; full review');
+  retested(repo, dir, 'audit', f);
+  uiFixCheck(dir, '05', 'passed', 'cap2', uiCodeState(repo));
+  uiFixLook(dir, '05', 'cap2');
+  assert.equal(named(inspectReview(repo, dir, '05', 'audit').problem), 'changed: capture, code; full review');
+  const gate = uiGate(repo, dir, '05');
+  assert.match(gate, /^ux-audit\|open\|stale review \(changed: capture, code; full review\)\. Retest changes/);
+  assert.equal(gate.split('|').length, 3, 'the gate answer still splits on |');
+  call('validate');
+  complete(file('DESIGN-REVIEW'));
+  const flow = gsdt('flow-next', ['5', '--repo', repo, '--all']).out;
+  assert.match(flow, /^step=ux-audit\nrun=gsdt-screens audit 5\nthen=commit \S+\nnote=stale review \(changed: capture, code; full review\)\. Retest changes/m);
+});
+
+test('a stale spec keeps its own message, alone and with stale inputs', () => {
+  const { repo, dir, file, call } = setup();
+  call('validate');
+  const f = file('DESIGN-REVIEW');
+  complete(f);
+  write(file('UI-SPEC'), 'Use a dialog');
+  const specWords = /^Check the UI specification against the reviewed design before updating spec: [0-9a-f]{64}$/;
+  assert.match(inspectReview(repo, dir, '05', 'validate').problem, specWords);
+  write(file('SPEC'), 'Edit rooms and sites');
+  const both = inspectReview(repo, dir, '05', 'validate').problem;
+  assert.match(both, /^stale review \(changed: requirements; full review\)\. Retest changes before updating inputs: [0-9a-f]{64}\. Check the UI specification against the reviewed design before updating spec: [0-9a-f]{64}$/);
+  assert.equal(call('validate').status, 1);
+  const g = gsdt('worktree-guard', ['--command', 'gsd-plan-phase', '--args', '5', '--repo', repo]);
+  assert.equal(g.status, 2);
+  assert.match(g.out, /stale review/);
+});

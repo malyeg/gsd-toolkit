@@ -183,6 +183,12 @@ independent reviewer can run, state the gap and leave the review open.
    check that it preserves the validated decisions before planning. Do not
    approve a new interaction solely because it matches a reference.
 
+A stale review may name what changed (layout, requirements, design system,
+sketch, capture, code, probes). The names show where to look first. They never
+prove a change is editorial and never narrow the review: the full scope and all
+recorded evidence stay. "No per-input record" means look at everything. After
+the retest, copy `inputs:` and the `source:` lines the command prints by hand.
+
 ## `review` — after the build (the `ui-look` step)
 
 `gsdt-ui check <N>` has walked each job and taken a picture after every step.
@@ -268,6 +274,8 @@ or explicitly accepted by the owner. Keep minor and optional findings visible.
 Record the row, steps, evidence, user impact and remedy. Keep raw screenshots
 local. Test corrections on the new build before refreshing evidence. The
 reviewer never changes code or submits live business data.
+A stale audit names inputs the same way as part validate: an aid to the look,
+never a smaller audit.
 
 For an on-demand audit outside the phase, use the following read-only walk.
 
