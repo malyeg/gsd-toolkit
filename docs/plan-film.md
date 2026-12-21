@@ -1,8 +1,8 @@
 # Plan: a video of each phase (`gsdt-film`) and the project's personas
 
 Status: agreed 2026-12-21. Built: part 1a (the personas file, the film file, the
-lint, `gsdt-personas`, `gsdt-film init|check|status`, `run` up to the runner).
-Not released.
+lint, `gsdt-personas`, `gsdt-film init|check|status`, `run` up to the runner)
+and part 1b (the runner, `src/film-run.ts`). Not released.
 
 ## The problem
 
@@ -200,19 +200,34 @@ Per video part: the seed, then per scene:
    | F2 | visible text looks like test data: `test`, `foo`, `bar`, `lorem`, `asdf`, `example.com`, `TODO`, `undefined`, `NaN`, `[object Object]` as whole words (`null` only as a whole cell) |
    | F3 | a raw id is visible: a UUID, or 24+ hex characters |
    | F4 | a placeholder is visible: `{{…}}`, `${…}`, `%s` |
-   | F5 | an error surfaced: a page error, a response of 500 or more, or a visible alert whose text has `error`, `failed` or `went wrong` — unless the scene's next `see:` names that text (an "other case" that shows a refusal on purpose) |
-   | F6 | a spinner is still on screen 4 s after a step |
+   | F5 | an error surfaced: a page error, a response of 500 or more, or a visible alert whose text has `error`, `failed` or `went wrong` — unless a `see:` of the scene names that text (an "other case" that shows a refusal on purpose; once named it stays excused for the scene, so the steps after the `see:` pass too). A page error or a 5xx is never excused |
+   | F6 | a spinner is still on screen 4 s after a step (`aria-busy="true"`, a `progressbar` with no `aria-valuenow`, a class name with `spinner` or `loading`) |
    | F7 | a caption quotes `"text"` that is not on screen while it is shown |
    | F8 | a caption holds a `never say` word (also refused by the lint, before a browser opens) |
 
    `allow:` lifts F2–F4 for one text. A refused scene is not joined; the video
    is made from the scenes that passed and the result says which were left
-   out. Nothing is "fixed in the edit".
+   out. Nothing is "fixed in the edit". The checks are pure functions in
+   `src/film-checks.ts`; the page is read by a small collector (the body's
+   `innerText`, the visible alerts and toasts, whether a spinner shows) and by
+   the `pageerror` and `response` events, after the start page and after every
+   step. F1's step timeout is 15 s (`GSDT_FILM_STEP_MS`); a step is F1 also when
+   the start page or a sign-in step fails. F7 is checked when the next caption
+   replaces it, or at the end of the scene, against every text seen while it
+   showed (both panes).
 5. The scene is composed with `ffmpeg`: a dark 1920x1080 frame, the title on
    top, the pane (or two panes with the persona's name over each, the active
    one outlined), the caption bar below. Blank frames at a page change (a run
    of at most 10 near-white frames between two frames that are not) are
-   replaced by the frame before them.
+   replaced by the frame before them. "Near-white" is YMIN ≥ 235 of the frame
+   scaled down to 32x18 first, so the pointer's dot does not make a white page
+   count as content; the frames are dropped with `select` and the frame before
+   repeated by `fps=25`, so the captions keep their times. The ffmpeg argument
+   arrays and the filter graph are built by pure functions
+   (`src/film-compose.ts`); the graph goes through a file (`-/filter_complex`
+   from ffmpeg 7, `-filter_complex_script` before). Every scene and the card
+   are encoded with the same parameters (1920x1080, 25 fps, H.264 `yuv420p`,
+   SAR 1:1, left chroma, `+faststart`) so the join copies.
 6. Per video: an opening card (the title and `story:`, 4 s), then the scenes
    joined in order. One tile sheet of each video (a frame every 5 s) is saved
    for the one look the agent takes.
@@ -224,15 +239,32 @@ else `~/Movies/<repo>-journeys` when `~/Movies` exists, else
 
 Safety: `url:` must be this machine (`acceptUrlLocal`); anything else is exit
 3 `reason=remote`, with no flag to lift it in this version. The seed runs in
-the checkout, with `GSDT_FILM_URL`, `GSDT_FILM_PART` and `GSDT_FILM_SCENE`
-set; a nonzero exit is exit 3 `reason=seed`.
+the checkout as the `.gsd.conf` `install` command does (`bash -c`, `sh -c` on
+Windows), with `GSDT_FILM_URL`, `GSDT_FILM_PART` and `GSDT_FILM_SCENE` set,
+before each video and again before a `fresh: yes` scene that is not the
+first one filmed in that video; a nonzero exit is exit 3 `reason=seed` with
+its last line. Only headless Chromium of the project's Playwright is used,
+never the user's own browser; the browsers are closed and the work folder
+removed on every path, also on SIGINT/SIGTERM.
+
+`--scene <id>` films that scene only, then joins its part again from this
+take and the earlier takes (`.raw/<P>/<id>.mp4`) of the part's other scenes
+that the result file lists as filmed; a scene filmed earlier whose take is
+gone is left out with that reason. Without `--scene` every scene of the
+part(s) is filmed again. A part with no scene that passed makes no video (an
+older one is left in place, and the run says so).
 
 Result file `<P>-FILM-RESULT.md` in the phase folder (written by the runner
 only): `status: clean | incomplete | error`, `code:` (the UI check's inputs
 hash, `uiInputsState`), `film:` (the hash of the film file and the personas
 file), one line per scene (`filmed <seconds>` / `left out — <code>: <why>`),
 the two video paths and their lengths. It never carries a secret, and a
-`{env:…}` value is redacted from every line.
+`{env:…}` value is redacted from every line. A run merges with the earlier
+result (`filmResultMerge`): the scenes and video of a part it did not run are
+kept; `status: clean` only when every scene of the film is filmed. A run that
+stops after it started (`seed`, `ffmpeg`, `crash`) writes `status: error` with
+its `reason:` and keeps the earlier scenes and videos; the pre-flight reasons
+write nothing.
 
 The result file's shape (`filmResultText` / `filmResultParse` in
 `src/film.ts`): `status:`, `code:`, `film:`, `taken:` and, for an error,
@@ -240,9 +272,12 @@ The result file's shape (`filmResultText` / `filmResultParse` in
 `video:` path and its `length:` in seconds, and one `- <scene id>: filmed
 <seconds>` or `- <scene id>: left out — <code>: <why>` line per scene.
 
-Exit codes: 0 every scene filmed; 1 a scene was left out, or the lint found a
-problem (nothing runs); 3 `reason=…` could not run (`no-film`, `no-personas`,
-`no-playwright`, `no-ffmpeg`, `remote`, `seed`, `no-url`, `no-runner`); 64
+Exit codes: 0 every scene of the run filmed (the part(s) it ran; the result's
+status can still be `incomplete` when a part it did not run was never
+filmed); 1 a scene was left out, or the lint found a problem (nothing runs); 3
+`reason=…` could not run (`no-film`, `no-personas`, `no-playwright`,
+`no-ffmpeg`, `remote`, `env` (a `{env:NAME}` with no value: the names only),
+`seed`, `ffmpeg`, `crash`, `no-url`, `no-runner`); 64
 usage (also `--scene` naming no scene of the part). `run` checks in this order:
 the film file (`no-film`), then the lint's `no-personas`, `no-url` and `remote`
 (exit 3), then any other lint problem (exit 1), then `ffmpeg` and `ffprobe`
@@ -298,6 +333,10 @@ captions translated by the agent into `<P>-FILM.<version>.md`.
   check | status`, `run` up to the point a browser is needed, every exit
   code and reason) with a stub runner.
 - `tests/node/film-browser.test.ts`: the real runner against the static fixture
-  server, with `GSD_PLAYWRIGHT_ROOT` and `ffmpeg`; skips without either. One
-  clean film (the mp4 exists, its length is near the captions' sum, the scene
-  count matches) and one scene per bad-take code.
+  server (`tests/fixtures/film/`), with `GSD_PLAYWRIGHT_ROOT` and `ffmpeg`;
+  skips without either (`GSD_TEST_REQUIRE_BROWSER=1` fails without a browser,
+  `GSD_TEST_REQUIRE_FFMPEG=1` without ffmpeg). One clean film (two parts, a
+  sign-in with a secret, two personas, the seed; both mp4s 1920x1080 and as
+  long as the card plus the scenes), one scene per bad-take code F1–F7, a
+  `--scene` retake, a failing seed, no Playwright. `GSDT_FILM_PACE=fast`
+  keeps it short.
