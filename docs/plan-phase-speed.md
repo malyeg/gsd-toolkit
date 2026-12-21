@@ -17,9 +17,9 @@ Update this table with each commit.
 | # | Change | Status | Commit | Notes |
 |---|---|---|---|---|
 | 1 | New `gsdt-quality` skill | Done | see Log | Codex accepted it. One field check is open. |
-| 2 | Reviewer check before a long run | In review | `ab0344c`, `6981508` | Code-review fixes applied. Tried for real on one machine. A real `--auto` launch and Windows are not tried. |
-| 3 | Explain a stale design review | In review | `497e1e4`, `6981508` | Code-review fix applied. |
-| 4 | Look and live audit on the same build | In review | `4bc60ac`, `0f54a08`, `6981508` | Words and timing only; no gate changed. Open with the owner: the audit rule after a repair (see section 4). |
+| 2 | Reviewer check before a long run | In review | `ab0344c`, `f6507a2`, `f82e9b3` | Two rounds of code-review fixes applied. Tried for real on one machine. A real `--auto` launch and Windows are not tried. |
+| 3 | Explain a stale design review | In review | `497e1e4`, `f6507a2`, `f82e9b3` | Code-review fixes applied. |
+| 4 | Look and live audit on the same build | In review | `3e4c5b0`, `45a24d6`, `f6507a2` | Words and timing only; no gate changed. The audit rule after a repair is the one `main` already has. |
 | 5 | Read-only time report | Parked | branch `task/phase-report-1221` | Not in this release. Three fix rounds did not reach numbers that are both proven and useful. |
 | 6 | Project brief | Done | | Written and kept outside this repo. It runs in that project after its phase lands. |
 
@@ -40,6 +40,8 @@ Status is one of: Not started, In progress, In review, Done.
 | 2026-12-21 | Codex reviewed the code: sixteen findings. No new path lets a stale or incomplete review pass. Changes 2 to 4: accept with changes. Change 5: rejected (it can claim a launch, a pass or a wait the records do not prove), so it moved to its own branch. |
 | 2026-12-21 | Fixes for changes 2 to 4 applied, each with a test that failed first. Seventeen affected test files pass on the branch. The full suite has not run. |
 | 2026-12-21 | Change 5 parked. The loose version claimed runs and results the records do not prove. The strict version proves almost nothing on real records, because real test commands are long mixed shell lines. It needs a real shell-command reader first. |
+| 2026-12-21 | Codex's confirm round: three fixes confirmed, five smaller gaps found and fixed, three tests made stricter. Codex also confirmed that `main` asks for a retest after an audit's repairs, not a new full audit, so the branch asks for the same or more review at every point. Nineteen affected test files pass. The full suite has not run. |
+| 2026-12-21 | Commit messages on the task branches were rewritten to drop a session link, on the owner's word. The commit ids in this file are the new ones. |
 
 ## How the work runs
 
@@ -244,10 +246,10 @@ and its meaning.
   retest every fixed finding and what the fix touched on the new build, keep
   prior findings, and record the results before changing a fingerprint. An
   audit that is complete stands only while all its inputs are current.
-- Open with the owner: Codex's code review asks for a full independent audit
-  on every repaired build before acceptance. That is stricter than the rule
-  before this plan and can add rounds. This plan keeps the existing rule
-  until the owner decides.
+- Codex's code review first asked for a full independent audit on every
+  repaired build. Its confirm round found that `main` asks for a retest
+  there, so that would be a stricter new policy. This plan keeps the
+  existing rule.
 - If the build changes while the reports are being written, both are judged
   against their original inputs by the existing stale rules.
 - `gsdt-screens findings` keeps showing both records and every row,
