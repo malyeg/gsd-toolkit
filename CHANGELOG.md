@@ -7,6 +7,15 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.39.0
+
+- `gsdt-compact` finds repeated rules in bullets, numbered lists and table cells. Before, it only compared paragraphs, so a file full of repeated bullets could show no findings.
+- The default `gsdt-compact` scan also reads `CLAUDE.local.md`, `GEMINI.md`, `.claude/rules/` and `.claude/agents/`. Files that Git ignores are still skipped.
+- `gsdt-compact --audit --json --changes` gives a `reason` when it cannot return the short result, such as an uncommitted file outside the scope. `--apply` and `--auto` in the terminal now point to the agent skill.
+- New `gsdt-film` command and skill: a video of a finished phase. `gsdt-film init <N>` writes the film file from the phase's jobs and examples, `check` is the lint, and `run` plays the scenes in a headless browser and makes a main video and an "other cases" video in a folder outside the repo (`film_dir`). A scene that shows test-looking data, a raw id, an error or a stuck spinner is left out. It films only when you call it, web screens only, and needs the project's Playwright and `ffmpeg`.
+- New `gsdt-personas` command: the project's people and their world in `.planning/PERSONAS.md`, used by the videos.
+- Codex, opt-in: `gsdt-setup --cache-timer` adds an estimated prompt-cache countdown to the footer. Pick it once in `/statusline`. `--no-cache-timer` removes it.
+
 ## 0.38.0
 
 - New `gsdt-quality` skill: how a phase proves its work with the cheapest check that really proves it, never by dropping one. It has four parts, each loaded on its own with `gsdt-rules skill gsdt-quality --part <part>`: `plan` (the test level for each behavior, the test data, and a named reason for any serial or one-worker run), `build` (the test loop while building), `flaky` (a failure that comes and goes) and `run` (the required runs at a gate). It names no test tool; your project's commands stay in your project.
