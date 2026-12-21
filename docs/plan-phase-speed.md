@@ -17,9 +17,9 @@ Update this table with each commit.
 | # | Change | Status | Commit | Notes |
 |---|---|---|---|---|
 | 1 | New `gsdt-quality` skill | Done | see Log | Codex accepted it. One field check is open. |
-| 2 | Reviewer check before a long run | In review | `ab0344c`, `f6507a2`, `f82e9b3` | Two rounds of code-review fixes applied. Tried for real on one machine. A real `--auto` launch and Windows are not tried. |
-| 3 | Explain a stale design review | In review | `497e1e4`, `f6507a2`, `f82e9b3` | Code-review fixes applied. |
-| 4 | Look and live audit on the same build | In review | `3e4c5b0`, `45a24d6`, `f6507a2` | Words and timing only; no gate changed. The audit rule after a repair is the one `main` already has. |
+| 2 | Reviewer check before a long run | Ready to merge | `ab0344c`, `f6507a2`, `f82e9b3`, `6a2fc1d` | Reviewed and confirmed. Tried for real on one machine. A real `--auto` launch and Windows are not tried. |
+| 3 | Explain a stale design review | Ready to merge | `497e1e4`, `f6507a2`, `f82e9b3`, `6a2fc1d` | Reviewed and confirmed. |
+| 4 | Look and live audit on the same build | Ready to merge | `3e4c5b0`, `45a24d6`, `f6507a2` | Reviewed and confirmed. Words and timing only; no gate changed. |
 | 5 | Read-only time report | Parked | branch `task/phase-report-1221` | Not in this release. Three fix rounds did not reach numbers that are both proven and useful. |
 | 6 | Project brief | Done | | Written and kept outside this repo. It runs in that project after its phase lands. |
 
@@ -42,6 +42,7 @@ Status is one of: Not started, In progress, In review, Done.
 | 2026-12-21 | Change 5 parked. The loose version claimed runs and results the records do not prove. The strict version proves almost nothing on real records, because real test commands are long mixed shell lines. It needs a real shell-command reader first. |
 | 2026-12-21 | Codex's confirm round: three fixes confirmed, five smaller gaps found and fixed, three tests made stricter. Codex also confirmed that `main` asks for a retest after an audit's repairs, not a new full audit, so the branch asks for the same or more review at every point. Nineteen affected test files pass. The full suite has not run. |
 | 2026-12-21 | Commit messages on the task branches were rewritten to drop a session link, on the owner's word. The commit ids in this file are the new ones. |
+| 2026-12-21 | Codex's second confirm: the earlier fixes hold; five small gaps left, fixed in `6a2fc1d` and reviewed by the plan's author. The review loop stops here: one review and two confirms is past the cap. Twenty-one affected test files pass, 810 tests, run side by side. Not checked by anyone: the full suite, a real `--auto` launch with real agents, Windows. |
 
 ## How the work runs
 
