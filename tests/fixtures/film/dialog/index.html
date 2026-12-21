@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Room types</title>
+<style>body{font-family:Arial,Helvetica,sans-serif;margin:0;background:#f8fafc;color:#0f172a}header{background:#14532d;color:#fff;padding:16px 32px;font-size:22px}main{padding:24px 32px}button{font-size:16px;padding:8px 16px;margin:8px 8px 8px 0}label{display:block;margin-top:12px}input{font-size:16px;padding:6px;margin-top:4px}dialog{padding:24px;border-radius:8px}</style></head>
+<body><header>Green Valley Clinic · Room types</header><main>
+<p>Consulting room, Treatment room</p>
+<button id="new" type="button">New room type</button> <button id="page-save" type="button">Save</button>
+<p id="msg"></p>
+<dialog id="dlg">
+<label for="kind">Room type</label><input id="kind">
+<div><button id="dlg-save" type="button">Save</button></div>
+</dialog>
+</main>
+<script>
+const msg = document.getElementById('msg');
+const dlg = document.getElementById('dlg');
+document.getElementById('new').onclick = () => dlg.showModal();
+document.getElementById('page-save').onclick = () => { msg.textContent = 'The page list was saved.'; };
+document.getElementById('dlg-save').onclick = () => { msg.textContent = 'Room type ' + document.getElementById('kind').value + ' added.'; dlg.close(); };
+</script>
+</body></html>

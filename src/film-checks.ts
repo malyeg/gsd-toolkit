@@ -7,8 +7,27 @@
 /** one thing found on screen: what matched, and the text around it */
 export type Hit = { what: string; near: string };
 
-/** the words that look like test data (F2), lower case; `null` is handled apart (only as a whole cell) */
-export const FILM_TEST_WORDS = ['test', 'foo', 'bar', 'lorem', 'asdf', 'example.com', 'todo', 'undefined', 'nan', '[object object]'];
+/**
+ * F2's strong markers: refused wherever they stand as whole words or tokens. `[what, pattern, flags]`:
+ * `i` = any case; NaN, TODO and UAT only in their own case. `bar` alone is a real word (a bar, 20 bar).
+ */
+export const FILM_TEST_MARKERS: Array<[string, string, string]> = [
+  ['foo', 'foo', 'i'],
+  ['foobar', 'foobar', 'i'],
+  ['baz', 'baz', 'i'],
+  ['lorem ipsum', 'lorem\\s+ipsum', 'i'],
+  ['asdf', 'asdf', 'i'],
+  ['qwerty', 'qwerty', 'i'],
+  ['dummy', 'dummy', 'i'],
+  ['example.com', 'example\\.com', 'i'],
+  ['[object Object]', '\\[object Object\\]', 'i'],
+  ['undefined', 'undefined', 'i'],
+  ['NaN', 'NaN', ''],
+  ['TODO', 'TODO', ''],
+  ['UAT', 'UAT', ''],
+];
+/** the placeholder nouns that make `Test <noun>` look like data (Test User, Test Clinic) */
+export const FILM_TEST_NOUNS = ['user', 'name', 'customer', 'client', 'company', 'account', 'admin', 'site', 'room', 'item', 'product', 'order', 'patient', 'hospital', 'clinic'];
 /** the longest run of blank frames the composer drops (a page change), and what "blank" is (YMIN of the frame) */
 export const FILM_BLANK_MAX = 10;
 export const FILM_BLANK_WHITE = 235;
@@ -18,6 +37,11 @@ export const FILM_SPINNER_MS = 4000;
 export const FILM_STEP_MS = 15000;
 /** a `why` in the result file is cut to this */
 export const FILM_WHY_MAX = 160;
+/** an F1 `why` may be longer: it lists the names that are on screen */
+export const FILM_WHY_F1_MAX = 260;
+/** an F1 lists at most this many names on screen, each cut to FILM_NAME_MAX */
+export const FILM_NAMES_N = 5;
+export const FILM_NAME_MAX = 40;
 
 const reEsc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const fold = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -37,14 +61,50 @@ export function liftAllow(text: string, allow: string[]): string {
   return t;
 }
 
-/** F2: text that looks like test data — the words as whole words, any case; `null` only as a whole line or cell */
+const TEST_WORD = '(?:tests?|testing)';
+/** a line or cell that is just test (`test`, `Test 2`, `testing`, `test test`): digits or one word of 1–2 letters may follow */
+const TEST_LINE = new RegExp(`^${TEST_WORD}(?:[ \\t]+${TEST_WORD})*(?:[ \\t]+(?:[0-9]+|\\p{L}{1,2}))?$`, 'iu');
+/** `Test` and a placeholder noun */
+const TEST_NOUN = new RegExp(`(?<![\\p{L}\\p{N}_])test[ \\t]+(?:${FILM_TEST_NOUNS.join('|')})s?(?![\\p{L}\\p{N}_])`, 'iu');
+/** a token: letters, digits and the separators that glue a test name together */
+const TOKEN = /[\p{L}\p{N}_.@-]+/gu;
+
+/** where `test` looks like data in `t` (not language), or null */
+function testLooksLikeData(t: string): { index: number; len: number } | null {
+  let pos = 0;
+  for (const cell of t.split(/[\n\t]/)) {
+    const c = cell.trim();
+    if (TEST_LINE.test(c)) return { index: pos + cell.indexOf(c), len: c.length };
+    pos += cell.length + 1;
+  }
+  const n = TEST_NOUN.exec(t);
+  if (n) return { index: n.index, len: n[0].length };
+  for (const m of t.matchAll(TOKEN)) {
+    // a sentence's own dots and dashes at the ends are not glue
+    const tok = m[0].replace(/^[._@-]+|[._@-]+$/g, '');
+    if (tok === '' || !/test/i.test(tok)) continue;
+    const segs = tok.split(/[_.@-]+/);
+    const glued = segs.length > 1 || /[0-9]/.test(tok);
+    if (glued && segs.some((g) => new RegExp(`^(?:[0-9]*${TEST_WORD}[0-9]*)$`, 'i').test(g))) return { index: m.index ?? 0, len: m[0].length };
+  }
+  return null;
+}
+
+/**
+ * F2: text that looks like test data. The strong markers (FILM_TEST_MARKERS) wherever they stand;
+ * `test` only where it looks like data, not language: a line or cell that is just test, a token with
+ * digits or separators glued to it (test1, test_user, qa.test@…), or `Test` and a placeholder noun
+ * (Test User); `null` only as a whole line or cell. "Blood test", "Test results", "20 bar" pass.
+ */
 export function testDataHits(text: string, allow: string[] = []): Hit[] {
   const t = liftAllow(text, allow);
   const out: Hit[] = [];
-  for (const w of FILM_TEST_WORDS) {
-    const m = new RegExp(`(?<![\\p{L}\\p{N}_])${reEsc(w)}(?![\\p{L}\\p{N}_])`, 'iu').exec(t);
-    if (m) out.push({ what: w, near: near(t, m.index, m[0].length) });
+  for (const [what, pat, flags] of FILM_TEST_MARKERS) {
+    const m = new RegExp(`(?<![\\p{L}\\p{N}_])${pat}(?![\\p{L}\\p{N}_])`, `${flags}u`).exec(t);
+    if (m) out.push({ what, near: near(t, m.index, m[0].length) });
   }
+  const tl = testLooksLikeData(t);
+  if (tl) out.push({ what: 'test', near: near(t, tl.index, tl.len) });
   const cells = t.split(/[\n\t]/);
   const nul = cells.findIndex((c) => c.trim().toLowerCase() === 'null');
   if (nul >= 0) out.push({ what: 'null', near: fold(cells.slice(Math.max(0, nul - 2), nul + 3).join(' | ')) });
@@ -119,9 +179,43 @@ export function quotesUnseen(quotes: string[], seen: string[]): string[] {
   return quotes.filter((q) => !s.some((t) => t.includes(fold(q).toLowerCase())));
 }
 
-/** the `why` of a refused scene: the step line, the step, what was seen; one line, cut */
-export function filmWhy(line: number, label: string, what: string): string {
-  return cutTo(fold(`line ${line}${label !== '' ? ` (${label})` : ''}: ${what}`), FILM_WHY_MAX);
+/** the `why` of a refused scene: the step line, the step, what was seen; one line, cut (to `max`: FILM_WHY_F1_MAX for an F1) */
+export function filmWhy(line: number, label: string, what: string, max = FILM_WHY_MAX): string {
+  return cutTo(fold(`line ${line}${label !== '' ? ` (${label})` : ''}: ${what}`), max);
+}
+
+const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w !== '');
+
+/** the edit distance of two strings (Levenshtein) */
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min((prev[j] as number) + 1, (cur[j - 1] as number) + 1, (prev[j - 1] as number) + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length] as number;
+}
+
+/**
+ * F1: the names on screen nearest to the one a step wanted — the most shared words first, then the
+ * smallest edit distance (any case), then the screen's order. Each name once, at most `n`, each cut to
+ * FILM_NAME_MAX.
+ */
+export function nearestNames(wanted: string, names: string[], n = FILM_NAMES_N): string[] {
+  const want = fold(wanted).toLowerCase();
+  const ww = new Set(words(wanted));
+  const seen = new Set<string>();
+  const scored: Array<{ name: string; shared: number; dist: number; i: number }> = [];
+  names.forEach((raw, i) => {
+    const name = fold(raw);
+    if (name === '' || seen.has(name)) return;
+    seen.add(name);
+    const shared = new Set(words(name).filter((w) => ww.has(w))).size;
+    scored.push({ name, shared, dist: editDistance(want, name.toLowerCase()), i });
+  });
+  scored.sort((a, b) => b.shared - a.shared || a.dist - b.dist || a.i - b.i);
+  return scored.slice(0, Math.max(0, n)).map((x) => cutTo(x.name, FILM_NAME_MAX));
 }
 
 // ── the pace ────────────────────────────────────────────────────────────────

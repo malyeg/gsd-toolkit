@@ -115,6 +115,8 @@ describe('gsdt-personas', () => {
     const h = gsdt('personas', ['--help']);
     assert.equal(h.status, 0);
     for (const c of ['gsdt-personas init', 'gsdt-personas status [--json]', '.planning/PERSONAS.md', 'Exit:']) has('--help', h.stdout, c);
+    has('the help says a state is not a failure', h.stdout.replace(/\s+/g, ' '), 'status: 0 also when the file is missing or still the stub');
+    has('…and what a problem is', h.stdout.replace(/\s+/g, ' '), 'two people with one name, a person with no role');
     assert.equal(gsdt('personas', []).status, 64, 'no subcommand');
     const u = gsdt('personas', ['nope']);
     assert.equal(u.status, 64);
@@ -189,6 +191,9 @@ describe('gsdt-film init', () => {
     const h = gsdt('film', ['--help']);
     assert.equal(h.status, 0);
     for (const c of ['gsdt-film init [<N>]', 'gsdt-film check [<N>]', 'gsdt-film status [<N>] [--json]', 'gsdt-film run [<N>] [--part main|other] [--scene <id>]', 'reason=', 'no-ffmpeg', 'env |', 'GSDT_FILM_PACE=fast', 'Exit:']) has('--help', h.stdout, c);
+    const flat = h.stdout.replace(/\s+/g, ' ');
+    has('run: the exit is about this run\'s scenes', flat, 'run: 0 when each scene this run filmed was filmed');
+    has('status: 0 whatever the state', flat, 'status: 0 whatever the state');
     assert.equal(gsdt('film', []).status, 64);
     assert.equal(gsdt('film', ['nope']).status, 64);
     const r = project('fusage', { personas: PERSONAS });
@@ -221,18 +226,35 @@ describe('gsdt-film init', () => {
     has('says why', again.stderr, 'already there');
   });
 
-  it('lists the jobs of the LAYOUT and the worked examples of the SPEC as scenes', () => {
-    const layout = 'url: http://localhost:3007\nuser: front desk\n\n## Tasks\n\n### T1: Book a visit\nstart: /visits\nbudget: 4\n- click: New visit\n\n### T2: Check a patient in\nstart: /today\nbudget: 2\n- click: Check in\n';
-    const spec = '# Spec\n\n## Worked examples\n- EX-1: a visit on a holiday — not: booked anyway\n- EX-2: two visits at 9:00 for one doctor — not: both kept\n';
+  it('the jobs of the LAYOUT as scenes, its sign-in as a real block, the worked examples as a list to pick from', () => {
+    const layout = 'url: http://localhost:3007\nuser: front desk\n\n## Sign in\nstart: /login\n- fill: Email = {env:CLINIC_USER}\n- fill: Password = {env:CLINIC_PASSWORD}\n- click: Log in\n- see: Today\n\n## Tasks\n\n### T1: Book a visit\nstart: /visits\nbudget: 4\n- click: New visit\n\n### T2: Check a patient in\nstart: /today\nbudget: 2\n- click: Check in\n';
+    const spec = `# Spec\n\n## Worked examples\n- EX-1: a visit on a holiday — not: booked anyway\n- EX-2: two visits at 9:00 for one doctor — not: both kept\n- EX-3: ${'a very long example '.repeat(8)}— not: x\n`;
     const r = project('finit2', { personas: PERSONAS, extra: { [`${PD}/03-LAYOUT.md`]: layout, [`${PD}/03-SPEC.md`]: spec } });
     assert.equal(film(r, ['init', '3']).status, 0);
     const t = read(path.join(r, FFILE));
     has('job 1', t, '### Scene: Book a visit');
     has('job 2', t, '### Scene: Check a patient in');
-    has('example 1 under other cases', t.slice(t.indexOf('## Other cases')), '### Scene: EX-1 a visit on a holiday');
-    has('example 2', t, '### Scene: EX-2 two visits at 9:00 for one doctor');
-    hasnt('no template scene when there are jobs', t.slice(0, t.indexOf('## Other cases')), '### Scene: <');
-    has('the url from the LAYOUT', t, 'http://localhost:3007');
+    const other = t.slice(t.indexOf('\n## Other cases'));
+    has('the examples are a list to pick from', other, '<!-- pick the cases worth showing:');
+    has('example 1', other, 'EX-1: a visit on a holiday');
+    has('example 2', other, 'EX-2: two visits at 9:00 for one doctor');
+    assert.ok(!other.includes('a very long example '.repeat(6)), 'an example is cut to 100 characters');
+    hasnt('no scene per example', t, '### Scene: EX-');
+    assert.equal((other.match(/^### Scene:/gm) ?? []).length, 1, 'one placeholder scene');
+    hasnt('no template scene when there are jobs', t.slice(0, t.indexOf('\n## Other cases')), /^### Scene: </m);
+    // the layout's own sign-in, as a real block for the first persona
+    has('the sign-in block', t, '\n## Sign in: Mona\nstart: /login\n- fill: Email = {env:CLINIC_USER}\n- fill: Password = {env:CLINIC_PASSWORD}\n- click: Log in\n- see: Today\n');
+    hasnt('not the generic example', t, '{env:FILM_<NAME>_PASSWORD}');
+    has('where the url comes from', t, 'default: http://localhost:3007 (the url: of 03-LAYOUT.md; write url: when the app runs elsewhere)');
+    const c = film(r, ['check', '3'], { ...withFfmpeg });
+    hasnt('the sign-in block passes the lint', c.out, 'Sign in: Mona');
+  });
+
+  it('the url line says it is the phase\'s own port', () => {
+    const r = project('finit3', { personas: PERSONAS, conf: 'base = develop\nui_url = http://localhost:{port:5173}\n' });
+    assert.equal(film(r, ['init', '3']).status, 0);
+    has('this phase\'s own port', read(path.join(r, FFILE)), "default: http://localhost:5176 (this phase's own port; write url: when the app runs elsewhere)");
+    has('no layout sign-in: the generic example, in the comment', read(path.join(r, FFILE)), '## Sign in: <Name>');
   });
 });
 
@@ -276,7 +298,7 @@ describe('gsdt-film check and status', () => {
     has('the video path', s.stdout, path.join(HOME, 'Videos', `${path.basename(r)}-journeys`, '03 Sites and rooms.mp4'));
     write(path.join(r, RFILE), '# Film result\n\nstatus: incomplete\ncode: x\nfilm: y\ntaken: 2026-12-21 10:00\n\n## Main\nvideo: /v/03 Sites and rooms.mp4\nlength: 12\n- add-the-first-room: filmed 12\n\n## Other cases\n- the-same-room-twice: left out — F2: visible text looks like test data: "foo"\n');
     const s2 = film(r, ['status', '3']);
-    has('incomplete', s2.stdout, 'filmed with scenes left out');
+    has('incomplete, with the same words as the run', s2.stdout, 'incomplete — 1 scene left out (the-same-room-twice)');
     has('a filmed scene', s2.stdout, 'filmed 12 s');
     has('a scene left out', s2.stdout, 'left out — F2: visible text looks like test data');
     const j = JSON.parse(film(r, ['status', '3', '--json']).stdout) as { state: string; parts: Array<{ part: string; scenes: Array<{ id: string; result: { filmed: boolean } | null }> }>; videos: { main: string } };
@@ -285,6 +307,10 @@ describe('gsdt-film check and status', () => {
     assert.equal(j.parts[0]?.scenes[0]?.result?.filmed, true);
     assert.equal(j.parts[1]?.scenes[0]?.result?.filmed, false);
     assert.equal(git(r, 'status', '--porcelain', '--', PD).stdout.split('\n').filter((l) => l !== '').length, 2, 'status wrote nothing (the two files are the test\'s)');
+    // a part never run: incomplete, whatever the status line says
+    write(path.join(r, RFILE), '# Film result\n\nstatus: clean\ncode: x\nfilm: y\ntaken: 2026-12-21 10:00\n\n## Main\nvideo: /v/03 Sites and rooms.mp4\nlength: 12\n- add-the-first-room: filmed 12\n');
+    has('a part never run', film(r, ['status', '3']).stdout, 'incomplete — Other cases not filmed yet');
+    has('the film dir', film(r, ['status', '3']).stdout, `film dir: ${path.join(HOME, 'Videos', `${path.basename(r)}-journeys`)}`);
   });
 });
 

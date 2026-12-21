@@ -218,8 +218,9 @@ test('one scene per bad-take code: each left out with its code, the good one fil
   for (const [id, c] of [['f1-a-missing-button', 'F1'], ['f2-test-data', 'F2'], ['f3-a-raw-id', 'F3'], ['f4-a-placeholder', 'F4'], ['f5-an-error', 'F5'], ['f6-a-spinner', 'F6'], ['f7-a-caption-that-is-not-on-screen', 'F7']] as const) {
     is(`${id}: left out with ${c} (${res.scenes.find((s) => s.id === id)?.why ?? ''})`, code(id), c);
   }
-  ok('each why names the line', res.scenes.filter((s) => !s.filmed).every((s) => /^line [0-9]+/.test(s.why) && s.why.length <= 160));
+  ok('each why names the line', res.scenes.filter((s) => !s.filmed).every((s) => /^line [0-9]+/.test(s.why) && s.why.length <= (s.code === 'F1' ? 260 : 160)));
   is('the good scene is filmed', res.scenes.find((s) => s.id === 'add-a-room')?.filmed, true);
+  has('F1 names what is on screen, nearest first', res.scenes.find((s) => s.id === 'f1-a-missing-button')?.why ?? '', /on screen: .*"Add room"/);
   near('the video is the card and the good scene', probe(MAIN).seconds, 4 + filmedSum(res, 'main'), 0.6);
   has('the summary names a code', r.stdout, /✖ f2-test-data — F2: /);
   has('the last line says what to do', r.stdout, /gsdt-film run 3 --scene /);
@@ -231,17 +232,49 @@ test('--scene: a retake films that scene only and joins it with the earlier take
   const first = film([]);
   is(`exit 1\n${first.out}`, first.status, 1);
   is('the floors are left out with F7', result().scenes.map((s) => `${s.id}:${s.filmed ? 'filmed' : s.code}`).join(' '), 'add-a-room:filmed open-the-floors:F7');
+  // a retake of the scene that passed: its own exit, the other scene's old failure in one plain line
+  const again = film(['--scene', 'add-a-room']);
+  is(`exit 0: the scene of this run was filmed\n${again.out}`, again.status, 0);
+  has('this run\'s scene', again.stdout, /✔ add-a-room [0-9.]+ ?s/);
+  hasnt('no ✖ for a scene this run did not film', again.stdout, '✖');
+  has('the earlier failure, in one line', again.stdout, 'still left out from an earlier run: open-the-floors (F7)');
+  has('the last line: the same words as status', again.stdout, 'incomplete — 1 scene left out (open-the-floors)');
+  const st = gsdt(ENV, 'gsdt-film', ['status', '3'], { cwd: R });
+  has('status says the same', st.stdout, 'incomplete — 1 scene left out (open-the-floors)');
   const raw = path.join(FILMS, '.raw', '03', 'add-a-room.mp4');
   const before = statSync(raw).mtimeMs;
   w(FFILE, retakeFilm('Rooms by floor'));
   const r = film(['--scene', 'open-the-floors']);
   is(`exit 0\n${r.out}`, r.status, 0);
   hasnt('add-a-room was not filmed again', r.stdout, /✔ add-a-room [0-9]/);
+  has('its earlier take, in one line', r.stdout, 'from earlier takes: add-a-room');
+  has('the last line', r.stdout, /clean \(runner-checked\) — look at the sheet once/);
+  has('status says the same', gsdt(ENV, 'gsdt-film', ['status', '3'], { cwd: R }).stdout, 'clean (runner-checked), and current');
   is('…its raw take is the same file', statSync(raw).mtimeMs, before);
   const res = result();
   is('status: clean', res.status, 'clean');
   is('both scenes filmed', res.scenes.map((s) => `${s.id}:${s.filmed}`).join(' '), 'add-a-room:true open-the-floors:true');
   near('the video has both', probe(MAIN).seconds, 4 + filmedSum(res, 'main'), 0.6);
+  noChrome();
+});
+
+test('two things with one name: the step goes to the one in the open dialog', { skip: SKIP }, () => {
+  w(FFILE, `${head('none the pages are static')}
+## Main
+story: Mona adds a room type.
+
+### Scene: Add a room type
+as: Mona
+start: /dialog/
+- say: Mona adds a room type.
+- click: New room type
+- fill: Room type = Recovery room
+- click: Save
+- see: Room type Recovery room added.
+`);
+  const r = film([]);
+  is(`exit 0\n${r.out}`, r.status, 0);
+  is('filmed', result().scenes.map((s) => `${s.id}:${s.filmed ? 'filmed' : `${s.code} ${s.why}`}`).join(' '), 'add-a-room-type:filmed');
   noChrome();
 });
 

@@ -16,14 +16,14 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { FILM_BLANK_MAX, FILM_SPINNER_MS, blankRuns, captionHoldMs, captionQuotes, errorHit, filmPace, filmStepMs, filmWhy, parseFrameStats, quotesUnseen, textCheck } from './film-checks.ts';
+import { FILM_BLANK_MAX, FILM_NAMES_N, FILM_SPINNER_MS, FILM_WHY_F1_MAX, blankRuns, captionHoldMs, captionQuotes, errorHit, filmPace, filmStepMs, filmWhy, nearestNames, parseFrameStats, quotesUnseen, textCheck } from './film-checks.ts';
 import type { FilmPace } from './film-checks.ts';
 import {
   FILM_CAP_H, FILM_CARD_S, FILM_H, FILM_W, bgHtml, captionHtml, cardArgs, cardHtml, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawScene,
   filmResultMerge, filmSheet, outlineHtml, paneLayout, sceneArgs, sheetArgs, statsArgs,
 } from './film-compose.ts';
 import type { ComposeCaption, ComposePane, Layout } from './film-compose.ts';
-import { filmResultParse, filmResultWrite, filmSceneStart, filmScenes, filmSecrets } from './film.ts';
+import { filmDirClaim, filmResultParse, filmResultSummary, filmResultWrite, filmSceneStart, filmScenes, filmSecrets } from './film.ts';
 import type { FilmJob, FilmPart, FilmPartKey, FilmResult, FilmScene, FilmSceneResult, FilmStep, FilmVideoResult } from './film.ts';
 import { personaFind } from './personas.ts';
 import { SH, spawnSyncX, spawnX } from './spawn.ts';
@@ -107,6 +107,37 @@ function collect(): { text: string; alerts: string[]; spin: boolean } {
   const spinSel = '[aria-busy="true"],[role="progressbar"]:not([aria-valuenow]),[class*="spinner" i],[class*="loading" i]';
   const spin = [...document.querySelectorAll(spinSel)].some(vis);
   return { text, alerts: [...new Set(alerts)] as string[], spin };
+}
+
+/** Runs in the page: the names a viewer sees for one kind of step — the buttons and links (`click`), or the fields' labels (`field`). */
+function screenNames(kind: string): string[] {
+  const vis = (el: any): boolean => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) !== 0;
+  };
+  const clean = (t: unknown): string => String(t ?? '').replace(/\s+/g, ' ').trim();
+  const out: string[] = [];
+  if (kind === 'click') {
+    const sel = 'button,a[href],[role="button"],[role="link"],[role="tab"],[role="menuitem"],input[type="submit"],input[type="button"]';
+    for (const el of [...document.querySelectorAll(sel)].filter(vis)) out.push(clean(el.getAttribute('aria-label') || el.innerText || el.value || el.title));
+  } else {
+    for (const el of [...document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]),select,textarea,[role="textbox"],[role="combobox"]')].filter(vis)) {
+      const byFor = el.id ? document.querySelector(`label[for="${el.id.replace(/"/g, '\\"')}"]`) : null;
+      const lab = el.getAttribute('aria-label') || (byFor ? byFor.innerText : '') || (el.closest('label') ? el.closest('label').innerText : '') || el.getAttribute('placeholder') || '';
+      out.push(clean(lab));
+    }
+  }
+  return out.filter((t: string) => t !== '');
+}
+
+/** Runs in the page, on one element: the place of the open dialog it is in, among the open dialogs (-1 = in none; the last one is on top). */
+function dialogRank(el: any): number {
+  const sel = 'dialog[open],[role="dialog"],[aria-modal="true"]';
+  const d = el.closest(sel);
+  if (!d) return -1;
+  return [...document.querySelectorAll(sel)].indexOf(d);
 }
 
 type View = { text: string; alerts: string[]; spin: boolean };
@@ -268,7 +299,7 @@ export async function runFilm(job: FilmJob): Promise<number> {
               await p.page.evaluate(watch).catch(() => {});
               await act(p.page, s, false);
             } catch (e) {
-              throw new Refused('F1', filmWhy(s.line, `Sign in: ${si.name}, ${s.verb}: ${s.arg}`, errMsg(e)));
+              throw new Refused('F1', filmWhy(s.line, `Sign in: ${si.name}, ${s.verb}: ${s.arg}`, redact(errMsg(e), secrets), FILM_WHY_F1_MAX));
             }
             if (s.verb !== 'see') await settleAfter(p);
           }
@@ -333,7 +364,7 @@ export async function runFilm(job: FilmJob): Promise<number> {
               await p.page.evaluate(watch).catch(() => {});
               await act(p.page, s, true);
             } catch (e) {
-              throw new Refused('F1', filmWhy(s.line, label(s), errMsg(e)));
+              throw new Refused('F1', filmWhy(s.line, label(s), redact(errMsg(e), secrets), FILM_WHY_F1_MAX));
             }
             if (s.verb !== 'see') await settleAfter(p);
           }
@@ -362,10 +393,26 @@ export async function runFilm(job: FilmJob): Promise<number> {
 
     /** one step, at a human pace on camera (the pointer glides, keys are typed one by one); off camera, at once */
     const act = async (page: FPage, s: FilmStep, onCamera: boolean): Promise<void> => {
-      const one = async (loc: ReturnType<typeof clickTarget>, name: string, what: string): Promise<FHandle> => {
+      const one = async (loc: ReturnType<typeof clickTarget>, name: string, what: string, kind: 'click' | 'field'): Promise<FHandle> => {
         const seen = await visibleOnes(loc, stepMs);
-        if (seen.length === 0) throw new Error(name.startsWith('css=') ? `nothing on the screen matches ${name}` : `nothing on the screen is ${what} "${name}"`);
-        return seen[0] as FHandle;
+        if (seen.length === 0) {
+          if (name.startsWith('css=')) throw new Error(`nothing on the screen matches ${name}`);
+          // the names that ARE there, nearest first: the right one is usually one of them
+          const there = nearestNames(name, ((await page.evaluate(screenNames, kind).catch(() => [])) as string[]), FILM_NAMES_N);
+          throw new Error(`nothing on the screen is ${what} "${name}"${there.length > 0 ? ` — on screen: ${there.map((t) => `"${t}"`).join(', ')}` : ''}`);
+        }
+        if (seen.length === 1) return seen[0] as FHandle;
+        // several: the one in the open dialog on top (a dialog's Save over the page's Save)
+        let best = seen[0] as FHandle;
+        let rank = -1;
+        for (const h of seen) {
+          const r = Number(await h.evaluate(dialogRank).catch(() => -1));
+          if (r > rank) {
+            rank = r;
+            best = h as FHandle;
+          }
+        }
+        return best;
       };
       const glide = async (h: FHandle): Promise<void> => {
         if (!onCamera) return;
@@ -382,14 +429,14 @@ export async function runFilm(job: FilmJob): Promise<number> {
       switch (s.verb) {
         case 'click': {
           const name = unq(s.arg);
-          const h = await one(clickTarget(page, name), name, 'called');
+          const h = await one(clickTarget(page, name), name, 'called', 'click');
           await glide(h);
           await h.click({ timeout: stepMs });
           return after();
         }
         case 'fill': {
           const [field, value] = fieldValue(s.arg);
-          const h = await one(fieldTarget(page, field), field, 'a field called');
+          const h = await one(fieldTarget(page, field), field, 'a field called', 'field');
           const v = withEnv(value, secrets);
           await glide(h);
           if (onCamera) {
@@ -401,7 +448,7 @@ export async function runFilm(job: FilmJob): Promise<number> {
         }
         case 'select': {
           const [field, value] = fieldValue(s.arg);
-          const h = await one(fieldTarget(page, field), field, 'a field called');
+          const h = await one(fieldTarget(page, field), field, 'a field called', 'field');
           await glide(h);
           try {
             await h.selectOption({ label: value }, { timeout: stepMs });
@@ -474,8 +521,14 @@ export async function runFilm(job: FilmJob): Promise<number> {
     };
 
     // ── the parts ──
+    const claim = filmDirClaim(job.filmDir);
+    if (claim !== '') say(claim);
     const parts = [job.film.main, job.film.other].filter((x): x is FilmPart => x !== null && x.scenes.length > 0 && (job.part === '' || x.key === job.part) && (job.scene === '' || x.scenes.some((s) => s.id === job.scene)));
     const sheets: string[] = [];
+    /** the scenes this run filmed or tried: the exit code is about these only */
+    const tried: FilmSceneResult[] = [];
+    /** the scenes joined from their earlier takes (one line at the end) */
+    const earlier: string[] = [];
     for (const part of parts) {
       outcome.parts.push(part.key);
       const toFilm = part.scenes.filter((s) => job.scene === '' || s.id === job.scene);
@@ -489,13 +542,12 @@ export async function runFilm(job: FilmJob): Promise<number> {
           if (was?.filmed && existsSync(raw)) {
             joined.push({ id: scene.id, file: raw });
             outcome.scenes.push(was);
-            say(`· ${scene.id} ${secs(was.seconds)} (the earlier take)`);
+            earlier.push(scene.id);
           } else if (was?.filmed) {
+            // not tried in this run: it shows up in the "still left out" line, not as a failure of this run
             outcome.scenes.push({ id: scene.id, part: part.key, filmed: false, seconds: 0, code: '', why: `its earlier take ${raw} is gone: film the part again (gsdt-film run ${job.n} --part ${part.key})` });
-            say(`✖ ${scene.id} — its earlier take is gone`);
           } else if (was) {
             outcome.scenes.push(was);
-            say(`✖ ${scene.id} — ${was.code !== '' ? `${was.code}: ` : ''}${was.why} (earlier)`);
           }
           continue;
         }
@@ -506,14 +558,18 @@ export async function runFilm(job: FilmJob): Promise<number> {
           take = await filmScene(scene);
         } catch (e) {
           if (!(e instanceof Refused)) throw e;
-          outcome.scenes.push({ id: scene.id, part: part.key, filmed: false, seconds: 0, code: e.code, why: e.message });
+          const r: FilmSceneResult = { id: scene.id, part: part.key, filmed: false, seconds: 0, code: e.code, why: e.message };
+          outcome.scenes.push(r);
+          tried.push(r);
           say(`✖ ${scene.id} — ${e.code}: ${e.message}`);
           continue;
         }
         const raw = await compose(scene, take);
         const seconds = probe(raw);
         joined.push({ id: scene.id, file: raw });
-        outcome.scenes.push({ id: scene.id, part: part.key, filmed: true, seconds, code: '', why: '' });
+        const r: FilmSceneResult = { id: scene.id, part: part.key, filmed: true, seconds, code: '', why: '' };
+        outcome.scenes.push(r);
+        tried.push(r);
         say(`✔ ${scene.id} ${secs(seconds)}`);
       }
       const final = part.key === 'main' ? job.videos.main : job.videos.other;
@@ -549,13 +605,26 @@ export async function runFilm(job: FilmJob): Promise<number> {
 
     // ── the result ──
     const merged = filmResultMerge(old, outcome, filmScenes(job.film).map((s) => ({ id: s.id, part: s.part })));
-    filmResultWrite(job, { status: merged.status, code: job.code, film: job.filmHash, taken: taken(), reason: '', scenes: merged.scenes, videos: merged.videos });
-    const left = outcome.scenes.filter((s) => !s.filmed);
-    if (left.length === 0) {
-      say(`${merged.status === 'clean' ? 'clean (runner-checked)' : `filmed; the film is ${merged.status} (a part was not run)`} — look at the ${sheets.length > 1 ? 'sheets' : 'sheet'} once: ${sheets.join(', ')}`);
+    const res: FilmResult = { status: merged.status, code: job.code, film: job.filmHash, taken: taken(), reason: '', scenes: merged.scenes, videos: merged.videos };
+    // the same words as gsdt-film status: one answer, filmResultSummary
+    const sum = filmResultSummary(job.film, res);
+    res.status = sum.status === 'clean' ? 'clean' : 'incomplete';
+    filmResultWrite(job, res);
+    // the scenes this run did not film: one line per group, never a ✖ as if they had just failed
+    const thisRun = new Set(tried.map((s) => `${s.part}:${s.id}`));
+    const stillLeft = merged.scenes.filter((s) => !s.filmed && !thisRun.has(`${s.part}:${s.id}`));
+    const notYet = filmScenes(job.film).filter((sc) => !merged.scenes.some((r) => r.id === sc.id && r.part === sc.part));
+    if (earlier.length > 0) say(`from earlier takes: ${earlier.join(', ')}`);
+    if (stillLeft.length > 0) say(`still left out from an earlier run: ${stillLeft.map((s) => `${s.id} (${s.code !== '' ? s.code : 'its take is gone'})`).join(', ')}`);
+    if (notYet.length > 0) say(`not filmed yet: ${notYet.map((s) => s.id).join(', ')}`);
+    const leftNow = tried.filter((s) => !s.filmed);
+    const look = sheets.length > 0 ? ` — look at the ${sheets.length > 1 ? 'sheets' : 'sheet'} once: ${sheets.join(', ')}` : '';
+    if (leftNow.length === 0) {
+      const next = sum.status === 'clean' ? '' : stillLeft[0] !== undefined ? ` — next: gsdt-film run ${job.n} --scene ${stillLeft[0].id}` : notYet[0] !== undefined ? ` — next: gsdt-film run ${job.n} --part ${notYet[0].part}` : '';
+      say(`${sum.words}${look}${next}`);
       return 0;
     }
-    say(`incomplete — ${left.length === 1 ? 'a scene was' : `${left.length} scenes were`} left out (${left.map((s) => s.id).join(', ')}): fix the film or the app, then: gsdt-film run ${job.n} --scene ${(left[0] as FilmSceneResult).id}`);
+    say(`${sum.words}: fix the film or the app, then: gsdt-film run ${job.n} --scene ${(leftNow[0] as FilmSceneResult).id}`);
     return 1;
   } catch (e) {
     if (e instanceof FilmStop) {

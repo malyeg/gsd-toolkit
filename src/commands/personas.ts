@@ -39,7 +39,10 @@ A name is the id: unique, compared without case. No secrets here.
 
 Runs in the main checkout or any worktree (it reads the checkout it is in).
 
-Exit: 0 done; 1 refused, or status found problems in the file; 64 usage.
+Exit: 0 done (status: 0 also when the file is missing or still the stub — a
+state, not a failure); 1 refused (init over a filled file, no .planning/),
+or status found problems in the file (two people with one name, a person with
+no role, a line that is not a person or a world line); 64 usage.
 `;
 
 const C = cli('gsdt-personas');

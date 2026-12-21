@@ -9,10 +9,11 @@
 // built by gsdt-film run and codes against the types here. gsdt-film asks these functions; never
 // re-derive them in a caller. The personas the scenes are played by are src/personas.ts.
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { acceptUrlLocal } from './accept.ts';
+import { textCheck } from './film-checks.ts';
 import { resolveUrl } from './commands/ui.ts';
 import { confGet, findMain, isDir, isFile, lf } from './common.ts';
 import { PERSONAS_FILE, neverSayHit, personaFind, personasProblems, personasWhat, stripComments } from './personas.ts';
@@ -418,9 +419,15 @@ export function filmProblems(film: Film, personas: { state: PersonasState; doc: 
   const known = (name: string): boolean => !pOk || personaFind(personas.doc, name) !== null;
   const notKnown = (name: string): string => `${name} is not in ${PERSONAS_FILE} (people: ${personas.doc.people.map((p) => p.name).join(', ') || 'none'})`;
   const words = personas.doc.neverSay;
+  /** on camera: a text the bad-take check would refuse (F2–F4) — cheapest caught here */
+  const onCamera = (line: number, text: string, what: string): void => {
+    const t = textCheck(text, film.allow);
+    if (t) out.push({ file, line, msg: `${t.code}: ${what} would be refused on camera — ${t.what.replace(' is on screen', '').replace('visible text ', 'it ')} (write real-looking data, or allow: when it is real here)`, level: 'warn', code: t.code });
+  };
   const caption = (line: number, text: string): void => {
     const w = neverSayHit(text, words);
     if (w !== '') bad(line, `a caption holds "${w}", a never-say word of ${PERSONAS_FILE}`, { code: 'F8' });
+    onCamera(line, text, 'this caption');
   };
   const stepCheck = (s: FilmStep, verbs: string[], where: string): void => {
     if (!verbs.includes(s.verb)) {
@@ -473,6 +480,7 @@ export function filmProblems(film: Film, personas: { state: PersonasState; doc: 
     for (const s of sc.steps) {
       if (s.who !== '' && !inAs(s.who)) bad(s.line, `[${s.who}]: not one of the scene's personas (as: ${sc.as.join(', ') || 'none'})`);
       stepCheck(s, FILM_VERBS, 'scene');
+      if ((s.verb === 'fill' || s.verb === 'select') && /[^ \t][ \t]+=[ \t]*/.test(s.arg)) onCamera(s.line, fillValue(s.arg), `the value of this ${s.verb}:`);
     }
   }
   // the app and the seed
@@ -550,6 +558,34 @@ export function filmDir(checkout: string, env: NodeJS.ProcessEnv = process.env):
   const inside = (root: string): boolean => dir === root || relUnder(root, dir) !== dir;
   const problem = inside(main) || inside(checkout) ? `the film dir ${dir} is inside the repo: videos stay out of git — set film_dir in .gsd.conf to a folder outside it` : '';
   return { dir, problem };
+}
+
+/** the marker gsdt-film run leaves in the film dir: the folder is its own */
+export const FILM_DIR_MARK = '.gsdt-film';
+
+/**
+ * Before a run writes to the film dir: a folder that already has files and no marker was made some
+ * other way (videos filmed by hand) — the warning line, once; '' otherwise. Then it makes the folder
+ * and the marker. It never deletes or renames a file it did not make.
+ */
+export function filmDirClaim(dir: string): string {
+  let warn = '';
+  if (isDir(dir) && !isFile(path.join(dir, FILM_DIR_MARK))) {
+    let names: string[] = [];
+    try {
+      names = readdirSync(dir).filter((n) => n !== '.DS_Store');
+    } catch {
+      names = [];
+    }
+    if (names.length > 0) warn = `⚠ ${dir} already has files this command did not make — videos go there too (film_dir in .gsd.conf changes it)`;
+  }
+  try {
+    mkdirSync(dir, { recursive: true });
+    if (!isFile(path.join(dir, FILM_DIR_MARK))) writeFileSync(path.join(dir, FILM_DIR_MARK), 'Videos made by gsdt-film run (the gsd-toolkit). Files it did not make are left alone.\n');
+  } catch {
+    // the run says so when it cannot write its videos
+  }
+  return warn;
 }
 
 /** the phase's name on the ROADMAP, else its folder's name in words */
@@ -650,12 +686,49 @@ export function filmResultWrite(job: FilmJob, r: FilmResult): void {
 
 // ── the state ───────────────────────────────────────────────────────────────
 
+export type FilmSummary = { status: 'none' | 'clean' | 'incomplete' | 'error'; words: string };
+const PART_NAME: Record<FilmPartKey, string> = { main: 'Main', other: 'Other cases' };
+
+/**
+ * THE words for a result file held against the film file, for the run's last line and for
+ * `gsdt-film status`: `clean` when every scene of every part of the film is filmed (whatever order
+ * the runs came in), `incomplete — <why>` (a part never run: `<part> not filmed yet`; the scenes left
+ * out; the scenes of a run part with no line yet), `error` when the last run could not finish,
+ * `none` with no result.
+ */
+export function filmResultSummary(film: Film, res: FilmResult | null): FilmSummary {
+  if (res === null) return { status: 'none', words: 'not filmed yet' };
+  if (res.status === 'error') return { status: 'error', words: `could not finish${res.reason !== '' ? ` — ${res.reason}` : ''}` };
+  const why: string[] = [];
+  const left: string[] = [];
+  const never: string[] = [];
+  const unrun: string[] = [];
+  for (const part of [film.main, film.other]) {
+    if (part === null || part.scenes.length === 0) continue;
+    const of = (id: string): FilmSceneResult | undefined => res.scenes.find((x) => x.id === id && x.part === part.key);
+    if (!part.scenes.some((sc) => of(sc.id) !== undefined)) {
+      unrun.push(`${PART_NAME[part.key]} not filmed yet`);
+      continue;
+    }
+    for (const sc of part.scenes) {
+      const r = of(sc.id);
+      if (r === undefined) never.push(sc.id);
+      else if (!r.filmed) left.push(sc.id);
+    }
+  }
+  const n = (k: number): string => `${k} ${k === 1 ? 'scene' : 'scenes'}`;
+  if (left.length > 0) why.push(`${n(left.length)} left out (${left.join(', ')})`);
+  if (never.length > 0) why.push(`${n(never.length)} not filmed yet (${never.join(', ')})`);
+  why.push(...unrun);
+  return why.length === 0 ? { status: 'clean', words: 'clean (runner-checked)' } : { status: 'incomplete', words: `incomplete — ${why.join('; ')}` };
+}
+
 export type FilmState = 'none' | 'missing' | 'incomplete' | 'stale' | 'ok';
 
 /**
  * THE answer to "is phase P's film there and current", where it is known without the flow: none
- * (`.gsd.conf` `film = off`) → missing (no film file, or no result) → incomplete (the result says
- * incomplete or error) → stale (the film file or the personas changed since: `film:`; or the code:
+ * (`.gsd.conf` `film = off`) → missing (no film file, or no result) → incomplete
+ * (`filmResultSummary` is not clean: a scene or part not filmed, or the last run's error) → stale (the film file or the personas changed since: `film:`; or the code:
  * `code:` ≠ `uiInputsState`) → ok. `o.code` stands in for `uiInputsState` (tests).
  */
 export function filmState(checkout: string, pd: string, p: string, o: { code?: string; env?: NodeJS.ProcessEnv } = {}): FilmState {
@@ -666,14 +739,15 @@ export function filmState(checkout: string, pd: string, p: string, o: { code?: s
   const rf = `${pd}/${p}${FILM_RESULT_SUFFIX}`;
   if (!isFile(ff) || !isFile(rf)) return 'missing';
   const res = filmResultParse(readFileSync(rf, 'utf8'));
-  if (res.status !== 'clean') return 'incomplete';
+  const filmText = readFileSync(ff, 'utf8');
+  if (filmResultSummary(filmParse(filmText), res).status !== 'clean') return 'incomplete';
   let personas = '';
   try {
     personas = readFileSync(`${checkout}/${PERSONAS_FILE}`, 'utf8');
   } catch {
     personas = '';
   }
-  if (res.film !== filmHash(readFileSync(ff, 'utf8'), personas)) return 'stale';
+  if (res.film !== filmHash(filmText, personas)) return 'stale';
   const code = o.code ?? uiInputsState(checkout, pd, p, o.env);
   if (code !== '' && res.code !== code) return 'stale';
   return 'ok';

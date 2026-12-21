@@ -4,16 +4,19 @@
 // (a secret never in it), scene ids, the `never say` words as whole words.
 // Run: node --test tests/ts/p19-film.test.ts
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
+  FILM_DIR_MARK,
   FILM_RESULT_SUFFIX,
   filmDir,
+  filmDirClaim,
   filmHash,
   filmParse,
   filmProblems,
   filmResultParse,
+  filmResultSummary,
   filmResultText,
   filmSceneId,
   filmSecrets,
@@ -23,7 +26,7 @@ import {
 import type { FilmProblem, FilmResult } from '../../src/film.ts';
 import { PERSONAS_FILE, PERSONAS_STUB_TEXT, neverSay, neverSayHit, personaNames, personasParse, personasProblems, personasRead, personasState, personasWhat } from '../../src/personas.ts';
 import type { PersonasState } from '../../src/personas.ts';
-import { blankRuns, captionHoldMs, captionQuotes, errorHit, filmPace, filmStepMs, parseFrameStats, placeholderHits, quotesUnseen, rawIdHits, testDataHits, textCheck } from '../../src/film-checks.ts';
+import { FILM_WHY_F1_MAX, FILM_WHY_MAX, blankRuns, captionHoldMs, filmWhy, nearestNames, captionQuotes, errorHit, filmPace, filmStepMs, parseFrameStats, placeholderHits, quotesUnseen, rawIdHits, testDataHits, textCheck } from '../../src/film-checks.ts';
 import type { FrameStat } from '../../src/film-checks.ts';
 import { FILM_ENCODE, bgHtml, captionHtml, cardHtml, cardArgs, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawScene, filmResultMerge, filmSheet, filterScriptOpt, paneLayout, sceneArgs, sheetArgs, sheetPlan, statsArgs } from '../../src/film-compose.ts';
 import { repo, tmp, write } from './helpers.ts';
@@ -335,6 +338,23 @@ test('film lint: the file level', () => {
   mustHave(lint('# Film\n\n## Main\n'), /## Main has no scene/);
 });
 
+test('film lint: a fill:/select: value or a caption the bad-take check would refuse is a warning (F2–F4)', () => {
+  const t = FILM
+    .replace('- fill: Name = Room 101\n- select: Type = Consulting room', '- fill: Name = test\n- select: Type = {{type}}')
+    .replace('- say: Karim sees the new room waiting.', '- say: Karim sees room 3f2a9c1e-77b0-4d2c-9a51-0c6d2e4f8b13 waiting.')
+    .replace("story: Mona sets up the clinic's rooms on her first morning.", 'story: Test User sets up the rooms.');
+  const ps = lint(t);
+  const at = (needle: string): number => t.split('\n').findIndex((l) => l.includes(needle)) + 1;
+  mustHave(ps, /F2.*test data.*"test"/, at('fill: Name = test'), 'warn');
+  mustHave(ps, /F4.*placeholder/, at('{{type}}'), 'warn');
+  mustHave(ps, /F3.*raw id/, at('3f2a9c1e'), 'warn');
+  mustHave(ps, /F2.*"test"/, at('story: Test User'), 'warn');
+  assert.deepEqual(errors(ps), [], 'warnings only: check does not fail on them');
+  assert.ok(!ps.some((p) => p.code === 'F2' && p.line === at('fill: Password')), 'a sign-in is off camera');
+  assert.deepEqual(lint(FILM).filter((p) => /F[2-4]/.test(p.code ?? '')), [], 'real-looking values pass');
+  assert.deepEqual(lint(t.replace('allow: Test Kitchen', 'allow: Test User')).filter((p) => p.line === at('story: Test User')), [], 'allow: lifts it');
+});
+
 // ── the film dir and the video names ────────────────────────────────────────
 
 test('filmDir: film_dir, else ~/Movies or ~/Videos, never inside the repo', () => {
@@ -350,6 +370,23 @@ test('filmDir: film_dir, else ~/Movies or ~/Videos, never inside the repo', () =
   const inside = filmDir(r, env);
   assert.equal(inside.dir, path.join(r, 'videos'));
   assert.match(inside.problem, /inside the repo/);
+});
+
+test('filmDirClaim: a folder made by hand gets one warning, then the marker; nothing of it is touched', () => {
+  const base = tmp('claim');
+  const fresh = path.join(base, 'new', 'films');
+  assert.equal(filmDirClaim(fresh), '', 'a new folder: no warning');
+  assert.ok(existsSync(path.join(fresh, FILM_DIR_MARK)), 'the marker');
+  assert.equal(filmDirClaim(fresh), '', 'its own folder: no warning');
+  const empty = path.join(base, 'empty');
+  mkdirSync(empty);
+  assert.equal(filmDirClaim(empty), '', 'an empty folder: no warning');
+  const byHand = path.join(base, 'journeys');
+  mkdirSync(byHand);
+  writeFileSync(path.join(byHand, 'old take.mp4'), 'x');
+  assert.equal(filmDirClaim(byHand), `⚠ ${byHand} already has files this command did not make — videos go there too (film_dir in .gsd.conf changes it)`);
+  assert.deepEqual(readdirSync(byHand).sort(), [FILM_DIR_MARK, 'old take.mp4'], 'its files are kept; the marker is added');
+  assert.equal(filmDirClaim(byHand), '', 'once');
 });
 
 test('filmVideoName: <NN> <title>.mp4, safe in a file name', () => {
@@ -414,22 +451,42 @@ test('filmState: none, missing, incomplete, stale, ok', () => {
   assert.equal(filmState(r, pd, '03'), 'missing', 'no result');
   const hash = filmHash(FILM, PERSONAS);
   const code = 'nope';
-  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...RESULT, status: 'clean', film: hash, code }, []));
+  const ALL: FilmResult = { ...RESULT, scenes: RESULT.scenes.map((x) => ({ ...x, filmed: true, seconds: 10, code: '', why: '' })) };
+  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...ALL, status: 'clean', film: hash, code }, []));
   assert.equal(filmState(r, pd, '03', { code }), 'ok');
   assert.equal(filmState(r, pd, '03', { code: 'other' }), 'stale', 'the code changed');
-  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...RESULT, status: 'clean', film: 'old', code }, []));
+  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...ALL, status: 'clean', film: 'old', code }, []));
   assert.equal(filmState(r, pd, '03', { code }), 'stale', 'the film or the personas changed');
   write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...RESULT, status: 'incomplete', film: hash, code }, []));
   assert.equal(filmState(r, pd, '03', { code }), 'incomplete');
-  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...RESULT, status: 'error', film: hash, code }, []));
+  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...RESULT, status: 'clean', film: hash, code }, []));
+  assert.equal(filmState(r, pd, '03', { code }), 'incomplete', 'a scene left out: incomplete, whatever the status line says');
+  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...ALL, status: 'incomplete', film: hash, code }, []));
+  assert.equal(filmState(r, pd, '03', { code }), 'ok', 'every scene filmed: clean, whatever order the runs came in');
+  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...ALL, status: 'error', film: hash, code }, []));
   assert.equal(filmState(r, pd, '03', { code }), 'incomplete', 'an error is incomplete too');
   write(path.join(r, '.gsd.conf'), 'film = off\n');
   assert.equal(filmState(r, pd, '03', { code }), 'none');
   // the personas changed after the take: stale
   write(path.join(r, '.gsd.conf'), '');
-  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...RESULT, status: 'clean', film: hash, code }, []));
+  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...ALL, status: 'clean', film: hash, code }, []));
   write(path.join(r, PERSONAS_FILE), `${PERSONAS}- one more rule\n`);
   assert.equal(filmState(r, pd, '03', { code }), 'stale');
+});
+
+test('filmResultSummary: one answer for the run\'s last line and for status', () => {
+  const film = filmParse(FILM);
+  const sum = (r: FilmResult | null): string => { const x = filmResultSummary(film, r); return `${x.status}: ${x.words}`; };
+  const filmed = (id: string, part: 'main' | 'other') => ({ id, part, filmed: true, seconds: 9, code: '', why: '' });
+  const left = (id: string, part: 'main' | 'other', code = 'F2') => ({ id, part, filmed: false, seconds: 0, code, why: 'x' });
+  const R = (scenes: FilmResult['scenes'], status: FilmResult['status'] = 'incomplete', reason = ''): FilmResult => ({ ...RESULT, status, reason, scenes });
+  assert.equal(sum(null), 'none: not filmed yet');
+  assert.equal(sum(R([filmed('add-the-first-room', 'main'), filmed('karim-approves-it', 'main'), filmed('the-same-room-twice', 'other')])), 'clean: clean (runner-checked)', 'whatever the status line says');
+  assert.equal(sum(R([filmed('add-the-first-room', 'main'), filmed('karim-approves-it', 'main')], 'clean')), 'incomplete: incomplete — Other cases not filmed yet');
+  assert.equal(sum(R([filmed('add-the-first-room', 'main'), left('karim-approves-it', 'main'), filmed('the-same-room-twice', 'other')], 'clean')), 'incomplete: incomplete — 1 scene left out (karim-approves-it)');
+  assert.equal(sum(R([filmed('add-the-first-room', 'main'), filmed('the-same-room-twice', 'other')])), 'incomplete: incomplete — 1 scene not filmed yet (karim-approves-it)');
+  assert.equal(sum(R([left('add-the-first-room', 'main', 'F1'), left('karim-approves-it', 'main')])), 'incomplete: incomplete — 2 scenes left out (add-the-first-room, karim-approves-it); Other cases not filmed yet');
+  assert.equal(sum(R([filmed('add-the-first-room', 'main')], 'error', 'seed: the database is not running')), 'error: could not finish — seed: the database is not running');
 });
 
 // ── the runner's pure parts (src/film-checks.ts, src/film-compose.ts) ──────
@@ -445,24 +502,39 @@ test('captionHoldMs: max(1800, 55 × length), scaled by the pace', () => {
   assert.equal(filmStepMs({ GSDT_FILM_STEP_MS: 'soon' }), 15000);
 });
 
-test('F2 testDataHits: the words as whole words, any case; null only as a whole cell; allow lifts', () => {
+test('F2 testDataHits: strong markers anywhere; test only when it looks like data; null only as a whole cell; allow lifts', () => {
   const w = (t: string, allow: string[] = []): string[] => testDataHits(t, allow).map((h) => h.what);
-  assert.deepEqual(w('Room test 4'), ['test']);
-  assert.deepEqual(w('TEST ROOM'), ['test']);
-  assert.deepEqual(w('Testing the latest contest'), [], 'part of a word is not a hit');
+  // the strong markers, as whole words or tokens
+  assert.deepEqual(w('foo bar'), ['foo']);
+  assert.deepEqual(w('Room foobar'), ['foobar']);
+  assert.deepEqual(w('baz and asdf'), ['baz', 'asdf']);
+  assert.deepEqual(w('Lorem ipsum dolor sit amet'), ['lorem ipsum']);
+  assert.deepEqual(w('QWERTY room'), ['qwerty']);
+  assert.deepEqual(w('Dummy patient'), ['dummy']);
   assert.deepEqual(w('mail mona@example.com now'), ['example.com']);
-  assert.deepEqual(w('Price: NaN'), ['nan']);
-  assert.deepEqual(w('Owner: undefined'), ['undefined']);
-  assert.deepEqual(w('Name [object Object]'), ['[object object]']);
-  assert.deepEqual(w('lorem ipsum, foo and bar, asdf'), ['foo', 'bar', 'lorem', 'asdf']);
-  assert.deepEqual(w('TODO: price'), ['todo']);
+  assert.deepEqual(w('Name [object Object]'), ['[object Object]']);
+  assert.deepEqual(w('Owner: Undefined'), ['undefined']);
+  assert.deepEqual(w('Price: NaN'), ['NaN']);
+  assert.deepEqual(w('Nan Goldin, nan'), [], 'NaN in its exact case only');
+  assert.deepEqual(w('TODO: price'), ['TODO']);
+  assert.deepEqual(w('todo list for today'), [], 'TODO in upper case only');
+  assert.deepEqual(w('UAT South'), ['UAT']);
+  assert.deepEqual(w('Uat is a name'), [], 'UAT in upper case only');
+  // bar alone is a real word
+  for (const t of ['Juice Bar', '20 bar', '°C % bar lux', 'Bar chart']) assert.deepEqual(w(t), [], t);
+  // test: only when it looks like data
+  for (const t of ['test', 'Test 2', 'testing', 'tests', 'TEST', 'test test', 'Test A']) assert.deepEqual(w(t), ['test'], `a line that is just test: ${t}`);
+  for (const t of ['test123', 'test1 room', 'test_user', 'user-test', 'qa.test@x.org', 'mona@test.com', 'Test User', 'test name', 'Test Clinic', 'TEST PATIENT']) assert.deepEqual(w(t), ['test'], t);
+  for (const t of ['Blood test', 'Test results', 'Stress test booked', 'Testing the latest contest', 'Blood test.', 'Room test 4', 'A test of patience', 'Run the test again']) assert.deepEqual(w(t), [], t);
+  // null
   assert.deepEqual(w('Room 101\tnull\t350.00'), ['null'], 'a whole cell');
   assert.deepEqual(w('null'), ['null'], 'a whole line');
   assert.deepEqual(w('The value is null here'), [], 'null in a sentence is a word');
   assert.deepEqual(w('Green Valley Clinic\nRoom 101'), []);
-  assert.deepEqual(w('The Test Kitchen opens', ['Test Kitchen']), [], 'allow:');
-  assert.deepEqual(w('The test kitchen and a test', ['Test Kitchen']), ['test'], 'allow lifts that text only');
-  assert.ok(testDataHits('Room test 4', [])[0]?.near.includes('Room test 4'));
+  // allow:
+  assert.deepEqual(w('The Test Kitchen opens\nTest Kitchen', ['Test Kitchen']), [], 'allow:');
+  assert.deepEqual(w('Test Kitchen\ntest', ['Test Kitchen']), ['test'], 'allow lifts that text only');
+  assert.ok(testDataHits('Room 4\nTest User', [])[0]?.near.includes('Test User'));
 });
 
 test('F3 rawIdHits: a UUID or 24+ hex characters', () => {
@@ -503,11 +575,30 @@ test('F7 captionQuotes and quotesUnseen', () => {
   assert.deepEqual(quotesUnseen(['Garden Room', 'Archive'], ['Garden Room', 'Save']), ['Archive']);
 });
 
+test('F1 nearestNames: shared words first, then edit distance; at most n, each cut to 40', () => {
+  const names = ['Cancel', 'Add room type', 'Rooms', 'Delete room type', 'Save', 'Help', 'Add room type', 'A very long button name that goes on and on and on'];
+  assert.deepEqual(nearestNames('Save room type', names, 5), ['Add room type', 'Delete room type', 'Save', 'Rooms', 'Help']);
+  assert.deepEqual(nearestNames('Sav', ['Help', 'Save', 'Seven'], 2), ['Save', 'Seven'], 'no shared word: the nearest spelling');
+  assert.deepEqual(nearestNames('x', [], 5), []);
+  assert.deepEqual(nearestNames('x', ['', '  '], 5), [], 'empty names are not names');
+  const long = nearestNames('long button', names, 1)[0] ?? '';
+  assert.ok(long.length <= 40 && long.endsWith('…'), long);
+  assert.ok(nearestNames('Add', ['Add room type', 'Add room type'], 5).length === 1, 'each name once');
+});
+
+test('filmWhy: one line, cut to 160; F1 may say more (the names on screen)', () => {
+  const long = 'x'.repeat(400);
+  assert.equal(filmWhy(3, 'click: Save', long).length, FILM_WHY_MAX);
+  assert.equal(filmWhy(3, 'click: Save', long, FILM_WHY_F1_MAX).length, FILM_WHY_F1_MAX);
+  assert.ok(FILM_WHY_F1_MAX >= 250 && FILM_WHY_F1_MAX <= 270);
+});
+
 test('textCheck: F4 before F3 before F2, with the first hit', () => {
   assert.equal(textCheck('All good: Green Valley Clinic', []), null);
   assert.equal(textCheck('Hello {{name}}, test', [])?.code, 'F4');
   assert.equal(textCheck('id 3f2a9c1e-77b0-4d2c-9a51-0c6d2e4f8b13, test', [])?.code, 'F3');
-  assert.equal(textCheck('Room test 4', [])?.code, 'F2');
+  assert.equal(textCheck('Room 4\nTest User', [])?.code, 'F2');
+  assert.equal(textCheck('Blood test, 20 bar', []), null);
 });
 
 test('blankRuns: short runs of near-white frames between two frames that are not', () => {
@@ -545,20 +636,28 @@ test('ffmpegMajor and the filter-script option', () => {
   assert.equal(filterScriptOpt(0), '-filter_complex_script');
 });
 
-test('paneLayout: one pane, two panes, and at:', () => {
+test('paneLayout: one pane is a 1280 viewport scaled up to the pane; two panes; and at:', () => {
   const one = paneLayout(1, null);
-  assert.deepEqual(one.view, { width: 1560, height: 890 });
-  assert.deepEqual(one.panes, [{ x: 180, y: 70, w: 1560, h: 890 }]);
+  assert.deepEqual(one.view, { width: 1280, height: 730 }, 'the pane\'s aspect ratio');
+  assert.deepEqual(one.panes, [{ x: 180, y: 70, w: 1560, h: 890 }], 'scaled up ~22%');
+  assert.ok(Math.abs(1560 / 1280 - 1.22) < 0.01);
   const two = paneLayout(2, null);
-  assert.deepEqual(two.view, { width: 1180, height: 1000 });
+  assert.deepEqual(two.view, { width: 1180, height: 1000 }, 'two panes keep their sizes');
   assert.deepEqual(two.panes, [{ x: 14, y: 118, w: 940, h: 796 }, { x: 966, y: 118, w: 940, h: 796 }]);
-  const narrow = paneLayout(1, 390);
-  assert.deepEqual(narrow.view, { width: 390, height: 890 });
-  assert.deepEqual(narrow.panes, [{ x: 765, y: 70, w: 390, h: 890 }], 'centred, not scaled');
+  const narrow = paneLayout(1, 375);
+  assert.deepEqual(narrow.view, { width: 375, height: 730 });
+  assert.deepEqual(narrow.panes, [{ x: 731, y: 70, w: 458, h: 890 }], 'scaled by height only, centred: not stretched across the pane');
+  const mid = paneLayout(1, 1100);
+  assert.deepEqual(mid.view, { width: 1100, height: 628 });
+  assert.deepEqual(mid.panes, [{ x: 180, y: 70, w: 1560, h: 890 }], 'scaled to fit the pane (1.42x)');
+  const small = paneLayout(1, 1000);
+  assert.ok((small.panes[0]?.w ?? 0) / 1000 <= 1.5, 'never above 1.5x');
   const wide = paneLayout(1, 1920);
   assert.deepEqual(wide.view, { width: 1920, height: 1096 });
   assert.deepEqual(wide.panes, [{ x: 180, y: 70, w: 1560, h: 890 }], 'scaled down to the pane');
-  for (const l of [one, two, narrow, wide, paneLayout(2, 375)]) for (const p of l.panes) assert.ok(p.w % 2 === 0 && p.h % 2 === 0 && p.x + p.w <= 1920 && p.y + p.h <= 960, JSON.stringify(p));
+  assert.deepEqual(paneLayout(1, 1280), one);
+  for (const l of [one, two, narrow, mid, small, wide, paneLayout(2, 375)]) for (const p of l.panes) assert.ok(p.w % 2 === 0 && p.h % 2 === 0 && p.x >= 0 && p.x + p.w <= 1920 && p.y + p.h <= 960, JSON.stringify(p));
+  for (const l of [one, narrow, mid, small, wide]) assert.ok(l.view.width % 2 === 0 || l.view.width === 375, JSON.stringify(l.view));
 });
 
 test('sceneArgs: one pane, captions by time, the filter graph through a file', () => {

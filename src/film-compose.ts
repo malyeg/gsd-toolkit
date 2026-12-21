@@ -24,17 +24,30 @@ export type Layout = { view: { width: number; height: number }; panes: Box[] };
 const even = (x: number): number => Math.round(x / 2) * 2;
 const sec = (x: number): string => x.toFixed(2);
 
+/** one pane's viewport width by default: recorded at this width and scaled UP to the pane, so the app shows ~22% larger */
+export const FILM_VIEW_W = 1280;
+/** the most an `at:` width is scaled up to fit the pane */
+export const FILM_SCALE_MAX = 1.5;
+
 /**
- * Where the panes go in the frame. One pane: a 1560x890 browser at (180, 70). Two: 1180x1000
- * browsers shown at 940x796, side by side from y 118 (the names go above them). `at:` a viewport
- * width: a narrower one is shown at its size (one pane) or scaled like the others, centred in its
- * slot; a wider one is scaled down into the slot.
+ * Where the panes go in the frame. One pane: the slot is 1560x890 at (180, 70); the browser is
+ * 1280 wide with the slot's aspect ratio (1280x730), scaled up to the slot. `at:` sets the width: it
+ * is scaled to fit the slot (down for a wide one, up to 1.5x); a narrower one (a phone) is not
+ * stretched across the slot — it keeps the default height and the default's scale, centred. Two:
+ * 1180x1000 browsers shown at 940x796, side by side from y 118 (the names go above them); a narrower
+ * `at:` is scaled like the others and centred in its slot, a wider one scaled down into it.
  */
 export function paneLayout(n: number, at: number | null): Layout {
-  const slots: Box[] = n >= 2
-    ? [{ x: 14, y: 118, w: 940, h: 796 }, { x: 966, y: 118, w: 940, h: 796 }]
-    : [{ x: 180, y: 70, w: 1560, h: 890 }];
-  const base = n >= 2 ? { width: 1180, height: 1000 } : { width: 1560, height: 890 };
+  if (n < 2) {
+    const slot: Box = { x: 180, y: 70, w: 1560, h: 890 };
+    const width = at ?? FILM_VIEW_W;
+    if (slot.w / width <= FILM_SCALE_MAX) return { view: { width, height: even((width * slot.h) / slot.w) }, panes: [slot] };
+    const height = even((FILM_VIEW_W * slot.h) / slot.w);
+    const w = Math.min(slot.w, even((width * slot.h) / height));
+    return { view: { width, height }, panes: [{ x: slot.x + Math.round((slot.w - w) / 2), y: slot.y, w, h: slot.h }] };
+  }
+  const slots: Box[] = [{ x: 14, y: 118, w: 940, h: 796 }, { x: 966, y: 118, w: 940, h: 796 }];
+  const base = { width: 1180, height: 1000 };
   if (at === null || at === base.width) return { view: base, panes: slots };
   if (at > base.width) {
     return { view: { width: at, height: even((at * base.height) / base.width) }, panes: slots };
