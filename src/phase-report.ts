@@ -16,7 +16,11 @@
 //    .backgroundTaskId + .backgroundOutputPath for a background run, and a later
 //    <task-notification> with <task-id>, <tool-use-id> and <status>; a typed prompt (origin human);
 //    helpers in <session>/subagents/agent-<id>.jsonl, linked by meta toolUseId or the result's
-//    agentId. No exit code is recorded: is_error is the only failure sign.
+//    agentId. No exit code is recorded: is_error is the only failure sign. A background call
+//    often has no tool_result at all: it ends with a queued notification (an attachment of type
+//    queued_command, or a queue-operation enqueue, holding the same tags). Only user, assistant
+//    and system records carry the session's times; metadata kinds have none by design, and a
+//    helper log starts with context records copied at its dispatch, which are skipped.
 //  - Codex: response_item custom_tool_call / function_call / local_shell_call with call_id and
 //    their *_output by call_id; the shell command only as a literal `cmd:` inside an `exec` cell
 //    (JavaScript) or in exec_command / shell arguments; `"exit_code": N` and `"session_id": N` in
@@ -104,7 +108,10 @@ export function splitShell(s: string): Array<{ words: string[]; bg: boolean }> {
     } else if (c === '|') {
       endSeg(false);
       if (s[i + 1] === '|') i++;
-    } else if (c === '&') endSeg(!(s[i + 1] === '>' || s[i - 1] === '>'));
+    } else if (c === '&' && (s[i + 1] === '>' || s[i - 1] === '>' || s[i - 1] === '<')) {
+      word += c; // a redirection: 2>&1, &>file
+      inWord = true;
+    } else if (c === '&') endSeg(true);
     else {
       word += c;
       inWord = true;
@@ -114,26 +121,32 @@ export function splitShell(s: string): Array<{ words: string[]; bg: boolean }> {
   return out;
 }
 
-const BUILTIN: RegExp[] = [
+/** a test runner, matched on the command actually run (its program's base name first) */
+const RUNNERS: RegExp[] = [
   /^node(\s+\S+)*\s+--test(\s|=|$)/,
-  /^(npm|pnpm|yarn|bun)\s+(test|t)(\s|$)/,
-  /^(npm|pnpm|yarn|bun)\s+(run|run-script)\s+test[\w:.-]*(\s|$)/,
-  /^yarn\s+test[\w:.-]*(\s|$)/,
-  /^(npx|pnpx|bunx)(\s+-\S+)*\s+(jest|vitest|mocha|ava|tap|playwright\s+test|cypress\s+run)(\s|$)/,
-  /^(jest|vitest|mocha|ava|pytest|rspec|phpunit|ctest|tox|nox)(\s|$)/,
+  /^(vitest|jest|mocha|ava|pytest|py\.test|rspec|phpunit|ctest)(\s|$)/,
   /^playwright\s+test(\s|$)/,
-  /^python[0-9.]*\s+-m\s+(pytest|unittest)(\s|$)/,
-  /^(go|cargo|dotnet|flutter|mix|swift|deno|bun)\s+test(\s|$)/,
-  /^(mvn|gradle|gradlew)\s+test(\s|$)/,
+  /^cypress\s+run(\s|$)/,
+  /^python[0-9.]*(\s+-\S+)*\s+-m\s+(pytest|unittest)(\s|$)/,
+  /^(go|cargo|flutter|dart|dotnet|deno|bun|swift|mix)\s+test(\s|$)/,
+  /^cargo\s+nextest\s+run(\s|$)/,
+  /^(mvn|mvnw|gradle|gradlew)(\s+\S+)*\s+test(\s|$)/,
   /^make\s+(test|check)(\s|$)/,
   /^bundle\s+exec\s+(rspec|rake\s+test)(\s|$)/,
   /^rake\s+test(\s|$)/,
 ];
+/** a package script that is a test script: test, test:<x>, test-<x>, test.<x>, test_<x> */
+const TEST_SCRIPT = /^test([:._-].*)?$/;
+const PMS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
+const PM_RUNNERS = new Set(['npx', 'pnpx', 'bunx']);
+/** package-manager options that take a value */
+const PM_VALUE = new Set(['--filter', '-F', '--dir', '-C', '--prefix', '-w', '--workspace', '--cwd', '-p', '--package', '--config', '--loglevel']);
 /** programs that only show text: a test command in their arguments is printed or searched, not run */
 const SHOWS = new Set(['echo', 'printf', 'cat', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'sed', 'awk', 'tail', 'head', 'less', 'more', 'jq', 'wc', 'ls', 'git', 'gh', 'sort', 'uniq', 'tee', 'cut', 'tr', 'diff', 'find', 'stat', 'file', 'which', 'type', 'man', 'true', 'false', 'test', '[', 'sleep']);
 const WRAPS = new Set(['env', 'time', 'nice', 'nohup', 'command', 'exec', 'caffeinate', 'xvfb-run']);
 
 function testWords(words: string[], extra: RegExp | null, depth = 0): boolean {
+  if (depth > 4) return false;
   let w = [...words];
   for (;;) {
     while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0] as string)) w.shift();
@@ -149,18 +162,60 @@ function testWords(words: string[], extra: RegExp | null, depth = 0): boolean {
       w.shift();
       continue;
     }
+    if (['uv', 'poetry', 'pipenv'].includes(b) && w[1] === 'run') {
+      w = w.slice(2);
+      while (w.length && (w[0] as string).startsWith('-')) w.shift();
+      continue;
+    }
     break;
   }
   if (!w.length) return false;
   const b = path.basename(w[0] as string);
-  if (['bash', 'sh', 'zsh'].includes(b) && depth < 3) {
+  if (['bash', 'sh', 'zsh'].includes(b)) {
     const k = w.findIndex((x, i) => i > 0 && /^-[a-z]*c$/.test(x));
     if (k > 0 && w[k + 1] !== undefined) return countTests(w[k + 1] as string, extra, depth + 1).tests > 0;
     return false;
   }
   if (SHOWS.has(b)) return false;
   const s = [b, ...w.slice(1)].join(' ');
-  return BUILTIN.some((r) => r.test(s)) || (extra !== null && extra.test(s));
+  if (extra !== null && extra.test(s)) return true;
+  if (RUNNERS.some((r) => r.test(s))) return true;
+  if (!PMS.has(b) && !PM_RUNNERS.has(b)) return false;
+  // a package manager: find the script or the program it runs
+  let i = 1;
+  const skipOpts = (): void => {
+    while (i < w.length && (w[i] as string).startsWith('-') && w[i] !== '--') {
+      const o = w[i] as string;
+      i++;
+      if (!o.includes('=') && PM_VALUE.has(o)) i++;
+    }
+  };
+  const inner = (): boolean => {
+    skipOpts();
+    if (w[i] === '--') i++;
+    return testWords(w.slice(i), extra, depth + 1);
+  };
+  skipOpts();
+  if (PM_RUNNERS.has(b)) return inner();
+  if (b === 'yarn' && w[i] === 'workspace') {
+    i += 2;
+    skipOpts();
+  }
+  const sub = w[i];
+  if (sub === undefined) return false;
+  if (['exec', 'dlx', 'x'].includes(sub)) {
+    i++;
+    return inner();
+  }
+  if (sub === 'run' || sub === 'run-script') {
+    i++;
+    skipOpts();
+    return TEST_SCRIPT.test(w[i] ?? '');
+  }
+  if (sub === 't' || TEST_SCRIPT.test(sub)) return true;
+  // yarn, pnpm and bun run a script or a program by its bare name
+  if (b !== 'npm') return testWords(w.slice(i), extra, depth + 1);
+  return false;
 }
 
 /** how many test commands a command line runs, how many commands it has, whether it only sleeps */
@@ -293,13 +348,28 @@ const tag = (s: string, name: string): string => {
 function claudeRecs(objs: Obj[], seen: Set<string>, owner: (o: Obj) => boolean, helperFile: boolean): Rec[] {
   const recs: Rec[] = [];
   const seenCall = new Set<string>();
+  let ownSeen = false;
   for (const o of objs) {
     if (isStr(o.uuid)) {
       if (!owner(o) || seen.has(o.uuid)) continue;
       seen.add(o.uuid);
     }
     if (!helperFile && o.isSidechain === true) continue;
+    // Only conversation records carry the session's own times. Metadata kinds have no time by
+    // design, and a helper log starts with context records copied at its dispatch: neither counts.
+    const conv = o.type === 'user' || o.type === 'assistant' || o.type === 'system';
+    const att = isDict(o.attachment) ? o.attachment : {};
+    let noteText: string | null = null;
+    if (o.type === 'attachment' && att.type === 'queued_command' && isStr(att.prompt) && NOTE_RE.test(att.prompt)) noteText = att.prompt;
+    else if (o.type === 'queue-operation' && o.operation === 'enqueue' && isStr(o.content) && NOTE_RE.test(o.content)) noteText = o.content;
+    if (!conv && noteText === null) continue;
+    if (helperFile && !ownSeen && !conv) continue;
+    if (conv) ownSeen = true;
     const t = timeOf(o);
+    if (noteText !== null) {
+      if (t !== null) recs.push({ t, kind: 'note', note: { taskId: tag(noteText, 'task-id'), toolUseId: tag(noteText, 'tool-use-id'), status: tag(noteText, 'status') } });
+      continue;
+    }
     const m = isDict(o.message) ? o.message : {};
     const content = Array.isArray(m.content) ? m.content.filter(isDict) : [];
     if (o.type === 'assistant') {
@@ -702,6 +772,9 @@ type Totals = {
   pollsLinked: number;
   noEnd: number;
   shared: number;
+  testCalls: number;
+  shellCalls: number;
+  bgEnd: { completed: number; failed: number; killed: number; not_shown: number };
   runs: Iv[];
   waits: Iv[];
   questions: Iv[];
@@ -730,6 +803,8 @@ function measure(th: Thread, tot: Totals, miss: Missing, extra: RegExp | null): 
   for (const id of results.keys()) if (!calls.has(id)) miss.results_unlinked++;
   // jobs: a running launch, by its job key (task:/sess:/cell:) and, for Claude, its log path and call id
   type Job = { tests: number; start: number | null; ended: boolean; path: string; callId: string };
+  const noResult: string[] = [];
+  const seenNotes = new Set<string>();
   const jobs = new Map<string, Job>();
   const paired: Iv[] = [];
   const endRecs = new Set<Rec>(); // records that end a gap as part of a test run (a poll call, a completion)
@@ -740,11 +815,13 @@ function measure(th: Thread, tot: Totals, miss: Missing, extra: RegExp | null): 
     if (res.t < c.t) return null;
     return [c.t, res.t];
   };
-  const complete = (j: Job, t: number | null): void => {
+  const complete = (j: Job, t: number | null, status: string): void => {
     if (j.ended) return;
     j.ended = true;
     if (j.tests > 0) {
       tot.backgroundEnded += j.tests;
+      const k = status === 'completed' ? 'completed' : status === 'failed' ? 'failed' : status === 'killed' || status === 'stopped' ? 'killed' : 'not_shown';
+      tot.bgEnd[k] += j.tests;
       if (j.start !== null && t !== null && t >= j.start) tot.runs.push([j.start, t]);
     }
   };
@@ -754,7 +831,7 @@ function measure(th: Thread, tot: Totals, miss: Missing, extra: RegExp | null): 
       const res = c.id !== null ? results.get(c.id) : undefined;
       const iv = pairOf(c);
       if (c.id !== null) {
-        if (!res) miss.calls_no_result++;
+        if (!res) noResult.push(c.id);
         else if (c.t !== null && res.t !== null && res.t < c.t) miss.reversed_times++;
         else if (!iv) miss.calls_no_time++;
       }
@@ -785,8 +862,9 @@ function measure(th: Thread, tot: Totals, miss: Missing, extra: RegExp | null): 
         tot.pollsLinked++;
         endRecs.add(r);
         if (iv) tot.waits.push(iv);
-        if (res && res.exits.length > 0) complete(j, res.t);
+        if (res && res.exits.length > 0) complete(j, res.t, res.exits.every((x) => x === 0) ? 'completed' : 'failed');
       }
+      if (c.cmds !== null && c.id !== null) tot.shellCalls++;
       if (c.cmds !== null && c.id !== null && !polled.length) {
         let tests = 0;
         let sleepOnly = c.cmds.length > 0;
@@ -799,6 +877,7 @@ function measure(th: Thread, tot: Totals, miss: Missing, extra: RegExp | null): 
         }
         if (sleepOnly && iv) tot.sleeps.push(iv);
         if (tests > 0) {
+          tot.testCalls++;
           tot.launches += tests;
           tot.byAgent[th.agent] += tests;
           pt.launches += tests;
@@ -820,6 +899,8 @@ function measure(th: Thread, tot: Totals, miss: Missing, extra: RegExp | null): 
           }
         } else if (res?.job) {
           jobs.set(res.job, { tests: 0, start: c.t, ended: false, path: res.outPath, callId: c.id ?? '' });
+        } else if (c.background) {
+          jobs.set(`call:${c.id}`, { tests: 0, start: c.t, ended: false, path: '', callId: c.id });
         }
       } else if (c.background && c.id !== null && res?.job) {
         jobs.set(res.job, { tests: 0, start: c.t, ended: false, path: res.outPath, callId: c.id });
@@ -829,6 +910,9 @@ function measure(th: Thread, tot: Totals, miss: Missing, extra: RegExp | null): 
     }
     if (r.note) {
       const n = r.note;
+      const nk = `${n.taskId}\0${n.toolUseId}\0${n.status}`;
+      if (seenNotes.has(nk)) continue; // the same notification, queued and delivered
+      seenNotes.add(nk);
       let j = n.taskId !== '' ? jobs.get(`task:${n.taskId}`) : undefined;
       if (!j && n.toolUseId !== '') j = [...jobs.values()].find((x) => x.callId === n.toolUseId);
       if (!j && n.toolUseId !== '' && calls.has(n.toolUseId)) continue; // a known call ended (a helper)
@@ -837,10 +921,13 @@ function measure(th: Thread, tot: Totals, miss: Missing, extra: RegExp | null): 
         continue;
       }
       if (j.tests > 0) endRecs.add(r);
-      complete(j, r.t);
+      complete(j, r.t, n.status);
     }
   }
   for (const j of jobs.values()) if (j.tests > 0 && !j.ended) tot.noEnd += j.tests;
+  // a background call often has no tool_result: its notification is its end
+  const ended = new Set([...jobs.values()].filter((j) => j.ended).map((j) => j.callId));
+  for (const id of noResult) if (!ended.has(id)) miss.calls_no_result++;
   // gaps
   const timed = th.recs.filter((r) => r.t !== null).map((r, i) => ({ r, i })).sort((a, b) => (a.r.t as number) - (b.r.t as number) || a.i - b.i).map((x) => x.r);
   const spans: Iv[] = [];
@@ -927,7 +1014,8 @@ export function phaseReport(o: PhaseReportOpts): { rc: number; stdout: string; s
 
   const tot: Totals = {
     launches: 0, byAgent: { claude: 0, codex: 0 }, ended: { passed: 0, failed: 0, interrupted: 0, not_shown: 0 }, cut: 0,
-    background: 0, backgroundEnded: 0, pollsLinked: 0, noEnd: 0, shared: 0,
+    background: 0, backgroundEnded: 0, pollsLinked: 0, noEnd: 0, shared: 0, testCalls: 0, shellCalls: 0,
+    bgEnd: { completed: 0, failed: 0, killed: 0, not_shown: 0 },
     runs: [], waits: [], questions: [], typed: [], helperGap: [], unclassified: [], sleeps: [],
   };
   const per = new Map<Thread, PerThread>();
@@ -969,15 +1057,19 @@ export function phaseReport(o: PhaseReportOpts): { rc: number; stdout: string; s
     helper_gap: cnt(tot.helperGap),
     unclassified_gap: cnt(tot.unclassified),
     sleep_unlinked: cnt(tot.sleeps),
+    test_commands_no_known_end: tot.noEnd,
     gap_over_seconds: GAP_SECONDS,
   };
   const tests = {
+    shell_calls: tot.shellCalls,
+    test_calls: tot.testCalls,
     launches: tot.launches,
     by_agent: tot.byAgent,
     ended_in_call: tot.ended,
     output_cut: tot.cut,
     background: tot.background,
     background_ended: tot.backgroundEnded,
+    background_end_status: tot.bgEnd,
     polls_linked: tot.pollsLinked,
     no_end: tot.noEnd,
     shared_result: tot.shared,
@@ -1034,13 +1126,14 @@ export function phaseReport(o: PhaseReportOpts): { rc: number; stdout: string; s
   }
   L.push('');
   L.push('TIME (from the records; overlapping intervals counted once)');
-  const row = (label: string, v: string): string => `  ${padR(label, 46)}${v}`;
+  const row = (label: string, v: string): string => `  ${padR(label, Math.max(46, label.length + 2))}${v}`;
   L.push(row('phase wall time (first → last record)', `${dur(time.wall_seconds)}  (${localTime(first)} → ${localTime(last)})`));
   L.push(row('covered by session or helper spans', dur(time.covered_seconds)));
   L.push(row('helper time, summed (kept apart)', dur(time.helper_seconds_summed)));
   L.push(row('test runs', dur(time.test_run_seconds)));
   L.push(row('waits linked to a test run', dur(time.test_wait_seconds)));
   L.push(row('test runs and linked waits, counted once', dur(time.test_seconds_once)));
+  L.push(row('test commands with no known end (time NOT in the test total)', String(tot.noEnd)));
   L.push(row('open questions (question tool)', dur(time.question_seconds)));
   L.push(row(`gaps over ${GAP_SECONDS}s ending in a typed message`, `${dur(time.typed_gap.seconds)} (${time.typed_gap.count})`));
   L.push(row(`gaps over ${GAP_SECONDS}s while a helper worked`, `${dur(time.helper_gap.seconds)} (${time.helper_gap.count})`));
@@ -1048,13 +1141,19 @@ export function phaseReport(o: PhaseReportOpts): { rc: number; stdout: string; s
   L.push(row('plain sleeps, not linked (unclassified)', `${dur(time.sleep_unlinked.seconds)} (${time.sleep_unlinked.count})`));
   L.push('');
   L.push('TESTS (a call whose own command runs a test)');
-  L.push(row('launches', `${tests.launches}  (claude ${tot.byAgent.claude}, codex ${tot.byAgent.codex})`));
+  L.push(row('shell calls', String(tot.shellCalls)));
+  L.push(row('calls that run a test', String(tot.testCalls)));
+  L.push(row('test commands inside them', `${tests.launches}  (claude ${tot.byAgent.claude}, codex ${tot.byAgent.codex})`));
   L.push(row('ended in the call', `passed ${tot.ended.passed}, failed ${tot.ended.failed}, interrupted ${tot.ended.interrupted}, not shown ${tot.ended.not_shown}`));
   L.push(row('output cut', String(tot.cut)));
   L.push(row('in the background / end linked', `${tot.background} / ${tot.backgroundEnded}`));
+  L.push(row('background ends', `completed ${tot.bgEnd.completed}, failed ${tot.bgEnd.failed}, killed ${tot.bgEnd.killed}, not shown ${tot.bgEnd.not_shown}`));
   L.push(row('polls linked to a test run', String(tot.pollsLinked)));
-  L.push(row('several tests sharing one result', String(tot.shared)));
-  L.push(row('launches with no end', String(tot.noEnd)));
+  L.push(row('test commands sharing one call\'s result', String(tot.shared)));
+  L.push(row('test commands with no known end', String(tot.noEnd)));
+  if (tot.shellCalls >= 20 && tot.testCalls * 50 < tot.shellCalls) {
+    L.push("  Few shell calls run a known test runner: a project's own test script is counted only with --test-pattern.");
+  }
   L.push('');
   L.push('PLANS (helpers whose plan is unambiguous)');
   L.push(`  ${padR('PLAN', 12)}${padR('HELPERS', 9)}${padR('HELPER TIME', 13)}${padR('TESTS', 7)}EDITS`);

@@ -22,7 +22,11 @@ Usage:
                       gone from disk (a landed phase)
   --provider <name>   claude or codex: read only that agent's logs (default: both)
   --test-pattern <re> also count a command matching this regular expression
-                      as a test launch (next to the built-in test commands)
+                      as a test launch. Built in: vitest, jest, mocha,
+                      playwright test, node --test, pytest, go/cargo/flutter/
+                      dotnet test, mvn/gradle test, and <pm> [run] test[:x]
+                      scripts, also behind cd, env, npx, pnpm --filter … exec.
+                      A project's own wrapper script needs this option.
   --json              machine-readable output
 
 It takes the sessions started in the phase's worktree (a session that
@@ -139,6 +143,9 @@ function run(argv: string[]): number {
   let from: 'phase' | 'dir' = 'dir';
   if (dir !== '') {
     dir = path.resolve(pwd, dir);
+    // a phase worktree is named phase-<N>-<slug>: its number keeps plan ids to this phase
+    const m = /^phase-([0-9]{1,4}(?:\.[0-9]{1,3})?)-/.exec(path.basename(dir));
+    if (phase === null && m) phase = (m[1] as string).replace(/^0+(?=\d)/, '');
   } else if (phase !== null) {
     if (repo !== '' && !isDir(repo)) throw new Die('--repo: no such folder');
     const main = findMain(repo !== '' ? path.resolve(pwd, repo) : pwd);

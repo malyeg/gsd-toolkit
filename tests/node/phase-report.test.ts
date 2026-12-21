@@ -460,3 +460,133 @@ test('usage: -h, bad options, bad values', () => {
   const notPhase = PR(E, []); // not in a phase worktree, no number
   assert.equal(notPhase.status, 64);
 });
+
+// ── World D: what real records do (fix round) ───────────────────────────────
+// Helpers dispatched one after another from one parent message start with a copied context
+// record timed at the dispatch; a background shell call in a helper often has no tool_result and
+// ends with a queued task notification (an attachment); metadata records carry no time by design.
+const D = world('phrep-d-');
+const WT_D = path.join(D.work, 'wt', 'phase-5-delta');
+const WRAPPED = [
+  'cd web && pnpm --filter app exec vitest run',
+  'CI=1 npx playwright test --project=chromium',
+  'pnpm -F api test',
+  'npm run test:unit -- --watch=false',
+  'yarn workspace web test',
+  'yarn jest src',
+  'bun test',
+  'bunx vitest',
+  'pnpm vitest run',
+  'npm exec -- mocha',
+  'pytest -q tests/',
+  'python3 -m pytest',
+  'go test ./...',
+  'cargo test',
+  'flutter test',
+  'dotnet test',
+  'mvn -q test',
+  './gradlew test',
+  'node --import tsx --test tests/x.test.ts',
+  'npm test 2>&1 | tail -n 50',
+];
+const NOT_TESTS = [
+  'pnpm build && pnpm lint',
+  'npm run e2e:server',
+  'echo "pnpm test"',
+  'grep -rn vitest package.json',
+  'npx tsc --noEmit',
+  'pnpm run typecheck',
+  'cat test.log',
+];
+{
+  const sid = 'sess-d';
+  const m = new CL(sid, WT_D);
+  m.typed(0, 'go');
+  m.calls(1, [
+    ['d1', 'Agent', { subagent_type: 'gsd-executor', description: 'Execute plan 05-01', prompt: 'x' }],
+    ['d2', 'Agent', { subagent_type: 'gsd-executor', description: 'Execute plan 05-02', prompt: 'x' }],
+    ['d3', 'Agent', { subagent_type: 'gsd-executor', description: 'Execute plan 05-03', prompt: 'x' }],
+  ]);
+  m.res(9, 'd1', { tur: { agentId: 'e1' } });
+  m.res(19, 'd2', { tur: { agentId: 'e2' } });
+  m.res(29, 'd3', { tur: { agentId: 'e3' } });
+  let t = 40;
+  for (const [i, c] of [...WRAPPED, ...NOT_TESTS, 'pnpm build && npm test && pnpm test:e2e'].entries()) {
+    m.bash(t, `w${i}`, c);
+    m.res(t + 0.1, `w${i}`);
+    t += 0.2;
+  }
+  // a background test ended through a queue-operation record of the main session
+  m.bash(50, 'mbg', 'npm test', { run_in_background: true });
+  m.res(50, 'mbg', { tur: { backgroundTaskId: 'tq' } });
+  m.rec(53, { type: 'queue-operation', operation: 'enqueue', content: '<task-notification><task-id>tq</task-id><tool-use-id>mbg</tool-use-id><status>completed</status></task-notification>' });
+  m.say(55);
+  // metadata with no time by design, and one conversation record that should have one
+  m.raw(JSON.stringify({ type: 'ai-title', aiTitle: SECRET }));
+  m.raw(JSON.stringify({ type: 'mode', mode: 'x' }));
+  m.raw(JSON.stringify({ type: 'user', uuid: 'u-notime', sessionId: sid, cwd: WT_D, message: { role: 'user', content: 'x' } }));
+  m.write(path.join(claudeDir(D.claude, WT_D), `${sid}.jsonl`));
+  for (const [aid, tool, a, b] of [['e1', 'd1', 1, 9], ['e2', 'd2', 10, 19], ['e3', 'd3', 20, 29]] as const) {
+    const h = new CL(sid, WT_D, true, aid);
+    h.rec(1, { type: 'attachment', attachment: { type: 'deferred_tools_delta', addedNames: [] } }); // copied, timed at the dispatch
+    h.rec(a, { type: 'user', message: { role: 'user', content: 'Execute the plan' } });
+    if (aid === 'e1') {
+      h.bash(2, 'hbg', 'pnpm --filter api exec vitest run', { run_in_background: true }); // no tool_result follows
+      h.rec(6, { type: 'attachment', attachment: { type: 'queued_command', commandMode: 'task-notification', prompt: '<task-notification><task-id>tk1</task-id><tool-use-id>hbg</tool-use-id><status>failed</status></task-notification>' } });
+    }
+    h.say(b);
+    helper(D.claude, WT_D, sid, aid, { agentType: 'gsd-executor', toolUseId: tool }, h);
+  }
+}
+
+test('helpers dispatched from one message each get their own start', () => {
+  const j = json(PR(D, ['--dir', WT_D, '--json']));
+  assert.equal(get(j, 'phase'), '5'); // from the --dir folder's phase-<N>- name
+  const hs = (j.sessions as J[]).filter((s) => s.kind === 'helper');
+  assert.deepEqual(hs.map((s) => [s.plan, s.start, s.span_seconds]), [
+    ['05-01', iso(1).replace(/\.\d{3}Z$/, 'Z'), 480],
+    ['05-02', iso(10).replace(/\.\d{3}Z$/, 'Z'), 540],
+    ['05-03', iso(20).replace(/\.\d{3}Z$/, 'Z'), 540],
+  ]);
+  assert.equal(get(j, 'time.helper_seconds_summed'), 1560);
+});
+
+test('background tests end through queued notifications; no-end time is said plainly', () => {
+  const r = PR(D, ['--dir', WT_D, '--json']);
+  const j = json(r);
+  assert.equal(get(j, 'tests.background'), 2);
+  assert.equal(get(j, 'tests.background_ended'), 2);
+  assert.deepEqual(get(j, 'tests.background_end_status'), { completed: 1, failed: 1, killed: 0, not_shown: 0 });
+  assert.equal(get(j, 'missing.calls_no_result'), 0);
+  assert.equal(get(j, 'missing.bad_times'), 1);
+  const t = PR(D, ['--dir', WT_D]);
+  assert.match(t.stdout, /test commands with no known end \(time NOT in the test total\)\s+0/);
+  const a = PR(A, ['--dir', WT_A]);
+  assert.match(a.stdout, /test commands with no known end \(time NOT in the test total\)\s+1/);
+});
+
+test('wrapped test runners count; printing or other scripts do not; calls and commands both', () => {
+  const j = json(PR(D, ['--dir', WT_D, '--json']));
+  // the wrapped forms (20), the compound call (2 commands), the two background ones
+  assert.equal(get(j, 'tests.test_calls'), 23);
+  assert.equal(get(j, 'tests.launches'), 24);
+  assert.equal(get(j, 'tests.shared_result'), 2);
+  const t = PR(D, ['--dir', WT_D]);
+  assert.match(t.stdout, /calls that run a test\s+23/);
+  assert.match(t.stdout, /test commands inside them\s+24/);
+  assert.doesNotMatch(t.stdout, /--test-pattern/);
+});
+
+test('many shell calls and few test launches: one fixed hint', () => {
+  const H = world('phrep-h-');
+  const wt = path.join(H.work, 'wt', 'phase-6-h');
+  const m = new CL('sess-h', wt);
+  for (let i = 0; i < 25; i++) {
+    m.bash(i, `c${i}`, `./scripts/check-${SECRET}.sh`);
+    m.res(i + 0.5, `c${i}`);
+  }
+  m.write(path.join(claudeDir(H.claude, wt), 'sess-h.jsonl'));
+  const r = PR(H, ['--dir', wt]);
+  noSecret(r, 'hint');
+  assert.match(r.stdout, /a project's own test script is counted only with --test-pattern/);
+});
