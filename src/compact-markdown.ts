@@ -20,6 +20,7 @@ export function analyzeMarkdown(text: string): MarkdownAnalysis {
   let fence = '';
   let paragraph: string[] = [];
   let first = 0;
+  let list = false;
   function flush() {
     if (paragraph.length) paragraphs.push({ line: first, text: paragraph.join(' ') });
     paragraph = [];
@@ -43,7 +44,20 @@ export function analyzeMarkdown(text: string): MarkdownAnalysis {
       flush();
       continue;
     }
-    if (fence || !s.trim() || /^(?: {4}|\t)/.test(s)) { flush(); continue; }
+    if (fence || !s.trim()) { flush(); continue; }
+    // Rules live mostly in bullets. An item is prose, with its wrapped lines.
+    const item = /^(\s*)(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/.exec(s);
+    const deep = /^(?: {4}|\t)/.test(s);
+    if (item && (list || !deep)) {
+      flush();
+      list = true;
+      prose.set(line, s);
+      first = line;
+      paragraph.push(item[2]!.trim());
+      continue;
+    }
+    if (/^\S/.test(s) && !paragraph.length) list = false;
+    if (deep && !(list && paragraph.length)) { flush(); continue; }
     const def = /^ {0,3}\[(?!\^)([^\]]+)\]:\s*(?:<([^>]+)>|(\S+))/.exec(s);
     if (def) {
       const label = def[1]!;
@@ -53,7 +67,15 @@ export function analyzeMarkdown(text: string): MarkdownAnalysis {
       continue;
     }
     prose.set(line, s);
-    if (/^ {0,3}(?:[#>|<]|[-+*]\s|\d+[.)]\s|\[\^|[-=*]{3})/.test(s)) { flush(); continue; }
+    if (/^\s*\|/.test(s)) {
+      flush();
+      for (const cell of s.trim().split(/(?<!\\)\|/)) {
+        const text = cell.trim();
+        if (text && !/^:?-+:?$/.test(text)) paragraphs.push({ line, text });
+      }
+      continue;
+    }
+    if (/^ {0,3}(?:[#><]|\[\^|[-=*]{3})/.test(s)) { flush(); list = false; continue; }
     if (!paragraph.length) first = line;
     paragraph.push(s.trim());
   }

@@ -228,7 +228,8 @@ words instead of typing commands:
 ### Compact Markdown
 
 In a Git checkout, use `$gsdt-compact` in Codex or `/gsdt-compact` in Claude.
-The default audit covers agent instructions, skills and active planning files.
+The default audit covers agent instructions (also `.claude/rules/` and
+`.claude/agents/`), skills and active planning files.
 A path limits the scope. Use `--all` for project Markdown, `--deep` for
 cross-file comparisons and historical review, or `--full` to include files
 unchanged since the last verified run.
@@ -272,15 +273,16 @@ suggested `--apply` request in Codex or Claude to review proposed edits.
 Run `gsdt-compact --all --deep --json` for a mechanical report. Git supplies
 tracked and non-ignored untracked Markdown. The scanner skips symlinks
 and common dependency and build directories, estimates tokens as bytes
-divided by four, and checks relative Markdown links and repeated prose
-of 32+ characters. Unlinked documents may still have readers.
+divided by four, and checks relative Markdown links and exact repeats of 32+
+characters in paragraphs, list items and table cells. Unlinked documents may still have readers.
 
 Only the agent handles `--apply` and `--auto`. Ordinary snapshots cover
 selected Markdown. For repeat checks, verify `gsdt-compact --audit --json --changes`
 and save its hash with `gsdt-compact --record <snapshot>` at the same scope
 and depth. Hashes and dependencies stay in the worktree's Git directory.
 Repeat scans check files, links and requirement IDs. Exact matches return
-`unchanged`. Use `--full` for changed external decisions or ignored inputs.
+`unchanged`. Otherwise `reason` says why the full result came back, for
+example an uncommitted file outside the scope. Use `--full` for changed external decisions or ignored inputs.
 Verify new edits. See `gsdt-compact --help` for snapshot options.
 
 Before approved edits the skill saves local Markdown originals, including

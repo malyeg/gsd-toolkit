@@ -14,6 +14,10 @@ export function evidence(text: string, protectedLines: string[]) {
   };
 }
 
+// Files an agent loads as rules. A change in one reopens every reviewed file.
+export const isInstructions = (p: string) =>
+  /(^|\/)(AGENTS|CLAUDE|CLAUDE\.local|GEMINI)\.md$|(^|\/)\.claude\/(rules|agents)\//i.test(p);
+
 type Entry = {path: string; hash: string; links: string[]; ids: string[]; protectedHash: string};
 type Inventory = {
   files: Entry[]; bytes: number; tokens: number;
@@ -24,20 +28,25 @@ type Snapshot = Inventory & {scope: string; snapshot: string; context?: string |
 // Only a verified local baseline can suppress classification. Bind it to
 // the current rules and Git objects outside the selection. Do not read
 // untracked source contents or assume a dirty file still matches its index.
-function reviewContext(root: string, files: Entry[]): string | null {
+function reviewContext(root: string, files: Entry[]): {hash: string | null; reason?: string} {
   const selected = new Set(files.map(f => f.path));
   const dirty = git(root, ['ls-files', '-z', '--modified', '--deleted', '--others', '--exclude-standard']);
-  if (dirty.status || dirty.stdout.split('\0').some(p => p && !selected.has(p))) return null;
+  const unreadable = {hash: null, reason: 'Cannot read the Git or toolkit evidence'};
+  if (dirty.status) return unreadable;
+  const outside = [...new Set(dirty.stdout.split('\0'))].filter(p => p && !selected.has(p));
+  if (outside.length) {
+    return {hash: null, reason: outside.length + ' uncommitted or untracked outside the scope, starting with ' + outside[0]};
+  }
   const index = git(root, ['ls-files', '--stage', '-z']);
-  if (index.status) return null;
+  if (index.status) return unreadable;
   const sources = index.stdout.split('\0').filter(entry => entry && !selected.has(entry.slice(entry.indexOf('\t') + 1)));
-  const rules = files.filter(f => /(^|\/)(AGENTS|CLAUDE|SKILL)\.md$|(^|\/)skills\//i.test(f.path));
+  const rules = files.filter(f => isInstructions(f.path) || /(^|\/)SKILL\.md$|(^|\/)skills\//i.test(f.path));
   try {
     const toolkit = ['VERSION', 'skills/gsdt-compact/SKILL.md', 'skills/gsdt-compact/guide.md']
       .map(p => digest(readFileSync(path.join(gsdPkg(), p))));
-    return digest(JSON.stringify([toolkit, rules, sources]));
+    return {hash: digest(JSON.stringify([toolkit, rules, sources]))};
   } catch {
-    return null;
+    return unreadable;
   }
 }
 
@@ -118,7 +127,8 @@ export function review(root: string, target: string, deep: boolean, data: Invent
   // from --changes must also match the current rules and non-selected source.
   const plain = digest(JSON.stringify([scope, data.files, data.missing]));
   const bound = options.changes || (options.record !== undefined && options.record !== plain);
-  const context = bound ? reviewContext(root, data.files) : undefined;
+  const evidence = bound ? reviewContext(root, data.files) : undefined;
+  const context = evidence?.hash;
   const snapshot = context === undefined ? plain : fingerprint(scope, data, context);
   const dir = git(root, ['rev-parse', '--absolute-git-dir']);
   if (dir.status) throw new Error('Cannot locate Git metadata');
@@ -142,5 +152,13 @@ export function review(root: string, target: string, deep: boolean, data: Invent
       {mode: 0o600, flag: 'wx'});
     renameSync(tmp, cache);
   }
-  return {...work, scope, snapshot, comparison: check, unchanged: reusable && baseline?.snapshot === snapshot ? true : undefined};
+  const unchanged = reusable && baseline?.snapshot === snapshot ? true : undefined;
+  let reason: string | undefined;
+  if (options.changes && !unchanged) {
+    if (options.full) reason = '--full reviews every file';
+    else if (evidence?.reason) reason = evidence.reason;
+    else if (!baseline) reason = 'No verified record for this scope and depth';
+    else reason = (reusable ? 'Selected files' : 'Rules, tracked source or the toolkit') + ' changed since the record';
+  }
+  return {...work, scope, snapshot, comparison: check, unchanged, reason};
 }

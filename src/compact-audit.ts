@@ -4,13 +4,13 @@ import path from 'node:path';
 import { cleanLine } from './attention.ts';
 import { git } from './common.ts';
 import { analyzeMarkdown } from './compact-markdown.ts';
-import { digest, evidence } from './compact-review.ts';
+import { digest, evidence, isInstructions } from './compact-review.ts';
 import { PLANNING_READ_FILES, planningSize } from './context.ts';
 
 export const tokens = (bytes: number) => Math.ceil(bytes / 4);
 const excluded = /(^|\/)(node_modules|dist|vendor|\.git|coverage|build)\//;
 export function priority(p: string) {
-  if (/(^|\/)(AGENTS|CLAUDE)\.md$/i.test(p)) return 0;
+  if (isInstructions(p)) return 0;
   if (PLANNING_READ_FILES.some(f => p === '.planning/' + f)) return 1;
   if (p.startsWith('.planning/')) return 2;
   if (/(^|\/)skills\//.test(p)) return 3;

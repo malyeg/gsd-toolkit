@@ -19,11 +19,14 @@ paths and SHA-256 hex hashes of exact bytes, or null for an absent file.
 Recovery actions stand alone. Backups remain in the worktree Git directory.
   --verbose        list every file and finding instead of the summary table
   --full           review all files even if unchanged
-  --changes        short result for a verified repeat (--audit --json only)
+  --changes        short result for a verified repeat (--audit --json only),
+                   or the full one with the reason
   --compare FILE   compare with an earlier --json report from this scope
   --record HASH    explicitly save reviewed snapshot metadata under Git
                    (use the snapshot from --json, never with --audit)
-Default: agent instructions, active planning files and skills. Paths are
+Default: agent instructions (AGENTS.md, CLAUDE.md, CLAUDE.local.md, GEMINI.md,
+.claude/rules, .claude/agents), active planning files and skills. Files that
+Git ignores are never scanned. Paths are
 relative to your current directory. --all includes other project Markdown.
 --deep groups repeated prose across documents. Tokens are estimated at
 4 bytes each. For edits use the gsdt-compact agent skill with --apply or --auto.
@@ -111,6 +114,11 @@ export function main(args: string[]) {
       const summary = runs.map(r => [r.id, r.status, r.created, r.files.length + ' files'].join('  ')).join('\n');
       out((args.includes('--json') ? JSON.stringify(report) : summary || 'No saved runs.') + '\n');
       return 0;
+    }
+    const agentOnly = args.find(a => a === '--apply' || a === '--auto');
+    if (agentOnly) {
+      throw new Error(agentOnly + ' works only in the agent. Ask there:\n  Codex   $gsdt-compact [PATH] ' + agentOnly
+        + '\n  Claude  /gsdt-compact [PATH] ' + agentOnly);
     }
     const options = new Set(['--audit', '--all', '--deep', '--json', '--full', '--changes', '--verbose']);
     const inputs: string[] = [];

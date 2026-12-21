@@ -404,3 +404,56 @@ test('ordinary audit and matching record skip repository-wide source enumeration
   assert.match(calls, /ls-files/);
   assert.doesNotMatch(calls, /ls-files .*--(?:modified|stage)/);
 });
+
+test('repeated rules are found across bullets, table cells and paragraphs', t => {
+  const { write, scan } = fixture(t);
+  write('AGENTS.md', '- ' + rule + '\n- Other\n- ' + rule);
+  write('docs/a.md', '| Rule | Why |\n|---|---|\n| ' + rule + ' | x |\n\n' + rule);
+  assert.deepEqual(scan().duplicates.map((d: any) => d.locations), [['AGENTS.md:1', 'AGENTS.md:3']]);
+  assert.deepEqual(scan('--all', '--deep').duplicates.map((d: any) => d.locations),
+    [['AGENTS.md:1', 'AGENTS.md:3', 'docs/a.md:3', 'docs/a.md:5']]);
+});
+
+test('the default scope holds every agent instruction file and a changed one reopens all files', t => {
+  const { write, scan } = fixture(t);
+  const rules = ['.claude/agents/g.md', '.claude/rules/deep/r.md', 'CLAUDE.local.md', 'GEMINI.md'];
+  for (const f of rules) write(f, 'Rule');
+  write('docs/rules/a.md', 'Doc');
+  write('skills/a/SKILL.md', 'Skill');
+  assert.deepEqual(scan().files.map((f: any) => f.path).sort(), [...rules, 'skills/a/SKILL.md'].sort());
+  assert.deepEqual(scan('--all').unlinked, ['docs/rules/a.md']);
+  scan('--record', scan('--audit', '--changes').snapshot);
+  write('.claude/rules/deep/r.md', 'New rule');
+  assert.equal(scan('--audit', '--changes').review.length, 5);
+});
+
+test('--changes says why it could not give the short result', t => {
+  const { cwd, write, scan } = fixture(t);
+  const git = (...args: string[]) => execFileSync('git', args, { cwd });
+  const repeat = (...args: string[]) => scan('--audit', '--changes', ...args);
+  write('AGENTS.md', 'Rule');
+  write('app.ts', 'a');
+  git('add', '-A');
+  assert.match(repeat().reason, /no verified record/i);
+  scan('--record', repeat().snapshot);
+  assert.equal(repeat().unchanged, true);
+  assert.match(repeat('--full').reason, /--full/);
+  write('new.ts', 'x');
+  assert.match(repeat().reason, /outside the scope.*new\.ts/);
+  git('add', 'new.ts');
+  assert.match(repeat().reason, /since the record/);
+  scan('--record', repeat().snapshot);
+  write('AGENTS.md', 'Rule 2');
+  assert.match(repeat().reason, /since the record/);
+  assert.equal(scan('--audit').reason, undefined);
+});
+
+test('--apply and --auto in the terminal point to the agent', t => {
+  const { run } = fixture(t);
+  for (const flag of ['--apply', '--auto']) {
+    const r = run('docs', flag);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, new RegExp(flag + ' works only in the agent[^]*\\$gsdt-compact[^]*/gsdt-compact'));
+    assert.doesNotMatch(r.stderr, /Usage:/);
+  }
+});
