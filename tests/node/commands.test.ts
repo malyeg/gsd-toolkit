@@ -1373,7 +1373,7 @@ describe('gsdt-film and gsdt-personas — a video of each phase: the skill match
     for (const f of ['--part', '--scene', '--json', '--repo', 'film_dir', '{env:NAME}', 'fresh: yes', 'allow:', 'never say:', 'PERSONAS.md', '-FILM.md']) has(`the skill names ${f}`, sk, f);
     for (const f of ['--part', '--scene', '--json', '--repo', 'film_dir']) has(`--help names ${f}`, hf + hp, f);
     for (const k of ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8']) has(`the skill names ${k}`, sk, k);
-    for (const k of ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7']) has(`--help names ${k}`, hf, k);
+    for (const k of ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8']) has(`--help names ${k}`, hf, k);
     has('never "approved"', sk, 'clean (runner-checked)');
     has('the worktrees skill lists gsdt-film', read(path.join(PKG, 'skills/gsdt-worktrees/SKILL.md')), '| `gsdt-film` |');
     has('the worktrees skill lists gsdt-personas', read(path.join(PKG, 'skills/gsdt-worktrees/SKILL.md')), '| `gsdt-personas` |');

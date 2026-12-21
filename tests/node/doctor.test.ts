@@ -334,12 +334,12 @@ describe('.gsd.conf (T017, T018)', () => {
   it('a clean .gsd.conf → no T018', () => hasnt('"T018"'));
   it('an unknown key → T017', () => {
     writeFileSync(bak, read(path.join(R, '.gsd.conf')));
-    appendTo(path.join(R, '.gsd.conf'), 'colour = red\nthis is not a setting\ntracker = none\nclaude_model = opus\n');
+    appendTo(path.join(R, '.gsd.conf'), 'colour = red\nthis is not a setting\ntracker = none\nclaude_model = opus\nfilm = off\nfilm_dir = ~/films\n');
     json(R);
     has('unknown .gsd.conf key(s): colour');
   });
   it('a non key=value line → T017', () => has('1 line(s) that are not'));
-  it('tracker and <provider>_model are known keys', () => hasnt(/key\(s\):[^"]*(tracker|claude_model)/));
+  it('tracker, <provider>_model, film and film_dir are known keys', () => hasnt(/key\(s\):[^"]*(tracker|claude_model|film)/));
   it('bad flow, flow_since and start_mode → 3× T018', () => {
     writeFileSync(path.join(R, '.gsd.conf'), read(bak));
     appendTo(path.join(R, '.gsd.conf'), 'flow = on\nflow_since = soon\nstart_mode = go\n');
