@@ -23,8 +23,8 @@ skill holds the know-how. Check `gsdt-film --help` for the exact forms.
   worktree, like any change to a landed phase.
 - Web screens only for now.
 
-The flow (`gsdt-flow`) names this step `film` once the screens are approved
-and the code review is clean; it never holds the phase. Later, not built:
+The flow (`gsdt-flow`) names this step `film` last, after `validate` and
+`secure`, so no code changes after the video; it never holds the phase. Later, not built:
 journey videos across phases; other languages.
 
 ## The commands

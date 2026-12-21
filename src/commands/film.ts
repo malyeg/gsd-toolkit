@@ -13,6 +13,7 @@ import { specExamples } from '../domain.ts';
 import {
   FILM_RESULT_SUFFIX,
   FILM_SEED_DEFAULT,
+  filmCodeState,
   FILM_SUFFIX,
   filmDir,
   filmHash,
@@ -35,7 +36,7 @@ import { PERSONAS_FILE, personasRead, personasWhat } from '../personas.ts';
 import type { Personas, PersonasState } from '../personas.ts';
 import { relUnder } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
-import { uiField, uiInputsState, uiTasks } from '../ui.ts';
+import { uiField, uiTasks } from '../ui.ts';
 
 export const HELP = `
 gsdt-film — a video of each phase: the main video and the "other cases"
@@ -385,7 +386,7 @@ async function doRun(repo: string, n0: string, part: FilmPartKey | '', scene: st
     videos: { main: path.join(L.dir.dir, filmVideoName(pl.p, title, 'main')), other: path.join(L.dir.dir, filmVideoName(pl.p, title, 'other')) },
     part,
     scene,
-    code: uiInputsState(pl.top, pl.pd, pl.p),
+    code: filmCodeState(pl.top, pl.pd, pl.p, L.text),
     filmHash: filmHash(L.text, L.personas.text),
     env: process.env,
   };

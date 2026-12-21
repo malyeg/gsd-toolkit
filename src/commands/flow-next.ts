@@ -101,14 +101,14 @@ Order:
   uat-refresh  deferred local checks after review fixes   targeted checks and updated UAT
   ui-review    <P>-UI-REVIEW.md names the final capture  /gsd-ui-review
   ui-approve   <P>-UI-APPROVAL.md names that capture      gsdt-ui sheet, gsdt-ui approve
-  film         <P>-FILM.md and <P>-FILM-RESULT.md: the    the gsdt-film skill,
-               phase's video for the client (screens;     gsdt-film run
-               only while never filmed)
   validate     <P>-VALIDATION.md nyquist_compliant: true,  /gsd-validate-phase
                or a "## Validation Audit" with its result
                under it (manual-only left)
                — not with workflow.nyquist_validation false
   secure       <P>-SECURITY.md, threats_open: 0           /gsd-secure-phase
+  film         <P>-FILM.md and <P>-FILM-RESULT.md: the    the gsdt-film skill,
+               phase's video for the client (screens;     gsdt-film run
+               only while never filmed; the last step)
   done         → gsdt-finish
                Before done, GSD Core checks verification and UAT evidence.
                A stale report returns to verifier. A blocking UAT
@@ -164,11 +164,12 @@ skipped UI check, or the UI exemption above drops it. Its unclear lines are
 what verify-work asks the user.
 
 film is the phase's video for the client (src/film.ts filmStep), played by
-the people of .planning/PERSONAS.md. Only for a phase with screens, and only
-while it was never filmed: a film with scenes left out, one that could not
-run, or one out of date does not hold the phase (gsdt-film status, the
-finish's warning and gsdt-doctor name it). \`film = off\` in .gsd.conf,
-\`ui_gates = off\` or the UI exemption drops it.
+the people of .planning/PERSONAS.md. The last step before done, so no code
+changes after it. Only for a phase with screens, and only while it was never
+filmed: a film with scenes left out, one that could not run, or one out of
+date does not hold the phase (gsdt-film status, the finish's warning and
+gsdt-doctor name it). \`film = off\` in .gsd.conf, \`ui_gates = off\` or the
+UI exemption drops it.
 
 review_provider = claude|codex|agy|custom selects the independent reviewer
 (agy = Antigravity, Gemini models). Not set: the other agent than the one
@@ -616,10 +617,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const sketchStop = `first choose the pattern for each part of the job (a popup or its own page, a dropdown or a search, undo or a confirm: the gsdt-ux skill, "Pick the pattern") and sketch only what that leaves open; each sketch variant is the whole job from its start to done, and the variants differ in the steps, not only in looks; before the user is asked, a fresh helper tries the hardest job on the two best ones (the skill, "Try the hardest job first"; how to start one: gsdt-rules helper); then the user tries each one and picks the winner; then write its folder in sketch: of ${lrel}`;
     switch (uiLayoutState(REPO, pd, P)) {
       case 'missing':
-        emit('layout', `gsdt-ui layout ${N}`, '', `agree with the user who uses these screens and the 1–3 jobs they come to do, one of them the way the main job most often goes wrong; write them in user: and under ## Tasks of ${lrel} (the gsdt-ux skill says how). Start from what ${P}-SPEC.md and ${P}-BRIEFING.md (when they are there) already say about who does what, and name the file; never ask the user to confirm a guess`, `the job is designed before the screen. ${uxLoad('design')}: the sketch comes next. sketch: skip <reason> only when the user agrees (e.g. a small change on an existing page), and the reason says who said it`);
+        emit('layout', `gsdt-ui layout ${N}`, '', `take who uses these screens from ${PERSONAS_FILE} (gsdt-personas show) and agree with the user the 1–3 jobs they come to do, one of them the way the main job most often goes wrong; write them in user: and under ## Tasks of ${lrel} (the gsdt-ux skill says how). Start from what ${P}-SPEC.md and ${P}-BRIEFING.md (when they are there) already say about who does what, and name the file; never ask the user to confirm a guess`, `the job is designed before the screen. ${uxLoad('design')}: the sketch comes next. sketch: skip <reason> only when the user agrees (e.g. a small change on an existing page), and the reason says who said it`);
         break;
       case 'nouser':
-        emit('layout', '', '', `${lrel} does not say who uses these screens: agree it with the user and write one line in user: (who, how often, on what, what they already know) — the gsdt-ux skill says how`, `the job is designed before the screen. ${uxLoad('design')}. sketch: skip <reason> only when the user agrees, and the reason says who said it`);
+        emit('layout', '', '', `${lrel} does not say who uses these screens: take that person from ${PERSONAS_FILE} (gsdt-personas show; do not ask the user) and write one line in user: (who, how often, on what, what they already know) — the gsdt-ux skill says how`, `the job is designed before the screen. ${uxLoad('design')}. sketch: skip <reason> only when the user agrees, and the reason says who said it`);
         break;
       case 'notasks':
         emit('layout', '', '', `${lrel} names no job: agree with the user the 1–3 jobs people come to these screens to do, one of them the way the main job most often goes wrong, and write each under ## Tasks (### T1: <the job>, then its steps) — the gsdt-ux skill says how`, `${uxLoad('design')}: tasks: none <reason> only when these screens have no job and the user agrees, and the reason says who said it`);
@@ -900,16 +901,6 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const why = gstep === 'ui-approve' ? gwhy : 'after the look';
     emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet (the jobs come first, step by step, each with a link to try it) and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>" (only on the user's word; the reason says who said it)`, why);
   }
-  // 11a film — a video of the phase for the client (src/film.ts filmStep, THE answer; docs/plan-film.md
-  // §4): once the checks passed (ui-approve, a clean code review), before validate. Named only while
-  // missing: a film that ran with scenes left out, could not run or went stale is debt (gsdt-film
-  // status, the finish's warning, doctor), never this step again. No guard rule, no owner's yes.
-  const FS = UI === 'yes' ? filmStep(REPO, pd, P, { env }) : null;
-  if (FS !== null && FS.open) {
-    const people = personasState(REPO) === 'ok' ? '' : `first the people: gsdt-personas init, then fill ${PERSONAS_FILE} from the knowledge base and the requirements (nobody approves it); then `;
-    emit('film', `gsdt-film run ${N}`, `commit ${relPd}/${P}${FILM_SUFFIX} and ${relPd}/${P}${FILM_RESULT_SUFFIX} (and ${PERSONAS_FILE} and the seed script when they are new) — never a video`, '',
-      `${FS.why}: ${skillLoadText('gsdt-film')}. A video of the phase for the client, played by the people of ${PERSONAS_FILE}: ${people}gsdt-film init ${N}, write the scenes in ${P}${FILM_SUFFIX}, gsdt-film check ${N}, then gsdt-film run ${N} with the app running in this worktree. Scenes left out, or a run that could not film (exit 3; ${P}${FILM_RESULT_SUFFIX} says why), do not hold the phase: tell the user which and go on. Nobody approves the video`);
-  }
   // 11b validate — every requirement gets a test (/gsd-validate-phase), after
   // all code fixes so the tests see the final code; before secure, the last
   // gate. Same test as the guard and doctor (gsd_validation_problem).
@@ -932,6 +923,17 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (issue.step === 'unavailable') fail(1, note);
     emit(issue.step, issue.run, issue.step === 'gaps' ? `/gsd-execute-phase ${N} --gaps-only` : '', '', note);
     throw new Stop(0);
+  }
+  // 13 film — a video of the phase for the client (src/film.ts filmStep, THE answer; docs/plan-film.md
+  // §4): the last step before done, after validate, secure and any return to an earlier step, so no
+  // code changes after the video (its code: would no longer match). Named only while
+  // missing: a film that ran with scenes left out, could not run or went stale is debt (gsdt-film
+  // status, the finish's warning, doctor), never this step again. No guard rule, no owner's yes.
+  const FS = UI === 'yes' ? filmStep(REPO, pd, P, { env }) : null;
+  if (FS !== null && FS.open) {
+    const people = personasState(REPO) === 'ok' ? '' : `first the people: gsdt-personas init, then fill ${PERSONAS_FILE} from the knowledge base and the requirements (nobody approves it); then `;
+    emit('film', `gsdt-film run ${N}`, `commit ${relPd}/${P}${FILM_SUFFIX} and ${relPd}/${P}${FILM_RESULT_SUFFIX} (and ${PERSONAS_FILE} and the seed script when they are new) — never a video`, '',
+      `${FS.why}: ${skillLoadText('gsdt-film')}. A video of the phase for the client, played by the people of ${PERSONAS_FILE}: ${people}gsdt-film init ${N}, write the scenes in ${P}${FILM_SUFFIX}, gsdt-film check ${N}, then gsdt-film run ${N} with the app running in this worktree. Scenes left out, or a run that could not film (exit 3; ${P}${FILM_RESULT_SUFFIX} says why), do not hold the phase: tell the user which and go on. Nobody approves the video`);
   }
   emit('done', 'gsdt-finish', '', 'gsdt-finish deletes the worktree the session is standing in — it must be the LAST action', `${exNoTest()}${exMismatches()}`.trim());
   return { rc: 0, stdout: so.join(''), stderr: se.join('') };

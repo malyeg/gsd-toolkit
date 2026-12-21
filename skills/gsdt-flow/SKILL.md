@@ -114,7 +114,7 @@ steps; use a normal `gsdt-flow-next` call at each step.
 1. `approve` — the user says yes to the requirements sheet (a repo with a knowledge base).
 2. `stack` — the owner chooses the tech stack (the Foundation phase of a repo with no code).
 3. `discuss` — ask only for open business or domain decisions and owner-only facts.
-4. `design-system` and `layout` (screens) — the user picks the look out of three styles, then agrees who uses the screens, their jobs, and the sketch.
+4. `design-system` and `layout` (screens) — the user picks the look out of three styles, then agrees the jobs and the sketch (user: from the personas).
 5. `ui-agree` — the user agrees the screens of the UI-SPEC before the plan.
 6. `review` and `replan` — the user sees the reviewer's findings, checked, before the replan.
 7. `ui-approve` (screens) — the user says yes to the sheet of the reviewed capture, the owner test's lines on top. Waivers, skips and overruling a `fail` of the owner test are the user's too.

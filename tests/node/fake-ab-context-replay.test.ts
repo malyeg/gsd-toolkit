@@ -164,7 +164,7 @@ test('p2.3 reads only the UX skill part of each design gate', (t) => {
     write(design, '# Tip Split design\n\nstyle: .planning/sketches/001-phone-styles\nstyle_page: /style/\n\nDaylight uses large type for the share.\n');
     const layout = gate();
     checkGate(layout, 'layout', ['gsdt-ui layout 2']);
-    assert.match(layout, /^stop=agree with the user who uses these screens/m);
+    assert.match(layout, /^stop=take who uses these screens from \.planning\/PERSONAS\.md/m);
   }
   compare(t, 'gsdt-ux', walk, 3, ['style', 'design']);
 });

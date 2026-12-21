@@ -44,8 +44,8 @@ Screens: every screen uses the design system in `.planning/design/DESIGN.md`
 (tokens, components, page templates) — don't invent new styles. In a new
 project with screens, "Design system" is a phase of its own, before any phase
 with screens. The job comes
-before the screen: each phase with screens first agrees with the user who uses
-them and the 1–3 jobs they come to do (`user:` and `## Tasks` in
+before the screen: each phase with screens takes its user from the personas
+and agrees with the user the 1–3 jobs (`user:`, `## Tasks` in
 `<P>-LAYOUT.md`; the `gsdt-ux` skill says how), then picks a layout with
 `/gsd-sketch` — the job as a click-through — before its UI-SPEC. Before verify
 work, look at the built pages, not only the code: `gsdt-ui check <N>` opens
@@ -189,8 +189,8 @@ Screens: every screen uses the design system in `.planning/design/DESIGN.md`
 (tokens, components, page templates) — don't invent new styles. In a new
 project with screens, "Design system" is a phase of its own, before any phase
 with screens. The job comes
-before the screen: each phase with screens first agrees with the user who uses
-them and the 1–3 jobs they come to do (`user:` and `## Tasks` in
+before the screen: each phase with screens takes its user from the personas
+and agrees with the user the 1–3 jobs (`user:`, `## Tasks` in
 `<P>-LAYOUT.md`; the `gsdt-ux` skill says how), then picks a layout with
 `/gsd-sketch` — the job as a click-through — before its UI-SPEC. Before verify
 work, look at the built pages, not only the code: `gsdt-ui check <N>` opens
@@ -271,8 +271,8 @@ Screens: every screen uses the design system in `.planning/design/DESIGN.md`
 (tokens, components, page templates) — don't invent new styles. In a new
 project with screens, "Design system" is a phase of its own, before any phase
 with screens. The job comes
-before the screen: each phase with screens first agrees with the user who uses
-them and the 1–3 jobs they come to do (`user:` and `## Tasks` in
+before the screen: each phase with screens takes its user from the personas
+and agrees with the user the 1–3 jobs (`user:`, `## Tasks` in
 `<P>-LAYOUT.md`; the `gsdt-ux` skill says how), then picks a layout with
 `/gsd-sketch` — the job as a click-through — before its UI-SPEC. Before verify
 work, look at the built pages, not only the code: `gsdt-ui check <N>` opens

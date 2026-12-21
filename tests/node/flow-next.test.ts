@@ -189,11 +189,7 @@ test('walks the order as artifacts appear', () => {
   write(path.join(PD, '07-UI-REVIEW.md'), '---\ncapture: cap1\n---\n');
   assert.equal(step(), 'ui-approve', 'visual review complete → owner approval');
   uiFixApproval(PD, '07');
-  assert.equal(step(), 'film', 'approval → film (the video, before validate)');
-  assert.equal(join(vals(out('7', REPO), 'run')), 'gsdt-film run 7', '…run= gsdt-film run 7');
-  write(path.join(PD, '07-FILM.md'), '# Film\n');
-  write(path.join(PD, '07-FILM-RESULT.md'), '# Film result\n\nstatus: error\nreason: no-ffmpeg: ffmpeg is not on PATH\n');
-  assert.equal(step(), 'validate', 'a film that could not run does not hold the phase → validate (no VALIDATION.md)');
+  assert.equal(step(), 'validate', 'approval → validate (no VALIDATION.md)');
   assert.equal(join(vals(out('7', REPO), 'run')), '/gsd-validate-phase 7', '…run= is validate-phase');
   const val = path.join(PD, '07-VALIDATION.md');
   write(val, '---\nphase: 7\nstatus: draft\nnyquist_compliant: false\n---\n\n# Validation\n\n---\n');
@@ -219,7 +215,11 @@ test('walks the order as artifacts appear', () => {
   fm('SECURITY.md', 'verified', 'threats_open: 2');
   assert.equal(step(), 'secure', '2 open threats → secure');
   fm('SECURITY.md', 'verified', 'threats_open: 0');
-  assert.equal(step(), 'done', '0 open → done');
+  assert.equal(step(), 'film', '0 open → film (the video, the last step)');
+  assert.equal(join(vals(out('7', REPO), 'run')), 'gsdt-film run 7', '…run= gsdt-film run 7');
+  write(path.join(PD, '07-FILM.md'), '# Film\n');
+  write(path.join(PD, '07-FILM-RESULT.md'), '# Film result\n\nstatus: error\nreason: no-ffmpeg: ffmpeg is not on PATH\n');
+  assert.equal(step(), 'done', 'a film that could not run does not hold the phase → done');
 });
 
 test('details', () => {
@@ -299,12 +299,12 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   assert.equal(ustep('--ui'), 'layout', 'filled DESIGN.md → layout');
   assert.equal(urun('--ui'), 'gsdt-ui layout 5', '…run= gsdt-ui layout 5');
   assert.match(out('5', U, '--ui'), /^note=.*run gsdt-rules skill gsdt-ux --part design and follow what it prints \(run it again after a compact or a \/clear\)/m, 'layout: load its part of the gsdt-ux skill first');
-  assert.match(out('5', U, '--ui'), /^stop=agree with the user who uses these screens.*05-SPEC\.md and 05-BRIEFING\.md \(when they are there\) already say.*never ask the user to confirm a guess/m, 'layout: start from what is agreed');
-  assert.equal(count(out('5', U, '--ui'), /^stop=agree with the user who uses these screens and the 1–3 jobs/), 1, '…stop= the user and the jobs come first');
+  assert.match(out('5', U, '--ui'), /^stop=take who uses these screens from \.planning\/PERSONAS\.md \(gsdt-personas show\) and agree with the user the 1–3 jobs.*05-SPEC\.md and 05-BRIEFING\.md \(when they are there\) already say/m, 'layout: the user from the personas, the jobs agreed, start from what is agreed');
+  assert.equal(count(out('5', U, '--ui'), /^stop=take who uses these screens from \.planning\/PERSONAS\.md/), 1, '…stop= the user and the jobs come first');
   gsdt('ui', ['layout', '5', '--repo', U]);
   assert.equal(ustep(), 'layout', 'LAYOUT settles screens (no --ui needed)');
   // the job comes before the sketch: who, then what for, then the sketch
-  assert.equal(`${urun()}/${count(out('5', U), /^stop=.*does not say who uses these screens/)}`, '/1', 'empty user: → layout, no run=, asks who');
+  assert.equal(`${urun()}/${count(out('5', U), /^stop=.*does not say who uses these screens: take that person from \.planning\/PERSONAS\.md \(gsdt-personas show; do not ask the user\)/)}`, '/1', 'empty user: → layout, no run=, takes who from the personas');
   edit(LAYOUT, (l) => (/^user:/.test(l) ? 'user: a shopper on a phone, once a week' : l));
   assert.equal(`${urun()}/${count(out('5', U), /^stop=.*names no job/)}`, '/1', 'no task → layout, asks for the jobs');
   edit(LAYOUT, (l) => (l === '## Tasks' ? '## Tasks\n\n### T1: Buy a thing\n- click: Buy' : l));
@@ -361,7 +361,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   rm(path.join(U, '.gsd.conf'));
   assert.equal(ustep(), 'ui-check', 'warn (default) → ui-check before ui-review');
   assert.equal(urun(), 'gsdt-ui check 5', '…run= gsdt-ui check 5');
-  assert.equal(`${vals(out('5', U, '--all'), 'step').join(' ')} `, 'ui-check ui-look acceptance ui-review ui-approve film validate secure done ', '…--all lists check, look, the owner test, review, approve, the film');
+  assert.equal(`${vals(out('5', U, '--all'), 'step').join(' ')} `, 'ui-check ui-look acceptance ui-review ui-approve validate secure film done ', '…--all lists check, look, the owner test, review, approve, validate, secure, the film last');
   const CHECK = path.join(UPD, '05-UI-CHECK.md');
   write(CHECK, '---\nstatus: error\nerror: nothing answers at http://localhost:3005\n---\n');
   assert.equal(ustep(), 'ui-check', 'a run that could not finish → ui-check');
@@ -405,10 +405,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   uiFixApproval(UPD, '05', 'cap0');
   assert.equal(ustep(), 'ui-approve', 'an approval of older pictures → ui-approve');
   uiFixApproval(UPD, '05', 'cap1');
-  assert.equal(ustep(), 'film', 'approved capture moves on (to the video)');
-  write(path.join(UPD, '05-FILM.md'), '# Film\n');
-  write(path.join(UPD, '05-FILM-RESULT.md'), '# Film result\n\nstatus: error\nreason: no-ffmpeg: ffmpeg is not on PATH\n');
-  assert.equal(ustep(), 'validate', 'a film that ran (here: could not film) does not hold the phase');
+  assert.equal(ustep(), 'validate', 'approved capture moves on');
   uiFixCheck(UPD, '05', 'passed', 'cap1', state());
   assert.equal(ustep(), 'validate', 'a recheck with unchanged screenshots keeps review and approval');
   uiFixCheck(UPD, '05', 'passed', 'cap2', state());

@@ -670,8 +670,12 @@ export function uiMinFont(checkout: string, env?: NodeJS.ProcessEnv): number {
   return n >= 8n && n <= 32n ? Number(n) : 12;
 }
 
-/** gsd_ui_code_state — a hash of the working tree outside .planning/ ('' = unknown) */
-export function uiCodeState(checkout: string, env0?: NodeJS.ProcessEnv): string {
+/**
+ * gsd_ui_code_state — a hash of the working tree outside .planning/ ('' = unknown). `exclude`:
+ * more paths (relative to the checkout's top) left out, for a caller with its own inputs (the film's
+ * seed script); none by default, so every other caller gets the same hash.
+ */
+export function uiCodeState(checkout: string, env0?: NodeJS.ProcessEnv, exclude: readonly string[] = []): string {
   // The tree git would write for the files as they are on disk now. Built in a
   // throwaway index and object directory: the checkout, its index and its
   // object store are not touched.
@@ -705,8 +709,8 @@ export function uiCodeState(checkout: string, env0?: NodeJS.ProcessEnv): string 
     }
     const env = { ...(env0 ?? process.env), GIT_INDEX_FILE: `${tmp}/index`, GIT_OBJECT_DIRECTORY: `${tmp}/objects`, GIT_ALTERNATE_OBJECT_DIRECTORIES: objs };
     const steps: string[][] = [
-      ['add', '-A', '--', '.', ':(exclude).planning'],
-      ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', '.planning'],
+      ['add', '-A', '--', '.', ':(exclude).planning', ...exclude.map((x) => `:(exclude,literal)${x}`)],
+      ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', '.planning', ...exclude.map((x) => `:(literal)${x}`)],
     ];
     let ok = true;
     for (const a of steps) {
@@ -727,11 +731,11 @@ export function uiCodeState(checkout: string, env0?: NodeJS.ProcessEnv): string 
   return h;
 }
 
-/** gsd_ui_inputs_state — what a UI check is valid for: <code hash>+<LAYOUT hash> ('' = unknown) */
-export function uiInputsState(checkout: string, pdir: string, p: string, env?: NodeJS.ProcessEnv): string {
+/** gsd_ui_inputs_state — what a UI check is valid for: <code hash>+<LAYOUT hash> ('' = unknown); `exclude` as uiCodeState */
+export function uiInputsState(checkout: string, pdir: string, p: string, env?: NodeJS.ProcessEnv, exclude: readonly string[] = []): string {
   // The LAYOUT says what is checked, and it lives in .planning/, outside the
   // code hash: an edit to it must make an older check stale too.
-  const code = uiCodeState(checkout, env);
+  const code = uiCodeState(checkout, env, exclude);
   if (code === '') return '';
   const r = run('git', ['hash-object', `${pdir}/${p}-LAYOUT.md`], { env }); // cwd = the caller's, like bash
   const lay = r.status === 0 ? r.stdout.replace(/\n+$/, '') : '';

@@ -338,8 +338,9 @@ never commits.
 `none` (no screens, `ui_gates = off`, the UI exemption — the same helpers the
 UI and acceptance steps use — or `film = off`) → `missing` → `incomplete` →
 `stale` → `ok`, with the reason in words. Only `missing` is open (no film file,
-or no result file). `gsdt-flow-next` names the step `film` once the phase's
-checks passed (after `ui-approve` and a clean code review, before `validate`):
+or no result file). `gsdt-flow-next` names the step `film`
+last, just before `done`: after `ui-approve`, the code review, `validate` and
+`secure`, so no code changes after the video and its `code:` still matches:
 `run=gsdt-film run <N>`, the note loads the `gsdt-film` skill and gives the
 order (the people first when `.planning/PERSONAS.md` is not filled, then
 `gsdt-film init`, the scenes, `gsdt-film check`, `gsdt-film run`), `then=`
@@ -363,9 +364,10 @@ T097 (a warning, once per repo): a phase with screens, `film` not off, and the
 personas file missing or a stub. T098 (a warning): a project that films with no
 ffmpeg on PATH. `--fix` has no new action.
 
-A note on the order: `validate` comes after the film and may add tests, which
-are code to `uiInputsState`, so the finish can warn that the film is out of
-date although no screen changed.
+The film's `code:` is `filmCodeState`: `uiInputsState` without the film's own
+seed script (`scripts/gsdt-film-seed.sh`, or the path `seed:` names). The film
+file, the result and the personas are in `.planning/`, outside that hash; so
+committing them, or fixing the seed, does not put the film out of date.
 
 ## 5. Personas for the layout step and the owner test (part 3)
 
@@ -390,8 +392,9 @@ line each in the file's shape (`personaLine`), for a step to paste; exit 3
   `UAT`); both say only the requirements decide pass or fail. With no filled
   file the room and both briefs are byte-identical to before (a test pins
   the brief hashes).
-- Not here: `flow-next`'s layout lines and the guard's layout message still say
-  "agree with the user who uses these screens" (part 2 owns those files).
+- `flow-next`'s layout lines, the guard's layout message, the flow skill's
+  `layout` part and the rules block say the same: `user:` from the personas,
+  the jobs agreed with the owner.
 
 ## 6. Journeys and versions (part 4)
 

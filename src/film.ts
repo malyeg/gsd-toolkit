@@ -167,7 +167,7 @@ export interface FilmVideoResult {
 export interface FilmResult {
   /** clean = every scene filmed; incomplete = a scene was left out; error = could not run */
   status: 'clean' | 'incomplete' | 'error';
-  /** the UI check's inputs hash when filmed (`uiInputsState`) */
+  /** what the film is current for when filmed (`filmCodeState`: the UI check's inputs hash without the seed script) */
   code: string;
   /** `filmHash` of the film file and the personas file when filmed */
   film: string;
@@ -766,7 +766,7 @@ export type FilmState = 'none' | 'missing' | 'incomplete' | 'stale' | 'ok';
  * THE answer to "is phase P's film there and current", where it is known without the flow: none
  * (`.gsd.conf` `film = off`) → missing (no film file, or no result) → incomplete
  * (`filmResultSummary` is not clean: a scene or part not filmed, or the last run's error) → stale (the film file or the personas changed since: `film:`; or the code:
- * `code:` ≠ `uiInputsState`) → ok. `o.code` stands in for `uiInputsState` (tests).
+ * `code:` ≠ `filmCodeState`) → ok. `o.code` stands in for `filmCodeState` (tests).
  */
 export function filmState(checkout: string, pd: string, p: string, o: { code?: string; env?: NodeJS.ProcessEnv } = {}): FilmState {
   if (confOf(checkout, 'film') === 'off') return 'none';
@@ -784,9 +784,23 @@ export function filmState(checkout: string, pd: string, p: string, o: { code?: s
     personas = '';
   }
   if (res.film !== filmHash(filmText, personas)) return 'stale';
-  const code = o.code ?? uiInputsState(checkout, pd, p, o.env);
+  const code = o.code ?? filmCodeState(checkout, pd, p, filmText, o.env);
   if (code !== '' && res.code !== code) return 'stale';
   return 'ok';
+}
+
+/**
+ * What a film is current for (its result's `code:`): `uiInputsState` without the film's own seed
+ * script (FILM_SEED_DEFAULT, and the first word of `seed:` when it is a path in the checkout). The
+ * film file, its result and the personas are in .planning/, outside that hash already; so neither
+ * committing them nor fixing the seed makes the film stale, while a change to the app's code does.
+ */
+export function filmCodeState(checkout: string, pd: string, p: string, filmText: string, env?: NodeJS.ProcessEnv): string {
+  const own = [FILM_SEED_DEFAULT];
+  const first = filmParse(filmText).seed.trim().split(/\s+/)[0] ?? '';
+  const rel = first === '' ? '' : path.posix.normalize(first.replace(/\\/g, '/')).replace(/^\.\//, '');
+  if (rel !== '' && rel !== '.' && !rel.startsWith('/') && !/^[A-Za-z]:/.test(rel) && rel !== '..' && !rel.startsWith('../') && isFile(path.join(checkout, rel)) && !own.includes(rel)) own.push(rel);
+  return uiInputsState(checkout, pd, p, env, own);
 }
 
 /** The state in words: "the film of phase N is <this>". */
@@ -814,7 +828,7 @@ export type FilmStepAnswer = { state: FilmState; open: boolean; why: string };
  * same answers the UI and acceptance steps use; then `filmState`. Open ONLY while `missing`: a film
  * that ran and left scenes out, could not run (`status: error`) or went stale is debt (status, the
  * finish, doctor), never a step again, so the flow cannot loop on it. `o.code` stands in for
- * `uiInputsState` (tests).
+ * `filmCodeState` (tests).
  */
 export function filmStep(checkout: string, pd: string, p: string, o: { env?: NodeJS.ProcessEnv; merged?: boolean; code?: string } = {}): FilmStepAnswer {
   const none = (why: string): FilmStepAnswer => ({ state: 'none', open: false, why });

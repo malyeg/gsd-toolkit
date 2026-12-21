@@ -1,6 +1,6 @@
-// The flow's `film` step (docs/plan-film.md §4), black box: gsdt-flow-next names `film` after the
-// phase's checks passed (ui-approve, a clean code review) and before validate, only while the step
-// is missing; a film that ran with scenes left out, could not run, or went stale does not reopen it.
+// The flow's `film` step (docs/plan-film.md §4), black box: gsdt-flow-next names `film` last, after
+// every other step (ui-approve, a clean code review, validate, secure) and just before done, only
+// while the step is missing; a film that ran with scenes left out, could not run, or went stale does not reopen it.
 // None with film = off, no screens, ui_gates = off. The guard has no film rule; the finish only
 // warns (with and without flow = strict); doctor T040 lists the film of a merged phase as debt only
 // in a project that films (a filled personas file), T097 says once when the personas are missing,
@@ -11,9 +11,9 @@ import { chmodSync, existsSync, rmSync, symlinkSync, writeFileSync } from 'node:
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { flowFinishGate } from '../../src/common.ts';
-import { FILM_RESULT_SUFFIX, filmHash, filmResultText } from '../../src/film.ts';
+import { FILM_RESULT_SUFFIX, FILM_SEED_DEFAULT, filmCodeState, filmHash, filmResultText, filmStep } from '../../src/film.ts';
 import type { FilmResult } from '../../src/film.ts';
-import { uiCodeState, uiInputsState } from '../../src/ui.ts';
+import { uiCodeState } from '../../src/ui.ts';
 import { env, git, gsdt, tmp, touch, vals, write } from './g1-helpers.ts';
 import type { Run } from './g1-helpers.ts';
 import { ACCEPT_LINES, uiFixAccept, uiFixApproval, uiFixCheck, uiFixLook } from './ui-fixture.ts';
@@ -50,7 +50,8 @@ start: /
 
 /**
  * A repo with phase 5 (screens) built, reviewed, verified, its pages checked, looked at, owner
- * tested, UI-reviewed and approved, code review clean: before this step the next was `validate`.
+ * tested, UI-reviewed and approved, code review clean, validated and secured: before this step the
+ * next was `done`.
  */
 function phase(name: string, conf = 'base = develop\ninstall = none\n', personas = true): { main: string; wt: string; pd: string } {
   const main = tmp(name);
@@ -69,6 +70,8 @@ function phase(name: string, conf = 'base = develop\ninstall = none\n', personas
   write(path.join(pd, '05-UAT.md'), '---\nstatus: complete\n---\n');
   write(path.join(pd, '05-REVIEW.md'), '---\nstatus: clean\n---\n');
   write(path.join(pd, '05-UI-REVIEW.md'), '---\ncapture: cap1\n---\n');
+  write(path.join(pd, '05-VALIDATION.md'), '---\nnyquist_compliant: true\n---\n');
+  write(path.join(pd, '05-SECURITY.md'), '---\nthreats_open: 0\n---\n');
   git(wt, 'add', '-A');
   git(wt, 'commit', '-qm', 'built');
   uiFixCheck(pd, '05', 'passed', 'cap1', uiCodeState(wt, env()));
@@ -101,13 +104,13 @@ const FFILE = (pd: string): string => path.join(pd, '05-FILM.md');
 const RFILE = (pd: string): string => path.join(pd, `05${FILM_RESULT_SUFFIX}`);
 const SCENE = { id: 'buy-a-thing', part: 'main' as const, filmed: true, seconds: 9, code: '', why: '' };
 /** the result as gsdt-film run writes it, for the film and personas as they are and the code now (`code` overrides) */
-function result(wt: string, pd: string, o: Partial<FilmResult> = {}): void {
-  const r: FilmResult = { status: 'clean', code: uiInputsState(wt, pd, '05', env()), film: filmHash(FILM, PERSONAS), taken: '2026-12-21 10:00', reason: '', scenes: [SCENE], videos: [{ part: 'main', path: '05 Shop.mp4', seconds: 12 }], ...o };
+function result(wt: string, pd: string, o: Partial<FilmResult> = {}, film = FILM): void {
+  const r: FilmResult = { status: 'clean', code: filmCodeState(wt, pd, '05', film, env()), film: filmHash(film, PERSONAS), taken: '2026-12-21 10:00', reason: '', scenes: [SCENE], videos: [{ part: 'main', path: '05 Shop.mp4', seconds: 12 }], ...o };
   write(RFILE(pd), filmResultText(r, []));
 }
 
 describe('gsdt-flow-next — the film step', () => {
-  it('missing: named after ui-approve and the code review, before validate; the text', () => {
+  it('missing: named last, after validate and secure, just before done; the text', () => {
     const { wt, pd } = phase('missing');
     let o = next(wt).stdout;
     assert.deepEqual(vals(o, 'step'), ['film'], o);
@@ -136,16 +139,22 @@ describe('gsdt-flow-next — the film step', () => {
     has('the people first', o, 'first the people: gsdt-personas init, then fill .planning/PERSONAS.md from the knowledge base and the requirements (nobody approves it); then');
   });
 
-  it('its place: after ui-approve, before validate (--all); not while the look or the approval is open', () => {
+  it('its place: the last step, after validate and secure, then done (--all); not while an earlier step is open', () => {
     const { wt, pd } = phase('place');
-    const a = all(wt);
-    assert.deepEqual(a.slice(0, 2), ['film', 'validate'], a.join(' '));
-    // the approval is open: ui-approve first, then the film
+    assert.deepEqual(all(wt), ['film', 'done']);
+    // validate and secure are open: both come first, the film after them, then done
+    rmSync(path.join(pd, '05-VALIDATION.md'));
+    rmSync(path.join(pd, '05-SECURITY.md'));
+    assert.equal(step(wt), 'validate');
+    assert.deepEqual(all(wt), ['validate', 'secure', 'film', 'done']);
+    write(path.join(pd, '05-VALIDATION.md'), '---\nnyquist_compliant: true\n---\n');
+    assert.equal(step(wt), 'secure');
+    write(path.join(pd, '05-SECURITY.md'), '---\nthreats_open: 0\n---\n');
+    // the approval is open: ui-approve first, the film still last
     rmSync(path.join(pd, '05-UI-APPROVAL.md'));
     assert.equal(step(wt), 'ui-approve');
     const b = all(wt);
-    assert.equal(b.indexOf('film'), b.indexOf('ui-approve') + 1, b.join(' '));
-    assert.equal(b.indexOf('validate'), b.indexOf('film') + 1, b.join(' '));
+    assert.deepEqual(b.slice(-2), ['film', 'done'], b.join(' '));
     uiFixApproval(pd, '05', 'cap1');
     // the code review is not clean: the review first
     write(path.join(pd, '05-REVIEW.md'), '---\nstatus: issues_found\n---\n');
@@ -158,22 +167,44 @@ describe('gsdt-flow-next — the film step', () => {
     const { wt, pd } = phase('states');
     write(FFILE(pd), FILM);
     result(wt, pd, { status: 'incomplete', scenes: [{ ...SCENE, filmed: false, seconds: 0, code: 'F2', why: 'visible text looks like test data: "foo"' }] });
-    assert.equal(step(wt), 'validate', 'a scene left out: the flow goes on');
+    assert.equal(step(wt), 'done', 'a scene left out: the flow goes on');
     result(wt, pd, { status: 'error', reason: 'no-ffmpeg: ffmpeg is not on PATH', scenes: [], videos: [] });
-    assert.equal(step(wt), 'validate', 'the run could not film: the flow goes on');
+    assert.equal(step(wt), 'done', 'the run could not film: the flow goes on');
     result(wt, pd, { film: 'old' });
-    assert.equal(step(wt), 'validate', 'stale (the film changed): the flow goes on');
+    assert.equal(step(wt), 'done', 'stale (the film changed): the flow goes on');
     result(wt, pd, { code: 'older-code' });
-    assert.equal(step(wt), 'validate', 'stale (the code changed): the flow goes on');
+    assert.equal(step(wt), 'done', 'stale (the code changed): the flow goes on');
     result(wt, pd);
     assert.ok(!all(wt).includes('film'), 'ok');
+  });
+
+  it("the film's own files do not make it stale: committed, or the seed script edited; the app's code does", () => {
+    for (const seed of ['', 'seed: scripts/demo-seed.sh --reset\n']) {
+      const { wt, pd } = phase(seed === '' ? 'own-default' : 'own-named');
+      const script = seed === '' ? FILM_SEED_DEFAULT : 'scripts/demo-seed.sh';
+      const film = FILM.replace('seed: none the demo data ships with the app\n', seed);
+      write(path.join(wt, script), '#!/bin/sh\necho seeded\n');
+      write(FFILE(pd), film);
+      result(wt, pd, {}, film);
+      const state = (): string => filmStep(wt, pd, '05', { env: env() }).state;
+      assert.equal(state(), 'ok', `${script}: just filmed`);
+      git(wt, 'add', '-A');
+      git(wt, 'commit', '-qm', 'the film');
+      assert.equal(state(), 'ok', `${script}: the film file, the result, the personas and the seed script committed`);
+      write(path.join(wt, script), '#!/bin/sh\necho seeded again\n');
+      git(wt, 'commit', '-qam', 'seed fixed');
+      assert.equal(state(), 'ok', `${script}: the seed script edited after the film`);
+      assert.ok(!all(wt).includes('film'), 'the flow does not name it again');
+      write(path.join(wt, 'app.js'), 'changed();\n');
+      assert.equal(state(), 'stale', `${script}: the app's code changed`);
+    }
   });
 
   it('none: film = off, no screens, ui_gates = off', () => {
     const { main, wt, pd } = phase('none');
     assert.equal(step(wt), 'film');
     write(path.join(main, '.gsd.conf'), 'base = develop\ninstall = none\nfilm = off\n');
-    assert.equal(step(wt), 'validate', 'film = off');
+    assert.equal(step(wt), 'done', 'film = off');
     write(path.join(main, '.gsd.conf'), 'base = develop\ninstall = none\nui_gates = off\n');
     assert.ok(!all(wt).includes('film'), 'ui_gates = off');
     write(path.join(main, '.gsd.conf'), 'base = develop\ninstall = none\n');
@@ -201,7 +232,6 @@ describe('the guard and the finish', () => {
     for (const conf of ['base = develop\ninstall = none\n', 'base = develop\ninstall = none\nflow = strict\n']) {
       const strict = conf.includes('strict');
       const { main, wt, pd } = phase(strict ? 'finish-strict' : 'finish', conf);
-      write(path.join(pd, '05-VALIDATION.md'), '---\nnyquist_compliant: true\n---\n');
       let g = flowFinishGate(main, 'phase-5-shop', wt);
       assert.equal(g.ok, true, `${conf}: ${g.stderr}`);
       const lines = g.stderr.split('\n').filter((l) => /video/.test(l));

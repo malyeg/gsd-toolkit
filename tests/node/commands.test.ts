@@ -1395,6 +1395,18 @@ describe('gsdt-accept — the owner test: the skills match the command', () => {
   });
 });
 
+describe('the layout step takes its user from the personas: one wording in the rules block, the guard, the flow skill', () => {
+  it('none of them says to agree with the user who uses the screens', async () => {
+    const { RULES_SCREENS } = await import('../../src/rules-text.ts');
+    const rules = RULES_SCREENS.replace(/\s+/g, ' ');
+    has('the rules block', rules, 'each phase with screens takes its user from the personas and agrees with the user the 1–3 jobs');
+    hasnt('…not the old words', rules, 'agrees with the user who uses');
+    const steps = read(path.join(PKG, 'skills/gsdt-flow/steps.md')).replace(/\s+/g, ' ');
+    has('the flow skill\'s layout part', steps, 'take `user:` from `.planning/PERSONAS.md` (`gsdt-personas show`; never ask who)');
+    hasnt('…not the old words', steps, 'agree with the user who');
+  });
+});
+
 describe('the layout step takes its user from the personas (docs/plan-film.md §5): the skill matches gsdt-personas --help', () => {
   it('the design part runs gsdt-personas status and show; --help has both forms; the jobs are still agreed', () => {
     const design = gsdt('gsdt-rules', ['skill', 'gsdt-ux', '--part', 'design']).stdout;

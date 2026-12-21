@@ -336,11 +336,6 @@
           <span class="opt"><span class="n-cmd">/gsd-ui-review N → gsdt-ui approve N</span><span class="n-sub">if it has screens, after code fixes</span></span>
         </div>
 
-        <div class="branch">
-          <span class="dash"></span>
-          <span class="opt"><span class="n-cmd">gsdt-film run N</span><span class="n-sub">if it has screens: the video for the client; never holds the phase</span></span>
-        </div>
-
         <div class="node">
           <span class="n-cmd">/gsd-validate-phase N</span>
           <span class="n-sub">a test for every requirement — every phase</span>
@@ -352,6 +347,11 @@
           <span class="n-sub">security — every phase</span>
         </div>
         <div class="link"></div>
+
+        <div class="branch">
+          <span class="dash"></span>
+          <span class="opt"><span class="n-cmd">gsdt-film run N</span><span class="n-sub">if it has screens: the video for the client; the last step, after the code is final; never holds the phase</span></span>
+        </div>
 
         <div class="node cap">
           <span class="n-cmd">gsdt-finish</span>
@@ -393,7 +393,7 @@
       <li class="step">
         <span class="num">5</span>
         <span class="cmd">/gsd-ui-phase N<span class="tag tag-fe">screens only</span></span>
-        <span class="why">First ask whether the phase has screens, and record the answer (<code>gsdt-ui screens N yes|no</code>, in <code>&lt;P&gt;-SCREENS.md</code>). If yes: the project's design system, once: one sample screen built in three clearly different styles (<code>/gsd-sketch</code>), you pick one, and <code>.planning/design/DESIGN.md</code> is filled from it, with a style page (<code>style_page:</code>) that later checks hold every page to (C11). Then who uses the screens and the 1–3 jobs they come to do (<code>user:</code> and <code>## Tasks</code> in <code>&lt;P&gt;-LAYOUT.md</code>; the <code>gsdt-ux</code> skill says how), then <code>/gsd-sketch</code> of the main job as a click-through: you try the variants and pick the winner. Then you agree the screens the UI-SPEC describes before planning, and <code>gsdt-ui agree N --by "…"</code> records the yes in <code>&lt;P&gt;-UI-AGREED.md</code>; a UI-SPEC changed before the plan asks again. A sketch skipped with <code>sketch: skip</code> still needs <code>user:</code> and the jobs. Otherwise record no (or pass --no-ui to the engine).</span>
+        <span class="why">First ask whether the phase has screens, and record the answer (<code>gsdt-ui screens N yes|no</code>, in <code>&lt;P&gt;-SCREENS.md</code>). If yes: the project's design system, once: one sample screen built in three clearly different styles (<code>/gsd-sketch</code>), you pick one, and <code>.planning/design/DESIGN.md</code> is filled from it, with a style page (<code>style_page:</code>) that later checks hold every page to (C11). Then who uses the screens, from <code>.planning/PERSONAS.md</code>, and the 1–3 jobs they come to do, agreed with you (<code>user:</code> and <code>## Tasks</code> in <code>&lt;P&gt;-LAYOUT.md</code>; the <code>gsdt-ux</code> skill says how), then <code>/gsd-sketch</code> of the main job as a click-through: you try the variants and pick the winner. Then you agree the screens the UI-SPEC describes before planning, and <code>gsdt-ui agree N --by "…"</code> records the yes in <code>&lt;P&gt;-UI-AGREED.md</code>; a UI-SPEC changed before the plan asks again. A sketch skipped with <code>sketch: skip</code> still needs <code>user:</code> and the jobs. Otherwise record no (or pass --no-ui to the engine).</span>
       </li>
 
       <li class="step">
@@ -434,20 +434,20 @@
 
       <li class="step">
         <span class="num">12</span>
-        <span class="cmd">gsdt-film run N<span class="tag tag-fe">screens only</span></span>
-        <span class="why">The phase's video for the client, played by the people of <code>.planning/PERSONAS.md</code> (<code>gsdt-personas init</code> once per project; nobody approves it). The agent writes the scenes in <code>&lt;P&gt;-FILM.md</code>, checks them with <code>gsdt-film check N</code>, and <code>gsdt-film run N</code> records them in a real browser and puts them together; the videos go to a folder outside the repo, the result file is committed. Named only while the phase was never filmed: scenes left out, or a run that could not film, are reported and never hold the phase — the finish only warns, <code>gsdt-doctor</code> lists it. <code>film = off</code> in <code>.gsd.conf</code> turns it off.</span>
-      </li>
-
-      <li class="step">
-        <span class="num">13</span>
         <span class="cmd">/gsd-validate-phase N<span class="tag tag-must">every phase</span></span>
         <span class="why">Finds each requirement that has no test and writes the missing tests. It never changes the code itself. Runs after the code fixes, so the tests see the final code. A gap it cannot cover is marked manual-only, with your OK. Skipped only when the project turned off <code>workflow.nyquist_validation</code>.</span>
       </li>
 
       <li class="step">
-        <span class="num">14</span>
+        <span class="num">13</span>
         <span class="cmd">/gsd-secure-phase N<span class="tag tag-must">every phase</span></span>
         <span class="why">Checks the security protections in the plan actually exist in the code. Run it for <strong>every</strong> phase, not only the ones that look security-related.</span>
+      </li>
+
+      <li class="step">
+        <span class="num">14</span>
+        <span class="cmd">gsdt-film run N<span class="tag tag-fe">screens only</span></span>
+        <span class="why">The last step before the finish, so no code changes after it: the phase's video for the client, played by the people of <code>.planning/PERSONAS.md</code> (<code>gsdt-personas init</code> once per project; nobody approves it). The agent writes the scenes in <code>&lt;P&gt;-FILM.md</code>, checks them with <code>gsdt-film check N</code>, and <code>gsdt-film run N</code> records them in a real browser and puts them together; the videos go to a folder outside the repo, the result file is committed. Named only while the phase was never filmed: scenes left out, or a run that could not film, are reported and never hold the phase — the finish only warns, <code>gsdt-doctor</code> lists it. <code>film = off</code> in <code>.gsd.conf</code> turns it off.</span>
       </li>
 
       <li class="step">
