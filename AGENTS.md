@@ -16,8 +16,10 @@ checkout for integration. Read-only inspection can happen in any checkout.
    from a different session, coordinate the handoff first.
 3. Before landing, fetch the latest target branch, integrate any new commits
    in your worktree and retest. Review the diff and stage only your own files
-   or hunks. Never force-push the shared branch. If the primary checkout has
-   local changes, leave it untouched.
+   or hunks. Never force-push the shared branch. Land with `tools/land.sh`
+   from your worktree: it pushes HEAD to `main` (fast-forward only) and brings
+   the primary checkout up to date; if its local changes are in the way, it
+   stays untouched and the script prints the catch-up command.
 4. Remove only your own worktree, and only once it is clean and its commits
    have landed.
 

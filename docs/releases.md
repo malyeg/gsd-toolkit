@@ -156,8 +156,11 @@ the tests.
    tools/release.sh X.Y.Z --push
    ```
 
-   It checks that `main` is clean and level with origin, writes `VERSION`,
-   `package.json` and `package-lock.json`, commits `release vX.Y.Z`, and pushes.
+   It checks that the checkout is clean and its HEAD level with `origin/main`,
+   writes `VERSION`, `package.json` and `package-lock.json`, commits
+   `release vX.Y.Z`, and pushes. It runs from a worktree (any branch) as well
+   as the primary checkout: the push goes through `tools/land.sh` (`HEAD:main`,
+   fast-forward only), which also fast-forwards the primary checkout.
 3. `.github/workflows/release.yml` runs `tools/release-check.sh`: it stops with an
    error if `VERSION` is older than the newest tag or `CHANGELOG.md` has no notes
    for it, and does nothing if that version already has its tag. Then it runs the

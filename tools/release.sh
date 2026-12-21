@@ -4,18 +4,20 @@
 #
 #   tools/release.sh <X.Y.Z> [--push]
 #
-# A helper: changing VERSION by hand in a commit on main does the same.
+# A helper: changing VERSION by hand in a commit on main does the same. Run it
+# from a worktree (any branch, or detached) or the primary checkout.
 #
-# 1. Checks: on main, clean, level with origin/main, X.Y.Z newer than VERSION,
+# 1. Checks: clean, HEAD level with origin/main, X.Y.Z newer than VERSION,
 #    and CHANGELOG.md has a "## X.Y.Z" section (write it first — it becomes the
 #    release notes).
 # 2. Writes VERSION, package.json and package-lock.json (the npm package's
 #    version: release.yml refuses a release where they differ) and commits
 #    "release vX.Y.Z".
-# 3. With --push: pushes main. GitHub Actions (release.yml) sees VERSION change,
-#    runs every test suite, tags the commit and publishes the release;
-#    install.sh / gsdt-update pick it up from there. Without --push it prints the
-#    push command.
+# 3. With --push: lands the commit on main with tools/land.sh (push HEAD:main,
+#    fast-forward only; it also brings the primary checkout up to date).
+#    GitHub Actions (release.yml) sees VERSION change, runs every test suite,
+#    tags the commit and publishes the release; install.sh / gsdt-update pick it
+#    up from there. Without --push it prints the land command.
 set -euo pipefail
 die() { printf 'release: %s\n' "$*" >&2; exit 1; }
 cd "$(dirname "$0")/.."
@@ -33,10 +35,9 @@ version_gt() {  # $1 > $2 ? (X.Y.Z, a leading v is fine; anything else -> false)
   return 1
 }
 CUR=$(head -1 VERSION | tr -d '[:space:]')
-[ "$(git branch --show-current)" = main ] || die "not on main"
 [ -z "$(git status --porcelain)" ] || die "uncommitted changes — commit or stash first"
 git fetch -q origin main
-[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "main is not level with origin/main — pull/push first"
+[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "HEAD is not level with origin/main — integrate origin/main (or land your work) first"
 [ -z "$(git ls-remote --tags origin "v$V")" ] || die "tag v$V already exists"
 [ "$V" != "$CUR" ] || die "VERSION is already $V: its push started the release (to retry: gh workflow run release.yml)"
 version_gt "$V" "$CUR" || die "$V is older than VERSION ($CUR)"
@@ -50,8 +51,8 @@ git add VERSION package.json
 git commit -qm "release v$V"
 echo "✔ committed release v$V"
 if [ "$PUSH" = 1 ]; then
-  git push -q origin main
+  tools/land.sh
   echo "✔ pushed — watch: gh run list --workflow release.yml"
 else
-  echo "next: git push origin main"
+  echo "next: tools/land.sh"
 fi
