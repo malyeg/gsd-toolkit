@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#
+# gsdt-film — a video of each phase: the film file, its lint, its state, and the run.
+#
+# Usage:
+#   gsdt-film init [<N>]                write the stub of <P>-FILM.md
+#   gsdt-film check [<N>]               the lint, no browser
+#   gsdt-film status [<N>] [--json]     the state, the scenes, the videos
+#   gsdt-film run [<N>] [--part main|other] [--scene <id>]
+#
+# What each one does: gsdt-film --help.
+set -uo pipefail
+
+# Written in TypeScript (src/commands/film.ts, which holds the --help text);
+# this launcher only finds the package.
+SELF=$0
+while [ -L "$SELF" ]; do t=$(readlink "$SELF"); case "$t" in /*) SELF=$t ;; *) SELF="$(dirname "$SELF")/$t" ;; esac; done
+if ! command -v node >/dev/null 2>&1; then
+  echo "gsdt-film: needs Node.js >= 24 (node not found on PATH)" >&2
+  exit 1
+fi
+exec node "$(cd "$(dirname "$SELF")/.." && pwd)/src/launch.mjs" film "$@"
