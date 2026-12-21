@@ -108,12 +108,16 @@ class CX {
   say(m: number): void {
     this.item(m, { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: SECRET }] });
   }
-  write(home: string): void {
-    const f = path.join(home, 'sessions', '2026', '12', '01', `rollout-2026-12-01T10-00-00-${this.id}.jsonl`);
+  write(home: string, part = ''): void {
+    const f = path.join(home, 'sessions', '2026', '12', '01', `rollout-2026-12-01T10-00-00-${this.id}${part}.jsonl`);
     mkdirSync(path.dirname(f), { recursive: true });
     writeFileSync(f, `${this.lines.join('\n')}\n`);
   }
 }
+/** an exec cell's output: its own header, then the script's lines (here each a whole exec_command result) */
+const cell = (...lines: string[]): string => `Script completed\nWall time 1.0 seconds\nOutput:\n${lines.join('\n')}`;
+/** exec_command's or write_stdin's own result object, as a script prints it */
+const env = (o: J): string => JSON.stringify({ chunk_id: 'c1', wall_time_seconds: 1.5, original_token_count: 3, output: `out ${SECRET}`, ...o });
 const execCmd = (cmd: string): string => `const r = await tools.exec_command({cmd: ${JSON.stringify(cmd)}, yield_time_ms: 1000});\ntext(r.output);`;
 
 // ── a world: throwaway homes ────────────────────────────────────────────────
@@ -226,18 +230,21 @@ test('Claude: launches, completions, polls and missing evidence', () => {
   const j = json(r);
   assert.equal(get(j, 'scope.from'), 'dir');
   assert.equal(get(j, 'scope.worktree_on_disk'), false);
-  // b1 b2 b3 b5 b6 b10 b11 b12 b13 + hb1 + h2's b1 + the resumed r1; not b4 b7 b8 b9 b14, not the copied lines
-  assert.equal(get(j, 'tests.launches'), 12);
+  // simple: b1 b2 b5 b6 b10 b11 b12 b13 + hb1 + h2's b1 + the resumed r1; compound: b3;
+  // not b4 b7 b8 b9 b14, not the copied lines
+  assert.equal(get(j, 'tests.simple_test_calls'), 11);
+  assert.equal(get(j, 'tests.compound_calls'), 1);
+  assert.equal(get(j, 'tests.compound_test_commands'), 1);
+  assert.equal(get(j, 'tests.test_commands_total'), 12);
   assert.equal(get(j, 'tests.by_agent.claude'), 12);
-  assert.equal(get(j, 'tests.ended_in_call.passed'), 7);
-  assert.equal(get(j, 'tests.ended_in_call.failed'), 1);
+  assert.equal(get(j, 'tests.ended_in_call.no_error_flag'), 6);
+  assert.equal(get(j, 'tests.ended_in_call.error_flag'), 1);
   assert.equal(get(j, 'tests.ended_in_call.interrupted'), 1);
   assert.equal(get(j, 'tests.output_cut'), 1);
   assert.equal(get(j, 'tests.background'), 2);
   assert.equal(get(j, 'tests.background_ended'), 2);
-  assert.equal(get(j, 'tests.polls_linked'), 2);
-  assert.equal(get(j, 'tests.no_end'), 1);
-  assert.equal(get(j, 'tests.shared_result'), 0);
+  assert.equal(get(j, 'tests.polls_of_running_test'), 2);
+  assert.equal(get(j, 'tests.no_known_end'), 1);
   assert.equal(get(j, 'missing.calls_no_result'), 1);
   assert.equal(get(j, 'missing.calls_no_id'), 1);
   assert.equal(get(j, 'missing.reversed_times'), 1);
@@ -247,8 +254,10 @@ test('Claude: launches, completions, polls and missing evidence', () => {
   assert.equal(get(j, 'missing.helpers_not_found'), 1);
   assert.equal(get(j, 'missing.helper_logs_unlinked'), 1);
   assert.equal(get(j, 'missing.sessions_not_tied'), 0);
-  // test runs: [1,3] [4,6] [7,9] [11,25] [31,32] [32.5,33] [34,35] [36,37] [85,86] — 24.5 minutes
-  assert.equal(get(j, 'time.test_run_seconds'), 1470);
+  // test runs: [1,3] [4,6] [11,25] [31,32] [32.5,33] [34,35] [36,37] [85,86] — 22.5 minutes;
+  // the compound call b3 [7,9] is apart
+  assert.equal(get(j, 'time.test_run_seconds'), 1350);
+  assert.equal(get(j, 'time.compound_seconds'), 120);
 });
 
 test('Claude: sessions, helpers, roles and plans', () => {
@@ -261,15 +270,15 @@ test('Claude: sessions, helpers, roles and plans', () => {
     'S1.H2 helper other null',
     'S2 session session null',
   ]);
-  assert.equal(s[1]?.edits, 1);
+  assert.equal(s[1]?.edit_calls, 1);
   const plans = j.plans as J[];
-  assert.deepEqual(plans.map((p) => `${p.plan} ${p.helpers} ${p.launches} ${p.edits}`), ['07-02 1 1 1']);
+  assert.deepEqual(plans.map((p) => `${p.plan} ${p.helpers} ${p.test_commands} ${p.edit_calls}`), ['07-02 1 1 1']);
   assert.equal(get(j, 'unassigned.helpers'), 2);
 });
 
 test('--test-pattern adds launches; an invalid one is a usage error', () => {
   const j = json(PR(A, ['--dir', WT_A, '--json', '--test-pattern', '^make verify']));
-  assert.equal(get(j, 'tests.launches'), 13);
+  assert.equal(get(j, 'tests.test_commands_total'), 13);
   const bad = PR(A, ['--dir', WT_A, '--test-pattern', '(']);
   assert.equal(bad.status, 64);
 });
@@ -323,16 +332,19 @@ test('gaps: typed messages, linked waits, sleeps, helpers, questions; overlaps o
   assert.equal(get(j, 'time.wall_seconds'), 4200);
   assert.equal(get(j, 'time.covered_seconds'), 4200);
   assert.equal(get(j, 'time.helper_seconds_summed'), 780);
+  assert.equal(get(j, 'time.background_test_run_seconds'), 840);
   assert.equal(get(j, 'time.test_run_seconds'), 840);
-  assert.equal(get(j, 'time.test_wait_seconds'), 840);
-  assert.equal(get(j, 'time.test_seconds_once'), 840);
+  assert.equal(get(j, 'time.poll_seconds'), 360);
+  assert.equal(get(j, 'time.test_and_poll_seconds_once'), 840);
   assert.equal(get(j, 'time.question_seconds'), 360);
   assert.deepEqual(get(j, 'time.typed_gap'), { count: 2, seconds: 1080 });
-  assert.deepEqual(get(j, 'time.helper_gap'), { count: 1, seconds: 240 });
-  assert.deepEqual(get(j, 'time.unclassified_gap'), { count: 3, seconds: 2100 });
+  assert.deepEqual(get(j, 'time.helper_gap'), { count: 1, seconds: 180 }); // [27,30]: the part of [26,30] the helper's span covers
+  // main: [1,3] [5,8] [12,15] (a background test ran: no wait is assumed) [26,27] [41,50] [56,70];
+  // the helper: [28,40]
+  assert.deepEqual(get(j, 'time.unclassified_gap'), { count: 7, seconds: 2640 });
   assert.deepEqual(get(j, 'time.sleep_unlinked'), { count: 1, seconds: 120 });
-  assert.equal(get(j, 'tests.launches'), 1);
-  assert.equal(get(j, 'tests.polls_linked'), 2);
+  assert.equal(get(j, 'tests.test_commands_total'), 1);
+  assert.equal(get(j, 'tests.polls_of_running_test'), 2);
 });
 
 // ── World C: a real repo, both agents, siblings and an unrelated session ────
@@ -351,15 +363,15 @@ const WT_C = path.join(C.work, 'proj-worktrees', 'phase-7-alpha');
   const root = new CX(`r1-${SECRET}`, WT_C);
   root.typed(0, `$gsdt-flow 7 ${SECRET}`);
   root.exec(1, 'call_1', execCmd('npm test'));
-  root.out(2, 'call_1', `Output:\n{"exit_code": 0, "output": "${SECRET}"}`);
-  root.exec(3, 'call_2', `${execCmd('npm test')}\n${execCmd('node --test')}`); // two tests, one result
-  root.out(5, 'call_2', '{"exit_code": 0}\n{"exit_code": 0}');
+  root.out(2, 'call_1', cell(env({ exit_code: 0 })));
+  root.exec(3, 'call_2', `${execCmd('npm test')}\n${execCmd('node --test')}`); // two tests in one call: compound
+  root.out(5, 'call_2', cell(env({ exit_code: 0 }), env({ exit_code: 0 })));
   root.exec(6, 'call_3', execCmd('npm test'));
-  root.out(6, 'call_3', '{"session_id": 41, "output": ""}'); // still running
+  root.out(6, 'call_3', cell(env({ session_id: 41 }))); // still running
   root.exec(7, 'call_4', 'await tools.write_stdin({session_id: 41, chars: ""});');
-  root.out(9, 'call_4', '{"exit_code": 1}');
+  root.out(9, 'call_4', cell(env({ exit_code: 1 })));
   root.exec(10, 'call_5', 'const c = "x"; await tools.exec_command({cmd: `${c} test`});'); // unreadable
-  root.out(10, 'call_5', '{"exit_code": 0}');
+  root.out(10, 'call_5', cell(env({ exit_code: 0 })));
   root.fn(11, 'call_6', 'exec_command', { cmd: 'echo npm test' });
   root.out(11, 'call_6', '{"exit_code": 0}', 'function_call_output');
   root.say(12);
@@ -367,7 +379,7 @@ const WT_C = path.join(C.work, 'proj-worktrees', 'phase-7-alpha');
   const kid = new CX('k1', WT_C, { parent: `r1-${SECRET}`, role: 'worker', start: 2 });
   kid.typed(2, 'Execute .planning/phases/07-alpha/07-01-PLAN.md');
   kid.exec(2, 'call_1', execCmd('npm test')); // the same call id, another thread
-  kid.out(3, 'call_1', '{"exit_code": 0}');
+  kid.out(3, 'call_1', cell(env({ exit_code: 0 })));
   kid.write(C.codex);
 
   for (const [id, cwd] of [
@@ -413,15 +425,18 @@ test('phase number → worktree; both agents; siblings and unrelated sessions st
     'S2 codex session null',
     'S2.H1 codex worker 07-01',
   ]);
-  // codex: call_1 + call_2 (two) + call_3 + the child's call_1; claude: cb1
-  assert.equal(get(j, 'tests.launches'), 6);
+  // codex: call_1 + call_3 + the child's call_1 simple, call_2 compound (two); claude: cb1
+  assert.equal(get(j, 'tests.test_commands_total'), 6);
   assert.equal(get(j, 'tests.by_agent.codex'), 5);
   assert.equal(get(j, 'tests.by_agent.claude'), 1);
-  assert.equal(get(j, 'tests.shared_result'), 2);
-  assert.equal(get(j, 'tests.ended_in_call.passed'), 3);
+  assert.equal(get(j, 'tests.compound_calls'), 1);
+  assert.equal(get(j, 'tests.compound_test_commands'), 2);
+  assert.equal(get(j, 'tests.ended_in_call.exit_0'), 2);
+  assert.equal(get(j, 'tests.ended_in_call.no_error_flag'), 1);
   assert.equal(get(j, 'tests.background'), 1);
   assert.equal(get(j, 'tests.background_ended'), 1);
-  assert.equal(get(j, 'tests.polls_linked'), 1);
+  assert.deepEqual(get(j, 'tests.background_end_status'), { completed: 0, failed: 0, killed: 0, exit_0: 0, exit_other: 1, not_shown: 0 });
+  assert.equal(get(j, 'tests.polls_of_running_test'), 1);
   assert.equal(get(j, 'missing.commands_unreadable'), 1);
   assert.equal(get(j, 'missing.sessions_not_tied'), 1);
 });
@@ -429,7 +444,7 @@ test('phase number → worktree; both agents; siblings and unrelated sessions st
 test('no phase number: the phase worktree the command runs in', () => {
   const j = json(PR(C, ['--json', '--provider', 'codex'], WT_C));
   assert.equal(get(j, 'phase'), '7');
-  assert.equal(get(j, 'tests.launches'), 5);
+  assert.equal(get(j, 'tests.test_commands_total'), 5);
   assert.deepEqual(j.agents, ['codex']);
   const t = PR(C, ['--provider', 'claude'], WT_C);
   assert.equal(t.status, 0, t.out);
@@ -444,7 +459,7 @@ test('nothing found: a plain message, and empty JSON', () => {
   assert.match(t.stdout, /no session records/);
   const j = json(PR(E, ['--dir', gone, '--json']));
   assert.deepEqual(j.sessions, []);
-  assert.equal(get(j, 'tests.launches'), 0);
+  assert.equal(get(j, 'tests.test_commands_total'), 0);
 });
 
 test('usage: -h, bad options, bad values', () => {
@@ -556,24 +571,28 @@ test('background tests end through queued notifications; no-end time is said pla
   const j = json(r);
   assert.equal(get(j, 'tests.background'), 2);
   assert.equal(get(j, 'tests.background_ended'), 2);
-  assert.deepEqual(get(j, 'tests.background_end_status'), { completed: 1, failed: 1, killed: 0, not_shown: 0 });
+  assert.deepEqual(get(j, 'tests.background_end_status'), { completed: 1, failed: 1, killed: 0, exit_0: 0, exit_other: 0, not_shown: 0 });
   assert.equal(get(j, 'missing.calls_no_result'), 0);
   assert.equal(get(j, 'missing.bad_times'), 1);
   const t = PR(D, ['--dir', WT_D]);
   assert.match(t.stdout, /test commands with no known end \(time NOT in the test total\)\s+0/);
   const a = PR(A, ['--dir', WT_A]);
   assert.match(a.stdout, /test commands with no known end \(time NOT in the test total\)\s+1/);
+  assert.match(a.stdout, /background test runs, launch → recorded end \(the test ran; no agent need have waited\)\s+14m/);
 });
 
 test('wrapped test runners count; printing or other scripts do not; calls and commands both', () => {
   const j = json(PR(D, ['--dir', WT_D, '--json']));
-  // the wrapped forms (20), the compound call (2 commands), the two background ones
-  assert.equal(get(j, 'tests.test_calls'), 23);
-  assert.equal(get(j, 'tests.launches'), 24);
-  assert.equal(get(j, 'tests.shared_result'), 2);
+  // simple: 19 wrapped forms and the two background ones; compound: the piped one (1) and the
+  // chained one (2 commands)
+  assert.equal(get(j, 'tests.simple_test_calls'), 21);
+  assert.equal(get(j, 'tests.compound_calls'), 2);
+  assert.equal(get(j, 'tests.compound_test_commands'), 3);
+  assert.equal(get(j, 'tests.test_commands_total'), 24);
   const t = PR(D, ['--dir', WT_D]);
-  assert.match(t.stdout, /calls that run a test\s+23/);
-  assert.match(t.stdout, /test commands inside them\s+24/);
+  assert.match(t.stdout, /simple test calls \(the test is the only command\)\s+21/);
+  assert.match(t.stdout, /compound calls with a test command\s+2/);
+  assert.match(t.stdout, /test commands in compound calls: not known to have run\s+3/);
   assert.doesNotMatch(t.stdout, /Few shell calls run a known test runner/);
 });
 
@@ -590,4 +609,184 @@ test('many shell calls and few test launches: one fixed hint', () => {
   noSecret(r, 'hint');
   assert.match(r.stdout, /a project's own test script is counted only with --test-pattern/);  // also when the hint does not fire, the closing line says what the test total leaves out
   assert.match(r.stdout, /Not measured: model time, and a project's own test script unless --test-pattern names it\./);
+  assert.match(r.stdout, /Edit calls are calls of an edit tool, whatever their result/);
+});
+
+// ── Second fix round: report less when the records do not prove it ─────────
+
+// R1: a call is a simple test call only when the test is its only real command
+test('compound shell calls: counted apart, no outcome, their own time row', () => {
+  const W = world('phrep-r1-');
+  const wt = path.join(W.work, 'wt', 'phase-4-r1');
+  const m = new CL('sess-r1', wt);
+  m.typed(0, 'go');
+  m.bash(1, 'k1', 'false && npm test'); // never ran
+  m.res(2, 'k1');
+  m.bash(3, 'k2', 'npm test; echo done'); // the status is echo's
+  m.res(5, 'k2');
+  m.bash(6, 'k3', 'npm test | tail -5'); // the status is tail's
+  m.res(7, 'k3');
+  m.bash(8, 'k4', 'sleep 120; npm test'); // two minutes of sleep
+  m.res(12, 'k4');
+  m.bash(13, 'k5', `cd ${SECRET} && CI=1 npm test`); // simple
+  m.res(14, 'k5', { err: true });
+  m.call(15, 'e1', 'Edit', { file_path: `/x/${SECRET}`, old_string: 'a', new_string: 'b' }); // R7: a failed edit
+  m.res(15.5, 'e1', { err: true });
+  m.write(path.join(claudeDir(W.claude, wt), 'sess-r1.jsonl'));
+  const j = json(PR(W, ['--dir', wt, '--json']));
+  assert.equal(get(j, 'tests.simple_test_calls'), 1);
+  assert.equal(get(j, 'tests.compound_calls'), 4);
+  assert.equal(get(j, 'tests.compound_test_commands'), 4);
+  assert.deepEqual(get(j, 'tests.ended_in_call'), { no_error_flag: 0, error_flag: 1, interrupted: 0, exit_0: 0, exit_other: 0, not_shown: 0 });
+  assert.equal(get(j, 'time.test_run_seconds'), 60);
+  assert.equal(get(j, 'time.compound_seconds'), 480);
+  // R7: an edit call is counted as a call, whatever its result, and named so
+  assert.equal((j.sessions as J[])[0]?.edit_calls, 1);
+  const t = PR(W, ['--dir', wt]);
+  noSecret(t, 'r1');
+  assert.match(t.stdout, /compound calls that include a test command \(may include other work\)\s+8m/);
+  assert.match(t.stdout, /test commands in compound calls: not known to have run\s+4/);
+  assert.match(t.stdout, /ended in the call, Claude \(no exit code is recorded\)\s+no error flag 0, error flag 1, interrupted 0/);
+  assert.match(t.stdout, /EDIT CALLS/);
+  assert.doesNotMatch(t.stdout, /passed|recorded writes/);
+});
+
+function codexWorld(prefix: string, build: (root: CX, home: string, wt: string) => void): { j: J; r: Run } {
+  const W = world(prefix);
+  const wt = path.join(W.work, 'wt', 'phase-4-cx');
+  const root = new CX(`root-${SECRET}`, wt);
+  root.typed(0, 'go');
+  build(root, W.codex, wt);
+  root.write(W.codex);
+  const r = PR(W, ['--dir', wt, '--json']);
+  noSecret(r, prefix);
+  return { j: json(r), r };
+}
+
+// R2: each call's argument within its own parentheses; comments and argv elements are no commands
+test('Codex cells: a dynamic call then a literal one, a comment, a quoted argv', () => {
+  const dyn = codexWorld('phrep-r2a-', (x) => {
+    x.exec(1, 'c1', 'const o = {cmd: "ls"};\nawait tools.exec_command(o);\nawait tools.exec_command({cmd: "npm test"});');
+    x.out(2, 'c1', cell(env({ exit_code: 0 }), env({ exit_code: 0 })));
+  });
+  assert.equal(get(dyn.j, 'tests.by_agent.codex'), 1);
+  assert.equal(get(dyn.j, 'tests.compound_test_commands'), 1); // a cell with an unreadable call is no simple call
+  assert.equal(get(dyn.j, 'missing.commands_unreadable'), 1);
+  const comment = codexWorld('phrep-r2b-', (x) => {
+    x.exec(1, 'c1', `// tools.exec_command({cmd: "npm test"})\n/* exec_command({cmd: "npm test"}) */\nconst s = 'exec_command({cmd: "npm test"})';\nawait tools.exec_command({cmd: "tail -n 5 /tmp/x.log"});`);
+    x.out(2, 'c1', cell(env({ exit_code: 0 })));
+  });
+  assert.equal(get(comment.j, 'tests.by_agent.codex'), 0);
+  assert.equal(get(comment.j, 'missing.commands_unreadable'), 0);
+  const argv = codexWorld('phrep-r2c-', (x) => {
+    x.fn(1, 'c1', 'shell', { command: ['echo', 'x; npm test'] });
+    x.out(2, 'c1', JSON.stringify({ output: '', metadata: { exit_code: 0 } }), 'function_call_output');
+    x.fn(3, 'c2', 'shell', { command: ['npm', 'test'] }); // an argv that is a test
+    x.out(4, 'c2', JSON.stringify({ output: '', metadata: { exit_code: 3 } }), 'function_call_output');
+  });
+  assert.equal(get(argv.j, 'tests.by_agent.codex'), 1);
+  assert.equal(get(argv.j, 'tests.ended_in_call.exit_other'), 1);
+});
+
+// R3: status only from the tool's own envelope; one link per job
+test('Codex results: printed status text is no status; two jobs of one cell end apart', () => {
+  const { j } = codexWorld('phrep-r3-', (x) => {
+    x.exec(1, 'c1', execCmd('npm test'));
+    // the command printed status-like text; the envelope says it still runs
+    x.out(2, 'c1', cell('{"exit_code": 0}', 'Process exited with code 0', env({ session_id: 55, output: '"exit_code":0 Process exited with code 0' })));
+    x.exec(10, 'c2', `${execCmd('npm test')}\n${execCmd('npm test')}`);
+    x.out(10, 'c2', cell(env({ session_id: 61 }), env({ session_id: 62 })));
+    x.fn(12, 'p1', 'write_stdin', { session_id: 62, chars: '' });
+    x.out(13, 'p1', env({ exit_code: 0 }), 'function_call_output');
+    x.fn(14, 'p2', 'write_stdin', { session_id: 61, chars: '' });
+    x.out(15, 'p2', env({ session_id: 61 }), 'function_call_output'); // still running
+    x.fn(18, 'p3', 'write_stdin', { session_id: 61, chars: '' });
+    x.out(19, 'p3', env({ exit_code: 1 }), 'function_call_output');
+    x.fn(20, 'p4', 'write_stdin', { session_id: 62, chars: '' }); // after its end: no poll of a running job
+    x.out(20.5, 'p4', env({ exit_code: 0 }), 'function_call_output');
+  });
+  assert.equal(get(j, 'tests.simple_test_calls'), 1);
+  assert.equal(get(j, 'tests.background'), 1);
+  assert.equal(get(j, 'tests.background_ended'), 0);
+  assert.equal(get(j, 'tests.no_known_end'), 1);
+  assert.equal(get(j, 'tests.ended_in_call.exit_0'), 0);
+  assert.equal(get(j, 'tests.compound_test_commands'), 2);
+  assert.equal(get(j, 'time.compound_seconds'), 540); // [10, 19]: job 62 ended at 13, job 61 at 19
+  assert.equal(get(j, 'missing.results_unlinked'), 1); // p4
+});
+
+// R4: a poll reads a running job; helper gaps only where a helper worked
+test('polls and gaps: naming a log after the end is no poll; a helper covers only its own minute', () => {
+  const W = world('phrep-r4-');
+  const wt = path.join(W.work, 'wt', 'phase-4-r4');
+  const m = new CL('sess-r4', wt);
+  m.typed(0, 'go');
+  m.bash(1, 't1', 'npm test', { run_in_background: true });
+  m.res(1, 't1', { tur: { backgroundTaskId: 'bgR', backgroundOutputPath: '/tmp/r4.log' } });
+  m.bash(2, 'p1', 'echo /tmp/r4.log'); // names the log, reads nothing
+  m.res(2.5, 'p1');
+  m.bash(3, 'p2', 'wc -l /tmp/r4.log'); // reads it while the test runs
+  m.res(3.5, 'p2');
+  m.note(5, 'bgR', 't1');
+  m.bash(6, 'p3', 'cat /tmp/r4.log'); // reads it after the end
+  m.res(6.5, 'p3');
+  m.call(7, 'a1', 'Agent', { subagent_type: 'general-purpose', description: 'x', prompt: 'x', run_in_background: true });
+  m.res(7, 'a1', { tur: { status: 'async_launched', agentId: 'hR' } });
+  m.say(17); // a ten-minute gap
+  m.write(path.join(claudeDir(W.claude, wt), 'sess-r4.jsonl'));
+  const h = new CL('sess-r4', wt, true, 'hR');
+  h.say(8);
+  h.say(9); // the helper worked for one minute of it
+  helper(W.claude, wt, 'sess-r4', 'hR', { agentType: 'general-purpose', toolUseId: 'a1' }, h);
+  const j = json(PR(W, ['--dir', wt, '--json']));
+  assert.equal(get(j, 'tests.polls_of_running_test'), 1);
+  assert.equal(get(j, 'time.background_test_run_seconds'), 240);
+  assert.equal(get(j, 'time.poll_seconds'), 30);
+  assert.deepEqual(get(j, 'time.helper_gap'), { count: 1, seconds: 60 });
+  assert.deepEqual(get(j, 'time.unclassified_gap'), { count: 3, seconds: 630 }); // [3.5,5] [7,8] [9,17]
+});
+
+// R5: each Codex file is checked on its own first line before it is read
+test('Codex: a second file with the same session id and another folder is not read', () => {
+  const { j } = codexWorld('phrep-r5-', (x, home) => {
+    x.exec(1, 'c1', execCmd('npm test'));
+    x.out(2, 'c1', cell(env({ exit_code: 0 })));
+    const other = new CX(`root-${SECRET}`, path.join(path.dirname(home), `elsewhere-${SECRET}`));
+    other.exec(5, 'o1', execCmd('npm test'));
+    other.exec(6, 'o2', execCmd('npm test'));
+    other.write(home, '-b');
+  });
+  assert.equal(get(j, 'tests.by_agent.codex'), 1);
+  assert.equal(get(j, 'missing.logs_conflicting'), 1);
+});
+
+// R7: a spawn with no child thread is a helper with no log
+test('Codex: a spawn_agent call with no child thread counts as a helper with no log', () => {
+  const { j } = codexWorld('phrep-r7-', (x) => {
+    x.fn(1, 's1', 'spawn_agent', { message: SECRET });
+    x.out(2, 's1', JSON.stringify({ agent_id: SECRET }), 'function_call_output');
+  });
+  assert.equal(get(j, 'missing.helpers_not_found'), 1);
+});
+
+// R6: the CLI never mislabels a phase or guesses a folder, and its errors echo nothing
+test('usage: a phase that contradicts --dir, a branch with no worktree, errors that echo nothing', () => {
+  const E = world('phrep-r6-');
+  const r = PR(E, ['7', '--dir', path.join(E.work, 'phase-8-demo')]);
+  assert.equal(r.status, 64, r.out);
+  assert.match(r.stderr, /--dir/);
+  assert.equal(PR(E, ['08', '--dir', path.join(E.work, 'phase-8-demo')]).status, 0);
+  const nb = PR(C, ['77', '--repo', MAIN_C]); // phase-77-alpha: a branch with no worktree
+  assert.equal(nb.status, 64, nb.out);
+  assert.match(nb.stderr, /pass --dir/);
+  for (const json of [[], ['--json']]) {
+    const bad = PR(E, ['--dir', path.join(E.work, 'phase-8-demo'), ...json, '--test-pattern', `(${SECRET}`]);
+    assert.equal(bad.status, 64);
+    assert.match(bad.stderr, /--test-pattern/);
+    noSecret(bad, 'bad pattern');
+    const unk = PR(E, [...json, `--${SECRET}`]);
+    assert.equal(unk.status, 64);
+    assert.match(unk.stderr, /unknown option/);
+    noSecret(unk, 'unknown option');
+  }
 });

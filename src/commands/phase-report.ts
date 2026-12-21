@@ -2,7 +2,7 @@
 // session logs. Read-only. Engine: ../phase-report.ts (docs/plan-phase-speed.md §5).
 import { realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { findMain, git, phaseBranch, wtdir } from '../common.ts';
+import { findMain, git, phaseBranch } from '../common.ts';
 import { GSD_GEMINI_GONE, providerGone } from '../provider.ts';
 import { err, out } from '../stdio.ts';
 import { phaseReport } from '../phase-report.ts';
@@ -19,10 +19,11 @@ Usage:
   --repo <path>       the repo whose phase <N> to read (default: the main
                       checkout of the current directory)
   --dir <path>        the phase worktree's path as it was, also when it is
-                      gone from disk (a landed phase)
+                      gone from disk (a landed phase); with <N>, its folder's
+                      phase-<N>- number must match
   --provider <name>   claude or codex: read only that agent's logs (default: both)
   --test-pattern <re> also count a command matching this regular expression
-                      as a test launch. Built in: vitest, jest, mocha,
+                      as a test command. Built in: vitest, jest, mocha,
                       playwright test, node --test, pytest, go/cargo/flutter/
                       dotnet test, mvn/gradle test, and <pm> [run] test[:x]
                       scripts, also behind cd, env, npx, pnpm --filter … exec.
@@ -31,15 +32,21 @@ Usage:
 
 It takes the sessions started in the phase's worktree (a session that
 cannot be tied to it is listed as missing, never guessed), then the helpers
-they started. It reports what the records show: session and helper spans,
-the phase's wall time apart from the summed helper time, tool calls paired
-with their results, test launches (a call whose own command runs a test;
-printing or searching a test command is no launch), their ends where the
-call's result or a linked poll shows one, waits linked to a test run, and
-gaps over a minute: ended by a typed message, while a helper worked, or
-unclassified. An open question is named only for a question tool's call.
-Overlapping intervals are counted once. Per-plan rows only where a helper's
-plan is unambiguous. Not measured: model time.
+they started. It reports what the records show, and labels the rest:
+session and helper spans, the phase's wall time apart from the summed helper
+time, tool calls paired with their results, and test calls. A simple test
+call runs a test as its only command (after cd, env and wrappers); a test
+among other commands (&&, ;, |) is a compound call: counted apart, "not
+known to have run", with its own time row and no outcome. Outcomes are what
+the records hold: Claude's error flag (no exit code is recorded), Codex's
+exit code from the tool's own result, never from the command's text. A
+background run counts from its launch to its recorded end (the test ran; no
+agent need have waited); a poll is a call that reads a test still running.
+Gaps over a minute: ended by a typed message, the part a helper's span
+covers, or unclassified. An open question is named only for a question
+tool's call. Edit calls are counted whatever their result. Overlapping
+intervals are counted once. Per-plan rows only where a helper's plan is
+unambiguous. Not measured: model time.
 
 Record text is never printed: no commands, paths, prompts, descriptions,
 results or session ids — only fixed labels, known role names (else
@@ -86,6 +93,11 @@ export function main(argv: string[]): number {
 }
 
 const PHASE_RE = /^[0-9]{1,4}(\.[0-9]{1,3})?$/;
+/** two phase numbers name the same phase: 07 = 7, 02.1 = 2.1 (base 10, never octal) */
+function samePhase(a: string, b: string): boolean {
+  const n = (x: string): string => x.split('.').map((p) => String(Number.parseInt(p, 10))).join('.');
+  return n(a) === n(b);
+}
 
 function run(argv: string[]): number {
   let phase: string | null = null;
@@ -124,12 +136,12 @@ function run(argv: string[]): number {
         try {
           pattern = new RegExp(v);
         } catch {
-          throw new Die(`--test-pattern: not a regular expression: ${v}`);
+          throw new Die('--test-pattern: not a valid regular expression (see --help)');
         }
         break;
       }
       default:
-        if (k.startsWith('-')) throw new Die(`unknown option: ${k.replace(/[^A-Za-z0-9_-]/g, '?').slice(0, 40)} (see --help)`);
+        if (k.startsWith('-')) throw new Die('unknown option (see --help)');
         if (!PHASE_RE.test(k)) throw new Die('the phase must be a number (see --help)');
         if (phase !== null) throw new Die('name one phase');
         phase = k;
@@ -145,6 +157,7 @@ function run(argv: string[]): number {
     dir = path.resolve(pwd, dir);
     // a phase worktree is named phase-<N>-<slug>: its number keeps plan ids to this phase
     const m = /^phase-([0-9]{1,4}(?:\.[0-9]{1,3})?)-/.exec(path.basename(dir));
+    if (m && phase !== null && !samePhase(phase, m[1] as string)) throw new Die('the phase number and the --dir folder name name different phases');
     if (phase === null && m) phase = (m[1] as string).replace(/^0+(?=\d)/, '');
   } else if (phase !== null) {
     if (repo !== '' && !isDir(repo)) throw new Die('--repo: no such folder');
@@ -161,7 +174,9 @@ function run(argv: string[]): number {
       if (line.startsWith('worktree ')) cur = line.slice(9);
       else if (line === `branch refs/heads/${branch}`) wt = cur;
     }
-    dir = wt !== '' ? wt : `${path.dirname(main)}/${wtdir(main)}/${branch}`;
+    // a branch with no worktree: the path it had is not known, and a guess could read another folder
+    if (wt === '') throw new Die(`phase ${phase}: its branch has no worktree; pass --dir with the path its worktree had`);
+    dir = wt;
   } else {
     if (repo !== '') throw new Die('--repo goes with a phase number');
     const top = git(pwd, ['rev-parse', '--show-toplevel']);
