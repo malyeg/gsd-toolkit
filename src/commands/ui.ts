@@ -554,7 +554,7 @@ function run(argv: string[]): number {
         }
         echo(`${rel(review.file)} — ${review.problem || 'complete'}`);
         for (const row of review.rows) echo('  ' + row);
-        if (review.problem.startsWith('stale review')) {
+        if (review.problem.startsWith('stale review') && review.copyable) {
           // Copied by hand with inputs: only after the retest. Paths and digests, never file content.
           echo('  After the retest, replace inputs: and every source: line with:');
           echo('inputs: ' + review.inputs);

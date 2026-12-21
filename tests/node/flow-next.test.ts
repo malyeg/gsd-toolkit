@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { uiCodeState } from '../../src/ui.ts';
-import { flowNext } from '../../src/commands/flow-next.ts';
 import {
   PKG, count, env, git, gitAt, gsdt, lf, lines, read, run, tmp, touch, vals, write,
 } from './g1-helpers.ts';
@@ -815,24 +815,31 @@ test('--reviewer: a standalone diagnostic — reviewer=, state=, why=; no step, 
   assert.match(gsdt('flow-next', ['--help']).stdout, /--reviewer/, 'the usage names it');
   assert.equal(status(), before);
   // the caller's environment and folder: flowNext(argv, env, cwd) probes with them, never with the process's.
-  // Stubs shadow every agent program on both PATHs (the fallback after relbin, and the process's), so no real one can run.
-  const procBin = tmp('rvproc');
-  for (const name of ['codex', 'claude']) {
-    write(path.join(procBin, name), name === 'codex' ? '#!/bin/sh\necho "Not logged in" >&2; exit 1\n' : `#!/bin/sh\necho '{"loggedIn": false}'; exit 1\n`);
-    chmodSync(path.join(procBin, name), 0o755);
-  }
+  // Run in a child process whose own environment is the fixture's isolated env() (no host Git or agent config),
+  // its PATH led by signed-out stubs; the caller's PATH has its own, distinct signed-out fallback after relbin.
+  // Every agent name is shadowed on both PATHs, so no real program can run.
+  const stubs = (dir: string): string => {
+    write(path.join(dir, 'codex'), '#!/bin/sh\necho "Not logged in" >&2; exit 1\n');
+    write(path.join(dir, 'claude'), `#!/bin/sh\necho '{"loggedIn": false}'; exit 1\n`);
+    for (const n of ['codex', 'claude']) chmodSync(path.join(dir, n), 0o755);
+    return dir;
+  };
+  const procBin = stubs(tmp('rvproc'));
+  const callerFallback = stubs(tmp('rvfallback'));
   const callerDir = tmp('rvcaller');
   const callerHome = tmp('rvhome');
   write(path.join(callerDir, 'relbin', 'codex'), `#!/bin/sh\nif [ "$HOME" = "${callerHome}" ]; then echo "Logged in using caller-home" >&2; exit 0; fi\necho "Not logged in" >&2; exit 1\n`);
   chmodSync(path.join(callerDir, 'relbin', 'codex'), 0o755);
-  const savedPath = process.env.PATH;
-  process.env.PATH = [procBin, savedPath ?? ''].join(path.delimiter);
-  try {
-    const callerEnv = env({ HOME: callerHome, GSD_SESSION_PROVIDER: 'claude' });
-    callerEnv.PATH = ['relbin', procBin, callerEnv.PATH ?? ''].join(path.delimiter);
-    const o = flowNext(['7', '--repo', R, '--reviewer'], callerEnv, callerDir);
-    assert.equal(o.stdout, 'reviewer=codex\nstate=ready\nwhy=signed in\n', o.stderr);
-  } finally {
-    process.env.PATH = savedPath;
-  }
+  const procEnv = env();
+  procEnv.PATH = [procBin, procEnv.PATH ?? ''].join(path.delimiter);
+  const callerEnv = env({ HOME: callerHome, GSD_SESSION_PROVIDER: 'claude' });
+  callerEnv.PATH = ['relbin', callerFallback, callerEnv.PATH ?? ''].join(path.delimiter);
+  const script = `import { flowNext } from ${JSON.stringify(pathToFileURL(path.join(PKG, 'src', 'commands', 'flow-next.ts')).href)};
+const [argv, e, cwd] = JSON.parse(process.argv[1]);
+const o = flowNext(argv, e, cwd);
+process.stdout.write(JSON.stringify(o));`;
+  const child = run(process.execPath, ['--input-type=module', '-e', script, JSON.stringify([['7', '--repo', R, '--reviewer'], callerEnv, callerDir])], { fullEnv: procEnv, cwd: tmp('rvcwd') });
+  assert.equal(child.status, 0, child.out);
+  const o = JSON.parse(child.stdout) as { stdout: string; stderr: string };
+  assert.equal(o.stdout, 'reviewer=codex\nstate=ready\nwhy=signed in\n', o.stderr);
 });

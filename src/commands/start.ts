@@ -51,7 +51,6 @@ import {
   providerKnown,
   providerPrompt,
   providerRender,
-  shellQuote,
   providerResolve,
   providerUserHookFile,
   REVIEWER_CHOICES,
@@ -987,13 +986,9 @@ function run(argv: string[]): number | Promise<number> {
         out('Start anyway? [y/N] ');
         const a = (readStdinLine() ?? '').trim().toLowerCase();
         if (a !== 'y' && a !== 'yes') {
-          // the way back in is gsdt-start itself (its launcher keeps fresh-session handoffs), with this start's launch choices
-          const again = ['gsdt-start', '-p', N, '--auto', '--provider', PROVIDER];
-          if (MODEL_CLI !== '') again.push('--model', MODEL_CLI);
-          if (AGENT_COMMAND_CLI !== '') again.push('--agent-command', AGENT_COMMAND_CLI);
-          if (REPO !== '') again.push('--repo', MAIN);
+          // the way back in is the same gsdt-start (its launcher keeps fresh-session handoffs): one fixed line, no command rebuilt
           out('\n');
-          out(`• not launched: the worktree is ready; start it later:  ${again.map(shellQuote).join(' ')}\n`);
+          out('• not launched: the worktree is ready. Sign the reviewer in (or fix what the line above names), then run the same gsdt-start command again.\n');
           return 1;
         }
       }

@@ -27,6 +27,7 @@ import {
 } from './p6-helpers.ts';
 
 const NL = '--no-launch';
+const DECLINED = '• not launched: the worktree is ready. Sign the reviewer in (or fix what the line above names), then run the same gsdt-start command again.';
 const start = (args: Step['args'], extra: Partial<Step> = {}): Step => ({ cmd: 'start', args, ...extra });
 
 test('refusals: flags, missing values, descriptions', () => {
@@ -324,7 +325,7 @@ test('gsdt-start --auto: the reviewer line once before a real launch; none for p
     const c = go(['--auto', '--agent-command', agent], true, typed);
     assert.equal(c.rc, 1, `${JSON.stringify(typed)}: ${c.out}`);
     assert.match(c.out, ask);
-    assert.match(c.out, /^• not launched: the worktree is ready; start it later:  gsdt-start -p 1 --auto --provider claude --agent-command /m, c.out);
+    assert.ok(c.out.split('\n').includes(DECLINED), c.out);
     assert.doesNotMatch(c.out, /opening claude session/);
     assert.equal(agentRan(), false, `${JSON.stringify(typed)}: the agent never ran`);
   }
@@ -349,16 +350,24 @@ test('gsdt-start --auto: the reviewer line once before a real launch; none for p
 });
 
 // A terminal that waits for the question: once `Start anyway?` is on screen it notes whether the
-// checkout's command lock is there, then types the answer.
+// checkout's command lock is there, then types the answer. A deadline (seconds, default 20) bounds the
+// whole run: on expiry the child is killed and reaped, and the driver exits 124 with what it captured.
 const PTY_ASK = `
-import os, pty, sys
-cwd, lock, answer = sys.argv[1], sys.argv[2], sys.argv[3]; argv = sys.argv[4:]
+import os, pty, select, signal, sys, time
+cwd, lock, answer, limit = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]); argv = sys.argv[5:]
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(cwd)
     os.execvp(argv[0], argv)
-buf = b''; asked = False
+buf = b''; asked = False; end = time.monotonic() + limit; expired = False
 while True:
+    left = end - time.monotonic()
+    if left <= 0:
+        expired = True
+        break
+    r, _, _ = select.select([fd], [], [], left)
+    if not r:
+        continue
     try:
         d = os.read(fd, 4096)
     except OSError:
@@ -370,12 +379,33 @@ while True:
         asked = True
         buf += b'\\n[lock at the question: ' + (b'present' if os.path.exists(lock) else b'absent') + b']\\n'
         os.write(fd, answer.encode())
+if expired:
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
+    os.waitpid(pid, 0)
+    sys.stdout.buffer.write(buf + b'\\n[pty driver: deadline passed; child killed]\\n')
+    sys.exit(124)
 _, st = os.waitpid(pid, 0)
 sys.stdout.buffer.write(buf)
 sys.exit(os.waitstatus_to_exitcode(st))
 `;
+const ptyAsk = (cwd: string, lock: string, answer: string, cmd: string[], env: NodeJS.ProcessEnv, limit = 20): { rc: number; out: string } => {
+  const p = spawnSync('python3', ['-c', PTY_ASK, cwd, lock, answer, String(limit), ...cmd], { env, encoding: 'utf8' });
+  return { rc: p.status ?? -1, out: (p.stdout ?? '').replace(/\r\n/g, '\n') };
+};
 
-test('gsdt-start --auto, reviewer not ready, answered no: the lock free while it asks, nothing launched, the worktree ready, a gsdt-start line that resumes it', { skip: NOPTY }, () => {
+test('the question driver: a deadline kills and reaps a child that never asks, and keeps its output', { skip: NOPTY }, () => {
+  const t0 = Date.now();
+  const r = ptyAsk(tmpdir(), path.join(tmpdir(), 'no-such-lock'), 'n\n', ['/bin/sh', '-c', 'echo still-here; exec sleep 30'], process.env, 1);
+  assert.equal(r.rc, 124, r.out);
+  assert.match(r.out, /still-here/);
+  assert.match(r.out, /\[pty driver: deadline passed; child killed\]/);
+  assert.ok(Date.now() - t0 < 15_000, 'it did not wait for the child');
+});
+
+test('gsdt-start --auto, reviewer not ready, answered no: the lock free while it asks, nothing launched, the worktree ready, one fixed line; the same command again launches', { skip: NOPTY }, () => {
   const s = makeSide('new', {});
   const cfg = path.join(s.home, '.config');
   // a Codex session: its reviewer is claude, here a signed-out stub
@@ -386,9 +416,8 @@ test('gsdt-start --auto, reviewer not ready, answered no: the lock free while it
   const lock = path.join(s.R, '.git', 'gsd-cmd.lock');
   const env = envFor(s, { XDG_CONFIG_HOME: cfg });
   const args = ['-p', '1', '--auto', '--provider', 'codex', '--model', 'gpt-x', '--agent-command', agent];
-  const p = spawnSync('python3', ['-c', PTY_ASK, s.R, lock, 'n\n', path.join(s.pkg, 'bin', 'gsdt-start'), ...args], { env, encoding: 'utf8' });
-  const out = (p.stdout ?? '').replace(/\r\n/g, '\n');
-  assert.equal(p.status, 1, out);
+  const { rc, out } = ptyAsk(s.R, lock, 'n\n', [path.join(s.pkg, 'bin', 'gsdt-start'), ...args], env);
+  assert.equal(rc, 1, out);
   assert.match(out, /^\[lock at the question: absent\]$/m, 'the lock is released before the question waits');
   assert.equal(existsSync(agentLog), false, 'the agent never ran');
   assert.equal(existsSync(lock), false, 'no lock left behind');
@@ -399,14 +428,13 @@ test('gsdt-start --auto, reviewer not ready, answered no: the lock free while it
   assert.equal(git(wt, 'status', '--porcelain', '--untracked-files=no').trim(), '', 'nothing changed in it');
   const recs = path.join(cfg, 'gsd', 'flow-fresh');
   assert.deepEqual(existsSync(recs) ? readdirSync(recs).filter((f) => f.endsWith('.json')) : [], [], 'no launch record');
-  // the line to start it later: gsdt-start for the same phase, provider and overrides, shell-quoted
-  const line = /^• not launched: the worktree is ready; start it later:  (.*)$/m.exec(out)?.[1] ?? '';
-  assert.equal(line, `gsdt-start -p 1 --auto --provider codex --model gpt-x --agent-command ${agent}`);
-  const words = (spawnSync('bash', ['-c', `printf '%s\\0' ${line}`], { encoding: 'utf8' }).stdout ?? '').split('\0').filter((w) => w !== '');
-  assert.equal(words[0], 'gsdt-start');
-  // run it, the reviewer now signed in: the normal launcher opens the agent
+  // one fixed line, no command rebuilt: the user runs the same gsdt-start again
+  assert.ok(out.split('\n').includes(DECLINED), out);
+  assert.doesNotMatch(out, /^• not launched:.*(?:cd |gsdt-start -p)/m, 'no agent command, no rebuilt gsdt-start command');
+  assert.ok(!out.includes(`${agent} -c`), 'no agent command line');
+  // the same command again, the reviewer now signed in: the normal launcher opens the agent
   claude(`echo '{"loggedIn": true}'; exit 0`);
-  const again = runStep(s, { cmd: 'start', args: words.slice(1), tty: true, env: { XDG_CONFIG_HOME: cfg } });
+  const again = runStep(s, { cmd: 'start', args, tty: true, env: { XDG_CONFIG_HOME: cfg } });
   assert.equal(again.rc, 5, again.out);
   assert.match(again.out, /▶ opening codex session in /);
   assert.ok(existsSync(agentLog), 'the stub agent started');
@@ -492,12 +520,12 @@ test('a Codex flow session, watched: restarted fresh on fresh= once the turn end
   assert.deepEqual((a.argv[1] as string[]).slice(-3, -1), ['--model', 'gpt-new'], 'the model fresh= named');
   assert.equal(
     (a.argv[0] as string[]).at(-1),
-    '$gsdt-flow 1 --auto — first run gsdt-flow-next 1 --reviewer: if its state is not ready, tell the user in one line and go on, never ask. Then run gsdt-flow-next 1 --auto and obey every reported gate. Continue until an owner gate or completion.',
+    '$gsdt-flow 1 --auto — first run gsdt-flow-next 1 --reviewer: if its state is not ready, tell the user in one line and go on, never ask. Then follow the skill in its own order (its entry checkpoint first, then the flow) and obey every reported gate. Continue until an owner gate or completion.',
     'automatic from launch: the reviewer check first, then the next step',
   );
   assert.equal(
     (a.argv[1] as string[]).at(-1),
-    '$gsdt-flow 1 --no-ui --auto — first run gsdt-flow-next 1 --no-ui --reviewer: if its state is not ready, tell the user in one line and go on, never ask. Then run gsdt-flow-next 1 --no-ui --auto and obey every reported gate. Continue until an owner gate or completion.',
+    '$gsdt-flow 1 --no-ui --auto — first run gsdt-flow-next 1 --no-ui --reviewer: if its state is not ready, tell the user in one line and go on, never ask. Then follow the skill in its own order (its entry checkpoint first, then the flow) and obey every reported gate. Continue until an owner gate or completion.',
     'the restart: the same order, and the automatic flow and its UI choice survive',
   );
   assert.deepEqual(a.notes, [], "the closed session's note is removed (no SessionEnd ran)");

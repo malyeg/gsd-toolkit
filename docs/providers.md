@@ -240,14 +240,14 @@ when every line agrees with its exit code; a truncated or contradictory one
 opens a session in a terminal. On `not-ready` it then asks once,
 `Start anyway? [y/N]`, before the session opens and after it has released the
 checkout's command lock, so other commands never wait on the answer: no (the
-default, also at end of input) leaves the worktree ready, prints the
-`gsdt-start -p <N> --auto` line to start it later (with the same provider,
-`--model`, `--agent-command` and `--repo` it was given) and exits 1; yes opens
-the session. `ready` and `unknown` never ask, and a print-only start,
+default, also at end of input) leaves the worktree ready, prints one fixed line
+(sign the reviewer in, then run the same `gsdt-start` command again) and exits
+1; yes opens the session. `ready` and `unknown` never ask, and a print-only start,
 no terminal or a start without `--auto` stays as it was. A watched Codex
 session that restarts fresh is not checked or asked again; its first prompt
 and every restart's name the same order as the skill: `gsdt-flow-next <N>
---reviewer` first (tell only), then `gsdt-flow-next <N> --auto`. The `gsdt-flow`
+--reviewer` first (tell only), then the skill's own order, its entry
+checkpoint first. The `gsdt-flow`
 skill in an `--auto` run (not `--dry-run`) runs the check first in each session,
 handoffs included: on `not-ready` it tells the user who, why and the fix in one
 line and goes on, never asking or stopping; on `unknown` it says so and goes

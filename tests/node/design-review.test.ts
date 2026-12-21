@@ -450,7 +450,17 @@ test('a passed check with no capture: run the screen check again first, no input
   assert.equal(r.problem, 'stale review (the screen check recorded no capture; full review). Run gsdt-screens check 5 again before updating the audit');
   assert.doesNotMatch(r.problem, /changed:|added:|removed:|and capture:/);
   assert.ok(!r.problem.includes('|'));
-  assert.notEqual(uiGate(repo, dir, '05'), '', 'the gate stays open');
+  // the gate: with no check capture no look can be current (uiLookState), so it holds at that exact step, even
+  // with a look written for the empty capture; the audit text above never opens a way past it
+  write(file('UI-LOOK'), readFileSync(file('UI-LOOK'), 'utf8').replace(/^capture: cap1$/m, 'capture: '));
+  assert.equal(uiGate(repo, dir, '05'), 'ui-look|stale|05-UI-LOOK.md describes older pictures', 'the gate stays open');
+  // the commands: exit 1, the words to run the check, and no copy block (nothing to copy from an empty capture)
+  for (const sub of ['audit', 'findings']) {
+    const c = call(sub);
+    assert.equal(c.status, 1, `${sub}: ${c.out}`);
+    assert.match(c.out, /Run gsdt-screens check 5 again/, sub);
+    assert.doesNotMatch(c.out, /^inputs: |^source: |replace inputs:/m, sub);
+  }
 });
 
 test('a stale spec keeps its own message, alone and with stale inputs', () => {

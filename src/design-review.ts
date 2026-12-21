@@ -16,6 +16,8 @@ export interface Review {
   inputs: string;
   /** the current source record: one `source:` line per input, in the digest's order */
   record: string[];
+  /** false when inputs: and the record cannot be copied yet (the screen check recorded no capture) */
+  copyable: boolean;
 }
 
 export function reviewRequired(dir: string, p: string): boolean {
@@ -171,7 +173,7 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     'findings:', '', '## Findings', '',
   ].join('\n');
   const rows: string[] = [];
-  const result = (problem: string): Review => ({ file, problem, rows, template, inputs, record });
+  const result = (problem: string, copyable = true): Review => ({ file, problem, rows, template, inputs, record, copyable });
   if (!isFile(file)) return result('missing ' + path.basename(file));
   if (gitIgnored(repo, file)) return result(path.basename(file) + ' is ignored by Git');
   const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
@@ -187,7 +189,7 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   if (!pre && !capture) {
     // the check holds no capture: nothing to retest against or copy; a new screen check comes first
     const stale = `stale review (the screen check recorded no capture; ${FULL}). Run gsdt-screens check ${p.replace(/^0+(?=\d)/, '')} again before updating the audit`;
-    return result(specProblem ? `${stale}. ${specProblem}` : stale);
+    return result(specProblem ? `${stale}. ${specProblem}` : stale, false);
   }
   if (storedInputs !== inputs || (!pre && field('capture') !== capture)) {
     // The names only say where to look first: the review stays full and every check below still applies.

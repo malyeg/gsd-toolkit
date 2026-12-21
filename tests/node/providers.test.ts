@@ -30,6 +30,7 @@ import {
   startModeResolve,
 } from '../../src/provider.ts';
 import { commandOnPath } from '../../src/common.ts';
+import { codexPrompt } from '../../src/guard.ts';
 import { PKG, exec, fwd, git, gitOk, gsdt, hostPath, joinPath, lf, repo, stubExe, tmp, winSkip, withEnv, write } from './g2-helpers.ts';
 import type { Env, Run } from './g2-helpers.ts';
 
@@ -125,9 +126,13 @@ describe('configuration and rendering', () => {
     // the automatic flow: the reviewer check first (tell only), then the next-step query, as the gsdt-flow skill says
     assert.equal(
       providerPrompt('codex', 'flow-auto', '7'),
-      '$gsdt-flow 7 --auto — first run gsdt-flow-next 7 --reviewer: if its state is not ready, tell the user in one line and go on, never ask. Then run gsdt-flow-next 7 --auto and obey every reported gate. Continue until an owner gate or completion.',
+      '$gsdt-flow 7 --auto — first run gsdt-flow-next 7 --reviewer: if its state is not ready, tell the user in one line and go on, never ask. Then follow the skill in its own order (its entry checkpoint first, then the flow) and obey every reported gate. Continue until an owner gate or completion.',
     );
     assert.equal(providerPrompt('claude', 'flow-auto', '7'), '/gsdt-flow 7 --auto', 'Claude: the skill says it');
+    // the guard reads it as the skill call with the phase and --auto first (and a restart's UI flag)
+    assert.deepEqual(codexPrompt(providerPrompt('codex', 'flow-auto', '7')).cmd, 'gsdt-flow');
+    assert.match(codexPrompt(providerPrompt('codex', 'flow-auto', '7')).args, /^7 --auto — /);
+    assert.match(codexPrompt(providerPrompt('codex', 'flow-auto', '7 --no-ui')).args, /^7 --no-ui --auto — /);
     assert.ok(providerPrompt('codex', 'new').startsWith('$gsd-new-project — '));
     assert.ok(providerPrompt('codex', 'ingest').startsWith('$gsd-ingest-docs — '));
     assert.ok(providerPrompt('codex', 'domain-seed', '/p', true).startsWith('$gsdt-domain seed --finish — '));
