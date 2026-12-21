@@ -47,9 +47,9 @@ Usage:
                            print the SHA-256 of the packaged skill
   gsdt-rules skill <name> --part <part>
                            one part of a skill split into SKILL.md and
-                           parts.md (gsdt-domain, gsdt-design, gsdt-ux): the shared
-                           SKILL.md text, then the part, then the shared
-                           parts that apply to it. An unknown part, or a
+                           parts.md (gsdt-domain, gsdt-design, gsdt-quality,
+                           gsdt-ux): the shared SKILL.md text, then the part,
+                           then the shared parts that apply to it. An unknown part, or a
                            skill with no parts.md, exits 64.
   gsdt-rules step <step>    what one flow step asks (the step= name of
                            gsdt-flow-next), plus the shared parts that apply to

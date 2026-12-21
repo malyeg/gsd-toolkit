@@ -210,6 +210,7 @@ words instead of typing commands:
 | `gsdt-idea` | Start from an idea or a rough requirement: talk it through, then get the agreed brief and the `gsdt-start` line. Claims nothing until you run that line. |
 | `gsdt-domain` | Be the business analyst: learn the project's field once (the seed), then for each phase study, write the requirements, get them reviewed, and ask you only what the owner must decide. When the screens are built: the owner test (what to do with a fail) and the audit of a closed phase or an old app. |
 | `gsdt-stack` | Choose the tech stack with you: your givens first (accounts you pay for, who maintains it, budget, deadline, where the data lives), then 2–3 options per part in plain words with a pick, the hard-to-change ones one question at a time. |
+| `gsdt-quality` | Prove the work with the cheapest check that really proves it: choose the test level for each behavior, keep a tight test loop while building, find the cause of a failure that comes and goes, and run every required check at a gate. It never drops or weakens a check. |
 | `gsdt-design` | [Design and test screens](docs/design-review.md) with task-based patterns, prototype critique and independent exploration of the built app. |
 | `gsdt-ux` | Make screens easy to use: agree the user and their jobs before a sketch, pick the right pattern (a popup or its own page, a dropdown or a search), judge the built jobs with fresh eyes, or audit a screen you already have and get a fix list. |
 

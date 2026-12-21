@@ -1565,16 +1565,22 @@ describe('the flow skill stays small: each step\'s text comes from gsdt-rules st
       has(step + ' preserves the validation schedule', rules, /full suite.*validation schedule/);
     }
   });
-  it('focused verification reaches executors and gap fixes without bloating unrelated steps', () => {
+  it('focused verification reaches executors and gap fixes through the gsdt-quality build part', () => {
     for (const step of ['execute', 'gaps']) {
       const rules = gsdt('gsdt-rules', ['step', step]).stdout.replace(/\s+/g, ' ');
-      has(step + ' delegates', rules, 'Pass these rules to each executor');
-      has(step + ' requires real failures', rules, /intended failure.*shared prerequisite/);
-      has(step + ' reruns after a fix', rules, 'rerun affected checks');
-      has(step + ' preserves required checks', rules, 'every required gate');
+      has(step + ' names the build part', rules, '`gsdt-rules skill gsdt-quality --part build`');
+      has(step + ' delegates, also for gap fixes', rules, /to each executor, including for gap fixes/);
     }
+    const build = gsdt('gsdt-rules', ['skill', 'gsdt-quality', '--part', 'build']).stdout.replace(/\s+/g, ' ');
+    has('build delegates', build, 'Pass these rules to each executor, including for gap fixes.');
+    has('build requires real failures', build, /intended reason.*shared prerequisite/);
+    has('build reruns after a fix', build, 'rerun affected checks');
+    has('build preserves required checks', build, 'every required gate');
+    has('build keeps isolation and timeouts', build, 'Keep project isolation and timeout settings intact');
     for (const step of ['discuss', 'plan', 'verifier']) {
-      hasnt(step + ' omits executor notes', gsdt('gsdt-rules', ['step', step]).stdout, 'Pass these rules to each executor');
+      const text = gsdt('gsdt-rules', ['step', step]).stdout;
+      hasnt(step + ' omits executor notes', text, 'to each executor, including for gap fixes');
+      hasnt(step + ' omits the build part', text, 'gsdt-quality --part build');
     }
   });
   it('focused verification delegates required reads and limits optional context', () => {
@@ -1582,10 +1588,19 @@ describe('the flow skill stays small: each step\'s text comes from gsdt-rules st
     has('executor reading scope', rules, /required full reads.*relevant sections/);
   });
   it('focused verification records timings alongside concise evidence', () => {
-    for (const step of ['execute', 'gaps']) {
+    const build = gsdt('gsdt-rules', ['skill', 'gsdt-quality', '--part', 'build']).stdout.replace(/\s+/g, ' ');
+    has('build records observed costs', build, /SUMMARY.*elapsed time.*exit status/);
+    has('build keeps evidence concise', build, 'failure excerpts');
+    has('build never reruns for timing', build, /never rerun only to collect timing/i);
+  });
+  it('the plan steps load the gsdt-quality plan part and the review flags an unexplained serial run', () => {
+    for (const step of ['plan', 'replan', 'review', 'gaps']) {
       const rules = gsdt('gsdt-rules', ['step', step]).stdout.replace(/\s+/g, ' ');
-      has(step + ' records observed costs', rules, /SUMMARY.*elapsed time.*exit status/);
-      has(step + ' keeps evidence concise', rules, 'failure excerpts');
+      has(step + ' names the plan part', rules, '`gsdt-rules skill gsdt-quality --part plan`');
+      has(step + ' flags a serial run with no reason', rules, /plan review flags a serial or one-worker (test )?command .*no (named )?reason/);
+    }
+    for (const step of ['validate', 'verify-work']) {
+      has(step + ' names the run part', gsdt('gsdt-rules', ['step', step]).stdout, '`gsdt-rules skill gsdt-quality --part run`');
     }
   });
   it('session rules and idea briefs leave routine defaults to the agent', () => {
@@ -1673,6 +1688,79 @@ describe('screens and design names', () => {
   });
 });
 
+describe('the gsdt-quality skill — checks that prove the work, fast', () => {
+  const SKQ = path.join(PKG, 'skills/gsdt-quality');
+  const part = (p: string): string => gsdt('gsdt-rules', ['skill', 'gsdt-quality', '--part', p]).stdout.replace(/\s+/g, ' ');
+  const HEAD: Record<string, string> = {
+    plan: '## `plan` — choose how each behavior is proven',
+    build: '## `build` — the test loop while building',
+    flaky: '## `flaky` — a failure that comes and goes',
+    run: '## `run` — the required runs at a gate',
+  };
+  it('has its name, a description, both provider forms and no literal Skill() call', () => {
+    const sk = read(path.join(SKQ, 'SKILL.md'));
+    has('its name', sk, /^name: gsdt-quality$/m);
+    has('when to use it', sk, 'Use when gsdt-flow names it');
+    has('Claude form', sk, '/gsdt-quality');
+    has('Codex form', sk, '$gsdt-quality');
+    hasnt('no Skill() call', sk, 'Skill(');
+    has('it teaches, gates stay in code', sk.replace(/\s+/g, ' '), /enforces nothing/);
+  });
+  it('each part prints the shared rules, its own heading and no other part', () => {
+    for (const [p, heading] of Object.entries(HEAD)) {
+      const r = gsdt('gsdt-rules', ['skill', 'gsdt-quality', '--part', p]);
+      is(`${p}: exit`, r.status, 0);
+      has(`${p}: the shared never list`, r.stdout, '## What it never does');
+      has(`${p}: no automatic retry (shared)`, r.stdout.replace(/\s+/g, ' '), 'never adds an automatic retry to make a failure pass');
+      has(`${p}: its heading`, r.stdout, heading);
+      for (const [q, other] of Object.entries(HEAD)) if (q !== p) hasnt(`${p}: not ${q}`, r.stdout, other);
+    }
+    is('an unknown part exits 64', gsdt('gsdt-rules', ['skill', 'gsdt-quality', '--part', 'nope']).status, 64);
+  });
+  it('after review: replacement evidence, prescribed stages, failure sorting, conditional data rules', () => {
+    const shared = read(path.join(SKQ, 'SKILL.md')).replace(/\s+/g, ' ');
+    has('e2e: passing replacement', shared, /never removes or narrows an end-to-end test until each of its assertions has a passing replacement/);
+    has('e2e: the connection stays covered', shared, /parts really connected.*still covered/);
+    has('e2e: required review or approval', shared, /review or approval the project requires/);
+    hasnt('e2e: mapping alone is gone', shared, 'before its assertions are mapped');
+    const plan = part('plan');
+    has('plan: prescribed commands keep their stage', plan, /every command the project or the plan prescribes stays at its prescribed stage/);
+    has('plan: never later', plan, 'never moves a required check to a later gate');
+    has('plan: pagination is conditional', plan, /When the behavior depends on finding a record in a list that pages/);
+    has('plan: isolate what the project uses', plan, /own copy of each mutable resource the project uses/);
+    const run = part('run');
+    hasnt('run: no "only the first"', run, 'Only the first is fixed in the product');
+    has('run: three records', run, /the cause, the result on the baseline, and what it means for the gate/);
+    has('run: age is not blocking', run, /tells its age, not whether it blocks/);
+    has('run: unmet stays open', run, /stays open until it is fixed or deferred through the project's authorized process/);
+    has('run: reset data per trial', run, /independently reset data/);
+    has('run: count each execution', run, /count each execution once, including separate executions of an identical command/i);
+    const build = part('build');
+    has('build: then the dependents', build, 'Once the prerequisite passes, run all affected dependent cases.');
+    hasnt('build: not circular', build, 'say what changed');
+    has('build: reread as needed', build, /keep the result and reread it as needed/i);
+    hasnt('build: not "read once"', build, 'Read the result once');
+    for (const step of ['review', 'replan']) {
+      has(step + ': fixed prompt serial fallback', gsdt('gsdt-rules', ['step', step]).stdout.replace(/\s+/g, ' '), /reviewer prompt is fixed, check both when assessing the findings, and flag yourself a serial or one-worker test command with no named reason\. Prescribed commands survive the review unchanged/);
+    }
+  });
+  it('names no test tool: a project\'s tools stay in the project', () => {
+    for (const n of ['SKILL.md', 'parts.md']) hasnt(n, read(path.join(SKQ, n)), /vitest|playwright|jest|pytest|cypress|docker/i);
+  });
+  it('each part carries its key rule', () => {
+    has('plan: a serial run needs a named reason', part('plan'), /One-worker or serial runs need a named reason/);
+    has('plan: "to be safe" is no reason', part('plan'), '"To be safe" is not a reason.');
+    has('plan: the review flags it', part('plan'), /plan review flags a serial or one-worker command/);
+    has('build: shared prerequisite first', part('build'), /shared prerequisite.*one representative case first/);
+    has('build: never from a launch acknowledgement', part('build'), 'never from a launch acknowledgement');
+    has('build: a reason to repeat a full run', part('build'), 'Give the reason for a repeat launch');
+    has('flaky: no automatic retry', part('flaky'), /Never add an automatic retry, a longer sleep or a skip/);
+    has('flaky: reproduce under the same load', part('flaky'), /under the load it failed in/);
+    has('run: same-revision comparison', part('run'), /compare both ways on the same revision, the same test ids and the same fixture/);
+    has('run: serial pass clears nothing', part('run'), 'a serial pass does not clear a parallel failure');
+  });
+});
+
 describe('the domain and ux skills stay small: each part comes from gsdt-rules skill --part', () => {
   const KIB = 1024;
   // the part each skill's SKILL.md table names, with one sentence only that part (or a shared part of it) holds
@@ -1694,8 +1782,15 @@ describe('the domain and ux skills stay small: each part comes from gsdt-rules s
       review: 'E1 is not yours to answer.',
       audit: 'Write a walk file',
     },
+    'gsdt-quality': {
+      plan: 'Choose the level for each behavior.',
+      build: 'Prove a shared prerequisite first.',
+      flaky: 'Reproduce before changing anything',
+      run: 'Sort every failure before acting',
+    },
   };
-  const LIMITS: Record<string, { skill: number; part: number }> = { 'gsdt-domain': { skill: 10 * KIB, part: 15 * KIB }, 'gsdt-ux': { skill: 7 * KIB, part: 13 * KIB } };
+  const LIMITS: Record<string, { skill: number; part: number }> = { 'gsdt-domain': { skill: 10 * KIB, part: 15 * KIB }, 'gsdt-ux': { skill: 7 * KIB, part: 13 * KIB }, 'gsdt-quality': { skill: 5 * KIB, part: 9 * KIB } };
+  const FIRST: Record<string, [string, string]> = { 'gsdt-domain': ['study', 'Say where every fact comes from'], 'gsdt-ux': ['style', 'A screen exists for a job'], 'gsdt-quality': ['plan', 'A failure that comes and goes is a finding'] };
   for (const [name, parts] of Object.entries(PARTS)) {
     const SK = read(path.join(PKG, `skills/${name}/SKILL.md`));
     it(`${name}: SKILL.md is small and its table names every part`, () => {
@@ -1715,11 +1810,10 @@ describe('the domain and ux skills stay small: each part comes from gsdt-rules s
       }
     });
     it(`${name}: a selected part omits navigation and keeps the shared rules`, () => {
-      const part = name === 'gsdt-domain' ? 'study' : 'style';
+      const [part, shared] = FIRST[name] as [string, string];
       const result = gsdt('gsdt-rules', ['skill', name, '--part', part]);
       is('part lookup succeeds', result.status, 0);
       hasnt('no table for choosing other parts', result.stdout, '| part | what | flow step | run |');
-      const shared = name === 'gsdt-domain' ? 'Say where every fact comes from' : 'A screen exists for a job';
       has('common quality rules', result.stdout, shared);
     });
     it(`${name}: an unknown part exits 64 and lists the parts`, () => {

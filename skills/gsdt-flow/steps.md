@@ -106,7 +106,7 @@ The owner test (the `gsdt-domain` skill, part accept): after the look, before ve
 
 ## `verify-work`
 
-Invoke `gsd-verify-work <N>` and record agent-driven UAT. If GSD Core reports a blocking check in a complete UAT file, revisit that check and preserve the other results. Ask the owner before deferring it. For a skipped or deferred local check that needs a pending code-review fix, write `deferred_until: review-fix` in its test entry. For a check that needs an external service or physical device, write `deferred_until: external` and record what is needed. Start the app, then use the project's headless browser command to try each item (for example, `gsdt-ui check <N>` for page checks). Record the command, the executed cases and their results, any launch error, and any cases deferred to a physical device. Ask the user only about cases you could not check. After a passed owner test, `note=` lists its `unclear` lines: of what was agreed, ask the user only those. When the owner test ran again after a complete UAT (`<P>-ACCEPTANCE.md` committed later) and has `unclear` lines, the step opens again for those lines only.
+Invoke `gsd-verify-work <N>` and record agent-driven UAT. Follow `gsdt-rules skill gsdt-quality --part run` for the required runs. If GSD Core reports a blocking check in a complete UAT file, revisit that check and preserve the other results. Ask the owner before deferring it. For a skipped or deferred local check that needs a pending code-review fix, write `deferred_until: review-fix` in its test entry. For a check that needs an external service or physical device, write `deferred_until: external` and record what is needed. Start the app, then use the project's headless browser command to try each item (for example, `gsdt-ui check <N>` for page checks). Record the command, the executed cases and their results, any launch error, and any cases deferred to a physical device. Ask the user only about cases you could not check. After a passed owner test, `note=` lists its `unclear` lines: of what was agreed, ask the user only those. When the owner test ran again after a complete UAT (`<P>-ACCEPTANCE.md` committed later) and has `unclear` lines, the step opens again for those lines only.
 
 ## `uat-refresh`
 
@@ -126,7 +126,7 @@ Run `gsdt-ui sheet <N>` and give the user the path of the sheet: the jobs come f
 
 ## `validate`
 
-Invoke/follow `gsd-validate-phase <N>`: it finds requirements with no test and writes the missing tests (it never changes the implementation). Run it without asking first. A gap it cannot cover becomes manual-only only when the user agrees. A `## Validation Audit` heading counts only with the audit's result under it (a bare heading is an audit that stopped: run it again). When `note=` lists examples missing test references or manual results, write a test that names each id it proves. For a completed manual check, record `- EX-<n>: checked by hand by <name>` in `<P>-VALIDATION.md`.
+Invoke/follow `gsd-validate-phase <N>`: it finds requirements with no test and writes the missing tests (it never changes the implementation). Follow `gsdt-rules skill gsdt-quality --part run` for the required runs. Run it without asking first. A gap it cannot cover becomes manual-only only when the user agrees. A `## Validation Audit` heading counts only with the audit's result under it (a bare heading is an audit that stopped: run it again). When `note=` lists examples missing test references or manual results, write a test that names each id it proves. For a completed manual check, record `- EX-<n>: checked by hand by <name>` in `<P>-VALIDATION.md`.
 
 ## `secure`
 
@@ -149,7 +149,8 @@ review before starting another run.
 
 During review challenge both unnecessary waits and unsafe overlap with evidence
 from the tasks. If the reviewer prompt is fixed, check both when assessing the
-findings. Use the existing review with no extra review round. At the existing
+findings, and flag yourself a serial or one-worker test command with no named
+reason. Prescribed commands survive the review unchanged. Use the existing review with no extra review round. At the existing
 owner stop show plan IDs by wave, wave counts before and after any proposed
 regrouping, and remaining constraints. Leave plans untouched during review.
 Apply only accepted changes during replan and report the resulting waves
@@ -177,6 +178,9 @@ command and both observed outcomes into the summary and review.
 Use the project's test filters where available. Assign broader checks and the
 full suite to the gates in the validation schedule. Preserve any earlier checks
 the project requires. If tests cannot be isolated, use the smallest reliable suite.
+Load `gsdt-rules skill gsdt-quality --part plan` and pass it to the planner
+and reviewer. The plan review flags a serial or one-worker test command that
+gives no named reason.
 
 Start from the approved brief or SPEC, locked decisions, relevant project code and existing test commands. For each task, name the agreed outcome it delivers or protects and how to verify it. Reuse existing requirement IDs or plain language from the brief. When a task uses a worked example, recompute its expected result and check its units against the brief. For numeric examples, carry the named expected field and unit into the plan and test. Run `gsdt-reqs examples <N>` to find conflicting values. Pass the approved outcome and these checks to the planner and reviewer. If this is enough to write an executable plan, write it now.
 
@@ -213,22 +217,11 @@ dependency warnings and compare the computed waves with the proposal. Changing
 
 applies: execute, gaps
 
-Pass these rules to each executor, including for gap fixes. Preserve required
-full reads. For other long documents, start with relevant sections and expand
-as needed to resolve missing or conflicting evidence.
-
-- For each behavior, run the focused test and confirm the intended failure
-  before implementing. If several cases wait on a shared prerequisite, test
-  and fix it first, then run the dependent cases. A setup error, unrelated
-  timeout or empty selection proves nothing. Rerun to green before refactoring.
-- After changes, rerun affected checks, including callers of shared code.
-  Widen the run when impact is uncertain. Avoid extra full-suite runs during
-  iteration. At every required gate run all prescribed checks and repeat any
-  invalidated by fixes. Keep project isolation and timeout settings intact.
-- In the plan SUMMARY, record each verification command, measured elapsed time
-  when available, exit status and test counts, including failures and skips.
-  Use short failure excerpts and retain required evidence. Never rerun just
-  to collect timing.
+Run `gsdt-rules skill gsdt-quality --part build` and follow it. Pass the same
+command (or its output) to each executor, including for gap fixes, with this
+reading rule: preserve required full reads; for other long documents start
+with relevant sections and expand as needed to resolve missing or
+conflicting evidence.
 
 ## Before a product decision reaches the owner
 

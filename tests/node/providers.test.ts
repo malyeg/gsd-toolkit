@@ -1027,7 +1027,7 @@ describe('the split instructions: a small local block, the rules from gsdt-rules
   });
   it('gsdt-rules: unknown argument → exit 2', () => assert.equal(run('rules', ['--nope']).status, 2));
   it('gsdt-rules --help names the skill subcommand', () => assert.ok(run('rules', ['--help']).out.includes('gsdt-rules skill <name>')));
-  for (const name of ['gsdt-design', 'gsdt-domain', 'gsdt-flow', 'gsdt-stack', 'gsdt-ux']) {
+  for (const name of ['gsdt-design', 'gsdt-domain', 'gsdt-flow', 'gsdt-quality', 'gsdt-stack', 'gsdt-ux']) {
     it(`gsdt-rules skill ${name}: prints the path of an existing SKILL.md`, () => {
       const r = run('rules', ['skill', name], { cwd: OUTSIDE });
       assert.equal(r.status, 0, r.out);
