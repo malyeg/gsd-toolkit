@@ -187,7 +187,8 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   if (storedInputs !== inputs || (!pre && (!capture || field('capture') !== capture))) {
     // The names only say where to look first: the review stays full and every check below still applies.
     let names = '';
-    if (storedInputs === inputs) names = `changed: capture; ${FULL}`;
+    // the inputs are the same: only the review's own capture line is off (missing, twice or another); no input changed
+    if (storedInputs === inputs) names = `the capture line does not match the check; ${FULL}`;
     else {
       const stored = storedRecord(sections[0]!.split('\n').filter(l => l.startsWith('source:')), pre, storedInputs);
       if (stored) names = recordNames(stored, snapshot);

@@ -225,12 +225,20 @@ function basenameOf(p: string): string {
   return t.slice(t.lastIndexOf('/') + 1);
 }
 
-/** bash `command -v name` for an external program. */
-export function commandOnPath(name: string): string | null {
-  if (WIN) return resolveWin(name);
-  if (name.includes('/')) return isFile(name) && isExec(name) ? name : null;
-  for (const d of (process.env.PATH ?? '').split(path.delimiter)) {
-    const p = path.join(d === '' ? '.' : d, name);
+/**
+ * bash `command -v name` for an external program. `o.env` (default `process.env`) gives the PATH; with `o.cwd`
+ * a relative PATH entry or name is read from that folder and the answer is an absolute path (without it: as before).
+ */
+export function commandOnPath(name: string, o: { env?: NodeJS.ProcessEnv; cwd?: string } = {}): string | null {
+  const env = o.env ?? process.env;
+  const abs = (p: string): string => (o.cwd === undefined ? p : path.resolve(o.cwd, p));
+  if (WIN) {
+    const r = resolveWin(o.cwd === undefined ? name : /[\\/]/.test(name) ? abs(name) : name, { env, ...(o.cwd !== undefined ? { exists: (c: string) => isFile(abs(c)) } : {}) });
+    return r === null ? null : abs(r);
+  }
+  if (name.includes('/')) return isFile(abs(name)) && isExec(abs(name)) ? abs(name) : null;
+  for (const d of (env.PATH ?? '').split(path.delimiter)) {
+    const p = abs(path.join(d === '' ? '.' : d, name));
     if (isFile(p) && isExec(p)) return p;
   }
   return null;

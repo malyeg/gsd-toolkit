@@ -291,7 +291,10 @@ test('gsdt-start --auto: the reviewer line once before a real launch; none for p
   const codex = (body: string): void => write(path.join(s.stub, 'codex'), `#!/bin/sh\necho "$*" >> "${probes}"\n${body}\n`, 0o755);
   const calls = (): string[] => (existsSync(probes) ? readFileSync(probes, 'utf8').trim().split('\n').filter((l) => l !== '') : []);
   const agent = path.join(s.stub, 'agent');
-  const go = (args: string[], tty: boolean) => runStep(s, { cmd: 'start', args: ['-p', '1', ...args], tty });
+  const go = (args: string[], tty: boolean, input?: string) => runStep(s, { cmd: 'start', args: ['-p', '1', ...args], tty, ...(input !== undefined ? { input } : {}) });
+  const agentLog = path.join(s.root, 'agent.log');
+  const agentRan = (): boolean => existsSync(agentLog);
+  const ask = /Start anyway\? \[y\/N\]/;
   const lineRe = /^(?:⚠ )?reviewer codex: /gm;
   codex('echo "Logged in using an invented method" >&2; exit 0');
   const a = go(['--auto', '--agent-command', agent], true);
@@ -300,19 +303,47 @@ test('gsdt-start --auto: the reviewer line once before a real launch; none for p
   assert.match(a.out, /^reviewer codex: ready$/m);
   assert.ok(a.out.indexOf('reviewer codex: ready') < a.out.indexOf('opening claude session'), 'before the launch');
   assert.deepEqual(calls(), ['login status'], 'the probe ran once');
-  // signed out: said, with the fix, and the launch still happens
+  assert.doesNotMatch(a.out, ask, 'ready: no question');
+  // signed out: said, with the fix, then one question; yes launches
   codex('echo "Not logged in" >&2; exit 1');
-  const b = go(['--auto', '--agent-command', agent], true);
+  rmSync(agentLog, { force: true });
+  const b = go(['--auto', '--agent-command', agent], true, 'y\n');
   assert.equal(b.rc, 5, b.out);
   assert.match(b.out, /^⚠ reviewer codex: signed out — .*codex login/m);
   assert.equal((b.out.match(lineRe) ?? []).length, 1, b.out);
+  assert.equal((b.out.match(new RegExp(ask, 'g')) ?? []).length, 1, b.out);
+  assert.ok(b.out.indexOf('Start anyway?') > b.out.indexOf('⚠ reviewer codex'), 'asked after the line');
+  assert.ok(agentRan(), 'yes: launched');
+  assert.match(readFileSync(agentLog, 'utf8'), /^lock: free$/m, 'the lock was released before the launch');
   assert.equal(calls().length, 2);
+  // no (and the default: an empty line, end of input): not launched, the worktree kept, how to start it later
+  for (const typed of ['n\n', '\n', '\x04']) {
+    rmSync(agentLog, { force: true });
+    const c = go(['--auto', '--agent-command', agent], true, typed);
+    assert.equal(c.rc, 1, `${JSON.stringify(typed)}: ${c.out}`);
+    assert.match(c.out, ask);
+    assert.match(c.out, /^• not launched: the worktree is ready; start it later:  .*gsdt-flow/m, c.out);
+    assert.doesNotMatch(c.out, /opening claude session/);
+    assert.equal(agentRan(), false, `${JSON.stringify(typed)}: the agent never ran`);
+  }
+  assert.ok(readdirSync(s.wtdir).some((d) => d.startsWith('phase-1-')), 'the worktree is kept');
+  assert.equal(calls().length, 5, 'one probe per gsdt-start');
+  // unclear answer: said, no question, launched
+  codex('echo "something else" >&2; exit 0');
+  rmSync(agentLog, { force: true });
+  const u = go(['--auto', '--agent-command', agent], true);
+  assert.equal(u.rc, 5, u.out);
+  assert.match(u.out, /^⚠ reviewer codex: the sign-in check gave no clear answer/m);
+  assert.doesNotMatch(u.out, ask, 'unknown: no question');
+  assert.ok(agentRan());
+  assert.equal(calls().length, 6);
+  codex('echo "Not logged in" >&2; exit 1');
   // print-only, no terminal, no --auto: no line, no probe
   for (const [args, tty] of [[['--auto', '--no-launch'], true], [['--auto', '--agent-command', agent], false], [['--agent-command', agent], true], [['--flow', '--agent-command', agent], true]] as const) {
     const r = go([...args], tty);
     assert.doesNotMatch(r.out + r.err, /reviewer codex/, `${args.join(' ')} tty=${tty}`);
   }
-  assert.equal(calls().length, 2, 'no other probe');
+  assert.equal(calls().length, 6, 'no other probe');
 });
 
 test('automatic flow is explicit and overrides the configured discuss mode', () => {
@@ -361,6 +392,8 @@ test('a Codex flow session, watched: restarted fresh on fresh= once the turn end
     mkdirSync(dir, { recursive: true });
     const fake = path.join(dir, 'codex');
     write(fake, FAKE_CODEX, 0o755);
+    // the reviewer of a Codex session is claude: a signed-in stub that logs each probe (never a real one)
+    write(path.join(s.stub, 'claude'), `#!/bin/sh\necho "$*" >> "${dir}/probes.log"\necho '{"loggedIn": true}'; exit 0\n`, 0o755);
     const hookFile = path.join(s.root, 'codex-hooks.json');
     const bin = path.join(PKG, 'bin');
     const h = (c: string) => [{ hooks: [{ type: 'command', command: c }] }];
@@ -376,13 +409,17 @@ test('a Codex flow session, watched: restarted fresh on fresh= once the turn end
     });
     const argv = existsSync(`${dir}/argv.log`) ? readFileSync(`${dir}/argv.log`, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]) : [];
     const ls = (d: string) => (existsSync(d) ? readdirSync(d).filter((f) => f.endsWith('.json')) : []);
-    return { r, argv, notes: ls(path.join(cfg, 'gsd/sessions')), records: ls(path.join(cfg, 'gsd/flow-fresh')) };
+    const probes = existsSync(`${dir}/probes.log`) ? readFileSync(`${dir}/probes.log`, 'utf8').trim().split('\n').filter((l) => l !== '') : [];
+    return { r, argv, probes, notes: ls(path.join(cfg, 'gsd/sessions')), records: ls(path.join(cfg, 'gsd/flow-fresh')) };
   };
   const a = run('restart');
   assert.equal(a.r.rc, 7, a.r.out);
   assert.match(a.r.out, /starts in a fresh Codex session: gsdt-start closes this window/);
   assert.match(a.r.out, /▶ a fresh codex session for step plan, on gpt-new…/);
   assert.equal(a.argv.length, 2, 'started twice');
+  assert.deepEqual(a.probes, ['auth status --json'], 'the reviewer probe ran once per gsdt-start, never again at the restart');
+  assert.match(a.r.out, /^reviewer claude: ready$/m);
+  assert.equal((a.r.out.match(/reviewer claude/g) ?? []).length, 1, 'one reviewer line across the restart');
   assert.ok(!(a.argv[0] as string[]).includes('--model'));
   assert.deepEqual((a.argv[1] as string[]).slice(-3, -1), ['--model', 'gpt-new'], 'the model fresh= named');
   assert.match((a.argv[0] as string[]).at(-1) as string, /^\$gsdt-flow 1 --auto /, 'automatic from launch');

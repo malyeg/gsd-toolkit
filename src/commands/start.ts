@@ -34,6 +34,7 @@ import {
   migrateRefuse,
   originLacks,
   phaseBranch,
+  readStdinLine,
   releaseLock,
   workflowFlag,
   workflowFlagInConfig,
@@ -973,8 +974,21 @@ function run(argv: string[]): number | Promise<number> {
   const NEXT = providerRender(DEST, ...ARGV);
   const haveAgent = commandOnPath(AGENT_COMMAND) !== null;
   if (LAUNCH && isatty(0) && isatty(1) && haveAgent) {
-    // a long run: say now whether its reviewer can run (one line, never a stop)
-    if (AUTO) err(`${reviewerLine(reviewerReadiness(DEST, PROVIDER))}\n`);
+    // a long run: say now whether its reviewer can run, once per gsdt-start (a supervised restart never asks again);
+    // a reviewer that cannot run asks once, while the lock is held and before the terminal is handed over
+    if (AUTO) {
+      const rr = reviewerReadiness(DEST, PROVIDER, { env: process.env, cwd: DEST });
+      err(`${reviewerLine(rr)}\n`);
+      if (rr.state === 'not-ready') {
+        out('Start anyway? [y/N] ');
+        const a = (readStdinLine() ?? '').trim().toLowerCase();
+        if (a !== 'y' && a !== 'yes') {
+          out('\n');
+          out(`• not launched: the worktree is ready; start it later:  ${NEXT}\n`);
+          return 1;
+        }
+      }
+    }
     out('\n');
     out(`▶ opening ${PROVIDER} session in ${DEST}…\n`);
     // bash `exec`'d the agent: release the lock first (a session can last hours), then hand the terminal over.

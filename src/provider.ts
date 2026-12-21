@@ -231,11 +231,13 @@ const PROBE_ARGV: Record<string, string[]> = { claude: ['auth', 'status', '--jso
  * custom have no probe). The answers counted are the ones confirmed by hand (2026-12-21,
  * Claude Code 2.1.353, codex-cli 0.179.0): `claude auth status --json` prints JSON whose `loggedIn`
  * is true (exit 0) or false (exit 1); `codex login status` prints "Logged in using …" (exit 0) or
- * "Not logged in" (exit 1), on stderr.
+ * "Not logged in" (exit 1), on stderr; every line is read, and a line that contradicts the answer, or a
+ * "Logged in using" with no method after it, is `unknown`.
+ * The program is resolved once with the caller's environment and folder (`o.env`, `o.cwd`), and that path runs.
  * The probe: a fixed argv, stdin closed, a neutral folder (never the repo, and PWD says the same),
  * output captured and bounded, 5 seconds at most.
  */
-export function reviewerReadiness(repo: string, session: string, o: { timeoutMs?: number } = {}): ReviewerReadiness {
+export function reviewerReadiness(repo: string, session: string, o: { timeoutMs?: number; env?: NodeJS.ProcessEnv; cwd?: string } = {}): ReviewerReadiness {
   const rv = reviewerFor(repo, session);
   const r = (state: ReviewerReadiness['state'], why: string): ReviewerReadiness => ({ reviewer: rv.reviewer, state, why, warning: rv.warning });
   if (rv.reviewer === '') return r('not-ready', REVIEWER_WHY.ambiguous);
@@ -243,13 +245,15 @@ export function reviewerReadiness(repo: string, session: string, o: { timeoutMs?
   if (!reviewerKnown(rv.reviewer)) return r('not-ready', REVIEWER_WHY.invalid);
   const argv = PROBE_ARGV[rv.reviewer];
   if (argv === undefined) return r('unknown', REVIEWER_WHY.noProbe);
-  if (commandOnPath(rv.reviewer) === null) return r('not-ready', REVIEWER_WHY.missing);
+  // resolved once, with the caller's PATH and folder; that absolute path is what runs
+  const exe = commandOnPath(rv.reviewer, { env: o.env ?? process.env, cwd: o.cwd ?? process.cwd() });
+  if (exe === null) return r('not-ready', REVIEWER_WHY.missing);
   const cwd = tmpdir();
-  const env: NodeJS.ProcessEnv = { ...process.env, PWD: cwd };
+  const env: NodeJS.ProcessEnv = { ...(o.env ?? process.env), PWD: cwd };
   delete env.OLDPWD;
   let p;
   try {
-    p = spawnSyncX(rv.reviewer, argv, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: o.timeoutMs ?? PROBE_TIMEOUT_MS, maxBuffer: PROBE_MAX_BYTES, killSignal: 'SIGKILL' });
+    p = spawnSyncX(exe, argv, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: o.timeoutMs ?? PROBE_TIMEOUT_MS, maxBuffer: PROBE_MAX_BYTES, killSignal: 'SIGKILL' });
   } catch {
     return r('unknown', REVIEWER_WHY.unclear);
   }
@@ -273,9 +277,13 @@ function reviewerStatusAnswer(reviewer: string, status: number | null, stdout: s
     return '';
   }
   if (reviewer === 'codex') {
-    const first = `${stdout}\n${stderr}`.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== '') ?? '';
-    if (/^Logged in using\b/.test(first) && status === 0) return 'in';
-    if (/^Not logged in$/.test(first) && status === 1) return 'out';
+    // every non-empty line counts: one that contradicts the others makes the answer unclear
+    const lines = `${stdout}\n${stderr}`.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '');
+    const usingAny = lines.some((l) => /^Logged in using\b/.test(l));
+    const usingMethod = lines.some((l) => /^Logged in using\s+\S/.test(l));
+    const notIn = lines.some((l) => /not logged in/i.test(l));
+    if (status === 0 && usingMethod && !notIn) return 'in';
+    if (status === 1 && lines.includes('Not logged in') && !usingAny) return 'out';
   }
   return '';
 }

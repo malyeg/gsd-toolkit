@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import path from 'node:path';
 import { test } from 'node:test';
 import { uiCodeState } from '../../src/ui.ts';
+import { flowNext } from '../../src/commands/flow-next.ts';
 import {
   PKG, count, env, git, gitAt, gsdt, lf, lines, read, run, tmp, touch, vals, write,
 } from './g1-helpers.ts';
@@ -813,4 +814,20 @@ test('--reviewer: a standalone diagnostic — reviewer=, state=, why=; no step, 
   assert.equal(lines(read(path.join(bin, 'calls.log'))).length, 2, 'a refused call runs no probe');
   assert.match(gsdt('flow-next', ['--help']).stdout, /--reviewer/, 'the usage names it');
   assert.equal(status(), before);
+  // the caller's environment and folder: flowNext(argv, env, cwd) probes with them, never with the process's
+  const procBin = tmp('rvproc');
+  write(path.join(procBin, 'codex'), '#!/bin/sh\necho "Not logged in" >&2; exit 1\n');
+  chmodSync(path.join(procBin, 'codex'), 0o755);
+  const callerDir = tmp('rvcaller');
+  const callerHome = tmp('rvhome');
+  write(path.join(callerDir, 'relbin', 'codex'), `#!/bin/sh\nif [ "$HOME" = "${callerHome}" ]; then echo "Logged in using caller-home" >&2; exit 0; fi\necho "Not logged in" >&2; exit 1\n`);
+  chmodSync(path.join(callerDir, 'relbin', 'codex'), 0o755);
+  const savedPath = process.env.PATH;
+  process.env.PATH = [procBin, savedPath ?? ''].join(path.delimiter);
+  try {
+    const o = flowNext(['7', '--repo', R, '--reviewer'], { ...process.env, PATH: ['relbin', savedPath ?? ''].join(path.delimiter), HOME: callerHome, GSD_SESSION_PROVIDER: 'claude' }, callerDir);
+    assert.equal(o.stdout, 'reviewer=codex\nstate=ready\nwhy=signed in\n', o.stderr);
+  } finally {
+    process.env.PATH = savedPath;
+  }
 });

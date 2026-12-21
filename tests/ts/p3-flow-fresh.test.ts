@@ -236,7 +236,7 @@ test('freshSettings: env wins over codex_exec_model; 0/off/default/bad = none', 
 });
 
 /** a Codex rollout log: a turn_context, a flow-next call + output, token counts */
-function rollout(o: { tokens?: number; model?: string; flowOut?: string; typedAfter?: boolean; json?: boolean; pad?: number; real?: boolean; manual?: boolean; reviewerAfter?: boolean } = {}): string {
+function rollout(o: { tokens?: number; model?: string; flowOut?: string; typedAfter?: boolean; json?: boolean; pad?: number; real?: boolean; manual?: boolean; reviewerAfter?: boolean; after?: { cmd: string; out: string } } = {}): string {
   const L = (type: string, payload: unknown) => JSON.stringify({ timestamp: '2026-12-12T10:00:00Z', type, payload });
   const lines = [L('session_meta', { id: 's', cwd: '/x' }), L('turn_context', { model: o.model ?? 'gpt-a' })];
   lines.push(L('event_msg', { type: 'user_message', message: '$gsdt-flow 7' }));
@@ -257,6 +257,10 @@ function rollout(o: { tokens?: number; model?: string; flowOut?: string; typedAf
     // the reviewer diagnostic run after it (it never carries --auto): it must not hide the fresh= above
     lines.push(L('response_item', { type: 'function_call', name: 'exec_command', call_id: 'c3', arguments: JSON.stringify({ cmd: 'gsdt-flow-next 7 --reviewer' }) }));
     lines.push(L('response_item', { type: 'function_call_output', call_id: 'c3', output: 'reviewer=claude\nstate=ready\nwhy=signed in\n' }));
+  }
+  if (o.after) {
+    lines.push(L('response_item', { type: 'function_call', name: 'exec_command', call_id: 'c4', arguments: JSON.stringify({ cmd: o.after.cmd }) }));
+    lines.push(L('response_item', { type: 'function_call_output', call_id: 'c4', output: o.after.out }));
   }
   for (let i = 0; i < (o.pad ?? 0); i++) lines.push(L('response_item', { type: 'reasoning', text: 'x'.repeat(1000) }));
   lines.push(L('event_msg', { type: 'token_count', info: { total_token_usage: { input_tokens: 999_999 }, last_token_usage: { input_tokens: o.tokens ?? 19_403, cached_input_tokens: 0, output_tokens: 3 }, model_context_window: 258_400 } }));
@@ -283,6 +287,17 @@ test('the Codex log: the context size and model from its end; the last flow-next
   assert.deepEqual(lastFresh(rollout({ flowOut: '{"phase":"7","step":"plan","fresh":"plan","fresh_model":"gpt-z"}\n' })), { step: 'plan', model: 'gpt-z', typedAfter: false });
   assert.deepEqual(lastFresh(rollout({ flowOut: 'step=plan\nfresh=plan\n', reviewerAfter: true })), { step: 'plan', model: '', typedAfter: false }, 'a --reviewer call after fresh= keeps the restart signal');
   assert.equal(lastFresh(rollout({ reviewerAfter: true })), null, 'a --reviewer call alone is no flow-next output');
+  // the diagnostic is known by its answer, not by the words of the call
+  assert.deepEqual(
+    lastFresh(rollout({ flowOut: 'step=plan\nrun=x\n', after: { cmd: 'gsdt-flow-next 7 --auto  # after --reviewer', out: 'step=execute\nfresh=execute\nrun=/gsd-execute-phase 7\n' } })),
+    { step: 'execute', model: '', typedAfter: false },
+    'a next-step call whose text mentions --reviewer still counts',
+  );
+  assert.deepEqual(
+    lastFresh(rollout({ flowOut: 'step=plan\nfresh=plan\n', after: { cmd: "gsdt-flow-next 7 '--reviewer'", out: 'reviewer=claude\nstate=not-ready\nwhy=signed out\n' } })),
+    { step: 'plan', model: '', typedAfter: false },
+    'a quoted --reviewer call never hides the fresh= before it',
+  );
   // freshRestart: only stopped turns with a matching transcript marker
   const tr = rollout({ flowOut: 'step=plan\nfresh=plan\n' });
   const note = (state: SessionNote['state'], transcript = tr): SessionNote => ({ id: 'n', title: '', cwd: '/x', top: '/x', main: '/x', state, since: 1, updated: 1, last: '', transcript, pid: 0, provider: 'codex' });

@@ -34,7 +34,7 @@ same command resumes a half-finished phase after a crash or a `/clear`.
 
 - **Default:** Run one current workflow step. Finish its required work, including its helpers and evidence. Report the result and the next step, then end the turn. Running the skill again resumes from the phase artifacts.
 - **`--auto`:** Run successive workflow steps until a required owner decision, a blocker, or `step=done`. Continue after a decision only when the owner supplies it. The flag applies to this invocation and its automatic session handoffs. A new invocation without the flag runs one step.
-  First, unless `--dry-run`, run `gsdt-flow-next <N> --reviewer` once, before the first next-step query; never at a later handoff. `state=not-ready`: tell the user and ask now. `state=unknown`: say so and go on.
+  Unless `--dry-run`, first in each session: `gsdt-flow-next <N> --reviewer`. `state=not-ready`: tell the user who, why, fix, in one line; `unknown`: say so. Never ask or stop for it; `fresh=` still ends the turn.
 - **`--dry-run`:** Show the remaining steps and stop, even if `--auto` is present.
 
 For example, `/gsdt-flow 7` runs the current step for phase 7. If it completes planning, report that review is next and stop. `/gsdt-flow 7 --auto` can start that review immediately and must still present its findings to the owner.

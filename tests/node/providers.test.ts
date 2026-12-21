@@ -1370,6 +1370,15 @@ describe('reviewerReadiness: is the reviewer signed in here, now (a local check 
       ['codex', `echo '{"loggedIn": false}'; exit 0`],
       ['codex', 'echo "Logged in" >&2; exit 0'],
       ['claude', `echo "error: unrecognized subcommand 'status'" >&2; exit 2`],
+      // a truncated line: no sign-in method after "using"
+      ['claude', 'echo "Logged in using" >&2; exit 0'],
+      ['claude', 'echo "Logged in using   " >&2; exit 0'],
+      // a contradiction, in both orders and with both exit codes: never ready, never signed out
+      ['claude', 'echo "Logged in using x" >&2; echo "Not logged in" >&2; exit 0'],
+      ['claude', 'echo "Not logged in" >&2; echo "Logged in using x" >&2; exit 0'],
+      ['claude', 'echo "Logged in using x" >&2; echo "Not logged in" >&2; exit 1'],
+      ['claude', 'echo "Not logged in" >&2; echo "Logged in using x" >&2; exit 1'],
+      ['claude', 'echo "Logged in using x"; echo "warning: not logged in to the store" >&2; exit 0'],
       ['claude', 'echo "Logged in using x" >&2; exit 1'],
       ['claude', 'echo "Not logged in" >&2; exit 0'],
       ['claude', 'exit 0'],
@@ -1425,5 +1434,33 @@ describe('reviewerReadiness: is the reviewer signed in here, now (a local check 
     assert.ok(!seen.includes(r.R), seen);
     assert.match(seen, /stdin=closed/);
     assert.deepEqual(r.calls.map((l) => l.split(' ').slice(1).join(' ')), ['login status']);
+  });
+  it('the caller environment: a relative PATH entry is found from the caller folder, and the probe sees the caller HOME and PATH', () => {
+    // the test process: a PATH whose codex says signed out, and another HOME
+    const procBin = path.join(root, 'proc-bin');
+    stubExe(procBin, 'codex', 'echo "Not logged in" >&2; exit 1', 'exit 1');
+    const procHome = path.join(root, 'proc-home');
+    mkdirSync(procHome, { recursive: true });
+    const R = path.join(root, 'caller-repo');
+    mkdirSync(R, { recursive: true });
+    // the caller: its own folder with a relative bin, its own HOME and a marker
+    const callerDir = path.join(root, 'caller');
+    const callerHome = path.join(root, 'caller-home');
+    mkdirSync(callerHome, { recursive: true });
+    stubExe(
+      path.join(callerDir, 'relbin'),
+      'codex',
+      `printf 'home=%s\\npath=%s\\n' "$HOME" "$PATH" > "${callerDir}/seen.txt"; if [ "$HOME" = "${callerHome}" ] && [ "$GSDT_TEST_MARK" = "m-17" ]; then echo "Logged in using $GSDT_TEST_MARK" >&2; exit 0; fi; echo "Not logged in" >&2; exit 1`,
+      'exit 1',
+    );
+    const callerEnv: NodeJS.ProcessEnv = { PATH: `relbin${path.delimiter}/usr/bin${path.delimiter}/bin`, HOME: callerHome, GSDT_TEST_MARK: 'm-17' };
+    const r = withEnv({ PATH: procBin, HOME: procHome, GSDT_TEST_MARK: undefined }, () => reviewerReadiness(R, 'claude', { env: callerEnv, cwd: callerDir }));
+    assert.deepEqual([r.reviewer, r.state, r.why], ['codex', 'ready', REVIEWER_WHY.ready]);
+    const seen = rd(path.join(callerDir, 'seen.txt'));
+    assert.match(seen, new RegExp(`^home=${callerHome}$`, 'm'));
+    assert.match(seen, /^path=relbin:/m);
+    // the same caller env from another folder: the relative entry finds nothing
+    const elsewhere = withEnv({ PATH: procBin, HOME: procHome }, () => reviewerReadiness(R, 'claude', { env: callerEnv, cwd: root }));
+    assert.deepEqual([elsewhere.state, elsewhere.why], ['not-ready', REVIEWER_WHY.missing]);
   });
 });

@@ -385,7 +385,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // the reviewer diagnostic (docs/plan-phase-speed.md §2): who reviews and whether it is signed in
   // here, now. No step, no review prepared, nothing written.
   if (reviewerCheck) {
-    const rr = reviewerReadiness(REPO, sessionProvider(env));
+    const rr = reviewerReadiness(REPO, sessionProvider(env), { env, cwd });
     so.push(`reviewer=${rr.reviewer}\nstate=${rr.state}\nwhy=${rr.why}\n`);
     throw new Stop(0);
   }
@@ -777,7 +777,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       }
     }
     if (gstep === 'ui-check' || gstep === 'ui-look') {
-      const why = gstep === 'ui-look' ? gwhy : 'after the check';
+      let why = gstep === 'ui-look' ? gwhy : 'after the check';
       // a required live audit not yet current: collect it on the same build as the look (docs/plan-phase-speed.md §4).
       // Timing words only: uiGate still opens ux-audit after the look, and every gate keeps its order.
       // --all previews this while the check is open, so it says "after a passed check".
@@ -785,6 +785,11 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       const auditWords = auditOpen === null || auditOpen.problem === '' ? ''
         : isFile(auditOpen.file) ? `bring the live audit up to date on this same build (gsdt-screens audit ${N}; its part says when it must be a full one)`
         : `a fresh reviewer's full independent live audit of this same build (gsdt-screens audit ${N})`;
+      // a bad look line: uiGate's words say "fix the page, then check again"; with the audit sentence the note gives
+      // one order instead (here only: uiGate's answer keeps its words for the finish gate and gsdt-ui status)
+      if (auditWords !== '' && gstep === 'ui-look' && gstate === 'bad') {
+        why = `${P}-UI-LOOK.md has a line marked bad — record the bad lines, finish the look and the live audit on this build, then fix the page and check again`;
+      }
       const badLine = auditWords === '' ? 'A bad line means: fix the page and check again'
         : `A bad line means: record it, finish both reports, then fix the page and check again. This phase also needs a live audit: after a passed check, collect this look and ${auditWords} before changing the build; for the audit, ${partLoadText('gsdt-design', 'audit')}`;
       emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: ${uxLoad('review')}: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. ${badLine}`);

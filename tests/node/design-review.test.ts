@@ -412,6 +412,30 @@ test('the audit names capture, code and probes; the command prints the record to
   assert.match(flow, /^step=ux-audit\nrun=gsdt-screens audit 5\nthen=commit \S+\nnote=stale review \(changed: capture, code; full review\)\. Retest changes/m);
 });
 
+test('a capture line that does not match the check, with the inputs unchanged: full review, no input named', () => {
+  const { repo, dir, file, call } = setup();
+  uiFixCheck(dir, '05');
+  uiFixLook(dir, '05');
+  call('audit');
+  const f = file('UX-AUDIT');
+  complete(f);
+  assert.equal(inspectReview(repo, dir, '05', 'audit').problem, '');
+  const good = readFileSync(f, 'utf8');
+  const noSource = (t: string) => t.split('\n').filter(l => !l.startsWith('source:')).join('\n');
+  const cases: Record<string, string> = {
+    'no source lines, the capture line removed': noSource(good).replace(/^capture: cap1\n/m, ''),
+    'the capture line twice': good.replace(/^capture: cap1$/m, 'capture: cap1\ncapture: cap1'),
+    'a corrupt record and a wrong capture': good.replace(/^source: layout .*$/m, 'source: layout [not json').replace(/^capture: cap1$/m, 'capture: cap9'),
+  };
+  for (const [name, text] of Object.entries(cases)) {
+    write(f, text);
+    const p = inspectReview(repo, dir, '05', 'audit').problem;
+    assert.match(p, /^stale review \(the capture line does not match the check; full review\)\. Retest changes before updating inputs: [0-9a-f]{64} and capture: cap1$/, name);
+    assert.doesNotMatch(p, /changed:|added:|removed:/, name);
+    assert.ok(!p.includes('|'), name);
+  }
+});
+
 test('a stale spec keeps its own message, alone and with stale inputs', () => {
   const { repo, dir, file, call } = setup();
   call('validate');
@@ -474,6 +498,27 @@ test('the look note asks for the live audit of the same build only with a requir
   uiFixLook(dir, '05');
   assert.equal(stepNote(repo, 'ui-look'), undefined, 'the look complete: no look step');
   assert.match(stepNote(repo, 'ux-audit') ?? '', /missing 05-UX-AUDIT\.md/);
+});
+
+test('a real bad look line with a required audit: one order — record, finish the look and the audit on this build, then fix', () => {
+  const OLD_BAD = '05-UI-LOOK.md has a line marked bad — fix the page, then check again';
+  const plain = setup();
+  noReview(plain.file);
+  uiFixCheck(plain.dir, '05');
+  uiFixLook(plain.dir, '05', '', 'bad');
+  assert.match(uiGate(plain.repo, plain.dir, '05'), /^ui-look\|bad\|/);
+  assert.equal(stepNote(plain.repo, 'ui-look'), OLD_BAD + LOOK_BODY, 'no review required: byte for byte');
+
+  const { repo, dir } = setup();
+  uiFixCheck(dir, '05');
+  uiFixLook(dir, '05', '', 'bad');
+  const gate = uiGate(repo, dir, '05');
+  assert.equal(gate, `ui-look|bad|${OLD_BAD}`, "uiGate's answer is unchanged");
+  const note = stepNote(repo, 'ui-look') ?? '';
+  const audit = note.indexOf('This phase also needs a live audit');
+  assert.ok(audit > 0, note);
+  assert.ok(!note.slice(0, audit).includes('fix the page, then check again'), note);
+  assert.equal(note, sameBuild('05-UI-LOOK.md has a line marked bad — record the bad lines, finish the look and the live audit on this build, then fix the page and check again' + LOOK_BODY, NEW_AUDIT));
 });
 
 test('under --all with the check still open, the previewed look note says after a passed check, never now', () => {

@@ -232,10 +232,20 @@ means no reviewer resolves, its program is missing, or its own status command
 says signed out; `unknown` covers `agy` and `custom` (no check), a timeout and
 any unclear answer. The check is local only: `claude auth status --json` or
 `codex login status`, run with stdin closed, in a neutral folder, for at most
-five seconds. `gsdt-start --auto` prints the same answer as one line on stderr
-before it opens a session in a terminal, and never cancels the launch. The
-`gsdt-flow` skill runs it once at the start of an `--auto` run. Every review
-rule above still applies when the review runs.
+five seconds. The program is found once, with the caller's PATH and folder,
+and that path runs with the caller's environment. A status answer counts only
+when every line agrees with its exit code; a truncated or contradictory one is
+`unknown`. `gsdt-start --auto` prints the same answer as one line on stderr
+before it opens a session in a terminal. On `not-ready` it then asks once,
+`Start anyway? [y/N]`, before the session opens: no (the default, also at end
+of input) leaves the worktree ready, prints how to start it later and exits 1;
+yes opens the session. `ready` and `unknown` never ask, and a print-only start,
+no terminal or a start without `--auto` stays as it was. A watched Codex
+session that restarts fresh is not checked or asked again. The `gsdt-flow`
+skill in an `--auto` run (not `--dry-run`) runs the check first in each session,
+handoffs included: on `not-ready` it tells the user who, why and the fix in one
+line and goes on, never asking or stopping; on `unknown` it says so and goes
+on. Every review rule above still applies when the review runs.
 
 The reviewer is never meant to be the builder's own AI. `reviewerFor`
 (`src/provider.ts`) is the one answer to who reviews; the plan review, the gap

@@ -218,11 +218,17 @@ const FRESH_LINE = /(?:^|\n)fresh=([A-Za-z0-9._-]+)(?:[ \t]+model=([A-Za-z0-9._:
 const FRESH_JSON = /"fresh":"([A-Za-z0-9._-]+)"(?:,"fresh_model":"([^"\\]*)")?(?:,"fresh_ui":"(yes|no)")?/;
 type FreshMarker = { step: string; model: string; ui?: string };
 
+/** an output that is `gsdt-flow-next --reviewer`'s answer: its reviewer=, state= and why= lines, and no step= or fresh= */
+function reviewerDiag(t: string): boolean {
+  const has = (k: string): boolean => new RegExp(`^\\s*${k}=`, 'm').test(t);
+  return has('reviewer') && has('state') && has('why') && !has('step') && !has('fresh') && !/"(?:step|fresh)"\s*:/.test(t);
+}
+
 /**
  * The last gsdt-flow-next output in a Codex log, read from its end: the `fresh=` it holds, and
  * whether the user typed anything after it. null = no gsdt-flow-next output in the window, or its
- * last one holds no `fresh=`. Text is matched, never printed. A `gsdt-flow-next … --reviewer` call
- * (the reviewer diagnostic) is no flow-next output here.
+ * last one holds no `fresh=`. Text is matched, never printed. The reviewer diagnostic's answer
+ * (`reviewerDiag`, by its shape, whatever the call's words) is no flow-next output here.
  */
 export function lastFresh(file: string): (FreshMarker & { typedAfter: boolean }) | null {
   const lines = codexLogTail(file, 4 << 20);
@@ -236,11 +242,13 @@ export function lastFresh(file: string): (FreshMarker & { typedAfter: boolean })
     if (id === '') return;
     if (CALL.has(String(p.type))) {
       const input = asText(p.arguments) + asText(p.input) + asText(p.action);
-      // `--reviewer` is a diagnostic, not a next-step query: it must never hide the fresh= before it
-      if (/\bgsdt-flow-next\b/.test(input) && !/\s--reviewer(?=[\s"'\\]|$)/.test(input)) calls.set(id, /\s--auto(?=[\s"'\\]|$)/.test(input));
+      if (/\bgsdt-flow-next\b/.test(input)) calls.set(id, /\s--auto(?=[\s"'\\]|$)/.test(input));
     } else if (CALL_OUT.has(String(p.type)) && calls.has(id)) {
+      const t = outText(p.output);
+      // the reviewer diagnostic (`--reviewer`), known by its answer: no next-step answer, it never hides the fresh= before it
+      if (reviewerDiag(t)) return;
       last = i;
-      text = calls.get(id) ? outText(p.output) : '';
+      text = calls.get(id) ? t : '';
     }
   });
   if (last < 0) return null;

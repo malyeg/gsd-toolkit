@@ -208,11 +208,13 @@ export type R = { out: string; err: string; rc: number };
 
 const PTY = `
 import os, pty, sys
-cwd = sys.argv[1]; argv = sys.argv[2:]
+cwd = sys.argv[1]; typed = sys.argv[2]; argv = sys.argv[3:]
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(cwd)
     os.execvp(argv[0], argv)
+if typed:
+    os.write(fd, typed.encode())
 buf = b''
 while True:
     try:
@@ -232,7 +234,7 @@ export type Step = {
   args: string[] | ((s: Side) => string[]);
   cwd?: (s: Side) => string;
   env?: Record<string, string | undefined> | ((s: Side) => Record<string, string | undefined>);
-  /** text for the command's stdin (default: nothing) */
+  /** text for the command's stdin (default: nothing); with tty, typed into the terminal at the start */
   input?: string;
   /** run under a pseudo terminal (stdout and stderr come back merged) */
   tty?: boolean;
@@ -253,7 +255,7 @@ export function runStep(s: Side, st: Step): R {
   const env = envFor(s, ex);
   const bin = path.join(s.pkg, 'bin', `gsdt-${st.cmd}`);
   if (st.tty) {
-    const r = spawnSync('python3', ['-c', PTY, cwd, bin, ...args], { env, encoding: 'utf8' });
+    const r = spawnSync('python3', ['-c', PTY, cwd, st.input ?? '', bin, ...args], { env, encoding: 'utf8' });
     return { out: (r.stdout ?? '').replace(/\r\n/g, '\n'), err: '', rc: r.status ?? -1 };
   }
   const r = spawnSync(bin, args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...(st.input !== undefined ? { input: st.input, stdio: ['pipe', 'pipe', 'pipe'] } : {}) });
