@@ -1,0 +1,265 @@
+// The REAL runner behind `gsdt-film run` (src/film-run.ts, docs/plan-film.md §3) in a real browser
+// and a real ffmpeg, against the pages in tests/fixtures/film/: a clean film (two parts, a sign-in
+// with a secret, two personas side by side, the seed), one scene per bad-take code F1–F7, a
+// --scene retake, and a seed that fails.
+//
+// Needs a folder with Playwright and its Chromium installed, and ffmpeg + ffprobe on PATH:
+//   GSD_PLAYWRIGHT_ROOT=<dir> node --test tests/node/film-browser.test.ts
+// Without either it SKIPS, exit 0. GSD_TEST_REQUIRE_BROWSER=1 turns a missing browser into a
+// failure; a missing ffmpeg fails only with GSD_TEST_REQUIRE_FFMPEG=1 too.
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { filmResultParse } from '../../src/film.ts';
+import type { FilmResult } from '../../src/film.ts';
+import { HOST_PLAYWRIGHT_ROOT, PKG, WIN, baseEnv, gitOk, gsdt, has, hasnt, initRepo, is, mkWork, ok, pathWith, read, run, startServer, w } from './g4-env.ts';
+import type { Env, Run, Server } from './g4-env.ts';
+
+const PWROOT = HOST_PLAYWRIGHT_ROOT;
+const NO_BROWSER: string | false =
+  PWROOT === '' ? 'GSD_PLAYWRIGHT_ROOT is not set (a folder with playwright installed)'
+    : !existsSync(path.join(PWROOT, 'node_modules/playwright/package.json')) && !existsSync(path.join(PWROOT, 'node_modules/@playwright/test/package.json')) ? `no playwright in ${PWROOT}/node_modules`
+      : false;
+if (NO_BROWSER !== false && process.env.GSD_TEST_REQUIRE_BROWSER === '1') throw new Error(`SKIP is a failure (GSD_TEST_REQUIRE_BROWSER=1): ${NO_BROWSER}`);
+const hasTool = (t: string): boolean => spawnSync(t, ['-version'], { stdio: 'ignore' }).status === 0;
+const NO_FFMPEG: string | false = !hasTool('ffmpeg') || !hasTool('ffprobe') ? 'ffmpeg and ffprobe are not on PATH' : false;
+if (NO_FFMPEG !== false && process.env.GSD_TEST_REQUIRE_FFMPEG === '1') throw new Error(`SKIP is a failure (GSD_TEST_REQUIRE_FFMPEG=1): ${NO_FFMPEG}`);
+const SKIP: string | false = NO_BROWSER !== false ? NO_BROWSER : NO_FFMPEG;
+if (SKIP !== false) process.stdout.write(`SKIP: ${SKIP}\n`);
+
+const BROWSERS = process.env.PLAYWRIGHT_BROWSERS_PATH
+  ?? (process.platform === 'darwin' ? path.join(homedir(), 'Library', 'Caches', 'ms-playwright')
+    : WIN ? path.join(process.env.LOCALAPPDATA ?? path.join(homedir(), 'AppData', 'Local'), 'ms-playwright')
+      : path.join(process.env.XDG_CACHE_HOME ?? path.join(homedir(), '.cache'), 'ms-playwright'));
+
+const W = mkWork('g4film-');
+const EMPTY_GLOBAL = path.join(W, 'global', 'node_modules');
+mkdirSync(EMPTY_GLOBAL, { recursive: true });
+const ENV: Env = baseEnv(W, { GSD_NPM_GLOBAL_ROOT: EMPTY_GLOBAL, PLAYWRIGHT_BROWSERS_PATH: BROWSERS, GSDT_FILM_PACE: 'fast', GSDT_FILM_STEP_MS: '2500' });
+ENV.PATH = pathWith(...(process.env.PATH ?? '').split(path.delimiter).filter((d) => d !== ''));
+// the browser's profile and the runner's work folder are made under TMPDIR: here, so a leftover is seen
+const TMP = path.join(W, 'tmp');
+mkdirSync(TMP, { recursive: true });
+ENV.TMPDIR = TMP;
+
+const R = path.join(W, 'clinic');
+const PD = path.join(R, '.planning/phases/03-rooms');
+const FFILE = path.join(PD, '03-FILM.md');
+const RFILE = path.join(PD, '03-FILM-RESULT.md');
+const FILMS = path.join(W, 'films');
+const SEEDLOG = path.join(W, 'seed.log');
+const SECRET = 'Orchard-plum-73';
+const MAIN = path.join(FILMS, '03 Rooms of the clinic.mp4');
+const OTHER = path.join(FILMS, '03 Rooms of the clinic - other cases.mp4');
+let PORT = 0;
+const servers: Server[] = [];
+
+const PERSONAS = `# Personas
+
+## People
+- Mona: front-desk lead at Green Valley Clinic — jobs: sets up the rooms; device: office computer; language: en
+- Karim: clinic manager — jobs: approves new rooms; device: laptop; language: en
+
+## World
+- clinic: Green Valley Clinic, 14 Garden Road
+- room: Garden Room, treatment room
+
+## Rules
+- never say: he, she
+`;
+
+const head = (seed: string): string => `# Film: 3 Rooms
+
+title: Rooms of the clinic
+url: http://127.0.0.1:${PORT}
+seed: ${seed}
+`;
+const ADD_A_ROOM = `### Scene: Add a room
+as: Mona
+start: /rooms/
+- say: Mona opens the rooms of Green Valley Clinic.
+- click: Add room
+- fill: Name = Garden Room
+- select: Type = Treatment room
+- click: Save
+- see: Garden Room
+- say: Mona sees "Garden Room" on the list.
+- click: Rooms by floor
+- see: Second floor
+`;
+const cleanFilm = (): string => `${head(`echo "$GSDT_FILM_PART:$GSDT_FILM_SCENE:$GSDT_FILM_URL" >> "${SEEDLOG}"`)}
+## Sign in: Mona
+start: /signin/
+- fill: Username = mona
+- fill: Password = {env:FILM_MONA_PASSWORD}
+- click: Sign in
+- see: Signed in as mona
+
+## Main
+story: Mona sets up the rooms of Green Valley Clinic.
+
+${ADD_A_ROOM}
+### Scene: Karim approves the room
+as: Mona, Karim
+fresh: yes
+start: /rooms/
+start[Karim]: /approvals/
+- say: Mona asks Karim to approve the new room.
+- [Karim] say: Karim opens the approvals.
+- [Karim] click: Approve
+- [Karim] see: approved by Karim
+- say: Mona sees that the room is approved.
+
+## Other cases
+story: What the clinic is kept from doing.
+
+### Scene: The same room twice
+as: Mona
+fresh: yes
+start: /rooms/
+- click: Add room
+- fill: Name = Consulting Room 1
+- click: Save
+- see: already exists
+- say: The same name is refused, with the reason.
+`;
+const bad = (title: string, start: string, steps: string): string => `### Scene: ${title}\nas: Mona\nstart: ${start}\n${steps}\n`;
+const badFilm = (): string => `${head('none the pages are static')}
+## Main
+story: Every way a take goes wrong.
+
+${bad('F1 a missing button', '/rooms/', '- say: Mona looks for the button.\n- click: Delete everything')}
+${bad('F2 test data', '/bad/testdata.html', '- say: Mona reads the patients.')}
+${bad('F3 a raw id', '/bad/uuid.html', '- say: Mona reads the booking.')}
+${bad('F4 a placeholder', '/bad/placeholder.html', '- say: Mona is welcomed.')}
+${bad('F5 an error', '/bad/error.html', '- say: Mona loads the report.\n- click: Load report\n- say: Mona reads it.')}
+${bad('F6 a spinner', '/bad/spinner.html', '- say: Mona waits for the schedule.')}
+${bad('F7 a caption that is not on screen', '/rooms/', '- say: Mona opens "Archived rooms".\n- hold: 200')}
+${ADD_A_ROOM}`;
+const retakeFilm = (quote: string): string => `${head('none the pages are static')}
+## Main
+story: Mona finds her way around the rooms.
+
+${ADD_A_ROOM}
+${bad('Open the floors', '/rooms/', `- say: Mona opens "${quote}".\n- click: Rooms by floor\n- see: Second floor`)}`;
+
+const film = (args: string[], env: Env = {}): Run => gsdt(ENV, 'gsdt-film', ['run', '3', ...args], { cwd: R, env: { GSD_PLAYWRIGHT_ROOT: PWROOT, ...env } });
+const result = (): FilmResult => filmResultParse(read(RFILE));
+const probe = (f: string): { seconds: number; streams: string[]; size: string } => {
+  const r = run(ENV, 'ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,width,height:format=duration', '-of', 'json', f]);
+  const j = JSON.parse(r.stdout) as { streams: Array<{ codec_type: string; width?: number; height?: number }>; format: { duration: string } };
+  const v = j.streams.find((s) => s.codec_type === 'video');
+  return { seconds: Number(j.format.duration), streams: j.streams.map((s) => s.codec_type), size: v ? `${v.width}x${v.height}` : '' };
+};
+const near = (label: string, got: number, want: number, tol: number): void => ok(`${label}: ${got.toFixed(2)} s, want ${want.toFixed(2)} ± ${tol}`, Math.abs(got - want) <= tol);
+const filmedSum = (r: FilmResult, part: 'main' | 'other'): number => r.scenes.filter((s) => s.part === part && s.filmed).reduce((a, s) => a + s.seconds, 0);
+const walk = (d: string): string[] => (existsSync(d) ? readdirSync(d, { recursive: true }).map(String) : []);
+const noChrome = (): void => {
+  const p = spawnSync('pgrep', ['-f', W], { encoding: 'utf8' });
+  ok(`no browser of this test is left running: ${p.stdout.trim()}`, (p.stdout ?? '').trim() === '');
+  is('no work folder is left behind', readdirSync(TMP).filter((f) => f.startsWith('gsdt-film-')).join(' '), '');
+};
+
+test('setup: the pages are served, the repo has phase 3 and its personas', { skip: SKIP }, async () => {
+  const s = await startServer(path.join(PKG, 'tests/fixtures/film'));
+  servers.push(s);
+  PORT = s.port;
+  initRepo(ENV, R);
+  w(path.join(R, '.gsd.conf'), `base = develop\ninstall = none\nfilm_dir = ${FILMS}\n`);
+  w(path.join(R, '.planning/ROADMAP.md'), '# Roadmap\n\n## Phase Details\n\n### Phase 3: Rooms\n**Goal:** g\n');
+  w(path.join(R, '.planning/PERSONAS.md'), PERSONAS);
+  w(path.join(PD, '.keep'), '');
+  gitOk(ENV, R, ['add', '-A']);
+  gitOk(ENV, R, ['commit', '-qm', 'init']);
+  gitOk(ENV, R, ['checkout', '-q', '-b', 'phase-3-rooms']);
+});
+
+test('a clean film: two videos, 1920x1080, the card and the scenes; the seed; two personas; the secret nowhere', { skip: SKIP }, () => {
+  w(FFILE, cleanFilm());
+  const missing = film([]);
+  is('a {env:…} that is not set: exit 3', missing.status, 3);
+  has('reason=env, naming the variable', missing.stderr, /reason=env: .*FILM_MONA_PASSWORD/);
+  const r = film([], { FILM_MONA_PASSWORD: SECRET });
+  is(`exit 0\n${r.out}`, r.status, 0);
+  const res = result();
+  is('status: clean', res.status, 'clean');
+  is('every scene filmed', res.scenes.map((s) => `${s.id}:${s.filmed}`).join(' '), 'add-a-room:true karim-approves-the-room:true the-same-room-twice:true');
+  for (const [f, part] of [[MAIN, 'main'], [OTHER, 'other']] as const) {
+    ok(`${f} exists`, existsSync(f));
+    const p = probe(f);
+    is(`${part}: one video stream, no audio`, p.streams.join(','), 'video');
+    is(`${part}: 1920x1080`, p.size, '1920x1080');
+    near(`${part}: the card and the scenes`, p.seconds, 4 + filmedSum(res, part), 0.6);
+    near(`${part}: the result's length`, res.videos.find((v) => v.part === part)?.seconds ?? 0, p.seconds, 0.2);
+    ok(`${part}: its sheet`, existsSync(path.join(FILMS, '.raw', '03', `${part}-sheet.png`)));
+    // the card and the scenes share every stream parameter: a reader never starts over at a join
+    hasnt(`${part}: no change of stream parameters at a join`, run(ENV, 'ffmpeg', ['-hide_banner', '-i', f, '-vf', 'showinfo', '-f', 'null', '-']).stderr, 'Reconfiguring filter graph');
+  }
+  ok('the scenes have a length', res.scenes.every((s) => s.seconds > 1));
+  has('one line per scene', r.stdout, /✔ add-a-room [0-9.]+ ?s/);
+  has('the last line says what to do', r.stdout, /look at the sheets? once: .*main-sheet\.png/);
+  // the seed: once per part, again for a fresh: yes scene that is not the part's first
+  is('the seed ran per part and for fresh: yes', read(SEEDLOG).trim(), [`main::http://127.0.0.1:${PORT}`, `main:karim-approves-the-room:http://127.0.0.1:${PORT}`, `other::http://127.0.0.1:${PORT}`].join('\n'));
+  // the secret
+  for (const [what, text] of [['stdout', r.stdout], ['stderr', r.stderr], ['the result file', read(RFILE)], ['the film dir\'s names', walk(FILMS).join('\n')]] as const) hasnt(`${what} never holds the secret`, text, SECRET);
+  ok('only the result file is written in the repo', gitOk(ENV, R, ['status', '--porcelain', '--untracked-files=all']).split('\n').filter((l) => l !== '').every((l) => /03-FILM(-RESULT)?\.md$/.test(l)));
+  noChrome();
+});
+
+test('one scene per bad-take code: each left out with its code, the good one filmed', { skip: SKIP }, () => {
+  w(FFILE, badFilm());
+  const r = film([]);
+  is(`exit 1\n${r.out}`, r.status, 1);
+  const res = result();
+  is('status: incomplete', res.status, 'incomplete');
+  const code = (id: string): string => res.scenes.find((s) => s.id === id)?.code ?? '?';
+  for (const [id, c] of [['f1-a-missing-button', 'F1'], ['f2-test-data', 'F2'], ['f3-a-raw-id', 'F3'], ['f4-a-placeholder', 'F4'], ['f5-an-error', 'F5'], ['f6-a-spinner', 'F6'], ['f7-a-caption-that-is-not-on-screen', 'F7']] as const) {
+    is(`${id}: left out with ${c} (${res.scenes.find((s) => s.id === id)?.why ?? ''})`, code(id), c);
+  }
+  ok('each why names the line', res.scenes.filter((s) => !s.filmed).every((s) => /^line [0-9]+/.test(s.why) && s.why.length <= 160));
+  is('the good scene is filmed', res.scenes.find((s) => s.id === 'add-a-room')?.filmed, true);
+  near('the video is the card and the good scene', probe(MAIN).seconds, 4 + filmedSum(res, 'main'), 0.6);
+  has('the summary names a code', r.stdout, /✖ f2-test-data — F2: /);
+  has('the last line says what to do', r.stdout, /gsdt-film run 3 --scene /);
+  noChrome();
+});
+
+test('--scene: a retake films that scene only and joins it with the earlier take', { skip: SKIP }, () => {
+  w(FFILE, retakeFilm('Archived floors'));
+  const first = film([]);
+  is(`exit 1\n${first.out}`, first.status, 1);
+  is('the floors are left out with F7', result().scenes.map((s) => `${s.id}:${s.filmed ? 'filmed' : s.code}`).join(' '), 'add-a-room:filmed open-the-floors:F7');
+  const raw = path.join(FILMS, '.raw', '03', 'add-a-room.mp4');
+  const before = statSync(raw).mtimeMs;
+  w(FFILE, retakeFilm('Rooms by floor'));
+  const r = film(['--scene', 'open-the-floors']);
+  is(`exit 0\n${r.out}`, r.status, 0);
+  hasnt('add-a-room was not filmed again', r.stdout, /✔ add-a-room [0-9]/);
+  is('…its raw take is the same file', statSync(raw).mtimeMs, before);
+  const res = result();
+  is('status: clean', res.status, 'clean');
+  is('both scenes filmed', res.scenes.map((s) => `${s.id}:${s.filmed}`).join(' '), 'add-a-room:true open-the-floors:true');
+  near('the video has both', probe(MAIN).seconds, 4 + filmedSum(res, 'main'), 0.6);
+  noChrome();
+});
+
+test('a seed that fails: exit 3 reason=seed, its last line', { skip: SKIP }, () => {
+  w(FFILE, retakeFilm('Rooms by floor').replace('seed: none the pages are static', 'seed: echo "starting"; echo "the clinic database is not running" >&2; exit 1'));
+  const r = film([]);
+  is(`exit 3\n${r.out}`, r.status, 3);
+  has('reason=seed and its last line', r.stderr, /reason=seed: .*the clinic database is not running/);
+  is('the result says error', result().status, 'error');
+  noChrome();
+});
+
+test('no Playwright: exit 3 reason=no-playwright', { skip: SKIP }, () => {
+  const r = film([], { GSD_PLAYWRIGHT_ROOT: undefined });
+  is(`exit 3\n${r.out}`, r.status, 3);
+  has('reason=no-playwright', r.stderr, 'reason=no-playwright');
+});
+
+test('teardown', { skip: SKIP }, () => {
+  for (const s of servers) s.stop();
+});

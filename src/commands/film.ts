@@ -69,10 +69,22 @@ fill:) is read from the environment and never written anywhere.
 
 It never commits.
 
-Exit: 0 done (run: every scene filmed); 1 refused, problems in the film file
-(check, run), or a scene was left out (run); 3 the run could not start —
-reason=no-film | no-personas | no-url | remote | no-ffmpeg | no-playwright |
-seed | no-runner; 64 usage.
+A run plays each scene in a headless Chromium of the project's Playwright
+(never your own browser), refuses a bad take by reading the page (F1 a step
+failed, F2 test-looking data, F3 a raw id, F4 a placeholder, F5 an error,
+F6 a spinner that stays, F7 a caption quoting what is not on screen), and
+puts the videos together with ffmpeg. Raw takes and one tile sheet per video
+go to <film dir>/.raw/<P>/. --scene films that scene again and joins it with
+the earlier takes of the others.
+
+Environment: GSD_PLAYWRIGHT_ROOT (a folder with Playwright, over app:),
+GSDT_FILM_PACE=fast (short holds and quick typing: tests only),
+GSDT_FILM_STEP_MS (one step's timeout, default 15000).
+
+Exit: 0 done (run: every scene of the run filmed); 1 refused, problems in the
+film file (check, run), or a scene was left out (run); 3 the run could not
+run — reason=no-film | no-personas | no-url | remote | no-ffmpeg | env |
+no-playwright | seed | ffmpeg | crash | no-runner; 64 usage.
 `;
 
 const C = cli('gsdt-film');

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Rooms</title>
+<style>body{font-family:Arial,Helvetica,sans-serif;margin:0;background:#f8fafc;color:#0f172a}header{background:#14532d;color:#fff;padding:16px 32px;font-size:22px}main{padding:24px 32px}li{padding:6px 0;font-size:18px}button,a.btn{font-size:16px;padding:8px 16px;margin:8px 8px 8px 0}label{display:block;margin-top:12px}input,select{font-size:16px;padding:6px;margin-top:4px}[role=alert]{color:#991b1b;background:#fee2e2;padding:10px;margin-top:12px}</style></head>
+<body><header>Green Valley Clinic · Rooms</header><main>
+<p id="who"></p>
+<ul id="list"><li>Consulting Room 1</li><li>Consulting Room 2</li></ul>
+<button id="add" type="button">Add room</button> <a class="btn" href="/floor/">Rooms by floor</a>
+<form id="form" hidden>
+<label for="name">Name</label><input id="name">
+<label for="type">Type</label><select id="type"><option>Consulting room</option><option>Treatment room</option></select>
+<div><button type="submit">Save</button></div>
+</form>
+<div id="msg"></div>
+</main>
+<script>
+const who = localStorage.getItem('user');
+if (who) document.getElementById('who').textContent = 'Signed in as ' + who;
+document.getElementById('add').onclick = () => { document.getElementById('form').hidden = false; };
+document.getElementById('form').onsubmit = (e) => {
+  e.preventDefault();
+  const n = document.getElementById('name').value.trim();
+  const names = [...document.querySelectorAll('#list li')].map((l) => l.textContent);
+  const m = document.getElementById('msg');
+  m.innerHTML = '';
+  if (names.includes(n)) {
+    const a = document.createElement('div');
+    a.setAttribute('role', 'alert');
+    a.textContent = 'Saving failed: a room named ' + n + ' already exists.';
+    m.appendChild(a);
+    return;
+  }
+  const li = document.createElement('li');
+  li.textContent = n + ' (' + document.getElementById('type').value + ')';
+  document.getElementById('list').appendChild(li);
+  document.getElementById('form').hidden = true;
+};
+</script>
+</body></html>

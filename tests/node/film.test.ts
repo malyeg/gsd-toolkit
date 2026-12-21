@@ -188,7 +188,7 @@ describe('gsdt-film init', () => {
   it('help, usage, the phase', () => {
     const h = gsdt('film', ['--help']);
     assert.equal(h.status, 0);
-    for (const c of ['gsdt-film init [<N>]', 'gsdt-film check [<N>]', 'gsdt-film status [<N>] [--json]', 'gsdt-film run [<N>] [--part main|other] [--scene <id>]', 'reason=', 'no-ffmpeg', 'Exit:']) has('--help', h.stdout, c);
+    for (const c of ['gsdt-film init [<N>]', 'gsdt-film check [<N>]', 'gsdt-film status [<N>] [--json]', 'gsdt-film run [<N>] [--part main|other] [--scene <id>]', 'reason=', 'no-ffmpeg', 'env |', 'GSDT_FILM_PACE=fast', 'Exit:']) has('--help', h.stdout, c);
     assert.equal(gsdt('film', []).status, 64);
     assert.equal(gsdt('film', ['nope']).status, 64);
     const r = project('fusage', { personas: PERSONAS });
@@ -327,9 +327,15 @@ export async function runFilm(job) {
     const noff = film(r, ['run', '3'], NO_FFMPEG);
     assert.equal(noff.status, 3, noff.out);
     has('no-ffmpeg', noff.stderr, 'reason=no-ffmpeg');
-    const norunner = film(r, ['run', '3']);
-    assert.equal(norunner.status, 3, norunner.out);
-    has('the runner is not built yet', norunner.stderr, 'reason=no-runner');
+    // the real runner: a {env:…} that is not set, then no Playwright (none in the repo, an empty global root)
+    const noenv = film(r, ['run', '3']);
+    assert.equal(noenv.status, 3, noenv.out);
+    has('reason=env, the name only', noenv.stderr, /reason=env: .*FILM_MONA_PASSWORD/);
+    const nopw = film(r, ['run', '3'], { ...withFfmpeg, FILM_MONA_PASSWORD: 'pw-s3cret', GSD_NPM_GLOBAL_ROOT: tmp('no-global') });
+    assert.equal(nopw.status, 3, nopw.out);
+    has('reason=no-playwright', nopw.stderr, 'reason=no-playwright');
+    hasnt('the secret is never printed', nopw.out, 'pw-s3cret');
+    assert.ok(!existsSync(path.join(r, RFILE)), 'nothing started: no result file');
     const rel = film(r, ['run', '3'], { ...withFfmpeg, GSD_FILM_RUNNER: 'runner.mjs' });
     assert.equal(rel.status, 3, 'GSD_FILM_RUNNER must be an absolute path to a file');
     has('says so', rel.stderr, 'reason=no-runner');
