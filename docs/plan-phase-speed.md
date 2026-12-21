@@ -4,13 +4,11 @@ Started 2026-12-21 against `1fdc562` (v0.37.1), on branch
 `task/phase-speed-1221`. The goal is to cut the wasted time measured in one
 real phase while keeping every check, review and approval.
 
-The evidence is an analysis by Codex and Claude of a 14-plan phase with
-screens in a private project ("the measured phase"). It took 36 hours of
-elapsed time and about 21.5 hours of work. The build of its 14 plans took
-11.6 hours in one chain, with about 68–70% of that time in test commands and
-waiting for them. A review loop of six design retests and one audit was still
-open at the snapshot. No saving has been measured yet. The project's own
-details stay outside this repository.
+The evidence is an analysis by Codex and Claude of one long phase with
+screens in a private project ("the measured phase"). Most of its build time
+went to test commands and to waiting for them, and its screen reviews ran
+one after another in many repair rounds. No saving has been measured yet.
+The project's details and numbers stay outside this repository.
 
 ## Progress
 
@@ -22,8 +20,8 @@ Update this table with each commit.
 | 2 | Reviewer check before a long run | Not started | | |
 | 3 | Explain a stale design review | Not started | | |
 | 4 | Look and live audit on the same build | Not started | | |
-| 5 | Read-only time report | Not started | | |
-| 6 | Project brief | Not started | | Kept outside this repo. |
+| 5 | Read-only time report | Not started | | Narrowed after review. Built last. Codex advises to defer it. |
+| 6 | Project brief | Done | | Written and kept outside this repo. It runs in that project after its phase lands. |
 
 Status is one of: Not started, In progress, In review, Done.
 
@@ -36,6 +34,7 @@ Status is one of: Not started, In progress, In review, Done.
 | 2026-12-21 | Codex reviewed the skill: seven findings, all applied. The live-planner exercise of finding 6 became a field check. |
 | 2026-12-21 | Codex's confirm round accepted the skill: six findings resolved, finding 6 resolved in part with the field check pending. |
 | 2026-12-21 | The branch history was rebuilt to take a private project's name out of this file. The detailed design of changes 2 to 5 was added for review. |
+| 2026-12-21 | Codex reviewed the design: twelve findings (five high, seven medium). All applied. Dropped: the Git-history diff advice, the commit-based round count, the replay percentage as a pass mark. Change 5 was narrowed to what the records can prove; Codex's advice to defer it is recorded and left to the owner. |
 
 ## How the work runs
 
@@ -46,7 +45,7 @@ Status is one of: Not started, In progress, In review, Done.
 | Commits | One commit per change. |
 | Full suite | Only with the owner's yes. |
 | Merge and release | Only with the owner's yes. The release would be 0.38.0. |
-| Private data | No project name, path or record of a private project goes into this repository. Replays against real records are run locally and only their conclusions are written here. |
+| Private data | No project name, path, number or record of a private project goes into this repository, a fixture, a golden, a CI log or a commit message. Fixtures are made from invented data. A replay against real records runs locally and its output stays local. |
 
 ## 1. The `gsdt-quality` skill (done)
 
@@ -70,160 +69,195 @@ the plan review.
 
 ## 2. Reviewer check before a long run
 
-**Problem.** In the measured phase an unattended run stopped after planning
-to ask which reviewer to use, and the next morning lost time to a reviewer
-that was not signed in. Nothing checks the reviewer before the run starts.
-`commandOnPath` is the only availability check in `src/`, and it is not used
-for the reviewer.
+**Problem.** An unattended run can stop hours in because the reviewer is not
+chosen or not signed in. The toolkit finds that out only when a review step
+runs: `gsdt-reqs review` and `gsdt-accept` check that the reviewer's program
+exists, and review recovery detects a Claude login prompt after the fact.
+What is missing is an early diagnostic.
 
 **Design.**
 
-- A new function `reviewerReadiness(repo, session, env)` in `src/provider.ts`
-  returns `{ reviewer, state, why }`. `state` is `ready`, `not-ready` or
-  `unknown`.
-- It resolves the reviewer with the existing `reviewerFor`. It never asks.
-- `not-ready` when the session is ambiguous and no reviewer resolves, when
-  the reviewer's program is not on `PATH`, or when its own status command
-  says clearly that it is signed out.
-- `ready` only when the status command says clearly that it is signed in.
-- `unknown` for `agy` and `custom` (they have no run of their own here), for
-  a status command that times out after five seconds, and for any answer that
-  is not clearly yes or no. Unknown is never shown as ready.
-- The probe runs only the reviewer's status command, with no arguments from
-  the project and no project file. The builder confirms each command and its
-  exit codes on this machine before relying on them (for Claude the help text
-  of `REVIEW_LOGIN_HELP` already names `claude auth status`).
-- `gsdt-start --auto` prints one line on stderr before it launches:
-  `reviewer <name>: ready`, or `⚠ reviewer <name>: <why>` with the fix.
-  A not-ready reviewer does not cancel the launch.
-- `gsdt-flow-next <N> --reviewer` prints `reviewer=`, `state=` and `why=`
-  and exits 0. It is a new flag, so no existing output changes.
-- The flow skill says: at the start of an `--auto` run, run it once. On
-  `not-ready` tell the user and ask now, while they are still there. On
-  `unknown` say so and go on.
+- A new function `reviewerReadiness` in `src/provider.ts` returns
+  `{ reviewer, state, why }`. `state` is `ready`, `not-ready` or `unknown`.
+  `why` is one of a fixed set of texts.
+- It resolves the reviewer with the existing `reviewerFor` and never asks.
+  At `gsdt-start` it resolves against the destination worktree and the
+  chosen builder. Inside the agent it resolves against the real session. The
+  ambiguous case, the invalid and Gemini errors and the same-AI warning stay
+  as they are.
+- It probes local sign-in status only, for Claude and Codex, with their own
+  status commands (`claude auth status`, `codex login status`). The builder
+  confirms the signed-in and signed-out answers and exit codes on this
+  machine first, and only answers confirmed that way count.
+- `not-ready`: no reviewer resolves, the program is missing, or the status
+  command clearly says signed out.
+- `unknown`: `agy` and `custom` (no probe), an unsupported subcommand, a
+  timeout of five seconds, a mismatch between exit code and text, or any
+  other answer. Unknown is never shown as ready.
+- The probe runs a fixed argument list with stdin closed, a neutral working
+  folder, bounded captured output and the intended environment. No project
+  file or text is passed.
+- `ready` means "signed in here, now". Every review, recovery and fallback
+  rule still applies when the review really runs.
+- `gsdt-start --auto` prints one line on stderr, once, before a real launch
+  in a terminal. Print-only (`--no-launch`), no terminal and every start
+  without `--auto` keep their output byte for byte. A not-ready reviewer
+  does not cancel the launch.
+- `gsdt-flow-next <N> --reviewer` is a standalone diagnostic: it prints
+  `reviewer=`, `state=` and `why=`, exits 0, emits no step and prepares no
+  review. It cannot be combined with `--auto`, `--all`, `--json`,
+  `--checkpoint` or `--recover-review`.
+- The flow skill: at the start of an `--auto` run, not a dry run, run the
+  diagnostic once, before the first next-step query, and never again at a
+  later handoff. On `not-ready` tell the user and ask now. On `unknown` say
+  so and go on. On a `fresh=` line the turn still ends at once.
+- The fresh-session launcher reads the last `gsdt-flow-next` output of the
+  Codex log (`lastFresh` in `src/flow-fresh.ts`). A `--reviewer` call must
+  never hide a `fresh=` line: `lastFresh` skips `--reviewer` calls.
 
 **Files.** `src/provider.ts`, `src/commands/start.ts`,
-`src/commands/flow-next.ts`, `skills/gsdt-flow/SKILL.md` (it must stay under
-its 12 KiB limit), `docs/providers.md`, `docs/features.md`, `CHANGELOG.md`.
+`src/commands/flow-next.ts`, `src/flow-fresh.ts`, `skills/gsdt-flow/SKILL.md`
+(12,263 of 12,288 bytes are used: the new sentence needs room made
+elsewhere in the file, without losing a rule), `docs/providers.md`,
+`docs/features.md`, `CHANGELOG.md`.
 
-**Tests first.** In `tests/node/providers.test.ts`, with stub programs on a
-clean `PATH` as `tests/ts/p6-helpers.ts` builds them: signed in, signed out,
-program missing, unclear answer, timeout, `agy`, `custom`, ambiguous session.
-In `tests/node/flow-next.test.ts`: the three lines of `--reviewer`. The
-`--auto` goldens of `tests/ts/p6-start.test.ts` gain the one stderr line and
-are reviewed by diff. No test may run a real agent program.
-
-**Risks.** A status command can change its words between versions: anything
-unclear is `unknown`. The line appears only with `--auto`, so other start
-output keeps its bytes.
+**Tests first.** Stub programs on an isolated `PATH` and a throwaway home in
+every test; no test runs a real agent program. `tests/node/providers.test.ts`:
+signed in, signed out, program missing, unsupported subcommand, mismatched
+exit and text, timeout, `agy`, `custom`, ambiguous session with and without
+a set `review_provider`, the same-AI case, an invalid `review_provider`, and
+that the probe gets no project path. `tests/node/flow-next.test.ts`: the
+three lines, the refused flag combinations, no step and no file written.
+`tests/ts/p3-flow-fresh.test.ts`: a `--reviewer` call after a `fresh=` line
+keeps the restart signal. `tests/ts/p6-start.test.ts`: the line appears once
+for a real `--auto` launch, with the probe called once, and not for
+print-only or ordinary starts. Only goldens that really change (the help
+text) are regenerated and reviewed by diff.
 
 ## 3. Explain a stale design review
 
 **Problem.** `inspectReview` in `src/design-review.ts` ties a review to one
-digest over the layout, the requirements, the sketch files and the whole
-project file `.planning/design/DESIGN.md` (and for the live audit also the
-capture, the code and the probes). When the digest differs the message says
-only `stale review`. In the measured phase the layout, the requirements and
-the sketch did not change after the build, while `DESIGN.md` changed 19 times
-and the UI specification 11 times. Thirteen of the `DESIGN.md` changes were
-one line. At least one one-line change altered behavior, so a line count
-cannot tell an editorial change from a real one.
+digest, `inputs:`. It covers an ordered list: the layout, the requirements,
+the project's `DESIGN.md`, each sketch file, and for the live audit the
+capture, the code hash and the probes. When it differs the message says only
+`stale review`, so nobody can see what changed. In the measured phase almost
+all the staleness came from one input, in many small edits. The UI
+specification has its own `spec:` line and its own message; that stays
+separate.
 
-**Design.** The gate does not change. The message and the command explain.
+**Design.** No gate changes. A message gains words.
 
-- The review file may carry one `source:` line for each reviewed input:
-  `source: <path or name> <digest>`. The template writes them. The stale
-  message of `gsdt-screens validate|audit` prints the current lines to copy,
-  beside the `inputs:` value it already prints.
-- A file with matching `inputs:` and no `source:` lines passes as today. An
+- The snapshot that makes `inputs:` also makes an optional source record:
+  one `source:` line per entry, in the same order. Each line carries the
+  entry without loss (paths with spaces, empty values for a missing file,
+  the typed live values). The template writes them, and the stale message
+  prints the current block to copy beside the `inputs:` value.
+- A stored record is first checked against the **stored** `inputs:` of the
+  same file. Only a record that reproduces it is used.
+- A verified record is compared with the current snapshot. The stale text
+  then names the changed, added and removed inputs by fixed labels (layout,
+  requirements, design system, sketch, capture, code, probes). A changed
+  sketch file is "sketch". The words `stale review` and
+  `Retest changes before updating inputs:` stay as they are.
+- No record: `no per-input record; full review`. A malformed, duplicate,
+  partial or inconsistent record gives no names and the same full-review
+  words. Neither case is a new problem on a review that passes today, and an
   older file never starts to fail.
-- A file whose `source:` lines do not add up to its `inputs:` has a problem:
-  `source lines do not match the reviewed inputs`.
-- When the review is stale and has `source:` lines, the problem text names
-  what changed, was added or went away:
-  `stale review. Changed since the review: <names>. Retest changes before updating inputs: <digest>`.
-  With no `source:` lines it says `no per-input record: full review`.
-  The words `stale review` and `Retest changes before updating inputs:` stay
-  as they are.
-- `gsdt-screens validate <N>` and `gsdt-screens findings <N>` also print a
-  proposed retest scope, marked as advice. For each changed tracked file the
-  command finds the reviewed version: it walks back at most 50 commits of
-  that file until the content digest equals the recorded one, then prints the
-  changed lines from `git diff`. When no version matches it says so and
-  proposes the full review.
-- The advice ends with one fixed sentence: a changed sketch, layout or
-  requirement, a missing prior version, shared behavior or any doubt means
-  the full review. The reviewer still compares the change with the reviewed
-  design and the UI specification, records the retest and updates `inputs:`
-  by hand. Nothing refreshes a digest automatically.
+- A stale `spec:` is reported by its own existing message, also together
+  with stale inputs.
+- The names help the reviewer look. They never say a change is editorial,
+  never narrow the review's scope and never refresh a digest. The existing
+  freshness, comparison, exploration and finding checks all still apply.
+  `prepareReview` stays create-only.
+- No file content and no diff is printed. No Git history is read.
+- The gate answer of `uiGate` is `step|state|why`: a label must never hold a
+  `|`.
 
-**Files.** `src/design-review.ts`, `src/commands/ui.ts` (the three
-subcommands), `skills/gsdt-ux/parts.md` (`validate`, `audit`: how to use the
-advice), `docs/design-review.md`, `CHANGELOG.md`.
+**Files.** `src/design-review.ts`, `src/commands/ui.ts`,
+`skills/gsdt-ux/parts.md` (`validate`, `audit`: what the names mean and do
+not mean), `docs/design-review.md`, `CHANGELOG.md`.
 
-**Tests first.** In `tests/node/design-review.test.ts`: the template has
-`source:` lines; a file without them still passes; a stale file names the
-changed source; a `DESIGN.md`-only change prints the changed lines; a
-one-line behavior change is still stale and blocks as before; no matching
-prior version proposes the full review; inconsistent `source:` lines are a
-problem; the audit names `capture` and `code`.
+**Tests first.** In `tests/node/design-review.test.ts`: the template has a
+record that reproduces its `inputs:`; a passing file without a record still
+passes; a stale file without one says full review; a stale file names each
+kind of change (changed, added, removed; tracked, edited-not-committed,
+untracked, ignored and deleted sketch files; an unchanged winner label; a
+file type the snapshot leaves out); an altered, omitted, duplicated or
+reordered record gives no names; a path with spaces; CRLF text; an empty
+value; probes added and removed; a spec-only change; spec and inputs stale
+together; a one-line change still blocks exactly as before; the flow's
+`ux-audit` and `design-validate` answers still parse.
 
-**Local replay.** Run the built command against a private copy of the
-measured phase's records and confirm that each stale point names
-`DESIGN.md`, the UI specification, or both. Only the conclusion is written
-here.
+**Check without private data.** A synthetic sequence in a test: review,
+change one input, review again, and so on, with the snapshot recorded at
+each review.
 
 ## 4. Look and live audit on the same build
 
-**Problem.** `uiGate` in `src/ui.ts` opens `ux-audit` only after the look is
-complete for the current capture, and `gsdt-flow-next` prints one step per
-call. So the look is fixed first, the fixes make a new capture, and only then
-does the audit start and find more. The measured phase ran three look rounds,
-six design retests and one audit one after another, with eight repair rounds.
+**Problem.** `uiGate` in `src/ui.ts` opens `ux-audit` only once the look is
+complete for the current capture, and the flow gives one step per call. So
+the look's findings are repaired first, and only then does the live audit
+start and find a second set, which costs a second repair pass.
 
-**Design.** `uiGate` and every gate keep their order and their meaning.
+**Design.** A change to timing and instructions. Every gate keeps its order
+and its meaning.
 
-- `gsdt-screens audit <N>` already needs only a passed check, so the audit
-  can be recorded while the look is open.
-- When a review is required and the look is open, the note of the `ui-look`
-  step gains one sentence: start the live audit with a fresh reviewer on this
-  same capture now, and collect both reports before any fix. Phases without a
-  required review keep their note byte for byte.
-- When the look completes and the audit is already complete for the same
-  capture, `uiGate` passes it as it does today and the flow moves on.
-- `skills/gsdt-ux/parts.md` gains one shared part for `review` and `audit`:
-  both reviewers work alone and do not see each other's findings; merge the
-  findings afterwards and keep every id, severity and evidence; group repairs
-  by shared behavior and component; fix them in one batch, test first; make
-  one new capture; retest every fixed id and everything the fixes touched on
-  that capture; widen when a shared style or layout changed or the reach is
-  unclear. One full independent audit stays before acceptance.
-- If the capture changes while a review is being written, both files are
-  stale by the existing rules. A test holds that.
-- Rounds. A new function `reviewRounds(repo, file)` in `src/design-review.ts`
-  counts the commits that changed the `capture:` line of the audit file and
-  lists the finding ids that are new since the last of them. It reads Git and
-  writes nothing. `gsdt-screens findings <N>` prints one line: the round, the
-  new ids, and the open and fixed counts by severity. From the third round
-  the `ux-audit` and `ui-look` notes carry the same line. There is no stop
-  and no cap.
+- `gsdt-screens audit <N>` already needs only a passed check, so a live
+  audit can be recorded while the look is open.
+- When a review is required, the look is open and the audit is not current,
+  the `ui-look` note gains one sentence: after a passed check, collect the
+  look and a fresh reviewer's full independent live audit of this same build
+  before changing the build. Phases without a required review keep their
+  note byte for byte. Under `--all` the note can show before the check has
+  passed, so it says "after a passed check", never "now".
+- The look step and the look part of the skill today say a bad line means
+  fix the page and check again. Both are reworded together: record it,
+  finish both reports, then repair.
+- A report with open findings is ready for repair planning and still fails
+  its gate.
+- The coordinator freezes the build and the capture, gives each reviewer its
+  own browser session and test data, collects two separate reports, and
+  makes the file changes and commits one at a time. The blind helper for the
+  ease line E1 and the unscripted audit stay independent: neither reviewer
+  sees the other's findings.
+- The two records stay two records. The repair list cross-references look
+  lines and audit ids. Every verdict, severity, state, evidence and owner
+  decision is kept as written.
+- After the repairs: run the prescribed check, complete the look, retest
+  every fixed finding, and complete a full independent audit on the build
+  that goes to acceptance. This is where today's audit sits; the early audit
+  is extra. An audit that is already complete stands only while all its
+  inputs are current, as today.
+- If the build changes while the reports are being written, both are judged
+  against their original inputs by the existing stale rules.
+- `gsdt-screens findings` keeps showing both records and every row,
+  accepted exceptions too. No round number or count is added, and nothing
+  of the kind steers the flow.
 
-**Files.** `src/commands/flow-next.ts`, `src/design-review.ts`,
-`src/commands/ui.ts`, `skills/gsdt-ux/parts.md`, `skills/gsdt-flow/steps.md`
-(`ui-look`, `ux-audit`), `docs/design-review.md`, `CHANGELOG.md`.
+**Files.** `src/commands/flow-next.ts` (one note), `skills/gsdt-flow/steps.md`
+(`ui-look`, `ux-audit`), `skills/gsdt-ux/parts.md` (`review`, `audit`, one
+shared part), `docs/design-review.md`, `CHANGELOG.md`.
 
-**Tests first.** In `tests/node/design-review.test.ts`: the `ui-look` note
-names the audit only when a review is required; an audit recorded during the
-look is accepted once the look completes; acceptance stays blocked until both
-are complete; a new capture reopens both; the round line appears in
-`findings` from round one and in the notes from round three; new ids are
-counted against the previous round. The golden files of `p3-flow-next` are
-expected to stay unchanged: a changed golden is reviewed by diff.
+**Tests first.** In `tests/node/design-review.test.ts`: the note appears only
+with a required review, an open look and no current audit; an audit recorded
+during the look counts once the look completes, with every input current;
+`gsdt-accept run --print-brief` and the strict finish refuse with only the
+look complete and with only the audit complete, and pass with both and all
+else in place; the ordinary finish still warns where the strict one blocks;
+a stale check, changed probes with identical pictures, an unresolved finding
+and a gallery waiver behave as today. The `p3-flow-next` goldens are
+expected to stay unchanged.
 
 ## 5. Read-only time report
 
-**Problem.** Nothing measures where a phase's time goes. The numbers of the
-measured phase came from one-off scripts over the session records.
+Codex advises to defer this change until synthetic records of both agents
+show which intervals and launches can be attributed. It is kept here, last
+and narrowed to what the records can prove. The first step of the build is
+exactly that proof: invented fixtures for both agents and a short note of
+what can be paired.
+
+**Problem.** Nothing measures where a phase's time goes, so no rule about
+speed can be checked.
 
 **Design.** A new read-only command, `gsdt-phase-report`.
 
@@ -232,68 +266,81 @@ gsdt-phase-report [<N>] [--repo <path>] [--dir <path>]
                   [--provider claude|codex] [--test-pattern <regex>] [--json]
 ```
 
-- It finds the phase's worktree (`phaseBranch`, `git worktree list`) and
-  reads the session records kept for that folder, as `gsdt-batch-report` does
-  (`projdir`, `sessionLogs`). `--dir` names the folder when the worktree is
-  gone.
-- `src/batch-report.ts` exports the helpers it already has (`readJsonl`,
-  `tsEpoch`, `blocks`). Its own output keeps its bytes.
-- Per helper agent it takes each tool call's start and end, merges
-  overlapping calls so that no minute counts twice, and sorts the time into
-  test command, waiting on a run, other commands and model time.
-- A test command is one matching a built-in general pattern or
-  `--test-pattern`. A waiting call is a sleep or polling loop with no test
-  command in it.
-- A run is counted once per launch, by the tool call's id. A result line read
-  later from a log adds a run only when the same result was not seen before
-  in that helper. Two launches with identical results count as two. A
-  background launch with no end is listed under missing evidence.
-- Results are read as counts only. Large runs are those within 80% of the
-  biggest result of the phase.
-- Rows per plan come from the plan number in the executor's description. The
-  description itself is never printed. Other helpers are grouped by agent
-  type and by whether they changed files, which separates review from repair
-  without reading their text.
-- Owner waits are gaps of more than five minutes that end with a typed
-  prompt. Other long gaps are listed as idle.
-- For Codex sessions it reports spans, turns and command intervals where the
-  log has both ends, and lists what is missing. Claude sessions get the full
-  split.
-- It prints counts, times, ids and agent types. It never prints session text.
+- Scope first. It resolves the phase number to its worktree. `--dir` is the
+  phase worktree's path as it was, also when it is gone from disk. It takes
+  only root sessions it can tie to that path, then their linked helpers, and
+  counts a handed-over session once. Codex logs are filtered by their first
+  metadata line before any body is read. Both agents' home overrides are
+  honoured. A session it cannot tie to the phase is listed as missing, never
+  guessed.
+- It reports what was observed, with how much of the phase the evidence
+  covers:
+  - spans of sessions and helpers, and the phase's wall time, kept apart
+    from the sum of helper time;
+  - paired tool intervals (a call and its result). A call with no result,
+    no id or a bad time is listed as missing evidence;
+  - test-launch calls: a call whose own command is a test command, keyed by
+    agent, session and call id. A read of a log never adds a launch. A
+    command that only prints a test command is not a launch. Two identical
+    launches are two;
+  - a completion only where the call's own result shows one. A later poll
+    or result is linked only by a job it can identify. The rest is listed
+    apart: ambiguous commands, unlinked results, launches with no end;
+  - a wait is given to a test only when it is linked to that run. Other gaps
+    are "unclassified". A gap that ends in a typed message is reported as
+    just that; an owner wait is named only with evidence of an open
+    question;
+  - overlapping test and wait intervals are counted once in wall time.
+- Per-plan rows only where a helper's plan number is unambiguous. The rest
+  is "unassigned". A recorded edit is an observed write, not a role.
+- No "model time", no "large run" class and no percentage pass mark.
+- Output, in text, JSON and errors: fixed labels, allow-listed role names
+  (anything else is "other"), ids made by the report itself, checked numbers
+  and times. Raw commands, paths, descriptions, prompts, results and agent
+  diagnostics are thrown away.
 - Exit 0 when it ran, also with nothing found. Exit 64 for bad usage.
 
 **Files.** `src/phase-report.ts`, `src/commands/phase-report.ts`,
 `bin/gsdt-phase-report`, `package.json` and its lock, `src/batch-report.ts`
-(exports only), the command counts in `tests/os/os.test.ts` and
-`tests/node/commands.test.ts`, `README.md`, `docs/features.md`,
-`docs/maintainer-guide.md`, `AGENTS.md`, `CHANGELOG.md`.
+(exports only; its output and goldens keep their bytes), the command counts
+in `tests/os/os.test.ts` and `tests/node/commands.test.ts`, `README.md`,
+`docs/features.md`, `docs/maintainer-guide.md`, `AGENTS.md`, `CHANGELOG.md`.
 
-**Tests first.** A new `tests/node/phase-report.test.ts` writes its fixtures
-in TypeScript, with no Python. Cases: a fixture shaped like the last plan of
-the measured phase gives two large and two small runs; repeat reads add
-none; two identical launches count as two; overlapping calls are merged; an
-owner wait is found; a secret string in the fixture never reaches the
-output; the description is not printed; no records gives a plain message and
-exit 0; an unknown flag exits 64; the `--json` shape. The batch report's
-goldens stay unchanged.
+**Tests first.** A new `tests/node/phase-report.test.ts` with invented
+fixtures written in TypeScript. Cases: two identical launches; several
+commands in one call; a command that only prints a test command; background
+completions out of order; repeated partial reads of one log; failed and cut
+output; the same call id in two threads; nested helpers; mixed overlaps;
+missing and reversed times; a plain sleep; a typed message while a helper
+works; sibling worktrees with similar names; an unrelated session; a
+deleted worktree; a switch of agent; a malformed log; empty JSON; a secret
+string in each of the command, path, description, prompt, result and agent
+type fields, never on stdout or stderr; bad usage exits 64.
 
-**Local replay.** Run it on the measured phase's records. The share of test
-and waiting time in the build should land near 68–70%.
+**Local use.** Run on real records only on this machine. Its output stays
+there.
 
 ## 6. Project brief
 
-A brief for the measured project, to run there with `gsdt-batch --file`. It
-is written outside this repository:
+A brief for the measured project, written and kept outside this repository.
+It runs there after that project's phase has landed.
 
-1. Each test owns its records, finds them by search and waits for a save to
-   finish. The known flaky tests are fixed. No automatic retries.
-2. One worker is compared with many on the same commit. Only then is the
-   serial rule of the validation plan revised, through the normal process.
-3. A small set of rule variants moves to the fast test layer. One end-to-end
-   case per language stays.
+1. Each test owns its records, finds them by search and waits for the
+   visible result of a save. Known flaky checks are fixed at the cause. No
+   automatic retries.
+2. The same prescribed checks, on one integrated commit, are run repeatedly
+   with one worker and with many. Failures are recorded and their causes
+   fixed. A prescribed worker setting changes only through that project's
+   own approval.
+3. A test moves to a faster layer only when each of its assertions and the
+   failure it guards against is proven at the new layer. Every end-to-end
+   case needed for browser, integration or language behavior stays. Where
+   equal proof is uncertain, the case stays.
 
 ## Not in this plan
 
-These wait for numbers from the next phase run on the new rules: a flag for
-repeated full runs, review reuse from pictures, shorter summaries, new
-notification machinery, smaller models and a check of parallel plans.
+These wait for a need shown by the next phases: a flag for repeated full
+runs, review reuse from pictures, shorter summaries, new notification
+machinery, smaller models, a check of parallel plans, retest advice from Git
+history, and a count of review rounds (it needs a recorded review event
+first).
