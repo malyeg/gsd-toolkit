@@ -1176,6 +1176,6 @@ export function phaseReport(o: PhaseReportOpts): { rc: number; stdout: string; s
   ];
   for (const [k, label] of labels) L.push(row(label, String(miss[k])));
   L.push('');
-  L.push('Not measured: model time. Edits count recorded writes, not roles.');
+  L.push("Not measured: model time, and a project's own test script unless --test-pattern names it. Edits count recorded writes, not roles.");
   return { rc: 0, stdout: `${L.join('\n')}\n`, stderr: '' };
 }

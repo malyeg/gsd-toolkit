@@ -574,7 +574,7 @@ test('wrapped test runners count; printing or other scripts do not; calls and co
   const t = PR(D, ['--dir', WT_D]);
   assert.match(t.stdout, /calls that run a test\s+23/);
   assert.match(t.stdout, /test commands inside them\s+24/);
-  assert.doesNotMatch(t.stdout, /--test-pattern/);
+  assert.doesNotMatch(t.stdout, /Few shell calls run a known test runner/);
 });
 
 test('many shell calls and few test launches: one fixed hint', () => {
@@ -588,5 +588,6 @@ test('many shell calls and few test launches: one fixed hint', () => {
   m.write(path.join(claudeDir(H.claude, wt), 'sess-h.jsonl'));
   const r = PR(H, ['--dir', wt]);
   noSecret(r, 'hint');
-  assert.match(r.stdout, /a project's own test script is counted only with --test-pattern/);
+  assert.match(r.stdout, /a project's own test script is counted only with --test-pattern/);  // also when the hint does not fire, the closing line says what the test total leaves out
+  assert.match(r.stdout, /Not measured: model time, and a project's own test script unless --test-pattern names it\./);
 });
