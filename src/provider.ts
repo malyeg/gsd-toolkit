@@ -28,7 +28,7 @@ import {
 import { claudeEnv, parseJson } from './claude-settings.ts';
 import type { JVal } from './claude-settings.ts';
 import { WIN, spawnSyncX } from './spawn.ts';
-import { chomp, confGet, eolOf, git, gsdPkg, isExec, isFile, lf, toEol } from './common.ts';
+import { chomp, commandOnPath, confGet, eolOf, git, gsdPkg, isExec, isFile, lf, toEol } from './common.ts';
 import type { Failure, Result } from './common.ts';
 import { hookPaths } from './hook-paths.ts';
 import { RESERVED_DESIGN, RESERVED_FOUNDATION, reservedList } from './reserved.ts';
@@ -203,6 +203,81 @@ export function reviewerPick(key: string, session: string): { reviewer: string; 
 /** reviewerPick for a repo: its `.gsd.conf` `review_provider` */
 export function reviewerFor(repo: string, session: string): { reviewer: string; warning: string } {
   return reviewerPick(confGet(repo, 'review_provider'), session);
+}
+
+/** the fixed texts `reviewerReadiness` answers with (`why`) */
+export const REVIEWER_WHY = {
+  ready: 'signed in',
+  signedOut: 'signed out',
+  missing: 'program not found',
+  invalid: `not a known reviewer (use ${REVIEWER_CHOICES})`,
+  gemini: GSD_GEMINI_GONE,
+  ambiguous: REVIEW_PROVIDER_AMBIGUOUS,
+  noProbe: 'no sign-in check for this reviewer',
+  timeout: 'the sign-in check timed out',
+  unclear: 'the sign-in check gave no clear answer',
+} as const;
+export type ReviewerReadiness = { reviewer: string; state: 'ready' | 'not-ready' | 'unknown'; why: string; warning: string };
+const PROBE_TIMEOUT_MS = 5000;
+const PROBE_MAX_BYTES = 64 * 1024;
+/** each probe's fixed argv: the agent's own local sign-in status command (no model call, no project input) */
+const PROBE_ARGV: Record<string, string[]> = { claude: ['auth', 'status', '--json'], codex: ['login', 'status'] };
+
+/**
+ * Is the reviewer `reviewerFor` picks signed in here, now? An early diagnostic only (docs/plan-phase-speed.md §2):
+ * every review, recovery and fallback rule still applies when the review really runs.
+ * `ready` only on a clear signed-in answer; `not-ready` when no reviewer resolves, the program is
+ * missing, or the status command clearly says signed out; `unknown` for anything else (agy and
+ * custom have no probe). The answers counted are the ones confirmed by hand (2026-12-21,
+ * Claude Code 2.1.353, codex-cli 0.179.0): `claude auth status --json` prints JSON whose `loggedIn`
+ * is true (exit 0) or false (exit 1); `codex login status` prints "Logged in using …" (exit 0) or
+ * "Not logged in" (exit 1), on stderr.
+ * The probe: a fixed argv, stdin closed, a neutral folder (never the repo, and PWD says the same),
+ * output captured and bounded, 5 seconds at most.
+ */
+export function reviewerReadiness(repo: string, session: string, o: { timeoutMs?: number } = {}): ReviewerReadiness {
+  const rv = reviewerFor(repo, session);
+  const r = (state: ReviewerReadiness['state'], why: string): ReviewerReadiness => ({ reviewer: rv.reviewer, state, why, warning: rv.warning });
+  if (rv.reviewer === '') return r('not-ready', REVIEWER_WHY.ambiguous);
+  if (providerGone(rv.reviewer)) return r('not-ready', REVIEWER_WHY.gemini);
+  if (!reviewerKnown(rv.reviewer)) return r('not-ready', REVIEWER_WHY.invalid);
+  const argv = PROBE_ARGV[rv.reviewer];
+  if (argv === undefined) return r('unknown', REVIEWER_WHY.noProbe);
+  if (commandOnPath(rv.reviewer) === null) return r('not-ready', REVIEWER_WHY.missing);
+  const cwd = tmpdir();
+  const env: NodeJS.ProcessEnv = { ...process.env, PWD: cwd };
+  delete env.OLDPWD;
+  let p;
+  try {
+    p = spawnSyncX(rv.reviewer, argv, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: o.timeoutMs ?? PROBE_TIMEOUT_MS, maxBuffer: PROBE_MAX_BYTES, killSignal: 'SIGKILL' });
+  } catch {
+    return r('unknown', REVIEWER_WHY.unclear);
+  }
+  if (p.error !== undefined) return r('unknown', (p.error as NodeJS.ErrnoException).code === 'ETIMEDOUT' ? REVIEWER_WHY.timeout : REVIEWER_WHY.unclear);
+  const said = reviewerStatusAnswer(rv.reviewer, p.status, p.stdout ?? '', p.stderr ?? '');
+  return said === 'in' ? r('ready', REVIEWER_WHY.ready) : said === 'out' ? r('not-ready', REVIEWER_WHY.signedOut) : r('unknown', REVIEWER_WHY.unclear);
+}
+
+/** a status command's answer: `in` / `out` only when the exit code and the text agree, else '' */
+function reviewerStatusAnswer(reviewer: string, status: number | null, stdout: string, stderr: string): 'in' | 'out' | '' {
+  if (reviewer === 'claude') {
+    let j: unknown;
+    try {
+      j = JSON.parse(stdout.trim());
+    } catch {
+      return '';
+    }
+    const v = j !== null && typeof j === 'object' && !Array.isArray(j) ? (j as Record<string, unknown>).loggedIn : undefined;
+    if (v === true && status === 0) return 'in';
+    if (v === false && status === 1) return 'out';
+    return '';
+  }
+  if (reviewer === 'codex') {
+    const first = `${stdout}\n${stderr}`.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== '') ?? '';
+    if (/^Logged in using\b/.test(first) && status === 0) return 'in';
+    if (/^Not logged in$/.test(first) && status === 1) return 'out';
+  }
+  return '';
 }
 
 /** gsd_provider_ui_tip — null when there is none */

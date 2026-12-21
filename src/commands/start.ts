@@ -52,10 +52,13 @@ import {
   providerRender,
   providerResolve,
   providerUserHookFile,
+  REVIEWER_CHOICES,
+  REVIEWER_WHY,
+  reviewerReadiness,
   staleHooksNotice,
   startModeResolve,
 } from '../provider.ts';
-import type { Session } from '../provider.ts';
+import type { ReviewerReadiness, Session } from '../provider.ts';
 import { SEED_FIX, SEED_MISSING, domainBeforeDiscuss, domainGate, domainOn, domainSeedNeed } from '../domain.ts';
 import { roadmapRows } from '../roadmap.ts';
 import { err, inherit, inheritSelf, out, runSession, runSupervised } from '../stdio.ts';
@@ -970,6 +973,8 @@ function run(argv: string[]): number | Promise<number> {
   const NEXT = providerRender(DEST, ...ARGV);
   const haveAgent = commandOnPath(AGENT_COMMAND) !== null;
   if (LAUNCH && isatty(0) && isatty(1) && haveAgent) {
+    // a long run: say now whether its reviewer can run (one line, never a stop)
+    if (AUTO) err(`${reviewerLine(reviewerReadiness(DEST, PROVIDER))}\n`);
     out('\n');
     out(`▶ opening ${PROVIDER} session in ${DEST}…\n`);
     // bash `exec`'d the agent: release the lock first (a session can last hours), then hand the terminal over.
@@ -989,6 +994,21 @@ function run(argv: string[]): number | Promise<number> {
   }
   out(`Next:  ${NEXT}\n`);
   return 0;
+}
+
+/** the reviewer check's line before an --auto launch: `reviewer <name>: ready`, or `⚠ reviewer <name>: <why> — <fix>` */
+function reviewerLine(r: ReviewerReadiness): string {
+  const name = r.reviewer !== '' ? r.reviewer : '(none)';
+  if (r.state === 'ready') return `reviewer ${name}: ready`;
+  const status = r.reviewer === 'claude' ? 'claude auth status' : 'codex login status';
+  const fix =
+    r.why === REVIEWER_WHY.ambiguous ? 'set GSD_SESSION_PROVIDER to claude or codex'
+    : r.why === REVIEWER_WHY.invalid || r.why === REVIEWER_WHY.gemini ? `set review_provider to ${REVIEWER_CHOICES} in .gsd.conf`
+    : r.why === REVIEWER_WHY.missing ? `install ${name}, or set review_provider in .gsd.conf`
+    : r.why === REVIEWER_WHY.signedOut ? `sign in: ${r.reviewer === 'claude' ? 'claude auth login' : 'codex login'}`
+    : r.why === REVIEWER_WHY.noProbe ? `make sure ${name} is signed in before the review step`
+    : `check it: ${status}`;
+  return `⚠ reviewer ${name}: ${r.why} — ${fix}`;
 }
 
 /**

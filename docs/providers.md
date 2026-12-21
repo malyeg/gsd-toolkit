@@ -225,6 +225,18 @@ in, use that terminal for the approved review in the same worktree. Run
 `gsdt-flow-next <N>` first and follow any `--recover-review` instruction to
 reuse completed work. Keep credentials and account details private.
 
+Before a long run, check the reviewer early: `gsdt-flow-next <N> --reviewer`
+prints `reviewer=`, `state=` and `why=` and does nothing else (no step, no
+review, nothing written). `state=ready` means signed in here, now; `not-ready`
+means no reviewer resolves, its program is missing, or its own status command
+says signed out; `unknown` covers `agy` and `custom` (no check), a timeout and
+any unclear answer. The check is local only: `claude auth status --json` or
+`codex login status`, run with stdin closed, in a neutral folder, for at most
+five seconds. `gsdt-start --auto` prints the same answer as one line on stderr
+before it opens a session in a terminal, and never cancels the launch. The
+`gsdt-flow` skill runs it once at the start of an `--auto` run. Every review
+rule above still applies when the review runs.
+
 The reviewer is never meant to be the builder's own AI. `reviewerFor`
 (`src/provider.ts`) is the one answer to who reviews; the plan review, the gap
 review, the owner test and the guard all ask it. Set `GSD_SESSION_PROVIDER` to `claude`, `codex` or `custom` to identify the

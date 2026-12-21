@@ -20,7 +20,7 @@ import { planningSize, planningSizeNotice } from '../context.ts';
 import { legacyInstructionProblem } from '../instruction-files.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
-import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, sessionProvider } from '../provider.ts';
+import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, reviewerReadiness, sessionProvider } from '../provider.ts';
 import { inspectReview, reviewRequired } from '../design-review.ts';
 import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
@@ -111,6 +111,7 @@ Order:
 
 Usage:
   gsdt-flow-next [<N>] [--repo <dir>] [--no-ui] [--all] [--json]
+  gsdt-flow-next <N> --reviewer
     <N>       phase number; default: from the current phase-<N>-* branch
     --no-ui   this phase has no screens (skips ui-decision/ui-phase/ui-review)
     --ui      this phase has screens (settles ui-decision without a UI-SPEC)
@@ -124,6 +125,10 @@ Usage:
     --recover-review  save a matching completed review
     --all     print every remaining step, not just the next one
     --json    one JSON object per step
+    --reviewer  only say who reviews and whether it is signed in here, now:
+              reviewer=, state= (ready|not-ready|unknown), why=. A local
+              check (claude and codex only); no step, nothing written.
+              Not with --auto, --all, --json, --checkpoint or a review action.
 
 stack is the owner's choice of the tech stack (src/stack.ts stackStep): only
 in the roadmap's "Foundation" phase, while the main checkout has no code and
@@ -294,6 +299,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   let JSON_ = false;
   let checkpoint = false;
   let reviewAction: 'prepare' | 'fresh' | 'recover' | undefined;
+  let reviewerCheck = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] as string;
     switch (a) {
@@ -332,6 +338,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       case '--json':
         JSON_ = true;
         break;
+      case '--reviewer':
+        reviewerCheck = true;
+        break;
       case '-h':
       case '--help':
         so.push(HELP);
@@ -340,6 +349,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
         if (a.startsWith('-')) fail(64, `unknown option: ${a}`);
         N = a;
     }
+  }
+  if (reviewerCheck) {
+    const other = [auto && '--auto', ALL && '--all', JSON_ && '--json', checkpoint && '--checkpoint', reviewAction === 'recover' && '--recover-review', reviewAction === 'prepare' && '--review-run-dir', reviewAction === 'fresh' && '--fresh-review-run-dir'].filter((x) => x !== false);
+    if (other.length > 0) fail(64, `--reviewer is a diagnostic on its own: not with ${other.join(', ')}`);
   }
   const uiOverride = UI;
   if (REPO === '') {
@@ -369,6 +382,13 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   }
   // grep -qE is line-based: any line that is a number passes
   if (!N.split('\n').some((l) => /^[0-9]+(\.[0-9]+)?$/.test(l))) fail(64, `invalid phase number: ${N}`);
+  // the reviewer diagnostic (docs/plan-phase-speed.md §2): who reviews and whether it is signed in
+  // here, now. No step, no review prepared, nothing written.
+  if (reviewerCheck) {
+    const rr = reviewerReadiness(REPO, sessionProvider(env));
+    so.push(`reviewer=${rr.reviewer}\nstate=${rr.state}\nwhy=${rr.why}\n`);
+    throw new Stop(0);
+  }
   let P = N.includes('.') ? N : pad2(N);
   const g = guardArgv(['--command', 'gsdt-flow', '--phase', N, '--repo', REPO], { env, cwd });
   so.push(g.stdout);

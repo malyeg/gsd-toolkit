@@ -1,12 +1,12 @@
 // The /gsdt-flow step engine (gsdt-flow-next) walks the agreed order.
 // Port of tests/test-flow-next.sh. Run: node --test tests/node/flow-next.test.ts
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { uiCodeState } from '../../src/ui.ts';
 import {
-  count, env, git, gitAt, gsdt, lf, lines, run, tmp, touch, vals, write,
+  PKG, count, env, git, gitAt, gsdt, lf, lines, read, run, tmp, touch, vals, write,
 } from './g1-helpers.ts';
 import type { Run } from './g1-helpers.ts';
 import { uiFixAccept, uiFixApproval, uiFixCheck, uiFixLook } from './ui-fixture.ts';
@@ -770,4 +770,47 @@ test('the test audit: a bare "## Validation Audit" heading is no audit, unless t
   write(val, '---\nnyquist_compliant: false\n---\n\n## Validation Audit\n');
   write(path.join(P7, '07-SECURITY.md'), '---\nthreats_open: 0\n---\n');
   assert.equal(fstep(R, '--no-ui'), 'done', 'a bare heading in a phase past validate (07-SECURITY.md) keeps the old answer');
+});
+
+test('--reviewer: a standalone diagnostic — reviewer=, state=, why=; no step, no review prepared, nothing written', { skip: process.platform === 'win32' && 'stub programs are shell scripts' }, () => {
+  const R = tmp('rvready');
+  const pd = path.join(R, '.planning', 'phases', '07-thing');
+  write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. A thing works.\n');
+  for (const f of ['07-CONTEXT.md', '07-01-PLAN.md']) touch(path.join(pd, f));
+  git(R, 'init', '-q', '-b', 'develop');
+  git(R, 'add', '-A');
+  git(R, 'commit', '-q', '-m', 'init');
+  git(R, 'checkout', '-q', '-b', 'phase-7-thing');
+  // stub agents first on PATH: a real claude or codex is never run
+  const bin = tmp('rvbin');
+  const stub = (name: string, body: string): void => {
+    write(path.join(bin, name), `#!/bin/sh\necho "$*" >> "${bin}/calls.log"\n${body}\n`);
+    chmodSync(path.join(bin, name), 0o755);
+  };
+  stub('codex', 'echo "Logged in using an invented method" >&2; exit 0');
+  stub('claude', `echo '{"loggedIn": false}'; exit 1`);
+  const PATH = [bin, path.join(PKG, 'bin'), process.env.PATH ?? ''].join(path.delimiter);
+  const rv = (session: string, ...more: string[]): Run => gsdt('flow-next', ['7', '--repo', R, ...more], { env: { PATH, GSD_SESSION_PROVIDER: session } });
+  const status = (): string => git(R, 'status', '--porcelain', '--untracked-files=all').stdout;
+  const before = status();
+  const a = rv('claude', '--reviewer');
+  assert.equal(a.status, 0, a.out);
+  assert.equal(a.stdout, 'reviewer=codex\nstate=ready\nwhy=signed in\n');
+  assert.equal(count(a.stdout, /^(step|run|then|stop|note|fresh)=/m), 0, 'no step');
+  const b = rv('codex', '--reviewer', '--no-ui');
+  assert.equal(b.status, 0, b.out);
+  assert.equal(b.stdout, 'reviewer=claude\nstate=not-ready\nwhy=signed out\n');
+  assert.deepEqual(lines(read(path.join(bin, 'calls.log'))), ['login status', 'auth status --json'], 'one probe each');
+  assert.equal(status(), before, 'nothing written in the repo');
+  assert.equal(existsSync(path.join(R, '.git', 'gsdt-plan-reviews')), false, 'no review prepared');
+  // refused with the flags that do something else
+  for (const other of ['--auto', '--all', '--json', '--checkpoint', '--recover-review']) {
+    const r = rv('claude', '--reviewer', other);
+    assert.equal(r.status, 64, `${other}: ${r.out}`);
+    assert.match(r.stderr, /--reviewer/, other);
+    assert.equal(r.stdout, '', other);
+  }
+  assert.equal(lines(read(path.join(bin, 'calls.log'))).length, 2, 'a refused call runs no probe');
+  assert.match(gsdt('flow-next', ['--help']).stdout, /--reviewer/, 'the usage names it');
+  assert.equal(status(), before);
 });

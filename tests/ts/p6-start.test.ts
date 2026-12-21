@@ -282,6 +282,39 @@ test('the launch: a stub agent under a terminal, the executable check without on
   scenario({}, null, [start((s) => ['-p', '1', '--agent-command', path.join(s.stub, 'agent')], { rc: 0, out: /Next:/ })]);
 });
 
+// The reviewer check before a long run (docs/plan-phase-speed.md §2): one stderr line before a real
+// --auto launch in a terminal, the probe run once; nothing for print-only, no terminal, or a start
+// without --auto. A stub `codex` (the reviewer of a Claude session) logs each probe; never a real one.
+test('gsdt-start --auto: the reviewer line once before a real launch; none for print-only, no terminal or no --auto', { skip: NOPTY }, () => {
+  const s = makeSide('new', {});
+  const probes = path.join(s.root, 'probes.log');
+  const codex = (body: string): void => write(path.join(s.stub, 'codex'), `#!/bin/sh\necho "$*" >> "${probes}"\n${body}\n`, 0o755);
+  const calls = (): string[] => (existsSync(probes) ? readFileSync(probes, 'utf8').trim().split('\n').filter((l) => l !== '') : []);
+  const agent = path.join(s.stub, 'agent');
+  const go = (args: string[], tty: boolean) => runStep(s, { cmd: 'start', args: ['-p', '1', ...args], tty });
+  const lineRe = /^(?:⚠ )?reviewer codex: /gm;
+  codex('echo "Logged in using an invented method" >&2; exit 0');
+  const a = go(['--auto', '--agent-command', agent], true);
+  assert.equal(a.rc, 5, a.out);
+  assert.equal((a.out.match(lineRe) ?? []).length, 1, a.out);
+  assert.match(a.out, /^reviewer codex: ready$/m);
+  assert.ok(a.out.indexOf('reviewer codex: ready') < a.out.indexOf('opening claude session'), 'before the launch');
+  assert.deepEqual(calls(), ['login status'], 'the probe ran once');
+  // signed out: said, with the fix, and the launch still happens
+  codex('echo "Not logged in" >&2; exit 1');
+  const b = go(['--auto', '--agent-command', agent], true);
+  assert.equal(b.rc, 5, b.out);
+  assert.match(b.out, /^⚠ reviewer codex: signed out — .*codex login/m);
+  assert.equal((b.out.match(lineRe) ?? []).length, 1, b.out);
+  assert.equal(calls().length, 2);
+  // print-only, no terminal, no --auto: no line, no probe
+  for (const [args, tty] of [[['--auto', '--no-launch'], true], [['--auto', '--agent-command', agent], false], [['--agent-command', agent], true], [['--flow', '--agent-command', agent], true]] as const) {
+    const r = go([...args], tty);
+    assert.doesNotMatch(r.out + r.err, /reviewer codex/, `${args.join(' ')} tty=${tty}`);
+  }
+  assert.equal(calls().length, 2, 'no other probe');
+});
+
 test('automatic flow is explicit and overrides the configured discuss mode', () => {
   scenario({ conf: 'install = none\nstart_mode = discuss\n' }, null, [
     start(['-p', '1', NL], { rc: 0, out: /\/gsd-discuss-phase/ }),

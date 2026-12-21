@@ -21,6 +21,9 @@ import {
   providerResolve,
   reviewerFor,
   reviewerPick,
+  reviewerReadiness,
+  REVIEW_PROVIDER_AMBIGUOUS,
+  REVIEWER_WHY,
   rulesText,
   sessionProvider,
   agentOfArgs,
@@ -1309,5 +1312,118 @@ describe('the reviewer is never the builder\'s own AI (sessionProvider, reviewer
     write(path.join(d, '.gsd.conf'), 'review_provider = codex\n');
     assert.deepEqual(reviewerFor(d, 'codex'), { reviewer: 'codex', warning: SAME });
     assert.deepEqual(reviewerFor(d, 'claude'), { reviewer: 'codex', warning: '' });
+  });
+});
+
+// reviewerReadiness (docs/plan-phase-speed.md §2): only stub programs on an isolated PATH, a throwaway
+// HOME and config homes; no test runs a real claude or codex. The shapes are the ones confirmed by hand:
+// `claude auth status --json` = JSON with loggedIn (true: exit 0, false: exit 1);
+// `codex login status` = "Logged in using …" (exit 0) or "Not logged in" (exit 1), on stderr.
+describe('reviewerReadiness: is the reviewer signed in here, now (a local check only)', { skip: winSkip('stub programs are shell scripts') }, () => {
+  const root = tmp('rvready');
+  const home = path.join(root, 'home');
+  mkdirSync(home, { recursive: true });
+  let n = 0;
+  /** a repo (its .gsd.conf), a stub bin dir with the given programs, and the readiness under that PATH alone */
+  const ready = (o: { conf?: string; session: string; stubs?: Record<string, string>; timeoutMs?: number; env?: Env }) => {
+    const R = path.join(root, `r${++n}`);
+    mkdirSync(R, { recursive: true });
+    if (o.conf !== undefined) write(path.join(R, '.gsd.conf'), o.conf);
+    const bin = path.join(root, `bin${n}`);
+    mkdirSync(bin, { recursive: true });
+    for (const [name, body] of Object.entries(o.stubs ?? {})) stubExe(bin, name, `echo "$0 $*" >> "${bin}/calls.log"\n${body}`, 'exit 1');
+    const env: Env = { PATH: bin, HOME: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), XDG_CONFIG_HOME: path.join(home, '.config'), ...o.env };
+    const r = withEnv(env, () => reviewerReadiness(R, o.session, o.timeoutMs !== undefined ? { timeoutMs: o.timeoutMs } : {}));
+    const calls = existsSync(path.join(bin, 'calls.log')) ? rd(path.join(bin, 'calls.log')).trim().split('\n') : [];
+    return { ...r, calls, R, bin };
+  };
+  const CLAUDE_IN = `echo '{"loggedIn": true, "authMethod": "x"}'; exit 0`;
+  const CLAUDE_OUT = `echo '{"loggedIn": false, "authMethod": "none"}'; exit 1`;
+  const CODEX_IN = 'echo "Logged in using an invented method" >&2; exit 0';
+  const CODEX_OUT = 'echo "Not logged in" >&2; exit 1';
+  const SAME = 'the reviewer is the same AI as the builder';
+  it('signed in: ready (claude for a Codex session, codex for a Claude one), the probe run once with its fixed argv', () => {
+    const c = ready({ session: 'codex', stubs: { claude: CLAUDE_IN } });
+    assert.deepEqual([c.reviewer, c.state, c.why, c.warning], ['claude', 'ready', REVIEWER_WHY.ready, '']);
+    assert.deepEqual(c.calls.map((l) => l.split(' ').slice(1).join(' ')), ['auth status --json']);
+    const x = ready({ session: 'claude', stubs: { codex: CODEX_IN } });
+    assert.deepEqual([x.reviewer, x.state, x.why], ['codex', 'ready', REVIEWER_WHY.ready]);
+    assert.deepEqual(x.calls.map((l) => l.split(' ').slice(1).join(' ')), ['login status']);
+  });
+  it('signed out: not-ready', () => {
+    const c = ready({ session: 'codex', stubs: { claude: CLAUDE_OUT } });
+    assert.deepEqual([c.reviewer, c.state, c.why], ['claude', 'not-ready', REVIEWER_WHY.signedOut]);
+    const x = ready({ session: 'claude', stubs: { codex: CODEX_OUT } });
+    assert.deepEqual([x.reviewer, x.state, x.why], ['codex', 'not-ready', REVIEWER_WHY.signedOut]);
+  });
+  it('the program is missing: not-ready', () => {
+    for (const session of ['codex', 'claude']) {
+      const r = ready({ session });
+      assert.equal(r.state, 'not-ready');
+      assert.equal(r.why, REVIEWER_WHY.missing);
+    }
+  });
+  it('an unsupported subcommand, or an exit code and text that disagree: unknown, never ready', () => {
+    const cases: [string, string][] = [
+      ['codex', `echo "error: unknown command 'auth'" >&2; exit 1`],
+      ['codex', `echo '{"loggedIn": true}'; exit 1`],
+      ['codex', `echo '{"loggedIn": false}'; exit 0`],
+      ['codex', 'echo "Logged in" >&2; exit 0'],
+      ['claude', `echo "error: unrecognized subcommand 'status'" >&2; exit 2`],
+      ['claude', 'echo "Logged in using x" >&2; exit 1'],
+      ['claude', 'echo "Not logged in" >&2; exit 0'],
+      ['claude', 'exit 0'],
+    ];
+    for (const [session, body] of cases) {
+      const program = session === 'codex' ? 'claude' : 'codex';
+      const r = ready({ session, stubs: { [program]: body } });
+      assert.equal(r.state, 'unknown', `${program}: ${body}`);
+      assert.equal(r.why, REVIEWER_WHY.unclear, `${program}: ${body}`);
+    }
+  });
+  it('a probe that does not answer in time: unknown', () => {
+    const r = ready({ session: 'claude', stubs: { codex: 'exec /bin/sleep 10' }, timeoutMs: 300 });
+    assert.deepEqual([r.reviewer, r.state, r.why], ['codex', 'unknown', REVIEWER_WHY.timeout]);
+  });
+  it('agy and custom: unknown, no probe', () => {
+    for (const rv of ['agy', 'custom']) {
+      const r = ready({ conf: `review_provider = ${rv}\n`, session: 'claude', stubs: { [rv]: 'exit 0', claude: CLAUDE_IN, codex: CODEX_IN } });
+      assert.deepEqual([r.reviewer, r.state, r.why], [rv, 'unknown', REVIEWER_WHY.noProbe]);
+      assert.deepEqual(r.calls, [], 'nothing was run');
+    }
+  });
+  it('an ambiguous session: no reviewer resolves, with and without a set review_provider (agy still resolves)', () => {
+    const amb = { GSD_SESSION_PROVIDER: undefined };
+    for (const conf of [undefined, 'review_provider = codex\n', 'review_provider = claude\n']) {
+      const r = ready({ conf, session: 'ambiguous', stubs: { claude: CLAUDE_IN, codex: CODEX_IN }, env: amb });
+      assert.deepEqual([r.reviewer, r.state, r.why], ['', 'not-ready', REVIEW_PROVIDER_AMBIGUOUS], String(conf));
+      assert.deepEqual(r.calls, []);
+    }
+    const a = ready({ conf: 'review_provider = agy\n', session: 'ambiguous', stubs: {} });
+    assert.deepEqual([a.reviewer, a.state], ['agy', 'unknown']);
+  });
+  it('the same AI as the builder: used and probed, the warning kept', () => {
+    const r = ready({ conf: 'review_provider = claude\n', session: 'claude', stubs: { claude: CLAUDE_IN } });
+    assert.deepEqual([r.reviewer, r.state, r.warning], ['claude', 'ready', SAME]);
+    assert.equal(r.calls.length, 1);
+  });
+  it('an invalid or a Gemini review_provider: not-ready with its reason, no probe', () => {
+    const bad = ready({ conf: 'review_provider = bob\n', session: 'claude', stubs: { bob: 'exit 0' } });
+    assert.deepEqual([bad.reviewer, bad.state, bad.why], ['bob', 'not-ready', REVIEWER_WHY.invalid]);
+    assert.deepEqual(bad.calls, []);
+    const gem = ready({ conf: 'review_provider = gemini\n', session: 'claude', stubs: { gemini: 'exit 0' } });
+    assert.deepEqual([gem.reviewer, gem.state, gem.why], ['gemini', 'not-ready', REVIEWER_WHY.gemini]);
+    assert.deepEqual(gem.calls, []);
+  });
+  it('the probe gets no project path: a neutral folder, stdin closed, its fixed argv only', () => {
+    const body = `printf 'cwd=%s\\npwd=%s\\noldpwd=%s\\n' "$(pwd -P)" "$PWD" "\${OLDPWD:-}" > "\${0%/*}/seen.txt"; if read -r line; then echo "stdin=[$line]" >> "\${0%/*}/seen.txt"; else echo "stdin=closed" >> "\${0%/*}/seen.txt"; fi; echo "Logged in using x" >&2; exit 0`;
+    const R0 = path.join(root, `r${n + 1}`);
+    const r = ready({ session: 'claude', stubs: { codex: body }, env: { PWD: R0, OLDPWD: R0 } });
+    assert.equal(r.R, R0);
+    assert.equal(r.state, 'ready');
+    const seen = rd(path.join(r.bin, 'seen.txt'));
+    assert.ok(!seen.includes(r.R), seen);
+    assert.match(seen, /stdin=closed/);
+    assert.deepEqual(r.calls.map((l) => l.split(' ').slice(1).join(' ')), ['login status']);
   });
 });

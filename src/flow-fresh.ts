@@ -221,7 +221,8 @@ type FreshMarker = { step: string; model: string; ui?: string };
 /**
  * The last gsdt-flow-next output in a Codex log, read from its end: the `fresh=` it holds, and
  * whether the user typed anything after it. null = no gsdt-flow-next output in the window, or its
- * last one holds no `fresh=`. Text is matched, never printed.
+ * last one holds no `fresh=`. Text is matched, never printed. A `gsdt-flow-next … --reviewer` call
+ * (the reviewer diagnostic) is no flow-next output here.
  */
 export function lastFresh(file: string): (FreshMarker & { typedAfter: boolean }) | null {
   const lines = codexLogTail(file, 4 << 20);
@@ -235,7 +236,8 @@ export function lastFresh(file: string): (FreshMarker & { typedAfter: boolean })
     if (id === '') return;
     if (CALL.has(String(p.type))) {
       const input = asText(p.arguments) + asText(p.input) + asText(p.action);
-      if (/\bgsdt-flow-next\b/.test(input)) calls.set(id, /\s--auto(?=[\s"'\\]|$)/.test(input));
+      // `--reviewer` is a diagnostic, not a next-step query: it must never hide the fresh= before it
+      if (/\bgsdt-flow-next\b/.test(input) && !/\s--reviewer(?=[\s"'\\]|$)/.test(input)) calls.set(id, /\s--auto(?=[\s"'\\]|$)/.test(input));
     } else if (CALL_OUT.has(String(p.type)) && calls.has(id)) {
       last = i;
       text = calls.get(id) ? outText(p.output) : '';

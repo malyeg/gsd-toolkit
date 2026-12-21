@@ -12,10 +12,9 @@ optional: with none, `<N>` is the number in the current branch `phase-<N>-*`
 entrypoint is `gsdt-flow-next <N>` for every provider: always pass the number, also
 when the user gave none (the fresh-session watch reads it from that call).
 
-You are the driver. Use this agent's real skill invocation mechanism when the
-named GSD skill is installed. If it has no direct skill-chaining interface,
-follow the `run=` text as a natural-language phase instruction and clearly
-print the next step when a capability is unavailable. In Codex, a `run=` line of the
+You are the driver. Invoke the named GSD skill with this agent's real skill
+mechanism when it is installed. Without skill chaining, follow the `run=` text
+as a plain instruction, and print the next step when a capability is missing. In Codex, a `run=` line of the
 form `/gsd-x args` or `/gsdt-x args` means: call the skill of the same name with `$` in
 place of `/` (`$gsd-x args`, `$gsdt-x args`). Never invent a universal
 provider-native invocation API. Run steps in order; the approval gates are listed
@@ -35,6 +34,7 @@ same command resumes a half-finished phase after a crash or a `/clear`.
 
 - **Default:** Run one current workflow step. Finish its required work, including its helpers and evidence. Report the result and the next step, then end the turn. Running the skill again resumes from the phase artifacts.
 - **`--auto`:** Run successive workflow steps until a required owner decision, a blocker, or `step=done`. Continue after a decision only when the owner supplies it. The flag applies to this invocation and its automatic session handoffs. A new invocation without the flag runs one step.
+  First, unless `--dry-run`, run `gsdt-flow-next <N> --reviewer` once, before the first next-step query; never at a later handoff. `state=not-ready`: tell the user and ask now. `state=unknown`: say so and go on.
 - **`--dry-run`:** Show the remaining steps and stop, even if `--auto` is present.
 
 For example, `/gsdt-flow 7` runs the current step for phase 7. If it completes planning, report that review is next and stop. `/gsdt-flow 7 --auto` can start that review immediately and must still present its findings to the owner.
@@ -43,8 +43,8 @@ For example, `/gsdt-flow 7` runs the current step for phase 7. If it completes p
 
 On entry or after an interruption, run `gsdt-flow-next <N> --checkpoint` with
 the same UI flag as the session. Tell the user how many plans have summaries,
-the current gate, and what you are doing next. Use the phase artifacts for this
-report even when the position or totals in STATE.md disagree.
+the current gate, and what you are doing next. For this report the phase
+artifacts win over the position or totals in STATE.md.
 
 ```
 Bash: gsdt-flow-next <N> [--ui|--no-ui] [--auto]
@@ -55,7 +55,7 @@ Pass `--auto` to an executable next-step query only when this skill was invoked 
 Read `step=`, `run=`, `then=`, `stop=`, and `note=`.
 
 A `fresh=<step>` line means this step starts in a fresh session: end your turn
-now with one short line ("starting a fresh session for <step>"), do nothing
+at once with one short line ("starting a fresh session for <step>"), do nothing
 else, and do not run `run=`; the launcher opens a new session on this step.
 
 Start the selected step immediately. Honor the approval gates below in both modes.
@@ -72,9 +72,7 @@ that part: run it and follow what it prints. For an unsplit skill, check
 `gsdt-rules skill <name> --version`. Reuse it when you previously read the
 whole skill at that version and still have it in this session's context.
 Otherwise read the whole file at the path printed by `gsdt-rules skill <name>`.
-Reload after a version change, in a new session, or whenever the full skill or
-its version was lost, including after compaction. Keep the loaded version in
-your current context. After a state change, consult the phase artifacts and the next-step query before doing further work. A changed gate is a stopping point in single-step mode, including when a fix reopens an earlier gate.
+Reload after a version change, in a new session, or when a compaction lost it. Keep the loaded version in context. After a state change, consult the phase artifacts and the next-step query before doing further work. A changed gate is a stopping point in single-step mode, including when a fix reopens an earlier gate.
 
 ## The step itself
 
@@ -100,11 +98,11 @@ finish line. Report only findings or errors. Never edit or block finish.
 When this skill was started with `--ui` or `--no-ui` after the phase number,
 pass that flag to every `gsdt-flow-next` call.
 
-In automatic mode on Claude, the gsd-toolkit mod `gsdt-flow-fresh` may end the turn right after a
-`gsdt-flow-next` call that names a new step, with a note `gsdt-flow-fresh: …
+In automatic mode on Claude, the mod `gsdt-flow-fresh` may end the turn after a
+`gsdt-flow-next` call that names a new step, with the note `gsdt-flow-fresh: …
 Do nothing more in this turn.` Then do nothing more: the session is cleared (or,
-before `execute` on Fable, switched to Opus) and `/gsdt-flow <N> --auto` starts that step
-again. Nothing is lost: every step reads its inputs from the phase folder.
+before `execute` on Fable, switched to Opus) and `/gsdt-flow <N> --auto` resumes
+that step from the phase folder.
 Before executing a `then=` follow-up, validate that exact command too:
 `gsdt-worktree-guard --command <gsd-command> --args "<phase and flags>" --repo "$PWD"`.
 Stop on a nonzero exit. A preview (`--all`) is not permission to execute future
