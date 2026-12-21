@@ -70,7 +70,7 @@ test('pack', { skip: SKIP }, () => {
   const miss = want.filter((n) => !list.includes(`dist/bin/${n}.js`));
   is('every bin entry is in the tarball', miss.join(' '), '');
   for (const f of ['src/launch.mjs', 'dist/commands/start.js', 'dist/tracker/cli.js', 'shims/scripts/hooks/gsdt-worktree-guard.sh',
-    'skills/gsdt-design/SKILL.md', 'skills/gsdt-quality/SKILL.md', 'skills/gsdt-quality/parts.md', 'dist/bin/gsdt-screens.js', 'skills/gsdt-compact/SKILL.md', 'dist/bin/gsdt-compact.js', 'skills/gsdt-flow/SKILL.md', 'lib/vendor/axe-core/axe.min.js', 'mods/gsdt-flow-fresh/hooks/register.ts', 'mods/gsdt-flow-fresh/.claude-plugin/plugin.json', 'VERSION', 'LICENSE']) {
+    'skills/gsdt-design/SKILL.md', 'skills/gsdt-quality/SKILL.md', 'skills/gsdt-quality/parts.md', 'dist/bin/gsdt-screens.js', 'skills/gsdt-compact/SKILL.md', 'dist/bin/gsdt-compact.js', 'skills/gsdt-flow/SKILL.md', 'lib/vendor/axe-core/axe.min.js', 'mods/gsdt-flow-fresh/hooks/register.ts', 'mods/gsdt-flow-fresh/.claude-plugin/plugin.json', 'mods/codex-cache-timer/provider.mjs', 'mods/codex-cache-timer/README.md', 'VERSION', 'LICENSE']) {
     ok(`ships ${f}`, list.includes(f));
   }
   // the Claude mod is the one .ts shipped: Claude Code compiles a mod's module itself

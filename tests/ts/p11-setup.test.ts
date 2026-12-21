@@ -11,6 +11,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -580,7 +581,7 @@ test('gsd-core: --no-core and GSD_NO_CORE skip it; otherwise npx is asked (stub)
 test('help text lists the options', () => {
   const w = world();
   const r = setup(w, ['--help']);
-  for (const o of ['--agent', '--all-agents', '--no-user-hook', '--no-core']) assert.ok(r.out.includes(o), o);
+  for (const o of ['--agent', '--all-agents', '--no-user-hook', '--no-core', '--cache-timer[=<min>]', '--no-cache-timer']) assert.ok(r.out.includes(o), o);
 });
 
 // ── Node switching (nvm): the ~/.zshrc lines ─────────────────────────────────
@@ -692,4 +693,169 @@ gsdt-list a 'b c'`;
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /gsd-toolkit is not installed for Node v22\.1\.0/);
   assert.ok(r.stdout.includes(`node ${v24}/lib/node_modules/gsd-toolkit/src/launch.mjs list a b c`), r.stdout);
+});
+
+// ── the Codex prompt-cache timer (src/cache-timer.ts) ────────────────────────
+// A stub `codex` (a node script) logs its argv and answers `features list`, `mcp get --json`,
+// `mcp add` and `mcp remove` from state files in the throwaway dir; the real Codex is never run.
+
+const PROVIDER_MJS = path.join(realpathSync(PKG), 'mods', 'codex-cache-timer', 'provider.mjs');
+const FEATURE_ON = 'tui_extensions_statusline                stable             true\nother_feature   beta   false\n';
+
+type Codex = { dir: string; log: string; reg: string; features: string; addFails: string };
+
+/** a stub codex in its own PATH folder; features = the `features list` text */
+function stubCodex(w: World, features = FEATURE_ON): Codex {
+  const dir = path.join(w.root, 'codex-bin');
+  const st = path.join(w.root, 'codex-state');
+  mkdirSync(st, { recursive: true });
+  const c: Codex = { dir, log: path.join(st, 'log'), reg: path.join(st, 'registered.json'), features: path.join(st, 'features'), addFails: path.join(st, 'add-fails') };
+  writeFileSync(c.features, features);
+  write(
+    path.join(dir, 'codex'),
+    `#!${process.execPath}
+const fs = require('node:fs');
+const a = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(c.log)}, a.join(' ') + '\\n');
+const s = a.join(' ');
+if (s === 'features list') { process.stdout.write(fs.readFileSync(${JSON.stringify(c.features)}, 'utf8')); process.exit(0); }
+if (s === 'features enable tui_extensions_statusline') process.exit(0);
+if (s === 'mcp get gsdt-cache-timer --json') {
+  if (!fs.existsSync(${JSON.stringify(c.reg)})) { console.log("Error: No MCP server named 'gsdt-cache-timer' found."); process.exit(1); }
+  process.stdout.write(fs.readFileSync(${JSON.stringify(c.reg)}, 'utf8')); process.exit(0);
+}
+if (a[0] === 'mcp' && a[1] === 'add' && a[2] === 'gsdt-cache-timer' && a[3] === '--') {
+  if (fs.existsSync(${JSON.stringify(c.addFails)})) { console.error('Error: could not write config.toml'); process.exit(1); }
+  fs.writeFileSync(${JSON.stringify(c.reg)}, JSON.stringify({ name: 'gsdt-cache-timer', enabled: true, transport: { type: 'stdio', command: a[4], args: a.slice(5), env: null } }));
+  console.log("Added global MCP server 'gsdt-cache-timer'."); process.exit(0);
+}
+if (s === 'mcp remove gsdt-cache-timer') { fs.rmSync(${JSON.stringify(c.reg)}, { force: true }); process.exit(0); }
+console.error('stub codex: unexpected ' + s); process.exit(2);
+`,
+    0o755,
+  );
+  return c;
+}
+const codexLog = (c: Codex): string => read(c.log) ?? '';
+const ctEnv = (w: World, c: Codex | null): Record<string, string> => ({ GSD_BIN_DIR: w.bin, PATH: c === null ? BASE_PATH : `${c.dir}:${BASE_PATH}` });
+const ctLines = (s: string): string[] => s.split('\n').filter((l) => /cache timer|cache-timer|prompt-cache/.test(l));
+
+test('cache timer: --cache-timer registers the package\'s provider with this node, no minutes for 30, and records it', () => {
+  const w = world();
+  const c = stubCodex(w);
+  const r = setup(w, ['--agent', 'codex', '--cache-timer'], ctEnv(w, c));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(codexLog(c), new RegExp(`^mcp add gsdt-cache-timer -- ${process.execPath} ${PROVIDER_MJS}$`, 'm'));
+  assert.deepEqual(ctLines(r.out), ['✔ codex cache timer: registered (30 min) — in Codex: /statusline → Choose a status line provider → Prompt cache timer']);
+  assert.match(manifest(w), /\ncache_timer\t30\n/);
+  // the footer choice is the user's: setup never writes config.toml itself
+  assert.equal(existsSync(path.join(w.home, '.codex', 'config.toml')), false);
+  // a plain run with the registration current: no add, no line
+  writeFileSync(c.log, '');
+  const again = setup(w, [], ctEnv(w, c));
+  assert.equal(again.rc, 0, again.err);
+  assert.doesNotMatch(codexLog(c), /mcp add/);
+  assert.deepEqual(ctLines(again.out), []);
+  assert.match(manifest(w), /\ncache_timer\t30\n/);
+});
+
+test('cache timer: --cache-timer=45 passes the minutes and records them; a changed path is registered again', () => {
+  const w = world();
+  const c = stubCodex(w);
+  const r = setup(w, ['--agent', 'codex', '--cache-timer=45'], ctEnv(w, c));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(codexLog(c), new RegExp(`^mcp add gsdt-cache-timer -- ${process.execPath} ${PROVIDER_MJS} 45$`, 'm'));
+  assert.match(r.out, /✔ codex cache timer: registered \(45 min\)/);
+  assert.match(manifest(w), /\ncache_timer\t45\n/);
+  // Codex now names another copy (an older Node under nvm): the next plain run fixes it
+  writeFileSync(c.reg, JSON.stringify({ name: 'gsdt-cache-timer', transport: { type: 'stdio', command: '/old/node', args: ['/old/provider.mjs', '45'] } }));
+  writeFileSync(c.log, '');
+  const again = setup(w, [], ctEnv(w, c));
+  assert.equal(again.rc, 0, again.err);
+  assert.match(codexLog(c), new RegExp(`^mcp add gsdt-cache-timer -- ${process.execPath} ${PROVIDER_MJS} 45$`, 'm'));
+  assert.match(again.out, /✔ codex cache timer: registered \(45 min\)/);
+});
+
+test('cache timer: the footer feature off is turned on; missing = too old, nothing registered, the wish kept', () => {
+  const w = world();
+  const c = stubCodex(w, 'tui_extensions_statusline   experimental   false\n');
+  const r = setup(w, ['--agent', 'codex', '--cache-timer'], ctEnv(w, c));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(codexLog(c), /^features enable tui_extensions_statusline$/m);
+  assert.match(codexLog(c), /^mcp add /m);
+
+  const o = world();
+  const old = stubCodex(o, 'other_feature   beta   true\n');
+  const r2 = setup(o, ['--agent', 'codex', '--cache-timer'], ctEnv(o, old));
+  assert.equal(r2.rc, 0, r2.err + r2.out);
+  assert.doesNotMatch(codexLog(old), /mcp add|features enable/);
+  assert.deepEqual(ctLines(r2.out), ['⚠ codex cache timer not registered: this Codex is too old for footer providers — update Codex, then run gsdt-setup --cache-timer again']);
+  assert.match(manifest(o), /\ncache_timer\t30\n/);
+});
+
+test('cache timer: no codex on PATH, or `mcp add` fails → ⚠, the wish kept, exit 0', () => {
+  const w = world();
+  const r = setup(w, ['--agent', 'codex', '--cache-timer'], ctEnv(w, null));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual(ctLines(r.out), ['⚠ codex cache timer not registered: Codex is not on PATH — run gsdt-setup --cache-timer again once it is']);
+  assert.match(manifest(w), /\ncache_timer\t30\n/);
+
+  const f = world();
+  const c = stubCodex(f);
+  writeFileSync(c.addFails, '');
+  const r2 = setup(f, ['--agent', 'codex', '--cache-timer'], ctEnv(f, c));
+  assert.equal(r2.rc, 0, r2.err + r2.out);
+  assert.deepEqual(ctLines(r2.out), ['⚠ codex cache timer not registered: codex mcp add failed: Error: could not write config.toml']);
+  assert.match(manifest(f), /\ncache_timer\t30\n/);
+});
+
+test('cache timer: --no-cache-timer removes ours and is remembered; later runs run no codex command for it', () => {
+  const w = world();
+  const c = stubCodex(w);
+  assert.equal(setup(w, ['--agent', 'codex', '--cache-timer'], ctEnv(w, c)).rc, 0);
+  const off = setup(w, ['--no-cache-timer'], ctEnv(w, c));
+  assert.equal(off.rc, 0, off.err + off.out);
+  assert.match(codexLog(c), /^mcp remove gsdt-cache-timer$/m);
+  assert.deepEqual(ctLines(off.out), ['• codex cache timer removed — pick your footer again in Codex with /statusline']);
+  assert.match(manifest(w), /\ncache_timer\toff\n/);
+  assert.doesNotMatch(codexLog(c), /features (enable|disable)/);
+  writeFileSync(c.log, '');
+  const later = setup(w, [], ctEnv(w, c));
+  assert.equal(later.rc, 0, later.err);
+  assert.equal(codexLog(c), '');
+  assert.deepEqual(ctLines(later.out), []);
+  assert.match(manifest(w), /\ncache_timer\toff\n/);
+});
+
+test('cache timer: refused without Codex, and for minutes outside 1..1440', () => {
+  const w = world();
+  const c = stubCodex(w);
+  const r = setup(w, ['--agent', 'claude', '--cache-timer'], ctEnv(w, c));
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /the cache timer is for Codex: add --agent codex/);
+  assert.equal(codexLog(c), '');
+  for (const v of ['0', 'abc', '1441', '', '1.5']) {
+    const b = setup(w, ['--agent', 'codex', `--cache-timer=${v}`], ctEnv(w, c));
+    assert.equal(b.rc, 1, v);
+    assert.match(b.err, /--cache-timer: the minutes must be a whole number from 1 to 1440/, v);
+  }
+  assert.equal(codexLog(c), '');
+  // --no-cache-timer never fails for want of Codex
+  assert.equal(setup(w, ['--agent', 'claude', '--no-cache-timer'], ctEnv(w, c)).rc, 0);
+});
+
+test('cache timer: nothing recorded → one hint line with Codex, none without; no codex command runs', () => {
+  const w = world();
+  const c = stubCodex(w);
+  const r = setup(w, ['--agent', 'codex'], ctEnv(w, c));
+  assert.equal(r.rc, 0, r.err);
+  assert.deepEqual(ctLines(r.out), ['• Codex: a prompt-cache countdown in the footer — gsdt-setup --cache-timer']);
+  assert.equal(codexLog(c), '');
+  assert.doesNotMatch(manifest(w), /cache_timer/);
+  const cl = world();
+  const c2 = stubCodex(cl);
+  const r2 = setup(cl, [], ctEnv(cl, c2));
+  assert.equal(r2.rc, 0, r2.err);
+  assert.deepEqual(ctLines(r2.out), []);
+  assert.equal(codexLog(c2), '');
 });

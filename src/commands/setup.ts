@@ -32,6 +32,7 @@ import {
   skillDiffers,
   skillOwned,
 } from '../common.ts';
+import { CACHE_TIMER_BAD, CACHE_TIMER_DEFAULT, CACHE_TIMER_HINT, CACHE_TIMER_NO_CODEX, cacheTimerMinutes, cacheTimerOff, cacheTimerOn } from '../cache-timer.ts';
 import { coreSync } from '../core.ts';
 import { isatty } from 'node:tty';
 import { nvmNode, shellApply, shellIsZsh, zshrcShown } from '../node-switch.ts';
@@ -45,6 +46,7 @@ const HELP = `gsdt-setup — machine-level setup for the npm install (npm i -g g
 
 Usage:
   gsdt-setup [--agent claude|codex]... [--all-agents] [--no-user-hook] [--no-core] [--shell|--no-shell]
+             [--cache-timer[=<minutes>]|--no-cache-timer]
 
 What it does:
   - copies the toolkit's skills into each agent's skill dir (Claude: ~/.claude/skills,
@@ -66,6 +68,10 @@ What it does:
     block to ~/.zshrc that sources ~/.config/gsd/nvm.zsh. It warns when your default Node has
     no gsd-toolkit, and keeps gsdt-* working after \`nvm use <other>\` (run with the Node that
     has the toolkit). The answer is recorded; later runs refresh nvm.zsh and do not ask again
+  - Codex, opt-in (--cache-timer): registers the toolkit's prompt-cache timer with Codex
+    (codex mcp add gsdt-cache-timer), a footer that shows the model and an estimated cache
+    countdown; you pick it once in Codex: /statusline → Choose a status line provider →
+    Prompt cache timer. Recorded; later runs keep it pointing at this package and this Node
   - installs gsd-core (npx) for each agent that has none
   - npm install: moves a 0.10.x release install off ~/.local/bin (its gsd*-links, its runtime);
     from a git checkout it leaves that install alone and says so
@@ -79,6 +85,8 @@ Options:
   --no-core                do not install gsd-core
   --shell                  add the Node-switching block to ~/.zshrc (nvm), without asking
   --no-shell               remove it (and nvm.zsh), and do not ask again
+  --cache-timer[=<min>]    Codex: register the prompt-cache timer (window 1-1440 minutes, default 30)
+  --no-cache-timer         remove it from Codex, and do not add it again
   -h, --help               this text
 
 The hooks run the commands from the bin dir: GSD_BIN_DIR, else the first PATH folder
@@ -597,6 +605,8 @@ export function main(argv: string[]): number {
   let hookMode = '';
   let core = true;
   let shellFlag: '' | 'on' | 'off' = '';
+  // '' = not given now; else the minutes or 'off'
+  let timerFlag = '';
   const fail = (msg: string): number => {
     err(`${msg}\n`);
     return 1;
@@ -628,12 +638,25 @@ export function main(argv: string[]): number {
       case '--no-shell':
         shellFlag = 'off';
         break;
+      case '--cache-timer':
+        timerFlag = String(CACHE_TIMER_DEFAULT);
+        break;
+      case '--no-cache-timer':
+        timerFlag = 'off';
+        break;
       case '-h':
       case '--help':
         out(HELP);
         return 0;
-      default:
+      default: {
+        if (a.startsWith('--cache-timer=')) {
+          const m = cacheTimerMinutes(a.slice('--cache-timer='.length));
+          if (m === null) return fail(CACHE_TIMER_BAD);
+          timerFlag = String(m);
+          break;
+        }
         return fail(`unknown option: ${a}`);
+      }
     }
   }
 
@@ -665,6 +688,7 @@ export function main(argv: string[]): number {
   const list = providers.join(',');
   const bad = providerListValidate(list);
   if (bad !== null) return fail(bad.message);
+  if (timerFlag !== '' && timerFlag !== 'off' && !providers.includes('codex')) return fail(CACHE_TIMER_NO_CODEX);
 
   const skillDirs: Record<string, string> = {};
   for (const p of providers) {
@@ -700,6 +724,14 @@ export function main(argv: string[]): number {
 
   const shell = WIN ? '' : nodeSwitching(pkg, shellFlag, rec.shell ?? '');
 
+  // the Codex prompt-cache timer: a flag does what it says; recorded minutes are kept current;
+  // recorded off, or nothing recorded and no Codex: nothing runs
+  const timerRec = rec.cache_timer ?? '';
+  const timer = timerFlag || timerRec;
+  if (timerFlag === 'off') cacheTimerOff();
+  else if (timer !== '' && timer !== 'off' && providers.includes('codex')) cacheTimerOn(pkg, parseInt(timer, 10), timerFlag !== '');
+  else if (timer === '' && providers.includes('codex')) out(`${CACHE_TIMER_HINT}\n`);
+
   const lines = [`providers\t${list}`];
   if (mode !== 'on') lines.push(`user_hook\t${mode}`);
   for (const p of providers) lines.push(`${p}_skills\t${realpathLoose(skillDirs[p] as string)}`);
@@ -708,6 +740,7 @@ export function main(argv: string[]): number {
     lines.push(`codex_hooks\t${providerUserHookFile('codex') as string}`);
   }
   if (shell !== '') lines.push(`shell\t${shell}`);
+  if (timer === 'off' || cacheTimerMinutes(timer) !== null) lines.push(`cache_timer\t${timer}`);
   lines.push(`bin\t${bin}`);
   mkdirSync(path.dirname(manifestFile), { recursive: true });
   const tmp = `${manifestFile}.tmp`;
