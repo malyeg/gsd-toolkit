@@ -297,6 +297,10 @@ One phase can move between agents: `gsdt-start -p 7 --provider codex` reuses
 the phase's worktree and work. Take turns, though: only one agent may write
 in a worktree at a time. Run agents in parallel on *different* phases.
 
+Codex only, opt-in: `gsdt-setup --cache-timer` adds an estimated prompt-cache
+countdown to the Codex footer (pick it once in `/statusline`;
+`--no-cache-timer` removes it).
+
 Claude Code 2.1.277+ reads `AGENTS.md` directly when no Claude-specific
 instruction file takes precedence. See [provider details](docs/providers.md).
 For existing projects, run `gsdt-migrate --instructions --all-worktrees`
