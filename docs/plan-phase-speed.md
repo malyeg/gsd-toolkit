@@ -44,6 +44,7 @@ Status is one of: Not started, In progress, In review, Done.
 | 2026-12-21 | Commit messages on the task branches were rewritten to drop a session link, on the owner's word. The commit ids in this file are the new ones. |
 | 2026-12-21 | Codex's second confirm: the earlier fixes hold; five small gaps left, fixed in `6a2fc1d` and reviewed by the plan's author. The review loop stops here: one review and two confirms is past the cap. Twenty-one affected test files pass, 810 tests, run side by side. Not checked by anyone: the full suite, a real `--auto` launch with real agents, Windows. |
 | 2026-12-21 | The owner said yes to the merge and the release. Changes 1 to 4 go out in 0.38.0. Change 5 stays parked on its branch. |
+| 2026-12-21 | Merged to `main` and released as 0.38.0. |
 
 ## How the work runs
 

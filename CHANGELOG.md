@@ -7,7 +7,7 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
-## Unreleased
+## 0.38.0
 
 - New `gsdt-quality` skill: how a phase proves its work with the cheapest check that really proves it, never by dropping one. It has four parts, each loaded on its own with `gsdt-rules skill gsdt-quality --part <part>`: `plan` (the test level for each behavior, the test data, and a named reason for any serial or one-worker run), `build` (the test loop while building), `flaky` (a failure that comes and goes) and `run` (the required runs at a gate). It names no test tool; your project's commands stay in your project.
 - `gsdt-flow` names the part each step needs: planning and the plan review load `plan`, and the review flags a serial or one-worker test command with no reason; executors and gap fixes get `build` in place of the old focused-verification notes; `validate` and `verify-work` follow `run`. Required checks and gates are unchanged.
