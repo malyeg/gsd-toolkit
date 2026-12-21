@@ -4,6 +4,7 @@
 // Run: node --test tests/ts/p6-start.test.ts
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from './golden.ts';
@@ -11,6 +12,7 @@ import {
   ROADMAP_PLAIN,
   ROADMAP_RICH,
   cleanPath,
+  envFor,
   commitAll,
   git,
   makeSide,
@@ -322,7 +324,7 @@ test('gsdt-start --auto: the reviewer line once before a real launch; none for p
     const c = go(['--auto', '--agent-command', agent], true, typed);
     assert.equal(c.rc, 1, `${JSON.stringify(typed)}: ${c.out}`);
     assert.match(c.out, ask);
-    assert.match(c.out, /^• not launched: the worktree is ready; start it later:  .*gsdt-flow/m, c.out);
+    assert.match(c.out, /^• not launched: the worktree is ready; start it later:  gsdt-start -p 1 --auto --provider claude --agent-command /m, c.out);
     assert.doesNotMatch(c.out, /opening claude session/);
     assert.equal(agentRan(), false, `${JSON.stringify(typed)}: the agent never ran`);
   }
@@ -344,6 +346,71 @@ test('gsdt-start --auto: the reviewer line once before a real launch; none for p
     assert.doesNotMatch(r.out + r.err, /reviewer codex/, `${args.join(' ')} tty=${tty}`);
   }
   assert.equal(calls().length, 6, 'no other probe');
+});
+
+// A terminal that waits for the question: once `Start anyway?` is on screen it notes whether the
+// checkout's command lock is there, then types the answer.
+const PTY_ASK = `
+import os, pty, sys
+cwd, lock, answer = sys.argv[1], sys.argv[2], sys.argv[3]; argv = sys.argv[4:]
+pid, fd = pty.fork()
+if pid == 0:
+    os.chdir(cwd)
+    os.execvp(argv[0], argv)
+buf = b''; asked = False
+while True:
+    try:
+        d = os.read(fd, 4096)
+    except OSError:
+        break
+    if not d:
+        break
+    buf += d
+    if not asked and b'Start anyway?' in buf:
+        asked = True
+        buf += b'\\n[lock at the question: ' + (b'present' if os.path.exists(lock) else b'absent') + b']\\n'
+        os.write(fd, answer.encode())
+_, st = os.waitpid(pid, 0)
+sys.stdout.buffer.write(buf)
+sys.exit(os.waitstatus_to_exitcode(st))
+`;
+
+test('gsdt-start --auto, reviewer not ready, answered no: the lock free while it asks, nothing launched, the worktree ready, a gsdt-start line that resumes it', { skip: NOPTY }, () => {
+  const s = makeSide('new', {});
+  const cfg = path.join(s.home, '.config');
+  // a Codex session: its reviewer is claude, here a signed-out stub
+  const claude = (body: string): void => write(path.join(s.stub, 'claude'), `#!/bin/sh\n${body}\n`, 0o755);
+  claude(`echo '{"loggedIn": false}'; exit 1`);
+  const agent = path.join(s.stub, 'agent');
+  const agentLog = path.join(s.root, 'agent.log');
+  const lock = path.join(s.R, '.git', 'gsd-cmd.lock');
+  const env = envFor(s, { XDG_CONFIG_HOME: cfg });
+  const args = ['-p', '1', '--auto', '--provider', 'codex', '--model', 'gpt-x', '--agent-command', agent];
+  const p = spawnSync('python3', ['-c', PTY_ASK, s.R, lock, 'n\n', path.join(s.pkg, 'bin', 'gsdt-start'), ...args], { env, encoding: 'utf8' });
+  const out = (p.stdout ?? '').replace(/\r\n/g, '\n');
+  assert.equal(p.status, 1, out);
+  assert.match(out, /^\[lock at the question: absent\]$/m, 'the lock is released before the question waits');
+  assert.equal(existsSync(agentLog), false, 'the agent never ran');
+  assert.equal(existsSync(lock), false, 'no lock left behind');
+  // the worktree: registered and intact
+  const wt = /^worktree (.*phase-1-[^\n]*)$/m.exec(git(s.R, 'worktree', 'list', '--porcelain'))?.[1] ?? '';
+  assert.notEqual(wt, '', 'the phase worktree is registered');
+  assert.match(git(wt, 'branch', '--show-current'), /^phase-1-/);
+  assert.equal(git(wt, 'status', '--porcelain', '--untracked-files=no').trim(), '', 'nothing changed in it');
+  const recs = path.join(cfg, 'gsd', 'flow-fresh');
+  assert.deepEqual(existsSync(recs) ? readdirSync(recs).filter((f) => f.endsWith('.json')) : [], [], 'no launch record');
+  // the line to start it later: gsdt-start for the same phase, provider and overrides, shell-quoted
+  const line = /^• not launched: the worktree is ready; start it later:  (.*)$/m.exec(out)?.[1] ?? '';
+  assert.equal(line, `gsdt-start -p 1 --auto --provider codex --model gpt-x --agent-command ${agent}`);
+  const words = (spawnSync('bash', ['-c', `printf '%s\\0' ${line}`], { encoding: 'utf8' }).stdout ?? '').split('\0').filter((w) => w !== '');
+  assert.equal(words[0], 'gsdt-start');
+  // run it, the reviewer now signed in: the normal launcher opens the agent
+  claude(`echo '{"loggedIn": true}'; exit 0`);
+  const again = runStep(s, { cmd: 'start', args: words.slice(1), tty: true, env: { XDG_CONFIG_HOME: cfg } });
+  assert.equal(again.rc, 5, again.out);
+  assert.match(again.out, /▶ opening codex session in /);
+  assert.ok(existsSync(agentLog), 'the stub agent started');
+  assert.match(readFileSync(agentLog, 'utf8'), /\[--model\] \[gpt-x\]/, 'the model kept');
 });
 
 test('automatic flow is explicit and overrides the configured discuss mode', () => {
@@ -386,14 +453,14 @@ setTimeout(() => process.exit(mode === 'restart' ? 11 : 3), mode === 'restart' ?
 `;
 
 test('a Codex flow session, watched: restarted fresh on fresh= once the turn ended; never while working or after a typed line; hooks missing = launched as always', { skip: NOPTY }, () => {
-  const run = (mode: string, extra: Record<string, string> = {}, hooks = true, auto = true) => {
+  const run = (mode: string, extra: Record<string, string> = {}, hooks = true, auto = true, reviewer = { body: `echo '{"loggedIn": true}'; exit 0`, input: undefined as string | undefined }) => {
     const s = makeSide('new', {});
     const dir = path.join(s.root, 'fake');
     mkdirSync(dir, { recursive: true });
     const fake = path.join(dir, 'codex');
     write(fake, FAKE_CODEX, 0o755);
     // the reviewer of a Codex session is claude: a signed-in stub that logs each probe (never a real one)
-    write(path.join(s.stub, 'claude'), `#!/bin/sh\necho "$*" >> "${dir}/probes.log"\necho '{"loggedIn": true}'; exit 0\n`, 0o755);
+    write(path.join(s.stub, 'claude'), `#!/bin/sh\necho "$*" >> "${dir}/probes.log"\n${reviewer.body}\n`, 0o755);
     const hookFile = path.join(s.root, 'codex-hooks.json');
     const bin = path.join(PKG, 'bin');
     const h = (c: string) => [{ hooks: [{ type: 'command', command: c }] }];
@@ -405,6 +472,7 @@ test('a Codex flow session, watched: restarted fresh on fresh= once the turn end
       cmd: 'start',
       args: ['-p', '1', '--provider', 'codex', '--agent-command', fake, ...(auto ? ['--auto'] : [])],
       tty: true,
+      ...(reviewer.input !== undefined ? { input: reviewer.input } : {}),
       env: { XDG_CONFIG_HOME: cfg, GSD_CODEX_HOOKS: hookFile, FAKE_DIR: dir, FAKE_MODE: mode, FAKE_NOTIFY: `${bin}/gsdt-notify`, GSD_FLOW_FRESH_POLL_MS: '100', ...extra },
     });
     const argv = existsSync(`${dir}/argv.log`) ? readFileSync(`${dir}/argv.log`, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]) : [];
@@ -422,10 +490,25 @@ test('a Codex flow session, watched: restarted fresh on fresh= once the turn end
   assert.equal((a.r.out.match(/reviewer claude/g) ?? []).length, 1, 'one reviewer line across the restart');
   assert.ok(!(a.argv[0] as string[]).includes('--model'));
   assert.deepEqual((a.argv[1] as string[]).slice(-3, -1), ['--model', 'gpt-new'], 'the model fresh= named');
-  assert.match((a.argv[0] as string[]).at(-1) as string, /^\$gsdt-flow 1 --auto /, 'automatic from launch');
-  assert.match((a.argv[1] as string[]).at(-1) as string, /^\$gsdt-flow 1 --no-ui --auto /, 'the automatic flow and its UI choice survive restart');
+  assert.equal(
+    (a.argv[0] as string[]).at(-1),
+    '$gsdt-flow 1 --auto — first run gsdt-flow-next 1 --reviewer: if its state is not ready, tell the user in one line and go on, never ask. Then run gsdt-flow-next 1 --auto and obey every reported gate. Continue until an owner gate or completion.',
+    'automatic from launch: the reviewer check first, then the next step',
+  );
+  assert.equal(
+    (a.argv[1] as string[]).at(-1),
+    '$gsdt-flow 1 --no-ui --auto — first run gsdt-flow-next 1 --no-ui --reviewer: if its state is not ready, tell the user in one line and go on, never ask. Then run gsdt-flow-next 1 --no-ui --auto and obey every reported gate. Continue until an owner gate or completion.',
+    'the restart: the same order, and the automatic flow and its UI choice survive',
+  );
   assert.deepEqual(a.notes, [], "the closed session's note is removed (no SessionEnd ran)");
   assert.deepEqual(a.records, [], 'the launch record is removed at the end');
+  // a signed-out reviewer, answered yes once: the restart still happens, the question and the probe once across both launches
+  const y = run('restart', {}, true, true, { body: `echo '{"loggedIn": false}'; exit 1`, input: 'y\n' });
+  assert.equal(y.r.rc, 7, y.r.out);
+  assert.equal(y.argv.length, 2, 'restarted');
+  assert.equal((y.r.out.match(/Start anyway\? \[y\/N\]/g) ?? []).length, 1, y.r.out);
+  assert.deepEqual(y.probes, ['auth status --json'], 'one probe');
+  assert.match(y.r.out, /▶ a fresh codex session for step plan/);
   // the turn never ended: never killed
   const b = run('working');
   assert.equal(b.r.rc, 3, b.r.out);

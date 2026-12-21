@@ -3,7 +3,7 @@ import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { test } from 'node:test';
 import { gsdt, git, tmp, write } from './g1-helpers.ts';
 import { uiFixCheck, uiFixLook } from './ui-fixture.ts';
-import { uiCodeState, uiGate } from '../../src/ui.ts';
+import { uiCheckState, uiCodeState, uiGate } from '../../src/ui.ts';
 
 function setup() {
   const repo = tmp('design');
@@ -434,6 +434,23 @@ test('a capture line that does not match the check, with the inputs unchanged: f
     assert.doesNotMatch(p, /changed:|added:|removed:/, name);
     assert.ok(!p.includes('|'), name);
   }
+});
+
+test('a passed check with no capture: run the screen check again first, no input named, nothing empty to copy', () => {
+  const { repo, dir, file, call } = setup();
+  uiFixCheck(dir, '05');
+  write(file('UI-CHECK'), readFileSync(file('UI-CHECK'), 'utf8').replace(/^capture: cap1$/m, 'capture: '));
+  assert.equal(uiCheckState(repo, dir, '05'), 'passed');
+  uiFixLook(dir, '05');
+  call('audit');
+  const f = file('UX-AUDIT');
+  complete(f);
+  assert.match(readFileSync(f, 'utf8'), /^capture: ?$/m, 'the audit capture is empty too');
+  const r = inspectReview(repo, dir, '05', 'audit');
+  assert.equal(r.problem, 'stale review (the screen check recorded no capture; full review). Run gsdt-screens check 5 again before updating the audit');
+  assert.doesNotMatch(r.problem, /changed:|added:|removed:|and capture:/);
+  assert.ok(!r.problem.includes('|'));
+  assert.notEqual(uiGate(repo, dir, '05'), '', 'the gate stays open');
 });
 
 test('a stale spec keeps its own message, alone and with stale inputs', () => {

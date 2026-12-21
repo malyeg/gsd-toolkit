@@ -281,8 +281,10 @@ function reviewerStatusAnswer(reviewer: string, status: number | null, stdout: s
     const lines = `${stdout}\n${stderr}`.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '');
     const usingAny = lines.some((l) => /^Logged in using\b/.test(l));
     const usingMethod = lines.some((l) => /^Logged in using\s+\S/.test(l));
+    // a sign-in line with no method after "using" (truncated) makes the whole answer unclear
+    const usingBare = lines.some((l) => /^Logged in using\b/.test(l) && !/^Logged in using\s+\S/.test(l));
     const notIn = lines.some((l) => /not logged in/i.test(l));
-    if (status === 0 && usingMethod && !notIn) return 'in';
+    if (status === 0 && usingMethod && !usingBare && !notIn) return 'in';
     if (status === 1 && lines.includes('Not logged in') && !usingAny) return 'out';
   }
   return '';
@@ -846,7 +848,11 @@ export function providerPrompt(p: string, kind: string, n = '', finish = false):
       const args = auto ? `${n} --auto` : n;
       if (p === 'claude') return `/gsdt-flow ${args}`;
       if (p === 'codex') {
-        return `$gsdt-flow ${args} — start by running gsdt-flow-next ${args} and obey every reported gate. ${auto ? 'Continue until an owner gate or completion.' : 'Run one step, then report the next gate and pause for the owner.'}`;
+        // automatic (the launch and every fresh restart): the reviewer check first, tell only, as the gsdt-flow skill says
+        if (auto) {
+          return `$gsdt-flow ${args} — first run gsdt-flow-next ${n} --reviewer: if its state is not ready, tell the user in one line and go on, never ask. Then run gsdt-flow-next ${args} and obey every reported gate. Continue until an owner gate or completion.`;
+        }
+        return `$gsdt-flow ${args} — start by running gsdt-flow-next ${args} and obey every reported gate. Run one step, then report the next gate and pause for the owner.`;
       }
       if (p === 'custom') {
         return auto

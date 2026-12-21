@@ -51,6 +51,7 @@ import {
   providerKnown,
   providerPrompt,
   providerRender,
+  shellQuote,
   providerResolve,
   providerUserHookFile,
   REVIEWER_CHOICES,
@@ -974,8 +975,11 @@ function run(argv: string[]): number | Promise<number> {
   const NEXT = providerRender(DEST, ...ARGV);
   const haveAgent = commandOnPath(AGENT_COMMAND) !== null;
   if (LAUNCH && isatty(0) && isatty(1) && haveAgent) {
+    // bash `exec`'d the agent: the setup is done, so release the lock now (a session can last hours, and the
+    // question below may wait for the user); nothing after this needs it, and it is released only here.
+    releaseLock();
     // a long run: say now whether its reviewer can run, once per gsdt-start (a supervised restart never asks again);
-    // a reviewer that cannot run asks once, while the lock is held and before the terminal is handed over
+    // a reviewer that cannot run asks once, before the terminal is handed over
     if (AUTO) {
       const rr = reviewerReadiness(DEST, PROVIDER, { env: process.env, cwd: DEST });
       err(`${reviewerLine(rr)}\n`);
@@ -983,16 +987,19 @@ function run(argv: string[]): number | Promise<number> {
         out('Start anyway? [y/N] ');
         const a = (readStdinLine() ?? '').trim().toLowerCase();
         if (a !== 'y' && a !== 'yes') {
+          // the way back in is gsdt-start itself (its launcher keeps fresh-session handoffs), with this start's launch choices
+          const again = ['gsdt-start', '-p', N, '--auto', '--provider', PROVIDER];
+          if (MODEL_CLI !== '') again.push('--model', MODEL_CLI);
+          if (AGENT_COMMAND_CLI !== '') again.push('--agent-command', AGENT_COMMAND_CLI);
+          if (REPO !== '') again.push('--repo', MAIN);
           out('\n');
-          out(`• not launched: the worktree is ready; start it later:  ${NEXT}\n`);
+          out(`• not launched: the worktree is ready; start it later:  ${again.map(shellQuote).join(' ')}\n`);
           return 1;
         }
       }
     }
     out('\n');
     out(`▶ opening ${PROVIDER} session in ${DEST}…\n`);
-    // bash `exec`'d the agent: release the lock first (a session can last hours), then hand the terminal over.
-    releaseLock();
     if (PROVIDER === 'codex' && AUTO) {
       const sup = codexFresh(MAIN, DEST, N, AGENT_COMMAND, MODEL, COMPACT, (sn as { ok: true; value: Session }).value);
       if (sup !== null) return runSupervised(ARGV, DEST, sup);

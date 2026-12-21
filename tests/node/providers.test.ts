@@ -122,6 +122,12 @@ describe('configuration and rendering', () => {
   it('Codex flow prompt starts with the skill call', () => assert.ok(argLines('codex', 'flow').some((l) => l.startsWith('$gsdt-flow 7 — ') && l.includes('gsdt-flow-next 7'))));
   it('every Codex prompt kind that names a skill starts with its $call; claude and custom have none', () => {
     assert.equal(providerPrompt('codex', 'batch', 'fix $gsdt-flow 9 and "x"'), '$gsdt-batch fix $gsdt-flow 9 and "x"');
+    // the automatic flow: the reviewer check first (tell only), then the next-step query, as the gsdt-flow skill says
+    assert.equal(
+      providerPrompt('codex', 'flow-auto', '7'),
+      '$gsdt-flow 7 --auto — first run gsdt-flow-next 7 --reviewer: if its state is not ready, tell the user in one line and go on, never ask. Then run gsdt-flow-next 7 --auto and obey every reported gate. Continue until an owner gate or completion.',
+    );
+    assert.equal(providerPrompt('claude', 'flow-auto', '7'), '/gsdt-flow 7 --auto', 'Claude: the skill says it');
     assert.ok(providerPrompt('codex', 'new').startsWith('$gsd-new-project — '));
     assert.ok(providerPrompt('codex', 'ingest').startsWith('$gsd-ingest-docs — '));
     assert.ok(providerPrompt('codex', 'domain-seed', '/p', true).startsWith('$gsdt-domain seed --finish — '));
@@ -1379,6 +1385,9 @@ describe('reviewerReadiness: is the reviewer signed in here, now (a local check 
       ['claude', 'echo "Logged in using x" >&2; echo "Not logged in" >&2; exit 1'],
       ['claude', 'echo "Not logged in" >&2; echo "Logged in using x" >&2; exit 1'],
       ['claude', 'echo "Logged in using x"; echo "warning: not logged in to the store" >&2; exit 0'],
+      // a valid line beside a truncated one, in both orders
+      ['claude', 'echo "Logged in using ChatGPT" >&2; echo "Logged in using" >&2; exit 0'],
+      ['claude', 'echo "Logged in using" >&2; echo "Logged in using ChatGPT" >&2; exit 0'],
       ['claude', 'echo "Logged in using x" >&2; exit 1'],
       ['claude', 'echo "Not logged in" >&2; exit 0'],
       ['claude', 'exit 0'],
@@ -1453,12 +1462,13 @@ describe('reviewerReadiness: is the reviewer signed in here, now (a local check 
       `printf 'home=%s\\npath=%s\\n' "$HOME" "$PATH" > "${callerDir}/seen.txt"; if [ "$HOME" = "${callerHome}" ] && [ "$GSDT_TEST_MARK" = "m-17" ]; then echo "Logged in using $GSDT_TEST_MARK" >&2; exit 0; fi; echo "Not logged in" >&2; exit 1`,
       'exit 1',
     );
-    const callerEnv: NodeJS.ProcessEnv = { PATH: `relbin${path.delimiter}/usr/bin${path.delimiter}/bin`, HOME: callerHome, GSDT_TEST_MARK: 'm-17' };
+    // the fixture PATH only: a relative stub folder, nothing of the host's
+    const callerEnv: NodeJS.ProcessEnv = { PATH: 'relbin', HOME: callerHome, GSDT_TEST_MARK: 'm-17' };
     const r = withEnv({ PATH: procBin, HOME: procHome, GSDT_TEST_MARK: undefined }, () => reviewerReadiness(R, 'claude', { env: callerEnv, cwd: callerDir }));
     assert.deepEqual([r.reviewer, r.state, r.why], ['codex', 'ready', REVIEWER_WHY.ready]);
     const seen = rd(path.join(callerDir, 'seen.txt'));
     assert.match(seen, new RegExp(`^home=${callerHome}$`, 'm'));
-    assert.match(seen, /^path=relbin:/m);
+    assert.match(seen, /^path=relbin$/m);
     // the same caller env from another folder: the relative entry finds nothing
     const elsewhere = withEnv({ PATH: procBin, HOME: procHome }, () => reviewerReadiness(R, 'claude', { env: callerEnv, cwd: root }));
     assert.deepEqual([elsewhere.state, elsewhere.why], ['not-ready', REVIEWER_WHY.missing]);

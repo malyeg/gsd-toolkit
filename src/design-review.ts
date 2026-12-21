@@ -184,7 +184,12 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   };
   const specProblem = field('spec') !== spec ? 'Check the UI specification against the reviewed design before updating spec: ' + spec : '';
   const storedInputs = field('inputs');
-  if (storedInputs !== inputs || (!pre && (!capture || field('capture') !== capture))) {
+  if (!pre && !capture) {
+    // the check holds no capture: nothing to retest against or copy; a new screen check comes first
+    const stale = `stale review (the screen check recorded no capture; ${FULL}). Run gsdt-screens check ${p.replace(/^0+(?=\d)/, '')} again before updating the audit`;
+    return result(specProblem ? `${stale}. ${specProblem}` : stale);
+  }
+  if (storedInputs !== inputs || (!pre && field('capture') !== capture)) {
     // The names only say where to look first: the review stays full and every check below still applies.
     let names = '';
     // the inputs are the same: only the review's own capture line is off (missing, twice or another); no input changed

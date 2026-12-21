@@ -234,14 +234,20 @@ any unclear answer. The check is local only: `claude auth status --json` or
 `codex login status`, run with stdin closed, in a neutral folder, for at most
 five seconds. The program is found once, with the caller's PATH and folder,
 and that path runs with the caller's environment. A status answer counts only
-when every line agrees with its exit code; a truncated or contradictory one is
-`unknown`. `gsdt-start --auto` prints the same answer as one line on stderr
-before it opens a session in a terminal. On `not-ready` it then asks once,
-`Start anyway? [y/N]`, before the session opens: no (the default, also at end
-of input) leaves the worktree ready, prints how to start it later and exits 1;
-yes opens the session. `ready` and `unknown` never ask, and a print-only start,
+when every line agrees with its exit code; a truncated or contradictory one
+(also a sign-in line with no method beside a valid one) is `unknown`.
+`gsdt-start --auto` prints the same answer as one line on stderr before it
+opens a session in a terminal. On `not-ready` it then asks once,
+`Start anyway? [y/N]`, before the session opens and after it has released the
+checkout's command lock, so other commands never wait on the answer: no (the
+default, also at end of input) leaves the worktree ready, prints the
+`gsdt-start -p <N> --auto` line to start it later (with the same provider,
+`--model`, `--agent-command` and `--repo` it was given) and exits 1; yes opens
+the session. `ready` and `unknown` never ask, and a print-only start,
 no terminal or a start without `--auto` stays as it was. A watched Codex
-session that restarts fresh is not checked or asked again. The `gsdt-flow`
+session that restarts fresh is not checked or asked again; its first prompt
+and every restart's name the same order as the skill: `gsdt-flow-next <N>
+--reviewer` first (tell only), then `gsdt-flow-next <N> --auto`. The `gsdt-flow`
 skill in an `--auto` run (not `--dry-run`) runs the check first in each session,
 handoffs included: on `not-ready` it tells the user who, why and the fix in one
 line and goes on, never asking or stopping; on `unknown` it says so and goes
