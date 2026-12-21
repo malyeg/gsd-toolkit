@@ -336,6 +336,11 @@
           <span class="opt"><span class="n-cmd">/gsd-ui-review N → gsdt-ui approve N</span><span class="n-sub">if it has screens, after code fixes</span></span>
         </div>
 
+        <div class="branch">
+          <span class="dash"></span>
+          <span class="opt"><span class="n-cmd">gsdt-film run N</span><span class="n-sub">if it has screens: the video for the client; never holds the phase</span></span>
+        </div>
+
         <div class="node">
           <span class="n-cmd">/gsd-validate-phase N</span>
           <span class="n-sub">a test for every requirement — every phase</span>
@@ -429,18 +434,24 @@
 
       <li class="step">
         <span class="num">12</span>
+        <span class="cmd">gsdt-film run N<span class="tag tag-fe">screens only</span></span>
+        <span class="why">The phase's video for the client, played by the people of <code>.planning/PERSONAS.md</code> (<code>gsdt-personas init</code> once per project; nobody approves it). The agent writes the scenes in <code>&lt;P&gt;-FILM.md</code>, checks them with <code>gsdt-film check N</code>, and <code>gsdt-film run N</code> records them in a real browser and puts them together; the videos go to a folder outside the repo, the result file is committed. Named only while the phase was never filmed: scenes left out, or a run that could not film, are reported and never hold the phase — the finish only warns, <code>gsdt-doctor</code> lists it. <code>film = off</code> in <code>.gsd.conf</code> turns it off.</span>
+      </li>
+
+      <li class="step">
+        <span class="num">13</span>
         <span class="cmd">/gsd-validate-phase N<span class="tag tag-must">every phase</span></span>
         <span class="why">Finds each requirement that has no test and writes the missing tests. It never changes the code itself. Runs after the code fixes, so the tests see the final code. A gap it cannot cover is marked manual-only, with your OK. Skipped only when the project turned off <code>workflow.nyquist_validation</code>.</span>
       </li>
 
       <li class="step">
-        <span class="num">13</span>
+        <span class="num">14</span>
         <span class="cmd">/gsd-secure-phase N<span class="tag tag-must">every phase</span></span>
         <span class="why">Checks the security protections in the plan actually exist in the code. Run it for <strong>every</strong> phase, not only the ones that look security-related.</span>
       </li>
 
       <li class="step">
-        <span class="num">14</span>
+        <span class="num">15</span>
         <span class="cmd">gsdt-finish</span>
         <span class="why">Only after the engine reports done and the user explicitly requests landing. Validates, merges, revalidates combined code, pushes and removes the worktree. Final session action.</span>
       </li>

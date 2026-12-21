@@ -168,7 +168,7 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 | `planning_size` | What to do when `.planning/ROADMAP.md`, `STATE.md`, `REQUIREMENTS.md` or `PROJECT.md` is over `planning_max_kib` (GSD reads them at nearly every step): `warn` (default: a warning in `gsdt-start` and `gsdt-flow-next`, doctor T028) / `strict` (`gsdt-start` refuses a NEW phase; `-p` still attaches; doctor T028 is a finding) / `off` |
 | `planning_max_kib` | The limit for `planning_size`, in KiB. Default `64` (about 16k tokens per file) |
 | `batch_finish` | `manual` (default) or `auto`. Auto: `gsdt-batch` adds `--finish`, and the batch session runs `gsdt-finish` itself as its last action, but only for a clean batch (every item built and committed, none failed or left for review, no check skipped, no open question). `gsdt-finish` still runs the tests first and never pushes when they fail. `gsdt-batch --finish` / `--no-finish` decide for one run |
-| `film` | `off` = the phase has no video step. Anything else = on (default) |
+| `film` | `off` = no video: the flow's `film` step, the finish's warning and doctor's film lines (T040, T097, T098) are off. Anything else = on (default) |
 | `film_dir` | Where `gsdt-film run` puts the videos: a folder outside the repo (`~/` = home; a relative path is read from the main checkout). Default `~/Movies/<repo>-journeys`, else `~/Videos/<repo>-journeys` |
 | `ui_url` | App address for `gsdt-ui check` / `shots`; default `http://localhost:{port}`; `{port}` / `{port:<base>}` = the phase's derived port. A phase's `url:` in `<P>-LAYOUT.md` wins (projects with several apps) |
 

@@ -124,6 +124,10 @@ Invoke/follow `gsd-ui-review <N>`. Compare the pictures in `<P>-SHOTS/` and the 
 
 Run `gsdt-ui sheet <N>` and give the user the path of the sheet: the jobs come first, step by step, each with a link to try it. **Stop** and ask for a yes. Only after it: `gsdt-ui approve <N>`, then commit. If the user does not want to look: `gsdt-ui approve <N> --waive "<their reason>"` (the reason says who said it).
 
+## `film`
+
+The phase's video for the client (the `gsdt-film` skill): after `ui-approve` and a clean code review, before validate, for a phase with screens. Load the skill as `note=` says. When `gsdt-personas status` is not ok, the people come first: `gsdt-personas init`, then fill `.planning/PERSONAS.md` from the knowledge base and the requirements (nobody approves it). Then `gsdt-film init <N>`, write the scenes in `<P>-FILM.md`, `gsdt-film check <N>` until it is clean, start the app, and run `run=` (`gsdt-film run <N>`). Commit `<P>-FILM.md` and `<P>-FILM-RESULT.md` (`then=`), with the personas file and the seed script when they are new; never a video (they go to the film dir, outside the repo). Exit 1 = a scene was left out, exit 3 = it could not film (the reason is in the result file): report which to the user and go on — the step does not open again and never holds the phase (`gsdt-film status`, the finish and doctor name it). The owner approves nothing here. `film = off` in `.gsd.conf` turns it off.
+
 ## `validate`
 
 Invoke/follow `gsd-validate-phase <N>`: it finds requirements with no test and writes the missing tests (it never changes the implementation). Follow `gsdt-rules skill gsdt-quality --part run` for the required runs. Run it without asking first. A gap it cannot cover becomes manual-only only when the user agrees. A `## Validation Audit` heading counts only with the audit's result under it (a bare heading is an audit that stopped: run it again). When `note=` lists examples missing test references or manual results, write a test that names each id it proves. For a completed manual check, record `- EX-<n>: checked by hand by <name>` in `<P>-VALIDATION.md`.

@@ -87,6 +87,7 @@ read the whole steps file; that one part is all the step needs.
 | `gsdt-domain` (`--part`) | `study`, `draft`, `gap-review` (review), `approve` (sheet), `keep`, `acceptance` (accept) |
 | `gsdt-design` (`--part`) | `design-system` (style), `layout`, `design-validate` (validate), `ui-look` (review), `ux-audit` (audit) |
 | `gsdt-stack` | `stack` |
+| `gsdt-film` | `film` |
 
 At the end of a step:
 - In single-step mode, run `gsdt-flow-next <N> --checkpoint` to identify what is next, report it and stop. If the step remains open, explain what it still needs.
@@ -128,8 +129,8 @@ input; pause when that input is unavailable.
 Bash: gsdt-flow-next <N> --all [--ui|--no-ui]
 ```
 
-Print the remaining steps as a numbered list, one line each, and stop. Run
-nothing. This is the safe way to answer "what is left on phase N".
+Print the remaining steps as a numbered list, one line each; run nothing.
+It answers "what is left on phase N".
 
 ## Rules
 

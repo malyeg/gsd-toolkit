@@ -1,13 +1,13 @@
 # Plan: a video of each phase (`gsdt-film`) and the project's personas
 
-Status: fix round after the first real try. Agreed 2026-12-21. Built: part 1a
+Status: part 2 (the flow step) built. Agreed 2026-12-21. Built: part 1a
 (the personas file, the film file, the lint, `gsdt-personas`, `gsdt-film
 init|check|status`, `run` up to the runner), part 1b (the runner,
 `src/film-run.ts`), the skill `gsdt-film` and the user docs; then the fixes
 from filming a real app (F2 made precise, one story for `--scene` runs, F1
 names what is on screen, the init stub, the larger frame, the film dir's
-marker); part 3: personas in the layout step and the owner test. Not
-released.
+marker); part 2, the flow step `film` (§4); part 3: personas in the layout step
+and the owner test. Not released.
 
 ## The problem
 
@@ -285,19 +285,24 @@ Result file `<P>-FILM-RESULT.md` in the phase folder (written by the runner
 only): `status: clean | incomplete | error`, `code:` (the UI check's inputs
 hash, `uiInputsState`), `film:` (the hash of the film file and the personas
 file), one line per scene (`filmed <seconds>` / `left out — <code>: <why>`),
-the two video paths and their lengths. It never carries a secret, and a
+the two videos by their file names (the folder is the film dir: the file is
+committed, so it holds no machine path; `status` prints the full path) and
+their lengths. It never carries a secret, and a
 `{env:…}` value is redacted from every line. A run merges with the earlier
 result (`filmResultMerge`): the scenes and video of a part it did not run are
 kept; `status: clean` only when every scene of the film is filmed (the state
 is read from the scenes, not from this line). A run that
-stops after it started (`seed`, `ffmpeg`, `crash`) writes `status: error` with
-its `reason:` and keeps the earlier scenes and videos; the pre-flight reasons
-write nothing.
+could not film once the film file passed its lint (`no-ffmpeg`, `no-runner`,
+`env`, `no-playwright`, `seed`, `ffmpeg`, `crash`) writes `status: error` with
+its `reason:` and keeps the earlier scenes and videos (`filmResultError`), so
+the flow's `film` step closes instead of naming the same run again; `no-film`,
+`no-personas`, `no-url`, `remote` and a lint problem write nothing (the step
+stays open: the agent fixes the file or the setup).
 
 The result file's shape (`filmResultText` / `filmResultParse` in
 `src/film.ts`): `status:`, `code:`, `film:`, `taken:` and, for an error,
 `reason: <word>: <detail>`; then per part (`## Main`, `## Other cases`) the
-`video:` path and its `length:` in seconds, and one `- <scene id>: filmed
+`video:` file name and its `length:` in seconds, and one `- <scene id>: filmed
 <seconds>` or `- <scene id>: left out — <code>: <why>` line per scene.
 
 Exit codes: the exit of a run is about the scenes filmed IN THIS RUN only — 0
@@ -330,12 +335,37 @@ never commits.
 ## 4. The flow step (part 2)
 
 `filmStep` (in `src/film.ts`) is THE answer to "is the `film` step open":
-`none` (no screens, `ui_gates = off`, `film = off`, the UI exemption) →
-`missing` → `incomplete` → `stale` → `ok`. `gsdt-flow-next` names the step
-`film` once the phase's checks passed (after `ui-approve` and the code review,
-before `validate`), only while the state is `missing`: a film that ran and left
-scenes out does not reopen the step, so the flow never loops on it. The guard
-has no film rule; `flowFinishGate` only warns; doctor T040 lists it as debt.
+`none` (no screens, `ui_gates = off`, the UI exemption — the same helpers the
+UI and acceptance steps use — or `film = off`) → `missing` → `incomplete` →
+`stale` → `ok`, with the reason in words. Only `missing` is open (no film file,
+or no result file). `gsdt-flow-next` names the step `film` once the phase's
+checks passed (after `ui-approve` and a clean code review, before `validate`):
+`run=gsdt-film run <N>`, the note loads the `gsdt-film` skill and gives the
+order (the people first when `.planning/PERSONAS.md` is not filled, then
+`gsdt-film init`, the scenes, `gsdt-film check`, `gsdt-film run`), `then=`
+commits the film file and the result (and the personas file and the seed
+script when they are new), never a video. A film that ran and left scenes out,
+could not run (`status: error`) or went stale does not reopen the step, so the
+flow never loops on it; it needs no fresh session and no reviewer, and the
+owner approves nothing.
+
+The guard has no film rule. `flowFinishGate` prints one warning line, with or
+without `flow = strict` (`⚠ no video of phase N yet (gsdt-film run N) — it
+does not hold the phase`, or the state in words for an incomplete or stale
+film); the exit and every other gate are unchanged.
+
+Doctor: T040 lists ` film` for a merged phase whose film is `missing` or
+`incomplete`, with the fix in a batch worktree, only in a project that films
+(`personasState` is `ok`), so older projects do not flood. A stale film is no
+debt on the base: a landed phase's film is always older than the code there,
+because later phases change it (the owner test likewise lists only a fail).
+T097 (a warning, once per repo): a phase with screens, `film` not off, and the
+personas file missing or a stub. T098 (a warning): a project that films with no
+ffmpeg on PATH. `--fix` has no new action.
+
+A note on the order: `validate` comes after the film and may add tests, which
+are code to `uiInputsState`, so the finish can warn that the film is out of
+date although no screen changed.
 
 ## 5. Personas for the layout step and the owner test (part 3)
 
