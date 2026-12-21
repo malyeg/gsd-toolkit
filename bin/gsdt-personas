@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#
+# gsdt-personas — the project's personas: the stub of .planning/PERSONAS.md and its state.
+#
+# Usage:
+#   gsdt-personas init                  write the stub
+#   gsdt-personas status [--json]       the state, the people, the problems
+#
+# What each one does: gsdt-personas --help.
+set -uo pipefail
+
+# Written in TypeScript (src/commands/personas.ts, which holds the --help text);
+# this launcher only finds the package.
+SELF=$0
+while [ -L "$SELF" ]; do t=$(readlink "$SELF"); case "$t" in /*) SELF=$t ;; *) SELF="$(dirname "$SELF")/$t" ;; esac; done
+if ! command -v node >/dev/null 2>&1; then
+  echo "gsdt-personas: needs Node.js >= 24 (node not found on PATH)" >&2
+  exit 1
+fi
+exec node "$(cd "$(dirname "$SELF")/.." && pwd)/src/launch.mjs" personas "$@"
