@@ -778,7 +778,13 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     }
     if (gstep === 'ui-check' || gstep === 'ui-look') {
       const why = gstep === 'ui-look' ? gwhy : 'after the check';
-      emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: ${uxLoad('review')}: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. A bad line means: fix the page and check again`);
+      // a required live audit not yet current: collect it on the same build as the look (docs/plan-phase-speed.md §4).
+      // Timing words only: uiGate still opens ux-audit after the look, and every gate keeps its order.
+      // --all previews this while the check is open, so it says "after a passed check".
+      const sameBuild = independent && inspectReview(REPO, pd, P, 'audit').problem !== ''
+        ? `. This phase also needs a live audit: after a passed check, collect this look and a fresh reviewer's full independent live audit of this same build (gsdt-screens audit ${N}) before changing the build, recording each bad line and repairing only once both reports are written; for the audit, ${partLoadText('gsdt-design', 'audit')}`
+        : '';
+      emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: ${uxLoad('review')}: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. A bad line means: fix the page and check again${sameBuild}`);
     }
   }
   if (gstep === 'ux-audit' || (independent && (gstep === 'ui-check' || gstep === 'ui-look'))) {

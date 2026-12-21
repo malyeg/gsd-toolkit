@@ -191,29 +191,27 @@ the retest, copy `inputs:` and the `source:` lines the command prints by hand.
 
 ## `review` — after the build (the `ui-look` step)
 
-`gsdt-ui check <N>` has walked each job and taken a picture after every step.
+`gsdt-ui check <N>` walked each job, a picture after every step;
 `gsdt-ui look <N>` lists the lines to answer.
 
 **When the check fails**
 
-- **C9, a step could not be done.** Often the word in the task is not on the
-  screen. Do not rename the step to get through: the task's word was agreed
-  with the user. Change the screen, or ask which word is right.
-- **C10, more actions than the budget.** Cut a step. A higher `budget:` needs
-  the user's yes.
+- **C9, a step could not be done.** Often the task's word is not on the
+  screen. Never rename the step to get through (the word was agreed): change
+  the screen, or ask which word is right.
+- **C10, over the budget.** Cut a step. A higher `budget:` needs the user's
+  yes.
 - **C12–C14.** Reproduce the row edit, long option group or covered control
-  at the reported size. Judge whether the user can see the result and finish
-  without hunting. Record the impact and retest any fix on the same task.
-- **C15–C19.** Reopen a draft and a filtered view. Distinguish deliberate
-  resets from lost work. Compare summaries in the same scope and check that
-  keyboard focus is visible and reading order matches the language.
-  Use `at: 768` for tablet or `at: 375` with `height: 667` for a short phone.
-  A quiet report still needs live exploration.
-- **"Nothing changed on the page after …"** The user clicked and saw nothing.
-  Give the action a visible result.
+  at that size. Can the user see the result and finish without hunting?
+  Record the impact; retest a fix on the same task.
+- **C15–C19.** Reopen a draft and a filtered view. Tell deliberate resets
+  from lost work. Compare summaries in one scope; check focus is visible and
+  reading order fits the language. `at: 768` = tablet, `at: 375` with
+  `height: 667` = short phone. A quiet report still needs live exploration.
+- **"Nothing changed on the page after …"** Give the action a visible result.
 - **"2 things are called …"** The user cannot tell them apart. Rename one.
-- **"The page took … s to answer"** The pictures show only the end. Do the
-  step yourself (headless) and watch the wait: that is the answer to E9.
+- **"The page took … s to answer"** Pictures show only the end: do the step
+  yourself (headless) and watch the wait. That answers E9.
 
 **The ease lines (`- E1:` … under `## T1 at 375px`)**. Open the job's pictures
 in order and answer from them alone.
@@ -222,41 +220,37 @@ in order and answer from them alone.
   only this: the `user:` line, the job's name, and the pictures one at a time,
   WITHOUT the step labels (they give the answer away). For each picture it
   says what it would do next and how sure it is; then it sees the next picture.
-  Compare the prediction with the action taken. Mark a wrong turn or a
-  dead end `bad` even if the helper succeeds on a second try. Record the
-  tempting control and what it appeared to do. If the helper predicted a
-  different valid route, verify that route before marking it `ok`. Record
-  hesitation and investigate its cause. Start it as `gsdt-rules helper` says. If no helper can run, tell
-  the user and stop: never answer E1 yourself. For Codex, settle approval for the full set of briefs and screenshots before
-  queuing any helper calls. If the host refuses a transfer, stop and give
-  the user its reason.
-- **E2**: read every word in the pictures aloud as the user. A word they would
-  not say is a finding.
-- **E3**: between each picture and the next, what tells the user their action
-  worked?
+  Compare prediction and action. A wrong turn or a dead end is
+  `bad` even if the helper succeeds on a second try; record the tempting
+  control and what it seemed to do. A different valid route: verify it before
+  `ok`. Record hesitation and find its cause. Start it as `gsdt-rules helper` says. If no helper can run, tell
+  the user and stop: never answer E1 yourself. For Codex, settle approval for
+  all briefs and screenshots before queuing any helper call. If the host
+  refuses a transfer, stop and tell the user why.
+- **E2**: read every word aloud as the user. A word they would not say is a
+  finding.
+- **E3**: between one picture and the next, what tells the user it worked?
 - **E4**: only in a walk that meets an error (else `n/a`): does the message
   name the field and the fix, and is what they typed still there?
-- **E5**: for each field and each choice: what breaks if it is gone?
+- **E5**: each field and choice: what breaks if it is gone?
 - **E6**: in each picture, where is the way out (Cancel, Back, close)? After
-  the last step, how would the user take it back? A job that ends in something
-  that cannot be undone: was there one clear question before it?
-- **E7**: for each thing typed or chosen: could the user get it wrong? Could
-  the screen have offered only what works?
-- **E8**: one word per thing across the pictures, and the same as on the
-  screens the app already has; the main action in the same place each time.
-- **E9**: only where the check asked about a slow answer, or a picture shows
-  a wait (else `n/a`): what showed the user it was working, and could they
-  press twice?
-- **The pattern**: a job that sits in the wrong one (a long form in a popup,
-  a daily job in a wizard, a confirm where Undo would do) is `bad` under the
-  rule it breaks, most often E5 or E6, and names the row of "Pick the
-  pattern".
+  the last step, how is it taken back? An end that cannot be undone: was
+  there one clear question before it?
+- **E7**: each thing typed or chosen: could it be wrong? Could the screen
+  offer only what works?
+- **E8**: one word per thing across the pictures and the app's other screens;
+  the main action in the same place each time.
+- **E9**: only where the check asked about a slow answer or a picture shows a
+  wait (else `n/a`): what showed it was working; could they press twice?
+- **The pattern**: a job in the wrong one (a long form in a popup, a daily
+  job in a wizard, a confirm where Undo would do) is `bad` under the rule it
+  breaks, most often E5 or E6, naming the row of "Pick the pattern".
 
-A walk shows one path. If the phase builds an empty list, a long wait or a
-"not allowed" screen that no task meets, open it and say what you saw in the
-answer.
+A walk shows one path. An empty list, a long wait or a "not allowed" screen
+that no task meets: open it and say what you saw.
 
-`bad` keeps the step open: fix the page, `gsdt-ui check <N>`, `gsdt-ui look <N>`.
+`bad` keeps the step open: fix the page, `gsdt-ui check <N>`, `gsdt-ui look <N>`;
+with a required audit not yet current, first record the bad line, finish both reports, then repair.
 
 ## `audit` — screens that already exist
 
@@ -304,6 +298,20 @@ Whether the screens do what was agreed, not how easy they are, is the owner
 test: `gsdt-accept audit` takes the same kind of walk file and a requirements
 file (the `gsdt-domain` skill, part audit).
 
+## The look and the live audit on one build
+
+applies: review, audit
+
+With a required live audit, the look and the audit judge one build: after a
+passed check, before it changes.
+
+- A report with open findings is ready for repair planning and still fails its gate.
+- The coordinator freezes the build and the capture, gives each reviewer its own browser session and its own test data, collects two separate reports, and makes file changes and commits one at a time.
+- The blind E1 helper and the unscripted audit stay independent: neither reviewer sees the other's findings.
+- The two records stay two records. The repair list cross-references look lines and audit ids. Every verdict, severity, state, evidence and owner decision is kept as written.
+- After the repairs: run the prescribed check, complete the look, retest every fixed finding, and complete a full independent audit on the build that goes to acceptance. A complete audit stands only while all its inputs are current.
+- If the build changes while they are written, both are judged against their original inputs by the stale rules.
+
 ## The steps of a task
 
 applies: design, audit
@@ -341,10 +349,10 @@ Defaults; a project may change them in `.planning/design/DESIGN.md`
 
 applies: design, validate, review, audit
 
-Most "popup or page?" questions have a known answer. Test these defaults and the project's
-DESIGN.md against the job. Flag a harmful convention even in an approved
-reference. On a phone use a full screen when a small panel would crowd controls. Your pick follows "The
-pick is the easiest".
+Most "popup or page?" questions have a known answer. Test these defaults and
+the project's DESIGN.md against the job. Flag a harmful convention even in an
+approved reference. On a phone, a full screen when a small panel would crowd
+controls. Your pick follows "The pick is the easiest".
 
 **Where a job happens**
 
@@ -356,24 +364,23 @@ pick is the easiest".
 | Own page | long or in parts (more than about 6 fields); the user may leave and come back; others need a link to it; it has its own tabs | a quick add: the user loses their place in the list |
 | Steps (a wizard) | the order matters; later questions depend on earlier answers; done rarely | done daily: one form is faster |
 
-Consult `gsdt-rules skill gsdt-design --part <topic>` for the reasoning and
-tests behind a decision. Load only the relevant topic from `usability`, `forms`,
-`visual`, `accessibility`, `scenarios` and `patterns`. Resolve routine choices.
+For the reasoning and tests behind a decision, load only the relevant topic
+(`gsdt-rules skill gsdt-design --part <topic>`: `usability`, `forms`,
+`visual`, `accessibility`, `scenarios`, `patterns`). Resolve routine choices.
 
-**Short edits in a list.** If a row's Edit action opens a form at the bottom of
-the list, judge the pattern as a finding: the user has to leave the item they
-chose and hunt for the form. For a short edit, open a focused dialog on desktop
-and return to the row; use a full-screen dialog on a phone when the available
-space is tight. Keep a single-field edit inline. Give complex changes their own
-page. After save or cancel, preserve the list's filters and pagination, return
-focus to the edited row or its Edit action, and keep the user's scroll position.
+**Short edits in a list.** A row's Edit that opens a form at the bottom of
+the list is a finding: the user leaves the chosen item and hunts for the form.
+A short edit opens a focused dialog on desktop and returns to the row; a
+full-screen dialog on a phone when space is tight. A single-field edit stays
+inline; complex changes get their own page. After save or cancel, keep the
+list's filters, pagination and scroll position, and return focus to the
+edited row or its Edit action.
 
-During design and audit, explore with realistic data as well as the empty
-state: open a short row edit near the bottom of a filtered list, cancel it, save
-it, switch to another task and return, and inspect any draft. Check that calendar
-views use consistent dates, labels and navigation, and that phone dialogs or
-panels cover the screen cleanly without hiding their close, save or cancel
-actions behind browser or device overlays.
+In design and audit, explore with realistic data and the empty state: open a
+short row edit near the bottom of a filtered list, cancel it, save it, switch
+task and return, inspect any draft. Calendar views keep dates, labels and
+navigation consistent; phone dialogs or panels cover the screen cleanly, their
+close, save or cancel never hidden behind browser or device overlays.
 
 **Picking a value**
 
@@ -386,7 +393,7 @@ actions behind browser or device overlays.
 | several of a few (up to about 7) | checkboxes; more: a multi-select with search |
 | a date | a picker the user can also type into; a birth date is typed |
 
-The most likely value is filled in already.
+The likeliest value is filled in.
 
 **Showing many things**
 
@@ -396,9 +403,9 @@ The most likely value is filled in already.
 - **Pages** when the user looks for one item or comes back to a place;
   **"Load more"** for browsing; endless scroll only for a feed. More than
   about 20 items: search or filters.
-- **Tabs** for 2–6 views of the same thing, used one at a time. Never tabs
-  for steps in an order, and not when the user compares across them: then
-  sections on one page.
+- **Tabs** for 2–6 views of one thing, used one at a time. Never for steps
+  in an order, nor when the user compares across them: then sections on one
+  page.
 
 **Telling the user**
 
@@ -410,7 +417,7 @@ The most likely value is filled in already.
 - **A field error** sits at the field, in words, shown when the user leaves
   the field or saves, not while they type. Typed values stay.
 - **A button that cannot work yet**: keep it pressable and say what is
-  missing, or put the reason beside it. A grey button with no reason is a
+  missing, or show the reason beside it. A grey button with no reason is a
   dead end.
 - **Save.** A form has a Save button. A setting that is one switch saves at
   once and says "Saved". Never both kinds on one screen.

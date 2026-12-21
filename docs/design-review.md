@@ -45,6 +45,19 @@ load `style`, `layout`, `validate`, `review` or `audit`.
    Describe the unscripted route and result under `exploration:` in
    `05-UX-AUDIT.md` and rerun the command. If the reviewer or browser is
    unavailable, leave the audit open. Owner acceptance follows this review.
+   The audit needs only a passed check, so when a review is required the flow
+   asks for it early too: once the check has passed, a fresh reviewer audits
+   the same build while the look is written, before anything is changed. Each
+   reviewer has its own browser session and test data, and neither sees the
+   other's findings. Record bad look lines and audit findings, finish both
+   reports, then repair once from one list that cross-references both. The
+   early audit is extra: after the repairs, run the check, complete the look,
+   retest every fixed finding and complete a full independent audit on the
+   build that goes to acceptance. A complete audit stands only while all its
+   inputs are current, and a build that changes while the reports are written
+   makes both stale by the rules below. The order of the gates is unchanged:
+   the owner test and a strict finish still need a complete look and a
+   complete, current audit.
 5. **Check progress** with `gsdt-screens findings 5`. It reads both records
    without creating them. A missing or incomplete stage remains visible.
 
