@@ -17,10 +17,10 @@ Update this table with each commit.
 | # | Change | Status | Commit | Notes |
 |---|---|---|---|---|
 | 1 | New `gsdt-quality` skill | Done | see Log | Codex accepted it. One field check is open. |
-| 2 | Reviewer check before a long run | In review | `ab0344c` | Tried for real on one machine: both reviewers read as ready. A real `--auto` launch and Windows are not tried. |
-| 3 | Explain a stale design review | In review | `497e1e4` | |
-| 4 | Look and live audit on the same build | In review | `4bc60ac`, `0f54a08` | Words and timing only; no gate changed. Codex's code review asks for changes. |
-| 5 | Read-only time report | In review | branch `task/phase-report-1221` | Built, then moved to its own branch: Codex's code review rejected it twice. It lands on its own, after changes 1 to 4. |
+| 2 | Reviewer check before a long run | In review | `ab0344c`, `6981508` | Code-review fixes applied. Tried for real on one machine. A real `--auto` launch and Windows are not tried. |
+| 3 | Explain a stale design review | In review | `497e1e4`, `6981508` | Code-review fix applied. |
+| 4 | Look and live audit on the same build | In review | `4bc60ac`, `0f54a08`, `6981508` | Words and timing only; no gate changed. Open with the owner: the audit rule after a repair (see section 4). |
+| 5 | Read-only time report | Parked | branch `task/phase-report-1221` | Not in this release. Three fix rounds did not reach numbers that are both proven and useful. |
 | 6 | Project brief | Done | | Written and kept outside this repo. It runs in that project after its phase lands. |
 
 Status is one of: Not started, In progress, In review, Done.
@@ -38,6 +38,8 @@ Status is one of: Not started, In progress, In review, Done.
 | 2026-12-21 | Changes 2 and 3 built test-first, side by side in two worktrees, then joined. The affected test files pass on the joined code. The full suite has not run. |
 | 2026-12-21 | Changes 4 and 5 built test-first, side by side. Each went back once after review. |
 | 2026-12-21 | Codex reviewed the code: sixteen findings. No new path lets a stale or incomplete review pass. Changes 2 to 4: accept with changes. Change 5: rejected (it can claim a launch, a pass or a wait the records do not prove), so it moved to its own branch. |
+| 2026-12-21 | Fixes for changes 2 to 4 applied, each with a test that failed first. Seventeen affected test files pass on the branch. The full suite has not run. |
+| 2026-12-21 | Change 5 parked. The loose version claimed runs and results the records do not prove. The strict version proves almost nothing on real records, because real test commands are long mixed shell lines. It needs a real shell-command reader first. |
 
 ## How the work runs
 
@@ -104,19 +106,27 @@ What is missing is an early diagnostic.
   rule still applies when the review really runs.
 - `gsdt-start --auto` prints one line on stderr, once, before a real launch
   in a terminal. Print-only (`--no-launch`), no terminal and every start
-  without `--auto` keep their output byte for byte. A not-ready reviewer
-  does not cancel the launch.
+  without `--auto` keep their output byte for byte. When the reviewer is
+  `not-ready` it then asks once, `Start anyway? [y/N]`: the line alone is
+  easy to miss, because the agent's screen opens right after it. No leaves
+  the worktree ready and prints how to start later. `ready` and `unknown`
+  never ask. A supervised restart never asks again.
 - `gsdt-flow-next <N> --reviewer` is a standalone diagnostic: it prints
   `reviewer=`, `state=` and `why=`, exits 0, emits no step and prepares no
   review. It cannot be combined with `--auto`, `--all`, `--json`,
   `--checkpoint` or `--recover-review`.
-- The flow skill: at the start of an `--auto` run, not a dry run, run the
-  diagnostic once, before the first next-step query, and never again at a
-  later handoff. On `not-ready` tell the user and ask now. On `unknown` say
-  so and go on. On a `fresh=` line the turn still ends at once.
+- The flow skill: in an `--auto` run that is not a dry run, run the
+  diagnostic before the first next-step query of the session. On `not-ready`
+  tell the user in one line and go on; on `unknown` say so and go on. It
+  never asks and never stops: a session opened by a fresh-session handoff
+  cannot know it is one, and a question there would stop an unattended run.
+  On a `fresh=` line the turn still ends at once.
 - The fresh-session launcher reads the last `gsdt-flow-next` output of the
   Codex log (`lastFresh` in `src/flow-fresh.ts`). A `--reviewer` call must
-  never hide a `fresh=` line: `lastFresh` skips `--reviewer` calls.
+  never hide a `fresh=` line: `lastFresh` skips an output that has the
+  diagnostic's three lines and no `step=` or `fresh=`.
+- The program is found once, with the caller's environment, and exactly
+  that file is run.
 
 **Files.** `src/provider.ts`, `src/commands/start.ts`,
 `src/commands/flow-next.ts`, `src/flow-fresh.ts`, `skills/gsdt-flow/SKILL.md`
@@ -226,11 +236,18 @@ and its meaning.
 - The two records stay two records. The repair list cross-references look
   lines and audit ids. Every verdict, severity, state, evidence and owner
   decision is kept as written.
-- After the repairs: run the prescribed check, complete the look, retest
-  every fixed finding, and complete a full independent audit on the build
-  that goes to acceptance. This is where today's audit sits; the early audit
-  is extra. An audit that is already complete stands only while all its
-  inputs are current, as today.
+- The early audit is extra. It never replaces the audit after the repairs.
+  After the combined repairs: run the prescribed check, complete the look,
+  retest every fixed finding, and a fresh reviewer does a full independent
+  audit of that repaired build. This is where the audit sits today.
+- Repairs that follow that audit keep the audit's existing rule, unchanged:
+  retest every fixed finding and what the fix touched on the new build, keep
+  prior findings, and record the results before changing a fingerprint. An
+  audit that is complete stands only while all its inputs are current.
+- Open with the owner: Codex's code review asks for a full independent audit
+  on every repaired build before acceptance. That is stricter than the rule
+  before this plan and can add rounds. This plan keeps the existing rule
+  until the owner decides.
 - If the build changes while the reports are being written, both are judged
   against their original inputs by the existing stale rules.
 - `gsdt-screens findings` keeps showing both records and every row,
@@ -253,11 +270,15 @@ expected to stay unchanged.
 
 ## 5. Read-only time report
 
-Codex advises to defer this change until synthetic records of both agents
-show which intervals and launches can be attributed. It is kept here, last
-and narrowed to what the records can prove. The first step of the build is
-exactly that proof: invented fixtures for both agents and a short note of
-what can be paired.
+**Parked. Not in this release.** It was built on branch
+`task/phase-report-1221` and went through three fix rounds. The first
+version counted runs, results and waits that the records do not prove. The
+strict version is honest but proves almost nothing on real records: real
+test commands are long shell lines that mix a test with other work, and
+their result is often hidden by a pipe. Before this is picked up again it
+needs a real reader for shell commands (control operators, heredocs,
+pipelines), built and tested on its own. Codex advised to defer this change
+before it was built. The design below is kept for that later work.
 
 **Problem.** Nothing measures where a phase's time goes, so no rule about
 speed can be checked.
