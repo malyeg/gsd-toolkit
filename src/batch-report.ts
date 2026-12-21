@@ -171,7 +171,7 @@ function textOf(o: Obj): string {
     .join('\n');
 }
 /** a prompt the user typed (slash commands included) */
-function isHuman(o: Obj): boolean {
+export function isHuman(o: Obj): boolean {
   if (o.type !== 'user' || truthy(o.isMeta) || truthy(o.isCompactSummary) || truthy(o.isSidechain)) return false;
   if (o.toolUseResult !== undefined && o.toolUseResult !== null) return false;
   const origin = o.origin;
@@ -192,7 +192,7 @@ function daysFromCivil(y: number, m: number, d: number): number {
   return era * 146097 + doe - 719468;
 }
 /** datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp(), null where python raises */
-function tsEpoch(o: Obj): number | null {
+export function tsEpoch(o: Obj): number | null {
   const t = o.timestamp;
   if (!isStr(t)) return null;
   const m = ISO_RE.exec(t.replaceAll('Z', '+00:00'));
@@ -986,7 +986,7 @@ const CODEX_START_RE = /^[\s]*\$(gsdt-batch|gsd-quick-batch)(?![A-Za-z0-9_-])/;
 const CODEX_OLD_START = 'Use the gsdt-batch skill';
 const CODEX_SHELL = new Set(['exec', 'exec_command', 'shell', 'local_shell']);
 
-type CodexMeta = { file: string; id: string; parent: string; cwd: string; when: number | null };
+export type CodexMeta = { file: string; id: string; parent: string; cwd: string; when: number | null };
 
 /** the first line of a log, read in pieces (a session_meta line holds long instructions) */
 function firstLine(file: string): string {
@@ -1019,7 +1019,7 @@ function firstLine(file: string): string {
   }
 }
 
-function codexMeta(file: string): CodexMeta | null {
+export function codexMeta(file: string): CodexMeta | null {
   let o: unknown;
   try {
     o = parseJson(firstLine(file));

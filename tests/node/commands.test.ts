@@ -1385,7 +1385,7 @@ describe('gsdt-ui agree and screens — the flow skill matches --help', () => {
 describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requirements, one skill', () => {
   it('are commands: package.json bin, the launchers, --help', () => {
     const pkg = JSON.parse(read(path.join(PKG, 'package.json'))) as { bin: Record<string, string> };
-    is('34 commands', Object.keys(pkg.bin).length, 34);
+    is('35 commands', Object.keys(pkg.bin).length, 35);
     const lock = JSON.parse(read(path.join(PKG, 'package-lock.json'))) as { packages: Record<string, { bin?: Record<string, string> }> };
     for (const [c, sub] of [['gsdt-domain', 'domain'], ['gsdt-reqs', 'reqs'], ['gsdt-stack', 'stack'], ['gsdt-accept', 'accept'], ['gsdt-compact', 'compact'], ['gsdt-memory', 'memory']] as const) {
       is(`${c}: package.json bin`, pkg.bin[c], `dist/bin/${c}.js`);

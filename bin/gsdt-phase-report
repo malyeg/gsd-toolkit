@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#
+# gsdt-phase-report — where one phase's time went, from Claude Code's
+# transcripts and Codex's session logs; read-only, costs no tokens.
+#
+# Usage:
+#   gsdt-phase-report [<N>] [--repo <path>] [--dir <path>]
+#                     [--provider claude|codex] [--test-pattern <regex>] [--json]
+#
+# Exit: 0 = report printed (also when nothing was found); 64 = bad usage.
+set -uo pipefail
+
+# The command is TypeScript (src/commands/phase-report.ts, which holds the
+# --help text; engine in src/phase-report.ts); this launcher only finds the package.
+SELF=$0
+while [ -L "${SELF}" ]; do t=$(readlink "${SELF}"); case "${t}" in /*) SELF=${t} ;; *) SELF="$(dirname "${SELF}")/${t}" ;; esac; done
+if ! command -v node >/dev/null 2>&1; then
+  echo "gsdt-phase-report: needs Node.js >= 24 (node not found on PATH)" >&2
+  exit 1
+fi
+exec node "$(cd "$(dirname "${SELF}")/.." && pwd)/src/launch.mjs" phase-report "$@"
