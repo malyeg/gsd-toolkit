@@ -5,7 +5,7 @@
 // Everything runs in throwaway repos with a throwaway HOME.
 // Run: node --test tests/node/film.test.ts
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, it } from 'node:test';
@@ -344,6 +344,11 @@ describe('gsdt-film check and status', () => {
     write(path.join(r, RFILE), '# Film result\n\nstatus: clean\ncode: x\nfilm: y\ntaken: 2026-12-21 10:00\n\n## Main\nvideo: /v/03 Sites and rooms.mp4\nlength: 12\n- add-the-first-room: filmed 12\n');
     has('a part never run', film(r, ['status', '3']).stdout, 'incomplete — Other cases not filmed yet');
     has('the film dir', film(r, ['status', '3']).stdout, `film dir: ${path.join(HOME, 'Videos', `${path.basename(r)}-journeys`)}`);
+    // the result names a video by its file name (no machine path in a committed file); status prints it whole
+    write(path.join(r, RFILE), '# Film result\n\nstatus: clean\ncode: x\nfilm: y\ntaken: 2026-12-21 10:00\n\n## Main\nvideo: 03 Sites and rooms.mp4\nlength: 12\n- add-the-first-room: filmed 12\n');
+    const full = path.join(HOME, 'Videos', `${path.basename(r)}-journeys`, '03 Sites and rooms.mp4');
+    has('a file name: the full path in the film dir', film(r, ['status', '3']).stdout, `video: ${full} (12 s)`);
+    assert.equal((JSON.parse(film(r, ['status', '3', '--json']).stdout) as { videos: { main: string } }).videos.main, full, '--json too');
   });
 });
 
@@ -367,37 +372,53 @@ export async function runFilm(job) {
     const r = project('frun', { personas: PERSONAS });
     const nofilm = film(r, ['run', '3']);
     assert.equal(nofilm.status, 3, nofilm.out);
+    const noResult = (what: string): void => assert.ok(!existsSync(path.join(r, RFILE)), `${what}: nothing to film yet — no result file (the flow's film step stays open)`);
+    noResult('no-film');
     has('no-film', nofilm.stderr, 'reason=no-film');
     write(path.join(r, FFILE), FILM);
     write(path.join(r, PFILE), '# Personas\n');
     const nop = film(r, ['run', '3']);
     assert.equal(nop.status, 3, nop.out);
     has('no-personas', nop.stderr, 'reason=no-personas');
+    noResult('no-personas');
     write(path.join(r, PFILE), PERSONAS);
     write(path.join(r, FFILE), FILM.replace('https://x', '').replace('url: http://localhost:3007\n', ''));
     const nourl = film(r, ['run', '3']);
     assert.equal(nourl.status, 3, nourl.out);
     has('no-url', nourl.stderr, 'reason=no-url');
+    noResult('no-url');
     write(path.join(r, FFILE), FILM.replace('http://localhost:3007', 'http://10.0.0.5:3007'));
     const remote = film(r, ['run', '3']);
     assert.equal(remote.status, 3, remote.out);
     has('remote', remote.stderr, 'reason=remote');
+    noResult('remote');
     write(path.join(r, FFILE), FILM);
     const noff = film(r, ['run', '3'], NO_FFMPEG);
     assert.equal(noff.status, 3, noff.out);
     has('no-ffmpeg', noff.stderr, 'reason=no-ffmpeg');
+    // could not film at all, after the film passed its lint: a result with status: error, so the flow's film step closes
+    const errorResult = (what: string, reason: string): void => {
+      const t = read(path.join(r, RFILE));
+      has(`${what}: status error`, t, /^status: error$/m);
+      has(`${what}: the reason`, t, new RegExp(`^reason: ${reason}: `, 'm'));
+      hasnt(`${what}: the secret`, t, 'pw-s3cret');
+      rmSync(path.join(r, RFILE));
+    };
+    errorResult('no-ffmpeg', 'no-ffmpeg');
     // the real runner: a {env:…} that is not set, then no Playwright (none in the repo, an empty global root)
     const noenv = film(r, ['run', '3']);
     assert.equal(noenv.status, 3, noenv.out);
     has('reason=env, the name only', noenv.stderr, /reason=env: .*FILM_MONA_PASSWORD/);
+    errorResult('env', 'env');
     const nopw = film(r, ['run', '3'], { ...withFfmpeg, FILM_MONA_PASSWORD: 'pw-s3cret', GSD_NPM_GLOBAL_ROOT: tmp('no-global') });
     assert.equal(nopw.status, 3, nopw.out);
     has('reason=no-playwright', nopw.stderr, 'reason=no-playwright');
     hasnt('the secret is never printed', nopw.out, 'pw-s3cret');
-    assert.ok(!existsSync(path.join(r, RFILE)), 'nothing started: no result file');
+    errorResult('no-playwright', 'no-playwright');
     const rel = film(r, ['run', '3'], { ...withFfmpeg, GSD_FILM_RUNNER: 'runner.mjs' });
     assert.equal(rel.status, 3, 'GSD_FILM_RUNNER must be an absolute path to a file');
     has('says so', rel.stderr, 'reason=no-runner');
+    errorResult('no-runner', 'no-runner');
   });
 
   it('lint problems stop it with exit 1 before anything runs; usage errors 64', () => {
@@ -407,6 +428,7 @@ export async function runFilm(job) {
     assert.equal(l.status, 1, l.out);
     has('the problem', l.out, '"jump" is not a step');
     assert.ok(!existsSync(out), 'the runner never ran');
+    assert.ok(!existsSync(path.join(r, RFILE)), 'lint problems: no result file (the agent fixes the film; the step stays open)');
     write(path.join(r, FFILE), FILM);
     assert.equal(film(r, ['run', '3', '--part', 'side']).status, 64);
     assert.equal(film(r, ['run', '3', '--part']).status, 64);

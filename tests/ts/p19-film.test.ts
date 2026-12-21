@@ -4,7 +4,7 @@
 // (a secret never in it), scene ids, the `never say` words as whole words.
 // Run: node --test tests/ts/p19-film.test.ts
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
@@ -20,8 +20,12 @@ import {
   filmResultText,
   filmSceneId,
   filmSecrets,
+  filmResultError,
   filmState,
+  filmStep,
   filmVideoName,
+  filmVideoPath,
+  filmWhat,
 } from '../../src/film.ts';
 import type { FilmProblem, FilmResult } from '../../src/film.ts';
 import { PERSONAS_FILE, PERSONAS_STUB_TEXT, neverSay, neverSayHit, personaLine, personaNames, personasParse, personasProblems, personasRead, personasState, personasWhat } from '../../src/personas.ts';
@@ -29,7 +33,7 @@ import type { PersonasState } from '../../src/personas.ts';
 import { FILM_WHY_F1_MAX, FILM_WHY_MAX, blankRuns, captionHoldMs, filmWhy, nearestNames, captionQuotes, errorHit, filmPace, filmStepMs, parseFrameStats, placeholderHits, quotesUnseen, rawIdHits, testDataHits, textCheck } from '../../src/film-checks.ts';
 import type { FrameStat } from '../../src/film-checks.ts';
 import { FILM_ENCODE, FILM_FINISH, bgHtml, captionHtml, cardHtml, cardArgs, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawScene, filmResultMerge, filmSheet, filterScriptOpt, paneLayout, sceneArgs, sheetArgs, sheetPlan, statsArgs } from '../../src/film-compose.ts';
-import { repo, tmp, write } from './helpers.ts';
+import { repo, sh, tmp, write } from './helpers.ts';
 
 const PERSONAS = `# Personas
 
@@ -429,8 +433,9 @@ test('the result file: round trip', () => {
   assert.match(t, /^status: incomplete$/m);
   assert.match(t, /^- add-the-first-room: filmed 21.4$/m);
   assert.match(t, /^- karim-approves-it: left out — F2: visible text looks like test data: "foo"$/m);
-  assert.deepEqual(filmResultParse(t), RESULT);
-  assert.deepEqual(filmResultParse(t.replace(/\n/g, '\r\n')), RESULT, 'CRLF');
+  const back: FilmResult = { ...RESULT, videos: RESULT.videos.map((v) => ({ ...v, path: path.basename(v.path) })) };
+  assert.deepEqual(filmResultParse(t), back, 'a video is read back by its file name');
+  assert.deepEqual(filmResultParse(t.replace(/\n/g, '\r\n')), back, 'CRLF');
   const err: FilmResult = { ...RESULT, status: 'error', reason: 'seed: the seed exited 2', scenes: [], videos: [] };
   assert.deepEqual(filmResultParse(filmResultText(err, [])), err);
   assert.equal(FILM_RESULT_SUFFIX, '-FILM-RESULT.md');
@@ -794,4 +799,88 @@ test('the rendered pictures escape every text', () => {
   }
   assert.ok(!bgHtml('T', '', ['Mona'], paneLayout(1, null)).includes('Mona'), 'one pane: no name over it');
   assert.ok(!/style="[^"]*font-family:[^"]*"[A-Za-z ]+"/.test(captionHtml('a', 'b')), 'a quoted font name would end the style attribute');
+});
+
+// ── part 2: the flow step (docs/plan-film.md §4) ───────────────────────────
+
+test('the result file: a video is written by its file name only (no machine path); the reader keeps an older absolute one', () => {
+  const t = filmResultText(RESULT, []);
+  assert.match(t, /^video: 03 Sites and rooms\.mp4$/m);
+  assert.match(t, /^video: 03 Sites and rooms - other cases\.mp4$/m);
+  assert.ok(!t.includes('/films/'), t);
+  assert.deepEqual(filmResultParse(t).videos.map((v) => v.path), ['03 Sites and rooms.mp4', '03 Sites and rooms - other cases.mp4']);
+  assert.equal(filmVideoPath('/films', '03 Sites and rooms.mp4'), path.join('/films', '03 Sites and rooms.mp4'), 'a name: in the film dir');
+  assert.equal(filmVideoPath('/films', '/old/03 x.mp4'), '/old/03 x.mp4', 'an older result with a full path: as written');
+});
+
+test('filmResultError: status error with the reason, the earlier scenes and videos kept', () => {
+  const r = repo();
+  const rf = path.join(r, `03${FILM_RESULT_SUFFIX}`);
+  filmResultError(rf, { code: 'c1', filmHash: 'h1', reason: 'no-ffmpeg: ffmpeg is not on PATH', secrets: [] });
+  let res = filmResultParse(readFileSync(rf, 'utf8'));
+  assert.equal(res.status, 'error');
+  assert.equal(res.reason, 'no-ffmpeg: ffmpeg is not on PATH');
+  assert.deepEqual([res.code, res.film], ['c1', 'h1']);
+  assert.match(res.taken, /^\d{4}-\d\d-\d\d \d\d:\d\d$/);
+  write(rf, filmResultText(RESULT, []));
+  filmResultError(rf, { code: 'c2', filmHash: 'h2', reason: 'env: S3CRET-VALUE missing', secrets: [['X', 'S3CRET-VALUE']] });
+  res = filmResultParse(readFileSync(rf, 'utf8'));
+  assert.equal(res.status, 'error');
+  assert.equal(res.scenes.length, 3, 'the earlier scenes are kept');
+  assert.equal(res.videos.length, 2, 'the earlier videos are kept');
+  assert.ok(!readFileSync(rf, 'utf8').includes('S3CRET-VALUE'), 'redacted');
+});
+
+test('filmStep: none (film = off, no screens, ui_gates = off, the UI exemption), missing (open), incomplete, stale, ok (closed)', () => {
+  const r = repo();
+  const pd = path.join(r, '.planning/phases/03-rooms');
+  mkdirSync(pd, { recursive: true });
+  write(path.join(r, PERSONAS_FILE), PERSONAS);
+  const code = 'c';
+  const st = (merged = false): ReturnType<typeof filmStep> => filmStep(r, pd, '03', { merged, code });
+  // no screens
+  assert.deepEqual(st(), { state: 'none', open: false, why: 'the phase has no screens' });
+  write(path.join(pd, '03-UI-SPEC.md'), '# spec\n');
+  // missing: no film file, then no result
+  let s = st();
+  assert.equal(s.state, 'missing');
+  assert.equal(s.open, true, 'missing is the only open state');
+  assert.equal(s.why, 'the phase has no video yet (no 03-FILM.md)');
+  write(path.join(pd, '03-FILM.md'), FILM);
+  s = st();
+  assert.deepEqual([s.state, s.open, s.why], ['missing', true, 'the film never ran (no 03-FILM-RESULT.md)']);
+  const hash = filmHash(FILM, PERSONAS);
+  const ALL: FilmResult = { ...RESULT, scenes: RESULT.scenes.map((x) => ({ ...x, filmed: true, seconds: 10, code: '', why: '' })) };
+  // incomplete: scenes left out, or the run could not film — closed (debt, never a loop)
+  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...RESULT, film: hash, code }, []));
+  s = st();
+  assert.deepEqual([s.state, s.open], ['incomplete', false]);
+  assert.equal(s.why, 'incomplete — 1 scene left out (karim-approves-it)');
+  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...RESULT, status: 'error', reason: 'no-ffmpeg: ffmpeg is not on PATH', scenes: [], videos: [], film: hash, code }, []));
+  s = st();
+  assert.deepEqual([s.state, s.open, s.why], ['incomplete', false, 'could not finish — no-ffmpeg: ffmpeg is not on PATH']);
+  // stale — closed
+  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...ALL, status: 'clean', film: 'old', code }, []));
+  s = st();
+  assert.deepEqual([s.state, s.open, s.why], ['stale', false, filmWhat('stale')]);
+  // ok
+  write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...ALL, status: 'clean', film: hash, code }, []));
+  assert.deepEqual(st(), { state: 'ok', open: false, why: '' });
+  // each none, flipped one at a time from an open step
+  rmSync(path.join(pd, `03${FILM_RESULT_SUFFIX}`));
+  assert.equal(st().state, 'missing');
+  write(path.join(r, '.gsd.conf'), 'film = off\n');
+  assert.deepEqual(st(), { state: 'none', open: false, why: 'film = off in .gsd.conf' });
+  write(path.join(r, '.gsd.conf'), 'ui_gates = off\n');
+  assert.deepEqual(st(), { state: 'none', open: false, why: 'ui_gates = off' });
+  write(path.join(r, '.gsd.conf'), '');
+  assert.equal(st().open, true);
+  // the UI exemption: the phase's UI review is already on the base branch (not for a merged phase: doctor)
+  write(path.join(pd, '03-UI-REVIEW.md'), '# review\n');
+  sh(r, 'git', ['add', '-A']);
+  sh(r, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review']);
+  const ex = st();
+  assert.equal(ex.state, 'none');
+  assert.match(ex.why, /03-UI-REVIEW\.md\) is already on the base branch/);
+  assert.equal(st(true).state, 'missing', 'merged: the exemption is not asked (every landed phase has its review on the base)');
 });

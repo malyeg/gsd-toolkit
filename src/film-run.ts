@@ -8,8 +8,9 @@
 //
 // The one seam: `runFilm(job)` gets a `FilmJob` (src/film.ts) and returns the exit code — 0 every
 // scene of the run filmed, 1 a scene was left out, 3 could not run (it prints `reason=<word>` on
-// stderr as gsdt-film does: env, no-playwright, seed, ffmpeg, crash). It writes `job.resultFile`
-// with `filmResultWrite` only (every line redacted with the film's `{env:…}` secrets), the videos
+// stderr as gsdt-film does: env, no-playwright, seed, ffmpeg, crash — and writes status: error with
+// the reason). It writes `job.resultFile` with `filmResultWrite` or `filmResultError` only (every
+// line redacted with the film's `{env:…}` secrets), the videos
 // to `job.videos`, the raw takes and the sheets to `<film dir>/.raw/<P>/`, and nothing else
 // outside its own temp folder (removed at the end, also on SIGINT/SIGTERM). Tests swap it with
 // GSD_FILM_RUNNER.
@@ -23,7 +24,7 @@ import {
   filmResultMerge, filmSheet, outlineHtml, paneLayout, sceneArgs, sheetArgs, statsArgs,
 } from './film-compose.ts';
 import type { ComposeCaption, ComposePane, Layout } from './film-compose.ts';
-import { filmDirClaim, filmResultParse, filmResultSummary, filmResultWrite, filmSceneStart, filmScenes, filmSecrets } from './film.ts';
+import { filmDirClaim, filmResultError, filmResultParse, filmResultSummary, filmResultWrite, filmSceneStart, filmScenes, filmSecrets, filmTaken } from './film.ts';
 import type { FilmJob, FilmPart, FilmPartKey, FilmResult, FilmScene, FilmSceneResult, FilmStep, FilmVideoResult } from './film.ts';
 import { personaFind } from './personas.ts';
 import { SH, spawnSyncX, spawnX } from './spawn.ts';
@@ -156,11 +157,14 @@ const PART_NAME: Record<FilmPartKey, string> = { main: 'Main', other: 'Other cas
 export async function runFilm(job: FilmJob): Promise<number> {
   const { secrets, missing } = filmSecrets(job.film, job.env);
   const say = (s: string): void => out(`${redact(s, secrets)}\n`);
+  // could not film: exit 3, and a result with status: error and the reason (filmResultError keeps
+  // the scenes and videos of an earlier result), so the flow's film step closes instead of looping
   const cannot = (reason: string, detail: string): number => {
+    filmResultError(job.resultFile, { code: job.code, filmHash: job.filmHash, reason: `${reason}: ${detail}`, secrets });
     err(`${redact(`✖ gsdt-film run: the film could not run — reason=${reason}: ${detail}`, secrets)}\n`);
     return 3;
   };
-  // ── pre-flight: nothing has started yet, so no result file ──
+  // ── pre-flight ──
   if (missing.length > 0) {
     return cannot('env', `${missing.length === 1 ? 'the environment variable' : 'the environment variables'} ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not set ({env:NAME} in a sign-in fill:) — set ${missing.length === 1 ? 'it' : 'them'}, then run again`);
   }
@@ -202,9 +206,6 @@ export async function runFilm(job: FilmJob): Promise<number> {
   process.once('SIGTERM', onSignal);
 
   const outcome: { scenes: FilmSceneResult[]; videos: FilmVideoResult[]; parts: FilmPartKey[] } = { scenes: [], videos: [], parts: [] };
-  const errorResult = (reason: string): void => {
-    filmResultWrite(job, { status: 'error', code: job.code, film: job.filmHash, taken: taken(), reason, scenes: old?.scenes ?? [], videos: old?.videos ?? [] });
-  };
   try {
     try {
       browser = (await chromium.launch({ headless: true })) as unknown as FBrowser;
@@ -605,7 +606,7 @@ export async function runFilm(job: FilmJob): Promise<number> {
 
     // ── the result ──
     const merged = filmResultMerge(old, outcome, filmScenes(job.film).map((s) => ({ id: s.id, part: s.part })));
-    const res: FilmResult = { status: merged.status, code: job.code, film: job.filmHash, taken: taken(), reason: '', scenes: merged.scenes, videos: merged.videos };
+    const res: FilmResult = { status: merged.status, code: job.code, film: job.filmHash, taken: filmTaken(), reason: '', scenes: merged.scenes, videos: merged.videos };
     // the same words as gsdt-film status: one answer, filmResultSummary
     const sum = filmResultSummary(job.film, res);
     res.status = sum.status === 'clean' ? 'clean' : 'incomplete';
@@ -627,23 +628,12 @@ export async function runFilm(job: FilmJob): Promise<number> {
     say(`${sum.words}: fix the film or the app, then: gsdt-film run ${job.n} --scene ${(leftNow[0] as FilmSceneResult).id}`);
     return 1;
   } catch (e) {
-    if (e instanceof FilmStop) {
-      errorResult(`${e.reason}: ${e.message}`);
-      return cannot(e.reason, e.message);
-    }
+    if (e instanceof FilmStop) return cannot(e.reason, e.message);
     const msg = `the runner crashed: ${String((e instanceof Error && e.stack) || e).split('\n').slice(0, 3).join(' ')}`;
-    errorResult(`crash: ${msg}`);
     return cannot('crash', msg);
   } finally {
     process.removeListener('SIGINT', onSignal);
     process.removeListener('SIGTERM', onSignal);
     await shutdown();
   }
-}
-
-/** local time, `YYYY-MM-DD HH:MM` */
-function taken(): string {
-  const d = new Date();
-  const p = (n: number): string => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }

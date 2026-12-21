@@ -20,7 +20,7 @@ import { PERSONAS_FILE, neverSayHit, personaFind, personasProblems, personasWhat
 import type { Personas, PersonasState } from './personas.ts';
 import { roadmapPhaseTitles } from './reserved.ts';
 import { relUnder } from './spawn.ts';
-import { TASK_VERBS, uiInputsState } from './ui.ts';
+import { TASK_VERBS, uiExempt, uiGates, uiInputsState, uiPhaseScreens } from './ui.ts';
 import { redact } from './ui-check.ts';
 
 /** `<P>` + this = the film file */
@@ -151,7 +151,11 @@ export interface FilmSceneResult {
 /** a video made */
 export interface FilmVideoResult {
   part: FilmPartKey;
-  /** the absolute path of the mp4 */
+  /**
+   * the mp4: its absolute path in a run; read from the result file, its file name in the film dir
+   * (the file is committed, so it holds no machine path — `filmVideoPath` makes it whole again), or
+   * the absolute path an older result wrote
+   */
   path: string;
   seconds: number;
 }
@@ -622,7 +626,15 @@ export function filmUrl(checkout: string, pd: string, p: string, n: string, film
 const num = (x: number): string => String(Math.round(x * 10) / 10);
 const PART_HEAD: Record<FilmPartKey, string> = { main: '## Main', other: '## Other cases' };
 
-/** the text of `<P>-FILM-RESULT.md`; every line goes through `redact` with the film's secrets */
+/** a video as the result file records it: the file name only (POSIX or Windows path in) */
+const filmVideoFile = (p: string): string => p.split(/[\\/]/).pop() ?? p;
+
+/** the full path of a video read from the result file: a name is in the film dir; an older absolute path is kept */
+export function filmVideoPath(dir: string, v: string): string {
+  return path.isAbsolute(v) || /^[A-Za-z]:[\\/]/.test(v) ? v : path.join(dir, v);
+}
+
+/** the text of `<P>-FILM-RESULT.md`; every line goes through `redact` with the film's secrets; a video by its file name */
 export function filmResultText(r: FilmResult, secrets: Array<[string, string]>): string {
   const ls: string[] = ['# Film result', '', `status: ${r.status}`, `code: ${r.code}`, `film: ${r.film}`, `taken: ${r.taken}`];
   if (r.reason !== '') ls.push(`reason: ${r.reason.replace(/\s*\n\s*/g, ' ')}`);
@@ -631,7 +643,7 @@ export function filmResultText(r: FilmResult, secrets: Array<[string, string]>):
     const videos = r.videos.filter((v) => v.part === k);
     if (scenes.length === 0 && videos.length === 0) continue;
     ls.push('', PART_HEAD[k]);
-    for (const v of videos) ls.push(`video: ${v.path}`, `length: ${num(v.seconds)}`);
+    for (const v of videos) ls.push(`video: ${filmVideoFile(v.path)}`, `length: ${num(v.seconds)}`);
     for (const s of scenes) {
       const why = s.why.replace(/\s*\n\s*/g, ' ');
       ls.push(s.filmed ? `- ${s.id}: filmed ${num(s.seconds)}` : `- ${s.id}: left out — ${s.code !== '' ? `${s.code}: ` : ''}${why}`);
@@ -684,6 +696,28 @@ export function filmResultWrite(job: FilmJob, r: FilmResult): void {
   writeFileSync(job.resultFile, filmResultText(r, filmSecrets(job.film, job.env).secrets));
 }
 
+/** local time, `YYYY-MM-DD HH:MM` (the result file's `taken:`) */
+export function filmTaken(d: Date = new Date()): string {
+  const p = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/**
+ * A run that could not film (exit 3 after the film file passed its lint: no ffmpeg, no Playwright, a
+ * missing `{env:…}`, the app or the seed failing, a crash) writes `status: error` with its reason,
+ * keeping the scenes and videos of an earlier result: the flow's `film` step closes (`filmStep`:
+ * incomplete) instead of naming the same run again. Never for a film file with lint problems.
+ */
+export function filmResultError(resultFile: string, o: { code: string; filmHash: string; reason: string; secrets: Array<[string, string]> }): void {
+  let old: FilmResult | null = null;
+  try {
+    old = filmResultParse(readFileSync(resultFile, 'utf8'));
+  } catch {
+    old = null;
+  }
+  writeFileSync(resultFile, filmResultText({ status: 'error', code: o.code, film: o.filmHash, taken: filmTaken(), reason: o.reason, scenes: old?.scenes ?? [], videos: old?.videos ?? [] }, o.secrets));
+}
+
 // ── the state ───────────────────────────────────────────────────────────────
 
 export type FilmSummary = { status: 'none' | 'clean' | 'incomplete' | 'error'; words: string };
@@ -733,8 +767,7 @@ export type FilmState = 'none' | 'missing' | 'incomplete' | 'stale' | 'ok';
  */
 export function filmState(checkout: string, pd: string, p: string, o: { code?: string; env?: NodeJS.ProcessEnv } = {}): FilmState {
   if (confOf(checkout, 'film') === 'off') return 'none';
-  // part 2 (the flow step, `filmStep`) adds `none` for a phase with no screens, `ui_gates = off`
-  // and the UI exemption here; those need the flow's answers (uiPhaseScreens, uiGates, uiExempt).
+  // the flow's `none` (no screens, ui_gates = off, the UI exemption) is `filmStep`'s
   const ff = `${pd}/${p}${FILM_SUFFIX}`;
   const rf = `${pd}/${p}${FILM_RESULT_SUFFIX}`;
   if (!isFile(ff) || !isFile(rf)) return 'missing';
@@ -766,5 +799,40 @@ export function filmWhat(state: FilmState): string {
       return 'out of date (the film file, the personas or the code changed since it was filmed)';
     case 'ok':
       return 'filmed and current';
+  }
+}
+
+export type FilmStepAnswer = { state: FilmState; open: boolean; why: string };
+
+/**
+ * THE answer to "is the flow's `film` step open" (docs/plan-film.md §4), for gsdt-flow-next, the
+ * finish's warning and doctor's T040. `none` when the phase has no screens, `ui_gates = off`, the UI
+ * exemption (its UI review is on the base; not asked for a `merged` phase) or `film = off` — the
+ * same answers the UI and acceptance steps use; then `filmState`. Open ONLY while `missing`: a film
+ * that ran and left scenes out, could not run (`status: error`) or went stale is debt (status, the
+ * finish, doctor), never a step again, so the flow cannot loop on it. `o.code` stands in for
+ * `uiInputsState` (tests).
+ */
+export function filmStep(checkout: string, pd: string, p: string, o: { env?: NodeJS.ProcessEnv; merged?: boolean; code?: string } = {}): FilmStepAnswer {
+  const none = (why: string): FilmStepAnswer => ({ state: 'none', open: false, why });
+  if (!uiPhaseScreens(pd, p)) return none('the phase has no screens');
+  if (uiGates(checkout, o.env) === 'off') return none('ui_gates = off');
+  if (!o.merged && uiExempt(checkout, pd, p, o.env)) return none(`the UI review of this phase (${p}-UI-REVIEW.md) is already on the base branch`);
+  const state = filmState(checkout, pd, p, { code: o.code, env: o.env });
+  const ff = `${p}${FILM_SUFFIX}`;
+  const rf = `${p}${FILM_RESULT_SUFFIX}`;
+  switch (state) {
+    case 'none':
+      return none('film = off in .gsd.conf');
+    case 'missing':
+      return { state, open: true, why: isFile(`${pd}/${ff}`) ? `the film never ran (no ${rf})` : `the phase has no video yet (no ${ff})` };
+    case 'incomplete': {
+      const sum = filmResultSummary(filmParse(readFileSync(`${pd}/${ff}`, 'utf8')), filmResultParse(readFileSync(`${pd}/${rf}`, 'utf8')));
+      return { state, open: false, why: sum.words };
+    }
+    case 'stale':
+      return { state, open: false, why: filmWhat('stale') };
+    default:
+      return { state, open: false, why: '' };
   }
 }

@@ -18,13 +18,16 @@ import {
   filmHash,
   filmParse,
   filmProblems,
+  filmResultError,
   filmResultParse,
   filmResultSummary,
   filmScenes,
   filmState,
   filmTitle,
   filmUrl,
+  filmSecrets,
   filmVideoName,
+  filmVideoPath,
   filmWhat,
 } from '../film.ts';
 import type { Film, FilmJob, FilmPartKey, FilmProblem, FilmResult, FilmUrl } from '../film.ts';
@@ -271,7 +274,7 @@ function doStatus(repo: string, n0: string, json: boolean): number {
   const planned = (k: FilmPartKey): string => path.join(L.dir.dir, filmVideoName(pl.p, title, k));
   const videoOf = (k: FilmPartKey): { path: string; seconds: number | null } => {
     const v = res?.videos.find((x) => x.part === k);
-    return v ? { path: v.path, seconds: v.seconds } : { path: planned(k), seconds: null };
+    return v ? { path: filmVideoPath(L.dir.dir, v.path), seconds: v.seconds } : { path: planned(k), seconds: null };
   };
   const resultOf = (id: string): FilmResult['scenes'][number] | null => res?.scenes.find((s) => s.id === id) ?? null;
   const parts = [L.film.main, L.film.other].filter((x) => x !== null);
@@ -334,7 +337,7 @@ function cannot(reason: string, detail: string, next = ''): never {
 }
 
 /** the runner: GSD_FILM_RUNNER (an absolute path to a .mjs exporting runFilm; tests), else src/film-run.ts */
-async function runner(): Promise<Runner> {
+async function runner(cannot: (reason: string, detail: string) => never): Promise<Runner> {
   const alt = process.env.GSD_FILM_RUNNER ?? '';
   if (alt !== '') {
     if (!path.isAbsolute(alt) || !isFile(alt)) cannot('no-runner', `GSD_FILM_RUNNER must be the absolute path of a .mjs file that exports runFilm (got "${alt}")`);
@@ -364,9 +367,6 @@ async function doRun(repo: string, n0: string, part: FilmPartKey | '', scene: st
     const all = filmScenes(L.film).filter((s) => part === '' || s.part === part);
     if (!all.some((s) => s.id === scene)) usage(`--scene ${scene}: no such scene${part !== '' ? ` in ${part}` : ''} (scenes: ${all.map((s) => s.id).join(', ') || 'none'})`);
   }
-  for (const tool of ['ffmpeg', 'ffprobe']) {
-    if (commandOnPath(tool) === null) cannot('no-ffmpeg', `${tool} is not on PATH — the film is put together with ffmpeg`, 'install ffmpeg (it brings ffprobe), then run again');
-  }
   const title = filmTitle(L.film, pl.top, pl.n, pl.pd);
   const job: FilmJob = {
     checkout: pl.top,
@@ -389,7 +389,16 @@ async function doRun(repo: string, n0: string, part: FilmPartKey | '', scene: st
     filmHash: filmHash(L.text, L.personas.text),
     env: process.env,
   };
-  const run = await runner();
+  // from here the film passed its lint: a run that cannot film writes status: error with its reason
+  // (filmResultError), so the flow's film step closes instead of naming the same run again
+  const cannotFilm = (reason: string, detail: string, next = ''): never => {
+    filmResultError(job.resultFile, { code: job.code, filmHash: job.filmHash, reason: `${reason}: ${detail}`, secrets: filmSecrets(job.film, job.env).secrets });
+    return cannot(reason, detail, next);
+  };
+  for (const tool of ['ffmpeg', 'ffprobe']) {
+    if (commandOnPath(tool) === null) cannotFilm('no-ffmpeg', `${tool} is not on PATH — the film is put together with ffmpeg`, 'install ffmpeg (it brings ffprobe), then run again');
+  }
+  const run = await runner(cannotFilm);
   return run(job);
 }
 
