@@ -48,6 +48,7 @@ import { frontmatterValues } from './planning.ts'; // import cycle too: call-tim
 import { domainGate } from './domain.ts'; // import cycle too: call-time only
 import { STACK_FILE, stackStep, stackWhat } from './stack.ts'; // import cycle too: call-time only
 import { acceptParse, acceptStatusOf, acceptStep } from './accept.ts'; // import cycle too: call-time only
+import { filmStep } from './film.ts'; // import cycle too: call-time only
 
 /** A bash `exit N` inside a library function. */
 export class GsdExit extends Error {
@@ -892,6 +893,7 @@ export type Gate = { ok: boolean; stderr: string; /** phase number merged withou
  * warning otherwise; an open `keep` is a warning, never a refusal. The Foundation phase's open
  * `stack` step (src/stack.ts stackStep) likewise: refused under strict, a warning otherwise. And
  * the owner test of a phase with screens (src/accept.ts acceptStep, docs/plan-acceptance.md §6).
+ * The phase's video (src/film.ts filmStep) is one warning line, never a refusal.
  */
 export function flowFinishGate(mainCheckout: string, branch: string, worktree: string): Gate {
   const strict = confGet(mainCheckout, 'flow') === 'strict';
@@ -941,6 +943,11 @@ export function flowFinishGate(mainCheckout: string, branch: string, worktree: s
     }
     stderr += `⚠ phase ${pd.n}'s owner test is not done: the acceptance step is ${as.state} — ${as.why}${strict ? ' (GSD_SKIP_GUARD=1 — finishing anyway)' : ` — gsdt-flow-next ${pd.n} (finishing anyway)`}\n`;
   }
+  // the phase's video (src/film.ts filmStep): a warning only, with or without flow = strict — filming
+  // never holds a phase back (docs/plan-film.md §4)
+  const fs = filmStep(worktree, pd.pd, pd.p);
+  if (fs.state === 'missing') stderr += `⚠ no video of phase ${pd.n} yet (gsdt-film run ${pd.n}) — it does not hold the phase\n`;
+  else if (fs.state === 'incomplete' || fs.state === 'stale') stderr += `⚠ phase ${pd.n}'s video: ${fs.why} (gsdt-film status ${pd.n}) — it does not hold the phase\n`;
   if (!strict || skip) return { ok: true, stderr };
   const why = validationProblem(pd.pd, pd.p, worktree, validationPast(pd.pd, pd.p));
   if (why === null) return { ok: true, stderr };

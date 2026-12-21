@@ -189,7 +189,11 @@ test('walks the order as artifacts appear', () => {
   write(path.join(PD, '07-UI-REVIEW.md'), '---\ncapture: cap1\n---\n');
   assert.equal(step(), 'ui-approve', 'visual review complete → owner approval');
   uiFixApproval(PD, '07');
-  assert.equal(step(), 'validate', 'approval → validate (no VALIDATION.md)');
+  assert.equal(step(), 'film', 'approval → film (the video, before validate)');
+  assert.equal(join(vals(out('7', REPO), 'run')), 'gsdt-film run 7', '…run= gsdt-film run 7');
+  write(path.join(PD, '07-FILM.md'), '# Film\n');
+  write(path.join(PD, '07-FILM-RESULT.md'), '# Film result\n\nstatus: error\nreason: no-ffmpeg: ffmpeg is not on PATH\n');
+  assert.equal(step(), 'validate', 'a film that could not run does not hold the phase → validate (no VALIDATION.md)');
   assert.equal(join(vals(out('7', REPO), 'run')), '/gsd-validate-phase 7', '…run= is validate-phase');
   const val = path.join(PD, '07-VALIDATION.md');
   write(val, '---\nphase: 7\nstatus: draft\nnyquist_compliant: false\n---\n\n# Validation\n\n---\n');
@@ -357,7 +361,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   rm(path.join(U, '.gsd.conf'));
   assert.equal(ustep(), 'ui-check', 'warn (default) → ui-check before ui-review');
   assert.equal(urun(), 'gsdt-ui check 5', '…run= gsdt-ui check 5');
-  assert.equal(`${vals(out('5', U, '--all'), 'step').join(' ')} `, 'ui-check ui-look acceptance ui-review ui-approve validate secure done ', '…--all lists check, look, the owner test, review, approve');
+  assert.equal(`${vals(out('5', U, '--all'), 'step').join(' ')} `, 'ui-check ui-look acceptance ui-review ui-approve film validate secure done ', '…--all lists check, look, the owner test, review, approve, the film');
   const CHECK = path.join(UPD, '05-UI-CHECK.md');
   write(CHECK, '---\nstatus: error\nerror: nothing answers at http://localhost:3005\n---\n');
   assert.equal(ustep(), 'ui-check', 'a run that could not finish → ui-check');
@@ -401,7 +405,10 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   uiFixApproval(UPD, '05', 'cap0');
   assert.equal(ustep(), 'ui-approve', 'an approval of older pictures → ui-approve');
   uiFixApproval(UPD, '05', 'cap1');
-  assert.equal(ustep(), 'validate', 'approved capture moves on');
+  assert.equal(ustep(), 'film', 'approved capture moves on (to the video)');
+  write(path.join(UPD, '05-FILM.md'), '# Film\n');
+  write(path.join(UPD, '05-FILM-RESULT.md'), '# Film result\n\nstatus: error\nreason: no-ffmpeg: ffmpeg is not on PATH\n');
+  assert.equal(ustep(), 'validate', 'a film that ran (here: could not film) does not hold the phase');
   uiFixCheck(UPD, '05', 'passed', 'cap1', state());
   assert.equal(ustep(), 'validate', 'a recheck with unchanged screenshots keeps review and approval');
   uiFixCheck(UPD, '05', 'passed', 'cap2', state());

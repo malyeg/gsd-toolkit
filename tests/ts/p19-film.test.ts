@@ -9,6 +9,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import {
   FILM_DIR_MARK,
+  FILM_VERBS,
   FILM_RESULT_SUFFIX,
   filmDir,
   filmDirClaim,
@@ -34,6 +35,7 @@ import { FILM_WHY_F1_MAX, FILM_WHY_MAX, blankRuns, captionHoldMs, filmWhy, neare
 import type { FrameStat } from '../../src/film-checks.ts';
 import { FILM_ENCODE, FILM_FINISH, bgHtml, captionHtml, cardHtml, cardArgs, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawScene, filmResultMerge, filmSheet, filterScriptOpt, paneLayout, sceneArgs, sheetArgs, sheetPlan, statsArgs } from '../../src/film-compose.ts';
 import { repo, sh, tmp, write } from './helpers.ts';
+import { TASK_VERBS } from '../../src/ui.ts';
 
 const PERSONAS = `# Personas
 
@@ -829,6 +831,11 @@ test('filmResultError: status error with the reason, the earlier scenes and vide
   assert.equal(res.scenes.length, 3, 'the earlier scenes are kept');
   assert.equal(res.videos.length, 2, 'the earlier videos are kept');
   assert.ok(!readFileSync(rf, 'utf8').includes('S3CRET-VALUE'), 'redacted');
+});
+
+test('FILM_VERBS: the walk\'s five step words first (written out: no import is read while the modules load)', () => {
+  assert.deepEqual(FILM_VERBS.slice(0, TASK_VERBS.length), TASK_VERBS);
+  assert.deepEqual(FILM_VERBS.slice(TASK_VERBS.length), ['say', 'go', 'hold']);
 });
 
 test('filmStep: none (film = off, no screens, ui_gates = off, the UI exemption), missing (open), incomplete, stale, ok (closed)', () => {

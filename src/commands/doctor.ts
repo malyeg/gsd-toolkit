@@ -92,6 +92,8 @@ import { roadmapAudit, unmarkedDone } from '../roadmap.ts';
 import { repoHasCode, roadmapDesignPhase, roadmapFoundationPhase } from '../reserved.ts';
 import { STACK_FILE, stackState, stackWhat } from '../stack.ts';
 import { acceptMergedFailed } from '../accept.ts';
+import { FILM_RESULT_SUFFIX, FILM_SUFFIX, filmStep } from '../film.ts';
+import { PERSONAS_FILE, personasState, personasWhat } from '../personas.ts';
 import {
   coreUpdateHow,
   gsdCached,
@@ -1143,6 +1145,9 @@ class Doctor {
 
       // ── the tech stack: the owner's choice (gsdt-stack) ─────────────────────
       if (isDir(`${MAIN}/.planning`)) this.techStack(MAIN, HERE, BR);
+
+      // ── the phases' videos (gsdt-film): the personas, ffmpeg ────────────────
+      if (isDir(`${MAIN}/.planning`)) this.films(MAIN);
     }
 
     // ── context ─────────────────────────────────────────────────────────────
@@ -1536,6 +1541,7 @@ class Doctor {
     if (UI_ON) flowModes = `${flowModes !== '' ? `${flowModes}, ` : ''}ui_gates = strict`;
     this.section(`phase flow (${flowModes})`);
     const SINCE = confGet(MAIN, 'flow_since') || '0';
+    const FILMS = personasState(MAIN) === 'ok';
     const SKIP = new Set<string>();
     for (const s of words(confGet(MAIN, 'flow_skip').replace(/,/g, ' '))) {
       const v = pn(s);
@@ -1650,14 +1656,51 @@ class Doctor {
           fix += ` gsdt-ui check ${n};`;
         }
       }
+      // the phase's video (src/film.ts filmStep, merged): only in a project that films (a filled
+      // personas file; T097 says so once otherwise, so old projects do not flood). Missing or
+      // incomplete only: a landed phase's film is always older than the code on the base (later
+      // phases change it), so stale is no debt — as the owner test lists only a fail
+      let fixFilm = '';
+      if (FILMS) {
+        const fs = filmStep(MAIN, pd, p, { merged: true, code: '' });
+        if (fs.state === 'missing' || fs.state === 'incomplete') {
+          miss += ' film';
+          fixFilm = `the video: in a batch worktree (gsdt-batch), gsdt-film run ${n}, then commit ${p}${FILM_SUFFIX} and ${p}${FILM_RESULT_SUFFIX}`;
+        }
+      }
       if (miss !== '') {
         debt++;
-        const fixes = [...(fix !== '' ? [`in a phase-${n} worktree:${fix.replace(/;$/, '')}`] : []), ...(fixMain !== '' ? [fixMain] : [])];
+        const fixes = [...(fix !== '' ? [`in a phase-${n} worktree:${fix.replace(/;$/, '')}`] : []), ...(fixMain !== '' ? [fixMain] : []), ...(fixFilm !== '' ? [fixFilm] : [])];
         this.fail(`Phase ${n} merged without:${miss}`, fixes.join('; '), 'T040');
       }
     }
     if (skipped !== '') this.tip(`not checked (flow_skip in .gsd.conf):${skipped}`);
     if (debt === 0) this.pass(`every merged phase since ${SINCE} carries its mandatory artifacts (${checked} checked)`);
+  }
+
+  /**
+   * the phases' videos (docs/plan-film.md): T097 (a warning) — a project with a phase with screens
+   * whose personas file is missing or a stub: its videos are not set up (T040 lists no phase's film
+   * until it is); T098 (a warning) — a project that films (a filled personas file) with no ffmpeg on
+   * PATH. Nothing with `film = off` or `ui_gates = off`. Read-only.
+   */
+  films(MAIN: string): void {
+    if (confGet(MAIN, 'film') === 'off' || uiGates(MAIN) === 'off') return;
+    const st = personasState(MAIN);
+    if (st !== 'ok') {
+      const screens = sortedNames(`${MAIN}/.planning/phases`).some((name) => {
+        const m = /^([0-9]+(?:\.[0-9]+)?)-/.exec(name);
+        return m !== null && isDir(`${MAIN}/.planning/phases/${name}`) && uiPhaseScreens(`${MAIN}/.planning/phases/${name}`, m[1] as string);
+      });
+      if (!screens) return;
+      this.section('videos');
+      this.warn(`no personas file: the phases' videos are not set up (${PERSONAS_FILE} is ${personasWhat(st)})`, 'gsdt-personas init, then fill it (film = off in .gsd.conf turns videos off)', 'T097');
+      return;
+    }
+    const gone = ['ffmpeg', 'ffprobe'].filter((t) => commandOnPath(t) === null);
+    if (gone.length === 0) return;
+    this.section('videos');
+    this.warn(`ffmpeg is not on PATH (${gone.join(' and ')} not found): gsdt-film run cannot put the phases' videos together`, 'install ffmpeg (it brings ffprobe)', 'T098');
   }
 
   /**

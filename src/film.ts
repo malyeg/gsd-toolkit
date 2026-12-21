@@ -29,8 +29,12 @@ export const FILM_SUFFIX = '-FILM.md';
 export const FILM_RESULT_SUFFIX = '-FILM-RESULT.md';
 /** the seed the film runs when the file names none */
 export const FILM_SEED_DEFAULT = 'scripts/gsdt-film-seed.sh';
-/** the step words of a film: the walk's five, then the film's own three */
-export const FILM_VERBS = [...TASK_VERBS, 'say', 'go', 'hold'];
+/**
+ * the step words of a film: the walk's five (TASK_VERBS, src/ui.ts; a test holds them equal), then
+ * the film's own three. Written out, not spread: src/common.ts imports this file (the finish's
+ * warning), so nothing here may read an import while the modules load.
+ */
+export const FILM_VERBS = ['click', 'fill', 'select', 'press', 'see', 'say', 'go', 'hold'];
 /** the longest `hold:` (ms) */
 export const FILM_HOLD_MAX = 60000;
 /** the viewport widths an `at:` may name */
@@ -399,7 +403,6 @@ export type FilmLintOpts = {
   filmFile?: string;
 };
 
-const WALK_LIST = TASK_VERBS.join(', ');
 const FILM_LIST = FILM_VERBS.join(', ');
 
 /**
@@ -435,7 +438,7 @@ export function filmProblems(film: Film, personas: { state: PersonasState; doc: 
   };
   const stepCheck = (s: FilmStep, verbs: string[], where: string): void => {
     if (!verbs.includes(s.verb)) {
-      if (where === 'signin' && FILM_VERBS.includes(s.verb)) bad(s.line, `a sign-in step must be one of ${WALK_LIST} (it runs off camera), not ${s.verb}`);
+      if (where === 'signin' && FILM_VERBS.includes(s.verb)) bad(s.line, `a sign-in step must be one of ${TASK_VERBS.join(', ')} (it runs off camera), not ${s.verb}`);
       else bad(s.line, `"${s.verb}" is not a step (${FILM_LIST})`);
       return;
     }

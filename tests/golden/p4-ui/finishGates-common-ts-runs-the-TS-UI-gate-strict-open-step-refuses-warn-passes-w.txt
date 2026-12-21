@@ -10,4 +10,5 @@ stderr:
 ok=true
 stderr:
 ⚠ phase 5 has screens and its UI steps are open: the rendered pages were never checked (no 05-UI-CHECK.md) — next: gsdt-ui check 5
+⚠ no video of phase 5 yet (gsdt-film run 5) — it does not hold the phase
 
