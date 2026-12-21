@@ -6,10 +6,10 @@ description: "Make screens easy for the people who use them. Five uses. style: t
 # gsdt-ux — screens that are easy to use
 
 A screen can look right and work, and still be hard: the user does not know
-where to start, meets words they never use, is asked what the app could know,
-clicks and sees nothing happen. This skill is about that. Looks belong to the
-design system and layout rules; "does it work" to the tests and the verify
-walk; "does it do what was agreed" to the owner test after the look
+where to start, meets words they never use, is asked for things the app could
+know, clicks and sees nothing happen. This skill is about that. Looks belong to
+the design system and the layout rules; "does it work" belongs to the tests and
+the verify walk; "does it do what was agreed" to the owner test after the look
 (`gsdt-accept`, the `gsdt-domain` skill, part accept).
 
 <!-- part-menu -->
@@ -39,11 +39,12 @@ Four ideas carry all of it:
 
 ## The pick is the easiest
 
-When you pick or recommend, pick what is easiest for the person doing the
-job: the fewest steps for the real job, the next step always clear, a mistake
-caught early and easy to undo, right in the user's language and reading
-direction. How other products do it is evidence, not the reason. The work to
-build it only breaks a tie. Say the pick first, and why in one line. For sketch variants the evidence is what the helper
+When you pick or recommend an option, yours is the one that is easiest for
+the person doing the job: the fewest steps for the real job, the next step
+always clear, a mistake caught early and easy to undo, right in the user's
+language and reading direction. How other products do it is evidence, not the
+reason. How much work an option takes to build only breaks a tie. Say the pick
+first, and why in one line. For sketch variants the evidence is what the helper
 saw in "Try the hardest job first" (design, step 7), next to the action
 counts: fewer clicks do not win over a variant where the helper got lost.
 

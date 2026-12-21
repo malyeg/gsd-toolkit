@@ -1832,37 +1832,41 @@ describe('the domain and ux skills stay small: each part comes from gsdt-rules s
     for (const p of ['design', 'review', 'audit']) has(`ux ${p}: pick the pattern`, part('gsdt-ux', p), 'Most "popup or page?" questions have a known answer.');
     hasnt('ux style: not the pattern table', part('gsdt-ux', 'style'), 'Most "popup or page?" questions');
   });
-  it('the look and the live audit on one build: one shared part for review and audit (docs/plan-phase-speed.md §4)', () => {
-    const part = (n: string, p: string): string => gsdt('gsdt-rules', ['skill', n, '--part', p]).stdout;
+  it('the look and the live audit on one build: one shared part for audit (docs/plan-phase-speed.md §4)', () => {
     const flat = (s: string): string => s.replace(/\s+/g, ' ');
+    const part = (n: string, p: string): string => flat(gsdt('gsdt-rules', ['skill', n, '--part', p]).stdout);
     const HEAD = '## The look and the live audit on one build';
     const shared = skillParts(read(path.join(PKG, 'skills/gsdt-ux/parts.md'))).filter((x) => x.text.startsWith(`${HEAD}\n`));
     is('one shared part', shared.length, 1);
-    is('it applies to review and audit', (shared[0]?.applies ?? []).join(','), 'review,audit');
+    is('it applies to audit only', (shared[0]?.applies ?? []).join(','), 'audit');
     const t = flat(shared[0]?.text ?? '');
     for (const rule of [
-      'ready for repair planning and still fails its gate',
-      'freezes the build and the capture',
-      'its own browser session and its own test data',
+      'ready for repair planning, still failing the gate',
+      'freeze build and capture',
+      'its own browser session and test data',
       'two separate reports',
-      'file changes and commits one at a time',
+      'commit changes one at a time',
       "neither reviewer sees the other's findings",
-      'The two records stay two records',
+      'Two records stay two',
       'cross-references look lines and audit ids',
-      'Every verdict, severity, state, evidence and owner decision is kept as written',
-      'retest every fixed finding',
-      'a full independent audit on the build that goes to acceptance',
-      'stands only while all its inputs are current',
-      'against their original inputs by the stale rules',
+      'every verdict, severity, state, evidence and owner decision stays as written',
+      'both judged on original inputs (stale rules)',
     ]) has(`the shared part: ${rule}`, t, rule);
-    for (const [n, p] of [['gsdt-ux', 'review'], ['gsdt-ux', 'audit'], ['gsdt-design', 'review'], ['gsdt-design', 'audit']] as const) has(`${n} ${p}: the shared part`, part(n, p), HEAD);
-    for (const p of ['style', 'design', 'validate']) hasnt(`ux ${p}: not the shared part`, part('gsdt-ux', p), HEAD);
+    // when an audit must be a full one: the same words in the part, the ux-audit step and the docs
+    const FULL = "The early audit (the look's build, pre-repair) is extra; it never replaces the audit after the repairs. After the combined repairs: the prescribed check, the look completed, every fixed finding retested, and a fresh reviewer's full independent audit of that build, where the audit sits today. Repairs after it keep the audit's rule: retest every fixed finding and what the fix touched on the new build, keep prior findings, record results before changing fingerprints; no further full audit is required (the reviewer may widen). A complete audit stands only while all its inputs are current.";
+    for (const s of ['is extra; it never replaces the audit after the repairs', "a fresh reviewer's full independent audit of that build, where the audit sits today", "what the fix touched on the new build", 'no further full audit is required (the reviewer may widen)', 'A complete audit stands only while all its inputs are current.']) has(`the full-audit rule: ${s}`, FULL, s);
+    has('the shared part: the full-audit rule', t, FULL);
+    has('ux-audit step: the full-audit rule', flat(gsdt('gsdt-rules', ['step', 'ux-audit']).stdout), FULL);
+    has('docs/design-review.md: the full-audit rule', flat(read(path.join(PKG, 'docs/design-review.md'))), FULL);
+    for (const [n, p] of [['gsdt-ux', 'audit'], ['gsdt-design', 'audit']] as const) has(`${n} ${p}: the shared part`, part(n, p), HEAD);
+    for (const p of ['style', 'design', 'validate', 'review']) hasnt(`ux ${p}: not the shared part`, part('gsdt-ux', p), HEAD);
+    const pointer = 'With a required live audit not yet current, first record the bad line, finish both reports, then repair (`gsdt-rules skill gsdt-design --part audit`, "The look and the live audit on one build").';
+    for (const n of ['gsdt-ux', 'gsdt-design']) has(`${n} review: the pointer line`, part(n, 'review'), pointer);
     const look = flat(gsdt('gsdt-rules', ['step', 'ui-look']).stdout);
     has('ui-look: record, finish both reports, then repair', look, 'record the bad line, finish both reports, then repair');
     has('ui-look: without an audit, today’s instruction', look, 'fix the page, run `gsdt-ui check <N>` again, then `gsdt-ui look <N>`');
-    has('ux-audit: the same build', flat(gsdt('gsdt-rules', ['step', 'ux-audit']).stdout), 'finish both reports, then repair');
-    has('ux review: record, finish both reports, then repair', flat(part('gsdt-ux', 'review')), 'record the bad line, finish both reports, then repair');
   });
+
   it('a skill with no parts.md exits 64; skill <name> and --version are unchanged', () => {
     const r = gsdt('gsdt-rules', ['skill', 'gsdt-stack', '--part', 'x']);
     is('exit', r.status, 64);

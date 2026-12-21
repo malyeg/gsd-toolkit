@@ -51,13 +51,17 @@ load `style`, `layout`, `validate`, `review` or `audit`.
    reviewer has its own browser session and test data, and neither sees the
    other's findings. Record bad look lines and audit findings, finish both
    reports, then repair once from one list that cross-references both. The
-   early audit is extra: after the repairs, run the check, complete the look,
-   retest every fixed finding and complete a full independent audit on the
-   build that goes to acceptance. A complete audit stands only while all its
-   inputs are current, and a build that changes while the reports are written
-   makes both stale by the rules below. The order of the gates is unchanged:
-   the owner test and a strict finish still need a complete look and a
-   complete, current audit.
+   early audit (the look's build, pre-repair) is extra; it never replaces the
+   audit after the repairs. After the combined repairs: the prescribed check,
+   the look completed, every fixed finding retested, and a fresh reviewer's
+   full independent audit of that build, where the audit sits today. Repairs
+   after it keep the audit's rule: retest every fixed finding and what the fix
+   touched on the new build, keep prior findings, record results before
+   changing fingerprints; no further full audit is required (the reviewer may
+   widen). A complete audit stands only while all its inputs are current. A
+   build that changes while the reports are written makes both stale by the
+   rules below. The order of the gates is unchanged: the owner test and a
+   strict finish still need a complete look and a complete, current audit.
 5. **Check progress** with `gsdt-screens findings 5`. It reads both records
    without creating them. A missing or incomplete stage remains visible.
 

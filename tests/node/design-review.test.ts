@@ -436,7 +436,12 @@ import { uiFixApproval } from './ui-fixture.ts';
 const LOOK_BODY = ': run gsdt-rules skill gsdt-ux --part review and follow what it prints (run it again after a compact or a /clear): open every picture in 05-SHOTS/ and answer each line of 05-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. A bad line means: fix the page and check again';
 const LOOK_PREVIEW = 'after the check' + LOOK_BODY;
 const LOOK_MISSING = 'nobody wrote down what the pictures show (no 05-UI-LOOK.md)' + LOOK_BODY;
-const SAME_BUILD = ". This phase also needs a live audit: after a passed check, collect this look and a fresh reviewer's full independent live audit of this same build (gsdt-screens audit 5) before changing the build, recording each bad line and repairing only once both reports are written; for the audit, run gsdt-rules skill gsdt-design --part audit and follow what it prints (run it again after a compact or a /clear)";
+const LOAD_AUDIT = '; for the audit, run gsdt-rules skill gsdt-design --part audit and follow what it prints (run it again after a compact or a /clear)';
+/** the note with a required audit not yet current: the bad-line rule replaced, then the audit sentence */
+const sameBuild = (note: string, audit: string): string => note.replace(/A bad line means: fix the page and check again$/, 'A bad line means: record it, finish both reports, then fix the page and check again')
+  + `. This phase also needs a live audit: after a passed check, collect this look and ${audit} before changing the build${LOAD_AUDIT}`;
+const NEW_AUDIT = "a fresh reviewer's full independent live audit of this same build (gsdt-screens audit 5)";
+const OLD_AUDIT = 'bring the live audit up to date on this same build (gsdt-screens audit 5; its part says when it must be a full one)';
 /** the note of one step in the --all preview (undefined = the step is not listed) */
 function stepNote(repo: string, step: string): string | undefined {
   const all = gsdt('flow-next', ['5', '--repo', repo, '--all']).out;
@@ -454,12 +459,17 @@ test('the look note asks for the live audit of the same build only with a requir
 
   const { repo, dir, file, call } = setup();
   uiFixCheck(dir, '05');
-  assert.equal(stepNote(repo, 'ui-look'), LOOK_MISSING + SAME_BUILD, 'required, look open, no audit');
+  assert.equal(stepNote(repo, 'ui-look'), sameBuild(LOOK_MISSING, NEW_AUDIT), 'required, look open, no audit');
+  assert.ok(!stepNote(repo, 'ui-look')!.includes('A bad line means: fix the page'), 'no contradiction');
   call('audit');
-  assert.equal(stepNote(repo, 'ui-look'), LOOK_MISSING + SAME_BUILD, 'required, look open, an incomplete audit');
+  assert.equal(stepNote(repo, 'ui-look'), sameBuild(LOOK_MISSING, OLD_AUDIT), 'required, look open, an incomplete audit');
   complete(file('UX-AUDIT'));
   assert.equal(inspectReview(repo, dir, '05', 'audit').problem, '');
   assert.equal(stepNote(repo, 'ui-look'), LOOK_MISSING, 'required, look open, the audit current: no sentence');
+  uiFixCheck(dir, '05', 'passed', 'cap2');
+  assert.match(inspectReview(repo, dir, '05', 'audit').problem, /^stale review/);
+  assert.equal(stepNote(repo, 'ui-look'), sameBuild(LOOK_MISSING, OLD_AUDIT), 'required, look open, a stale audit');
+  uiFixCheck(dir, '05');
   unlinkSync(file('UX-AUDIT'));
   uiFixLook(dir, '05');
   assert.equal(stepNote(repo, 'ui-look'), undefined, 'the look complete: no look step');
@@ -469,9 +479,9 @@ test('the look note asks for the live audit of the same build only with a requir
 test('under --all with the check still open, the previewed look note says after a passed check, never now', () => {
   const { repo } = setup();
   const note = stepNote(repo, 'ui-look') ?? '';
-  assert.equal(note, LOOK_PREVIEW + SAME_BUILD);
+  assert.equal(note, sameBuild(LOOK_PREVIEW, NEW_AUDIT));
   assert.ok(note.includes('after a passed check'));
-  assert.doesNotMatch(SAME_BUILD, /\bnow\b/i);
+  for (const a of [NEW_AUDIT, OLD_AUDIT]) assert.doesNotMatch(sameBuild('', a), /\bnow\b/i);
 });
 
 test('an audit recorded while the look is open counts once the look completes, with every input current', () => {
