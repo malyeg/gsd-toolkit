@@ -1,6 +1,8 @@
 # Plan: a video of each phase (`gsdt-film`) and the project's personas
 
-Status: agreed 2026-12-21. Built: nothing yet. Not released.
+Status: agreed 2026-12-21. Built: part 1a (the personas file, the film file, the
+lint, `gsdt-personas`, `gsdt-film init|check|status`, `run` up to the runner).
+Not released.
 
 ## The problem
 
@@ -232,14 +234,29 @@ file), one line per scene (`filmed <seconds>` / `left out — <code>: <why>`),
 the two video paths and their lengths. It never carries a secret, and a
 `{env:…}` value is redacted from every line.
 
-Exit codes: 0 every scene filmed; 1 a scene was left out; 3 `reason=…` could
-not run (`no-film`, `no-personas`, `no-playwright`, `no-ffmpeg`, `remote`,
-`seed`, `no-url`); 64 usage.
+The result file's shape (`filmResultText` / `filmResultParse` in
+`src/film.ts`): `status:`, `code:`, `film:`, `taken:` and, for an error,
+`reason: <word>: <detail>`; then per part (`## Main`, `## Other cases`) the
+`video:` path and its `length:` in seconds, and one `- <scene id>: filmed
+<seconds>` or `- <scene id>: left out — <code>: <why>` line per scene.
+
+Exit codes: 0 every scene filmed; 1 a scene was left out, or the lint found a
+problem (nothing runs); 3 `reason=…` could not run (`no-film`, `no-personas`,
+`no-playwright`, `no-ffmpeg`, `remote`, `seed`, `no-url`, `no-runner`); 64
+usage (also `--scene` naming no scene of the part). `run` checks in this order:
+the film file (`no-film`), then the lint's `no-personas`, `no-url` and `remote`
+(exit 3), then any other lint problem (exit 1), then `ffmpeg` and `ffprobe`
+(`no-ffmpeg`), then it hands one `FilmJob` to `runFilm` of `src/film-run.ts`.
+`GSD_FILM_RUNNER` (an absolute path to a `.mjs` that exports `runFilm`) swaps
+the runner, for tests; a path that is not one is `reason=no-runner`.
 
 Other subcommands: `init [<N>]` (the stub of the film file, with the phase's
-jobs and worked examples listed as scene titles to fill in), `check [<N>]`
-(the lint, no browser; exit 1 with the problems), `status [<N>] [--json]`.
-It never commits.
+jobs (`## Tasks` of `<P>-LAYOUT.md`) as the Main scenes and its worked examples
+(`EX-<n>` of `<P>-SPEC.md`) as the Other cases scenes, each with only a title,
+`as:` (the first person of the personas) and `start:`; with none, one
+placeholder scene per part), `check [<N>]` (the lint, no browser; exit 1 with
+the problems; a warning, such as a scene with no `say:`, does not fail it),
+`status [<N>] [--json]`. It never commits.
 
 ## 4. The flow step (part 2)
 
