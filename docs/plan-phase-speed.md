@@ -17,8 +17,8 @@ Update this table with each commit.
 | # | Change | Status | Commit | Notes |
 |---|---|---|---|---|
 | 1 | New `gsdt-quality` skill | Done | see Log | Codex accepted it. One field check is open. |
-| 2 | Reviewer check before a long run | Not started | | |
-| 3 | Explain a stale design review | Not started | | |
+| 2 | Reviewer check before a long run | Done | `ab0344c` | Tried for real on one machine: both reviewers read as ready. A real `--auto` launch and Windows are not tried. |
+| 3 | Explain a stale design review | Done | `497e1e4` | |
 | 4 | Look and live audit on the same build | Not started | | |
 | 5 | Read-only time report | Not started | | Narrowed after review. Built last. Codex advises to defer it. |
 | 6 | Project brief | Done | | Written and kept outside this repo. It runs in that project after its phase lands. |
@@ -35,6 +35,7 @@ Status is one of: Not started, In progress, In review, Done.
 | 2026-12-21 | Codex's confirm round accepted the skill: six findings resolved, finding 6 resolved in part with the field check pending. |
 | 2026-12-21 | The branch history was rebuilt to take a private project's name out of this file. The detailed design of changes 2 to 5 was added for review. |
 | 2026-12-21 | Codex reviewed the design: twelve findings (five high, seven medium). All applied. Dropped: the Git-history diff advice, the commit-based round count, the replay percentage as a pass mark. Change 5 was narrowed to what the records can prove; Codex's advice to defer it is recorded and left to the owner. |
+| 2026-12-21 | Changes 2 and 3 built test-first, side by side in two worktrees, then joined. The affected test files pass on the joined code. The full suite has not run. |
 
 ## How the work runs
 
