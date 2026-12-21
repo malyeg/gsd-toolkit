@@ -45,14 +45,14 @@ const STEP_MS = 8000; // one step of a walked job: finding its target, doing it
 const QUIET_MS = 3000; // after an action: the longest wait for the page to come to rest
 const SLOW_MS = 1000; // an action the page answers later than this is a question: did the user see it working?
 
-// The few Playwright members used (no playwright dependency).
-interface PwLocator {
+// The few Playwright members used (no playwright dependency; the film runner, src/film-run.ts, extends them).
+export interface PwLocator {
   or(o: PwLocator): PwLocator;
   all(): Promise<PwHandle[]>;
   first(): PwLocator;
   waitFor(o: { state: string; timeout: number }): Promise<void>;
 }
-interface PwHandle {
+export interface PwHandle {
   isVisible(): Promise<boolean>;
   boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null>;
   evaluate(fn: (node: any) => unknown): Promise<unknown>;
@@ -60,9 +60,9 @@ interface PwHandle {
   fill(value: string, o: { timeout: number }): Promise<void>;
   selectOption(value: { label: string }, o: { timeout: number }): Promise<unknown>;
 }
-interface PwRequest { resourceType(): string }
-interface PwResponse { request(): PwRequest; status(): number; url(): string }
-interface PwPage {
+export interface PwRequest { resourceType(): string }
+export interface PwResponse { request(): PwRequest; status(): number; url(): string }
+export interface PwPage {
   on(ev: string, fn: (a: any) => void): void;
   goto(url: string, o: { waitUntil: string; timeout: number }): Promise<PwResponse | null>;
   url(): string;
@@ -77,17 +77,17 @@ interface PwPage {
   waitForLoadState(state: string, o: { timeout: number }): Promise<void>;
   keyboard: { press(key: string): Promise<void> };
 }
-interface PwContext { newPage(): Promise<PwPage>; close(): Promise<void>; storageState(): Promise<unknown> }
-interface PwBrowser {
+export interface PwContext { newPage(): Promise<PwPage>; close(): Promise<void>; storageState(): Promise<unknown> }
+export interface PwBrowser {
   newContext(o: Record<string, unknown>): Promise<PwContext>;
   close(): Promise<void>;
 }
-interface PwChromium { launch(): Promise<PwBrowser> }
+export interface PwChromium { launch(o?: Record<string, unknown>): Promise<PwBrowser> }
 
 export class CannotRun extends Error {}
 const cannot = (msg: string): never => { throw new CannotRun(msg); };
-const errMsg = (e: unknown): string => String((e instanceof Error ? e.message : e) || e);
-const firstLine = (e: unknown): string => errMsg(e).split('\n')[0] ?? '';
+export const errMsg = (e: unknown): string => String((e instanceof Error ? e.message : e) || e);
+export const firstLine = (e: unknown): string => errMsg(e).split('\n')[0] ?? '';
 export const cut = (s: unknown, n: number = CUT): string => {
   const t = String(s).replace(/\s+/g, ' ').trim();
   return t.length > n ? t.slice(0, n - 1) + '…' : t;
@@ -212,7 +212,8 @@ function resolveAt(root: string): Playwright | null {
   return null;
 }
 
-export function findPlaywright(job: Job): Playwright {
+/** the PROJECT's Playwright: `approot` (GSD_PLAYWRIGHT_ROOT or `app:`), the repo, apps/* and packages/*, then the global npm root. The film runner shares it. */
+export function findPlaywright(job: Pick<Job, 'repo' | 'approot' | 'approot_from' | 'globalroot' | 'layout'>): Playwright {
   const rel = (d: string) => (path.relative(job.repo, d) || '.').replace(/\\/g, '/');
   if (job.approot) {
     const root = path.resolve(job.repo, job.approot);
@@ -638,8 +639,8 @@ async function shoot(browser: PwBrowser, job: Job, conf: Conf, pagePath: string,
 // ── a walked job (docs/plan-ux.md) ──────────────────────────────────────────
 // A task is the steps a user takes to get one job done. The walk does them in
 // the real page and takes a picture of the screen after each one.
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-const unq = (s: string): string => s.trim().replace(/^(["'“”‘’])(.*)(["'“”‘’])$/, '$2').trim();
+export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+export const unq = (s: string): string => s.trim().replace(/^(["'“”‘’])(.*)(["'“”‘’])$/, '$2').trim();
 class StepFail extends Error {}
 const stepFail = (msg: string): never => { throw new StepFail(msg); };
 export const stepLabel = (s: Step): string => `${s.verb}: ${s.arg}`;
@@ -661,14 +662,14 @@ export function envSecrets(tasks: Task[], env: NodeJS.ProcessEnv = process.env):
   }
   return out;
 }
-const withEnv = (s: string, secrets: Array<[string, string]>): string => s.replace(/\{env:([A-Za-z_][A-Za-z0-9_]*)\}/g, (all, n) => (secrets.find(([k]) => k === n) ?? ['', all])[1]);
+export const withEnv = (s: string, secrets: Array<[string, string]>): string => s.replace(/\{env:([A-Za-z_][A-Za-z0-9_]*)\}/g, (all, n) => (secrets.find(([k]) => k === n) ?? ['', all])[1]);
 /** a typed secret never reaches a report */
 export const redact = (s: string, secrets: Array<[string, string]>): string =>
   // the longest first: a secret that contains another one must not leave its tail behind
   [...secrets].sort((a, b) => b[1].length - a[1].length).reduce((t, [n, v]) => (v.length >= 3 ? t.split(v).join(`{env:${n}}`) : t), s);
 
 // Runs in the browser: count what changes in the document from now on.
-function watch(): void {
+export function watch(): void {
   const w = window;
   w.__gsdtM = 0;
   if (w.__gsdtO) w.__gsdtO.disconnect();
@@ -678,7 +679,7 @@ function watch(): void {
 
 /** wait until the page is at rest; the number of changes since `watch`, or null when it is another document now.
  *  `mark.last` moves to the time of the last thing the user could see: a later change, or another document loaded. */
-async function quiet(page: PwPage, live: Set<unknown>, maxMs: number, mark?: { last: number; nav?: boolean }): Promise<number | null> {
+export async function quiet(page: PwPage, live: Set<unknown>, maxMs: number, mark?: { last: number; nav?: boolean }): Promise<number | null> {
   const until = Date.now() + maxMs;
   let last: number | null | undefined, since = Date.now();
   for (;;) {
@@ -695,7 +696,7 @@ async function quiet(page: PwPage, live: Set<unknown>, maxMs: number, mark?: { l
   }
 }
 
-async function visibleOnes(loc: PwLocator, ms: number): Promise<PwHandle[]> {
+export async function visibleOnes(loc: PwLocator, ms: number): Promise<PwHandle[]> {
   const until = Date.now() + ms;
   for (;;) {
     const seen: PwHandle[] = [];
@@ -706,13 +707,13 @@ async function visibleOnes(loc: PwLocator, ms: number): Promise<PwHandle[]> {
 }
 
 const CLICK_ROLES = ['button', 'link', 'tab', 'menuitem', 'checkbox', 'radio', 'switch', 'option'];
-function clickTarget(page: PwPage, name: string): PwLocator {
+export function clickTarget(page: PwPage, name: string): PwLocator {
   if (name.startsWith('css=')) return page.locator(name.slice(4));
   let loc = page.getByRole(CLICK_ROLES[0] as string, { name, exact: true });
   for (const r of CLICK_ROLES.slice(1)) loc = loc.or(page.getByRole(r, { name, exact: true }));
   return loc;
 }
-function fieldTarget(page: PwPage, name: string): PwLocator {
+export function fieldTarget(page: PwPage, name: string): PwLocator {
   if (name.startsWith('css=')) return page.locator(name.slice(4));
   return page.getByLabel(name, { exact: true }).or(page.getByPlaceholder(name, { exact: true }))
     .or(page.getByRole('textbox', { name, exact: true })).or(page.getByRole('combobox', { name, exact: true }));
@@ -781,7 +782,7 @@ async function openStart(page: PwPage, job: Job, start: string): Promise<string>
   return '';
 }
 
-function trackRequests(page: PwPage): Set<unknown> {
+export function trackRequests(page: PwPage): Set<unknown> {
   const live = new Set<unknown>();
   page.on('request', (r: PwRequest) => { if (['xhr', 'fetch', 'document'].includes(r.resourceType())) live.add(r); });
   page.on('requestfinished', (r) => { live.delete(r); });

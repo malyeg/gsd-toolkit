@@ -23,6 +23,9 @@ import {
 import type { FilmProblem, FilmResult } from '../../src/film.ts';
 import { PERSONAS_FILE, PERSONAS_STUB_TEXT, neverSay, neverSayHit, personaNames, personasParse, personasProblems, personasRead, personasState, personasWhat } from '../../src/personas.ts';
 import type { PersonasState } from '../../src/personas.ts';
+import { blankRuns, captionHoldMs, captionQuotes, errorHit, filmPace, filmStepMs, parseFrameStats, placeholderHits, quotesUnseen, rawIdHits, testDataHits, textCheck } from '../../src/film-checks.ts';
+import type { FrameStat } from '../../src/film-checks.ts';
+import { FILM_ENCODE, bgHtml, captionHtml, cardHtml, cardArgs, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawScene, filmResultMerge, filmSheet, filterScriptOpt, paneLayout, sceneArgs, sheetArgs, sheetPlan, statsArgs } from '../../src/film-compose.ts';
 import { repo, tmp, write } from './helpers.ts';
 
 const PERSONAS = `# Personas
@@ -427,4 +430,245 @@ test('filmState: none, missing, incomplete, stale, ok', () => {
   write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...RESULT, status: 'clean', film: hash, code }, []));
   write(path.join(r, PERSONAS_FILE), `${PERSONAS}- one more rule\n`);
   assert.equal(filmState(r, pd, '03', { code }), 'stale');
+});
+
+// ── the runner's pure parts (src/film-checks.ts, src/film-compose.ts) ──────
+
+test('captionHoldMs: max(1800, 55 × length), scaled by the pace', () => {
+  assert.equal(captionHoldMs('short'), 1800);
+  assert.equal(captionHoldMs('x'.repeat(40)), 2200);
+  assert.equal(captionHoldMs('x'.repeat(40), 0.5), 1100);
+  assert.equal(filmPace({}).caption, 1);
+  assert.ok(filmPace({ GSDT_FILM_PACE: 'fast' }).caption < 0.5, 'fast is for tests');
+  assert.equal(filmStepMs({}), 15000);
+  assert.equal(filmStepMs({ GSDT_FILM_STEP_MS: '3000' }), 3000);
+  assert.equal(filmStepMs({ GSDT_FILM_STEP_MS: 'soon' }), 15000);
+});
+
+test('F2 testDataHits: the words as whole words, any case; null only as a whole cell; allow lifts', () => {
+  const w = (t: string, allow: string[] = []): string[] => testDataHits(t, allow).map((h) => h.what);
+  assert.deepEqual(w('Room test 4'), ['test']);
+  assert.deepEqual(w('TEST ROOM'), ['test']);
+  assert.deepEqual(w('Testing the latest contest'), [], 'part of a word is not a hit');
+  assert.deepEqual(w('mail mona@example.com now'), ['example.com']);
+  assert.deepEqual(w('Price: NaN'), ['nan']);
+  assert.deepEqual(w('Owner: undefined'), ['undefined']);
+  assert.deepEqual(w('Name [object Object]'), ['[object object]']);
+  assert.deepEqual(w('lorem ipsum, foo and bar, asdf'), ['foo', 'bar', 'lorem', 'asdf']);
+  assert.deepEqual(w('TODO: price'), ['todo']);
+  assert.deepEqual(w('Room 101\tnull\t350.00'), ['null'], 'a whole cell');
+  assert.deepEqual(w('null'), ['null'], 'a whole line');
+  assert.deepEqual(w('The value is null here'), [], 'null in a sentence is a word');
+  assert.deepEqual(w('Green Valley Clinic\nRoom 101'), []);
+  assert.deepEqual(w('The Test Kitchen opens', ['Test Kitchen']), [], 'allow:');
+  assert.deepEqual(w('The test kitchen and a test', ['Test Kitchen']), ['test'], 'allow lifts that text only');
+  assert.ok(testDataHits('Room test 4', [])[0]?.near.includes('Room test 4'));
+});
+
+test('F3 rawIdHits: a UUID or 24+ hex characters', () => {
+  assert.equal(rawIdHits('Booking 3f2a9c1e-77b0-4d2c-9a51-0c6d2e4f8b13 saved').length, 1);
+  assert.equal(rawIdHits('id 64b7f0c2a9e4d1f3b8c5a7e9').length, 1, '24 hex');
+  assert.equal(rawIdHits('id 64b7f0c2a9e4d1f3b8c5a7e').length, 0, '23 hex');
+  assert.equal(rawIdHits('Room 101, booked by Omar Hassan, 350.00').length, 0);
+  assert.equal(rawIdHits('ref 64b7f0c2a9e4d1f3b8c5a7e9', ['ref 64b7f0c2a9e4d1f3b8c5a7e9']).length, 0, 'allow:');
+});
+
+test('F4 placeholderHits: {{…}}, ${…}, a bare %s', () => {
+  assert.deepEqual(placeholderHits('Hello {{name}}').map((h) => h.what), ['{{name}}']);
+  assert.deepEqual(placeholderHits('Total ${total}').map((h) => h.what), ['${total}']);
+  assert.deepEqual(placeholderHits('Saved %s rooms').map((h) => h.what), ['%s']);
+  assert.deepEqual(placeholderHits('50% sure, 100%s? no: %sx'), [], '%s only as a word');
+  assert.deepEqual(placeholderHits('Price $350 {one}'), []);
+  assert.deepEqual(placeholderHits('{{brand}}', ['{{brand}}']), [], 'allow:');
+});
+
+test('F5 errorHit: a page error, a 5xx, an error alert — unless a see: names the alert', () => {
+  assert.equal(errorHit([], [], [], []), '');
+  assert.match(errorHit([], ['TypeError: x is undefined'], [], []), /page error: TypeError/);
+  assert.match(errorHit([], [], ['500 GET http://localhost/api/rooms'], []), /500 GET/);
+  assert.match(errorHit(['Something went wrong'], [], [], []), /alert: "Something went wrong"/);
+  assert.match(errorHit(['Saving failed: the name is taken'], [], [], []), /alert/);
+  assert.equal(errorHit(['Room 101 saved'], [], [], []), '', 'an alert with no error word');
+  assert.equal(errorHit(['Saving failed: a room named Garden Room already exists.'], [], [], ['already exists']), '', 'a refusal on purpose');
+  assert.equal(errorHit(['Saving FAILED: room already EXISTS'], [], [], ['Already exists']), '', 'any case');
+  assert.match(errorHit(['Saving failed: server error'], [], [], ['already exists']), /alert/, 'another text');
+  assert.match(errorHit([], ['ReferenceError: y'], [], ['ReferenceError']), /page error/, 'a see: never excuses a page error');
+});
+
+test('F7 captionQuotes and quotesUnseen', () => {
+  assert.deepEqual(captionQuotes('Mona types "Garden Room" and presses “Save”.'), ['Garden Room', 'Save']);
+  assert.deepEqual(captionQuotes('No quote here, it\'s fine.'), []);
+  assert.deepEqual(captionQuotes('An "" empty quote'), []);
+  assert.deepEqual(quotesUnseen(['Garden Room', 'Save'], ['Rooms\nGARDEN  room\nSave']), [], 'any case, spaces folded');
+  assert.deepEqual(quotesUnseen(['Garden Room', 'Archive'], ['Garden Room', 'Save']), ['Archive']);
+});
+
+test('textCheck: F4 before F3 before F2, with the first hit', () => {
+  assert.equal(textCheck('All good: Green Valley Clinic', []), null);
+  assert.equal(textCheck('Hello {{name}}, test', [])?.code, 'F4');
+  assert.equal(textCheck('id 3f2a9c1e-77b0-4d2c-9a51-0c6d2e4f8b13, test', [])?.code, 'F3');
+  assert.equal(textCheck('Room test 4', [])?.code, 'F2');
+});
+
+test('blankRuns: short runs of near-white frames between two frames that are not', () => {
+  const s = (ymins: number[]): FrameStat[] => ymins.map((ymin, n) => ({ n, ymin }));
+  assert.deepEqual(blankRuns(s([16, 16, 240, 250, 16, 16])), [[2, 3]]);
+  assert.deepEqual(blankRuns(s([240, 240, 16, 16])), [], 'at the start: a real blank page');
+  assert.deepEqual(blankRuns(s([16, 16, 240, 240])), [], 'at the end');
+  assert.deepEqual(blankRuns(s([16, ...Array(11).fill(250), 16])), [], 'longer than 10: left alone');
+  assert.deepEqual(blankRuns(s([16, ...Array(10).fill(250), 16])), [[1, 10]]);
+  assert.deepEqual(blankRuns(s([16, 240, 16, 236, 236, 30, 234, 16])), [[1, 1], [3, 4]], '234 is not blank');
+  assert.deepEqual(blankRuns(s([16, 240, 16]), 0), [], 'maxRun 0 drops nothing');
+});
+
+test('parseFrameStats: the metadata=print lines', () => {
+  const t = [
+    '[Parsed_metadata_4 @ 0x1] frame:0    pts:0       pts_time:0',
+    '[Parsed_metadata_4 @ 0x1] lavfi.signalstats.YMIN=16',
+    'frame:1    pts:1       pts_time:0.04',
+    'lavfi.signalstats.YMIN=241',
+    'something else',
+  ].join('\n');
+  assert.deepEqual(parseFrameStats(t), [{ n: 0, ymin: 16 }, { n: 1, ymin: 241 }]);
+  assert.deepEqual(parseFrameStats(''), []);
+});
+
+test('ffmpegMajor and the filter-script option', () => {
+  assert.equal(ffmpegMajor('ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers'), 9);
+  assert.equal(ffmpegMajor('ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023'), 6);
+  assert.equal(ffmpegMajor('ffmpeg version n7.0.2 Copyright'), 7);
+  assert.equal(ffmpegMajor('ffmpeg version N-118212-g1234 Copyright'), 99, 'a build from master is new');
+  assert.equal(ffmpegMajor('nothing'), 0);
+  assert.equal(filterScriptOpt(7), '-/filter_complex');
+  assert.equal(filterScriptOpt(9), '-/filter_complex');
+  assert.equal(filterScriptOpt(6), '-filter_complex_script');
+  assert.equal(filterScriptOpt(0), '-filter_complex_script');
+});
+
+test('paneLayout: one pane, two panes, and at:', () => {
+  const one = paneLayout(1, null);
+  assert.deepEqual(one.view, { width: 1560, height: 890 });
+  assert.deepEqual(one.panes, [{ x: 180, y: 70, w: 1560, h: 890 }]);
+  const two = paneLayout(2, null);
+  assert.deepEqual(two.view, { width: 1180, height: 1000 });
+  assert.deepEqual(two.panes, [{ x: 14, y: 118, w: 940, h: 796 }, { x: 966, y: 118, w: 940, h: 796 }]);
+  const narrow = paneLayout(1, 390);
+  assert.deepEqual(narrow.view, { width: 390, height: 890 });
+  assert.deepEqual(narrow.panes, [{ x: 765, y: 70, w: 390, h: 890 }], 'centred, not scaled');
+  const wide = paneLayout(1, 1920);
+  assert.deepEqual(wide.view, { width: 1920, height: 1096 });
+  assert.deepEqual(wide.panes, [{ x: 180, y: 70, w: 1560, h: 890 }], 'scaled down to the pane');
+  for (const l of [one, two, narrow, wide, paneLayout(2, 375)]) for (const p of l.panes) assert.ok(p.w % 2 === 0 && p.h % 2 === 0 && p.x + p.w <= 1920 && p.y + p.h <= 960, JSON.stringify(p));
+});
+
+test('sceneArgs: one pane, captions by time, the filter graph through a file', () => {
+  const panes = [{ x: 180, y: 70, w: 1560, h: 890, file: '/raw/a.webm', skip: 2.345, drop: [] as Array<[number, number]> }];
+  const captions = [{ png: '/t/cap-0.png', start: 0, end: 3.5, pane: 0 }, { png: '/t/cap-1.png', start: 3.5, end: 9.25, pane: 0 }];
+  const r = sceneArgs({ bg: '/t/bg.png', panes, captions, outline: null, total: 9.25, out: '/o/s.mp4', filterFile: '/t/f.txt', major: 9 });
+  assert.equal(r.graph, [
+    '[1:v]setpts=PTS-STARTPTS,fps=25,scale=1560:890:flags=lanczos[p0]',
+    '[0:v][p0]overlay=180:70:eof_action=repeat[s0]',
+    "[s0][2:v]overlay=0:960:enable='between(t,0.00,3.50)'[c0]",
+    "[c0][3:v]overlay=0:960:enable='between(t,3.50,9.25)'[c1]",
+    '[c1]format=yuv420p,setsar=1[out]',
+  ].join(';'));
+  assert.deepEqual(r.args, [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-loop', '1', '-t', '9.25', '-i', '/t/bg.png',
+    '-ss', '2.35', '-i', '/raw/a.webm',
+    '-loop', '1', '-t', '9.25', '-i', '/t/cap-0.png',
+    '-loop', '1', '-t', '9.25', '-i', '/t/cap-1.png',
+    '-/filter_complex', '/t/f.txt', '-map', '[out]', '-t', '9.25',
+    ...FILM_ENCODE, '/o/s.mp4',
+  ]);
+  const old = sceneArgs({ bg: '/t/bg.png', panes, captions, outline: null, total: 9.25, out: '/o/s.mp4', filterFile: '/t/f.txt', major: 6 });
+  assert.ok(old.args.includes('-filter_complex_script') && !old.args.includes('-/filter_complex'), 'ffmpeg 6');
+  assert.deepEqual(FILM_ENCODE, ['-r', '25', '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-pix_fmt', 'yuv420p', '-chroma_sample_location', 'left', '-movflags', '+faststart', '-an']);
+});
+
+test('sceneArgs: two panes, the outline on whoever speaks, dropped blank frames', () => {
+  const panes = [
+    { x: 14, y: 118, w: 940, h: 796, file: '/raw/a.webm', skip: 1, drop: [[12, 14], [40, 40]] as Array<[number, number]> },
+    { x: 966, y: 118, w: 940, h: 796, file: '/raw/b.webm', skip: 1.5, drop: [] as Array<[number, number]> },
+  ];
+  const captions = [
+    { png: '/t/c0.png', start: 0, end: 2, pane: 0 },
+    { png: '/t/c1.png', start: 2, end: 4, pane: 1 },
+    { png: '/t/c2.png', start: 4, end: 6, pane: 0 },
+  ];
+  const r = sceneArgs({ bg: '/t/bg.png', panes, captions, outline: '/t/outline.png', total: 6, out: '/o/s.mp4', filterFile: '/t/f.txt', major: 7 });
+  assert.equal(r.graph, [
+    "[1:v]setpts=PTS-STARTPTS,fps=25,select='not(between(n,12,14)+between(n,40,40))',fps=25,scale=940:796:flags=lanczos[p0]",
+    '[0:v][p0]overlay=14:118:eof_action=repeat[s0]',
+    '[2:v]setpts=PTS-STARTPTS,fps=25,scale=940:796:flags=lanczos[p1]',
+    '[s0][p1]overlay=966:118:eof_action=repeat[s1]',
+    '[6:v]split=2[fr0][fr1]',
+    "[s1][fr0]overlay=8:112:enable='between(t,0.00,2.00)+between(t,4.00,6.00)'[h0]",
+    "[h0][fr1]overlay=960:112:enable='between(t,2.00,4.00)'[h1]",
+    "[h1][3:v]overlay=0:960:enable='between(t,0.00,2.00)'[c0]",
+    "[c0][4:v]overlay=0:960:enable='between(t,2.00,4.00)'[c1]",
+    "[c1][5:v]overlay=0:960:enable='between(t,4.00,6.00)'[c2]",
+    '[c2]format=yuv420p,setsar=1[out]',
+  ].join(';'));
+  assert.deepEqual(r.args.slice(0, 18), ['-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-t', '6.00', '-i', '/t/bg.png', '-ss', '1.00', '-i', '/raw/a.webm', '-ss', '1.50', '-i', '/raw/b.webm']);
+  assert.equal(r.args.filter((a) => a === '-i').length, 7, 'bg, two panes, three captions, the outline');
+  const quiet = sceneArgs({ bg: '/t/bg.png', panes, captions: [], outline: '/t/outline.png', total: 6, out: '/o/s.mp4', filterFile: '/t/f.txt', major: 7 });
+  assert.ok(!quiet.graph.includes('split'), 'no caption: no outline');
+});
+
+test('statsArgs, cardArgs, concat, sheet', () => {
+  assert.deepEqual(statsArgs('/raw/a.webm', 1.234), ['-hide_banner', '-nostats', '-ss', '1.23', '-i', '/raw/a.webm', '-vf', 'setpts=PTS-STARTPTS,fps=25,scale=32:18:flags=area,signalstats,metadata=print:key=lavfi.signalstats.YMIN', '-f', 'null', '-']);
+  assert.deepEqual(cardArgs('/t/card.png', 4, '/o/card.mp4'), ['-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-t', '4.00', '-i', '/t/card.png', '-vf', 'fps=25,format=yuv420p,setsar=1', '-t', '4.00', ...FILM_ENCODE, '/o/card.mp4']);
+  assert.equal(concatList(['/a/card.mp4', "/b/it's.mp4"]), "file '/a/card.mp4'\nfile '/b/it'\\''s.mp4'\n");
+  assert.deepEqual(concatArgs('/t/list.txt', '/o/v.mp4'), ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', '/t/list.txt', '-c', 'copy', '-movflags', '+faststart', '-f', 'mp4', '/o/v.mp4']);
+  assert.deepEqual(sheetPlan(12), { every: 5, n: 3, cols: 3, rows: 1 });
+  assert.deepEqual(sheetPlan(60), { every: 5, n: 12, cols: 6, rows: 2 });
+  assert.deepEqual(sheetPlan(600), { every: 25, n: 24, cols: 6, rows: 4 }, 'at most 24 tiles');
+  assert.deepEqual(sheetPlan(0.5), { every: 5, n: 1, cols: 1, rows: 1 });
+  assert.deepEqual(sheetArgs('/o/v.mp4', '/o/s.png', 12), ['-hide_banner', '-loglevel', 'error', '-y', '-i', '/o/v.mp4', '-vf', "select='isnan(prev_selected_t)+gte(t-prev_selected_t,5)',scale=480:-2,tile=3x1", '-frames:v', '1', '/o/s.png']);
+});
+
+test('the raw takes and the sheets: where they go', () => {
+  assert.equal(filmRawDir('/m/app-journeys', '03'), path.join('/m/app-journeys', '.raw', '03'));
+  assert.equal(filmRawScene('/m/app-journeys', '03', 'add-a-room'), path.join('/m/app-journeys', '.raw', '03', 'add-a-room.mp4'));
+  assert.equal(filmSheet('/m/app-journeys', '03', 'other'), path.join('/m/app-journeys', '.raw', '03', 'other-sheet.png'));
+});
+
+test('filmResultMerge: a --scene retake keeps the other scenes and parts of the earlier result', () => {
+  const scenes = [
+    { id: 'a', part: 'main' as const },
+    { id: 'b', part: 'main' as const },
+    { id: 'c', part: 'other' as const },
+  ];
+  const old: FilmResult = {
+    status: 'incomplete', code: 'c0', film: 'f0', taken: 't0', reason: '',
+    scenes: [
+      { id: 'a', part: 'main', filmed: true, seconds: 10, code: '', why: '' },
+      { id: 'b', part: 'main', filmed: false, seconds: 0, code: 'F2', why: 'test' },
+      { id: 'c', part: 'other', filmed: true, seconds: 7, code: '', why: '' },
+      { id: 'gone', part: 'other', filmed: true, seconds: 3, code: '', why: '' },
+    ],
+    videos: [{ part: 'main', path: '/v/main.mp4', seconds: 14 }, { part: 'other', path: '/v/other.mp4', seconds: 11 }],
+  };
+  const run = { scenes: [{ id: 'b', part: 'main' as const, filmed: true, seconds: 8, code: '', why: '' }], videos: [{ part: 'main' as const, path: '/v/main.mp4', seconds: 22 }], parts: ['main' as const] };
+  const m = filmResultMerge(old, run, scenes);
+  assert.equal(m.status, 'clean');
+  assert.deepEqual(m.scenes.map((s) => `${s.id}:${s.filmed}:${s.seconds}`), ['a:true:10', 'b:true:8', 'c:true:7'], 'film order; a scene no longer in the film is dropped');
+  assert.deepEqual(m.videos, [{ part: 'main', path: '/v/main.mp4', seconds: 22 }, { part: 'other', path: '/v/other.mp4', seconds: 11 }]);
+  const fresh = filmResultMerge(null, run, scenes);
+  assert.equal(fresh.status, 'incomplete', 'a and c were never filmed');
+  assert.deepEqual(fresh.scenes.map((s) => s.id), ['b']);
+  const none = filmResultMerge(old, { scenes: [{ id: 'b', part: 'main', filmed: false, seconds: 0, code: 'F1', why: 'x' }], videos: [], parts: ['main'] }, scenes);
+  assert.equal(none.status, 'incomplete');
+  assert.deepEqual(none.videos, [{ part: 'other', path: '/v/other.mp4', seconds: 11 }], 'a part run with no video made lists none');
+});
+
+test('the rendered pictures escape every text', () => {
+  const x = '<img src=x onerror=alert(1)> & "q"';
+  for (const h of [bgHtml(x, x, [x, x], paneLayout(2, null)), captionHtml(x, x), cardHtml(x, x, x)]) {
+    assert.ok(!h.includes('<img'), h);
+    assert.ok(h.includes('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;q&quot;'));
+  }
+  assert.ok(!bgHtml('T', '', ['Mona'], paneLayout(1, null)).includes('Mona'), 'one pane: no name over it');
+  assert.ok(!/style="[^"]*font-family:[^"]*"[A-Za-z ]+"/.test(captionHtml('a', 'b')), 'a quoted font name would end the style attribute');
 });

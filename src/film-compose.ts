@@ -1,0 +1,233 @@
+// src/film-compose.ts — how the film runner puts a video together (docs/plan-film.md §3, steps 5–6),
+// as pure functions: the frame's layout (one pane, or two side by side), the ffmpeg argument arrays
+// (a scene, the opening card, the join, the tile sheet, the blank-frame pass), where the raw takes
+// and the sheets go, and the result of a run merged with the earlier one (a `--scene` retake).
+// src/film-run.ts runs them; nothing here starts a process.
+import path from 'node:path';
+import type { FilmPartKey, FilmResult, FilmSceneResult, FilmVideoResult } from './film.ts';
+import { esc } from './ui-check.ts';
+
+/** the video: 1920x1080, 25 fps, the caption bar at the bottom */
+export const FILM_W = 1920;
+export const FILM_H = 1080;
+export const FILM_CAP_H = 120;
+export const FILM_FPS = 25;
+/** the opening card's length (s) */
+export const FILM_CARD_S = 4;
+/** every scene and every card is encoded with exactly these, so the join can copy (the chroma location too: the browser recordings carry another one, and a change at a join makes a reader of the video start over there) */
+export const FILM_ENCODE = ['-r', String(FILM_FPS), '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-pix_fmt', 'yuv420p', '-chroma_sample_location', 'left', '-movflags', '+faststart', '-an'];
+const QUIET = ['-hide_banner', '-loglevel', 'error', '-y'];
+
+export type Box = { x: number; y: number; w: number; h: number };
+export type Layout = { view: { width: number; height: number }; panes: Box[] };
+
+const even = (x: number): number => Math.round(x / 2) * 2;
+const sec = (x: number): string => x.toFixed(2);
+
+/**
+ * Where the panes go in the frame. One pane: a 1560x890 browser at (180, 70). Two: 1180x1000
+ * browsers shown at 940x796, side by side from y 118 (the names go above them). `at:` a viewport
+ * width: a narrower one is shown at its size (one pane) or scaled like the others, centred in its
+ * slot; a wider one is scaled down into the slot.
+ */
+export function paneLayout(n: number, at: number | null): Layout {
+  const slots: Box[] = n >= 2
+    ? [{ x: 14, y: 118, w: 940, h: 796 }, { x: 966, y: 118, w: 940, h: 796 }]
+    : [{ x: 180, y: 70, w: 1560, h: 890 }];
+  const base = n >= 2 ? { width: 1180, height: 1000 } : { width: 1560, height: 890 };
+  if (at === null || at === base.width) return { view: base, panes: slots };
+  if (at > base.width) {
+    return { view: { width: at, height: even((at * base.height) / base.width) }, panes: slots };
+  }
+  const scale = (slots[0] as Box).h / base.height;
+  const w = even(at * scale);
+  return { view: { width: at, height: base.height }, panes: slots.map((s) => ({ x: s.x + Math.round((s.w - w) / 2), y: s.y, w, h: s.h })) };
+}
+
+/** the major version from `ffmpeg -version` (a build from master, `N-…`, counts as new; unknown = 0) */
+export function ffmpegMajor(versionText: string): number {
+  const m = /ffmpeg version n?([0-9]+)\./.exec(versionText);
+  if (m) return Number(m[1]);
+  return /ffmpeg version N-/.test(versionText) ? 99 : 0;
+}
+
+/** the option that reads a filter graph from a file: `-/filter_complex` on ffmpeg 7 and later */
+export function filterScriptOpt(major: number): string {
+  return major >= 7 ? '-/filter_complex' : '-filter_complex_script';
+}
+
+/** one recorded browser: where it goes, its raw file, how much of its start to cut, the frames to drop */
+export type ComposePane = Box & { file: string; skip: number; drop: Array<[number, number]> };
+/** one caption picture, when it shows, and the pane of who it belongs to */
+export type ComposeCaption = { png: string; start: number; end: number; pane: number };
+export type SceneCompose = {
+  /** the background: the dark frame, the title, the persona names */
+  bg: string;
+  panes: ComposePane[];
+  captions: ComposeCaption[];
+  /** the outline put around the pane of whoever the caption belongs to (two panes only); null = none */
+  outline: string | null;
+  /** the scene's length (s) */
+  total: number;
+  out: string;
+  /** the file the graph is written to (the caller writes `graph` there) */
+  filterFile: string;
+  /** ffmpeg's major version (`ffmpegMajor`) */
+  major: number;
+};
+
+const between = (a: number, b: number): string => `between(t,${sec(a)},${sec(b)})`;
+
+/** a scene: the argument array and the filter graph (passed through `filterFile`) */
+export function sceneArgs(o: SceneCompose): { args: string[]; graph: string } {
+  const T = sec(o.total);
+  const args = [...QUIET, '-loop', '1', '-t', T, '-i', o.bg];
+  for (const p of o.panes) args.push('-ss', sec(p.skip), '-i', p.file);
+  for (const c of o.captions) args.push('-loop', '1', '-t', T, '-i', c.png);
+  const g: string[] = [];
+  let cur = '[0:v]';
+  o.panes.forEach((p, i) => {
+    const drop = p.drop.length > 0 ? `select='not(${p.drop.map(([a, b]) => `between(n,${a},${b})`).join('+')})',fps=${FILM_FPS},` : '';
+    g.push(`[${i + 1}:v]setpts=PTS-STARTPTS,fps=${FILM_FPS},${drop}scale=${p.w}:${p.h}:flags=lanczos[p${i}]`);
+    g.push(`${cur}[p${i}]overlay=${p.x}:${p.y}:eof_action=repeat[s${i}]`);
+    cur = `[s${i}]`;
+  });
+  if (o.outline !== null && o.panes.length > 1) {
+    const by = new Map<number, string[]>();
+    for (const c of o.captions) {
+      if (c.pane < 0 || c.pane >= o.panes.length) continue;
+      by.set(c.pane, [...(by.get(c.pane) ?? []), between(c.start, c.end)]);
+    }
+    const ids = [...by.keys()].sort((a, b) => a - b);
+    if (ids.length > 0) {
+      const idx = 1 + o.panes.length + o.captions.length;
+      args.push('-loop', '1', '-t', T, '-i', o.outline);
+      g.push(`[${idx}:v]split=${ids.length}${ids.map((_, k) => `[fr${k}]`).join('')}`);
+      ids.forEach((pi, k) => {
+        const p = o.panes[pi] as ComposePane;
+        g.push(`${cur}[fr${k}]overlay=${p.x - 6}:${p.y - 6}:enable='${(by.get(pi) as string[]).join('+')}'[h${k}]`);
+        cur = `[h${k}]`;
+      });
+    }
+  }
+  o.captions.forEach((c, i) => {
+    g.push(`${cur}[${1 + o.panes.length + i}:v]overlay=0:${FILM_H - FILM_CAP_H}:enable='${between(c.start, c.end)}'[c${i}]`);
+    cur = `[c${i}]`;
+  });
+  g.push(`${cur}format=yuv420p,setsar=1[out]`); // the card's SAR too: a mismatch makes a reader of the joined video start over at the join
+  args.push(filterScriptOpt(o.major), o.filterFile, '-map', '[out]', '-t', T, ...FILM_ENCODE, o.out);
+  return { args, graph: g.join(';') };
+}
+
+/** the blank-frame pass of one raw pane: the same cut and frame rate as `sceneArgs`, each frame's YMIN on stderr */
+export function statsArgs(file: string, skip: number): string[] {
+  return ['-hide_banner', '-nostats', '-ss', sec(skip), '-i', file, '-vf', `setpts=PTS-STARTPTS,fps=${FILM_FPS},scale=32:18:flags=area,signalstats,metadata=print:key=lavfi.signalstats.YMIN`, '-f', 'null', '-'];
+}
+
+/** the opening card: one picture for `seconds`, encoded as the scenes are */
+export function cardArgs(png: string, seconds: number, out: string): string[] {
+  return [...QUIET, '-loop', '1', '-t', sec(seconds), '-i', png, '-vf', `fps=${FILM_FPS},format=yuv420p,setsar=1`, '-t', sec(seconds), ...FILM_ENCODE, out];
+}
+
+/** the concat demuxer's list */
+export function concatList(files: string[]): string {
+  return files.map((f) => `file '${f.replace(/'/g, "'\\''")}'\n`).join('');
+}
+
+/** the join: the card and the scenes, copied (they share every encoding parameter) */
+export function concatArgs(list: string, out: string): string[] {
+  return [...QUIET, '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', '-f', 'mp4', out];
+}
+
+/** the tile sheet: a frame every 5 s (more apart for a long video: at most 24 tiles), 6 across */
+export function sheetPlan(seconds: number): { every: number; n: number; cols: number; rows: number } {
+  const every = Math.max(5, Math.ceil(seconds / 24));
+  const n = Math.min(24, Math.max(1, Math.ceil(seconds / every)));
+  const cols = Math.min(6, n);
+  return { every, n, cols, rows: Math.ceil(n / cols) };
+}
+
+export function sheetArgs(video: string, out: string, seconds: number): string[] {
+  const p = sheetPlan(seconds);
+  // the first frame, then one every `every` s (the card is in it; fps=1/N would start mid-way)
+  return [...QUIET, '-i', video, '-vf', `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${p.every})',scale=480:-2,tile=${p.cols}x${p.rows}`, '-frames:v', '1', out];
+}
+
+// ── places ──────────────────────────────────────────────────────────────────
+
+/** the raw takes and the sheets of phase P: `<film dir>/.raw/<P>/` */
+export function filmRawDir(filmDir: string, p: string): string {
+  return path.join(filmDir, '.raw', p);
+}
+/** one scene's composed take, kept for a retake's join (and for journeys later) */
+export function filmRawScene(filmDir: string, p: string, id: string): string {
+  return path.join(filmRawDir(filmDir, p), `${id}.mp4`);
+}
+/** a video's tile sheet */
+export function filmSheet(filmDir: string, p: string, part: FilmPartKey): string {
+  return path.join(filmRawDir(filmDir, p), `${part}-sheet.png`);
+}
+
+// ── the result ──────────────────────────────────────────────────────────────
+
+/** what one run did: the scenes it played (or joined from earlier takes), the videos it made, the parts it ran */
+export type FilmRunOutcome = { scenes: FilmSceneResult[]; videos: FilmVideoResult[]; parts: FilmPartKey[] };
+
+/**
+ * The result of a run merged with the earlier one: each scene of the film (in its order) from this
+ * run, else from the earlier result (a scene no longer in the film is dropped); the videos of the
+ * parts this run ran (none when it made none), the earlier ones for the other parts. `clean` only
+ * when every scene of the film has a `filmed` line.
+ */
+export function filmResultMerge(old: FilmResult | null, run: FilmRunOutcome, scenes: Array<{ id: string; part: FilmPartKey }>): Pick<FilmResult, 'status' | 'scenes' | 'videos'> {
+  const out: FilmSceneResult[] = [];
+  for (const s of scenes) {
+    const r = run.scenes.find((x) => x.id === s.id && x.part === s.part) ?? old?.scenes.find((x) => x.id === s.id && x.part === s.part);
+    if (r) out.push(r);
+  }
+  const videos: FilmVideoResult[] = [];
+  for (const k of ['main', 'other'] as const) {
+    if (run.parts.includes(k)) videos.push(...run.videos.filter((v) => v.part === k));
+    else videos.push(...(old?.videos.filter((v) => v.part === k) ?? []));
+  }
+  const clean = scenes.every((s) => out.some((r) => r.id === s.id && r.part === s.part && r.filmed));
+  return { status: clean ? 'clean' : 'incomplete', scenes: out, videos };
+}
+
+// ── the pictures the browser renders (everything HTML-escaped) ──────────────
+
+// single quotes only: this goes inside a style="…" attribute
+const FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const ACCENT = '#facc15';
+
+/** the scene's background: the dark frame, the title (and the scene's), each pane's frame and, for two, the persona over it */
+export function bgHtml(title: string, scene: string, labels: string[], lay: Layout): string {
+  const frames = lay.panes.map((p) => `<div style="position:absolute;left:${p.x - 2}px;top:${p.y - 2}px;width:${p.w + 4}px;height:${p.h + 4}px;border-radius:8px;background:#1e293b"></div>`).join('');
+  const names = lay.panes.length > 1
+    ? lay.panes.map((p, i) => `<div style="position:absolute;left:${p.x}px;top:${p.y - 42}px;width:${p.w}px;text-align:center;color:#cbd5e1;font-size:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(labels[i] ?? '')}</div>`).join('')
+    : '';
+  return `<!doctype html><meta charset="utf-8"><body style="margin:0;width:${FILM_W}px;height:${FILM_H}px;background:#0b1220;${FONT};position:relative;overflow:hidden">`
+    + `<div style="position:absolute;left:24px;top:14px;right:24px;color:#fff;font-size:30px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(title)}${scene !== '' ? `<span style="color:#94a3b8;font-weight:400"> · ${esc(scene)}</span>` : ''}</div>`
+    + `${names}${frames}</body>`;
+}
+
+/** a caption: who (in the accent color), then the text; a transparent 1920x120 picture */
+export function captionHtml(who: string, text: string): string {
+  return `<!doctype html><meta charset="utf-8"><body style="margin:0;background:transparent;${FONT}">`
+    + `<div style="width:${FILM_W}px;height:${FILM_CAP_H}px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0 48px">`
+    + `<div style="color:#fff;font-size:32px;line-height:1.28;text-align:center">${who !== '' ? `<span style="color:${ACCENT};font-weight:700">${esc(who)}</span>&nbsp; ` : ''}${esc(text)}</div></div></body>`;
+}
+
+/** the outline around the pane of whoever speaks (w x h = the pane) */
+export function outlineHtml(w: number, h: number): string {
+  return `<!doctype html><body style="margin:0;background:transparent"><div style="width:${w + 12}px;height:${h + 12}px;box-sizing:border-box;border:5px solid ${ACCENT};border-radius:10px"></div></body>`;
+}
+
+/** the opening card: the title, "Other cases" for the second video, the story */
+export function cardHtml(title: string, kicker: string, story: string): string {
+  return `<!doctype html><meta charset="utf-8"><body style="margin:0;width:${FILM_W}px;height:${FILM_H}px;background:#0b1220;${FONT};display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">`
+    + `<div style="color:#fff;font-size:64px;font-weight:700;max-width:1600px">${esc(title)}</div>`
+    + (kicker !== '' ? `<div style="color:${ACCENT};font-size:36px;font-weight:600;margin-top:20px">${esc(kicker)}</div>` : '')
+    + (story !== '' ? `<div style="color:#cbd5e1;font-size:34px;line-height:1.35;margin-top:36px;max-width:1400px">${esc(story)}</div>` : '')
+    + '</body>';
+}
