@@ -1,0 +1,286 @@
+# Plan: a video of each phase (`gsdt-film`) and the project's personas
+
+Status: agreed 2026-12-21. Built: nothing yet. Not released.
+
+## The problem
+
+The owner shows each finished phase to the client as a video: one main video
+and one "other cases" video. Today that is done by hand, per project, in a
+session of its own, after the phase landed.
+
+1. **Every project rebuilds the same pipeline.** A stage helper (two browser
+   panes, captions, a visible cursor, the join) is copied from the last
+   project and drifts.
+2. **One script per clip.** A project ends with hundreds of one-off scripts,
+   probes and retakes. Nothing says which are current.
+3. **The flows are learned twice.** The phase already wrote down who uses the
+   screens, their jobs, the worked examples and the owner test's scenarios. The
+   filming session reads none of it and finds the flows again.
+4. **Bugs are found on camera.** Filming a phase whose checks did not pass
+   means retakes.
+5. **It is checked by eye.** Test-looking data, raw ids, an error toast or a
+   caption that says what the screen does not show are found by opening
+   pictures, which costs a lot.
+6. **Every step invents its own people.** The layout step asks who the user
+   is in each phase, the owner test makes up its own names, the videos a third
+   set.
+
+## What we build
+
+1. **Personas, one file per project** (`.planning/PERSONAS.md`): the people
+   (name, role, jobs, device, language), their world (the places, records and
+   real-looking values around them) and the caption rules. The agent drafts it
+   from the knowledge base; nobody approves it; the owner edits it when they
+   like. Videos use it first; later the layout step and the owner test read
+   it too (part 3).
+2. **A film file per phase** (`<P>-FILM.md`): the scenes of the main video
+   and of the "other cases" video, written in the step words the walk already
+   has, plus captions. One file, no script per clip.
+3. **One runner in the toolkit** (`gsdt-film run`): it plays the film file in
+   a real browser, records it, refuses a bad take by reading the page (never by
+   looking at pictures), and composes one 1920x1080 mp4 per video.
+4. **A flow step** (part 2): a phase with screens films itself after its
+   checks passed. It never holds a landing back.
+5. **Journeys** (part 4): a video across several phases is a list of scenes
+   to join. Extra versions (another language, dark) only when the project asks.
+
+### The owner's rules (decided 2026-12-21)
+
+- Data on screen looks real, never like test data.
+- Nothing here needs the owner's approval: not the personas, not the video.
+  A video whose take passed the runner's checks is "clean (runner-checked)".
+- Filming never blocks a phase from landing.
+- Captions only; no voice.
+- Videos stay out of git.
+- Every project with screens films, unless `.gsd.conf` says `film = off`.
+- With personas, the layout step takes the user from the file without asking;
+  the jobs and the sketch are still agreed with the owner.
+
+### Not now
+
+- Phone screens. The film file names no browser API, so a phone driver can be
+  added later without changing a scene.
+- A film file that is also the e2e test.
+- Refilming only the scenes whose screens changed. (The result file records the
+  code hash now, so this can be added without a new format.)
+
+## 1. The personas file
+
+`.planning/PERSONAS.md`, project level, committed. `src/personas.ts` is its one
+parser (`personasParse`) and `personasState` THE answer to "does this project
+have personas" (`missing` → `stub` → `ok`).
+
+```markdown
+# Personas
+
+## People
+- Mona: front-desk lead at Green Valley Clinic — jobs: books visits, checks patients in; device: office computer; language: en
+- Karim: clinic manager — jobs: sets prices, reads the month's report; device: laptop; language: en
+
+## World
+- clinic: Green Valley Clinic, 14 Garden Road
+- doctor: Dr. Salma Adel, dentist
+- visit price: 350.00
+- patient: Omar Hassan, born 12 Mar 1988
+
+## Rules
+- Captions use names only.
+- never say: he, she
+```
+
+- A **person** line: `- <Name>: <role> — <key>: <value>; <key>: <value>`. The
+  name is the id (unique, compared case-insensitively). Known keys: `jobs`,
+  `device`, `language`; an unknown key is kept as text.
+- A **world** line: `- <kind>: <value>`. Free text; it is what the film data is
+  made from. The same kind may appear many times.
+- A **rule** line is prose for the agent, except `- never say: <word>, <word>`:
+  those words are refused in a caption (whole words, any case).
+- The stub (`gsdt-personas init`) carries a marker line; a file with the marker,
+  or with no person, is `stub`.
+- No secrets ever: a password is `{env:NAME}` in the film file's sign-in, never
+  here.
+
+Command `gsdt-personas`: `init` (the stub; needs `.planning/`; never over a
+filled file), `status [--json]` (the state, the people, the counts). Exit 1
+refused, 64 usage.
+
+## 2. The film file
+
+`<P>-FILM.md` in the phase folder. `src/film.ts` is its one parser
+(`filmParse`) and `filmProblems` the one lint.
+
+```markdown
+# Film: 3 Sites and rooms
+
+title: Sites and rooms
+url: http://localhost:3007
+seed: scripts/gsdt-film-seed.sh
+
+## Sign in: Mona
+start: /sign-in
+- fill: Username = mona
+- fill: Password = {env:FILM_MONA_PASSWORD}
+- click: Sign in
+- see: Today
+
+## Main
+story: Mona sets up the clinic's rooms on her first morning.
+
+### Scene: Add the first room
+as: Mona
+start: /rooms
+- say: Mona opens the rooms list. It is empty.
+- click: Add room
+- fill: Name = Room 101
+- select: Type = Consulting room
+- click: Save
+- see: Room 101
+- say: The room is on the list, ready to book.
+
+## Other cases
+
+### Scene: The same room twice
+as: Mona
+fresh: yes
+start: /rooms
+- click: Add room
+- fill: Name = Room 101
+- click: Save
+- see: A room with this name already exists
+- say: The same name is refused, with the reason.
+```
+
+- Header keys: `title:` (the video's title; default the phase's name),
+  `url:` (default the `url:` of `<P>-LAYOUT.md`, then `.gsd.conf` `ui_url`),
+  `seed:` (a command; default `scripts/gsdt-film-seed.sh` when the repo has it;
+  `seed: none <reason>` to film without), `app:` (where Playwright is; default
+  as the UI check finds it), `allow:` (a text the bad-take check would refuse
+  and that is real here; repeatable).
+- `## Sign in: <Name>`: `start:` and steps, as `## Sign in` of the layout file.
+  Run before each scene of that persona, **off camera**. `{env:NAME}` values
+  are read in the runner only and never reach a file or the output.
+- `## Main` and `## Other cases`: the two videos. `story:` is the line on the
+  opening card. A file with no `## Other cases` makes one video.
+- `### Scene: <title>`: `as:` one persona, or two (`as: Mona, Karim`, side by
+  side; a step for the second is written `- [Karim] click: Approve`; a step with
+  no name is the first's). `start:` the path the scene opens (per persona:
+  `start[Karim]: /approvals`). `fresh: yes` runs the seed again before this
+  scene; by default the seed runs once per video. `at:` a viewport width
+  (default the desktop pane).
+- Steps: the walk's words (`click:`, `fill:`, `select:`, `press:`, `see:`) and
+  three of the film's own: `say: <caption>` (shown while the next steps run,
+  and held long enough to read), `go: <path>`, `hold: <ms>`. A scene id is its
+  title in lower case with dashes.
+- A persona named in `as:` must be in `PERSONAS.md` (`ok`); a caption must
+  hold no `never say` word; a `{env:NAME}` may appear only in a sign-in `fill:`.
+
+## 3. The runner
+
+`gsdt-film run [<N>] [--part main|other] [--scene <id>]`, in the checkout that
+has the phase folder (the phase's worktree, or any checkout for a landed
+phase). `src/film-run.ts`, a sibling of `src/ui-check.ts`: it resolves the
+PROJECT's Playwright the same way and uses the library API only. It also needs
+`ffmpeg` and `ffprobe` on `PATH`.
+
+Per video part: the seed, then per scene:
+
+1. A fresh browser context per persona, recording video; the cursor and click
+   ring are injected (a real pointer is not in a recording).
+2. The persona's sign-in, off camera.
+3. `start:`, then the steps at a human pace: the pointer glides to its target,
+   typing is key by key, a caption is held `max(1800, 55 × its length)` ms.
+4. **The bad-take checks, after every step, by text and events, never by
+   opening a picture:**
+
+   | Code | Refused when |
+   |---|---|
+   | F1 | a step could not be done, or a `see:` text never showed |
+   | F2 | visible text looks like test data: `test`, `foo`, `bar`, `lorem`, `asdf`, `example.com`, `TODO`, `undefined`, `NaN`, `[object Object]` as whole words (`null` only as a whole cell) |
+   | F3 | a raw id is visible: a UUID, or 24+ hex characters |
+   | F4 | a placeholder is visible: `{{…}}`, `${…}`, `%s` |
+   | F5 | an error surfaced: a page error, a response of 500 or more, or a visible alert whose text has `error`, `failed` or `went wrong` — unless the scene's next `see:` names that text (an "other case" that shows a refusal on purpose) |
+   | F6 | a spinner is still on screen 4 s after a step |
+   | F7 | a caption quotes `"text"` that is not on screen while it is shown |
+   | F8 | a caption holds a `never say` word (also refused by the lint, before a browser opens) |
+
+   `allow:` lifts F2–F4 for one text. A refused scene is not joined; the video
+   is made from the scenes that passed and the result says which were left
+   out. Nothing is "fixed in the edit".
+5. The scene is composed with `ffmpeg`: a dark 1920x1080 frame, the title on
+   top, the pane (or two panes with the persona's name over each, the active
+   one outlined), the caption bar below. Blank frames at a page change (a run
+   of at most 10 near-white frames between two frames that are not) are
+   replaced by the frame before them.
+6. Per video: an opening card (the title and `story:`, 4 s), then the scenes
+   joined in order. One tile sheet of each video (a frame every 5 s) is saved
+   for the one look the agent takes.
+
+Output: `<film dir>/<NN> <title>.mp4`, `<NN> <title> - other cases.mp4`, raw
+scenes and sheets in `<film dir>/.raw/`. The film dir is `.gsd.conf` `film_dir`,
+else `~/Movies/<repo>-journeys` when `~/Movies` exists, else
+`~/Videos/<repo>-journeys`. It must be outside the repo.
+
+Safety: `url:` must be this machine (`acceptUrlLocal`); anything else is exit
+3 `reason=remote`, with no flag to lift it in this version. The seed runs in
+the checkout, with `GSDT_FILM_URL`, `GSDT_FILM_PART` and `GSDT_FILM_SCENE`
+set; a nonzero exit is exit 3 `reason=seed`.
+
+Result file `<P>-FILM-RESULT.md` in the phase folder (written by the runner
+only): `status: clean | incomplete | error`, `code:` (the UI check's inputs
+hash, `uiInputsState`), `film:` (the hash of the film file and the personas
+file), one line per scene (`filmed <seconds>` / `left out — <code>: <why>`),
+the two video paths and their lengths. It never carries a secret, and a
+`{env:…}` value is redacted from every line.
+
+Exit codes: 0 every scene filmed; 1 a scene was left out; 3 `reason=…` could
+not run (`no-film`, `no-personas`, `no-playwright`, `no-ffmpeg`, `remote`,
+`seed`, `no-url`); 64 usage.
+
+Other subcommands: `init [<N>]` (the stub of the film file, with the phase's
+jobs and worked examples listed as scene titles to fill in), `check [<N>]`
+(the lint, no browser; exit 1 with the problems), `status [<N>] [--json]`.
+It never commits.
+
+## 4. The flow step (part 2)
+
+`filmStep` (in `src/film.ts`) is THE answer to "is the `film` step open":
+`none` (no screens, `ui_gates = off`, `film = off`, the UI exemption) →
+`missing` → `incomplete` → `stale` → `ok`. `gsdt-flow-next` names the step
+`film` once the phase's checks passed (after `ui-approve` and the code review,
+before `validate`), only while the state is `missing`: a film that ran and left
+scenes out does not reopen the step, so the flow never loops on it. The guard
+has no film rule; `flowFinishGate` only warns; doctor T040 lists it as debt.
+
+## 5. Personas for the layout step and the owner test (part 3)
+
+With `personasState` = `ok`: the layout step's `user:` is proposed from the
+file and not asked (the jobs and the sketch still are); the owner test's room
+gets the personas file, and its brief says to use those people and that world.
+
+## 6. Journeys and versions (part 4)
+
+`gsdt-film journey "<name>" <N>:<scene-id> …` joins filmed scenes of several
+phases into one video (the raw scenes are kept for this). `PERSONAS.md`
+`## Film` `versions: ar, dark`: each video is filmed again per version, the
+captions translated by the agent into `<P>-FILM.<version>.md`.
+
+## Build order
+
+1. Personas file, the film file, the runner, `gsdt-film` for one phase, the
+   skill `gsdt-film`. Web only.
+2. The flow step.
+3. Personas in the layout step and the owner test.
+4. Journeys and versions.
+
+## Tests
+
+- `tests/ts/p19-film.test.ts`: the two parsers, the lint, the states, the
+  caption timing, the bad-take text checks as pure functions, the ffmpeg
+  argument builders. A new `pNN-` number needs a line in `tests/shards.json`.
+- `tests/node/film.test.ts`: the commands (`gsdt-personas`, `gsdt-film init |
+  check | status`, `run` up to the point a browser is needed, every exit
+  code and reason) with a stub runner.
+- `tests/node/film-browser.test.ts`: the real runner against the static fixture
+  server, with `GSD_PLAYWRIGHT_ROOT` and `ffmpeg`; skips without either. One
+  clean film (the mp4 exists, its length is near the captions' sum, the scene
+  count matches) and one scene per bad-take code.
