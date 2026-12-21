@@ -28,7 +28,7 @@ import { PERSONAS_FILE, PERSONAS_STUB_TEXT, neverSay, neverSayHit, personaNames,
 import type { PersonasState } from '../../src/personas.ts';
 import { FILM_WHY_F1_MAX, FILM_WHY_MAX, blankRuns, captionHoldMs, filmWhy, nearestNames, captionQuotes, errorHit, filmPace, filmStepMs, parseFrameStats, placeholderHits, quotesUnseen, rawIdHits, testDataHits, textCheck } from '../../src/film-checks.ts';
 import type { FrameStat } from '../../src/film-checks.ts';
-import { FILM_ENCODE, bgHtml, captionHtml, cardHtml, cardArgs, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawScene, filmResultMerge, filmSheet, filterScriptOpt, paneLayout, sceneArgs, sheetArgs, sheetPlan, statsArgs } from '../../src/film-compose.ts';
+import { FILM_ENCODE, FILM_FINISH, bgHtml, captionHtml, cardHtml, cardArgs, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawScene, filmResultMerge, filmSheet, filterScriptOpt, paneLayout, sceneArgs, sheetArgs, sheetPlan, statsArgs } from '../../src/film-compose.ts';
 import { repo, tmp, write } from './helpers.ts';
 
 const PERSONAS = `# Personas
@@ -669,7 +669,7 @@ test('sceneArgs: one pane, captions by time, the filter graph through a file', (
     '[0:v][p0]overlay=180:70:eof_action=repeat[s0]',
     "[s0][2:v]overlay=0:960:enable='between(t,0.00,3.50)'[c0]",
     "[c0][3:v]overlay=0:960:enable='between(t,3.50,9.25)'[c1]",
-    '[c1]format=yuv420p,setsar=1[out]',
+    `[c1]${FILM_FINISH}[out]`,
   ].join(';'));
   assert.deepEqual(r.args, [
     '-hide_banner', '-loglevel', 'error', '-y',
@@ -682,7 +682,7 @@ test('sceneArgs: one pane, captions by time, the filter graph through a file', (
   ]);
   const old = sceneArgs({ bg: '/t/bg.png', panes, captions, outline: null, total: 9.25, out: '/o/s.mp4', filterFile: '/t/f.txt', major: 6 });
   assert.ok(old.args.includes('-filter_complex_script') && !old.args.includes('-/filter_complex'), 'ffmpeg 6');
-  assert.deepEqual(FILM_ENCODE, ['-r', '25', '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-pix_fmt', 'yuv420p', '-chroma_sample_location', 'left', '-movflags', '+faststart', '-an']);
+  assert.deepEqual(FILM_ENCODE, ['-r', '25', '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-profile:v', 'high', '-level:v', '4.0', '-g', '50', '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-chroma_sample_location', 'left', '-movflags', '+faststart', '-an']);
 });
 
 test('sceneArgs: two panes, the outline on whoever speaks, dropped blank frames', () => {
@@ -707,7 +707,7 @@ test('sceneArgs: two panes, the outline on whoever speaks, dropped blank frames'
     "[h1][3:v]overlay=0:960:enable='between(t,0.00,2.00)'[c0]",
     "[c0][4:v]overlay=0:960:enable='between(t,2.00,4.00)'[c1]",
     "[c1][5:v]overlay=0:960:enable='between(t,4.00,6.00)'[c2]",
-    '[c2]format=yuv420p,setsar=1[out]',
+    `[c2]${FILM_FINISH}[out]`,
   ].join(';'));
   assert.deepEqual(r.args.slice(0, 18), ['-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-t', '6.00', '-i', '/t/bg.png', '-ss', '1.00', '-i', '/raw/a.webm', '-ss', '1.50', '-i', '/raw/b.webm']);
   assert.equal(r.args.filter((a) => a === '-i').length, 7, 'bg, two panes, three captions, the outline');
@@ -715,9 +715,24 @@ test('sceneArgs: two panes, the outline on whoever speaks, dropped blank frames'
   assert.ok(!quiet.graph.includes('split'), 'no caption: no outline');
 });
 
+test('the card and every scene end in the same pinned picture settings, so the join never changes the stream', () => {
+  const tail = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709';
+  const pairs = [['-pix_fmt', 'yuv420p'], ['-color_range', 'tv'], ['-colorspace', 'bt709'], ['-color_primaries', 'bt709'], ['-color_trc', 'bt709'], ['-chroma_sample_location', 'left'], ['-profile:v', 'high'], ['-level:v', '4.0'], ['-g', '50']];
+  const card = cardArgs('/t/card.png', 4, '/o/card.mp4');
+  assert.equal(card[card.indexOf('-vf') + 1], `fps=25,${tail}`);
+  const panes = [{ x: 180, y: 70, w: 1560, h: 890, file: '/raw/a.webm', skip: 0, drop: [] as Array<[number, number]> }];
+  for (const major of [6, 9]) {
+    const scene = sceneArgs({ bg: '/t/bg.png', panes, captions: [], outline: null, total: 3, out: '/o/s.mp4', filterFile: '/t/f.txt', major });
+    assert.ok(scene.graph.endsWith(`[s0]${tail}[out]`), scene.graph);
+    for (const args of [card, scene.args]) {
+      for (const [k, v] of pairs) assert.equal(args[args.indexOf(k) + 1], v, `${k} ${v}`);
+    }
+  }
+});
+
 test('statsArgs, cardArgs, concat, sheet', () => {
   assert.deepEqual(statsArgs('/raw/a.webm', 1.234), ['-hide_banner', '-nostats', '-ss', '1.23', '-i', '/raw/a.webm', '-vf', 'setpts=PTS-STARTPTS,fps=25,scale=32:18:flags=area,signalstats,metadata=print:key=lavfi.signalstats.YMIN', '-f', 'null', '-']);
-  assert.deepEqual(cardArgs('/t/card.png', 4, '/o/card.mp4'), ['-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-t', '4.00', '-i', '/t/card.png', '-vf', 'fps=25,format=yuv420p,setsar=1', '-t', '4.00', ...FILM_ENCODE, '/o/card.mp4']);
+  assert.deepEqual(cardArgs('/t/card.png', 4, '/o/card.mp4'), ['-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-t', '4.00', '-i', '/t/card.png', '-vf', `fps=25,${FILM_FINISH}`, '-t', '4.00', ...FILM_ENCODE, '/o/card.mp4']);
   assert.equal(concatList(['/a/card.mp4', "/b/it's.mp4"]), "file '/a/card.mp4'\nfile '/b/it'\\''s.mp4'\n");
   assert.deepEqual(concatArgs('/t/list.txt', '/o/v.mp4'), ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', '/t/list.txt', '-c', 'copy', '-movflags', '+faststart', '-f', 'mp4', '/o/v.mp4']);
   assert.deepEqual(sheetPlan(12), { every: 5, n: 3, cols: 3, rows: 1 });

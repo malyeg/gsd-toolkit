@@ -14,8 +14,10 @@ export const FILM_CAP_H = 120;
 export const FILM_FPS = 25;
 /** the opening card's length (s) */
 export const FILM_CARD_S = 4;
-/** every scene and every card is encoded with exactly these, so the join can copy (the chroma location too: the browser recordings carry another one, and a change at a join makes a reader of the video start over there) */
-export const FILM_ENCODE = ['-r', String(FILM_FPS), '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-pix_fmt', 'yuv420p', '-chroma_sample_location', 'left', '-movflags', '+faststart', '-an'];
+/** every scene and every card is encoded with exactly these, so the join can copy and a reader of the joined video never starts over at a join: the chroma location (the browser recordings carry another one), the color range, matrix, primaries and transfer (left unset, an older ffmpeg tags the card and the scenes differently), and the H.264 profile, level and keyframe spacing */
+export const FILM_ENCODE = ['-r', String(FILM_FPS), '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-profile:v', 'high', '-level:v', '4.0', '-g', String(FILM_FPS * 2), '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-chroma_sample_location', 'left', '-movflags', '+faststart', '-an'];
+/** the last stage of every card's and scene's filter graph: a real conversion to BT.709 limited range, then the same tags on each frame (`setparams` keeps these option names from ffmpeg 4.4 on) and a square pixel */
+export const FILM_FINISH = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709';
 const QUIET = ['-hide_banner', '-loglevel', 'error', '-y'];
 
 export type Box = { x: number; y: number; w: number; h: number };
@@ -127,7 +129,7 @@ export function sceneArgs(o: SceneCompose): { args: string[]; graph: string } {
     g.push(`${cur}[${1 + o.panes.length + i}:v]overlay=0:${FILM_H - FILM_CAP_H}:enable='${between(c.start, c.end)}'[c${i}]`);
     cur = `[c${i}]`;
   });
-  g.push(`${cur}format=yuv420p,setsar=1[out]`); // the card's SAR too: a mismatch makes a reader of the joined video start over at the join
+  g.push(`${cur}${FILM_FINISH}[out]`); // as the card's: a mismatch makes a reader of the joined video start over at the join
   args.push(filterScriptOpt(o.major), o.filterFile, '-map', '[out]', '-t', T, ...FILM_ENCODE, o.out);
   return { args, graph: g.join(';') };
 }
@@ -139,7 +141,7 @@ export function statsArgs(file: string, skip: number): string[] {
 
 /** the opening card: one picture for `seconds`, encoded as the scenes are */
 export function cardArgs(png: string, seconds: number, out: string): string[] {
-  return [...QUIET, '-loop', '1', '-t', sec(seconds), '-i', png, '-vf', `fps=${FILM_FPS},format=yuv420p,setsar=1`, '-t', sec(seconds), ...FILM_ENCODE, out];
+  return [...QUIET, '-loop', '1', '-t', sec(seconds), '-i', png, '-vf', `fps=${FILM_FPS},${FILM_FINISH}`, '-t', sec(seconds), ...FILM_ENCODE, out];
 }
 
 /** the concat demuxer's list */
