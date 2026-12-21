@@ -18,6 +18,7 @@ import path from 'node:path';
 import { acceptanceProblem, commandOnPath, confGet, findMain, GAP_USAGE_LIMIT_RE, isDir, isFile, lf, phaseDir } from './common.ts';
 import { judgeBrief, sendBack, testsBrief } from './accept-text.ts';
 import { domainToday } from './domain.ts';
+import { PERSONAS_FILE, personasState } from './personas.ts';
 import { REVIEW_PROVIDER_AMBIGUOUS, reviewerRun, roomWallCheckArgv } from './provider.ts';
 import type { ReviewerRoom } from './provider.ts';
 import { spawnSyncX as spawnSync } from './spawn.ts';
@@ -815,6 +816,8 @@ export type RoomInput = {
   pages: string[];
   /** the knowledge base folder ('' = none): its .md files are copied */
   domainDir: string;
+  /** the personas file (`acceptPersonasFile`; '' or unset = none): copied as PERSONAS.md */
+  personas?: string;
   /** the pictures of the screens as they are (run 1): the folder and what each file shows */
   pictures: { dir: string; list: { file: string; what: string }[] };
   /** paths no text in the room may name (the checkout): each becomes `<the project>` */
@@ -937,6 +940,9 @@ export function acceptRoomBuild(r: RoomInput): string {
   put('REQUIREMENTS.md', `# What was agreed for ${r.label}\n\nRead from: ${r.spec.read}\n\n---\n\n${r.spec.text.replace(/\n*$/, '\n')}${ids}`);
   put('JOBS.md', `# Who uses these screens, and the jobs they come to do\n\nuser: ${r.user !== '' ? r.user : '(not written down)'}\n\n## Jobs\n\n${r.jobs !== '' ? r.jobs : 'None written down.'}\n`);
   put('PAGES.md', `# The pages of ${r.label}\n\n${r.pages.map((x) => `- ${x}`).join('\n') || 'None listed.'}\n`);
+  // the people who use the app and their world (docs/plan-film.md §5): text the project wrote, no
+  // secrets by rule, scrubbed like the rest
+  if ((r.personas ?? '') !== '' && isFile(r.personas as string)) put('PERSONAS.md', readFileSync(r.personas as string, 'utf8'));
   if (r.domainDir !== '' && copyDomain(r.domainDir, path.join(room, 'domain')) > 0) {
     // the domain files are text the project wrote: scrubbed too
     const scrubDir = (d: string): void => {
@@ -977,6 +983,11 @@ export function acceptRoomBuild(r: RoomInput): string {
     put('WALK.md', `# What the walk did\n\nEach scenario was walked in a browser, signed in, from its start page; a picture after each step.\n\n${out.join('\n')}`);
   }
   return room;
+}
+
+/** the personas file the room gets: the checkout's own, only when `personasState` is ok ('' = none) */
+export function acceptPersonasFile(checkout: string): string {
+  return checkout !== '' && personasState(checkout) === 'ok' ? `${checkout}/${PERSONAS_FILE}` : '';
 }
 
 /** remove a room (never anything else: only a folder whose name starts with gsdt-room-) */
@@ -1558,10 +1569,11 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
     if (st.stage === 'tests') {
       const room = roomOf();
       const hasDomain = isDir(`${room}/domain`);
+      const hasPersonas = isFile(`${room}/PERSONAS.md`);
       if (!fallback) r.note(`▶ ${r.rp} writes the owner test of ${r.label} (in a room with no code)…`);
       const a = answerFor(
         room,
-        (x) => testsBrief({ n: r.n, label: r.label, read: r.spec.read, thin: r.spec.thin ?? !r.spec.read.endsWith('-SPEC.md'), domain: hasDomain, room: x, max: ACCEPT_MAX, reqIds: reqs.map((q) => q.id) }),
+        (x) => testsBrief({ n: r.n, label: r.label, read: r.spec.read, thin: r.spec.thin ?? !r.spec.read.endsWith('-SPEC.md'), domain: hasDomain, personas: hasPersonas, room: x, max: ACCEPT_MAX, reqIds: reqs.map((q) => q.id) }),
         (x) => acceptScenariosParse(x).problems,
         (x) => acceptReqGaps(acceptScenariosParse(x), reqs),
       );
@@ -1632,7 +1644,7 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
       const opts = { ids: s.ids, cannot: cannotIds, retry: !retryRound, pictures, own, already, stopped };
       if (already.length > 0) r.note(`  ${already.length} verdict(s) stand: their screens are the same as when judged (${already.join(', ')})`);
       if (!fallback) r.note(`▶ ${r.rp} judges the pictures of ${s.ids.length} line(s)${retryRound ? ' (the retried scenarios)' : ''}…`);
-      const a = answerFor(room, (x) => judgeBrief({ n: r.n, label: r.label, ids: s.ids, cannot: cannotIds, retry: !retryRound, room: x, already, stopped }), (x) => acceptJudgeParse(x, opts).problems);
+      const a = answerFor(room, (x) => judgeBrief({ n: r.n, label: r.label, ids: s.ids, cannot: cannotIds, retry: !retryRound, room: x, already, stopped, personas: isFile(`${room}/PERSONAS.md`) }), (x) => acceptJudgeParse(x, opts).problems);
       if (a === null) return r.printBrief ? { kind: 'printed' } : { kind: 'waiting', what: retryRound ? 'the judging of the retried scenarios' : 'the judging' };
       const j = acceptJudgeParse(a, opts);
       const nameOf = (id: string): string => s.tests.scenarios.find((x) => x.id === id)?.name ?? s.tests.cannot.find((c) => c.id === id)?.text ?? id;

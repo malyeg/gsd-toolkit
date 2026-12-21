@@ -1087,6 +1087,33 @@ describe('gsdt-accept', () => {
     is('status changes nothing', accOf(ph), a);
   });
 
+  it('run: a filled personas file goes into both rooms, and the briefs play its people; the stub does not', () => {
+    const ph = accPhase();
+    const pf = path.join(ph.wt, '.planning', 'PERSONAS.md');
+    write(pf, '# Personas\n\n<!-- gsd:personas-stub — x -->\n\n## People\n- Mona: front-desk lead\n');
+    commit(ph.wt, 'personas stub');
+    is('stub: exit 0', accept(ph, ['run', '7']).status, 0);
+    for (const c of calls(ph)) {
+      ok(`stub, ${c.stage}: no PERSONAS.md in the room`, !c.files.includes('PERSONAS.md'));
+      hasnt(`stub, ${c.stage}: the brief names no personas`, c.input, 'PERSONAS.md');
+    }
+    rmSync(path.join(ph.dir, 'log.jsonl'), { force: true });
+    write(pf, `# Personas\n\n## People\n- Mona: front-desk lead at Green Valley Clinic — jobs: books visits; device: office computer; language: en\n\n## World\n- clinic: Green Valley Clinic, 14 Garden Road (notes in ${ph.wt}/docs)\n`);
+    commit(ph.wt, 'personas');
+    const r = accept(ph, ['run', '7', '--fresh']);
+    is('exit 0', r.status, 0, r.out);
+    const cs = calls(ph);
+    is('both runs', cs.map((c) => c.stage).join(','), 'tests,judge');
+    for (const c of cs) {
+      ok(`${c.stage}: PERSONAS.md in the room`, c.files.includes('PERSONAS.md'), c.files.join(' '));
+      has(`${c.stage}: its people`, c.text, '- Mona: front-desk lead at Green Valley Clinic');
+      hasnt(`${c.stage}: no path to the repo`, c.text, ph.wt);
+      has(`${c.stage}: the brief lists it`, c.input, '- PERSONAS.md — the people who use the app, and their world');
+      has(`${c.stage}: the requirements decide`, c.input.replace(/\s+/g, ' '), 'Only the requirements decide pass or fail, never PERSONAS.md');
+    }
+    has('run 1: act as the person', (cs[0] as Call).input.replace(/\s+/g, ' '), 'act as the person the scenario is about');
+  });
+
   it('a fail: exit 1; the owner overrules with a reason; a new check walks the kept scenarios again', () => {
     const ph = accPhase();
     write(path.join(ph.dir, 'judge.md'), JUDGE.replace('- A2 | pass | the form says the date is in the past | a2-4.png', '- A2 | fail | the visit was booked for yesterday | a2-4.png'));

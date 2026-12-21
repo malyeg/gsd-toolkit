@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { acceptanceProblem, base, chomp, commandOnPath, git, isDir, isFile, phaseBranch, phaseDir, toolkitRepo } from '../common.ts';
 import {
-  AcceptCannot, AcceptNotTaken, acceptAuditInputs, acceptCoverage, acceptFiles, acceptFixesText, acceptParse, acceptPaths, acceptPipeline, acceptRecordError,
+  AcceptCannot, AcceptNotTaken, acceptAuditInputs, acceptPersonasFile, acceptCoverage, acceptFiles, acceptFixesText, acceptParse, acceptPaths, acceptPipeline, acceptRecordError,
   acceptRoomRemove, acceptRoomWall, acceptSecretNames, acceptSpec, acceptStage, acceptStep, acceptTestsRead, acceptText, acceptUrlLocal, acceptWidth,
   checkPictures, layoutJobs, layoutPagesOf,
 } from '../accept.ts';
@@ -30,9 +30,11 @@ export const HELP = `
 gsdt-accept — the owner test of a phase with screens. The repo's reviewer
 (review_provider) plays the business owner who never saw the code: in a room
 outside the repo with only the requirements (<P>-SPEC.md, else the roadmap's
-goal and success criteria), the user and the jobs, the knowledge base and the
-pictures of the last passed UI check, it writes test scenarios; they are walked
-in a browser (the gsdt-ui check runner); it judges the pictures.
+goal and success criteria), the user and the jobs, the knowledge base, the
+personas (.planning/PERSONAS.md, when it is filled: it plays those people, in
+their world) and the pictures of the last passed UI check, it writes test
+scenarios; they are walked in a browser (the gsdt-ui check runner); it judges
+the pictures.
 
 Usage:
   gsdt-accept run [<N>] [--fresh]
@@ -206,7 +208,7 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
     const res = acceptPipeline({
       n, p, label: `phase ${n}`, spec,
       room: {
-        user: jobs.user, jobs: jobs.jobs, pages: layoutPagesOf(F.layout), domainDir: isDir(domainDir) ? domainDir : '',
+        user: jobs.user, jobs: jobs.jobs, pages: layoutPagesOf(F.layout), domainDir: isDir(domainDir) ? domainDir : '', personas: acceptPersonasFile(top),
         pictures: { dir: F.shots, list: checkPictures(F.check) }, hide: [top, main],
       },
       capture, code, width, paths, walker, rp, who, sameAi, wall: acceptRoomWall(), secrets: acceptSecretNames(F.layout),
@@ -547,7 +549,7 @@ function doAudit(repo: string, o: AuditOpts): number {
     const res = acceptPipeline({
       n, p, label, spec: inp.spec,
       room: {
-        user: jobs.user, jobs: jobs.jobs, pages: layoutPagesOf(inp.pages), domainDir: domainDir !== '' && isDir(domainDir) ? domainDir : '',
+        user: jobs.user, jobs: jobs.jobs, pages: layoutPagesOf(inp.pages), domainDir: domainDir !== '' && isDir(domainDir) ? domainDir : '', personas: acceptPersonasFile(top),
         pictures: { dir: PIC, list: checkPictures(SHOTS) }, hide,
       },
       capture, width, paths: P, walker, rp, who, sameAi, wall: acceptRoomWall(), secrets: acceptSecretNames(inp.pages),

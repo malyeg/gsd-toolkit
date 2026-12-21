@@ -359,7 +359,9 @@ repo's reviewer (`review_provider`) plays the business owner who never saw
 the code. `gsdt-accept run <N>` puts it in a room outside the repo with only
 the requirements (`<P>-SPEC.md`; with none, the phase's goal and success
 criteria from the roadmap), the user and the jobs of `<P>-LAYOUT.md`, the
-knowledge base and the pictures of the last passed UI check. It writes test
+knowledge base, the personas when the project has them (`.planning/PERSONAS.md`,
+filled: it plays those people, with values from their world) and the pictures
+of the last passed UI check. It writes test
 scenarios in plain words, the toolkit walks them in a browser, and it judges
 the pictures. You never write the scenarios and never judge: you built the
 screens.

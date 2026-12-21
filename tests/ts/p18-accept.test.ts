@@ -4,11 +4,12 @@
 // parts, the room (no code, no path to the repo), and the reviewer's run in the room.
 // Run: node --test tests/ts/p18-accept.test.ts
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
-  AcceptCannot, acceptAsk,
+  AcceptCannot, acceptAsk, acceptPersonasFile,
   ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptAuditInputs, acceptCodeSame, acceptCoverage, acceptPaths, acceptPipeline, acceptStage, acceptFiles, acceptFixesText, acceptMergedFailed, acceptUrlLocal, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
   acceptSecretNames, acceptSpec, acceptStatusOf, acceptStep, acceptTestsRead, acceptTestsText, acceptText, acceptUnclear,
   acceptJudgedWalks, acceptKeep, acceptReqGaps, acceptReqIdsIn, acceptReqRecord, acceptReqs, acceptWalkFromReport, acceptWalkRead, acceptWalkSig, acceptWalkText, acceptWidth, checkPictures, layoutJobs, layoutPagesOf, roadmapPhaseSection, scenarioHash,
@@ -16,6 +17,7 @@ import {
 import type { AcceptResult, AcceptWrite } from '../../src/accept.ts';
 import { ACCEPT_STEPS, judgeBrief, sendBack, testsBrief } from '../../src/accept-text.ts';
 import { acceptanceProblem } from '../../src/common.ts';
+import { PERSONAS_STUB_TEXT } from '../../src/personas.ts';
 import { reviewerRun, roomPermissionArgs, roomWallCheckArgv } from '../../src/provider.ts';
 import { uiTasksText } from '../../src/ui.ts';
 import { repo, sh, tmp, withEnv, write } from './helpers.ts';
@@ -629,6 +631,63 @@ test('the room: the requirements, the jobs, the pages, the knowledge base and th
   } finally {
     acceptRoomRemove(room2);
   }
+});
+
+test('the briefs: with no personas file, byte-identical to before; with one, the people and their world', () => {
+  const sha = (x: string): string => createHash('sha256').update(x).digest('hex');
+  const tIn = { n: '7', read: '07-SPEC.md', thin: false, domain: true, room: '/r', max: 15, reqIds: ['R1', 'R2'] };
+  const jIn = { n: '7', ids: ['A1', 'A2', 'A3'], cannot: ['A3'], retry: true, room: '/r', stopped: ['A2'], already: ['A1'] };
+  // the hashes of the briefs as they were before the personas (docs/plan-film.md §5)
+  assert.equal(sha(testsBrief(tIn)), '35ea019f9858f3f26b8e5495d26b4a8157d193a59380d1e0305f13fd0fc1c18c', 'run 1: unchanged without the file');
+  assert.equal(sha(testsBrief({ ...tIn, personas: false })), '35ea019f9858f3f26b8e5495d26b4a8157d193a59380d1e0305f13fd0fc1c18c');
+  assert.equal(sha(judgeBrief(jIn)), 'b3f9f7d8b3adb027cfaee803ab7b15bfa71e8d93fd44e5ac1b9bfcaf1569ad67', 'run 2: unchanged without the file');
+  assert.equal(sha(judgeBrief({ ...jIn, personas: false })), 'b3f9f7d8b3adb027cfaee803ab7b15bfa71e8d93fd44e5ac1b9bfcaf1569ad67');
+  const t = testsBrief({ ...tIn, personas: true });
+  assert.ok(t.includes('- PERSONAS.md — the people who use the app, and their world'), 'listed with the room\'s files');
+  const flat = t.replace(/\s+/g, ' ');
+  for (const s of ['act as the person the scenario is about', 'take a name, a place or a figure from their world', 'instead of inventing one', 'Only the requirements decide pass or fail, never PERSONAS.md']) assert.ok(flat.includes(s), s);
+  assert.ok(t.includes('starts with UAT'), 'a record the test makes is still marked');
+  const ex = t.slice(t.indexOf('## Scenarios'));
+  assert.ok(acceptScenariosParse(ex).scenarios.length >= 1, 'the example still parses');
+  const j = judgeBrief({ ...jIn, personas: true });
+  assert.ok(j.includes('PERSONAS.md — the people who use the app, and their world'));
+  assert.ok(j.replace(/\s+/g, ' ').includes('Only the requirements decide pass or fail, never PERSONAS.md'));
+});
+
+test('the room: the personas file goes in when it is filled, and only then', () => {
+  const main = repo(path.join(tmp(), 'proom'));
+  const pd = path.join(main, '.planning/phases/07-visits');
+  write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. A visit date is today or later.\n');
+  const spec = acceptSpec(main, pd, '07');
+  const base = { label: 'phase 7', spec, user: 'Mona', jobs: '', pages: ['/visits'], domainDir: '', pictures: { dir: pd, list: [] }, hide: [main] };
+  const names = (room: string): string[] => allFiles(room).map((f) => path.relative(room, f).split(path.sep).join('/')).sort();
+  const none = acceptRoomBuild(base);
+  try {
+    assert.deepEqual(names(none), ['JOBS.md', 'PAGES.md', 'PICTURES.md', 'REQUIREMENTS.md'], 'no file: as before');
+  } finally {
+    acceptRoomRemove(none);
+  }
+  const pf = write(path.join(main, '.planning/PERSONAS.md'), `# Personas\n\n## People\n- Mona: front-desk lead at Green Valley Clinic — jobs: books visits; device: office computer; language: en\n\n## World\n- clinic: Green Valley Clinic, 14 Garden Road (see ${main}/docs)\n`);
+  const room = acceptRoomBuild({ ...base, personas: pf });
+  try {
+    assert.deepEqual(names(room), ['JOBS.md', 'PAGES.md', 'PERSONAS.md', 'PICTURES.md', 'REQUIREMENTS.md']);
+    const t = readFileSync(path.join(room, 'PERSONAS.md'), 'utf8');
+    assert.match(t, /^- Mona: front-desk lead at Green Valley Clinic/m);
+    assert.ok(!t.includes(main) && t.includes('(see <the project>/docs)'), 'scrubbed like the other files');
+  } finally {
+    acceptRoomRemove(room);
+  }
+  const gone = acceptRoomBuild({ ...base, personas: path.join(main, 'nope.md') });
+  try {
+    assert.ok(!names(gone).includes('PERSONAS.md'), 'a file that is not there is not copied');
+  } finally {
+    acceptRoomRemove(gone);
+  }
+  // what gsdt-accept gives the room: the file only when personasState is ok
+  assert.equal(acceptPersonasFile(main), pf);
+  write(pf, PERSONAS_STUB_TEXT);
+  assert.equal(acceptPersonasFile(main), '', 'the stub is not given');
+  assert.equal(acceptPersonasFile(path.join(tmp(), 'none')), '', 'no file');
 });
 
 // ── the reviewer's run ──────────────────────────────────────────────────────
