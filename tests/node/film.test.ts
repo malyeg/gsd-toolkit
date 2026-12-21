@@ -114,15 +114,15 @@ describe('gsdt-personas', () => {
   it('help, usage errors', () => {
     const h = gsdt('personas', ['--help']);
     assert.equal(h.status, 0);
-    for (const c of ['gsdt-personas init', 'gsdt-personas status [--json]', '.planning/PERSONAS.md', 'Exit:']) has('--help', h.stdout, c);
+    for (const c of ['gsdt-personas init', 'gsdt-personas status [--json]', 'gsdt-personas show [<Name>] [--json]', 'reason=no-personas', '.planning/PERSONAS.md', 'Exit:']) has('--help', h.stdout, c);
     has('the help says a state is not a failure', h.stdout.replace(/\s+/g, ' '), 'status: 0 also when the file is missing or still the stub');
     has('…and what a problem is', h.stdout.replace(/\s+/g, ' '), 'two people with one name, a person with no role');
     assert.equal(gsdt('personas', []).status, 64, 'no subcommand');
     const u = gsdt('personas', ['nope']);
     assert.equal(u.status, 64);
-    has('names the subcommands', u.stderr, 'unknown subcommand: nope (init, status)');
+    has('names the subcommands', u.stderr, 'unknown subcommand: nope (init, status, show)');
     assert.equal(gsdt('personas', ['status', '--nope']).status, 64);
-    assert.equal(gsdt('personas', ['init', '--json']).status, 64, '--json goes with status');
+    assert.equal(gsdt('personas', ['init', '--json']).status, 64, '--json goes with status or show');
     assert.equal(personas(tmp('not-git'), 'status').status, 1, 'not a git repo');
   });
 
@@ -176,6 +176,39 @@ describe('gsdt-personas', () => {
     const bj = personas(r, 'status', '--json');
     assert.equal(bj.status, 1);
     assert.equal((JSON.parse(bj.stdout) as { problems: Array<{ line: number }> }).problems[0]?.line, 5);
+  });
+
+  it('show: the people as lines to paste, one person, --json, exit 3 without a filled file', () => {
+    const r = project('pshow');
+    const m = personas(r, 'show');
+    assert.equal(m.status, 3, 'missing: exit 3');
+    has('the reason', m.stderr, 'reason=no-personas');
+    has('what to do', m.stderr, 'gsdt-personas init');
+    write(path.join(r, PFILE), '# Personas\n\n<!-- gsd:personas-stub — x -->\n\n## People\n');
+    const st = personas(r, 'show', '--json');
+    assert.equal(st.status, 3, 'stub: exit 3');
+    has('the reason', st.stderr, 'reason=no-personas');
+    assert.equal(st.stdout, '', 'nothing on stdout');
+    write(path.join(r, PFILE), PERSONAS);
+    const all = personas(r, 'show');
+    assert.equal(all.status, 0, all.out);
+    assert.equal(all.stdout, 'Mona: front-desk lead at Green Valley Clinic — jobs: books visits, checks patients in; device: office computer; language: en\nKarim: clinic manager — jobs: sets prices; device: laptop; language: en\n');
+    const one = personas(r, 'show', 'karim');
+    assert.equal(one.status, 0, 'a name, any case');
+    assert.equal(one.stdout, 'Karim: clinic manager — jobs: sets prices; device: laptop; language: en\n');
+    const no = personas(r, 'show', 'Omar');
+    assert.equal(no.status, 1, 'not a person: refused');
+    has('names the people', no.stderr, 'Omar is not in .planning/PERSONAS.md (people: Mona, Karim)');
+    const j = JSON.parse(personas(r, 'show', '--json').stdout) as { file: string; people: Array<{ name: string; role: string; jobs: string[]; device: string; language: string }> };
+    assert.equal(j.file, PFILE);
+    assert.deepEqual(j.people.map((p) => p.name), ['Mona', 'Karim']);
+    assert.equal(j.people[0]?.device, 'office computer');
+    const jo = JSON.parse(personas(r, 'show', 'Mona', '--json').stdout) as { name: string; jobs: string[]; language: string };
+    assert.equal(jo.name, 'Mona');
+    assert.deepEqual(jo.jobs, ['books visits', 'checks patients in']);
+    assert.equal(jo.language, 'en');
+    assert.equal(personas(r, 'show', 'Mona', 'Karim').status, 64, 'one name at most');
+    assert.equal(personas(r, 'status', 'Mona').status, 64, 'a name goes with show');
   });
 
   it('runs in a worktree too (the checkout it stands in)', () => {

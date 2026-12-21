@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
-# gsdt-personas — the project's personas: the stub of .planning/PERSONAS.md and its state.
+# gsdt-personas — the project's personas: the stub of .planning/PERSONAS.md, its state, its people.
 #
 # Usage:
 #   gsdt-personas init                  write the stub
 #   gsdt-personas status [--json]       the state, the people, the problems
+#   gsdt-personas show [<Name>] [--json]  the people, one line each, to paste
 #
 # What each one does: gsdt-personas --help.
 set -uo pipefail

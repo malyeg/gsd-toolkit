@@ -6,7 +6,8 @@
 // No secrets ever: a password is `{env:NAME}` in a film file's sign-in, never here.
 //
 // `personasState` is THE answer to "does this project have personas" (missing → stub → ok);
-// `personasParse` is the one parser. gsdt-personas and gsdt-film (the lint, src/film.ts) ask them;
+// `personasParse` is the one parser. gsdt-personas, gsdt-film (the lint, src/film.ts) and the owner test's room
+// (src/accept.ts) ask them;
 // never re-derive them in a caller.
 import { readFileSync } from 'node:fs';
 import { lf } from './common.ts';
@@ -181,6 +182,12 @@ export function personaNames(d: Personas): string[] {
 export function personaFind(d: Personas, name: string): Person | null {
   const n = name.trim().toLowerCase();
   return d.people.find((p) => p.name.toLowerCase() === n) ?? null;
+}
+
+/** a person as the one line of the file's shape, to paste (`gsdt-personas show`): it reads back the same */
+export function personaLine(p: Person): string {
+  const keys = [...(p.jobs.length > 0 ? [`jobs: ${p.jobs.join(', ')}`] : []), ...(p.device !== '' ? [`device: ${p.device}`] : []), ...(p.language !== '' ? [`language: ${p.language}`] : []), ...Object.entries(p.other).map(([k, v]) => `${k}: ${v}`)];
+  return `${p.name}: ${p.role}${keys.length > 0 ? ` — ${keys.join('; ')}` : ''}`;
 }
 
 /** the `never say` words, lower case */

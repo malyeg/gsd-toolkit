@@ -1,13 +1,14 @@
 // gsdt-personas — the project's personas (docs/plan-film.md §1): `.planning/PERSONAS.md`, its
-// stub (init) and its state (status). The people who use the app, their world and the caption
+// stub (init), its state (status) and its people for a step to paste (show: the layout step's
+// `user:` line, docs/plan-film.md §5). The people who use the app, their world and the caption
 // rules; the videos of each phase (gsdt-film) are played by them. Nobody approves the file. Runs
 // in the main checkout or any worktree: it reads the checkout it stands in. The format and the
 // states are src/personas.ts. Launcher: bin/gsdt-personas -> src/launch.mjs personas.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { isDir, isFile } from '../common.ts';
 import { cli, place, runCli, say } from '../domain-cli.ts';
-import { PERSONAS_FILE, PERSONAS_STUB_TEXT, personasProblems, personasRead, personasWhat } from '../personas.ts';
-import type { Personas, PersonasState } from '../personas.ts';
+import { PERSONAS_FILE, PERSONAS_STUB_TEXT, personaFind, personaLine, personasProblems, personasRead, personasWhat } from '../personas.ts';
+import type { Person, Personas, PersonasState } from '../personas.ts';
 import { out } from '../stdio.ts';
 
 export const HELP = `
@@ -15,8 +16,9 @@ gsdt-personas — the project's personas, in .planning/PERSONAS.md: the people
 who use the app, their world, and the rules for captions.
 
 The videos of each phase (gsdt-film) are played by these people, with data
-from their world. The agent drafts the file from the knowledge base; nobody
-approves it; edit it whenever you like.
+from their world; the screen design takes its user from them, and the owner
+test (gsdt-accept) plays them. The agent drafts the file from the knowledge
+base; nobody approves it; edit it whenever you like.
 
 Usage:
   gsdt-personas init   write the stub of .planning/PERSONAS.md (never over a
@@ -24,6 +26,10 @@ Usage:
   gsdt-personas status [--json]
                        the state in words, the people, the counts, and what
                        is wrong with the file (each with its line)
+  gsdt-personas show [<Name>] [--json]
+                       the people (or the one called <Name>, any case), one
+                       line each in the file's shape, to paste; --json: the
+                       parsed people (or person)
 
   --repo   the checkout to work in (default: the current one)
 
@@ -40,9 +46,11 @@ A name is the id: unique, compared without case. No secrets here.
 Runs in the main checkout or any worktree (it reads the checkout it is in).
 
 Exit: 0 done (status: 0 also when the file is missing or still the stub — a
-state, not a failure); 1 refused (init over a filled file, no .planning/),
-or status found problems in the file (two people with one name, a person with
-no role, a line that is not a person or a world line); 64 usage.
+state, not a failure); 1 refused (init over a filled file, no .planning/,
+show <Name> of no person), or status found problems in the file (two people
+with one name, a person with no role, a line that is not a person or a world
+line); 3 show: no people to show — reason=no-personas (the file is missing or
+still the stub); 64 usage.
 `;
 
 const C = cli('gsdt-personas');
@@ -70,9 +78,27 @@ function doInit(repo: string): number {
 }
 
 function statusJson(state: PersonasState, d: Personas): string {
-  const people = d.people.map((p) => `{"name":${jstr(p.name)},"role":${jstr(p.role)},"jobs":[${p.jobs.map(jstr).join(',')}],"device":${jstr(p.device)},"language":${jstr(p.language)},"other":${JSON.stringify(p.other)},"line":${p.line}}`);
+  const people = d.people.map(personJson);
   const problems = personasProblems(d).map((p) => `{"line":${p.line},"msg":${jstr(p.msg)}}`);
   return `{"file":${jstr(PERSONAS_FILE)},"state":${jstr(state)},"what":${jstr(personasWhat(state))},"people":[${people.join(',')}],"world":${d.world.length},"rules":${d.rules.length},"neverSay":[${d.neverSay.map(jstr).join(',')}],"versions":[${d.versions.map(jstr).join(',')}],"problems":[${problems.join(',')}]}\n`;
+}
+
+function personJson(p: Person): string {
+  return `{"name":${jstr(p.name)},"role":${jstr(p.role)},"jobs":[${p.jobs.map(jstr).join(',')}],"device":${jstr(p.device)},"language":${jstr(p.language)},"other":${JSON.stringify(p.other)},"line":${p.line}}`;
+}
+
+function doShow(repo: string, name: string, json: boolean): number {
+  const { top } = place(C, repo);
+  const { state, doc } = personasRead(top);
+  if (state !== 'ok') die(`no people to show — reason=no-personas: ${PERSONAS_FILE} is ${personasWhat(state)} (gsdt-personas init, then fill it from the knowledge base)`, 3);
+  if (name !== '') {
+    const p = personaFind(doc, name);
+    if (p === null) die(`${name} is not in ${PERSONAS_FILE} (people: ${doc.people.map((x) => x.name).join(', ')})`);
+    out(json ? `${personJson(p as Person)}\n` : `${personaLine(p as Person)}\n`);
+    return 0;
+  }
+  out(json ? `{"file":${jstr(PERSONAS_FILE)},"people":[${doc.people.map(personJson).join(',')}]}\n` : doc.people.map((p) => `${personaLine(p)}\n`).join(''));
+  return 0;
 }
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -112,6 +138,7 @@ function run(argv: string[]): number {
   const args = argv.slice(1);
   let repo = '';
   let json = false;
+  const names: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i] as string;
     switch (a) {
@@ -129,17 +156,21 @@ function run(argv: string[]): number {
         out(HELP);
         return 0;
       default:
-        usage(a.startsWith('-') ? `unknown option: ${a}` : `unexpected argument: ${a}`);
+        if (a.startsWith('-') || sub !== 'show') usage(a.startsWith('-') ? `unknown option: ${a}` : `unexpected argument: ${a}`);
+        names.push(a);
     }
   }
-  if (json && sub !== 'status') usage('--json goes with status');
+  if (json && sub !== 'status' && sub !== 'show') usage('--json goes with status or show');
+  if (names.length > 1) usage(`show takes one name at most (${names.join(', ')})`);
   switch (sub) {
     case 'init':
       return doInit(repo);
     case 'status':
       return doStatus(repo, json);
+    case 'show':
+      return doShow(repo, names[0] ?? '', json);
     default:
-      return usage(`unknown subcommand: ${sub} (init, status)`);
+      return usage(`unknown subcommand: ${sub} (init, status, show)`);
   }
 }
 

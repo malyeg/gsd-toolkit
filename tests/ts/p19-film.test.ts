@@ -24,7 +24,7 @@ import {
   filmVideoName,
 } from '../../src/film.ts';
 import type { FilmProblem, FilmResult } from '../../src/film.ts';
-import { PERSONAS_FILE, PERSONAS_STUB_TEXT, neverSay, neverSayHit, personaNames, personasParse, personasProblems, personasRead, personasState, personasWhat } from '../../src/personas.ts';
+import { PERSONAS_FILE, PERSONAS_STUB_TEXT, neverSay, neverSayHit, personaLine, personaNames, personasParse, personasProblems, personasRead, personasState, personasWhat } from '../../src/personas.ts';
 import type { PersonasState } from '../../src/personas.ts';
 import { FILM_WHY_F1_MAX, FILM_WHY_MAX, blankRuns, captionHoldMs, filmWhy, nearestNames, captionQuotes, errorHit, filmPace, filmStepMs, parseFrameStats, placeholderHits, quotesUnseen, rawIdHits, testDataHits, textCheck } from '../../src/film-checks.ts';
 import type { FrameStat } from '../../src/film-checks.ts';
@@ -176,6 +176,15 @@ test('personas: the stub, the states, the words', () => {
   assert.equal(personasState(r), 'ok');
   assert.equal(personasRead(r).doc.people.length, 2);
   for (const s of ['missing', 'stub', 'ok'] as const) assert.notEqual(personasWhat(s), '');
+});
+
+test('personas: a person as one line an agent can paste (gsdt-personas show)', () => {
+  const d = personasParse(PERSONAS);
+  assert.equal(personaLine(d.people[0]!), 'Mona: front-desk lead at Green Valley Clinic — jobs: books visits, checks patients in; device: office computer; language: en');
+  assert.equal(personaLine(d.people[1]!), "Karim: clinic manager — jobs: sets prices, reads the month's report; device: laptop; language: en; shift: mornings", 'an unknown key is kept, last');
+  const bare = personasParse('# Personas\n\n## People\n- Lina: nurse\n');
+  assert.equal(personaLine(bare.people[0]!), 'Lina: nurse', 'no keys: no dash');
+  for (const p of d.people) assert.deepEqual(personasParse(`# P\n\n## People\n- ${personaLine(p)}\n`).people.map(({ line: _l, ...x }) => x), [(({ line: _l, ...x }) => x)(p)], `${p.name}: the line reads back the same`);
 });
 
 test('never say: whole words, any case', () => {
