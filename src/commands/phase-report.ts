@@ -35,9 +35,12 @@ cannot be tied to it is listed as missing, never guessed), then the helpers
 they started. It reports what the records show, and labels the rest:
 session and helper spans, the phase's wall time apart from the summed helper
 time, tool calls paired with their results, and test calls. A simple test
-call runs a test as its only command (after cd, env and wrappers); a test
-among other commands (&&, ;, |) is a compound call: counted apart, "not
-known to have run", with its own time row and no outcome. Outcomes are what
+call runs a test as its only command (after cd, env and wrappers). A
+filtered test call pipes that one test only to output filters (tail, head,
+grep, tee, sed, …): it ran and its time counts, but the pipe hides its
+status. A test among other commands (&&, ;, || or a pipe to anything else)
+is a compound call: counted apart, "not known to have run", with its own
+time row and no outcome. Outcomes are what
 the records hold: Claude's error flag (no exit code is recorded), Codex's
 exit code from the tool's own result, never from the command's text. A
 background run counts from its launch to its recorded end (the test ran; no

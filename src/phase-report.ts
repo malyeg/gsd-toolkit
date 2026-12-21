@@ -154,6 +154,8 @@ const PM_VALUE = new Set(['--filter', '-F', '--dir', '-C', '--prefix', '-w', '--
 const SHOWS = new Set(['echo', 'printf', 'cat', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'sed', 'awk', 'tail', 'head', 'less', 'more', 'jq', 'wc', 'ls', 'git', 'gh', 'sort', 'uniq', 'tee', 'cut', 'tr', 'diff', 'find', 'stat', 'file', 'which', 'type', 'man', 'true', 'false', 'test', '[', 'sleep']);
 /** programs that read a file: such a command with a job's log as an argument reads that job */
 const READERS = new Set(['cat', 'tail', 'head', 'grep', 'egrep', 'fgrep', 'rg', 'wc', 'less', 'more', 'sed', 'awk']);
+/** programs that only pass a command's output on, cut or searched: a test piped only to these ran */
+const FILTERS = new Set(['tail', 'head', 'grep', 'egrep', 'rg', 'tee', 'cat', 'sed', 'awk', 'cut', 'sort', 'uniq', 'wc', 'tr', 'less']);
 const WRAPS = new Set(['env', 'time', 'nice', 'nohup', 'command', 'exec', 'caffeinate', 'xvfb-run']);
 const SHELLS = new Set(['bash', 'sh', 'zsh']);
 
@@ -245,6 +247,9 @@ export type CmdKind = {
   tests: number;
   /** a test command is the only real command: nothing before it but `cd <dir> &&`, nothing after */
   simple: boolean;
+  /** one test command whose output goes only through output filters (`… | tail -n 40`): it ran,
+   * its status is hidden by the pipe */
+  filtered: boolean;
   sleepOnly: boolean;
   /** the test is sent to the background inside the shell (`… &`) */
   inShellBg: boolean;
@@ -273,14 +278,28 @@ function classifySegs(segs: Seg[], extra: RegExp | null, depth: number): CmdKind
     last.op === '' &&
     testWords(last.words, extra, depth) === 1 &&
     lead.every((s) => s.op === '&&' && s.words[0] === 'cd' && s.words.length <= 2);
+  // filtered: [cd <dir> &&]* <test> | <filter> [| <filter>]… — nothing else runs, nothing after
+  let filtered = false;
+  if (!compound && tests === 1 && !inShellBg) {
+    let i = 0;
+    while (i < segs.length && (segs[i] as Seg).op === '&&' && (segs[i] as Seg).words[0] === 'cd' && (segs[i] as Seg).words.length <= 2) i++;
+    const t = segs[i];
+    const rest = segs.slice(i + 1);
+    filtered =
+      t !== undefined &&
+      t.op === '|' &&
+      testWords(t.words, extra, depth) === 1 &&
+      rest.length > 0 &&
+      rest.every((s, k) => FILTERS.has(path.basename(s.words[0] ?? '')) && (k === rest.length - 1 ? s.op === '' : s.op === '|'));
+  }
   const sleepOnly = segs.length > 0 && segs.every((s) => unwrap(s.words)[0] === 'sleep');
-  return { tests, simple, sleepOnly, inShellBg };
+  return { tests, simple, filtered, sleepOnly, inShellBg };
 }
 /** an argv is one command: element 0 is the program; `bash -c <script>` is read as a line */
 export function classifyArgv(argv: string[], extra: RegExp | null): CmdKind {
   if (SHELLS.has(path.basename(argv[0] ?? '')) && /^-[a-z]*c$/.test(argv[1] ?? '') && argv[2] !== undefined) return classifyLine(argv[2], extra);
   const k = argv.length ? testWords(argv, extra) : 0;
-  return { tests: k > 0 ? 1 : 0, simple: k === 1, sleepOnly: unwrap(argv)[0] === 'sleep', inShellBg: false };
+  return { tests: k > 0 ? 1 : 0, simple: k === 1, filtered: false, sleepOnly: unwrap(argv)[0] === 'sleep', inShellBg: false };
 }
 /** the command reads the file `p` (a reader program, also inside until/while/if, with p as an argument) */
 export function readsFile(line: string, p: string): boolean {
@@ -327,7 +346,7 @@ type Res = {
   outPath: string;
   agentId: string;
 };
-type Status = 'no_error_flag' | 'error_flag' | 'interrupted' | 'exit_0' | 'exit_other' | 'not_shown';
+type Status = 'no_error_flag' | 'error_flag' | 'interrupted' | 'exit_0' | 'exit_other' | 'status_hidden_by_pipe' | 'not_shown';
 type Rec = { t: number | null; kind: 'typed' | 'call' | 'result' | 'note' | 'other'; call?: Call; res?: Res; note?: { taskId: string; toolUseId: string; status: string } };
 export type Thread = {
   agent: Agent;
@@ -1040,6 +1059,7 @@ function unionSec(ivs: Iv[]): number {
 type Totals = {
   shellCalls: number;
   simpleCalls: number;
+  filteredCalls: number;
   compoundCalls: number;
   compoundCommands: number;
   byAgent: Record<Agent, number>;
@@ -1047,7 +1067,7 @@ type Totals = {
   cut: number;
   background: number;
   backgroundEnded: number;
-  bgEnd: { completed: number; failed: number; killed: number; exit_0: number; exit_other: number; not_shown: number };
+  bgEnd: { completed: number; failed: number; killed: number; exit_0: number; exit_other: number; status_hidden_by_pipe: number; not_shown: number };
   polls: number;
   noEnd: number;
   fgRuns: Iv[];
@@ -1093,7 +1113,7 @@ function measure(th: Thread, tot: Totals, miss: Missing, extra: RegExp | null): 
   }
   for (const id of results.keys()) if (!calls.has(id)) miss.results_unlinked++;
   // a job: something the records show still running after its call returned
-  type Job = { tests: number; compound: boolean; start: number | null; ended: boolean; path: string; callId: string; key: string };
+  type Job = { tests: number; compound: boolean; piped?: boolean; start: number | null; ended: boolean; path: string; callId: string; key: string };
   const jobs: Job[] = [];
   const byKey = new Map<string, Job>(); // one link per identified job: a key seen twice is ambiguous
   const ambiguous = new Set<string>();
@@ -1124,7 +1144,7 @@ function measure(th: Thread, tot: Totals, miss: Missing, extra: RegExp | null): 
       if (iv) tot.compound.push(iv);
     } else if (j.tests > 0) {
       tot.backgroundEnded += j.tests;
-      tot.bgEnd[status] += j.tests;
+      tot.bgEnd[j.piped && status !== 'killed' ? 'status_hidden_by_pipe' : status] += j.tests;
       if (iv) tot.bgRuns.push(iv);
     }
   };
@@ -1176,7 +1196,9 @@ function measure(th: Thread, tot: Totals, miss: Missing, extra: RegExp | null): 
         const sleepOnly = kinds.length > 0 && c.unreadable === 0 && kinds.every((k) => k.sleepOnly);
         const inShellBg = kinds.some((k) => k.inShellBg);
         if (sleepOnly && iv) tot.sleeps.push(iv);
-        const simple = tests === 1 && kinds.length === 1 && c.unreadable === 0 && (kinds[0] as CmdKind).simple && !inShellBg;
+        const one = tests === 1 && kinds.length === 1 && c.unreadable === 0 && !inShellBg;
+        const piped = one && (kinds[0] as CmdKind).filtered;
+        const simple = (one && (kinds[0] as CmdKind).simple) || piped;
         const job = res?.job ?? null;
         const bg = c.background || job !== null;
         if (tests > 0) {
@@ -1191,17 +1213,19 @@ function measure(th: Thread, tot: Totals, miss: Missing, extra: RegExp | null): 
           if (bg || keys[0] !== '') for (const key of keys) addJob({ tests, compound: true, start: c.t, ended: false, path: res?.outPath ?? '', callId: c.id, key });
           else if (iv) tot.compound.push(iv);
         } else if (simple) {
-          tot.simpleCalls++;
+          if (piped) tot.filteredCalls++;
+          else tot.simpleCalls++;
           if (bg) {
             tot.background++;
-            addJob({ tests: 1, compound: false, start: c.t, ended: false, path: res?.outPath ?? '', callId: c.id, key: job ?? '' });
+            addJob({ tests: 1, compound: false, piped, start: c.t, ended: false, path: res?.outPath ?? '', callId: c.id, key: job ?? '' });
           } else if (!res) {
             tot.noEnd++;
           } else {
             if (res.ambiguous) miss.results_unlinked++;
             if (iv) tot.fgRuns.push(iv);
             if (res.cut) tot.cut++;
-            tot.ended[res.status]++;
+            // a pipe's status is the last filter's: the test's own is not recorded
+            tot.ended[piped && res.status !== 'interrupted' ? 'status_hidden_by_pipe' : res.status]++;
           }
         } else if (bg) {
           addJob({ tests: 0, compound: false, start: c.t, ended: false, path: res?.outPath ?? '', callId: c.id, key: job ?? '' });
@@ -1329,10 +1353,10 @@ export function phaseReport(o: PhaseReportOpts): { rc: number; stdout: string; s
   roots.forEach((r, i) => name(r, `S${i + 1}`));
 
   const tot: Totals = {
-    shellCalls: 0, simpleCalls: 0, compoundCalls: 0, compoundCommands: 0, byAgent: { claude: 0, codex: 0 },
-    ended: { no_error_flag: 0, error_flag: 0, interrupted: 0, exit_0: 0, exit_other: 0, not_shown: 0 },
+    shellCalls: 0, simpleCalls: 0, filteredCalls: 0, compoundCalls: 0, compoundCommands: 0, byAgent: { claude: 0, codex: 0 },
+    ended: { no_error_flag: 0, error_flag: 0, interrupted: 0, exit_0: 0, exit_other: 0, status_hidden_by_pipe: 0, not_shown: 0 },
     cut: 0, background: 0, backgroundEnded: 0,
-    bgEnd: { completed: 0, failed: 0, killed: 0, exit_0: 0, exit_other: 0, not_shown: 0 },
+    bgEnd: { completed: 0, failed: 0, killed: 0, exit_0: 0, exit_other: 0, status_hidden_by_pipe: 0, not_shown: 0 },
     polls: 0, noEnd: 0,
     fgRuns: [], bgRuns: [], pollIvs: [], compound: [], questions: [], typed: [], helperGap: [], unclassified: [], sleeps: [],
   };
@@ -1385,9 +1409,10 @@ export function phaseReport(o: PhaseReportOpts): { rc: number; stdout: string; s
   const tests = {
     shell_calls: tot.shellCalls,
     simple_test_calls: tot.simpleCalls,
+    filtered_test_calls: tot.filteredCalls,
     compound_calls: tot.compoundCalls,
     compound_test_commands: tot.compoundCommands,
-    test_commands_total: tot.simpleCalls + tot.compoundCommands,
+    test_commands_total: tot.simpleCalls + tot.filteredCalls + tot.compoundCommands,
     by_agent: tot.byAgent,
     ended_in_call: tot.ended,
     output_cut: tot.cut,
@@ -1453,7 +1478,7 @@ export function phaseReport(o: PhaseReportOpts): { rc: number; stdout: string; s
   L.push(row('phase wall time (first → last record)', `${dur(time.wall_seconds)}  (${localTime(first)} → ${localTime(last)})`));
   L.push(row('covered by session or helper spans', dur(time.covered_seconds)));
   L.push(row('helper time, summed (kept apart)', dur(time.helper_seconds_summed)));
-  L.push(row('simple test calls, call → result', dur(time.simple_test_call_seconds)));
+  L.push(row('simple and filtered test calls, call → result', dur(time.simple_test_call_seconds)));
   L.push(row('background test runs, launch → recorded end (the test ran; no agent need have waited)', dur(time.background_test_run_seconds)));
   L.push(row('test runs, both kinds, counted once', dur(time.test_run_seconds)));
   L.push(row('polls of a running test, call → result', dur(time.poll_seconds)));
@@ -1469,18 +1494,20 @@ export function phaseReport(o: PhaseReportOpts): { rc: number; stdout: string; s
   L.push('TESTS (a call whose own command runs a test)');
   L.push(row('shell calls', String(tot.shellCalls)));
   L.push(row('simple test calls (the test is the only command)', `${tot.simpleCalls}  (all test commands: claude ${tot.byAgent.claude}, codex ${tot.byAgent.codex})`));
+  L.push(row('filtered test calls (one test piped only to output filters)', String(tot.filteredCalls)));
   L.push(row('compound calls with a test command', String(tot.compoundCalls)));
   L.push(row('test commands in compound calls: not known to have run', String(tot.compoundCommands)));
   L.push(row('ended in the call, Claude (no exit code is recorded)', `no error flag ${tot.ended.no_error_flag}, error flag ${tot.ended.error_flag}, interrupted ${tot.ended.interrupted}`));
   L.push(row('ended in the call, Codex', `exit code 0 ${tot.ended.exit_0}, other exit code ${tot.ended.exit_other}`));
+  L.push(row('ended in the call, status hidden by a pipe', String(tot.ended.status_hidden_by_pipe)));
   L.push(row('returned, status not shown', String(tot.ended.not_shown)));
   L.push(row('output cut', String(tot.cut)));
   L.push(row('in the background / end recorded', `${tot.background} / ${tot.backgroundEnded}`));
-  L.push(row('background ends, notification status', `completed ${tot.bgEnd.completed}, failed ${tot.bgEnd.failed}, killed ${tot.bgEnd.killed}`));
+  L.push(row('background ends, notification status', `completed ${tot.bgEnd.completed}, failed ${tot.bgEnd.failed}, killed ${tot.bgEnd.killed}; status hidden by a pipe ${tot.bgEnd.status_hidden_by_pipe}`));
   L.push(row('background ends, Codex exit code', `0 ${tot.bgEnd.exit_0}, other ${tot.bgEnd.exit_other}; not shown ${tot.bgEnd.not_shown}`));
   L.push(row('polls of a running test', String(tot.polls)));
-  L.push(row('simple test commands with no known end', String(tot.noEnd)));
-  if (tot.shellCalls >= 20 && (tot.simpleCalls + tot.compoundCalls) * 50 < tot.shellCalls) {
+  L.push(row('simple and filtered test commands with no known end', String(tot.noEnd)));
+  if (tot.shellCalls >= 20 && (tot.simpleCalls + tot.filteredCalls + tot.compoundCalls) * 50 < tot.shellCalls) {
     L.push("  Few shell calls run a known test runner: a project's own test script is counted only with --test-pattern.");
   }
   L.push('');

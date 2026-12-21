@@ -435,7 +435,7 @@ test('phase number → worktree; both agents; siblings and unrelated sessions st
   assert.equal(get(j, 'tests.ended_in_call.no_error_flag'), 1);
   assert.equal(get(j, 'tests.background'), 1);
   assert.equal(get(j, 'tests.background_ended'), 1);
-  assert.deepEqual(get(j, 'tests.background_end_status'), { completed: 0, failed: 0, killed: 0, exit_0: 0, exit_other: 1, not_shown: 0 });
+  assert.deepEqual(get(j, 'tests.background_end_status'), { completed: 0, failed: 0, killed: 0, exit_0: 0, exit_other: 1, status_hidden_by_pipe: 0, not_shown: 0 });
   assert.equal(get(j, 'tests.polls_of_running_test'), 1);
   assert.equal(get(j, 'missing.commands_unreadable'), 1);
   assert.equal(get(j, 'missing.sessions_not_tied'), 1);
@@ -571,7 +571,7 @@ test('background tests end through queued notifications; no-end time is said pla
   const j = json(r);
   assert.equal(get(j, 'tests.background'), 2);
   assert.equal(get(j, 'tests.background_ended'), 2);
-  assert.deepEqual(get(j, 'tests.background_end_status'), { completed: 1, failed: 1, killed: 0, exit_0: 0, exit_other: 0, not_shown: 0 });
+  assert.deepEqual(get(j, 'tests.background_end_status'), { completed: 1, failed: 1, killed: 0, exit_0: 0, exit_other: 0, status_hidden_by_pipe: 0, not_shown: 0 });
   assert.equal(get(j, 'missing.calls_no_result'), 0);
   assert.equal(get(j, 'missing.bad_times'), 1);
   const t = PR(D, ['--dir', WT_D]);
@@ -583,16 +583,17 @@ test('background tests end through queued notifications; no-end time is said pla
 
 test('wrapped test runners count; printing or other scripts do not; calls and commands both', () => {
   const j = json(PR(D, ['--dir', WT_D, '--json']));
-  // simple: 19 wrapped forms and the two background ones; compound: the piped one (1) and the
+  // simple: 19 wrapped forms and the two background ones; filtered: the piped one; compound: the
   // chained one (2 commands)
   assert.equal(get(j, 'tests.simple_test_calls'), 21);
-  assert.equal(get(j, 'tests.compound_calls'), 2);
-  assert.equal(get(j, 'tests.compound_test_commands'), 3);
+  assert.equal(get(j, 'tests.filtered_test_calls'), 1);
+  assert.equal(get(j, 'tests.compound_calls'), 1);
+  assert.equal(get(j, 'tests.compound_test_commands'), 2);
   assert.equal(get(j, 'tests.test_commands_total'), 24);
   const t = PR(D, ['--dir', WT_D]);
   assert.match(t.stdout, /simple test calls \(the test is the only command\)\s+21/);
-  assert.match(t.stdout, /compound calls with a test command\s+2/);
-  assert.match(t.stdout, /test commands in compound calls: not known to have run\s+3/);
+  assert.match(t.stdout, /compound calls with a test command\s+1/);
+  assert.match(t.stdout, /test commands in compound calls: not known to have run\s+2/);
   assert.doesNotMatch(t.stdout, /Few shell calls run a known test runner/);
 });
 
@@ -624,7 +625,7 @@ test('compound shell calls: counted apart, no outcome, their own time row', () =
   m.res(2, 'k1');
   m.bash(3, 'k2', 'npm test; echo done'); // the status is echo's
   m.res(5, 'k2');
-  m.bash(6, 'k3', 'npm test | tail -5'); // the status is tail's
+  m.bash(6, 'k3', 'npm test | tail -5'); // the status is tail's: filtered, status hidden
   m.res(7, 'k3');
   m.bash(8, 'k4', 'sleep 120; npm test'); // two minutes of sleep
   m.res(12, 'k4');
@@ -635,17 +636,18 @@ test('compound shell calls: counted apart, no outcome, their own time row', () =
   m.write(path.join(claudeDir(W.claude, wt), 'sess-r1.jsonl'));
   const j = json(PR(W, ['--dir', wt, '--json']));
   assert.equal(get(j, 'tests.simple_test_calls'), 1);
-  assert.equal(get(j, 'tests.compound_calls'), 4);
-  assert.equal(get(j, 'tests.compound_test_commands'), 4);
-  assert.deepEqual(get(j, 'tests.ended_in_call'), { no_error_flag: 0, error_flag: 1, interrupted: 0, exit_0: 0, exit_other: 0, not_shown: 0 });
-  assert.equal(get(j, 'time.test_run_seconds'), 60);
-  assert.equal(get(j, 'time.compound_seconds'), 480);
+  assert.equal(get(j, 'tests.filtered_test_calls'), 1);
+  assert.equal(get(j, 'tests.compound_calls'), 3);
+  assert.equal(get(j, 'tests.compound_test_commands'), 3);
+  assert.deepEqual(get(j, 'tests.ended_in_call'), { no_error_flag: 0, error_flag: 1, interrupted: 0, exit_0: 0, exit_other: 0, status_hidden_by_pipe: 1, not_shown: 0 });
+  assert.equal(get(j, 'time.test_run_seconds'), 120);
+  assert.equal(get(j, 'time.compound_seconds'), 420);
   // R7: an edit call is counted as a call, whatever its result, and named so
   assert.equal((j.sessions as J[])[0]?.edit_calls, 1);
   const t = PR(W, ['--dir', wt]);
   noSecret(t, 'r1');
-  assert.match(t.stdout, /compound calls that include a test command \(may include other work\)\s+8m/);
-  assert.match(t.stdout, /test commands in compound calls: not known to have run\s+4/);
+  assert.match(t.stdout, /compound calls that include a test command \(may include other work\)\s+7m/);
+  assert.match(t.stdout, /test commands in compound calls: not known to have run\s+3/);
   assert.match(t.stdout, /ended in the call, Claude \(no exit code is recorded\)\s+no error flag 0, error flag 1, interrupted 0/);
   assert.match(t.stdout, /EDIT CALLS/);
   assert.doesNotMatch(t.stdout, /passed|recorded writes/);
@@ -789,4 +791,44 @@ test('usage: a phase that contradicts --dir, a branch with no worktree, errors t
     assert.match(unk.stderr, /unknown option/);
     noSecret(unk, 'unknown option');
   }
+});
+
+// ── Third round: a test piped only to output filters ran; its status is hidden ──
+test('filtered test calls: run proven, time counted, status hidden by the pipe', () => {
+  const W = world('phrep-f-');
+  const wt = path.join(W.work, 'wt', 'phase-4-f');
+  const m = new CL('sess-f', wt);
+  m.typed(0, 'go');
+  m.bash(1, 'f1', `cd ${SECRET} && npm test 2>&1 | tail -n 40`); // filtered
+  m.res(3, 'f1');
+  m.bash(4, 'f2', 'npm test | tee log.txt | grep -c fail'); // filtered
+  m.res(5, 'f2', { err: true }); // grep's status, not the test's
+  m.bash(6, 'f3', 'npm test | xargs rm'); // xargs is no output filter: compound
+  m.res(7, 'f3');
+  m.bash(8, 'f4', 'npm test | tail -5; echo done'); // another command after it: compound
+  m.res(9, 'f4');
+  m.bash(10, 'f5', 'npm test > out.log 2>&1'); // a redirection is no pipe: simple, its own status
+  m.res(11, 'f5', { err: true });
+  m.bash(12, 'f6', `cd ${SECRET} && npm test 2>&1 | tail -n 40`, { run_in_background: true });
+  m.res(12, 'f6', { tur: { backgroundTaskId: 'bgF', backgroundOutputPath: '/tmp/f.log' } });
+  m.note(20, 'bgF', 'f6');
+  m.write(path.join(claudeDir(W.claude, wt), 'sess-f.jsonl'));
+  const j = json(PR(W, ['--dir', wt, '--json']));
+  assert.equal(get(j, 'tests.simple_test_calls'), 1);
+  assert.equal(get(j, 'tests.filtered_test_calls'), 3);
+  assert.equal(get(j, 'tests.compound_calls'), 2);
+  assert.equal(get(j, 'tests.compound_test_commands'), 2);
+  assert.equal(get(j, 'tests.test_commands_total'), 6);
+  assert.deepEqual(get(j, 'tests.ended_in_call'), { no_error_flag: 0, error_flag: 1, interrupted: 0, exit_0: 0, exit_other: 0, status_hidden_by_pipe: 2, not_shown: 0 });
+  assert.equal(get(j, 'tests.background'), 1);
+  assert.equal(get(j, 'tests.background_ended'), 1);
+  assert.deepEqual(get(j, 'tests.background_end_status'), { completed: 0, failed: 0, killed: 0, exit_0: 0, exit_other: 0, status_hidden_by_pipe: 1, not_shown: 0 });
+  assert.equal(get(j, 'time.test_run_seconds'), 720); // [1,3] [4,5] [10,11] [12,20]
+  assert.equal(get(j, 'time.compound_seconds'), 120); // [6,7] [8,9]
+  const t = PR(W, ['--dir', wt]);
+  noSecret(t, 'filtered');
+  assert.match(t.stdout, /simple test calls \(the test is the only command\)\s+1/);
+  assert.match(t.stdout, /filtered test calls \(one test piped only to output filters\)\s+3/);
+  assert.match(t.stdout, /compound calls with a test command\s+2/);
+  assert.match(t.stdout, /ended in the call, status hidden by a pipe\s+2/);
 });
