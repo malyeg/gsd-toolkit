@@ -41,8 +41,8 @@ gsdt-film status [<N>] [--json]        # the state, each scene, the videos (read
 
 | Exit | Meaning |
 |---|---|
-| 0 | done (`run`: every scene of the run filmed) |
-| 1 | refused, a problem in the film file, or a scene was left out |
+| 0 | done (`run`: each scene this run filmed was filmed; the last line says if the whole film is clean) |
+| 1 | refused, a problem in the film file, or a scene of this run was left out |
 | 3 | could not run: `reason=` no-film, no-personas, no-url, remote, no-ffmpeg, env, no-playwright, seed, ffmpeg, crash, no-runner |
 | 64 | usage |
 
@@ -72,11 +72,12 @@ owner edits it when they like; a rule they give later is added there.
 
 ## 2. The film file
 
-`gsdt-film init <N>` lists the phase's jobs and worked examples as scene
-titles. Fill them in.
+`gsdt-film init <N>` writes the layout's sign-in, the phase's jobs as scene
+titles, and its worked examples as a list to pick from. Fill them in.
 
 - **Main** = the jobs, in the order a new user would meet them.
-- **Other cases** = the worked examples and refusals, one per scene.
+- **Other cases** = the worked examples worth showing, and refusals, one per
+  scene.
 - A scene is one idea, about 30–90 seconds.
 
 ```
@@ -120,6 +121,9 @@ start: /rooms
 The steps are the walk's words (`click:`, `fill:`, `select:`, `press:`,
 `see:`) plus `say:`, `go:` and `hold:`. The sign-in runs off camera.
 
+The frame: by default the app is shown larger than life (a 1280-wide browser
+scaled up to the pane); `at: <width>` changes the width.
+
 ## 3. Captions
 
 The captions make or break the video.
@@ -127,17 +131,22 @@ The captions make or break the video.
 - Say what the viewer sees and why it matters to the business, in the present
   tense, in the product's own words. One thought per caption.
 - Use names, as the personas' rules say.
-- Never claim what the screen does not show.
-- A figure or a label is read from the screen and quoted exactly in "double
-  quotes". The runner checks that a quoted text is on screen (F7).
+- Only a text in "double quotes" is checked against the screen (F7); a claim
+  without quotes is NOT checked. Quote the words that matter, read exactly
+  from the screen, and never claim what the viewer cannot see.
 - No file names, ids or tech words.
 
 ## 4. The data
 
 The seed (`scripts/gsdt-film-seed.sh`, or `seed:`) builds the personas' world
-in a local database. It can run again and again. It gets `GSDT_FILM_URL`,
-`GSDT_FILM_PART` and `GSDT_FILM_SCENE`. `fresh: yes` runs it again before a
-scene that needs a clean start.
+in a local database. It can run again and again. The project's own seed is a
+base: overlay the personas' world on it, and rename anything it names like
+test data ("UAT …", "Test …") — the runner refuses that on camera.
+
+The seed gets the environment the run was started with (so it uses the
+database named there) plus `GSDT_FILM_URL`, `GSDT_FILM_PART` and
+`GSDT_FILM_SCENE`. Make it refuse to run against a database that is not the
+film's. `fresh: yes` runs it again before a scene that needs a clean start.
 
 Data that looks like test data is refused on camera (F2–F4). `allow:` is only
 for a word that is real in this product (a clinic's "Blood test").
@@ -151,13 +160,18 @@ edit".
 | Code | Refused when |
 |---|---|
 | F1 | a step failed, or a `see:` text never showed |
-| F2 | the text looks like test data |
+| F2 | the text looks like test data (`foo`, `UAT`, `Test User`, `test1`; not "Blood test" or "20 bar") |
 | F3 | a raw id shows |
 | F4 | a placeholder shows (`{{…}}`, `${…}`, `%s`) |
 | F5 | an error surfaced: a page error, a 5xx, or an alert that says error |
 | F6 | a spinner stays on screen |
 | F7 | a caption quotes a text that is not on screen |
 | F8 | a caption holds a `never say` word |
+
+A name the runner cannot find comes back with the names that are on screen:
+pick the right one. A step named like two things on screen goes to the one in
+the open dialog. `check` already warns about a `fill:` value or a caption
+that F2–F4 would refuse.
 
 What to do:
 

@@ -1,9 +1,12 @@
 # Plan: a video of each phase (`gsdt-film`) and the project's personas
 
-Status: agreed 2026-12-21. Built: part 1a (the personas file, the film file, the
-lint, `gsdt-personas`, `gsdt-film init|check|status`, `run` up to the runner),
-part 1b (the runner, `src/film-run.ts`), the skill `gsdt-film` and the user docs.
-Not released.
+Status: fix round after the first real try. Agreed 2026-12-21. Built: part 1a
+(the personas file, the film file, the lint, `gsdt-personas`, `gsdt-film
+init|check|status`, `run` up to the runner), part 1b (the runner,
+`src/film-run.ts`), the skill `gsdt-film` and the user docs; then the fixes
+from filming a real app (F2 made precise, one story for `--scene` runs, F1
+names what is on screen, the init stub, the larger frame, the film dir's
+marker). Not released.
 
 ## The problem
 
@@ -105,7 +108,9 @@ have personas" (`missing` → `stub` → `ok`).
 
 Command `gsdt-personas`: `init` (the stub; needs `.planning/`; never over a
 filled file), `status [--json]` (the state, the people, the counts). Exit 1
-refused, 64 usage.
+refused, or `status` found problems in the file (two people with one name, a
+person with no role); a state (`missing`, `stub`) is not a failure, as with
+`gsdt-stack status`; 64 usage.
 
 ## 2. The film file
 
@@ -168,8 +173,12 @@ start: /rooms
   side; a step for the second is written `- [Karim] click: Approve`; a step with
   no name is the first's). `start:` the path the scene opens (per persona:
   `start[Karim]: /approvals`). `fresh: yes` runs the seed again before this
-  scene; by default the seed runs once per video. `at:` a viewport width
-  (default the desktop pane).
+  scene; by default the seed runs once per video. `at:` a viewport width.
+  One pane: by default 1280 wide with the pane's aspect ratio (1280x730),
+  scaled UP to the 1560x890 pane (lanczos), so the app shows ~22% larger;
+  `at:` is scaled to fit the pane, never above 1.5x, and a narrower width (a
+  phone, 375) is not stretched: it keeps the default's height and scale,
+  centred. Two panes keep 1180x1000 shown at 940x796.
 - Steps: the walk's words (`click:`, `fill:`, `select:`, `press:`, `see:`) and
   three of the film's own: `say: <caption>` (shown while the next steps run,
   and held long enough to read), `go: <path>`, `hold: <ms>`. A scene id is its
@@ -197,8 +206,8 @@ Per video part: the seed, then per scene:
 
    | Code | Refused when |
    |---|---|
-   | F1 | a step could not be done, or a `see:` text never showed |
-   | F2 | visible text looks like test data: `test`, `foo`, `bar`, `lorem`, `asdf`, `example.com`, `TODO`, `undefined`, `NaN`, `[object Object]` as whole words (`null` only as a whole cell) |
+   | F1 | a step could not be done, or a `see:` text never showed; a name not found comes back with up to 5 names that are on screen for that kind of step, nearest first (`nearestNames`) |
+   | F2 | visible text looks like test data: the markers `foo`, `foobar`, `baz`, `lorem ipsum`, `asdf`, `qwerty`, `dummy`, `example.com`, `[object Object]`, `undefined`, `NaN`, `TODO`, `UAT` anywhere (the last three in that case only); `test` only where it looks like data, not language — a line or cell that is just test (`Test 2`), a token glued to digits or separators (`test1`, `qa.test@…`), or `Test` and a placeholder noun (`Test User`) — so "Blood test" and "20 bar" pass; `null` only as a whole cell |
    | F3 | a raw id is visible: a UUID, or 24+ hex characters |
    | F4 | a placeholder is visible: `{{…}}`, `${…}`, `%s` |
    | F5 | an error surfaced: a page error, a response of 500 or more, or a visible alert whose text has `error`, `failed` or `went wrong` — unless a `see:` of the scene names that text (an "other case" that shows a refusal on purpose; once named it stays excused for the scene, so the steps after the `see:` pass too). A page error or a 5xx is never excused |
@@ -206,7 +215,10 @@ Per video part: the seed, then per scene:
    | F7 | a caption quotes `"text"` that is not on screen while it is shown |
    | F8 | a caption holds a `never say` word (also refused by the lint, before a browser opens) |
 
-   `allow:` lifts F2–F4 for one text. A refused scene is not joined; the video
+   `allow:` lifts F2–F4 for one text. When a step's name matches several
+   visible elements and a dialog is open (`dialog[open]`, `role="dialog"`,
+   `aria-modal="true"`), the runner takes the one in the topmost dialog (the
+   UI check keeps its own rule). A refused scene is not joined; the video
    is made from the scenes that passed and the result says which were left
    out. Nothing is "fixed in the edit". The checks are pure functions in
    `src/film-checks.ts`; the page is read by a small collector (the body's
@@ -236,7 +248,13 @@ Per video part: the seed, then per scene:
 Output: `<film dir>/<NN> <title>.mp4`, `<NN> <title> - other cases.mp4`, raw
 scenes and sheets in `<film dir>/.raw/`. The film dir is `.gsd.conf` `film_dir`,
 else `~/Movies/<repo>-journeys` when `~/Movies` exists, else
-`~/Videos/<repo>-journeys`. It must be outside the repo.
+`~/Videos/<repo>-journeys`. It must be outside the repo. The runner leaves a
+marker file `.gsdt-film` in it when it first writes there; a folder that
+already has files and no marker (videos made another way) gets one line
+before filming — `⚠ <dir> already has files this command did not make —
+videos go there too (film_dir in .gsd.conf changes it)` — and the run goes
+on. It never deletes or renames a file it did not make. `status` shows the
+film dir.
 
 Safety: `url:` must be this machine (`acceptUrlLocal`); anything else is exit
 3 `reason=remote`, with no flag to lift it in this version. The seed runs in
@@ -252,7 +270,14 @@ removed on every path, also on SIGINT/SIGTERM.
 take and the earlier takes (`.raw/<P>/<id>.mp4`) of the part's other scenes
 that the result file lists as filmed; a scene filmed earlier whose take is
 gone is left out with that reason. Without `--scene` every scene of the
-part(s) is filmed again. A part with no scene that passed makes no video (an
+part(s) is filmed again. The run's summary prints this run's scenes first
+(`✔` / `✖`); the scenes it did not film are one line per group at most —
+`from earlier takes: …`, `still left out from an earlier run: <id> (F2), …`,
+`not filmed yet: …` — never a `✖`. The last line and `gsdt-film status` use
+the same words, from one function (`filmResultSummary`): `clean
+(runner-checked)` when every scene of every part of the film file is filmed,
+whatever order the runs came in, else `incomplete — <why>` (`Other cases not
+filmed yet`, `1 scene left out (<id>)`). A part with no scene that passed makes no video (an
 older one is left in place, and the run says so).
 
 Result file `<P>-FILM-RESULT.md` in the phase folder (written by the runner
@@ -262,7 +287,8 @@ file), one line per scene (`filmed <seconds>` / `left out — <code>: <why>`),
 the two video paths and their lengths. It never carries a secret, and a
 `{env:…}` value is redacted from every line. A run merges with the earlier
 result (`filmResultMerge`): the scenes and video of a part it did not run are
-kept; `status: clean` only when every scene of the film is filmed. A run that
+kept; `status: clean` only when every scene of the film is filmed (the state
+is read from the scenes, not from this line). A run that
 stops after it started (`seed`, `ffmpeg`, `crash`) writes `status: error` with
 its `reason:` and keeps the earlier scenes and videos; the pre-flight reasons
 write nothing.
@@ -273,9 +299,10 @@ The result file's shape (`filmResultText` / `filmResultParse` in
 `video:` path and its `length:` in seconds, and one `- <scene id>: filmed
 <seconds>` or `- <scene id>: left out — <code>: <why>` line per scene.
 
-Exit codes: 0 every scene of the run filmed (the part(s) it ran; the result's
-status can still be `incomplete` when a part it did not run was never
-filmed); 1 a scene was left out, or the lint found a problem (nothing runs); 3
+Exit codes: the exit of a run is about the scenes filmed IN THIS RUN only — 0
+when each of them was filmed (the film can still be `incomplete` because of a
+scene or part this run did not film: the last line says so), 1 when one of
+them was left out, or the lint found a problem (nothing runs); 3
 `reason=…` could not run (`no-film`, `no-personas`, `no-playwright`,
 `no-ffmpeg`, `remote`, `env` (a `{env:NAME}` with no value: the names only),
 `seed`, `ffmpeg`, `crash`, `no-url`, `no-runner`); 64
@@ -286,13 +313,18 @@ the film file (`no-film`), then the lint's `no-personas`, `no-url` and `remote`
 `GSD_FILM_RUNNER` (an absolute path to a `.mjs` that exports `runFilm`) swaps
 the runner, for tests; a path that is not one is `reason=no-runner`.
 
-Other subcommands: `init [<N>]` (the stub of the film file, with the phase's
-jobs (`## Tasks` of `<P>-LAYOUT.md`) as the Main scenes and its worked examples
-(`EX-<n>` of `<P>-SPEC.md`) as the Other cases scenes, each with only a title,
-`as:` (the first person of the personas) and `start:`; with none, one
-placeholder scene per part), `check [<N>]` (the lint, no browser; exit 1 with
-the problems; a warning, such as a scene with no `say:`, does not fail it),
-`status [<N>] [--json]`. It never commits.
+Other subcommands: `init [<N>]` (the stub of the film file: the layout's own
+`## Sign in` as a real `## Sign in: <first persona>` block with its `start:`,
+steps and `{env:…}` names (else a generic example in the comment); the phase's
+jobs (`## Tasks` of `<P>-LAYOUT.md`) as the Main scenes, each with only a
+title, `as:` (the first person of the personas) and `start:`; its worked
+examples (`EX-<n>` of `<P>-SPEC.md`) as a comment list to pick from, each cut
+to 100 characters, then one placeholder scene under Other cases; the header
+comment says where the default `url:` comes from), `check [<N>]` (the lint, no
+browser; exit 1 with the problems; a warning, such as a scene with no `say:`,
+or a scene's `fill:`/`select:` value, caption or `story:` that F2–F4 would
+refuse on camera, does not fail it), `status [<N>] [--json]` (always 0). It
+never commits.
 
 ## 4. The flow step (part 2)
 
@@ -338,6 +370,9 @@ captions translated by the agent into `<P>-FILM.<version>.md`.
   skips without either (`GSD_TEST_REQUIRE_BROWSER=1` fails without a browser,
   `GSD_TEST_REQUIRE_FFMPEG=1` without ffmpeg). One clean film (two parts, a
   sign-in with a secret, two personas, the seed; both mp4s 1920x1080 and as
-  long as the card plus the scenes), one scene per bad-take code F1–F7, a
-  `--scene` retake, a failing seed, no Playwright. `GSDT_FILM_PACE=fast`
+  long as the card plus the scenes), one scene per bad-take code F1–F7 (F1
+  with the names on screen), a `--scene` retake of a scene that passed while
+  another was left out (exit 0, one "still left out" line, the same words as
+  `status`), a name matched by a page button and a dialog button (the dialog's
+  is clicked), a failing seed, no Playwright. `GSDT_FILM_PACE=fast`
   keeps it short.
