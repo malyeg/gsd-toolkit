@@ -238,6 +238,21 @@ The know-how lives in the `gsdt-quality` skill, loaded one part at a time with `
 | The audit: the same test with no phase step and no gate, for a closed phase or an app with no phase: `audit --phase <N>`, `audit <file> --reqs <reqs-file>`, `audit --phase <N> <file>` (a LAYOUT-shaped page file, as for `gsdt-ui walk`). Fresh pictures first, then the same pipeline. `--out <dir>` (default a new temp folder, never inside the repo): `ACCEPTANCE.md`, `ACCEPTANCE-TESTS.md`, `FIXES.md` (one item per fail, for `gsdt-batch --file` or `gsdt-idea`), `pictures/`, `walk/`. It writes to the app: a `url:` that is not this machine needs `--remote`. `--reviewer` picks the reviewer only outside a set-up repo (default: the other agent than the session's, `codex` when not known; with `--from` it names the helper). Exit 0 = it ran, also with fails; 3 `reason=…` = it could not run; 64 usage. Nothing reads an audit | `gsdt-accept audit`, `src/accept.ts` (`acceptAuditInputs`, `acceptFixesText`, `acceptUrlLocal`), `src/commands/ui.ts` (`pagesWalk`) |
 | The know-how: the builder's side (a fail, the owner's yes, the fallback helper), how a business owner tests (the rule, then the way it most often goes wrong; `UAT` data; names the screen shows; never "it probably works"; unclear when the pictures do not settle it), and the audit | `skills/gsdt-domain` (accept) |
 
+## 6d. A video of each phase ([plan-film.md](plan-film.md))
+
+| Feature | Where |
+|---|---|
+| One personas file per project, `.planning/PERSONAS.md`: `## People` (`- <Name>: <role> — jobs: …; device: …; language: …`), `## World` (real-looking places, records, values), `## Rules` (prose, and `- never say: <word>, <word>`). The agent drafts it; nobody approves it. States: missing → stub → ok. No secrets | `src/personas.ts` |
+| `gsdt-personas init` (the stub; never over a filled file), `status [--json]` (the people, the counts, each problem with its line) | `gsdt-personas` |
+| One film file per phase, `<P>-FILM.md`: header keys (`title:`, `url:`, `seed:`, `app:`, `allow:`), `## Sign in: <Name>`, `## Main` and `## Other cases` with `### Scene:` blocks (`as:`, `start:`, `fresh:`, `at:`) in the walk's step words plus `say:`, `go:`, `hold:` | `src/film.ts` |
+| `gsdt-film init [<N>]` (the stub, with the phase's jobs and worked examples as scenes; never over a film file), `check [<N>]` (the lint with no browser, every problem with its line), `status [<N>] [--json]` (read-only). Never commits | `gsdt-film` |
+| `gsdt-film run [<N>] [--part main\|other] [--scene <id>]`: plays each scene in headless Chromium of the project's Playwright (never the user's browser), a persona per browser context, sign-in off camera, the seed before each video; `--scene` films one scene again and joins it with the earlier takes. Only an app on this machine | `src/film-run.ts` |
+| The bad-take checks after every step, by reading the page: F1 a step failed, F2 test-looking data, F3 a raw id, F4 a placeholder, F5 an error, F6 a spinner that stays, F7 a caption quoting what is not on screen, F8 a `never say` word. A refused scene is left out, never fixed in the edit; `allow:` lifts F2–F4 for one real text | `src/film-checks.ts` |
+| The videos: a 1920x1080 mp4 per part (an opening card, then the scenes, with the title, the pane, the caption bar), one tile sheet per video for the one look. Output in `film_dir` (`.gsd.conf`), else `~/Movies/<repo>-journeys`, else `~/Videos/<repo>-journeys`; never inside the repo | `src/film-compose.ts` |
+| `<P>-FILM-RESULT.md`: `status: clean \| incomplete \| error`, the scenes filmed or left out with the code, the video paths. Written by the runner only; a `{env:NAME}` value never reaches it. "Clean (runner-checked)", never "approved" | `src/film.ts` |
+| `.gsd.conf` `film = off`: the phase has no film step | `src/film.ts` |
+| The know-how: the people first, the film file, captions, data, what to do with each bad-take code (fix the file, or report the bug), the one look, cost rules | `skills/gsdt-film` |
+
 ## 7. AI providers
 
 | Feature | Where |

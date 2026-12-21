@@ -1,8 +1,9 @@
 # Plan: a video of each phase (`gsdt-film`) and the project's personas
 
 Status: agreed 2026-12-21. Built: part 1a (the personas file, the film file, the
-lint, `gsdt-personas`, `gsdt-film init|check|status`, `run` up to the runner)
-and part 1b (the runner, `src/film-run.ts`). Not released.
+lint, `gsdt-personas`, `gsdt-film init|check|status`, `run` up to the runner),
+part 1b (the runner, `src/film-run.ts`), the skill `gsdt-film` and the user docs.
+Not released.
 
 ## The problem
 

@@ -128,6 +128,8 @@ rc=1
 -> <W>/pkg/bin/gsdt-doctor
 ### ibin/gsdt-domain
 -> <W>/pkg/bin/gsdt-domain
+### ibin/gsdt-film
+-> <W>/pkg/bin/gsdt-film
 ### ibin/gsdt-finish
 -> <W>/pkg/bin/gsdt-finish
 ### ibin/gsdt-flow-next
@@ -142,6 +144,8 @@ rc=1
 -> <W>/pkg/bin/gsdt-migrate
 ### ibin/gsdt-notify
 -> <W>/pkg/bin/gsdt-notify
+### ibin/gsdt-personas
+-> <W>/pkg/bin/gsdt-personas
 ### ibin/gsdt-planning-merge
 -> <W>/pkg/bin/gsdt-planning-merge
 ### ibin/gsdt-planning-repair

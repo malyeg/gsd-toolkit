@@ -1356,6 +1356,30 @@ describe('gsdt-stack — the tech stack, the owner\'s choice: the skill matches 
   });
 });
 
+describe('gsdt-film and gsdt-personas — a video of each phase: the skill matches the commands', () => {
+  it('every form, flag, exit word and env name the skill names is in --help', () => {
+    const sk = read(path.join(PKG, 'skills/gsdt-film/SKILL.md'));
+    has('its name', sk, /^name: gsdt-film$/m);
+    hasnt('provider-neutral: no literal Skill() calls', sk, 'Skill(');
+    ok('the skill is under 12 KiB', Buffer.byteLength(sk) < 12 * 1024);
+    const hf = gsdt('gsdt-film', ['--help']).stdout;
+    const hp = gsdt('gsdt-personas', ['--help']).stdout;
+    const forms = ['gsdt-film init [<N>]', 'gsdt-film check [<N>]', 'gsdt-film run [<N>] [--part main|other] [--scene <id>]', 'gsdt-film status [<N>] [--json]'];
+    for (const c of forms) has(`the skill names ${c}`, sk, c);
+    for (const c of ['gsdt-film init [<N>]', 'gsdt-film check [<N>]', 'gsdt-film status [<N>] [--json]', 'gsdt-film run [<N>] [--part main|other] [--scene <id>]']) has(`--help names ${c}`, hf, c);
+    for (const c of ['gsdt-personas init', 'gsdt-personas status [--json]']) { has(`the skill names ${c}`, sk, c); has(`gsdt-personas --help names ${c}`, hp, c); }
+    for (const w of ['no-film', 'no-personas', 'no-url', 'remote', 'no-ffmpeg', 'env', 'no-playwright', 'seed', 'ffmpeg', 'crash', 'no-runner']) { has(`the skill names reason ${w}`, sk, w); has(`--help names reason ${w}`, hf, w); }
+    for (const e of ['GSDT_FILM_URL', 'GSDT_FILM_PART', 'GSDT_FILM_SCENE']) has(`the skill names ${e}`, sk, e);
+    for (const f of ['--part', '--scene', '--json', '--repo', 'film_dir', '{env:NAME}', 'fresh: yes', 'allow:', 'never say:', 'PERSONAS.md', '-FILM.md']) has(`the skill names ${f}`, sk, f);
+    for (const f of ['--part', '--scene', '--json', '--repo', 'film_dir']) has(`--help names ${f}`, hf + hp, f);
+    for (const k of ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8']) has(`the skill names ${k}`, sk, k);
+    for (const k of ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7']) has(`--help names ${k}`, hf, k);
+    has('never "approved"', sk, 'clean (runner-checked)');
+    has('the worktrees skill lists gsdt-film', read(path.join(PKG, 'skills/gsdt-worktrees/SKILL.md')), '| `gsdt-film` |');
+    has('the worktrees skill lists gsdt-personas', read(path.join(PKG, 'skills/gsdt-worktrees/SKILL.md')), '| `gsdt-personas` |');
+  });
+});
+
 describe('gsdt-accept — the owner test: the skills match the command', () => {
   it('every form the skills name is in --help', () => {
     const sk = skillAll('gsdt-domain');
