@@ -59,8 +59,10 @@ since the last owner's yes it records nothing, prints what is left and exits
 `gsdt-ui check` on changed code whose last judged build still had something
 open and no repair line records it itself, marked `not asked first`, so a
 skipped command cannot hide a round. The owner's yes ends the count.
-`gsdt-flow-next` gives `ui-look`, `ux-audit` and `ui-check` a `stop=` when the
-allowance is used and something judged is open. The gate stays open: the limit
+`gsdt-flow-next` gives `ui-look` and `ux-audit` a `stop=` when the allowance is
+used, both reports of the build are finished and something is open. A failed
+machine check gets no stop: making it pass finishes the repair already counted,
+and it is not a judgment (Codex asked for one in the code review; declined). The gate stays open: the limit
 never closes a step. Work that is only stale or unanswered goes on.
 
 **3. A full audit at most twice.** Each full audit adds a line

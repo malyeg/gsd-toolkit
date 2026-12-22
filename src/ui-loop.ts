@@ -8,7 +8,7 @@ import { inspectReview, openRow, putOffRow, reviewRequired, settledText } from '
 import { domainToday } from './domain.ts';
 import { frontmatterValues } from './planning.ts';
 import { relUnder } from './spawn.ts';
-import { uiAgree, uiCheckState, uiFm, uiLookAnswers, uiLookState } from './ui.ts';
+import { uiAgree, uiCheckState, uiFm, uiGates, uiLookAnswers, uiLookState } from './ui.ts';
 
 /** repair rounds, and gap rounds, before the owner chooses */
 export const ROUND_LIMIT = 2;
@@ -20,6 +20,7 @@ const text = (f: string): string => {
     return '';
   }
 };
+const uiFieldLine = (t: string, key: string): string => new RegExp(`^${key}:(.*)$`, 'm').exec(t)?.[1]?.trim() ?? '';
 const auditRows = (dir: string, p: string): string[] =>
   (text(`${dir}/${p}-UX-AUDIT.md`).split(/^## Findings[ \t]*$/m)[1] ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
 /** the bad look lines of the current capture: [`/rooms 375 R3`, what was written]; a later answer to the same line wins */
@@ -29,16 +30,18 @@ function badLines(dir: string, p: string): [string, string][] {
   const last = new Map<string, [string, string]>();
   for (const a of uiLookAnswers(f)) {
     const [page, w, id, verdict, ...rest] = a.split('|');
+    if (Buffer.byteLength(rest.join('|'), 'utf8') < 3) continue; // no answer, as in uiLookState
     last.set(`${page} ${w} ${id}`, [verdict ?? '', rest.join('|')]);
   }
   return [...last].filter(([, [verdict]]) => verdict === 'bad').map(([k, [, said]]) => [k, said]);
 }
 
-/** what the look and the live audit left open on the checked build, one short line each */
+/** what the look and the live audit left open on the checked build, one short line each; an audit of another build says nothing about it */
 export function openItems(dir: string, p: string): string[] {
+  const audited = uiFieldLine(text(`${dir}/${p}-UX-AUDIT.md`), 'capture') === uiFm(`${dir}/${p}-UI-CHECK.md`, 'capture');
   return [
     ...badLines(dir, p).filter(([, said]) => !settledText(said)).map(([k, said]) => `${k}: ${said}`),
-    ...auditRows(dir, p).filter(openRow).map((r) => r.split('|').slice(0, 4).map((c) => c.trim()).join(', ')),
+    ...(audited ? auditRows(dir, p) : []).filter(openRow).map((r) => r.split('|').slice(0, 4).map((c) => c.trim()).join(', ')),
   ];
 }
 
@@ -91,10 +94,18 @@ export function recordUnasked(repo: string, dir: string, p: string): boolean {
   recordRepair(dir, p, 'not asked first');
   return true;
 }
-/** the owner's stop for a step with something open, '' while a repair may start */
-export function repairStop(dir: string, p: string, n: string): string {
+/** why a repair cannot start yet: both reports of the checked build come first, so one repair covers everything; '' = ready */
+export function repairWaits(repo: string, dir: string, p: string, n: string): string {
+  const look = uiLookState(repo, dir, p);
+  if (look !== 'bad' && look !== 'complete') return `finish the look first (${look}), so one repair covers everything: gsdt-ui look ${n}`;
+  const audit = reviewRequired(dir, p) && uiGates(repo) !== 'off' ? inspectReview(repo, dir, p, 'audit') : null;
+  if (audit !== null && audit.problem !== '' && !audit.finding) return `finish the live audit of this build first, so one repair covers everything: ${audit.problem}`;
+  return '';
+}
+/** the owner's stop for a step with something open, '' while a repair may start or a report is not finished */
+export function repairStop(repo: string, dir: string, p: string, n: string): string {
   const open = openItems(dir, p);
-  if (open.length === 0 || repairsUsed(dir, p) < ROUND_LIMIT || repairRecorded(dir, p)) return '';
+  if (open.length === 0 || repairsUsed(dir, p) < ROUND_LIMIT || repairRecorded(dir, p) || repairWaits(repo, dir, p, n) !== '') return '';
   return `${ROUND_LIMIT} repair rounds are used. Change nothing. Show the owner what is left, in plain words, each with your pick — ${open.join('; ')}. `
     + `For each: one more round (gsdt-ui repair ${n} --by "<who: their words>"), a to-do when this phase did not cause it and it is not critical, or accept it. Only on the owner's word`;
 }
@@ -113,7 +124,7 @@ export function uiAgreeLate(repo: string, dir: string, p: string): boolean {
   const status = uiFm(`${dir}/${p}-VERIFICATION.md`, 'status');
   if (status !== 'passed' && status !== 'human_needed') return false;
   const agreed = uiAgree(repo, dir, p, true);
-  if (agreed.open && agreed.state !== 'changed') return false;
+  if (agreed.state !== 'ok' && agreed.state !== 'changed') return false;
   const review = reviewRequired(dir, p) ? inspectReview(repo, dir, p, 'validate') : null;
   if (review !== null && review.problem !== '' && !review.specOnly) return false;
   return agreed.open || (review !== null && review.problem !== '');
@@ -128,7 +139,7 @@ export function uiAgreeLate(repo: string, dir: string, p: string): boolean {
 export function gapRounds(repo: string, dir: string, p: string): number {
   const rel = relUnder(repo, dir);
   const report = `${rel}/${p}-VERIFICATION.md`;
-  const log = git(repo, ['--literal-pathspecs', 'log', '--reverse', '--format=@%H', '--name-status', '--no-renames', '--', rel]);
+  const log = git(repo, ['-c', 'core.quotePath=false', '--literal-pathspecs', 'log', '--reverse', '--format=@%H', '--name-status', '--no-renames', '--', rel]);
   if (log.status !== 0) return 0;
   const isGapPlan = (t: string): boolean => frontmatterValues(t.split('\n')).get('gap_closure') === 'true';
   let rounds = 0;

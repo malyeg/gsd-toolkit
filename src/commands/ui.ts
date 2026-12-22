@@ -58,7 +58,7 @@ import {
   uxRules,
 } from '../ui.ts';
 import type { TaskDef } from '../ui.ts';
-import { openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, ROUND_LIMIT } from '../ui-loop.ts';
+import { openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
 import { preserveApproval, saveGallery } from '../gallery.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
 
@@ -332,7 +332,7 @@ function run(argv: string[]): number {
         OUT = args[++i] as string;
         break;
       case '--waive':
-        if (args.length - i < 2 || args[i + 1] === '') die('--waive needs a reason');
+        if (args.length - i < 2 || (args[i + 1] as string).trim() === '') die('--waive needs a reason');
         WAIVE = args[++i] as string;
         waiving = true;
         break;
@@ -355,6 +355,7 @@ function run(argv: string[]): number {
   if (waiving && sub !== 'approve') die('--waive goes with approve');
   if (OUT !== '' && sub !== 'walk') die('--out goes with walk');
   if (byGiven && sub !== 'agree' && sub !== 'screens' && sub !== 'repair') die('--by goes with agree, screens or repair');
+  if (sub === 'repair' && byGiven && !/[\p{L}\p{N}]/u.test(BY)) usageDie('--by needs who said it, in their words: --by "<who: their words>"');
   if (sub === 'agree' && !byGiven) usageDie('agree needs the user\'s yes: gsdt-ui agree [<N>] --by "<who: their words>"');
   if (sub === 'screens' && ANSWER === '') usageDie('screens needs the answer: gsdt-ui screens [<N>] yes|no [--by "<who: their words, or where it is written>"]');
   const top = git(REPO !== '' ? REPO : process.cwd(), ['rev-parse', '--show-toplevel']);
@@ -494,12 +495,12 @@ function run(argv: string[]): number {
     const dir = git(repoDir, ['rev-parse', '--absolute-git-dir']);
     if (dir.status !== 0) throw new Error('could not locate the worktree Git directory');
     const shown = path.join(chomp(dir.stdout), `gsdt-shown-gallery-${P}`);
-    const reviewedGallery = gallery.record + '\n' + domainHashFile(path.join(PD, P + '-UI-REVIEW.md'));
+    const reviewedGallery = gallery.record + '\n' + domainHashFile(path.join(PD, P + '-UI-REVIEW.md')) + (putOffDigest(PD, P) && '\n' + putOffDigest(PD, P));
     if (mode === 'show') writeFileSync(shown, reviewedGallery);
     if (mode === 'approve') {
       if (!isFile(shown)) throw new Error(`the reviewed gallery has not been shown. Run gsdt-ui sheet ${N} and ask for approval`);
       if (readFileSync(shown, 'utf8') !== reviewedGallery) {
-        throw new Error(`the gallery changed since it was shown. Show gsdt-ui sheet ${N} and ask for approval again`);
+        throw new Error(`the gallery changed since it was shown (its pictures, its reviews or the list of what was left out of this phase). Show gsdt-ui sheet ${N} and ask for approval again`);
       }
     }
     return gallery;
@@ -891,15 +892,13 @@ function run(argv: string[]): number {
   function doRepair(): number {
     const state = uiCheckState(repoDir, PD, P);
     if (state !== 'passed') die(`the check is ${state}: a repair starts from a build that was checked and judged — run: gsdt-ui check ${N}`);
-    const look = uiLookState(repoDir, PD, P);
-    if (look !== 'bad' && look !== 'complete') die(`finish the look first (${look}), so one repair covers everything: gsdt-ui look ${N}`);
-    const audit = reviews ? inspectReview(repoDir, PD, P, 'audit') : null;
-    if (audit !== null && audit.problem !== '' && !audit.finding) die(`finish the live audit of this build first, so one repair covers everything: ${audit.problem}`);
+    const waits = repairWaits(repoDir, PD, P, N);
+    if (waits) die(waits);
     const open = openItems(PD, P);
     if (open.length === 0) die(`nothing is open in ${rel(LOOK_MD)}${reviews ? ` or ${path.basename(PD)}/${P}-UX-AUDIT.md` : ''}: no repair is needed`);
     const list = open.map((x) => `  - ${x}\n`).join('');
     if (!repairRecorded(PD, P)) {
-      const stop = byGiven ? '' : repairStop(PD, P, N);
+      const stop = byGiven ? '' : repairStop(repoDir, PD, P, N);
       if (stop) {
         err(`✖ ${stop}.\n${list}`);
         return 1;

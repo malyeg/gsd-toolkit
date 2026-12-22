@@ -59,7 +59,8 @@ export const openRow = (row: string): boolean => {
 /** a finding put off for later that the owner has to see */
 export const putOffRow = (row: string): boolean => cellsOf(row)[7] === 'later' && !minor(cellsOf(row)[1] ?? '');
 
-function findingsProblem(rows: string[], declared: string, pre: boolean): string {
+/** `others` = pass over the rows that block, to see whether everything else is in order */
+function findingsProblem(rows: string[], declared: string, pre: boolean, others = false): string {
   if (declared === 'none' && !rows.length) return '';
   if (declared !== 'listed' || !rows.length) return 'set findings: none or findings: listed with one row per issue';
   const ids = new Set<string>();
@@ -72,6 +73,7 @@ function findingsProblem(rows: string[], declared: string, pre: boolean): string
       return 'malformed or duplicate finding in row ' + (ids.size + 1);
     }
     ids.add(id);
+    if (others && openRow(row)) continue;
     if (state === 'open' && !['low', 'suggestion'].includes(severity)) return `${id} is open (${severity}). Fix and retest or record the owner’s explicit exception`;
     if (state === 'later' && !outsideText(evidence)) return `${id} needs outside: why this phase did not cause it; to-do: where it is saved`;
     if (state === 'later' && severity === 'critical') return `${id} is critical: fix it, or record the owner’s explicit exception`;
@@ -236,13 +238,13 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   }
   const evidence = Object.keys(prompts).find(key => !meaningful(field(key)));
   const finding = findingsProblem(rows, field('findings'), pre);
-  if (specProblem) return result(specProblem, true, { specOnly: !evidence && !finding });
+  if (specProblem) return result(specProblem, true, { specOnly: !evidence && !finding && meaningful(field('comparison')) });
   if (evidence) return result('needs evidence for ' + evidence);
   if (pre && spec !== 'pending' && !meaningful(field('comparison'))) {
-    return result('needs comparison of the UI specification with the reviewed design', true, { specOnly: !finding });
+    return result('needs comparison of the UI specification with the reviewed design');
   }
   if (!pre && !meaningful(field('exploration'))) return result('needs evidence of unscripted exploration');
-  return result(finding, true, { finding: finding !== '' && rows.some(openRow) });
+  return result(finding, true, { finding: rows.some(openRow) && findingsProblem(rows, field('findings'), pre, true) === '' });
 }
 
 /** Create only on explicit request. A changed input must never erase prior findings. */

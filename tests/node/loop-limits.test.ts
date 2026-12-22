@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { gsdt, git, tmp, write } from './g1-helpers.ts';
-import { uiFixCheck, uiFixLook } from './ui-fixture.ts';
+import { uiFixAll, uiFixCheck, uiFixLook } from './ui-fixture.ts';
 import { inspectReview } from '../../src/design-review.ts';
-import { gapRounds, repairsUsed, uiAgreeLate } from '../../src/ui-loop.ts';
+import { gapRounds, putOffItems, repairsUsed, uiAgreeLate } from '../../src/ui-loop.ts';
 import { uiApprovalState, uiGate, uiLookState } from '../../src/ui.ts';
 
 const read = (f: string): string => readFileSync(f, 'utf8');
@@ -177,6 +177,8 @@ test('at the limit an unanswered look and a stale audit go on without the owner'
   assert.match(p.next(), /^step=ux-audit$/m);
   assert.doesNotMatch(p.next(), /^stop=.+$/m);
   uiFixLook(p.dir, '05', 'cap9', 'bad');
+  assert.doesNotMatch(p.next(), /^stop=.+$/m, 'the audit of this build is not done: gsdt-ui repair would refuse');
+  p.audit();
   assert.match(p.next(), /^stop=.*2 repair rounds/m);
 });
 
@@ -277,4 +279,80 @@ test('gap rounds are counted by the reports they answer, and the third is the ow
   assert.match(o, /^step=gaps$/m);
   assert.doesNotMatch(o, /^run=.+$/m);
   assert.match(o, /^stop=.*2 gap rounds/m);
+});
+
+test('code review: the sheet shown before a finding was put off does not cover it', () => {
+  const p = built();
+  write(p.file('UI-REVIEW'), '---\ncapture: cap1\n---\n');
+  uiFixAll(p.dir, '05');
+  rmSync(p.file('UI-APPROVAL'));
+  p.audit();
+  assert.equal(p.ui('sheet').status, 0);
+  p.audit(row('U1', 'high', LATER));
+  const r = p.ui('approve');
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /again/);
+  assert.match(p.ui('sheet').out, /U1/);
+  assert.equal(p.ui('approve').status, 0);
+  assert.equal(uiApprovalState(p.dir, '05'), 'ok');
+});
+
+test('code review: a duplicate answer too short to count hides nothing', () => {
+  const p = built(false);
+  const f = p.file('UI-LOOK');
+  write(f, read(f).replace(/^- R1: .*$/m, '- R1: bad — clipped | text; outside: old layout; to-do: followup.md\n- R1: ok — x'));
+  assert.equal(uiLookState(p.repo, p.dir, '05'), 'complete');
+  assert.equal(putOffItems(p.dir, '05').length, 1);
+});
+
+test('code review: only a changed specification is agreed late', () => {
+  const p = built();
+  const f = p.file('DESIGN-REVIEW');
+  const clean = read(f);
+  write(f, clean.replace(/^comparison: .*$/m, 'comparison: pending'));
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false, 'the comparison was never written');
+  write(p.file('UI-SPEC'), 'Other words\n');
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false);
+  write(f, clean);
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), true);
+  rmSync(p.file('UI-AGREED'));
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false, 'an older phase with no agreement');
+  rmSync(p.file('UI-SPEC'));
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false);
+});
+
+test('code review: a repair needs every audit row in order, and a real word from the owner', () => {
+  const p = built();
+  p.audit(row('U1', 'high', 'open | pending'), row('U2', 'high', 'fixed | pending'));
+  assert.equal(p.ui('repair').status, 1);
+  assert.equal(repairsUsed(p.dir, '05'), 0);
+  write(p.file('UI-ROUNDS'), 'repair: 1 | 2026-01-01 | c1 | x | - | U1\nrepair: 2 | 2026-01-01 | c2 | x | - | U2\n');
+  p.audit(row('U1', 'high', 'open | pending'));
+  assert.notEqual(p.ui('repair', '--by', '|').status, 0);
+  assert.equal(repairsUsed(p.dir, '05'), 2);
+  p.audit();
+  assert.notEqual(p.ui('approve', '--waive', '  ').status, 0);
+  assert.equal(repairsUsed(p.dir, '05'), 2);
+});
+
+test('code review: a finding of an older audit is not counted against a build nobody audited', () => {
+  const p = built();
+  p.audit(row('U1', 'high', 'open | pending'));
+  assert.equal(p.ui('repair').status, 0);
+  uiFixCheck(p.dir, '05', 'passed', 'cap2', 'other-code');
+  p.ui('check');
+  assert.equal(repairsUsed(p.dir, '05'), 1);
+});
+
+test('code review: gap rounds in a phase folder with letters outside ASCII', () => {
+  const repo = tmp('loops-u');
+  git(repo, 'init', '-q', '-b', 'develop');
+  const dir = repo + '/.planning/phases/05-shop-é';
+  for (const k of [1, 2]) {
+    write(`${dir}/05-VERIFICATION.md`, `---\nstatus: gaps_found\n---\n${k}\n`);
+    git(repo, 'add', '-A'); git(repo, 'commit', '-q', '-m', 'report');
+    write(`${dir}/05-0${k + 1}-PLAN.md`, '---\ngap_closure: true\n---\n');
+    git(repo, 'add', '-A'); git(repo, 'commit', '-q', '-m', 'plan');
+  }
+  assert.equal(gapRounds(repo, dir, '05'), 2);
 });

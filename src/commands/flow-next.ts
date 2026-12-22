@@ -809,7 +809,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (gstate.includes('|')) gstate = gstate.slice(0, gstate.indexOf('|'));
     const crel = `${relPd}/${P}-UI-CHECK.md`;
     // two repair rounds are used and something judged is open: the owner chooses (the gate itself stays open)
-    if ((gstep === 'ui-look' && gstate === 'bad') || (gstep === 'ux-audit' && inspectReview(REPO, pd, P, 'audit').finding)) rstop = repairStop(pd, P, N);
+    if ((gstep === 'ui-look' && gstate === 'bad') || gstep === 'ux-audit') rstop = repairStop(REPO, pd, P, N);
     if (gstep === 'ui-check') {
       switch (gstate) {
         case 'failed':
