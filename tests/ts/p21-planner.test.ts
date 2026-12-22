@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { arrange, checkPlan, mergePlan, phaseItems, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, usageOf } from '../../src/planner.ts';
+import { MAX, arrange, checkPlan, mergePlan, phaseItems, plannerPrompt, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, usageOf } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 
@@ -276,6 +276,20 @@ test('mergePlan: a revision carries only what changed', () => {
   assert.deepEqual(r2.risks.map((r) => [r.id, r.finding]), [['R1', 'new words'], ['R2', 'x']]);
 });
 
+test('mergePlan: a changed task alone replaces its task; a new id joins its plan; the plan around it stays', () => {
+  const first = arrange(good({ plans: [plan(), plan({ id: '2', title: 'Second', tasks: [task({ id: '2.1' }), task({ id: '2.2', name: 'Other' })] })] })).data;
+  const m = mergePlan(first, { ...good({ plans: [], risks: [], threats: [] }), tasks: [task({ id: '2.1', name: 'Fixed' }), task({ id: '1.2', name: 'New' })], drop_tasks: ['2.2'], drop_plans: [] } as Any);
+  assert.deepEqual(m.plans.map((p) => [p.title, p.tasks.map((t) => `${t.id} ${t.name}`)]), [['Give a discount at the till', ['01.1 Give a discount', '01.2 New']], ['Second', ['02.1 Fixed']]]);
+  const lost = mergePlan(first, { ...good({ plans: [] }), tasks: [task({ id: '9.1' })] } as Any);
+  assert.ok(checkPlan(arrange(lost).data, ctx()).some((x) => /9\.1.*no plan/.test(x)));
+});
+
+test('the prompts say the limits the checks hold', () => {
+  const p = plannerPrompt({ n: '2', title: 'x', roadmap: '', read: [], reference: [], items: [], facts: [], files: [], testCmd: '', typecheck: '', proven: [], tdd: true, replan: null });
+  for (const n of [MAX.tasks, MAX.files]) assert.match(p, new RegExp(`\\b${n} (tasks|files)`));
+  assert.match(p, /none: the phase has no ids/);
+});
+
 // ── the files ───────────────────────────────────────────────────────────────
 
 const META = { P: '02', dir: '02-discounts', phaseTitle: 'Discounts', core: '~/.claude/gsd-core', tdd: true, security: true, context: ['.planning/PROJECT.md', '.planning/phases/02-discounts/02-SPEC.md'], agreedPackages: '', ledger: null, oldLedgers: {} };
@@ -518,6 +532,7 @@ test('gsdt-plan: a check that fails goes back to the same session with only the 
   assert.equal(r.rc, 0, r.err + r.out);
   const c = r.calls[1];
   assert.equal(c.argv[c.argv.indexOf('--resume') + 1], 'plan-1');
+  assert.equal(c.argv[c.argv.indexOf('--json-schema') + 1], r.calls[0].argv[r.calls[0].argv.indexOf('--json-schema') + 1], 'another schema would drop the prompt cache');
   assert.match(c.stdin, /1\.1.*no check/);
   assert.ok(!c.stdin.includes('02-SPEC.md') && c.stdin.length < 2500, 'only the problems');
   assert.deepEqual(r.record.runs.map((x: Any) => [x.role, x.cost_usd]), [['planner', 0.5], ['fix', 0.2], ['critic', 0.1]]);

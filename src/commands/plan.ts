@@ -11,7 +11,7 @@ import { coreVersion } from '../core.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CRITIC_SCHEMA, PLAN_SCHEMA, REVISION_SCHEMA, answerPrompt, arrange, askClaude, checkPlan, criticPrompt, fixPrompt, insideRepo, lastCommit, ledgerOf, mergePlan, phaseItems, plannerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, threatIds, typecheckCmd } from '../planner.ts';
+import { CRITIC_SCHEMA, PLAN_SCHEMA, answerPrompt, arrange, askClaude, checkPlan, criticPrompt, fixPrompt, insideRepo, lastCommit, ledgerOf, mergePlan, phaseItems, plannerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, threatIds, typecheckCmd } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, PlanCtx, PlanData, RenderMeta, Seen } from '../planner.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
@@ -382,7 +382,7 @@ async function plan(a: Args): Promise<number> {
     let session = '';
     let seen: Seen | null = null;
     const turn = async (role: AiRun['role'], prompt: string): Promise<{ data: PlanData; run: AiRun }> => {
-      const r = await ask({ role, prompt, schema: role === 'planner' ? PLAN_SCHEMA : REVISION_SCHEMA, resume: session, seen });
+      const r = await ask({ role, prompt, schema: PLAN_SCHEMA, resume: session, seen });
       seen = r.seen;
       if (r.run.session !== 'unknown') session = r.run.session;
       return { data: r.data as PlanData, run: r.run };

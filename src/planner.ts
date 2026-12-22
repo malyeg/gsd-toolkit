@@ -28,7 +28,9 @@ export type NewPackage = { name: string; manager: string; why: string; task: str
 export type Answer = { finding: string; real: boolean; how: string; task: string };
 export type PlanData = {
   plans: OnePlan[]; risks: Risk[]; threats: Threat[]; new_packages: NewPackage[]; assumptions: string[]; out_of_scope: string[];
-  answers: Answer[]; drop_plans?: string[];
+  answers: Answer[];
+  /** only in a revision: changed tasks alone, and what goes away */
+  tasks?: PlanTask[]; drop_plans?: string[]; drop_tasks?: string[];
   /** what was not of the right type (set by arrange) */
   shape?: string[];
 };
@@ -39,6 +41,19 @@ const list = (items: unknown): object => ({ type: 'array', items });
 const obj = (properties: Record<string, unknown>): object => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const say = (description: string): object => ({ type: 'string', description });
 
+const TASK = obj({
+  id: say('"1.1", "1.2", …'),
+  name: S,
+  files: list(obj({ path: say('from the repo root'), change: { type: 'string', enum: ['create', 'modify', 'delete'] }, what: say('what this file gets') })),
+  read_first: { ...list(S), description: 'other files the builder must read before the change' },
+  test_first: say('the failing tests to write first: names, inputs, expected values, and why they fail today; "none: <why>" when no behaviour changes'),
+  action: say('the change: exact names, signatures, values, messages, edge cases, what to leave alone and why; no code block'),
+  creates: { ...list(S), description: 'new functions, types, flags, tables, routes' },
+  proves: list(obj({ ids: list(S), by: say('the test or check that proves these ids, by name') })),
+  checks: list(obj({ command: say('runs from the repo root, ends by itself, exits non-zero on failure'), fails_when: say('the signal in its output or exit code') })),
+  done: { ...list(S), description: '1 to 5 facts that can be checked' },
+  by_hand: { ...list(S), description: 'only what no command can check' },
+});
 const PLAN_PROPS = {
   plans: list(obj({
     id: say('"1", "2", …'),
@@ -47,19 +62,7 @@ const PLAN_PROPS = {
     depends_on: list(S),
     truths: { ...list(S), description: '2 to 6 things anyone can observe when the plan is done, with real values' },
     links: { ...list(obj({ from: say('file'), to: say('file'), via: S })), description: 'the connections that break first: 0 to 5' },
-    tasks: list(obj({
-      id: say('"1.1", "1.2", …'),
-      name: S,
-      files: list(obj({ path: say('from the repo root'), change: { type: 'string', enum: ['create', 'modify', 'delete'] }, what: say('what this file gets') })),
-      read_first: { ...list(S), description: 'other files the builder must read before the change' },
-      test_first: say('the failing tests to write first: names, inputs, expected values, and why they fail today; "none: <why>" when no behaviour changes'),
-      action: say('the change: exact names, signatures, values, messages, edge cases, what to leave alone and why; no code block'),
-      creates: { ...list(S), description: 'new functions, types, flags, tables, routes' },
-      proves: list(obj({ ids: list(S), by: say('the test or check that proves these ids, by name') })),
-      checks: list(obj({ command: say('runs from the repo root, ends by itself, exits non-zero on failure'), fails_when: say('the signal in its output or exit code') })),
-      done: { ...list(S), description: '1 to 5 facts that can be checked' },
-      by_hand: { ...list(S), description: 'only what no command can check' },
-    })),
+    tasks: list(TASK),
   })),
   risks: list(obj({
     id: say('"R1", "R2", …'),
@@ -83,8 +86,16 @@ const PLAN_PROPS = {
   out_of_scope: list(S),
   answers: { ...list(obj({ finding: say('its id'), real: { type: 'boolean' }, how: say('what changed in the plan, or why the finding is not real'), task: say('the task that handles it, or ""') })), description: 'one per finding you were given; [] when you were given none' },
 };
-export const PLAN_SCHEMA = obj(PLAN_PROPS);
-export const REVISION_SCHEMA = obj({ ...PLAN_PROPS, drop_plans: { ...list(S), description: 'ids of plans that go away' } });
+/**
+ * One schema for the plan and for its revisions: a resumed session with another schema loses its whole
+ * prompt cache (measured: 112k tokens written again for a one-line fix).
+ */
+export const PLAN_SCHEMA = obj({
+  ...PLAN_PROPS,
+  tasks: { ...list(TASK), description: 'only when you revise a plan: the changed or new tasks, whole; else []' },
+  drop_plans: { ...list(S), description: 'only when you revise: ids of plans that go away; else []' },
+  drop_tasks: { ...list(S), description: 'only when you revise: ids of tasks that go away; else []' },
+});
 export const CRITIC_SCHEMA = obj({
   findings: list(obj({ what: say('what breaks, is missed or is wrong, with the case that shows it'), where: say('path:line in the code, or the id in the spec'), severity: { type: 'string', enum: ['high', 'medium', 'low'] }, fix: say('the smallest change to the plan') })),
 });
@@ -283,6 +294,18 @@ function normal(d0: unknown): PlanData {
     if (typeof v !== 'string') shape.push(`${at} is not text`);
     return typeof v === 'string' ? v : '';
   };
+  const task = (x: unknown, a: string): PlanTask => {
+    const t = rec(x, a);
+    return {
+      id: tid(str(t, 'id')), name: flat(str(t, 'name')),
+      files: arr(t, 'files', `${a}.`, (y, b) => { const f = rec(y, b); return { path: str(f, 'path').trim().replace(/^\.\//, ''), change: str(f, 'change'), what: flat(str(f, 'what')) }; }),
+      read_first: arr(t, 'read_first', `${a}.`, text).map((s) => s.trim().replace(/^\.\//, '')), test_first: str(t, 'test_first').trim(), action: str(t, 'action').trim(),
+      creates: arr(t, 'creates', `${a}.`, text).map(flat),
+      proves: arr(t, 'proves', `${a}.`, (y, b) => { const q = rec(y, b); return { ids: arr(q, 'ids', `${b}.`, text).map((s) => s.trim()), by: flat(str(q, 'by')) }; }),
+      checks: arr(t, 'checks', `${a}.`, (y, b) => { const q = rec(y, b); return { command: str(q, 'command').trim(), fails_when: flat(str(q, 'fails_when')) }; }),
+      done: arr(t, 'done', `${a}.`, text).map(flat), by_hand: arr(t, 'by_hand', `${a}.`, text).map(flat),
+    };
+  };
   const d = rec(d0, 'the answer');
   const out: PlanData = {
     plans: arr(d, 'plans', '', (v, at) => {
@@ -292,18 +315,7 @@ function normal(d0: unknown): PlanData {
         depends_on: [...new Set(arr(p, 'depends_on', `${at}.`, text).map(pid))], truths: arr(p, 'truths', `${at}.`, text).map(flat),
         links: arr(p, 'links', `${at}.`, (x, a) => { const l = rec(x, a); return { from: str(l, 'from').trim(), to: str(l, 'to').trim(), via: flat(str(l, 'via')) }; }),
         wave: 0,
-        tasks: arr(p, 'tasks', `${at}.`, (x, a) => {
-          const t = rec(x, a);
-          return {
-            id: tid(str(t, 'id')), name: flat(str(t, 'name')),
-            files: arr(t, 'files', `${a}.`, (y, b) => { const f = rec(y, b); return { path: str(f, 'path').trim().replace(/^\.\//, ''), change: str(f, 'change'), what: flat(str(f, 'what')) }; }),
-            read_first: arr(t, 'read_first', `${a}.`, text).map((s) => s.trim().replace(/^\.\//, '')), test_first: str(t, 'test_first').trim(), action: str(t, 'action').trim(),
-            creates: arr(t, 'creates', `${a}.`, text).map(flat),
-            proves: arr(t, 'proves', `${a}.`, (y, b) => { const q = rec(y, b); return { ids: arr(q, 'ids', `${b}.`, text).map((s) => s.trim()), by: flat(str(q, 'by')) }; }),
-            checks: arr(t, 'checks', `${a}.`, (y, b) => { const q = rec(y, b); return { command: str(q, 'command').trim(), fails_when: flat(str(q, 'fails_when')) }; }),
-            done: arr(t, 'done', `${a}.`, text).map(flat), by_hand: arr(t, 'by_hand', `${a}.`, text).map(flat),
-          };
-        }),
+        tasks: arr(p, 'tasks', `${at}.`, task),
       };
     }),
     risks: arr(d, 'risks', '', (v, at) => { const r = rec(v, at); return { id: str(r, 'id').trim(), kind: str(r, 'kind'), finding: flat(str(r, 'finding')), where: flat(str(r, 'where')), task: tid(str(r, 'task')), dismissed: flat(str(r, 'dismissed')) }; }),
@@ -313,7 +325,10 @@ function normal(d0: unknown): PlanData {
     out_of_scope: arr(d, 'out_of_scope', '', text).map(flat),
     answers: arr(d, 'answers', '', (v, at) => { const r = rec(v, at); return { finding: str(r, 'finding').trim(), real: r.real === true, how: flat(str(r, 'how')), task: tid(str(r, 'task')) }; }),
   };
+  if (d.tasks !== undefined) out.tasks = arr(d, 'tasks', '', task);
   if (d.drop_plans !== undefined) out.drop_plans = arr(d, 'drop_plans', '', text).map(pid);
+  if (d.drop_tasks !== undefined) out.drop_tasks = arr(d, 'drop_tasks', '', text).map(tid);
+  if (Array.isArray(d.shape)) shape.push(...d.shape.filter((x) => typeof x === 'string')); // of a merged revision
   if (shape.length > 0) out.shape = shape;
   return out;
 }
@@ -357,12 +372,21 @@ export function arrange(d: PlanData): { data: PlanData; ordered: string[] } {
   }
 }
 
-/** A revision over the plan it revises: plans and risks by id; an empty list = unchanged. */
+/** A revision over the plan it revises: plans, single tasks and risks by id; an empty list = unchanged. */
 export function mergePlan(prev: PlanData, rev0: PlanData): PlanData {
   const rev = normal(rev0);
   const over = <T>(a: T[], b: T[], key: (x: T) => string): T[] => [...a.map((x) => b.find((y) => key(y) === key(x)) ?? x), ...b.filter((y) => !a.some((x) => key(x) === key(y)))];
   const drop = new Set(rev.drop_plans ?? []);
   const plans = over(prev.plans, rev.plans, (p) => p.id).filter((p) => !drop.has(p.id) || rev.plans.some((x) => x.id === p.id)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const shape = [...(rev.shape ?? [])];
+  const num = (t: PlanTask): number => Number(t.id.split('.')[1] ?? 0);
+  for (const id of rev.drop_tasks ?? []) if (!(rev.tasks ?? []).some((t) => t.id === id)) for (const [i, p] of plans.entries()) plans[i] = { ...p, tasks: p.tasks.filter((t) => t.id !== id) };
+  for (const t of rev.tasks ?? []) {
+    const i = plans.findIndex((p) => p.id === t.id.split('.')[0]);
+    const p = plans[i];
+    if (p === undefined) shape.push(`task ${t.id}: there is no plan ${t.id.split('.')[0]} to put it in`);
+    else plans[i] = { ...p, tasks: over(p.tasks, [t], (x) => x.id).sort((x, y) => num(x) - num(y)) };
+  }
   const whole = <T>(a: T[], b: T[]): T[] => (b.length > 0 ? b : a);
   const out: PlanData = {
     plans,
@@ -373,7 +397,7 @@ export function mergePlan(prev: PlanData, rev0: PlanData): PlanData {
     out_of_scope: whole(prev.out_of_scope, rev.out_of_scope),
     answers: over(prev.answers, rev.answers, (a) => a.finding),
   };
-  if (rev.shape !== undefined) out.shape = rev.shape;
+  if (shape.length > 0) out.shape = shape;
   return out;
 }
 
@@ -769,7 +793,7 @@ This is a second round. The current plans: ${o.replan.plans.join(', ')}. An inde
 ${findingList(o.replan.findings)}
 `}
 How to plan:
-1. The simplest plan that fully meets the spec. Reuse what the code has. No layer, option, file or package the spec does not need. One plan with 1 to 3 tasks is right for most phases; a second plan only for more work than that, or for parts that can be built side by side. Join steps that touch the same files.
+1. The simplest plan that fully meets the spec. Reuse what the code has. No layer, option, file or package the spec does not need. One plan with 1 to 3 tasks is right for most phases; a second plan only for more work than that, or for parts that can be built side by side. At most ${MAX.tasks} tasks a plan and ${MAX.files} files a task. Join steps that touch the same files.
 2. Facts, not guesses: open every file you name; check each function, signature, field, script, message and path in the code. The first task goes end to end through a thin slice when the change crosses layers.
 3. Look for what the change breaks before you decide: who calls or imports what changes; the same rule written in a second place (server and client, code and query, docs, seeds, exports); stored data written in an older shape (rows, files, settings, caches) and what happens to it; every way in that must check permission; tests, fixtures and facts that say the old behaviour and must change. Put each in \`risks\` with path:line, tied to a task or dismissed with a reason. Only what you saw in the code.
 4. \`action\` leaves no choice open and is as short as that allows: names, signatures, values, exact words of messages, order, edge cases, what must stay as it is. Do not repeat the spec; point at its ids.
@@ -782,7 +806,7 @@ ${fileList(o.files)}
 }
 
 export function fixPrompt(problems: string[]): string {
-  return `A program checked the plan. Fix these problems, looking at the code again where needed. Return only what changes: a changed plan whole (same id), changed or new risks, and empty lists for the rest; plans that go away in \`drop_plans\`.
+  return `A program checked the plan. Fix these problems, looking at the code again where needed. Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest.
 
 ${bullets(problems)}
 `;
@@ -800,7 +824,7 @@ ${o.plans}
 }
 
 export function answerPrompt(findings: Finding[]): string {
-  return `A second reader went through the plan and the code. Check each finding in the code yourself. Real: change the plan, in the smallest way. Not real: say why. Answer every id in \`answers\`. Return only what changes: a changed plan whole (same id), changed or new risks, and empty lists for the rest; plans that go away in \`drop_plans\`.
+  return `A second reader went through the plan and the code. Check each finding in the code yourself. Real: change the plan, in the smallest way. Not real: say why. Answer every id in \`answers\`. Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest.
 
 ${findingList(findings)}
 `;
