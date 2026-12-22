@@ -220,6 +220,52 @@ What to know when reading this:
   that today's planner writes beside its plan, and took points off for it.
 - Only the planning step is counted here, not the review and the replan.
 
+### Result of the build test (2026-12-22)
+
+"Who owes whom" was built from both plans of round 2 (drawn by lot), with the
+same model and the same steps, at most three tries per step. One feature, one
+build each, so this is a hint and not a proof.
+
+| | From today's plan | From our plan |
+|---|---|---|
+| Review, replan and first build | 63 min, $20.45 | 39 min, $13.81 |
+| Own check after the first build | 28 of 29, sent back | 14 of 14, passed |
+| Hidden check, first and last version | 22 of 22, 22 of 22 | 22 of 22, 22 of 22 |
+| New bugs, first version (two blind reviews) | critical 0 and 1, major 3 and 2, minor 0 and 0 | critical 0 and 0, major 2 and 2, minor 1 and 1 |
+| New bugs, last version (two blind reviews) | critical 0 and 1, major 2 and 2, minor 0 and 0 | critical 2 and 2, major 2 and 4, minor 1 and 1 |
+| The reviewer would ship, first version | no | yes, twice |
+| The reviewer would ship, last version | yes, twice | no |
+| Total until it stopped | 132 min, $44.99 | 165 min, $56.43 |
+| Where it stopped | building the third gap fix | agreeing the screens, fourth round |
+
+Neither build reached the end of the phase.
+
+- **The first build from our plan was as good or better**, cheaper and quicker.
+  The planner did not cause what came after.
+- **Both builds got stuck in a loop.** Today's plan has many small promises
+  (29, later 37), and each check found one more small gap, which got its own
+  plan. Our build passed that check and then went round the screen steps:
+  look, fix, design review, agree, check, look again. Those steps cost $42.62
+  of its $56.43.
+- **The screen loop made our build worse.** The helper that judged the screens
+  also changed the code each time, beyond the feature: a note of one paragraph
+  became three, and now tells people to finish an old payment list even when
+  the amounts have changed; a late error can show a bill's title after
+  signing out. It also fixed real bugs that were there before (a stale delete
+  could remove another bill; a double save made two bills).
+- The hidden check first failed 1 and 13 tests on our build. All were the
+  check misreading the page (a second copy of a note for screen readers, help
+  text that contains "pays", another wording of the Arabic heading). The
+  corrected check was run again on all four versions.
+- One minor bug counted against our last version (a preview script that does
+  not start) comes from files removed to keep the review blind.
+
+**What follows.** The rule set before the race stands: today's planner stays.
+The loops cost more than the planner saves, so they come first: a limit on
+rounds, small fixes checked only where they changed something, and fixes that
+go beyond the feature saved as to-dos. Then our planner learns to ask for more
+checks and races again.
+
 **Not in the trial:** SQLite, a new repository, automatic sizing, builders
 started by the engine, a new landing path, parallel scheduling.
 
