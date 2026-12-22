@@ -4,12 +4,15 @@
 // GSD_FILM_RUNNER). Runs in the checkout that has the phase folder: the phase's worktree, or any
 // checkout for a landed phase. Never commits. The format, the lint and the states are
 // src/film.ts; the personas src/personas.ts. Launcher: bin/gsdt-film -> src/launch.mjs film.
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { commandOnPath, confGet, isFile, phaseDir } from '../common.ts';
 import { Quit, cli, place, readText, say } from '../domain-cli.ts';
 import { specExamples } from '../domain.ts';
+import { filmRawKey, filmRawScene } from '../film-compose.ts';
+import { JOURNEYS_FILE, journeyProblems, journeySheet, journeyVideoName, journeysParse } from '../film-journey.ts';
+import type { Journey } from '../film-journey.ts';
 import {
   FILM_LOOK_BASE,
   FILM_SEED_DEFAULT,
@@ -38,7 +41,7 @@ import {
   filmVideoPath,
   filmWhat,
 } from '../film.ts';
-import type { Film, FilmJob, FilmLook, FilmPartKey, FilmProblem, FilmResult, FilmUrl } from '../film.ts';
+import type { Film, FilmJob, FilmLook, FilmPartKey, FilmProblem, FilmResult, FilmUrl, JourneyJob } from '../film.ts';
 import { FILM_VERSION_BASE, PERSONAS_FILE, personasRead, personasVersion, personasWhat } from '../personas.ts';
 import type { Personas, PersonasState } from '../personas.ts';
 import { relUnder } from '../spawn.ts';
@@ -49,7 +52,8 @@ export const HELP = `
 gsdt-film — a video of each phase: the main video and the "other cases"
 video, played by the people of .planning/PERSONAS.md, recorded in a real
 browser, for the client; the same videos again in other versions (another
-language, a dark look) when the project asks for them.
+language, a dark look) when the project asks for them; and journeys, one
+video joined from filmed scenes of several phases.
 
 The scenes are written in <P>-FILM.md in the phase folder: the walk's step
 words (click: fill: select: press: see:) plus say: <caption>, go: <path>
@@ -69,13 +73,19 @@ Usage:
                            in <P>-FILM.md and in every version file
   gsdt-film status [<N>] [--json]
                            the state, the scenes, the result of each, the
-                           videos, and each version's state (read-only)
+                           videos, and each version's state (read-only);
+                           with no <N> outside a phase worktree: the journeys
   gsdt-film run [<N>] [--part main|other] [--scene <id>] [--version <name>]
                            check, then film: every part and scene, or one
                            part, or one scene (its id: the title in lower
                            case with dashes); the base video, then each
                            version in the order of versions:; --version
                            films one (base = only the default video)
+  gsdt-film journey [<name>] [--version <name>] [--list]
+                           join the filmed scenes of each journey of
+                           .planning/FILM-JOURNEYS.md (or the one named)
+                           after a new opening card: <film dir>/<name>.mp4;
+                           --list: each journey, its scenes, filmed or not
 
   <N>      the phase (default: the phase of this phase-<N>-* worktree). A
            landed phase is found in any checkout by its folder.
@@ -91,6 +101,14 @@ has its own result, <P>-FILM-RESULT.<name>.md, its own raw takes,
 <film dir>/.raw/<P>.<name>/, and its videos "<P> <title> (<NAME>).mp4" and
 "<P> <title> - other cases (<NAME>).mp4" (ar: "03 Rooms (AR).mp4"). The
 flow's film step, the finish and the doctor hold the base video only.
+
+Journeys: .planning/FILM-JOURNEYS.md — "## Journey: <name>", an optional
+"story:", then "- <phase>: <scene id>" lines in the order they play. A
+journey is made only when every scene is filmed (its take is in
+<film dir>/.raw/<P>[.<version>]/); else it names the scenes and the command
+that films each. No app and no seed: the browser only draws the card. It
+writes the video and its tile sheet (<film dir>/.raw/journeys/), nothing in
+the repo.
 
 A run needs: the personas (gsdt-personas), the app running on this machine
 (url: of the film file, else of <P>-LAYOUT.md, else .gsd.conf ui_url), a seed
@@ -119,11 +137,13 @@ GSDT_FILM_STEP_MS (one step's timeout, default 15000).
 Exit: 0 done — run: 0 when each scene this run filmed was filmed, in every
 version it filmed (scenes it did not film, of earlier runs or other parts,
 do not count; its last line says whether the whole film is clean, as status
-does); status: 0 whatever the state; 1 refused, problems in a film file
-(check, run), or a scene of this run was left out (run); 3 could not run
-(a version that cannot does not stop the next; the worst exit wins) —
+does); status: 0 whatever the state; journey: 0 every journey asked was
+made; 1 refused, problems in a film file or the journeys file (check, run,
+journey --list), a scene of this run was left out (run), or a journey was
+not made because a scene is not filmed (journey); 3 could not run (a
+version that cannot does not stop the next; the worst exit wins) —
 reason=no-film | no-personas | no-url | remote | no-ffmpeg | env |
-no-playwright | seed | ffmpeg | crash | no-runner; 64 usage.
+no-playwright | seed | ffmpeg | crash | no-runner | no-journeys; 64 usage.
 `;
 
 const C = cli('gsdt-film');
@@ -375,6 +395,14 @@ function doCheck(repo: string, n0: string): number {
 // ── status ──────────────────────────────────────────────────────────────────
 
 function doStatus(repo: string, n0: string, json: boolean): number {
+  if (n0 === '') {
+    // no phase given and none here: the journeys (gsdt-film journey --list)
+    const pl0 = place(C, repo);
+    if (!/^phase-([0-9]+(?:\.[0-9]+)?)-/.test(pl0.branch)) {
+      if (json) usage('status --json needs a phase number (the journeys: gsdt-film journey --list)');
+      return journeyList(pl0.top, '', true);
+    }
+  }
   const pl = filmPlace(repo, n0, 'status');
   const L = load(pl);
   const vs = loadVersions(pl, L).filter((v) => v.declared);
@@ -472,6 +500,7 @@ function versionStatus(pl: FilmPlace, L: Loaded, v: Version): { state: string; h
 // ── run ─────────────────────────────────────────────────────────────────────
 
 type Runner = (job: FilmJob) => Promise<number>;
+type JourneyRunner = (job: JourneyJob) => Promise<number>;
 
 function cannot(reason: string, detail: string, next = '', sub = 'run'): never {
   err(`✖ gsdt-film ${sub}: the ${sub === 'journey' ? 'journeys' : 'film'} could not run — reason=${reason}: ${detail}\n`);
@@ -574,6 +603,127 @@ async function doRun(repo: string, n0: string, part: FilmPartKey | '', scene: st
   return worst(codes);
 }
 
+// ── journeys ────────────────────────────────────────────────────────────────
+
+type JScene = { phase: string; id: string; state: 'filmed' | 'missing' | 'problem'; words: string; take: string };
+type JPlan = { j: Journey; scenes: JScene[]; problems: string[]; out: string; sheet: string };
+
+/** the journeys file, its problems, and each journey's scenes against the results and takes of `version` */
+function journeyPlans(top: string, version: string, quit: (reason: string, detail: string, next?: string) => never): { plans: JPlan[]; fileProblems: string[]; filmDir: string; app: string } {
+  const f = `${top}/${JOURNEYS_FILE}`;
+  if (!isFile(f)) quit('no-journeys', `no ${JOURNEYS_FILE}`, `write the journeys there: ## Journey: <name>, story: <line>, then - <phase>: <scene id> lines`);
+  const doc = journeysParse(readText(f));
+  if (doc.journeys.length === 0) quit('no-journeys', `${JOURNEYS_FILE} defines no journey (## Journey: <name>)`);
+  const dir = filmDir(top);
+  if (dir.problem !== '') die(dir.problem);
+  const phases = new Map<string, { pd: string; p: string; film: Film | null } | null>();
+  const phase = (n: string): { pd: string; p: string; film: Film | null } | null => {
+    if (!phases.has(n)) {
+      const ph = phaseDir(top, `phase-${n}-`);
+      const ff = ph === null ? '' : `${ph.pd}/${ph.p}${FILM_SUFFIX}`;
+      phases.set(n, ph === null ? null : { pd: ph.pd, p: ph.p, film: isFile(ff) ? filmParse(readText(ff)) : null });
+    }
+    return phases.get(n) ?? null;
+  };
+  const problems = journeyProblems(doc, (n) => {
+    const ph = phase(n);
+    return ph === null ? null : { p: ph.p, ids: ph.film === null ? null : filmScenes(ph.film).map((s) => s.id) };
+  });
+  const starts = doc.journeys.map((j) => j.line);
+  const owner = (line: number): number => {
+    let k = -1;
+    starts.forEach((s, i) => { if (line >= s) k = i; });
+    return k;
+  };
+  const fileProblems: string[] = [];
+  const byJ = new Map<number, string[]>();
+  for (const p of problems) {
+    const k = owner(p.line);
+    const text = `${JOURNEYS_FILE}:${p.line}: ${p.msg}`;
+    fileProblems.push(text);
+    if (k >= 0) byJ.set(k, [...(byJ.get(k) ?? []), text]);
+  }
+  const vflag = version === '' ? '' : ` --version ${version}`;
+  let app = '';
+  const plans = doc.journeys.map((j, k): JPlan => {
+    const scenes = j.scenes.map((s): JScene => {
+      const ph = phase(s.phase);
+      const again = `gsdt-film run ${s.phase} --scene ${s.id}${vflag}`;
+      if (ph === null || ph.film === null || !filmScenes(ph.film).some((x) => x.id === s.id)) return { phase: s.phase, id: s.id, state: 'problem', words: 'not in a film file', take: '' };
+      if (app === '' && ph.film.app !== '') app = ph.film.app;
+      const rf = filmResultFile(ph.pd, ph.p, version);
+      const r = isFile(rf) ? filmResultParse(readText(rf)).scenes.find((x) => x.id === s.id) : undefined;
+      const take = filmRawScene(dir.dir, filmRawKey(ph.p, version), s.id);
+      if (r === undefined) return { phase: s.phase, id: s.id, state: 'missing', words: `not filmed yet (${again})`, take };
+      if (!r.filmed) return { phase: s.phase, id: s.id, state: 'missing', words: `left out${r.code !== '' ? ` (${r.code})` : ''} (${again})`, take };
+      if (!existsSync(take)) return { phase: s.phase, id: s.id, state: 'missing', words: `its take is gone (${again})`, take };
+      return { phase: s.phase, id: s.id, state: 'filmed', words: 'filmed', take };
+    });
+    return { j, scenes, problems: byJ.get(k) ?? [], out: path.join(dir.dir, journeyVideoName(j.name, version)), sheet: journeySheet(dir.dir, j.name, version) };
+  });
+  return { plans, fileProblems, filmDir: dir.dir, app };
+}
+
+/** `gsdt-film journey --list` and `gsdt-film status` with no phase: each journey, its scenes, filmed or not */
+function journeyList(top: string, version: string, asStatus: boolean): number {
+  const quit = (reason: string, detail: string, next = ''): never => {
+    if (asStatus) {
+      say(`⚠ no journeys — ${detail}${next !== '' ? `; ${next}` : ''}. A phase's film: gsdt-film status <N>`);
+      throw new Quit(0);
+    }
+    return cannot(reason, detail, next, 'journey');
+  };
+  const { plans, fileProblems } = journeyPlans(top, version, quit);
+  say(`Journeys (${JOURNEYS_FILE}${version !== '' && version !== FILM_VERSION_BASE ? `, the ${version} version` : ''}):`);
+  for (const pl of plans) {
+    const miss = pl.scenes.filter((s) => s.state !== 'filmed').length;
+    say(`  ${pl.j.name} — ${plural(pl.scenes.length, 'scene', 'scenes')}, ${miss === 0 ? 'all filmed' : `${miss} not filmed`}`);
+    for (const s of pl.scenes) say(`    ${s.phase}: ${s.id} — ${s.words}`);
+    say(`    video: ${pl.out}${existsSync(pl.out) ? '' : ' (not made yet)'}`);
+  }
+  for (const p of fileProblems) say(`✖ ${p}`);
+  return asStatus ? 0 : fileProblems.length > 0 ? 1 : 0;
+}
+
+async function doJourney(repo: string, name: string, version: string, list: boolean): Promise<number> {
+  const pl = place(C, repo);
+  const declared = personasRead(pl.top).doc.versions.filter((v) => v !== FILM_VERSION_BASE);
+  if (version !== '' && version !== FILM_VERSION_BASE && !declared.includes(version)) usage(`--version ${version}: not a version of ${PERSONAS_FILE} ## Film (versions: ${declared.join(', ') || 'none — one video, the base'})`);
+  const v = version === FILM_VERSION_BASE ? '' : version;
+  if (list) {
+    if (name !== '') usage('--list lists every journey: no name with it');
+    return journeyList(pl.top, v, false);
+  }
+  const quit = (reason: string, detail: string, next = ''): never => cannot(reason, detail, next, 'journey');
+  const { plans: all, fileProblems, filmDir: dir, app } = journeyPlans(pl.top, v, quit);
+  const plans = name === '' ? all : all.filter((x) => x.j.name.toLowerCase() === name.toLowerCase());
+  if (plans.length === 0) quit('no-journeys', `no journey "${name}" in ${JOURNEYS_FILE} (journeys: ${all.map((x) => x.j.name).join(', ')})`);
+  for (const p of fileProblems) say(`✖ ${p}`);
+  const ready: JPlan[] = [];
+  let notMade = 0;
+  for (const x of plans) {
+    const miss = x.scenes.filter((s) => s.state !== 'filmed');
+    if (x.problems.length > 0) {
+      say(`✖ ${x.j.name}: not made — fix ${JOURNEYS_FILE} first`);
+      notMade++;
+    } else if (miss.length > 0) {
+      say(`✖ ${x.j.name}: not made — ${plural(miss.length, 'scene', 'scenes')} not filmed`);
+      for (const s of miss) say(`    ${s.phase}: ${s.id} — ${s.words}`);
+      notMade++;
+    } else ready.push(x);
+  }
+  let rc = 0;
+  if (ready.length > 0) {
+    for (const tool of ['ffmpeg', 'ffprobe']) {
+      if (commandOnPath(tool) === null) cannot('no-ffmpeg', `${tool} is not on PATH — a journey is joined with ffmpeg`, 'install ffmpeg (it brings ffprobe), then run again', 'journey');
+    }
+    const run = (await runnerModule((r, d) => cannot(r, d, '', 'journey'), 'runJourneys')) as JourneyRunner;
+    rc = await run({ checkout: pl.top, app, filmDir: dir, version: v, journeys: ready.map((x) => ({ name: x.j.name, story: x.j.story, takes: x.scenes.map((s) => s.take), out: x.out, sheet: x.sheet })), env: process.env });
+  }
+  if (rc === 3) return 3;
+  return notMade > 0 ? 1 : rc;
+}
+
 // ── the command line ────────────────────────────────────────────────────────
 
 async function run(argv: string[]): Promise<number> {
@@ -589,6 +739,7 @@ async function run(argv: string[]): Promise<number> {
   let partSet = false;
   let scene = '';
   let version = '';
+  let list = false;
   const pos: string[] = [];
   const need = (i: number, what: string): string => {
     const v = args[i + 1];
@@ -617,6 +768,9 @@ async function run(argv: string[]): Promise<number> {
       case '--version':
         version = need(i++, 'a version name');
         break;
+      case '--list':
+        list = true;
+        break;
       case '-h':
       case '--help':
         out(HELP);
@@ -626,8 +780,15 @@ async function run(argv: string[]): Promise<number> {
         pos.push(a);
     }
   }
-  if (!['init', 'check', 'status', 'run'].includes(sub)) usage(`unknown subcommand: ${sub} (init, check, status, run)`);
-  if (version !== '' && !['init', 'run'].includes(sub)) usage('--version goes with init and run');
+  if (!['init', 'check', 'status', 'run', 'journey'].includes(sub)) usage(`unknown subcommand: ${sub} (init, check, status, run, journey)`);
+  if (version !== '' && !['init', 'run', 'journey'].includes(sub)) usage('--version goes with init, run and journey');
+  if (list && sub !== 'journey') usage('--list goes with journey');
+  if (sub === 'journey') {
+    if (pos.length > 1) usage(`one journey name at most — quote a name with spaces (got: ${pos.join(' ')})`);
+    if (json) usage('--json goes with status');
+    if (partSet || scene !== '') usage('--part and --scene go with run');
+    return doJourney(repo, pos[0] ?? '', version, list);
+  }
   if (pos.length > 1) usage(`one phase number at most (got: ${pos.join(' ')})`);
   if (sub === 'init' && version === FILM_VERSION_BASE) usage(`--version base: the base is ${'<P>'}${FILM_SUFFIX} itself (gsdt-film init <N>)`);
   const n = pos[0] ?? '';

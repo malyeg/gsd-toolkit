@@ -545,6 +545,11 @@ export async function runFilm(job) {
   film.filmResultWrite(job, { status: rc === 1 ? 'incomplete' : 'clean', code: job.code, film: job.filmHash, taken: 'now', reason: '', scenes, videos: [{ part: 'main', path: job.videos.main, seconds: 13 }] });
   return rc;
 }
+export async function runJourneys(job) {
+  const { env, ...rest } = job;
+  appendFileSync(env.STUB_OUT, JSON.stringify(rest) + '\\n');
+  return Number(env.STUB_RC_JOURNEY ?? '0');
+}
 `);
   return f;
 })();
@@ -571,7 +576,7 @@ describe('gsdt-film versions', () => {
     assert.equal(nd.status, 1, nd.out);
     has('names the declared ones', nd.stderr, 'fr is not a version of .planning/PERSONAS.md ## Film (versions: ar, dark)');
     assert.equal(film(r, ['init', '3', '--version', 'base']).status, 64, 'base is the film file itself');
-    assert.equal(film(r, ['check', '3', '--version', 'ar']).status, 64, '--version goes with init and run');
+    assert.equal(film(r, ['check', '3', '--version', 'ar']).status, 64, '--version goes with init, run and journey');
   });
 
   it('check: the base and every version file; a version file out of step with the base, or not declared', () => {
@@ -666,3 +671,110 @@ describe('gsdt-film versions', () => {
   });
 });
 
+const JFILE = '.planning/FILM-JOURNEYS.md';
+const PD4 = '.planning/phases/04.1-bookings';
+const FILM4 = `# Film: 4.1 Bookings
+
+url: http://localhost:3007
+seed: none the demo data ships with the app
+
+## Main
+
+### Scene: Take a booking
+as: Mona
+start: /bookings
+- say: Mona takes the first booking.
+- click: New booking
+`;
+const JOURNEYS = `# Journeys
+
+## Journey: Opening a new clinic
+story: Mona sets up Green Valley Clinic and takes the first booking.
+- 3: add-the-first-room
+- 4.1: take-a-booking
+`;
+
+describe('gsdt-film journey', () => {
+  const RES3 = (scenes: string): string => `# Film result\n\nstatus: clean\ncode: x\nfilm: y\ntaken: 2026-12-22 10:00\n\n## Main\n${scenes}`;
+  it('no file, none defined, an unknown name: exit 3 reason=no-journeys; usage 64', () => {
+    const r = project('jnone', { personas: VPERSONAS, film: FILM });
+    const n = film(r, ['journey']);
+    assert.equal(n.status, 3, n.out);
+    has('reason', n.stderr, `reason=no-journeys: no ${JFILE}`);
+    write(path.join(r, JFILE), '# Journeys\n');
+    const e = film(r, ['journey', '--list']);
+    assert.equal(e.status, 3, e.out);
+    has('none defined', e.stderr, 'reason=no-journeys');
+    write(path.join(r, JFILE), JOURNEYS);
+    const u = film(r, ['journey', 'Closing time']);
+    assert.equal(u.status, 3, u.out);
+    has('the names there are', u.stderr, 'reason=no-journeys: no journey "Closing time" in .planning/FILM-JOURNEYS.md (journeys: Opening a new clinic)');
+    assert.equal(film(r, ['journey', '--version', 'fr']).status, 64, 'not a declared version');
+    assert.equal(film(r, ['journey', '--json']).status, 64);
+    assert.equal(film(r, ['journey', 'a', 'b']).status, 64, 'one name at most');
+  });
+
+  it('--list: each journey, its scenes and whether each is filmed; status without a phase shows the same', () => {
+    const r = project('jlist', { personas: VPERSONAS, film: FILM, extra: { [`${PD4}/04.1-FILM.md`]: FILM4, [JFILE]: JOURNEYS } });
+    const filmDir = path.join(HOME, existsSync(path.join(HOME, 'Movies')) ? 'Movies' : 'Videos', `${path.basename(r)}-journeys`);
+    write(path.join(r, RFILE), RES3('- add-the-first-room: filmed 12\n'));
+    write(path.join(filmDir, '.raw', '03', 'add-the-first-room.mp4'), 'x');
+    const l = film(r, ['journey', '--list']);
+    assert.equal(l.status, 0, l.out);
+    has('the journey', l.stdout, 'Opening a new clinic — 2 scenes, 1 not filmed');
+    has('a filmed scene', l.stdout, /^ {4}3: add-the-first-room — filmed$/m);
+    has('a scene not filmed, with the command', l.stdout, /^ {4}4\.1: take-a-booking — not filmed yet \(gsdt-film run 4\.1 --scene take-a-booking\)$/m);
+    has('its video', l.stdout, `video: ${path.join(filmDir, 'Opening a new clinic.mp4')} (not made yet)`);
+    const s = film(r, ['status']);
+    assert.equal(s.status, 0, s.out);
+    has('status without a phase: the journeys', s.stdout, 'Opening a new clinic — 2 scenes, 1 not filmed');
+    const ar = film(r, ['journey', '--list', '--version', 'ar']);
+    has('a version: its own results', ar.stdout, /^ {4}3: add-the-first-room — not filmed yet \(gsdt-film run 3 --scene add-the-first-room --version ar\)$/m);
+    has('…its own video', ar.stdout, 'Opening a new clinic (AR).mp4');
+  });
+
+  it('the problems of the file, each with its line', () => {
+    const bad = `## Journey: Opening a new clinic\n- 3: add-the-first-room\n- 9: anything\n- 3: no-such-scene\n\n## Journey: Opening a new clinic\n- 3: add-the-first-room\n\n## Journey: Empty\n\n## Journey: A/B?\n- 3: add-the-first-room\n- not a line\n`;
+    const r = project('jbad', { personas: VPERSONAS, film: FILM, extra: { [JFILE]: bad } });
+    const l = film(r, ['journey', '--list']);
+    assert.equal(l.status, 1, l.out);
+    has('unknown phase', l.out, `✖ ${JFILE}:3: phase 9 has no folder in .planning/phases/`);
+    has('unknown scene', l.out, `✖ ${JFILE}:4: phase 3's film has no scene no-such-scene (scenes: add-the-first-room, the-same-room-twice)`);
+    has('a duplicate name', l.out, `✖ ${JFILE}:6: two journeys are called "Opening a new clinic" (lines 1 and 6)`);
+    has('an empty journey', l.out, `✖ ${JFILE}:9: the journey "Empty" has no scene (- <phase>: <scene id>)`);
+    has('a bad file name', l.out, `✖ ${JFILE}:11: "A/B?" cannot be a file name (no < > : " / \\ | ? *)`);
+    has('not a line', l.out, `✖ ${JFILE}:13: not a scene line (- <phase>: <scene id>): not a line`);
+  });
+
+  it('a scene not filmed: that journey is not made (exit 1) and names the command; a filmed one is handed to the runner', () => {
+    const two = `${JOURNEYS}\n## Journey: Rooms only\n- 3: add-the-first-room\n`;
+    const r = project('jrun', { personas: VPERSONAS, film: FILM, extra: { [`${PD4}/04.1-FILM.md`]: FILM4, [JFILE]: two } });
+    const filmDir = path.join(HOME, existsSync(path.join(HOME, 'Movies')) ? 'Movies' : 'Videos', `${path.basename(r)}-journeys`);
+    write(path.join(r, RFILE), RES3('- add-the-first-room: filmed 12\n'));
+    const out = path.join(tmp('o'), 'jobs.jsonl');
+    const env = { ...withFfmpeg, GSD_FILM_RUNNER: VSTUB, STUB_OUT: out };
+    const gone = film(r, ['journey', 'Rooms only'], env);
+    assert.equal(gone.status, 1, gone.out);
+    has('its take is gone', gone.stdout, '3: add-the-first-room — its take is gone (gsdt-film run 3 --scene add-the-first-room)');
+    write(path.join(filmDir, '.raw', '03', 'add-the-first-room.mp4'), 'x');
+    const x = film(r, ['journey'], env);
+    assert.equal(x.status, 1, x.out);
+    has('not made, with what is missing', x.stdout, '✖ Opening a new clinic: not made — 1 scene not filmed');
+    has('the command', x.stdout, '4.1: take-a-booking — not filmed yet (gsdt-film run 4.1 --scene take-a-booking)');
+    const js = jobs(out) as unknown as Array<{ journeys: Array<{ name: string; story: string; out: string; sheet: string; takes: string[] }>; filmDir: string }>;
+    assert.equal(js.length, 1, 'the runner made the one that could be made');
+    const jj = js[0]?.journeys ?? [];
+    assert.deepEqual(jj.map((j) => j.name), ['Rooms only']);
+    assert.deepEqual(jj[0]?.takes, [path.join(filmDir, '.raw', '03', 'add-the-first-room.mp4')]);
+    assert.equal(jj[0]?.out, path.join(filmDir, 'Rooms only.mp4'));
+    assert.equal(jj[0]?.sheet, path.join(filmDir, '.raw', 'journeys', 'Rooms only-sheet.png'));
+    assert.deepEqual(git(r, 'status', '--porcelain', '--untracked-files=all').stdout.split('\n').filter((l) => l !== ''), [`?? ${RFILE}`], 'nothing written in the repo (the result file is the test\'s)');
+    rmSync(out);
+    const one = film(r, ['journey', 'Rooms only'], env);
+    assert.equal(one.status, 0, one.out);
+    assert.equal(film(r, ['journey', 'Rooms only'], { ...env, STUB_RC_JOURNEY: '3' }).status, 3, 'the runner\'s exit passes through');
+    const noff = film(r, ['journey', 'Rooms only'], NO_FFMPEG);
+    assert.equal(noff.status, 3, noff.out);
+    has('no-ffmpeg', noff.stderr, 'reason=no-ffmpeg');
+  });
+});

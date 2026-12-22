@@ -154,6 +154,23 @@ export function concatArgs(list: string, out: string): string[] {
   return [...QUIET, '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', '-f', 'mp4', out];
 }
 
+/**
+ * A journey: the opening card (a picture, `seconds` long), then the scenes' composed takes, joined
+ * WITH a re-encode through the same pinned settings — a take filmed by an older toolkit may carry
+ * other parameters, so a stream copy could make a reader start over at a join. Each input is brought
+ * to the frame (25 fps, 1920x1080, letterboxed when its shape differs) and through FILM_FINISH, then
+ * the concat filter.
+ */
+export function journeyArgs(cardPng: string, seconds: number, takes: string[], out: string): string[] {
+  const args = [...QUIET, '-loop', '1', '-t', sec(seconds), '-i', cardPng];
+  for (const t of takes) args.push('-i', t);
+  const n = takes.length + 1;
+  const norm = Array.from({ length: n }, (_, i) => `[${i}:v]setpts=PTS-STARTPTS,fps=${FILM_FPS},scale=${FILM_W}:${FILM_H}:force_original_aspect_ratio=decrease,pad=${FILM_W}:${FILM_H}:(ow-iw)/2:(oh-ih)/2:color=0x0b1220,${FILM_FINISH}[v${i}]`);
+  const graph = `${norm.join(';')};${Array.from({ length: n }, (_, i) => `[v${i}]`).join('')}concat=n=${n}:v=1:a=0[out]`;
+  args.push('-filter_complex', graph, '-map', '[out]', ...FILM_ENCODE, '-f', 'mp4', out);
+  return args;
+}
+
 /** the tile sheet: a frame every 5 s (more apart for a long video: at most 24 tiles), 6 across */
 export function sheetPlan(seconds: number): { every: number; n: number; cols: number; rows: number } {
   const every = Math.max(5, Math.ceil(seconds / 24));

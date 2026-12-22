@@ -39,7 +39,8 @@ import { FILM_VERSION_VERBS, PERSONAS_FILE, PERSONAS_STUB_TEXT, neverSay, neverS
 import type { PersonasState } from '../../src/personas.ts';
 import { FILM_WHY_F1_MAX, FILM_WHY_MAX, blankRuns, captionHoldMs, filmWhy, nearestNames, captionQuotes, errorHit, filmPace, filmStepMs, parseFrameStats, placeholderHits, quotesUnseen, rawIdHits, testDataHits, textCheck } from '../../src/film-checks.ts';
 import type { FrameStat } from '../../src/film-checks.ts';
-import { FILM_ENCODE, FILM_FINISH, bgHtml, captionHtml, cardHtml, cardArgs, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawKey, filmRawScene, filmResultMerge, filmSheet, filterScriptOpt, paneLayout, sceneArgs, sheetArgs, sheetPlan, statsArgs } from '../../src/film-compose.ts';
+import { FILM_ENCODE, FILM_FINISH, bgHtml, captionHtml, cardHtml, cardArgs, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawKey, filmRawScene, filmResultMerge, filmSheet, filterScriptOpt, journeyArgs, paneLayout, sceneArgs, sheetArgs, sheetPlan, statsArgs } from '../../src/film-compose.ts';
+import { JOURNEYS_FILE, journeyNameProblem, journeyProblems, journeySheet, journeyVideoName, journeysParse } from '../../src/film-journey.ts';
 import { repo, sh, tmp, write } from './helpers.ts';
 import { TASK_VERBS } from '../../src/ui.ts';
 
@@ -1066,3 +1067,63 @@ test('a version with no title of its own takes the base\'s; the off-camera step 
   assert.deepEqual(FILM_VERSION_VERBS, TASK_VERBS);
 });
 
+// ── part 4: journeys ────────────────────────────────────────────────────────
+
+const JOURNEYS = `# Journeys
+
+<!-- ## Journey: Not read -->
+## Journey: Opening a new clinic
+story: Mona sets up Green Valley Clinic and takes the first booking.
+- 3: add-a-room
+- 3: add-a-room-type
+- 4.1: take-a-booking
+
+## Notes
+- not a journey: anything
+
+## Journey: Closing the day
+- 4.1: close-the-till
+`;
+
+test('journeys: the parser — name, story, the scenes in order, each with its line; CRLF reads the same', () => {
+  const d = journeysParse(JOURNEYS);
+  assert.deepEqual(d.journeys.map((j) => [j.name, j.story, j.line, j.scenes.map((s) => `${s.phase}:${s.id}@${s.line}`).join(' ')]), [
+    ['Opening a new clinic', 'Mona sets up Green Valley Clinic and takes the first booking.', 4, '3:add-a-room@6 3:add-a-room-type@7 4.1:take-a-booking@8'],
+    ['Closing the day', '', 13, '4.1:close-the-till@14'],
+  ]);
+  assert.deepEqual(d.problems, []);
+  assert.deepEqual(journeysParse(JOURNEYS.replace(/\n/g, '\r\n')), d);
+  assert.equal(JOURNEYS_FILE, '.planning/FILM-JOURNEYS.md');
+});
+
+test('journeys: every problem with its line', () => {
+  const t = '## Journey: A\n- 3: add-a-room\n- 9: x\n- 3: nope\n- 5: y\n\n## Journey: a\n- 3: add-a-room\n\n## Journey: Empty\n\n## Journey: A/B?\n- 3: add-a-room\n- 3 add-a-room\n\n## Journey:\n## Journey: Ends with a dot.\n- 3: add-a-room\n';
+  const lookup = (n: string): { ids: string[] | null; p: string } | null => (n === '3' ? { p: '03', ids: ['add-a-room', 'the-same-room-twice'] } : n === '5' ? { p: '05', ids: null } : null);
+  const ps = journeyProblems(journeysParse(t), lookup);
+  assert.deepEqual(ps.map((p) => `${p.line}: ${p.msg}`), [
+    '3: phase 9 has no folder in .planning/phases/',
+    "4: phase 3's film has no scene nope (scenes: add-a-room, the-same-room-twice)",
+    '5: phase 5 has no film file (05-FILM.md): gsdt-film init 5',
+    '7: two journeys are called "a" (lines 1 and 7)',
+    '10: the journey "Empty" has no scene (- <phase>: <scene id>)',
+    '12: "A/B?" cannot be a file name (no < > : " / \\ | ? *)',
+    '14: not a scene line (- <phase>: <scene id>): 3 add-a-room',
+    '16: a journey heading names it: ## Journey: <name>',
+    '17: "Ends with a dot." cannot be a file name (no dot or space at either end, no double space)',
+  ]);
+  assert.equal(journeyNameProblem('Opening a new clinic'), '');
+  assert.equal(journeyNameProblem('افتتاح عيادة جديدة'), '', 'any script');
+});
+
+test('journeys: the video and sheet names; the join re-encodes through the pinned settings, the card first', () => {
+  assert.equal(journeyVideoName('Opening a new clinic'), 'Opening a new clinic.mp4');
+  assert.equal(journeyVideoName('Opening a new clinic', 'ar'), 'Opening a new clinic (AR).mp4');
+  assert.equal(journeySheet('/f', 'Opening a new clinic', 'ar'), path.join('/f', '.raw', 'journeys', 'Opening a new clinic (AR)-sheet.png'));
+  const a = journeyArgs('/t/card.png', 4, ['/raw/03/a.mp4', '/raw/04.1/b.mp4'], '/f/.J.mp4.part-1');
+  assert.deepEqual(a.slice(0, 16), ['-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-t', '4.00', '-i', '/t/card.png', '-i', '/raw/03/a.mp4', '-i', '/raw/04.1/b.mp4', '-filter_complex', a[15] as string]);
+  const g = a[15] as string;
+  const norm = (i: number): string => `[${i}:v]setpts=PTS-STARTPTS,fps=25,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x0b1220,${FILM_FINISH}[v${i}]`;
+  assert.equal(g, `${norm(0)};${norm(1)};${norm(2)};[v0][v1][v2]concat=n=3:v=1:a=0[out]`, 'every input through FILM_FINISH, the card first');
+  assert.ok(!a.includes('copy'), 'never a stream copy: an older take may carry other parameters');
+  assert.deepEqual(a.slice(16), ['-map', '[out]', ...FILM_ENCODE, '-f', 'mp4', '/f/.J.mp4.part-1']);
+});

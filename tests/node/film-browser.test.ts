@@ -373,6 +373,49 @@ test('versions: the base, then ar (locale, a do: step, its film file, a right-to
   noChrome();
 });
 
+test('a journey: two scenes of two phases joined after a new card, re-encoded, 1920x1080, with its sheet', { skip: SKIP }, () => {
+  const PD4 = path.join(R, '.planning/phases/04-floors');
+  w(path.join(PD4, '04-FILM.md'), `${head('none the pages are static').replace('# Film: 3 Rooms', '# Film: 4 Floors').replace('title: Rooms of the clinic', 'title: Floors')}
+## Main
+story: Mona finds the rooms on each floor.
+
+### Scene: The floors
+as: Mona
+start: /floor/
+- say: Mona sees the rooms floor by floor.
+- see: Second floor
+`);
+  const f4 = gsdt(ENV, 'gsdt-film', ['run', '4', '--version', 'base'], { cwd: R, env: { GSD_PLAYWRIGHT_ROOT: PWROOT } });
+  is(`phase 4 filmed\n${f4.out}`, f4.status, 0);
+  w(path.join(R, '.planning/FILM-JOURNEYS.md'), `# Journeys
+
+## Journey: Opening a new clinic
+story: Mona sets up Green Valley Clinic, floor by floor.
+- 3: ${SCENE_ID}
+- 4: the-floors
+`);
+  const before = gitOk(ENV, R, ['status', '--porcelain', '--untracked-files=all']);
+  const j = gsdt(ENV, 'gsdt-film', ['journey'], { cwd: R, env: { GSD_PLAYWRIGHT_ROOT: PWROOT } });
+  is(`exit 0\n${j.out}`, j.status, 0);
+  const V = path.join(FILMS, 'Opening a new clinic.mp4');
+  ok('one video', existsSync(V));
+  const p = probe(V);
+  is('1920x1080', p.size, '1920x1080');
+  is('video only', p.streams.join(','), 'video');
+  const takes = [path.join(FILMS, '.raw', '03', `${SCENE_ID}.mp4`), path.join(FILMS, '.raw', '04', 'the-floors.mp4')].map((f) => probe(f).seconds);
+  near('the card and the two takes', p.seconds, 4 + (takes[0] as number) + (takes[1] as number), 0.6);
+  hasnt('no change of stream parameters at a join', run(ENV, 'ffmpeg', ['-hide_banner', '-i', V, '-vf', 'showinfo', '-f', 'null', '-']).stderr, 'Reconfiguring filter graph');
+  // the card first: the first frame is the dark card, not the app
+  const first = run(ENV, 'ffmpeg', ['-hide_banner', '-i', V, '-frames:v', '1', '-vf', 'signalstats,metadata=print:key=lavfi.signalstats.YAVG', '-f', 'null', '-']).stderr;
+  const y = Number(/YAVG=([0-9.]+)/.exec(first)?.[1] ?? '-1');
+  ok(`the card comes first (the first frame is the dark card: luma ${y})`, y >= 0 && y < 60);
+  ok('its sheet', existsSync(path.join(FILMS, '.raw', 'journeys', 'Opening a new clinic-sheet.png')));
+  has('one line per journey', j.stdout, /✔ Opening a new clinic: .*Opening a new clinic\.mp4 \([0-9.]+s\)/);
+  is('nothing is written in the repo (no result file for a journey)', gitOk(ENV, R, ['status', '--porcelain', '--untracked-files=all']), before);
+  is('the film dir gets the video and the sheet only', walk(FILMS).filter((f) => /Opening a new clinic/.test(f)).sort().join(' | '), [path.join('.raw', 'journeys', 'Opening a new clinic-sheet.png'), 'Opening a new clinic.mp4'].join(' | '));
+  noChrome();
+});
+
 test('teardown', { skip: SKIP }, () => {
   for (const s of servers) s.stop();
 });

@@ -13,8 +13,8 @@
 // line redacted with the film's `{env:…}` secrets), the videos
 // to `job.videos`, the raw takes and the sheets to `<film dir>/.raw/<P>/` (`<P>.<version>/` for a
 // version: its locale, color scheme and off-camera `do:` steps are `job.look`), and nothing else
-// outside its own temp folder (removed at the end, also on SIGINT/SIGTERM). Tests swap it with
-// GSD_FILM_RUNNER.
+// outside its own temp folder (removed at the end, also on SIGINT/SIGTERM). `runJourneys(job)` joins
+// filmed takes into a journey (docs/plan-film.md §6). Tests swap both with GSD_FILM_RUNNER.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -22,11 +22,11 @@ import { FILM_BLANK_MAX, FILM_NAMES_N, FILM_SPINNER_MS, FILM_WHY_F1_MAX, blankRu
 import type { FilmPace } from './film-checks.ts';
 import {
   FILM_CAP_H, FILM_CARD_S, FILM_H, FILM_W, bgHtml, captionHtml, cardArgs, cardHtml, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawKey, filmRawScene,
-  filmResultMerge, filmSheet, outlineHtml, paneLayout, sceneArgs, sheetArgs, statsArgs,
+  filmResultMerge, filmSheet, journeyArgs, outlineHtml, paneLayout, sceneArgs, sheetArgs, statsArgs,
 } from './film-compose.ts';
 import type { ComposeCaption, ComposePane, Layout } from './film-compose.ts';
 import { filmDirClaim, filmResultError, filmResultParse, filmResultSummary, filmResultWrite, filmSceneStart, filmScenes, filmSecrets, filmTaken } from './film.ts';
-import type { FilmJob, FilmPart, FilmPartKey, FilmResult, FilmScene, FilmSceneResult, FilmStep, FilmVideoResult } from './film.ts';
+import type { FilmJob, FilmPart, FilmPartKey, FilmResult, FilmScene, FilmSceneResult, FilmStep, FilmVideoResult, JourneyJob } from './film.ts';
 import { PERSONAS_FILE, personaFind } from './personas.ts';
 import { SH, spawnSyncX, spawnX } from './spawn.ts';
 import { err, out } from './stdio.ts';
@@ -660,3 +660,92 @@ export async function runFilm(job: FilmJob): Promise<number> {
   }
 }
 
+/**
+ * `gsdt-film journey`: join each journey's scenes (their composed takes, every one checked to be
+ * there by the command) after a new opening card (the journey's name and its `story:`), re-encoded
+ * through the pinned settings (`journeyArgs`), to `job.journeys[].out`, and its tile sheet. No app,
+ * no seed: the headless browser only draws the card (the same card as a phase video's). Writes the
+ * videos and the sheets and nothing else (no result file: nothing gates on a journey). Returns 0, or
+ * 3 when it could not run (reason=no-playwright | ffmpeg | crash on stderr).
+ */
+export async function runJourneys(job: JourneyJob): Promise<number> {
+  const say = (s: string): void => out(`${s}\n`);
+  const cannot = (reason: string, detail: string): number => {
+    err(`✖ gsdt-film journey: the journeys could not run — reason=${reason}: ${detail}\n`);
+    return 3;
+  };
+  const fromEnv = job.env.GSD_PLAYWRIGHT_ROOT ?? '';
+  let pw;
+  try {
+    pw = findPlaywright({
+      repo: job.checkout,
+      approot: fromEnv !== '' ? fromEnv : job.app !== '' ? job.app : undefined,
+      approot_from: fromEnv !== '' ? 'GSD_PLAYWRIGHT_ROOT' : 'app: in a film file',
+      globalroot: uiGlobalRoot(),
+      layout: 'FILM-JOURNEYS.md',
+    });
+  } catch (e) {
+    if (e instanceof CannotRun) return cannot('no-playwright', e.message);
+    throw e;
+  }
+  const { chromium } = pw.load();
+  if (!chromium) return cannot('no-playwright', `${pw.name} in ${pw.root} has no chromium export`);
+  const tmp = mkdtempSync(path.join(tmpdir(), 'gsdt-film-'));
+  let browser: FBrowser | null = null;
+  const shutdown = async (): Promise<void> => {
+    if (browser !== null) await browser.close().catch(() => {});
+    browser = null;
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  };
+  const onSignal = (sig: NodeJS.Signals): void => {
+    void shutdown().finally(() => process.exit(sig === 'SIGINT' ? 130 : 143));
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+  try {
+    try {
+      browser = (await chromium.launch({ headless: true })) as unknown as FBrowser;
+    } catch (e) {
+      return cannot('no-playwright', /Executable doesn't exist|playwright install/i.test(errMsg(e))
+        ? `Playwright ${pw.version} has no browser yet. Run in ${pw.root}:  npx playwright install chromium`
+        : `the browser did not start: ${firstLine(e)}`);
+    }
+    const ctx = await browser.newContext({ viewport: { width: FILM_W, height: FILM_H }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    for (const [i, j] of job.journeys.entries()) {
+      const png = path.join(tmp, `card-${i}.png`);
+      await page.setContent(cardHtml(j.name, '', j.story), { waitUntil: 'load' });
+      await (page as any).screenshot({ path: png, clip: { x: 0, y: 0, width: FILM_W, height: FILM_H } });
+      mkdirSync(path.dirname(j.out), { recursive: true });
+      const partial = path.join(path.dirname(j.out), `.${path.basename(j.out)}.part-${process.pid}`);
+      try {
+        const r = run('ffmpeg', journeyArgs(png, FILM_CARD_S, j.takes, partial));
+        if (r.status !== 0) throw new FilmStop('ffmpeg', `the journey "${j.name}" could not be joined: ${lastLine(r.stderr) || `ffmpeg exited ${r.status}`}`);
+        renameSync(partial, j.out);
+      } finally {
+        rmSync(partial, { force: true });
+      }
+      const seconds = Number(run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', j.out]).stdout.trim()) || 0;
+      mkdirSync(path.dirname(j.sheet), { recursive: true });
+      const sheetTmp = path.join(tmp, `sheet-${i}.png`);
+      const sr = run('ffmpeg', sheetArgs(j.out, sheetTmp, seconds));
+      if (sr.status !== 0) throw new FilmStop('ffmpeg', `the tile sheet of "${j.name}" could not be made: ${lastLine(sr.stderr)}`);
+      try {
+        renameSync(sheetTmp, j.sheet);
+      } catch {
+        writeFileSync(j.sheet, readFileSync(sheetTmp));
+      }
+      say(`✔ ${j.name}: ${j.out} (${secs(seconds)}) — ${j.takes.length} ${j.takes.length === 1 ? 'scene' : 'scenes'}; sheet: ${j.sheet}`);
+    }
+    await ctx.close().catch(() => {});
+    if (job.journeys.length > 0) say(`look at the ${job.journeys.length > 1 ? 'sheets' : 'sheet'} once: ${job.journeys.map((j) => j.sheet).join(', ')}`);
+    return 0;
+  } catch (e) {
+    if (e instanceof FilmStop) return cannot(e.reason, e.message);
+    return cannot('crash', `the runner crashed: ${String((e instanceof Error && e.stack) || e).split('\n').slice(0, 3).join(' ')}`);
+  } finally {
+    process.removeListener('SIGINT', onSignal);
+    process.removeListener('SIGTERM', onSignal);
+    await shutdown();
+  }
+}

@@ -236,6 +236,16 @@ export interface FilmLook {
 /** the base's look: nothing changed */
 export const FILM_LOOK_BASE: FilmLook = { locale: '', scheme: '', steps: [], line: 0 };
 
+/** what `gsdt-film journey` hands the runner (`runJourneys`): every scene is filmed and its take is there */
+export interface JourneyJob {
+  checkout: string;
+  /** a folder with Playwright to draw the opening card (GSD_PLAYWRIGHT_ROOT, else a film's app:, else as the UI check finds it) */
+  app: string;
+  filmDir: string;
+  version: string;
+  journeys: Array<{ name: string; story: string; takes: string[]; out: string; sheet: string }>;
+  env: NodeJS.ProcessEnv;
+}
 
 // ── the parser ──────────────────────────────────────────────────────────────
 
