@@ -68,6 +68,26 @@ export type WorldLine = { kind: string; value: string; line: number };
 /** a rule line: prose (a `never say:` line too) */
 export type RuleLine = { text: string; line: number };
 export type PersonasProblem = { line: number; msg: string };
+/** a `do:` step of a version line: run off camera after each scene's sign-in */
+export type FilmVersionStep = { verb: string; arg: string; line: number };
+/**
+ * `## Film` `- <name>: locale=<tag>; scheme=dark|light; do: <step>` — how the browser is put into
+ * that version (docs/plan-film.md §6): the context's locale and color scheme, and steps run off
+ * camera right after the sign-in of every scene (an app that needs a click to switch).
+ */
+export type FilmVersionLine = {
+  name: string;
+  /** a BCP 47 tag ('' = the persona's language, as for the base) */
+  locale: string;
+  /** '' = the browser's default */
+  scheme: '' | 'dark' | 'light';
+  steps: FilmVersionStep[];
+  line: number;
+};
+/** the reserved name of the default video */
+export const FILM_VERSION_BASE = 'base';
+/** the off-camera step words (the walk's five, as a sign-in; a test holds them equal to TASK_VERBS) */
+export const FILM_VERSION_VERBS = ['click', 'fill', 'select', 'press', 'see'];
 export type Personas = {
   /** the stub marker line is still there */
   stub: boolean;
@@ -76,8 +96,12 @@ export type Personas = {
   rules: RuleLine[];
   /** the words of every `- never say:` rule, in order, lower case */
   neverSay: string[];
-  /** `## Film` `versions:` (part 4 of the plan; [] = none) */
+  /** `## Film` `versions:` (docs/plan-film.md §6; [] = none: one video, the base) */
   versions: string[];
+  /** the line of `versions:` (0 = none) */
+  versionsLine: number;
+  /** `## Film` `- <name>: …`, in file order */
+  versionLines: FilmVersionLine[];
   problems: PersonasProblem[];
 };
 
@@ -94,7 +118,7 @@ const KNOWN = new Set(['jobs', 'device', 'language']);
 export function personasParse(text0: string): Personas {
   const text = lf(text0);
   const stub = text.split('\n').some((l) => l.trim().startsWith(PERSONAS_STUB));
-  const d: Personas = { stub, people: [], world: [], rules: [], neverSay: [], versions: [], problems: [] };
+  const d: Personas = { stub, people: [], world: [], rules: [], neverSay: [], versions: [], versionsLine: 0, versionLines: [], problems: [] };
   const bad = (line: number, msg: string): void => void d.problems.push({ line, msg });
   let section = '';
   let fence = false;
@@ -114,7 +138,13 @@ export function personasParse(text0: string): Personas {
     }
     if (section === 'film') {
       const v = /^[ \t]*(?:[-*][ \t]+)?versions:[ \t]*(.*?)[ \t]*$/i.exec(raw);
-      if (v) d.versions = (v[1] as string).split(',').map((x) => x.trim()).filter((x) => x !== '');
+      if (v) {
+        d.versions = (v[1] as string).split(',').map((x) => x.trim()).filter((x) => x !== '');
+        d.versionsLine = ln;
+        continue;
+      }
+      const vl = /^[ \t]*[-*][ \t]+([^:]+?)[ \t]*:[ \t]*(.*?)[ \t]*$/.exec(raw);
+      if (vl) d.versionLines.push(versionLine(vl[1] as string, vl[2] as string, ln, bad));
       continue;
     }
     const li = /^[ \t]*[-*][ \t]+(.*?)[ \t]*$/.exec(raw);
@@ -168,9 +198,76 @@ export function personasParse(text0: string): Personas {
   return d;
 }
 
-/** what is wrong with the file, each with its line (a duplicate name, a person with no role, …) */
+const LOCALE_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+
+/** one `- <name>: <key>=<value>; do: <step>; …` line of ## Film */
+function versionLine(name: string, rest: string, ln: number, bad: (line: number, msg: string) => void): FilmVersionLine {
+  const v: FilmVersionLine = { name, locale: '', scheme: '', steps: [], line: ln };
+  const segs = rest.split(';').map((x) => x.trim()).filter((x) => x !== '');
+  if (segs.length === 0) bad(ln, `${name}: says nothing — write how the browser is put into it (locale=<tag>; scheme=dark|light; do: <step>)`);
+  for (const seg of segs) {
+    const step = /^do[ \t]*:[ \t]*(.*)$/i.exec(seg);
+    if (step) {
+      const st = /^([A-Za-z]+)[ \t]*:[ \t]*(.*)$/.exec((step[1] as string).trim());
+      if (!st) {
+        bad(ln, `${name}: do: is one step (do: click: <name>), not "${(step[1] as string).trim()}"`);
+        continue;
+      }
+      const verb = (st[1] as string).toLowerCase();
+      const arg = (st[2] as string).trim();
+      if (!FILM_VERSION_VERBS.includes(verb)) bad(ln, `${name}: do: "${verb}" is not an off-camera step (${FILM_VERSION_VERBS.join(', ')})`);
+      else if (arg === '') bad(ln, `${name}: do: ${verb}: needs a name`);
+      else if ((verb === 'fill' || verb === 'select') && !/[^ \t][ \t]+=[ \t]*/.test(arg)) bad(ln, `${name}: do: ${verb}: needs "<field> = <value>"`);
+      v.steps.push({ verb, arg, line: ln });
+      continue;
+    }
+    const kv = /^([A-Za-z]+)[ \t]*=[ \t]*(.*)$/.exec(seg);
+    const k = kv ? (kv[1] as string).toLowerCase() : '';
+    const val = kv ? (kv[2] as string).trim() : '';
+    if (k === 'locale') {
+      if (!LOCALE_RE.test(val)) bad(ln, `${name}: locale= is a language tag (ar-EG, en), not "${val}"`);
+      else v.locale = val;
+    } else if (k === 'scheme') {
+      if (val !== 'dark' && val !== 'light') bad(ln, `${name}: scheme= is dark or light, not "${val}"`);
+      else v.scheme = val;
+    } else bad(ln, `${name}: "${seg}" is not locale=, scheme= or do: <step>`);
+  }
+  return v;
+}
+
+/** the problems of ## Film: the names of versions:, and a line for each (and only for those) */
+function versionProblems(d: Personas): PersonasProblem[] {
+  const out: PersonasProblem[] = [];
+  const ln = d.versionsLine;
+  const seen = new Set<string>();
+  for (const n of d.versions) {
+    if (n === FILM_VERSION_BASE) out.push({ line: ln, msg: `versions: "${n}" is the default video's name — the default is always filmed; list only the extra ones` });
+    else if (/[A-Z]/.test(n) && /^[A-Za-z0-9-]+$/.test(n)) out.push({ line: ln, msg: `versions: "${n}" — a version's name is lower case (${n.toLowerCase()})` });
+    else if (!/^[a-z0-9][a-z0-9-]*$/.test(n)) out.push({ line: ln, msg: `versions: "${n}" — a version's name is letters, digits and - (ar, dark, ar-dark)` });
+    if (seen.has(n)) out.push({ line: ln, msg: `versions: "${n}" is listed twice` });
+    seen.add(n);
+  }
+  for (const n of d.versions) {
+    if (n === FILM_VERSION_BASE) continue;
+    if (!d.versionLines.some((v) => v.name === n)) out.push({ line: ln, msg: `the version ${n} has no line (- ${n}: locale=<tag>; scheme=dark|light; do: <step>): the runner would not know what makes it different` });
+  }
+  const lines = new Set<string>();
+  for (const v of d.versionLines) {
+    if (!d.versions.includes(v.name)) out.push({ line: v.line, msg: `a line for "${v.name}", which versions: does not list${d.versions.length > 0 ? ` (${d.versions.join(', ')})` : ''}` });
+    else if (lines.has(v.name)) out.push({ line: v.line, msg: `two lines for the version ${v.name}` });
+    lines.add(v.name);
+  }
+  return out;
+}
+
+/** what is wrong with the file, each with its line (a duplicate name, a person with no role, a version with no line, …) */
 export function personasProblems(d: Personas): PersonasProblem[] {
-  return d.problems;
+  return [...d.problems, ...versionProblems(d)].sort((a, b) => a.line - b.line);
+}
+
+/** the line of version `name` (null = none) */
+export function personasVersion(d: Personas, name: string): FilmVersionLine | null {
+  return d.versionLines.find((v) => v.name === name) ?? null;
 }
 
 /** the names of the people, in order */

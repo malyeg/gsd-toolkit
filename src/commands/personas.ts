@@ -41,6 +41,11 @@ The file:
   ## Rules
   - <prose for the agent>
   - never say: <word>, <word>    (refused in a caption, whole words)
+  ## Film                    (only when the project asks for other versions)
+  versions: <name>, <name>   (lower case; one video, the base, by default)
+  - <name>: locale=<tag>; scheme=dark|light; do: <step>
+                             (how the browser is put into it; do: steps run
+                             off camera after each scene's sign-in)
 A name is the id: unique, compared without case. No secrets here.
 
 Runs in the main checkout or any worktree (it reads the checkout it is in).
@@ -49,7 +54,7 @@ Exit: 0 done (status: 0 also when the file is missing or still the stub — a
 state, not a failure); 1 refused (init over a filled file, no .planning/,
 show <Name> of no person), or status found problems in the file (two people
 with one name, a person with no role, a line that is not a person or a world
-line); 3 show: no people to show — reason=no-personas (the file is missing or
+line, a listed version with no line); 3 show: no people to show — reason=no-personas (the file is missing or
 still the stub); 64 usage.
 `;
 
@@ -80,7 +85,19 @@ function doInit(repo: string): number {
 function statusJson(state: PersonasState, d: Personas): string {
   const people = d.people.map(personJson);
   const problems = personasProblems(d).map((p) => `{"line":${p.line},"msg":${jstr(p.msg)}}`);
-  return `{"file":${jstr(PERSONAS_FILE)},"state":${jstr(state)},"what":${jstr(personasWhat(state))},"people":[${people.join(',')}],"world":${d.world.length},"rules":${d.rules.length},"neverSay":[${d.neverSay.map(jstr).join(',')}],"versions":[${d.versions.map(jstr).join(',')}],"problems":[${problems.join(',')}]}\n`;
+  return `{"file":${jstr(PERSONAS_FILE)},"state":${jstr(state)},"what":${jstr(personasWhat(state))},"people":[${people.join(',')}],"world":${d.world.length},"rules":${d.rules.length},"neverSay":[${d.neverSay.map(jstr).join(',')}],"versions":[${d.versions.map(jstr).join(',')}],"versionLines":${versionLinesJson(d)},"problems":[${problems.join(',')}]}\n`;
+}
+
+function versionLinesJson(d: Personas): string {
+  return `[${d.versionLines.map((v) => `{"name":${jstr(v.name)},"locale":${jstr(v.locale)},"scheme":${jstr(v.scheme)},"do":[${v.steps.map((s) => jstr(`${s.verb}: ${s.arg}`)).join(',')}],"line":${v.line}}`).join(',')}]`;
+}
+
+/** a version line in words: `ar (locale=ar-EG; do: click: العربية)` */
+function versionWords(d: Personas, name: string): string {
+  const v = d.versionLines.find((x) => x.name === name);
+  if (!v) return `${name} (no line)`;
+  const parts = [...(v.locale !== '' ? [`locale=${v.locale}`] : []), ...(v.scheme !== '' ? [`scheme=${v.scheme}`] : []), ...v.steps.map((s) => `do: ${s.verb}: ${s.arg}`)];
+  return `${name} (${parts.join('; ')})`;
 }
 
 function personJson(p: Person): string {
@@ -97,7 +114,7 @@ function doShow(repo: string, name: string, json: boolean): number {
     out(json ? `${personJson(p as Person)}\n` : `${personaLine(p as Person)}\n`);
     return 0;
   }
-  out(json ? `{"file":${jstr(PERSONAS_FILE)},"people":[${doc.people.map(personJson).join(',')}]}\n` : doc.people.map((p) => `${personaLine(p)}\n`).join(''));
+  out(json ? `{"file":${jstr(PERSONAS_FILE)},"people":[${doc.people.map(personJson).join(',')}],"versionLines":${versionLinesJson(doc)}}\n` : doc.people.map((p) => `${personaLine(p)}\n`).join(''));
   return 0;
 }
 
@@ -124,6 +141,7 @@ function doStatus(repo: string, json: boolean): number {
     for (const p of doc.people) say(`    ${p.name}: ${p.role}${p.jobs.length > 0 ? ` (jobs: ${p.jobs.join(', ')})` : ''}`);
   }
   if (doc.neverSay.length > 0) say(`  Captions never say: ${doc.neverSay.join(', ')}`);
+  if (doc.versions.length > 0) say(`  Versions: ${doc.versions.map((n) => versionWords(doc, n)).join(', ')}`);
   for (const p of problems) say(`  ✖ ${PERSONAS_FILE}:${p.line}: ${p.msg}`);
   if (state === 'stub') say(`  Next: fill it from the knowledge base${doc.stub ? ', then delete its stub line' : ''}`);
   return rc;

@@ -163,11 +163,11 @@ export function errorHit(alerts: string[], pageErrors: string[], badResponses: s
   return '';
 }
 
-/** F7: the texts a caption quotes ("…" or “…”) */
+/** F7: the texts a caption quotes ("…", “…” or «…») */
 export function captionQuotes(caption: string): string[] {
   const out: string[] = [];
-  for (const m of caption.matchAll(/"([^"]*)"|“([^”]*)”/g)) {
-    const q = fold(m[1] ?? m[2] ?? '');
+  for (const m of caption.matchAll(/"([^"]*)"|“([^”]*)”|«([^»]*)»/g)) {
+    const q = fold(m[1] ?? m[2] ?? m[3] ?? '');
     if (q !== '') out.push(q);
   }
   return out;
@@ -182,6 +182,11 @@ export function quotesUnseen(quotes: string[], seen: string[]): string[] {
 /** the `why` of a refused scene: the step line, the step, what was seen; one line, cut (to `max`: FILM_WHY_F1_MAX for an F1) */
 export function filmWhy(line: number, label: string, what: string, max = FILM_WHY_MAX): string {
   return cutTo(fold(`line ${line}${label !== '' ? ` (${label})` : ''}: ${what}`), max);
+}
+
+/** the `why` of a scene refused off camera by a step that is not in the film file (a version's `do:` step): where it is written, then what was seen */
+export function filmWhyAt(where: string, what: string, max = FILM_WHY_F1_MAX): string {
+  return cutTo(fold(`${where}: ${what}`), max);
 }
 
 const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w !== '');

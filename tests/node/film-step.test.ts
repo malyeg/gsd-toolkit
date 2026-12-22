@@ -298,6 +298,40 @@ describe('doctor: the film of a merged phase (T040), the personas (T097), ffmpeg
     assert.deepEqual(t098(WITH_FFMPEG), [], 'ffmpeg on PATH: nothing');
   });
 
+  it('versions never count: a version not filmed or left incomplete opens no step, adds no finish line, is no doctor debt', () => {
+    const VP = `${PERSONAS}\n## Film\nversions: ar\n- ar: locale=ar-EG\n`;
+    const setUp = (x: { wt: string; pd: string }): FilmResult => {
+      write(path.join(x.wt, '.planning/PERSONAS.md'), VP);
+      write(FFILE(x.pd), FILM);
+      const base: FilmResult = { status: 'clean', code: filmCodeState(x.wt, x.pd, '05', FILM, env()), film: filmHash(FILM, VP), taken: '2026-12-22 10:00', reason: '', scenes: [SCENE], videos: [{ part: 'main', path: '05 Shop.mp4', seconds: 12 }] };
+      write(RFILE(x.pd), filmResultText(base, []));
+      return base;
+    };
+    const arLeft = (pd: string, base: FilmResult): void => write(path.join(pd, '05-FILM-RESULT.ar.md'), filmResultText({ ...base, status: 'incomplete', scenes: [{ ...SCENE, filmed: false, seconds: 0, code: 'F1', why: 'x' }] }, []));
+    // the flow and the finish, in the phase's worktree
+    const p = phase('versions');
+    const base = setUp(p);
+    assert.equal(filmStep(p.wt, p.pd, '05', { env: env() }).state, 'ok', 'the base is filmed');
+    const flowAndFinish = (what: string): void => {
+      assert.ok(!all(p.wt).includes('film'), `${what}: no film step`);
+      const g = flowFinishGate(p.main, 'phase-5-shop', p.wt);
+      assert.equal(g.ok, true);
+      hasnt(`${what}: no finish line`, g.stderr, 'video');
+    };
+    flowAndFinish('the ar version never filmed');
+    arLeft(p.pd, base);
+    flowAndFinish('the ar version incomplete');
+    has('gsdt-film status shows it', gsdt('film', ['status', '5', '--repo', p.wt]).stdout, /ar \(from 05-FILM\.md\): incomplete — 1 scene left out \(buy-a-thing\)/);
+    // doctor, for the landed phase
+    const L = landed('doc-versions', true);
+    const lb = setUp(L);
+    L.land();
+    hasnt('the ar version never filmed: no doctor debt', t040(doctor(L.main))?.message ?? '', / film\b/);
+    arLeft(L.pd, lb);
+    L.land();
+    hasnt('the ar version incomplete: no doctor debt', t040(doctor(L.main))?.message ?? '', / film\b/);
+  });
+
   it('a project with no filled personas: no film debt per phase, one T097 warning for the repo', () => {
     const { main } = landed('doc-nofilms', false);
     let d = doctor(main);

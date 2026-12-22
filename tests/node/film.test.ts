@@ -169,6 +169,20 @@ describe('gsdt-personas', () => {
     assert.equal(j.rules, 2);
     assert.deepEqual(j.neverSay, ['he', 'she']);
     assert.deepEqual(j.problems, []);
+    // ## Film: the versions and how each is made
+    write(path.join(r, PFILE), `${PERSONAS}\n## Film\nversions: ar, dark\n- ar: locale=ar-EG; do: click: العربية\n- dark: scheme=dark\n`);
+    const v = personas(r, 'status');
+    assert.equal(v.status, 0, v.out);
+    has('the versions in words', v.stdout, 'Versions: ar (locale=ar-EG; do: click: العربية), dark (scheme=dark)');
+    const vj = JSON.parse(personas(r, 'status', '--json').stdout) as { versions: string[]; versionLines: Array<{ name: string; locale: string; scheme: string; do: string[]; line: number }> };
+    assert.deepEqual(vj.versions, ['ar', 'dark']);
+    assert.deepEqual(vj.versionLines, [{ name: 'ar', locale: 'ar-EG', scheme: '', do: ['click: العربية'], line: 17 }, { name: 'dark', locale: '', scheme: 'dark', do: [], line: 18 }]);
+    const sj = JSON.parse(personas(r, 'show', '--json').stdout) as { versionLines: Array<{ name: string }> };
+    assert.deepEqual(sj.versionLines.map((x) => x.name), ['ar', 'dark'], 'show --json too');
+    write(path.join(r, PFILE), `${PERSONAS}\n## Film\nversions: ar\n`);
+    const nl = personas(r, 'status');
+    assert.equal(nl.status, 1, 'a version with no line is a problem');
+    has('with the line', nl.stdout, `${PFILE}:16: the version ar has no line`);
     write(path.join(r, PFILE), `${PERSONAS.replace('- Karim:', '- mona: twin\n- Karim:')}`);
     const bad = personas(r, 'status');
     assert.equal(bad.status, 1, 'problems: exit 1');
@@ -480,3 +494,175 @@ export async function runFilm(job) {
     has('says why', x.out, 'inside the repo');
   });
 });
+
+// ── part 4: versions and journeys (docs/plan-film.md §6) ───────────────────
+
+const VPERSONAS = `${PERSONAS}
+## Film
+versions: ar, dark
+- ar: locale=ar-EG; do: click: العربية
+- dark: scheme=dark
+`;
+const AR_FILM = `# Film: 3 المواقع والغرف
+
+title: المواقع والغرف
+
+## Main
+story: منى تجهز غرف العيادة.
+
+### Scene: إضافة أول غرفة
+as: Mona
+start: /rooms
+- say: تفتح منى قائمة الغرف.
+- click: إضافة غرفة
+- fill: الاسم = غرفة 101
+- click: حفظ
+- see: غرفة 101
+
+## Other cases
+
+### Scene: نفس الغرفة مرتين
+as: Mona
+fresh: yes
+start: /rooms
+- click: إضافة غرفة
+- say: يُرفض الاسم نفسه.
+`;
+const AR_FFILE = `${PD}/03-FILM.ar.md`;
+
+/** a runner that records every job it gets (one JSON line each) and writes a clean or left-out result */
+const VSTUB = ((): string => {
+  const d = tmp('vstub-runner');
+  const f = path.join(d, 'runner.mjs');
+  writeFileSync(f, `import { appendFileSync } from 'node:fs';
+const film = await import(${JSON.stringify(pathToFileURL(path.join(PKG, 'src/film.ts')).href)});
+export async function runFilm(job) {
+  const { env, ...rest } = job;
+  appendFileSync(env.STUB_OUT, JSON.stringify(rest) + '\\n');
+  const rc = Number(env['STUB_RC_' + (job.version || 'base')] ?? '0');
+  if (rc === 3) { film.filmResultError(job.resultFile, { code: job.code, filmHash: job.filmHash, reason: 'seed: the seed exited 1', secrets: [] }); return 3; }
+  const scenes = film.filmScenes(job.film).map((s, i) => ({ id: s.id, part: s.part, filmed: !(rc === 1 && i === 0), seconds: 9, code: rc === 1 && i === 0 ? 'F1' : '', why: rc === 1 && i === 0 ? 'line 9: x' : '' }));
+  film.filmResultWrite(job, { status: rc === 1 ? 'incomplete' : 'clean', code: job.code, film: job.filmHash, taken: 'now', reason: '', scenes, videos: [{ part: 'main', path: job.videos.main, seconds: 13 }] });
+  return rc;
+}
+`);
+  return f;
+})();
+type Job = { version: string; resultFile: string; filmFile: string; title: string; videos: { main: string; other: string }; look: { locale: string; scheme: string; steps: Array<{ verb: string; arg: string; line: number }>; line: number }; film: { main: { scenes: Array<{ id: string; title: string }> } }; scene: string; part: string; filmHash: string };
+const jobs = (f: string): Job[] => (existsSync(f) ? read(f).split('\n').filter((l) => l !== '').map((l) => JSON.parse(l) as Job) : []);
+
+describe('gsdt-film versions', () => {
+  it('init --version: a copy of the base with what to translate; never over a file; only a declared name', () => {
+    const r = project('vinit', { personas: VPERSONAS });
+    const nobase = film(r, ['init', '3', '--version', 'ar']);
+    assert.equal(nobase.status, 1, nobase.out);
+    has('the base first', nobase.stderr, 'gsdt-film init 3');
+    write(path.join(r, FFILE), FILM);
+    const i = film(r, ['init', '3', '--version', 'ar']);
+    assert.equal(i.status, 0, i.out);
+    has('the path', i.stdout, `${AR_FFILE} written`);
+    const t = read(path.join(r, AR_FFILE));
+    has('what to translate', t, 'Translate: title:, story:, the scene titles, every say: caption, and every');
+    has('what to leave', t, 'Leave: the people (as:, [Name]), fresh:, at:, start: paths, {env:…}, the seed.');
+    has('the base text', t, '### Scene: Add the first room');
+    assert.ok(t.startsWith('# Film: 3 Sites and rooms\n\n<!--\nThe ar version of 03-FILM.md'), t.slice(0, 120));
+    assert.equal(film(r, ['init', '3', '--version', 'ar']).status, 1, 'never over a version file');
+    const nd = film(r, ['init', '3', '--version', 'fr']);
+    assert.equal(nd.status, 1, nd.out);
+    has('names the declared ones', nd.stderr, 'fr is not a version of .planning/PERSONAS.md ## Film (versions: ar, dark)');
+    assert.equal(film(r, ['init', '3', '--version', 'base']).status, 64, 'base is the film file itself');
+    assert.equal(film(r, ['check', '3', '--version', 'ar']).status, 64, '--version goes with init and run');
+  });
+
+  it('check: the base and every version file; a version file out of step with the base, or not declared', () => {
+    const r = project('vcheck', { personas: VPERSONAS, film: FILM, extra: { [AR_FFILE]: AR_FILM } });
+    const c = film(r, ['check', '3']);
+    assert.equal(c.status, 0, c.out);
+    has('the base', c.stdout, `✔ ${FFILE}: ready to film`);
+    has('the ar file', c.stdout, `✔ ${AR_FFILE}: ready to film (the ar version)`);
+    has('dark has no file', c.stdout, `✔ dark: filmed from ${FFILE} (no ${PD}/03-FILM.dark.md)`);
+    write(path.join(r, AR_FFILE), AR_FILM.replace('fresh: yes\n', ''));
+    const f = film(r, ['check', '3']);
+    assert.equal(f.status, 1, f.out);
+    has('fresh differs', f.out, `✖ ${AR_FFILE}:19: scene 1 of ## Other cases (the-same-room-twice): fresh: no — the base film has fresh: yes`);
+    write(path.join(r, AR_FFILE), AR_FILM);
+    write(path.join(r, `${PD}/03-FILM.fr.md`), AR_FILM);
+    const u = film(r, ['check', '3']);
+    assert.equal(u.status, 1, u.out);
+    has('undeclared', u.out, 'is for the version "fr", which .planning/PERSONAS.md ## Film versions: does not list (ar, dark)');
+  });
+
+  it('run: the base, then each version in the order of versions:; --version films one; each its own files', () => {
+    const r = project('vrun', { personas: VPERSONAS, film: FILM, extra: { [AR_FFILE]: AR_FILM } });
+    const out = path.join(tmp('o'), 'jobs.jsonl');
+    const env = { ...withFfmpeg, GSD_FILM_RUNNER: VSTUB, STUB_OUT: out, FILM_MONA_PASSWORD: 'pw' };
+    const x = film(r, ['run', '3'], env);
+    assert.equal(x.status, 0, x.out);
+    const js = jobs(out);
+    assert.deepEqual(js.map((j) => j.version), ['', 'ar', 'dark']);
+    const [b, ar, dark] = js as [Job, Job, Job];
+    assert.equal(b.resultFile, path.join(r, RFILE));
+    assert.equal(ar.resultFile, path.join(r, `${PD}/03-FILM-RESULT.ar.md`));
+    assert.equal(dark.resultFile, path.join(r, `${PD}/03-FILM-RESULT.dark.md`));
+    assert.equal(ar.filmFile, path.join(r, AR_FFILE));
+    assert.equal(dark.filmFile, path.join(r, FFILE), 'no dark file: filmed from the base');
+    assert.equal(ar.title, 'المواقع والغرف');
+    assert.equal(dark.title, 'Sites and rooms');
+    assert.equal(path.basename(ar.videos.main), '03 المواقع والغرف (AR).mp4');
+    assert.equal(path.basename(ar.videos.other), '03 المواقع والغرف - other cases (AR).mp4');
+    assert.equal(path.basename(dark.videos.main), '03 Sites and rooms (DARK).mp4');
+    assert.equal(path.basename(b.videos.main), '03 Sites and rooms.mp4');
+    assert.deepEqual([ar.look.locale, ar.look.scheme, ar.look.steps.map((s) => `${s.verb}: ${s.arg}`).join('|'), ar.look.line], ['ar-EG', '', 'click: العربية', 17]);
+    assert.deepEqual([dark.look.locale, dark.look.scheme], ['', 'dark']);
+    assert.deepEqual([b.look.locale, b.look.scheme, b.look.steps.length], ['', '', 0]);
+    assert.deepEqual(ar.film.main.scenes.map((s) => `${s.id}=${s.title}`), ['add-the-first-room=إضافة أول غرفة'], 'the base ids, the version titles');
+    has('each version is named', x.stdout, '▶ ar: 03-FILM.ar.md');
+    has('…and its summary', x.stdout, /^ {2}ar: clean \(runner-checked\)$/m);
+    has('…dark too', x.stdout, /^ {2}dark: clean \(runner-checked\)$/m);
+    rmSync(out);
+    assert.equal(film(r, ['run', '3', '--version', 'dark', '--scene', 'add-the-first-room'], env).status, 0);
+    assert.deepEqual(jobs(out).map((j) => `${j.version}:${j.scene}`), ['dark:add-the-first-room'], '--version with --scene');
+    rmSync(out);
+    assert.equal(film(r, ['run', '3', '--version', 'base'], env).status, 0);
+    assert.deepEqual(jobs(out).map((j) => j.version), [''], '--version base: the default video only');
+    assert.equal(film(r, ['run', '3', '--version', 'fr'], env).status, 64, 'not declared');
+    // exit: 1 when a version left a scene out, 3 when one could not film — and the next still runs
+    rmSync(out);
+    const one = film(r, ['run', '3'], { ...env, STUB_RC_ar: '1' });
+    assert.equal(one.status, 1, one.out);
+    assert.deepEqual(jobs(out).map((j) => j.version), ['', 'ar', 'dark'], 'a left-out scene does not stop the next version');
+    has('the summary names it', one.stdout, /^ {2}ar: incomplete — 1 scene left out \(add-the-first-room\)$/m);
+    rmSync(out);
+    const three = film(r, ['run', '3'], { ...env, STUB_RC_ar: '3', STUB_RC_dark: '1' });
+    assert.equal(three.status, 3, three.out);
+    assert.deepEqual(jobs(out).map((j) => j.version), ['', 'ar', 'dark'], 'a version that cannot film does not stop the next');
+    has('the summary names each', three.stdout, /^ {2}ar: could not finish — seed: the seed exited 1$/m);
+    has('…and dark', three.stdout, /^ {2}dark: incomplete/m);
+    // a version file with a lint problem: nothing is filmed
+    rmSync(out);
+    write(path.join(r, AR_FFILE), AR_FILM.replace('as: Mona\nstart: /rooms\n- say: تفتح', 'as: Karim\nstart: /rooms\n- say: تفتح'));
+    const l = film(r, ['run', '3'], env);
+    assert.equal(l.status, 1, l.out);
+    has('the problem', l.out, 'as: Karim — the base film has as: Mona');
+    assert.deepEqual(jobs(out), [], 'nothing was filmed');
+  });
+
+  it('status: the base and each declared version, in the same words; the flow and the finish never look at them', () => {
+    const r = project('vstatus', { personas: VPERSONAS, film: FILM, extra: { [AR_FFILE]: AR_FILM } });
+    const out = path.join(tmp('o'), 'jobs.jsonl');
+    const env = { ...withFfmpeg, GSD_FILM_RUNNER: VSTUB, STUB_OUT: out, FILM_MONA_PASSWORD: 'pw' };
+    const s0 = film(r, ['status', '3']);
+    has('versions listed', s0.stdout, /^ {2}Versions:$/m);
+    has('ar not filmed', s0.stdout, /^ {4}ar \(03-FILM\.ar\.md\): not filmed yet$/m);
+    has('dark from the base file', s0.stdout, /^ {4}dark \(from 03-FILM\.md\): not filmed yet$/m);
+    assert.equal(film(r, ['run', '3', '--version', 'ar'], { ...env, STUB_RC_ar: '1' }).status, 1);
+    const s1 = film(r, ['status', '3']);
+    has('ar incomplete', s1.stdout, /^ {4}ar \(03-FILM\.ar\.md\): incomplete — 1 scene left out \(add-the-first-room\)$/m);
+    has('its video', s1.stdout, '03 المواقع والغرف (AR).mp4');
+    const j = JSON.parse(film(r, ['status', '3', '--json']).stdout) as { state: string; versions: Array<{ name: string; file: string | null; state: string; what: string; videos: { main: string } }> };
+    assert.equal(j.state, 'missing', 'the base is not filmed: a version never stands in for it');
+    assert.deepEqual(j.versions.map((v) => `${v.name}:${v.state}:${v.file ?? '-'}`), [`ar:incomplete:${AR_FFILE}`, 'dark:missing:-']);
+    assert.match(j.versions[0]?.what ?? '', /^incomplete — 1 scene left out/);
+  });
+});
+

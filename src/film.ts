@@ -216,7 +216,26 @@ export interface FilmJob {
   filmHash: string;
   /** the environment: `{env:NAME}` values are read from here (`filmSecrets`), and the seed runs with it */
   env: NodeJS.ProcessEnv;
+  /** the version filmed ('' = the base, the default video); its raw takes go to `<film dir>/.raw/<P>.<version>/` */
+  version: string;
+  /** how the browser is put into the version (`## Film` of the personas); all empty for the base */
+  look: FilmLook;
 }
+
+/** a version's browser: the context's locale and color scheme, the `do:` steps run off camera after each sign-in */
+export interface FilmLook {
+  /** '' = the persona's language */
+  locale: string;
+  scheme: '' | 'dark' | 'light';
+  /** the steps, each with its line in PERSONAS.md */
+  steps: FilmStep[];
+  /** the version's line in PERSONAS.md (0 = the base) */
+  line: number;
+}
+
+/** the base's look: nothing changed */
+export const FILM_LOOK_BASE: FilmLook = { locale: '', scheme: '', steps: [], line: 0 };
+
 
 // ── the parser ──────────────────────────────────────────────────────────────
 
@@ -529,14 +548,26 @@ export function filmHash(filmText: string, personasText: string): string {
   return createHash('sha256').update(`${lf(filmText)}\n\0\n${lf(personasText)}`, 'utf8').digest('hex');
 }
 
-/** `<P> <title>.mp4` / `<P> <title> - other cases.mp4`, safe as a file name on macOS, Windows and Linux */
-export function filmVideoName(p: string, title: string, part: FilmPartKey): string {
-  const safe = title
+/** a title made safe as a file name on macOS, Windows and Linux */
+export function filmSafeName(title: string): string {
+  return title
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[. ]+$/, '');
-  return `${p} ${safe}${part === 'other' ? ' - other cases' : ''}.mp4`;
+}
+
+/** ` (AR)` for version `ar`; '' for the base */
+export function filmVersionTag(version: string): string {
+  return version === '' ? '' : ` (${version.toUpperCase()})`;
+}
+
+/**
+ * `<P> <title>.mp4` / `<P> <title> - other cases.mp4`, and for a version `<P> <title> (AR).mp4` /
+ * `<P> <title> - other cases (AR).mp4` (the owner's own naming), safe as a file name everywhere
+ */
+export function filmVideoName(p: string, title: string, part: FilmPartKey, version = ''): string {
+  return `${p} ${filmSafeName(title)}${part === 'other' ? ' - other cases' : ''}${filmVersionTag(version)}.mp4`;
 }
 
 const confOf = (checkout: string, key: string): string => {
@@ -721,6 +752,113 @@ export function filmResultError(resultFile: string, o: { code: string; filmHash:
   writeFileSync(resultFile, filmResultText({ status: 'error', code: o.code, film: o.filmHash, taken: filmTaken(), reason: o.reason, scenes: old?.scenes ?? [], videos: old?.videos ?? [] }, o.secrets));
 }
 
+// ── versions (docs/plan-film.md §6) ─────────────────────────────────────────
+
+/** the film file of version `v` ('' = the base `<P>-FILM.md`) */
+export function filmVersionFile(pd: string, p: string, v: string): string {
+  return path.join(pd, `${p}${v === '' ? FILM_SUFFIX : `-FILM.${v}.md`}`);
+}
+
+/** the result file of version `v` ('' = the base `<P>-FILM-RESULT.md`) */
+export function filmResultFile(pd: string, p: string, v = ''): string {
+  return path.join(pd, `${p}${v === '' ? FILM_RESULT_SUFFIX : `-FILM-RESULT.${v}.md`}`);
+}
+
+/** the versions that have a film file in the phase folder (`<P>-FILM.<name>.md`), sorted */
+export function filmVersionFilesIn(pd: string, p: string): string[] {
+  let names: string[] = [];
+  try {
+    names = readdirSync(pd);
+  } catch {
+    return [];
+  }
+  const pre = `${p}-FILM.`;
+  return names.filter((n) => n.startsWith(pre) && n.endsWith('.md') && n.length > pre.length + 3).map((n) => n.slice(pre.length, -3)).sort();
+}
+
+/**
+ * The film a version is filmed from: its own file's text (titles, captions, steps), with the BASE
+ * file's scene ids by position (one id per scene in every version: retakes, results and journeys),
+ * and the base's `url:`, `seed:`, `app:` and sign-ins where it gives none; `allow:` of both. No
+ * version file (`ver` null): the base film itself.
+ */
+export function filmVersionMerge(base: Film, ver: Film | null): Film {
+  if (ver === null) return base;
+  const part = (b: FilmPart | null, v: FilmPart | null): FilmPart | null =>
+    v === null ? null : { ...v, scenes: v.scenes.map((sc, i) => ({ ...sc, id: b?.scenes[i]?.id ?? sc.id })) };
+  const ownSeed = ver.lines.seed > 0;
+  return {
+    ...ver,
+    title: ver.title !== '' ? ver.title : base.title,
+    url: ver.url !== '' ? ver.url : base.url,
+    seed: ownSeed ? ver.seed : base.seed,
+    seedNone: ownSeed ? ver.seedNone : base.seedNone,
+    app: ver.app !== '' ? ver.app : base.app,
+    allow: [...base.allow, ...ver.allow.filter((a) => !base.allow.includes(a))],
+    signins: ver.signins.length > 0 ? ver.signins : base.signins,
+    main: part(base.main, ver.main),
+    other: part(base.other, ver.other),
+  };
+}
+
+/**
+ * What a version file must keep of the base film (the lint, besides `filmProblems`): the same parts,
+ * the same number of scenes in the same order, and per scene the same `as:` people and `fresh:`;
+ * and its name is declared in the personas' `## Film` `versions:`.
+ */
+export function filmVersionProblems(base: Film, ver: Film, o: { name: string; declared: string[]; file: string }): FilmProblem[] {
+  const out: FilmProblem[] = [];
+  const bad = (line: number, msg: string): void => void out.push({ file: o.file, line, msg, level: 'error' });
+  if (!o.declared.includes(o.name)) bad(0, `${o.file} is for the version "${o.name}", which ${PERSONAS_FILE} ## Film versions: does not list${o.declared.length > 0 ? ` (${o.declared.join(', ')})` : ''} — declare it there, or delete the file`);
+  for (const k of ['main', 'other'] as const) {
+    const b = base[k];
+    const v = ver[k];
+    const head = k === 'main' ? '## Main' : '## Other cases';
+    if (b !== null && v === null) {
+      bad(0, `${head}: the base film has it, this version has not — a version has the same parts`);
+      continue;
+    }
+    if (b === null && v !== null) {
+      bad(v.line, `${head}: the base film has no such part — a version has the same parts`);
+      continue;
+    }
+    if (b === null || v === null) continue;
+    const n = (x: number): string => `${x} ${x === 1 ? 'scene' : 'scenes'}`;
+    if (b.scenes.length !== v.scenes.length) {
+      bad(v.line, `${head} has ${n(v.scenes.length)}, the base film ${b.scenes.length}: a version has the same scenes in the same order`);
+      continue;
+    }
+    v.scenes.forEach((sc, i) => {
+      const bs = b.scenes[i] as FilmScene;
+      const where = `scene ${i + 1}${k === 'other' ? ' of ## Other cases' : ''} (${bs.id})`;
+      const same = sc.as.map((a) => a.toLowerCase()).join(',') === bs.as.map((a) => a.toLowerCase()).join(',');
+      if (!same) bad(sc.asLine || sc.line, `${where}: as: ${sc.as.join(', ') || 'none'} — the base film has as: ${bs.as.join(', ')} (the same people, in the same order)`);
+      if (sc.fresh !== bs.fresh) bad(sc.line, `${where}: fresh: ${sc.fresh ? 'yes' : 'no'} — the base film has fresh: ${bs.fresh ? 'yes' : 'no'}`);
+    });
+  }
+  return out;
+}
+
+/** what a version's result records as `film:`: the base film file, the version file (if any) and the personas */
+export function filmVersionHash(baseText: string, verText: string | null, personasText: string): string {
+  return verText === null ? filmHash(baseText, personasText) : filmHash(`${lf(baseText)}\n\0\n${lf(verText)}`, personasText);
+}
+
+/** the header comment of a version file (`gsdt-film init <N> --version <name>`): what to translate and what to leave */
+export function filmVersionHeader(name: string, base: string): string {
+  return `<!--
+The ${name} version of ${base}: the same film, filmed again as ${PERSONAS_FILE}
+## Film says (- ${name}: …). Keep the same parts and scenes, in the same order.
+Translate: title:, story:, the scene titles, every say: caption, and every
+on-screen name a step or a quote uses (a click:/see: target, a fill:/select:
+field and value, a "quoted" text) — read them from the app in this version.
+Leave: the people (as:, [Name]), fresh:, at:, start: paths, {env:…}, the seed.
+The scene ids stay the base file's (by position), whatever the titles say.
+url:, seed:, app: and the sign-ins come from ${base} unless written here.
+-->
+`;
+}
+
 // ── the state ───────────────────────────────────────────────────────────────
 
 export type FilmSummary = { status: 'none' | 'clean' | 'incomplete' | 'error'; words: string };
@@ -766,24 +904,30 @@ export type FilmState = 'none' | 'missing' | 'incomplete' | 'stale' | 'ok';
  * THE answer to "is phase P's film there and current", where it is known without the flow: none
  * (`.gsd.conf` `film = off`) → missing (no film file, or no result) → incomplete
  * (`filmResultSummary` is not clean: a scene or part not filmed, or the last run's error) → stale (the film file or the personas changed since: `film:`; or the code:
- * `code:` ≠ `filmCodeState`) → ok. `o.code` stands in for `filmCodeState` (tests).
+ * `code:` ≠ `filmCodeState`) → ok. `o.code` stands in for `filmCodeState` (tests). `o.version`: the
+ * same answer for that version (its own result file, its film file over the base); `filmStep`, the
+ * finish and doctor never ask it — they hold the base video only.
  */
-export function filmState(checkout: string, pd: string, p: string, o: { code?: string; env?: NodeJS.ProcessEnv } = {}): FilmState {
+export function filmState(checkout: string, pd: string, p: string, o: { code?: string; env?: NodeJS.ProcessEnv; version?: string } = {}): FilmState {
   if (confOf(checkout, 'film') === 'off') return 'none';
   // the flow's `none` (no screens, ui_gates = off, the UI exemption) is `filmStep`'s
+  const v = o.version ?? '';
   const ff = `${pd}/${p}${FILM_SUFFIX}`;
-  const rf = `${pd}/${p}${FILM_RESULT_SUFFIX}`;
+  const rf = filmResultFile(pd, p, v);
   if (!isFile(ff) || !isFile(rf)) return 'missing';
   const res = filmResultParse(readFileSync(rf, 'utf8'));
   const filmText = readFileSync(ff, 'utf8');
-  if (filmResultSummary(filmParse(filmText), res).status !== 'clean') return 'incomplete';
+  const vf = v === '' ? '' : filmVersionFile(pd, p, v);
+  const verText = vf !== '' && isFile(vf) ? readFileSync(vf, 'utf8') : null;
+  const film = filmVersionMerge(filmParse(filmText), verText === null ? null : filmParse(verText));
+  if (filmResultSummary(film, res).status !== 'clean') return 'incomplete';
   let personas = '';
   try {
     personas = readFileSync(`${checkout}/${PERSONAS_FILE}`, 'utf8');
   } catch {
     personas = '';
   }
-  if (res.film !== filmHash(filmText, personas)) return 'stale';
+  if (res.film !== (v === '' ? filmHash(filmText, personas) : filmVersionHash(filmText, verText, personas))) return 'stale';
   const code = o.code ?? filmCodeState(checkout, pd, p, filmText, o.env);
   if (code !== '' && res.code !== code) return 'stale';
   return 'ok';

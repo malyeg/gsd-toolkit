@@ -22,18 +22,24 @@ import {
   filmSceneId,
   filmSecrets,
   filmResultError,
+  filmResultFile,
+  filmScenes,
   filmState,
   filmStep,
   filmVideoName,
   filmVideoPath,
+  filmVersionFile,
+  filmVersionHash,
+  filmVersionMerge,
+  filmVersionProblems,
   filmWhat,
 } from '../../src/film.ts';
 import type { FilmProblem, FilmResult } from '../../src/film.ts';
-import { PERSONAS_FILE, PERSONAS_STUB_TEXT, neverSay, neverSayHit, personaLine, personaNames, personasParse, personasProblems, personasRead, personasState, personasWhat } from '../../src/personas.ts';
+import { FILM_VERSION_VERBS, PERSONAS_FILE, PERSONAS_STUB_TEXT, neverSay, neverSayHit, personaLine, personaNames, personasParse, personasProblems, personasRead, personasState, personasWhat } from '../../src/personas.ts';
 import type { PersonasState } from '../../src/personas.ts';
 import { FILM_WHY_F1_MAX, FILM_WHY_MAX, blankRuns, captionHoldMs, filmWhy, nearestNames, captionQuotes, errorHit, filmPace, filmStepMs, parseFrameStats, placeholderHits, quotesUnseen, rawIdHits, testDataHits, textCheck } from '../../src/film-checks.ts';
 import type { FrameStat } from '../../src/film-checks.ts';
-import { FILM_ENCODE, FILM_FINISH, bgHtml, captionHtml, cardHtml, cardArgs, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawScene, filmResultMerge, filmSheet, filterScriptOpt, paneLayout, sceneArgs, sheetArgs, sheetPlan, statsArgs } from '../../src/film-compose.ts';
+import { FILM_ENCODE, FILM_FINISH, bgHtml, captionHtml, cardHtml, cardArgs, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawKey, filmRawScene, filmResultMerge, filmSheet, filterScriptOpt, paneLayout, sceneArgs, sheetArgs, sheetPlan, statsArgs } from '../../src/film-compose.ts';
 import { repo, sh, tmp, write } from './helpers.ts';
 import { TASK_VERBS } from '../../src/ui.ts';
 
@@ -55,6 +61,8 @@ const PERSONAS = `# Personas
 
 ## Film
 versions: ar, dark
+- ar: locale=ar-EG; do: click: العربية
+- dark: scheme=dark
 
 ## Notes
 - this section is not read: anything: here
@@ -891,3 +899,170 @@ test('filmStep: none (film = off, no screens, ui_gates = off, the UI exemption),
   assert.match(ex.why, /03-UI-REVIEW\.md\) is already on the base branch/);
   assert.equal(st(true).state, 'missing', 'merged: the exemption is not asked (every landed phase has its review on the base)');
 });
+
+// ── part 4: versions (docs/plan-film.md §6) ─────────────────────────────────
+
+test('personas ## Film: the versions and how each is made', () => {
+  const d = personasParse(PERSONAS);
+  assert.deepEqual(d.versions, ['ar', 'dark']);
+  assert.deepEqual(d.versionLines.map((v) => [v.name, v.locale, v.scheme, v.steps.map((s) => `${s.verb}: ${s.arg}`).join('|')]), [['ar', 'ar-EG', '', 'click: العربية'], ['dark', '', 'dark', '']]);
+  assert.equal(d.versionLines[0]?.line, 19);
+  assert.equal(d.versionLines[0]?.steps[0]?.line, 19, 'a do: step carries its line in PERSONAS.md');
+  assert.deepEqual(personasProblems(d), []);
+  const two = personasParse('## People\n- Mona: desk\n\n## Film\nversions: ar\n- ar: locale=ar; do: click: العربية; do: fill: Search = غرفة; scheme=light\n');
+  assert.deepEqual(two.versionLines[0]?.steps.map((s) => `${s.verb}: ${s.arg}`), ['click: العربية', 'fill: Search = غرفة']);
+  assert.equal(two.versionLines[0]?.scheme, 'light');
+});
+
+test('personas ## Film: every problem with its line', () => {
+  const t = '## People\n- Mona: desk\n\n## Film\nversions: ar, dark, Big, base, x_y, ar, plain\n- ar: locale=ar-EG; size=big\n- dark: scheme=dim\n- fr: locale=fr\n- plain:\n- ar2: locale=\n';
+  const ps = personasProblems(personasParse(t));
+  const at = (re: RegExp): number | undefined => ps.find((p) => re.test(p.msg))?.line;
+  assert.equal(at(/"Big".*lower case/), 5);
+  assert.equal(at(/"base" is the default video/), 5);
+  assert.equal(at(/"x_y".*letters, digits and -/), 5);
+  assert.equal(at(/"ar" is listed twice/), 5);
+  assert.equal(at(/ar: "size=big" is not locale=, scheme= or do:/), 6, 'an unknown key');
+  assert.equal(at(/dark: scheme= is dark or light, not "dim"/), 7);
+  assert.equal(at(/a line for "fr", which versions: does not list/), 8);
+  assert.equal(at(/plain: says nothing/), 9);
+  assert.equal(at(/"ar2", which versions: does not list/), 10);
+  const noLine = personasProblems(personasParse('## People\n- Mona: desk\n\n## Film\nversions: ar\n'));
+  assert.equal(noLine[0]?.line, 5);
+  assert.match(noLine[0]?.msg ?? '', /the version ar has no line \(- ar: locale=<tag>; scheme=dark\|light; do: <step>\): the runner would not know what makes it different/);
+  const badStep = personasProblems(personasParse('## People\n- Mona: desk\n\n## Film\nversions: ar\n- ar: do: say: hi; do: click:; locale=a\n'));
+  assert.ok(badStep.some((p) => /ar: do: "say" is not an off-camera step \(click, fill, select, press, see\)/.test(p.msg)), JSON.stringify(badStep));
+  assert.ok(badStep.some((p) => /ar: do: click: needs a name/.test(p.msg)), JSON.stringify(badStep));
+  assert.ok(badStep.some((p) => /ar: locale= is a language tag \(ar-EG, en\), not "a"/.test(p.msg)), JSON.stringify(badStep));
+});
+
+const AR_FILM = `# Film: 3 الغرف
+
+title: المواقع والغرف
+
+## Main
+story: منى تجهز غرف العيادة في أول صباح لها.
+
+### Scene: إضافة أول غرفة
+as: Mona
+start: /rooms
+- say: تفتح منى قائمة الغرف.
+- click: إضافة غرفة
+- fill: الاسم = غرفة 101
+- select: النوع = غرفة كشف
+- click: حفظ
+- see: غرفة 101
+- say: الغرفة «غرفة 101» في القائمة.
+
+### Scene: كريم يوافق
+as: Mona, Karim
+start: /rooms
+start[Karim]: /approvals
+- [Karim] click: موافقة
+- say: يوافق كريم.
+
+## Other cases
+
+### Scene: نفس الغرفة مرتين
+as: Mona
+fresh: yes
+start: /rooms
+- click: إضافة غرفة
+- say: يُرفض الاسم نفسه.
+`;
+
+test('a version film file: ids are the base file\'s by position; url, seed, app and sign-ins come from the base', () => {
+  const base = filmParse(FILM);
+  const v = filmVersionMerge(base, filmParse(AR_FILM));
+  assert.deepEqual(filmScenes(v).map((s) => s.id), ['add-the-first-room', 'karim-approves-it', 'the-same-room-twice']);
+  assert.deepEqual(filmScenes(v).map((s) => s.title), ['إضافة أول غرفة', 'كريم يوافق', 'نفس الغرفة مرتين'], 'the titles are the version\'s');
+  assert.equal(v.title, 'المواقع والغرف');
+  assert.equal(v.url, 'http://localhost:3007');
+  assert.equal(v.seed, 'scripts/gsdt-film-seed.sh');
+  assert.deepEqual(v.signins.map((s) => s.name), ['Mona']);
+  assert.deepEqual(v.allow, ['Test Kitchen', 'Room 0x1'], 'the base\'s allow: too');
+  assert.equal(v.main?.story, 'منى تجهز غرف العيادة في أول صباح لها.');
+  const own = filmVersionMerge(base, filmParse(AR_FILM.replace('title: المواقع والغرف\n', 'title: المواقع\nurl: http://localhost:4000\nseed: none static\n')));
+  assert.equal(own.url, 'http://localhost:4000', 'its own url: wins');
+  assert.equal(own.seedNone, 'static');
+  assert.equal(own.seed, '');
+  const none = filmVersionMerge(base, null);
+  assert.deepEqual(none, base, 'no version file: the base film');
+  assert.equal(filmVersionMerge(filmParse(FILM.replace('title: Sites and rooms\n', '')), filmParse(AR_FILM.replace('title: المواقع والغرف\n', ''))).title, '', 'no title in either: the phase\'s name');
+});
+
+test('a version film file: the lint holds it to the base (parts, scenes, people, fresh) and to the declared names', () => {
+  const base = filmParse(FILM);
+  const vp = (text: string, name = 'ar', declared = ['ar', 'dark']): FilmProblem[] => filmVersionProblems(base, filmParse(text), { name, declared, file: '03-FILM.ar.md' });
+  assert.deepEqual(vp(AR_FILM), []);
+  const one = (text: string, re: RegExp, o: { name?: string; declared?: string[] } = {}): void => {
+    const ps = vp(text, o.name, o.declared);
+    assert.ok(ps.some((p) => re.test(p.msg) && p.level === 'error' && p.file === '03-FILM.ar.md'), `${re} in:\n${ps.map((p) => `${p.line}: ${p.msg}`).join('\n')}`);
+  };
+  one(AR_FILM.replace(/## Other cases[\s\S]*$/, ''), /## Other cases: the base film has it, this version has not/);
+  one(AR_FILM.replace('### Scene: كريم يوافق\nas: Mona, Karim\nstart: /rooms\nstart[Karim]: /approvals\n- [Karim] click: موافقة\n- say: يوافق كريم.\n', ''), /## Main has 1 scene, the base film 2: a version has the same scenes in the same order/);
+  one(AR_FILM.replace('as: Mona, Karim', 'as: Karim, Mona'), /scene 2 \(karim-approves-it\): as: Karim, Mona — the base film has as: Mona, Karim/);
+  one(AR_FILM.replace('fresh: yes\n', ''), /scene 1 of ## Other cases \(the-same-room-twice\): fresh: no — the base film has fresh: yes/);
+  one(AR_FILM, /03-FILM\.ar\.md is for the version "fr", which .planning\/PERSONAS\.md ## Film versions: does not list \(ar, dark\)/, { name: 'fr' });
+  const line = vp(AR_FILM.replace('as: Mona, Karim', 'as: Karim')).find((p) => /as: Karim/.test(p.msg));
+  assert.equal(line?.line, 20, 'the line of the version file');
+});
+
+test('a version: the video names, the raw folder, the result file', () => {
+  assert.equal(filmVideoName('03', 'المواقع والغرف', 'main', 'ar'), '03 المواقع والغرف (AR).mp4');
+  assert.equal(filmVideoName('03', 'Sites and rooms', 'other', 'dark'), '03 Sites and rooms - other cases (DARK).mp4');
+  assert.equal(filmVideoName('03', 'Sites and rooms', 'main', ''), '03 Sites and rooms.mp4', 'the base: no suffix');
+  assert.equal(filmRawKey('03', ''), '03');
+  assert.equal(filmRawKey('03', 'ar'), '03.ar');
+  assert.equal(filmRawScene('/m/f', filmRawKey('03', 'ar'), 'add-a-room'), path.join('/m/f', '.raw', '03.ar', 'add-a-room.mp4'));
+  assert.equal(filmResultFile('/pd', '03', ''), path.join('/pd', '03-FILM-RESULT.md'));
+  assert.equal(filmResultFile('/pd', '03', 'ar'), path.join('/pd', '03-FILM-RESULT.ar.md'));
+  assert.equal(filmVersionFile('/pd', '03', 'ar'), path.join('/pd', '03-FILM.ar.md'));
+});
+
+test('a version: its state from its own result; filmStep and the base state never look at it', () => {
+  const r = repo();
+  write(path.join(r, PERSONAS_FILE), PERSONAS);
+  const pd = path.join(r, '.planning/phases/03-rooms');
+  mkdirSync(pd, { recursive: true });
+  write(path.join(pd, '03-UI-SPEC.md'), '# spec\n');
+  write(path.join(pd, '03-FILM.md'), FILM);
+  const code = 'c';
+  const ALL: FilmResult = { ...RESULT, status: 'clean', code, scenes: RESULT.scenes.map((x) => ({ ...x, filmed: true, seconds: 10, code: '', why: '' })) };
+  write(path.join(pd, '03-FILM-RESULT.md'), filmResultText({ ...ALL, film: filmHash(FILM, PERSONAS) }, []));
+  assert.equal(filmState(r, pd, '03', { code }), 'ok');
+  assert.equal(filmState(r, pd, '03', { code, version: 'ar' }), 'missing', 'no result of the version');
+  assert.deepEqual(filmStep(r, pd, '03', { code }), { state: 'ok', open: false, why: '' }, 'a version not filmed never opens the step');
+  write(path.join(pd, '03-FILM-RESULT.ar.md'), filmResultText({ ...ALL, film: filmVersionHash(FILM, null, PERSONAS) }, []));
+  assert.equal(filmState(r, pd, '03', { code, version: 'ar' }), 'ok', 'filmed from the base film file');
+  write(path.join(pd, '03-FILM.ar.md'), AR_FILM);
+  assert.equal(filmState(r, pd, '03', { code, version: 'ar' }), 'stale', 'its film file came after');
+  write(path.join(pd, '03-FILM-RESULT.ar.md'), filmResultText({ ...RESULT, film: filmVersionHash(FILM, AR_FILM, PERSONAS), code }, []));
+  assert.equal(filmState(r, pd, '03', { code, version: 'ar' }), 'incomplete');
+  assert.deepEqual(filmStep(r, pd, '03', { code }), { state: 'ok', open: false, why: '' }, 'an incomplete version never opens the step');
+  assert.notEqual(filmVersionHash(FILM, null, PERSONAS), filmVersionHash(FILM, AR_FILM, PERSONAS));
+});
+
+test('F7: “…” and «…» quote too; dir="auto" on every caption and card text', () => {
+  assert.deepEqual(captionQuotes('الغرفة «غرفة 101» في القائمة و“حفظ”.'), ['غرفة 101', 'حفظ']);
+  assert.deepEqual(quotesUnseen(['غرفة 101'], ['الغرف\nغرفة 101 (غرفة كشف)']), []);
+  assert.match(captionHtml('Mona', 'تفتح منى قائمة الغرف.'), /<span dir="auto">تفتح منى قائمة الغرف\.<\/span>/);
+  const card = cardHtml('المواقع والغرف', 'Other cases', 'منى تجهز الغرف.');
+  assert.match(card, /<div dir="auto"[^>]*>المواقع والغرف<\/div>/);
+  assert.match(card, /<div dir="auto"[^>]*>منى تجهز الغرف\.<\/div>/);
+  assert.match(bgHtml('المواقع', 'إضافة', ['Mona'], paneLayout(1, null)), /<span dir="auto">المواقع<\/span>/);
+});
+
+test('never say: the words apply as written — a translated caption is not held to a translation of them', () => {
+  const p = okPersonas();
+  const ps = filmProblems(filmVersionMerge(filmParse(FILM), filmParse(AR_FILM)), p, OK_OPTS);
+  assert.ok(!ps.some((x) => x.code === 'F8'), JSON.stringify(ps));
+  const lit = filmProblems(filmVersionMerge(filmParse(FILM), filmParse(AR_FILM.replace('- say: يوافق كريم.', '- say: يوافق كريم she.'))), p, OK_OPTS);
+  assert.ok(lit.some((x) => x.code === 'F8'), 'the word itself, written in the version: refused');
+});
+
+test('a version with no title of its own takes the base\'s; the off-camera step words are the walk\'s', () => {
+  assert.equal(filmVersionMerge(filmParse(FILM), filmParse(AR_FILM.replace('title: المواقع والغرف\n', ''))).title, 'Sites and rooms');
+  assert.deepEqual(FILM_VERSION_VERBS, TASK_VERBS);
+});
+

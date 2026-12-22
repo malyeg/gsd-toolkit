@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Rooms</title>
+<!-- follows the browser's color scheme and locale; a button switches the page to Arabic (kept in localStorage), as a real app with a language switch -->
+<style>:root{color-scheme:light dark}body{font-family:Arial,Helvetica,sans-serif;margin:0;background:#ffffff;color:#0f172a}header{background:#14532d;color:#fff;padding:16px 32px;font-size:22px}main{padding:24px 32px}li{padding:6px 0;font-size:18px}button{font-size:16px;padding:8px 16px;margin:8px 8px 8px 0}@media (prefers-color-scheme: dark){body{background:#0b0d12;color:#e5e7eb}header{background:#0f172a}}</style></head>
+<body><header id="h"></header><main><p id="loc"></p><ul id="list"></ul><button id="add" type="button"></button> <button id="lang" type="button"></button><p id="msg"></p></main>
+<script>
+const T = {
+  en: { h: 'Green Valley Clinic · Rooms', add: 'Add room', lang: 'العربية', rooms: ['Garden Room', 'Consulting Room 1'], room: 'Recovery Room', added: 'Recovery Room added.', loc: 'Browser language: ' },
+  ar: { h: 'عيادة الوادي الأخضر · الغرف', add: 'إضافة غرفة', lang: 'English', rooms: ['غرفة الحديقة', 'غرفة الكشف 1'], room: 'غرفة الإفاقة', added: 'تمت إضافة غرفة الإفاقة.', loc: 'لغة المتصفح: ' },
+};
+const lang = localStorage.getItem('lang') === 'ar' ? 'ar' : 'en';
+const t = T[lang];
+document.documentElement.lang = lang;
+document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+document.getElementById('h').textContent = t.h;
+document.getElementById('loc').textContent = t.loc + navigator.language;
+const list = document.getElementById('list');
+for (const r of t.rooms) { const li = document.createElement('li'); li.textContent = r; list.appendChild(li); }
+document.getElementById('add').textContent = t.add;
+document.getElementById('lang').textContent = t.lang;
+document.getElementById('add').onclick = () => {
+  const li = document.createElement('li'); li.textContent = t.room; list.appendChild(li);
+  document.getElementById('msg').textContent = t.added;
+};
+document.getElementById('lang').onclick = () => { localStorage.setItem('lang', lang === 'ar' ? 'en' : 'ar'); location.reload(); };
+</script>
+</body></html>

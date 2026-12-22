@@ -293,6 +293,86 @@ test('no Playwright: exit 3 reason=no-playwright', { skip: SKIP }, () => {
   has('reason=no-playwright', r.stderr, 'reason=no-playwright');
 });
 
+// ── part 4: versions and journeys ──
+
+const VPERSONAS = `${PERSONAS}
+## Film
+versions: ar, dark
+- ar: locale=ar-EG; do: click: العربية
+- dark: scheme=dark
+`;
+const LANG_FILM = (): string => `${head('none the pages are static')}
+## Main
+story: Mona adds the recovery room.
+
+### Scene: Add a recovery room
+as: Mona
+start: /lang/
+- say: Mona opens the rooms of Green Valley Clinic.
+- see: Garden Room
+- click: Add room
+- see: Recovery Room added.
+- say: Mona sees "Recovery Room added." under the list.
+`;
+const AR_FILM = `# Film: 3 الغرف
+
+title: غرف العيادة
+
+## Main
+story: منى تضيف غرفة الإفاقة.
+
+### Scene: إضافة غرفة إفاقة
+as: Mona
+start: /lang/
+- say: تفتح منى «الغرف» في عيادة الوادي الأخضر.
+- see: لغة المتصفح: ar-EG
+- click: إضافة غرفة
+- see: تمت إضافة غرفة الإفاقة.
+- say: ترى منى «تمت إضافة غرفة الإفاقة.» تحت القائمة.
+`;
+const SCENE_ID = 'add-a-recovery-room';
+/** the average luma of the app's pane in one frame (t = 1 s) of a composed take */
+const paneLuma = (f: string): number => {
+  const r = run(ENV, 'ffmpeg', ['-hide_banner', '-ss', '1', '-i', f, '-frames:v', '1', '-vf', 'crop=1400:700:260:160,signalstats,metadata=print:key=lavfi.signalstats.YAVG', '-f', 'null', '-']);
+  const m = /lavfi\.signalstats\.YAVG=([0-9.]+)/.exec(r.stderr);
+  return m ? Number(m[1]) : -1;
+};
+
+test('versions: the base, then ar (locale, a do: step, its film file, a right-to-left caption) and dark (the color scheme)', { skip: SKIP }, () => {
+  w(path.join(R, '.planning/PERSONAS.md'), VPERSONAS);
+  w(FFILE, LANG_FILM());
+  w(path.join(PD, '03-FILM.ar.md'), AR_FILM);
+  const c = gsdt(ENV, 'gsdt-film', ['check', '3'], { cwd: R });
+  is(`check: exit 0\n${c.out}`, c.status, 0);
+  const r = film([]);
+  is(`exit 0\n${r.out}`, r.status, 0);
+  has('the base first, then ar, then dark', r.stdout.split('\n').filter((l) => l.startsWith('▶ ')).join(' | '), '▶ base: 03-FILM.md | ▶ ar: 03-FILM.ar.md | ▶ dark: 03-FILM.md');
+  for (const v of ['', '.ar', '.dark']) {
+    const res = filmResultParse(read(path.join(PD, `03-FILM-RESULT${v}.md`)));
+    is(`${v || 'base'}: every scene filmed (${res.scenes.map((s) => `${s.id}:${s.filmed ? 'filmed' : `${s.code} ${s.why}`}`).join(' ')})`, res.scenes.map((s) => `${s.id}:${s.filmed}`).join(' '), `${SCENE_ID}:true`);
+    is(`${v || 'base'}: clean`, res.status, 'clean');
+  }
+  const AR = path.join(FILMS, '03 غرف العيادة (AR).mp4');
+  const DARK = path.join(FILMS, '03 Rooms of the clinic (DARK).mp4');
+  for (const f of [AR, DARK]) {
+    ok(`${f} exists`, existsSync(f));
+    is(`${f}: 1920x1080`, probe(f).size, '1920x1080');
+  }
+  has('the result names the ar video by its file name', read(path.join(PD, '03-FILM-RESULT.ar.md')), 'video: 03 غرف العيادة (AR).mp4');
+  ok('each version its own raw folder', existsSync(path.join(FILMS, '.raw', '03.ar', `${SCENE_ID}.mp4`)) && existsSync(path.join(FILMS, '.raw', '03.dark', `${SCENE_ID}.mp4`)));
+  const light = paneLuma(path.join(FILMS, '.raw', '03', `${SCENE_ID}.mp4`));
+  const dark = paneLuma(path.join(FILMS, '.raw', '03.dark', `${SCENE_ID}.mp4`));
+  ok(`the dark version's pane is dark (luma ${dark}), the base's light (luma ${light})`, light > 150 && dark >= 0 && dark < 80);
+  has('status lists the versions', gsdt(ENV, 'gsdt-film', ['status', '3'], { cwd: R }).stdout, /ar \(03-FILM\.ar\.md\): clean \(runner-checked\), and current/);
+  // a do: step that fails is that scene's bad take, and names the version's line
+  w(path.join(R, '.planning/PERSONAS.md'), VPERSONAS.replace('do: click: العربية', 'do: click: Français'));
+  const bad = film(['--version', 'ar']);
+  is(`a failed do: step: exit 1\n${bad.out}`, bad.status, 1);
+  has('F1 naming the version line', filmResultParse(read(path.join(PD, '03-FILM-RESULT.ar.md'))).scenes[0]?.why ?? '', /\.planning\/PERSONAS\.md line [0-9]+, version ar: do: click: Français/);
+  w(path.join(R, '.planning/PERSONAS.md'), VPERSONAS);
+  noChrome();
+});
+
 test('teardown', { skip: SKIP }, () => {
   for (const s of servers) s.stop();
 });

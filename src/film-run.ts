@@ -11,22 +11,23 @@
 // stderr as gsdt-film does: env, no-playwright, seed, ffmpeg, crash — and writes status: error with
 // the reason). It writes `job.resultFile` with `filmResultWrite` or `filmResultError` only (every
 // line redacted with the film's `{env:…}` secrets), the videos
-// to `job.videos`, the raw takes and the sheets to `<film dir>/.raw/<P>/`, and nothing else
+// to `job.videos`, the raw takes and the sheets to `<film dir>/.raw/<P>/` (`<P>.<version>/` for a
+// version: its locale, color scheme and off-camera `do:` steps are `job.look`), and nothing else
 // outside its own temp folder (removed at the end, also on SIGINT/SIGTERM). Tests swap it with
 // GSD_FILM_RUNNER.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { FILM_BLANK_MAX, FILM_NAMES_N, FILM_SPINNER_MS, FILM_WHY_F1_MAX, blankRuns, captionHoldMs, captionQuotes, errorHit, filmPace, filmStepMs, filmWhy, nearestNames, parseFrameStats, quotesUnseen, textCheck } from './film-checks.ts';
+import { FILM_BLANK_MAX, FILM_NAMES_N, FILM_SPINNER_MS, FILM_WHY_F1_MAX, blankRuns, captionHoldMs, captionQuotes, errorHit, filmPace, filmStepMs, filmWhy, filmWhyAt, nearestNames, parseFrameStats, quotesUnseen, textCheck } from './film-checks.ts';
 import type { FilmPace } from './film-checks.ts';
 import {
-  FILM_CAP_H, FILM_CARD_S, FILM_H, FILM_W, bgHtml, captionHtml, cardArgs, cardHtml, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawScene,
+  FILM_CAP_H, FILM_CARD_S, FILM_H, FILM_W, bgHtml, captionHtml, cardArgs, cardHtml, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawKey, filmRawScene,
   filmResultMerge, filmSheet, outlineHtml, paneLayout, sceneArgs, sheetArgs, statsArgs,
 } from './film-compose.ts';
 import type { ComposeCaption, ComposePane, Layout } from './film-compose.ts';
 import { filmDirClaim, filmResultError, filmResultParse, filmResultSummary, filmResultWrite, filmSceneStart, filmScenes, filmSecrets, filmTaken } from './film.ts';
 import type { FilmJob, FilmPart, FilmPartKey, FilmResult, FilmScene, FilmSceneResult, FilmStep, FilmVideoResult } from './film.ts';
-import { personaFind } from './personas.ts';
+import { PERSONAS_FILE, personaFind } from './personas.ts';
 import { SH, spawnSyncX, spawnX } from './spawn.ts';
 import { err, out } from './stdio.ts';
 import { uiGlobalRoot } from './ui.ts';
@@ -231,7 +232,7 @@ export async function runFilm(job: FilmJob): Promise<number> {
 
     const seed = async (part: FilmPartKey, scene: string): Promise<void> => {
       if (job.seed === '') return;
-      const env = { ...job.env, GSDT_FILM_URL: job.url, GSDT_FILM_PART: part, GSDT_FILM_SCENE: scene };
+      const env = { ...job.env, GSDT_FILM_URL: job.url, GSDT_FILM_PART: part, GSDT_FILM_SCENE: scene, GSDT_FILM_VERSION: job.version };
       const r = await new Promise<{ code: number; text: string }>((resolve) => {
         let text = '';
         const kid = spawnX(SH, ['-c', job.seed], { cwd: job.checkout, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -259,9 +260,12 @@ export async function runFilm(job: FilmJob): Promise<number> {
           const person = personaFind(job.personas, name);
           const lang = person?.language ?? '';
           const dir = path.join(tmp, scene.id, String(i));
+          // a version's locale over the persona's language; its color scheme
+          const locale = job.look.locale !== '' ? job.look.locale : /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(lang) ? lang : '';
           const ctx = await B.newContext({
             viewport: lay.view, deviceScaleFactor: 1, recordVideo: { dir, size: lay.view },
-            ...(/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(lang) ? { locale: lang } : {}),
+            ...(locale !== '' ? { locale } : {}),
+            ...(job.look.scheme !== '' ? { colorScheme: job.look.scheme } : {}),
           });
           contexts.add(ctx);
           await ctx.addInitScript(CURSOR);
@@ -303,6 +307,22 @@ export async function runFilm(job: FilmJob): Promise<number> {
               throw new Refused('F1', filmWhy(s.line, `Sign in: ${si.name}, ${s.verb}: ${s.arg}`, redact(errMsg(e), secrets), FILM_WHY_F1_MAX));
             }
             if (s.verb !== 'see') await settleAfter(p);
+          }
+        }
+        // the version's do: steps, off camera too, right after the sign-in (no sign-in: on the start page)
+        if (job.look.steps.length > 0) {
+          for (const [i, p] of panes.entries()) {
+            const signed = job.film.signins.some((s) => s.name.toLowerCase() === p.name.toLowerCase());
+            if (!signed) await open(p, filmSceneStart(scene, scene.as[i] as string), scene.line, `start: ${filmSceneStart(scene, scene.as[i] as string)}`);
+            for (const s of job.look.steps) {
+              try {
+                await p.page.evaluate(watch).catch(() => {});
+                await act(p.page, s, false);
+              } catch (e) {
+                throw new Refused('F1', filmWhyAt(`${PERSONAS_FILE} line ${s.line}, version ${job.version}: do: ${s.verb}: ${s.arg}`, redact(errMsg(e), secrets)));
+              }
+              if (s.verb !== 'see') await settleAfter(p);
+            }
           }
         }
         // the start page, then the camera rolls: everything before is cut
@@ -480,7 +500,9 @@ export async function runFilm(job: FilmJob): Promise<number> {
     };
 
     // ── composing ──
-    const rawDir = filmRawDir(job.filmDir, job.p);
+    const rawKey = filmRawKey(job.p, job.version);
+    const rawDir = filmRawDir(job.filmDir, rawKey);
+    const vflag = job.version === '' ? '' : ` --version ${job.version}`;
     const compose = async (scene: FilmScene, take: Take): Promise<string> => {
       const d = path.join(tmp, scene.id);
       mkdirSync(d, { recursive: true });
@@ -506,7 +528,7 @@ export async function runFilm(job: FilmJob): Promise<number> {
       writeFileSync(filterFile, graph);
       ffmpeg(args, `the scene ${scene.id} could not be put together`);
       mkdirSync(rawDir, { recursive: true });
-      const raw = filmRawScene(job.filmDir, job.p, scene.id);
+      const raw = filmRawScene(job.filmDir, rawKey, scene.id);
       renameOrCopy(tmpOut, raw);
       return raw;
     };
@@ -539,14 +561,14 @@ export async function runFilm(job: FilmJob): Promise<number> {
         if (!toFilm.includes(scene)) {
           // a retake: the other scenes come from their earlier takes, when there is one
           const was = old?.scenes.find((s) => s.id === scene.id && s.part === part.key);
-          const raw = filmRawScene(job.filmDir, job.p, scene.id);
+          const raw = filmRawScene(job.filmDir, rawKey, scene.id);
           if (was?.filmed && existsSync(raw)) {
             joined.push({ id: scene.id, file: raw });
             outcome.scenes.push(was);
             earlier.push(scene.id);
           } else if (was?.filmed) {
             // not tried in this run: it shows up in the "still left out" line, not as a failure of this run
-            outcome.scenes.push({ id: scene.id, part: part.key, filmed: false, seconds: 0, code: '', why: `its earlier take ${raw} is gone: film the part again (gsdt-film run ${job.n} --part ${part.key})` });
+            outcome.scenes.push({ id: scene.id, part: part.key, filmed: false, seconds: 0, code: '', why: `its earlier take ${raw} is gone: film the part again (gsdt-film run ${job.n} --part ${part.key}${vflag})` });
           } else if (was) {
             outcome.scenes.push(was);
           }
@@ -594,7 +616,7 @@ export async function runFilm(job: FilmJob): Promise<number> {
       }
       const seconds = probe(final);
       outcome.videos.push({ part: part.key, path: final, seconds });
-      const sheet = filmSheet(job.filmDir, job.p, part.key);
+      const sheet = filmSheet(job.filmDir, rawKey, part.key);
       mkdirSync(path.dirname(sheet), { recursive: true });
       const sheetTmp = path.join(tmp, `${part.key}-sheet.png`);
       ffmpeg(sheetArgs(final, sheetTmp, seconds), 'the tile sheet could not be made');
@@ -621,11 +643,11 @@ export async function runFilm(job: FilmJob): Promise<number> {
     const leftNow = tried.filter((s) => !s.filmed);
     const look = sheets.length > 0 ? ` — look at the ${sheets.length > 1 ? 'sheets' : 'sheet'} once: ${sheets.join(', ')}` : '';
     if (leftNow.length === 0) {
-      const next = sum.status === 'clean' ? '' : stillLeft[0] !== undefined ? ` — next: gsdt-film run ${job.n} --scene ${stillLeft[0].id}` : notYet[0] !== undefined ? ` — next: gsdt-film run ${job.n} --part ${notYet[0].part}` : '';
+      const next = sum.status === 'clean' ? '' : stillLeft[0] !== undefined ? ` — next: gsdt-film run ${job.n} --scene ${stillLeft[0].id}${vflag}` : notYet[0] !== undefined ? ` — next: gsdt-film run ${job.n} --part ${notYet[0].part}${vflag}` : '';
       say(`${sum.words}${look}${next}`);
       return 0;
     }
-    say(`${sum.words}: fix the film or the app, then: gsdt-film run ${job.n} --scene ${(leftNow[0] as FilmSceneResult).id}`);
+    say(`${sum.words}: fix the film or the app, then: gsdt-film run ${job.n} --scene ${(leftNow[0] as FilmSceneResult).id}${vflag}`);
     return 1;
   } catch (e) {
     if (e instanceof FilmStop) return cannot(e.reason, e.message);
@@ -637,3 +659,4 @@ export async function runFilm(job: FilmJob): Promise<number> {
     await shutdown();
   }
 }
+

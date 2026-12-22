@@ -170,7 +170,11 @@ export function sheetArgs(video: string, out: string, seconds: number): string[]
 
 // ── places ──────────────────────────────────────────────────────────────────
 
-/** the raw takes and the sheets of phase P: `<film dir>/.raw/<P>/` */
+/** the raw folder's name of phase P's version `v`: `<P>`, or `<P>.<v>` ('' = the base) */
+export function filmRawKey(p: string, v: string): string {
+  return v === '' ? p : `${p}.${v}`;
+}
+/** the raw takes and the sheets of phase P (`filmRawKey` for a version): `<film dir>/.raw/<P>[.<v>]/` */
 export function filmRawDir(filmDir: string, p: string): string {
   return path.join(filmDir, '.raw', p);
 }
@@ -222,7 +226,7 @@ export function bgHtml(title: string, scene: string, labels: string[], lay: Layo
     ? lay.panes.map((p, i) => `<div style="position:absolute;left:${p.x}px;top:${p.y - 42}px;width:${p.w}px;text-align:center;color:#cbd5e1;font-size:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(labels[i] ?? '')}</div>`).join('')
     : '';
   return `<!doctype html><meta charset="utf-8"><body style="margin:0;width:${FILM_W}px;height:${FILM_H}px;background:#0b1220;${FONT};position:relative;overflow:hidden">`
-    + `<div style="position:absolute;left:24px;top:14px;right:24px;color:#fff;font-size:30px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(title)}${scene !== '' ? `<span style="color:#94a3b8;font-weight:400"> · ${esc(scene)}</span>` : ''}</div>`
+    + `<div style="position:absolute;left:24px;top:14px;right:24px;color:#fff;font-size:30px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span dir="auto">${esc(title)}</span>${scene !== '' ? `<span style="color:#94a3b8;font-weight:400"> · <span dir="auto">${esc(scene)}</span></span>` : ''}</div>`
     + `${names}${frames}</body>`;
 }
 
@@ -230,7 +234,7 @@ export function bgHtml(title: string, scene: string, labels: string[], lay: Layo
 export function captionHtml(who: string, text: string): string {
   return `<!doctype html><meta charset="utf-8"><body style="margin:0;background:transparent;${FONT}">`
     + `<div style="width:${FILM_W}px;height:${FILM_CAP_H}px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0 48px">`
-    + `<div style="color:#fff;font-size:32px;line-height:1.28;text-align:center">${who !== '' ? `<span style="color:${ACCENT};font-weight:700">${esc(who)}</span>&nbsp; ` : ''}${esc(text)}</div></div></body>`;
+    + `<div style="color:#fff;font-size:32px;line-height:1.28;text-align:center">${who !== '' ? `<span style="color:${ACCENT};font-weight:700">${esc(who)}</span>&nbsp; ` : ''}<span dir="auto">${esc(text)}</span></div></div></body>`;
 }
 
 /** the outline around the pane of whoever speaks (w x h = the pane) */
@@ -241,8 +245,8 @@ export function outlineHtml(w: number, h: number): string {
 /** the opening card: the title, "Other cases" for the second video, the story */
 export function cardHtml(title: string, kicker: string, story: string): string {
   return `<!doctype html><meta charset="utf-8"><body style="margin:0;width:${FILM_W}px;height:${FILM_H}px;background:#0b1220;${FONT};display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">`
-    + `<div style="color:#fff;font-size:64px;font-weight:700;max-width:1600px">${esc(title)}</div>`
-    + (kicker !== '' ? `<div style="color:${ACCENT};font-size:36px;font-weight:600;margin-top:20px">${esc(kicker)}</div>` : '')
-    + (story !== '' ? `<div style="color:#cbd5e1;font-size:34px;line-height:1.35;margin-top:36px;max-width:1400px">${esc(story)}</div>` : '')
+    + `<div dir="auto" style="color:#fff;font-size:64px;font-weight:700;max-width:1600px">${esc(title)}</div>`
+    + (kicker !== '' ? `<div dir="auto" style="color:${ACCENT};font-size:36px;font-weight:600;margin-top:20px">${esc(kicker)}</div>` : '')
+    + (story !== '' ? `<div dir="auto" style="color:#cbd5e1;font-size:34px;line-height:1.35;margin-top:36px;max-width:1400px">${esc(story)}</div>` : '')
     + '</body>';
 }

@@ -11,7 +11,7 @@ import { commandOnPath, confGet, isFile, phaseDir } from '../common.ts';
 import { Quit, cli, place, readText, say } from '../domain-cli.ts';
 import { specExamples } from '../domain.ts';
 import {
-  FILM_RESULT_SUFFIX,
+  FILM_LOOK_BASE,
   FILM_SEED_DEFAULT,
   filmCodeState,
   FILM_SUFFIX,
@@ -20,6 +20,7 @@ import {
   filmParse,
   filmProblems,
   filmResultError,
+  filmResultFile,
   filmResultParse,
   filmResultSummary,
   filmScenes,
@@ -27,12 +28,18 @@ import {
   filmTitle,
   filmUrl,
   filmSecrets,
+  filmVersionFile,
+  filmVersionFilesIn,
+  filmVersionHash,
+  filmVersionHeader,
+  filmVersionMerge,
+  filmVersionProblems,
   filmVideoName,
   filmVideoPath,
   filmWhat,
 } from '../film.ts';
-import type { Film, FilmJob, FilmPartKey, FilmProblem, FilmResult, FilmUrl } from '../film.ts';
-import { PERSONAS_FILE, personasRead, personasWhat } from '../personas.ts';
+import type { Film, FilmJob, FilmLook, FilmPartKey, FilmProblem, FilmResult, FilmUrl } from '../film.ts';
+import { FILM_VERSION_BASE, PERSONAS_FILE, personasRead, personasVersion, personasWhat } from '../personas.ts';
 import type { Personas, PersonasState } from '../personas.ts';
 import { relUnder } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
@@ -41,7 +48,8 @@ import { uiField, uiTasks } from '../ui.ts';
 export const HELP = `
 gsdt-film — a video of each phase: the main video and the "other cases"
 video, played by the people of .planning/PERSONAS.md, recorded in a real
-browser, for the client.
+browser, for the client; the same videos again in other versions (another
+language, a dark look) when the project asks for them.
 
 The scenes are written in <P>-FILM.md in the phase folder: the walk's step
 words (click: fill: select: press: see:) plus say: <caption>, go: <path>
@@ -53,48 +61,69 @@ Usage:
                            phase's sign-in (LAYOUT), its jobs as scenes to
                            fill in, and its worked examples (SPEC) as a list
                            to pick from (never over a film file)
-  gsdt-film check [<N>]    the lint, no browser: every problem with its line
+  gsdt-film init [<N>] --version <name>
+                           write <P>-FILM.<name>.md: a copy of <P>-FILM.md to
+                           translate, its header says what to translate and
+                           what to leave (never over a file)
+  gsdt-film check [<N>]    the lint, no browser: every problem with its line,
+                           in <P>-FILM.md and in every version file
   gsdt-film status [<N>] [--json]
                            the state, the scenes, the result of each, the
-                           videos (read-only)
-  gsdt-film run [<N>] [--part main|other] [--scene <id>]
+                           videos, and each version's state (read-only)
+  gsdt-film run [<N>] [--part main|other] [--scene <id>] [--version <name>]
                            check, then film: every part and scene, or one
                            part, or one scene (its id: the title in lower
-                           case with dashes)
+                           case with dashes); the base video, then each
+                           version in the order of versions:; --version
+                           films one (base = only the default video)
 
   <N>      the phase (default: the phase of this phase-<N>-* worktree). A
            landed phase is found in any checkout by its folder.
   --repo   the checkout to work in (default: the current one)
 
+Versions: declared in .planning/PERSONAS.md under ## Film — versions: ar,
+dark, then a line each: "- ar: locale=ar-EG; do: click: العربية" and
+"- dark: scheme=dark" (do: steps run off camera after each scene's
+sign-in). One version, the base, by default. A version is
+filmed from <P>-FILM.<name>.md when there is one (the same scenes, in the
+same order; the scene ids are the base file's), else from <P>-FILM.md. Each
+has its own result, <P>-FILM-RESULT.<name>.md, its own raw takes,
+<film dir>/.raw/<P>.<name>/, and its videos "<P> <title> (<NAME>).mp4" and
+"<P> <title> - other cases (<NAME>).mp4" (ar: "03 Rooms (AR).mp4"). The
+flow's film step, the finish and the doctor hold the base video only.
+
 A run needs: the personas (gsdt-personas), the app running on this machine
 (url: of the film file, else of <P>-LAYOUT.md, else .gsd.conf ui_url), a seed
 (seed: <command>, or scripts/gsdt-film-seed.sh, or seed: none <reason>), and
 ffmpeg and ffprobe on PATH. A {env:NAME} value (a password in a sign-in
-fill:) is read from the environment and never written anywhere.
+fill:) is read from the environment and never written anywhere. The seed
+gets GSDT_FILM_URL, GSDT_FILM_PART, GSDT_FILM_SCENE and GSDT_FILM_VERSION
+(empty for the base).
 
 It never commits.
 
 A run plays each scene in a headless Chromium of the project's Playwright
 (never your own browser), refuses a bad take by reading the page (F1 a step
 failed, F2 test-looking data, F3 a raw id, F4 a placeholder, F5 an error,
-F6 a spinner that stays, F7 a caption quoting what is not on screen, F8 a
-never-say word of the personas in a caption — the lint refuses it first),
-and puts the videos together with ffmpeg. Raw takes and one tile sheet per video
-go to <film dir>/.raw/<P>/. --scene films that scene again and joins it with
-the earlier takes of the others; scenes left out by an earlier run are named
-in one line, not as failures of this run.
+F6 a spinner that stays, F7 a caption quoting ("…", “…” or «…») what is not
+on screen, F8 a never-say word of the personas in a caption — the lint
+refuses it first), and puts the videos together with ffmpeg. Raw takes and
+one tile sheet per video go to <film dir>/.raw/<P>/. --scene films that
+scene again and joins it with the earlier takes of the others; scenes left
+out by an earlier run are named in one line, not as failures of this run.
 
 Environment: GSD_PLAYWRIGHT_ROOT (a folder with Playwright, over app:),
 GSDT_FILM_PACE=fast (short holds and quick typing: tests only),
 GSDT_FILM_STEP_MS (one step's timeout, default 15000).
 
-Exit: 0 done — run: 0 when each scene this run filmed was filmed (scenes it
-did not film, of earlier runs or other parts, do not count; its last line
-says whether the whole film is clean, as status does); status: 0 whatever the
-state; 1 refused, problems in the film file (check, run), or a scene of this
-run was left out (run); 3 the run could not run — reason=no-film |
-no-personas | no-url | remote | no-ffmpeg | env | no-playwright | seed |
-ffmpeg | crash | no-runner; 64 usage.
+Exit: 0 done — run: 0 when each scene this run filmed was filmed, in every
+version it filmed (scenes it did not film, of earlier runs or other parts,
+do not count; its last line says whether the whole film is clean, as status
+does); status: 0 whatever the state; 1 refused, problems in a film file
+(check, run), or a scene of this run was left out (run); 3 could not run
+(a version that cannot does not stop the next; the worst exit wins) —
+reason=no-film | no-personas | no-url | remote | no-ffmpeg | env |
+no-playwright | seed | ffmpeg | crash | no-runner; 64 usage.
 `;
 
 const C = cli('gsdt-film');
@@ -140,6 +169,56 @@ function load(pl: FilmPlace): Loaded {
   return { filmFile, exists, text, film, personas, url, dir, problems };
 }
 
+/** a version of the film (`## Film` of the personas, or a version file on disk) */
+type Version = {
+  name: string;
+  /** listed in `versions:` */
+  declared: boolean;
+  file: string;
+  exists: boolean;
+  text: string | null;
+  /** the film it is filmed from (`filmVersionMerge`) */
+  film: Film;
+  /** the version file's own problems (none without a file) */
+  problems: FilmProblem[];
+  title: string;
+  resultFile: string;
+  look: FilmLook;
+};
+
+/** the declared versions in the order of `versions:`, then any version file on disk that is not declared */
+function loadVersions(pl: FilmPlace, L: Loaded): Version[] {
+  const doc = L.personas.doc;
+  const declared = doc.versions.filter((v) => v !== FILM_VERSION_BASE && /^[a-z0-9][a-z0-9-]*$/.test(v));
+  const names = [...new Set([...declared, ...filmVersionFilesIn(pl.pd, pl.p)])];
+  return names.map((name) => {
+    const file = filmVersionFile(pl.pd, pl.p, name);
+    const exists = isFile(file);
+    const text = exists ? readText(file) : null;
+    const ver = text === null ? null : filmParse(text);
+    const film = filmVersionMerge(L.film, ver);
+    const problems: FilmProblem[] = [];
+    if (ver !== null) {
+      // its own lint; the personas and what it takes from the base are the base's lint
+      const url = ver.url !== '' ? filmUrl(pl.top, pl.pd, pl.p, pl.n, ver, file) : L.url;
+      const seedFound = ver.lines.seed > 0 ? isFile(`${pl.top}/${FILM_SEED_DEFAULT}`) : true;
+      const own = filmProblems(ver, L.personas, { url, seedFound, filmFile: pl.rel(file) });
+      problems.push(...own.filter((x) => x.file !== PERSONAS_FILE && !(ver.url === '' && (x.reason === 'no-url' || x.reason === 'remote'))));
+      problems.push(...filmVersionProblems(L.film, ver, { name, declared, file: pl.rel(file) }));
+    }
+    const vl = personasVersion(doc, name);
+    const look: FilmLook = vl === null ? FILM_LOOK_BASE : { locale: vl.locale, scheme: vl.scheme, steps: vl.steps.map((x) => ({ who: '', verb: x.verb, arg: x.arg, line: x.line })), line: vl.line };
+    return { name, declared: declared.includes(name), file, exists, text, film, problems, title: filmTitle(film, pl.top, pl.n, pl.pd), resultFile: filmResultFile(pl.pd, pl.p, name), look };
+  });
+}
+
+/** `--version <name>`: '' (every one), `base`, or a declared one — else a usage error naming them */
+function versionAsked(vs: Version[], v: string): void {
+  if (v === '' || v === FILM_VERSION_BASE) return;
+  const declared = vs.filter((x) => x.declared).map((x) => x.name);
+  if (!declared.includes(v)) usage(`--version ${v}: not a version of ${PERSONAS_FILE} ## Film (versions: ${declared.join(', ') || 'none — one video, the base'})`);
+}
+
 const problemLine = (p: FilmProblem): string => `${p.level === 'error' ? '✖' : '⚠'} ${p.line === 0 && p.file !== '' && p.msg.startsWith(p.file) ? p.msg : `${p.file}${p.line > 0 ? `:${p.line}` : ''}: ${p.msg}`}`;
 
 // ── init ────────────────────────────────────────────────────────────────────
@@ -156,8 +235,27 @@ function urlFrom(top: string, layout: string): string {
   return own !== '' ? `the url: of ${path.basename(layout)}` : '.gsd.conf ui_url';
 }
 
-function doInit(repo: string, n0: string): number {
+function doInitVersion(pl: FilmPlace, v: string): number {
+  const base = `${pl.pd}/${pl.p}${FILM_SUFFIX}`;
+  if (!isFile(base)) die(`no ${pl.rel(base)}: a version is a copy of it. First: gsdt-film init ${pl.n}`);
+  const doc = personasRead(pl.top).doc;
+  const declared = doc.versions.filter((x) => x !== FILM_VERSION_BASE);
+  if (!declared.includes(v)) die(`${v} is not a version of ${PERSONAS_FILE} ## Film (versions: ${declared.join(', ') || 'none'}) — add it there first (versions: ${v}, and a line - ${v}: locale=<tag>; scheme=dark|light; do: <step>)`);
+  const f = filmVersionFile(pl.pd, pl.p, v);
+  if (isFile(f)) die(`${pl.rel(f)} is already there: not overwritten. See: gsdt-film check ${pl.n}`);
+  const text = readText(base);
+  const header = filmVersionHeader(v, path.basename(base));
+  const nl = text.indexOf('\n');
+  const out = /^# /.test(text) && nl >= 0 ? `${text.slice(0, nl + 1)}\n${header}${text.slice(nl + 1)}` : `${header}\n${text}`;
+  writeFileSync(f, out);
+  say(`✔ ${pl.rel(f)} written — a copy of ${path.basename(base)} for the ${v} version`);
+  say(`  Next: translate it (the header says what), then gsdt-film check ${pl.n}`);
+  return 0;
+}
+
+function doInit(repo: string, n0: string, version: string): number {
   const pl = filmPlace(repo, n0, 'init');
+  if (version !== '') return doInitVersion(pl, version);
   const f = `${pl.pd}/${pl.p}${FILM_SUFFIX}`;
   if (isFile(f)) die(`${pl.rel(f)} is already there: not overwritten. See: gsdt-film check ${pl.n}`);
   const film0 = filmParse('');
@@ -252,14 +350,25 @@ function doCheck(repo: string, n0: string): number {
   const pl = filmPlace(repo, n0, 'check');
   const L = load(pl);
   if (!L.exists) die(`no ${pl.rel(L.filmFile)}: nothing to check. First: gsdt-film init ${pl.n}`);
-  for (const p of L.problems) say(problemLine(p));
-  const errs = L.problems.filter((p) => p.level === 'error').length;
-  const warns = L.problems.length - errs;
+  const vs = loadVersions(pl, L);
+  const all = [...L.problems, ...vs.flatMap((v) => v.problems)];
+  for (const p of all) say(problemLine(p));
+  const errs = all.filter((p) => p.level === 'error').length;
+  const warns = all.length - errs;
+  const fileLine = (file: string, film: Film, ps: FilmProblem[], what: string): void => {
+    const e = ps.filter((p) => p.level === 'error').length;
+    const w = ps.length - e;
+    if (e === 0) say(`✔ ${pl.rel(file)}: ready to film${what} — ${counts(film)}${w > 0 ? `, ${plural(w, 'warning', 'warnings')}` : ''}`);
+  };
   if (errs > 0) {
     say(`✖ ${plural(errs, 'problem', 'problems')}${warns > 0 ? ` and ${plural(warns, 'warning', 'warnings')}` : ''} — fix them, then gsdt-film check ${pl.n}`);
     return 1;
   }
-  say(`✔ ${pl.rel(L.filmFile)}: ready to film — ${counts(L.film)}${warns > 0 ? `, ${plural(warns, 'warning', 'warnings')}` : ''}`);
+  fileLine(L.filmFile, L.film, L.problems, '');
+  for (const v of vs) {
+    if (v.exists) fileLine(v.file, v.film, v.problems, ` (the ${v.name} version)`);
+    else say(`✔ ${v.name}: filmed from ${pl.rel(L.filmFile)} (no ${pl.rel(v.file)})`);
+  }
   return 0;
 }
 
@@ -268,7 +377,8 @@ function doCheck(repo: string, n0: string): number {
 function doStatus(repo: string, n0: string, json: boolean): number {
   const pl = filmPlace(repo, n0, 'status');
   const L = load(pl);
-  const rf = `${pl.pd}/${pl.p}${FILM_RESULT_SUFFIX}`;
+  const vs = loadVersions(pl, L).filter((v) => v.declared);
+  const rf = filmResultFile(pl.pd, pl.p);
   const res: FilmResult | null = isFile(rf) ? filmResultParse(readText(rf)) : null;
   const state = filmState(pl.top, pl.pd, pl.p);
   const title = filmTitle(L.film, pl.top, pl.n, pl.pd);
@@ -298,8 +408,12 @@ function doStatus(repo: string, n0: string, json: boolean): number {
       const v = videoOf(k);
       return jstr(v.path);
     };
-    const result = res === null ? 'null' : `{"status":${jstr(res.status)},"taken":${jstr(res.taken)},"reason":${jstr(res.reason)}}`;
-    out(`{"phase":${jstr(pl.n)},"file":${jstr(pl.rel(L.filmFile))},"exists":${L.exists},"state":${jstr(state)},"what":${jstr(headline)},"title":${jstr(title)},"personas":${jstr(L.personas.state)},"parts":[${ps.join(',')}],"videos":{"main":${vid('main')},"other":${L.film.other !== null ? vid('other') : 'null'}},"filmDir":${jstr(L.dir.dir)},"result":${result}}\n`);
+    const resultJ = (r: FilmResult | null): string => (r === null ? 'null' : `{"status":${jstr(r.status)},"taken":${jstr(r.taken)},"reason":${jstr(r.reason)}}`);
+    const versions = vs.map((v) => {
+      const s = versionStatus(pl, L, v);
+      return `{"name":${jstr(v.name)},"file":${v.exists ? jstr(pl.rel(v.file)) : 'null'},"state":${jstr(s.state)},"what":${jstr(s.headline)},"title":${jstr(v.title)},"videos":{"main":${jstr(s.video('main').path)},"other":${v.film.other !== null ? jstr(s.video('other').path) : 'null'}},"result":${resultJ(s.res)}}`;
+    });
+    out(`{"phase":${jstr(pl.n)},"file":${jstr(pl.rel(L.filmFile))},"exists":${L.exists},"state":${jstr(state)},"what":${jstr(headline)},"title":${jstr(title)},"personas":${jstr(L.personas.state)},"parts":[${ps.join(',')}],"videos":{"main":${vid('main')},"other":${L.film.other !== null ? vid('other') : 'null'}},"filmDir":${jstr(L.dir.dir)},"result":${resultJ(res)},"versions":[${versions.join(',')}]}\n`);
     return 0;
   }
   if (!L.exists) {
@@ -321,36 +435,68 @@ function doStatus(repo: string, n0: string, json: boolean): number {
     const v = videoOf(part.key);
     say(`    video: ${v.path}${v.seconds !== null ? ` (${v.seconds} s)` : ' (not made yet)'}`);
   }
-  const errs = L.problems.filter((p) => p.level === 'error').length;
+  if (vs.length > 0) {
+    // the other versions: their own result each, in the same words (never part of the flow's step)
+    say('  Versions:');
+    for (const v of vs) {
+      const s = versionStatus(pl, L, v);
+      say(`    ${v.name} (${v.exists ? path.basename(v.file) : `from ${path.basename(L.filmFile)}`}): ${s.headline}`);
+      for (const part of [v.film.main, v.film.other].filter((x) => x !== null)) {
+        const x = s.video(part.key);
+        say(`      video: ${x.path}${x.seconds !== null ? ` (${x.seconds} s)` : ' (not made yet)'}`);
+      }
+    }
+  }
+  const errs = [...L.problems, ...vs.flatMap((v) => v.problems)].filter((p) => p.level === 'error').length;
   if (errs > 0) say(`  ✖ ${plural(errs, 'problem', 'problems')}: gsdt-film check ${pl.n}`);
   else if (state !== 'ok') say(`  Next: gsdt-film run ${pl.n}`);
   return 0;
+}
+
+/** a version's state, its words (as the base's) and its videos */
+function versionStatus(pl: FilmPlace, L: Loaded, v: Version): { state: string; headline: string; res: FilmResult | null; video: (k: FilmPartKey) => { path: string; seconds: number | null } } {
+  const res = isFile(v.resultFile) ? filmResultParse(readText(v.resultFile)) : null;
+  const state = filmState(pl.top, pl.pd, pl.p, { version: v.name });
+  const sum = filmResultSummary(v.film, res);
+  const headline = state === 'ok' ? `${sum.words}, and current`
+    : state === 'stale' ? `${sum.words}, but ${filmWhat(state)}`
+      : state === 'incomplete' ? sum.words
+        : filmWhat(state);
+  const video = (k: FilmPartKey): { path: string; seconds: number | null } => {
+    const x = res?.videos.find((y) => y.part === k);
+    return x ? { path: filmVideoPath(L.dir.dir, x.path), seconds: x.seconds } : { path: path.join(L.dir.dir, filmVideoName(pl.p, v.title, k, v.name)), seconds: null };
+  };
+  return { state, headline, res, video };
 }
 
 // ── run ─────────────────────────────────────────────────────────────────────
 
 type Runner = (job: FilmJob) => Promise<number>;
 
-function cannot(reason: string, detail: string, next = ''): never {
-  err(`✖ gsdt-film run: the film could not run — reason=${reason}: ${detail}\n`);
+function cannot(reason: string, detail: string, next = '', sub = 'run'): never {
+  err(`✖ gsdt-film ${sub}: the ${sub === 'journey' ? 'journeys' : 'film'} could not run — reason=${reason}: ${detail}\n`);
   if (next !== '') err(`  next: ${next}\n`);
   throw new Quit(3);
 }
 
-/** the runner: GSD_FILM_RUNNER (an absolute path to a .mjs exporting runFilm; tests), else src/film-run.ts */
-async function runner(cannot: (reason: string, detail: string) => never): Promise<Runner> {
+/** the runner module: GSD_FILM_RUNNER (an absolute path to a .mjs exporting runFilm / runJourneys; tests), else src/film-run.ts */
+async function runnerModule(cannot: (reason: string, detail: string) => never, fn: 'runFilm' | 'runJourneys'): Promise<unknown> {
   const alt = process.env.GSD_FILM_RUNNER ?? '';
   if (alt !== '') {
-    if (!path.isAbsolute(alt) || !isFile(alt)) cannot('no-runner', `GSD_FILM_RUNNER must be the absolute path of a .mjs file that exports runFilm (got "${alt}")`);
-    const m = (await import(pathToFileURL(alt).href)) as { runFilm?: unknown };
-    if (typeof m.runFilm !== 'function') cannot('no-runner', `${alt} exports no runFilm(job)`);
-    return m.runFilm as Runner;
+    if (!path.isAbsolute(alt) || !isFile(alt)) cannot('no-runner', `GSD_FILM_RUNNER must be the absolute path of a .mjs file that exports ${fn} (got "${alt}")`);
+    const m = (await import(pathToFileURL(alt).href)) as Record<string, unknown>;
+    if (typeof m[fn] !== 'function') cannot('no-runner', `${alt} exports no ${fn}(job)`);
+    return m[fn];
   }
-  const m = await import('../film-run.ts');
-  return m.runFilm;
+  const m = (await import('../film-run.ts')) as Record<string, unknown>;
+  if (typeof m[fn] !== 'function') cannot('no-runner', `src/film-run.ts exports no ${fn}(job)`);
+  return m[fn];
 }
 
-async function doRun(repo: string, n0: string, part: FilmPartKey | '', scene: string): Promise<number> {
+/** the worst exit of several runs: 3 (could not film) over 1 (a scene left out) over 0 */
+const worst = (codes: number[]): number => (codes.includes(3) ? 3 : codes.find((c) => c !== 0) ?? 0);
+
+async function doRun(repo: string, n0: string, part: FilmPartKey | '', scene: string, version: string): Promise<number> {
   const pl = filmPlace(repo, n0, 'run');
   const L = load(pl);
   if (!L.exists) cannot('no-film', `no ${pl.rel(L.filmFile)}`, `gsdt-film init ${pl.n}, write the scenes, then gsdt-film run ${pl.n}`);
@@ -358,9 +504,14 @@ async function doRun(repo: string, n0: string, part: FilmPartKey | '', scene: st
     const p = L.problems.find((x) => x.reason === reason);
     if (p) cannot(reason, p.msg, reason === 'no-personas' ? 'gsdt-personas init, then fill it' : '');
   }
-  const errs = L.problems.filter((p) => p.level === 'error');
+  const vs = loadVersions(pl, L).filter((v) => v.declared);
+  versionAsked(vs, version);
+  // the base first, then each version in the order of versions: (or the one asked)
+  const plan: Array<Version | null> = version === '' ? [null, ...vs] : version === FILM_VERSION_BASE ? [null] : vs.filter((v) => v.name === version);
+  const problems = [...L.problems, ...plan.flatMap((v) => v?.problems ?? [])];
+  const errs = problems.filter((p) => p.level === 'error');
   if (errs.length > 0) {
-    for (const p of L.problems) err(`${problemLine(p)}\n`);
+    for (const p of problems) err(`${problemLine(p)}\n`);
     die(`${plural(errs.length, 'problem', 'problems')} in the film — nothing was filmed. Fix them (gsdt-film check ${pl.n}), then run again`);
   }
   if (part === 'other' && L.film.other === null) usage(`--part other: ${pl.rel(L.filmFile)} has no ## Other cases`);
@@ -368,39 +519,59 @@ async function doRun(repo: string, n0: string, part: FilmPartKey | '', scene: st
     const all = filmScenes(L.film).filter((s) => part === '' || s.part === part);
     if (!all.some((s) => s.id === scene)) usage(`--scene ${scene}: no such scene${part !== '' ? ` in ${part}` : ''} (scenes: ${all.map((s) => s.id).join(', ') || 'none'})`);
   }
-  const title = filmTitle(L.film, pl.top, pl.n, pl.pd);
-  const job: FilmJob = {
-    checkout: pl.top,
-    main: pl.main,
-    n: pl.n,
-    pd: pl.pd,
-    p: pl.p,
-    filmFile: L.filmFile,
-    resultFile: `${pl.pd}/${pl.p}${FILM_RESULT_SUFFIX}`,
-    film: L.film,
-    personas: L.personas.doc,
-    url: (L.url as { ok: true; url: string }).url,
-    title,
-    seed: L.film.seedNone !== null ? '' : L.film.seed !== '' ? L.film.seed : FILM_SEED_DEFAULT,
-    filmDir: L.dir.dir,
-    videos: { main: path.join(L.dir.dir, filmVideoName(pl.p, title, 'main')), other: path.join(L.dir.dir, filmVideoName(pl.p, title, 'other')) },
-    part,
-    scene,
-    code: filmCodeState(pl.top, pl.pd, pl.p, L.text),
-    filmHash: filmHash(L.text, L.personas.text),
-    env: process.env,
+  const code = filmCodeState(pl.top, pl.pd, pl.p, L.text);
+  const jobOf = (v: Version | null): FilmJob => {
+    const film = v === null ? L.film : v.film;
+    const title = v === null ? filmTitle(L.film, pl.top, pl.n, pl.pd) : v.title;
+    const name = v === null ? '' : v.name;
+    return {
+      checkout: pl.top,
+      main: pl.main,
+      n: pl.n,
+      pd: pl.pd,
+      p: pl.p,
+      filmFile: v !== null && v.exists ? v.file : L.filmFile,
+      resultFile: v === null ? filmResultFile(pl.pd, pl.p) : v.resultFile,
+      film,
+      personas: L.personas.doc,
+      url: ((v !== null && v.film.url !== L.film.url ? filmUrl(pl.top, pl.pd, pl.p, pl.n, v.film, v.file) : L.url) as { ok: true; url: string }).url,
+      title,
+      seed: film.seedNone !== null ? '' : film.seed !== '' ? film.seed : FILM_SEED_DEFAULT,
+      filmDir: L.dir.dir,
+      videos: { main: path.join(L.dir.dir, filmVideoName(pl.p, title, 'main', name)), other: path.join(L.dir.dir, filmVideoName(pl.p, title, 'other', name)) },
+      part,
+      scene,
+      code,
+      filmHash: v === null ? filmHash(L.text, L.personas.text) : filmVersionHash(L.text, v.text, L.personas.text),
+      env: process.env,
+      version: name,
+      look: v === null ? FILM_LOOK_BASE : v.look,
+    };
   };
+  const jobs = plan.map(jobOf);
   // from here the film passed its lint: a run that cannot film writes status: error with its reason
   // (filmResultError), so the flow's film step closes instead of naming the same run again
   const cannotFilm = (reason: string, detail: string, next = ''): never => {
-    filmResultError(job.resultFile, { code: job.code, filmHash: job.filmHash, reason: `${reason}: ${detail}`, secrets: filmSecrets(job.film, job.env).secrets });
+    for (const job of jobs) filmResultError(job.resultFile, { code: job.code, filmHash: job.filmHash, reason: `${reason}: ${detail}`, secrets: filmSecrets(job.film, job.env).secrets });
     return cannot(reason, detail, next);
   };
   for (const tool of ['ffmpeg', 'ffprobe']) {
     if (commandOnPath(tool) === null) cannotFilm('no-ffmpeg', `${tool} is not on PATH — the film is put together with ffmpeg`, 'install ffmpeg (it brings ffprobe), then run again');
   }
-  const run = await runner(cannotFilm);
-  return run(job);
+  const run = (await runnerModule(cannotFilm, 'runFilm')) as Runner;
+  if (jobs.length === 1) return run(jobs[0] as FilmJob);
+  const codes: number[] = [];
+  for (const job of jobs) {
+    say(`▶ ${job.version === '' ? FILM_VERSION_BASE : job.version}: ${path.basename(job.filmFile)}`);
+    codes.push(await run(job));
+  }
+  // one line per version, in the words of status (filmResultSummary)
+  say('Versions:');
+  for (const job of jobs) {
+    const res = isFile(job.resultFile) ? filmResultParse(readText(job.resultFile)) : null;
+    say(`  ${job.version === '' ? FILM_VERSION_BASE : job.version}: ${filmResultSummary(job.film, res).words}`);
+  }
+  return worst(codes);
 }
 
 // ── the command line ────────────────────────────────────────────────────────
@@ -417,6 +588,7 @@ async function run(argv: string[]): Promise<number> {
   let part: FilmPartKey | '' = '';
   let partSet = false;
   let scene = '';
+  let version = '';
   const pos: string[] = [];
   const need = (i: number, what: string): string => {
     const v = args[i + 1];
@@ -442,6 +614,9 @@ async function run(argv: string[]): Promise<number> {
       case '--scene':
         scene = need(i++, 'a scene id');
         break;
+      case '--version':
+        version = need(i++, 'a version name');
+        break;
       case '-h':
       case '--help':
         out(HELP);
@@ -452,20 +627,22 @@ async function run(argv: string[]): Promise<number> {
     }
   }
   if (!['init', 'check', 'status', 'run'].includes(sub)) usage(`unknown subcommand: ${sub} (init, check, status, run)`);
+  if (version !== '' && !['init', 'run'].includes(sub)) usage('--version goes with init and run');
   if (pos.length > 1) usage(`one phase number at most (got: ${pos.join(' ')})`);
+  if (sub === 'init' && version === FILM_VERSION_BASE) usage(`--version base: the base is ${'<P>'}${FILM_SUFFIX} itself (gsdt-film init <N>)`);
   const n = pos[0] ?? '';
   if (n !== '' && !/^[0-9]+(\.[0-9]+)?$/.test(n)) usage(`invalid phase number: ${n}`);
   if (json && sub !== 'status') usage('--json goes with status');
   if ((partSet || scene !== '') && sub !== 'run') usage('--part and --scene go with run');
   switch (sub) {
     case 'init':
-      return doInit(repo, n);
+      return doInit(repo, n, version);
     case 'check':
       return doCheck(repo, n);
     case 'status':
       return doStatus(repo, n, json);
     default:
-      return doRun(repo, n, part, scene);
+      return doRun(repo, n, part, scene, version);
   }
 }
 
