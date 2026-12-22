@@ -58,6 +58,8 @@ export type Person = {
   device: string;
   /** `language:` ('' = none) */
   language: string;
+  /** `name[<version>]: <name>` — the name a version's captions show (the steps still say `name`) */
+  names: Record<string, string>;
   /** every other `key: value`, kept as text */
   other: Record<string, string>;
   /** the line, 1-based */
@@ -164,7 +166,7 @@ export function personasParse(text0: string): Personas {
         keys = rest.slice(dm.index + dm[0].length).trim();
         rest = rest.slice(0, dm.index).trim();
       }
-      const p: Person = { name, role: rest, jobs: [], device: '', language: '', other: {}, line: ln };
+      const p: Person = { name, role: rest, jobs: [], device: '', language: '', names: {}, other: {}, line: ln };
       if (rest === '') bad(ln, `${name} has no role (- ${name}: <role> — …)`);
       for (const seg of keys.split(';').map((s) => s.trim()).filter((s) => s !== '')) {
         const kv = /^([^:]+?)[ \t]*:[ \t]*(.*)$/.exec(seg);
@@ -177,6 +179,7 @@ export function personasParse(text0: string): Personas {
         if (k === 'jobs') p.jobs = v.split(',').map((x) => x.trim()).filter((x) => x !== '');
         else if (k === 'device') p.device = v;
         else if (k === 'language') p.language = v;
+        else if (/^name\[[^\]]+\]$/.test(k)) p.names[k.slice(5, -1).trim()] = v;
         else p.other[(kv[1] as string).trim()] = v;
       }
       const twin = d.people.find((o) => o.name.toLowerCase() === name.toLowerCase());
@@ -260,9 +263,39 @@ function versionProblems(d: Personas): PersonasProblem[] {
   return out;
 }
 
-/** what is wrong with the file, each with its line (a duplicate name, a person with no role, a version with no line, …) */
+/** what is wrong with the file, each with its line (a duplicate name, a person with no role, a version with no line, a name[x] for no version, …) */
 export function personasProblems(d: Personas): PersonasProblem[] {
-  return [...d.problems, ...versionProblems(d)].sort((a, b) => a.line - b.line);
+  const names = d.people.flatMap((p) => Object.keys(p.names).filter((v) => !d.versions.includes(v)).map((v) => ({ line: p.line, msg: `${p.name}: name[${v}] — ${v} is not a version of ## Film (versions: ${d.versions.join(', ') || 'none'})` })));
+  return [...d.problems, ...versionProblems(d), ...names].sort((a, b) => a.line - b.line);
+}
+
+/** the name a person goes by in version `version` (`name[<version>]:`, else the name) */
+export function personaName(p: Person, version: string): string {
+  return version !== '' ? (p.names[version] ?? p.name) : p.name;
+}
+
+/**
+ * What of PERSONAS.md a film is filmed from (its result's `film:` hash, docs/plan-film.md §6): the
+ * `## People`, `## World` and `## Rules` sections (comments left out), and for a version its own
+ * `## Film` line. So declaring a version, or adding another, never makes a filmed video stale.
+ */
+export function personasFilmText(text: string, version = ''): string {
+  const out: string[] = [];
+  let section = '';
+  for (const raw of stripComments(text)) {
+    const h = /^##[ \t]+(.*?)[ \t]*$/.exec(raw);
+    if (h) {
+      section = (h[1] as string).toLowerCase();
+      if (['people', 'world', 'rules'].includes(section)) out.push(raw);
+      continue;
+    }
+    if (['people', 'world', 'rules'].includes(section)) out.push(raw.replace(/[ \t]+$/, ''));
+    else if (section === 'film' && version !== '') {
+      const vl = /^[ \t]*[-*][ \t]+([^:]+?)[ \t]*:/.exec(raw);
+      if (vl && (vl[1] as string) === version) out.push(`## Film: ${raw.trim()}`);
+    }
+  }
+  return out.join('\n');
 }
 
 /** the line of version `name` (null = none) */
@@ -283,7 +316,7 @@ export function personaFind(d: Personas, name: string): Person | null {
 
 /** a person as the one line of the file's shape, to paste (`gsdt-personas show`): it reads back the same */
 export function personaLine(p: Person): string {
-  const keys = [...(p.jobs.length > 0 ? [`jobs: ${p.jobs.join(', ')}`] : []), ...(p.device !== '' ? [`device: ${p.device}`] : []), ...(p.language !== '' ? [`language: ${p.language}`] : []), ...Object.entries(p.other).map(([k, v]) => `${k}: ${v}`)];
+  const keys = [...(p.jobs.length > 0 ? [`jobs: ${p.jobs.join(', ')}`] : []), ...(p.device !== '' ? [`device: ${p.device}`] : []), ...(p.language !== '' ? [`language: ${p.language}`] : []), ...Object.entries(p.names).map(([v, n]) => `name[${v}]: ${n}`), ...Object.entries(p.other).map(([k, v]) => `${k}: ${v}`)];
   return `${p.name}: ${p.role}${keys.length > 0 ? ` — ${keys.join('; ')}` : ''}`;
 }
 

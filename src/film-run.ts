@@ -18,16 +18,16 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { FILM_BLANK_MAX, FILM_NAMES_N, FILM_SPINNER_MS, FILM_WHY_F1_MAX, blankRuns, captionHoldMs, captionQuotes, errorHit, filmPace, filmStepMs, filmWhy, filmWhyAt, nearestNames, parseFrameStats, quotesUnseen, textCheck } from './film-checks.ts';
+import { FILM_BLANK_MAX, FILM_NAMES_N, FILM_SPINNER_MS, FILM_WHY_F1_MAX, blankRuns, captionHoldMs, captionQuotes, errorHit, filmPace, filmDoStepWhy, filmStepMs, filmWhy, nearestNames, parseFrameStats, quotesUnseen, textCheck } from './film-checks.ts';
 import type { FilmPace } from './film-checks.ts';
 import {
   FILM_CAP_H, FILM_CARD_S, FILM_H, FILM_W, bgHtml, captionHtml, cardArgs, cardHtml, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawKey, filmRawScene,
   filmResultMerge, filmSheet, journeyArgs, outlineHtml, paneLayout, sceneArgs, sheetArgs, statsArgs,
 } from './film-compose.ts';
 import type { ComposeCaption, ComposePane, Layout } from './film-compose.ts';
-import { filmDirClaim, filmResultError, filmResultParse, filmResultSummary, filmResultWrite, filmSceneStart, filmScenes, filmSecrets, filmTaken } from './film.ts';
+import { filmDirClaim, filmOtherLabel, filmResultError, filmResultParse, filmResultSummary, filmResultWrite, filmSceneStart, filmScenes, filmSecrets, filmTaken } from './film.ts';
 import type { FilmJob, FilmPart, FilmPartKey, FilmResult, FilmScene, FilmSceneResult, FilmStep, FilmVideoResult, JourneyJob } from './film.ts';
-import { PERSONAS_FILE, personaFind } from './personas.ts';
+import { personaFind, personaName } from './personas.ts';
 import { SH, spawnSyncX, spawnX } from './spawn.ts';
 import { err, out } from './stdio.ts';
 import { uiGlobalRoot } from './ui.ts';
@@ -319,7 +319,7 @@ export async function runFilm(job: FilmJob): Promise<number> {
                 await p.page.evaluate(watch).catch(() => {});
                 await act(p.page, s, false);
               } catch (e) {
-                throw new Refused('F1', filmWhyAt(`${PERSONAS_FILE} line ${s.line}, version ${job.version}: do: ${s.verb}: ${s.arg}`, redact(errMsg(e), secrets)));
+                throw new Refused('F1', filmDoStepWhy({ line: s.line, version: job.version, verb: s.verb, arg: s.arg, err: redact(errMsg(e), secrets) }));
               }
               if (s.verb !== 'see') await settleAfter(p);
             }
@@ -506,14 +506,19 @@ export async function runFilm(job: FilmJob): Promise<number> {
     const compose = async (scene: FilmScene, take: Take): Promise<string> => {
       const d = path.join(tmp, scene.id);
       mkdirSync(d, { recursive: true });
+      // a version's own name of each person (name[<version>]:) on screen; the steps keep the base name
+      const shown = (n: string): string => {
+        const p = personaFind(job.personas, n);
+        return p ? personaName(p, job.version) : n;
+      };
       const labels = scene.as.map((n) => {
         const p = personaFind(job.personas, n);
-        return p ? `${p.name}${p.role !== '' ? ` · ${p.role}` : ''}` : n;
+        return p ? `${shown(n)}${p.role !== '' ? ` · ${p.role}` : ''}` : n;
       });
       const bg = await png(bgHtml(job.title, scene.title, labels, take.layout), path.join(d, 'bg.png'), { width: FILM_W, height: FILM_H }, false);
       const caps: ComposeCaption[] = [];
       for (const [i, c] of take.captions.entries()) {
-        caps.push({ png: await png(captionHtml(c.who, c.text), path.join(d, `cap-${i}.png`), { width: FILM_W, height: FILM_CAP_H }, true), start: c.start, end: c.end, pane: c.pane });
+        caps.push({ png: await png(captionHtml(c.who !== '' ? shown(c.who) : '', c.text), path.join(d, `cap-${i}.png`), { width: FILM_W, height: FILM_CAP_H }, true), start: c.start, end: c.end, pane: c.pane });
       }
       const first = take.layout.panes[0] as { w: number; h: number };
       const outline = take.layout.panes.length > 1 ? await png(outlineHtml(first.w, first.h), path.join(d, 'outline.png'), { width: first.w + 12, height: first.h + 12 }, true) : null;
@@ -601,7 +606,7 @@ export async function runFilm(job: FilmJob): Promise<number> {
         continue;
       }
       // the opening card, then the scenes in the film's order
-      const cardPng = await png(cardHtml(job.title, part.key === 'other' ? 'Other cases' : '', part.story), path.join(tmp, `${part.key}-card.png`), { width: FILM_W, height: FILM_H }, false);
+      const cardPng = await png(cardHtml(job.title, part.key === 'other' ? filmOtherLabel(job.film) : '', part.story), path.join(tmp, `${part.key}-card.png`), { width: FILM_W, height: FILM_H }, false);
       const card = path.join(tmp, `${part.key}-card.mp4`);
       ffmpeg(cardArgs(cardPng, FILM_CARD_S, card), 'the opening card could not be made');
       const list = path.join(tmp, `${part.key}-list.txt`);

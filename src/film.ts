@@ -16,7 +16,7 @@ import { acceptUrlLocal } from './accept.ts';
 import { textCheck } from './film-checks.ts';
 import { resolveUrl } from './commands/ui.ts';
 import { confGet, findMain, isDir, isFile, lf } from './common.ts';
-import { PERSONAS_FILE, neverSayHit, personaFind, personasProblems, personasWhat, stripComments } from './personas.ts';
+import { PERSONAS_FILE, neverSayHit, personaFind, personasFilmText, personasProblems, personasWhat, stripComments } from './personas.ts';
 import type { Personas, PersonasState } from './personas.ts';
 import { roadmapPhaseTitles } from './reserved.ts';
 import { relUnder } from './spawn.ts';
@@ -126,8 +126,10 @@ export interface Film {
   app: string;
   /** `allow:` — texts the bad-take checks F2–F4 must not refuse here */
   allow: string[];
+  /** `other:` — the words for "Other cases" on that video's card and in its file name ('' = those) */
+  otherLabel: string;
   /** the line of each header key (0 = not written) */
-  lines: { title: number; url: number; seed: number; app: number };
+  lines: { title: number; url: number; seed: number; app: number; other: number };
   signins: FilmSignIn[];
   /** null = no `## Main` (the lint refuses that) */
   main: FilmPart | null;
@@ -266,7 +268,7 @@ const fillValue = (arg: string): string => {
 
 /** THE parser of `<P>-FILM.md`. CRLF or LF; HTML comments and fenced blocks are not read. */
 export function filmParse(text: string): Film {
-  const f: Film = { title: '', url: '', seed: '', seedNone: null, app: '', allow: [], lines: { title: 0, url: 0, seed: 0, app: 0 }, signins: [], main: null, other: null, problems: [], envMisuse: [] };
+  const f: Film = { title: '', url: '', seed: '', seedNone: null, app: '', allow: [], otherLabel: '', lines: { title: 0, url: 0, seed: 0, app: 0, other: 0 }, signins: [], main: null, other: null, problems: [], envMisuse: [] };
   const bad = (line: number, msg: string, level: 'error' | 'warn' = 'error'): void => void f.problems.push({ file: '', line, msg, level });
   let section: '' | 'head' | 'signin' | 'part' | 'skip' = 'head';
   let signin: FilmSignIn | null = null;
@@ -339,7 +341,7 @@ export function filmParse(text: string): Film {
       continue;
     }
     if (section === 'head') {
-      const kv = /^(title|url|seed|app|allow):[ \t]*(.*)$/i.exec(l);
+      const kv = /^(title|url|seed|app|allow|other):[ \t]*(.*)$/i.exec(l);
       if (!kv) continue;
       const k = (kv[1] as string).toLowerCase();
       const v = (kv[2] as string).trim();
@@ -353,8 +355,9 @@ export function filmParse(text: string): Film {
         else f.seed = v;
       } else if (k === 'title') f.title = v;
       else if (k === 'url') f.url = v;
+      else if (k === 'other') f.otherLabel = v;
       else f.app = v;
-      f.lines[k as 'title' | 'url' | 'seed' | 'app'] = ln;
+      f.lines[k as 'title' | 'url' | 'seed' | 'app' | 'other'] = ln;
       continue;
     }
     if (section === 'signin' && signin !== null) {
@@ -574,10 +577,16 @@ export function filmVersionTag(version: string): string {
 
 /**
  * `<P> <title>.mp4` / `<P> <title> - other cases.mp4`, and for a version `<P> <title> (AR).mp4` /
- * `<P> <title> - other cases (AR).mp4` (the owner's own naming), safe as a file name everywhere
+ * `<P> <title> - other cases (AR).mp4` (the owner's own naming), safe as a file name everywhere;
+ * `other` (the film's `other:`) stands for "other cases"
  */
-export function filmVideoName(p: string, title: string, part: FilmPartKey, version = ''): string {
-  return `${p} ${filmSafeName(title)}${part === 'other' ? ' - other cases' : ''}${filmVersionTag(version)}.mp4`;
+export function filmVideoName(p: string, title: string, part: FilmPartKey, version = '', other = ''): string {
+  return `${p} ${filmSafeName(title)}${part === 'other' ? ` - ${filmSafeName(other) || 'other cases'}` : ''}${filmVersionTag(version)}.mp4`;
+}
+
+/** the words on the second video's card: `other:`, else "Other cases" */
+export function filmOtherLabel(f: Film): string {
+  return f.otherLabel !== '' ? f.otherLabel : 'Other cases';
 }
 
 const confOf = (checkout: string, key: string): string => {
@@ -800,6 +809,7 @@ export function filmVersionMerge(base: Film, ver: Film | null): Film {
   return {
     ...ver,
     title: ver.title !== '' ? ver.title : base.title,
+    otherLabel: ver.otherLabel !== '' ? ver.otherLabel : base.otherLabel,
     url: ver.url !== '' ? ver.url : base.url,
     seed: ownSeed ? ver.seed : base.seed,
     seedNone: ownSeed ? ver.seedNone : base.seedNone,
@@ -854,6 +864,16 @@ export function filmVersionHash(baseText: string, verText: string | null, person
   return verText === null ? filmHash(baseText, personasText) : filmHash(`${lf(baseText)}\n\0\n${lf(verText)}`, personasText);
 }
 
+/**
+ * THE `film:` hash a run records and the state holds it to: the film file(s) and, of the personas,
+ * only what the video is filmed from (`personasFilmText`: People, World, Rules, and the version's own
+ * `## Film` line). Declaring a version or adding another never makes a filmed video stale.
+ */
+export function filmCurrentHash(baseText: string, verText: string | null, personasText: string, version: string): string {
+  const p = personasFilmText(personasText, version);
+  return version === '' ? filmHash(baseText, p) : filmVersionHash(baseText, verText, p);
+}
+
 /** the header comment of a version file (`gsdt-film init <N> --version <name>`): what to translate and what to leave */
 export function filmVersionHeader(name: string, base: string): string {
   return `<!--
@@ -862,6 +882,7 @@ The ${name} version of ${base}: the same film, filmed again as ${PERSONAS_FILE}
 Translate: title:, story:, the scene titles, every say: caption, and every
 on-screen name a step or a quote uses (a click:/see: target, a fill:/select:
 field and value, a "quoted" text) — read them from the app in this version.
+other: <words> names the second video in place of "Other cases".
 Leave: the people (as:, [Name]), fresh:, at:, start: paths, {env:…}, the seed.
 The scene ids stay the base file's (by position), whatever the titles say.
 url:, seed:, app: and the sign-ins come from ${base} unless written here.
@@ -937,7 +958,9 @@ export function filmState(checkout: string, pd: string, p: string, o: { code?: s
   } catch {
     personas = '';
   }
-  if (res.film !== (v === '' ? filmHash(filmText, personas) : filmVersionHash(filmText, verText, personas))) return 'stale';
+  // a result written before the hash left ## Film out (the whole file) counts while the file is the same
+  const legacy = v === '' ? filmHash(filmText, personas) : filmVersionHash(filmText, verText, personas);
+  if (res.film !== filmCurrentHash(filmText, verText, personas, v) && res.film !== legacy) return 'stale';
   const code = o.code ?? filmCodeState(checkout, pd, p, filmText, o.env);
   if (code !== '' && res.code !== code) return 'stale';
   return 'ok';

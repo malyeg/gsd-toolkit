@@ -236,22 +236,49 @@ export function filmResultMerge(old: FilmResult | null, run: FilmRunOutcome, sce
 const FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const ACCENT = '#facc15';
 
-/** the scene's background: the dark frame, the title (and the scene's), each pane's frame and, for two, the persona over it */
+/**
+ * The direction a text is read in: its first strong character decides (Hebrew, Arabic, Syriac,
+ * Thaana, NKo and the Arabic presentation forms → `rtl`; any other letter, or none → `ltr`). Each
+ * piece the runner draws (the caption bar, the top bar, the card) is laid out by it.
+ */
+export function textDir(s: string): 'ltr' | 'rtl' {
+  for (const ch of s) {
+    if (/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/u.test(ch)) {
+      if (/[\p{L}]/u.test(ch)) return 'rtl';
+      continue;
+    }
+    if (/\p{L}/u.test(ch)) return 'ltr';
+  }
+  return 'ltr';
+}
+
+/** the scene's background: the dark frame, the title (and the scene's), each pane's frame and, for two, the persona over it; the top bar runs in the title's direction (in `rtl` the title is on the right, the scene after it) */
 export function bgHtml(title: string, scene: string, labels: string[], lay: Layout): string {
   const frames = lay.panes.map((p) => `<div style="position:absolute;left:${p.x - 2}px;top:${p.y - 2}px;width:${p.w + 4}px;height:${p.h + 4}px;border-radius:8px;background:#1e293b"></div>`).join('');
   const names = lay.panes.length > 1
-    ? lay.panes.map((p, i) => `<div style="position:absolute;left:${p.x}px;top:${p.y - 42}px;width:${p.w}px;text-align:center;color:#cbd5e1;font-size:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(labels[i] ?? '')}</div>`).join('')
+    ? lay.panes.map((p, i) => `<div dir="${textDir(labels[i] ?? '')}" style="position:absolute;left:${p.x}px;top:${p.y - 42}px;width:${p.w}px;text-align:center;color:#cbd5e1;font-size:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(labels[i] ?? '')}</div>`).join('')
     : '';
+  const d = textDir(title !== '' ? title : scene);
   return `<!doctype html><meta charset="utf-8"><body style="margin:0;width:${FILM_W}px;height:${FILM_H}px;background:#0b1220;${FONT};position:relative;overflow:hidden">`
-    + `<div style="position:absolute;left:24px;top:14px;right:24px;color:#fff;font-size:30px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span dir="auto">${esc(title)}</span>${scene !== '' ? `<span style="color:#94a3b8;font-weight:400"> · <span dir="auto">${esc(scene)}</span></span>` : ''}</div>`
+    + `<div class="top" dir="${d}" style="position:absolute;left:24px;top:14px;right:24px;display:flex;gap:14px;align-items:baseline;color:#fff;font-size:30px;font-weight:700;white-space:nowrap;overflow:hidden">`
+    + `<span dir="${textDir(title)}" style="flex:0 1 auto;overflow:hidden;text-overflow:ellipsis">${esc(title)}</span>`
+    + (scene !== '' ? `<span style="color:#94a3b8;font-weight:400">·</span><span dir="${textDir(scene)}" style="flex:0 1 auto;color:#94a3b8;font-weight:400;overflow:hidden;text-overflow:ellipsis">${esc(scene)}</span>` : '')
+    + '</div>'
     + `${names}${frames}</body>`;
 }
 
-/** a caption: who (in the accent color), then the text; a transparent 1920x120 picture */
+/**
+ * A caption: who (the name tag, in the accent color), then the text; a transparent 1920x120 picture.
+ * The bar runs in the text's direction (`textDir`): in `rtl` the name tag comes first on the right
+ * and the text after it, to its left (a flex row under `dir="rtl"`; nothing is reversed by hand).
+ */
 export function captionHtml(who: string, text: string): string {
+  const d = textDir(text);
   return `<!doctype html><meta charset="utf-8"><body style="margin:0;background:transparent;${FONT}">`
     + `<div style="width:${FILM_W}px;height:${FILM_CAP_H}px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0 48px">`
-    + `<div style="color:#fff;font-size:32px;line-height:1.28;text-align:center">${who !== '' ? `<span style="color:${ACCENT};font-weight:700">${esc(who)}</span>&nbsp; ` : ''}<span dir="auto">${esc(text)}</span></div></div></body>`;
+    + `<div class="bar" dir="${d}" style="display:flex;align-items:baseline;gap:16px;max-width:100%;color:#fff;font-size:32px;line-height:1.28">`
+    + (who !== '' ? `<span class="who" dir="${textDir(who)}" style="flex:none;color:${ACCENT};font-weight:700;white-space:nowrap">${esc(who)}</span>` : '')
+    + `<span class="cap" dir="${d}">${esc(text)}</span></div></div></body>`;
 }
 
 /** the outline around the pane of whoever speaks (w x h = the pane) */
@@ -259,11 +286,11 @@ export function outlineHtml(w: number, h: number): string {
   return `<!doctype html><body style="margin:0;background:transparent"><div style="width:${w + 12}px;height:${h + 12}px;box-sizing:border-box;border:5px solid ${ACCENT};border-radius:10px"></div></body>`;
 }
 
-/** the opening card: the title, "Other cases" for the second video, the story */
+/** the opening card: the title, "Other cases" (or the film's `other:`) for the second video, the story; each line in its own direction */
 export function cardHtml(title: string, kicker: string, story: string): string {
-  return `<!doctype html><meta charset="utf-8"><body style="margin:0;width:${FILM_W}px;height:${FILM_H}px;background:#0b1220;${FONT};display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">`
-    + `<div dir="auto" style="color:#fff;font-size:64px;font-weight:700;max-width:1600px">${esc(title)}</div>`
-    + (kicker !== '' ? `<div dir="auto" style="color:${ACCENT};font-size:36px;font-weight:600;margin-top:20px">${esc(kicker)}</div>` : '')
-    + (story !== '' ? `<div dir="auto" style="color:#cbd5e1;font-size:34px;line-height:1.35;margin-top:36px;max-width:1400px">${esc(story)}</div>` : '')
+  return `<!doctype html><meta charset="utf-8"><body dir="${textDir(title)}" style="margin:0;width:${FILM_W}px;height:${FILM_H}px;background:#0b1220;${FONT};display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">`
+    + `<div dir="${textDir(title)}" style="color:#fff;font-size:64px;font-weight:700;max-width:1600px">${esc(title)}</div>`
+    + (kicker !== '' ? `<div dir="${textDir(kicker)}" style="color:${ACCENT};font-size:36px;font-weight:600;margin-top:20px">${esc(kicker)}</div>` : '')
+    + (story !== '' ? `<div dir="${textDir(story)}" style="color:#cbd5e1;font-size:34px;line-height:1.35;margin-top:36px;max-width:1400px">${esc(story)}</div>` : '')
     + '</body>';
 }

@@ -33,14 +33,16 @@ import {
   filmVersionMerge,
   filmVersionProblems,
   filmWhat,
+  filmCurrentHash,
+  filmOtherLabel,
 } from '../../src/film.ts';
 import type { FilmProblem, FilmResult } from '../../src/film.ts';
-import { FILM_VERSION_VERBS, PERSONAS_FILE, PERSONAS_STUB_TEXT, neverSay, neverSayHit, personaLine, personaNames, personasParse, personasProblems, personasRead, personasState, personasWhat } from '../../src/personas.ts';
+import { FILM_VERSION_VERBS, PERSONAS_FILE, PERSONAS_STUB_TEXT, personaFind, personaName, personasFilmText, neverSay, neverSayHit, personaLine, personaNames, personasParse, personasProblems, personasRead, personasState, personasWhat } from '../../src/personas.ts';
 import type { PersonasState } from '../../src/personas.ts';
-import { FILM_WHY_F1_MAX, FILM_WHY_MAX, blankRuns, captionHoldMs, filmWhy, nearestNames, captionQuotes, errorHit, filmPace, filmStepMs, parseFrameStats, placeholderHits, quotesUnseen, rawIdHits, testDataHits, textCheck } from '../../src/film-checks.ts';
+import { FILM_WHY_F1_MAX, FILM_WHY_MAX, filmDoStepWhy, blankRuns, captionHoldMs, filmWhy, nearestNames, captionQuotes, errorHit, filmPace, filmStepMs, parseFrameStats, placeholderHits, quotesUnseen, rawIdHits, testDataHits, textCheck } from '../../src/film-checks.ts';
 import type { FrameStat } from '../../src/film-checks.ts';
-import { FILM_ENCODE, FILM_FINISH, bgHtml, captionHtml, cardHtml, cardArgs, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawKey, filmRawScene, filmResultMerge, filmSheet, filterScriptOpt, journeyArgs, paneLayout, sceneArgs, sheetArgs, sheetPlan, statsArgs } from '../../src/film-compose.ts';
-import { JOURNEYS_FILE, journeyNameProblem, journeyProblems, journeySheet, journeyVideoName, journeysParse } from '../../src/film-journey.ts';
+import { FILM_ENCODE, FILM_FINISH, bgHtml, captionHtml, cardHtml, cardArgs, concatArgs, concatList, ffmpegMajor, filmRawDir, filmRawKey, filmRawScene, filmResultMerge, filmSheet, filterScriptOpt, journeyArgs, paneLayout, sceneArgs, sheetArgs, sheetPlan, statsArgs, textDir } from '../../src/film-compose.ts';
+import { JOURNEYS_FILE, journeyNameProblem, journeyProblems, journeySheet, journeyStory, journeyTitle, journeyVideoName, journeysParse } from '../../src/film-journey.ts';
 import { repo, sh, tmp, write } from './helpers.ts';
 import { TASK_VERBS } from '../../src/ui.ts';
 
@@ -1044,14 +1046,15 @@ test('a version: its state from its own result; filmStep and the base state neve
   assert.notEqual(filmVersionHash(FILM, null, PERSONAS), filmVersionHash(FILM, AR_FILM, PERSONAS));
 });
 
-test('F7: “…” and «…» quote too; dir="auto" on every caption and card text', () => {
+test('F7: “…” and «…» quote too; a dir= on every caption and card text', () => {
   assert.deepEqual(captionQuotes('الغرفة «غرفة 101» في القائمة و“حفظ”.'), ['غرفة 101', 'حفظ']);
   assert.deepEqual(quotesUnseen(['غرفة 101'], ['الغرف\nغرفة 101 (غرفة كشف)']), []);
-  assert.match(captionHtml('Mona', 'تفتح منى قائمة الغرف.'), /<span dir="auto">تفتح منى قائمة الغرف\.<\/span>/);
+  assert.match(captionHtml('Mona', 'تفتح منى قائمة الغرف.'), /<span class="cap" dir="rtl">تفتح منى قائمة الغرف\.<\/span>/);
   const card = cardHtml('المواقع والغرف', 'Other cases', 'منى تجهز الغرف.');
-  assert.match(card, /<div dir="auto"[^>]*>المواقع والغرف<\/div>/);
-  assert.match(card, /<div dir="auto"[^>]*>منى تجهز الغرف\.<\/div>/);
-  assert.match(bgHtml('المواقع', 'إضافة', ['Mona'], paneLayout(1, null)), /<span dir="auto">المواقع<\/span>/);
+  assert.match(card, /<div dir="rtl"[^>]*>المواقع والغرف<\/div>/);
+  assert.match(card, /<div dir="ltr"[^>]*>Other cases<\/div>/);
+  assert.match(card, /<div dir="rtl"[^>]*>منى تجهز الغرف\.<\/div>/);
+  assert.match(bgHtml('المواقع', 'إضافة', ['Mona'], paneLayout(1, null)), /<span dir="rtl"[^>]*>المواقع<\/span>/);
 });
 
 test('never say: the words apply as written — a translated caption is not held to a translation of them', () => {
@@ -1099,7 +1102,7 @@ test('journeys: the parser — name, story, the scenes in order, each with its l
 test('journeys: every problem with its line', () => {
   const t = '## Journey: A\n- 3: add-a-room\n- 9: x\n- 3: nope\n- 5: y\n\n## Journey: a\n- 3: add-a-room\n\n## Journey: Empty\n\n## Journey: A/B?\n- 3: add-a-room\n- 3 add-a-room\n\n## Journey:\n## Journey: Ends with a dot.\n- 3: add-a-room\n';
   const lookup = (n: string): { ids: string[] | null; p: string } | null => (n === '3' ? { p: '03', ids: ['add-a-room', 'the-same-room-twice'] } : n === '5' ? { p: '05', ids: null } : null);
-  const ps = journeyProblems(journeysParse(t), lookup);
+  const ps = journeyProblems(journeysParse(t), lookup, []);
   assert.deepEqual(ps.map((p) => `${p.line}: ${p.msg}`), [
     '3: phase 9 has no folder in .planning/phases/',
     "4: phase 3's film has no scene nope (scenes: add-a-room, the-same-room-twice)",
@@ -1126,4 +1129,133 @@ test('journeys: the video and sheet names; the join re-encodes through the pinne
   assert.equal(g, `${norm(0)};${norm(1)};${norm(2)};[v0][v1][v2]concat=n=3:v=1:a=0[out]`, 'every input through FILM_FINISH, the card first');
   assert.ok(!a.includes('copy'), 'never a stream copy: an older take may carry other parameters');
   assert.deepEqual(a.slice(16), ['-map', '[out]', ...FILM_ENCODE, '-f', 'mp4', '/f/.J.mp4.part-1']);
+});
+
+// ── part 4, fix round: what the first real try of versions and journeys found ──
+
+test('the film hash: the base holds People, World and Rules only; a version adds its own line; an older whole-file hash still counts', () => {
+  const r = repo();
+  const pd = path.join(r, '.planning/phases/03-rooms');
+  mkdirSync(pd, { recursive: true });
+  write(path.join(pd, '03-FILM.md'), FILM);
+  const code = 'c';
+  const ALL: FilmResult = { ...RESULT, status: 'clean', code, scenes: RESULT.scenes.map((x) => ({ ...x, filmed: true, seconds: 10, code: '', why: '' })) };
+  const noFilm = PERSONAS.replace(/## Film\n[\s\S]*?(?=## Notes)/, '');
+  const onlyAr = PERSONAS.replace('versions: ar, dark', 'versions: ar').replace('- dark: scheme=dark\n', '');
+  const take = (personas: string, v: string): void => write(path.join(pd, `03-FILM-RESULT${v === '' ? '' : `.${v}`}.md`), filmResultText({ ...ALL, film: filmCurrentHash(FILM, null, personas, v) }, []));
+  const st = (v: string): string => filmState(r, pd, '03', { code, version: v });
+  write(path.join(r, PERSONAS_FILE), noFilm);
+  take(noFilm, '');
+  assert.equal(st(''), 'ok');
+  write(path.join(r, PERSONAS_FILE), onlyAr);
+  assert.equal(st(''), 'ok', 'declaring a version after the base was filmed: the base stays current');
+  take(onlyAr, 'ar');
+  write(path.join(r, PERSONAS_FILE), PERSONAS);
+  assert.equal(st('ar'), 'ok', 'adding dark touches ar not');
+  take(PERSONAS, 'dark');
+  assert.deepEqual(['', 'ar', 'dark'].map(st), ['ok', 'ok', 'ok']);
+  write(path.join(r, PERSONAS_FILE), PERSONAS.replace('- ar: locale=ar-EG; do: click: العربية', '- ar: do: click: العربية'));
+  assert.deepEqual(['', 'ar', 'dark'].map(st), ['ok', 'stale', 'ok'], 'its own line changed: ar only');
+  write(path.join(r, PERSONAS_FILE), PERSONAS.replace('- this section is not read: anything: here', '- other notes'));
+  assert.deepEqual(['', 'ar', 'dark'].map(st), ['ok', 'ok', 'ok'], 'a section the film never reads');
+  write(path.join(r, PERSONAS_FILE), PERSONAS.replace('visit price: 350.00', 'visit price: 400.00'));
+  assert.deepEqual(['', 'ar', 'dark'].map(st), ['stale', 'stale', 'stale'], 'a ## World line: all');
+  // a result written before: the hash of the whole file still counts while the file is the same
+  write(path.join(r, PERSONAS_FILE), PERSONAS);
+  write(path.join(pd, '03-FILM-RESULT.md'), filmResultText({ ...ALL, film: filmHash(FILM, PERSONAS) }, []));
+  write(path.join(pd, '03-FILM-RESULT.ar.md'), filmResultText({ ...ALL, film: filmVersionHash(FILM, null, PERSONAS) }, []));
+  assert.deepEqual(['', 'ar'].map(st), ['ok', 'ok']);
+  assert.equal(personasFilmText(PERSONAS).includes('## Film'), false);
+  assert.match(personasFilmText(PERSONAS, 'ar'), /- ar: locale=ar-EG; do: click: العربية/);
+  assert.doesNotMatch(personasFilmText(PERSONAS, 'ar'), /dark|Notes/);
+});
+
+const TJ = `# Journeys
+
+## Journey: Opening a new clinic
+story: Mona sets up Green Valley Clinic.
+title[ar]: افتتاح عيادة جديدة
+story[ar]: منى تجهز عيادة الوادي الأخضر.
+- 3: add-a-room
+
+## Journey: Closing the day
+- 3: add-a-room
+title[fr]: La fin de la journée
+`;
+
+test('journeys: title[<version>] and story[<version>]; a version that is not declared is a problem', () => {
+  const d = journeysParse(TJ);
+  const [a, b] = d.journeys;
+  assert.equal(journeyTitle(a!, 'ar'), 'افتتاح عيادة جديدة');
+  assert.equal(journeyStory(a!, 'ar'), 'منى تجهز عيادة الوادي الأخضر.');
+  assert.equal(journeyTitle(a!, ''), 'Opening a new clinic');
+  assert.equal(journeyStory(a!, ''), 'Mona sets up Green Valley Clinic.');
+  assert.equal(journeyTitle(b!, 'ar'), 'Closing the day', 'none: the base name');
+  assert.equal(journeyStory(b!, 'ar'), '', 'none: the base story');
+  assert.equal(journeyVideoName(journeyTitle(a!, 'ar'), 'ar'), 'افتتاح عيادة جديدة (AR).mp4');
+  const lookup = (): { ids: string[]; p: string } => ({ p: '03', ids: ['add-a-room'] });
+  assert.deepEqual(journeyProblems(d, lookup, ['ar', 'dark']).map((p) => `${p.line}: ${p.msg}`), ['11: title[fr]: — fr is not a version of .planning/PERSONAS.md ## Film (versions: ar, dark)']);
+  const badName = journeysParse('## Journey: A\ntitle[ar]: A/B\n- 3: add-a-room\n');
+  assert.deepEqual(journeyProblems(badName, lookup, ['ar']).map((p) => `${p.line}: ${p.msg}`), ['2: "A/B" cannot be a file name (no < > : " / \\ | ? *)']);
+});
+
+test('textDir: the first strong character decides', () => {
+  assert.equal(textDir('تفتح منى قائمة الغرف.'), 'rtl');
+  assert.equal(textDir('“غرفة 101” is ready'), 'rtl', 'quotes and digits are not strong');
+  assert.equal(textDir('101 שלום'), 'rtl', 'Hebrew');
+  assert.equal(textDir('Mona opens «الغرف»'), 'ltr');
+  assert.equal(textDir('2026 — 12'), 'ltr', 'nothing strong: ltr');
+  assert.equal(textDir(''), 'ltr');
+});
+
+test('right to left: the caption bar, the top bar and the card follow their text', () => {
+  const ar = captionHtml('دينا مصطفى', 'تفتح دينا قائمة الغرف.');
+  assert.match(ar, /<div class="bar" dir="rtl"[^>]*display:flex/);
+  assert.ok(ar.indexOf('class="who"') < ar.indexOf('class="cap"'), 'the name tag first: on the right in rtl');
+  assert.match(ar, /<span class="cap" dir="rtl">تفتح دينا قائمة الغرف\.<\/span>/);
+  assert.match(captionHtml('Mona', 'Mona opens the rooms.'), /<div class="bar" dir="ltr"/);
+  assert.match(captionHtml('', 'تفتح القائمة.'), /<div class="bar" dir="rtl"/);
+  assert.doesNotMatch(captionHtml('', 'x'), /class="who"/);
+  const bg = bgHtml('غرف العيادة', 'إضافة غرفة', ['Mona'], paneLayout(1, null));
+  assert.match(bg, /<div class="top" dir="rtl"[^>]*display:flex/);
+  assert.ok(bg.indexOf('غرف العيادة') < bg.indexOf('إضافة غرفة'), 'the phase title first, the scene after it (right to left)');
+  assert.match(bgHtml('Rooms', 'Add a room', ['Mona'], paneLayout(1, null)), /<div class="top" dir="ltr"/);
+  const card = cardHtml('غرف العيادة', 'حالات أخرى', 'منى تضيف غرفة.');
+  assert.match(card, /<body dir="rtl"/);
+  assert.match(card, /<div dir="rtl"[^>]*>حالات أخرى<\/div>/);
+  assert.match(cardHtml('Rooms', '', 'Mona adds a room.'), /<body dir="ltr"/);
+});
+
+test('a person\'s name in a version: name[<version>]; the steps still use the base name', () => {
+  const t = PERSONAS.replace('language: en\n', 'language: en; name[ar]: منى سالم\n').replace('shift: mornings', 'shift: mornings; name[fr]: Karim B');
+  const d = personasParse(t);
+  const mona = personaFind(d, 'Mona')!;
+  assert.deepEqual(mona.names, { ar: 'منى سالم' });
+  assert.deepEqual(mona.other, {}, 'not an other key');
+  assert.equal(personaName(mona, 'ar'), 'منى سالم');
+  assert.equal(personaName(mona, 'dark'), 'Mona', 'none: the base name');
+  assert.equal(personaName(mona, ''), 'Mona');
+  assert.equal(personaFind(d, 'منى سالم'), null, 'the id is the base name');
+  assert.match(personaLine(mona), /; name\[ar\]: منى سالم$/);
+  assert.deepEqual(personasParse(`## People\n- ${personaLine(mona)}\n`).people[0]?.names, { ar: 'منى سالم' }, 'reads back the same');
+  assert.deepEqual(personasProblems(d).map((p) => `${p.line}: ${p.msg}`), ['5: Karim: name[fr] — fr is not a version of ## Film (versions: ar, dark)']);
+});
+
+test('other: <label> in a film file: the card and the file name of the other cases video', () => {
+  const f = filmParse(FILM.replace('title: Sites and rooms', 'title: Sites and rooms\nother: When things go another way'));
+  assert.equal(f.otherLabel, 'When things go another way');
+  assert.equal(filmOtherLabel(f), 'When things go another way');
+  assert.equal(filmOtherLabel(filmParse(FILM)), 'Other cases', 'default');
+  assert.equal(filmVideoName('03', 'Sites and rooms', 'other', '', f.otherLabel), '03 Sites and rooms - When things go another way.mp4');
+  assert.equal(filmVideoName('03', 'المواقع والغرف', 'other', 'ar', 'حالات أخرى'), '03 المواقع والغرف - حالات أخرى (AR).mp4');
+  assert.equal(filmVideoName('03', 'Sites and rooms', 'other'), '03 Sites and rooms - other cases.mp4', 'default unchanged');
+  const ar = filmVersionMerge(f, filmParse(AR_FILM.replace('title: المواقع والغرف', 'title: المواقع والغرف\nother: حالات أخرى')));
+  assert.equal(ar.otherLabel, 'حالات أخرى');
+  assert.equal(filmVersionMerge(f, filmParse(AR_FILM)).otherLabel, 'When things go another way', 'none in the version: the base\'s, as title:');
+});
+
+test('a do: step of a version that fails says it runs before every scene', () => {
+  const why = filmDoStepWhy({ line: 19, version: 'ar', verb: 'click', arg: 'العربية', err: 'no button "العربية" on screen' });
+  assert.equal(why, '.planning/PERSONAS.md line 19, version ar: do: click: العربية (the step runs before every scene: make it safe to repeat): no button "العربية" on screen');
+  assert.match(filmDoStepWhy({ line: 19, version: 'ar', verb: 'click', arg: 'x', err: 'y'.repeat(400) }), /make it safe to repeat/, 'the hint is never cut');
 });

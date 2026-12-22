@@ -36,6 +36,8 @@ Usage:
 The file:
   ## People
   - <Name>: <role> — jobs: <job>, <job>; device: <device>; language: <code>
+                             (name[<version>]: <name> — the name a version's
+                             captions show; steps keep the name)
   ## World
   - <kind>: <value>          (real-looking: names, places, prices, dates)
   ## Rules
@@ -101,7 +103,7 @@ function versionWords(d: Personas, name: string): string {
 }
 
 function personJson(p: Person): string {
-  return `{"name":${jstr(p.name)},"role":${jstr(p.role)},"jobs":[${p.jobs.map(jstr).join(',')}],"device":${jstr(p.device)},"language":${jstr(p.language)},"other":${JSON.stringify(p.other)},"line":${p.line}}`;
+  return `{"name":${jstr(p.name)},"role":${jstr(p.role)},"jobs":[${p.jobs.map(jstr).join(',')}],"device":${jstr(p.device)},"language":${jstr(p.language)},"names":${JSON.stringify(p.names)},"other":${JSON.stringify(p.other)},"line":${p.line}}`;
 }
 
 function doShow(repo: string, name: string, json: boolean): number {

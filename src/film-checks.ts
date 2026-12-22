@@ -300,3 +300,12 @@ export function blankRuns(stats: FrameStat[], maxRun = FILM_BLANK_MAX, white = F
   }
   return out;
 }
+
+/**
+ * The why of a version's `do:` step that failed (F1): its line in PERSONAS.md, and what to do — it
+ * runs before every scene, so a step that fails once the app is already in that version fails every
+ * take. The hint comes before the error, so the cut never takes it.
+ */
+export function filmDoStepWhy(o: { line: number; version: string; verb: string; arg: string; err: string }): string {
+  return filmWhyAt(`.planning/PERSONAS.md line ${o.line}, version ${o.version}: do: ${o.verb}: ${o.arg} (the step runs before every scene: make it safe to repeat)`, o.err);
+}

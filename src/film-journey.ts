@@ -11,11 +11,13 @@ import { stripComments } from './personas.ts';
 export const JOURNEYS_FILE = '.planning/FILM-JOURNEYS.md';
 
 export type JourneyScene = { phase: string; id: string; line: number };
-export type Journey = { name: string; story: string; scenes: JourneyScene[]; line: number };
+/** `title[<version>]:` / `story[<version>]:` — a version's own name (card and file) and story */
+export type JourneyTagged = { key: 'title' | 'story'; version: string; text: string; line: number };
+export type Journey = { name: string; story: string; scenes: JourneyScene[]; line: number; tagged: JourneyTagged[] };
 export type JourneyProblem = { line: number; msg: string };
 export type Journeys = { journeys: Journey[]; problems: JourneyProblem[] };
 
-/** THE parser of FILM-JOURNEYS.md: `## Journey: <name>`, `story:`, then `- <phase>: <scene id>` lines */
+/** THE parser of FILM-JOURNEYS.md: `## Journey: <name>`, `story:`, `title[<version>]:`, `story[<version>]:`, then `- <phase>: <scene id>` lines */
 export function journeysParse(text: string): Journeys {
   const d: Journeys = { journeys: [], problems: [] };
   let cur: Journey | null = null;
@@ -39,11 +41,17 @@ export function journeysParse(text: string): Journeys {
         d.problems.push({ line: ln, msg: 'a journey heading names it: ## Journey: <name>' });
         continue;
       }
-      cur = { name, story: '', scenes: [], line: ln };
+      cur = { name, story: '', scenes: [], line: ln, tagged: [] };
       d.journeys.push(cur);
       continue;
     }
     if (cur === null) continue;
+    const tg = /^(title|story)\[([^\]]*)\][ \t]*:[ \t]*(.*)$/i.exec(l);
+    if (tg) {
+      const text = (tg[3] as string).trim();
+      if (text !== '') cur.tagged.push({ key: (tg[1] as string).toLowerCase() as 'title' | 'story', version: (tg[2] as string).trim(), text, line: ln });
+      continue;
+    }
     const st = /^story:[ \t]*(.*)$/i.exec(l);
     if (st) {
       cur.story = (st[1] as string).trim();
@@ -67,14 +75,29 @@ export function journeyNameProblem(name: string): string {
   return '';
 }
 
+/** the journey's name in version `version` (its card and its file): `title[<version>]:`, else the name */
+export function journeyTitle(j: Journey, version: string): string {
+  return (version !== '' ? j.tagged.findLast((t) => t.key === 'title' && t.version === version)?.text : undefined) ?? j.name;
+}
+
+/** its story in version `version`: `story[<version>]:`, else `story:` */
+export function journeyStory(j: Journey, version: string): string {
+  return (version !== '' ? j.tagged.findLast((t) => t.key === 'story' && t.version === version)?.text : undefined) ?? j.story;
+}
+
 /**
- * THE lint of the journeys file: the parser's problems, two journeys with one name (any case), a name
+ * THE lint of the journeys file: the parser's problems, a `title[x]:`/`story[x]:` for a version that
+ * PERSONAS.md does not declare (`declared`), a `title[x]:` that cannot be a file name, two journeys with one name (any case), a name
  * that cannot be a file name, a journey with no scene, a phase with no folder or no film file, a
  * scene id that phase's film does not have. `lookup(phase)` answers with the phase's scene ids (null
  * = no folder; `ids` null = no film file). Sorted by line.
  */
-export function journeyProblems(d: Journeys, lookup: (phase: string) => { ids: string[] | null; p: string } | null): JourneyProblem[] {
+export function journeyProblems(d: Journeys, lookup: (phase: string) => { ids: string[] | null; p: string } | null, declared: string[]): JourneyProblem[] {
   const out = [...d.problems];
+  for (const t of d.journeys.flatMap((j) => j.tagged)) {
+    if (!declared.includes(t.version)) out.push({ line: t.line, msg: `${t.key}[${t.version}]: — ${t.version} is not a version of .planning/PERSONAS.md ## Film (versions: ${declared.join(', ') || 'none'})` });
+    else if (t.key === 'title' && journeyNameProblem(t.text) !== '') out.push({ line: t.line, msg: journeyNameProblem(t.text) });
+  }
   const seen = new Map<string, number>();
   for (const j of d.journeys) {
     const k = j.name.toLowerCase();

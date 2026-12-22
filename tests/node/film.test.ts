@@ -221,6 +221,10 @@ describe('gsdt-personas', () => {
     assert.equal(jo.name, 'Mona');
     assert.deepEqual(jo.jobs, ['books visits', 'checks patients in']);
     assert.equal(jo.language, 'en');
+    write(path.join(r, PFILE), `${PERSONAS.replace('language: en\n', 'language: en; name[ar]: منى سالم\n')}\n## Film\nversions: ar\n- ar: do: click: العربية\n`);
+    const jn = JSON.parse(personas(r, 'show', 'Mona', '--json').stdout) as { names: Record<string, string>; other: Record<string, string> };
+    assert.deepEqual([jn.names, jn.other], [{ ar: 'منى سالم' }, {}], 'a version\'s name: names, not other');
+    write(path.join(r, PFILE), PERSONAS);
     assert.equal(personas(r, 'show', 'Mona', 'Karim').status, 64, 'one name at most');
     assert.equal(personas(r, 'status', 'Mona').status, 64, 'a name goes with show');
   });
@@ -731,6 +735,59 @@ describe('gsdt-film journey', () => {
     const ar = film(r, ['journey', '--list', '--version', 'ar']);
     has('a version: its own results', ar.stdout, /^ {4}3: add-the-first-room — not filmed yet \(gsdt-film run 3 --scene add-the-first-room --version ar\)$/m);
     has('…its own video', ar.stdout, 'Opening a new clinic (AR).mp4');
+  });
+
+  const TJ = `# Journeys
+
+## Journey: Opening a new clinic
+story: Mona sets up Green Valley Clinic.
+title[ar]: افتتاح عيادة جديدة
+story[ar]: منى تجهز عيادة الوادي الأخضر.
+- 3: add-the-first-room
+
+## Journey: Rooms only
+- 3: add-the-first-room
+`;
+  it('a version: title[ar] and story[ar] make its card and its file name; --list notes a journey with none', () => {
+    const r = project('jver', { personas: VPERSONAS, film: FILM, extra: { [JFILE]: TJ } });
+    const filmDir = path.join(HOME, existsSync(path.join(HOME, 'Movies')) ? 'Movies' : 'Videos', `${path.basename(r)}-journeys`);
+    write(path.join(r, `${PD}/03-FILM-RESULT.ar.md`), RES3('- add-the-first-room: filmed 12\n'));
+    write(path.join(filmDir, '.raw', '03.ar', 'add-the-first-room.mp4'), 'x');
+    const l = film(r, ['journey', '--list', '--version', 'ar']);
+    assert.equal(l.status, 0, l.out);
+    has('its own name', l.stdout, `video: ${path.join(filmDir, 'افتتاح عيادة جديدة (AR).mp4')} (not made yet)`);
+    has('a note for the one with no title[ar]:', l.stdout, /^ {4}note: no title\[ar\]: — its card and its file use the base name and story$/m);
+    hasnt('…only for that one', l.stdout.split('Rooms only')[0] ?? '', 'note:');
+    const out = path.join(tmp('o'), 'jobs.jsonl');
+    const x = film(r, ['journey', '--version', 'ar'], { ...withFfmpeg, GSD_FILM_RUNNER: VSTUB, STUB_OUT: out });
+    assert.equal(x.status, 0, x.out);
+    const jj = (jobs(out) as unknown as Array<{ journeys: Array<{ name: string; story: string; out: string; sheet: string }> }>)[0]?.journeys ?? [];
+    assert.deepEqual(jj.map((j) => [j.name, j.story, path.basename(j.out), path.basename(j.sheet)]), [
+      ['افتتاح عيادة جديدة', 'منى تجهز عيادة الوادي الأخضر.', 'افتتاح عيادة جديدة (AR).mp4', 'افتتاح عيادة جديدة (AR)-sheet.png'],
+      ['Rooms only', '', 'Rooms only (AR).mp4', 'Rooms only (AR)-sheet.png'],
+    ]);
+    write(path.join(r, JFILE), TJ.replace('- 3: add-the-first-room\n\n', 'title[fr]: Ouvrir\n- 3: add-the-first-room\n\n'));
+    const bad = film(r, ['journey', '--list']);
+    assert.equal(bad.status, 1, bad.out);
+    has('a version that is not declared', bad.out, `✖ ${JFILE}:7: title[fr]: — fr is not a version of .planning/PERSONAS.md ## Film (versions: ar, dark)`);
+  });
+
+  it('status without a phase: each journey with every version it was made in, and its length when ffprobe is there', () => {
+    const r = project('jstat', { personas: VPERSONAS, film: FILM, extra: { [JFILE]: TJ } });
+    const filmDir = path.join(HOME, existsSync(path.join(HOME, 'Movies')) ? 'Movies' : 'Videos', `${path.basename(r)}-journeys`);
+    write(path.join(filmDir, 'Opening a new clinic.mp4'), 'x');
+    write(path.join(filmDir, 'افتتاح عيادة جديدة (AR).mp4'), 'x');
+    const probeBin = tmp('probe-bin');
+    writeFileSync(path.join(probeBin, 'ffprobe'), '#!/bin/sh\necho 34.240000\n');
+    chmodSync(path.join(probeBin, 'ffprobe'), 0o755);
+    const s = film(r, ['status'], { PATH: [probeBin, path.join(PKG, 'bin'), HOST_PATH].join(path.delimiter) });
+    assert.equal(s.status, 0, s.out);
+    has('the film dir', s.stdout, `film dir: ${filmDir}`);
+    has('the base video', s.stdout, /^ {4}made: Opening a new clinic\.mp4 \(34\.2 s\)$/m);
+    has('the ar video, by its own name', s.stdout, /^ {4}made: افتتاح عيادة جديدة \(AR\)\.mp4 \(34\.2 s\)$/m);
+    has('one not made', s.stdout, /Rooms only — [^\n]*\n(?: {4}3: [^\n]*\n)+ {4}not made yet$/m);
+    const n = film(r, ['status'], NO_FFMPEG);
+    has('no ffprobe: the name only', n.stdout, /^ {4}made: Opening a new clinic\.mp4$/m);
   });
 
   it('the problems of the file, each with its line', () => {

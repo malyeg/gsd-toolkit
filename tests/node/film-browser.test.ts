@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { filmResultParse } from '../../src/film.ts';
 import type { FilmResult } from '../../src/film.ts';
 import { HOST_PLAYWRIGHT_ROOT, PKG, WIN, baseEnv, gitOk, gsdt, has, hasnt, initRepo, is, mkWork, ok, pathWith, read, run, startServer, w } from './g4-env.ts';
@@ -338,8 +339,40 @@ const paneLuma = (f: string): number => {
   return m ? Number(m[1]) : -1;
 };
 
+/** where the browser draws the name tag and the text of a caption, and the parts of the top bar (left x of each box) */
+const measure = (): { who: number; cap: number; capRight: number; whoLeft: number; title: number; scene: number; whoEn: number; capEn: number } => {
+  const f = path.join(W, 'measure.mjs');
+  w(f, `import { createRequire } from 'node:module';
+const req = createRequire(${JSON.stringify(path.join(PWROOT, 'x.js'))});
+let pw; try { pw = req('playwright'); } catch { pw = req('@playwright/test'); }
+const c = await import(${JSON.stringify(pathToFileURL(path.join(PKG, 'src/film-compose.ts')).href)});
+const b = await pw.chromium.launch({ headless: true });
+const page = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+const box = async (sel) => (await page.locator(sel).first().boundingBox());
+await page.setContent(c.captionHtml('منى سالم', 'تفتح منى قائمة الغرف.'));
+const who = await box('.who'), cap = await box('.cap');
+await page.setContent(c.captionHtml('Mona', 'Mona opens the rooms.'));
+const whoEn = await box('.who'), capEn = await box('.cap');
+await page.setContent(c.bgHtml('غرف العيادة', 'إضافة غرفة', ['Mona'], c.paneLayout(1, null)));
+const title = await box('.top > span:nth-child(1)'), scene = await box('.top > span:nth-child(3)');
+await b.close();
+process.stdout.write(JSON.stringify({ who: who.x, whoLeft: who.x, cap: cap.x, capRight: cap.x + cap.width, title: title.x, scene: scene.x, whoEn: whoEn.x, capEn: capEn.x }));
+`);
+  const r = run(ENV, process.execPath, [f]);
+  is(`the measure ran\n${r.out}`, r.status, 0);
+  return JSON.parse(r.stdout) as ReturnType<typeof measure>;
+};
+
+test('right to left, in the browser: the name tag right of the caption text, the phase title right of the scene title', { skip: SKIP }, () => {
+  const m = measure();
+  ok(`ar: the name tag (x ${m.whoLeft}) is to the right of the text (ends at ${m.capRight})`, m.whoLeft >= m.capRight);
+  ok(`en: the name tag (x ${m.whoEn}) is to the left of the text (x ${m.capEn})`, m.whoEn < m.capEn);
+  ok(`ar top bar: the phase title (x ${m.title}) is to the right of the scene title (x ${m.scene})`, m.title > m.scene);
+  noChrome();
+});
+
 test('versions: the base, then ar (locale, a do: step, its film file, a right-to-left caption) and dark (the color scheme)', { skip: SKIP }, () => {
-  w(path.join(R, '.planning/PERSONAS.md'), VPERSONAS);
+  w(path.join(R, '.planning/PERSONAS.md'), VPERSONAS.replace('language: en\n- Karim', 'language: en; name[ar]: منى سالم\n- Karim'));
   w(FFILE, LANG_FILM());
   w(path.join(PD, '03-FILM.ar.md'), AR_FILM);
   const c = gsdt(ENV, 'gsdt-film', ['check', '3'], { cwd: R });
@@ -368,7 +401,7 @@ test('versions: the base, then ar (locale, a do: step, its film file, a right-to
   w(path.join(R, '.planning/PERSONAS.md'), VPERSONAS.replace('do: click: العربية', 'do: click: Français'));
   const bad = film(['--version', 'ar']);
   is(`a failed do: step: exit 1\n${bad.out}`, bad.status, 1);
-  has('F1 naming the version line', filmResultParse(read(path.join(PD, '03-FILM-RESULT.ar.md'))).scenes[0]?.why ?? '', /\.planning\/PERSONAS\.md line [0-9]+, version ar: do: click: Français/);
+  has('F1 naming the version line, and what to do', filmResultParse(read(path.join(PD, '03-FILM-RESULT.ar.md'))).scenes[0]?.why ?? '', /\.planning\/PERSONAS\.md line [0-9]+, version ar: do: click: Français \(the step runs before every scene: make it safe to repeat\)/);
   w(path.join(R, '.planning/PERSONAS.md'), VPERSONAS);
   noChrome();
 });

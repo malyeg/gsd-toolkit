@@ -11,7 +11,7 @@ import { commandOnPath, confGet, isFile, phaseDir } from '../common.ts';
 import { Quit, cli, place, readText, say } from '../domain-cli.ts';
 import { specExamples } from '../domain.ts';
 import { filmRawKey, filmRawScene } from '../film-compose.ts';
-import { JOURNEYS_FILE, journeyProblems, journeySheet, journeyVideoName, journeysParse } from '../film-journey.ts';
+import { JOURNEYS_FILE, journeyProblems, journeySheet, journeyStory, journeyTitle, journeyVideoName, journeysParse } from '../film-journey.ts';
 import type { Journey } from '../film-journey.ts';
 import {
   FILM_LOOK_BASE,
@@ -19,7 +19,7 @@ import {
   filmCodeState,
   FILM_SUFFIX,
   filmDir,
-  filmHash,
+  filmCurrentHash,
   filmParse,
   filmProblems,
   filmResultError,
@@ -33,7 +33,6 @@ import {
   filmSecrets,
   filmVersionFile,
   filmVersionFilesIn,
-  filmVersionHash,
   filmVersionHeader,
   filmVersionMerge,
   filmVersionProblems,
@@ -44,7 +43,7 @@ import {
 import type { Film, FilmJob, FilmLook, FilmPartKey, FilmProblem, FilmResult, FilmUrl, JourneyJob } from '../film.ts';
 import { FILM_VERSION_BASE, PERSONAS_FILE, personasRead, personasVersion, personasWhat } from '../personas.ts';
 import type { Personas, PersonasState } from '../personas.ts';
-import { relUnder } from '../spawn.ts';
+import { relUnder, spawnSyncX } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
 import { uiField, uiTasks } from '../ui.ts';
 
@@ -66,15 +65,17 @@ Usage:
                            fill in, and its worked examples (SPEC) as a list
                            to pick from (never over a film file)
   gsdt-film init [<N>] --version <name>
-                           write <P>-FILM.<name>.md: a copy of <P>-FILM.md to
-                           translate, its header says what to translate and
-                           what to leave (never over a file)
+                           write <P>-FILM.<name>.md: a copy of <P>-FILM.md as
+                           it is on disk now, to translate; its header says
+                           what to translate and what to leave (never over a
+                           file)
   gsdt-film check [<N>]    the lint, no browser: every problem with its line,
                            in <P>-FILM.md and in every version file
   gsdt-film status [<N>] [--json]
                            the state, the scenes, the result of each, the
                            videos, and each version's state (read-only);
                            with no <N> outside a phase worktree: the journeys
+                           and each video made of them, every version
   gsdt-film run [<N>] [--part main|other] [--scene <id>] [--version <name>]
                            check, then film: every part and scene, or one
                            part, or one scene (its id: the title in lower
@@ -86,24 +87,31 @@ Usage:
                            .planning/FILM-JOURNEYS.md (or the one named)
                            after a new opening card: <film dir>/<name>.mp4;
                            --list: each journey, its scenes, filmed or not
+                           (with --version: a note when it has no title[x]:)
 
   <N>      the phase (default: the phase of this phase-<N>-* worktree). A
            landed phase is found in any checkout by its folder.
   --repo   the checkout to work in (default: the current one)
 
 Versions: declared in .planning/PERSONAS.md under ## Film — versions: ar,
-dark, then a line each: "- ar: locale=ar-EG; do: click: العربية" and
+dark, then a line each: "- ar: do: click: العربية" and
 "- dark: scheme=dark" (do: steps run off camera after each scene's
-sign-in). One version, the base, by default. A version is
+sign-in, so make one safe to repeat; locale=<tag> is optional: only for an
+app that follows the browser's language, and then the sign-in page is in
+that language too). A person's line may carry "name[ar]: <name>" for that
+version's captions. One version, the base, by default. A version is
 filmed from <P>-FILM.<name>.md when there is one (the same scenes, in the
 same order; the scene ids are the base file's), else from <P>-FILM.md. Each
 has its own result, <P>-FILM-RESULT.<name>.md, its own raw takes,
 <film dir>/.raw/<P>.<name>/, and its videos "<P> <title> (<NAME>).mp4" and
-"<P> <title> - other cases (<NAME>).mp4" (ar: "03 Rooms (AR).mp4"). The
+"<P> <title> - other cases (<NAME>).mp4" (ar: "03 Rooms (AR).mp4"); a film
+file's "other: <words>" names the second video in place of "other cases".
+Captions, the top bar and the card run right to left for an RTL text. The
 flow's film step, the finish and the doctor hold the base video only.
 
 Journeys: .planning/FILM-JOURNEYS.md — "## Journey: <name>", an optional
-"story:", then "- <phase>: <scene id>" lines in the order they play. A
+"story:", "title[ar]:" and "story[ar]:" (a version's card and file name),
+then "- <phase>: <scene id>" lines in the order they play. A
 journey is made only when every scene is filmed (its take is in
 <film dir>/.raw/<P>[.<version>]/); else it names the scenes and the command
 that films each. No app and no seed: the browser only draws the card. It
@@ -410,7 +418,7 @@ function doStatus(repo: string, n0: string, json: boolean): number {
   const res: FilmResult | null = isFile(rf) ? filmResultParse(readText(rf)) : null;
   const state = filmState(pl.top, pl.pd, pl.p);
   const title = filmTitle(L.film, pl.top, pl.n, pl.pd);
-  const planned = (k: FilmPartKey): string => path.join(L.dir.dir, filmVideoName(pl.p, title, k));
+  const planned = (k: FilmPartKey): string => path.join(L.dir.dir, filmVideoName(pl.p, title, k, '', L.film.otherLabel));
   const videoOf = (k: FilmPartKey): { path: string; seconds: number | null } => {
     const v = res?.videos.find((x) => x.part === k);
     return v ? { path: filmVideoPath(L.dir.dir, v.path), seconds: v.seconds } : { path: planned(k), seconds: null };
@@ -492,7 +500,7 @@ function versionStatus(pl: FilmPlace, L: Loaded, v: Version): { state: string; h
         : filmWhat(state);
   const video = (k: FilmPartKey): { path: string; seconds: number | null } => {
     const x = res?.videos.find((y) => y.part === k);
-    return x ? { path: filmVideoPath(L.dir.dir, x.path), seconds: x.seconds } : { path: path.join(L.dir.dir, filmVideoName(pl.p, v.title, k, v.name)), seconds: null };
+    return x ? { path: filmVideoPath(L.dir.dir, x.path), seconds: x.seconds } : { path: path.join(L.dir.dir, filmVideoName(pl.p, v.title, k, v.name, v.film.otherLabel)), seconds: null };
   };
   return { state, headline, res, video };
 }
@@ -567,11 +575,11 @@ async function doRun(repo: string, n0: string, part: FilmPartKey | '', scene: st
       title,
       seed: film.seedNone !== null ? '' : film.seed !== '' ? film.seed : FILM_SEED_DEFAULT,
       filmDir: L.dir.dir,
-      videos: { main: path.join(L.dir.dir, filmVideoName(pl.p, title, 'main', name)), other: path.join(L.dir.dir, filmVideoName(pl.p, title, 'other', name)) },
+      videos: { main: path.join(L.dir.dir, filmVideoName(pl.p, title, 'main', name)), other: path.join(L.dir.dir, filmVideoName(pl.p, title, 'other', name, film.otherLabel)) },
       part,
       scene,
       code,
-      filmHash: v === null ? filmHash(L.text, L.personas.text) : filmVersionHash(L.text, v.text, L.personas.text),
+      filmHash: filmCurrentHash(L.text, v === null ? null : v.text, L.personas.text, name),
       env: process.env,
       version: name,
       look: v === null ? FILM_LOOK_BASE : v.look,
@@ -606,10 +614,10 @@ async function doRun(repo: string, n0: string, part: FilmPartKey | '', scene: st
 // ── journeys ────────────────────────────────────────────────────────────────
 
 type JScene = { phase: string; id: string; state: 'filmed' | 'missing' | 'problem'; words: string; take: string };
-type JPlan = { j: Journey; scenes: JScene[]; problems: string[]; out: string; sheet: string };
+type JPlan = { j: Journey; title: string; story: string; scenes: JScene[]; problems: string[]; out: string; sheet: string };
 
 /** the journeys file, its problems, and each journey's scenes against the results and takes of `version` */
-function journeyPlans(top: string, version: string, quit: (reason: string, detail: string, next?: string) => never): { plans: JPlan[]; fileProblems: string[]; filmDir: string; app: string } {
+function journeyPlans(top: string, version: string, quit: (reason: string, detail: string, next?: string) => never): { plans: JPlan[]; fileProblems: string[]; filmDir: string; app: string; declared: string[] } {
   const f = `${top}/${JOURNEYS_FILE}`;
   if (!isFile(f)) quit('no-journeys', `no ${JOURNEYS_FILE}`, `write the journeys there: ## Journey: <name>, story: <line>, then - <phase>: <scene id> lines`);
   const doc = journeysParse(readText(f));
@@ -625,10 +633,11 @@ function journeyPlans(top: string, version: string, quit: (reason: string, detai
     }
     return phases.get(n) ?? null;
   };
+  const declared = personasRead(top).doc.versions.filter((v) => v !== FILM_VERSION_BASE);
   const problems = journeyProblems(doc, (n) => {
     const ph = phase(n);
     return ph === null ? null : { p: ph.p, ids: ph.film === null ? null : filmScenes(ph.film).map((s) => s.id) };
-  });
+  }, declared);
   const starts = doc.journeys.map((j) => j.line);
   const owner = (line: number): number => {
     let k = -1;
@@ -659,12 +668,22 @@ function journeyPlans(top: string, version: string, quit: (reason: string, detai
       if (!existsSync(take)) return { phase: s.phase, id: s.id, state: 'missing', words: `its take is gone (${again})`, take };
       return { phase: s.phase, id: s.id, state: 'filmed', words: 'filmed', take };
     });
-    return { j, scenes, problems: byJ.get(k) ?? [], out: path.join(dir.dir, journeyVideoName(j.name, version)), sheet: journeySheet(dir.dir, j.name, version) };
+    const title = journeyTitle(j, version);
+    return { j, title, story: journeyStory(j, version), scenes, problems: byJ.get(k) ?? [], out: path.join(dir.dir, journeyVideoName(title, version)), sheet: journeySheet(dir.dir, title, version) };
   });
-  return { plans, fileProblems, filmDir: dir.dir, app };
+  return { plans, fileProblems, filmDir: dir.dir, app, declared };
 }
 
-/** `gsdt-film journey --list` and `gsdt-film status` with no phase: each journey, its scenes, filmed or not */
+/** the length of a video in seconds, one decimal, by ffprobe (null: no ffprobe, or it said nothing) */
+function videoSeconds(file: string): number | null {
+  if (commandOnPath('ffprobe') === null) return null;
+  const r = spawnSyncX('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' });
+  const t = r.status === 0 ? (r.stdout ?? '').trim() : '';
+  const s = Number(t);
+  return t !== '' && Number.isFinite(s) ? Math.round(s * 10) / 10 : null;
+}
+
+/** `gsdt-film journey --list` and `gsdt-film status` with no phase: each journey, its scenes, filmed or not; status adds each video made (every version) */
 function journeyList(top: string, version: string, asStatus: boolean): number {
   const quit = (reason: string, detail: string, next = ''): never => {
     if (asStatus) {
@@ -673,13 +692,25 @@ function journeyList(top: string, version: string, asStatus: boolean): number {
     }
     return cannot(reason, detail, next, 'journey');
   };
-  const { plans, fileProblems } = journeyPlans(top, version, quit);
+  const { plans, fileProblems, filmDir: dir, declared } = journeyPlans(top, version, quit);
   say(`Journeys (${JOURNEYS_FILE}${version !== '' && version !== FILM_VERSION_BASE ? `, the ${version} version` : ''}):`);
+  if (asStatus) say(`  film dir: ${dir}`);
   for (const pl of plans) {
     const miss = pl.scenes.filter((s) => s.state !== 'filmed').length;
     say(`  ${pl.j.name} — ${plural(pl.scenes.length, 'scene', 'scenes')}, ${miss === 0 ? 'all filmed' : `${miss} not filmed`}`);
     for (const s of pl.scenes) say(`    ${s.phase}: ${s.id} — ${s.words}`);
+    if (asStatus) {
+      // every version it was made in, from the film dir
+      const made = ['', ...declared].map((v) => path.join(dir, journeyVideoName(journeyTitle(pl.j, v), v))).filter((f) => existsSync(f));
+      for (const f of made) {
+        const secs = videoSeconds(f);
+        say(`    made: ${path.basename(f)}${secs !== null ? ` (${secs} s)` : ''}`);
+      }
+      if (made.length === 0) say('    not made yet');
+      continue;
+    }
     say(`    video: ${pl.out}${existsSync(pl.out) ? '' : ' (not made yet)'}`);
+    if (version !== '' && journeyTitle(pl.j, version) === pl.j.name) say(`    note: no title[${version}]: — its card and its file use the base name and story`);
   }
   for (const p of fileProblems) say(`✖ ${p}`);
   return asStatus ? 0 : fileProblems.length > 0 ? 1 : 0;
@@ -696,7 +727,7 @@ async function doJourney(repo: string, name: string, version: string, list: bool
   }
   const quit = (reason: string, detail: string, next = ''): never => cannot(reason, detail, next, 'journey');
   const { plans: all, fileProblems, filmDir: dir, app } = journeyPlans(pl.top, v, quit);
-  const plans = name === '' ? all : all.filter((x) => x.j.name.toLowerCase() === name.toLowerCase());
+  const plans = name === '' ? all : all.filter((x) => x.j.name.toLowerCase() === name.toLowerCase() || x.title.toLowerCase() === name.toLowerCase());
   if (plans.length === 0) quit('no-journeys', `no journey "${name}" in ${JOURNEYS_FILE} (journeys: ${all.map((x) => x.j.name).join(', ')})`);
   for (const p of fileProblems) say(`✖ ${p}`);
   const ready: JPlan[] = [];
@@ -718,7 +749,7 @@ async function doJourney(repo: string, name: string, version: string, list: bool
       if (commandOnPath(tool) === null) cannot('no-ffmpeg', `${tool} is not on PATH — a journey is joined with ffmpeg`, 'install ffmpeg (it brings ffprobe), then run again', 'journey');
     }
     const run = (await runnerModule((r, d) => cannot(r, d, '', 'journey'), 'runJourneys')) as JourneyRunner;
-    rc = await run({ checkout: pl.top, app, filmDir: dir, version: v, journeys: ready.map((x) => ({ name: x.j.name, story: x.j.story, takes: x.scenes.map((s) => s.take), out: x.out, sheet: x.sheet })), env: process.env });
+    rc = await run({ checkout: pl.top, app, filmDir: dir, version: v, journeys: ready.map((x) => ({ name: x.title, story: x.story, takes: x.scenes.map((s) => s.take), out: x.out, sheet: x.sheet })), env: process.env });
   }
   if (rc === 3) return 3;
   return notMade > 0 ? 1 : rc;
