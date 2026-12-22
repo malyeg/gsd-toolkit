@@ -79,8 +79,8 @@ function claudeMod({ surfaces = ['terminal'], model = 'opus' } = {}) {
       hooks.get('prompt.submit')($, { command: { name } }, async () => result),
     skill: (result = {}, agentId?: string) =>
       hooks.get('tool.run:Skill')($, { skill: 'gsdt-flow', agentId }, async () => result),
-    bash: (step: string, command = 'gsdt-flow-next 1 --auto') =>
-      hooks.get('tool.run:Bash')($, { command }, async () => ({ result: { stdout: `step=${step}\n` } })),
+    bash: (step: string, command = 'gsdt-flow-next 1 --auto', stdout = `step=${step}\n`) =>
+      hooks.get('tool.run:Bash')($, { command }, async () => ({ result: { stdout } })),
     turn: () => hooks.get('turn.complete')($, { reason: 'answer' }, pass),
     agent: (fields = {}) =>
       hooks.get('agent.spawn')($, { tool_use_id: 'toolu_test', background: true, ...fields }, pass),
@@ -125,8 +125,6 @@ test('Claude mod: only local flow commands restart, and redirects stay out of th
   for (const check of [
     `cd /other && ${local}`,
     `${local} --repo /other`,
-    `${local} 2>/dev/null; echo done`,
-    `${local} 2>&1 | cat`,
     `${local} --all`,
     `${local} --json`,
     `${local} --checkpoint`,
@@ -145,6 +143,66 @@ test('Claude mod: only local flow commands restart, and redirects stay out of th
   // The plugin's own restart works even if its prompt hook is skipped.
   assert.equal((await mod.bash('plan', local)).isEnd, undefined);
   assert.equal((await mod.bash('execute', `${local} 2>&1`)).isEnd, true);
+});
+
+// Claude nearly always joins the lookup with other commands (109 of 110 real ones), so these shapes must count.
+const JOINED = [
+  'gsdt-flow-next 1 --auto; echo "=== RULES"; gsdt-rules step study',
+  'gsdt-flow-next 1 --auto 2>/dev/null; echo done',
+  'gsdt-flow-next 1 --auto 2>&1 | head -4 | cut -c1-400',
+  'git status --short | head; gsdt-flow-next 1 --auto | cut -c1-700',
+  'git log --oneline -1 && gsdt-flow-next 1 --auto',
+  'git add a\ngit status --short\ngsdt-flow-next 1 --auto\nls',
+  `git commit -qm "docs: it's done; next\n\nCo-Authored-By: X <x@example.com>" && gsdt-flow-next 1 --auto | cut -c1-700`,
+  `python3 - <<'EOF'\ns = "it's one quote; (\nEOF\ngsdt-flow-next 1 --auto`,
+  `git commit -m "$(cat <<'EOF'\nIt's a "text\nEOF\n)"; gsdt-flow-next 1 --auto`,
+  `ls # don't stop\ngsdt-flow-next 1 --auto`,
+  'cd /work/phase-one && gsdt-flow-next 1 --auto',
+  'cd "/work/phase-one/src"; gsdt-flow-next 1 --auto',
+];
+
+test('Claude mod: a lookup joined with other commands still restarts the next step', async () => {
+  for (const command of JOINED) {
+    const mod = claudeMod();
+    await mod.prompt();
+    await mod.bash('study', command);
+    assert.equal((await mod.bash('draft', command)).isEnd, true, command);
+    await mod.turn();
+    await mod.scheduled.shift()?.();
+    assert.deepEqual(mod.commands, [{ command: 'clear' }, { command: 'gsdt-flow', args: '1 --auto' }], command);
+  }
+});
+
+test('Claude mod: a joined command that is not a local lookup leaves the turn alone', async () => {
+  for (const command of [
+    'cd /work/phase-two && gsdt-flow-next 1 --auto',
+    'cd "$OTHER"; gsdt-flow-next 1 --auto',
+    'cd ../phase-two; gsdt-flow-next 1 --auto',
+    'pushd /work/phase-two; gsdt-flow-next 1 --auto',
+    'git status; gsdt-flow-next 1 --auto --repo /other | head',
+    '(cd /other; gsdt-flow-next 1 --auto)',
+    'X=$(true; gsdt-flow-next 1 --auto); echo "$X"',
+    'echo "a; gsdt-flow-next 1 --auto; b"',
+    `cat > notes <<'EOF'\ngsdt-flow-next 1 --auto\nEOF\necho ok`,
+    'true # ; gsdt-flow-next 1 --auto',
+    'gsdt-flow-next 1 --auto; echo "open',
+    'gsdt-flow-next 1 --checkpoint; echo x',
+  ]) {
+    const mod = claudeMod();
+    await mod.prompt();
+    await mod.bash('study');
+    assert.equal((await mod.bash('draft', command)).isEnd, undefined, command);
+  }
+});
+
+test('Claude mod: with several lookups in one command the step is the --auto one', async () => {
+  const mod = claudeMod();
+  await mod.prompt();
+  await mod.bash('study');
+  // the checkpoint prints a step= line of its own; a file shown later may hold one too
+  const both = 'gsdt-flow-next 1 --reviewer; gsdt-flow-next 1 --checkpoint; echo ---; gsdt-flow-next 1 --auto; cat notes';
+  assert.equal((await mod.bash('', both, 'reviewer=x\nstep=draft\n---\nstep=study\nstep=plan\n')).isEnd, undefined);
+  assert.equal((await mod.bash('', both, 'reviewer=x\nstep=study\n---\nstep=draft\nstep=study\n')).isEnd, true);
 });
 
 test('Claude mod: a bare lookup or queued restart cannot move to a different worktree', async () => {

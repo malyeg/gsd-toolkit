@@ -37,7 +37,8 @@ const EXEC_MODEL = 'opus'
 /** the step that builds */
 const EXEC_STEP = 'execute'
 /** Match the local flow call and an optional trailing redirect, without carrying
- *  the redirect into the restarted skill. Reject compound commands and --repo. */
+ *  the redirect into the restarted skill. Reject --repo and other flags. One statement
+ *  of a command: flowLookup takes a joined command apart first. */
 const FLOW_NEXT = /^[ \t]*gsdt-flow-next[ \t]+([0-9]+(?:\.[0-9]+)*(?:[ \t]+--(?:auto|ui|no-ui))*)(?:[ \t]+[0-9]*>[ \t]*(?:&[0-9]+|[\w./-]+))?[ \t]*$/
 /** the flow skill's name: `gsdt-flow`, or a plugin's `<plugin>:gsdt-flow` */
 const FLOW_SKILL = /^(?:[^:\s]+:)?gsdt-flow$/
@@ -46,6 +47,111 @@ type FlowSession = {
   worktree: string
   lastStep?: string
   pending?: { args: string; clear: boolean; model?: string }
+}
+
+/** a lookup found in a Bash command */
+type Lookup = {
+  /** what the restarted /gsdt-flow gets */
+  args: string
+  /** how many calls before it print a step= line of their own */
+  stepsBefore: number
+  /** the folders the command changes to before it */
+  cds: string[]
+}
+
+/** a here-document's text is not commands: drop it, keep the line that opens it */
+function withoutHeredocs(command: string): string {
+  const lines = command.split('\n')
+  const kept: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? ''
+    kept.push(line)
+    for (const m of line.matchAll(/(?<!<)<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1/g)) {
+      const end = lines.findIndex((l, n) => n > i && l.trim() === m[2])
+      if (end > i) i = end
+    }
+  }
+  return kept.join('\n')
+}
+
+/** the statements of a shell command at its top level, split at `;`, `&&`, `||` and line ends, each
+ *  up to its first pipe. Quoted text, comments and (…) stay out of the splitting. null = a quote is
+ *  left open: not understood. */
+function statements(command: string): string[] | null {
+  const text = withoutHeredocs(command)
+  const found: string[] = []
+  let now = ''
+  let quote = ''
+  let depth = 0
+  let piped = false
+  const close = () => {
+    found.push(now.trim())
+    now = ''
+    piped = false
+  }
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] ?? ''
+    const two = text.slice(i, i + 2)
+    let taken = c
+    if (c === '\\' && quote !== "'") {
+      taken = two
+      i++
+    } else if (quote !== '') {
+      if (c === quote) quote = ''
+    } else if (c === "'" || c === '"') {
+      quote = c
+    } else if (c === '#' && /^$|[\s;|&(]/.test(text[i - 1] ?? '')) {
+      while (i + 1 < text.length && text[i + 1] !== '\n') i++
+      continue
+    } else if (c === '(') {
+      depth++
+    } else if (c === ')') {
+      depth = Math.max(0, depth - 1)
+    } else if (depth === 0) {
+      if (two === '&&' || two === '||') {
+        close()
+        i++
+        continue
+      }
+      if (c === ';' || c === '\n') {
+        close()
+        continue
+      }
+      if (c === '|') piped = true
+    }
+    if (!piped) now += taken
+  }
+  if (quote !== '') return null
+  close()
+  return found
+}
+
+/** the last flow lookup in a command. Agents nearly always join it with other commands
+ *  (a commit before it, `| head` or `gsdt-rules` after it). */
+function flowLookup(command: string): Lookup | undefined {
+  let lookup: Lookup | undefined
+  let steps = 0
+  const cds: string[] = []
+  for (const s of statements(command) ?? []) {
+    const cd = /^(?:cd|pushd|popd)(?:[ \t]+(.*))?$/.exec(s)
+    if (cd !== null) cds.push((s.startsWith('cd') ? cd[1] ?? '' : '').trim())
+    const args = FLOW_NEXT.exec(s)?.[1]?.replace(/[ \t]+/g, ' ')
+    if (args !== undefined) lookup = { args, stepsBefore: steps, cds: [...cds] }
+    if (/^gsdt-flow-next[ \t]/.test(s) && !/[ \t]--(?:reviewer|all|json)\b/.test(s)) steps++
+  }
+  return lookup
+}
+
+/** is every `cd` before the lookup a plain full path inside this worktree? Anything else (a variable,
+ *  a relative path) may be another phase's copy. */
+async function staysIn($: Pick<EngineInterface, 'vcs'>, cds: string[], worktree: string): Promise<boolean> {
+  for (const cd of cds) {
+    const dir = /^(["']?)(\/[^"'$`\\*?~]*)\1$/.exec(cd)?.[2]
+    if (dir === undefined) return false
+    const copy = await $.vcs.detect({ path: dir }).catch(() => null)
+    if (copy?.root !== worktree) return false
+  }
+  return true
 }
 
 /** the worktree the session runs in. Top level on purpose: Claude Code loads a
@@ -90,15 +196,18 @@ export const register: Register = on => {
   on('tool.run', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
     if (e.agentId !== undefined || 'deny' in ran && ran.deny !== undefined || ran.isError) return ran
-    const args = FLOW_NEXT.exec(e.command)?.[1]?.replace(/[ \t]+/g, ' ')
-    if (args === undefined) return ran
+    const lookup = flowLookup(e.command)
+    if (lookup === undefined) return ran
+    const { args } = lookup
     const stdout = (ran.result as { stdout?: string } | undefined)?.stdout ?? ''
-    const step = /^step=(\S+)/m.exec(stdout)?.[1]
+    const steps = [...stdout.matchAll(/^step=(\S+)/gm)].map(m => m[1])
+    const step = steps[lookup.stepsBefore] ?? steps.at(-1)
     if (step === undefined) return ran
 
     const id = await $.session.id()
     const session = sessions.get(id)
     if (session === undefined || await currentWorktree($) !== session.worktree) return ran
+    if (!(await staysIn($, lookup.cds, session.worktree))) return ran
     const headless = (await $.session.surfaces()).length === 0
     // Manual calls may establish the active step for headless helper handling.
     // They must never enqueue a handoff, or leave an earlier handoff armed.

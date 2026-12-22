@@ -7,6 +7,10 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Unreleased
+
+- Claude: `/gsdt-flow --auto` starts a big session fresh between steps again. The `gsdt-flow-fresh` mod only saw a `gsdt-flow-next <N> --auto` that ran alone, but the agent nearly always joins it with other commands (a commit before it, `| head` or `gsdt-rules` after it), so the session was almost never cleared. It now finds the lookup inside a joined command. Not counted, as before: a lookup in another folder, in quoted text or with `--repo`.
+
 ## 0.40.0
 
 - `gsdt-flow-next` starts a brand-new phase at its first step. Before, a phase that was in the ROADMAP but had no folder yet stopped with `no .planning/phases/<P>-* directory`. The command now makes the folder itself; `--checkpoint`, `--all` and `gsdt-list` only read. A phase that is not in the ROADMAP still fails, and the message says what to check.
