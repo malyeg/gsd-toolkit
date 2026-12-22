@@ -1364,11 +1364,13 @@ describe('gsdt-film and gsdt-personas — a video of each phase: the skill match
     ok('the skill is under 12 KiB', Buffer.byteLength(sk) < 12 * 1024);
     const hf = gsdt('gsdt-film', ['--help']).stdout;
     const hp = gsdt('gsdt-personas', ['--help']).stdout;
-    const forms = ['gsdt-film init [<N>]', 'gsdt-film check [<N>]', 'gsdt-film run [<N>] [--part main|other] [--scene <id>]', 'gsdt-film status [<N>] [--json]'];
+    const forms = ['gsdt-film init [<N>]', 'gsdt-film check [<N>]', 'gsdt-film run [<N>] [--part main|other] [--scene <id>] [--version <name>]', 'gsdt-film status [<N>] [--json]', 'gsdt-film init [<N>] --version <name>', 'gsdt-film journey [<name>] [--version <name>] [--list]'];
     for (const c of forms) has(`the skill names ${c}`, sk, c);
-    for (const c of ['gsdt-film init [<N>]', 'gsdt-film check [<N>]', 'gsdt-film status [<N>] [--json]', 'gsdt-film run [<N>] [--part main|other] [--scene <id>]']) has(`--help names ${c}`, hf, c);
+    for (const c of forms) has(`--help names ${c}`, hf, c);
+    for (const c of ['no-journeys', 'GSDT_FILM_VERSION', 'FILM-JOURNEYS.md', 'versions:', 'locale=', 'scheme=dark', 'do:', '«…»', '(AR).mp4']) { has(`the skill names ${c}`, sk, c); has(`--help names ${c}`, hf, c); }
+    hasnt('no "later: journeys / other languages" line', sk, 'Later, not built');
     for (const c of ['gsdt-personas init', 'gsdt-personas status [--json]']) { has(`the skill names ${c}`, sk, c); has(`gsdt-personas --help names ${c}`, hp, c); }
-    for (const w of ['no-film', 'no-personas', 'no-url', 'remote', 'no-ffmpeg', 'env', 'no-playwright', 'seed', 'ffmpeg', 'crash', 'no-runner']) { has(`the skill names reason ${w}`, sk, w); has(`--help names reason ${w}`, hf, w); }
+    for (const w of ['no-film', 'no-personas', 'no-url', 'remote', 'no-ffmpeg', 'env', 'no-playwright', 'seed', 'ffmpeg', 'crash', 'no-runner', 'no-journeys']) { has(`the skill names reason ${w}`, sk, w); has(`--help names reason ${w}`, hf, w); }
     for (const e of ['GSDT_FILM_URL', 'GSDT_FILM_PART', 'GSDT_FILM_SCENE']) has(`the skill names ${e}`, sk, e);
     for (const f of ['--part', '--scene', '--json', '--repo', 'film_dir', '{env:NAME}', 'fresh: yes', 'allow:', 'never say:', 'PERSONAS.md', '-FILM.md']) has(`the skill names ${f}`, sk, f);
     for (const f of ['--part', '--scene', '--json', '--repo', 'film_dir']) has(`--help names ${f}`, hf + hp, f);

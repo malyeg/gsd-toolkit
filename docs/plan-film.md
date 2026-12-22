@@ -1,13 +1,13 @@
 # Plan: a video of each phase (`gsdt-film`) and the project's personas
 
-Status: part 2 (the flow step) built. Agreed 2026-12-21. Built: part 1a
+Status: all four parts built. Agreed 2026-12-21. Built: part 1a
 (the personas file, the film file, the lint, `gsdt-personas`, `gsdt-film
 init|check|status`, `run` up to the runner), part 1b (the runner,
 `src/film-run.ts`), the skill `gsdt-film` and the user docs; then the fixes
 from filming a real app (F2 made precise, one story for `--scene` runs, F1
 names what is on screen, the init stub, the larger frame, the film dir's
 marker); part 2, the flow step `film` (§4); part 3: personas in the layout step
-and the owner test. Not released.
+and the owner test; part 4: versions and journeys (§6). Not released.
 
 ## The problem
 
@@ -398,10 +398,88 @@ line each in the file's shape (`personaLine`), for a step to paste; exit 3
 
 ## 6. Journeys and versions (part 4)
 
-`gsdt-film journey "<name>" <N>:<scene-id> …` joins filmed scenes of several
-phases into one video (the raw scenes are kept for this). `PERSONAS.md`
-`## Film` `versions: ar, dark`: each video is filmed again per version, the
-captions translated by the agent into `<P>-FILM.<version>.md`.
+### Versions
+
+One version, the base, by default. Extra versions only when the project asks
+for them, in `PERSONAS.md`:
+
+```markdown
+## Film
+versions: ar, dark
+- ar: locale=ar-EG; do: click: العربية
+- dark: scheme=dark
+```
+
+`versions:` names them (lower case letters, digits, `-`; `base` is the
+default video's name). Each name has one `- <name>:` line, `;`-separated:
+`locale=<BCP 47 tag>` (the browser context's locale, over the persona's
+language), `scheme=dark|light` (its color scheme), and any number of
+`do: <step>` — the walk's step words, run off camera right after the sign-in
+of every scene (no sign-in: on the scene's start page), for an app that needs
+a click to switch. A listed version with no line, a line for a name not
+listed, and an unknown key are problems (`personasProblems`).
+
+A version's film file, `<P>-FILM.<name>.md`, is optional: a complete film
+file with the titles, captions and every on-screen name a step or a quote uses
+translated. Without one the version is filmed from `<P>-FILM.md` (right for
+`dark`). The lint holds it to the base: the same parts, the same number of
+scenes in the same order, and per scene the same `as:` people and `fresh:`;
+the scene ids are the BASE file's by position (`filmVersionMerge`), so
+retakes, results and journeys use one id per scene in every version. `url:`,
+`seed:`, `app:` and the sign-ins come from the base file unless the version
+file gives them. A version file for a name that is not declared is a problem.
+`gsdt-film init <N> --version <name>` writes a copy of the base with a header
+saying what to translate and what to leave. Captions render with
+`dir="auto"`; F7 also reads `“…”` and `«…»` quotes; `never say` words apply
+as written (an Arabic caption is not held to an English word unless it holds
+the word itself).
+
+`gsdt-film run <N>` films the base, then each version in the order of
+`versions:` (`--version <name>` films one; `--version base` only the
+default). Each version is a separate run of the same runner (`FilmJob`
+`version` and `look`): its own result file `<P>-FILM-RESULT.<name>.md`, its
+raw takes `<film dir>/.raw/<P>.<name>/`, its videos `<P> <title> (AR).mp4`
+and `<P> <title> - other cases (AR).mp4`, and the seed gets
+`GSDT_FILM_VERSION`. The exit is the worst of the versions it filmed (3 over
+1 over 0); a version that cannot start does not stop the next. `status`
+lists each version in the same words. The flow's step, the finish warning
+and doctor's T040 hold the base video only.
+
+### Journeys
+
+A journey is one video joined from filmed scenes of several phases, told as
+one story. This file replaces the argument form planned first
+(`gsdt-film journey "<name>" <N>:<scene-id> …`): the order of a business day
+is worth keeping and checking, so it lives in `.planning/FILM-JOURNEYS.md`,
+written by the agent, approved by nobody:
+
+```markdown
+## Journey: Opening a new clinic
+story: Mona sets up Green Valley Clinic and takes the first booking.
+- 3: add-a-room
+- 3: add-a-room-type
+- 4.1: take-a-booking
+```
+
+The lint (`journeyProblems`, `src/film-journey.ts`): a phase with no folder
+or no film file, a scene id the phase's film does not have, two journeys with
+one name, a journey with no scene, a name that cannot be a file name.
+
+`gsdt-film journey [<name>] [--version <name>] [--list]`: for each journey
+(or the one named) every scene must be filmed — in its phase's result file
+for that version, with its composed take in `<film dir>/.raw/<P>[.<name>]/` —
+else the journey is not made and the output names each missing scene with
+the command that films it; the others are still made. A made journey is a
+new opening card (the name, the `story:`) and the scenes' takes, joined WITH
+a re-encode through `FILM_ENCODE` / `FILM_FINISH` (`journeyArgs`: takes
+filmed by an older toolkit may carry other parameters, so never a stream
+copy), to `<film dir>/<name>.mp4` (or `<name> (AR).mp4`), and its tile sheet
+in `<film dir>/.raw/journeys/`. No app and no seed: the headless browser
+only draws the card. Nothing is written in the repo (nothing gates on a
+journey). `--list`, or `gsdt-film status` with no phase outside a phase
+worktree, shows each journey and whether each scene is filmed. Exit 0 every
+journey asked was made, 1 one was not, 3 `reason=no-journeys` (no file, none
+defined, an unknown name) or the runner's reasons.
 
 ## Build order
 

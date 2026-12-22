@@ -67,8 +67,10 @@ commands.
   jobs and examples, and `gsdt-film run <N>` plays it in a headless browser
   and puts together a main video and an "other cases" video, with captions,
   in a folder outside the repo. A scene that shows test-looking data, a raw
-  id, an error or a spinner is left out, not hidden. It needs the project's
-  Playwright and `ffmpeg`.
+  id, an error or a spinner is left out, not hidden. When the project asks,
+  each video is filmed again in other versions (another language, a dark
+  look), and `gsdt-film journey` joins filmed scenes of several phases into
+  one story. It needs the project's Playwright and `ffmpeg`.
 - **UI quality gates.** For phases with screens: a design system whose look
   you pick from three built style options, who the user is and the jobs they
   come to do, a sketch of that job, a real-browser check at three widths that
@@ -189,7 +191,7 @@ each selected phase in its own worktree. Rerun after prerequisites land.
 | `gsdt-stack` | The project's tech stack, your choice: `init` writes the stub of `.planning/STACK-CHOICE.md`, `status` shows the parts and what is open, `approve` records your yes (the agent runs it only after you said yes). Main checkout or a phase worktree. |
 | `gsdt-accept` | The owner test of a phase with screens: `run N` (the reviewer, who never saw the code, tests the screens against what was agreed), `overrule N <A-id>` (a fail you accept, after your yes), `status N`. `audit` tests a closed phase or any app with no gate, and writes `FIXES.md` for `gsdt-batch`. |
 | `gsdt-personas` | The project's people, `.planning/PERSONAS.md`: `init` writes the stub, `status [--json]` shows the people and what is wrong, `show [<Name>] [--json]` prints them for a step to paste. Nobody approves it. |
-| `gsdt-film` | A video of a phase: `init [<N>]` writes `<P>-FILM.md`, `check` is the lint, `run [<N>] [--part main\|other] [--scene <id>]` films and joins, `status` reads the state. Needs Playwright and `ffmpeg`. |
+| `gsdt-film` | A video of a phase: `init [<N>] [--version <name>]` writes `<P>-FILM.md` (or a version's copy to translate), `check` is the lint, `run [<N>] [--part main\|other] [--scene <id>] [--version <name>]` films and joins (the base, then each version), `status` reads the state, `journey [<name>] [--list]` joins filmed scenes of several phases. Needs Playwright and `ffmpeg`. |
 | `gsdt-tracker` | A standalone ClickUp tool: reads and updates tickets ([docs/trackers.md](docs/trackers.md)). Works in any repo, GSD or not; GSD never runs it. |
 | `gsdt-screens` | [Screen checks and review records](docs/design-review.md). Use `validate` before planning, `audit` before acceptance and `findings` to inspect progress. |
 | `gsdt-ui` | UI quality steps for phases with screens: design, layout (the user, the jobs, the sketch), browser check and job walk, review, approval. `gsdt-ui walk <file>` walks the jobs of screens you already have. |

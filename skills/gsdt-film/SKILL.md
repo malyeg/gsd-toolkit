@@ -24,8 +24,7 @@ skill holds the know-how. Check `gsdt-film --help` for the exact forms.
 - Web screens only for now.
 
 The flow (`gsdt-flow`) names this step `film` last, after `validate` and
-`secure`, so no code changes after the video; it never holds the phase. Later, not built:
-journey videos across phases; other languages.
+`secure`, so no code changes after the video; it never holds the phase.
 
 ## The commands
 
@@ -34,8 +33,10 @@ gsdt-personas init                     # the stub of .planning/PERSONAS.md
 gsdt-personas status [--json]          # the people, the counts, what is wrong
 gsdt-film init [<N>]                   # the stub of <P>-FILM.md, scenes from the jobs and examples
 gsdt-film check [<N>]                  # the lint, no browser, free
-gsdt-film run [<N>] [--part main|other] [--scene <id>]
-gsdt-film status [<N>] [--json]        # the state, each scene, the videos (read-only)
+gsdt-film run [<N>] [--part main|other] [--scene <id>] [--version <name>]
+gsdt-film status [<N>] [--json]        # the state, each scene, the videos, each version (read-only)
+gsdt-film init [<N>] --version <name>  # <P>-FILM.<name>.md, a copy to translate
+gsdt-film journey [<name>] [--version <name>] [--list]
 ```
 
 `--repo` picks the checkout. `<N>` defaults to the phase of this worktree.
@@ -44,7 +45,7 @@ gsdt-film status [<N>] [--json]        # the state, each scene, the videos (read
 |---|---|
 | 0 | done (`run`: each scene this run filmed was filmed; the last line says if the whole film is clean) |
 | 1 | refused, a problem in the film file, or a scene of this run was left out |
-| 3 | could not run: `reason=` no-film, no-personas, no-url, remote, no-ffmpeg, env, no-playwright, seed, ffmpeg, crash, no-runner |
+| 3 | could not run: `reason=` no-film, no-personas, no-url, remote, no-ffmpeg, env, no-playwright, seed, ffmpeg, crash, no-runner, no-journeys |
 | 64 | usage |
 
 A run needs the personas, the app running on this machine (`url:` of the film
@@ -145,8 +146,8 @@ base: overlay the personas' world on it, and rename anything it names like
 test data ("UAT …", "Test …") — the runner refuses that on camera.
 
 The seed gets the environment the run was started with (so it uses the
-database named there) plus `GSDT_FILM_URL`, `GSDT_FILM_PART` and
-`GSDT_FILM_SCENE`. Make it refuse to run against a database that is not the
+database named there) plus `GSDT_FILM_URL`, `GSDT_FILM_PART`,
+`GSDT_FILM_SCENE` and `GSDT_FILM_VERSION` (empty for the base). Make it refuse to run against a database that is not the
 film's. `fresh: yes` runs it again before a scene that needs a clean start.
 
 Data that looks like test data is refused on camera (F2–F4). `allow:` is only
@@ -191,6 +192,45 @@ printed). Check the title, the pane, the caption bar, nothing cut off, no
 blank tile. That is the only picture you open. Everything else is checked by
 text.
 
+## 7. Other versions
+
+One video per phase by default. Add a version (Arabic, dark) only when the
+owner asks for it: declare it in `PERSONAS.md`:
+
+```
+## Film
+versions: ar, dark
+- ar: locale=ar-EG; do: click: العربية
+- dark: scheme=dark
+```
+
+`do:` steps run off camera after each scene's sign-in (an app with a
+language switch). `dark` needs no file of its own. A language version needs
+its film file: `gsdt-film init <N> --version ar`, then translate the titles,
+the captions and every on-screen name a step or a quote uses, read from the
+app in that language. Check the translated quotes against the screen: the
+runner does (F7, `"…"`, `“…”` or `«…»`). `gsdt-film run <N>` films the base,
+then each version; videos end in ` (AR).mp4`. Only the base video counts
+for the flow.
+
+## 8. Journeys
+
+A journey is one video told as one story, joined from scenes already filmed
+in several phases. Make one after the phases it draws from are filmed.
+Order the scenes as the business day goes, not as the phases were built.
+Write `.planning/FILM-JOURNEYS.md` (nobody approves it):
+
+```
+## Journey: Opening a new clinic
+story: Mona sets up Green Valley Clinic and takes the first booking.
+- 3: add-a-room
+- 4.1: take-a-booking
+```
+
+`gsdt-film journey --list` shows what is filmed; `gsdt-film journey` makes
+each journey whose scenes are all filmed, and names the command that films
+a missing one.
+
 ## Cost rules
 
 Filming by hand once cost about a billion tokens.
@@ -208,7 +248,7 @@ a file, a caption or the output.
 
 ## What to tell the owner at the end
 
-- The two video paths and their lengths.
+- The video paths and their lengths (each version's too).
 - The scenes left out and why, each with the bug it shows.
 - The state from `gsdt-film status <N>`. Say "clean (runner-checked)", never
   "approved".
