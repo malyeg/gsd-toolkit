@@ -97,6 +97,7 @@ export const PLAN_SCHEMA = obj({
   drop_tasks: { ...list(S), description: 'only when you revise: ids of tasks that go away; else []' },
 });
 export const CRITIC_SCHEMA = obj({
+  checked: { ...list(S), description: 'first: per task, the strongest ways it could fail that you tested, and what the code or the spec said (path:line)' },
   findings: list(obj({ what: say('what breaks, is missed or is wrong, with the case that shows it'), where: say('path:line in the code, or the id in the spec'), severity: { type: 'string', enum: ['high', 'medium', 'low'] }, fix: say('the smallest change to the plan') })),
 });
 
@@ -418,6 +419,10 @@ function commandPaths(command: string): string[] {
   return bare.split(/[\s;&|()=,]+/).map((w) => w.replace(/^\.\//, '').replace(/(::|:\d).*$/, '').replace(/#.*$/, '')).filter((w) => /^[\w@.-]+(\/[\w@.[\]-]+)+\.\w+$/.test(w) && !w.startsWith('..'));
 }
 
+/** a file of tests by its name or folder, in the ways the languages do it (wider than gsd-core's own list) */
+const TESTS = /(^|\/)(__tests__|tests?|specs?)\/|(^|\/)test_[^/]*$|[._-](test|spec)s?\.[^/]+$|[a-z0-9]Tests?\.\w+$/i;
+const NO_SOURCE = /\.(md|txt|json|ya?ml|toml|ini)$|(^|\/)\.env[^/]*$/i;
+
 /** Everything wrong with a plan, in words that say what to change. [] = it passed. Takes arrange()'s data. */
 export function checkPlan(d: PlanData, c: PlanCtx): string[] {
   const out: string[] = [];
@@ -494,6 +499,10 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
       const hole = /\b(TODO|TBD|FIXME)\b|\?\?\?/.exec(t.action);
       if (hole) bad(`${w}: the action still says ${hole[0]}: decide it, and write the choice in assumptions`);
       if (c.tdd && t.test_first === '') bad(`${w}: test_first is empty: say which failing test comes first, or "none: <why>"`);
+      // gsd-core's build stops at a test-first task with no failing test in a test runner's report (tdd.md, RED step 4)
+      if (c.tdd && t.test_first !== '' && !/^none\b/i.test(t.test_first) && t.files.some((f) => !TESTS.test(f.path) && !NO_SOURCE.test(f.path)) && !t.files.some((f) => TESTS.test(f.path))) {
+        bad(`${w}: test_first, but no test file in files: the build stops there without a failing test from the test runner. Add the test file, or say "none: <why>" and move the script or browser check into the action`);
+      }
       if (t.done.filter((x) => x !== '').length === 0) bad(`${w}: done is empty`);
       for (const q of t.proves) {
         if (q.ids.length > 0 && (q.by.length < 5 || HOLLOW.test(q.by))) bad(`${w}: proves ${q.ids.join(', ')} by nothing: name the test or check`);
@@ -756,6 +765,9 @@ export type PromptInput = {
   replan: { plans: string[]; reviews: string; findings: Finding[] } | null;
 };
 
+/** The plan files as the critic reads them: without the parts that only tell the builder which files to load. */
+export const forCritic = (files: Map<string, string>): string => [...files].map(([f, t]) => `===== ${f} =====\n${t.replace(/<(execution_context|context)>\n[\s\S]*?<\/\1>\n+/g, '')}`).join('\n');
+
 /** The tracked files as a short list: all of them, or (a large repo) the folders with their counts. */
 export function fileList(files: string[], max = 250): string {
   const own = files.filter((f) => !/^\.(planning|git|gsd|claude|codex|agents)\//.test(f));
@@ -797,7 +809,7 @@ How to plan:
 2. Facts, not guesses: open every file you name; check each function, signature, field, script, message and path in the code. The first task goes end to end through a thin slice when the change crosses layers.
 3. Look for what the change breaks before you decide: who calls or imports what changes; the same rule written in a second place (server and client, code and query, docs, seeds, exports); stored data written in an older shape (rows, files, settings, caches) and what happens to it; every way in that must check permission; tests, fixtures and facts that say the old behaviour and must change. Put each in \`risks\` with path:line, tied to a task or dismissed with a reason. Only what you saw in the code.
 4. \`action\` leaves no choice open and is as short as that allows: names, signatures, values, exact words of messages, order, edge cases, what must stay as it is. Do not repeat the spec; point at its ids.
-5. ${o.tdd ? 'Tests come first: `test_first` names the failing tests of the same task. ' : ''}Prove behaviour at the cheapest level that really proves it; a screen or a request path needs one test through the real thing.
+5. ${o.tdd ? 'Tests come first: `test_first` names the failing tests of the same task, in a test file that the task lists. The build goes on only when a named test of the project\'s test runner fails on an assertion; a load, import or compile error does not count (reach a missing name inside the test, or start with a stub), and neither does a script or browser check outside the runner. A task that only such a check, words or settings can prove: "none: <why>", with the check in `action` and `checks`. ' : ''}Prove behaviour at the cheapest level that really proves it; a screen or a request path needs one test through the real thing.
 6. \`checks\` are commands for this repo that you know to exist. Narrow ones per task; the last task also runs everything.${o.testCmd !== '' ? ` All tests: \`${o.testCmd}\`.` : ' No test command was found: name one, or make it part of the first task.'}${o.typecheck !== '' ? ` Types: \`${o.typecheck}\`.` : ''}${o.proven.length > 0 ? `\n   Commands that ran in earlier phases:\n${o.proven.map((x) => `   ${x}`).join('\n')}` : ''}
 
 The files of the repo:
@@ -817,7 +829,12 @@ export function criticPrompt(o: { n: string; title: string; read: string[]; plan
 
 What would break, be missed or be wrong if this were carried out? Check in the code.
 
-Read the spec first: ${o.read.join(', ')}. Then test the plan against the code with Read, Grep and Glob: does each file, function and command it names exist and work as it says; do its expected values follow from the spec; who else uses what it changes; does it handle data and callers that exist today; can each check really fail; does it build more than the spec asks for. Report only what you confirmed and what matters to a user or to the build: at most 8 findings, the worst first, each with its place. No style, no wishes. An empty list is a good answer.
+Read the spec first: ${o.read.join(', ')}. Then try to make the plan fail. For each task, pick the strongest ways it could go wrong and test them with Read, Grep and Glob:
+- does each file, function, message and command it names exist and work as it says; can each check really fail
+- work out its expected values again from the rules of the spec
+- who else uses what it changes: other tests, scripts and checks that still expect the old behaviour and that no task changes
+- data and callers that exist today; the order of the steps; work the spec does not ask for
+Write what you tested in \`checked\`. In \`findings\` put only what you confirmed and what matters to a user or to the build: at most 8, the worst first, each with its place. No style, no wishes. None confirmed: an empty list.
 
 ${o.plans}
 `;
@@ -939,7 +956,8 @@ export function askClaude(o: AiAsk, onChild: (kill: (() => void) | null) => void
     child.on('error', (e: NodeJS.ErrnoException) => end(null, e.code === 'ENOENT' ? 'the claude program is not on PATH' : `claude could not start: ${e.message}`));
     child.on('close', (code) => end(code));
     child.stdin?.on('error', () => { /* it ended before it read the prompt: its exit says why */ });
-    child.stdin?.end(o.prompt);
+    // claude reads a file named "@path" into the prompt; what a run sees is what it was given and what it opens
+    child.stdin?.end(o.prompt.replace(/(^|\s)@(?=[~./])/g, '$1'));
   });
 }
 

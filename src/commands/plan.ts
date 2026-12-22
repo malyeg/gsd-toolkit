@@ -11,7 +11,7 @@ import { coreVersion } from '../core.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CRITIC_SCHEMA, PLAN_SCHEMA, answerPrompt, arrange, askClaude, checkPlan, criticPrompt, fixPrompt, insideRepo, lastCommit, ledgerOf, mergePlan, phaseItems, plannerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, threatIds, typecheckCmd } from '../planner.ts';
+import { CRITIC_SCHEMA, PLAN_SCHEMA, answerPrompt, arrange, askClaude, checkPlan, criticPrompt, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, mergePlan, phaseItems, plannerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, threatIds, typecheckCmd } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, PlanCtx, PlanData, RenderMeta, Seen } from '../planner.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
@@ -337,7 +337,7 @@ async function plan(a: Args): Promise<number> {
   const recordFile = a.record !== '' ? a.record : path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-${started.toISOString().replace(/[:.]/g, '-')}.json`);
   const record: Json & { runs: AiRun[] } = {
     schema: 1, command: 'gsdt-plan', toolkit: gsdVersion(), phase: P, mode: a.replan ? 'replan' : 'plan', dry_run: a.dry, model_asked: a.model === '' ? 'default' : a.model,
-    head: chomp(git(top, ['rev-parse', 'HEAD']).stdout), started: started.toISOString(), ended: null, seconds: null, outcome: 'running', reason: '', runs: [], totals: null, ordered: [], critic: [], answers: [], plans: [], commit: '',
+    head: chomp(git(top, ['rev-parse', 'HEAD']).stdout), started: started.toISOString(), ended: null, seconds: null, outcome: 'running', reason: '', runs: [], totals: null, ordered: [], critic: [], critic_checked: [], answers: [], plans: [], commit: '',
   };
   const save = (): void => {
     const sum = <T extends number>(xs: (T | 'unknown')[]): number | 'unknown' => (xs.includes('unknown') ? 'unknown' : Math.round((xs as number[]).reduce((s, x) => s + x, 0) * 1e6) / 1e6);
@@ -416,10 +416,12 @@ async function plan(a: Args): Promise<number> {
     const first = await turn('planner', inp.prompt);
     let done = await settle(first.data, first.run);
 
-    const critic = await ask({ role: 'critic', prompt: criticPrompt({ n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), plans: [...done.files].map(([f, t]) => `===== ${f} =====\n${t}`).join('\n') }), schema: CRITIC_SCHEMA, resume: '', seen: null });
-    const raw = (critic.data as { findings?: unknown }).findings;
+    const critic = await ask({ role: 'critic', prompt: criticPrompt({ n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), plans: forCritic(done.files) }), schema: CRITIC_SCHEMA, resume: '', seen: null });
+    const { findings: raw, checked } = critic.data as { findings?: unknown; checked?: unknown };
+    if (!Array.isArray(raw)) fail('the critic run gave no list of findings, so it is not known whether the plan holds');
+    record.critic_checked = Array.isArray(checked) ? checked : [];
     const from = a.replan ? inp.findings.length : 0;
-    const found: Finding[] = (Array.isArray(raw) ? (raw as Json[]) : []).slice(0, 12).map((x, i) => ({ id: `F${from + i + 1}`, severity: String(x.severity ?? ''), text: `${String(x.what ?? '')} [${String(x.where ?? '')}]${x.fix ? ` Proposed: ${String(x.fix)}` : ''}` }));
+    const found: Finding[] = (raw as Json[]).slice(0, 12).map((x, i) => ({ id: `F${from + i + 1}`, severity: String(x.severity ?? ''), text: `${String(x.what ?? '')} [${String(x.where ?? '')}]${x.fix ? ` Proposed: ${String(x.fix)}` : ''}` }));
     record.critic = found;
     if (found.length > 0) {
       say(`  ${found.length} finding(s)`);

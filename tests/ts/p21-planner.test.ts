@@ -246,6 +246,18 @@ test('checkPlan: sizes are sane, no placeholder, no code block, a requirement pe
   one(good({ plans: [plan(), plan()] }), /twice/);
 });
 
+test('checkPlan: tests first needs a test file of the runner: gsd-core stops the build of a tdd task without one', () => {
+  const only = (t: Any, c: Any = {}): string[] => checkPlan(arrange(good({ plans: [plan({ tasks: [task(t)] })] })).data, ctx(c)).filter((x) => /test file/.test(x));
+  const files = [{ path: 'app/prices.py', change: 'modify', what: 'the discount' }];
+  assert.equal(only({ files, test_first: 'the browser script fails: there is no discount field yet' }).length, 1);
+  assert.match(only({ files, test_first: 'the browser script fails: there is no discount field yet' })[0] as string, /1\.1.*none: <why>/);
+  assert.deepEqual(only({ files, test_first: 'none: a browser check proves it' }), []);
+  assert.deepEqual(only({ files, test_first: 'the script fails' }, { tdd: false }), []);
+  for (const p of ['src/a.test.ts', 'tests/test_a.py', 'pkg/a_test.go', 'src/test/java/PriceTest.java', 'spec/a_spec.rb', 'Tests/PriceTests/PriceTests.swift']) {
+    assert.deepEqual(only({ files: [...files, { path: p, change: 'create', what: 'the tests' }], test_first: 'a price of 0 stays 0' }), [], p);
+  }
+});
+
 test('checkPlan: threats only where security is on; every finding asked about is answered', () => {
   one(good({ threats: [] }), /threat/);
   assert.deepEqual(problems(good({ threats: [] }), { security: false }), []);
@@ -288,6 +300,7 @@ test('the prompts say the limits the checks hold', () => {
   const p = plannerPrompt({ n: '2', title: 'x', roadmap: '', read: [], reference: [], items: [], facts: [], files: [], testCmd: '', typecheck: '', proven: [], tdd: true, replan: null });
   for (const n of [MAX.tasks, MAX.files]) assert.match(p, new RegExp(`\\b${n} (tasks|files)`));
   assert.match(p, /none: the phase has no ids/);
+  assert.match(p, /fails on an assertion/);
 });
 
 // ── the files ───────────────────────────────────────────────────────────────
@@ -517,6 +530,10 @@ test('gsdt-plan: plan, critic, files, ROADMAP, commit; then flow-next says revie
   assert.ok(!p.includes('OTHER-01'), 'only this phase');
   assert.match(r.calls[1].stdin, /What would break, be missed or be wrong/);
   assert.match(r.calls[1].stdin, /discount\(price_cents, percent\)/);
+  // claude reads every "@path" of a prompt into it: the plan names gsd-core's executor workflow that way
+  for (const c of r.calls) assert.doesNotMatch(c.stdin, /(^|\s)@[~./]/);
+  assert.doesNotMatch(r.calls[1].stdin, /execute-plan\.md/);
+  assert.match(r.calls[1].stdin, /02-SPEC\.md/);
   // the record
   assert.equal(r.record.outcome, 'planned');
   assert.deepEqual(r.record.runs.map((x: Any) => x.role), ['planner', 'critic']);
@@ -565,6 +582,18 @@ test('gsdt-plan: the critic\'s findings go back once and every one is answered',
   assert.equal(r.calls[2].argv[r.calls[2].argv.indexOf('--resume') + 1], 'plan-1');
   assert.equal(r.record.critic.length, 1);
   assert.equal(r.record.answers[0].finding, 'F1');
+});
+
+test('gsdt-plan: the critic says what it checked; an answer with no list of findings is a failed run, not "nothing found"', () => {
+  const w = world();
+  const r = w.run(['2'], [{ out: good() }, { session: 'critic-1', cost: 0.1, out: { checked: ['who calls price(): only the till'], findings: [] } }]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual(r.record.critic_checked, ['who calls price(): only the till']);
+  const x = world();
+  const b = x.run(['2'], [{ out: good() }, { session: 'critic-1', cost: 0.1, out: { findings: 'none' } }]);
+  assert.equal(b.rc, 1);
+  assert.match(b.record.reason, /critic/);
+  assert.equal(clean(x), '');
 });
 
 test('gsdt-plan: gsd-core\'s own structure check counts too', () => {
@@ -669,7 +698,7 @@ test('gsdt-plan: with the test audit on, a draft VALIDATION.md goes in with the 
 
 test('gsdt-plan --replan: the review is folded in, a plan that goes away is removed, flow-next moves on', () => {
   const w = world();
-  const p2 = plan({ id: '2', title: 'Second', depends_on: ['1'], tasks: [task({ id: '2.1', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], creates: [] })] });
+  const p2 = plan({ id: '2', title: 'Second', depends_on: ['1'], tasks: [task({ id: '2.1', test_first: 'none: only words change', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], creates: [] })] });
   assert.equal(w.run(['2'], [{ out: good({ plans: [plan(), p2] }) }, noFinding]).rc, 0);
   assert.equal(existsSync(path.join(w.pd, '02-02-PLAN.md')), true);
   write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\nreviewed_at: "2026-01-01T00:00:00Z"\nplans_reviewed: [02-01-PLAN.md]\n---\n\n# Review\n\n## Codex Review\n\n### Concerns\n\n- **HIGH**: zero is not tested\n- **LOW**: the second plan is not needed\n\n${'The review reads the code and says what it found in it. '.repeat(20)}\n`);
