@@ -21532,8 +21532,7 @@ tasksnone	the sketch was skipped
 three
 rc=0
 --- stdout
-✔ .planning/phases/05-shop/05-UI-APPROVAL.md records the waiver: one	two
-three
+✔ .planning/phases/05-shop/05-UI-APPROVAL.md records the waiver: one two three
 
 --- stderr
 

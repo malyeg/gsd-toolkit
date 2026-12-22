@@ -13,7 +13,7 @@
 //  - `pages:` entries are split on commas and blanks (no globbing);
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
-import { inspectReview, prepareReview, reviewRequired } from '../design-review.ts';
+import { inspectReview, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -333,12 +333,13 @@ function run(argv: string[]): number {
         break;
       case '--waive':
         if (args.length - i < 2 || (args[i + 1] as string).trim() === '') die('--waive needs a reason');
-        WAIVE = args[++i] as string;
+        WAIVE = oneLine(args[++i] as string);
+        if (WAIVE.trim() === '') die('--waive needs a reason');
         waiving = true;
         break;
       case '--by':
         if (args.length - i < 2 || (args[i + 1] as string).trim() === '') usageDie('--by needs who said it, in their words: --by "<who: their words>"');
-        BY = args[++i] as string;
+        BY = oneLine(args[++i] as string);
         byGiven = true;
         break;
       case '-h':
@@ -557,6 +558,8 @@ function run(argv: string[]): number {
         }
         echo(`${rel(review.file)} — ${review.problem || 'complete'}`);
         for (const row of review.rows) echo('  ' + row);
+        const small = kind === 'validate' && review.problem === '' ? smallOpen(review.rows) : [];
+        if (small.length > 0) echo(`Only small findings are open (${small.join(', ')}). Stop changing the sketch for them: every change makes this review stale. List them for the UI spec and the build, and go on.`);
         if (review.problem.startsWith('stale review') && review.copyable) {
           // Copied by hand with inputs: only after the retest. Paths and digests, never file content.
           echo('  After the retest, replace inputs: and every source: line with:');

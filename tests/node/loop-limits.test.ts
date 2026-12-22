@@ -356,3 +356,51 @@ test('code review: gap rounds in a phase folder with letters outside ASCII', () 
   }
   assert.equal(gapRounds(repo, dir, '05'), 2);
 });
+
+test('confirm round: the same pictures of other code were not audited', () => {
+  const p = built();
+  uiFixCheck(p.dir, '05', 'passed', 'cap1', 'code-a');
+  p.audit(row('U1', 'high', 'open | pending'));
+  write(p.file('UI-ROUNDS'), 'repair: 1 | 2026-01-01 | cap1 | code-a | - | U1\n');
+  uiFixCheck(p.dir, '05', 'passed', 'cap1', 'code-b');
+  p.ui('check');
+  assert.equal(repairsUsed(p.dir, '05'), 1);
+});
+
+test('confirm round: a critical finding put off without its reason is not a finished audit', () => {
+  const p = built();
+  p.audit(row('U1', 'critical', 'later | pending'));
+  assert.equal(p.ui('repair').status, 1);
+  assert.equal(repairsUsed(p.dir, '05'), 0);
+  p.audit(row('U1', 'critical', LATER));
+  assert.equal(p.ui('repair').status, 0);
+});
+
+test('confirm round: the words that are kept are the words that are checked', () => {
+  const p = built();
+  write(p.file('UI-ROUNDS'), 'repair: 1 | 2026-01-01 | c1 | x | - | U1\nrepair: 2 | 2026-01-01 | c2 | x | - | U2\n');
+  p.audit(row('U1', 'high', 'open | pending'));
+  assert.notEqual(p.ui('repair', '--by', ' '.repeat(300) + 'X').status, 0);
+  p.audit();
+  assert.notEqual(p.ui('approve', '--waive', ' '.repeat(300) + 'X').status, 0);
+  assert.equal(repairsUsed(p.dir, '05'), 2);
+});
+
+test('the design review before the build ends at the small points', () => {
+  const p = built();
+  const f = p.file('DESIGN-REVIEW');
+  const clean = read(f);
+  const rows = (...r: string[]): void => write(f, clean.replace('findings: none', 'findings: listed') + r.join('\n') + '\n');
+  rows(row('D1', 'low', 'open | pending'), row('D2', 'suggestion', 'open | pending'), row('D3', 'high', 'fixed | retested the row'));
+  let r = p.ui('validate');
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /Only small findings are open \(D1, D2\)\. Stop changing the sketch/);
+  rows(row('D1', 'low', 'open | pending'), row('D4', 'medium', 'open | pending'));
+  r = p.ui('validate');
+  assert.equal(r.status, 1);
+  assert.doesNotMatch(r.out, /Stop changing the sketch/);
+  assert.match(p.next(), /^note=.*Fix and retest medium or worse.*only low or suggestion findings are open, stop changing the sketch/m);
+  write(f, clean);
+  assert.doesNotMatch(p.ui('validate').out, /Stop changing the sketch/);
+  assert.match(gsdt('rules', ['skill', 'gsdt-design', '--part', 'validate']).stdout.replace(/\s+/g, ' '), /only low or suggestion findings are open, stop changing the sketch/);
+});

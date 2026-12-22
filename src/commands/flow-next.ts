@@ -674,7 +674,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (!independent) return;
     const review = inspectReview(REPO, pd, P, 'validate');
     if (review.problem) emit('design-validate', `gsdt-screens validate ${N}`, `commit ${relPd}/${P}-DESIGN-REVIEW.md`, '',
-      `${review.problem}. ${partLoadText('gsdt-design', 'validate')}. Resolve findings and rerun validation before proceeding.`);
+      `${review.problem}. ${partLoadText('gsdt-design', 'validate')}. Fix and retest medium or worse, then rerun validation. When only low or suggestion findings are open, stop changing the sketch: list them for the UI spec and the build, and go on.`);
   };
   if (!agreeLate) designValidate();
   // 4 ui-phase

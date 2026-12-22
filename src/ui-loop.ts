@@ -38,7 +38,11 @@ function badLines(dir: string, p: string): [string, string][] {
 
 /** what the look and the live audit left open on the checked build, one short line each; an audit of another build says nothing about it */
 export function openItems(dir: string, p: string): string[] {
-  const audited = uiFieldLine(text(`${dir}/${p}-UX-AUDIT.md`), 'capture') === uiFm(`${dir}/${p}-UI-CHECK.md`, 'capture');
+  const audit = text(`${dir}/${p}-UX-AUDIT.md`);
+  const check = `${dir}/${p}-UI-CHECK.md`;
+  // the same pictures can come from other code: the audit's own record names the code it saw
+  const code = /^source: code (.*)$/m.exec(audit)?.[1]?.trim() ?? '';
+  const audited = uiFieldLine(audit, 'capture') === uiFm(check, 'capture') && (code === '' || code === JSON.stringify(uiFm(check, 'code')));
   return [
     ...badLines(dir, p).filter(([, said]) => !settledText(said)).map(([k, said]) => `${k}: ${said}`),
     ...(audited ? auditRows(dir, p) : []).filter(openRow).map((r) => r.split('|').slice(0, 4).map((c) => c.trim()).join(', ')),

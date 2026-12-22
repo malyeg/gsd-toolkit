@@ -59,6 +59,9 @@ export const openRow = (row: string): boolean => {
 /** a finding put off for later that the owner has to see */
 export const putOffRow = (row: string): boolean => cellsOf(row)[7] === 'later' && !minor(cellsOf(row)[1] ?? '');
 
+/** the ids of the open findings that do not block */
+export const smallOpen = (rows: string[]): string[] => rows.map(cellsOf).filter(c => c[7] === 'open' && minor(c[1] ?? '')).map(c => c[0] ?? '');
+
 /** `others` = pass over the rows that block, to see whether everything else is in order */
 function findingsProblem(rows: string[], declared: string, pre: boolean, others = false): string {
   if (declared === 'none' && !rows.length) return '';
@@ -73,9 +76,9 @@ function findingsProblem(rows: string[], declared: string, pre: boolean, others 
       return 'malformed or duplicate finding in row ' + (ids.size + 1);
     }
     ids.add(id);
-    if (others && openRow(row)) continue;
-    if (state === 'open' && !['low', 'suggestion'].includes(severity)) return `${id} is open (${severity}). Fix and retest or record the owner’s explicit exception`;
+    if (state === 'open' && !others && !['low', 'suggestion'].includes(severity)) return `${id} is open (${severity}). Fix and retest or record the owner’s explicit exception`;
     if (state === 'later' && !outsideText(evidence)) return `${id} needs outside: why this phase did not cause it; to-do: where it is saved`;
+    if (others && openRow(row)) continue;
     if (state === 'later' && severity === 'critical') return `${id} is critical: fix it, or record the owner’s explicit exception`;
     if (state === 'fixed' && !meaningful(evidence)) return `${id} needs retest evidence`;
     if (state === 'accepted') {

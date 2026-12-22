@@ -24,7 +24,9 @@ load `style`, `layout`, `validate`, `review` or `audit`.
 1. **Before specification**, finish the layout and sketch. Run
    `gsdt-screens validate 5` for Phase 5. A missing record creates
    `05-DESIGN-REVIEW.md` in the phase directory. The command returns 1 until
-   the review passes. Give a fresh reviewer the job, constraints, realistic
+   the review passes. Fix and retest medium or worse. Once only low or
+   suggestion findings are open, stop changing the sketch and list them for
+   the UI specification and the build. Give a fresh reviewer the job, constraints, realistic
    data and prototype. Withhold the rationale and known problems until the
    first attempt. Record the evidence, address findings and rerun validation.
 2. **After specification**, compare the UI specification with the validated

@@ -96,6 +96,13 @@ no new behavior, message or paragraph beyond it. If the remedy needs one, it
 is a to-do or the owner's. Shorter words before more words. Retest what the
 repair touched.
 
+**7. The design review before the build ends at the small points.** Added on
+the owner's word on 2026-12-22. Low and suggestion findings never blocked it,
+but fixing them changed the sketch and made the review stale, which cost one
+more round. `gsdt-screens validate`, the flow's note and the skill now say to
+stop there and list them for the UI spec and the build. Medium or worse is
+fixed and retested as before. It has no round limit.
+
 ## Not changed
 
 Every step, gate and approval; which findings block; what makes a check,

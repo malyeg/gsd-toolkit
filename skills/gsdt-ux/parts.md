@@ -180,7 +180,9 @@ independent reviewer can run, state the gap and leave the review open.
    simpler alternative with evidence. Resolve routine choices autonomously.
    Ask only about unresolved business rules, brand direction or material
    trade-offs. Record observations and findings in the generated review.
-4. Fix the design and repeat affected checks. After the UI spec is written,
+4. Fix medium or worse and repeat affected checks. When only low or suggestion
+   findings are open, stop changing the sketch: every change makes the review
+   stale. List them for the UI spec and the build, and go on. After the UI spec is written,
    check that it preserves the validated decisions before planning. Do not
    approve a new interaction solely because it matches a reference.
 

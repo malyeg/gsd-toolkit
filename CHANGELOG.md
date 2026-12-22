@@ -20,6 +20,8 @@ becomes its release notes.
 - Words of the screens that changed after the build are agreed once, with the
   final pictures. `gsdt-ui approve` now refuses while that yes is missing.
 - After two rounds of verification gaps the owner chooses, too.
+- The design review before the build ends when only low or suggestion findings
+  are open: they go to the UI spec and the build, and the sketch stays as it is.
 
 ## 0.40.1
 
