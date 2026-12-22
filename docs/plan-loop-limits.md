@@ -123,3 +123,29 @@ rules, against the old run from the same commit: rounds, cost, minutes, the
 hidden test, and a blind bug review of both end states. It is merged only if
 it reaches the end of the screen steps for clearly less and the review does
 not find more serious new bugs than in the old run.
+
+## Result of the trial (2026-12-23)
+
+The same made-up app, from the same commit right after `execute`, one run each.
+
+| | old rules | these rules |
+|---|---|---|
+| Screen steps, up to the final yes | $42.62, about 126 min, stuck at `ui-agree` | $28.72, about 80 min, passed |
+| Other steps reached | none | owner test, verify-work, code review, UI review |
+| Full live audits | a new one each round | two, then retests |
+| Hidden test | 22 of 22 | 22 of 22 |
+| Blind review 1: new critical / major / minor | 1 / 6 / 1 | 0 / 3 / 1 |
+| Blind review 2: new critical / major / minor | 1 / 5 / 2 | 0 / 2 / 1 |
+| Which one the reviewer would ship | 0 of 2 | 2 of 2 |
+
+What to keep in mind:
+
+- The stop came after two rounds, as built. The run answers for the owner, and
+  it allowed two more rounds, each for a medium finding. A real owner would
+  have been asked.
+- The run ended at `ui-approve`: the agent may not sign that yes for a person.
+- The old run also repaired three older critical bugs outside the feature
+  (a stale delete, a double save, another tab after sign-out). The new run left
+  them in place, by the rule that a repair stays inside its finding.
+- The new rule for the design review before the build (7) was not part of this
+  run. It has its own test only.
