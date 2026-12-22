@@ -24,6 +24,7 @@ import { relUnder } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
 import { inspectReview, reviewRequired } from '../design-review.ts';
 import { uiCheckState, uiField, uiFm, uiGate, uiStepCmd, uiTasks } from '../ui.ts';
+import { uiAgreeLate } from '../ui-loop.ts';
 import { acceptWalk, pagesWalk, resolveUrl } from './ui.ts';
 
 export const HELP = `
@@ -148,7 +149,8 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
   if (step.state === 'none') die(`phase ${n} has no owner test: ${step.why}`);
   if (reviewRequired(pd, p)) {
     const issue = inspectReview(top, pd, p, 'validate').problem;
-    if (issue) die(`gsdt-screens validate ${n} — ${issue}`);
+    // changed words alone are compared and agreed after this test, with the final pictures (docs/plan-loop-limits.md)
+    if (issue && !uiAgreeLate(top, pd, p)) die(`gsdt-screens validate ${n} — ${issue}`);
     const [action, , reason] = uiGate(top, pd, p).split('|');
     if (action === 'ui-check' || action === 'ui-look' || action === 'ux-audit') {
       die(`${uiStepCmd(action, n)} — ${reason}`);

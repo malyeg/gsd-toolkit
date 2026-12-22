@@ -257,7 +257,7 @@ A walk shows one path. If the phase builds an empty list, a long wait or a
 "not allowed" screen that no task meets, open it and say what you saw in the
 answer.
 
-`bad` keeps the step open: fix the page, `gsdt-ui check <N>`, `gsdt-ui look <N>`.
+`bad` keeps the step open: `gsdt-ui repair <N>` before changing anything (exit 1 = stop and show the owner), fix the page, `gsdt-ui check <N>`, `gsdt-ui look <N>`. A repair stays inside its finding: no new behavior, message or paragraph beyond it, shorter words before more words, and retest what it touched. A remedy that needs more is a to-do or the owner's call.
 With a required live audit not yet current, first record the bad line, finish both reports, then repair (`gsdt-rules skill gsdt-design --part audit`, "The look and the live audit on one build").
 
 ## `audit` — screens that already exist
@@ -265,29 +265,26 @@ With a required live audit not yet current, first record the bad line, finish bo
 For a phase audit, use a fresh reviewer in a separate browser with test data.
 Give them the person and goal without the steps, expected results or existing
 findings. Try an unscripted route before reading any walk. Probe changes of
-scope, lost drafts and conflicting dates or summaries. Test keyboard and phone
-controls. Record mistaken choices even when the user eventually succeeds.
-Use separate visual and accessibility reviewers for risky or complex work.
-If a reviewer cannot run, report the gap and leave the review open.
+scope, lost drafts, dates, keyboard and phone controls. Record
+mistaken choices.
+Use separate visual and accessibility reviewers for risky work. No reviewer
+can run: report the gap and leave the review open.
 
 Use `gsdt-screens audit <N>` for the phase record. Record critical risks to
 data, high-impact mistakes and medium repeated friction as open until retested
-or explicitly accepted by the owner. Keep minor and optional findings visible.
-Record the row, steps, evidence, user impact and remedy. Keep raw screenshots
-local. Test corrections on the new build before refreshing evidence. The
-reviewer never changes code or submits live business data.
-A stale audit names inputs the same way as part validate: an aid to the look,
-never a smaller audit.
+or accepted by the owner. Keep minor findings visible. Record the row, steps,
+evidence, impact and remedy. Keep raw screenshots local. The reviewer never
+changes code or submits live business data.
+A stale audit names inputs as part validate does; only `retest` narrows it.
 
 For an on-demand audit outside the phase, use the following read-only walk.
 
-1. **Agree the screen and the jobs** with the user, as in design steps 2–3,
-   shorter.
+1. **Agree the screen and the jobs** with the user (design steps 2–3).
 2. **Start the app** in a headless way (ask how if the repo does not say).
    Never the user's own browser.
 3. **Write a walk file** in a temp folder: `url:`, `user:`, `## Sign in` when
    needed, `## Tasks` as in part design (the steps: below). Set each `budget:` to the fewest actions a
-   good version of this job would need: the check then shows the gap.
+   good version would need.
 4. **`gsdt-ui walk <file>`** walks the jobs and prints where the sheet and the
    report are. A step that fails is itself a finding (the user would be stuck
    there too): note it, change the file to get past it, run again.
@@ -315,6 +312,9 @@ applies: audit
 - The blind E1 helper and the audit: neither reviewer sees the other's findings.
 - Two records stay two; the repair list cross-references look lines and audit ids; every verdict, severity, state, evidence and owner decision stays as written.
 - Build changed mid-report: both judged on original inputs (stale rules).
+
+- Before any change: `gsdt-ui repair <N>`; exit 1 = stop, show the owner. A repair adds no behavior, message or paragraph beyond its finding.
+- Not this phase's doing, not critical: `later | outside: <why>; to-do: <where>`. Full audit: add `full: <capture>`.
 
 The early audit (the look's build, pre-repair) is extra; it never replaces the audit after the repairs. After the combined repairs: the prescribed check, the look completed, every fixed finding retested, and a fresh reviewer's full independent audit of that build, where the audit sits today. Repairs after it keep the audit's rule: retest every fixed finding and what the fix touched on the new build, keep prior findings, record results before changing fingerprints; no further full audit is required (the reviewer may widen). A complete audit stands only while all its inputs are current.
 

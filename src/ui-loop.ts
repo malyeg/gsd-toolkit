@@ -1,0 +1,162 @@
+// The limits on repeating checks (docs/plan-loop-limits.md).
+// They decide who may start another repair. They never close a step: the gates
+// in ui.ts, design-review.ts and gsd-core's verifier keep their own answers.
+import { createHash } from 'node:crypto';
+import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { git, isFile } from './common.ts';
+import { inspectReview, openRow, putOffRow, reviewRequired, settledText } from './design-review.ts';
+import { domainToday } from './domain.ts';
+import { frontmatterValues } from './planning.ts';
+import { relUnder } from './spawn.ts';
+import { uiAgree, uiCheckState, uiFm, uiLookAnswers, uiLookState } from './ui.ts';
+
+/** repair rounds, and gap rounds, before the owner chooses */
+export const ROUND_LIMIT = 2;
+
+const text = (f: string): string => {
+  try {
+    return readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
+  } catch {
+    return '';
+  }
+};
+const auditRows = (dir: string, p: string): string[] =>
+  (text(`${dir}/${p}-UX-AUDIT.md`).split(/^## Findings[ \t]*$/m)[1] ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+/** the bad look lines of the current capture: [`/rooms 375 R3`, what was written]; a later answer to the same line wins */
+function badLines(dir: string, p: string): [string, string][] {
+  const f = `${dir}/${p}-UI-LOOK.md`;
+  if (uiFm(f, 'capture') === '' || uiFm(f, 'capture') !== uiFm(`${dir}/${p}-UI-CHECK.md`, 'capture')) return [];
+  const last = new Map<string, [string, string]>();
+  for (const a of uiLookAnswers(f)) {
+    const [page, w, id, verdict, ...rest] = a.split('|');
+    last.set(`${page} ${w} ${id}`, [verdict ?? '', rest.join('|')]);
+  }
+  return [...last].filter(([, [verdict]]) => verdict === 'bad').map(([k, [, said]]) => [k, said]);
+}
+
+/** what the look and the live audit left open on the checked build, one short line each */
+export function openItems(dir: string, p: string): string[] {
+  return [
+    ...badLines(dir, p).filter(([, said]) => !settledText(said)).map(([k, said]) => `${k}: ${said}`),
+    ...auditRows(dir, p).filter(openRow).map((r) => r.split('|').slice(0, 4).map((c) => c.trim()).join(', ')),
+  ];
+}
+
+/** what the owner has to see at the yes: put-off findings (medium or worse) and settled bad look lines */
+export function putOffItems(dir: string, p: string): string[] {
+  return [
+    ...badLines(dir, p).filter(([, said]) => settledText(said)).map(([k, said]) => `${k}: ${said}`),
+    ...auditRows(dir, p).filter(putOffRow),
+  ];
+}
+/** the digest of putOffItems; '' = nothing was put off */
+export function putOffDigest(dir: string, p: string): string {
+  const items = putOffItems(dir, p);
+  return items.length ? createHash('sha256').update(JSON.stringify(items)).digest('hex') : '';
+}
+
+// ── the record of repairs: <P>-UI-ROUNDS.md ─────────────────────────────────
+// repair: <n> | <date> | <capture> | <code> | <who allowed it, or -> | <what was open>
+// yes: <date> | <capture>          the owner's yes to the screens ends the count
+const roundsFile = (dir: string, p: string): string => `${dir}/${p}-UI-ROUNDS.md`;
+function repairs(dir: string, p: string): string[][] {
+  let out: string[][] = [];
+  for (const l of text(roundsFile(dir, p)).split('\n')) {
+    if (l.startsWith('yes:')) out = [];
+    else if (l.startsWith('repair:')) out.push(l.slice(7).split('|').map((c) => c.trim()));
+  }
+  return out;
+}
+export const repairsUsed = (dir: string, p: string): number => repairs(dir, p).length;
+const build = (dir: string, p: string): string =>
+  ['capture', 'code'].map((k) => uiFm(`${dir}/${p}-UI-CHECK.md`, k) || '-').join(' | ');
+/** true when a repair of the build the last check saw is already recorded */
+export function repairRecorded(dir: string, p: string): boolean {
+  const last = repairs(dir, p).at(-1);
+  return last !== undefined && `${last[2]} | ${last[3]}` === build(dir, p);
+}
+export function recordRepair(dir: string, p: string, by: string): void {
+  const f = roundsFile(dir, p);
+  const cell = (s: string): string => s.replace(/[|\s]+/g, ' ').trim();
+  if (!isFile(f)) writeFileSync(f, `# Repair rounds of the screens\n\nWritten by gsdt-ui repair. After ${ROUND_LIMIT} rounds the owner chooses.\n\n`);
+  const ids = openItems(dir, p).map((x) => cell(x.split(/[:,]/)[0]!));
+  appendFileSync(f, `repair: ${repairsUsed(dir, p) + 1} | ${domainToday()} | ${build(dir, p)} | ${cell(by) || '-'} | ${ids.join(', ')}\n`);
+}
+export function recordYes(dir: string, p: string): void {
+  if (repairsUsed(dir, p) > 0) appendFileSync(roundsFile(dir, p), `yes: ${domainToday()} | ${uiFm(`${dir}/${p}-UI-CHECK.md`, 'capture')}\n`);
+}
+/** before a new check: the build changed after a judgment that left something open, and nobody recorded the repair */
+export function recordUnasked(repo: string, dir: string, p: string): boolean {
+  if (uiCheckState(repo, dir, p) !== 'stale' || repairRecorded(dir, p) || openItems(dir, p).length === 0) return false;
+  recordRepair(dir, p, 'not asked first');
+  return true;
+}
+/** the owner's stop for a step with something open, '' while a repair may start */
+export function repairStop(dir: string, p: string, n: string): string {
+  const open = openItems(dir, p);
+  if (open.length === 0 || repairsUsed(dir, p) < ROUND_LIMIT || repairRecorded(dir, p)) return '';
+  return `${ROUND_LIMIT} repair rounds are used. Change nothing. Show the owner what is left, in plain words, each with your pick — ${open.join('; ')}. `
+    + `For each: one more round (gsdt-ui repair ${n} --by "<who: their words>"), a to-do when this phase did not cause it and it is not critical, or accept it. Only on the owner's word`;
+}
+
+// ── the changed words are agreed once, with the final pictures ──────────────
+/** true when only the words of <P>-UI-SPEC.md wait for a comparison or a yes, and nothing is left to plan, build or verify */
+export function uiAgreeLate(repo: string, dir: string, p: string): boolean {
+  let names: string[] = [];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return false;
+  }
+  const plans = names.filter((x) => x.startsWith(`${p}-`) && x.endsWith('-PLAN.md'));
+  if (plans.length === 0 || plans.some((x) => !names.includes(x.replace(/-PLAN\.md$/, '-SUMMARY.md')))) return false;
+  const status = uiFm(`${dir}/${p}-VERIFICATION.md`, 'status');
+  if (status !== 'passed' && status !== 'human_needed') return false;
+  const agreed = uiAgree(repo, dir, p, true);
+  if (agreed.open && agreed.state !== 'changed') return false;
+  const review = reviewRequired(dir, p) ? inspectReview(repo, dir, p, 'validate') : null;
+  if (review !== null && review.problem !== '' && !review.specOnly) return false;
+  return agreed.open || (review !== null && review.problem !== '');
+}
+
+// ── gap rounds ──────────────────────────────────────────────────────────────
+/**
+ * How many reports with gaps were answered by a gap plan. Counted by the reports, so several
+ * plans or commits of one round count once, and plans made after UAT not at all. Squashed
+ * history counts too few: the stop then comes later, never too early.
+ */
+export function gapRounds(repo: string, dir: string, p: string): number {
+  const rel = relUnder(repo, dir);
+  const report = `${rel}/${p}-VERIFICATION.md`;
+  const log = git(repo, ['--literal-pathspecs', 'log', '--reverse', '--format=@%H', '--name-status', '--no-renames', '--', rel]);
+  if (log.status !== 0) return 0;
+  const isGapPlan = (t: string): boolean => frontmatterValues(t.split('\n')).get('gap_closure') === 'true';
+  let rounds = 0;
+  let waiting = false;
+  const answer = (): void => {
+    if (waiting) rounds++;
+    waiting = false;
+  };
+  const seen = new Set<string>();
+  for (const part of log.stdout.split(/^@/m).filter(Boolean)) {
+    const [sha = '', ...files] = part.split('\n').filter(Boolean);
+    const at = (f: string): string => git(repo, ['show', `${sha}:${f}`]).stdout;
+    const changed = files.map((l) => l.split('\t')).filter(([s]) => s !== 'D').map(([, f = '']) => f);
+    for (const f of changed) {
+      if (!f.startsWith(`${rel}/${p}-`) || !f.endsWith('-PLAN.md') || seen.has(f)) continue;
+      seen.add(f);
+      if (isGapPlan(at(f))) answer();
+    }
+    if (changed.includes(report)) waiting = frontmatterValues(at(report).split('\n')).get('status') === 'gaps_found';
+  }
+  const fresh = readdirSync(dir).filter((x) => x.startsWith(`${p}-`) && x.endsWith('-PLAN.md') && !seen.has(`${rel}/${x}`));
+  if (fresh.some((x) => isGapPlan(text(`${dir}/${x}`)))) answer();
+  return rounds;
+}
+/** the owner's stop when verification still finds gaps after the allowance, '' before */
+export function gapStop(repo: string, dir: string, p: string, n: string): string {
+  if (gapRounds(repo, dir, p) < ROUND_LIMIT) return '';
+  return `${ROUND_LIMIT} gap rounds are used and ${p}-VERIFICATION.md still reports gaps. Change nothing. Show the owner each gap in plain words with your pick. `
+    + `One more round: /gsd-plan-phase ${n} --gaps, then /gsd-execute-phase ${n} --gaps-only. Leave it out of this phase: write the owner's decision into the promise of the plan that made it, save a to-do, `
+    + `then a fresh gsd-verifier checks the phase again and writes the report. Only on the owner's word; nobody edits the report's status`;
+}

@@ -30,6 +30,11 @@
 #                                 and ease rule. One answer text on more than
 #                                 40% of the ok lines does not count: write
 #                                 what each picture shows
+#   gsdt-ui repair [<N>]           before changing anything for a bad look line or
+#                                 an audit finding: list what is open and count
+#                                 the round in <P>-UI-ROUNDS.md. After 2 rounds
+#                                 the owner chooses (exit 1); --by "<who: their
+#                                 words>" records their word for one more
 #   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
 #   gsdt-ui approve [<N>] --waive "<reason>"
 #                                 record that the user chose not to look

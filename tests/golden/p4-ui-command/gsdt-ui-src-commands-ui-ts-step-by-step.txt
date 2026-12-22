@@ -35,6 +35,11 @@ Usage:
                                 and ease rule. One answer text on more than
                                 40% of the ok lines does not count: write
                                 what each picture shows
+  gsdt-ui repair [<N>]           before changing anything for a bad look line or
+                                an audit finding: list what is open and count
+                                the round in <P>-UI-ROUNDS.md. After 2 rounds
+                                the owner chooses (exit 1); --by "<who: their
+                                words>" records their word for one more
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
@@ -160,6 +165,11 @@ Usage:
                                 and ease rule. One answer text on more than
                                 40% of the ok lines does not count: write
                                 what each picture shows
+  gsdt-ui repair [<N>]           before changing anything for a bad look line or
+                                an audit finding: list what is open and count
+                                the round in <P>-UI-ROUNDS.md. After 2 rounds
+                                the owner chooses (exit 1); --by "<who: their
+                                words>" records their word for one more
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
@@ -287,6 +297,11 @@ Usage:
                                 and ease rule. One answer text on more than
                                 40% of the ok lines does not count: write
                                 what each picture shows
+  gsdt-ui repair [<N>]           before changing anything for a bad look line or
+                                an audit finding: list what is open and count
+                                the round in <P>-UI-ROUNDS.md. After 2 rounds
+                                the owner chooses (exit 1); --by "<who: their
+                                words>" records their word for one more
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
@@ -414,6 +429,11 @@ Usage:
                                 and ease rule. One answer text on more than
                                 40% of the ok lines does not count: write
                                 what each picture shows
+  gsdt-ui repair [<N>]           before changing anything for a bad look line or
+                                an audit finding: list what is open and count
+                                the round in <P>-UI-ROUNDS.md. After 2 rounds
+                                the owner chooses (exit 1); --by "<who: their
+                                words>" records their word for one more
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
@@ -512,7 +532,7 @@ rc=1
 --- stdout
 
 --- stderr
-✖ unknown subcommand: bogus (design, layout, screens, agree, check, look, approve, sheet, shots, status, walk)
+✖ unknown subcommand: bogus (design, layout, screens, agree, check, look, repair, approve, sheet, shots, status, walk)
 
 --- file .gsd.conf
 base = develop
@@ -571,6 +591,11 @@ Usage:
                                 and ease rule. One answer text on more than
                                 40% of the ok lines does not count: write
                                 what each picture shows
+  gsdt-ui repair [<N>]           before changing anything for a bad look line or
+                                an audit finding: list what is open and count
+                                the round in <P>-UI-ROUNDS.md. After 2 rounds
+                                the owner chooses (exit 1); --by "<who: their
+                                words>" records their word for one more
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
@@ -13896,8 +13921,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -14209,8 +14235,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -14515,8 +14542,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -14820,8 +14848,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -15133,8 +15162,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -15441,8 +15471,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -15754,8 +15785,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -16060,8 +16092,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -16384,8 +16417,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -16708,8 +16742,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -17025,8 +17060,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -17354,8 +17390,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -17678,8 +17715,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -18007,8 +18045,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -18337,8 +18376,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -18659,8 +18699,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -18982,8 +19023,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -19311,8 +19353,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -19640,8 +19683,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -19969,8 +20013,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -20296,8 +20341,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -20628,8 +20674,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -20960,8 +21007,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -21285,8 +21333,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -21608,8 +21657,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -21913,8 +21963,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -22199,8 +22250,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -22485,8 +22537,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -22779,8 +22832,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -23069,8 +23123,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -23399,8 +23454,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -23722,8 +23778,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -24110,8 +24167,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -24498,8 +24556,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -24878,8 +24937,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -25258,8 +25318,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -25638,8 +25699,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -26020,8 +26082,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -26400,8 +26463,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -26785,8 +26849,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -27166,8 +27231,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -27550,8 +27616,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -27930,8 +27997,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 
@@ -28309,8 +28377,9 @@ Open each picture below and answer every line after its colon with one of:
     ok — <what you saw>          fixed — <what was wrong, what changed>
     bad — <what is wrong>        n/a — <why the rule does not apply>
 
-An answer needs its text. `bad` keeps the step open: fix the page, run
-`gsdt-ui check 5` again, then `gsdt-ui look 5`. Keep the `## ` and `- R1:` parts as they are.
+An answer needs its text. `bad` keeps the step open. Run `gsdt-ui repair 5`
+before changing anything, then fix the page, `gsdt-ui check 5` and `gsdt-ui look 5`.
+A bad line this phase did not cause can end with `; outside: <why>; to-do: <where>`. Keep the `## ` and `- R1:` parts as they are.
 
 ## Rules
 

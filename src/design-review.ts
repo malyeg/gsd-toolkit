@@ -18,6 +18,10 @@ export interface Review {
   record: string[];
   /** false when inputs: and the record cannot be copied yet (the screen check recorded no capture) */
   copyable: boolean;
+  /** the evidence is complete; what is left is a finding someone has to decide or fix */
+  finding: boolean;
+  /** only the comparison with a changed UI-SPEC is open: every other input, answer and finding is in order */
+  specOnly: boolean;
 }
 
 export function reviewRequired(dir: string, p: string): boolean {
@@ -36,7 +40,26 @@ const prompts = {
 };
 const meaningful = (s: string, min = 3): boolean => s.length >= min && !/^(?:todo|tbd|none|pending|unknown|n\/?a|yes|no|ok|pass(?:ed)?|done|\.\.\.|<.*>)$/i.test(s);
 
-function findingsProblem(rows: string[], declared: string): string {
+/** a bad look line or a finding settled by its text: the owner's word, or a to-do outside this phase */
+const outsideText = (s: string): boolean => {
+  const m = /(?:^|;\s*)outside:([^;]*);\s*to-do:(.*)$/i.exec(s);
+  return m !== null && meaningful(m[1]!.trim()) && meaningful(m[2]!.trim());
+};
+export const settledText = (s: string): boolean => {
+  const m = /(?:^|;\s*)owner:([^:]*):(.*)$/i.exec(s);
+  return outsideText(s) || (m !== null && meaningful(m[1]!.trim(), 1) && meaningful(m[2]!.trim()));
+};
+const minor = (severity: string): boolean => severity === 'low' || severity === 'suggestion';
+const cellsOf = (row: string): string[] => row.split('|').map(s => s.trim());
+/** a finding that still blocks: open at medium or worse, or a critical one put off */
+export const openRow = (row: string): boolean => {
+  const c = cellsOf(row);
+  return (c[7] === 'open' && !minor(c[1] ?? '')) || (c[7] === 'later' && c[1] === 'critical');
+};
+/** a finding put off for later that the owner has to see */
+export const putOffRow = (row: string): boolean => cellsOf(row)[7] === 'later' && !minor(cellsOf(row)[1] ?? '');
+
+function findingsProblem(rows: string[], declared: string, pre: boolean): string {
   if (declared === 'none' && !rows.length) return '';
   if (declared !== 'listed' || !rows.length) return 'set findings: none or findings: listed with one row per issue';
   const ids = new Set<string>();
@@ -45,11 +68,13 @@ function findingsProblem(rows: string[], declared: string): string {
     const [id = '', severity = '', , , , , , state = '', evidence = ''] = cells;
     if (cells.length !== 9 || !/^[A-Z]+-?\d+$/.test(id) || ids.has(id)
         || !['critical', 'high', 'medium', 'low', 'suggestion'].includes(severity)
-        || !['open', 'fixed', 'accepted'].includes(state) || cells.slice(2, 7).some(s => !meaningful(s, 1))) {
+        || !['open', 'fixed', 'accepted', ...(pre ? [] : ['later'])].includes(state) || cells.slice(2, 7).some(s => !meaningful(s, 1))) {
       return 'malformed or duplicate finding in row ' + (ids.size + 1);
     }
     ids.add(id);
     if (state === 'open' && !['low', 'suggestion'].includes(severity)) return `${id} is open (${severity}). Fix and retest or record the owner’s explicit exception`;
+    if (state === 'later' && !outsideText(evidence)) return `${id} needs outside: why this phase did not cause it; to-do: where it is saved`;
+    if (state === 'later' && severity === 'critical') return `${id} is critical: fix it, or record the owner’s explicit exception`;
     if (state === 'fixed' && !meaningful(evidence)) return `${id} needs retest evidence`;
     if (state === 'accepted') {
       const decision = /^owner: ([^:]+): (.+)$/i.exec(evidence);
@@ -113,7 +138,7 @@ function storedRecord(lines: string[], pre: boolean, inputs: string): Entry[] | 
 const entryKey = (e: Entry): string => e.label === 'sketch' && isPair(e.value) ? 'sketch\0' + e.value[0] : e.label;
 
 /** `changed: …; added: …; removed: …; full review` — fixed words only (never a `|`). */
-function recordNames(before: Entry[], now: Entry[]): string {
+function recordNames(before: Entry[], now: Entry[], fulls: number): string {
   const old = new Map(before.map(e => [entryKey(e), JSON.stringify(e.value)]));
   const cur = new Map(now.map(e => [entryKey(e), JSON.stringify(e.value)]));
   const label = (k: string): string => k.split('\0')[0]!;
@@ -125,7 +150,9 @@ function recordNames(before: Entry[], now: Entry[]): string {
   for (const k of old.keys()) if (!cur.has(k)) sets.removed.add(label(k));
   const parts = Object.entries(sets).filter(([, s]) => s.size)
     .map(([what, s]) => `${what}: ${LABEL_ORDER.filter(l => s.has(l)).map(l => LABEL_WORDS[l]).join(', ')}`);
-  return parts.length ? `${parts.join('; ')}; ${FULL}` : '';
+  // two full audits are done and only the build moved: the repairs are retested, not the whole again
+  const built = !sets.added.size && !sets.removed.size && [...sets.changed].every(l => ['capture', 'code', 'probes'].includes(l));
+  return parts.length ? `${parts.join('; ')}; ${built && fulls >= 2 ? 'retest' : FULL}` : '';
 }
 
 export function inspectReview(repo: string, dir: string, p: string, kind: ReviewKind): Review {
@@ -164,16 +191,19 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     '', 'inputs: ' + inputs, ...record, 'spec: ' + spec, ...(pre ? [] : ['capture: ' + capture]), '',
     ...(pre ? ['After the UI specification is written, describe which decisions you compared and any corrections.', 'comparison: pending', '']
       : ['Describe an unscripted task you tried in the running app, the choices you made and the result.', 'exploration:', '']),
+    ...(pre ? [] : ['A full audit, once its evidence is written, adds a line of its own: `full:` and the capture.', '']),
     'Record what happened, including mistakes. Use isolated test data.',
     'Explain any inapplicable check. Keep each answer on its own line.', '',
     ...Object.entries(prompts).flatMap(([key, prompt]) => [prompt, key + ':', '']),
     'Set findings to none or listed. Put one unbulleted row per issue below the heading.',
     'ID | severity | screen | steps | evidence | impact | remedy | state | retest or owner: name: reason',
     'Use critical, high, medium, low or suggestion. State is open, fixed or accepted.',
+    ...(pre ? [] : ['A real finding this phase did not cause, and that is not critical, can be later. Its last cell then says outside: why; to-do: where it is saved']),
     'findings:', '', '## Findings', '',
   ].join('\n');
   const rows: string[] = [];
-  const result = (problem: string, copyable = true): Review => ({ file, problem, rows, template, inputs, record, copyable });
+  const result = (problem: string, copyable = true, more: { finding?: boolean; specOnly?: boolean } = {}): Review =>
+    ({ file, problem, rows, template, inputs, record, copyable, finding: false, specOnly: false, ...more });
   if (!isFile(file)) return result('missing ' + path.basename(file));
   if (gitIgnored(repo, file)) return result(path.basename(file) + ' is ignored by Git');
   const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
@@ -198,18 +228,21 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     if (storedInputs === inputs) names = `the capture line does not match the check; ${FULL}`;
     else {
       const stored = storedRecord(sections[0]!.split('\n').filter(l => l.startsWith('source:')), pre, storedInputs);
-      if (stored) names = recordNames(stored, snapshot);
+      const fulls = new Set(pre ? [] : sections[0]!.split('\n').filter(l => l.startsWith('full:')).map(l => l.slice(5).trim()).filter(Boolean));
+      if (stored) names = recordNames(stored, snapshot, fulls.size);
     }
     const stale = `stale review (${names || 'no per-input record; ' + FULL}). Retest changes before updating inputs: ${inputs}${pre ? '' : ' and capture: ' + capture}`;
     return result(specProblem ? `${stale}. ${specProblem}` : stale);
   }
-  if (specProblem) return result(specProblem);
-  for (const key of Object.keys(prompts)) if (!meaningful(field(key))) return result('needs evidence for ' + key);
+  const evidence = Object.keys(prompts).find(key => !meaningful(field(key)));
+  const finding = findingsProblem(rows, field('findings'), pre);
+  if (specProblem) return result(specProblem, true, { specOnly: !evidence && !finding });
+  if (evidence) return result('needs evidence for ' + evidence);
   if (pre && spec !== 'pending' && !meaningful(field('comparison'))) {
-    return result('needs comparison of the UI specification with the reviewed design');
+    return result('needs comparison of the UI specification with the reviewed design', true, { specOnly: !finding });
   }
   if (!pre && !meaningful(field('exploration'))) return result('needs evidence of unscripted exploration');
-  return result(findingsProblem(rows, field('findings')));
+  return result(finding, true, { finding: finding !== '' && rows.some(openRow) });
 }
 
 /** Create only on explicit request. A changed input must never erase prior findings. */
