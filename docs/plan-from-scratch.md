@@ -269,6 +269,16 @@ checks and races again.
 **Not in the trial:** SQLite, a new repository, automatic sizing, builders
 started by the engine, a new landing path, parallel scheduling.
 
+### Result of the loop fix (2026-12-23)
+
+The repeating screen checks got a limit (`docs/plan-loop-limits.md` on `main`,
+from 0.41.0). The same build was run again from right after `execute`: the
+screen steps cost $28.72 and 80 minutes and passed, against $42.62 and 126
+minutes without passing. The hidden check gave 22 of 22. The blind review
+preferred the new build both times and found no new critical bug in it (the old
+one had one). It was one run on each side. The planner comes next: more checks
+in its plans, then the race again.
+
 ## After that
 
 Each piece needs a list first: every gsd-core command, file and recovery path
