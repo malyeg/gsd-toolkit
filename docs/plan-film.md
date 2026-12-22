@@ -283,8 +283,11 @@ older one is left in place, and the run says so).
 
 Result file `<P>-FILM-RESULT.md` in the phase folder (written by the runner
 only): `status: clean | incomplete | error`, `code:` (the UI check's inputs
-hash, `uiInputsState`), `film:` (the hash of the film file and the personas
-file), one line per scene (`filmed <seconds>` / `left out — <code>: <why>`),
+hash, `uiInputsState`), `film:` (the hash of the film file and, of the
+personas, `## People`, `## World` and `## Rules` — plus a version's own `## Film`
+line, never the rest of `## Film`: `filmCurrentHash`, `personasFilmText`; a
+result from before, hashed over the whole personas file, still counts while
+that file is unchanged), one line per scene (`filmed <seconds>` / `left out — <code>: <why>`),
 the two videos by their file names (the folder is the film dir: the file is
 committed, so it holds no machine path; `status` prints the full path) and
 their lengths. It never carries a secret, and a
@@ -406,18 +409,26 @@ for them, in `PERSONAS.md`:
 ```markdown
 ## Film
 versions: ar, dark
-- ar: locale=ar-EG; do: click: العربية
+- ar: do: click: العربية
 - dark: scheme=dark
 ```
 
 `versions:` names them (lower case letters, digits, `-`; `base` is the
 default video's name). Each name has one `- <name>:` line, `;`-separated:
-`locale=<BCP 47 tag>` (the browser context's locale, over the persona's
-language), `scheme=dark|light` (its color scheme), and any number of
-`do: <step>` — the walk's step words, run off camera right after the sign-in
-of every scene (no sign-in: on the scene's start page), for an app that needs
-a click to switch. A listed version with no line, a line for a name not
-listed, and an unknown key are problems (`personasProblems`).
+`locale=<BCP 47 tag>` (optional: the browser context's locale, over the
+persona's language — only for an app that follows the browser's language, and
+then its sign-in page is in that language too, so the version file needs its
+own translated `## Sign in:`), `scheme=dark|light` (its color scheme), and any
+number of `do: <step>` — the walk's step words, run off camera right after the
+sign-in of every scene (no sign-in: on the scene's start page), for an app that
+keeps the language per browser or has a switch on screen. It runs before every
+scene, so it must be safe to repeat; when it fails, the F1 why names the line
+and says so. A listed version with no line, a line for a name not listed, and
+an unknown key are problems (`personasProblems`). A person's line may carry
+`name[<version>]: <name>` among its `;` items: that version's caption name tag
+and pane label show it; scenes and steps keep the base name. A `name[x]` for a
+version not listed is a problem. Declaring a version, or another one, never
+makes a filmed video stale (the `film:` hash, §3).
 
 A version's film file, `<P>-FILM.<name>.md`, is optional: a complete film
 file with the titles, captions and every on-screen name a step or a quote uses
@@ -429,8 +440,15 @@ retakes, results and journeys use one id per scene in every version. `url:`,
 `seed:`, `app:` and the sign-ins come from the base file unless the version
 file gives them. A version file for a name that is not declared is a problem.
 `gsdt-film init <N> --version <name>` writes a copy of the base with a header
-saying what to translate and what to leave. Captions render with
-`dir="auto"`; F7 also reads `“…”` and `«…»` quotes; `never say` words apply
+saying what to translate and what to leave (the base as it is on disk at that
+moment). A film file (base or version) may give `other: <words>` in its header:
+it stands for "Other cases" on that video's card and "other cases" in its file
+name (`<P> <title> - <words> (AR).mp4`); a version file without one takes the
+base's, as with `title:`. Each piece the runner draws reads in its text's
+direction (`textDir`: the first strong character; Arabic or Hebrew → `rtl`):
+the caption bar (a flex row under `dir="rtl"`: the name tag first, on the
+right, the caption after it), the top bar (the phase title on the right, the
+scene title after it) and the card. F7 also reads `“…”` and `«…»` quotes; `never say` words apply
 as written (an Arabic caption is not held to an English word unless it holds
 the word itself).
 
@@ -456,6 +474,8 @@ written by the agent, approved by nobody:
 ```markdown
 ## Journey: Opening a new clinic
 story: Mona sets up Green Valley Clinic and takes the first booking.
+title[ar]: افتتاح عيادة جديدة
+story[ar]: منى تجهز عيادة الوادي الأخضر وتأخذ أول حجز.
 - 3: add-a-room
 - 3: add-a-room-type
 - 4.1: take-a-booking
@@ -463,7 +483,11 @@ story: Mona sets up Green Valley Clinic and takes the first booking.
 
 The lint (`journeyProblems`, `src/film-journey.ts`): a phase with no folder
 or no film file, a scene id the phase's film does not have, two journeys with
-one name, a journey with no scene, a name that cannot be a file name.
+one name, a journey with no scene, a name (or a `title[x]:`) that cannot be a
+file name, a `title[x]:` / `story[x]:` for a version `PERSONAS.md` does not
+declare. With `--version ar` the card and the file use `title[ar]:` and
+`story[ar]:` (`<title[ar]> (AR).mp4`); without them, the base name and story,
+and `--list --version ar` adds a one-line note to that journey.
 
 `gsdt-film journey [<name>] [--version <name>] [--list]`: for each journey
 (or the one named) every scene must be filmed — in its phase's result file
@@ -477,7 +501,9 @@ copy), to `<film dir>/<name>.mp4` (or `<name> (AR).mp4`), and its tile sheet
 in `<film dir>/.raw/journeys/`. No app and no seed: the headless browser
 only draws the card. Nothing is written in the repo (nothing gates on a
 journey). `--list`, or `gsdt-film status` with no phase outside a phase
-worktree, shows each journey and whether each scene is filmed. Exit 0 every
+worktree, shows each journey and whether each scene is filmed; `status` also
+lists, from the film dir, every version each journey was made in (the file
+name, and its length when `ffprobe` is there). Exit 0 every
 journey asked was made, 1 one was not, 3 `reason=no-journeys` (no file, none
 defined, an unknown name) or the runner's reasons.
 

@@ -200,18 +200,34 @@ owner asks for it: declare it in `PERSONAS.md`:
 ```
 ## Film
 versions: ar, dark
-- ar: locale=ar-EG; do: click: العربية
+- ar: do: click: العربية
 - dark: scheme=dark
 ```
 
-`do:` steps run off camera after each scene's sign-in (an app with a
-language switch). `dark` needs no file of its own. A language version needs
-its film file: `gsdt-film init <N> --version ar`, then translate the titles,
-the captions and every on-screen name a step or a quote uses, read from the
-app in that language. Check the translated quotes against the screen: the
-runner does (F7, `"…"`, `“…”` or `«…»`). `gsdt-film run <N>` films the base,
-then each version; videos end in ` (AR).mp4`. Only the base video counts
-for the flow.
+Before you write the `ar` line:
+
+- Find where the app keeps the language: this browser's storage, the
+  account, or the browser's own language.
+- Kept per browser, or a switch always on screen: `do:` alone. It runs
+  before every scene, so make it safe to repeat (a step that fails when the
+  app is already in Arabic fails every take).
+- `locale=<tag>` (optional) only when the app follows the browser's
+  language. Then the sign-in page is in it too: the version file needs its
+  own translated `## Sign in:` block.
+- Take every on-screen name from the app's own translation files. Never
+  guess one.
+- A message with a changing part (a name, a number): a partial `see:` with
+  the fixed words only.
+- Names of places and records are data: they stay as typed unless the data
+  has a second name.
+
+`dark` needs no file of its own. A language version needs its film file:
+`gsdt-film init <N> --version ar` (a copy of the base as it is now), then
+translate the titles, the captions and every on-screen name a step or a
+quote uses; `other: <words>` renames "Other cases". A person's line may
+carry `name[ar]: <name>` for the captions. The runner checks the quotes
+(F7, `"…"`, `“…”` or `«…»`). `gsdt-film run <N>` films the base, then each
+version; videos end in ` (AR).mp4`. Only the base video counts for the flow.
 
 ## 8. Journeys
 
@@ -227,6 +243,7 @@ story: Mona sets up Green Valley Clinic and takes the first booking.
 - 4.1: take-a-booking
 ```
 
+A version's card and file: `title[ar]:` and `story[ar]:` under the journey.
 `gsdt-film journey --list` shows what is filmed; `gsdt-film journey` makes
 each journey whose scenes are all filmed, and names the command that films
 a missing one.
