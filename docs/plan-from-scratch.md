@@ -15,7 +15,7 @@ what would we build, and what would we try first? The wider vision is in
 - **The road:** replace gsd-core piece by piece inside this toolkit. No new
   repository.
 - **The first try:** our own planner next to today's planner, on the same
-  work. Everything else stays as it is.
+  work, in a fake project. Everything else stays as it is.
 
 ## What we know today
 
@@ -129,17 +129,50 @@ agent runs it. So the flow must mark the start and end of each plan and
 replan. Count the owner's busy minutes apart from the time work sat waiting.
 Only then do we know if planning is worth replacing.
 
-### Step 1: a planner trial
+### Step 1: a planner trial, in the fake project
 
-1. Pick three pieces of real work. Freeze the starting commit, the agreed
-   points and the model.
-2. Run today's planner and ours on the same input. Ours writes files that
-   today's flow can read, and a test proves it.
-3. A reviewer who does not know which is which judges both plans.
-4. Build both plans for one of the three, each in its own separate clone with
-   no push access, with the same checks. Plain throwaway branches do not work:
-   the guard refuses them.
-5. Record cost, time, the owner's minutes, retries, rework and findings.
+Owner's choice, 2026-12-22: use the fake project from the December test (a
+small tip calculator) and add features until it is big enough to be a fair
+test.
+
+**A. Grow the app.** Work on a new copy; the December copies stay as they
+are. Start from the copy whose three phases are built. Build these directly,
+with tests, without the full flow, because this part is not being measured:
+
+- a small server and a database
+- sign-in with made-up users
+- groups of people, and saved bills
+- a second language, written right to left
+
+Real projects are messy, so add some mess on purpose: an old data format
+still in the database, the same rounding rule written in two places, one slow
+test group, one page of docs that is out of date. The list of traps is kept
+outside the project, where no planner can read it.
+
+Then freeze it: one commit that every run starts from.
+
+**B. Three features to plan.**
+
+| Feature | Kind | What a good plan must notice |
+|---|---|---|
+| Unequal shares of a bill | Small, mostly logic | The rounding rule lives in two places |
+| Settle up: who owes whom across all bills | Medium, with screens | Old bills are in the old format; the right-to-left screen |
+| Only the group's owner may change or delete a settled bill | Risky, permissions | The server must refuse it too, not only the screen |
+
+The agreed points for each are written and frozen before any planner runs.
+
+**C. Build our planner.** Test first. It writes files that today's flow can
+read, and a test proves it. Try it on a fourth, throwaway feature, never on
+the three above.
+
+**D. Run the race.** Each feature is planned once by each planner, with the
+same commit, agreed points and model, each run in its own clone with no push
+access. Any run stops after two hours and counts as not finished.
+
+**E. Judge.** Codex reviews each pair without knowing which is which. We also
+count how many traps each plan noticed. Both plans for "settle up" are then
+built with the same checks. Record cost, time, the owner's minutes, retries,
+rework and findings.
 
 Go on only when all of these hold:
 
@@ -147,9 +180,10 @@ Go on only when all of these hold:
 - Cost or the owner's minutes fall by about a quarter.
 - Nothing else gets clearly worse.
 
-Three pieces of work can show a big difference, not a small one. If it
-passes, use the new planner on more real work before it becomes the default.
-If it does not, stop and keep today's planner.
+Three features can show a big difference, not a small one. We also made up
+the mess, so a win here does not prove a win on a large, old project. If it
+passes, use the new planner on real work, one phase at a time, before it
+becomes the default. If it does not, stop and keep today's planner.
 
 **Not in the trial:** SQLite, a new repository, automatic sizing, builders
 started by the engine, a new landing path, parallel scheduling.
@@ -225,11 +259,9 @@ A second look by Codex found smaller gaps (marks for planning, separate
 clones, lost push answers, what the inbox lacks). They are fixed above and
 were not reviewed a third time.
 
-## For the owner to decide
+## Decided
 
-What comes after step 0?
-
-1. **The planner trial (recommended, also by Codex).** It is small, easy to
-   undo and has a stop rule.
-2. **The inbox.** Pick this if step 0 shows that waiting for the owner is the
-   bigger loss.
+- 2026-12-22: the planner trial comes first, in the fake project, grown with
+  more features. This part was written after Codex's reviews. The inbox waits,
+  unless step 0 shows that waiting for the owner is the bigger loss.
+- Step 0 runs beside the trial, on real phases.
