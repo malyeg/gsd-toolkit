@@ -7,7 +7,7 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
-## Unreleased
+## 0.40.1
 
 - Claude: `/gsdt-flow --auto` starts a big session fresh between steps again. The `gsdt-flow-fresh` mod only saw a `gsdt-flow-next <N> --auto` that ran alone, but the agent nearly always joins it with other commands (a commit before it, `| head` or `gsdt-rules` after it), so the session was almost never cleared. It now finds the lookup inside a joined command. Not counted, as before: a lookup in another folder, in quoted text or with `--repo`.
 
