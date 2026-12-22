@@ -189,6 +189,37 @@ The mess is made up, so a win here does not prove a win on a large, old
 project. If it passes, use the new planner on real work, one phase at a time,
 before it becomes the default. If it does not, stop and keep today's planner.
 
+### Result of the race (2026-12-22)
+
+Eighteen planning runs, three rounds, all on the same model. Every run ended
+with a plan that today's flow can read, and no judge found a critical mistake.
+The middle of three rounds, per feature:
+
+| Feature | Quality, today | Quality, ours | Cost, today | Cost, ours | Minutes, today | Minutes, ours |
+|---|---|---|---|---|---|---|
+| Unequal shares | 95 | 94 | $12.46 | $3.43 | 43.6 | 8.4 |
+| Who owes whom | 92.4 | 95 | $12.00 | $3.29 | 45.8 | 8.8 |
+| Settled bills | 91.4 | 90.4 | $8.55 | $3.20 | 29.8 | 7.0 |
+| All nine runs | | | $96.20 | $29.80 | 328.7 | 73.0 |
+
+Costs are what the API would charge; the runs used the normal plan.
+
+**It does not pass.** The quality rule fails by one point on two of the three
+features. Cost and time pass by far. The judge would rather build from today's
+plan in eight pairs of nine.
+
+What to know when reading this:
+
+- One point is about as much as the same judge moved between two readings of
+  the same plan. Eight of nine is the stronger sign.
+- The weak spot repeats: our plans ask for fewer checks (long names, large
+  text, small screens, two people at once, setting up test data).
+- The answer key told the planners nothing apart: both noticed nearly every
+  point, because the steps before planning had already raised them.
+- Round 1 was judged twice. The first time the judge did not get the notes
+  that today's planner writes beside its plan, and took points off for it.
+- Only the planning step is counted here, not the review and the replan.
+
 **Not in the trial:** SQLite, a new repository, automatic sizing, builders
 started by the engine, a new landing path, parallel scheduling.
 
