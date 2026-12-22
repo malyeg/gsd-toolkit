@@ -1,0 +1,235 @@
+# Plan: the toolkit from scratch, without GSD
+
+Status: **draft for discussion, nothing built**. Written 2026-12-22 against
+v0.40.1. Reviewed by Codex the same day; see "What the review changed".
+
+This answers one question: if we built this toolkit again without gsd-core,
+what would we build, and what would we try first? The wider vision is in
+`toolkit-next-generation-vision.md` (branch `docs/next-generation-vision-1221`).
+
+## In short
+
+- **The design:** code runs the steps. The AI does one small job at a time.
+- **The goal:** more checked work for each hour of the owner's attention.
+  Dropping gsd-core is one way to get there, not the goal.
+- **The road:** replace gsd-core piece by piece inside this toolkit. No new
+  repository.
+- **The first try:** our own planner next to today's planner, on the same
+  work. Everything else stays as it is.
+
+## What we know today
+
+| Fact | Where it comes from | How sure |
+|---|---|---|
+| About 40,000 lines of TypeScript and 44,000 lines of tests | Counted at v0.40.1 | Sure |
+| In one long phase, most build time was tests and waiting for them | [Faster phases](plan-phase-speed.md) | One phase |
+| Four gsd-core workflow files (discuss, plan, execute, verify) are 273 KB | Counted on one installed copy | Sure for that copy |
+| Reading the plan workflow added about 47,000 tokens | One session, October 2026 | One look |
+| Moving heavy steps into subagents cost 10% **more**; quality was equal | One run each way, a made-up project | Weak |
+| Shared Markdown state clashes when phases run in parallel | [The planning merge problem](planning-merge.md) | Sure |
+
+So nothing proves yet that gsd-core is the main cost. Dropping it does not
+make slow tests fast. And "one job, one fresh chat" is a guess to test,
+because each fresh chat reads its context again.
+
+## The end design
+
+### Five steps
+
+| Step | What comes out | Who decides |
+|---|---|---|
+| 1. Agree | What we want, and a numbered list of ways to tell it works | The owner says yes |
+| 2. Plan | Small jobs, each with its files, its checks and what it waits for | A different AI reviews it |
+| 3. Build | Code and tests, a failing test first | Code runs the checks |
+| 4. Check | Tests on the joined code, a review by a different AI, screens tried in a real browser | Code reads the results; the owner accepts screens |
+| 5. Land | One merge to the base branch | The owner says yes |
+
+Small work uses fewer steps and risky work uses more. The owner picks the
+size at first. Code may raise it, never lower it.
+
+### The step engine
+
+One TypeScript program answers one question: what may happen next, and why?
+Commands, guard and finish all ask it. Only the engine may land work.
+
+### Job cards
+
+A card is all that one AI job gets: the goal, the files to read, the files
+it should change, the points to prove, the checks to run, and a limit on
+tries. The engine never trusts "done". It runs the checks and reads the diff.
+A file list on a card is a request, not a wall. Real limits come from the
+sandbox.
+
+### Who runs a job
+
+| Kind of job | How it runs |
+|---|---|
+| Talks to the owner (agree, design choices, review findings, acceptance) | Always in the open session |
+| Read-only (review a plan, review code) | The engine may start it by itself, as it does for some reviews today, walled off from secrets and MCP servers |
+| Changes files (build) | In the open session until the limits below exist |
+
+Before the engine may start a job that changes files, it needs enforced
+limits on files, network, passwords, tools and MCP servers.
+
+### Where facts live
+
+Each fact has one home.
+
+| Git (shared, survives a lost machine) | SQLite (this machine only) |
+|---|---|
+| Specs and agreed points | Tries and their logs |
+| The owner's decisions | Time and cost |
+| Which work exists and who claimed it | Open questions not answered yet |
+| Proof that the checks passed, and for which commit | A cache of the status |
+
+A fresh clone must be able to rebuild the status from Git alone. Losing the
+database loses history and open questions, never agreed work. The merge
+driver goes only when nothing writes the shared planning files any more.
+
+### Landing
+
+Today's Git work is good and stays: merge in the worktree, check the joined
+code again after every retry, leave the base branch untouched on failure.
+
+One trap: today's finish gates answer "ok" when there is no phase folder
+(`flowFinishGate`, `completionGate`, `uiFinishGate`), and an unknown project
+type gets no test command (`testCmd`). Without gsd-core's files the checks
+would vanish without a word. So the new landing takes a list of needed
+proofs, each tied to the exact commit. A missing proof blocks the landing.
+
+### When a job is cut off
+
+Each try gets an ID, the commit it started from, and sole use of its
+worktree. After a crash, the engine looks at the process, the worktree and
+the remote before it tries again. It keeps half-done work. It tells apart:
+refused permission, usage limit, cancelled, failed. If a push got no answer,
+it asks the remote whether the commit arrived before doing anything else.
+Tests cut the job off at each point that cannot be undone.
+
+## What we keep
+
+- One worktree per piece of work, one writer at a time.
+- Safety rules in code. "Not checked" is never shown as "passed". A review
+  cut short is never a pass.
+- Claude and Codex both work, and the reviewer is a different AI by default.
+  Today a project may set the same one and only gets a warning.
+- The business questions, the design choices and the owner's test.
+- Today's bug tests, read as a list of traps before each part is written.
+
+## What we do first
+
+### Step 0: measure
+
+Write down start, end and result when our own commands run a test, start a
+review or wait for the owner. Do not guess from old logs: that was tried and
+parked (`plan-phase-speed.md`, change 5).
+
+Planning needs its own marks. The toolkit only names the plan command; the
+agent runs it. So the flow must mark the start and end of each plan and
+replan. Count the owner's busy minutes apart from the time work sat waiting.
+Only then do we know if planning is worth replacing.
+
+### Step 1: a planner trial
+
+1. Pick three pieces of real work. Freeze the starting commit, the agreed
+   points and the model.
+2. Run today's planner and ours on the same input. Ours writes files that
+   today's flow can read, and a test proves it.
+3. A reviewer who does not know which is which judges both plans.
+4. Build both plans for one of the three, each in its own separate clone with
+   no push access, with the same checks. Plain throwaway branches do not work:
+   the guard refuses them.
+5. Record cost, time, the owner's minutes, retries, rework and findings.
+
+Go on only when all of these hold:
+
+- No check is dropped and quality is not worse.
+- Cost or the owner's minutes fall by about a quarter.
+- Nothing else gets clearly worse.
+
+Three pieces of work can show a big difference, not a small one. If it
+passes, use the new planner on more real work before it becomes the default.
+If it does not, stop and keep today's planner.
+
+**Not in the trial:** SQLite, a new repository, automatic sizing, builders
+started by the engine, a new landing path, parallel scheduling.
+
+## After that
+
+Each piece needs a list first: every gsd-core command, file and recovery path
+it replaces. The parts are tied together more than their names suggest.
+Execute also runs the code review and the verifier. Verify can send work back
+to planning. Our own finish and claim code calls `gsd_run`.
+
+| Order | Piece | Also covers |
+|---|---|---|
+| 1 | Plan | Research, requirement coverage, replan after review, gap plans |
+| 2 | Build and its checks, together | Summaries, code review, verifier, gap repair, UI review, test audit, security review |
+| 3 | Agree and the owner's test | Sorting the acceptance results |
+| 4 | Claiming, inserting and closing phases | Roadmap and state updates |
+| 5 | Local database, then builders started by the engine | Recovery, limits |
+
+Until piece 4 is done, gsd-core stays installed.
+
+Beside this, and not waiting for it: the inbox. `gsdt-board --attention`
+already lists open questions across projects, read-only. Answering them there
+needs more than a reply box. Today's notes cut a question at 160 characters
+and mix in permission prompts. It needs the whole question, an ID for each,
+and a guard against late or double answers.
+
+**Left out:** videos, tickets, Windows and a new dashboard for the new parts.
+Today's versions keep working.
+
+## Who pays
+
+Checked in Anthropic's help pages on 2026-12-22.
+
+| Way to run a job | Paid from |
+|---|---|
+| Open Claude session and its subagents | The Claude plan's normal limits |
+| `claude -p`, signed in with the plan | The same plan limits ([source](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)) |
+| `claude -p` with an API key | The API account, not the plan's limits. A plan's monthly API credit may cover it when the accounts are linked |
+| `codex exec` | Not checked yet |
+
+Before the engine starts a job it works out which sign-in will be used and
+refuses one the owner did not allow. One environment variable is not enough
+to know that. Reported usage, real charges and "unknown" are stored apart.
+These rules have changed before: check again before building.
+
+## Risks
+
+| Risk | What we do about it |
+|---|---|
+| We rebuild old bugs | Read today's tests for a part before writing it |
+| Our planner is worse | The trial, and a stop rule |
+| A card misses something the job needed | The job may answer "blocked, I need X". Count how often |
+| We lose upstream fixes | Only for the pieces we replaced |
+| We work on the wrong slow part | Step 0 comes first |
+
+## What the review changed
+
+Codex agreed with the design and rejected the first version of the trial.
+Its main claims were checked against the code and hold.
+
+| Finding | Change |
+|---|---|
+| Finish gates pass when there is no phase folder | Landing needs a list of proofs |
+| Jobs started by the engine cannot talk to the owner and had no real limits | Owner steps stay in the open session; builders come last |
+| No plan for a job that is cut off | "When a job is cut off" |
+| Decisions lived in both SQLite and Git | One home per fact; Git holds what is shared |
+| gsd-core's steps are tied together | New order, and a list before each piece |
+| Three different features per side was not a fair test | Same work, same start, blind review |
+| Knowing the cost and the payer was made to sound easy | "Who pays" and step 0 |
+
+A second look by Codex found smaller gaps (marks for planning, separate
+clones, lost push answers, what the inbox lacks). They are fixed above and
+were not reviewed a third time.
+
+## For the owner to decide
+
+What comes after step 0?
+
+1. **The planner trial (recommended, also by Codex).** It is small, easy to
+   undo and has a stop rule.
+2. **The inbox.** Pick this if step 0 shows that waiting for the owner is the
+   bigger loss.
