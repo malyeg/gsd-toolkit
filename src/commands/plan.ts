@@ -1,0 +1,480 @@
+// gsdt-plan — EXPERIMENTAL: plan one phase. Code runs the steps, the AI does small bounded jobs with short
+// prompts (src/planner.ts, the engine). This file: the arguments, the inputs, the order of the steps, the
+// checks that need gsd-core, what is written into the repo (all of it or nothing) and the run record.
+// Launcher: bin/gsdt-plan -> src/launch.mjs plan. gsdt-flow-next does not name it: the flow's own planner
+// stays /gsd-plan-phase.
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, run as sh, testCmd, workflowFlag } from '../common.ts';
+import { coreVersion } from '../core.ts';
+import { DOMAIN_DIR, domainRead, exampleCoverage } from '../domain.ts';
+import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
+import type { PhasePlace } from '../domain-cli.ts';
+import { CRITIC_SCHEMA, PLAN_SCHEMA, REVISION_SCHEMA, answerPrompt, arrange, askClaude, checkPlan, criticPrompt, fixPrompt, insideRepo, lastCommit, ledgerOf, mergePlan, phaseItems, plannerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, threatIds, typecheckCmd } from '../planner.ts';
+import type { AiAsk, AiRun, Finding, Item, PlanCtx, PlanData, RenderMeta, Seen } from '../planner.ts';
+import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
+import { selfArgv, spawnSyncX } from '../spawn.ts';
+import { err } from '../stdio.ts';
+import { gsdVersion } from '../version.ts';
+
+export const HELP = `
+gsdt-plan — EXPERIMENTAL: plan one phase, in its phase-<N>-* worktree, when
+gsdt-flow-next <N> says step=plan (with --replan: step=replan).
+
+Code runs the steps; the AI does small bounded jobs with short prompts:
+  1. code collects the inputs (the phase's files, the ids to prove, the facts,
+     the repo's files and commands)
+  2. Claude studies the code (read-only) and returns the plan as data
+  3. code checks it: every id is proved, every path is real, the order works,
+     every task has a check, every risk is handled; problems go back to the
+     same session, at most twice
+  4. a fresh Claude looks for what would break; its findings go back once
+  5. code writes the PLAN.md files, ROADMAP.md and STATE.md and commits them
+     as gsd-core does. All of it or nothing.
+
+Usage:
+  gsdt-plan <N> [options]
+
+  --model <m>       the model for every run (default: what your Claude uses)
+  --replan          fold in <P>-REVIEWS.md: the current plans + its findings
+  --dry-run         do everything, but write the plans to a folder outside the
+                    repo and change nothing in it
+  --record <file>   where the run record (JSON) goes; outside the repo's files
+                    (default: gsdt-plan/ in the repo's .git folder)
+  --timeout <min>   the most one AI run may take (default 20); then it is killed
+  --allow-api-key   run although ANTHROPIC_API_KEY is set (it is then billed)
+  --repo <dir>      the worktree (default: the current one)
+
+Exit: 0 planned; 1 not planned (nothing was changed, the reason is said);
+64 usage.
+`;
+
+const C = cli('gsdt-plan');
+const { die, usage } = C;
+/** the reason a run stopped after it began: it goes into the record */
+class Failed extends Error {}
+const fail = (why: string): never => {
+  throw new Failed(why);
+};
+
+type Args = { n: string; model: string; replan: boolean; dry: boolean; record: string; minutes: number; allowKey: boolean; repo: string };
+function parse(argv: string[]): Args {
+  const a: Args = { n: '', model: '', replan: false, dry: false, record: '', minutes: 20, allowKey: false, repo: '' };
+  for (let i = 0; i < argv.length; i++) {
+    const x = argv[i] as string;
+    const val = (): string => {
+      const v = argv[++i];
+      if (v === undefined || v === '') return usage(`${x} needs a value`);
+      return v;
+    };
+    if (x === '--model') a.model = val();
+    else if (x === '--replan') a.replan = true;
+    else if (x === '--dry-run') a.dry = true;
+    else if (x === '--record') a.record = path.resolve(val());
+    else if (x === '--timeout') {
+      a.minutes = Number(val());
+      if (!(a.minutes > 0)) usage('--timeout needs a number of minutes');
+    } else if (x === '--allow-api-key') a.allowKey = true;
+    else if (x === '--repo') a.repo = val();
+    else if (x.startsWith('-')) usage(`unknown option: ${x} (see gsdt-plan --help)`);
+    else if (a.n === '') a.n = x;
+    else usage(`one phase at a time: ${x}`);
+  }
+  if (a.model.startsWith('-')) usage(`--model: not a model name: ${a.model}`);
+  return a;
+}
+
+/** The step gsdt-flow-next names now ('' = it gave none, with its words). */
+function flowStep(top: string, n: string): { step: string; words: string } {
+  const [cmd, args] = selfArgv('flow-next', [n]);
+  const r = sh(cmd, args, { cwd: top, env: { ...process.env, GSDT_FLOW_FRESH: '0' } });
+  return { step: /^step=(.*)$/m.exec(r.stdout)?.[1] ?? '', words: chomp(r.stderr || r.stdout) };
+}
+
+type Json = Record<string, unknown>;
+type Gsd = (args: string[], cwd?: string) => { ok: boolean; json: Json | null; words: string };
+function gsdRunner(program: string, top: string): Gsd {
+  return (args, cwd = top) => {
+    const r = spawnSyncX(program, args, { cwd, encoding: 'utf8', input: '', maxBuffer: 64 * 1024 * 1024 });
+    let json: Json | null = null;
+    try {
+      json = JSON.parse(r.stdout) as Json;
+    } catch {
+      // no JSON: the words say why
+    }
+    return { ok: r.status === 0, json, words: chomp(r.stderr || r.stdout || r.error?.message || '').slice(0, 800) };
+  };
+}
+
+// ── 1. the inputs ───────────────────────────────────────────────────────────
+
+type Inputs = {
+  place: PhasePlace; dir: string; title: string; items: Item[]; read: string[]; reference: string[]; facts: string[];
+  planNames: string[]; findings: Finding[]; meta: RenderMeta; ctx: PlanCtx; files: string[]; prompt: string;
+};
+const PLAN_RE = (P: string): RegExp => new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
+
+function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
+  const { top, pd, p: P, n } = pl;
+  const rel = pl.rel(pd);
+  const dir = path.basename(pd);
+  const text = (s: string): string => readText(`${pd}/${P}-${s}`);
+  const has = (f: string): boolean => isFile(`${top}/${f}`);
+  const roadmap = readText(`${top}/.planning/ROADMAP.md`);
+  const sectionText = roadmapSection(roadmap, n);
+  if (sectionText === '') fail(`phase ${n} has no section in .planning/ROADMAP.md`);
+  const title = roadmapPhaseTitle(lf(roadmap), n) ?? dir;
+  const items = phaseItems({ n, roadmap, requirements: readText(`${top}/.planning/REQUIREMENTS.md`), spec: text('SPEC.md'), context: text('CONTEXT.md'), layout: text('LAYOUT.md') });
+  const mine = (suffixes: string[]): string[] => suffixes.map((s) => `${rel}/${P}-${s}`).filter(has);
+  // what binds the plan; without a SPEC the drafts it would have come from
+  const read = mine(['SPEC.md', 'CONTEXT.md', 'UI-SPEC.md', 'LAYOUT.md', 'AI-SPEC.md', 'DOMAIN.md']);
+  if (!has(`${rel}/${P}-SPEC.md`)) read.push(...mine(['REQS-DRAFT.md', 'BRIEFING.md']));
+  const ui = has(`${rel}/${P}-UI-SPEC.md`) || has(`${rel}/${P}-LAYOUT.md`);
+  read.push(...['.planning/STACK-CHOICE.md', ...(ui ? ['.planning/design/DESIGN.md'] : []), 'AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'].filter(has));
+  const reference = [...mine(['SCREENS.md', 'RESEARCH.md', 'PATTERNS.md', 'VALIDATION.md']), ...['.planning/PROJECT.md', '.planning/REQUIREMENTS.md', 'README.md'].filter(has)];
+
+  // the facts everyone agreed; many of them: the files, not the lines
+  const st = domainRead(top);
+  const sure = st.facts.filter((f) => f.state === 'confirmed').map((f) => `${f.key} — ${f.text}`);
+  const facts = sure.join('\n').length <= 7000 ? sure : [`${sure.length} facts in ${[...new Set(st.facts.map((f) => f.file))].join(', ')} (${DOMAIN_DIR}/INDEX.md says which holds what): read the ones this phase touches`];
+
+  const repo = repoFacts(top);
+  const init = gsd(['query', 'init.plan-phase', P]).json;
+  const prior = Array.isArray(init?.prior_verify_commands) ? (init.prior_verify_commands as Json[]).map((x) => (typeof x.command === 'string' ? x.command : '')) : [];
+  const proven = [...new Set(prior.filter((x) => x !== '' && !/^missing\b/i.test(x)))].slice(-6);
+  const planNames = readdirSync(pd).filter((f) => PLAN_RE(P).test(f)).sort();
+  let findings: Finding[] = [];
+  let ledger: RenderMeta['ledger'] = null;
+  if (a.replan) {
+    findings = reviewFindings(text('REVIEWS.md'));
+    ledger = { sha: lastCommit(top, `${rel}/${P}-REVIEWS.md`) || 'not committed', findings };
+  }
+  const tdd = workflowFlag(top, 'tdd_mode') === 'true';
+  const security = workflowFlag(top, 'security_enforcement') !== 'false';
+  const agent = (confProviders(pl.main).split(/[\s,]+/).find((x) => (x === 'claude' || x === 'codex') && coreVersion(x) !== '')) ?? 'claude';
+  const context = ['.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/STATE.md'].filter(has).concat(read.filter((f) => f.startsWith('.planning/')));
+  const prompt = plannerPrompt({
+    n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd,
+    replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, findings } : null,
+  });
+  return {
+    place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
+    meta: {
+      P, dir, phaseTitle: title, core: `~/.${agent}/gsd-core`, tdd, security, context,
+      agreedPackages: [readText(`${top}/.planning/STACK-CHOICE.md`), text('SPEC.md'), text('CONTEXT.md')].join('\n'),
+      ledger, oldLedgers: Object.fromEntries(planNames.map((f) => [f, ledgerOf(readText(`${pd}/${f}`))])),
+    },
+    ctx: { items, tdd, security, ask: findings.map((f) => f.id), exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts },
+  };
+}
+
+// ── 3. the checks that need files: a copy of the planning folder beside the repo ─
+
+/**
+ * What gsd-core and the toolkit say about the files as they would be: a throwaway folder that holds the
+ * planning files with the new plans in place, the rest of the repo by link. Nothing in the repo is touched.
+ */
+function fileProblems(inp: Inputs, files: Map<string, string>, gsd: Gsd): string[] {
+  const { top, pd, p: P } = inp.place;
+  const out: string[] = [];
+  const stage = mkdtempSync(path.join(tmpdir(), 'gsdt-plan-'));
+  try {
+    for (const e of readdirSync(top, { withFileTypes: true })) {
+      if (e.name === '.git' || e.name === '.planning') continue;
+      try {
+        if (process.platform === 'win32' && !e.isDirectory()) cpSync(`${top}/${e.name}`, `${stage}/${e.name}`);
+        else symlinkSync(`${top}/${e.name}`, `${stage}/${e.name}`, process.platform === 'win32' ? 'junction' : null);
+      } catch {
+        // one entry less to look at: the checks on paths ran on the repo itself
+      }
+    }
+    const dir = `${stage}/.planning/phases/${inp.dir}`;
+    mkdirSync(dir, { recursive: true });
+    for (const f of ['config.json', 'ROADMAP.md', 'STATE.md', 'REQUIREMENTS.md', 'PROJECT.md']) if (isFile(`${top}/.planning/${f}`)) cpSync(`${top}/.planning/${f}`, `${stage}/.planning/${f}`);
+    for (const f of readdirSync(pd)) if (isFile(`${pd}/${f}`) && f.endsWith('.md') && !PLAN_RE(P).test(f)) cpSync(`${pd}/${f}`, `${dir}/${f}`);
+    for (const [f, t] of files) writeFileSync(`${dir}/${f}`, t);
+
+    const could = (what: string, r: { json: Json | null; words: string }): Json => r.json ?? fail(`gsd-core could not check the plans (${what}): ${r.words}`);
+    const words = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))) : []);
+    for (const f of files.keys()) {
+      const s = could('verify.plan-structure', gsd(['query', 'verify.plan-structure', `${dir}/${f}`], stage));
+      if (s.valid !== true) for (const e of words(s.errors)) out.push(`${f}: ${e}`);
+      const m = could('frontmatter.validate', gsd(['query', 'frontmatter.validate', `${dir}/${f}`, '--schema', 'plan'], stage));
+      if (m.valid !== true) out.push(`${f}: the header misses ${[...words(m.missing), ...words(m.invalidValue)].join(', ')}`);
+    }
+    for (const q of ['verify-command-paths', 'verify-failure-directions']) {
+      const r = could(q, gsd(['check', q, P, '--raw'], stage));
+      for (const x of Array.isArray(r.commands) ? (r.commands as Json[]) : []) if (x.severity === 'blocker') out.push(`${String(x.plan)}: the check "${String(x.command)}": ${String(x.reason ?? x.status)}`);
+    }
+    if (isFile(`${dir}/${P}-CONTEXT.md`) && workflowFlag(top, 'context_coverage_gate') !== 'false') {
+      const r = could('check.decision-coverage-plan', gsd(['query', 'check.decision-coverage-plan', dir, `${dir}/${P}-CONTEXT.md`], stage));
+      if (r.passed !== true) out.push(String(r.message ?? 'a decision of CONTEXT.md is in no plan'));
+    }
+    const ex = exampleCoverage(stage, dir, P);
+    for (const id of ex.noPlan) out.push(`${id}: no plan names it`);
+    for (const x of ex.planMismatches) out.push(`a plan gives another outcome than the SPEC: ${x}`);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
+  return [...new Set(out)];
+}
+
+/** gsd-core's per-phase test strategy, as a draft: only where the test audit is on and there is none. */
+function validationDraft(inp: Inputs, d: PlanData): string {
+  const { P } = inp.meta;
+  const threats = threatIds(d, P);
+  const test = testCmd(inp.place.top);
+  const rows = d.plans.flatMap((p) => p.tasks.map((t) => {
+    const cmd = t.checks.map((k) => `\`${k.command.replace(/\|/g, '\\|')}\``).join('<br>');
+    const th = threats.filter((x) => x.task === t.id);
+    return `| ${P}-${p.id}-${(t.id.split('.')[1] ?? '').padStart(2, '0')} | ${p.id} | ${p.wave} | ${requirementsOf([t], inp.items).join(', ') || '—'} | ${th.map((x) => x.id).join(', ') || '—'} | ${th.map((x) => x.mitigation.replace(/\|/g, '\\|')).join('; ') || 'N/A'} | automated | ${cmd} | ${t.files.some((f) => f.change === 'create') ? '❌ made by the task' : '✅'} | ⬜ pending |`;
+  }));
+  const hand = d.plans.flatMap((p) => p.tasks.flatMap((t) => t.by_hand));
+  return `---
+phase: "${P}"
+slug: "${inp.dir.replace(/^[0-9.]+-/, '')}"
+status: draft
+nyquist_compliant: false
+wave_0_complete: false
+created: "${new Date().toISOString().slice(0, 10)}"
+---
+
+# Phase ${P} — Validation Strategy
+
+## Test Infrastructure
+
+| Property | Value |
+|----------|-------|
+| **Full suite command** | ${test === '' ? 'none found' : `\`${test}\``} |
+
+## Per-Task Verification Map
+
+| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
+|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
+${rows.join('\n')}
+
+## Manual-Only Verifications
+
+${hand.length > 0 ? hand.map((h) => `- ${h.replace(/\s+/g, ' ')}`).join('\n') : 'All phase behaviors have automated verification.'}
+`;
+}
+
+// ── 6. into the repo: all of it or nothing ──────────────────────────────────
+
+function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd: Gsd): string {
+  const { top, pd, p: P, n } = inp.place;
+  const rel = inp.place.rel(pd);
+  const PLANNING = ['.planning/ROADMAP.md', '.planning/STATE.md', '.planning/state.json'];
+  const validation = `${rel}/${P}-VALIDATION.md`;
+  const makeValidation = workflowFlag(top, 'nyquist_validation') !== 'false' && !isFile(`${top}/${validation}`);
+  const old = inp.planNames.map((f) => `${rel}/${f}`);
+  const fresh = [...files.keys()].map((f) => `${rel}/${f}`);
+  const gone = old.filter((f) => !fresh.includes(f));
+  const touched = [...new Set([...PLANNING, validation, ...old, ...fresh])];
+  const before = new Map(touched.map((f) => [f, isFile(`${top}/${f}`) ? readFileSync(`${top}/${f}`) : null]));
+  const head = chomp(git(top, ['rev-parse', 'HEAD']).stdout);
+  const undo = (): void => {
+    // the index too (gsd-core stages before it commits); never a commit
+    if (chomp(git(top, ['rev-parse', 'HEAD']).stdout) !== head) return;
+    git(top, ['reset', '-q', '--', ...touched.filter((f) => before.get(f) !== null || git(top, ['ls-files', '--', f]).stdout !== '')]);
+    for (const [f, b] of before) if (b === null) rmSync(`${top}/${f}`, { force: true }); else writeFileSync(`${top}/${f}`, b);
+  };
+  try {
+    const roadmap = roadmapWithPlans(readFileSync(`${top}/.planning/ROADMAP.md`, 'utf8'), n, d.plans.map((p) => ({ file: `${P}-${p.id}-PLAN.md`, title: p.title })));
+    if (roadmap === null) return fail(`phase ${n} has no section in .planning/ROADMAP.md`);
+    for (const f of gone) rmSync(`${top}/${f}`, { force: true });
+    for (const [f, t] of files) writeFileSync(`${pd}/${f}`, t);
+    writeFileSync(`${top}/.planning/ROADMAP.md`, roadmap);
+    if (makeValidation) writeFileSync(`${top}/${validation}`, validationDraft(inp, d));
+    const must = (what: string, args: string[]): Json => {
+      const r = gsd(args);
+      if (!r.ok) fail(`gsd-core: ${what} failed: ${r.words}`);
+      return r.json ?? {};
+    };
+    if (isFile(`${top}/.planning/STATE.md`)) must('state.planned-phase', ['query', 'state.planned-phase', '--phase', P, '--name', inp.title, '--plans', String(files.size)]);
+    must('roadmap.annotate-dependencies', ['query', 'roadmap.annotate-dependencies', P]);
+    if (!a.replan) {
+      const f = flowStep(top, n);
+      if (f.step !== 'review') fail(`the plans are written, but gsdt-flow-next ${n} says ${f.step === '' ? f.words : `step=${f.step}`}, not step=review`);
+    }
+    const dirty = (f: string): boolean => git(top, ['status', '--porcelain', '--', f]).stdout !== '';
+    const add = [...fresh, ...PLANNING, ...(makeValidation ? [validation] : [])].filter((f) => isFile(`${top}/${f}`) && dirty(f));
+    const c = must('commit', ['query', 'commit', `docs(${P}): ${a.replan ? 'fold the plan review into the plans' : 'create phase plan'}`, '--files', ...add, ...(gone.length > 0 ? ['--files-removed', ...gone] : [])]);
+    if (c.committed === true) return 'committed';
+    if (c.skipped === true) return `not committed: ${String(c.reason)}`;
+    return fail(`gsd-core did not commit the plans: ${String(c.reason ?? '')} ${String(c.error ?? '')}`.trim());
+  } catch (e) {
+    undo();
+    throw e;
+  }
+}
+
+// ── the steps ───────────────────────────────────────────────────────────────
+
+const TRIES = 2;
+
+async function plan(a: Args): Promise<number> {
+  const pl = phasePlace(C, a.repo, a.n, '<N>');
+  const { top, pd, p: P, n } = pl;
+  if (a.record !== '' && insideRepo(top, a.record)) usage(`--record: ${a.record} is inside the repo; name a file outside it`);
+  if ((process.env.ANTHROPIC_API_KEY ?? '') !== '' && !a.allowKey) die('ANTHROPIC_API_KEY is set, so every run would be billed to that key. Unset it, or say --allow-api-key');
+  const program = gsdCli();
+  if (program === null) return die(cliMissing());
+  const gsd = gsdRunner(program, top);
+  const want = a.replan ? 'replan' : 'plan';
+  const f0 = flowStep(top, n);
+  if (f0.step !== want) die(f0.step === '' ? `gsdt-flow-next ${n} gives no step: ${f0.words}` : `gsdt-flow-next ${n} says step=${f0.step}, not step=${want}${f0.step === 'replan' ? ' (add --replan)' : ''}`);
+  const names = readdirSync(pd);
+  const plansNow = names.filter((f) => PLAN_RE(P).test(f));
+  if (matchingSummaries(plansNow, names).length > 0) die('a plan of this phase already ran (it has a SUMMARY): this command plans only before the build');
+  if (!a.dry) {
+    const open = git(top, ['status', '--porcelain', '--untracked-files=no', '--', '.planning/ROADMAP.md', '.planning/STATE.md', '.planning/state.json', ...plansNow.map((f) => `${pl.rel(pd)}/${f}`)]).stdout;
+    if (open !== '') die(`uncommitted changes in files this command writes: commit them or put them back first\n${chomp(open)}`);
+  }
+
+  const started = new Date();
+  const recordFile = a.record !== '' ? a.record : path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-${started.toISOString().replace(/[:.]/g, '-')}.json`);
+  const record: Json & { runs: AiRun[] } = {
+    schema: 1, command: 'gsdt-plan', toolkit: gsdVersion(), phase: P, mode: a.replan ? 'replan' : 'plan', dry_run: a.dry, model_asked: a.model === '' ? 'default' : a.model,
+    head: chomp(git(top, ['rev-parse', 'HEAD']).stdout), started: started.toISOString(), ended: null, seconds: null, outcome: 'running', reason: '', runs: [], totals: null, ordered: [], critic: [], answers: [], plans: [], commit: '',
+  };
+  const save = (): void => {
+    const sum = <T extends number>(xs: (T | 'unknown')[]): number | 'unknown' => (xs.includes('unknown') ? 'unknown' : Math.round((xs as number[]).reduce((s, x) => s + x, 0) * 1e6) / 1e6);
+    const tok = (k: 'input' | 'output' | 'cache_read' | 'cache_write'): number | 'unknown' => sum(record.runs.map((r) => (r.tokens === 'unknown' ? 'unknown' : r.tokens[k])));
+    record.totals = { runs: record.runs.length, ai_seconds: sum(record.runs.map((r) => r.seconds)), cost_usd: sum(record.runs.map((r) => r.cost_usd)), tokens: { input: tok('input'), output: tok('output'), cache_read: tok('cache_read'), cache_write: tok('cache_write') } };
+    mkdirSync(path.dirname(recordFile), { recursive: true });
+    writeFileSync(recordFile, `${JSON.stringify(record, null, 2)}\n`);
+  };
+  const close = (outcome: string, reason = ''): void => {
+    const end = new Date();
+    Object.assign(record, { ended: end.toISOString(), seconds: Math.round((end.getTime() - started.getTime()) / 100) / 10, outcome, reason });
+    save();
+  };
+  try {
+    save();
+  } catch (e) {
+    die(`--record: cannot write ${recordFile}: ${(e as Error).message}`);
+  }
+
+  let kill: (() => void) | null = null;
+  const onSignal = (): void => {
+    kill?.();
+    close('stopped', 'stopped by a signal; nothing was changed');
+    process.exit(130);
+  };
+  process.on('SIGINT', onSignal);
+  process.on('SIGTERM', onSignal);
+
+  const ask = async (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen'>): Promise<{ run: AiRun; data: unknown; seen: Seen | null }> => {
+    say(`▶ ${{ planner: 'Claude studies the code and plans', fix: 'the problems go back to the planner', critic: 'a fresh reader looks for what would break', answer: 'the planner answers the findings' }[o.role]}…`);
+    const r = await askClaude({ ...o, cwd: top, model: a.model, timeoutMs: a.minutes * 60_000 }, (k) => { kill = k; });
+    record.runs.push(r.run);
+    save();
+    say(`  ${r.run.result === 'ok' ? '✔' : '✖'} ${Math.round(r.run.seconds)} s, ${r.run.cost_usd === 'unknown' ? 'cost unknown' : `$${r.run.cost_usd.toFixed(2)}`}`);
+    if (r.data === null) fail(`the ${o.role} run gave no plan data: ${r.run.reason}`);
+    return r;
+  };
+
+  try {
+    const inp = collect(pl, a, gsd);
+    say(`Phase ${n}: ${inp.title} — ${inp.items.length} ids to prove${a.replan ? `, ${inp.findings.length} review finding(s)` : ''}`);
+    let session = '';
+    let seen: Seen | null = null;
+    const turn = async (role: AiRun['role'], prompt: string): Promise<{ data: PlanData; run: AiRun }> => {
+      const r = await ask({ role, prompt, schema: role === 'planner' ? PLAN_SCHEMA : REVISION_SCHEMA, resume: session, seen });
+      seen = r.seen;
+      if (r.run.session !== 'unknown') session = r.run.session;
+      return { data: r.data as PlanData, run: r.run };
+    };
+    /** the checks; what is wrong goes back to the same session, at most TRIES times */
+    const settle = async (first: PlanData, run0: AiRun): Promise<{ data: PlanData; files: Map<string, string> }> => {
+      let raw = first;
+      let run = run0;
+      for (let tries = 0; ; tries++) {
+        const { data, ordered } = arrange(raw);
+        record.ordered = ordered;
+        let problems = checkPlan(data, inp.ctx);
+        let files = new Map<string, string>();
+        if (problems.length === 0) {
+          files = renderPlans(data, inp.items, inp.meta);
+          problems = fileProblems(inp, files, gsd);
+        }
+        run.problems = problems;
+        save();
+        if (problems.length === 0) return { data, files };
+        say(`  ${problems.length} problem(s) found by the checks`);
+        const listed = problems.map((x) => `  - ${x}`).join('\n');
+        if (tries === TRIES) fail(`the plan still fails the checks after ${TRIES} tries:\n${listed}`);
+        if (session === '') fail(`the plan fails the checks and Claude named no session to go back to:\n${listed}`);
+        const fixed = await turn('fix', fixPrompt(problems));
+        raw = mergePlan(data, fixed.data);
+        run = fixed.run;
+      }
+    };
+
+    const first = await turn('planner', inp.prompt);
+    let done = await settle(first.data, first.run);
+
+    const critic = await ask({ role: 'critic', prompt: criticPrompt({ n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), plans: [...done.files].map(([f, t]) => `===== ${f} =====\n${t}`).join('\n') }), schema: CRITIC_SCHEMA, resume: '', seen: null });
+    const raw = (critic.data as { findings?: unknown }).findings;
+    const from = a.replan ? inp.findings.length : 0;
+    const found: Finding[] = (Array.isArray(raw) ? (raw as Json[]) : []).slice(0, 12).map((x, i) => ({ id: `F${from + i + 1}`, severity: String(x.severity ?? ''), text: `${String(x.what ?? '')} [${String(x.where ?? '')}]${x.fix ? ` Proposed: ${String(x.fix)}` : ''}` }));
+    record.critic = found;
+    if (found.length > 0) {
+      say(`  ${found.length} finding(s)`);
+      inp.ctx.ask.push(...found.map((f) => f.id));
+      const answered = await turn('answer', answerPrompt(found));
+      done = await settle(mergePlan(done.data, answered.data), answered.run);
+    }
+    record.answers = done.data.answers;
+    record.plan = done.data;
+    record.plans = [...done.files.keys()];
+
+    if (a.dry) {
+      const out = `${recordFile.replace(/\.json$/, '')}-plans`;
+      rmSync(out, { recursive: true, force: true });
+      mkdirSync(out, { recursive: true });
+      for (const [f, t] of done.files) writeFileSync(`${out}/${f}`, t);
+      record.plans_dir = out;
+      close('dry-run');
+      say(`✔ dry run: ${done.files.size} plan(s) in ${out}; the repo is as it was`);
+      say(`  record: ${recordFile}`);
+      return 0;
+    }
+    record.commit = land(inp, done.data, done.files, a, gsd);
+    const next = flowStep(top, n);
+    if (record.commit === 'committed' && (next.step === 'plan' || next.step === 'replan')) {
+      const why = `the plans are committed, but gsdt-flow-next ${n} still says step=${next.step}`;
+      close('planned-but-open', why);
+      err(`✖ gsdt-plan: ${why}\n  record: ${recordFile}\n`);
+      return 1;
+    }
+    close('planned');
+    say(`✔ ${done.files.size} plan(s) ${String(record.commit)}: ${[...done.files.keys()].join(', ')}`);
+    say(`  record: ${recordFile}`);
+    say(next.step === '' ? `  gsdt-flow-next ${n} gives no step: ${next.words}` : `  next: step=${next.step} (gsdt-flow-next ${n})`);
+    return 0;
+  } catch (e) {
+    if (!(e instanceof Failed)) {
+      close('failed', `an error in gsdt-plan: ${(e as Error).message}`);
+      throw e;
+    }
+    close('failed', e.message);
+    err(`✖ gsdt-plan: no plan for phase ${n}: ${e.message}\n  record: ${recordFile}\n`);
+    return 1;
+  } finally {
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
+  }
+}
+
+export function main(argv: string[]): number | Promise<number> {
+  if (argv.includes('-h') || argv.includes('--help')) {
+    say(HELP.trim());
+    return 0;
+  }
+  const r = runCli(() => plan(parse(argv)));
+  // runCli catches only what a synchronous body throws
+  return r instanceof Promise ? r.catch((e: unknown) => runCli(() => { throw e; })) : r;
+}

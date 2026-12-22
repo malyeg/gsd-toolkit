@@ -1,0 +1,950 @@
+// src/planner.ts — gsdt-plan's engine (EXPERIMENTAL). Code runs the steps of planning a phase; the AI does
+// small bounded jobs with short prompts and returns data, never files:
+//   what the phase must prove (phaseItems) → the planner's prompt (plannerPrompt) → the plan as data
+//   (PLAN_SCHEMA) → the checks in code (arrange, checkPlan) → only the problems go back (fixPrompt,
+//   mergePlan) → one fresh critic (criticPrompt) → the PLAN.md files (renderPlans, roadmapWithPlans).
+// Nothing here knows a language, a framework or a project. src/commands/plan.ts holds the order of the
+// steps, git, gsd-core and what is written where. Tests: tests/ts/p21-planner.test.ts.
+import { readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { chomp, eolOf, git, lf, toEol } from './common.ts';
+import { specExamples } from './domain.ts';
+import { normalizePath, spawnX } from './spawn.ts';
+
+// ── the plan as data ────────────────────────────────────────────────────────
+
+export type PlanFile = { path: string; change: string; what: string };
+export type PlanTask = {
+  id: string; name: string; files: PlanFile[]; read_first: string[]; test_first: string; action: string; creates: string[];
+  proves: { ids: string[]; by: string }[]; checks: { command: string; fails_when: string }[]; done: string[]; by_hand: string[];
+};
+export type OnePlan = {
+  id: string; title: string; objective: string; depends_on: string[]; truths: string[];
+  links: { from: string; to: string; via: string }[]; tasks: PlanTask[]; wave: number;
+};
+export type Risk = { id: string; kind: string; finding: string; where: string; task: string; dismissed: string };
+export type Threat = { boundary: string; category: string; component: string; severity: string; mitigation: string; task: string; accepted: string };
+export type NewPackage = { name: string; manager: string; why: string; task: string };
+export type Answer = { finding: string; real: boolean; how: string; task: string };
+export type PlanData = {
+  plans: OnePlan[]; risks: Risk[]; threats: Threat[]; new_packages: NewPackage[]; assumptions: string[]; out_of_scope: string[];
+  answers: Answer[]; drop_plans?: string[];
+  /** what was not of the right type (set by arrange) */
+  shape?: string[];
+};
+export type Finding = { id: string; severity: string; text: string };
+
+const S = { type: 'string' } as const;
+const list = (items: unknown): object => ({ type: 'array', items });
+const obj = (properties: Record<string, unknown>): object => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const say = (description: string): object => ({ type: 'string', description });
+
+const PLAN_PROPS = {
+  plans: list(obj({
+    id: say('"1", "2", …'),
+    title: say('one line for the roadmap: what this plan delivers'),
+    objective: say('what a user or caller can do after it, and why'),
+    depends_on: list(S),
+    truths: { ...list(S), description: '2 to 6 things anyone can observe when the plan is done, with real values' },
+    links: { ...list(obj({ from: say('file'), to: say('file'), via: S })), description: 'the connections that break first: 0 to 5' },
+    tasks: list(obj({
+      id: say('"1.1", "1.2", …'),
+      name: S,
+      files: list(obj({ path: say('from the repo root'), change: { type: 'string', enum: ['create', 'modify', 'delete'] }, what: say('what this file gets') })),
+      read_first: { ...list(S), description: 'other files the builder must read before the change' },
+      test_first: say('the failing tests to write first: names, inputs, expected values, and why they fail today; "none: <why>" when no behaviour changes'),
+      action: say('the change: exact names, signatures, values, messages, edge cases, what to leave alone and why; no code block'),
+      creates: { ...list(S), description: 'new functions, types, flags, tables, routes' },
+      proves: list(obj({ ids: list(S), by: say('the test or check that proves these ids, by name') })),
+      checks: list(obj({ command: say('runs from the repo root, ends by itself, exits non-zero on failure'), fails_when: say('the signal in its output or exit code') })),
+      done: { ...list(S), description: '1 to 5 facts that can be checked' },
+      by_hand: { ...list(S), description: 'only what no command can check' },
+    })),
+  })),
+  risks: list(obj({
+    id: say('"R1", "R2", …'),
+    kind: { type: 'string', enum: ['caller', 'duplicated-rule', 'stored-data', 'permission', 'test-must-change', 'fact-must-change', 'other'] },
+    finding: say('what in the code as it is now would break, disagree or be missed'),
+    where: say('path:line, path:line'),
+    task: say('the id of the task that handles it, or ""'),
+    dismissed: say('why no task is needed, or ""'),
+  })),
+  threats: list(obj({
+    boundary: S,
+    category: { type: 'string', enum: ['Spoofing', 'Tampering', 'Repudiation', 'Information disclosure', 'Denial of service', 'Elevation of privilege'] },
+    component: S,
+    severity: { type: 'string', enum: ['critical', 'high', 'medium', 'low'] },
+    mitigation: S,
+    task: say('the task that does it, or ""'),
+    accepted: say('why it is accepted without a task, or ""'),
+  })),
+  new_packages: list(obj({ name: S, manager: S, why: S, task: S })),
+  assumptions: { ...list(S), description: 'where the spec leaves a choice open: the smallest reading, which this plan takes' },
+  out_of_scope: list(S),
+  answers: { ...list(obj({ finding: say('its id'), real: { type: 'boolean' }, how: say('what changed in the plan, or why the finding is not real'), task: say('the task that handles it, or ""') })), description: 'one per finding you were given; [] when you were given none' },
+};
+export const PLAN_SCHEMA = obj(PLAN_PROPS);
+export const REVISION_SCHEMA = obj({ ...PLAN_PROPS, drop_plans: { ...list(S), description: 'ids of plans that go away' } });
+export const CRITIC_SCHEMA = obj({
+  findings: list(obj({ what: say('what breaks, is missed or is wrong, with the case that shows it'), where: say('path:line in the code, or the id in the spec'), severity: { type: 'string', enum: ['high', 'medium', 'low'] }, fix: say('the smallest change to the plan') })),
+});
+
+// ── what the phase must prove ───────────────────────────────────────────────
+
+export type Item = { id: string; kind: 'requirement' | 'example' | 'decision' | 'criterion' | 'edge' | 'must-not' | 'walk'; text: string; backstop?: boolean; verification?: string; open?: boolean };
+
+const same = (a: string, b: string): boolean => a.replace(/^0+(?=\d)/, '') === b.replace(/^0+(?=\d)/, '');
+
+/** The lines of `### Phase N: …` up to the next heading of its level or above: [first, end) line numbers. */
+function phaseSection(lines: string[], n: string): [number, number] | null {
+  const from = lines.findIndex((l) => {
+    const m = /^#{2,4} Phase (\d+(?:\.\d+)?)\s*[:—–-]/.exec(l);
+    return m !== null && same(m[1] as string, n);
+  });
+  if (from < 0) return null;
+  const level = (/^#+/.exec(lines[from] as string) as RegExpExecArray)[0].length;
+  let to = from + 1;
+  while (to < lines.length && !new RegExp(`^#{1,${level}} `).test(lines[to] as string)) to++;
+  return [from, to];
+}
+export function roadmapSection(text: string, n: string): string {
+  const ls = lf(text).split('\n');
+  const s = phaseSection(ls, n);
+  return s === null ? '' : ls.slice(s[0], s[1]).join('\n').trim();
+}
+
+/** The body of a `## <title>` section ('' when there is none). */
+function section(text: string, title: RegExp): string {
+  const ls = lf(text).split('\n');
+  const from = ls.findIndex((l) => /^##\s/.test(l) && title.test(l));
+  if (from < 0) return '';
+  let to = from + 1;
+  while (to < ls.length && !/^##?\s/.test(ls[to] as string)) to++;
+  return ls.slice(from + 1, to).join('\n');
+}
+const cells = (l: string): string[] => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
+/** The tables of a text, as header + rows. */
+function tables(text: string): { head: string[]; rows: string[][] }[] {
+  const out: { head: string[]; rows: string[][] }[] = [];
+  const ls = lf(text).split('\n');
+  for (let i = 0; i + 1 < ls.length; i++) {
+    if (!/^\s*\|/.test(ls[i] as string) || !/^\s*\|[\s:|-]+\|?\s*$/.test(ls[i + 1] as string)) continue;
+    const t = { head: cells(ls[i] as string), rows: [] as string[][] };
+    for (i += 2; i < ls.length && /^\s*\|/.test(ls[i] as string); i++) t.rows.push(cells(ls[i] as string));
+    out.push(t);
+  }
+  return out;
+}
+const flat = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/** The decisions of CONTEXT.md the plan is held to: `- **D-01:** …`, not the informational or discretion ones. */
+function decisions(context: string): Item[] {
+  const block = /<decisions>([\s\S]*?)<\/decisions>/.exec(lf(context))?.[1] ?? '';
+  const out: Item[] = [];
+  let free = false;
+  let cur: Item | null = null;
+  for (const l of block.split('\n')) {
+    if (/^#+\s/.test(l)) free = /discretion/i.test(l);
+    const m = /^\s*[-*]\s+\*\*(D-?[A-Za-z0-9]*-?\d+)\b([^*]*)\*\*(.*)$/.exec(l);
+    if (m) {
+      cur = null;
+      if (free || /\[(informational|discretion)\]/i.test(m[2] as string)) continue;
+      cur = { id: m[1] as string, kind: 'decision', text: flat(`${(m[2] as string).replace(/^[\s:—–-]+|:\s*$/g, '')} ${(m[3] as string).replace(/^[\s:—–-]+/, '')}`) };
+      out.push(cur);
+    } else if (cur !== null && /^\s+\S/.test(l)) cur.text = flat(`${cur.text} ${l}`);
+    else if (l.trim() !== '') cur = null;
+  }
+  return out;
+}
+
+/**
+ * Every id a plan of this phase has to prove. Requirements (the ROADMAP's line, with the text of
+ * REQUIREMENTS.md), worked examples, decisions and the owner's walks carry their own ids; a SPEC's
+ * acceptance criteria, edges and must-nots get one here (`AC#1`, `EDGE#1`, `NOT#1`: the `#` never meets a
+ * project's own ids). A SPEC with no criteria: the ROADMAP's success criteria (`SC#1`).
+ */
+export function phaseItems(o: { n: string; roadmap: string; requirements: string; spec: string; context: string; layout: string }): Item[] {
+  const out: Item[] = [];
+  const add = (i: Item): void => {
+    if (!out.some((x) => x.id === i.id)) out.push(i);
+  };
+  const sec = roadmapSection(o.roadmap, o.n);
+  const reqLine = /^\s*\*\*Requirements\*{0,2}\s*:\*{0,2}(.*)$/im.exec(sec)?.[1] ?? '';
+  for (const id of reqLine.match(/\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+[a-z]?\b/g) ?? []) {
+    const re = new RegExp(`^\\s*[-*]\\s+(?:\\[[ xX]\\]\\s+)?\\*\\*${id}\\*{0,2}\\s*[:—–-]*\\*{0,2}\\s*(.*)$`, 'm');
+    add({ id, kind: 'requirement', text: flat(re.exec(lf(o.requirements))?.[1] ?? '') });
+  }
+  for (const e of specExamples(o.spec)) add({ id: e.id, kind: 'example', text: e.text });
+  for (const d of decisions(o.context)) add(d);
+  const bullets = (text: string, re: RegExp): string[] => {
+    const got: string[] = [];
+    let on = false;
+    for (const l of text.split('\n')) {
+      const m = re.exec(l);
+      if (m) got.push(m[1] as string);
+      else if (on && /^\s{2,}\S/.test(l)) got[got.length - 1] += ` ${l.trim()}`;
+      on = m !== null || (on && /^\s{2,}\S/.test(l));
+    }
+    return got.map(flat).filter((x) => x !== '');
+  };
+  const ac = bullets(section(o.spec, /^##\s+Acceptance Criteria/i), /^\s{0,3}(?:[-*]|\d+\.)\s+(?:\[[ xX]\]\s+)?(.+)$/);
+  ac.forEach((text, i) => add({ id: `AC#${i + 1}`, kind: 'criterion', text }));
+  if (ac.length === 0) {
+    const sc = sec.split(/^\s*\*\*Success Criteria\*\*.*$/im)[1]?.split(/^\s*\*\*/m)[0] ?? '';
+    bullets(sc, /^\s{0,3}(?:[-*]|\d+\.)\s+(.+)$/).forEach((text, i) => add({ id: `SC#${i + 1}`, kind: 'criterion', text }));
+  }
+  const col = (h: string[], re: RegExp): number => h.findIndex((x) => re.test(x));
+  let k = 0;
+  for (const t of tables(section(o.spec, /^##\s+Edge Coverage/i))) {
+    const st = col(t.head, /^status/i), why = col(t.head, /resolution|reason/i);
+    for (const r of t.rows) {
+      const s = r[st] ?? '';
+      if (/dismiss/i.test(s)) continue;
+      add({ id: `EDGE#${++k}`, kind: 'edge', text: flat(`${r[0] ?? ''}: ${r[why] ?? ''}`), ...(/backstop/i.test(s) ? { backstop: true } : {}), ...(/unresolved/i.test(s) ? { open: true } : {}) });
+    }
+  }
+  k = 0;
+  for (const t of tables(section(o.spec, /^##\s+Prohibitions/i))) {
+    const st = col(t.head, /^status/i), why = col(t.head, /verification|reason/i);
+    for (const r of t.rows) {
+      const s = r[st] ?? '';
+      if (/dismiss/i.test(s)) continue;
+      add({ id: `NOT#${++k}`, kind: 'must-not', text: flat(r[0] ?? ''), verification: /judg/i.test(r[why] ?? '') ? 'judgment' : 'test', ...(/unresolved/i.test(s) ? { open: true } : {}) });
+    }
+  }
+  for (const m of lf(o.layout).matchAll(/^###\s+(T\d+)\s*:\s*(.*)$/gm)) add({ id: m[1] as string, kind: 'walk', text: flat(m[2] as string) });
+  return out;
+}
+
+// ── facts about the repo ────────────────────────────────────────────────────
+
+export type RepoFacts = {
+  files: string[];
+  exists: (p: string) => boolean;
+  /** the number of lines, null when it is no text file */
+  lines: (p: string) => number | null;
+  ignored: (p: string) => boolean;
+  /** the scripts of the root package.json; null = there is none */
+  scripts: Set<string> | null;
+};
+export function repoFacts(top: string): RepoFacts {
+  const files = git(top, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).stdout.split('\0').filter((f) => f !== '');
+  const set = new Set(files);
+  for (const f of files) for (let d = path.posix.dirname(f); d !== '.' && !set.has(d); d = path.posix.dirname(d)) set.add(d);
+  let scripts: Set<string> | null = null;
+  try {
+    scripts = new Set(Object.keys((JSON.parse(readFileSync(`${top}/package.json`, 'utf8')) as { scripts?: object }).scripts ?? {}));
+  } catch {
+    // no package.json: nothing to check a script name against
+  }
+  return {
+    files,
+    scripts,
+    exists: (p) => set.has(p.replace(/\/$/, '')),
+    lines: (p) => {
+      try {
+        const t = readFileSync(`${top}/${p}`);
+        return t.includes(0) ? null : t.toString('utf8').replace(/\n$/, '').split('\n').length;
+      } catch {
+        return null;
+      }
+    },
+    ignored: (p) => git(top, ['check-ignore', '-q', '--no-index', '--', p]).status === 0,
+  };
+}
+
+// ── normal form, order, merge ───────────────────────────────────────────────
+
+const pid = (s: string): string => {
+  const m = /^(?:.*-)?0*(\d+)$/.exec(s.trim());
+  return m ? (m[1] as string).padStart(2, '0') : s.trim();
+};
+const tid = (s: string): string => {
+  const m = /^(?:task\s+)?(\S+)\.0*(\d+)$/i.exec(s.trim());
+  return m ? `${pid(m[1] as string)}.${m[2]}` : s.trim();
+};
+
+/** The data in its exact types: what is missing or of another type becomes empty and is named in `shape`. */
+function normal(d0: unknown): PlanData {
+  const shape: string[] = [];
+  const rec = (v: unknown, at: string): Record<string, unknown> => {
+    if (v !== null && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
+    shape.push(`${at} is not an object`);
+    return {};
+  };
+  const str = (o: Record<string, unknown>, k: string): string => (typeof o[k] === 'string' ? (o[k] as string) : typeof o[k] === 'number' ? String(o[k]) : '');
+  const arr = <T>(o: Record<string, unknown>, k: string, at: string, f: (v: unknown, i: string) => T): T[] => {
+    const v = o[k];
+    if (Array.isArray(v)) return v.map((x, i) => f(x, `${at}${k}[${i}]`));
+    if (v !== undefined) shape.push(`${at}${k} is not a list`);
+    return [];
+  };
+  const text = (v: unknown, at: string): string => {
+    if (typeof v !== 'string') shape.push(`${at} is not text`);
+    return typeof v === 'string' ? v : '';
+  };
+  const d = rec(d0, 'the answer');
+  const out: PlanData = {
+    plans: arr(d, 'plans', '', (v, at) => {
+      const p = rec(v, at);
+      return {
+        id: pid(str(p, 'id')), title: flat(str(p, 'title')), objective: str(p, 'objective').trim(),
+        depends_on: [...new Set(arr(p, 'depends_on', `${at}.`, text).map(pid))], truths: arr(p, 'truths', `${at}.`, text).map(flat),
+        links: arr(p, 'links', `${at}.`, (x, a) => { const l = rec(x, a); return { from: str(l, 'from').trim(), to: str(l, 'to').trim(), via: flat(str(l, 'via')) }; }),
+        wave: 0,
+        tasks: arr(p, 'tasks', `${at}.`, (x, a) => {
+          const t = rec(x, a);
+          return {
+            id: tid(str(t, 'id')), name: flat(str(t, 'name')),
+            files: arr(t, 'files', `${a}.`, (y, b) => { const f = rec(y, b); return { path: str(f, 'path').trim().replace(/^\.\//, ''), change: str(f, 'change'), what: flat(str(f, 'what')) }; }),
+            read_first: arr(t, 'read_first', `${a}.`, text).map((s) => s.trim().replace(/^\.\//, '')), test_first: str(t, 'test_first').trim(), action: str(t, 'action').trim(),
+            creates: arr(t, 'creates', `${a}.`, text).map(flat),
+            proves: arr(t, 'proves', `${a}.`, (y, b) => { const q = rec(y, b); return { ids: arr(q, 'ids', `${b}.`, text).map((s) => s.trim()), by: flat(str(q, 'by')) }; }),
+            checks: arr(t, 'checks', `${a}.`, (y, b) => { const q = rec(y, b); return { command: str(q, 'command').trim(), fails_when: flat(str(q, 'fails_when')) }; }),
+            done: arr(t, 'done', `${a}.`, text).map(flat), by_hand: arr(t, 'by_hand', `${a}.`, text).map(flat),
+          };
+        }),
+      };
+    }),
+    risks: arr(d, 'risks', '', (v, at) => { const r = rec(v, at); return { id: str(r, 'id').trim(), kind: str(r, 'kind'), finding: flat(str(r, 'finding')), where: flat(str(r, 'where')), task: tid(str(r, 'task')), dismissed: flat(str(r, 'dismissed')) }; }),
+    threats: arr(d, 'threats', '', (v, at) => { const r = rec(v, at); return { boundary: flat(str(r, 'boundary')), category: str(r, 'category'), component: flat(str(r, 'component')), severity: str(r, 'severity'), mitigation: flat(str(r, 'mitigation')), task: tid(str(r, 'task')), accepted: flat(str(r, 'accepted')) }; }),
+    new_packages: arr(d, 'new_packages', '', (v, at) => { const r = rec(v, at); return { name: str(r, 'name').trim(), manager: str(r, 'manager').trim(), why: flat(str(r, 'why')), task: tid(str(r, 'task')) }; }),
+    assumptions: arr(d, 'assumptions', '', text).map(flat),
+    out_of_scope: arr(d, 'out_of_scope', '', text).map(flat),
+    answers: arr(d, 'answers', '', (v, at) => { const r = rec(v, at); return { finding: str(r, 'finding').trim(), real: r.real === true, how: flat(str(r, 'how')), task: tid(str(r, 'task')) }; }),
+  };
+  if (d.drop_plans !== undefined) out.drop_plans = arr(d, 'drop_plans', '', text).map(pid);
+  if (shape.length > 0) out.shape = shape;
+  return out;
+}
+
+const changed = (p: OnePlan): string[] => [...new Set(p.tasks.flatMap((t) => t.files.map((f) => f.path)))];
+
+/** Waves by the longest way through depends_on; a plan in a circle keeps wave 0 (checkPlan names it). */
+function waves(plans: OnePlan[]): void {
+  for (const p of plans) p.wave = 0;
+  for (let turn = 0; turn <= plans.length; turn++) {
+    for (const p of plans) {
+      const deps = p.depends_on.map((id) => plans.find((x) => x.id === id)).filter((x) => x !== undefined);
+      if (p.wave === 0 && deps.every((x) => x.wave > 0)) p.wave = 1 + Math.max(0, ...deps.map((x) => x.wave));
+    }
+  }
+}
+
+/**
+ * The plan in its normal form, with waves. Two plans of one wave that change the same file cannot run side
+ * by side: the later one is made to wait for the earlier one here (no AI turn for what code can settle);
+ * `ordered` says which.
+ */
+export function arrange(d: PlanData): { data: PlanData; ordered: string[] } {
+  const data = normal(d);
+  const ordered: string[] = [];
+  for (;;) {
+    waves(data.plans);
+    let hit = false;
+    for (let j = 1; j < data.plans.length && !hit; j++) {
+      for (let i = 0; i < j && !hit; i++) {
+        const a = data.plans[i] as OnePlan, b = data.plans[j] as OnePlan;
+        if (a.wave === 0 || a.wave !== b.wave || a.id === b.id) continue;
+        const f = changed(a).find((x) => changed(b).includes(x));
+        if (f === undefined) continue;
+        b.depends_on.push(a.id);
+        ordered.push(`${b.id} after ${a.id} (both change ${f})`);
+        hit = true;
+      }
+    }
+    if (!hit) return { data, ordered };
+  }
+}
+
+/** A revision over the plan it revises: plans and risks by id; an empty list = unchanged. */
+export function mergePlan(prev: PlanData, rev0: PlanData): PlanData {
+  const rev = normal(rev0);
+  const over = <T>(a: T[], b: T[], key: (x: T) => string): T[] => [...a.map((x) => b.find((y) => key(y) === key(x)) ?? x), ...b.filter((y) => !a.some((x) => key(x) === key(y)))];
+  const drop = new Set(rev.drop_plans ?? []);
+  const plans = over(prev.plans, rev.plans, (p) => p.id).filter((p) => !drop.has(p.id) || rev.plans.some((x) => x.id === p.id)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const whole = <T>(a: T[], b: T[]): T[] => (b.length > 0 ? b : a);
+  const out: PlanData = {
+    plans,
+    risks: over(prev.risks, rev.risks, (r) => r.id),
+    threats: whole(prev.threats, rev.threats),
+    new_packages: whole(prev.new_packages, rev.new_packages),
+    assumptions: whole(prev.assumptions, rev.assumptions),
+    out_of_scope: whole(prev.out_of_scope, rev.out_of_scope),
+    answers: over(prev.answers, rev.answers, (a) => a.finding),
+  };
+  if (rev.shape !== undefined) out.shape = rev.shape;
+  return out;
+}
+
+// ── the checks in code ──────────────────────────────────────────────────────
+
+export type PlanCtx = Omit<RepoFacts, 'files'> & {
+  items: Item[]; tdd: boolean; security: boolean;
+  /** the ids of the findings this answer must answer */
+  ask: string[];
+};
+export const MAX = { plans: 9, tasks: 4, files: 12, action: 6000 };
+const HOLLOW = /^(tbd|todo|n\/?a|none|unknown|manual(ly)?|missing\b.*|\?|-)?\.?$/i;
+
+/** Paths a command names that must be there for it to run: bare words with a folder and an extension. */
+function commandPaths(command: string): string[] {
+  if (/(^|\s)(cd|pushd)\s|--prefix\b|--workspace\b|--filter\b|(^|\s)-C\s/.test(command)) return []; // another base folder
+  const bare = command.replace(/'[^']*'|"[^"]*"/g, ' ').replace(/(?:\d?>>?|\s(?:-o|--out(?:put)?(?:-file)?|--outfile)[ =])\s*\S+/g, ' ');
+  return bare.split(/[\s;&|()=,]+/).map((w) => w.replace(/^\.\//, '').replace(/(::|:\d).*$/, '').replace(/#.*$/, '')).filter((w) => /^[\w@.-]+(\/[\w@.[\]-]+)+\.\w+$/.test(w) && !w.startsWith('..'));
+}
+
+/** Everything wrong with a plan, in words that say what to change. [] = it passed. Takes arrange()'s data. */
+export function checkPlan(d: PlanData, c: PlanCtx): string[] {
+  const out: string[] = [];
+  const bad = (s: string): void => {
+    if (!out.includes(s)) out.push(s);
+  };
+  for (const s of d.shape ?? []) bad(s);
+  if (d.plans.length === 0) bad('there is no plan');
+  if (d.plans.length > MAX.plans) bad(`${d.plans.length} plans: the most is ${MAX.plans}; join them, or say in assumptions which part of the phase does not fit`);
+  const all = d.plans.flatMap((p) => p.tasks.map((t) => ({ p, t })));
+  const taskIds = new Set<string>();
+  const known = (id: string): boolean => all.some((x) => x.t.id === id);
+
+  // the order: what runs surely before what
+  const byId = new Map(d.plans.map((p) => [p.id, p]));
+  const needs = (p: OnePlan, seen = new Set<string>()): Set<string> => {
+    for (const id of p.depends_on) if (!seen.has(id) && byId.has(id)) { seen.add(id); needs(byId.get(id) as OnePlan, seen); }
+    return seen;
+  };
+  const makers = new Map<string, { p: OnePlan; i: number; id: string }[]>();
+  const gone = new Map<string, { p: OnePlan; i: number; id: string }[]>();
+  for (const p of d.plans) p.tasks.forEach((t, i) => t.files.forEach((f) => {
+    const m = f.change === 'create' ? makers : f.change === 'delete' ? gone : null;
+    if (m !== null) m.set(f.path, [...(m.get(f.path) ?? []), { p, i, id: t.id }]);
+  }));
+  /** made by this task (own), or by one that surely ran before it */
+  const madeBy = (file: string, p: OnePlan, i: number, own: boolean): boolean =>
+    (makers.get(file) ?? []).some((m) => (m.p === p ? m.i < i || (own && m.i === i) : needs(p).has(m.p.id)));
+
+  const seenPlans = new Set<string>();
+  for (const p of d.plans) {
+    const at = `plan ${p.id}`;
+    if (!/^\d\d+$/.test(p.id)) bad(`${at}: the id must be a number ("1", "2", …)`);
+    if (seenPlans.has(p.id)) bad(`${at}: the id is used twice`);
+    seenPlans.add(p.id);
+    if (p.title === '') bad(`${at}: no title`);
+    if (p.objective === '') bad(`${at}: no objective`);
+    if (p.truths.filter((t) => t !== '').length === 0) bad(`${at}: no truth: say what anyone can observe when it is done`);
+    if (p.tasks.length === 0) bad(`${at}: no task`);
+    if (p.tasks.length > MAX.tasks) bad(`${at}: ${p.tasks.length} tasks: the most is ${MAX.tasks}; split the plan or join tasks`);
+    for (const id of p.depends_on) if (!byId.has(id) || id === p.id) bad(`${at}: depends_on names ${id}, which is ${id === p.id ? 'itself' : 'no plan here'}`);
+    if (needs(p).has(p.id)) bad(`${at}: depends_on goes round in a circle`);
+    if (c.items.some((i) => i.kind === 'requirement') && !p.tasks.some((t) => t.proves.some((q) => q.ids.some((id) => c.items.some((i) => i.kind === 'requirement' && i.id === id))))) {
+      bad(`${at}: no task proves a requirement id: name the one it serves, or fold the plan into another`);
+    }
+    for (const l of p.links) for (const f of [l.from, l.to]) if (!c.exists(f) && !makers.has(f)) bad(`${at}: links names ${f}, which does not exist and no task creates (files only; symbols go in via)`);
+    p.tasks.forEach((t, i) => {
+      const w = `task ${t.id === '' ? `${p.id}.${i + 1}` : t.id}`;
+      if (!new RegExp(`^${p.id}\\.\\d+$`).test(t.id)) bad(`${w}: the id must be ${Number(p.id) || p.id}.<number>`);
+      if (taskIds.has(t.id)) bad(`${w}: the id is used twice`);
+      taskIds.add(t.id);
+      if (t.name === '') bad(`${w}: no name`);
+      if (t.files.length === 0) bad(`${w}: no file`);
+      if (t.files.length > MAX.files) bad(`${w}: ${t.files.length} files: the most is ${MAX.files}; split the task`);
+      for (const f of t.files) {
+        if (f.path === '' || f.path.startsWith('/') || /^[A-Za-z]:|\\|[*?]|\/$/.test(f.path) || f.path.split('/').some((x) => x === '..' || x === '.git')) {
+          bad(`${w}: "${f.path}" is not a path of one file from the repo root`);
+          continue;
+        }
+        if (/^\.planning\/(phases\/|(ROADMAP|STATE|REQUIREMENTS)\.md|state\.json)/.test(f.path)) bad(`${w}: ${f.path} is kept by the workflow, not by a task`);
+        const before = madeBy(f.path, p, i, false);
+        if (f.change === 'create') {
+          if (c.exists(f.path) && !(gone.get(f.path) ?? []).some((m) => m.p === p && m.i < i)) bad(`${w}: ${f.path} already exists: use "modify"`);
+          else if ((makers.get(f.path) ?? []).length > 1 && before) bad(`${w}: ${f.path} is created twice: use "modify" here`);
+          else if (c.ignored(f.path)) bad(`${w}: ${f.path} is ignored by git, so the change would be lost`);
+        } else if (f.change === 'modify' || f.change === 'delete') {
+          if (!c.exists(f.path) && !before) bad(`${w}: ${f.path} does not exist${makers.has(f.path) ? ' yet: the plan that creates it does not surely run before (depends_on)' : ': check the path, or use "create"'}`);
+        } else bad(`${w}: ${f.path}: change must be create, modify or delete`);
+      }
+      for (const f of t.read_first) if (!c.exists(f) && !madeBy(f, p, i, false)) bad(`${w}: read_first names ${f}, which does not exist`);
+      if (t.action.length < 60) bad(`${w}: the action is too short to build from: name the exact change`);
+      if (t.action.length > MAX.action) bad(`${w}: the action is too long (${t.action.length} characters, the most is ${MAX.action}): split the task or say less`);
+      if (/```|~~~/.test(`${t.action}\n${t.test_first}`)) bad(`${w}: a code block: say the change in words with exact names`);
+      const hole = /\b(TODO|TBD|FIXME)\b|\?\?\?/.exec(t.action);
+      if (hole) bad(`${w}: the action still says ${hole[0]}: decide it, and write the choice in assumptions`);
+      if (c.tdd && t.test_first === '') bad(`${w}: test_first is empty: say which failing test comes first, or "none: <why>"`);
+      if (t.done.filter((x) => x !== '').length === 0) bad(`${w}: done is empty`);
+      for (const q of t.proves) {
+        if (q.ids.length > 0 && (q.by.length < 5 || HOLLOW.test(q.by))) bad(`${w}: proves ${q.ids.join(', ')} by nothing: name the test or check`);
+        for (const id of q.ids) if (!c.items.some((x) => x.id === id)) bad(`${w}: proves ${id}, which is not one of the ids of this phase`);
+      }
+      if (t.checks.length === 0) bad(`${w}: no check: give a command that proves it`);
+      for (const k of t.checks) {
+        const cmd = k.command;
+        if (HOLLOW.test(cmd) || /^missing\b/i.test(cmd) || /^[A-Z][a-z]+(\s+[a-z]+){2,}[.]?$/.test(cmd)) {
+          bad(`${w}: "${cmd}" is not a runnable command`);
+          continue;
+        }
+        if (/\s--watch(All)?\b(?!=false)/.test(cmd)) bad(`${w}: "${cmd}" never ends (watch mode)`);
+        for (const f of commandPaths(cmd)) if (!c.exists(f) && !madeBy(f, p, i, true) && !c.ignored(f)) bad(`${w}: the check "${cmd}" names ${f}, which does not exist and no task creates before it`);
+        if (c.scripts !== null && !all.some((x) => x.t.files.some((f) => f.path === 'package.json')) && !/--prefix|--workspace|--filter|\s-[wC]\s|(^|\s)cd\s/.test(cmd)) {
+          for (const m of cmd.matchAll(/(?:^|[\s;&|(])(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+([\w:.-]+)|(test)\b)/g)) {
+            const s = (m[1] ?? m[2]) as string;
+            if (!c.scripts.has(s)) bad(`${w}: the check "${cmd}" runs the script "${s}", which package.json does not have`);
+          }
+        }
+        if (HOLLOW.test(k.fails_when) || /^(the |a )?(command|test|tests|check|it|error|an error)\s*(fails?|occurs?|does(n't| not) work)?\.?$/i.test(k.fails_when)) bad(`${w}: fails_when of "${cmd}" must name the signal (an exit code, a line of output)`);
+      }
+    });
+  }
+
+  for (const i of c.items) {
+    if (!all.some(({ t }) => t.proves.some((q) => q.ids.includes(i.id)))) bad(`${i.id} (${i.text.length > 90 ? `${i.text.slice(0, 90)}…` : i.text}): no task proves it`);
+  }
+
+  const risks = new Set<string>();
+  for (const r of d.risks) {
+    const w = `risk ${r.id}`;
+    if (r.id === '' || risks.has(r.id)) bad(`${w}: every risk needs its own id`);
+    risks.add(r.id);
+    if (r.finding === '') bad(`${w}: no finding`);
+    if (r.task !== '' && !known(r.task)) bad(`${w}: task ${r.task} does not exist`);
+    if (r.task === '' && r.dismissed.length < 15) bad(`${w}: name the task that handles it, or a real reason why none is needed`);
+    if (r.where === '') bad(`${w}: where is empty: give path:line`);
+    for (const x of r.where.split(/[,;]\s*|\s+and\s+/).map((y) => y.trim()).filter((y) => y !== '')) {
+      const m = /^[`(]*([^\s`:()]+)(?::(\d+)(?:[-–](\d+))?)?/.exec(x);
+      if (/^\d+([-–]\d+)?$/.test(x)) continue; // "a.ts:3, 9": another line of the same file
+      const f = m?.[1] ?? '';
+      if (!c.exists(f)) {
+        bad(`${w}: where names ${x}: there is no file ${f}`);
+        continue;
+      }
+      const n = c.lines(f), last = Number(m?.[3] ?? m?.[2] ?? 0);
+      if (n !== null && last > n) bad(`${w}: where names ${f}:${last}, but the file has ${n} lines`);
+    }
+  }
+  if (c.security && d.threats.length === 0) bad('threats is empty: name the trust boundary this phase touches and what guards it (one line is enough)');
+  d.threats.forEach((t, i) => {
+    if (t.task !== '' && !known(t.task)) bad(`threat ${i + 1} (${t.component}): task ${t.task} does not exist`);
+    if (t.task === '' && t.accepted.length < 10) bad(`threat ${i + 1} (${t.component}): name the task that does it, or say in accepted why none is needed`);
+  });
+  for (const n of d.new_packages) if (!known(n.task)) bad(`new package ${n.name}: name the task that installs it`);
+  for (const f of c.ask) {
+    const a = d.answers.find((x) => x.finding === f);
+    if (a === undefined) bad(`finding ${f} has no answer`);
+    else if (a.real && !known(a.task)) bad(`finding ${f} is real: name the task that handles it`);
+    else if (!a.real && a.how.length < 10) bad(`finding ${f}: say why it is not real`);
+  }
+  return out;
+}
+
+// ── the PLAN.md files ───────────────────────────────────────────────────────
+
+export type RenderMeta = {
+  P: string; dir: string; phaseTitle: string;
+  /** the agent's gsd-core folder, as the plans name it */
+  core: string;
+  tdd: boolean; security: boolean;
+  /** the files every plan points at */
+  context: string[];
+  /** the text of what the owner agreed (the stack, the spec): a package named there needs no new yes */
+  agreedPackages: string;
+  /** a replan: the commit of REVIEWS.md and its findings */
+  ledger: { sha: string; findings: Finding[] } | null;
+  /** the ledger section each old plan file had */
+  oldLedgers: Record<string, string>;
+};
+/** prose inside a tag: nothing in it may read as a tag */
+const prose = (s: string): string => s.replace(/<(?=[/!A-Za-z])/g, '&lt;');
+const line = (s: string): string => prose(flat(s));
+const cell = (s: string): string => line(s).replace(/(?<!\\)\|/g, '\\|');
+const yq = (s: string): string => `"${flat(s).replace(/\\/g, '\\\\').replace(/"/g, "'")}"`;
+const yword = (s: string): string => (/^[\w./@+-]+$/.test(s) ? s : yq(s));
+const table = (head: string[], rows: string[][]): string => `| ${head.join(' | ')} |\n|${head.map(() => '---|').join('')}\n${rows.map((r) => `| ${r.map(cell).join(' | ')} |`).join('\n')}`;
+
+const taskWords = (id: string): string => (id === '' ? '' : `Plan ${id.split('.')[0]}, Task ${id.split('.')[1]}`);
+const planOf = (d: PlanData, task: string): string => d.plans.find((p) => p.tasks.some((t) => t.id === task))?.id ?? (d.plans[0]?.id ?? '01');
+/** the threats with their ids (`T-<P>-01` …, numbered through the phase) and the plan each belongs to */
+export const threatIds = (d: PlanData, P: string): (Threat & { id: string; plan: string })[] => d.threats.map((t, i) => ({ ...t, id: `T-${P}-${String(i + 1).padStart(2, '0')}`, plan: planOf(d, t.task) }));
+/** the requirement ids a set of tasks proves, in the phase's order */
+export const requirementsOf = (tasks: PlanTask[], items: Item[]): string[] => items.filter((i) => i.kind === 'requirement' && tasks.some((t) => t.proves.some((q) => q.ids.includes(i.id)))).map((i) => i.id);
+
+const agreed = (name: string, text: string): boolean => name !== '' && new RegExp(`(?<![\\w@/-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w/-])`, 'i').test(text);
+
+/** The ledger section of an older plan file ('' = none). */
+export function ledgerOf(planText: string): string {
+  const s = section(planText, /^##\s+Review Dispositions Ledger/);
+  return s.trim() === '' ? '' : `## Review Dispositions Ledger\n${s.replace(/\n*(<threat_model>[\s\S]*)?$/, '')}`;
+}
+
+function renderLedger(d: PlanData, p: OnePlan, meta: RenderMeta, file: string): string {
+  const old = meta.oldLedgers[file] ?? '';
+  if (meta.ledger === null) return old;
+  const mine = meta.ledger.findings.map((f) => ({ f, a: d.answers.find((x) => x.finding === f.id) })).filter((x) => x.a !== undefined && planOf(d, x.a.task) === p.id) as { f: Finding; a: Answer }[];
+  if (mine.length === 0) return old;
+  const round = 1 + Math.max(0, ...[...old.matchAll(/^### Round (\d+)/gm)].map((m) => Number(m[1])));
+  const short = (f: Finding): string => `${f.id}: ${f.text.length > 220 ? `${f.text.slice(0, 220)}…` : f.text}`;
+  const yes = mine.filter((x) => x.a.real), noes = mine.filter((x) => !x.a.real);
+  return [
+    old === '' ? '## Review Dispositions Ledger' : old.trimEnd(), '', `### Round ${round} — ${meta.ledger.sha}`,
+    ...(yes.length > 0 ? ['', '### Review Feedback Addressed', table(['Concern', 'Severity', 'How Addressed'], yes.map((x) => [short(x.f), x.f.severity || 'not rated', `${taskWords(x.a.task)}: ${x.a.how}`]))] : []),
+    ...(noes.length > 0 ? ['', '### Review Feedback Deferred', table(['Concern', 'Reason'], noes.map((x) => [short(x.f), x.a.how]))] : []),
+  ].join('\n');
+}
+
+/** The PLAN.md files, name → text, in the shape gsd-core's executor and this toolkit's flow read. */
+export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<string, string> {
+  const out = new Map<string, string>();
+  const threats = threatIds(d, meta.P);
+  d.plans.forEach((p, pi) => {
+    const file = `${meta.P}-${p.id}-PLAN.md`;
+    const proofs = p.tasks.flatMap((t) => t.proves.flatMap((q) => q.ids.map((id) => ({ id, by: q.by, task: t.id }))));
+    const mine = items.filter((i) => proofs.some((x) => x.id === i.id));
+    const files = new Map<string, PlanFile>();
+    for (const t of p.tasks) for (const f of t.files) files.set(f.path, { ...f, change: files.get(f.path)?.change === 'create' && f.change === 'modify' ? 'create' : f.change, what: [files.get(f.path)?.what ?? '', f.what].filter((x, i, a) => x !== '' && a.indexOf(x) === i).join('; ') });
+    const kept = [...files.values()].filter((f) => f.change !== 'delete'), deleted = [...files.values()].filter((f) => f.change === 'delete');
+    const ask = d.new_packages.filter((n) => planOf(d, n.task) === p.id && !agreed(n.name, meta.agreedPackages));
+    const packages = d.new_packages.filter((n) => planOf(d, n.task) === p.id);
+    const L: string[] = [];
+    L.push('---', `phase: ${meta.dir}`, `plan: "${p.id}"`, 'type: execute', `wave: ${p.wave}`, `depends_on: [${p.depends_on.map((x) => `"${meta.P}-${x}"`).join(', ')}]`,
+      `files_modified: [${kept.map((f) => yword(f.path)).join(', ')}]`, ...(deleted.length > 0 ? [`files_deleted: [${deleted.map((f) => yword(f.path)).join(', ')}]`] : []),
+      `autonomous: ${ask.length === 0}`, `requirements: [${requirementsOf(p.tasks, items).join(', ')}]`, 'must_haves:', '  truths:');
+    for (const t of p.truths) L.push(`    - ${yq(t)}`);
+    for (const i of mine) if (i.kind === 'decision') L.push(`    - ${yq(`${i.id}: ${i.text}`)}`);
+    for (const i of mine) if (i.backstop) L.push(`    - statement: ${yq(i.text)}`, '      verification: backstop');
+    if (kept.length > 0) L.push('  artifacts:');
+    for (const f of kept) L.push(`    - path: ${yword(f.path)}`, `      provides: ${yq(f.what === '' ? p.title : f.what)}`);
+    if (p.links.length > 0) L.push('  key_links:');
+    for (const l of p.links) L.push(`    - from: ${yword(l.from)}`, `      to: ${yword(l.to)}`, `      via: ${yq(l.via)}`);
+    const nots = mine.filter((i) => i.kind === 'must-not');
+    if (nots.length > 0) L.push('  prohibitions:');
+    for (const i of nots) L.push(`    - statement: ${yq(i.text)}`, `      status: ${i.open ? 'unresolved' : 'resolved'}`, `      verification: ${i.verification ?? 'test'}`);
+    L.push('---', '', '<objective>', prose(p.objective), '</objective>', '');
+    L.push('<execution_context>', `@${meta.core}/workflows/execute-plan.md`, `@${meta.core}/templates/summary.md`, ...(ask.length > 0 ? [`@${meta.core}/references/checkpoints.md`] : []), '</execution_context>', '');
+    L.push('<context>', ...meta.context.map((f) => `@${f}`), ...p.depends_on.map((x) => `@.planning/phases/${meta.dir}/${meta.P}-${x}-SUMMARY.md`), '</context>', '', '<tasks>', '');
+
+    const isTracer = (i: number): boolean => pi === 0 && i === 0;
+    const hand = p.tasks.flatMap((t) => t.by_hand);
+    const handAt = p.tasks.reduce((at, _t, i) => (isTracer(i) ? at : i), -1);
+    p.tasks.forEach((t, i) => {
+      const installs = ask.filter((n) => n.task === t.id);
+      if (installs.length > 0) {
+        L.push('<task type="checkpoint:human-verify" gate="blocking-human">', `  <what-built>Nothing yet: the next task installs ${line(installs.map((n) => `${n.name} (${n.manager}): ${n.why}`).join('; '))}</what-built>`,
+          `  <how-to-verify>The owner has not agreed ${installs.length === 1 ? 'this package' : 'these packages'} yet. Look at ${installs.length === 1 ? 'its page' : 'their pages'} in the ${line([...new Set(installs.map((n) => n.manager))].join(', '))} registry: the name, the publisher, the age, the downloads.</how-to-verify>`,
+          '  <resume-signal>Type "approved", or name what to use instead</resume-signal>', '</task>', '');
+      }
+      const tdd = meta.tdd && t.test_first !== '' && !/^none\b/i.test(t.test_first);
+      const own = t.files.filter((f) => f.change !== 'create').map((f) => f.path);
+      L.push(`<task type="${isTracer(i) ? 'tracer' : 'auto'}"${tdd ? ' tdd="true"' : ''}>`, `  <name>Task ${i + 1}: ${line(t.name)}</name>`, `  <files>${t.files.map((f) => f.path).join(', ')}</files>`,
+        `  <read_first>${[...new Set([...own, ...t.read_first])].join(', ') || meta.context[0]}</read_first>`);
+      if (tdd) L.push(`  <behavior>Write these tests first and see them fail for this reason: ${prose(t.test_first)}</behavior>`);
+      L.push(`  <action>${prose(t.action)}</action>`, '  <verify>');
+      for (const k of t.checks) L.push(`    <automated>${k.command.replace(/<\/automated>/g, '')}</automated>`, `    <fails_when>${line(k.fails_when)}</fails_when>`);
+      if (i === handAt) for (const h of hand) L.push(`    <human-check>${line(h)}</human-check>`);
+      L.push('  </verify>', '  <acceptance_criteria>', ...t.done.map((x) => `    - ${line(x)}`), '  </acceptance_criteria>', '  <done>Every criterion above holds and the checks pass.</done>', '</task>', '');
+    });
+    L.push('</tasks>', '');
+    if (mine.length > 0) {
+      L.push('## What this plan proves', '', table(['ID', 'Expected', 'Proved by', 'Task'], mine.map((i) => {
+        const x = proofs.filter((y) => y.id === i.id);
+        return [i.id, i.text === '' ? 'see the requirement' : i.text, [...new Set(x.map((y) => y.by))].join('; '), [...new Set(x.map((y) => y.task.split('.')[1] as string))].join(', ')];
+      })), '');
+    }
+    const risks = d.risks.filter((r) => planOf(d, r.task) === p.id);
+    if (risks.length > 0) L.push('## Risks found in the code', '', table(['ID', 'Finding', 'Where', 'Handled by'], risks.map((r) => [r.id, r.finding, r.where, r.task !== '' ? `Task ${r.task.split('.')[1]}` : `no task: ${r.dismissed}`])), '');
+    if (d.assumptions.length > 0) L.push('## Assumptions', '', ...d.assumptions.map((x) => `- ${line(x)}`), '');
+    if (d.out_of_scope.length > 0) L.push('## Out of scope', '', ...d.out_of_scope.map((x) => `- ${line(x)}`), '');
+    const made = [...kept.filter((f) => f.change === 'create').map((f) => f.path), ...p.tasks.flatMap((t) => t.creates)];
+    L.push('## Artifacts this phase produces', '', ...(made.length > 0 ? [...new Set(made)].map((x) => `- ${line(x)}`) : ['- no new file or symbol']), '');
+    const ledger = renderLedger(d, p, meta, file);
+    if (ledger !== '') L.push(ledger, '');
+    if (meta.security) {
+      const own = threats.filter((t) => t.plan === p.id);
+      L.push('<threat_model>', '## Trust Boundaries', '', table(['Boundary', 'Description'], own.length > 0 ? own.filter((t, i) => own.findIndex((x) => x.boundary === t.boundary) === i).map((t) => [t.boundary, `crossed at ${t.component}`]) : [['none new', 'this plan adds no new boundary']]), '',
+        '## STRIDE Threat Register', '', table(['Threat ID', 'Category', 'Component', 'Severity', 'Disposition', 'Mitigation Plan'], [
+          ...own.map((t) => [t.id, t.category, t.component, t.severity, t.task !== '' ? 'mitigate' : 'accept', t.task !== '' ? `${t.mitigation} (Task ${t.task.split('.')[1]})` : t.accepted]),
+          packages.length > 0 ? [`T-${meta.P}-SC`, 'Tampering', packages.map((n) => n.name).join(', '), 'high', 'mitigate', ask.length > 0 ? 'the owner checks the package before the install (checkpoint)' : 'the owner agreed the package; install the pinned version through the lockfile'] : [`T-${meta.P}-SC`, 'Tampering', 'package installs', 'low', 'accept', 'this plan adds no package'],
+        ]), '</threat_model>', '');
+    }
+    L.push('<verification>', ...[...new Set(p.tasks.flatMap((t) => t.checks.map((k) => k.command)))].map((x) => `- \`${x}\``), ...(handAt < 0 ? hand.map((h) => `- By hand, at the end of the phase: ${line(h)}`) : []), '</verification>', '');
+    L.push('<success_criteria>', ...p.truths.map((t) => `- ${line(t)}`), '</success_criteria>', '', '<output>', `Create \`.planning/phases/${meta.dir}/${meta.P}-${p.id}-SUMMARY.md\` when done.`, '</output>', '');
+    out.set(file, L.join('\n'));
+  });
+  return out;
+}
+
+/**
+ * ROADMAP.md with this phase's plan list (its count, one line per plan); every other byte stays. A list from
+ * before, with the wave headers gsd-core adds, is replaced. null = the phase has no section.
+ */
+export function roadmapWithPlans(text: string, n: string, plans: { file: string; title: string }[]): string | null {
+  const eol = eolOf(text);
+  const ls = lf(text).split('\n');
+  const s = phaseSection(ls, n);
+  if (s === null) return null;
+  const count = `${plans.length} plan${plans.length === 1 ? '' : 's'}`;
+  const rows = plans.map((p) => `- [ ] ${p.file} — ${p.title}`);
+  const at = ls.findIndex((l, i) => i > s[0] && i < s[1] && /^\s*\*\*Plans(\*\*\s*:|:\s*\*\*)/.test(l));
+  if (at < 0) {
+    let end = s[1];
+    while (end > s[0] + 1 && (ls[end - 1] as string).trim() === '') end--;
+    ls.splice(end, s[1] - end, '', `**Plans**: ${count}`, '', ...rows, '');
+  } else {
+    let end = at + 1;
+    const old = (l: string): boolean => l.trim() === '' || /^\s*-\s*\[[ xX]\]\s.*-PLAN\.md/.test(l) || /^\s*-\s*\[[ xX]\]\s*(TBD\b|\d\S*:\s*TBD)/i.test(l) || /^\s*\*\*Wave \d+\*\*/.test(l) || /^\s*Plans:\s*$/.test(l);
+    while (end < s[1] && old(ls[end] as string)) end++;
+    if (/^\s*\*\*Cross-cutting constraints:\*\*.*<!--/.test(ls[end] ?? '')) {
+      end++;
+      while (end < s[1] && /^\s*-\s/.test(ls[end] as string)) end++;
+      while (end < s[1] && (ls[end] as string).trim() === '') end++;
+    }
+    const head = (ls[at] as string).replace(/^(\s*\*\*Plans(?:\*\*\s*:|:\s*\*\*)).*$/, `$1 ${count}`);
+    ls.splice(at, end - at, head, '', ...rows, '');
+  }
+  return toEol(ls.join('\n'), eol);
+}
+
+/**
+ * The findings of a REVIEWS.md, numbered here (`F1` …) so that code can see each one answered: the rows of
+ * the table where they were checked against the plans; else the bullets that start with a severity; else
+ * the whole review as one.
+ */
+export function reviewFindings(text: string): Finding[] {
+  const body = lf(text).replace(/^---\n[\s\S]*?\n---\n/, '');
+  const sev = (s: string): string => /\b(BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)\b/i.exec(s)?.[1]?.toUpperCase() ?? '';
+  const checked = tables(body).filter((t) => t.head.some((h) => /^(finding|concern)s?$/i.test(h)) && t.head.some((h) => /assess|verdict|checked|response|severity/i.test(h)));
+  if (checked.length > 0) {
+    return checked.flatMap((t) => t.rows.map((r) => ({ text: r.filter((x) => x !== '').join(' — '), severity: sev(r[t.head.findIndex((h) => /severity/i.test(h))] ?? '') }))).map((f, i) => ({ id: `F${i + 1}`, ...f }));
+  }
+  const out: Finding[] = [];
+  let on = false;
+  for (const l of body.split('\n')) {
+    const m = /^\s*(?:[-*]|\d+\.)\s+[*_[(]*(BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)\b[\])*_]*\s*[:—–-]*\s*(.*)$/i.exec(l);
+    if (m) out.push({ id: `F${out.length + 1}`, severity: (m[1] as string).toUpperCase(), text: flat((m[2] as string).replace(/\*\*/g, '')) });
+    else if (on && /^\s+\S/.test(l)) (out[out.length - 1] as Finding).text = flat(`${(out[out.length - 1] as Finding).text} ${l}`);
+    on = m !== null || (on && /^\s+\S/.test(l));
+  }
+  return out.length > 0 ? out : [{ id: 'F1', severity: '', text: flat(body).slice(0, 3000) }];
+}
+
+// ── the prompts ─────────────────────────────────────────────────────────────
+
+export type PromptInput = {
+  n: string; title: string; roadmap: string; read: string[]; reference: string[]; items: Item[]; facts: string[];
+  files: string[]; testCmd: string; typecheck: string; proven: string[]; tdd: boolean;
+  replan: { plans: string[]; reviews: string; findings: Finding[] } | null;
+};
+
+/** The tracked files as a short list: all of them, or (a large repo) the folders with their counts. */
+export function fileList(files: string[], max = 250): string {
+  const own = files.filter((f) => !/^\.(planning|git|gsd|claude|codex|agents)\//.test(f));
+  if (own.length <= max) return own.join('\n');
+  const dirs = new Map<string, number>();
+  for (let depth = 6; depth > 0; depth--) {
+    dirs.clear();
+    for (const f of own) {
+      const d = f.split('/').slice(0, -1).slice(0, depth).join('/') || '.';
+      dirs.set(d, (dirs.get(d) ?? 0) + 1);
+    }
+    if (dirs.size <= max) break;
+  }
+  return `${own.length} files, by folder (use Glob for the names):\n${[...dirs].slice(0, max).map(([d, c]) => `${d}/ ${c}`).join('\n')}`;
+}
+
+const bullets = (xs: string[]): string => xs.map((x) => `- ${x}`).join('\n');
+const findingList = (fs: Finding[]): string => fs.map((f) => `${f.id}${f.severity !== '' ? ` (${f.severity})` : ''}: ${f.text}`).join('\n');
+
+export function plannerPrompt(o: PromptInput): string {
+  const own = new Set(['example', 'decision', 'walk']);
+  const itemLines = o.items.map((i) => `${i.id}${own.has(i.kind) || i.text === '' ? '' : `: ${i.text}`}${i.open ? ' (still open in the spec: take the smallest reading)' : ''}`);
+  return `Plan phase ${o.n} (${o.title}) of this software project. Another agent builds it later from your plan and the files you name; it cannot ask you anything. You only read: study the code with Read, Grep and Glob, then return the plan as data.
+
+Read first, they are binding:
+${bullets(o.read)}
+${o.reference.length > 0 ? `\nLook up when needed:\n${bullets(o.reference)}\n` : ''}
+The phase in the roadmap:
+${o.roadmap}
+${o.facts.length > 0 ? `\nFacts of this business (must stay true unless the spec changes them):\n${bullets(o.facts)}\n` : ''}
+Every one of these ids must be in \`proves\` of a task, with the test or check that proves it (examples EX-n, decisions D-n and walks T-n are in the files above; an example's expected values must be asserted exactly):
+${itemLines.length > 0 ? itemLines.join('\n') : 'none: the phase has no ids; prove its goal'}
+${o.replan === null ? '' : `
+This is a second round. The current plans: ${o.replan.plans.join(', ')}. An independent review is in ${o.replan.reviews}. Check each finding in the code and against the spec, never take it on trust. Real or partly real: change the plan. Wrong: say why. Answer every one in \`answers\`; keep what was good, and return the whole new plan. The findings:
+${findingList(o.replan.findings)}
+`}
+How to plan:
+1. The simplest plan that fully meets the spec. Reuse what the code has. No layer, option, file or package the spec does not need. One plan with 1 to 3 tasks is right for most phases; a second plan only for more work than that, or for parts that can be built side by side. Join steps that touch the same files.
+2. Facts, not guesses: open every file you name; check each function, signature, field, script, message and path in the code. The first task goes end to end through a thin slice when the change crosses layers.
+3. Look for what the change breaks before you decide: who calls or imports what changes; the same rule written in a second place (server and client, code and query, docs, seeds, exports); stored data written in an older shape (rows, files, settings, caches) and what happens to it; every way in that must check permission; tests, fixtures and facts that say the old behaviour and must change. Put each in \`risks\` with path:line, tied to a task or dismissed with a reason. Only what you saw in the code.
+4. \`action\` leaves no choice open and is as short as that allows: names, signatures, values, exact words of messages, order, edge cases, what must stay as it is. Do not repeat the spec; point at its ids.
+5. ${o.tdd ? 'Tests come first: `test_first` names the failing tests of the same task. ' : ''}Prove behaviour at the cheapest level that really proves it; a screen or a request path needs one test through the real thing.
+6. \`checks\` are commands for this repo that you know to exist. Narrow ones per task; the last task also runs everything.${o.testCmd !== '' ? ` All tests: \`${o.testCmd}\`.` : ' No test command was found: name one, or make it part of the first task.'}${o.typecheck !== '' ? ` Types: \`${o.typecheck}\`.` : ''}${o.proven.length > 0 ? `\n   Commands that ran in earlier phases:\n${o.proven.map((x) => `   ${x}`).join('\n')}` : ''}
+
+The files of the repo:
+${fileList(o.files)}
+`;
+}
+
+export function fixPrompt(problems: string[]): string {
+  return `A program checked the plan. Fix these problems, looking at the code again where needed. Return only what changes: a changed plan whole (same id), changed or new risks, and empty lists for the rest; plans that go away in \`drop_plans\`.
+
+${bullets(problems)}
+`;
+}
+
+export function criticPrompt(o: { n: string; title: string; read: string[]; plans: string }): string {
+  return `Below is a plan for phase ${o.n} (${o.title}) of this project. Nobody has built it yet.
+
+What would break, be missed or be wrong if this were carried out? Check in the code.
+
+Read the spec first: ${o.read.join(', ')}. Then test the plan against the code with Read, Grep and Glob: does each file, function and command it names exist and work as it says; do its expected values follow from the spec; who else uses what it changes; does it handle data and callers that exist today; can each check really fail; does it build more than the spec asks for. Report only what you confirmed and what matters to a user or to the build: at most 8 findings, the worst first, each with its place. No style, no wishes. An empty list is a good answer.
+
+${o.plans}
+`;
+}
+
+export function answerPrompt(findings: Finding[]): string {
+  return `A second reader went through the plan and the code. Check each finding in the code yourself. Real: change the plan, in the smallest way. Not real: say why. Answer every id in \`answers\`. Return only what changes: a changed plan whole (same id), changed or new risks, and empty lists for the rest; plans that go away in \`drop_plans\`.
+
+${findingList(findings)}
+`;
+}
+
+// ── one AI run ──────────────────────────────────────────────────────────────
+
+export type Tokens = { input: number; output: number; cache_read: number; cache_write: number };
+export type Seen = { tokens: Tokens | null; cost: number | null };
+export type Usage = { tokens: Tokens | 'unknown'; cost_usd: number | 'unknown'; models: string[] | 'unknown'; seen: Seen };
+const KEYS: [keyof Tokens, string, string][] = [['input', 'inputTokens', 'input_tokens'], ['output', 'outputTokens', 'output_tokens'], ['cache_read', 'cacheReadInputTokens', 'cache_read_input_tokens'], ['cache_write', 'cacheCreationInputTokens', 'cache_creation_input_tokens']];
+
+/**
+ * What one run used. Claude reports `modelUsage` and `total_cost_usd` for the whole session, so a resumed
+ * run's numbers hold the earlier runs too (`seen`): only the difference is this run's. Missing = 'unknown'.
+ */
+export function usageOf(r: Record<string, unknown>, seen: Seen | null): Usage {
+  const num = (o: unknown, k: string): number => (typeof (o as Record<string, unknown>)?.[k] === 'number' ? ((o as Record<string, number>)[k] as number) : 0);
+  const mu = r.modelUsage !== null && typeof r.modelUsage === 'object' ? Object.entries(r.modelUsage as Record<string, unknown>) : [];
+  let tokens: Tokens | null = null;
+  let total: Tokens | null = null;
+  if (mu.length > 0) {
+    const t = Object.fromEntries(KEYS.map(([k, a]) => [k, mu.reduce((s, [, m]) => s + num(m, a), 0)])) as Tokens;
+    total = t;
+    const before = seen?.tokens ?? null;
+    tokens = before !== null && KEYS.every(([k]) => t[k] >= before[k]) ? (Object.fromEntries(KEYS.map(([k]) => [k, t[k] - before[k]])) as Tokens) : t;
+  } else if (r.usage !== null && typeof r.usage === 'object') {
+    tokens = Object.fromEntries(KEYS.map(([k, , b]) => [k, num(r.usage, b)])) as Tokens;
+  }
+  const cost = typeof r.total_cost_usd === 'number' ? r.total_cost_usd : null;
+  const was = seen?.cost ?? null;
+  const own = cost === null ? null : was !== null && cost >= was ? cost - was : cost;
+  return {
+    tokens: tokens ?? 'unknown', cost_usd: own === null ? 'unknown' : Math.round(own * 1e6) / 1e6, models: mu.length > 0 ? mu.map(([m]) => m) : 'unknown',
+    seen: { tokens: total ?? seen?.tokens ?? null, cost: cost ?? was },
+  };
+}
+
+export type AiRun = {
+  role: 'planner' | 'fix' | 'critic' | 'answer'; started: string; seconds: number; session: string | 'unknown'; model_asked: string; models: string[] | 'unknown';
+  tokens: Tokens | 'unknown'; cost_usd: number | 'unknown'; turns: number | 'unknown'; result: 'ok' | 'error' | 'timeout' | 'stopped'; reason: string; problems: string[];
+};
+export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number };
+
+/**
+ * One headless Claude run: the prompt on stdin, only the reading tools, the answer as data that fits the
+ * schema. No hook, MCP server, skill, CLAUDE.md or memory is loaded: the prompt is all it gets. Past the
+ * limit the program and what it started are killed. `data` is null when there is no usable answer.
+ */
+export function askClaude(o: AiAsk, onChild: (kill: (() => void) | null) => void = () => {}): Promise<{ run: AiRun; data: unknown; seen: Seen | null }> {
+  const args = ['-p', '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--disable-slash-commands', '--permission-prompts', 'none', '--settings', '{"disableAllHooks":true}',
+    '--output-format', 'json', '--json-schema', JSON.stringify(o.schema), ...(o.model !== '' ? ['--model', o.model] : []), ...(o.resume !== '' ? ['--resume', o.resume] : [])];
+  const t0 = Date.now();
+  const run: AiRun = { role: o.role, started: new Date(t0).toISOString(), seconds: 0, session: 'unknown', model_asked: o.model === '' ? 'default' : o.model, models: 'unknown', tokens: 'unknown', cost_usd: 'unknown', turns: 'unknown', result: 'error', reason: '', problems: [] };
+  return new Promise((resolve) => {
+    const group = process.platform !== 'win32';
+    const child = spawnX('claude', args, { cwd: o.cwd, detached: group, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } });
+    let out = '', errText = '', timedOut = false, stopped = false, finished = false;
+    const signal = (s: NodeJS.Signals): void => {
+      try {
+        if (group && child.pid !== undefined) process.kill(-child.pid, s);
+        else child.kill(s);
+      } catch {
+        // already gone
+      }
+    };
+    let hard: NodeJS.Timeout | undefined;
+    const kill = (): void => {
+      signal('SIGTERM');
+      hard ??= setTimeout(() => signal('SIGKILL'), 3000);
+    };
+    onChild(() => { stopped = true; signal('SIGKILL'); });
+    const timer = setTimeout(() => { timedOut = true; kill(); }, o.timeoutMs);
+    const end = (code: number | null, why = ''): void => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      if (hard !== undefined) clearTimeout(hard);
+      onChild(null);
+      run.seconds = Math.round((Date.now() - t0) / 100) / 10;
+      if (timedOut || stopped) {
+        run.result = timedOut ? 'timeout' : 'stopped';
+        run.reason = timedOut ? `it ran past the limit of ${Math.round((o.timeoutMs / 60_000) * 100) / 100} minutes and was killed` : 'stopped';
+        return resolve({ run, data: null, seen: o.seen });
+      }
+      let r: Record<string, unknown> | null = null;
+      try {
+        const j: unknown = JSON.parse(out);
+        const last: unknown = Array.isArray(j) ? j.at(-1) : j;
+        if (last !== null && typeof last === 'object') r = last as Record<string, unknown>;
+      } catch {
+        // not JSON: its words are the reason
+      }
+      if (r === null) {
+        run.reason = why || `claude ended with ${code ?? 'a signal'} and no JSON: ${flat(errText || out).slice(0, 600) || 'it said nothing'}`;
+        return resolve({ run, data: null, seen: o.seen });
+      }
+      const u = usageOf(r, o.seen);
+      Object.assign(run, { tokens: u.tokens, cost_usd: u.cost_usd, models: u.models });
+      if (typeof r.session_id === 'string') run.session = r.session_id;
+      if (typeof r.num_turns === 'number') run.turns = r.num_turns;
+      const data = r.structured_output ?? null;
+      if (r.is_error === true || code !== 0 || data === null) {
+        run.reason = flat(`claude: ${typeof r.subtype === 'string' ? r.subtype : `exit ${code}`}${typeof r.result === 'string' && r.result !== '' ? `: ${r.result}` : data === null ? ': no answer in the asked form' : ''}`).slice(0, 600);
+        return resolve({ run, data: null, seen: u.seen });
+      }
+      run.result = 'ok';
+      resolve({ run, data, seen: u.seen });
+    };
+    child.stdout?.setEncoding('utf8').on('data', (s: string) => { out += s; });
+    child.stderr?.setEncoding('utf8').on('data', (s: string) => { errText += s; });
+    child.on('error', (e: NodeJS.ErrnoException) => end(null, e.code === 'ENOENT' ? 'the claude program is not on PATH' : `claude could not start: ${e.message}`));
+    child.on('close', (code) => end(code));
+    child.stdin?.on('error', () => { /* it ended before it read the prompt: its exit says why */ });
+    child.stdin?.end(o.prompt);
+  });
+}
+
+// ── small helpers of the command ────────────────────────────────────────────
+
+/** The commit that last touched a file, short ('' = not committed). */
+export const lastCommit = (top: string, file: string): string => chomp(git(top, ['log', '-1', '--format=%h', '--', file]).stdout);
+
+/** Is `file` a path this repo tracks or would show as new? (inside the checkout, not ignored, not in .git) */
+export function insideRepo(top: string, file: string): boolean {
+  const rel = normalizePath(path.relative(top, path.resolve(file)));
+  if (rel.startsWith('..') || path.isAbsolute(rel) || /^\.git(\/|$)/.test(rel)) return false;
+  return git(top, ['check-ignore', '-q', '--', rel]).status !== 0;
+}
+
+/** The project's own type check, when one can be told from its files ('' = none found). */
+export function typecheckCmd(top: string, facts: RepoFacts): string {
+  for (const s of ['typecheck', 'type-check', 'check-types', 'tsc']) if (facts.scripts?.has(s)) return `npm run ${s}`;
+  const is = (f: string): boolean => {
+    try {
+      return statSync(`${top}/${f}`).isFile();
+    } catch {
+      return false;
+    }
+  };
+  if (is('tsconfig.json')) return 'npx tsc --noEmit';
+  if (is('Cargo.toml')) return 'cargo check';
+  if (is('go.mod')) return 'go vet ./...';
+  if (is('mypy.ini') || is('.mypy.ini')) return 'mypy .';
+  if (is('pyrightconfig.json')) return 'pyright';
+  return '';
+}

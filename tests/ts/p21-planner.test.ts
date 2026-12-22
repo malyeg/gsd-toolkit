@@ -1,0 +1,682 @@
+// gsdt-plan (experimental, src/planner.ts + src/commands/plan.ts): what a phase must prove, the checks in
+// code (each condition flipped), the waves, the merge of a revision, the PLAN.md shape, the ROADMAP lines,
+// the review findings, the tokens of a resumed run; then the command end to end with a stub `claude` and a
+// stub `gsd_run` (never a real one).
+// Run: node --test tests/ts/p21-planner.test.ts
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import { PKG, sh, tmp, write } from './helpers.ts';
+import { arrange, checkPlan, mergePlan, phaseItems, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, usageOf } from '../../src/planner.ts';
+import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
+import { exampleCoverage } from '../../src/domain.ts';
+
+// ── a small project in no particular language ───────────────────────────────
+
+const ROADMAP = `# Roadmap
+
+- [ ] **Phase 1: Old**
+- [ ] **Phase 2: Discounts**
+
+### Phase 1: Old
+
+**Requirements**: OLD-01
+
+### Phase 2: Discounts
+
+**Goal:** A clerk can give a discount.
+**Requirements**: [DISC-01, DISC-02]
+**Success Criteria** (what must be TRUE):
+
+1. A clerk sees the new price.
+
+**Plans**: TBD
+**UI hint**: no
+
+## Progress
+
+| Phase | Plans Complete | Status |
+|---|---|---|
+| 2. Discounts | 0/TBD | Not started |
+`;
+const REQS = `# Requirements
+
+- [ ] **DISC-01**: A clerk gives 10% off.
+- [ ] **DISC-02**: A discount never goes below zero.
+- [ ] **OTHER-01**: Not this phase.
+
+| Requirement | Phase |
+|---|---|
+| DISC-01 | Phase 2 |
+`;
+const SPEC = `# Phase 2 — Discounts
+
+## Acceptance Criteria
+
+- [ ] The new price shows at once.
+
+## Edge Coverage
+
+| Category | Requirement | Status | Resolution / Reason |
+|---|---|---|---|
+| zero price | R1 | ✅ covered | EX-2 |
+| huge price | R1 | 🧪 backstop | a price of ten million |
+| rounding | R1 | ⛔ dismissed | whole cents only |
+
+## Prohibitions
+
+| Prohibition (must-NOT statement) | Requirement | Status | Verification / Reason |
+|---|---|---|---|
+| Must not change the stored price | R1 | resolved | test — read it back |
+| Must not email | R1 | dismissed | no email here |
+
+## Rule trace
+
+- EX-1: Ada gives 10% off 50.00 and sees 45.00 — not: 40.00
+- EX-2: Ben gives 10% off 0.00 and sees 0.00 — not: an error
+`;
+const CONTEXT = `# Context
+
+<decisions>
+
+- **D-01:** Round half up.
+- **D-02 [informational]:** The clerk is the only user.
+
+### Claude's Discretion
+
+- **D-03:** The name of the function.
+
+</decisions>
+`;
+const FILES: Record<string, string> = {
+  'app/prices.py': 'def price(item):\n    return item["price"]\n',
+  'app/report.py': 'from app.prices import price\n',
+  'tests/test_prices.py': 'def test_price():\n    assert True\n',
+  'pyproject.toml': '[project]\nname = "shop"\n',
+  '.gitignore': 'out/\n',
+};
+
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const task = (o: Any = {}): Any => ({
+  id: '1.1',
+  name: 'Give a discount',
+  files: [{ path: 'app/prices.py', change: 'modify', what: 'the discount() rule' }, { path: 'tests/test_discount.py', change: 'create', what: 'the worked examples' }],
+  read_first: ['app/report.py'],
+  test_first: 'test_ten_percent_off fails: discount() does not exist yet',
+  action: 'Add discount(price_cents, percent) to app/prices.py. It takes whole cents, rounds half up and never returns less than 0. Leave price() as it is.',
+  creates: ['discount(price_cents, percent)'],
+  proves: [{ ids: ['DISC-01', 'DISC-02', 'EX-1', 'EX-2', 'D-01', 'AC#1', 'EDGE#1', 'EDGE#2', 'NOT#1'], by: 'tests/test_discount.py' }],
+  checks: [{ command: 'python -m pytest tests/test_discount.py', fails_when: 'non-zero exit, or "no tests ran"' }],
+  done: ['discount(5000, 10) is 4500'],
+  by_hand: [],
+  ...o,
+});
+const plan = (o: Any = {}): Any => ({
+  id: '1', title: 'Give a discount at the till', objective: 'A clerk gives a discount and sees the new price.', depends_on: [],
+  truths: ['A clerk who gives 10% off 50.00 sees 45.00.'],
+  links: [{ from: 'app/report.py', to: 'app/prices.py', via: 'price()' }],
+  tasks: [task()], ...o,
+});
+const good = (o: Any = {}): PlanData => ({
+  plans: [plan()],
+  risks: [{ id: 'R1', kind: 'caller', finding: 'the report calls price()', where: 'app/report.py:1', task: '', dismissed: 'price() keeps its signature and its result' }],
+  threats: [{ boundary: 'clerk input', category: 'Tampering', component: 'discount()', severity: 'medium', mitigation: 'refuse a percent outside 0 to 100', task: '1.1', accepted: '' }],
+  new_packages: [], assumptions: [], out_of_scope: ['coupons'], answers: [], ...o,
+}) as PlanData;
+
+const items = (): Item[] => phaseItems({ n: '2', roadmap: ROADMAP, requirements: REQS, spec: SPEC, context: CONTEXT, layout: '' });
+const ctx = (o: Any = {}): PlanCtx => {
+  const files = new Map(Object.entries(FILES).map(([k, v]) => [k, v.split('\n').length - 1]));
+  return {
+    items: items(), exists: (p: string) => files.has(p) || p === 'app' || p === 'tests', lines: (p: string) => files.get(p) ?? null,
+    ignored: (p: string) => p.startsWith('out/'), scripts: null, tdd: true, security: true, ask: [], ...o,
+  } as PlanCtx;
+};
+const problems = (d: PlanData, o: Any = {}): string[] => checkPlan(arrange(d).data, ctx(o));
+const one = (d: PlanData, re: RegExp, o: Any = {}): void => {
+  const p = problems(d, o);
+  assert.ok(p.some((x) => re.test(x)), `no problem matches ${re}: ${JSON.stringify(p, null, 1)}`);
+};
+const withTask = (o: Any): PlanData => good({ plans: [plan({ tasks: [task(o)] })] });
+
+// ── what the phase must prove ───────────────────────────────────────────────
+
+test('phaseItems: the requirements of this phase, the examples, decisions, criteria, edges and must-nots', () => {
+  const got = items();
+  assert.deepEqual(got.map((i) => i.id), ['DISC-01', 'DISC-02', 'EX-1', 'EX-2', 'D-01', 'AC#1', 'EDGE#1', 'EDGE#2', 'NOT#1']);
+  assert.equal(got[0]!.text, 'A clerk gives 10% off.');
+  assert.match(got[2]!.text, /sees 45\.00 — not: 40\.00/);
+  assert.equal(got.find((i) => i.id === 'EDGE#2')!.backstop, true);
+  assert.equal(got.find((i) => i.id === 'NOT#1')!.text, 'Must not change the stored price');
+});
+
+test('phaseItems: no SPEC: the success criteria of the ROADMAP; the walks of a LAYOUT; no requirement line', () => {
+  const noSpec = phaseItems({ n: '02', roadmap: ROADMAP, requirements: REQS, spec: '', context: '', layout: '## Tasks\n\n### T1: Give a discount\nstart: /\n' });
+  assert.deepEqual(noSpec.map((i) => i.id), ['DISC-01', 'DISC-02', 'SC#1', 'T1']);
+  const none = phaseItems({ n: '2', roadmap: '### Phase 2: x\n\n**Requirements**: TBD\n', requirements: '', spec: '', context: '', layout: '' });
+  assert.deepEqual(none, []);
+});
+
+// ── the checks in code ──────────────────────────────────────────────────────
+
+test('checkPlan: a good plan has no problem', () => assert.deepEqual(problems(good()), []));
+
+test('checkPlan: an id nothing proves, an id that does not exist, a proof with no check named', () => {
+  one(withTask({ proves: [{ ids: ['DISC-01', 'DISC-02', 'EX-1', 'D-01', 'AC#1', 'EDGE#1', 'EDGE#2', 'NOT#1'], by: 'x test' }] }), /EX-2.*(no task|nothing) proves/);
+  one(withTask({ proves: [...task().proves, { ids: ['EX-9'], by: 'x test' }] }), /EX-9.*not one of/);
+  one(withTask({ proves: [{ ids: task().proves[0].ids, by: '' }] }), /1\.1.*by/);
+});
+
+test('checkPlan: files: a modified one exists, a created one does not, paths stay in the repo and out of ignored folders', () => {
+  one(withTask({ files: [{ path: 'app/nope.py', change: 'modify', what: 'x' }] }), /app\/nope\.py.*does not exist/);
+  one(withTask({ files: [{ path: 'app/prices.py', change: 'create', what: 'x' }] }), /app\/prices\.py.*already exists/);
+  one(withTask({ files: [{ path: '../x.py', change: 'create', what: 'x' }] }), /\.\.\/x\.py.*path/);
+  one(withTask({ files: [{ path: '/etc/x', change: 'create', what: 'x' }] }), /\/etc\/x.*path/);
+  one(withTask({ files: [{ path: 'app/*.py', change: 'modify', what: 'x' }] }), /app\/\*\.py.*path/);
+  one(withTask({ files: [{ path: 'out/x.py', change: 'create', what: 'x' }] }), /out\/x\.py.*ignored/);
+  one(withTask({ files: [{ path: '.planning/STATE.md', change: 'modify', what: 'x' }] }), /\.planning\/STATE\.md/);
+  one(withTask({ files: [] }), /1\.1.*no file/);
+  one(withTask({ read_first: ['app/ghost.py'] }), /app\/ghost\.py.*read_first.*does not exist|read_first.*app\/ghost\.py/);
+});
+
+test('checkPlan: a later task may modify a file an earlier one makes, only when the order is sure', () => {
+  const second = (o: Any = {}): Any => plan({
+    id: '2', title: 'Show it', depends_on: ['1'],
+    tasks: [task({ id: '2.1', files: [{ path: 'tests/test_discount.py', change: 'modify', what: 'more' }], creates: [], proves: [{ ids: ['DISC-02'], by: 'the same test' }] })], ...o,
+  });
+  assert.deepEqual(problems(good({ plans: [plan(), second()] })), []);
+  one(good({ plans: [plan(), second({ depends_on: [], tasks: [task({ id: '2.1', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], read_first: ['tests/test_discount.py'], proves: [{ ids: ['DISC-02'], by: 'x test' }] })] })] }), /tests\/test_discount\.py/);
+  one(good({ plans: [plan(), second({ tasks: [task({ id: '2.1' })] })] }), /tests\/test_discount\.py.*(twice|already)/);
+});
+
+test('checkPlan: dependencies are known and have no circle', () => {
+  one(good({ plans: [plan({ depends_on: ['7'] })] }), /depends_on.*7/);
+  const b = plan({ id: '2', depends_on: ['1'], tasks: [task({ id: '2.1', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }] })] });
+  one(good({ plans: [plan({ depends_on: ['2'] }), b] }), /circle/);
+});
+
+test('arrange: waves come from depends_on; two plans of a wave that share a file are put in order', () => {
+  const p2 = plan({ id: '2', tasks: [task({ id: '2.1', files: [{ path: 'app/prices.py', change: 'modify', what: 'x' }] })] });
+  const p3 = plan({ id: '3', tasks: [task({ id: '3.1', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }] })] });
+  const a = arrange(good({ plans: [plan(), p2, p3] }));
+  assert.deepEqual(a.data.plans.map((p) => [p.id, p.wave, p.depends_on]), [['01', 1, []], ['02', 2, ['01']], ['03', 1, []]]);
+  assert.deepEqual(a.ordered, ['02 after 01 (both change app/prices.py)']);
+});
+
+test('checkPlan: every task has a check that can run, ends by itself and says how it fails', () => {
+  const c = (command: string, fails_when = 'non-zero exit'): PlanData => withTask({ checks: [{ command, fails_when }] });
+  one(withTask({ checks: [] }), /1\.1.*no check/);
+  for (const bad of ['', 'TBD', 'manual', 'Check that it looks right', 'MISSING — later']) one(c(bad), /1\.1.*(runnable|command)/);
+  one(c('npx vitest --watch'), /watch/);
+  one(c('python -m pytest tests/test_ghost.py'), /tests\/test_ghost\.py/);
+  one(c('npm run nope'), /nope/, { scripts: new Set(['test']) });
+  assert.deepEqual(problems(c('npm run test'), { scripts: new Set(['test']) }), []);
+  assert.deepEqual(problems(c('curl -sf http://127.0.0.1:8000/health && grep -q "a/b.c" app/prices.py')), []);
+  for (const f of ['', 'TBD', 'the command fails', 'n/a']) one(c('python -m pytest', f), /fails_when/);
+});
+
+test('checkPlan: a risk is tied to a task or dismissed with a reason, and its place is real', () => {
+  const r = (o: Any): PlanData => good({ risks: [{ ...(good().risks as Any)[0], ...o }] });
+  one(r({ dismissed: '' }), /R1.*(task|reason)/);
+  one(r({ dismissed: 'ok' }), /R1.*reason/);
+  one(r({ task: '9.9', dismissed: '' }), /R1.*9\.9/);
+  one(r({ where: 'app/ghost.py:3' }), /R1.*app\/ghost\.py/);
+  one(r({ where: 'app/report.py:400' }), /R1.*400/);
+  one(r({ where: '' }), /R1.*where/);
+  assert.deepEqual(problems(r({ dismissed: '', task: '1.1' })), []);
+  assert.deepEqual(problems(r({ where: 'app/report.py:1, tests/test_prices.py:1-2' })), []);
+});
+
+test('checkPlan: sizes are sane, no placeholder, no code block, a requirement per plan, tests first', () => {
+  one(good({ plans: [] }), /no plan/);
+  one(good({ plans: [plan({ tasks: [] })] }), /no task/);
+  one(good({ plans: [plan({ tasks: [1, 2, 3, 4, 5].map((i) => task({ id: `1.${i}`, files: [{ path: 'app/prices.py', change: 'modify', what: 'x' }] })) })] }), /5 tasks/);
+  one(withTask({ action: 'Do it.' }), /action.*short/);
+  one(withTask({ action: 'x'.repeat(9000) }), /action.*long/);
+  one(withTask({ action: `${task().action}\n\`\`\`py\nx\n\`\`\`` }), /code block/);
+  one(withTask({ action: `${task().action} TODO: decide the name.` }), /TODO/);
+  one(withTask({ done: [] }), /done/);
+  one(withTask({ test_first: '' }), /test_first/);
+  assert.deepEqual(problems(withTask({ test_first: '' }), { tdd: false }), []);
+  assert.deepEqual(problems(withTask({ test_first: 'none: only words change' })), []);
+  one(good({ plans: [plan({ truths: [] })] }), /truth/);
+  one(good({ plans: [plan(), plan({ id: '2', tasks: [task({ id: '2.1', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], proves: [{ ids: ['EX-1'], by: 'x test' }] })] })] }), /02.*requirement/);
+  one(good({ plans: [plan(), plan()] }), /twice/);
+});
+
+test('checkPlan: threats only where security is on; every finding asked about is answered', () => {
+  one(good({ threats: [] }), /threat/);
+  assert.deepEqual(problems(good({ threats: [] }), { security: false }), []);
+  one(good({ threats: [{ ...(good().threats as Any)[0], task: '', accepted: '' }] }), /threat.*(task|accepted)/);
+  one(good(), /F1.*answer/, { ask: ['F1'] });
+  one(good({ answers: [{ finding: 'F1', real: true, how: 'fixed', task: '' }] }), /F1.*task/, { ask: ['F1'] });
+  one(good({ answers: [{ finding: 'F1', real: false, how: '', task: '' }] }), /F1.*why/, { ask: ['F1'] });
+  assert.deepEqual(problems(good({ answers: [{ finding: 'F1', real: false, how: 'the report never writes', task: '' }] }), { ask: ['F1'] }), []);
+});
+
+test('checkPlan: an answer of the wrong shape is a problem, never a crash', () => {
+  for (const d of [{}, { plans: 'x' }, { plans: [null] }, { plans: [{ id: '1', tasks: [{ files: 'x' }] }] }, good({ risks: 'x' })]) {
+    const p = checkPlan(arrange(d as PlanData).data, ctx());
+    assert.ok(p.length > 0, JSON.stringify(d));
+  }
+});
+
+// ── a revision ──────────────────────────────────────────────────────────────
+
+test('mergePlan: a revision carries only what changed', () => {
+  const first = arrange(good({ plans: [plan(), plan({ id: '2', title: 'Second' })] })).data;
+  const m = mergePlan(first, { ...good({ plans: [plan({ id: '02', title: 'Second, fixed' })], risks: [], threats: [], new_packages: [], out_of_scope: [] }), drop_plans: [] } as PlanData);
+  assert.deepEqual(m.plans.map((p) => p.title), ['Give a discount at the till', 'Second, fixed']);
+  assert.equal(m.risks.length, 1);
+  assert.deepEqual(m.out_of_scope, ['coupons']);
+  assert.deepEqual(mergePlan(first, { ...good({ plans: [] }), drop_plans: ['2'] } as PlanData).plans.map((p) => p.id), ['01']);
+  const r2 = mergePlan(first, good({ plans: [], risks: [{ id: 'R1', kind: 'caller', finding: 'new words', where: 'app/report.py:1', task: '1.1', dismissed: '' }, { id: 'R2', kind: 'test', finding: 'x', where: 'app/report.py:1', task: '1.1', dismissed: '' }] }));
+  assert.deepEqual(r2.risks.map((r) => [r.id, r.finding]), [['R1', 'new words'], ['R2', 'x']]);
+});
+
+// ── the files ───────────────────────────────────────────────────────────────
+
+const META = { P: '02', dir: '02-discounts', phaseTitle: 'Discounts', core: '~/.claude/gsd-core', tdd: true, security: true, context: ['.planning/PROJECT.md', '.planning/phases/02-discounts/02-SPEC.md'], agreedPackages: '', ledger: null, oldLedgers: {} };
+
+test('renderPlans: the shape gsd-core reads: frontmatter, must_haves, task tags, threat model', () => {
+  const d = arrange(good({ plans: [plan(), plan({ id: '2', title: 'Second', depends_on: ['1'], tasks: [task({ id: '2.1', name: 'Compare a < b', test_first: 'none: words', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], creates: [], action: 'Return List<Price> when "quoted" and </action> shows up in the words of the plan, for all of the items.' })] })] })).data;
+  const files = renderPlans(d, items(), META);
+  assert.deepEqual([...files.keys()], ['02-01-PLAN.md', '02-02-PLAN.md']);
+  const a = files.get('02-01-PLAN.md')!, b = files.get('02-02-PLAN.md')!;
+  assert.match(a, /^---\nphase: 02-discounts\nplan: "01"\ntype: execute\nwave: 1\ndepends_on: \[\]\nfiles_modified: \[app\/prices\.py, tests\/test_discount\.py\]\nautonomous: true\nrequirements: \[DISC-01, DISC-02\]\nmust_haves:\n {2}truths:\n/);
+  assert.match(a, /D-01: Round half up\./);
+  assert.match(a, /- statement: "[^"]*ten million[^"]*"\n {6}verification: backstop/);
+  assert.match(a, / {2}prohibitions:\n {4}- statement: "Must not change the stored price"\n {6}status: resolved\n {6}verification: test/);
+  assert.match(a, / {2}artifacts:\n {4}- path: app\/prices\.py\n {6}provides: "/);
+  assert.match(a, / {2}key_links:\n {4}- from: app\/report\.py\n {6}to: app\/prices\.py/);
+  for (const t of ['objective', 'execution_context', 'context', 'tasks', 'task', 'name', 'files', 'read_first', 'behavior', 'action', 'verify', 'automated', 'fails_when', 'acceptance_criteria', 'done', 'threat_model', 'verification', 'success_criteria', 'output']) {
+    assert.match(a, new RegExp(`<${t}[ >]`), t);
+    assert.match(a, new RegExp(`</${t}>`), t);
+  }
+  assert.match(a, /<task type="tracer" tdd="true">/);
+  assert.match(b, /<task type="auto">/);
+  assert.match(a, /<read_first>app\/prices\.py, app\/report\.py<\/read_first>/);
+  assert.match(a, /\| T-02-01 \| Tampering \| discount\(\) \| medium \| mitigate \|/);
+  assert.match(b, /^depends_on: \["02-01"\]$/m);
+  assert.match(b, /^wave: 2$/m);
+  assert.match(b, /List&lt;Price>/);
+  assert.equal(b.match(/<\/action>/g)!.length, 1);
+  assert.match(a, /@~\/\.claude\/gsd-core\/workflows\/execute-plan\.md/);
+  assert.match(a, /## Artifacts this phase produces\n[\s\S]*discount\(price_cents, percent\)/);
+  assert.match(a, /\| EX-1 \| Ada gives 10% off 50\.00 and sees 45\.00 — not: 40\.00 \|/);
+  assert.match(a, /R1[\s\S]*app\/report\.py:1[\s\S]*price\(\) keeps its signature/);
+  assert.match(a, /coupons/);
+});
+
+test('renderPlans: the worked examples are named with the outcome of the SPEC (exampleCoverage agrees)', () => {
+  const dir = path.join(tmp(), 'r');
+  const pd = path.join(dir, '.planning/phases/02-discounts');
+  write(path.join(pd, '02-SPEC.md'), SPEC);
+  sh(dir, 'git', ['init', '-q']);
+  for (const [n, t] of renderPlans(arrange(good()).data, items(), META)) write(path.join(pd, n), t);
+  const c = exampleCoverage(dir, pd, '02');
+  assert.deepEqual([c.noPlan, c.planMismatches], [[], []]);
+});
+
+test('renderPlans: a package the owner has not agreed stops for a person; an agreed one does not', () => {
+  const d = arrange(good({ new_packages: [{ name: 'moneylib', manager: 'pip', why: 'rounding', task: '1.1' }] })).data;
+  const ask = renderPlans(d, items(), META).get('02-01-PLAN.md')!;
+  assert.match(ask, /<task type="checkpoint:human-verify" gate="blocking-human">[\s\S]*moneylib[\s\S]*<resume-signal>/);
+  assert.match(ask, /^autonomous: false$/m);
+  const agreed = renderPlans(d, items(), { ...META, agreedPackages: 'money: moneylib — small' }).get('02-01-PLAN.md')!;
+  assert.doesNotMatch(agreed, /checkpoint:human-verify/);
+  assert.match(agreed, /^autonomous: true$/m);
+});
+
+test('renderPlans: a check only a person can do is a human-check of the last task, never of the first slice', () => {
+  const t = (id: string, o: Any = {}): Any => task({ id, files: [{ path: 'app/prices.py', change: 'modify', what: 'x' }], ...o });
+  const d = arrange(good({ plans: [plan({ tasks: [t('1.1', { by_hand: ['look at the till'] }), t('1.2')] })] })).data;
+  const a = renderPlans(d, items(), META).get('02-01-PLAN.md')!;
+  assert.ok(a.indexOf('<human-check>look at the till</human-check>') > a.indexOf('type="auto"'));
+});
+
+test('renderPlans: a replan keeps the older ledger and adds a round', () => {
+  const d = arrange(good({ answers: [{ finding: 'F1', real: true, how: 'a test for zero', task: '1.1' }, { finding: 'F2', real: false, how: 'the report never writes', task: '' }] })).data;
+  const old = '## Review Dispositions Ledger\n\n### Round 1 — aaaaaaa\n\n### Review Feedback Addressed\n| Concern | Severity | How Addressed |\n|---|---|---|\n| old | HIGH | x |\n';
+  const a = renderPlans(d, items(), { ...META, ledger: { sha: 'bbbbbbb', findings: [{ id: 'F1', severity: 'HIGH', text: 'zero | nothing' }, { id: 'F2', severity: '', text: 'the report breaks' }] }, oldLedgers: { '02-01-PLAN.md': old } }).get('02-01-PLAN.md')!;
+  assert.match(a, /### Round 1 — aaaaaaa[\s\S]*\| old \| HIGH[\s\S]*### Round 2 — bbbbbbb/);
+  assert.match(a, /\| F1: zero \\\| nothing \| HIGH \| Plan 01, Task 1: a test for zero \|/);
+  assert.match(a, /### Review Feedback Deferred[\s\S]*\| F2: the report breaks \| the report never writes \|/);
+  assert.equal(a.match(/## Review Dispositions Ledger/g)!.length, 1);
+});
+
+test('roadmapWithPlans: only the Plans of that phase change, and a second run replaces the list', () => {
+  const l1 = [{ file: '02-01-PLAN.md', title: 'One' }, { file: '02-02-PLAN.md', title: 'Two' }];
+  const a = roadmapWithPlans(ROADMAP, '2', l1)!;
+  assert.match(a, /\*\*Plans\*\*: 2 plans\n\n- \[ \] 02-01-PLAN\.md — One\n- \[ \] 02-02-PLAN\.md — Two\n\n\*\*UI hint\*\*: no/);
+  assert.equal(a.replace(/\*\*Plans\*\*: 2 plans\n\n- .*\n- .*\n\n/, '**Plans**: TBD\n'), ROADMAP);
+  const annotated = a.replace('- [ ] 02-01', '**Wave 1**\n- [ ] 02-01').replace('- [ ] 02-02', '\n**Wave 2** *(blocked on Wave 1 completion)*\n- [ ] 02-02');
+  assert.equal(roadmapWithPlans(annotated, '02', [l1[0]!]), roadmapWithPlans(ROADMAP, '2', [l1[0]!]));
+  assert.match(roadmapWithPlans('### Phase 2: x\n\n**Goal:** y\n\n### Phase 3: z\n', '2', [l1[0]!])!, /\*\*Goal:\*\* y\n\n\*\*Plans\*\*: 1 plan\n\n- \[ \] 02-01-PLAN\.md — One\n\n### Phase 3: z/);
+  assert.equal(roadmapWithPlans('### Phase 3: z\n', '2', l1), null);
+  assert.match(roadmapWithPlans(ROADMAP.replace(/\n/g, '\r\n'), '2', l1)!, /- \[ \] 02-02-PLAN\.md — Two\r\n/);
+});
+
+test('reviewFindings: the checked table wins; else the severity bullets; else the whole review', () => {
+  const table = '## Claude Review\n\n- **MEDIUM: raw words.** x\n\n## Findings checked against the plans\n\n| Finding | Assessment | Proposed response |\n|---|---|---|\n| R1. Test order | Confirmed. | Move the tests |\n| R2. Wording | Wrong. | Keep |\n';
+  assert.deepEqual(reviewFindings(table).map((f) => f.id), ['F1', 'F2']);
+  assert.match(reviewFindings(table)[0]!.text, /R1\. Test order.*Confirmed.*Move the tests/);
+  const bullets = '## Codex Review\n\n### Concerns\n- **HIGH** — no test for zero\n  more words\n- LOW: a name\n- a plain strength\n';
+  assert.deepEqual(reviewFindings(bullets).map((f) => [f.id, f.severity]), [['F1', 'HIGH'], ['F2', 'LOW']]);
+  assert.match(reviewFindings(bullets)[0]!.text, /no test for zero more words/);
+  assert.equal(reviewFindings('## Codex Review\n\nIt will break when the price is zero.\n').length, 1);
+});
+
+test('usageOf: a resumed session reports sums: only the new part counts; no numbers stay unknown', () => {
+  const mu = (o: number, c: number): Any => ({ 'model-a': { inputTokens: 1, outputTokens: o, cacheReadInputTokens: 10, cacheCreationInputTokens: 5, costUSD: c } });
+  const a = usageOf({ modelUsage: mu(100, 0.5), total_cost_usd: 0.5 }, null);
+  assert.deepEqual([a.tokens, a.cost_usd, a.models], [{ input: 1, output: 100, cache_read: 10, cache_write: 5 }, 0.5, ['model-a']]);
+  const b = usageOf({ modelUsage: { 'model-a': { inputTokens: 2, outputTokens: 130, cacheReadInputTokens: 30, cacheCreationInputTokens: 6, costUSD: 0.7 } }, total_cost_usd: 0.7 }, a.seen);
+  assert.deepEqual([b.tokens, b.cost_usd], [{ input: 1, output: 30, cache_read: 20, cache_write: 1 }, 0.2]);
+  const u = usageOf({}, null);
+  assert.deepEqual([u.tokens, u.cost_usd, u.models], ['unknown', 'unknown', 'unknown']);
+});
+
+test('repoFacts: tracked files only, the scripts, the ignored folders, a line count', () => {
+  const dir = path.join(tmp(), 'r');
+  for (const [f, t] of Object.entries(FILES)) write(path.join(dir, f), t);
+  write(path.join(dir, 'package.json'), '{"scripts":{"test":"x","lint":"y"}}');
+  sh(dir, 'git', ['init', '-q']);
+  sh(dir, 'git', ['add', '-A']);
+  const f = repoFacts(dir);
+  assert.equal(f.exists('app/prices.py'), true);
+  assert.equal(f.exists('app'), true);
+  assert.equal(f.exists('app/ghost.py'), false);
+  assert.equal(f.lines('app/prices.py'), 2);
+  assert.equal(f.ignored('out/x'), true);
+  assert.equal(f.ignored('app/new.py'), false);
+  assert.deepEqual([...f.scripts!], ['test', 'lint']);
+});
+
+// ── the command, with a stub claude and a stub gsd_run ──────────────────────
+
+const CLAUDE = `#!/usr/bin/env node
+const fs = require('fs'), path = require('path');
+const d = process.env.STUB_DIR;
+const n = fs.readdirSync(d).filter((f) => f.startsWith('call-')).length + 1;
+const argv = process.argv.slice(2);
+const stdin = fs.readFileSync(0, 'utf8');
+fs.writeFileSync(path.join(d, 'call-' + n + '.json'), JSON.stringify({ argv, stdin, cwd: process.cwd() }));
+const a = JSON.parse(fs.readFileSync(path.join(d, 'answers.json'), 'utf8'))[n - 1];
+if (a === undefined) { process.stderr.write('stub: no answer ' + n); process.exit(9); }
+if (a.sleep) { fs.writeFileSync(path.join(d, 'pid'), String(process.pid)); setTimeout(() => {}, a.sleep); }
+else if (a.raw !== undefined) { process.stdout.write(a.raw); process.exit(a.code || 0); }
+else process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: a.session || 'plan-1', num_turns: 3, total_cost_usd: a.cost, modelUsage: a.cost === undefined ? undefined : { 'model-a': { inputTokens: n, outputTokens: 10 * n, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: a.cost } }, structured_output: a.out }));
+`;
+const GSD = `#!/usr/bin/env node
+const fs = require('fs'), path = require('path'), cp = require('child_process');
+const a = process.argv.slice(2);
+fs.appendFileSync(path.join(process.env.STUB_DIR, 'gsd.log'), JSON.stringify(a) + '\\n');
+const say = (o) => process.stdout.write(JSON.stringify(o));
+const fail = process.env.STUB_GSD_FAIL || '';
+const k = a[0] === 'query' ? a[1] : a[0] + ' ' + a[1];
+if (a[0] === 'runtime-identity') say({ packageName: '@opengsd/gsd-core', version: '1.25.0' });
+else if (k === 'verify.plan-structure') say(fail === 'structure' ? { valid: false, errors: ['Task 1 is odd'], warnings: [] } : { valid: true, errors: [], warnings: [] });
+else if (k === 'frontmatter.validate') say({ valid: true, missing: [], invalidValue: [] });
+else if (k === 'init.plan-phase') say({ prior_verify_commands: [{ phase: '01', task: 'x', command: 'python -m pytest tests/test_prices.py' }] });
+else if (k === 'check.decision-coverage-plan') say({ passed: true });
+else if (k === 'check verify-command-paths' || k === 'check verify-failure-directions') say({ status: 'ok', commands: [], counts: { blocker: 0 } });
+else if (k === 'state.planned-phase') { fs.appendFileSync('.planning/STATE.md', 'planned\\n'); if (fail === 'state') { process.stderr.write('state broke'); process.exit(1); } say({ updated: ['Status'] }); }
+else if (k === 'roadmap.annotate-dependencies') say({ updated: true });
+else if (k === 'commit') {
+  if (fail === 'commit') { say({ committed: false, reason: 'hook said no' }); process.exit(0); }
+  const files = a.slice(a.indexOf('--files') + 1).filter((f) => f !== '--files-removed');
+  cp.execFileSync('git', ['add', '-A', '--', ...files]);
+  cp.execFileSync('git', ['commit', '-q', '-m', a[2], '--', ...files]);
+  say({ committed: true, reason: 'committed' });
+} else { process.stderr.write('stub gsd_run: unsupported ' + a.join(' ')); process.exit(1); }
+`;
+
+type World = { wt: string; stub: string; rec: string; run: (args: string[], answers: Any[], env?: Record<string, string>) => { rc: number; out: string; err: string; calls: Any[]; record: Any }; flow: () => string; pd: string };
+function world(o: { nyquist?: boolean; plans?: boolean } = {}): World {
+  const root = tmp();
+  const main = path.join(root, 'main'), stub = path.join(root, 'stub'), bin = path.join(root, 'bin');
+  const wt = path.join(root, 'phase-2-discounts');
+  for (const [f, t] of Object.entries(FILES)) write(path.join(main, f), t);
+  write(path.join(main, '.gsd.conf'), 'base = main\nproviders = claude\nui_gates = off\n');
+  write(path.join(main, '.planning/config.json'), JSON.stringify({ workflow: { tdd_mode: true, research: false, nyquist_validation: o.nyquist === true } }));
+  write(path.join(main, '.planning/ROADMAP.md'), ROADMAP);
+  write(path.join(main, '.planning/REQUIREMENTS.md'), REQS);
+  write(path.join(main, '.planning/STATE.md'), '# State\n');
+  write(path.join(main, '.planning/PROJECT.md'), '# Shop\n');
+  const pd = path.join(wt, '.planning/phases/02-discounts');
+  const inMain = (n: string): string => path.join(main, '.planning/phases/02-discounts', n);
+  write(inMain('02-SPEC.md'), SPEC);
+  write(inMain('02-CONTEXT.md'), CONTEXT);
+  write(inMain('02-SCREENS.md'), 'screens: no\nby: the owner\n');
+  mkdirSync(stub, { recursive: true });
+  write(path.join(bin, 'claude'), CLAUDE, 0o755);
+  write(path.join(bin, 'gsd_run'), GSD, 0o755);
+  const g = (...a: string[]): string => sh(main, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+  g('init', '-q', '-b', 'main');
+  g('add', '-A');
+  g('commit', '-qm', 'init');
+  g('worktree', 'add', '-q', '-b', 'phase-2-discounts', wt);
+  const env = (e: Record<string, string> = {}): NodeJS.ProcessEnv => ({
+    ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: root, USERPROFILE: root, GSD_CLI: path.join(bin, 'gsd_run'), STUB_DIR: stub, ANTHROPIC_API_KEY: '', GSDT_FLOW_FRESH: '0',
+    GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', ...e,
+  });
+  const rec = path.join(root, 'record.json');
+  return {
+    wt, stub, rec, pd,
+    flow: () => spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'flow-next', '2'], { cwd: wt, env: env(), encoding: 'utf8' }).stdout,
+    run: (args, answers, e = {}) => {
+      for (const f of readdirSync(stub)) spawnSync('rm', ['-f', path.join(stub, f)]);
+      write(path.join(stub, 'answers.json'), JSON.stringify(answers));
+      const r = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'plan', ...args, '--record', rec], { cwd: wt, env: env(e), encoding: 'utf8', timeout: 60_000 });
+      const calls = readdirSync(stub).filter((f) => f.startsWith('call-')).sort().map((f) => JSON.parse(readFileSync(path.join(stub, f), 'utf8')));
+      return { rc: r.status ?? -1, out: r.stdout, err: r.stderr, calls, record: existsSync(rec) ? JSON.parse(readFileSync(rec, 'utf8')) : null };
+    },
+  };
+}
+const clean = (w: World): string => sh(w.wt, 'git', ['status', '--porcelain']);
+const head = (w: World): string => sh(w.wt, 'git', ['rev-parse', 'HEAD']);
+const noFinding = { session: 'critic-1', cost: 0.1, out: { findings: [] } };
+
+test('gsdt-plan: plan, critic, files, ROADMAP, commit; then flow-next says review', () => {
+  const w = world();
+  assert.match(w.flow(), /^step=plan$/m);
+  const r = w.run(['2', '--model', 'model-x'], [{ out: good(), cost: 0.5 }, noFinding]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(clean(w), '');
+  assert.match(w.flow(), /^step=review$/m);
+  assert.match(readFileSync(path.join(w.wt, '.planning/ROADMAP.md'), 'utf8'), /- \[ \] 02-01-PLAN\.md — Give a discount at the till/);
+  assert.match(sh(w.wt, 'git', ['log', '-1', '--format=%s']), /^docs\(02\): create phase plan$/m);
+  // the calls: read-only tools, a schema, the prompt on stdin, its own session for the critic
+  assert.equal(r.calls.length, 2);
+  for (const c of r.calls) {
+    assert.equal(c.argv[c.argv.indexOf('--tools') + 1], 'Read,Grep,Glob');
+    assert.equal(c.argv[c.argv.indexOf('--output-format') + 1], 'json');
+    assert.equal(c.argv[c.argv.indexOf('--model') + 1], 'model-x');
+    JSON.parse(c.argv[c.argv.indexOf('--json-schema') + 1]);
+    assert.equal(c.argv.includes('--resume'), false);
+  }
+  const p = r.calls[0].stdin as string;
+  for (const s of ['02-SPEC.md', 'DISC-01', 'EDGE#2', 'app/prices.py', 'python -m pytest', 'simplest']) assert.ok(p.includes(s), s);
+  assert.ok(!p.includes('OTHER-01'), 'only this phase');
+  assert.match(r.calls[1].stdin, /What would break, be missed or be wrong/);
+  assert.match(r.calls[1].stdin, /discount\(price_cents, percent\)/);
+  // the record
+  assert.equal(r.record.outcome, 'planned');
+  assert.deepEqual(r.record.runs.map((x: Any) => x.role), ['planner', 'critic']);
+  assert.equal(r.record.runs[0].cost_usd, 0.5);
+  assert.equal(r.record.totals.cost_usd, 0.6);
+  assert.ok(r.record.started && r.record.ended);
+});
+
+test('gsdt-plan: a check that fails goes back to the same session with only the problems', () => {
+  const w = world();
+  const bad = good({ plans: [plan({ tasks: [task({ checks: [] })] })] });
+  const r = w.run(['2'], [{ out: bad, cost: 0.5 }, { out: { ...good(), drop_plans: [] }, cost: 0.7 }, noFinding]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  const c = r.calls[1];
+  assert.equal(c.argv[c.argv.indexOf('--resume') + 1], 'plan-1');
+  assert.match(c.stdin, /1\.1.*no check/);
+  assert.ok(!c.stdin.includes('02-SPEC.md') && c.stdin.length < 2500, 'only the problems');
+  assert.deepEqual(r.record.runs.map((x: Any) => [x.role, x.cost_usd]), [['planner', 0.5], ['fix', 0.2], ['critic', 0.1]]);
+  assert.ok(r.record.runs[0].problems.length > 0);
+});
+
+test('gsdt-plan: still wrong after two tries: exit 1, no plan, nothing changed, the reason said', () => {
+  const w = world();
+  const h = head(w);
+  const bad = good({ plans: [plan({ tasks: [task({ checks: [] })] })] });
+  const r = w.run(['2'], [{ out: bad }, { out: bad }, { out: bad }, { out: good() }]);
+  assert.equal(r.rc, 1);
+  assert.equal(r.calls.length, 3);
+  assert.match(r.err, /no check/);
+  assert.equal(clean(w), '');
+  assert.equal(head(w), h);
+  assert.equal(r.record.outcome, 'failed');
+  assert.match(r.record.reason, /2 tries/);
+  assert.equal(r.record.runs[0].cost_usd, 'unknown');
+  assert.equal(r.record.totals.cost_usd, 'unknown');
+});
+
+test('gsdt-plan: the critic\'s findings go back once and every one is answered', () => {
+  const w = world();
+  const f = { session: 'critic-1', cost: 0.1, out: { findings: [{ what: 'a price of zero is not tested', where: 'app/prices.py:1', severity: 'high', fix: 'test it' }] } };
+  const ans = { ...good({ plans: [], risks: [], threats: [], answers: [{ finding: 'F1', real: true, how: 'EX-2 covers zero', task: '1.1' }] }), drop_plans: [] };
+  const r = w.run(['2'], [{ out: good(), cost: 0.5 }, f, { out: ans, cost: 0.6 }]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[2].stdin, /F1[\s\S]*a price of zero is not tested/);
+  assert.equal(r.calls[2].argv[r.calls[2].argv.indexOf('--resume') + 1], 'plan-1');
+  assert.equal(r.record.critic.length, 1);
+  assert.equal(r.record.answers[0].finding, 'F1');
+});
+
+test('gsdt-plan: gsd-core\'s own structure check counts too', () => {
+  const w = world();
+  const r = w.run(['2'], [{ out: good() }, { out: good() }, { out: good() }], { STUB_GSD_FAIL: 'structure' });
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /Task 1 is odd/);
+  assert.equal(clean(w), '');
+});
+
+test('gsdt-plan: a step after the files fails: everything is put back', () => {
+  for (const fail of ['state', 'commit']) {
+    const w = world();
+    const h = head(w);
+    const r = w.run(['2'], [{ out: good() }, noFinding], { STUB_GSD_FAIL: fail });
+    assert.equal(r.rc, 1, fail);
+    assert.match(r.err, fail === 'state' ? /state broke/ : /hook said no/);
+    assert.equal(clean(w), '', fail);
+    assert.equal(head(w), h);
+    assert.match(w.flow(), /^step=plan$/m);
+  }
+});
+
+test('gsdt-plan: an AI run past the limit is killed and reported', () => {
+  const w = world();
+  const t0 = Date.now();
+  const r = w.run(['2', '--timeout', '0.02'], [{ sleep: 60_000 }]);
+  assert.equal(r.rc, 1);
+  assert.ok(Date.now() - t0 < 20_000);
+  assert.match(r.err, /limit/);
+  assert.equal(r.record.runs[0].result, 'timeout');
+  assert.equal(r.record.runs[0].tokens, 'unknown');
+  const pid = Number(readFileSync(path.join(w.stub, 'pid'), 'utf8'));
+  assert.throws(() => process.kill(pid, 0), 'the program is gone');
+  assert.equal(clean(w), '');
+});
+
+test('gsdt-plan: claude that fails or answers no JSON: exit 1 with its words, no plan', () => {
+  const w = world();
+  const r = w.run(['2'], [{ raw: 'You have hit your usage limit', code: 1 }]);
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /usage limit/);
+  assert.equal(r.record.runs[0].result, 'error');
+  assert.equal(clean(w), '');
+});
+
+test('gsdt-plan: an API key stops it before any run, unless allowed', () => {
+  const w = world();
+  const r = w.run(['2'], [{ out: good() }, noFinding], { ANTHROPIC_API_KEY: 'sk-x' });
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /ANTHROPIC_API_KEY.*--allow-api-key/s);
+  assert.ok(!(r.err + r.out).includes('sk-x'));
+  assert.equal(r.calls.length, 0);
+  assert.equal(w.run(['2', '--allow-api-key'], [{ out: good() }, noFinding], { ANTHROPIC_API_KEY: 'sk-x' }).rc, 0);
+});
+
+test('gsdt-plan: refuses the wrong step, the wrong worktree, uncommitted planning files, a record inside the repo', () => {
+  const w = world();
+  write(path.join(w.wt, '.planning/STATE.md'), '# State\n\nedited\n');
+  let r = w.run(['2'], []);
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /STATE\.md/);
+  sh(w.wt, 'git', ['checkout', '-q', '--', '.']);
+  r = w.run(['3'], []);
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /phase-3-\*/);
+  r = w.run(['2', '--replan'], []);
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /step=plan/);
+  r = w.run(['2', '--nope'], []);
+  assert.equal(r.rc, 64);
+  const inRepo = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'plan', '2', '--record', path.join(w.wt, 'r.json')], { cwd: w.wt, env: { ...process.env, ANTHROPIC_API_KEY: '' }, encoding: 'utf8' });
+  assert.equal(inRepo.status, 64);
+  assert.match(inRepo.stderr, /--record/);
+  assert.equal(w.run(['2'], [{ out: good() }, noFinding]).rc, 0);
+  r = w.run(['2'], []);
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /step=review/);
+  assert.equal(r.calls.length, 0);
+});
+
+test('gsdt-plan --dry-run: the plan is made and checked, the repo stays as it was', () => {
+  const w = world();
+  const h = head(w);
+  const r = w.run(['2', '--dry-run'], [{ out: good() }, noFinding]);
+  assert.equal(r.rc, 0, r.err);
+  assert.equal(clean(w), '');
+  assert.equal(head(w), h);
+  assert.equal(r.record.outcome, 'dry-run');
+  assert.deepEqual(readdirSync(r.record.plans_dir), ['02-01-PLAN.md']);
+});
+
+test('gsdt-plan: with the test audit on, a draft VALIDATION.md goes in with the plans', () => {
+  const w = world({ nyquist: true });
+  assert.equal(w.run(['2'], [{ out: good() }, noFinding]).rc, 0);
+  const v = readFileSync(path.join(w.pd, '02-VALIDATION.md'), 'utf8');
+  assert.match(v, /^status: draft$/m);
+  assert.match(v, /^nyquist_compliant: false$/m);
+  assert.match(v, /\| 02-01-01 \| 01 \| 1 \| DISC-01, DISC-02 \| T-02-01 \|/);
+  assert.equal(clean(w), '');
+});
+
+test('gsdt-plan --replan: the review is folded in, a plan that goes away is removed, flow-next moves on', () => {
+  const w = world();
+  const p2 = plan({ id: '2', title: 'Second', depends_on: ['1'], tasks: [task({ id: '2.1', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], creates: [] })] });
+  assert.equal(w.run(['2'], [{ out: good({ plans: [plan(), p2] }) }, noFinding]).rc, 0);
+  assert.equal(existsSync(path.join(w.pd, '02-02-PLAN.md')), true);
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\nreviewed_at: "2026-01-01T00:00:00Z"\nplans_reviewed: [02-01-PLAN.md]\n---\n\n# Review\n\n## Codex Review\n\n### Concerns\n\n- **HIGH**: zero is not tested\n- **LOW**: the second plan is not needed\n\n${'The review reads the code and says what it found in it. '.repeat(20)}\n`);
+  const git = (...a: string[]): string => sh(w.wt, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+  git('add', '-A');
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  assert.match(w.flow(), /^step=replan$/m);
+  const ans = good({ answers: [{ finding: 'F1', real: true, how: 'EX-2 tests zero', task: '1.1' }, { finding: 'F2', real: true, how: 'dropped it', task: '1.1' }] });
+  const r = w.run(['2', '--replan'], [{ out: ans }, noFinding], { GIT_COMMITTER_DATE: '2030-01-02T00:00:00Z' });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /02-REVIEWS\.md/);
+  assert.match(r.calls[0].stdin, /02-02-PLAN\.md/);
+  assert.match(r.calls[0].stdin, /F2[\s\S]*the second plan is not needed/);
+  assert.equal(existsSync(path.join(w.pd, '02-02-PLAN.md')), false);
+  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /### Round 1 — [0-9a-f]{7,}[\s\S]*F1: zero is not tested/);
+  assert.equal(clean(w), '');
+  assert.doesNotMatch(w.flow(), /^step=(plan|review|replan)$/m);
+  assert.match(r.out, /execute|step=/);
+});
+
+test('gsdt-plan --help and the launcher', () => {
+  const r = spawnSync(path.join(PKG, 'bin/gsdt-plan'), ['--help'], { encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  for (const s of ['EXPERIMENTAL', '--replan', '--dry-run', '--record', '--timeout', '--allow-api-key', '--model']) assert.ok(r.stdout.includes(s), s);
+});
