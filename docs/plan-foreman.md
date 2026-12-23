@@ -16,8 +16,10 @@ It is the "step engine" of `plan-from-scratch.md` (branch
 - 2026-12-24: the goal is to run a phase without the owner watching the chat.
   The owner calls this the toolkit's weakest point.
 - 2026-12-24: the command is `gsdt-foreman <N>`.
-- 2026-12-24: the owner wants decisions stored and learned from. How is open;
-  see below.
+- 2026-12-24: the owner wants decisions stored and learned from. The details
+  below are a proposal, except the next point.
+- 2026-12-24: once the owner says yes to a learned rule, the foreman uses it
+  by itself and lists each use in its report at the end. It does not ask again.
 
 ## Proposed, not decided
 
@@ -50,5 +52,4 @@ deleting what cannot come back are always asked, whatever was learned.
 ## Open
 
 - When the foreman calls the owner, and how the message arrives.
-- Whether it may use a rule by itself after a yes, or only suggest the answer.
 - Where rules for all projects live. This repository is public, so not here.
