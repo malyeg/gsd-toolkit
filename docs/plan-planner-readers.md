@@ -179,3 +179,29 @@ a small feature as for a large one. That is short of the 25% this race asks for.
    planner is frozen.
 
 The other rules stay, the 25% too.
+
+## Result of the third race (2026-12-23): it passes
+
+Planner frozen at c02a018. Twelve runs, all ended with a plan today's flow can read. The
+middle of three rounds:
+
+| New feature | Quality, today | Quality, ours | Cost, today | Cost, ours | Minutes, today | Minutes, ours |
+|---|---|---|---|---|---|---|
+| A copy of the group's bills | 87 | 95 | $11.72 | $6.77 | 42.1 | 16.1 |
+| Change your name | 86 | 92 | $12.27 | $7.77 | 46.5 | 18.7 |
+
+- Critical mistakes: none in ours in any of twelve readings, so the first, harder rule holds
+  as well. Today's planner has one, named in both readings of a pair (bills and shares not
+  read in one consistent snapshot).
+- The judge would rather build from ours in 12 of 12 readings.
+- 42% and 37% cheaper, 2.6 and 2.5 times quicker.
+
+What this does not show:
+- The judge reads plans; nothing was built from these. The one build test (2026-12-22) was
+  with an older version of the planner.
+- One small app, one language, one judge (Codex). The small feature of the practice was only
+  18% cheaper.
+- The two features were prepared by helpers on Sonnet, the same input for both planners.
+
+Cost at API prices: the race $115, the practice $55, trying the readers about $17, without
+the helpers that prepared the features and the judge.
