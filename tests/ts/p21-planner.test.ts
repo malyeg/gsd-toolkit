@@ -9,9 +9,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { MAX, arrange, checkPlan, mergePlan, phaseItems, plannerPrompt, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, usageOf } from '../../src/planner.ts';
+import { HARD, MAX, arrange, checkPlan, criticPrompt, forCritic, mergePlan, phaseItems, plannerPrompt, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, usageOf } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
+import { cli as gsdCli } from '../../src/common.ts';
 
 // ── a small project in no particular language ───────────────────────────────
 
@@ -107,7 +108,8 @@ const task = (o: Any = {}): Any => ({
   test_first: 'test_ten_percent_off fails: discount() does not exist yet',
   action: 'Add discount(price_cents, percent) to app/prices.py. It takes whole cents, rounds half up and never returns less than 0. Leave price() as it is.',
   creates: ['discount(price_cents, percent)'],
-  proves: [{ ids: ['DISC-01', 'DISC-02', 'EX-1', 'EX-2', 'D-01', 'AC#1', 'EDGE#1', 'EDGE#2', 'NOT#1'], by: 'tests/test_discount.py' }],
+  proves: [{ ids: ['DISC-01', 'DISC-02', 'EX-1', 'EX-2', 'D-01', 'AC#1', 'EDGE#1', 'EDGE#2', 'NOT#1'], by: 'test_ten_percent_off', start: 'a price of 5000 cents, 10 percent', expect: 'discount() returns 4500' }],
+  hard: [],
   checks: [{ command: 'python -m pytest tests/test_discount.py', fails_when: 'non-zero exit, or "no tests ran"' }],
   done: ['discount(5000, 10) is 4500'],
   by_hand: [],
@@ -130,7 +132,7 @@ const items = (): Item[] => phaseItems({ n: '2', roadmap: ROADMAP, requirements:
 const ctx = (o: Any = {}): PlanCtx => {
   const files = new Map(Object.entries(FILES).map(([k, v]) => [k, v.split('\n').length - 1]));
   return {
-    items: items(), exists: (p: string) => files.has(p) || p === 'app' || p === 'tests', lines: (p: string) => files.get(p) ?? null,
+    pages: [], items: items(), exists: (p: string) => files.has(p) || p === 'app' || p === 'tests', lines: (p: string) => files.get(p) ?? null,
     ignored: (p: string) => p.startsWith('out/'), scripts: null, tdd: true, security: true, ask: [], ...o,
   } as PlanCtx;
 };
@@ -184,7 +186,7 @@ test('checkPlan: files: a modified one exists, a created one does not, paths sta
 test('checkPlan: a later task may modify a file an earlier one makes, only when the order is sure', () => {
   const second = (o: Any = {}): Any => plan({
     id: '2', title: 'Show it', depends_on: ['1'],
-    tasks: [task({ id: '2.1', files: [{ path: 'tests/test_discount.py', change: 'modify', what: 'more' }], creates: [], proves: [{ ids: ['DISC-02'], by: 'the same test' }] })], ...o,
+    tasks: [task({ id: '2.1', files: [{ path: 'tests/test_discount.py', change: 'modify', what: 'more' }], creates: [], proves: [{ ids: ['DISC-02'], by: 'the same test', start: 'a price of 5000 cents', expect: '4500' }] })], ...o,
   });
   assert.deepEqual(problems(good({ plans: [plan(), second()] })), []);
   one(good({ plans: [plan(), second({ depends_on: [], tasks: [task({ id: '2.1', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], read_first: ['tests/test_discount.py'], proves: [{ ids: ['DISC-02'], by: 'x test' }] })] })] }), /tests\/test_discount\.py/);
@@ -396,6 +398,146 @@ test('reviewFindings: the checked table wins; else the severity bullets; else th
   assert.equal(reviewFindings('## Codex Review\n\nIt will break when the price is zero.\n').length, 1);
 });
 
+// ── the screen agreement, the hard cases, the proofs ────────────────────────
+
+const UISPEC = `# Phase 2 — UI Design Contract
+
+## Layout
+
+### States
+
+| State | What the clerk sees |
+|---|---|
+| Waiting | The button is dimmed |
+
+## Spacing Scale
+
+| Token | Value |
+|---|---|
+| xs | 4px |
+
+## UI Considerations
+
+| Category | Element(s) | Status | Resolution / Reason |
+|---|---|---|---|
+| empty | price list | ✅ covered | "No prices yet" shows |
+| long-text | item name | 🧪 backstop | a long name wraps at 320px |
+| overflow | price list | ⚠ unresolved | nobody said how many fit |
+| loading | price list | ⛔ dismissed | the list is in the page |
+
+| State | Where | What the clerk sees |
+|---|---|---|
+| Out of date | Save | The newest price |
+
+## Registry Safety
+
+| Registry | Safety Gate |
+|---|---|
+| none | not applicable |
+`;
+const uiItems = (): Item[] => phaseItems({ n: '2', roadmap: ROADMAP, requirements: REQS, spec: SPEC, context: CONTEXT, layout: '', ui: UISPEC });
+const UI_IDS = ['UI#1', 'UI#2', 'UI#3', 'UI#5'];
+const proof = (o: Any = {}): Any => ({ ids: UI_IDS, by: 'test_price_page', start: 'three prices, the clerk is signed in', expect: 'the row shows 45.00', ...o });
+const screen = (o: Any = {}): Any => ({ kind: 'screen', names: ['/prices'], cases: HARD.screen.map((c) => ({ case: c, by: 'test_price_page', why: '' })), ...o });
+const stored = (o: Any = {}): Any => ({ kind: 'write', names: ['the price of an item'], cases: HARD.write.map((c) => ({ case: c, by: '', why: 'only one clerk can reach this value' })), ...o });
+const uiTask = (o: Any = {}): Any => task({ proves: [...task().proves, proof()], hard: [screen(), stored()], ...o });
+const uiGood = (o: Any = {}, t: Any = {}): PlanData => good({ plans: [plan({ tasks: [uiTask(t)] })], ...o });
+const uiCtx = (o: Any = {}): PlanCtx => ctx({ items: uiItems(), pages: ['/prices'], ...o });
+const uiProblems = (d: PlanData, o: Any = {}): string => checkPlan(arrange(d).data, uiCtx(o)).join('\n');
+
+test('phaseItems: the points of the screen agreement: its considerations and every State table, once each', () => {
+  const ui = uiItems().filter((i) => i.kind === 'screen');
+  assert.deepEqual(ui.map((i) => i.id), ['UI#1', 'UI#2', 'UI#3', 'UI#4', 'UI#5']);
+  assert.match(ui[0]!.text, /Waiting.*dimmed/);
+  assert.match(ui[1]!.text, /empty.*price list.*No prices yet/);
+  assert.doesNotMatch(ui[1]!.text, /covered/, 'the status is no part of the promise');
+  assert.equal(ui[2]!.backstop, true);
+  assert.equal(ui[3]!.open, true);
+  assert.match(ui[4]!.text, /Out of date.*newest price/);
+  assert.equal(items().some((i) => i.kind === 'screen'), false);
+});
+
+test('checkPlan: a point of the screen agreement needs a proof; one nobody settled does not', () => {
+  assert.equal(uiProblems(uiGood()), '');
+  assert.match(uiProblems(uiGood({}, { proves: [...task().proves, proof({ ids: ['UI#1', 'UI#2', 'UI#5'] })] })), /UI#3.*no task proves it/);
+});
+
+test('checkPlan: a proof says what it starts from and what it must see', () => {
+  for (const k of ['start', 'expect']) for (const v of ['', 'n/a']) assert.match(uiProblems(uiGood({}, { proves: [...task().proves, proof({ [k]: v })] })), new RegExp(`test_price_page.*${k}`), `${k}=${v}`);
+  for (const v of ['it works', 'works as expected', 'the test passes', 'correct result']) assert.match(uiProblems(uiGood({}, { proves: [...task().proves, proof({ expect: v })] })), /expect/, v);
+});
+
+test('checkPlan: every hard case of a screen or a write is there once, with a proof of the plan or a reason', () => {
+  const s = (f: (c: Any[]) => Any[]): Any => ({ hard: [screen({ cases: f(screen().cases) }), stored()] });
+  assert.match(uiProblems(uiGood({}, s((c) => c.slice(1)))), /\/prices.*long text/);
+  assert.match(uiProblems(uiGood({}, s((c) => [...c, c[0]]))), /\/prices.*long text.*twice/);
+  assert.match(uiProblems(uiGood({}, s((c) => [...c, { case: 'two at once', by: 'test_price_page', why: '' }]))), /\/prices.*two at once/);
+  assert.match(uiProblems(uiGood({}, s((c) => [{ ...c[0], by: 'test_ghost' }, ...c.slice(1)]))), /test_ghost/);
+  assert.match(uiProblems(uiGood({}, s((c) => [{ ...c[0], by: '' }, ...c.slice(1)]))), /long text.*reason/);
+  assert.match(uiProblems(uiGood({}, s((c) => [{ ...c[0], by: '', why: 'n/a' }, ...c.slice(1)]))), /long text.*reason/);
+  assert.equal(uiProblems(uiGood({}, s((c) => [{ ...c[0], by: '', why: 'the page shows numbers only, no text from people' }, ...c.slice(1)]))), '');
+  assert.match(uiProblems(uiGood({}, { hard: [screen(), stored({ cases: stored().cases.slice(1) })] })), /the price of an item.*two at once/);
+  assert.match(uiProblems(uiGood({}, { hard: [screen({ names: [] }), screen()] })), /names no/);
+});
+
+test('checkPlan: every page of the layout is in a screen entry; one entry may name several', () => {
+  assert.match(uiProblems(uiGood({}, { hard: [stored()] })), /page \/prices/);
+  assert.match(uiProblems(uiGood(), { pages: ['/prices', '/reports/'] }), /page \/reports\//);
+  assert.equal(uiProblems(uiGood({}, { hard: [screen({ names: ['/prices/', 'the reports page /reports'] })] }), { pages: ['/prices', '/reports/'] }), '');
+  assert.match(uiProblems(uiGood({}, { hard: [screen({ names: ['/reports-old'] })] }), { pages: ['/reports'] }), /page \/reports/);
+  assert.match(uiProblems(uiGood({}, { hard: [stored({ names: ['/prices'] })] })), /page \/prices/, 'a write is no screen');
+  assert.match(uiProblems(uiGood({}, { hard: [stored()] }), { pages: [] }), /no task has a screen entry/, 'a layout that names no page');
+  assert.equal(uiProblems(uiGood(), { pages: [] }), '');
+});
+
+test('checkPlan: a real finding must change the task it names, a risk or threat of it, or drop a task', () => {
+  const before = arrange(uiGood()).data;
+  const ans = (o: Any = {}, t: Any = {}, real = true): PlanData => uiGood({ answers: [{ finding: 'F1', real, how: 'zero has its own test now', task: '1.1' }], ...o }, t);
+  const ask = { ask: ['F1'], before };
+  assert.match(uiProblems(ans(), ask), /F1.*1\.1.*as it was/);
+  assert.equal(uiProblems(ans(), { ask: ['F1'] }), '', 'a replan has no earlier data to compare with');
+  assert.equal(uiProblems(ans({}, {}, false), ask), '');
+  assert.equal(uiProblems(ans({}, { done: ['discount(0, 10) is 0'] }), ask), '');
+  assert.equal(uiProblems(ans({ threats: [{ ...good().threats[0], mitigation: 'refuse a percent that is no whole number from 0 to 100' }] }), ask), '');
+  const two = arrange(good({ plans: [plan({ tasks: [uiTask(), task({ id: '1.2', name: 'More', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], test_first: 'none: words only' })] })] })).data;
+  assert.equal(uiProblems(ans(), { ask: ['F1'], before: two }), '', 'a task went away');
+});
+
+test('mergePlan and arrange keep the hard cases, the start and what is expected; a changed task brings its own', () => {
+  const d = arrange(uiGood()).data;
+  const same = arrange(mergePlan(d, { ...good({ plans: [], risks: [], threats: [] }), tasks: [], drop_plans: [], drop_tasks: [] } as Any)).data;
+  assert.deepEqual(same.plans[0]!.tasks[0]!.hard, d.plans[0]!.tasks[0]!.hard);
+  assert.equal(same.plans[0]!.tasks[0]!.proves[1]!.start, 'three prices, the clerk is signed in');
+  const one = arrange(mergePlan(d, { ...good({ plans: [], risks: [], threats: [] }), tasks: [uiTask({ hard: [screen()] })], drop_plans: [], drop_tasks: [] } as Any)).data;
+  assert.equal(one.plans[0]!.tasks[0]!.hard.length, 1);
+});
+
+test('renderPlans: agreed points are truths, unsettled ones assumptions; every proof and hard case on its own row', () => {
+  const two = uiGood({}, { proves: [...task().proves, proof(), proof({ ids: ['UI#2'], by: 'test_empty_list', start: 'a shop with no price', expect: '"No prices yet"' })], hard: [screen(), stored()] });
+  const d = arrange(two).data;
+  const files = renderPlans(d, uiItems(), META);
+  const text = [...files.values()][0]!;
+  const front = text.split('\n---\n')[0]!;
+  assert.match(front, /- "UI#1: Waiting/);
+  assert.match(front, /- "EDGE#1: zero price/, 'a settled edge is a truth too');
+  assert.match(front, /- statement: "long-text[^\n]*\n\s+verification: backstop/);
+  assert.doesNotMatch(front, /nobody said how many fit/);
+  assert.match(text.split('## Assumptions')[1]!.split('\n## ')[0]!, /UI#4.*nobody said how many fit/);
+  const seen = forCritic(files);
+  assert.match(seen, /\| 1 \| test_price_page \| three prices, the clerk is signed in \| the row shows 45\.00 \|[^\n]*UI#2/);
+  assert.match(seen, /\| 1 \| test_empty_list \| a shop with no price \| "No prices yet" \| UI#2 \|/);
+  assert.match(seen, /\| \/prices \| long text \| test_price_page \|/);
+  assert.match(seen, /\| the price of an item \| two at once \| no: only one clerk can reach this value \|/);
+});
+
+test('the prompts ask for the screen points, the hard cases and an honest start; the critic doubts them', () => {
+  const p = plannerPrompt({ n: '2', title: 'x', roadmap: '', read: [], reference: [], items: uiItems(), facts: [], files: [], testCmd: '', typecheck: '', proven: [], tdd: true, replan: null });
+  for (const s of ['UI#1: Waiting', 'start', 'expect', 'hard', 'long text', 'two at once', 'only what its assertions show']) assert.ok(p.includes(s), s);
+  assert.match(p, /UI#4: .*still open.*no proof needed/);
+  const c = criticPrompt({ n: '2', title: 'x', read: ['a'], plans: 'PLANS' });
+  for (const s of ['start', 'unchanged', 'existing test', 'hard cases']) assert.ok(c.includes(s), s);
+});
+
 test('usageOf: a resumed session reports sums: only the new part counts; no numbers stay unknown', () => {
   const mu = (o: number, c: number): Any => ({ 'model-a': { inputTokens: 1, outputTokens: o, cacheReadInputTokens: 10, cacheCreationInputTokens: 5, costUSD: c } });
   const a = usageOf({ modelUsage: mu(100, 0.5), total_cost_usd: 0.5 }, null);
@@ -462,7 +604,7 @@ else if (k === 'commit') {
 `;
 
 type World = { wt: string; stub: string; rec: string; run: (args: string[], answers: Any[], env?: Record<string, string>) => { rc: number; out: string; err: string; calls: Any[]; record: Any }; flow: () => string; pd: string };
-function world(o: { nyquist?: boolean; plans?: boolean } = {}): World {
+function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}): World {
   const root = tmp();
   const main = path.join(root, 'main'), stub = path.join(root, 'stub'), bin = path.join(root, 'bin');
   const wt = path.join(root, 'phase-2-discounts');
@@ -477,7 +619,10 @@ function world(o: { nyquist?: boolean; plans?: boolean } = {}): World {
   const inMain = (n: string): string => path.join(main, '.planning/phases/02-discounts', n);
   write(inMain('02-SPEC.md'), SPEC);
   write(inMain('02-CONTEXT.md'), CONTEXT);
-  write(inMain('02-SCREENS.md'), 'screens: no\nby: the owner\n');
+  if (o.screens === true) {
+    write(inMain('02-UI-SPEC.md'), UISPEC);
+    write(inMain('02-LAYOUT.md'), 'user: a clerk\npages: /prices\n\n## Tasks\n\n### T1: See the new price\nstart: /prices\n- see: 45.00\n');
+  } else write(inMain('02-SCREENS.md'), 'screens: no\nby: the owner\n');
   mkdirSync(stub, { recursive: true });
   write(path.join(bin, 'claude'), CLAUDE, 0o755);
   write(path.join(bin, 'gsd_run'), GSD, 0o755);
@@ -576,12 +721,15 @@ test('gsdt-plan: the critic\'s findings go back once and every one is answered',
   const w = world();
   const f = { session: 'critic-1', cost: 0.1, out: { findings: [{ what: 'a price of zero is not tested', where: 'app/prices.py:1', severity: 'high', fix: 'test it' }] } };
   const ans = { ...good({ plans: [], risks: [], threats: [], answers: [{ finding: 'F1', real: true, how: 'EX-2 covers zero', task: '1.1' }] }), drop_plans: [] };
-  const r = w.run(['2'], [{ out: good(), cost: 0.5 }, f, { out: ans, cost: 0.6 }]);
+  // "real" with the plan as it was goes back once more; then the task really changes
+  const r = w.run(['2'], [{ out: good(), cost: 0.5 }, f, { out: ans, cost: 0.6 }, { out: { ...ans, tasks: [task({ done: ['discount(5000, 10) is 4500', 'discount(0, 10) is 0'] })] }, cost: 0.7 }]);
   assert.equal(r.rc, 0, r.err + r.out);
   assert.match(r.calls[2].stdin, /F1[\s\S]*a price of zero is not tested/);
   assert.equal(r.calls[2].argv[r.calls[2].argv.indexOf('--resume') + 1], 'plan-1');
   assert.equal(r.record.critic.length, 1);
   assert.equal(r.record.answers[0].finding, 'F1');
+  assert.match(r.calls[3].stdin, /F1 is real, but task 01\.1 is as it was/);
+  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /discount\(0, 10\) is 0/);
 });
 
 test('gsdt-plan: the critic says what it checked; an answer with no list of findings is a failed run, not "nothing found"', () => {
@@ -594,6 +742,40 @@ test('gsdt-plan: the critic says what it checked; an answer with no list of find
   assert.equal(b.rc, 1);
   assert.match(b.record.reason, /critic/);
   assert.equal(clean(x), '');
+});
+
+test('gsdt-plan in a phase with screens: the agreed points and the pages count, through a revision, into the critic and the files', () => {
+  const w = world({ screens: true });
+  sh(w.wt, 'node', [path.join(PKG, 'src/launch.mjs'), 'ui', 'agree', '2', '--by', 'the owner: yes, build these']);
+  sh(w.wt, 'git', ['add', '-A']);
+  sh(w.wt, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'agreed']);
+  assert.match(w.flow(), /^step=plan$/m);
+  const full = (o: Any = {}): Any => uiTask({ proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })], ...o });
+  const lacking = good({ plans: [plan({ tasks: [full({ hard: [stored()] })] })] });
+  const fix = { ...good({ plans: [], risks: [], threats: [] }), tasks: [full()], drop_plans: [], drop_tasks: [] };
+  const r = w.run(['2'], [{ out: lacking, cost: 0.5 }, { out: fix, cost: 0.6 }, noFinding]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /UI#1: Waiting/);
+  assert.match(r.calls[1].stdin, /page \/prices of the layout/);
+  assert.match(r.calls[2].stdin, /\| \/prices \| late answer \| test_price_page \|/);
+  assert.match(r.calls[2].stdin, /three prices, the clerk is signed in/);
+  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /UI#5: Out of date/);
+  assert.match(w.flow(), /^step=review$/m);
+});
+
+test('the plan of a phase with screens is one the real gsd-core can read', { skip: gsdCli() === null ? 'no gsd-core here' : false }, () => {
+  const dir = path.join(tmp(), 'r'), pd = path.join(dir, '.planning/phases/02-discounts');
+  for (const [f, t] of Object.entries({ ...FILES, '.planning/ROADMAP.md': ROADMAP, '.planning/STATE.md': '# State\n', '.planning/config.json': '{}' })) write(path.join(dir, f), t);
+  for (const [f, t] of renderPlans(arrange(uiGood()).data, uiItems(), META)) write(path.join(pd, f), t);
+  sh(dir, 'git', ['init', '-q']);
+  const ask = (...a: string[]): Any => JSON.parse(spawnSync(gsdCli() as string, a, { cwd: dir, encoding: 'utf8' }).stdout);
+  const file = path.join(pd, '02-01-PLAN.md');
+  const s = ask('query', 'verify.plan-structure', file);
+  assert.equal(s.valid, true, JSON.stringify(s));
+  assert.equal(ask('query', 'frontmatter.validate', file, '--schema', 'plan').valid, true);
+  const m = JSON.stringify(ask('query', 'frontmatter.get', file));
+  assert.match(m, /UI#1: Waiting/);
+  assert.match(m, /long-text[^"]*(", ?")?[^}]*verification[^}]*backstop/);
 });
 
 test('gsdt-plan: gsd-core\'s own structure check counts too', () => {

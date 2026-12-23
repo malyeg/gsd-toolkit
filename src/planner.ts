@@ -13,10 +13,14 @@ import { normalizePath, spawnX } from './spawn.ts';
 
 // ── the plan as data ────────────────────────────────────────────────────────
 
+/** one test or check: what it proves, what it starts from, what it must see */
+export type Proof = { ids: string[]; by: string; start: string; expect: string };
+/** the hard cases of the screens (or stored things) a task changes: each points at a proof, or says why not */
+export type Hard = { kind: string; names: string[]; cases: { case: string; by: string; why: string }[] };
 export type PlanFile = { path: string; change: string; what: string };
 export type PlanTask = {
   id: string; name: string; files: PlanFile[]; read_first: string[]; test_first: string; action: string; creates: string[];
-  proves: { ids: string[]; by: string }[]; checks: { command: string; fails_when: string }[]; done: string[]; by_hand: string[];
+  proves: Proof[]; hard: Hard[]; checks: { command: string; fails_when: string }[]; done: string[]; by_hand: string[];
 };
 export type OnePlan = {
   id: string; title: string; objective: string; depends_on: string[]; truths: string[];
@@ -41,6 +45,12 @@ const list = (items: unknown): object => ({ type: 'array', items });
 const obj = (properties: Record<string, unknown>): object => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const say = (description: string): object => ({ type: 'string', description });
 
+/** what goes wrong most often, by what is changed; checkPlan wants every one answered */
+export const HARD: Record<'screen' | 'write', string[]> = {
+  screen: ['long text', 'many items', 'no items', 'small screen', 'large text', 'other language', 'keyboard and focus', 'spoken words', 'waiting', 'failed answer', 'late answer'],
+  write: ['two at once', 'same request twice', 'no right', 'old data'],
+};
+
 const TASK = obj({
   id: say('"1.1", "1.2", …'),
   name: S,
@@ -49,7 +59,20 @@ const TASK = obj({
   test_first: say('the failing tests to write first: names, inputs, expected values, and why they fail today; "none: <why>" when no behaviour changes'),
   action: say('the change: exact names, signatures, values, messages, edge cases, what to leave alone and why; no code block'),
   creates: { ...list(S), description: 'new functions, types, flags, tables, routes' },
-  proves: list(obj({ ids: list(S), by: say('the test or check that proves these ids, by name') })),
+  proves: list(obj({
+    ids: { ...list(S), description: '[] for a test that only proves a hard case' },
+    by: say('the test or check that proves these ids, by name'),
+    start: say('what it starts from: the fixture or helper by name or the plain values, who is signed in, the steps before'),
+    expect: say('the exact thing its assertion looks at: a value, a text, a status, a row that is not there'),
+  })),
+  hard: {
+    ...list(obj({
+      kind: { type: 'string', enum: ['screen', 'write'] },
+      names: { ...list(S), description: 'the screens by their path (several when they look and behave the same), or the stored thing' },
+      cases: list(obj({ case: { type: 'string', enum: [...HARD.screen, ...HARD.write] }, by: say('the `by` of a proof in this plan, or ""'), why: say('why the case cannot happen here, or ""') })),
+    })),
+    description: 'one entry per screen or stored thing this task changes; [] when it changes none',
+  },
   checks: list(obj({ command: say('runs from the repo root, ends by itself, exits non-zero on failure'), fails_when: say('the signal in its output or exit code') })),
   done: { ...list(S), description: '1 to 5 facts that can be checked' },
   by_hand: { ...list(S), description: 'only what no command can check' },
@@ -103,7 +126,7 @@ export const CRITIC_SCHEMA = obj({
 
 // ── what the phase must prove ───────────────────────────────────────────────
 
-export type Item = { id: string; kind: 'requirement' | 'example' | 'decision' | 'criterion' | 'edge' | 'must-not' | 'walk'; text: string; backstop?: boolean; verification?: string; open?: boolean };
+export type Item = { id: string; kind: 'requirement' | 'example' | 'decision' | 'criterion' | 'edge' | 'must-not' | 'walk' | 'screen'; text: string; backstop?: boolean; verification?: string; open?: boolean };
 
 const same = (a: string, b: string): boolean => a.replace(/^0+(?=\d)/, '') === b.replace(/^0+(?=\d)/, '');
 
@@ -173,9 +196,12 @@ function decisions(context: string): Item[] {
  * Every id a plan of this phase has to prove. Requirements (the ROADMAP's line, with the text of
  * REQUIREMENTS.md), worked examples, decisions and the owner's walks carry their own ids; a SPEC's
  * acceptance criteria, edges and must-nots get one here (`AC#1`, `EDGE#1`, `NOT#1`: the `#` never meets a
- * project's own ids). A SPEC with no criteria: the ROADMAP's success criteria (`SC#1`).
+ * project's own ids). A SPEC with no criteria: the ROADMAP's success criteria (`SC#1`). The agreed points
+ * of the UI-SPEC (`UI#1`): the rows of its UI Considerations and of any table headed "State"; the columns
+ * differ from project to project, so the whole row is the text. One left unresolved is no promise: it
+ * becomes an assumption of the plan, as in gsd-core.
  */
-export function phaseItems(o: { n: string; roadmap: string; requirements: string; spec: string; context: string; layout: string }): Item[] {
+export function phaseItems(o: { n: string; roadmap: string; requirements: string; spec: string; context: string; layout: string; ui?: string }): Item[] {
   const out: Item[] = [];
   const add = (i: Item): void => {
     if (!out.some((x) => x.id === i.id)) out.push(i);
@@ -222,6 +248,18 @@ export function phaseItems(o: { n: string; roadmap: string; requirements: string
       const s = r[st] ?? '';
       if (/dismiss/i.test(s)) continue;
       add({ id: `NOT#${++k}`, kind: 'must-not', text: flat(r[0] ?? ''), verification: /judg/i.test(r[why] ?? '') ? 'judgment' : 'test', ...(/unresolved/i.test(s) ? { open: true } : {}) });
+    }
+  }
+  k = 0;
+  const agreedUi = tables(section(o.ui ?? '', /^##\s+UI Considerations/i)).map((t) => JSON.stringify(t));
+  for (const t of tables(o.ui ?? '')) {
+    if (!/^states?$/i.test(t.head[0] ?? '') && !agreedUi.includes(JSON.stringify(t))) continue;
+    const st = col(t.head, /^status/i);
+    for (const r of t.rows) {
+      const s = st < 0 ? '' : (r[st] ?? '');
+      const text = flat(r.filter((x, i) => i !== st && x !== '').join(' — '));
+      if (/dismiss/i.test(s) || text === '' || text.startsWith('{')) continue;
+      add({ id: `UI#${++k}`, kind: 'screen', text, ...(/backstop/i.test(s) ? { backstop: true } : {}), ...(/unresolved/i.test(s) ? { open: true } : {}) });
     }
   }
   for (const m of lf(o.layout).matchAll(/^###\s+(T\d+)\s*:\s*(.*)$/gm)) add({ id: m[1] as string, kind: 'walk', text: flat(m[2] as string) });
@@ -302,7 +340,11 @@ function normal(d0: unknown): PlanData {
       files: arr(t, 'files', `${a}.`, (y, b) => { const f = rec(y, b); return { path: str(f, 'path').trim().replace(/^\.\//, ''), change: str(f, 'change'), what: flat(str(f, 'what')) }; }),
       read_first: arr(t, 'read_first', `${a}.`, text).map((s) => s.trim().replace(/^\.\//, '')), test_first: str(t, 'test_first').trim(), action: str(t, 'action').trim(),
       creates: arr(t, 'creates', `${a}.`, text).map(flat),
-      proves: arr(t, 'proves', `${a}.`, (y, b) => { const q = rec(y, b); return { ids: arr(q, 'ids', `${b}.`, text).map((s) => s.trim()), by: flat(str(q, 'by')) }; }),
+      proves: arr(t, 'proves', `${a}.`, (y, b) => { const q = rec(y, b); return { ids: arr(q, 'ids', `${b}.`, text).map((s) => s.trim()), by: flat(str(q, 'by')), start: flat(str(q, 'start')), expect: flat(str(q, 'expect')) }; }),
+      hard: arr(t, 'hard', `${a}.`, (y, b) => {
+        const h = rec(y, b);
+        return { kind: str(h, 'kind'), names: arr(h, 'names', `${b}.`, text).map(flat).filter((s) => s !== ''), cases: arr(h, 'cases', `${b}.`, (z, e) => { const q = rec(z, e); return { case: str(q, 'case').trim(), by: flat(str(q, 'by')), why: flat(str(q, 'why')) }; }) };
+      }),
       checks: arr(t, 'checks', `${a}.`, (y, b) => { const q = rec(y, b); return { command: str(q, 'command').trim(), fails_when: flat(str(q, 'fails_when')) }; }),
       done: arr(t, 'done', `${a}.`, text).map(flat), by_hand: arr(t, 'by_hand', `${a}.`, text).map(flat),
     };
@@ -406,11 +448,26 @@ export function mergePlan(prev: PlanData, rev0: PlanData): PlanData {
 
 export type PlanCtx = Omit<RepoFacts, 'files'> & {
   items: Item[]; tdd: boolean; security: boolean;
+  /** the pages of the LAYOUT: each needs its hard cases */
+  pages: string[];
   /** the ids of the findings this answer must answer */
   ask: string[];
+  /** the plan the findings were about: a finding that is real must change it */
+  before?: PlanData;
 };
 export const MAX = { plans: 9, tasks: 4, files: 12, action: 6000 };
 const HOLLOW = /^(tbd|todo|n\/?a|none|unknown|manual(ly)?|missing\b.*|\?|-)?\.?$/i;
+
+/** an `expect` that says nothing an assertion could look at */
+const NO_EXPECT = /^((it|the (test|check|result|page|screen|output)|everything|all)\s+)?(works?|pass(es)?|succeeds?|ok(ay)?|correct|fine|right|as expected|is (ok|correct|fine|right|shown|as expected))(\s+(correctly|fine|as expected|result|output|behaviou?r))?\.?$/i;
+
+/** Does an entry's name hold this page: `/prices`, `/prices/`, "the page /prices" (never `/prices-old`)? */
+function namesPage(name: string, page: string): boolean {
+  const p = page.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[\\s"'\`(])${p === '' ? '/' : `${p}/?`}($|[\\s"'\`),;:]|\\.(\\s|$))`).test(name);
+}
+/** All that a finding about this task could change. */
+const print = (d: PlanData, id: string): string => JSON.stringify([d.plans.flatMap((p) => p.tasks).find((t) => t.id === id) ?? null, d.risks.filter((r) => r.task === id), d.threats.filter((t) => t.task === id)]);
 
 /** Paths a command names that must be there for it to run: bare words with a folder and an extension. */
 function commandPaths(command: string): string[] {
@@ -505,8 +562,25 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
       }
       if (t.done.filter((x) => x !== '').length === 0) bad(`${w}: done is empty`);
       for (const q of t.proves) {
-        if (q.ids.length > 0 && (q.by.length < 5 || HOLLOW.test(q.by))) bad(`${w}: proves ${q.ids.join(', ')} by nothing: name the test or check`);
+        if (q.by.length < 5 || HOLLOW.test(q.by)) bad(`${w}: proves ${q.ids.join(', ') || 'something'} by nothing: name the test or check`);
+        if (HOLLOW.test(q.start)) bad(`${w}: ${q.by}: start is empty: name the data (fixture, helper or values), who is signed in and the steps before`);
+        if (HOLLOW.test(q.expect) || NO_EXPECT.test(q.expect)) bad(`${w}: ${q.by}: expect must be the exact thing the assertion looks at (a value, a text, a status)`);
         for (const id of q.ids) if (!c.items.some((x) => x.id === id)) bad(`${w}: proves ${id}, which is not one of the ids of this phase`);
+      }
+      for (const h of t.hard) {
+        const at = `${w}: hard cases of ${h.names.join(', ') || '?'}`;
+        if (h.kind !== 'screen' && h.kind !== 'write') { bad(`${at}: kind must be screen or write`); continue; }
+        if (h.names.length === 0) bad(`${w}: an entry of hard names no ${h.kind === 'screen' ? 'screen' : 'stored thing'}`);
+        const missing = HARD[h.kind].filter((k) => !h.cases.some((x) => x.case === k));
+        if (missing.length > 0) bad(`${at}: not answered: ${missing.join(', ')}`);
+        const seen = new Set<string>();
+        for (const k of h.cases) {
+          if (!HARD[h.kind].includes(k.case)) bad(`${at}: "${k.case}" is no case of a ${h.kind}`);
+          else if (seen.has(k.case)) bad(`${at}: ${k.case} is there twice`);
+          seen.add(k.case);
+          if (k.by !== '' && !all.some((x) => x.t.proves.some((q) => q.by === k.by))) bad(`${at}: ${k.case}: no proof is called "${k.by}": use the exact \`by\` of one in proves`);
+          if (k.by === '' && (k.why.length < 15 || HOLLOW.test(k.why))) bad(`${at}: ${k.case}: name the proof, or give the real reason why it cannot happen`);
+        }
       }
       if (t.checks.length === 0) bad(`${w}: no check: give a command that proves it`);
       for (const k of t.checks) {
@@ -528,7 +602,11 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     });
   }
 
+  const screens = all.flatMap(({ t }) => t.hard.filter((h) => h.kind === 'screen').flatMap((h) => h.names));
+  for (const g of c.pages) if (!screens.some((s) => namesPage(s, g))) bad(`page ${g} of the layout is in no screen entry of hard: add it to the task that changes it (its path in names)`);
+  if (screens.length === 0 && c.pages.length === 0 && c.items.some((i) => i.kind === 'screen')) bad('this phase has agreed screens, but no task has a screen entry in hard');
   for (const i of c.items) {
+    if (i.kind === 'screen' && i.open) continue; // nobody agreed what is right: an assumption, not a promise
     if (!all.some(({ t }) => t.proves.some((q) => q.ids.includes(i.id)))) bad(`${i.id} (${i.text.length > 90 ? `${i.text.slice(0, 90)}…` : i.text}): no task proves it`);
   }
 
@@ -564,6 +642,9 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     if (a === undefined) bad(`finding ${f} has no answer`);
     else if (a.real && !known(a.task)) bad(`finding ${f} is real: name the task that handles it`);
     else if (!a.real && a.how.length < 10) bad(`finding ${f}: say why it is not real`);
+    else if (a.real && c.before !== undefined && print(c.before, a.task) === print(d, a.task) && !c.before.plans.some((p) => p.tasks.some((t) => !known(t.id)))) {
+      bad(`finding ${f} is real, but task ${a.task} is as it was: change the task (or its risk or threat), or say why the finding is not real`);
+    }
   }
   return out;
 }
@@ -641,6 +722,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
       `autonomous: ${ask.length === 0}`, `requirements: [${requirementsOf(p.tasks, items).join(', ')}]`, 'must_haves:', '  truths:');
     for (const t of p.truths) L.push(`    - ${yq(t)}`);
     for (const i of mine) if (i.kind === 'decision') L.push(`    - ${yq(`${i.id}: ${i.text}`)}`);
+    for (const i of mine) if ((i.kind === 'screen' || i.kind === 'edge') && !i.backstop && !i.open) L.push(`    - ${yq(`${i.id}: ${i.text}`)}`);
     for (const i of mine) if (i.backstop) L.push(`    - statement: ${yq(i.text)}`, '      verification: backstop');
     if (kept.length > 0) L.push('  artifacts:');
     for (const f of kept) L.push(`    - path: ${yword(f.path)}`, `      provides: ${yq(f.what === '' ? p.title : f.what)}`);
@@ -680,9 +762,15 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
         return [i.id, i.text === '' ? 'see the requirement' : i.text, [...new Set(x.map((y) => y.by))].join('; '), [...new Set(x.map((y) => y.task.split('.')[1] as string))].join(', ')];
       })), '');
     }
+    const no = (id: string): string => id.split('.')[1] ?? '';
+    // the ids last: what follows an example's id on a line is read as its outcome (exampleCoverage)
+    if (p.tasks.some((t) => t.proves.length > 0)) L.push('## Every proof', '', table(['Task', 'Test or check', 'Starts from', 'Must see', 'IDs'], p.tasks.flatMap((t) => t.proves.map((q) => [no(t.id), q.by, q.start, q.expect, q.ids.join(', ') || '—']))), '');
+    const hard = p.tasks.flatMap((t) => t.hard);
+    if (hard.length > 0) L.push('## Hard cases', '', table(['Where', 'Case', 'Proved by, or why not'], hard.flatMap((h) => h.cases.map((k) => [h.names.join(', '), k.case, k.by !== '' ? k.by : `no: ${k.why}`]))), '');
     const risks = d.risks.filter((r) => planOf(d, r.task) === p.id);
     if (risks.length > 0) L.push('## Risks found in the code', '', table(['ID', 'Finding', 'Where', 'Handled by'], risks.map((r) => [r.id, r.finding, r.where, r.task !== '' ? `Task ${r.task.split('.')[1]}` : `no task: ${r.dismissed}`])), '');
-    if (d.assumptions.length > 0) L.push('## Assumptions', '', ...d.assumptions.map((x) => `- ${line(x)}`), '');
+    const assumed = [...items.filter((i) => i.kind === 'screen' && i.open).map((i) => `${i.id} (not settled in the screen agreement): ${i.text}`), ...d.assumptions];
+    if (assumed.length > 0) L.push('## Assumptions', '', ...assumed.map((x) => `- ${line(x)}`), '');
     if (d.out_of_scope.length > 0) L.push('## Out of scope', '', ...d.out_of_scope.map((x) => `- ${line(x)}`), '');
     const made = [...kept.filter((f) => f.change === 'create').map((f) => f.path), ...p.tasks.flatMap((t) => t.creates)];
     L.push('## Artifacts this phase produces', '', ...(made.length > 0 ? [...new Set(made)].map((x) => `- ${line(x)}`) : ['- no new file or symbol']), '');
@@ -789,7 +877,7 @@ const findingList = (fs: Finding[]): string => fs.map((f) => `${f.id}${f.severit
 
 export function plannerPrompt(o: PromptInput): string {
   const own = new Set(['example', 'decision', 'walk']);
-  const itemLines = o.items.map((i) => `${i.id}${own.has(i.kind) || i.text === '' ? '' : `: ${i.text}`}${i.open ? ' (still open in the spec: take the smallest reading)' : ''}`);
+  const itemLines = o.items.map((i) => `${i.id}${own.has(i.kind) || i.text === '' ? '' : `: ${i.text}`}${!i.open ? '' : i.kind === 'screen' ? ' (still open in the screen agreement: no proof needed; say in assumptions what you take)' : ' (still open in the spec: take the smallest reading)'}`);
   return `Plan phase ${o.n} (${o.title}) of this software project. Another agent builds it later from your plan and the files you name; it cannot ask you anything. You only read: study the code with Read, Grep and Glob, then return the plan as data.
 
 Read first, they are binding:
@@ -809,8 +897,9 @@ How to plan:
 2. Facts, not guesses: open every file you name; check each function, signature, field, script, message and path in the code. The first task goes end to end through a thin slice when the change crosses layers.
 3. Look for what the change breaks before you decide: who calls or imports what changes; the same rule written in a second place (server and client, code and query, docs, seeds, exports); stored data written in an older shape (rows, files, settings, caches) and what happens to it; every way in that must check permission; tests, fixtures and facts that say the old behaviour and must change. Put each in \`risks\` with path:line, tied to a task or dismissed with a reason. Only what you saw in the code.
 4. \`action\` leaves no choice open and is as short as that allows: names, signatures, values, exact words of messages, order, edge cases, what must stay as it is. Do not repeat the spec; point at its ids.
-5. ${o.tdd ? 'Tests come first: `test_first` names the failing tests of the same task, in a test file that the task lists. The build goes on only when a named test of the project\'s test runner fails on an assertion; a load, import or compile error does not count (reach a missing name inside the test, or start with a stub), and neither does a script or browser check outside the runner. A task that only such a check, words or settings can prove: "none: <why>", with the check in `action` and `checks`. ' : ''}Prove behaviour at the cheapest level that really proves it; a screen or a request path needs one test through the real thing.
+5. ${o.tdd ? 'Tests come first: `test_first` names the failing tests of the same task, in a test file that the task lists. The build goes on only when a named test of the project\'s test runner fails on an assertion; a load, import or compile error does not count (reach a missing name inside the test, or start with a stub), and neither does a script or browser check outside the runner. A task that only such a check, words or settings can prove: "none: <why>", with the check in `action` and `checks`. ' : ''}Prove behaviour at the cheapest level that really proves it; a screen or a request path needs one test through the real thing. Every proof says its \`start\` (open the fixture: does it really give that state?) and what it must see (\`expect\`), so that it fails when the thing is broken. Say of an existing test only what its assertions show.
 6. \`checks\` are commands for this repo that you know to exist. Narrow ones per task; the last task also runs everything.${o.testCmd !== '' ? ` All tests: \`${o.testCmd}\`.` : ' No test command was found: name one, or make it part of the first task.'}${o.typecheck !== '' ? ` Types: \`${o.typecheck}\`.` : ''}${o.proven.length > 0 ? `\n   Commands that ran in earlier phases:\n${o.proven.map((x) => `   ${x}`).join('\n')}` : ''}
+7. \`hard\`: for each screen and each stored thing a task changes, answer every case. Screens: ${HARD.screen.join(', ')}. Writes: ${HARD.write.join(', ')}. Point at a proof by its \`by\`, or say why the case cannot happen here. One test may prove several cases; put cases together in it, and use the proofs you already have for the ids first.
 
 The files of the repo:
 ${fileList(o.files)}
@@ -834,6 +923,10 @@ Read the spec first: ${o.read.join(', ')}. Then try to make the plan fail. For e
 - work out its expected values again from the rules of the spec
 - who else uses what it changes: other tests, scripts and checks that still expect the old behaviour and that no task changes
 - data and callers that exist today; the order of the steps; work the spec does not ask for
+- each row of "Every proof": does the start really give the state the test needs (open the fixture or helper); would the assertion fail if the thing were broken
+- what the plan says of an existing test: open it and compare with its assertions
+- what the spec or the UI-SPEC calls unchanged, and a task changes
+- a screen or a write that a task changes and the hard cases do not name; a reason there that the code proves wrong
 Write what you tested in \`checked\`. In \`findings\` put only what you confirmed and what matters to a user or to the build: at most 8, the worst first, each with its place. No style, no wishes. None confirmed: an empty list.
 
 ${o.plans}

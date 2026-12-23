@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, syml
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, run as sh, testCmd, workflowFlag } from '../common.ts';
+import { layoutPagesOf } from '../accept.ts';
 import { coreVersion } from '../core.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
@@ -125,7 +126,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
   const sectionText = roadmapSection(roadmap, n);
   if (sectionText === '') fail(`phase ${n} has no section in .planning/ROADMAP.md`);
   const title = roadmapPhaseTitle(lf(roadmap), n) ?? dir;
-  const items = phaseItems({ n, roadmap, requirements: readText(`${top}/.planning/REQUIREMENTS.md`), spec: text('SPEC.md'), context: text('CONTEXT.md'), layout: text('LAYOUT.md') });
+  const items = phaseItems({ n, roadmap, requirements: readText(`${top}/.planning/REQUIREMENTS.md`), spec: text('SPEC.md'), context: text('CONTEXT.md'), layout: text('LAYOUT.md'), ui: text('UI-SPEC.md') });
   const mine = (suffixes: string[]): string[] => suffixes.map((s) => `${rel}/${P}-${s}`).filter(has);
   // what binds the plan; without a SPEC the drafts it would have come from
   const read = mine(['SPEC.md', 'CONTEXT.md', 'UI-SPEC.md', 'LAYOUT.md', 'AI-SPEC.md', 'DOMAIN.md']);
@@ -165,7 +166,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
       agreedPackages: [readText(`${top}/.planning/STACK-CHOICE.md`), text('SPEC.md'), text('CONTEXT.md')].join('\n'),
       ledger, oldLedgers: Object.fromEntries(planNames.map((f) => [f, ledgerOf(readText(`${pd}/${f}`))])),
     },
-    ctx: { items, tdd, security, ask: findings.map((f) => f.id), exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts },
+    ctx: { items, tdd, security, ask: findings.map((f) => f.id), pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts },
   };
 }
 
@@ -426,6 +427,7 @@ async function plan(a: Args): Promise<number> {
     if (found.length > 0) {
       say(`  ${found.length} finding(s)`);
       inp.ctx.ask.push(...found.map((f) => f.id));
+      inp.ctx.before = done.data;
       const answered = await turn('answer', answerPrompt(found));
       done = await settle(mergePlan(done.data, answered.data), answered.run);
     }
