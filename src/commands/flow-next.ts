@@ -676,7 +676,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (!independent) return;
     const review = inspectReview(REPO, pd, P, 'validate');
     if (review.problem) emit('design-validate', `gsdt-screens validate ${N}`, `commit ${relPd}/${P}-DESIGN-REVIEW.md`, '',
-      review.late === 'design' || review.late === 'both' ? `${review.problem}. Read what changed (git log -p -- .planning/design/DESIGN.md), write the result under comparison: in ${P}-DESIGN-REVIEW.md and a finding for a line that breaks a reviewed choice, then copy the lines gsdt-screens validate ${N} prints` :
+      review.late === 'design' || review.late === 'both' ? `${review.problem}. Read what changed since the review, not committed lines too: git diff "$(git log -1 -G'^inputs:' --format=%h -- ${relPd}/${P}-DESIGN-REVIEW.md)" -- .planning/design/DESIGN.md. Write the result under comparison: in ${P}-DESIGN-REVIEW.md and a finding for a line that breaks a reviewed choice, then copy the lines gsdt-screens validate ${N} prints` :
       `${review.problem}. ${partLoadText('gsdt-design', 'validate')}. Fix and retest medium or worse, then rerun validation. When only low or suggestion findings are open, stop changing the sketch: list them for the UI spec and the build, and go on.`);
   };
   if (!reviewLate) designValidate();

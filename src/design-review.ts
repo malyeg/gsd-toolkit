@@ -1,9 +1,10 @@
 // One policy for the phase flow, strict guards and direct screen commands.
 // A file captures evidence and reviewer attribution. It cannot prove independence.
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { git, isFile } from './common.ts';
+import { git, isFile, phaseFileNames } from './common.ts';
 import { domainHash, domainHashFile, gitIgnored } from './domain.ts';
+import { matchingSummaries } from './roadmap.ts';
 import { uiField, uiFm, uiProbeDigest } from './ui.ts';
 
 export type ReviewKind = 'validate' | 'audit';
@@ -147,11 +148,12 @@ const entryKey = (e: Entry): string => e.label === 'sketch' && isPair(e.value) ?
 function buildStarted(dir: string, p: string): boolean {
   let names: string[] = [];
   try {
-    names = readdirSync(dir);
+    names = phaseFileNames(dir);
   } catch {
     return false;
   }
-  return names.some(x => x.startsWith(p + '-') && x.endsWith('-PLAN.md') && names.includes(x.replace(/-PLAN\.md$/, '-SUMMARY.md')));
+  const plans = names.filter(x => x.startsWith(p + '-') && /^\d.*-PLAN\.md$/.test(x.slice(p.length + 1)));
+  return matchingSummaries(plans, names).some(x => isFile(path.join(dir, x)));
 }
 /** the record differs from the inputs in DESIGN.md and in nothing else */
 function onlyDesign(before: Entry[], now: Entry[]): boolean {

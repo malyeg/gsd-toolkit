@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
-import { gsdt, git, tmp, write } from './g1-helpers.ts';
+import { gsdt, git, run, tmp, write } from './g1-helpers.ts';
 import { uiFixAll, uiFixCheck, uiFixLook } from './ui-fixture.ts';
 import { inspectReview } from '../../src/design-review.ts';
 import { gapRounds, putOffItems, repairsUsed, uiAgreeLate } from '../../src/ui-loop.ts';
@@ -496,4 +496,41 @@ test('DESIGN.md is compared once after the build, before the yes, and the finish
   write(f, read(f).replace(/^source: .*\n/gm, '').replace(/^inputs: .*$/m, [`inputs: ${now.inputs}`, ...now.record].join('\n')));
   assert.equal(p.ui('validate').status, 0);
   assert.ok(!steps().includes('design-validate'));
+});
+
+test('code review: DESIGN.md that waits is no dead end when a yes is due during the build', () => {
+  const p = building();
+  const spec = 'Use a dialog. The button says Save.\n';
+  write(p.file('UI-SPEC'), spec);
+  const f = p.file('DESIGN-REVIEW');
+  const line = inspectReview(p.repo, p.dir, '05', 'validate').template.match(/^spec: .*$/m)![0];
+  write(f, read(f).replace(/^spec: .*$/m, line));
+  assert.match(p.next(), /^step=ui-agree$/m);
+  const r = p.ui('agree', '--by', 'owner: yes');
+  assert.equal(r.status, 0, r.out);
+  assert.match(p.next(), /^step=execute$/m);
+  // before the build it is refused, as ever
+  rmSync(p.file('01-SUMMARY'));
+  assert.equal(p.ui('agree', '--by', 'owner: yes').status, 1);
+});
+
+test('code review: only a real built plan starts the build, however its file is written', () => {
+  const p = building();
+  rmSync(p.file('01-SUMMARY'));
+  write(p.file('notes-PLAN'), 'x\n');
+  write(p.file('notes-SUMMARY'), 'x\n');
+  assert.match(p.ui('validate').out, /full review/, 'not a plan');
+  write(`${p.dir}/05-01-SUMMARY.md/keep`, 'x\n');
+  assert.match(p.ui('validate').out, /full review/, 'a folder is no summary');
+  rmSync(`${p.dir}/05-01-SUMMARY.md`, { recursive: true });
+  write(`${p.dir}/05-01-summary.MD`, '# done\n');
+  assert.match(p.ui('validate').out, /the build changed it/);
+});
+
+test('code review: the way to read the changed lines shows what is not committed too', () => {
+  const p = building();
+  write(p.file('02-SUMMARY'), '# done\n');
+  write(p.file('VERIFICATION'), '---\nstatus: passed\n---\n');
+  const cmd = p.next('--all').match(/git diff "\$\(git log[^)]*\)" -- \.planning\/design\/DESIGN\.md/)![0];
+  assert.match(run('sh', ['-c', cmd], { cwd: p.repo }).out, /^\+SidePanel: 344 wide$/m);
 });
