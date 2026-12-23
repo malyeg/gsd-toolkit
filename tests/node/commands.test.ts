@@ -1887,6 +1887,20 @@ describe('the domain and ux skills stay small: each part comes from gsdt-rules s
     for (const p of ['design', 'review', 'audit']) has(`ux ${p}: pick the pattern`, part('gsdt-ux', p), 'Most "popup or page?" questions have a known answer.');
     hasnt('ux style: not the pattern table', part('gsdt-ux', 'style'), 'Most "popup or page?" questions');
   });
+  it('a late fix keeps what was agreed: every step that fixes a built screen or its code prints the rule', () => {
+    const step = (s: string): string => gsdt('gsdt-rules', ['step', s]).stdout.replace(/\s+/g, ' ');
+    const HEAD = '## A late fix keeps what was agreed';
+    for (const s of ['ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'ui-review', 'secure']) {
+      const t = step(s);
+      has(`${s}: the rule`, t, HEAD);
+      has(`${s}: read the agreement first`, t, 'Before the fix, read what `<P>-UI-SPEC.md`, `<P>-SPEC.md` and `<P>-CONTEXT.md` say about what you touch');
+      has(`${s}: the tests stay as they are`, t, 'run those tests unchanged');
+      has(`${s}: a changed test is a warning`, t, 'Never add a wait, loosen an expectation or drop a case to make a fix pass');
+      has(`${s}: a wrong test may be corrected`, t, 'A test that was already wrong before the fix is corrected on its own');
+      has(`${s}: severity is no excuse`, t, 'A low severity does not excuse it');
+    }
+    for (const s of ['plan', 'execute', 'film']) hasnt(`${s}: not the rule`, step(s), HEAD);
+  });
   it('the look and the live audit on one build: one shared part for audit (docs/plan-phase-speed.md §4)', () => {
     const flat = (s: string): string => s.replace(/\s+/g, ' ');
     const part = (n: string, p: string): string => flat(gsdt('gsdt-rules', ['skill', n, '--part', p]).stdout);

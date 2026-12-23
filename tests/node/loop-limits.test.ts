@@ -167,6 +167,20 @@ test('repair: both reports first, one line per build, the third needs the owner,
   assert.equal(repairsUsed(p.dir, '05'), 0);
 });
 
+test('repair: names the agreed files of the phase, and says that a changed test is a warning', () => {
+  const p = built(false);
+  p.capture('cap1', 'bad');
+  const said = (): string => p.ui('repair').out.replace(/\s+/g, ' ');
+  assert.match(said(), /Keep what was agreed in 05-UI-SPEC\.md, 05-SPEC\.md, 05-CONTEXT\.md: /);
+  assert.match(said(), /a test that has to change to pass is a warning/);
+  rmSync(p.file('SPEC'));
+  assert.match(said(), /Keep what was agreed in 05-UI-SPEC\.md, 05-CONTEXT\.md: /);
+  rmSync(p.file('UI-SPEC'));
+  assert.match(said(), /Keep what was agreed in 05-CONTEXT\.md: /);
+  rmSync(p.file('CONTEXT'));
+  assert.doesNotMatch(said(), /Keep what was agreed/, 'nothing written down, nothing to name');
+});
+
 test('at the limit an unanswered look and a stale audit go on without the owner', () => {
   const p = built();
   write(p.file('UI-ROUNDS'), 'repair: 1 | 2026-01-01 | c1 | x | - | U1\nrepair: 2 | 2026-01-01 | c2 | x | - | U2\n');
