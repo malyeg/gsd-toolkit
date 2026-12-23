@@ -115,7 +115,7 @@ export function repairStop(repo: string, dir: string, p: string, n: string): str
 }
 
 // ── the changed words are agreed once, with the final pictures ──────────────
-/** true when only the words of <P>-UI-SPEC.md wait for a comparison or a yes, and nothing is left to plan, build or verify */
+/** true when only the words of <P>-UI-SPEC.md (and DESIGN.md, changed by the build) wait for a comparison or a yes, and nothing is left to plan, build or verify */
 export function uiAgreeLate(repo: string, dir: string, p: string): boolean {
   let names: string[] = [];
   try {
@@ -130,8 +130,12 @@ export function uiAgreeLate(repo: string, dir: string, p: string): boolean {
   const agreed = uiAgree(repo, dir, p, true);
   if (agreed.state !== 'ok' && agreed.state !== 'changed') return false;
   const review = reviewRequired(dir, p) ? inspectReview(repo, dir, p, 'validate') : null;
-  if (review !== null && review.problem !== '' && !review.specOnly) return false;
+  if (review !== null && review.problem !== '' && review.late === '') return false;
   return agreed.open || (review !== null && review.problem !== '');
+}
+/** true when the design review can wait: DESIGN.md changed since the build started, or the words above. It stays open: approval and a strict finish ask for it */
+export function designReviewLate(repo: string, dir: string, p: string): boolean {
+  return inspectReview(repo, dir, p, 'validate').late === 'design' || uiAgreeLate(repo, dir, p);
 }
 
 // ── gap rounds ──────────────────────────────────────────────────────────────

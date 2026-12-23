@@ -7,6 +7,14 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Unreleased
+
+- **A `DESIGN.md` changed by the build no longer restarts the design review.**
+  Once a plan is built, that change alone does not stop the build, a gap plan
+  or the owner test. Its changed lines are compared once, just before the
+  owner's yes; approval and a strict finish still wait for it. A change before
+  the build, or any other changed input, asks for the review as before.
+
 ## 0.41.0
 
 - **The screen checks stop going round.** Run `gsdt-ui repair <N>` before

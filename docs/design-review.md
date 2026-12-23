@@ -142,6 +142,14 @@ A UI specification that changed after the build, with nothing else open, is
 compared and agreed once, just before the owner's yes. The owner test does not
 wait for it. Approval and a strict finish do.
 
+`DESIGN.md` that changed after the first plan was built, with everything else
+in the record in order, does not stop the build: the plans add to it on
+purpose. The message then says `the build changed it`. The build, its gap plans
+and the owner test go on. After the verification, just before the owner's yes,
+the flow asks once to compare only the changed lines. Approval and a strict
+finish wait for that. Changed before the first plan was built, or together
+with another input, it asks for a full review as before.
+
 The names only show where to look first. They never mark a change as
 editorial, never narrow the review and never refresh a digest. No file content
 or diff is shown and no Git history is read. After the retest, copy the
