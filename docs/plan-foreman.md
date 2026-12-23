@@ -24,6 +24,10 @@ It is the "step engine" of `plan-from-scratch.md` (branch
   does not need the answer and collects its questions, so the owner gets them
   together. It never guesses an answer. When all that is left needs one, it
   stops and waits.
+- 2026-12-24: questions and answers stay on the owner's computer: one list on
+  the board where the owner can answer, and the desktop popup. No messages
+  through another app. Away from the desk the owner answers through Claude's
+  Remote Control.
 
 ## Proposed, not decided
 
@@ -66,5 +70,8 @@ deleting what cannot come back are always asked, whatever was learned.
 
 ## Open
 
-- How the message reaches the owner, and where the owner answers.
+- Remote Control reaches a Claude session, not the board's local page. So the
+  same list must also be answerable from an open Claude session (proposal: one
+  session that reads the list, asks in plain text and writes the answer back).
+  One store for both, and an answer counts once.
 - Where rules for all projects live. This repository is public, so not here.
