@@ -144,16 +144,16 @@ function storedRecord(lines: string[], pre: boolean, inputs: string): Entry[] | 
 }
 const entryKey = (e: Entry): string => e.label === 'sketch' && isPair(e.value) ? 'sketch\0' + e.value[0] : e.label;
 
-/** a plan is built: from here on DESIGN.md changes because the plans say so */
-function buildStarted(dir: string, p: string): boolean {
+/** the phase's plans and how many of them are built. From the first one on, DESIGN.md changes because the plans say so */
+export function builtPlans(dir: string, p: string): { done: number; total: number } {
   let names: string[] = [];
   try {
     names = phaseFileNames(dir);
   } catch {
-    return false;
+    return { done: 0, total: 0 };
   }
   const plans = names.filter(x => x.startsWith(p + '-') && /^\d.*-PLAN\.md$/.test(x.slice(p.length + 1)));
-  return matchingSummaries(plans, names).some(x => isFile(path.join(dir, x)));
+  return { done: matchingSummaries(plans, names).length, total: plans.length };
 }
 /** the record differs from the inputs in DESIGN.md and in nothing else */
 function onlyDesign(before: Entry[], now: Entry[]): boolean {
@@ -243,7 +243,7 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   const storedInputs = field('inputs');
   const evidence = Object.keys(prompts).find(key => !meaningful(field(key)));
   const finding = findingsProblem(rows, field('findings'), pre);
-  const settled = pre && !evidence && !finding && (spec === 'pending' || meaningful(field('comparison')));
+  const settled = pre && !evidence && !finding && spec !== 'pending' && meaningful(field('comparison'));
   if (!pre && !capture) {
     // the check holds no capture: nothing to retest against or copy; a new screen check comes first
     const stale = `stale review (the screen check recorded no capture; ${FULL}). Run gsdt-screens check ${p.replace(/^0+(?=\d)/, '')} again before updating the audit`;
@@ -257,7 +257,7 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     else {
       const stored = storedRecord(sections[0]!.split('\n').filter(l => l.startsWith('source:')), pre, storedInputs);
       const fulls = new Set(pre ? [] : sections[0]!.split('\n').filter(l => l.startsWith('full:')).map(l => l.slice(5).trim()).filter(Boolean));
-      if (stored && settled && onlyDesign(stored, snapshot) && buildStarted(dir, p)) {
+      if (stored && settled && onlyDesign(stored, snapshot) && builtPlans(dir, p).done > 0) {
         const late = `stale review (changed: design system; the build changed it). After the build, compare only the changed lines of DESIGN.md with the reviewed design, once. Then update inputs: ${inputs}`;
         return result(specProblem ? `${late}. ${specProblem}` : late, true, { late: specProblem ? 'both' : 'design' });
       }
@@ -266,7 +266,7 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     const stale = `stale review (${names || 'no per-input record; ' + FULL}). Retest changes before updating inputs: ${inputs}${pre ? '' : ' and capture: ' + capture}`;
     return result(specProblem ? `${stale}. ${specProblem}` : stale);
   }
-  if (specProblem) return result(specProblem, true, { late: settled && meaningful(field('comparison')) ? 'spec' : '' });
+  if (specProblem) return result(specProblem, true, { late: settled ? 'spec' : '' });
   if (evidence) return result('needs evidence for ' + evidence);
   if (pre && spec !== 'pending' && !meaningful(field('comparison'))) {
     return result('needs comparison of the UI specification with the reviewed design');

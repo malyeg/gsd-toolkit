@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { git, isFile } from './common.ts';
-import { inspectReview, openRow, putOffRow, reviewRequired, settledText } from './design-review.ts';
+import { builtPlans, inspectReview, openRow, putOffRow, reviewRequired, settledText } from './design-review.ts';
 import { domainToday } from './domain.ts';
 import { frontmatterValues } from './planning.ts';
 import { relUnder } from './spawn.ts';
@@ -117,14 +117,8 @@ export function repairStop(repo: string, dir: string, p: string, n: string): str
 // ── the changed words are agreed once, with the final pictures ──────────────
 /** true when only the words of <P>-UI-SPEC.md (and DESIGN.md, changed by the build) wait for a comparison or a yes, and nothing is left to plan, build or verify */
 export function uiAgreeLate(repo: string, dir: string, p: string): boolean {
-  let names: string[] = [];
-  try {
-    names = readdirSync(dir);
-  } catch {
-    return false;
-  }
-  const plans = names.filter((x) => x.startsWith(`${p}-`) && x.endsWith('-PLAN.md'));
-  if (plans.length === 0 || plans.some((x) => !names.includes(x.replace(/-PLAN\.md$/, '-SUMMARY.md')))) return false;
+  const { done, total } = builtPlans(dir, p);
+  if (total === 0 || done < total) return false;
   const status = uiFm(`${dir}/${p}-VERIFICATION.md`, 'status');
   if (status !== 'passed' && status !== 'human_needed') return false;
   const agreed = uiAgree(repo, dir, p, true);

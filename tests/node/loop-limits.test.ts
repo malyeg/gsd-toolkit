@@ -534,3 +534,21 @@ test('code review: the way to read the changed lines shows what is not committed
   const cmd = p.next('--all').match(/git diff "\$\(git log[^)]*\)" -- \.planning\/design\/DESIGN\.md/)![0];
   assert.match(run('sh', ['-c', cmd], { cwd: p.repo }).out, /^\+SidePanel: 344 wide$/m);
 });
+
+test('confirm round: the late step counts the same built plans, and needs a UI specification', () => {
+  const p = building();
+  write(p.file('VERIFICATION'), '---\nstatus: passed\n---\n');
+  write(p.file('UI-SPEC'), 'Use a dialog. The button says Save.\n');
+  write(`${p.dir}/05-02-SUMMARY.md/keep`, 'x\n');
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false, 'a folder is no summary');
+  rmSync(`${p.dir}/05-02-SUMMARY.md`, { recursive: true });
+  write(`${p.dir}/05-02-summary.MD`, '# done\n');
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), true);
+
+  const q = building();
+  rmSync(q.file('UI-SPEC'));
+  const f = q.file('DESIGN-REVIEW');
+  write(f, read(f).replace(/^spec: .*$/m, 'spec: pending'));
+  assert.match(q.next(), /^step=design-validate$/m, 'no specification yet: the review comes first');
+  assert.match(q.ui('validate').out, /full review/);
+});
