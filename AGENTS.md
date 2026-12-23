@@ -23,6 +23,10 @@ checkout for integration. Read-only inspection can happen in any checkout.
 4. Remove only your own worktree, and only once it is clean and its commits
    have landed.
 
+[docs/ROADMAP.md](docs/ROADMAP.md) is the one list of what we want to build. Add
+every new idea or leftover there as one line, link its plan, and move the line
+when its state changes. It is public: never name another project in it.
+
 Keep project instructions in `AGENTS.md` only. Do not create `CLAUDE.md`. Read the [maintainer guide](docs/maintainer-guide.md) before changing the toolkit.
 
 ## What this is
