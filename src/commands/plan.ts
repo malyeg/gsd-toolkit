@@ -156,7 +156,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
   const agent = (confProviders(pl.main).split(/[\s,]+/).find((x) => (x === 'claude' || x === 'codex') && coreVersion(x) !== '')) ?? 'claude';
   const context = ['.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/STATE.md'].filter(has).concat(read.filter((f) => f.startsWith('.planning/')));
   const prompt = plannerPrompt({
-    n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd,
+    n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd,
     replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, findings } : null,
   });
   return {

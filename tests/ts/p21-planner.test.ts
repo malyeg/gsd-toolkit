@@ -302,6 +302,9 @@ test('mergePlan: a changed task alone replaces its task; a new id joins its plan
 test('the prompts say the limits the checks hold', () => {
   const p = plannerPrompt({ n: '2', title: 'x', roadmap: '', read: [], reference: [], items: [], facts: [], files: [], testCmd: '', typecheck: '', proven: [], tdd: true, replan: null });
   for (const n of [MAX.tasks, MAX.files]) assert.match(p, new RegExp(`\\b${n} (tasks|files)`));
+  assert.match(p, new RegExp(`${MAX.action} characters`));
+  assert.ok(!p.includes('These pages'), 'no page, no word about them');
+  assert.match(plannerPrompt({ n: '2', title: 'x', roadmap: '', read: [], reference: [], items: [], facts: [], files: [], pages: ['/prices', '/till/'], testCmd: '', typecheck: '', proven: [], tdd: true, replan: null }), /These pages[^\n]*: \/prices, \/till\//);
   assert.match(p, /none: the phase has no ids/);
   assert.match(p, /fails on an assertion/);
 });

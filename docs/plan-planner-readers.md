@@ -122,3 +122,23 @@ would prove nothing.
 
 If it passes, the owner decides about merging it as an experimental command. If it does not,
 the result says by which rule, and the owner decides whether to go on.
+
+## Practice (2026-12-23), at 1731c0f
+
+| Run | Cost | Minutes | Findings, first and second look |
+|---|---|---|---|
+| Comments on a bill, 1 | $8.45 | 20.4 | 12 and 2 |
+| Comments on a bill, 2 | $7.92 | 18.9 | 15 and 5 |
+| Who owes whom | $7.24 | 15.3 | 14 and 3 |
+
+- The unsent comment shown to another account was found and closed in both runs. In the
+  second run the answer opened it again in a smaller form (an empty box); the second look
+  found that, and it was closed.
+- The smaller rule of "who owes whom" came in with the first answers once more ("the note
+  also needs a changed bill"). The second look found it, and the last turn took it out.
+- Findings with one cause came from two readers four times; they got one change.
+- Every finding was called real. Two of the last changes repair what the answers before
+  them broke, so a mistake in the last turn is still possible: nobody reads after it.
+- Each run lost one turn (about $0.55) to limits the prompt did not name: the length of an
+  action, the exact path of a page. The prompt names them now. This is the only change
+  after the practice.
