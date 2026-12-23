@@ -259,3 +259,44 @@ late steps, the blind reviews compare the two **first builds** as well as the
 last versions, and ours must hold up in both. The rest is as in the rules
 above. Whatever the second try gives is the result; there is no third. A pass
 is reported as "on the second try".
+
+## The build test: result
+
+Finished on 2026-12-24. One feature, one build of each plan. **Ours fails on the
+first try and holds up on the second.** Time and money include planning.
+
+| | Ours, first try | Ours, second try | Today's planner |
+|---|---|---|---|
+| Hidden check, first build | 59 of 59 | the same build | 59 of 59 |
+| Hidden check, last version | 54 of 59 | 59 of 59 | 59 of 59 |
+| Minutes | 150 | 144 | 410 |
+| Money at API prices | $47.24 | $43.81 | $99.94 |
+| How it ended | only the owner is left | only the owner is left | the six-hour limit; the owner test had to run again, the visual review was not reached |
+
+With both rounds of late steps ours comes to about 195 minutes and $61.
+
+The blind reviews, new bugs, both reviews added up (one bug can be counted in
+both):
+
+| | Critical | Major | Minor | Code | Tests | Would ship |
+|---|---|---|---|---|---|---|
+| First builds, ours | 4 | 4 | 0 | 84, 82 | 90, 88 | 2 of 2 |
+| First builds, today's | 4 | 9 | 2 | 77, 74 | 89, 91 | 0 of 2 |
+| Last versions, ours | 2 | 4 | 0 | 84, 84 | 88, 87 | 2 of 2 |
+| Last versions, today's | 2 | 7 | 0 | 80, 78 | 92, 93 | 0 of 2 |
+
+What the numbers do not say:
+
+- The second round of late steps changed no product code, so our last version
+  is our first build. Its 59 is the score of that build, and the new late-fix
+  rule was never needed: this test does not show that the rule works.
+- The double-press fault is in the last version of both builds (two files at
+  each of 12 timings). One late audit in three found it; the other two wrote
+  that a double press gives one file. A fixed check of quick second presses
+  would not depend on luck.
+- Both apps keep one critical bug that the reviews agree on: a file asked for
+  while another tab is signing out can arrive after the session has ended. The
+  first-build reviews also name an old bill without people that is missing from
+  the file. The bugs are the reviewer's findings; they were not all reproduced.
+- Tests of today's build score a little higher.
+- It is one feature. It is a hint, not proof.
