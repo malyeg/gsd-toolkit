@@ -205,3 +205,24 @@ What this does not show:
 
 Cost at API prices: the race $115, the practice $55, trying the readers about $17, without
 the helpers that prepared the features and the judge.
+
+## Build test of the new planner (rules written before it starts, 2026-12-23)
+
+The owner chose to build one of the new features from both plans before deciding about
+merging. Drawn by lot: "A copy of the group's bills", round 8.
+
+- Both builds go through the same steps with the same toolkit (0.41.0 with this branch's
+  `gsdt-plan`) and the same model, a fresh session per step: review, replan, build, the
+  checks after it. Ours replans with `gsdt-plan --replan`, today's with today's planner.
+- A build ends when only the owner's yes to the screens (or the video) is left, when a step
+  has had five tries, or after six hours of work.
+- A hidden check is written from the agreed requirements by a helper that sees neither plan
+  nor build. A test of it that turns out to misread a correct page is corrected and then run
+  again on all versions.
+- Codex reviews the code blind, twice with X and Y swapped, for the first build and for the
+  last version. It counts only bugs that the app did not have before.
+- **Ours holds up when**, on the last version: it passes at least as many hidden checks; the
+  two reviews together count no more critical bugs in it, and no more critical and major
+  bugs together; and planning to the end costs no more in money and no more in minutes.
+- One feature and one build each: a hint, not a proof. All numbers are written down, also
+  when they are against ours.
