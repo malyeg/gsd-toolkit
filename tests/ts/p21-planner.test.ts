@@ -563,6 +563,9 @@ test('the prompts ask for the screen points, the hard cases and an honest start;
   for (const s of ['Each effect', 'a wrong build']) assert.ok(p.includes(s), s);
   const c = Object.fromEntries(KINDS.map((k) => [k, readerPrompt(k, { n: '2', title: 'x', read: ['a'], facts: ['shop.price — a price is never negative'], plans: 'PLANS' })]));
   for (const s of ['unchanged', 'conditions', 'nobody asked for']) assert.ok(c.rules!.includes(s), s);
+  // a danger is closed where the trusted thing comes from, and the unknown is taken as the bad case
+  for (const x of [p, answerPrompt([])]) for (const s of ['at its source', 'cannot be known']) assert.ok(x.includes(s), s);
+  assert.match(c.promises!, /the check itself fails/);
   for (const s of ['effect', 'never negative', 'hard cases']) assert.ok(c.promises!.toLowerCase().includes(s), s);
   for (const s of ['wrong build', 'start', 'exist', 'old behaviour']) assert.ok(c.tests!.includes(s), s);
   for (const k of KINDS) assert.ok(c[k]!.includes('PLANS') && c[k]!.includes('at most 6'), k);

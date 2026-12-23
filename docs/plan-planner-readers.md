@@ -140,5 +140,12 @@ the result says by which rule, and the owner decides whether to go on.
 - Every finding was called real. Two of the last changes repair what the answers before
   them broke, so a mistake in the last turn is still possible: nobody reads after it.
 - Each run lost one turn (about $0.55) to limits the prompt did not name: the length of an
-  action, the exact path of a page. The prompt names them now. This is the only change
-  after the practice.
+  action, the exact path of a page. The prompt names them now.
+
+The judge, against today's plans of the old races, two readings each: ours preferred in 4 of
+6. Comments 1: 45.5 to 42.5 of 50, no critical mistake. Who owes whom: 46 to 44.5. Comments 2: 42 to
+45, and in one reading of two a critical mistake: with site storage blocked and the check of
+the account failing, the other person's text stays. That plan caught events one by one; the
+two good ones let the server say who is signed in. So the prompts now say it in general:
+close a danger at its source, and take what cannot be known as the bad case. A second
+practice follows.
