@@ -20,6 +20,10 @@ It is the "step engine" of `plan-from-scratch.md` (branch
   below are a proposal, except the next point.
 - 2026-12-24: once the owner says yes to a learned rule, the foreman uses it
   by itself and lists each use in its report at the end. It does not ask again.
+- 2026-12-24: while a question waits, the foreman goes on with the work that
+  does not need the answer and collects its questions, so the owner gets them
+  together. It never guesses an answer. When all that is left needs one, it
+  stops and waits.
 
 ## Proposed, not decided
 
@@ -31,6 +35,17 @@ It is the "step engine" of `plan-from-scratch.md` (branch
   `task/planner-trial`). That command already works this way for one step, so
   the foreman calls it and shares its code for starting, timing, stopping and
   retrying an AI. It starts only Claude today; Codex must be added.
+
+## When it calls the owner (shown to the owner 2026-12-24, no objection)
+
+1. The start: what will be built.
+2. The screens.
+3. A real choice: money, privacy, legal matters, or a change to what was agreed.
+4. It is stuck: the tries are used up.
+5. The end: the merge.
+
+It does not call for small technical choices, a failed test it can repair, a
+session that died, or anything a rule already answers.
 
 ## Decisions: store and learn (proposal)
 
@@ -51,5 +66,5 @@ deleting what cannot come back are always asked, whatever was learned.
 
 ## Open
 
-- When the foreman calls the owner, and how the message arrives.
+- How the message reaches the owner, and where the owner answers.
 - Where rules for all projects live. This repository is public, so not here.
