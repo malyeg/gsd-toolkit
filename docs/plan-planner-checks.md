@@ -110,5 +110,10 @@ screens, with a revision. One plan of that project is read by the real gsd-core.
 - Cost guess, at API prices: about $15 for our nine runs, $60 for the new feature with
   the steps before planning.
 
+Written down before the new feature's first run (2026-12-23): the new feature was drawn by
+lot from three (comments on a bill). Both planners run it at the same time, not in turns:
+the conditions are the same and it is quicker. The planner was frozen at 0b379e0 before
+its maintainer saw the answer key again; nothing was changed after the dry run.
+
 If it passes, the owner decides about merging it as an experimental command. If it does
 not, today's planner stays and this branch rests.
