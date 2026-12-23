@@ -13,7 +13,7 @@
 //  - `pages:` entries are split on commas and blanks (no globbing);
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
-import { inspectReview, prepareReview, reviewRequired } from '../design-review.ts';
+import { inspectReview, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -58,6 +58,7 @@ import {
   uxRules,
 } from '../ui.ts';
 import type { TaskDef } from '../ui.ts';
+import { openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
 import { preserveApproval, saveGallery } from '../gallery.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
 
@@ -69,7 +70,7 @@ class Quit extends Error {
   }
 }
 
-const SUBS = 'design, layout, screens, agree, check, look, approve, sheet, shots, status, walk';
+const SUBS = 'design, layout, screens, agree, check, look, repair, approve, sheet, shots, status, walk';
 const out = (s: string): void => void process.stdout.write(s);
 const err = (s: string): void => void process.stderr.write(s);
 const echo = (s: string): void => out(`${s}\n`);
@@ -288,6 +289,7 @@ function run(argv: string[]): number {
     case 'agree':
     case 'check':
     case 'look':
+    case 'repair':
     case 'approve':
     case 'sheet':
     case 'shots':
@@ -330,13 +332,14 @@ function run(argv: string[]): number {
         OUT = args[++i] as string;
         break;
       case '--waive':
-        if (args.length - i < 2 || args[i + 1] === '') die('--waive needs a reason');
-        WAIVE = args[++i] as string;
+        if (args.length - i < 2 || (args[i + 1] as string).trim() === '') die('--waive needs a reason');
+        WAIVE = oneLine(args[++i] as string);
+        if (WAIVE.trim() === '') die('--waive needs a reason');
         waiving = true;
         break;
       case '--by':
         if (args.length - i < 2 || (args[i + 1] as string).trim() === '') usageDie('--by needs who said it, in their words: --by "<who: their words>"');
-        BY = args[++i] as string;
+        BY = oneLine(args[++i] as string);
         byGiven = true;
         break;
       case '-h':
@@ -352,7 +355,8 @@ function run(argv: string[]): number {
   if (sub !== 'check' && sub !== 'shots' && skipping) die('--skip goes with check or shots');
   if (waiving && sub !== 'approve') die('--waive goes with approve');
   if (OUT !== '' && sub !== 'walk') die('--out goes with walk');
-  if (byGiven && sub !== 'agree' && sub !== 'screens') die('--by goes with agree or screens');
+  if (byGiven && sub !== 'agree' && sub !== 'screens' && sub !== 'repair') die('--by goes with agree, screens or repair');
+  if (sub === 'repair' && byGiven && !/[\p{L}\p{N}]/u.test(BY)) usageDie('--by needs who said it, in their words: --by "<who: their words>"');
   if (sub === 'agree' && !byGiven) usageDie('agree needs the user\'s yes: gsdt-ui agree [<N>] --by "<who: their words>"');
   if (sub === 'screens' && ANSWER === '') usageDie('screens needs the answer: gsdt-ui screens [<N>] yes|no [--by "<who: their words, or where it is written>"]');
   const top = git(REPO !== '' ? REPO : process.cwd(), ['rev-parse', '--show-toplevel']);
@@ -492,12 +496,12 @@ function run(argv: string[]): number {
     const dir = git(repoDir, ['rev-parse', '--absolute-git-dir']);
     if (dir.status !== 0) throw new Error('could not locate the worktree Git directory');
     const shown = path.join(chomp(dir.stdout), `gsdt-shown-gallery-${P}`);
-    const reviewedGallery = gallery.record + '\n' + domainHashFile(path.join(PD, P + '-UI-REVIEW.md'));
+    const reviewedGallery = gallery.record + '\n' + domainHashFile(path.join(PD, P + '-UI-REVIEW.md')) + (putOffDigest(PD, P) && '\n' + putOffDigest(PD, P));
     if (mode === 'show') writeFileSync(shown, reviewedGallery);
     if (mode === 'approve') {
       if (!isFile(shown)) throw new Error(`the reviewed gallery has not been shown. Run gsdt-ui sheet ${N} and ask for approval`);
       if (readFileSync(shown, 'utf8') !== reviewedGallery) {
-        throw new Error(`the gallery changed since it was shown. Show gsdt-ui sheet ${N} and ask for approval again`);
+        throw new Error(`the gallery changed since it was shown (its pictures, its reviews or the list of what was left out of this phase). Show gsdt-ui sheet ${N} and ask for approval again`);
       }
     }
     return gallery;
@@ -554,6 +558,8 @@ function run(argv: string[]): number {
         }
         echo(`${rel(review.file)} — ${review.problem || 'complete'}`);
         for (const row of review.rows) echo('  ' + row);
+        const small = kind === 'validate' && review.problem === '' ? smallOpen(review.rows) : [];
+        if (small.length > 0) echo(`Only small findings are open (${small.join(', ')}). Stop changing the sketch for them: every change makes this review stale. List them for the UI spec and the build, and go on.`);
         if (review.problem.startsWith('stale review') && review.copyable) {
           // Copied by hand with inputs: only after the retest. Paths and digests, never file content.
           echo('  After the retest, replace inputs: and every source: line with:');
@@ -630,6 +636,8 @@ function run(argv: string[]): number {
       return doCheck();
     case 'look':
       return doLook();
+    case 'repair':
+      return doRepair();
     case 'approve':
       return doApprove();
 
@@ -652,6 +660,8 @@ function run(argv: string[]): number {
         die(`could not open the capture gallery: ${(e as Error).message}`);
       }
       echo(sheet);
+      const off = putOffItems(PD, P);
+      if (off.length > 0) err(`Found and left out of this phase — tell the user at the yes:\n${off.map((x) => `  - ${x}\n`).join('')}`);
       if (process.stdout.isTTY) {
         const opener = WIN ? 'explorer' : commandOnPath('open') ? 'open' : commandOnPath('xdg-open') ? 'xdg-open' : '';
         if (opener !== '') spawnSync(opener, [sheet], { stdio: 'ignore' });
@@ -664,6 +674,8 @@ function run(argv: string[]): number {
   }
 
   function doCheck(): number {
+    // before anything is overwritten: a repair that was not recorded still counts
+    if (recordUnasked(repoDir, PD, P)) err(`⚠ the build changed for open findings without gsdt-ui repair ${N}: recorded as a repair round in ${rel(PD)}/${P}-UI-ROUNDS.md\n`);
     if (skipping) {
       clearPictures();
       checkRecord('skipped', 'skipped', SKIP);
@@ -790,7 +802,7 @@ function run(argv: string[]): number {
     t += 'Open each picture below and answer every line after its colon with one of:\n\n';
     t += '    ok — <what you saw>          fixed — <what was wrong, what changed>\n';
     t += '    bad — <what is wrong>        n/a — <why the rule does not apply>\n\n';
-    t += `An answer needs its text. \`bad\` keeps the step open: fix the page, run\n\`gsdt-ui check ${N}\` again, then \`gsdt-ui look ${N}\`. Keep the \`## \` and \`- R1:\` parts as they are.\n\n`;
+    t += `An answer needs its text. \`bad\` keeps the step open. Run \`gsdt-ui repair ${N}\`\nbefore changing anything, then fix the page, \`gsdt-ui check ${N}\` and \`gsdt-ui look ${N}\`.\nA bad line this phase did not cause can end with \`; outside: <why>; to-do: <where>\`. Keep the \`## \` and \`- R1:\` parts as they are.\n\n`;
     t += '## Rules\n\n';
     for (const r of rules) t += `${r.replace(/^(R[0-9]+)\|/, '$1 — ')}\n`;
     const questions = uiCheckList(CHECK_MD, 'Questions').map((l) => l.split(' | '));
@@ -879,19 +891,47 @@ function run(argv: string[]): number {
     return uiReviewProblem(PD, P, 'passed');
   }
 
+  // Run before anything is changed for a bad look line or an audit finding (docs/plan-loop-limits.md).
+  function doRepair(): number {
+    const state = uiCheckState(repoDir, PD, P);
+    if (state !== 'passed') die(`the check is ${state}: a repair starts from a build that was checked and judged — run: gsdt-ui check ${N}`);
+    const waits = repairWaits(repoDir, PD, P, N);
+    if (waits) die(waits);
+    const open = openItems(PD, P);
+    if (open.length === 0) die(`nothing is open in ${rel(LOOK_MD)}${reviews ? ` or ${path.basename(PD)}/${P}-UX-AUDIT.md` : ''}: no repair is needed`);
+    const list = open.map((x) => `  - ${x}\n`).join('');
+    if (!repairRecorded(PD, P)) {
+      const stop = byGiven ? '' : repairStop(repoDir, PD, P, N);
+      if (stop) {
+        err(`✖ ${stop}.\n${list}`);
+        return 1;
+      }
+      recordRepair(PD, P, byGiven ? oneLine(BY) : '');
+    }
+    echo(`✔ repair round ${repairsUsed(PD, P)} (${ROUND_LIMIT} before the owner chooses) — commit ${rel(PD)}/${P}-UI-ROUNDS.md. Repair these, and only these:`);
+    out(list);
+    echo('  No new behavior, message or paragraph beyond the finding. Then: gsdt-ui check, look, and retest each fix.');
+    return 0;
+  }
+
   function doApprove(): number {
+    const later = putOffDigest(PD, P);
+    const laterLine = later ? `later: ${later}\n` : '';
     if (reviews) {
       const audit = liveReview();
       const skip = uiCheckState(repoDir, PD, P) === 'skipped' && !isFile(audit.file);
       const issue = (!skip && audit.problem) || designProblem();
       if (issue) die(`${issue}. Run gsdt-screens findings ${N}`);
     }
+    const agreement = uiGates(repoDir) === 'off' ? null : uiAgree(repoDir, PD, P, true);
+    if (agreement?.open) die(`${agreement.why}. Then gsdt-ui agree ${N} --by "<who: their words>"`);
     const who = git(repoDir, ['config', 'user.name']).stdout.replace(/\n+$/, '') || 'unknown';
     if (waiving) {
       writeFileSync(
         APPROVAL_MD,
-        `---\nstatus: waived\nreason: ${oneLine(WAIVE)}\nby: ${who}\napproved: ${now()}\ncapture: ${uiFm(CHECK_MD, 'capture')}\n---\n\n# Phase ${N} UI approval\n\nThe user chose not to look at the pages of this phase.\n`,
+        `---\nstatus: waived\nreason: ${oneLine(WAIVE)}\nby: ${who}\napproved: ${now()}\ncapture: ${uiFm(CHECK_MD, 'capture')}\n${laterLine}---\n\n# Phase ${N} UI approval\n\nThe user chose not to look at the pages of this phase.\n`,
       );
+      recordYes(PD, P);
       echo(`✔ ${rel(APPROVAL_MD)} records the waiver: ${WAIVE}`);
       return 0;
     }
@@ -913,8 +953,9 @@ function run(argv: string[]): number {
     }
     writeFileSync(
       APPROVAL_MD,
-      `---\nstatus: approved\ncapture: ${cap}\ngallery: ${gallery.record}\nby: ${who}\napproved: ${now()}\n---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
+      `---\nstatus: approved\ncapture: ${cap}\ngallery: ${gallery.record}\nby: ${who}\napproved: ${now()}\n${laterLine}---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
     );
+    recordYes(PD, P);
     echo(`✔ ${rel(APPROVAL_MD)} records the approval of capture ${cap}\n  sheet: ${gallery.sheet}`);
     return 0;
   }

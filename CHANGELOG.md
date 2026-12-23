@@ -7,6 +7,22 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.41.0
+
+- **The screen checks stop going round.** Run `gsdt-ui repair <N>` before
+  changing anything for a bad look line or an audit finding: it counts the
+  round. After two rounds the owner chooses what happens with what is left.
+  No gate closes by itself.
+- A real finding that the phase did not cause can be put off (`later`, with a
+  reason and a saved to-do; never a critical one). The owner sees the list at
+  the yes, and a changed list asks for the yes again.
+- After two full live audits, repairs get a retest, not a third full audit.
+- Words of the screens that changed after the build are agreed once, with the
+  final pictures. `gsdt-ui approve` now refuses while that yes is missing.
+- After two rounds of verification gaps the owner chooses, too.
+- The design review before the build ends when only low or suggestion findings
+  are open: they go to the UI spec and the build, and the sketch stays as it is.
+
 ## 0.40.1
 
 - Claude: `/gsdt-flow --auto` starts a big session fresh between steps again. The `gsdt-flow-fresh` mod only saw a `gsdt-flow-next <N> --auto` that ran alone, but the agent nearly always joins it with other commands (a commit before it, `| head` or `gsdt-rules` after it), so the session was almost never cleared. It now finds the lookup inside a joined command. Not counted, as before: a lookup in another folder, in quoted text or with `--repo`.

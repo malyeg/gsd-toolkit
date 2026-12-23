@@ -14,7 +14,8 @@
 //    only trailing whitespace is dropped (flow-next's fm() drops all of it);
 //  - uiLookState compares answer text by BYTE length (`LC_ALL=C awk length`);
 //  - awk's `==` on two numeric-looking strings is numeric (lookKeys widths).
-import { inspectReview, reviewRequired } from './design-review.ts';
+import { inspectReview, reviewRequired, settledText } from './design-review.ts';
+import { putOffDigest } from './ui-loop.ts';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -913,7 +914,8 @@ export function uiLookState(checkout: string, pdir: string, p: string): LookStat
   for (const a of uiLookAnswers(f)) {
     const fl = `A|${a}`.split('|');
     const text = fl.slice(5).join('|');
-    if (Buffer.byteLength(text, 'utf8') >= 3) got.set(`${fl[1]}|${fl[2]}|${fl[3]}`, fl[4] ?? '');
+    // a bad line the owner accepted, or put off outside this phase, stays written as bad and no longer blocks
+    if (Buffer.byteLength(text, 'utf8') >= 3) got.set(`${fl[1]}|${fl[2]}|${fl[3]}`, fl[4] === 'bad' && settledText(text) ? 'settled' : fl[4] ?? '');
   }
   if (n === 0) return 'open';
   let open = false;
@@ -938,12 +940,14 @@ export type ApprovalState = 'missing' | 'stale' | 'ok' | 'waived';
 export function uiApprovalState(pdir: string, p: string): ApprovalState {
   const f = `${pdir}/${p}-UI-APPROVAL.md`;
   if (!isFile(f)) return 'missing';
+  // the yes covers the findings that were put off when it was given
+  const known = uiFm(f, 'later') === putOffDigest(pdir, p);
   switch (uiFm(f, 'status')) {
     case 'waived':
-      return uiFm(f, 'reason') !== '' ? 'waived' : 'missing';
+      return uiFm(f, 'reason') === '' ? 'missing' : known ? 'waived' : 'stale';
     case 'approved': {
       const cap = uiFm(f, 'capture');
-      if (!cap || cap !== uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture')) return 'stale';
+      if (!known || !cap || cap !== uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture')) return 'stale';
       const record = uiFm(f, 'gallery');
       if (!record) return 'ok';
       try {
@@ -1007,7 +1011,7 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
     case 'waived':
       return '';
     case 'stale':
-      return 'ui-approve|stale|the user approved older pictures';
+      return `ui-approve|stale|${uiFm(`${pdir}/${p}-UI-APPROVAL.md`, 'later') !== putOffDigest(pdir, p) ? 'the findings that were put off changed after the user\'s yes' : 'the user approved older pictures'}`;
     default:
       return 'ui-approve|missing|the user has not approved the pages';
   }

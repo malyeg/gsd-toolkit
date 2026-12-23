@@ -1,0 +1,406 @@
+// The limits on repeating checks (docs/plan-loop-limits.md): repairs, later findings, the retest, the late agreement, gap rounds.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { test } from 'node:test';
+import { gsdt, git, tmp, write } from './g1-helpers.ts';
+import { uiFixAll, uiFixCheck, uiFixLook } from './ui-fixture.ts';
+import { inspectReview } from '../../src/design-review.ts';
+import { gapRounds, putOffItems, repairsUsed, uiAgreeLate } from '../../src/ui-loop.ts';
+import { uiApprovalState, uiGate, uiLookState } from '../../src/ui.ts';
+
+const read = (f: string): string => readFileSync(f, 'utf8');
+
+function fill(file: string): void {
+  const said: Record<string, string> = {
+    reviewer: 'independent tester', patterns: 'Inline name change kept the row visible.', scale: 'Tried a filtered list of 200 items.',
+    recovery: 'Cancel restored focus to the pencil.', visual: 'At 375px the action stays clear.', context: 'Another site kept its own filters.',
+    access: 'Keyboard Tab reached both fields.', exploration: 'Opened a second item from a filtered page and went back.', findings: 'none',
+  };
+  write(file, read(file).replace(/^(\w+): *$/gm, (s, k: string) => (said[k] ? `${k}: ${said[k]}` : s)));
+}
+
+/** a phase whose plan is built and verified, with a passed check, a complete look and a complete audit */
+function built(review = true) {
+  const repo = tmp('loops');
+  const dir = repo + '/.planning/phases/05-shop';
+  const file = (name: string): string => `${dir}/05-${name}.md`;
+  const ui = (sub: string, ...args: string[]) => gsdt('ui', [sub, '5', '--repo', repo, ...args]);
+  const next = (...args: string[]): string => gsdt('flow-next', ['5', '--repo', repo, ...args]).out;
+  git(repo, 'init', '-q', '-b', 'develop');
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'init');
+  git(repo, 'checkout', '-q', '-b', 'phase-5-shop');
+  write(repo + '/.planning/design/DESIGN.md', '# Style\n');
+  write(repo + '/.planning/config.json', '{"workflow":{"tdd_mode":true}}');
+  write(repo + '/.gsd.conf', 'ui_gates = strict\nreview_provider = codex\n');
+  write(file('CONTEXT'), '# Decisions\n');
+  write(file('SPEC'), 'Edit rooms\n');
+  write(file('UI-SPEC'), 'Use a dialog\n');
+  write(file('LAYOUT'), `${review ? 'design-review: required\n' : ''}user: staff\nsketch: skip owner agreed\npages: /, /cart\ntasks: none owner agreed\n`);
+  if (review) {
+    ui('validate');
+    fill(file('DESIGN-REVIEW'));
+    const spec = inspectReview(repo, dir, '05', 'validate').template.match(/^spec: .*$/m)![0];
+    write(file('DESIGN-REVIEW'), read(file('DESIGN-REVIEW')).replace(/^spec: .*$/m, spec).replace('comparison: pending', 'comparison: the dialog of the design is kept'));
+  }
+  assert.equal(ui('agree', '--by', 'owner: yes').status, 0);
+  write(file('REVIEWS'), '# reviews\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'reviewed');
+  write(file('01-PLAN'), '---\nphase: 5\n---\n# plan\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'plan', '--date', '2030-01-01T00:00:00Z');
+  write(file('01-SUMMARY'), '# done\n');
+  write(file('VERIFICATION'), '---\nstatus: passed\n---\n');
+  const capture = (cap: string, verdict = 'ok', code = ''): void => {
+    uiFixCheck(dir, '05', 'passed', cap, code);
+    uiFixLook(dir, '05', cap, verdict);
+  };
+  capture('cap1');
+  /** bring the audit to the current check and give it these rows */
+  const audit = (...rows: string[]): void => {
+    if (!existsSync(file('UX-AUDIT'))) { ui('audit'); fill(file('UX-AUDIT')); }
+    const now = inspectReview(repo, dir, '05', 'audit');
+    const head = read(file('UX-AUDIT')).split('## Findings')[0]!
+      .replace(/^source: .*\n/gm, '').replace(/^inputs: .*$/m, [`inputs: ${now.inputs}`, ...now.record].join('\n'))
+      .replace(/^capture: .*$/m, now.template.match(/^capture: .*$/m)![0]).replace(/^spec: .*$/m, now.template.match(/^spec: .*$/m)![0])
+      .replace(/^findings: .*$/m, `findings: ${rows.length ? 'listed' : 'none'}`);
+    write(file('UX-AUDIT'), `${head}## Findings\n\n${rows.join('\n')}\n`);
+  };
+  if (review) audit();
+  return { repo, dir, file, ui, next, capture, audit };
+}
+const row = (id: string, severity: string, end: string): string => `${id} | ${severity} | /rooms | edit | shot 2 | lost draft | warn | ${end}`;
+const LATER = 'later | outside: the form is from phase 2; to-do: .planning/todos/draft.md';
+
+test('later: a real finding that is not this phase\'s work does not block, a critical one does', () => {
+  const p = built();
+  assert.match(uiGate(p.repo, p.dir, '05'), /^ui-approve\|/);
+  p.audit(row('U1', 'high', LATER), row('U2', 'medium', 'fixed | retested on cap1'));
+  assert.match(uiGate(p.repo, p.dir, '05'), /^ui-approve\|/);
+  for (const bad of ['later | not ours', 'later | outside: old form', 'later | to-do: x.md', 'later | outside: ; to-do: x.md', 'later | outside: tbd; to-do: x.md']) {
+    p.audit(row('U1', 'high', bad));
+    assert.match(uiGate(p.repo, p.dir, '05'), /^ux-audit\|.*U1 needs outside:/, bad);
+  }
+  p.audit(row('U1', 'critical', LATER));
+  assert.match(uiGate(p.repo, p.dir, '05'), /^ux-audit\|.*U1 is critical/);
+  const f = p.file('DESIGN-REVIEW');
+  write(f, read(f).replace('findings: none', 'findings: listed') + row('D1', 'high', LATER) + '\n');
+  assert.match(p.ui('validate').out, /malformed|later/, 'a design review has no later');
+  assert.equal(p.ui('validate').status, 1);
+});
+
+test('a bad look line: the owner\'s word or a to-do settles it, and it stays written as bad', () => {
+  const p = built(false);
+  p.capture('cap1', 'bad');
+  assert.equal(uiLookState(p.repo, p.dir, '05'), 'bad');
+  const settle = (end: string): void => write(p.file('UI-LOOK'), read(p.file('UI-LOOK')).replace(/seen in the picture.*$/gm, `seen in the picture${end}`));
+  settle('; owner: Mona: fine for now');
+  assert.equal(uiLookState(p.repo, p.dir, '05'), 'complete');
+  settle('; outside: the header is from phase 2; to-do: .planning/todos/h.md');
+  assert.equal(uiLookState(p.repo, p.dir, '05'), 'complete');
+  for (const end of ['; owner: Mona', '; owner: : fine', '; outside: old', '; to-do: x']) {
+    settle(end);
+    assert.equal(uiLookState(p.repo, p.dir, '05'), 'bad', end);
+  }
+});
+
+test('what was put off is shown to the owner and bound to the yes', () => {
+  const p = built();
+  p.audit(row('U1', 'high', LATER), row('U9', 'low', LATER));
+  write(p.file('UI-APPROVAL'), '---\nstatus: approved\ncapture: cap1\nby: t\n---\n');
+  assert.equal(uiApprovalState(p.dir, '05'), 'stale', 'the yes did not cover U1');
+  assert.match(uiGate(p.repo, p.dir, '05'), /^ui-approve\|stale\|.*put off/);
+  write(p.file('UI-APPROVAL'), '---\nstatus: waived\nreason: owner: no look\n---\n');
+  assert.equal(uiApprovalState(p.dir, '05'), 'stale', 'a waiver too');
+  assert.equal(p.ui('approve', '--waive', 'owner: no look').status, 0);
+  assert.equal(uiApprovalState(p.dir, '05'), 'waived');
+  p.audit(row('U9', 'low', LATER));
+  write(p.file('UI-APPROVAL'), '---\nstatus: approved\ncapture: cap1\nby: t\n---\n');
+  assert.equal(uiApprovalState(p.dir, '05'), 'ok', 'a low one needs no new yes; an older approval stands');
+});
+
+test('repair: both reports first, one line per build, the third needs the owner, a yes ends the count', () => {
+  const p = built();
+  write(p.file('UI-LOOK'), read(p.file('UI-LOOK')).replace(/^- R3: .*$/m, '- R3: '));
+  p.audit(row('U1', 'high', 'open | pending'));
+  let r = p.ui('repair');
+  assert.equal(r.status, 1);
+  assert.match(r.out, /finish the look/);
+  assert.ok(!existsSync(p.file('UI-ROUNDS')));
+  p.capture('cap1', 'bad');
+  r = p.ui('repair');
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /U1/);
+  assert.match(r.out, /R1/);
+  assert.equal(repairsUsed(p.dir, '05'), 1);
+  assert.equal(p.ui('repair').status, 0, 'the same build again');
+  assert.equal(repairsUsed(p.dir, '05'), 1);
+
+  p.capture('cap2');
+  r = p.ui('repair');
+  assert.equal(r.status, 1);
+  assert.match(r.out, /audit/, 'the audit is for the older build');
+  p.audit(row('U1', 'high', 'fixed | retested'), row('U2', 'medium', 'open | pending'));
+  assert.doesNotMatch(p.next(), /^stop=.+$/m);
+  assert.equal(p.ui('repair').status, 0);
+  assert.equal(repairsUsed(p.dir, '05'), 2);
+  assert.doesNotMatch(p.next(), /^stop=.+$/m, 'this build may still be repaired');
+
+  p.capture('cap3');
+  p.audit(row('U3', 'medium', 'open | pending'));
+  assert.match(p.next(), /^step=ux-audit$/m);
+  assert.match(p.next(), /^stop=.*2 repair rounds.*U3/m);
+  r = p.ui('repair');
+  assert.equal(r.status, 1);
+  assert.match(r.out, /U3/);
+  assert.equal(repairsUsed(p.dir, '05'), 2);
+  assert.match(uiGate(p.repo, p.dir, '05'), /^ux-audit\|/, 'the limit never closes the step');
+  assert.equal(p.ui('repair', '--by', 'Mona: one more').status, 0);
+  assert.equal(repairsUsed(p.dir, '05'), 3);
+  assert.match(read(p.file('UI-ROUNDS')), /Mona: one more/);
+  assert.doesNotMatch(p.next(), /^stop=.+$/m);
+
+  p.capture('cap4');
+  p.audit();
+  assert.equal(p.ui('repair').status, 1, 'nothing is open');
+  assert.equal(p.ui('approve', '--waive', 'owner: ok').status, 0);
+  assert.equal(repairsUsed(p.dir, '05'), 0);
+});
+
+test('at the limit an unanswered look and a stale audit go on without the owner', () => {
+  const p = built();
+  write(p.file('UI-ROUNDS'), 'repair: 1 | 2026-01-01 | c1 | x | - | U1\nrepair: 2 | 2026-01-01 | c2 | x | - | U2\n');
+  uiFixCheck(p.dir, '05', 'passed', 'cap9');
+  assert.match(p.next(), /^step=ui-look$/m);
+  assert.doesNotMatch(p.next(), /^stop=.+$/m);
+  uiFixLook(p.dir, '05', 'cap9');
+  assert.match(p.next(), /^step=ux-audit$/m);
+  assert.doesNotMatch(p.next(), /^stop=.+$/m);
+  uiFixLook(p.dir, '05', 'cap9', 'bad');
+  assert.doesNotMatch(p.next(), /^stop=.+$/m, 'the audit of this build is not done: gsdt-ui repair would refuse');
+  p.audit();
+  assert.match(p.next(), /^stop=.*2 repair rounds/m);
+});
+
+test('a repair nobody recorded is recorded by the next check, also when the check cannot run', () => {
+  const p = built();
+  uiFixCheck(p.dir, '05', 'passed', 'cap1', 'other-code');
+  uiFixLook(p.dir, '05', 'cap1', 'bad');
+  const r = p.ui('check');
+  assert.notEqual(r.status, 0, 'no app here');
+  assert.equal(repairsUsed(p.dir, '05'), 1);
+  assert.match(read(p.file('UI-ROUNDS')), /not asked first/);
+  p.ui('check');
+  assert.equal(repairsUsed(p.dir, '05'), 1);
+});
+
+test('a full audit twice, then a retest; any other change asks for a full review', () => {
+  const p = built();
+  const full = (...caps: string[]): void => write(p.file('UX-AUDIT'), read(p.file('UX-AUDIT')).replace(/^full: .*\n/gm, '').replace(/^capture: .*$/m, (s) => [s, ...caps.map((c) => `full: ${c}`)].join('\n')));
+  const why = (): string => inspectReview(p.repo, p.dir, '05', 'audit').problem;
+  full('cap1');
+  uiFixCheck(p.dir, '05', 'passed', 'cap2', 'c2');
+  assert.match(why(), /full review/);
+  full('cap1', 'cap1');
+  assert.match(why(), /full review/, 'the same build twice is one');
+  full('cap0', 'cap1');
+  assert.match(why(), /changed: capture, code; retest\)/);
+  assert.doesNotMatch(why(), /full review/);
+  write(p.file('SPEC'), 'Edit rooms and floors\n');
+  assert.match(why(), /full review/);
+  write(p.file('SPEC'), 'Edit rooms\n');
+  write(p.file('UX-AUDIT'), read(p.file('UX-AUDIT')).replace(/^source: .*\n/m, ''));
+  assert.match(why(), /full review/, 'no valid record');
+});
+
+test('changed words after the build are agreed once, just before the yes', () => {
+  const p = built();
+  write(p.file('UI-REVIEW'), '---\ncapture: cap1\n---\n');
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false, 'nothing changed: nothing to put off');
+  write(p.file('UI-SPEC'), 'Use a dialog. The button says Save.\n');
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), true);
+  p.audit();
+  const steps = p.next('--all').match(/^step=.*$/gm)!.map((s) => s.slice(5));
+  assert.ok(steps.indexOf('verify-work') < steps.indexOf('design-validate'), steps.join(' '));
+  assert.ok(steps.indexOf('design-validate') < steps.indexOf('ui-agree') && steps.indexOf('ui-agree') < steps.indexOf('ui-approve'), steps.join(' '));
+  assert.match(p.ui('approve', '--waive', 'owner: ok').out, /validate|findings/);
+  // gsdt-accept is not held by it: it goes on to its own needs
+  assert.doesNotMatch(gsdt('accept', ['run', '5', '--repo', p.repo]).out, /screens validate/);
+
+  const f = p.file('DESIGN-REVIEW');
+  const clean = read(f);
+  write(f, clean.replace('findings: none', 'findings: listed') + row('D1', 'high', 'open | pending') + '\n');
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false, 'an open finding is never put off');
+  assert.match(p.next(), /^step=design-validate$/m);
+  write(f, clean);
+  for (const [name, text] of [['VERIFICATION', '---\nstatus: gaps_found\n---\n'], ['02-PLAN', '---\nphase: 5\n---\n'], ['SPEC', 'Edit floors\n']] as const) {
+    const was = existsSync(p.file(name)) ? read(p.file(name)) : '';
+    write(p.file(name), text);
+    assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false, name);
+    if (was) write(p.file(name), was); else rmSync(p.file(name));
+  }
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), true);
+});
+
+test('approve refuses while the changed words are not agreed', () => {
+  const p = built(false);
+  write(p.file('UI-SPEC'), 'Other words\n');
+  const r = p.ui('approve', '--waive', 'owner: ok');
+  assert.equal(r.status, 1);
+  assert.match(r.out, /agree/);
+  assert.equal(p.ui('agree', '--by', 'Mona: yes').status, 0);
+  assert.equal(p.ui('approve', '--waive', 'owner: ok').status, 0);
+});
+
+test('gap rounds are counted by the reports they answer, and the third is the owner\'s', () => {
+  const p = built(false);
+  const commit = (m: string): void => { git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-q', '-m', m); };
+  const report = (status: string, k: number): void => { write(p.file('VERIFICATION'), `---\nstatus: ${status}\n---\nrun ${k}\n`); commit(`report ${k}`); };
+  const plan = (id: string, one = true): void => {
+    write(p.file(`${id}-PLAN`), '---\nphase: 5\ngap_closure: true\n---\n');
+    if (one) commit(`plan ${id}`);
+    write(p.file(`${id}-SUMMARY`), '# done\n');
+  };
+  report('passed', 0);
+  plan('02'); // made after UAT
+  report('gaps_found', 1);
+  assert.equal(gapRounds(p.repo, p.dir, '05'), 0);
+  assert.match(p.next(), /^run=\/gsd-plan-phase 5 --gaps$/m);
+  plan('03'); plan('04'); // one round, two commits
+  assert.equal(gapRounds(p.repo, p.dir, '05'), 1);
+  report('gaps_found', 2);
+  assert.match(p.next(), /^run=\/gsd-plan-phase 5 --gaps$/m);
+  plan('05', false);
+  assert.equal(gapRounds(p.repo, p.dir, '05'), 2, 'a plan not committed yet counts');
+  commit('all');
+  report('gaps_found', 3);
+  assert.equal(gapRounds(p.repo, p.dir, '05'), 2);
+  const o = p.next();
+  assert.match(o, /^step=gaps$/m);
+  assert.doesNotMatch(o, /^run=.+$/m);
+  assert.match(o, /^stop=.*2 gap rounds/m);
+});
+
+test('code review: the sheet shown before a finding was put off does not cover it', () => {
+  const p = built();
+  write(p.file('UI-REVIEW'), '---\ncapture: cap1\n---\n');
+  uiFixAll(p.dir, '05');
+  rmSync(p.file('UI-APPROVAL'));
+  p.audit();
+  assert.equal(p.ui('sheet').status, 0);
+  p.audit(row('U1', 'high', LATER));
+  const r = p.ui('approve');
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /again/);
+  assert.match(p.ui('sheet').out, /U1/);
+  assert.equal(p.ui('approve').status, 0);
+  assert.equal(uiApprovalState(p.dir, '05'), 'ok');
+});
+
+test('code review: a duplicate answer too short to count hides nothing', () => {
+  const p = built(false);
+  const f = p.file('UI-LOOK');
+  write(f, read(f).replace(/^- R1: .*$/m, '- R1: bad — clipped | text; outside: old layout; to-do: followup.md\n- R1: ok — x'));
+  assert.equal(uiLookState(p.repo, p.dir, '05'), 'complete');
+  assert.equal(putOffItems(p.dir, '05').length, 1);
+});
+
+test('code review: only a changed specification is agreed late', () => {
+  const p = built();
+  const f = p.file('DESIGN-REVIEW');
+  const clean = read(f);
+  write(f, clean.replace(/^comparison: .*$/m, 'comparison: pending'));
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false, 'the comparison was never written');
+  write(p.file('UI-SPEC'), 'Other words\n');
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false);
+  write(f, clean);
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), true);
+  rmSync(p.file('UI-AGREED'));
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false, 'an older phase with no agreement');
+  rmSync(p.file('UI-SPEC'));
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false);
+});
+
+test('code review: a repair needs every audit row in order, and a real word from the owner', () => {
+  const p = built();
+  p.audit(row('U1', 'high', 'open | pending'), row('U2', 'high', 'fixed | pending'));
+  assert.equal(p.ui('repair').status, 1);
+  assert.equal(repairsUsed(p.dir, '05'), 0);
+  write(p.file('UI-ROUNDS'), 'repair: 1 | 2026-01-01 | c1 | x | - | U1\nrepair: 2 | 2026-01-01 | c2 | x | - | U2\n');
+  p.audit(row('U1', 'high', 'open | pending'));
+  assert.notEqual(p.ui('repair', '--by', '|').status, 0);
+  assert.equal(repairsUsed(p.dir, '05'), 2);
+  p.audit();
+  assert.notEqual(p.ui('approve', '--waive', '  ').status, 0);
+  assert.equal(repairsUsed(p.dir, '05'), 2);
+});
+
+test('code review: a finding of an older audit is not counted against a build nobody audited', () => {
+  const p = built();
+  p.audit(row('U1', 'high', 'open | pending'));
+  assert.equal(p.ui('repair').status, 0);
+  uiFixCheck(p.dir, '05', 'passed', 'cap2', 'other-code');
+  p.ui('check');
+  assert.equal(repairsUsed(p.dir, '05'), 1);
+});
+
+test('code review: gap rounds in a phase folder with letters outside ASCII', () => {
+  const repo = tmp('loops-u');
+  git(repo, 'init', '-q', '-b', 'develop');
+  const dir = repo + '/.planning/phases/05-shop-é';
+  for (const k of [1, 2]) {
+    write(`${dir}/05-VERIFICATION.md`, `---\nstatus: gaps_found\n---\n${k}\n`);
+    git(repo, 'add', '-A'); git(repo, 'commit', '-q', '-m', 'report');
+    write(`${dir}/05-0${k + 1}-PLAN.md`, '---\ngap_closure: true\n---\n');
+    git(repo, 'add', '-A'); git(repo, 'commit', '-q', '-m', 'plan');
+  }
+  assert.equal(gapRounds(repo, dir, '05'), 2);
+});
+
+test('confirm round: the same pictures of other code were not audited', () => {
+  const p = built();
+  uiFixCheck(p.dir, '05', 'passed', 'cap1', 'code-a');
+  p.audit(row('U1', 'high', 'open | pending'));
+  write(p.file('UI-ROUNDS'), 'repair: 1 | 2026-01-01 | cap1 | code-a | - | U1\n');
+  uiFixCheck(p.dir, '05', 'passed', 'cap1', 'code-b');
+  p.ui('check');
+  assert.equal(repairsUsed(p.dir, '05'), 1);
+});
+
+test('confirm round: a critical finding put off without its reason is not a finished audit', () => {
+  const p = built();
+  p.audit(row('U1', 'critical', 'later | pending'));
+  assert.equal(p.ui('repair').status, 1);
+  assert.equal(repairsUsed(p.dir, '05'), 0);
+  p.audit(row('U1', 'critical', LATER));
+  assert.equal(p.ui('repair').status, 0);
+});
+
+test('confirm round: the words that are kept are the words that are checked', () => {
+  const p = built();
+  write(p.file('UI-ROUNDS'), 'repair: 1 | 2026-01-01 | c1 | x | - | U1\nrepair: 2 | 2026-01-01 | c2 | x | - | U2\n');
+  p.audit(row('U1', 'high', 'open | pending'));
+  assert.notEqual(p.ui('repair', '--by', ' '.repeat(300) + 'X').status, 0);
+  p.audit();
+  assert.notEqual(p.ui('approve', '--waive', ' '.repeat(300) + 'X').status, 0);
+  assert.equal(repairsUsed(p.dir, '05'), 2);
+});
+
+test('the design review before the build ends at the small points', () => {
+  const p = built();
+  const f = p.file('DESIGN-REVIEW');
+  const clean = read(f);
+  const rows = (...r: string[]): void => write(f, clean.replace('findings: none', 'findings: listed') + r.join('\n') + '\n');
+  rows(row('D1', 'low', 'open | pending'), row('D2', 'suggestion', 'open | pending'), row('D3', 'high', 'fixed | retested the row'));
+  let r = p.ui('validate');
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /Only small findings are open \(D1, D2\)\. Stop changing the sketch/);
+  rows(row('D1', 'low', 'open | pending'), row('D4', 'medium', 'open | pending'));
+  r = p.ui('validate');
+  assert.equal(r.status, 1);
+  assert.doesNotMatch(r.out, /Stop changing the sketch/);
+  assert.match(p.next(), /^note=.*Fix and retest medium or worse.*only low or suggestion findings are open, stop changing the sketch/m);
+  write(f, clean);
+  assert.doesNotMatch(p.ui('validate').out, /Stop changing the sketch/);
+  assert.match(gsdt('rules', ['skill', 'gsdt-design', '--part', 'validate']).stdout.replace(/\s+/g, ' '), /only low or suggestion findings are open, stop changing the sketch/);
+});

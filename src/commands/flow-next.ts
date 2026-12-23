@@ -23,6 +23,7 @@ import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, reviewerReadiness, sessionProvider } from '../provider.ts';
 import { inspectReview, reviewRequired } from '../design-review.ts';
 import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
+import { gapStop, putOffItems, repairStop, uiAgreeLate } from '../ui-loop.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
@@ -667,11 +668,15 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     }
   }
   const independent = UI === 'yes' && GATES !== 'off' && reviewRequired(pd, P);
-  if (independent) {
+  // the words changed after the build and nothing else is open: compared and agreed once, just before the user's yes
+  const agreeLate = UI === 'yes' && uiAgreeLate(REPO, pd, P);
+  const designValidate = (): void => {
+    if (!independent) return;
     const review = inspectReview(REPO, pd, P, 'validate');
     if (review.problem) emit('design-validate', `gsdt-screens validate ${N}`, `commit ${relPd}/${P}-DESIGN-REVIEW.md`, '',
-      `${review.problem}. ${partLoadText('gsdt-design', 'validate')}. Resolve findings and rerun validation before proceeding.`);
-  }
+      `${review.problem}. ${partLoadText('gsdt-design', 'validate')}. Fix and retest medium or worse, then rerun validation. When only low or suggestion findings are open, stop changing the sketch: list them for the UI spec and the build, and go on.`);
+  };
+  if (!agreeLate) designValidate();
   // 4 ui-phase
   if (UI === 'yes' && !has('UI-SPEC.md')) {
     const uiNote = GATES === 'off' ? '' : `follow .planning/design/DESIGN.md and ${relPd}/${P}-LAYOUT.md (the user, the jobs under ## Tasks, the chosen sketch); add the layout: sections top to bottom, the one main focus, the main button; the words on the screens are the user's own words for the job`;
@@ -681,17 +686,19 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     emit('ui-phase', `/gsd-ui-phase ${N}`, '', afterSpec, uiNote);
   }
   // 4b ui-agree — the agreed screen spec stays current through planning and execution.
-  if (UI === 'yes') {
+  const agreeScreens = (): void => {
+    if (UI !== 'yes') return;
     const UA = uiAgree(REPO, pd, P);
     if (UA.state === 'deviation') {
       emit('ui-agree', '', '', '', `${UA.why}. Compare the prototype or research with what was approved. Update the UI-SPEC, affected plans and tests together and set ui_deviation_resolved: true in the affected plans. If keeping the existing design, align the plans with it and remove their deviation fields. Then run gsdt-flow-next again`);
     } else if (UA.open || (ALL && PLANS === '' && !has('UI-SPEC.md'))) {
       const arel = `${relPd}/${P}-UI-AGREED.md`;
       const stop = PLANS === '' ? `show the user the screens ${P}-UI-SPEC.md describes — per page: what is on it top to bottom, the main button, and what differs from the chosen sketch — and wait for the yes; never take a yes from memory` : 'show what changed and how it affects the planned acceptance checks. Cite existing owner authorization if it explicitly covers the change. Otherwise get the owner’s approval';
-      const next = PLANS === '' ? 'The plan comes after the yes' : 'Update the agreement before executing the plan';
+      const next = PLANS === '' ? 'The plan comes after the yes' : agreeLate ? `One yes for all changed words, together with the final pictures (gsdt-ui sheet ${N})` : 'Update the agreement before executing the plan';
       emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>", then commit ${arel}`, stop, UA.open && has('UI-SPEC.md') ? `${UA.why}. ${next}` : 'after the UI-SPEC: the plan comes after the yes');
     }
-  }
+  };
+  if (!agreeLate) agreeScreens();
   // 5 plan — pass an explicit flag when phase research is missing so plan-phase
   // does not pause to ask. Upstream seeds workflow.research=true, so a true
   // value alone does not imply this phase needs a separate research pass.
@@ -784,7 +791,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   }
   // 8 gaps
   if (fm('VERIFICATION.md', 'status') === 'gaps_found') {
-    emit('gaps', `/gsd-plan-phase ${N} --gaps`, `/gsd-execute-phase ${N} --gaps-only`, '', 'VERIFICATION.md reports gaps');
+    const stop = gapStop(REPO, pd, P, N);
+    emit('gaps', stop ? '' : `/gsd-plan-phase ${N} --gaps`, stop ? '' : `/gsd-execute-phase ${N} --gaps-only`, stop, 'VERIFICATION.md reports gaps');
   }
   // 8b the rendered pages, checked by the machine and looked at by the agent
   // BEFORE anyone asks the user to try them (verify-work) or to approve them.
@@ -792,6 +800,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // gsdt-finish ask it too. ui-approve, the user's yes, comes after the code review.
   let gstep = '';
   let gwhy = '';
+  let rstop = '';
   if (UI === 'yes' && GATES !== 'off' && !uiExempt(REPO, pd, P)) {
     const gate = uiGate(REPO, pd, P);
     gstep = gate.includes('|') ? gate.slice(0, gate.indexOf('|')) : gate;
@@ -799,6 +808,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     let gstate = gate.includes('|') ? gate.slice(gate.indexOf('|') + 1) : gate;
     if (gstate.includes('|')) gstate = gstate.slice(0, gstate.indexOf('|'));
     const crel = `${relPd}/${P}-UI-CHECK.md`;
+    // two repair rounds are used and something judged is open: the owner chooses (the gate itself stays open)
+    if ((gstep === 'ui-look' && gstate === 'bad') || gstep === 'ux-audit') rstop = repairStop(REPO, pd, P, N);
     if (gstep === 'ui-check') {
       switch (gstate) {
         case 'failed':
@@ -825,14 +836,14 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       if (auditWords !== '' && gstep === 'ui-look' && gstate === 'bad') {
         why = `${P}-UI-LOOK.md has a line marked bad — record the bad lines, finish the look and the live audit on this build, then fix the page and check again`;
       }
-      const badLine = auditWords === '' ? 'A bad line means: fix the page and check again'
-        : `A bad line means: record it, finish both reports, then fix the page and check again. This phase also needs a live audit: after a passed check, collect this look and ${auditWords} before changing the build; for the audit, ${partLoadText('gsdt-design', 'audit')}`;
-      emit('ui-look', `gsdt-ui look ${N}`, '', '', `${why}: ${uxLoad('review')}: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. ${badLine}`);
+      const badLine = auditWords === '' ? `A bad line means: gsdt-ui repair ${N} first (it counts the round, or says to stop), then fix the page and check again`
+        : `A bad line means: record it, finish both reports, run gsdt-ui repair ${N} (it counts the round, or says to stop), then fix the page and check again. This phase also needs a live audit: after a passed check, collect this look and ${auditWords} before changing the build; for the audit, ${partLoadText('gsdt-design', 'audit')}`;
+      emit('ui-look', `gsdt-ui look ${N}`, '', rstop, `${why}: ${uxLoad('review')}: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. ${badLine}`);
     }
   }
   if (gstep === 'ux-audit' || (independent && (gstep === 'ui-check' || gstep === 'ui-look'))) {
-    emit('ux-audit', `gsdt-screens audit ${N}`, `commit ${relPd}/${P}-UX-AUDIT.md`, '',
-      `${gstep === 'ux-audit' ? gwhy : 'after the look'}. ${partLoadText('gsdt-design', 'audit')}. A fresh reviewer tries unscripted tasks in the running app. Fix and retest findings before acceptance.`);
+    emit('ux-audit', `gsdt-screens audit ${N}`, `commit ${relPd}/${P}-UX-AUDIT.md`, rstop,
+      `${gstep === 'ux-audit' ? gwhy : 'after the look'}. ${partLoadText('gsdt-design', 'audit')}. A fresh reviewer tries unscripted tasks in the running app. Before changing anything for a finding: gsdt-ui repair ${N} (it counts the round, or says to stop). Fix and retest findings before acceptance; one this phase did not cause can be later.`);
   }
   // 8c acceptance — the owner test (src/accept.ts acceptStep, THE answer): the repo's reviewer, who
   // never saw the code, tests the phase against what was agreed, on the pictures of the checked
@@ -917,11 +928,18 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('ui-review', `/gsd-ui-review ${N}`, '', '', rvNote);
     }
   }
+  // 10b the changed words, compared and agreed once (agreeLate above)
+  if (agreeLate) {
+    designValidate();
+    agreeScreens();
+  }
   // 11 ui-approve — the user sees the sheet only after the agent checked,
   // looked at, walked and reviewed the pages.
   if (lookOpen || gstep === 'ui-approve') {
     const why = gstep === 'ui-approve' ? gwhy : 'after the look';
-    emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet (the jobs come first, step by step, each with a link to try it) and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>" (only on the user's word; the reason says who said it)`, why);
+    const off = putOffItems(pd, P);
+    const offWords = off.length ? `. Name these to the user too, in plain words: they were found and left out of this phase — ${off.join('; ')}` : '';
+    emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet (the jobs come first, step by step, each with a link to try it) and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>" (only on the user's word; the reason says who said it)${offWords}`, why);
   }
   // 11b validate — every requirement gets a test (/gsd-validate-phase), after
   // all code fixes so the tests see the final code; before secure, the last
@@ -943,7 +961,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   if (issue) {
     const note = issue.note.replace(/\s+/g, ' ');
     if (issue.step === 'unavailable') fail(1, note);
-    emit(issue.step, issue.run, issue.step === 'gaps' ? `/gsd-execute-phase ${N} --gaps-only` : '', '', note);
+    const stop = issue.step === 'gaps' ? gapStop(REPO, pd, P, N) : '';
+    emit(issue.step, stop ? '' : issue.run, issue.step === 'gaps' && !stop ? `/gsd-execute-phase ${N} --gaps-only` : '', stop, note);
     throw new Stop(0);
   }
   // 13 film — a video of the phase for the client (src/film.ts filmStep, THE answer; docs/plan-film.md

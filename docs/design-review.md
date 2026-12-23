@@ -24,7 +24,9 @@ load `style`, `layout`, `validate`, `review` or `audit`.
 1. **Before specification**, finish the layout and sketch. Run
    `gsdt-screens validate 5` for Phase 5. A missing record creates
    `05-DESIGN-REVIEW.md` in the phase directory. The command returns 1 until
-   the review passes. Give a fresh reviewer the job, constraints, realistic
+   the review passes. Fix and retest medium or worse. Once only low or
+   suggestion findings are open, stop changing the sketch and list them for
+   the UI specification and the build. Give a fresh reviewer the job, constraints, realistic
    data and prototype. Withhold the rationale and known problems until the
    first attempt. Record the evidence, address findings and rerun validation.
 2. **After specification**, compare the UI specification with the validated
@@ -84,6 +86,20 @@ D1 | high | /rooms | Edit row 2 on page 8 | form opened below 30 rows | lost cur
 D2 | low | /rooms | Clear search | count remained dim | hard to scan | increase contrast | open | pending
 ```
 
+Run `gsdt-ui repair 5` before changing anything for a finding or a bad look
+line. It needs both reports of the build, lists what is open and counts the
+round in `05-UI-ROUNDS.md`. After two rounds it exits 1 and the flow stops: the
+owner picks another round (`--by "<who: their words>"`), a to-do or an
+exception. The gate stays open either way, and the owner's yes ends the count.
+A repair nobody recorded is recorded by the next check.
+
+A real finding this phase did not cause can be `later`, with
+`outside: <why this phase did not cause it>; to-do: <where it is saved>` in the
+last column. Never a critical one, and never one the phase caused or made
+worse. The owner sees the `later` findings of medium or worse at the yes; when
+that list changes afterwards, the yes is asked again. A bad look line can end
+with the same words, or with `owner: <name>: <reason>`.
+
 Critical, high and medium issues block progress while open. Low issues and
 suggestions remain visible. A fixed issue needs retest evidence. An accepted
 exception needs an explicit owner decision in the last column in the form
@@ -116,6 +132,15 @@ A file without a record, or with an edited, partial, duplicated or reordered
 one, says `no per-input record; full review` and names nothing. A review that
 is current passes with or without a record. A changed UI specification keeps
 its own message, also next to stale inputs.
+
+Each full audit adds a line `full: <capture>`. When two captures have one and
+only the capture, the code or the probes changed, the message says `retest`
+instead of `full review`: every fixed finding and what the repair touched, on
+the new build.
+
+A UI specification that changed after the build, with nothing else open, is
+compared and agreed once, just before the owner's yes. The owner test does not
+wait for it. Approval and a strict finish do.
 
 The names only show where to look first. They never mark a change as
 editorial, never narrow the review and never refresh a digest. No file content
