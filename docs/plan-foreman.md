@@ -28,6 +28,8 @@ It is the "step engine" of `plan-from-scratch.md` (branch
   the board where the owner can answer, and the desktop popup. No messages
   through another app. Away from the desk the owner answers through Claude's
   Remote Control.
+- 2026-12-24: when a rule is made, the foreman asks whether it holds only in
+  this project or in all of the owner's projects.
 
 ## Proposed, not decided
 
@@ -74,4 +76,3 @@ deleting what cannot come back are always asked, whatever was learned.
   same list must also be answerable from an open Claude session (proposal: one
   session that reads the list, asks in plain text and writes the answer back).
   One store for both, and an answer counts once.
-- Where rules for all projects live. This repository is public, so not here.
