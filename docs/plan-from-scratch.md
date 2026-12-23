@@ -279,6 +279,15 @@ preferred the new build both times and found no new critical bug in it (the old
 one had one). It was one run on each side. The planner comes next: more checks
 in its plans, then the race again.
 
+### Result of the second race (2026-12-23)
+
+Our planner got more checks (`docs/plan-planner-checks.md` on `task/planner-trial`) and
+raced again, on the three old features and a new one drawn by lot. It is still 60 to 68%
+cheaper and three to four times quicker, but **it does not pass**: its plans for the new
+feature had a critical privacy mistake in two of three rounds, and its quality is lower on
+two of four features. The judge would rather build from ours in 9 of 24 readings (before:
+1 of 9). By the rule, today's planner stays.
+
 ## After that
 
 Each piece needs a list first: every gsd-core command, file and recovery path
