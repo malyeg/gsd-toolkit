@@ -226,3 +226,36 @@ merging. Drawn by lot: "A copy of the group's bills", round 8.
   bugs together; and planning to the end costs no more in money and no more in minutes.
 - One feature and one build each: a hint, not a proof. All numbers are written down, also
   when they are against ours.
+
+## The second try of our late steps, rules written before it starts
+
+Written on 2026-12-23, while the other build was still in its late steps. What
+is known so far of the first try:
+
+- The first builds of both plans pass 59 of 59 hidden checks.
+- Our last version passes 54. All five failures have one cause: the live audit
+  found that two quick presses save the same file twice, and the repair made
+  the button ignore every press for one second after a file. With a pause of
+  1.1 s before each press the same version passes 59; that run is a diagnosis
+  and counts for nothing.
+- The other build has the same double-press fault in its first and its newest
+  version (two files at every speed tried). Its audit recorded that a double
+  press gives one file. The hidden check has no test for it, and gets none now.
+
+The cause is in the late steps, which both builds share, not in a plan: the
+repair broke a line of the agreed screens, and two existing tests got a wait so
+that they passed. The toolkit's answer is on its own branch
+(`task/late-fix-agreed`): a late fix keeps what was agreed. It was written after
+the hidden check had been seen. It therefore stays general: a proposed sentence
+about double presses, close to what the check tests, was left out.
+
+**The rules.** The first try stands and is reported as it came out. Only our
+late steps run again, once, from the commit where the building ended, with that
+toolkit change; time and money of planning and building are carried over, and
+the first late steps are reported beside them. The other build is not run
+again: 59 is the most the check can give, and its time and money before its
+late steps are already above ours in all. Because only ours gets the better
+late steps, the blind reviews compare the two **first builds** as well as the
+last versions, and ours must hold up in both. The rest is as in the rules
+above. Whatever the second try gives is the result; there is no third. A pass
+is reported as "on the second try".
