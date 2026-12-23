@@ -2,7 +2,8 @@
 // small bounded jobs with short prompts and returns data, never files:
 //   what the phase must prove (phaseItems) → the planner's prompt (plannerPrompt) → the plan as data
 //   (PLAN_SCHEMA) → the checks in code (arrange, checkPlan) → only the problems go back (fixPrompt,
-//   mergePlan) → one fresh critic (criticPrompt) → the PLAN.md files (renderPlans, roadmapWithPlans).
+//   mergePlan) → three fresh readers with one job each (READERS) → a second look of theirs at what the
+//   answers changed (changedText, lookPrompt) → the PLAN.md files (renderPlans, roadmapWithPlans).
 // Nothing here knows a language, a framework or a project. src/commands/plan.ts holds the order of the
 // steps, git, gsd-core and what is written where. Tests: tests/ts/p21-planner.test.ts.
 import { readFileSync, statSync } from 'node:fs';
@@ -119,10 +120,67 @@ export const PLAN_SCHEMA = obj({
   drop_plans: { ...list(S), description: 'only when you revise: ids of plans that go away; else []' },
   drop_tasks: { ...list(S), description: 'only when you revise: ids of tasks that go away; else []' },
 });
-export const CRITIC_SCHEMA = obj({
-  checked: { ...list(S), description: 'first: per task, the strongest ways it could fail that you tested, and what the code or the spec said (path:line)' },
-  findings: list(obj({ what: say('what breaks, is missed or is wrong, with the case that shows it'), where: say('path:line in the code, or the id in the spec'), severity: { type: 'string', enum: ['high', 'medium', 'low'] }, fix: say('the smallest change to the plan') })),
-});
+
+/**
+ * The readers of a finished plan, one job each, in their own fresh sessions. The form makes each write its
+ * list before its findings: a reader that may go straight to a verdict repeats the plan's own words.
+ * `model`: comparing words is as good on the smaller model; the other two are not (measured on old plans,
+ * docs/plan-planner-readers.md). '' = the planner's.
+ */
+export type Reader = 'rules' | 'promises' | 'tests';
+export const READER_ORDER: Reader[] = ['rules', 'promises', 'tests'];
+const FINDINGS = list(obj({ what: say('what breaks, is missed or is wrong, with the case that shows it, step by step with real values'), where: say('path:line in the code, or the id or sentence in the spec, and the task of the plan'), severity: { type: 'string', enum: ['high', 'medium', 'low'] }, fix: say('the smallest change to the plan') }));
+export const READERS: Record<Reader, { model: string; list: string; schema: object; job: string }> = {
+  rules: {
+    model: 'sonnet',
+    list: 'rules',
+    schema: obj({
+      rules: { ...list(obj({ rule: say('the rule in its own words, short, with its place'), plan: say('where the plan does it, and under which condition, in the words of the plan'), gap: say('the case the rule covers and the plan does not, or ""') })), description: 'the rules you compared, one line each' },
+      findings: FINDINGS,
+    }),
+    job: `Your job: does the plan carry out every rule as it was agreed, whole?
+Go through the spec and the screen agreement sentence by sentence, the running text and the lists as much as the tables. A rule is every sentence that says what happens, when, for whom, in which words, or what stays as it is. Put each beside the instruction of the plan that carries it out and compare the conditions word by word. Report:
+- a rule the plan made smaller: "a or b" became "a and b", "always" became "when …", "every" became the ones it thought of. Build the case that falls in between from the code and the data that exist, and say what the person would see
+- something the agreement calls unchanged or existing, that a task changes
+- a part of a rule that no instruction carries out, or that no test would miss if it were left out
+- what the plan itself says it leaves out, although it was agreed; and work that nobody asked for`,
+  },
+  promises: {
+    model: '',
+    list: 'promises',
+    schema: obj({
+      promises: { ...list(obj({
+        promise: say('what must never happen, or always hold'),
+        rests_on: say('what in the code or the plan this depends on being true: a variable, a copy, an order, one check'),
+        wrong_when: say('when that is not true, or no longer: the ways you found'),
+        effects: { ...list(obj({ effect: say('one thing that goes wrong then: something shown, kept, sent, saved, counted, lost'), closed_by: say('the exact instruction of the plan that stops THIS effect, or ""') })), description: 'every place that uses it, each on its own' },
+      })), description: 'one entry per promise, risk and threat' },
+      findings: FINDINGS,
+    }),
+    job: `Your job: break the promises. A plan closes the way it thought of and leaves the others open.
+Take each promise that something never happens, is never lost, shown, doubled or changed, or is only for some people (in the spec, the screen agreement and the facts), and each risk and threat the plan lists, also the dismissed ones. For each:
+1. What does it rest on? Name the thing the code or the plan trusts: a value held in memory, a copy, an order of events, a check in one place.
+2. When is that thing wrong or out of date? Think of someone else, another window or device, a restart, a redraw, leaving and coming back, an answer that comes late, twice or never, two at once, data from before.
+3. Search the code for everything that uses it, and follow each use to its end: what is shown, kept, sent, saved. Each is an effect of its own. What stops one does not stop another: refusing a write says nothing about what is on the screen.
+4. For each effect, find the exact instruction that stops it. The plan's own word that a risk is handled, or that a test exists, is no proof. None: a finding.
+Then the plan's "Hard cases": a screen or a write that a task changes and the table does not name; a reason there that the code proves wrong.`,
+  },
+  tests: {
+    model: '',
+    list: 'proofs',
+    schema: obj({
+      proofs: { ...list(obj({ proof: say('its name'), wrong_build: say('the most likely wrong build it should catch: the new rule left out, half done, or the old behaviour kept'), result: say('what the test sees with that wrong build, worked out with the real values of its start'), caught: { type: 'boolean' } })), description: 'one entry per row of "Every proof"' },
+      findings: FINDINGS,
+    }),
+    job: `Your job: find the tests that cannot fail, and the statements that are not true.
+For each row of "Every proof", and for each case of "Hard cases" that points at it:
+1. Open the fixture or helper and write down the real values it starts from. Work out the expected values again from the rules of the spec.
+2. Think of the most likely wrong build: the new rule left out, only half of it done, the old behaviour kept.
+3. Work out what the test would see with that wrong build. The same as with the right one: the test proves nothing. This happens when a saved value equals the one worked out again, a list is already in the asked order, amounts divide evenly, two causes are there at once, only one of two sides is tried, or the state was already so before. Say which start value would tell them apart.
+4. A hard case that points at a test which never gets into that case is a missing check.
+Then hold the plan against the code as it is: do the files, functions, signatures, messages and commands it names exist and work as it says; each number, "only", "every", "both", "already", "never" it states (open the file and count); the order of the steps; other tests, scripts and callers that still expect the old behaviour and that no task changes. Report only what would mislead the builder or break the build.`,
+  },
+};
 
 // ── what the phase must prove ───────────────────────────────────────────────
 
@@ -444,6 +502,48 @@ export function mergePlan(prev: PlanData, rev0: PlanData): PlanData {
   return out;
 }
 
+/**
+ * What a revision changed, as data for a reader who knows the plan before it: a changed text whole, of a
+ * list only the new entries, what went away by name. '' = nothing (the answers alone do not count).
+ */
+export function changedText(before: PlanData, after: PlanData): string {
+  const out: string[] = [];
+  const j = (x: unknown): string => JSON.stringify(x);
+  const name = (x: unknown): string => {
+    const r = x as Record<string, unknown>;
+    return typeof x === 'string' ? x : String(r.id ?? r.by ?? r.path ?? r.command ?? r.component ?? (Array.isArray(r.names) ? r.names.join(', ') : '') ?? '');
+  };
+  const diff = (at: string, a: Record<string, unknown>, b: Record<string, unknown>, skip: string[] = []): void => {
+    for (const [k, v] of Object.entries(b)) {
+      const was = a[k];
+      if (skip.includes(k) || j(was) === j(v)) continue;
+      if (!Array.isArray(v) || !Array.isArray(was)) {
+        out.push(`${at}, ${k} is now: ${typeof v === 'string' ? v : j(v)}`);
+        continue;
+      }
+      const old = new Set(was.map(j)), now = new Set(v.map(j)), names = new Set(v.map(name));
+      const add = v.filter((x) => !old.has(j(x))), gone = was.filter((x) => !now.has(j(x)) && !names.has(name(x)));
+      if (add.length > 0) out.push(`${at}, ${k}, new or changed:\n${add.map((x) => `  - ${typeof x === 'string' ? x : j(x)}`).join('\n')}`);
+      if (gone.length > 0) out.push(`${at}, ${k}, went away: ${gone.map(name).join('; ')}`);
+    }
+  };
+  const tasks = (d: PlanData): PlanTask[] => d.plans.flatMap((p) => p.tasks);
+  for (const p of after.plans) {
+    const was = before.plans.find((x) => x.id === p.id);
+    if (was === undefined) out.push(`Plan ${p.id} is new: ${p.title}. ${p.objective}`);
+    else diff(`Plan ${p.id}`, was, p, ['tasks', 'wave']);
+  }
+  for (const t of tasks(after)) {
+    const was = tasks(before).find((x) => x.id === t.id);
+    if (was === undefined) out.push(`Task ${t.id} is new: ${j(t)}`);
+    else diff(`Task ${t.id}`, was, t);
+  }
+  for (const t of tasks(before)) if (!tasks(after).some((x) => x.id === t.id)) out.push(`Task ${t.id} (${t.name}) went away`);
+  const { plans: _p, answers: _a, ...a } = before, { plans: _q, answers: _b, ...b } = after;
+  diff('The plan', a, b);
+  return out.join('\n');
+}
+
 // ── the checks in code ──────────────────────────────────────────────────────
 
 export type PlanCtx = Omit<RepoFacts, 'files'> & {
@@ -454,8 +554,11 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   ask: string[];
   /** the plan the findings were about: a finding that is real must change it */
   before?: PlanData;
+  /** the findings that `before` belongs to; not given = all of `ask` (older ones changed the plan earlier) */
+  fresh?: string[];
 };
-export const MAX = { plans: 9, tasks: 4, files: 12, action: 6000 };
+/** findings, again: of one reader, in the first and the second look */
+export const MAX = { plans: 9, tasks: 4, files: 12, action: 6000, findings: 6, again: 3 };
 const HOLLOW = /^(tbd|todo|n\/?a|none|unknown|manual(ly)?|missing\b.*|\?|-)?\.?$/i;
 
 /** an `expect` that says nothing an assertion could look at */
@@ -639,12 +742,12 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
   for (const n of d.new_packages) if (!known(n.task)) bad(`new package ${n.name}: name the task that installs it`);
   for (const f of c.ask) {
     const a = d.answers.find((x) => x.finding === f);
+    const before = c.before !== undefined && (c.fresh ?? c.ask).includes(f) ? c.before : null;
     if (a === undefined) bad(`finding ${f} has no answer`);
-    else if (a.real && !known(a.task)) bad(`finding ${f} is real: name the task that handles it`);
-    else if (!a.real && a.how.length < 10) bad(`finding ${f}: say why it is not real`);
-    else if (a.real && c.before !== undefined && print(c.before, a.task) === print(d, a.task) && !c.before.plans.some((p) => p.tasks.some((t) => !known(t.id)))) {
-      bad(`finding ${f} is real, but task ${a.task} is as it was: change the task (or its risk or threat), or say why the finding is not real`);
-    }
+    else if (a.real && !known(a.task)) {
+      if (before === null ? c.before === undefined : !before.plans.some((p) => p.tasks.some((t) => t.id === a.task))) bad(`finding ${f} is real: name the task that handles it`);
+    } else if (!a.real && a.how.length < 10) bad(`finding ${f}: say why it is not real`);
+    else if (a.real && before !== null && print(before, a.task) === print(d, a.task)) bad(`finding ${f} is real, but task ${a.task} is as it was: change the task (or its risk or threat), or say why the finding is not real`);
   }
   return out;
 }
@@ -853,7 +956,7 @@ export type PromptInput = {
   replan: { plans: string[]; reviews: string; findings: Finding[] } | null;
 };
 
-/** The plan files as the critic reads them: without the parts that only tell the builder which files to load. */
+/** The plan files as the readers read them: without the parts that only tell the builder which files to load. */
 export const forCritic = (files: Map<string, string>): string => [...files].map(([f, t]) => `===== ${f} =====\n${t.replace(/<(execution_context|context)>\n[\s\S]*?<\/\1>\n+/g, '')}`).join('\n');
 
 /** The tracked files as a short list: all of them, or (a large repo) the folders with their counts. */
@@ -895,9 +998,9 @@ ${findingList(o.replan.findings)}
 How to plan:
 1. The simplest plan that fully meets the spec. Reuse what the code has. No layer, option, file or package the spec does not need. One plan with 1 to 3 tasks is right for most phases; a second plan only for more work than that, or for parts that can be built side by side. At most ${MAX.tasks} tasks a plan and ${MAX.files} files a task. Join steps that touch the same files.
 2. Facts, not guesses: open every file you name; check each function, signature, field, script, message and path in the code. The first task goes end to end through a thin slice when the change crosses layers.
-3. Look for what the change breaks before you decide: who calls or imports what changes; the same rule written in a second place (server and client, code and query, docs, seeds, exports); stored data written in an older shape (rows, files, settings, caches) and what happens to it; every way in that must check permission; tests, fixtures and facts that say the old behaviour and must change. Put each in \`risks\` with path:line, tied to a task or dismissed with a reason. Only what you saw in the code.
+3. Look for what the change breaks before you decide: who calls or imports what changes; the same rule written in a second place (server and client, code and query, docs, seeds, exports); stored data written in an older shape (rows, files, settings, caches) and what happens to it; every way in that must check permission; tests, fixtures and facts that say the old behaviour and must change. Follow each to every place that uses the thing: what is shown, kept, sent, saved. Each effect needs its own answer in the plan; closing one leaves the others open. Put each in \`risks\` with path:line, tied to a task or dismissed with a reason. Only what you saw in the code.
 4. \`action\` leaves no choice open and is as short as that allows: names, signatures, values, exact words of messages, order, edge cases, what must stay as it is. Do not repeat the spec; point at its ids.
-5. ${o.tdd ? 'Tests come first: `test_first` names the failing tests of the same task, in a test file that the task lists. The build goes on only when a named test of the project\'s test runner fails on an assertion; a load, import or compile error does not count (reach a missing name inside the test, or start with a stub), and neither does a script or browser check outside the runner. A task that only such a check, words or settings can prove: "none: <why>", with the check in `action` and `checks`. ' : ''}Prove behaviour at the cheapest level that really proves it; a screen or a request path needs one test through the real thing. Every proof says its \`start\` (open the fixture: does it really give that state?) and what it must see (\`expect\`), so that it fails when the thing is broken. Say of an existing test only what its assertions show.
+5. ${o.tdd ? 'Tests come first: `test_first` names the failing tests of the same task, in a test file that the task lists. The build goes on only when a named test of the project\'s test runner fails on an assertion; a load, import or compile error does not count (reach a missing name inside the test, or start with a stub), and neither does a script or browser check outside the runner. A task that only such a check, words or settings can prove: "none: <why>", with the check in `action` and `checks`. ' : ''}Prove behaviour at the cheapest level that really proves it; a screen or a request path needs one test through the real thing. Every proof says its \`start\` (open the fixture: does it really give that state?) and what it must see (\`expect\`), so that it fails when the thing is broken: choose start values that a wrong build (the rule left out, half done, or as before) would turn into something else. Say of an existing test only what its assertions show.
 6. \`checks\` are commands for this repo that you know to exist. Narrow ones per task; the last task also runs everything.${o.testCmd !== '' ? ` All tests: \`${o.testCmd}\`.` : ' No test command was found: name one, or make it part of the first task.'}${o.typecheck !== '' ? ` Types: \`${o.typecheck}\`.` : ''}${o.proven.length > 0 ? `\n   Commands that ran in earlier phases:\n${o.proven.map((x) => `   ${x}`).join('\n')}` : ''}
 7. \`hard\`: for each screen and each stored thing a task changes, answer every case. Screens: ${HARD.screen.join(', ')}. Writes: ${HARD.write.join(', ')}. Point at a proof by its \`by\`, or say why the case cannot happen here. One test may prove several cases; put cases together in it, and use the proofs you already have for the ids first.
 
@@ -907,34 +1010,39 @@ ${fileList(o.files)}
 }
 
 export function fixPrompt(problems: string[]): string {
-  return `A program checked the plan. Fix these problems, looking at the code again where needed. Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest.
+  return `A program checked the plan. Fix these problems, looking at the code again where needed. Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest. A list of threats, assumptions, packages or out_of_scope that is not empty replaces the whole list.
 
 ${bullets(problems)}
 `;
 }
 
-export function criticPrompt(o: { n: string; title: string; read: string[]; plans: string }): string {
-  return `Below is a plan for phase ${o.n} (${o.title}) of this project. Nobody has built it yet.
+/** the first look: the whole plan */
+export function readerPrompt(kind: Reader, o: { n: string; title: string; read: string[]; facts: string[]; plans: string }): string {
+  return `Below is a plan for phase ${o.n} (${o.title}) of this project. Nobody has built it yet. You only read: use Read, Grep and Glob.
 
-What would break, be missed or be wrong if this were carried out? Check in the code.
+Read first, they are binding: ${o.read.join(', ')}.
+${kind === 'promises' && o.facts.length > 0 ? `\nFacts of this business (must stay true unless the spec changes them):\n${bullets(o.facts)}\n` : ''}
+${READERS[kind].job}
 
-Read the spec first: ${o.read.join(', ')}. Then try to make the plan fail. For each task, pick the strongest ways it could go wrong and test them with Read, Grep and Glob:
-- does each file, function, message and command it names exist and work as it says; can each check really fail
-- work out its expected values again from the rules of the spec
-- who else uses what it changes: other tests, scripts and checks that still expect the old behaviour and that no task changes
-- data and callers that exist today; the order of the steps; work the spec does not ask for
-- each row of "Every proof": does the start really give the state the test needs (open the fixture or helper); would the assertion fail if the thing were broken
-- what the plan says of an existing test: open it and compare with its assertions
-- what the spec or the UI-SPEC calls unchanged, and a task changes
-- a screen or a write that a task changes and the hard cases do not name; a reason there that the code proves wrong
-Write what you tested in \`checked\`. In \`findings\` put only what you confirmed and what matters to a user or to the build: at most 8, the worst first, each with its place. No style, no wishes. None confirmed: an empty list.
+Others look at the rest of the plan; stay with your job. In \`findings\` put only what you confirmed in the code or the agreement and what matters to a user or to the build, the worst first, at most ${MAX.findings}. No style, no wishes, nothing twice. None confirmed: an empty list.
 
 ${o.plans}
 `;
 }
 
+/** the second look, in the reader's own session: what the answers changed, and what became of its findings */
+export function lookPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string): string {
+  return `The planner answered the findings and changed the plan. All that changed is below; the rest is as you read it.
+
+Do your job again, only on what changed. ${mine.length > 0 ? 'First your own findings: is each really closed by these words, whole, or was the wrong one of two things changed? Is a "not real" right? ' : ''}Then: did a change make something wrong that was right before, such as a rule made smaller, a new way open, a test that cannot fail, a statement that is not true? In your list, only what you looked at now. In \`findings\` at most ${MAX.again}, only what you confirmed and what matters to a user or to the build; what is closed does not come back. None: an empty list.
+${mine.length > 0 ? `\nYour findings and the answers:\n${mine.map(({ finding: f, answer: a }) => `- ${f.id}: ${f.text}\n  ${a === undefined ? 'no answer' : `${a.real ? `real, task ${a.task}` : 'not real'}: ${a.how}`}`).join('\n')}\n` : ''}
+What changed:
+${changed}
+`;
+}
+
 export function answerPrompt(findings: Finding[]): string {
-  return `A second reader went through the plan and the code. Check each finding in the code yourself. Real: change the plan, in the smallest way. Not real: say why. Answer every id in \`answers\`. Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest.
+  return `Other readers went through the plan and the code. Check each finding in the code yourself. Real: change the plan, in the smallest way that closes all of it, and keep every rule as wide as the spec and the screen agreement say it. Not real: say why. Two findings with one cause get one change that closes both. Answer every id in \`answers\`; for a real one name the task you changed for it. Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest. A list of threats, assumptions, packages or out_of_scope that is not empty replaces the whole list: return it with what stays. The limits hold: an action of at most ${MAX.action} characters, at most ${MAX.tasks} tasks a plan and ${MAX.files} files a task; say it shorter or split a task that grows past them.
 
 ${findingList(findings)}
 `;
@@ -976,6 +1084,8 @@ export function usageOf(r: Record<string, unknown>, seen: Seen | null): Usage {
 export type AiRun = {
   role: 'planner' | 'fix' | 'critic' | 'answer'; started: string; seconds: number; session: string | 'unknown'; model_asked: string; models: string[] | 'unknown';
   tokens: Tokens | 'unknown'; cost_usd: number | 'unknown'; turns: number | 'unknown'; result: 'ok' | 'error' | 'timeout' | 'stopped'; reason: string; problems: string[];
+  /** a reader's run: which one, its first or second look, its first or second try */
+  reader?: Reader; look?: 1 | 2; attempt?: 1 | 2;
 };
 export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number };
 

@@ -12,8 +12,8 @@ import { coreVersion } from '../core.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CRITIC_SCHEMA, PLAN_SCHEMA, answerPrompt, arrange, askClaude, checkPlan, criticPrompt, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, mergePlan, phaseItems, plannerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, threatIds, typecheckCmd } from '../planner.ts';
-import type { AiAsk, AiRun, Finding, Item, PlanCtx, PlanData, RenderMeta, Seen } from '../planner.ts';
+import { MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerPrompt, arrange, askClaude, changedText, checkPlan, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, threatIds, typecheckCmd } from '../planner.ts';
+import type { AiAsk, AiRun, Finding, Item, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
 import { err } from '../stdio.ts';
@@ -336,9 +336,9 @@ async function plan(a: Args): Promise<number> {
 
   const started = new Date();
   const recordFile = a.record !== '' ? a.record : path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-${started.toISOString().replace(/[:.]/g, '-')}.json`);
-  const record: Json & { runs: AiRun[] } = {
-    schema: 1, command: 'gsdt-plan', toolkit: gsdVersion(), phase: P, mode: a.replan ? 'replan' : 'plan', dry_run: a.dry, model_asked: a.model === '' ? 'default' : a.model,
-    head: chomp(git(top, ['rev-parse', 'HEAD']).stdout), started: started.toISOString(), ended: null, seconds: null, outcome: 'running', reason: '', runs: [], totals: null, ordered: [], critic: [], critic_checked: [], answers: [], plans: [], commit: '',
+  const record: Json & { runs: AiRun[]; critic: Json[]; critic_checked: Partial<Record<Reader, unknown[]>> } = {
+    schema: 2, command: 'gsdt-plan', toolkit: gsdVersion(), phase: P, mode: a.replan ? 'replan' : 'plan', dry_run: a.dry, model_asked: a.model === '' ? 'default' : a.model,
+    head: chomp(git(top, ['rev-parse', 'HEAD']).stdout), started: started.toISOString(), ended: null, seconds: null, outcome: 'running', reason: '', runs: [], totals: null, ordered: [], critic: [], critic_checked: {}, answers: [], plans: [], commit: '',
   };
   const save = (): void => {
     const sum = <T extends number>(xs: (T | 'unknown')[]): number | 'unknown' => (xs.includes('unknown') ? 'unknown' : Math.round((xs as number[]).reduce((s, x) => s + x, 0) * 1e6) / 1e6);
@@ -358,23 +358,79 @@ async function plan(a: Args): Promise<number> {
     die(`--record: cannot write ${recordFile}: ${(e as Error).message}`);
   }
 
-  let kill: (() => void) | null = null;
+  /** what stops each AI program that runs now */
+  const kills = new Set<() => void>();
   const onSignal = (): void => {
-    kill?.();
+    for (const k of kills) k();
     close('stopped', 'stopped by a signal; nothing was changed');
     process.exit(130);
   };
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
 
+  const start = (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'model'>): ReturnType<typeof askClaude> => {
+    let mine: (() => void) | null = null;
+    return askClaude({ ...o, cwd: top, timeoutMs: a.minutes * 60_000 }, (k) => {
+      if (mine !== null) kills.delete(mine);
+      mine = k;
+      if (k !== null) kills.add(k);
+    });
+  };
+  const tell = (r: AiRun, who = ''): void => say(`  ${r.result === 'ok' ? '✔' : '✖'} ${who === '' ? '' : `${who}: `}${Math.round(r.seconds)} s, ${r.cost_usd === 'unknown' ? 'cost unknown' : `$${r.cost_usd.toFixed(2)}`}`);
   const ask = async (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen'>): Promise<{ run: AiRun; data: unknown; seen: Seen | null }> => {
-    say(`▶ ${{ planner: 'Claude studies the code and plans', fix: 'the problems go back to the planner', critic: 'a fresh reader looks for what would break', answer: 'the planner answers the findings' }[o.role]}…`);
-    const r = await askClaude({ ...o, cwd: top, model: a.model, timeoutMs: a.minutes * 60_000 }, (k) => { kill = k; });
+    say(`▶ ${{ planner: 'Claude studies the code and plans', fix: 'the problems go back to the planner', critic: '', answer: 'the planner answers the findings' }[o.role]}…`);
+    const r = await start({ ...o, model: a.model });
     record.runs.push(r.run);
     save();
-    say(`  ${r.run.result === 'ok' ? '✔' : '✖'} ${Math.round(r.run.seconds)} s, ${r.run.cost_usd === 'unknown' ? 'cost unknown' : `$${r.run.cost_usd.toFixed(2)}`}`);
+    tell(r.run);
     if (r.data === null) fail(`the ${o.role} run gave no plan data: ${r.run.reason}`);
     return r;
+  };
+
+  /** each reader's session, to go on in the second look */
+  const sessions: Partial<Record<Reader, { id: string; seen: Seen | null }>> = {};
+  /**
+   * One look of all readers at the same time. One without a usable answer is asked once more; when that
+   * fails too, or its time is over, the others are stopped and waited for, and the run fails: what was not
+   * looked at is never "nothing found". The findings come in the order of the readers, not of their ends.
+   */
+  const look = async (nr: 1 | 2, prompt: (k: Reader) => string, from: number): Promise<(Finding & { reader: Reader; look: number })[]> => {
+    say(nr === 1 ? '▶ three readers look for what would break…' : '▶ the readers look at what changed…');
+    let dead = '';
+    const one = async (kind: Reader): Promise<Json[]> => {
+      for (const attempt of [1, 2] as const) {
+        const s = nr === 2 ? sessions[kind] : undefined;
+        const r = await start({ role: 'critic', prompt: prompt(kind), schema: READERS[kind].schema, model: READERS[kind].model || a.model, resume: s?.id ?? '', seen: s?.seen ?? null });
+        const data = r.data as Json | null;
+        Object.assign(r.run, { reader: kind, look: nr, attempt });
+        if (data !== null && !Array.isArray(data.findings)) Object.assign(r.run, { result: 'error', reason: 'the answer has no list of findings' });
+        record.runs.push(r.run);
+        save();
+        tell(r.run, kind);
+        if (r.run.result === 'ok' && data !== null) {
+          if (r.run.session !== 'unknown') sessions[kind] = { id: r.run.session, seen: r.seen };
+          const l = data[READERS[kind].list];
+          record.critic_checked[kind] = [...(record.critic_checked[kind] ?? []), ...(Array.isArray(l) ? l : [])];
+          return (data.findings as Json[]).slice(0, nr === 1 ? MAX.findings : MAX.again);
+        }
+        if (s !== undefined) s.seen = r.seen;
+        if (dead !== '') return [];
+        if (attempt === 2 || r.run.result === 'timeout') {
+          dead = `the reader "${kind}" gave no usable answer, so it is not known whether the plan holds: ${r.run.reason}`;
+          for (const k of kills) k();
+        }
+        if (dead !== '') return [];
+      }
+      return [];
+    };
+    const got = await Promise.all(READER_ORDER.map(one));
+    if (dead !== '') fail(dead);
+    const found = got.flatMap((xs, i) => xs.map((x) => ({ reader: READER_ORDER[i] as Reader, x })))
+      .map(({ reader, x }, i) => ({ id: `F${from + i + 1}`, severity: String(x.severity ?? ''), text: `${String(x.what ?? '')} [${String(x.where ?? '')}]${x.fix ? ` Proposed: ${String(x.fix)}` : ''}`, reader, look: nr }));
+    record.critic.push(...found);
+    save();
+    say(`  ${found.length} finding(s)`);
+    return found;
   };
 
   try {
@@ -417,19 +473,26 @@ async function plan(a: Args): Promise<number> {
     const first = await turn('planner', inp.prompt);
     let done = await settle(first.data, first.run);
 
-    const critic = await ask({ role: 'critic', prompt: criticPrompt({ n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), plans: forCritic(done.files) }), schema: CRITIC_SCHEMA, resume: '', seen: null });
-    const { findings: raw, checked } = critic.data as { findings?: unknown; checked?: unknown };
-    if (!Array.isArray(raw)) fail('the critic run gave no list of findings, so it is not known whether the plan holds');
-    record.critic_checked = Array.isArray(checked) ? checked : [];
-    const from = a.replan ? inp.findings.length : 0;
-    const found: Finding[] = (raw as Json[]).slice(0, 12).map((x, i) => ({ id: `F${from + i + 1}`, severity: String(x.severity ?? ''), text: `${String(x.what ?? '')} [${String(x.where ?? '')}]${x.fix ? ` Proposed: ${String(x.fix)}` : ''}` }));
-    record.critic = found;
-    if (found.length > 0) {
-      say(`  ${found.length} finding(s)`);
-      inp.ctx.ask.push(...found.map((f) => f.id));
-      inp.ctx.before = done.data;
+    /** the findings of one look go to the planner in one turn; the plan before it says whether a real one changed it */
+    const answer = async (found: Finding[]): Promise<void> => {
+      if (found.length === 0) return;
+      const ids = found.map((f) => f.id);
+      inp.ctx.ask.push(...ids);
+      Object.assign(inp.ctx, { before: done.data, fresh: ids });
       const answered = await turn('answer', answerPrompt(found));
       done = await settle(mergePlan(done.data, answered.data), answered.run);
+    };
+    const whole = (k: Reader, files: Map<string, string>): string => readerPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: forCritic(files) });
+    const read1 = done;
+    const found = await look(1, (k) => whole(k, read1.files), inp.findings.length);
+    await answer(found);
+    const changed = changedText(read1.data, done.data);
+    if (changed !== '') {
+      const answers = done.data.answers;
+      const again = (k: Reader): string => lookPrompt(found.filter((f) => f.reader === k).map((f) => ({ finding: f, answer: answers.find((x) => x.finding === f.id) })), changed);
+      const read2 = done;
+      // a reader whose session Claude did not name reads the whole plan again
+      await answer(await look(2, (k) => (sessions[k] === undefined ? `${whole(k, read2.files)}\n${again(k)}` : again(k)), inp.findings.length + found.length));
     }
     record.answers = done.data.answers;
     record.plan = done.data;

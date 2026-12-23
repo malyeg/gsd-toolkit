@@ -4,12 +4,13 @@
 // stub `gsd_run` (never a real one).
 // Run: node --test tests/ts/p21-planner.test.ts
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, arrange, checkPlan, criticPrompt, forCritic, mergePlan, phaseItems, plannerPrompt, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, usageOf } from '../../src/planner.ts';
+import { HARD, MAX, answerPrompt, arrange, changedText, checkPlan, forCritic, mergePlan, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, usageOf } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { cli as gsdCli } from '../../src/common.ts';
@@ -490,7 +491,7 @@ test('checkPlan: every page of the layout is in a screen entry; one entry may na
   assert.equal(uiProblems(uiGood(), { pages: [] }), '');
 });
 
-test('checkPlan: a real finding must change the task it names, a risk or threat of it, or drop a task', () => {
+test('checkPlan: a real finding must change the task it names, a risk or threat of it, or name one that went away', () => {
   const before = arrange(uiGood()).data;
   const ans = (o: Any = {}, t: Any = {}, real = true): PlanData => uiGood({ answers: [{ finding: 'F1', real, how: 'zero has its own test now', task: '1.1' }], ...o }, t);
   const ask = { ask: ['F1'], before };
@@ -500,7 +501,29 @@ test('checkPlan: a real finding must change the task it names, a risk or threat 
   assert.equal(uiProblems(ans({}, { done: ['discount(0, 10) is 0'] }), ask), '');
   assert.equal(uiProblems(ans({ threats: [{ ...good().threats[0], mitigation: 'refuse a percent that is no whole number from 0 to 100' }] }), ask), '');
   const two = arrange(good({ plans: [plan({ tasks: [uiTask(), task({ id: '1.2', name: 'More', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], test_first: 'none: words only' })] })] })).data;
-  assert.equal(uiProblems(ans(), { ask: ['F1'], before: two }), '', 'a task went away');
+  assert.match(uiProblems(ans(), { ask: ['F1'], before: two }), /F1.*as it was/, 'another task that went away is no answer');
+  const gone = ans({ answers: [{ finding: 'F1', real: true, how: 'nobody asked for that task', task: '1.2' }] });
+  assert.equal(uiProblems(gone, { ask: ['F1'], before: two }), '', 'the task it names went away');
+  assert.match(uiProblems(ans({ answers: [{ finding: 'F1', real: true, how: 'nobody asked for that task', task: '1.7' }] }), { ask: ['F1'], before: two }), /F1 is real: name the task/, 'a task that never was');
+  // a replan: F1 was answered before this look, only F2 is new
+  const later = ans({ answers: [{ finding: 'F1', real: true, how: 'zero has its own test now', task: '1.1' }, { finding: 'F2', real: true, how: 'and ten', task: '1.1' }] });
+  assert.match(uiProblems(later, { ask: ['F1', 'F2'], before, fresh: ['F2'] }), /^finding F2 is real[^\n]*$/);
+  assert.match(uiProblems(ans(), { ask: ['F1', 'F2'], before, fresh: ['F2'] }), /F2 has no answer/);
+});
+
+test('changedText: only what a revision changed, new parts of a list alone, what went away by name', () => {
+  const a = arrange(uiGood()).data;
+  assert.equal(changedText(a, arrange(uiGood()).data), '');
+  const b = arrange(uiGood({ risks: [...good().risks, { id: 'R9', kind: 'other', finding: 'the till caches a price', where: 'app/prices.py:1', task: '1.1', dismissed: '' }] }, { done: [...uiTask().done, 'discount(0, 10) is 0'] })).data;
+  const t = changedText(a, b);
+  assert.match(t, /task 01\.1/i);
+  assert.match(t, /discount\(0, 10\) is 0/);
+  assert.match(t, /the till caches a price/);
+  assert.ok(!t.includes('rounds half up'), 'the action is as it was');
+  assert.ok(!t.includes(uiTask().done[0]), 'an old line of a changed list stays out');
+  const two = arrange(good({ plans: [plan({ tasks: [uiTask(), task({ id: '1.2', name: 'More', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], test_first: 'none: words only' })] })] })).data;
+  assert.match(changedText(two, a), /01\.2[^\n]*went away/);
+  assert.match(changedText(a, two), /01\.2[\s\S]*More/);
 });
 
 test('mergePlan and arrange keep the hard cases, the start and what is expected; a changed task brings its own', () => {
@@ -534,8 +557,14 @@ test('the prompts ask for the screen points, the hard cases and an honest start;
   const p = plannerPrompt({ n: '2', title: 'x', roadmap: '', read: [], reference: [], items: uiItems(), facts: [], files: [], testCmd: '', typecheck: '', proven: [], tdd: true, replan: null });
   for (const s of ['UI#1: Waiting', 'start', 'expect', 'hard', 'long text', 'two at once', 'only what its assertions show']) assert.ok(p.includes(s), s);
   assert.match(p, /UI#4: .*still open.*no proof needed/);
-  const c = criticPrompt({ n: '2', title: 'x', read: ['a'], plans: 'PLANS' });
-  for (const s of ['start', 'unchanged', 'existing test', 'hard cases']) assert.ok(c.includes(s), s);
+  for (const s of ['Each effect', 'a wrong build']) assert.ok(p.includes(s), s);
+  const c = Object.fromEntries(KINDS.map((k) => [k, readerPrompt(k, { n: '2', title: 'x', read: ['a'], facts: ['shop.price — a price is never negative'], plans: 'PLANS' })]));
+  for (const s of ['unchanged', 'conditions', 'nobody asked for']) assert.ok(c.rules!.includes(s), s);
+  for (const s of ['effect', 'never negative', 'hard cases']) assert.ok(c.promises!.toLowerCase().includes(s), s);
+  for (const s of ['wrong build', 'start', 'exist', 'old behaviour']) assert.ok(c.tests!.includes(s), s);
+  for (const k of KINDS) assert.ok(c[k]!.includes('PLANS') && c[k]!.includes('at most 6'), k);
+  const a = answerPrompt([{ id: 'F1', severity: 'high', text: 'x' }]);
+  for (const s of [String(MAX.action), String(MAX.tasks), 'whole list', 'one cause']) assert.ok(a.includes(s), s);
 });
 
 test('usageOf: a resumed session reports sums: only the new part counts; no numbers stay unknown', () => {
@@ -569,13 +598,24 @@ test('repoFacts: tracked files only, the scripts, the ignored folders, a line co
 const CLAUDE = `#!/usr/bin/env node
 const fs = require('fs'), path = require('path');
 const d = process.env.STUB_DIR;
-const n = fs.readdirSync(d).filter((f) => f.startsWith('call-')).length + 1;
 const argv = process.argv.slice(2);
+const form = Object.keys(JSON.parse(argv[argv.indexOf('--json-schema') + 1]).properties);
+const who = form.includes('rules') ? 'rules' : form.includes('promises') ? 'promises' : form.includes('proofs') ? 'tests' : 'planner';
+const n = fs.readdirSync(d).filter((f) => f.startsWith('call-' + who + '-')).length + 1;
+fs.writeFileSync(path.join(d, 'pid-' + who), String(process.pid));
 const stdin = fs.readFileSync(0, 'utf8');
-fs.writeFileSync(path.join(d, 'call-' + n + '.json'), JSON.stringify({ argv, stdin, cwd: process.cwd() }));
-const a = JSON.parse(fs.readFileSync(path.join(d, 'answers.json'), 'utf8'))[n - 1];
+fs.writeFileSync(path.join(d, 'call-' + who + '-' + n + '.json'), JSON.stringify({ argv, stdin, cwd: process.cwd() }));
+const all = JSON.parse(fs.readFileSync(path.join(d, 'answers.json'), 'utf8'));
+let a = all[who][n - 1];
+if (a === undefined && who !== 'planner') a = { session: who + '-1', cost: 0.1, out: { findings: [] } };
 if (a === undefined) { process.stderr.write('stub: no answer ' + n); process.exit(9); }
-if (a.sleep) { fs.writeFileSync(path.join(d, 'pid'), String(process.pid)); setTimeout(() => {}, a.sleep); }
+const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+if (who !== 'planner' && process.env.STUB_TOGETHER) {
+  const t0 = Date.now();
+  while (['rules', 'promises', 'tests'].some((k) => !fs.existsSync(path.join(d, 'pid-' + k)))) { if (Date.now() - t0 > 15000) { process.stderr.write('stub: alone'); process.exit(8); } nap(20); }
+}
+if (a.wait) nap(a.wait);
+if (a.sleep) setTimeout(() => {}, a.sleep);
 else if (a.raw !== undefined) { process.stdout.write(a.raw); process.exit(a.code || 0); }
 else process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: a.session || 'plan-1', num_turns: 3, total_cost_usd: a.cost, modelUsage: a.cost === undefined ? undefined : { 'model-a': { inputTokens: n, outputTokens: 10 * n, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: a.cost } }, structured_output: a.out }));
 `;
@@ -603,7 +643,7 @@ else if (k === 'commit') {
 } else { process.stderr.write('stub gsd_run: unsupported ' + a.join(' ')); process.exit(1); }
 `;
 
-type World = { wt: string; stub: string; rec: string; run: (args: string[], answers: Any[], env?: Record<string, string>) => { rc: number; out: string; err: string; calls: Any[]; record: Any }; flow: () => string; pd: string };
+type World = { wt: string; stub: string; rec: string; start: (args: string[], answers: Any[]) => { child: ChildProcess; code: Promise<number | null> }; run: (args: string[], answers: Any[], env?: Record<string, string>) => { rc: number; out: string; err: string; calls: Any[]; readers: Record<'rules' | 'promises' | 'tests', Any[]>; record: Any }; flow: () => string; pd: string };
 function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}): World {
   const root = tmp();
   const main = path.join(root, 'main'), stub = path.join(root, 'stub'), bin = path.join(root, 'bin');
@@ -636,21 +676,41 @@ function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}
     GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', ...e,
   });
   const rec = path.join(root, 'record.json');
+  const prepare = (answers: Any[]): void => {
+    for (const f of readdirSync(stub)) spawnSync('rm', ['-f', path.join(stub, f)]);
+    const of = (k: string): Any[] => answers.flatMap((x) => x.readers?.[k] ?? []);
+    write(path.join(stub, 'answers.json'), JSON.stringify({ planner: answers.filter((x) => x.readers === undefined), rules: of('rules'), promises: of('promises'), tests: of('tests') }));
+  };
   return {
     wt, stub, rec, pd,
     flow: () => spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'flow-next', '2'], { cwd: wt, env: env(), encoding: 'utf8' }).stdout,
+    start: (args, answers) => {
+      prepare(answers);
+      const child = spawn('node', [path.join(PKG, 'src/launch.mjs'), 'plan', ...args, '--record', rec], { cwd: wt, env: env(), stdio: 'ignore' });
+      return { child, code: new Promise((done) => child.on('close', (c) => done(c))) };
+    },
     run: (args, answers, e = {}) => {
-      for (const f of readdirSync(stub)) spawnSync('rm', ['-f', path.join(stub, f)]);
-      write(path.join(stub, 'answers.json'), JSON.stringify(answers));
+      prepare(answers);
       const r = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'plan', ...args, '--record', rec], { cwd: wt, env: env(e), encoding: 'utf8', timeout: 60_000 });
-      const calls = readdirSync(stub).filter((f) => f.startsWith('call-')).sort().map((f) => JSON.parse(readFileSync(path.join(stub, f), 'utf8')));
-      return { rc: r.status ?? -1, out: r.stdout, err: r.stderr, calls, record: existsSync(rec) ? JSON.parse(readFileSync(rec, 'utf8')) : null };
+      const calls = (k: string): Any[] => readdirSync(stub).filter((f) => f.startsWith(`call-${k}-`)).sort().map((f) => JSON.parse(readFileSync(path.join(stub, f), 'utf8')));
+      return { rc: r.status ?? -1, out: r.stdout, err: r.stderr, calls: calls('planner'), readers: { rules: calls('rules'), promises: calls('promises'), tests: calls('tests') }, record: existsSync(rec) ? JSON.parse(readFileSync(rec, 'utf8')) : null };
     },
   };
 }
 const clean = (w: World): string => sh(w.wt, 'git', ['status', '--porcelain']);
 const head = (w: World): string => sh(w.wt, 'git', ['rev-parse', 'HEAD']);
-const noFinding = { session: 'critic-1', cost: 0.1, out: { findings: [] } };
+/** the three readers find nothing: the stub's own answer, $0.10 each */
+const noFinding = { readers: {} };
+const KINDS = ['rules', 'promises', 'tests'] as const;
+const found = (reader: string, ...what: string[]): Any => ({ session: `${reader}-1`, cost: 0.1, out: { findings: what.map((x) => ({ what: x, where: 'app/prices.py:1', severity: 'high', fix: 'test it' })) } });
+const alive = (w: World, who: string): boolean => {
+  try {
+    process.kill(Number(readFileSync(path.join(w.stub, `pid-${who}`), 'utf8')), 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 test('gsdt-plan: plan, critic, files, ROADMAP, commit; then flow-next says review', () => {
   const w = world();
@@ -662,28 +722,35 @@ test('gsdt-plan: plan, critic, files, ROADMAP, commit; then flow-next says revie
   assert.match(readFileSync(path.join(w.wt, '.planning/ROADMAP.md'), 'utf8'), /- \[ \] 02-01-PLAN\.md — Give a discount at the till/);
   assert.match(sh(w.wt, 'git', ['log', '-1', '--format=%s']), /^docs\(02\): create phase plan$/m);
   // the calls: read-only tools, a schema, the prompt on stdin, its own session for the critic
-  assert.equal(r.calls.length, 2);
-  for (const c of r.calls) {
+  assert.equal(r.calls.length, 1);
+  assert.deepEqual(KINDS.map((k) => r.readers[k].length), [1, 1, 1]);
+  const readers = KINDS.map((k) => r.readers[k][0]);
+  // the promises and the tests need the planner's own model; comparing words does not (measured, docs/plan-planner-readers.md)
+  assert.deepEqual([r.calls[0], ...readers].map((c) => c.argv[c.argv.indexOf('--model') + 1]), ['model-x', 'sonnet', 'model-x', 'model-x']);
+  for (const c of [r.calls[0], ...readers]) {
     assert.equal(c.argv[c.argv.indexOf('--tools') + 1], 'Read,Grep,Glob');
     assert.equal(c.argv[c.argv.indexOf('--output-format') + 1], 'json');
-    assert.equal(c.argv[c.argv.indexOf('--model') + 1], 'model-x');
     JSON.parse(c.argv[c.argv.indexOf('--json-schema') + 1]);
     assert.equal(c.argv.includes('--resume'), false);
   }
   const p = r.calls[0].stdin as string;
   for (const s of ['02-SPEC.md', 'DISC-01', 'EDGE#2', 'app/prices.py', 'python -m pytest', 'simplest']) assert.ok(p.includes(s), s);
   assert.ok(!p.includes('OTHER-01'), 'only this phase');
-  assert.match(r.calls[1].stdin, /What would break, be missed or be wrong/);
-  assert.match(r.calls[1].stdin, /discount\(price_cents, percent\)/);
+  assert.equal(new Set(readers.map((c) => c.stdin)).size, 3, 'each has its own job');
   // claude reads every "@path" of a prompt into it: the plan names gsd-core's executor workflow that way
-  for (const c of r.calls) assert.doesNotMatch(c.stdin, /(^|\s)@[~./]/);
-  assert.doesNotMatch(r.calls[1].stdin, /execute-plan\.md/);
-  assert.match(r.calls[1].stdin, /02-SPEC\.md/);
+  for (const c of [r.calls[0], ...readers]) assert.doesNotMatch(c.stdin, /(^|\s)@[~./]/);
+  for (const c of readers) {
+    assert.match(c.stdin, /discount\(price_cents, percent\)/);
+    assert.doesNotMatch(c.stdin, /execute-plan\.md/);
+    assert.match(c.stdin, /02-SPEC\.md/);
+  }
   // the record
   assert.equal(r.record.outcome, 'planned');
-  assert.deepEqual(r.record.runs.map((x: Any) => x.role), ['planner', 'critic']);
+  assert.equal(r.record.schema, 2);
+  assert.deepEqual(r.record.runs.map((x: Any) => x.role), ['planner', 'critic', 'critic', 'critic']);
+  assert.deepEqual(r.record.runs.slice(1).map((x: Any) => x.reader).sort(), [...KINDS].sort());
   assert.equal(r.record.runs[0].cost_usd, 0.5);
-  assert.equal(r.record.totals.cost_usd, 0.6);
+  assert.equal(r.record.totals.cost_usd, 0.8);
   assert.ok(r.record.started && r.record.ended);
 });
 
@@ -697,7 +764,7 @@ test('gsdt-plan: a check that fails goes back to the same session with only the 
   assert.equal(c.argv[c.argv.indexOf('--json-schema') + 1], r.calls[0].argv[r.calls[0].argv.indexOf('--json-schema') + 1], 'another schema would drop the prompt cache');
   assert.match(c.stdin, /1\.1.*no check/);
   assert.ok(!c.stdin.includes('02-SPEC.md') && c.stdin.length < 2500, 'only the problems');
-  assert.deepEqual(r.record.runs.map((x: Any) => [x.role, x.cost_usd]), [['planner', 0.5], ['fix', 0.2], ['critic', 0.1]]);
+  assert.deepEqual(r.record.runs.map((x: Any) => [x.role, x.cost_usd]), [['planner', 0.5], ['fix', 0.2], ['critic', 0.1], ['critic', 0.1], ['critic', 0.1]]);
   assert.ok(r.record.runs[0].problems.length > 0);
 });
 
@@ -717,31 +784,97 @@ test('gsdt-plan: still wrong after two tries: exit 1, no plan, nothing changed, 
   assert.equal(r.record.totals.cost_usd, 'unknown');
 });
 
-test('gsdt-plan: the critic\'s findings go back once and every one is answered', () => {
+/** an answer turn: every finding real, task 1.1 as given */
+const answer = (ids: string[], done: string[], cost: number): Any => ({ cost, out: { ...good({ plans: [], risks: [], threats: [], answers: ids.map((finding) => ({ finding, real: true, how: 'the test names it now', task: '1.1' })) }), tasks: [task({ done })], drop_plans: [], drop_tasks: [] } });
+
+test('gsdt-plan: three readers at the same time; their findings are numbered in a fixed order and answered in one turn', () => {
   const w = world();
-  const f = { session: 'critic-1', cost: 0.1, out: { findings: [{ what: 'a price of zero is not tested', where: 'app/prices.py:1', severity: 'high', fix: 'test it' }] } };
-  const ans = { ...good({ plans: [], risks: [], threats: [], answers: [{ finding: 'F1', real: true, how: 'EX-2 covers zero', task: '1.1' }] }), drop_plans: [] };
+  // rules ends last, tests first: the numbers stay in the order rules, promises, tests
+  const first = { readers: { rules: [{ ...found('rules', 'ten or more became more than ten'), wait: 600 }], promises: [{ ...found('promises', 'a price can fall below zero'), wait: 300 }], tests: [found('tests', 'a price of zero is not tested')] } };
   // "real" with the plan as it was goes back once more; then the task really changes
-  const r = w.run(['2'], [{ out: good(), cost: 0.5 }, f, { out: ans, cost: 0.6 }, { out: { ...ans, tasks: [task({ done: ['discount(5000, 10) is 4500', 'discount(0, 10) is 0'] })] }, cost: 0.7 }]);
+  const lazy = answer(['F1', 'F2', 'F3'], task().done, 0.6);
+  const r = w.run(['2'], [{ out: good(), cost: 0.5 }, first, lazy, answer(['F1', 'F2', 'F3'], ['discount(5000, 10) is 4500', 'discount(0, 10) is 0'], 0.7)], { STUB_TOGETHER: '1' });
   assert.equal(r.rc, 0, r.err + r.out);
-  assert.match(r.calls[2].stdin, /F1[\s\S]*a price of zero is not tested/);
-  assert.equal(r.calls[2].argv[r.calls[2].argv.indexOf('--resume') + 1], 'plan-1');
-  assert.equal(r.record.critic.length, 1);
-  assert.equal(r.record.answers[0].finding, 'F1');
-  assert.match(r.calls[3].stdin, /F1 is real, but task 01\.1 is as it was/);
+  assert.match(r.calls[1].stdin, /F1[^\n]*ten or more[\s\S]*F2[^\n]*below zero[\s\S]*F3[^\n]*a price of zero/);
+  assert.equal(r.calls[1].argv[r.calls[1].argv.indexOf('--resume') + 1], 'plan-1');
+  assert.match(r.calls[2].stdin, /F1 is real, but task 01\.1 is as it was/);
+  assert.equal(r.calls.length, 3);
+  assert.deepEqual(r.record.critic.map((f: Any) => [f.id, f.reader, f.look]), [['F1', 'rules', 1], ['F2', 'promises', 1], ['F3', 'tests', 1]]);
+  assert.equal(r.record.answers.length, 3);
   assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /discount\(0, 10\) is 0/);
 });
 
-test('gsdt-plan: the critic says what it checked; an answer with no list of findings is a failed run, not "nothing found"', () => {
+test('gsdt-plan: a second look at what the answers changed, in the readers\' own sessions, and no third', () => {
   const w = world();
-  const r = w.run(['2'], [{ out: good() }, { session: 'critic-1', cost: 0.1, out: { checked: ['who calls price(): only the till'], findings: [] } }]);
+  const readers = { rules: [found('rules', 'ten or more became more than ten'), { ...found('rules', 'the new wording leaves out ten itself', 'b', 'c', 'd'), cost: 0.15 }], tests: [found('tests')], promises: [found('promises')] };
+  const r = w.run(['2'], [{ out: good(), cost: 0.5 }, { readers }, answer(['F1'], ['ten counts as well'], 0.6), answer(['F2', 'F3', 'F4'], ['ten counts, tested with 10'], 0.7)]);
   assert.equal(r.rc, 0, r.err + r.out);
-  assert.deepEqual(r.record.critic_checked, ['who calls price(): only the till']);
+  assert.deepEqual(KINDS.map((k) => r.readers[k].length), [2, 2, 2]);
+  for (const k of KINDS) {
+    const c = r.readers[k][1];
+    assert.equal(c.argv[c.argv.indexOf('--resume') + 1], `${k}-1`);
+    assert.equal(c.argv[c.argv.indexOf('--json-schema') + 1], r.readers[k][0].argv[r.readers[k][0].argv.indexOf('--json-schema') + 1], 'another schema would drop the prompt cache');
+    assert.match(c.stdin, /ten counts as well/);
+    assert.ok(!c.stdin.includes('rounds half up'), 'only what changed');
+  }
+  assert.match(r.readers.rules[1].stdin, /F1[\s\S]*ten or more became more than ten[\s\S]*the test names it now/);
+  assert.ok(!r.readers.tests[1].stdin.includes('ten or more became'), 'each its own findings');
+  assert.match(r.calls[2].stdin, /F2[^\n]*leaves out ten itself/);
+  assert.ok(!r.calls[2].stdin.includes('F5'), 'at most three each');
+  assert.equal(r.calls.length, 3);
+  assert.deepEqual(r.record.critic.map((f: Any) => [f.id, f.look]), [['F1', 1], ['F2', 2], ['F3', 2], ['F4', 2]]);
+  assert.equal(r.record.runs.filter((x: Any) => x.reader === 'rules' && x.look === 2)[0].cost_usd, 0.05, 'a resumed session: only the new part');
+  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /ten counts, tested with 10/);
+});
+
+test('gsdt-plan: nothing changed by the answers: no second look; more than six findings of one reader are cut', () => {
+  const w = world();
+  const ids = ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'];
+  const no = { out: { ...good({ plans: [], risks: [], threats: [], answers: ids.map((finding) => ({ finding, real: false, how: 'price() already refuses it', task: '' })) }), tasks: [], drop_plans: [], drop_tasks: [] } };
+  const r = w.run(['2'], [{ out: good() }, { readers: { tests: [found('tests', ...'abcdefgh')] } }, no]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual(r.record.critic.map((f: Any) => f.id), ids);
+  assert.deepEqual(KINDS.map((k) => r.readers[k].length), [1, 1, 1]);
+});
+
+test('gsdt-plan: a reader with no usable answer is asked once more; twice is a failed run, never "nothing found"', () => {
+  const broken = { session: 'tests-1', cost: 0.1, out: { findings: 'none' } };
+  const w = world();
+  const r = w.run(['2'], [{ out: good(), cost: 0.5 }, { readers: { tests: [broken, { ...found('tests'), out: { proofs: [{ proof: 'x' }], findings: [] } }] } }]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.readers.tests.length, 2);
+  assert.equal(r.readers.tests[1].argv.includes('--resume'), false, 'a fresh session');
+  assert.deepEqual(r.record.runs.filter((x: Any) => x.reader === 'tests').map((x: Any) => [x.attempt, x.result]), [[1, 'error'], [2, 'ok']]);
+  assert.equal(r.record.totals.cost_usd, 0.9, 'the lost try counts');
+  assert.deepEqual(r.record.critic_checked.tests, [{ proof: 'x' }]);
   const x = world();
-  const b = x.run(['2'], [{ out: good() }, { session: 'critic-1', cost: 0.1, out: { findings: 'none' } }]);
+  const h = head(x);
+  const t0 = Date.now();
+  const b = x.run(['2'], [{ out: good() }, { readers: { tests: [broken, broken], rules: [{ sleep: 60_000 }] } }]);
   assert.equal(b.rc, 1);
-  assert.match(b.record.reason, /critic/);
+  assert.ok(Date.now() - t0 < 30_000, 'the others are stopped');
+  assert.match(b.record.reason, /tests.*no list of findings/);
+  assert.equal(b.record.outcome, 'failed');
+  assert.equal(alive(x, 'rules'), false);
+  assert.equal(b.record.runs.find((y: Any) => y.reader === 'rules').result, 'stopped');
+  assert.equal(b.readers.rules.length, 1, 'a stopped one is not asked again');
   assert.equal(clean(x), '');
+  assert.equal(head(x), h);
+});
+
+test('gsdt-plan: a signal ends every reader and closes the record', { skip: process.platform === 'win32' }, async () => {
+  const w = world();
+  const nap = { sleep: 60_000 };
+  const done = w.start(['2'], [{ out: good() }, { readers: { rules: [nap], promises: [nap], tests: [nap] } }]);
+  const t0 = Date.now();
+  while (!KINDS.every((k) => existsSync(path.join(w.stub, `call-${k}-1.json`))) && Date.now() - t0 < 30_000) await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(KINDS.map((k) => alive(w, k)), [true, true, true]);
+  done.child.kill('SIGTERM');
+  assert.equal(await done.code, 130);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual(KINDS.map((k) => alive(w, k)), [false, false, false]);
+  assert.equal(JSON.parse(readFileSync(w.rec, 'utf8')).outcome, 'stopped');
+  assert.equal(clean(w), '');
 });
 
 test('gsdt-plan in a phase with screens: the agreed points and the pages count, through a revision, into the critic and the files', () => {
@@ -757,8 +890,8 @@ test('gsdt-plan in a phase with screens: the agreed points and the pages count, 
   assert.equal(r.rc, 0, r.err + r.out);
   assert.match(r.calls[0].stdin, /UI#1: Waiting/);
   assert.match(r.calls[1].stdin, /page \/prices of the layout/);
-  assert.match(r.calls[2].stdin, /\| \/prices \| late answer \| test_price_page \|/);
-  assert.match(r.calls[2].stdin, /three prices, the clerk is signed in/);
+  assert.match(r.readers.tests[0].stdin, /\| \/prices \| late answer \| test_price_page \|/);
+  assert.match(r.readers.tests[0].stdin, /three prices, the clerk is signed in/);
   assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /UI#5: Out of date/);
   assert.match(w.flow(), /^step=review$/m);
 });
@@ -808,7 +941,7 @@ test('gsdt-plan: an AI run past the limit is killed and reported', () => {
   assert.match(r.err, /limit/);
   assert.equal(r.record.runs[0].result, 'timeout');
   assert.equal(r.record.runs[0].tokens, 'unknown');
-  const pid = Number(readFileSync(path.join(w.stub, 'pid'), 'utf8'));
+  const pid = Number(readFileSync(path.join(w.stub, 'pid-planner'), 'utf8'));
   assert.throws(() => process.kill(pid, 0), 'the program is gone');
   assert.equal(clean(w), '');
 });
