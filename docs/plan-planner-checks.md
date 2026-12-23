@@ -117,3 +117,36 @@ its maintainer saw the answer key again; nothing was changed after the dry run.
 
 If it passes, the owner decides about merging it as an experimental command. If it does
 not, today's planner stays and this branch rests.
+
+## Result (2026-12-23): it does not pass
+
+Every run ended with a plan today's flow can read. The middle of three rounds:
+
+| Feature | Quality, today | Quality, ours | Cost, today | Cost, ours | Minutes, today | Minutes, ours |
+|---|---|---|---|---|---|---|
+| Unequal shares | 93.5 | 95.5 | $12.46 | $4.27 | 43.6 | 11.5 |
+| Who owes whom | 90.9 | 91.9 | $12.00 | $3.80 | 45.8 | 11.0 |
+| Settled bills | 93.4 | 92.4 | $8.55 | $3.42 | 29.8 | 9.0 |
+| Comments on a bill (new) | 90 | 87 | $11.95 | $4.65 | 38.9 | 14.5 |
+
+- **A critical mistake in ours, in two of three rounds of the new feature**, found in both
+  readings each time: after another person signs in from a second tab, a redraw can show
+  them the first person's unsent comment. The spec forbids it (EX-10). Today's plans had
+  no critical mistake.
+- Quality is lower on two of four features. Cost and time pass on all four.
+- The judge would rather build from ours in 9 of 24 readings (7 of 18 on the old
+  features, 2 of 6 on the new one). In the first race it was 1 of 9.
+- The new feature did its job: the gain on the old features did not carry over to it.
+
+What still goes wrong, by the judge's notes:
+
+- **Tests that cannot fail**: the saved amounts are the same as the recalculated ones, the
+  list is already in the right order, two causes are there at once. The critic was asked
+  to look for this and missed it.
+- **Rules in the running text of the UI-SPEC**, outside its tables, still have no id.
+- **An id counts as proved when a test names it**, also when the design cannot keep the
+  promise. That is how the draft leak got through.
+
+By the rules set before the race, today's planner stays and this branch rests. Our runs
+cost $51 with the dry run, today's planner on the new feature $38 (at API prices, without
+the helper that prepared the feature and the judge).
