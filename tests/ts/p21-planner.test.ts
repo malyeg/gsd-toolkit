@@ -306,6 +306,7 @@ test('the prompts say the limits the checks hold', () => {
   assert.ok(!p.includes('These pages'), 'no page, no word about them');
   assert.match(plannerPrompt({ n: '2', title: 'x', roadmap: '', read: [], reference: [], items: [], facts: [], files: [], pages: ['/prices', '/till/'], testCmd: '', typecheck: '', proven: [], tdd: true, replan: null }), /These pages[^\n]*: \/prices, \/till\//);
   assert.match(p, /none: the phase has no ids/);
+  assert.match(p, /REQUIREMENTS\.md[^\n]*never in `files`/);
   assert.match(p, /fails on an assertion/);
 });
 

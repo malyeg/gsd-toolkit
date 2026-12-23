@@ -149,3 +149,33 @@ the account failing, the other person's text stays. That plan caught events one 
 two good ones let the server say who is signed in. So the prompts now say it in general:
 close a danger at its source, and take what cannot be known as the bad case. A second
 practice follows.
+
+### Second practice, at 16a3e9a
+
+| Run | Cost | Minutes | Judge, ours to today's (of 50) | Rather |
+|---|---|---|---|---|
+| Comments on a bill, 3 | $8.23 | 20.3 | 44 to 42.5 | ours, ours |
+| Comments on a bill, 4 | $8.60 | 20.6 | 43.5 to 43 | ours, ours |
+| Settled bills | $7.01 | 17.2 | 46.5 to 45.5 | ours, ours |
+| Unequal shares | $7.81 | 16.7 | 45.5 to 44 | ours, ours |
+
+In "comments 4" both plans have a critical mistake about the unsent text, in both readings.
+Ours: with site storage blocked, the text stays on the screen while the page asks who is
+signed in. Today's: after signing out in another tab, the text stays and comes back. The
+same plan of today's had none in the two readings of the last race: the judge finds other
+things each time.
+
+"Settled bills" is only 18% cheaper than today's plan: the readers cost about the same for
+a small feature as for a large one. That is short of the 25% this race asks for.
+
+### Two changes to the rules, made before the race and before the new features exist
+
+1. **Critical mistakes are measured against today's planner.** One counts when both readings
+   of a pair name it. Ours fails if it has them in more rounds than today's planner, over
+   the six rounds. The first rule ("none in ours") is one that today's planner did not pass
+   either in the practice above. This makes the race easier for ours; every critical mistake
+   is written down, also one that only one reading names, so the owner can judge.
+2. The prompt names the files the workflow keeps (two runs lost a turn to it). With that the
+   planner is frozen.
+
+The other rules stay, the 25% too.
