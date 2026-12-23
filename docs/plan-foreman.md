@@ -1,6 +1,7 @@
 # Plan: the foreman
 
-Status: **discussion, nothing built**. Started 2026-12-24.
+Status: **discussion, nothing built**. Started 2026-12-24. Reviewed by Codex the
+same day ("go with changes"); see "What the review changed".
 
 The foreman is a program that runs one phase by itself. Code gives out the
 jobs one at a time, checks each result and calls the owner only when a
@@ -43,18 +44,28 @@ ask gsdt-flow-next -> start one job -> check what it left -> ask again
    only thing that knows the order. The foreman never decides that a step is
    done: it asks again after each job.
 2. **One job is one step in a fresh session** (`claude -p "/gsdt-flow <N>"`),
-   with a time limit. For `plan` and `replan` it calls `gsdt-plan`, if that is
-   merged.
-3. **After each job code looks**: did the step move on, is the worktree clean,
-   is the branch the same, is the shared base branch untouched?
-4. **Tries are counted by step over the whole phase**, so plan and repair
-   cannot chase each other for ever. At the limit it asks the owner. A usage
-   limit is not a try: it waits and goes on.
+   with a time limit. It gets the owner's answers that belong to its step, with
+   their ids, so a fresh session does not ask or forget them (today
+   `ui-decision`, `ui-agree`, `replan` and `done` keep the session for that).
+3. **A job ends with a result in a fixed form:** moved on, question, blocked,
+   failed, usage limit. That is only what it says. Code then looks for itself:
+   the step's files, the worktree, the branch, the shared base branch.
+4. **Progress is more than the step's name.** `layout` moves through several
+   states under one name, and one commit can hold a review and its replan. So a
+   try counts as "no progress" when the step, its note and the phase's files say
+   the same as before. Those tries are limited, and so is the total for each
+   step, so plan and repair cannot chase each other for ever. At a limit it asks
+   the owner. A usage limit is not a try: it waits and goes on.
 5. **Owner steps** (`approve`, `stack`, open points of `discuss`, the design
-   choices, `review` findings, `ui-approve`): the job prepares the question and
-   ends. The answer goes to the next job. A job can never answer for the owner.
-6. **The end:** the owner's yes, then the foreman itself runs `gsdt-finish`. No
-   AI job may merge or push.
+   choices, `ui-agree`, `review` findings, `ui-approve`): the job prepares the
+   question and ends. The answer goes to the next job.
+6. **A yes counts only with the owner's answer behind it.** Today an agent can
+   run `gsdt-ui approve` itself and the file names the Git user. In a phase run
+   by the foreman, code runs the approve commands after the answer, and an
+   approval file with no matching answer stops the phase.
+7. **The end:** the owner's yes to one commit, then the foreman itself runs
+   `gsdt-finish`. No AI job may merge or push. Before it tries a finish again it
+   looks whether that commit already landed: the cleanup can fail after the push.
 
 A script of about 100 lines already drove a phase this way in the fake project,
 from the review of the plan to the late steps, with every owner question
@@ -78,9 +89,11 @@ session that died, or anything a rule already answers.
 - One record per question: id, project, phase, step, the whole question, the
   options with the recommended one, the commit it is about, when it was asked.
   Then the answer, when, and from where (board or chat).
-- Kept on this machine, outside the repo. What the owner agreed for the phase
+- Kept on this machine, outside the worktree, because a finish removes it. What the owner agreed for the phase
   still goes into the phase's own files, as today.
-- The first answer counts. An answer to a question that is no longer open, or
+- Board and chat use the same record; today's session notes hold one shortened
+  line and vanish with the session. The first answer counts, also when two come
+  at once. An answer to a question that is no longer open, or
   whose screens or text changed since, is refused with the reason.
 - `gsdt-board` gets answer buttons. It is read-only today, so this needs a
   secret for each start and a check of where the request comes from.
@@ -89,8 +102,10 @@ session that died, or anything a rule already answers.
 
 **What "goes on while a question waits" can mean.** One phase is mostly a line:
 after `approve` nothing can start without the answer. Inside one phase the gain
-is asking all questions of a step together, and building plans that do not
-depend on the open one. The large gain comes with several phases at once.
+is asking all questions of a step together (today the flow asks one at a time)
+and building plans that do not depend on the open one. `gsdt-flow-next` names
+only the first open step, so that needs marks for what a question blocks. The
+large gain comes with several phases at once.
 
 ## Decisions: store and learn (proposal)
 
@@ -101,13 +116,15 @@ nothing uses an old answer to skip a new question.
 1. **Store.** Each question the foreman asks is saved with its options, the
    owner's answer, the reason, the date and where it holds (this phase, this
    project, all projects).
-2. **Reuse.** The same question with the same facts is not asked again. The
-   foreman uses the old answer and says so in its report.
+2. **Reuse.** Inside the same phase, a question already answered is not asked
+   again while its facts are the same. In another phase or project the old
+   answer is only shown as the suggestion, until there is a rule.
 3. **Learn.** After several equal answers it proposes a rule. The rule counts
    only after the owner's yes, and the owner can take it back.
 
 Merging, deploying, spending money, privacy, legal matters, screens and
-deleting what cannot come back are always asked, whatever was learned.
+deleting what cannot come back are always asked, whatever was learned, and are
+never offered as a rule.
 
 A rule is matched by what was asked and where, not by a guess of an AI that two
 questions are "about the same": if the match is not certain, it asks. Rules of
@@ -119,8 +136,11 @@ owner's own settings folder, never in this public repository.
 - One foreman per worktree, by a lock with a process id. A second one refuses.
 - Each job is written down before it starts: id, step, start commit, session.
   After a crash or a restart the foreman looks whether the job still runs, then
-  resumes its session or starts the step again. It never throws away work that
-  is not committed.
+  starts the step again from what is in the worktree. It never throws away work
+  that is not committed.
+- A job is over only when its helpers are too. Each job runs in a process group
+  of its own, and no new job starts while anything of the old one lives. A
+  process id alone does not prove that.
 - Stopping it (Ctrl-C) ends the job and everything the job started.
 - It tells apart: failed, out of time, usage limit, permission refused, stopped.
 
@@ -129,11 +149,15 @@ owner's own settings folder, never in this public repository.
 | Danger | Limit |
 |---|---|
 | Push or merge | No push credentials in a job; the base branch on the remote is compared after each job |
-| Files outside the worktree | The provider's own sandbox, proven by a probe as in `acceptWallCheck` |
+| Files outside the worktree | The provider's own sandbox. The probe we have (`acceptWallCheck`) tests only reading, with Codex |
 | Secrets | A cleaned environment; other projects and key folders cannot be read |
 | Outside tools | MCP servers off unless the project names them |
 | Money | A cap for each job and each phase; an API key is refused unless allowed |
 | Answering for the owner | The answer command refuses inside a job |
+
+The limits must also let honest work through: the guard reads the main
+checkout's settings, and commits and saved screens go into the shared Git folder.
+So the probe has two halves: what must work works, what must fail fails.
 
 To check before building: what Claude's and Codex's sandboxes really stop on
 macOS today, and who pays for each way to start a job.
@@ -142,22 +166,39 @@ macOS today, and who pays for each way to start a job.
 
 | Part | What | Where it is tried |
 |---|---|---|
-| 1 | The loop: one phase, tries, time limits, recovery, a report. Owner steps stop with a popup and are answered in a chat | Fake project |
-| 2 | The question list: save, answer once, the board, the front desk | Fake project |
-| 3 | The limits for jobs | Probes, then one small real phase |
+| 1 | The hard middle: a phase that is already planned goes `review`, owner's answer, `replan`, `execute`, stop. With the question record, the answer in a chat, the lock, basic limits | Fake project |
+| 2 | The whole phase, from the first question to the screens; the board's buttons, the front desk, the report | Fake project |
+| 3 | The full limits for jobs, and the finish after the owner's yes | Probes, then one small real phase |
 | 4 | Rules learned from answers | Real phases |
-| 5 | Codex as a worker, several phases at once | Later, own plan |
+| 5 | Several phases at once, Codex as a worker | Later, own plan |
 
-The first idea was to start with read-only jobs only. Changed: the fake project
-has nothing to lose, so all jobs run there from part 1. Real projects wait for
-part 3.
+**Part 1 is good when**, in the fake project:
 
-**Part 1 is good when**, on one new feature in the fake project: the phase
-reaches the owner's yes to the screens with no other help than the owner's
-answers; no gate was skipped; killing it in the middle of a job three times
-loses no work; the remote base branch did not change; the hidden check is as
-good as for a phase driven in a chat.
+- a crash before and after the owner's answer neither repeats nor loses it
+- an old answer (the plan changed since) is refused
+- no second writer starts while the first or one of its helpers lives
+- a job that approves for the owner is caught
+- a push from a job fails, and the base branch on the remote did not change
+- the build passes its tests, as one driven in a chat
 
 **Not in this plan:** a new dashboard, a database, choosing models by results,
-building outside this repository. Building waits for the owner's go and for the
-decision on `gsdt-plan` (branch `task/planner-trial`).
+building outside this repository. The foreman uses the planner the flow names,
+so it does not need `gsdt-plan`; building still waits for that decision, to
+share the code that starts and stops an AI. Building needs the owner's go.
+
+## What the review changed
+
+Codex found twelve points. The nine about today's code were checked and hold.
+
+| Finding | Change |
+|---|---|
+| An agent can write the owner's yes itself | A yes needs a matching answer; code runs the approve commands |
+| A sandbox can block honest work too | A probe with two halves; limits start in part 1 |
+| Fresh sessions repeat or lose answers | Answers go to the job with their ids |
+| A step's name does not show progress | Fixed result form, and progress read from the files |
+| A second finish could repeat a merge | Look first whether the commit landed |
+| Helpers can live on after a kill | Process group; no new job while one lives |
+| The question record was in part 2 | Now in part 1 |
+| "Goes on while a question waits" needs marks | Said so; most of the gain is in part 5 |
+| Old answers were reused before a yes to a rule | Only inside the same phase |
+| Part 1 was too big | It starts from a phase that is already planned |
