@@ -912,7 +912,8 @@ function run(argv: string[]): number {
     echo(`✔ repair round ${repairsUsed(PD, P)} (${ROUND_LIMIT} before the owner chooses) — commit ${rel(PD)}/${P}-UI-ROUNDS.md. Repair these, and only these:`);
     out(list);
     const agreed = ['UI-SPEC', 'SPEC', 'CONTEXT'].map((x) => `${P}-${x}.md`).filter((x) => isFile(`${PD}/${x}`));
-    if (agreed.length) echo(`  Keep what was agreed in ${agreed.join(', ')}: read its lines about what you touch first, and try them again after the fix; a test that has to change to pass is a warning (gsdt-rules step ui-look).`);
+    if (!agreed.includes(`${P}-SPEC.md`)) agreed.push('the phase in ROADMAP.md');
+    echo(`  Keep what was agreed in ${agreed.join(', ')}: read its lines about what you touch first, and try them again after the fix; a test that has to change to pass is a warning (gsdt-rules step ui-look).`);
     echo('  No new behavior, message or paragraph beyond the finding. Then: gsdt-ui check, look, and retest each fix.');
     return 0;
   }

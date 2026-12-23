@@ -266,8 +266,8 @@ applies: ui-check, ui-look, ux-audit, acceptance, verify-work, code-review, ui-r
 
 For every change to the product in these steps, also one a helper makes (pass it these rules):
 
-1. Before the fix, read what `<P>-UI-SPEC.md`, `<P>-SPEC.md` and `<P>-CONTEXT.md` say about what you touch, and find the tests that prove those lines.
+1. Before the fix, read what `<P>-UI-SPEC.md`, `<P>-SPEC.md` and `<P>-CONTEXT.md` say about what you touch (with no SPEC: the phase's section of the roadmap and its brief), and find the tests that prove those lines.
 2. Fix only what the finding names. After it, run those tests unchanged and try each of those lines again. Record with the finding that it is gone and that each line still holds.
-3. A test that fails now is a warning: the fix probably broke something agreed. Never add a wait, loosen an expectation or drop a case to make a fix pass; make the fix narrower. A test that was already wrong before the fix is corrected on its own, with what shows it was wrong, and still covers the same case.
+3. A test that fails now is a warning: the fix probably broke something agreed. Never add a wait, loosen an expectation or drop a case to make a fix pass; make the fix narrower. A test may change in how it finds or awaits something shown (a new label, a result on the screen), never in what it proves: say why. A test that was already wrong before the fix is corrected on its own, with what shows it was wrong, and still covers the same case.
 4. An agreed line that the fix breaks is a new finding of this phase. A low severity does not excuse it.
 5. No fix is narrow enough, or the agreed line itself is wrong: undo the fix, leave the finding open and take both to the owner.

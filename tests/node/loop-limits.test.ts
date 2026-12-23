@@ -174,11 +174,11 @@ test('repair: names the agreed files of the phase, and says that a changed test 
   assert.match(said(), /Keep what was agreed in 05-UI-SPEC\.md, 05-SPEC\.md, 05-CONTEXT\.md: /);
   assert.match(said(), /a test that has to change to pass is a warning/);
   rmSync(p.file('SPEC'));
-  assert.match(said(), /Keep what was agreed in 05-UI-SPEC\.md, 05-CONTEXT\.md: /);
+  assert.match(said(), /Keep what was agreed in 05-UI-SPEC\.md, 05-CONTEXT\.md, the phase in ROADMAP\.md: /);
   rmSync(p.file('UI-SPEC'));
-  assert.match(said(), /Keep what was agreed in 05-CONTEXT\.md: /);
+  assert.match(said(), /Keep what was agreed in 05-CONTEXT\.md, the phase in ROADMAP\.md: /);
   rmSync(p.file('CONTEXT'));
-  assert.doesNotMatch(said(), /Keep what was agreed/, 'nothing written down, nothing to name');
+  assert.match(said(), /Keep what was agreed in the phase in ROADMAP\.md: /);
 });
 
 test('at the limit an unanswered look and a stale audit go on without the owner', () => {

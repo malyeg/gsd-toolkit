@@ -1896,6 +1896,7 @@ describe('the domain and ux skills stay small: each part comes from gsdt-rules s
       has(`${s}: read the agreement first`, t, 'Before the fix, read what `<P>-UI-SPEC.md`, `<P>-SPEC.md` and `<P>-CONTEXT.md` say about what you touch');
       has(`${s}: the tests stay as they are`, t, 'run those tests unchanged');
       has(`${s}: a changed test is a warning`, t, 'Never add a wait, loosen an expectation or drop a case to make a fix pass');
+      has(`${s}: what a test proves stays`, t, 'never in what it proves');
       has(`${s}: a wrong test may be corrected`, t, 'A test that was already wrong before the fix is corrected on its own');
       has(`${s}: severity is no excuse`, t, 'A low severity does not excuse it');
     }
