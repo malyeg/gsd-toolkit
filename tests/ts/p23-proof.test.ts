@@ -1,10 +1,10 @@
 // The proofs of a phase (docs/plan-proof-before-merge.md, part 2): what a review found, the answers of
 // <P>-FINDINGS.md, and phaseProof, the one answer behind `gsdt-list <N>`, the saved page and the finish's words.
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { codeReviewRead, findingsCheck, findingsWith } from '../../src/findings.ts';
+import { codeReviewRead, findingsCheck, findingsWith, unanswered } from '../../src/findings.ts';
 import { reviewFindings, reviewRead } from '../../src/planner.ts';
 import { badRows, commitCode, type PhaseProof } from '../../src/proof.ts';
 import { uiCodeState } from '../../src/ui.ts';
@@ -254,4 +254,35 @@ test('a page that cannot be saved never stops the finish, and nothing to push sa
   const at = git(g.s.origin, 'rev-parse', 'main');
   assert.equal(runStep(g.s, fin(['1'])).rc, 0);
   assert.equal(git(g.s.origin, 'rev-parse', 'main'), at);
+});
+
+test('--pr: the short form before the push, the page as a comment; none for a -pr helper', (t) => {
+  const f = whole(t);
+  f.answer();
+  const log = (): string => readFileSync(path.join(f.s.root, 'gh.log'), 'utf8');
+  const r = runStep(f.s, fin(['1', '--pr']));
+  assert.equal(r.rc, 0, r.err);
+  assert.ok(r.out.indexOf('proof of phase 1: ') > 0 && r.out.indexOf('proof of phase 1: ') < r.out.indexOf('pushing '), r.out);
+  assert.match(log(), /gh pr comment phase-1-catalog --repo \S+ --body-file /);
+  assert.equal(git(f.w, 'status', '--porcelain'), '');
+  const g = whole(t);
+  g.answer();
+  git(g.s.R, 'branch', 'phase-1-catalog-pr', 'phase-1-catalog');
+  const h = runStep(g.s, fin(['1', '--pr']));
+  assert.equal(h.rc, 0, h.err);
+  assert.doesNotMatch(readFileSync(path.join(g.s.root, 'gh.log'), 'utf8'), /pr comment/);
+});
+
+test('the last step of the flow names the findings without an answer, and is quiet when all have one', (t) => {
+  const f = whole(t);
+  write(path.join(f.w, pd, '01-CONTEXT.md'), 'agreed\n');
+  write(path.join(f.w, pd, '01-REVIEW-FIX.md'), '---\nstatus: all_fixed\n---\n');
+  commitAll(f.w, 'context');
+  assert.equal(unanswered(f.w, path.join(f.w, pd), '01'), 'plan F1, plan F2, code WR-01');
+  const next = () => runStep(f.s, { cmd: 'flow-next', args: ['1'], cwd: () => f.w, env: E() });
+  assert.match(next().out, /step=done[\s\S]*note=[^\n]*without a proper answer in 01-FINDINGS\.md: plan F1, plan F2, code WR-01/);
+  f.answer();
+  const r = next();
+  assert.match(r.out, /step=done/);
+  assert.doesNotMatch(r.out, /FINDINGS/);
 });

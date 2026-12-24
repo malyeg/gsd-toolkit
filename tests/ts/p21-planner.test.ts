@@ -1085,6 +1085,9 @@ test('gsdt-plan --replan: the owner\'s no and the owner\'s way win over the revi
   assert.match(r.calls[0].stdin, /The owner decided[\s\S]*F2: no, leave it out\. "leave the currency for later"[\s\S]*F3: "call it "unit price""/);
   assert.match(r.calls[1].stdin, /F2[^\n]*owner declined/);
   assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /Review Feedback Deferred[\s\S]*F2: [^\n]*Owner: leave the currency for later/);
+  // each answer is a line of the findings file, committed with the plans, under the review's commit
+  const answers = readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8');
+  assert.match(answers, /^## Plan review — [0-9a-f]{7,}\n\n- plan F1: fixed — task 01\.1: EX-2 tests zero\n- plan F2: declined — owner: "leave the currency for later"\n- plan F3: fixed — task 01\.1: /m);
   assert.deepEqual(r.record.owner, [{ finding: 'F2', declined: true, words: 'leave the currency for later' }, { finding: 'F3', declined: false, words: 'call it "unit price"' }]);
   assert.doesNotMatch(w.flow(), /^step=(plan|review|replan)$/m);
 });

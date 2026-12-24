@@ -13,6 +13,7 @@
 //    (sed does not substitute), which then fails the "invalid phase number" check;
 //  - globs ($pd/$P-[0-9]*-PLAN.md, $P-*UAT.md, $P-*) list in BYTE order here; bash
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
+import { FINDINGS_SUFFIX, unanswered } from '../findings.ts';
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planReviewPast, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries, roadmapPhaseTitle, titleSlug } from '../roadmap.ts';
@@ -989,7 +990,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     emit('film', `gsdt-film run ${N}`, `commit ${relPd}/${P}${FILM_SUFFIX} and ${relPd}/${P}${FILM_RESULT_SUFFIX} (and ${PERSONAS_FILE} and the seed script when they are new) — never a video`, '',
       `${FS.why}: ${skillLoadText('gsdt-film')}. A video of the phase for the client, played by the people of ${PERSONAS_FILE}: ${people}gsdt-film init ${N}, write the scenes in ${P}${FILM_SUFFIX}, gsdt-film check ${N}, then gsdt-film run ${N} with the app running in this worktree. Scenes left out, or a run that could not film (exit 3; ${P}${FILM_RESULT_SUFFIX} says why), do not hold the phase: tell the user which and go on. Nobody approves the video`);
   }
-  emit('done', 'gsdt-finish', '', 'gsdt-finish deletes the worktree the session is standing in — it must be the LAST action', `${exNoTest()}${exMismatches()}`.trim());
+  const noAnswer = unanswered(REPO, pd, P);
+  const answer = noAnswer === '' ? '' : `review findings without a proper answer in ${P}${FINDINGS_SUFFIX}: ${noAnswer}. gsdt-list ${N} shows them and the heading they need; gsdt-rules step done says how`;
+  emit('done', 'gsdt-finish', '', 'gsdt-finish deletes the worktree the session is standing in — it must be the LAST action', `${exNoTest()}${exMismatches()}${answer}`.trim());
   return { rc: 0, stdout: so.join(''), stderr: se.join('') };
 }
 

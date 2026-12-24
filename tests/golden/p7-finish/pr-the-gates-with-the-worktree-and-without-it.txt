@@ -67,6 +67,8 @@ rc=0
 ▶ trial merge in a temporary copy:
     'phase-1-catalog' <sha40>
   into 'main' <sha40>
+▶ proof of phase 1: 0 of 10 good, 0 review findings
+  • 2 things not tested (gsdt-list 1)
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/1
@@ -79,6 +81,16 @@ Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 ⚠ phase 1's owner test is not done: the acceptance step is missing — the owner test never ran (no 01-ACCEPTANCE.md) — gsdt-flow-next 1 (finishing anyway)
 ⚠ no video of phase 1 yet (gsdt-film run 1) — it does not hold the phase
 ⚠ no tests ran for this finish: .gsd.conf says test = none
+⚠ plans: missing: the phase has no plan → /gsd-plan-phase 1
+⚠ verification: missing: no 01-VERIFICATION.md → /gsd-execute-phase 1
+⚠ UAT: missing: no 01-UAT.md → /gsd-verify-work 1
+⚠ plan review: missing: no 01-REVIEWS.md → /gsd-review --phase 1
+⚠ code review: missing: no 01-REVIEW.md → /gsd-code-review 1
+⚠ screens: missing: the rendered pages were never checked (no 01-UI-CHECK.md) → gsdt-ui check 1
+⚠ owner test: missing: the owner test never ran (no 01-ACCEPTANCE.md) → gsdt-accept run 1
+⚠ the owner's yes: missing → show the user the sheet (gsdt-ui sheet 1); on a yes: gsdt-ui approve 1
+⚠ test audit: missing: no 01-VALIDATION.md → /gsd-validate-phase 1
+⚠ security: missing: no 01-SECURITY.md → /gsd-secure-phase 1
 
 --- files left behind
 ── log
@@ -131,6 +143,7 @@ init
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
+gh pr comment phase-1-catalog --repo <T>/shop.git --body-file -
 
 ── merge driver
 gsdt-planning-merge %O %A %B %P
@@ -268,6 +281,8 @@ rc=0
 ▶ trial merge in a temporary copy:
     'phase-1-catalog' <sha40>
   into 'main' <sha40>
+▶ proof of phase 1: 0 of 7 good, 0 review findings
+  • 2 things not tested (gsdt-list 1)
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/1
@@ -277,6 +292,13 @@ Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 --- stderr
 ⚠ phase 1 has no test audit: no 01-VALIDATION.md (GSD_SKIP_GUARD=1 — finishing anyway)
 ⚠ no tests ran for this finish: .gsd.conf says test = none
+⚠ plans: missing: the phase has no plan → /gsd-plan-phase 1
+⚠ verification: missing: no 01-VERIFICATION.md → /gsd-execute-phase 1
+⚠ UAT: missing: no 01-UAT.md → /gsd-verify-work 1
+⚠ plan review: missing: no 01-REVIEWS.md → /gsd-review --phase 1
+⚠ code review: missing: no 01-REVIEW.md → /gsd-code-review 1
+⚠ test audit: missing: no 01-VALIDATION.md → /gsd-validate-phase 1
+⚠ security: missing: no 01-SECURITY.md → /gsd-secure-phase 1
 
 --- files left behind
 ── log
@@ -329,6 +351,7 @@ init
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
+gh pr comment phase-1-catalog --repo <T>/shop.git --body-file -
 
 ── merge driver
 gsdt-planning-merge %O %A %B %P

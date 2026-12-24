@@ -260,6 +260,23 @@ applies: plan, review, replan, execute, verifier, ui-agree
 
 For a phase with screens, compare each plan and its acceptance criteria with the agreed UI-SPEC when planning completes, when reviewing findings, and before execution. If a plan proposes a material change to the visible layout, a user interaction, or what passes a screen test, write `ui_deviation_from: <spec hash from UI-AGREED.md>` in that plan's frontmatter. Record the old behavior, proposed behavior, and evidence in the plan. This opens `ui-agree` even if the original spec is still unchanged. If the changed behavior is needed, revise the UI-SPEC and the affected plan and acceptance criteria together. Once they agree, record `ui_deviation_resolved: true` in the plan. If the plan returns to the agreed behavior, remove its deviation fields. Run `gsdt-flow-next` again before implementation.
 
+## An answer for every finding
+
+applies: replan, execute, verifier, gaps, code-review, done
+
+Every finding of the plan review (`<P>-REVIEWS.md`) and of the code review (`<P>-REVIEW.md`) gets one line in `<P>-FINDINGS.md`. `gsdt-list <N>` names each one that has none, and the heading its block needs (the commit that saved the review, so commit the review first). `gsdt-plan` writes the plan lines itself; else write them right after the replan, and the code lines after the fixes are committed, also when the code review ran inside the build:
+
+```
+## Plan review — a986f5c
+- plan F2: fixed — task 1.2 tests zero
+- plan F3: wrong — the server refuses this already, server/bills.ts:41
+## Code review — 818f76b
+- code WR-01: fixed — 62cac2e
+- code IN-02: declined — owner: "leave it for later"
+```
+
+The ids of the plan review: `gsdt-plan <N> --findings`. The code review's are its own. `fixed` of the code review names the commit. `wrong` says why, with the place in the code. `declined` only with the owner's own words, never yours. A new review needs a new block; leave the old one. Commit the file. Nothing stops on it: the finish warns and `<P>-PROOF.md` shows it.
+
 ## A late fix keeps what was agreed
 
 applies: ui-check, ui-look, ux-audit, acceptance, verify-work, code-review, ui-review, secure

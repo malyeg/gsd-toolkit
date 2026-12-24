@@ -160,7 +160,7 @@ export function phaseProof(o: ProofInput): PhaseProof {
     if (o.tested.why) {
       row('tests', 'off', o.tested.why);
       notTested.push(`no tests ran: ${o.tested.why}`);
-    } else row('tests', 'good', `${o.tested.command} passed on the joined code, ${o.tested.when}`, short(o.tested.code));
+    } else row('tests', 'good', `${o.tested.command} passed on the joined code`, short(o.tested.code));
   } else if (landed) row('tests', 'unknown', 'the finish kept no record of them (it landed before proof pages)');
   else {
     const c = finishCheck(main, checkout, true, () => bases.length > 0 && planningOnly(checkout, bases[0] as string, 'HEAD'));

@@ -9,8 +9,9 @@
 //
 // Only the block of the review's last commit counts; older blocks stay as history. Code sees the form, not the
 // truth: that "wrong" is wrong is for a person to judge, so the page shows those first.
-import { lf } from './common.ts';
-import { answerProblem, flat } from './planner.ts';
+import { readFileSync } from 'node:fs';
+import { git, lf } from './common.ts';
+import { answerProblem, flat, lastCommit, reviewRead } from './planner.ts';
 import type { Answer, Finding, OwnerWord, ReviewRead } from './planner.ts';
 
 export type ReviewKind = 'plan' | 'code';
@@ -112,4 +113,23 @@ export function planAnswerLines(findings: Finding[], answers: Answer[], owner: O
     if (!a.real) return [`- plan ${f.id}: wrong — ${flat(a.how)}`];
     return [`- plan ${f.id}: fixed — ${a.task === '' ? '' : `task ${a.task}: `}${flat(a.how)}${word ? ` (owner: "${word.words}")` : ''}`];
   });
+}
+
+const read = (f: string): string => {
+  try {
+    return readFileSync(f, 'utf8');
+  } catch {
+    return '';
+  }
+};
+/** The findings of both reviews that have no proper answer, in words ('' = none): for the flow's last note. */
+export function unanswered(checkout: string, pd: string, P: string): string {
+  const text = read(`${pd}/${P}${FINDINGS_SUFFIX}`);
+  const onBranch = (c: string): boolean => git(checkout, ['merge-base', '--is-ancestor', c, 'HEAD']).status === 0;
+  return ([['plan', 'REVIEWS.md'], ['code', 'REVIEW.md']] as const).flatMap(([kind, file]) => {
+    const body = read(`${pd}/${P}-${file}`);
+    if (body === '') return [];
+    const r = kind === 'plan' ? reviewRead(body) : codeReviewRead(body);
+    return findingsCheck(kind, r.findings, lastCommit(checkout, `${pd}/${P}-${file}`), text, onBranch).problems.map((x) => /^\S+ \S+/.exec(x)?.[0].replace(/:$/, '') ?? x);
+  }).filter((x, i, all) => all.indexOf(x) === i).join(', ');
 }

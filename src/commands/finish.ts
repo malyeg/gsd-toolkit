@@ -27,6 +27,7 @@ import {
   finishCheck,
   finishGates,
   finishSettings,
+  gateTree,
   gateTreeDone,
   git,
   GsdExit,
@@ -37,15 +38,19 @@ import {
   logSkips,
   migrateRefuse,
   phaseBranch,
+  phaseDir,
   phaseFolderGate,
   planningOnly,
   PREMERGE_DEFAULT,
   registerMergeDriver,
+  type Skip,
 } from '../common.ts';
 import { err, inherit, inheritSelf, out } from '../stdio.ts';
 import { conflictList } from './wt-finish.ts';
 import { grepq, phaseHeadingRe, worktreeOf } from './wt-new.ts';
 import { startTakes } from '../writer-lock.ts';
+import { commitCode, phaseProof, proofPage, proofShort } from '../proof.ts';
+import type { PhaseProof, Tested } from '../proof.ts';
 
 const HELP = `gsdt-finish — finish a GSD phase: merge back, push, clean up
 
@@ -115,6 +120,10 @@ BEHAVIOR
     On a blocker, run gsdt-flow-next <N> in the phase worktree.
   - Validates the phase and combined base tree, including remote push retries.
     Failed sync/validation prevents push and cleanup; any merge remains local.
+  - Before the push it says what the phase proved and warns about each proof
+    that is missing or old, and saves the page as <P>-PROOF.md (--pr: a comment
+    on the pull request, unless a -pr helper is pushed). It only warns; the same
+    list any time: gsdt-list <N>.
   - ROADMAP.md/STATE.md use the reconciling gsd-planning merge driver.
 
 RELATED
@@ -177,7 +186,7 @@ function ourTrial(main: string, wt: string): boolean {
  * `phase` = the phase branch when that is what is pushed: its folder must be in the merge too ('' for a batch and for a
  * -pr helper, which has no planning files on purpose). Returns the commit that was tested.
  */
-function trialMerge(main: string, base: string, branch: string, o: { helper: boolean; phase: string; folderSaid: boolean }): string {
+function trialMerge(main: string, base: string, branch: string, o: { helper: boolean; phase: string; folderSaid: boolean; tested?: (t: Tested) => void }): string {
   const stop = (...lines: string[]): never => die(...lines, 'nothing was pushed, no PR was opened');
   out(`▶ fetching the newest '${base}'…\n`);
   if (inherit('git', ['-C', main, 'fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`]) !== 0) {
@@ -242,7 +251,11 @@ function trialMerge(main: string, base: string, branch: string, o: { helper: boo
       stop('the finish cannot be checked');
     }
     if (check.kind === 'none') err(`⚠ no tests ran for this finish: ${check.why}\n`);
-    if (check.kind !== 'script' && check.kind !== 'tests') return head;
+    const tell = (): void => o.tested?.({ command: check.kind === 'tests' ? check.cmd : check.kind === 'script' ? check.name : '', when: new Date().toISOString(), code: commitCode(wt, merged), commit: merged, ...(check.kind === 'none' ? { why: check.why } : {}) });
+    if (check.kind !== 'script' && check.kind !== 'tests') {
+      tell();
+      return head;
+    }
 
     // A fresh copy has no env files and no dependencies: the same as a new phase worktree gets.
     for (const l of copyLocalFiles(main, wt)) out(`${l}\n`);
@@ -277,6 +290,7 @@ function trialMerge(main: string, base: string, branch: string, o: { helper: boo
         `they ran in a fresh copy, with only the dependencies that 'install' gives it (${install === '' ? 'none: no install command' : install})`,
       );
     }
+    tell();
     return head;
   } finally {
     gateTreeDone(main, { ok: true, wt, tmp });
@@ -436,14 +450,37 @@ function run(argv: string[]): number {
     // The same UI gate as the merge path (the PR is how this phase reaches the base).
     let unverified: string | undefined;
     let folderSaid = false;
+    let gateSkips: Skip[] = [];
     if (KIND !== 'batch') {
       const g = finishGates(MAIN, BR, PR_WT, root => out(automaticAudit(root, 'finish')), true);
       unverified = g.unverified;
+      gateSkips = g.skipped ?? [];
       folderSaid = g.skipped?.some((s) => s.gate === 'phase-folder') ?? false;
       if (g.stderr !== '') err(g.stderr);
       if (!g.ok) die('no PR was opened');
     }
-    const tested = trialMerge(MAIN, BASE, HEAD_BR, { helper: HEAD_BR !== BR, phase: KIND === 'phase' && HEAD_BR === BR ? BR : '', folderSaid });
+    // what the phase proved: read before the tests, said with their result, and put into the pull request. It never stops one.
+    let page = '';
+    const sayProof = (t: Tested): void => {
+      if (KIND === 'batch') return;
+      const tree = gateTree(MAIN, BR, PR_WT);
+      try {
+        const phase = tree.ok ? phaseDir(tree.wt, BR) : null;
+        if (phase === null) return;
+        const proof: PhaseProof = phaseProof({ main: MAIN, checkout: tree.wt, phase, tested: t, skipped: gateSkips });
+        const s = proofShort(proof);
+        out(`▶ ${s.head}\n`);
+        for (const x of s.warnings) err(`⚠ ${x}\n`);
+        for (const x of s.notes) out(`  • ${x} (gsdt-list ${proof.n})\n`);
+        // a -pr helper leaves the planning files out on purpose: so does its pull request
+        if (HEAD_BR === BR) page = proofPage(proof, t).replace(/^---\n[\s\S]*?\n---\n+/, '');
+      } catch (e) {
+        err(`⚠ the proofs of this phase could not be read (going on anyway): ${(e as Error).message}\n`);
+      } finally {
+        gateTreeDone(MAIN, tree);
+      }
+    };
+    const tested = trialMerge(MAIN, BASE, HEAD_BR, { tested: sayProof, helper: HEAD_BR !== BR, phase: KIND === 'phase' && HEAD_BR === BR ? BR : '', folderSaid });
     if (chomp(git(MAIN, ['rev-parse', '--verify', '--quiet', `refs/heads/${HEAD_BR}^{commit}`]).stdout) !== tested) {
       die(`'${HEAD_BR}' got new commits while it was tested — run gsdt-finish --pr again`, 'nothing was pushed, no PR was opened');
     }
@@ -469,6 +506,11 @@ function run(argv: string[]): number {
       if (inherit('gh', ['pr', 'create', '--base', BASE, '--head', HEAD_BR, '--title', title, '--body', '', ...draft]) !== 0) {
         die('gh pr create failed (is origin a GitHub repo and gh authenticated?)');
       }
+    }
+    if (page !== '') {
+      // through stdin: no temporary file, and the text is never an argument
+      const c = spawnSync('gh', ['pr', 'comment', HEAD_BR, '--repo', remote, '--body-file', '-'], { input: page, encoding: 'utf8', stdio: ['pipe', 'ignore', 'inherit'] });
+      if (c.error || c.status !== 0) err('⚠ the proof page could not be put into the pull request (the request itself is open)\n');
     }
     out('\n');
     out(`Worktree kept. After the PR merges:  gsdt-finish ${BR}\n`);
