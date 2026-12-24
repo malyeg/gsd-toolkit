@@ -9,11 +9,11 @@ import path from 'node:path';
 import { sessionsDir } from './sessions.ts';
 import { normalizePath } from './spawn.ts';
 
-export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[] };
+export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (src/foreman.ts RECORDS) */ records?: string };
 export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[]; /** what each of them says */ names?: Record<string, string> };
 export type Question = Ask & { id: string };
 /** the questions of one step, saved together: never half of them */
-export type QuestionSet = { id: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; /** aboutHash when asked */ about: string; asked: string; questions: Question[] };
+export type QuestionSet = { id: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; /** what it is about when it is not the plans: these files of the phase folder */ over?: string[]; /** aboutSet when asked */ about: string; asked: string; questions: Question[] };
 /** choice 0 = in the owner's own words */
 export type Answer = { id: string; choice: number; words: string; at: string; from: string };
 export type Waiting = Question & { set: QuestionSet };
@@ -47,18 +47,20 @@ export function stateDir(top: string, phase: string, env: NodeJS.ProcessEnv = pr
   return path.join(foremanRoot(env), createHash('sha256').update(normalizePath(real)).digest('hex').slice(0, 16), `phase-${phase}`);
 }
 
-/** What an answer is about: every plan of the phase and its review. Another plan file changes it too. */
-export function aboutHash(pd: string): string {
+/** What an answer is about: every plan of the phase and its review. Another plan file changes it too. `over`: these files instead. */
+export function aboutHash(pd: string, over?: string[]): string {
   const h = createHash('sha256');
   let names: string[] = [];
   try {
-    names = readdirSync(pd).filter((n) => /-PLAN\.md$|-REVIEWS\.md$/.test(n)).sort();
+    names = over !== undefined ? readdirSync(pd).filter((n) => over.includes(n)).sort() : readdirSync(pd).filter((n) => /-PLAN\.md$|-REVIEWS\.md$/.test(n)).sort();
   } catch {
     // no folder: about nothing
   }
   for (const n of names) h.update(`${n}\0`).update(createHash('sha256').update(readFileSync(path.join(pd, n))).digest());
   return h.digest('hex');
 }
+
+export const aboutSet = (s: Pick<QuestionSet, 'pd' | 'over'>): string => aboutHash(s.pd, s.over);
 
 /** Written whole, only when nobody was first. */
 export function publish(file: string, data: unknown): boolean {
@@ -91,10 +93,10 @@ const list = (dir: string): string[] => {
   }
 };
 
-export function saveQuestions(o: { dir: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; ask: Ask[] }): QuestionSet {
+export function saveQuestions(o: { dir: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; over?: string[]; ask: Ask[] }): QuestionSet {
   const id = `${o.phase}-${o.step}-${randomBytes(3).toString('hex')}`;
   const { dir, ask, ...rest } = o;
-  const set: QuestionSet = { id, ...rest, about: aboutHash(o.pd), asked: now(), questions: ask.map((a, i) => ({ ...a, id: ask.length === 1 ? id : `${id}-${i + 1}` })) };
+  const set: QuestionSet = { id, ...rest, about: aboutSet(o), asked: now(), questions: ask.map((a, i) => ({ ...a, id: ask.length === 1 ? id : `${id}-${i + 1}` })) };
   publish(`${dir}/questions/${id}.json`, set);
   return set;
 }
@@ -103,7 +105,7 @@ export function sets(dir: string): QuestionSet[] {
   return list(`${dir}/questions`).filter((n) => n.endsWith('.json')).flatMap((n) => readJson<QuestionSet>(`${dir}/questions/${n}`) ?? []).sort((a, b) => a.asked.localeCompare(b.asked));
 }
 const dirOf = (s: QuestionSet, env: NodeJS.ProcessEnv): string => stateDir(s.top, s.phase, env);
-const closedWhy = (dir: string, id: string): string | null => readJson<{ why: string }>(`${dir}/closed/${id}.json`)?.why ?? null;
+export const closedWhy = (dir: string, id: string): string | null => readJson<{ why: string }>(`${dir}/closed/${id}.json`)?.why ?? null;
 export const closeSet = (dir: string, id: string, why: string): boolean => publish(`${dir}/closed/${id}.json`, { why, at: now() });
 export const answerOf = (dir: string, id: string): Answer | null => readJson<Answer>(`${dir}/answers/${id}.json`);
 
@@ -119,7 +121,7 @@ function* all(env: NodeJS.ProcessEnv): Generator<{ dir: string; set: QuestionSet
 export function waiting(env: NodeJS.ProcessEnv = process.env): Waiting[] {
   const out: Waiting[] = [];
   for (const { dir, set } of all(env)) {
-    if (closedWhy(dir, set.id) !== null || aboutHash(set.pd) !== set.about) continue;
+    if (closedWhy(dir, set.id) !== null || aboutSet(set) !== set.about) continue;
     for (const q of set.questions) if (answerOf(dir, q.id) === null) out.push({ ...q, set });
   }
   return out;
@@ -128,7 +130,7 @@ export function waiting(env: NodeJS.ProcessEnv = process.env): Waiting[] {
 /** The answers of a whole set, in order; null while one is open, or when the plans are no longer those asked about. */
 export function answersOf(set: QuestionSet, env: NodeJS.ProcessEnv = process.env): Answer[] | null {
   const dir = dirOf(set, env);
-  if (closedWhy(dir, set.id) !== null || aboutHash(set.pd) !== set.about) return null;
+  if (closedWhy(dir, set.id) !== null || aboutSet(set) !== set.about) return null;
   const as = set.questions.map((q) => answerOf(dir, q.id));
   return as.every((a) => a !== null) ? (as as Answer[]) : null;
 }
@@ -143,7 +145,7 @@ export function answerQuestion(id: string, input: string, from: string, env: Nod
   if (words === '') return no('the answer is empty');
   const first = answerOf(dir, id);
   if (first !== null) return no(`already answered ${first.at} (${first.from}): ${first.words}`);
-  if (aboutHash(set.pd) !== set.about) closeSet(dir, set.id, 'the plans or the review changed since it was asked');
+  if (aboutSet(set) !== set.about) closeSet(dir, set.id, set.over === undefined ? 'the plans or the review changed since it was asked' : 'what it showed changed since it was asked');
   const closed = closedWhy(dir, set.id);
   if (closed !== null) return no(`question ${id} is closed: ${closed}. The foreman asks again when it still needs to know`);
   const plain = (t: string): string => t.toLowerCase().replace(/[.!]+$/, '');

@@ -9,6 +9,16 @@ export const LIMITS = { same: 3, tries: 8 };
 /** what comes after the build (docs/plan-foreman-part2.md); the order is gsdt-flow-next's, not this list's */
 export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'uat-refresh', 'ui-review', 'design-validate', 'ui-agree', 'ui-approve', 'validate', 'secure', 'film'];
 
+/** What an answer of the owner writes down, by code and never by a job: the step that may ask for it, the command, its file,
+    and the files the answer is about. */
+export const RECORDS: Record<string, { steps: string[]; args: (n: string, by: string) => string[]; file: string; over: string[]; says: string }> = {
+  screens_approved: { steps: ['ui-approve'], args: (n) => ['approve', n], file: 'UI-APPROVAL.md', over: ['UI-CHECK.md', 'UI-LOOK.md'], says: 'your yes to the screens' },
+  screens_agreed: { steps: ['ui-agree'], args: (n, by) => ['agree', n, '--by', by], file: 'UI-AGREED.md', over: ['UI-SPEC.md'], says: 'your yes to the changed words of the screens' },
+  repair_round: { steps: ['ui-look', 'ux-audit'], args: (n, by) => ['repair', n, '--by', by], file: 'UI-ROUNDS.md', over: ['UI-LOOK.md', 'UX-AUDIT.md'], says: 'your word for one more round of repairs' },
+};
+/** What is wrong with what a job wants written down; '' = nothing. */
+export const recordsProblem = (ask: Ask[], step: string): string => ask.flatMap((q) => q.options).flatMap((o) => (o.records === undefined || RECORDS[o.records]?.steps.includes(step) === true ? [] : [`"${o.label}" would record ${o.records}, and ${step} cannot`])).join('; ');
+
 export type Facts = {
   /** from gsdt-flow-next */
   step: string;
