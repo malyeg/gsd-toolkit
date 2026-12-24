@@ -174,3 +174,8 @@ The questions were answered by the building session as the owner, not by the own
 - Fault: the wall stopped the run after `ui-look`, wrongly: it took the head of the audit's table
   ("retest or owner: name: reason") for an exception. The job had asked a fair question instead. Mended,
   and after `--seen` a job's question is still asked, so the job is not paid twice.
+- Question of `ui-look`: date and time in the file's name? Answer: 1, add it. `ux-audit` 5.5 min built and
+  retested it. The change then cost `design-validate` 11.5, `ui-check` 2.3 and `ui-look` 11.3 min again.
+- Second question of `ui-look`: a date for each bill in the file? The job recommended it; answer: 2, leave
+  it, because the brief says "what the page shows, no more" (`leave:UX-14`). To think about: a late look may
+  bring new wishes, not only faults, and each costs a round of about 25 min.
