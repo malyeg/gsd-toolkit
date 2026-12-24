@@ -11,14 +11,15 @@ its instructions asked for a helper agent first, then `gsd-fast` or
 
 - `gsdt-batch` decides from the words (`isOneJob` in `src/commands/batch.ts`)
   and gives the skill `--one`. A list, a brief, a file, a `gsd-quick-batch`
-  flag, two orders in one sentence, a comma list ("fix login, signup, reset"), text that is not English, or any doubt:
-  all the steps, as before. `--one` typed by hand forces it.
+  flag, two orders in one sentence, a comma list ("fix login, signup, reset"),
+  text that is not English, or any doubt: all the steps, as before. `--one` typed by hand forces it.
 - With `--one` the session looks itself, writes a failing test when behavior
   changes, fixes, runs the affected tests and commits. No helper.
 - It stops with nothing committed when the job is bigger than it looked: more
   than 3 files, a new package, a database change, an open product question.
   It names `gsd-quick` or `gsdt-start`.
-- `--finish`, `--confirm` and the `gsdt-batch: done …` line work as before.
+- `--finish`, `--confirm` and the `gsdt-batch: done …` line stay (`--confirm`
+  with `--one` is written, not tried).
 
 ## Measured
 
