@@ -40,7 +40,8 @@ export function jobSettings(o: { main: string; wt: string; gitDir: string; secre
       // the file tools are not in the sandbox: `//` is an absolute path in these rules. An Edit deny counts for
       // shell commands too, so none on the Git folder (a commit writes there); the last line keeps the tools out.
       deny: [...o.secrets.map((f) => `Read(/${f})`), `Edit(/${o.wt}/.claude/**)`, 'WebFetch', 'WebSearch', ...(o.readOnly ? ['Edit', 'Write', 'NotebookEdit'] : [])],
-      allow: ['Skill', 'Agent', ...(o.readOnly ? [] : ['Edit', 'Write'])],
+      // Bash: every command runs in the sandbox, that is the wall; without this one with `$?` in it asks, and nobody answers
+      allow: ['Skill', 'Agent', 'Bash', ...(o.readOnly ? [] : ['Edit', 'Write'])],
       blockWritesOutsideWorkingDirectories: true,
     },
   };

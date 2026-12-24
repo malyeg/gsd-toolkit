@@ -18,6 +18,8 @@ export type Facts = {
   handBefore: boolean;
   /** tries in a row that changed nothing; tries of this step */
   same: number; tries: number;
+  /** the last try says a tool was refused, and it changed nothing */
+  blocked?: boolean;
 };
 export type Next = { do: 'review' | 'prepare' | 'wait' | 'job' | 'stuck' | 'stop'; why: string };
 
@@ -26,6 +28,7 @@ export function decide(f: Facts): Next {
   const needsYes = f.step === 'replan' || (f.step === 'execute' && !f.handBefore);
   if (needsYes && f.review === '') return { do: 'stop', why: 'there is no review the owner could have answered' };
   if (needsYes && !f.answered && f.asked) return { do: 'wait', why: 'the owner has not answered yet' };
+  if (f.blocked === true) return { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' };
   if (f.same >= LIMITS.same) return { do: 'stuck', why: `${f.same} tries changed nothing` };
   if (f.tries >= LIMITS.tries) return { do: 'stuck', why: `${f.tries} tries of ${f.step}` };
   if (needsYes && !f.answered) return { do: 'prepare', why: 'the findings are checked and the questions written' };

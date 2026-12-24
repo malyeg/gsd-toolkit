@@ -222,6 +222,7 @@ test('jobSettings: the sandbox fails closed, hooks are off, each secret is refus
   }
   assert.ok(s.sandbox.filesystem.denyWrite.includes('/m/.git/hooks'));
   assert.ok(s.permissions.deny.includes('Edit(//w/.claude/**)'));
+  assert.ok((s.permissions as unknown as { allow: string[] }).allow.includes('Bash'), 'the sandbox is the wall: a command with $? in it would else ask, and nobody answers');
   // an Edit deny counts for shell commands too: on the Git folder it would stop every commit
   assert.ok(!s.permissions.deny.some((d) => d.startsWith('Edit(//m/.git')));
 });
@@ -643,6 +644,7 @@ test('decide: no building without the owner answer to this review, whatever the 
 test('decide: three tries that change nothing, or eight of one step, and the owner is asked', () => {
   assert.equal(decide(facts({ same: 2, tries: 7 })).do, 'job');
   assert.equal(decide(facts({ same: 3, tries: 3 })).do, 'stuck');
+  assert.deepEqual(decide(facts({ same: 1, tries: 1, blocked: true })), { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' });
   assert.equal(decide(facts({ same: 0, tries: 8 })).do, 'stuck');
   assert.equal(decide(facts({ step: 'review', same: 3 })).do, 'stuck');
 });

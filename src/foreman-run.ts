@@ -139,7 +139,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again);
       let same = 0;
       for (const r of recs) same = r.moved ? 0 : same + 1;
-      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null, handBefore: hand, same, tries: recs.length });
+      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false });
       const open = sets(dir).find((s) => s.step.startsWith('job-') && s.about === about && openSet(dir, s.step, about)?.id === s.id && s.questions.some((q) => answerOf(dir, q.id) === null));
       if (d.do === 'stop') {
         say(`■ ${d.why}`);

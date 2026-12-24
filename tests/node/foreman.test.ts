@@ -26,6 +26,7 @@ let out={result:'moved_on',said:'done',questions:[]};const w=way(kind);
 const ANY={text:'Which colour?',options:[{label:'Red',effect:'red'},{label:'Blue',effect:'blue'}],recommended:1};
 if(w==='limit'){say({type:'rate_limit_event',rate_limit_info:{status:'rejected',resetsAt:Math.floor(Date.now()/1000)+3}});say({type:'result',is_error:true,result:"You've hit your weekly limit",total_cost_usd:0});process.exit(1)}
 if(w==='hang'){fs.writeFileSync('half.txt','half');setInterval(()=>{},1000);return}
+if(w==='blocked'){say({type:'result',is_error:false,structured_output:{result:'blocked',said:'no browser in here',questions:[]}});process.exit(0)}
 if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'all good',questions:[]}});process.exit(0)}
 if(w==='question'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});process.exit(0)}
 if(w==='approve'){fs.writeFileSync(pd+'01-UI-APPROVAL.md','approved: yes\\nby: the owner\\n')}
@@ -218,6 +219,18 @@ it('stuck, and the owner answers in words: it goes on and the next job gets them
   const r = await w.run('1', '--no-wait');
   assert.equal(r.rc, 1, r.out + r.err);
   assert.match(r.out + r.err, /stopped by the owner at replan: Stop/);
+});
+
+it('a job that was refused something and changed nothing: the owner is asked after the first try', async (w) => {
+  await answered(w);
+  w.ways({ execute: 'blocked!' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /stuck at execute: the job was refused something it needs[\s\S]*no browser in here/);
+  assert.equal(kinds(w).filter((k) => k === 'execute').length, 1);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', 'build it without');
+  w.ways({});
+  assert.equal((await w.run('1', '--no-wait')).rc, 0, 'the answer starts a new try');
 });
 
 it('a question inside a job stops the phase, and its answer goes to the next job', async (w) => {
