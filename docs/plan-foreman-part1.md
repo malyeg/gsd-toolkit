@@ -1,7 +1,7 @@
 # Build plan: the foreman, part 1
 
-Status: **built, and tried for real on 2026-12-24** ("The real run"), not
-merged. Codex reviewed this plan before the build ("no-go", 12 findings, worked
+Status: **built, and tried for real on 2026-12-24** ("The real run"), on
+`main`, not released. Codex reviewed this plan before the build ("no-go", 12 findings, worked
 in); see "What the review changed". The why and the owner's
 decisions are in [plan-foreman.md](plan-foreman.md); this file is only how part
 1 is built and proven.
