@@ -231,6 +231,10 @@ export function movedRemote(top: string, own: string, base: string, mine: Set<st
 const OWNER_FILE = /(^|\/)[^/]*-(SPEC-APPROVAL|UI-AGREED|UI-APPROVAL|SCREENS)\.md$|(^|\/)STACK-CHOICE\.md$/;
 /** files a job may write, with lines in them that are only the owner's */
 const matches = (re: RegExp) => (t: string): string[] => t.match(re) ?? [];
+/** the lines an answer of the owner may stand in, written by a job */
+const EXCEPTIONS = /-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/;
+/** an answered question whose choice leaves one finding as it is: `key` = R4, Q2, UX-1 */
+export type Given = { id: string; key: string };
 const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
   [/-LAYOUT\.md$/, matches(/^\s*(waive|sketch:\s*skip|tasks:\s*none)\b.*$/gim)],
   [/-ACCEPTANCE\.md$/, (t) => acceptParse(t).owner.map((o) => `${o.id}: ${o.text}`)],
@@ -242,14 +246,20 @@ const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
 const ROUNDS = /-UI-ROUNDS\.md$/;
 
 /** What says the owner's yes, in the worktree and in the last commit: path → content hash, or path#line for the lines in
-    a file that is not only the owner's. `given`: ids of answers the owner gave; a line that names one is no surprise. */
-export function ownerFiles(top: string, given: string[] = []): Record<string, string> {
+    a file that is not only the owner's. `given`: a line about that finding, with the id of that answer, is no surprise. */
+export function ownerFiles(top: string, given: Given[] = []): Record<string, string> {
   const out: Record<string, string> = {};
   const add = (file: string, text: string, where: string): void => {
     const hash = (t: string): string => createHash('sha256').update(t).digest('hex');
     if (OWNER_FILE.test(file)) out[`${where}:${file}`] = hash(text);
-    for (const l of OWNER_LINES.find(([f]) => f.test(file))?.[1](text) ?? []) if (!given.some((id) => l.includes(`(${id})`))) out[`${where}:${file}#${hash(l.trim())}`] = 'line';
-    if (ROUNDS.test(file)) out[`${where}:${file}#rounds`] = String(text.split('\n').filter((l) => l.startsWith('repair:')).length);
+    const nth = new Map<string, number>(); // the same line once more is a new one
+    for (const l of OWNER_LINES.find(([f]) => f.test(file))?.[1](text) ?? []) {
+      if (EXCEPTIONS.test(file) && given.some((g) => l.includes(`(${g.id})`) && new RegExp(`^[-\\s|]*${g.key}\\b`).test(l))) continue;
+      const h = hash(l.trim()), i = nth.get(h) ?? 0;
+      nth.set(h, i + 1);
+      out[`${where}:${file}#${h}${i === 0 ? '' : `x${i}`}`] = 'line';
+    }
+    if (ROUNDS.test(file)) out[`${where}:${file}#rounds`] = text.split('\n').filter((l) => /^(yes|repair):/.test(l)).join('\n');
   };
   const wanted = (f: string): boolean => OWNER_FILE.test(f) || OWNER_LINES.some(([re]) => re.test(f));
   const here = git(top, ['ls-files', '-z', '--cached', '--others', '--', '.planning']);
@@ -265,8 +275,8 @@ export function ownerFilesChanged(before: Record<string, string>, after: Record<
     const what = k.slice(k.indexOf(':') + 1);
     if (!what.endsWith('#rounds') && before[k] !== h && before[`worktree:${what}`] !== h && before[`commit:${what}`] !== h) out.add(name(k));
   }
-  // a round that is gone would give one more without the owner
-  for (const [k, n] of Object.entries(before)) if (k.startsWith('worktree:') && k.endsWith('#rounds') && Number(after[k] ?? 0) < Number(n)) out.add(name(k));
+  // rounds are only added: one that is gone or moved would give one more without the owner
+  for (const [k, was] of Object.entries(before)) if (k.startsWith('worktree:') && k.endsWith('#rounds') && !(after[k] ?? '').startsWith(was)) out.add(name(k));
   return [...out].sort();
 }
 

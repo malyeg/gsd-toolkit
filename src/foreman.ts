@@ -11,20 +11,24 @@ export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-loo
 
 /** What an answer of the owner writes down, by code and never by a job: the step that may ask for it, the command, the
     files it writes, the files the answer is about, and what the owner reads beside the choice. */
-export type Rec = { steps: string[]; cmd: 'ui' | 'accept'; args: (n: string, by: string) => string[]; files: string[]; over: string[]; says: string };
+export type Rec = { steps: string[]; /** null = nothing for code to write: the job writes the line, with the id of the answer */ cmd: 'ui' | 'accept' | null; args: (n: string, by: string) => string[]; files: string[]; over: string[]; says: string };
 const RECORDS: Record<string, Rec> = {
   // everything that is on the sheet; the sheet itself: QuestionSet.shown
   screens_approved: { steps: ['ui-approve'], cmd: 'ui', args: (n) => ['approve', n], files: ['UI-APPROVAL.md', 'UI-ROUNDS.md'], over: ['UI-CHECK.md', 'UI-LOOK.md', 'UI-REVIEW.md', 'UX-AUDIT.md', 'ACCEPTANCE.md'], says: 'your yes to the screens' },
   screens_agreed: { steps: ['ui-agree'], cmd: 'ui', args: (n, by) => ['agree', n, '--by', by], files: ['UI-AGREED.md'], over: ['UI-SPEC.md'], says: 'your yes to the changed words of the screens, as UI-SPEC.md says them now' },
   repair_round: { steps: ['ui-look', 'ux-audit'], cmd: 'ui', args: (n, by) => ['repair', n, '--by', by], files: ['UI-ROUNDS.md'], over: ['UI-LOOK.md', 'UX-AUDIT.md'], says: 'your word for one more round of repairs' },
 };
+/** leave:R4 → R4 */
+export const leaveKey = (records: string | undefined): string => /^leave:([A-Z]+-?\d+)$/.exec(records ?? '')?.[1] ?? '';
 export function recordOf(records: string | undefined): Rec | null {
   const id = /^accept_fail:(A\d+)$/.exec(records ?? '')?.[1];
-  if (id !== undefined) return { steps: ['acceptance', 'verify-work'], cmd: 'accept', args: (n, by) => ['overrule', n, id, '--by', by], files: ['ACCEPTANCE.md'], over: ['ACCEPTANCE-TESTS.md', 'UI-CHECK.md'], says: `that you accept the failed line ${id} of the owner test as it is` };
+  if (id !== undefined) return { steps: ['acceptance', 'verify-work'], cmd: 'accept', args: (n, by) => ['overrule', n, id, '--by', by], files: ['ACCEPTANCE.md'], over: ['ACCEPTANCE-TESTS.md', 'UI-CHECK.md', `ACCEPTANCE.md#${id}`], says: `that you accept the failed line ${id} of the owner test as it is` };
+  const key = leaveKey(records);
+  if (key !== '') return { steps: ['ui-look', 'ux-audit', 'design-validate'], cmd: null, args: () => [], files: [], over: ['UI-CHECK.md'], says: `that ${key} of the look at the screens stays as it is` };
   return records === undefined ? null : (RECORDS[records] ?? null);
 }
 /** what a job may ask for: never the yes to the screens, that question is the foreman's own */
-export const JOB_RECORDS = '^(screens_agreed|repair_round|accept_fail:A[0-9]+)$';
+export const JOB_RECORDS = '^(screens_agreed|repair_round|accept_fail:A[0-9]+|leave:[A-Z]+-?[0-9]+)$';
 /** What is wrong with what a job wants written down; '' = nothing. */
 export const recordsProblem = (ask: Ask[], step: string): string => ask.flatMap((q) => q.options).flatMap((o) => (o.records === undefined || (new RegExp(JOB_RECORDS).test(o.records) && recordOf(o.records)?.steps.includes(step) === true) ? [] : [`"${o.label}" would record ${o.records}, and ${step} cannot`])).join('; ');
 

@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { procOf } from '../../src/ai-run.ts';
@@ -486,6 +486,27 @@ it('a review that was complete when an earlier foreman died is taken over: commi
   assert.match(readFileSync(`${pd}/01-REVIEWS.md`, 'utf8'), /no test for zero/);
   assert.equal(w.git(w.wt, 'status', '--porcelain', '--', pd), '');
   assert.deepEqual(kinds(w), ['prepare']);
+});
+
+it('a yes is never written through a link, and one that fails does not hold up the next', async (w) => {
+  const id = await asked(w);
+  await w.run('answer', id, '1');
+  const other = `${w.root}/other.md`;
+  writeFileSync(other, 'of somebody else\n');
+  symlinkSync(other, `${w.wt}/${APPROVED}`);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.err, /01-UI-APPROVAL\.md is a link/);
+  assert.equal(readFileSync(other, 'utf8'), 'of somebody else\n');
+  rmSync(`${w.wt}/${APPROVED}`);
+  // two answered questions of a job: the first cannot be written down (no owner test here), the second is
+  const pd = `${w.wt}/.planning/phases/01-x`, ask = (step: string, records: string, over: string[]) => saveQuestions({ dir: w.state(), project: 'main', top: w.wt, pd, phase: '1', step, commit: '', over, ask: [{ text: step, options: [{ label: 'Yes', effect: 'e', records }, { label: 'No', effect: 'e' }], recommended: 1 }] }).id;
+  const [a, b] = [ask('job-008-acceptance-yes1', 'accept_fail:A1', ['01-UI-CHECK.md']), ask('job-008-acceptance-yes2', 'leave:R4', ['01-UI-CHECK.md'])];
+  for (const x of [a, b]) assert.equal((await w.run('answer', x, '1')).rc, 0);
+  const two = await w.run('1', '--no-wait');
+  const why = (x: string): string => (JSON.parse(readFileSync(`${w.state()}/closed/${x}.json`, 'utf8')) as { why: string }).why;
+  assert.match(why(a), /could not be written down/, two.out + two.err);
+  assert.equal(why(b), 'used');
 });
 
 it('an open question of a job is asked before the foreman says it is finished', async (w) => {

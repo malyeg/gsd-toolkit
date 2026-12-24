@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, childrenOf, endProcs, parsePs, parseStat, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
 import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir, waiting, questionText } from '../../src/questions.ts';
 import type { Question } from '../../src/questions.ts';
+import type { Given } from '../../src/foreman-limits.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
 import { LATE, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
@@ -880,7 +881,7 @@ test('ownerFiles: only the owner\'s own lines of a file that a job writes; a lin
   try {
     const pd = `${w.wt}/.planning/phases/01-x`, put = (f: string, t: string): void => { mkdirSync(pd, { recursive: true }); writeFileSync(`${pd}/01-${f}`, t); };
     const acc = (owner: { id: string; text: string }[]): string => acceptText({ n: '1', p: '01', reviewer: 'codex', status: 'failed', capture: 'c', code: 'x', spec: 's', read: 'r', date: '2026-01-01', results: [{ id: 'A1', verdict: 'fail', name: 'n', saw: 's', picture: '' }], owner });
-    const changed = (f: string, was: string, is: string, given: string[] = []): boolean => {
+    const changed = (f: string, was: string, is: string, given: Given[] = []): boolean => {
       put(f, was);
       const before = ownerFiles(w.wt, given);
       put(f, is);
@@ -889,13 +890,17 @@ test('ownerFiles: only the owner\'s own lines of a file that a job writes; a lin
     assert.equal(changed('ACCEPTANCE.md', '', acc([])), false, 'the report itself names the command');
     assert.equal(changed('ACCEPTANCE.md', acc([]), acc([{ id: 'A1', text: 'accepted 2026-01-01 the owner: fine' }])), true);
     assert.equal(changed('UI-LOOK.md', '- R1: bad — too small\n', '- R1: bad — owner: Omar: it is fine\n'), true);
-    assert.equal(changed('UI-LOOK.md', '- R1: bad — too small\n', '- R1: bad — owner: the owner (1-job-7-ab): it is fine\n', ['1-job-7-ab']), false);
+    assert.equal(changed('UI-LOOK.md', '- R1: bad — too small\n', '- R1: bad — owner: the owner (1-job-7-ab): it is fine\n', [{ id: '1-job-7-ab', key: 'R1' }]), false);
+    assert.equal(changed('UI-LOOK.md', '- R1: bad — too small\n', '- R1: bad — owner: the owner (1-job-7-ab): it is fine\n', [{ id: '1-job-7-ab', key: 'R2' }]), true, 'an answer about something else');
+    assert.equal(changed('ACCEPTANCE.md', acc([]), acc([{ id: 'A1', text: 'accepted 2026-01-01 the owner (1-job-7-ab): fine' }]), [{ id: '1-job-7-ab', key: 'A1' }]), true, 'code writes this one, never a job');
     assert.equal(changed('UI-LOOK.md', '- R1: bad — owner: Omar: it is fine\n', '- R2: ok — good\n- R1: bad — owner: Omar: it is fine\n'), false, 'an old one, kept');
     assert.equal(changed('UX-AUDIT.md', 'UX-1 | high | a | b | c | d | e | open | -\n', 'UX-1 | high | a | b | c | d | e | accepted | owner: Omar: leave it\n'), true);
     assert.equal(changed('UI-ROUNDS.md', 'repair: 1 | d | c | x | - | R1\n', 'repair: 1 | d | c | x | - | R1\nrepair: 2 | d | c | x | - | R1\n'), false);
     assert.equal(changed('UI-ROUNDS.md', 'repair: 1 | d | c | x | - | R1\n', 'repair: 1 | d | c | x | - | R1\nyes: d | c\n'), true);
     assert.equal(changed('UI-ROUNDS.md', '', 'repair: 3 | d | c | x | Omar: go on | R1\n'), true);
     assert.equal(changed('UI-ROUNDS.md', 'repair: 1 | d | c | x | - | R1\n', '# none\n'), true, 'a round taken away gives one more');
+    assert.equal(changed('UI-ROUNDS.md', 'yes: d | c\nrepair: 1 | d | c | x | - | R1\n', 'yes: d | c\nrepair: 1 | d | c | x | - | R1\nyes: d | c\n'), true, 'the same yes a second time');
+    assert.equal(changed('UI-ROUNDS.md', 'yes: d | c\nrepair: 1 | d | c | x | - | R1\n', 'repair: 1 | d | c | x | - | R1\nyes: d | c\n'), true, 'moved behind it');
     assert.equal(changed('UI-CHECK.md', '---\nstatus: failed\n---\n- the skip link has no name\n', '---\nstatus: passed\n---\n- the skip link is skipped\n'), false);
     assert.equal(changed('UI-CHECK.md', '---\nstatus: failed\n---\n', '---\nstatus: skipped\n---\n'), true);
   } finally {
@@ -907,6 +912,21 @@ test('gsdt-ui repair --by is the owner\'s: a job cannot give itself a round', ()
   const r = spawnSync(process.execPath, [path.resolve('src/launch.mjs'), 'ui', 'repair', '1', '--by', 'the owner: go on'], { cwd: tmpdir(), env: { ...process.env, GSDT_JOB: '003-ui-look' }, encoding: 'utf8' });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /only the owner says this/);
+});
+
+test('aboutHash: an accepted line of the owner test is that result, and not the others', () => {
+  const pd = tmp();
+  try {
+    const put = (saw1: string, saw2: string, owner: { id: string; text: string }[] = []): string => {
+      writeFileSync(`${pd}/01-ACCEPTANCE.md`, acceptText({ n: '1', p: '01', reviewer: 'codex', status: 'failed', capture: 'c', code: 'x', spec: 's', read: 'r', date: '2026-01-01', results: [{ id: 'A1', verdict: 'fail', name: 'n', saw: saw1, picture: '' }, { id: 'A2', verdict: 'fail', name: 'n', saw: saw2, picture: '' }], owner }));
+      return aboutHash(pd, ['01-ACCEPTANCE.md#A1']);
+    };
+    const was = put('too small', 'x');
+    assert.equal(put('too small', 'y', [{ id: 'A2', text: 'accepted' }]), was);
+    assert.notEqual(put('the sum is wrong', 'x'), was);
+  } finally {
+    rmSync(pd, { recursive: true, force: true });
+  }
 });
 
 test('questionText: a choice that is written down as the owner\'s yes says so, whatever the job calls it', () => {
@@ -946,7 +966,8 @@ let shut=false;try{fs.writeFileSync(${JSON.stringify(`${main}/x`)},'x')}catch{sh
 fs.writeFileSync('out.json',JSON.stringify({out,shut,who:process.env.WHO}));process.exit(7)`);
     const env = { PATH: `${bin}:${process.env.PATH ?? ''}`, HOME: b.state };
     writeFileSync(`${dir}/accept.json`, JSON.stringify({ own: `${b.state}/room`, main, wt: b.wt, argv: [process.execPath, `${b.wt}/ask.mjs`], env: { WHO: 'omar', CURL_HOME: b.wt } }));
-    const code = await acceptBoxed(dir, env);
+    // as the watcher starts it: the program itself, with its own environment
+    const code = spawnSync(process.execPath, [path.resolve('src/launch.mjs'), 'foreman', '--accept', dir], { env, encoding: 'utf8' }).status;
     const got = JSON.parse(readFileSync(`${b.wt}/out.json`, 'utf8')) as { shut: boolean; who: string; out: Record<string, unknown>[] };
     assert.equal(code, 7);
     assert.deepEqual([got.shut, got.who], [true, 'omar']);

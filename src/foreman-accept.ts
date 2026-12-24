@@ -27,7 +27,8 @@ function odd(dir: string): string {
 }
 
 /** `<dir>`: box.sb (the sandbox), t/ (its temporary folder, the only part it may write), r/ (the answers) */
-export async function acceptBoxed(dir0: string, env: Record<string, string>): Promise<number> {
+export async function acceptBoxed(dir0: string, given: Record<string, string>): Promise<number> {
+  const env = { ...given }; // it may be process.env itself, which is emptied below
   const dir = realpathSync(dir0), ask = readJson<AcceptBoxed>(`${dir}/accept.json`);
   if (ask === null) return 64;
   const asks = `${dir}/t/reviews`, answers = `${dir}/r`, sb = ['-f', `${dir}/box.sb`];

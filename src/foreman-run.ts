@@ -1,7 +1,7 @@
 // src/foreman-run.ts — gsdt-foreman's loop: ask gsdt-flow-next, do one thing, look at what it left, ask again.
 // docs/plan-foreman-part1.md. Decisions: src/foreman.ts. Tests: tests/node/foreman.test.ts.
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { parse as parseLimit } from './codex-wait.ts';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -10,12 +10,13 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir } from './common.ts';
-import { JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
+import { JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, leaveKey, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { boxProblem } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
+import type { Given } from './foreman-limits.ts';
 import { allRefs, cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedPlaces, managedProblem, movedRefs, movedRemote, ownEnv, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
 import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, openSet, publish, questionText, readJson, saveQuestions, sets, stateDir, waiting } from './questions.ts';
@@ -265,9 +266,16 @@ export async function runForeman(o: RunAsk): Promise<number> {
     }
   }
 
-  /** ids of all answers of the owner on this phase */
-  function answered(): string[] {
-    return sets(dir).flatMap((s) => s.questions.map((q) => q.id)).filter((id) => answerOf(dir, id) !== null);
+  /** the findings the owner said may stay as they are, with the answer that says it */
+  function answered(): Given[] {
+    return sets(dir).flatMap((s) => s.questions).flatMap((q) => { const a = answerOf(dir, q.id), key = a === null ? '' : leaveKey(q.options[a.choice - 1]?.records); return key === '' ? [] : [{ id: q.id, key }]; });
+  }
+  /** Commands that write for the owner run outside every sandbox, and a job may have left a link where they write. */
+  function noLinks(): void {
+    const odd = (d: string): string => readdirSync(d, { withFileTypes: true }).map((e) => (e.isSymbolicLink() ? `${d}/${e.name}` : e.isDirectory() ? odd(`${d}/${e.name}`) : '')).find((x) => x !== '') ?? '';
+    const way = path.relative(top, pd).split(path.sep).map((_, i, all) => path.join(top, ...all.slice(0, i + 1))).find((d) => lstatSync(d).isSymbolicLink());
+    const bad = way ?? odd(pd);
+    if (bad !== '') halt(`${path.relative(top, bad)} is a link: nothing of yours is written through it. Look where it leads and remove it`);
   }
 
   /** the findings of the review as gsdt-plan numbers them */
@@ -289,11 +297,12 @@ export async function runForeman(o: RunAsk): Promise<number> {
 
   /** what a late step has to know beside its own text (docs/plan-foreman-part2.md) */
   function lateWords(browser: boolean): string {
-    return `\n\nThis step comes after the build.${browser ? ` These need a browser or the reviewer and cannot start in your sandbox either; ask for them, with a timeout of 600000: \`gsdt-foreman tool gsdt-ui check ${n}\`, \`gsdt-foreman tool gsdt-ui walk <file.md>\`, \`gsdt-foreman tool gsdt-accept run ${n}\`, and \`gsdt-foreman tool browser <script.mjs> [arguments]\` for a Playwright script of yours in this worktree (PLAYWRIGHT_MODULE is set in it; delete the script afterwards). Variables they need go before the name: \`gsdt-foreman tool NAME=value gsdt-ui check ${n}\`. Start the app yourself first, in the background, at the address ${p}-LAYOUT.md names, and end it when you are done. A long one answers "still runs" with the command to wait on; a walk leaves its report in .gsdt-walk/.` : ' No browser can run for you: what needs one is result "blocked".'} Where a skill wants the owner's yes or their word for one more round, do not run the command: result "question", and put "records" on the option that is this yes: screens_agreed (gsdt-ui agree), repair_round (gsdt-ui repair --by) or accept_fail:<A-id> (gsdt-accept overrule; one question for each line). After the answer it is written down for you. An exception of the owner in ${p}-UI-LOOK.md or ${p}-UX-AUDIT.md needs their answer to a question about just that, and its id: \`owner: the owner (<id of the answer>): <their words>\`; without the id the run is stopped. What only a person can check (another program, a device, a screen reader) is one question for all of it: they check now, or it is written down as open, by hand, later; never write it down as passed.`;
+    return `\n\nThis step comes after the build.${browser ? ` These need a browser or the reviewer and cannot start in your sandbox either; ask for them, with a timeout of 600000: \`gsdt-foreman tool gsdt-ui check ${n}\`, \`gsdt-foreman tool gsdt-ui walk <file.md>\`, \`gsdt-foreman tool gsdt-accept run ${n}\`, and \`gsdt-foreman tool browser <script.mjs> [arguments]\` for a Playwright script of yours in this worktree (PLAYWRIGHT_MODULE is set in it; delete the script afterwards). Variables they need go before the name: \`gsdt-foreman tool NAME=value gsdt-ui check ${n}\`. Start the app yourself first, in the background, at the address ${p}-LAYOUT.md names, and end it when you are done. A long one answers "still runs" with the command to wait on; a walk leaves its report in .gsdt-walk/.` : ' No browser can run for you: what needs one is result "blocked".'} Where a skill wants the owner's yes or their word for one more round, do not run the command: result "question", and put "records" on the option that is this yes: screens_agreed (gsdt-ui agree), repair_round (gsdt-ui repair --by) or accept_fail:<A-id> (gsdt-accept overrule; one question for each line). After the answer it is written down for you. A finding that may stay as it is (${p}-UI-LOOK.md, ${p}-UX-AUDIT.md) is a question by itself too, with leave:<R4, Q2 or UX-1>; you write that one yourself after the answer, with its id: \`owner: the owner (<id of the answer>): <their words>\`; without the id the run is stopped. What only a person can check (another program, a device, a screen reader) is one question for all of it: they check now, or it is written down as open, by hand, later; never write it down as passed.`;
   }
 
   /** The question about the screens: with the pictures, and what was found and put off. */
   function askScreens(flow: string, over: string[]): QuestionSet {
+    noLinks();
     const [cmd, args] = selfArgv('ui', ['sheet', n]);
     const r = spawnSyncX(cmd, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
     const sheet = chomp(r.stdout).split('\n').at(-1) ?? '';
@@ -312,18 +321,19 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
   function notWritten(id: string): string {
     const why = sets(dir).filter((s) => s.questions.some((q) => q.id === id)).map((s) => closedWhy(dir, s.id) ?? '').find((x) => x.startsWith('it could not be written down'));
-    return why === undefined ? '' : `\n  (${why})`;
+    return why === undefined ? '' : `\n  This answer does NOT hold: ${why}`;
   }
 
   /** Writes down each yes the owner gave and nobody wrote down yet. A crash at any place: the next start does what is missing, and nothing twice. */
   function recordYes(): void {
-    for (const s of sets(dir)) {
-      if (closedWhy(dir, s.id) !== null || aboutSet(s) !== s.about || (s.shown !== undefined && s.shown !== shownNow())) continue;
+    next: for (const s of sets(dir)) {
+      if (closedWhy(dir, s.id) !== null || aboutSet(s) !== s.about || (s.step === 'ui-approve' && s.shown !== shownNow())) continue;
       const picks = s.questions.flatMap((q) => { const a = answerOf(dir, q.id), k = a === null ? undefined : q.options[a.choice - 1]?.records; return a === null || k === undefined ? [] : [{ a, k }]; });
       if (picks.length === 0 || s.questions.some((q) => answerOf(dir, q.id) === null)) continue;
       for (const { a, k } of picks) {
         const what = recordOf(k);
-        if (what === null) continue;
+        if (what === null || what.cmd === null) continue;
+        noLinks();
         const files = what.files.map((x) => `${pd}/${p}-${x}`), mark = `(gsdt-foreman ${a.id})`;
         if (chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', `--grep=${mark}`]).stdout) !== '') continue; // killed after its commit
         if (!files.some((f) => isFile(f) && readFileSync(f, 'utf8').includes(`(${a.id})`))) { // else killed before its commit
@@ -335,7 +345,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
             if (k === 'screens_approved' && !/changed since it was shown/.test(why)) halt(`${what.says} could not be written down: ${why}`);
             closeSet(dir, s.id, `it could not be written down: ${why}`);
             say(`• not written down: ${what.says}: ${why}`);
-            return;
+            continue next;
           }
         }
         commitOwn(files, `docs(${p}): ${what.says.replace(/\byour\b/, "the owner's").replace(/^that you accept/, 'the owner accepts')} ${mark}`);

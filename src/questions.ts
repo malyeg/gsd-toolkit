@@ -7,6 +7,8 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { linkSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { sessionsDir } from './sessions.ts';
+import { acceptParse } from './accept.ts';
+import { isFile } from './common.ts';
 import { recordOf } from './foreman.ts';
 import { normalizePath } from './spawn.ts';
 
@@ -59,6 +61,11 @@ export function aboutHash(pd: string, over?: string[]): string {
     names = over !== undefined ? readdirSync(pd).filter((n) => over.includes(n)).sort() : readdirSync(pd).filter((n) => /-PLAN\.md$|-REVIEWS\.md$/.test(n)).sort();
   } catch {
     // no folder: about nothing
+  }
+  // <file>#A3: that one result of the owner test, with what it was judged on
+  for (const [f = '', id = ''] of (over ?? []).filter((x) => x.includes('#')).map((x) => x.split('#'))) {
+    const file = path.join(pd, f), d = isFile(file) ? acceptParse(readFileSync(file, 'utf8')) : null;
+    h.update(`${f}#${id}\0${JSON.stringify([d?.results.find((r) => r.id === id) ?? null, d?.walks?.find((w) => w.id === id) ?? null])}`);
   }
   for (const n of names) h.update(`${n}\0`).update(createHash('sha256').update(readFileSync(path.join(pd, n))).digest());
   return h.digest('hex');

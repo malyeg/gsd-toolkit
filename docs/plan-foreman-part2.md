@@ -134,4 +134,5 @@ Open for 2a:
 - [x] The report's "not tested" part (UAT items, findings put off; still missing: the owner test's unclear lines). The film is not built: the foreman stops there as "ready to finish, the video is not made"
 - [x] Doctor and docs/providers.md: `foreman_until`; HELP text. Open: docs/features.md
 - [x] One Codex review: no-go with 14 points, all real, all mended with a test that failed first
-- [ ] The confirm round, then the real run from a copy of the built phase 8 (`~/projects/fake-trial/foreman/run2`)
+- [x] The confirm round: 10 of 14 solved, 4 partly, 4 new faults (no-go). All mended with tests; no third round (one was allowed)
+- [ ] The real run from the built phase 8 (`~/projects/fake-trial/foreman/run2`)
