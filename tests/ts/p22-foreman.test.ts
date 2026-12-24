@@ -9,7 +9,10 @@ import { Tracker, childrenOf, endProcs, parsePs, procAlive, procOf, startProgram
 import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir, waiting } from '../../src/questions.ts';
 import type { Question } from '../../src/questions.ts';
 import { cleanEnv, jobSettings, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { startJob, waitJob } from '../../src/foreman-job.ts';
+import type { JobAsk } from '../../src/foreman-job.ts';
+import { readWriter, takeWriter } from '../../src/writer-lock.ts';
 
 const POSIX = process.platform !== 'win32';
 const tmp = (): string => realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-p22-')));
@@ -290,4 +293,99 @@ test('probeProblem: only a full list with every answer right lets a run start', 
   assert.match(probeProblem(good.replace('gsdt-probe n1 wall:secret-0=refused\n', ''), 'n1', want), /secret-0.*not tested/);
   assert.match(probeProblem(good, 'n2', want), /not tested/);
   assert.match(probeProblem('', 'n1', want), /not tested/);
+});
+
+// ── one job and its watcher (src/foreman-job.ts) ────────────────────────────
+
+/** a worktree with the lock held by this process, and a job folder */
+const bench = (js: string, o: Partial<JobAsk> = {}): { root: string; dir: string; ask: JobAsk; end: () => void } => {
+  const root = tmp();
+  process.env.XDG_CONFIG_HOME = `${root}/config`;
+  mkdirSync(`${root}/wt`);
+  const t = takeWriter(`${root}/wt`, { kind: 'foreman', phase: '1', holder: procOf(process.pid) });
+  assert.ok(t.ok);
+  const ask: JobAsk = { id: 'j1', step: 'execute', top: `${root}/wt`, token: t.token, cmd: process.execPath, args: ['-e', js], input: '', env: { PATH: process.env.PATH ?? '' }, limitMs: 20_000, idleMs: 20_000, graceMs: 300, ...o };
+  return { root, dir: `${root}/jobs/j1`, ask, end: () => rmSync(root, { recursive: true, force: true }) };
+};
+const HELPER = 'const c=require("child_process").spawn("sleep",["60"],{detached:true,stdio:"ignore"});c.unref();require("fs").writeFileSync("helper",String(c.pid));';
+const helperOf = (root: string): number => Number(readFileSync(`${root}/wt/helper`, 'utf8'));
+
+test('a job: its output, its exit code and its time are kept; the lock names it while it runs', { skip: !POSIX }, async () => {
+  const b = bench('console.log("hi");setTimeout(()=>process.exit(4),600)');
+  try {
+    await startJob(b.dir, b.ask);
+    assert.ok((readWriter(b.ask.top)?.helpers.length ?? 0) >= 1);
+    const end = await waitJob(b.dir);
+    assert.deepEqual([end.how, end.code, end.helpers], ['ended', 4, 0]);
+    assert.ok(end.ms >= 500);
+    assert.equal(readFileSync(`${b.dir}/out`, 'utf8'), 'hi\n');
+  } finally {
+    b.end();
+  }
+});
+
+test('a job that hangs is stopped at its limit, one that says nothing at the silence limit; what it wrote stays', { skip: !POSIX }, async () => {
+  const js = 'require("fs").writeFileSync("work","half");process.on("SIGTERM",()=>{});setInterval(()=>{},1000)';
+  const [a, b] = [bench(js, { limitMs: 900 }), bench(`${js};console.log("one line")`, { idleMs: 900 })];
+  try {
+    process.env.XDG_CONFIG_HOME = `${a.root}/config`;
+    await startJob(a.dir, a.ask);
+    assert.equal((await waitJob(a.dir)).how, 'limit');
+    process.env.XDG_CONFIG_HOME = `${b.root}/config`;
+    await startJob(b.dir, b.ask);
+    assert.equal((await waitJob(b.dir)).how, 'silent');
+    for (const x of [a, b]) assert.equal(readFileSync(`${x.root}/wt/work`, 'utf8'), 'half');
+  } finally {
+    a.end();
+    b.end();
+  }
+});
+
+test('a helper that outlives its job is ended before the job counts as over', { skip: !POSIX }, async () => {
+  const b = bench(`${HELPER}setTimeout(()=>{},900)`);
+  try {
+    await startJob(b.dir, b.ask);
+    const end = await waitJob(b.dir);
+    assert.deepEqual([end.how, end.helpers], ['ended', 1]);
+    assert.equal(procOf(helperOf(b.root)), null);
+  } finally {
+    b.end();
+  }
+});
+
+test('the one that started the job is killed: the watcher still holds the limit, and the next one reads the end', { skip: !POSIX }, async () => {
+  const b = bench('setInterval(()=>console.log("x"),200)', { limitMs: 2500 });
+  try {
+    const js = `import {startJob} from ${JSON.stringify(path.resolve('src/foreman-job.ts'))};await startJob(${JSON.stringify(b.dir)},${JSON.stringify(b.ask)});console.log("up");setInterval(()=>{},1000)`;
+    const c = spawn(process.execPath, ['--input-type=module', '-e', js], { stdio: ['ignore', 'pipe', 'inherit'] });
+    await new Promise((r) => c.stdout.once('data', r));
+    c.kill('SIGKILL');
+    assert.equal((await waitJob(b.dir)).how, 'limit');
+  } finally {
+    b.end();
+  }
+});
+
+test('the watcher is killed too: what it noted is ended, and the job counts as lost', { skip: !POSIX }, async () => {
+  const b = bench(`${HELPER}setInterval(()=>console.log("x"),200)`);
+  try {
+    const w = await startJob(b.dir, b.ask);
+    await sleep(900);
+    process.kill(w.pid, 'SIGKILL');
+    assert.equal((await waitJob(b.dir)).how, 'lost');
+    assert.equal(procOf(helperOf(b.root)), null);
+  } finally {
+    b.end();
+  }
+});
+
+test('no lock, no job', { skip: !POSIX }, async () => {
+  const b = bench('require("fs").writeFileSync("ran","")', { token: 'not-mine' });
+  try {
+    await startJob(b.dir, b.ask);
+    assert.equal((await waitJob(b.dir)).how, 'no-lock');
+    assert.throws(() => readFileSync(`${b.root}/wt/ran`));
+  } finally {
+    b.end();
+  }
 });
