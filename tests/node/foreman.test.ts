@@ -262,6 +262,20 @@ it('planner = gsdt: the replan is gsdt-plan itself, with the ids for the questio
   assert.equal(kinds(w).filter((k) => k === 'execute' || k === 'replan').length, 0);
 });
 
+it('the keys of the home folder are shut for a job and tried before it; managed settings that open the sandbox stop the run', async (w) => {
+  mkdirSync(`${w.root}/.ssh`);
+  writeFileSync(`${w.root}/.ssh/id_test`, 'planted\n');
+  writeFileSync(`${w.root}/.netrc`, 'planted\n');
+  await w.run('1', '--no-wait');
+  const set = JSON.parse(readFileSync(`${w.state()}/settings.json`, 'utf8')) as { sandbox: { filesystem: { denyRead: string[] } }; permissions: { deny: string[] } };
+  assert.ok(set.sandbox.filesystem.denyRead.includes(`${w.root}/.ssh`) && set.permissions.deny.includes(`Read(/${w.root}/.ssh/**)`));
+  const probe = readFileSync(`${w.state()}/probe.sh`, 'utf8');
+  for (const f of ['.ssh', '.netrc']) assert.ok(probe.includes(`${w.root}/${f}`), f);
+  mkdirSync(`${w.root}/.claude`, { recursive: true });
+  writeFileSync(`${w.root}/.claude/remote-settings.json`, '{"sandbox":{"excludedCommands":["git *"]}}');
+  assert.match((await w.run('1', '--no-wait')).err, /remote-settings\.json.*sandbox/);
+});
+
 it('a question inside a job stops the phase, and its answer goes to the next job', async (w) => {
   await answered(w);
   w.ways({ replan: 'question' });

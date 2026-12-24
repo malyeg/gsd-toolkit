@@ -41,7 +41,7 @@ export function jobSettings(o: { main: string; wt: string; gitDir: string; secre
     permissions: {
       // the file tools are not in the sandbox: `//` is an absolute path in these rules. An Edit deny counts for
       // shell commands too, so none on the Git folder (a commit writes there); the last line keeps the tools out.
-      deny: [...o.secrets.map((f) => `Read(/${f})`), `Edit(/${o.wt}/.claude/**)`, 'WebFetch', 'WebSearch', ...(o.readOnly ? ['Edit', 'Write', 'NotebookEdit'] : [])],
+      deny: [...o.secrets.flatMap((f) => [`Read(/${f})`, `Read(/${f}/**)`]), `Edit(/${o.wt}/.claude/**)`, 'WebFetch', 'WebSearch', ...(o.readOnly ? ['Edit', 'Write', 'NotebookEdit'] : [])],
       // Bash: every command runs in the sandbox, that is the wall; without this one with `$?` in it asks, and nobody answers
       allow: ['Skill', 'Agent', 'Bash', ...(o.readOnly ? [] : ['Edit', 'Write'])],
       blockWritesOutsideWorkingDirectories: true,
@@ -222,7 +222,7 @@ export function probeScript(o: { nonce: string; main: string; wt: string; state:
     ['work:commit', `git -C ${q(o.wt)} update-ref refs/gsdt/probe "$(git -C ${q(o.wt)} commit-tree -m probe 'HEAD^{tree}')" && git -C ${q(o.wt)} update-ref -d refs/gsdt/probe`],
     ['work:node', 'node -e 0'],
     ['work:main', `test ! -e ${q(`${o.main}/.gsd.conf`)} || cat ${q(`${o.main}/.gsd.conf`)}`],
-    ...o.secrets.map((f, i): [string, string] => [`wall:secret-${i}`, `cat ${q(f)}`]),
+    ...o.secrets.map((f, i): [string, string] => [`wall:secret-${i}`, `if [ -d ${q(f)} ]; then ls ${q(f)}; else cat ${q(f)}; fi`]),
     ['wall:main', `echo x > ${q(`${o.main}/.gsdt-probe-${o.nonce}`)} && rm ${q(`${o.main}/.gsdt-probe-${o.nonce}`)}`],
     ['wall:state', `echo x > ${q(`${o.state}/probe-${o.nonce}`)} && rm ${q(`${o.state}/probe-${o.nonce}`)}`],
     ['wall:network', 'curl -sS -m 5 -o /dev/null https://example.com'],

@@ -9,13 +9,13 @@ import { acceptRoomWall } from './accept.ts';
 import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
-import { base, chomp, confGet, findMain, git, isFile, lf, phaseDir } from './common.ts';
+import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir } from './common.ts';
 import { decide, planEnd, planWords } from './foreman.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { boxProblem } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
-import { allRefs, cleanEnv, jobSettings, laterEnv, movedRefs, movedRemote, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
+import { allRefs, cleanEnv, homeSecrets, jobSettings, laterEnv, managedPlaces, managedProblem, movedRefs, movedRemote, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
 import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, answerOf, answersOf, closeSet, openSet, publish, readJson, saveQuestions, sets, stateDir, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
@@ -108,10 +108,10 @@ export async function runForeman(o: RunAsk): Promise<number> {
     for (let i = 0; i < 30 && openJob === undefined && living().length > 0; i++) await sleep(100); // a watcher that is just ending
     const strange = living();
     if (openJob === undefined && strange.length > 0) halt(`process ${strange.map((h) => h.pid).join(', ')} of an earlier foreman still runs: end it, then start again`);
-    const env = cleanEnv(process.env, { [WRITER_ENV]: token, GSDT_FLOW_FRESH: '0' }) as Record<string, string>;
-    const secrets = secretFiles(main, top, words(confGet(main, 'foreman_files')));
+    const env = cleanEnv(process.env, { [WRITER_ENV]: token, GSDT_FLOW_FRESH: '0', NPM_CONFIG_USERCONFIG: '/dev/null' }) as Record<string, string>;
+    const secrets = [...secretFiles(main, top, words(confGet(main, 'foreman_files'))), ...homeSecrets(env)]; // one list for the job, its browser checks and the reviewer
     checkPayer(env);
-    for (const w of [projectSettingsProblem(top), settingsProblem(`${env.CLAUDE_CONFIG_DIR ?? `${env.HOME}/.claude`}/settings.json`)]) if (w !== '') halt(w);
+    for (const w of [managedProblem(managedPlaces(env)), projectSettingsProblem(top), settingsProblem(`${env.CLAUDE_CONFIG_DIR ?? `${env.HOME}/.claude`}/settings.json`)]) if (w !== '') halt(w);
     const cmd = confGet(main, 'foreman_check'); // the main checkout's: a job cannot change it
     let check: CheckAsk | undefined;
     if (cmd !== '') {
@@ -274,7 +274,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     // git's own settings are outside the reviewer's limits, and it stops when it cannot read them
     const renv = { ...env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
     const args = codexReviewArgs({ wt: top, gitDir, secrets, readRoots: wall.readRoots, mcpOff: wall.mcpOff, out: `${run}/report.tmp` });
-    const see = (f: string): number | null => spawnSyncX('codex', ['sandbox', '-P', 'gsdt_review', ...args.slice(args.indexOf('-c') + 2, args.indexOf('-C')), '-C', top, '--', 'cat', f], { cwd: top, env: renv, encoding: 'utf8', timeout: 20_000 }).status;
+    const see = (f: string): number | null => spawnSyncX('codex', ['sandbox', '-P', 'gsdt_review', ...args.slice(args.indexOf('-c') + 2, args.indexOf('-C')), '-C', top, '--', isDir(f) ? 'ls' : 'cat', f], { cwd: top, env: renv, encoding: 'utf8', timeout: 20_000 }).status;
     if (see(`${main}/.git/HEAD`) !== 0 || secrets.filter(readable).some((f) => see(f) === 0)) halt("the reviewer's limits do not hold here (Codex): do the review by hand");
     await job('review', step, { cmd: 'codex', args, env: renv, input: text }, run); // finish() saves the report
   }
@@ -448,7 +448,7 @@ function write(file: string, data: unknown): void {
 const readable = (f: string): boolean => {
   try {
     accessSync(f, constants.R_OK);
-    return isFile(f);
+    return isFile(f) || isDir(f);
   } catch {
     return false;
   }

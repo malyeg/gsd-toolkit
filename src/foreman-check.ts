@@ -70,7 +70,7 @@ export function boxProblem(o: Omit<CheckAsk, 'asks' | 'cmd'> & { main: string; s
   const tries: [string, string, boolean][] = [
     ['work:write', `echo x > ${q(`${o.wt}/${name}`)} && rm ${q(`${o.wt}/${name}`)}`, true],
     ['work:localhost', `${q(process.execPath)} -e ${q('const s=require("net").createServer(c=>c.end()).listen(0,"127.0.0.1",()=>require("net").connect(s.address().port,"127.0.0.1").on("connect",()=>process.exit(0)).on("error",()=>process.exit(1)))')}`, true],
-    ...ask.map((f, i): [string, string, boolean] => [`wall:secret-${i}`, `cat ${q(f)}`, false]),
+    ...ask.map((f, i): [string, string, boolean] => [`wall:secret-${i}`, `if [ -d ${q(f)} ]; then ls ${q(f)}; else cat ${q(f)}; fi`, false]),
     ['wall:main', `echo x > ${q(`${o.main}/${name}`)}`, false], ['wall:state', `echo x > ${q(`${o.state}/${name}`)}`, false],
     ...o.closed.filter((f) => existsSync(f)).map((f, i): [string, string, boolean] => [`wall:closed-${i}`, `if [ -d ${q(f)} ]; then echo x > ${q(`${f}/${name}`)}; else : >> ${q(f)}; fi`, false]),
     ['wall:network', net('1.1.1.1', '443'), false], ['wall:services', '/usr/bin/security list-keychains', false],
