@@ -934,8 +934,9 @@ export function roadmapWithPlans(text: string, n: string, plans: { file: string;
 
 /**
  * The findings of a REVIEWS.md, numbered here (`F1` …) so that code can see each one answered: the rows of
- * the table where they were checked against the plans; else the bullets that start with a severity; else
- * the whole review as one.
+ * the table where they were checked against the plans; else the bullets that start with a severity, or the
+ * headings that do (Codex writes "#### 1. HIGH — …") with the text under them, whichever are more; else the
+ * whole review as one.
  */
 export function reviewFindings(text: string): Finding[] {
   const body = lf(text).replace(/^---\n[\s\S]*?\n---\n/, '');
@@ -952,7 +953,24 @@ export function reviewFindings(text: string): Finding[] {
     else if (on && /^\s+\S/.test(l)) (out[out.length - 1] as Finding).text = flat(`${(out[out.length - 1] as Finding).text} ${l}`);
     on = m !== null || (on && /^\s+\S/.test(l));
   }
+  const heads = headFindings(body);
+  if (heads.length > out.length) return heads;
   return out.length > 0 ? out : [{ id: 'F1', severity: '', text: flat(body).slice(0, 3000) }];
+}
+
+function headFindings(body: string): Finding[] {
+  const out: { severity: string; depth: number; lines: string[] }[] = [];
+  let on: (typeof out)[number] | null = null;
+  for (const l of body.split('\n')) {
+    const h = /^(#{2,6})\s+(.*)$/.exec(l), depth = h?.[1]?.length ?? 0;
+    if (h === null || (on !== null && depth > on.depth)) on?.lines.push(h?.[2] ?? l);
+    else {
+      const m = /^(?:\d+[.)]\s*)?(?:[*_]*[[(](BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)[\])][*_]*\s*[:—–-]*|[*_]*(BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)[*_]*\s*[:—–-])\s*(\S.*)$/i.exec(h[2] ?? '');
+      on = m === null ? null : { severity: (m[1] ?? m[2] ?? '').toUpperCase(), depth, lines: [m[3] ?? ''] };
+      if (on !== null) out.push(on);
+    }
+  }
+  return out.map((f, i) => ({ id: `F${i + 1}`, severity: f.severity, text: flat(f.lines.join('\n').replace(/\*\*/g, '')).slice(0, 3000) }));
 }
 
 // ── the prompts ─────────────────────────────────────────────────────────────

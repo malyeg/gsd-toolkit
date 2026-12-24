@@ -393,6 +393,18 @@ test('roadmapWithPlans: only the Plans of that phase change, and a second run re
   assert.match(roadmapWithPlans(ROADMAP.replace(/\n/g, '\r\n'), '2', l1)!, /- \[ \] 02-02-PLAN\.md — Two\r\n/);
 });
 
+test('reviewFindings: a heading with a severity is a finding with the text under it', () => {
+  const review = '# Review\n\n**Risk: HIGH** — revise.\n\n### Concerns\n\n#### 1. HIGH — An older redraw cancels a download\n\n`a.ts:71`\n\n1. Sara deletes a bill.\n2. Omar presses.\n\n**Smallest correction:** keep the order.\n\n#### 2) [LOW] The filename rule\n\nFix the line.\n\n### Additional coverage\n\n- **Round-trip:** save it again.\n\n### Verdict\n\nRevise.\n';
+  const f = reviewFindings(review);
+  assert.deepEqual(f.map((x) => [x.id, x.severity]), [['F1', 'HIGH'], ['F2', 'LOW']]);
+  assert.match(f[0]!.text, /^An older redraw cancels a download .*Omar presses.*keep the order\.$/);
+  assert.match(f[1]!.text, /^The filename rule Fix the line\.$/);
+  // a heading over a list of findings is no finding: the list counts
+  assert.deepEqual(reviewFindings('### HIGH: plan 01\n\n- HIGH: no test for zero\n- LOW: a name\n').map((x) => x.text), ['no test for zero', 'a name']);
+  assert.equal(reviewFindings('### High level view\n\nIt breaks when the price is zero.\n').length, 1);
+  assert.equal(reviewFindings('### High level view\n\nIt breaks when the price is zero.\n')[0]!.severity, '');
+});
+
 test('reviewFindings: the checked table wins; else the severity bullets; else the whole review', () => {
   const table = '## Claude Review\n\n- **MEDIUM: raw words.** x\n\n## Findings checked against the plans\n\n| Finding | Assessment | Proposed response |\n|---|---|---|\n| R1. Test order | Confirmed. | Move the tests |\n| R2. Wording | Wrong. | Keep |\n';
   assert.deepEqual(reviewFindings(table).map((f) => f.id), ['F1', 'F2']);
