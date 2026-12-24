@@ -9,6 +9,12 @@ becomes its release notes.
 
 ## Unreleased
 
+- **Our own planner, `gsdt-plan <N>` (experimental).** An extra command that
+  plans a phase instead of `/gsd-plan-phase`. The flow does not use it: it runs
+  only when you call it. In one build test on a small app, the second try
+  matched gsd-core's plan on the hidden check, in about a third of the time and
+  under half the cost; the first try lost. See
+  `docs/plan-planner-readers.md`.
 - **A late fix keeps what was agreed.** Every step that fixes a built phase
   (screen check, look, live audit, owner test, verify, code review, visual
   review, security) now prints the same rule: read the agreed lines about the

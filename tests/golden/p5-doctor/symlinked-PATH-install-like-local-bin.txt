@@ -146,6 +146,8 @@ rc=1
 -> <W>/pkg/bin/gsdt-notify
 ### ibin/gsdt-personas
 -> <W>/pkg/bin/gsdt-personas
+### ibin/gsdt-plan
+-> <W>/pkg/bin/gsdt-plan
 ### ibin/gsdt-planning-merge
 -> <W>/pkg/bin/gsdt-planning-merge
 ### ibin/gsdt-planning-repair
