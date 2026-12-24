@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, childrenOf, endProcs, parsePs, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
 import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir, waiting } from '../../src/questions.ts';
 import type { Question } from '../../src/questions.ts';
-import { cleanEnv, jobSettings, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
+import { homeSecrets, managedProblem, cleanEnv, jobSettings, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
 import { decide, planEnd, planWords } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
@@ -741,4 +741,30 @@ test('planEnd: what an exit of gsdt-plan means for the phase', () => {
   assert.equal(planEnd(1, 'no plan for phase 1: x', rec, 1000).result, 'failed');
   assert.equal(planEnd(3, 'still replan', rec, 1000).result, 'blocked', 'the owner is asked at once');
   assert.deepEqual(planEnd(1, "You've hit your weekly limit", null, 1000), { result: 'failed', said: "You've hit your weekly limit", until: 901_000, cost: null, tokens: null });
+});
+
+test('homeSecrets: the logins and keys in the home folder, one list for every sandbox; what is not there is named too', () => {
+  const l = homeSecrets({ HOME: '/h' });
+  for (const f of ['.ssh', '.aws', '.config/gsd/clickup.env', '.config/gh', '.npmrc', '.netrc', '.docker', '.gnupg', '.codex/auth.json', '.claude/.credentials.json', 'Library/Keychains', 'Library/Application Support/Google/Chrome']) assert.ok(l.includes(`/h/${f}`), f);
+  assert.ok(homeSecrets({ HOME: '/h', XDG_CONFIG_HOME: '/x', CODEX_HOME: '/c', CLAUDE_CONFIG_DIR: '/k' }).includes('/c/auth.json'));
+});
+
+test('managedProblem: a managed source that opens the sandbox, or cannot be read, stops the run', () => {
+  const root = tmp();
+  try {
+    mkdirSync(`${root}/managed-settings.d`);
+    const at = { dirs: [root], files: [`${root}/remote-settings.json`], plists: [] };
+    assert.equal(managedProblem(at), '');
+    writeFileSync(`${root}/managed-settings.json`, '{"permissions":{"deny":["Read(x)"]}}');
+    assert.equal(managedProblem(at), '');
+    for (const f of ['managed-settings.json', 'managed-settings.d/10-x.json', 'remote-settings.json']) {
+      for (const bad of ['{"sandbox":{"excludedCommands":["git *"]}}', '{"policyHelper":{"path":"/x"}}', '{nonsense']) {
+        writeFileSync(`${root}/${f}`, bad);
+        assert.match(managedProblem(at), new RegExp(f.split('/').at(-1) as string), `${f} ${bad}`);
+      }
+      writeFileSync(`${root}/${f}`, '{}');
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
