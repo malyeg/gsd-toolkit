@@ -109,7 +109,30 @@ The steps the flow names before `plan`: `study`, `draft`, `gap-review`, `approve
 `ui-agree`, then `plan`. All open questions of one step come together, each with its
 options and a pick. The board gets answer buttons (a secret for each start, a check of where a request
 comes from); chat and board write the same record, and the first answer counts.
-Written out when 2a is built.
+
+How each step goes (2026-12-24):
+
+| Step | Who | How |
+|---|---|---|
+| `study`, `draft`, `keep`, `ui-phase`, `design-validate` | A job | as the flow says; "what I understood" of the study is one question with its open points |
+| `gap-review` | Code | `gsdt-reqs review <N>` as a job's program (it asks Codex, so not in Claude's sandbox; `noLinks` first), then a job that answers the findings (the flow's `then=`) |
+| `approve` | A job asks, code writes | the job makes the sheet and returns all its questions together, the last one with `records: reqs_approved`. After the answers, code writes them under `## Your answers` of the sheet (question, words, date), runs `gsdt-reqs approve <N>` and commits. About: the draft, and the sheet without its answers part |
+| `stack` | the same | `records: stack_approved` → `gsdt-stack approve --by`; only the Foundation phase |
+| `discuss` | A job | one job, all open questions together; the next job writes `CONTEXT.md` with the answers |
+| `ui-decision` | A job reads what is written; if it is open, a question | `records: screens_yes` / `screens_no` → `gsdt-ui screens <N> yes|no --by` |
+| `design-system`, `layout` | A job | sketches as pictures in the worktree; the pick of a sketch, the jobs and their budgets are questions of one set |
+| `ui-agree` | as in 2a | |
+| `plan` | `gsdt-plan <N>` as the job's program with `planner = gsdt`, else a job | as `replan` in part 1 |
+
+The board: built. `gsdt-board` shows the questions with their choices, a field for own words and one
+button. The secret of each start is only in the link the command prints and opens (after `#`, so
+no server and no page source holds it): an AI job on this computer can fetch the page, but
+not answer. The server also checks the name it was called by, the page the request comes from, the content
+type and the size. Known: for the moment the browser is opened, the link stands in that program's
+command line. Seen in a real browser, wide and on a phone's width, light and dark.
+
+To build for 2b: `EARLY` in `src/foreman.ts` beside `LATE`, `foreman_from` is not needed (the flow names the
+step); the records above; answers written into the sheet by code; the words for early jobs; stub tests; docs.
 
 ## Not in part 2
 
