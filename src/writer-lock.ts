@@ -207,3 +207,23 @@ export function startOpened(top: string, pid: number): void {
   const token = process.env[WRITER_ENV] ?? '';
   if (p !== null && token !== '') setHelpers(top, token, [p]);
 }
+/** A new foreman goes on with the job of one that died: same token, new holder. false = somebody else was first. */
+export function adoptWriter(top: string, token: string, holder: Proc, env: NodeJS.ProcessEnv = process.env): boolean {
+  const file = writerFile(top, env);
+  const mutex = `${file}.clear`;
+  try {
+    mkdirSync(mutex);
+  } catch {
+    return false;
+  }
+  try {
+    const w = readWriter(top, env);
+    if (w === null || w.token !== token || w.kind !== 'foreman' || (w.holder !== null && lives(w.holder, psTable()))) return false;
+    const tmp = `${file}.${randomUUID()}`;
+    writeFileSync(tmp, `${JSON.stringify({ ...w, holder })}\n`, { mode: 0o600 });
+    renameSync(tmp, file);
+    return true;
+  } finally {
+    rmdirSync(mutex);
+  }
+}
