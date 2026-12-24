@@ -1,7 +1,7 @@
 // src/foreman-limits.ts — what a job of gsdt-foreman may do, the test that this really holds, and what is compared
 // after it. docs/plan-foreman-part1.md "Checked before building". Tests: tests/ts/p22-foreman.test.ts.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { chomp, git, isFile } from './common.ts';
 import { ENV_SAFE_PARTS, isEnvName } from './local-files.ts';
@@ -60,6 +60,45 @@ const insideOnly = (rule: string): boolean => {
   return at !== undefined && /^[\w.*]/.test(at) && !/^\w:/.test(at) && !at.split(/[\\/]/).includes('..');
 };
 
+/** Logins and keys in the home folder: shut in every sandbox of the foreman, one list for all of them. Also what is not there yet. */
+export function homeSecrets(env: NodeJS.ProcessEnv = process.env): string[] {
+  const h = env.HOME ?? '', x = env.XDG_CONFIG_HOME || `${h}/.config`, lib = `${h}/Library`, app = `${lib}/Application Support`;
+  return [
+    ...['.ssh', '.aws', '.azure', '.kube', '.docker', '.gnupg', '.npmrc', '.yarnrc.yml', '.pypirc', '.netrc', '.git-credentials', '.config/gcloud', '.mozilla', '.password-store'].map((f) => `${h}/${f}`),
+    ...['gsd/clickup.env', 'gh', 'git/credentials', 'op', 'google-chrome', 'chromium'].map((f) => `${x}/${f}`),
+    `${env.CODEX_HOME || `${h}/.codex`}/auth.json`, `${env.CLAUDE_CONFIG_DIR || `${h}/.claude`}/.credentials.json`, `${h}/.claude.json`,
+    ...['Keychains', 'Cookies', 'Safari', 'Containers/com.apple.Safari', 'Messages', 'Mail'].map((f) => `${lib}/${f}`),
+    ...['Google/Chrome', 'Chromium', 'Firefox', 'BraveSoftware', 'Microsoft Edge', 'Arc'].map((f) => `${app}/${f}`),
+  ];
+}
+
+/** Every managed place Claude reads, whatever --setting-sources says (code.claude.com/docs/en/managed-settings). */
+export type ManagedPlaces = { dirs: string[]; files: string[]; /** macOS preferences */ plists: string[] };
+export function managedPlaces(env: NodeJS.ProcessEnv = process.env): ManagedPlaces {
+  const mac = process.platform === 'darwin', plist = 'com.anthropic.claudecode.plist';
+  return {
+    dirs: [mac ? '/Library/Application Support/ClaudeCode' : '/etc/claude-code'], files: [`${env.CLAUDE_CONFIG_DIR || `${env.HOME ?? ''}/.claude`}/remote-settings.json`],
+    plists: mac ? [`/Library/Managed Preferences/${plist}`, `/Library/Managed Preferences/${env.USER ?? ''}/${plist}`] : [],
+  };
+}
+export function managedProblem(at: ManagedPlaces = managedPlaces()): string {
+  const files = [...at.files];
+  for (const d of at.dirs) {
+    files.push(`${d}/managed-settings.json`);
+    try {
+      if (existsSync(`${d}/managed-settings.d`)) files.push(...readdirSync(`${d}/managed-settings.d`).filter((f) => f.endsWith('.json')).sort().map((f) => `${d}/managed-settings.d/${f}`));
+    } catch {
+      return `${d}/managed-settings.d cannot be read`;
+    }
+  }
+  for (const f of files) {
+    const no = settingsProblem(f);
+    if (no !== '') return no;
+  }
+  const set = at.plists.find((f) => existsSync(f));
+  return set === undefined ? '' : `${set}: this Mac gives Claude managed settings, and the foreman cannot tell what they open`;
+}
+
 /** Lists of all settings files are merged, so another file can widen the sandbox. '' = none of it here. */
 export function settingsProblem(file: string): string {
   if (!isFile(file)) return '';
@@ -73,7 +112,7 @@ export function settingsProblem(file: string): string {
   const allow = Array.isArray(p.allow) ? p.allow.map(String) : [];
   const e = Object.keys((s.env ?? {}) as object);
   const bad = [
-    ...(s.sandbox !== undefined ? ['sandbox'] : []), ...(s.apiKeyHelper !== undefined ? ['apiKeyHelper'] : []),
+    ...(s.sandbox !== undefined ? ['sandbox'] : []), ...(s.apiKeyHelper !== undefined ? ['apiKeyHelper'] : []), ...(s.policyHelper !== undefined ? ['policyHelper'] : []),
     ...(p.additionalDirectories !== undefined ? ['permissions.additionalDirectories'] : []),
     ...allow.filter((r) => /^(Edit|Write|NotebookEdit|WebFetch)\(/.test(r) && !insideOnly(r)).map((r) => `permissions.allow ${r}`),
     ...e.filter((k) => /KEY|TOKEN|SECRET|BASE_URL|USE_(BEDROCK|VERTEX|FOUNDRY)/.test(k)).map((k) => `env.${k}`),
