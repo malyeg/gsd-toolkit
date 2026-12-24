@@ -488,7 +488,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     if (no !== '') [result, said] = ['failed', `the questions do not fit the findings: ${no}`];
     const yes = recordsProblem(form?.questions ?? [], was.step);
     if (yes !== '') [result, said] = ['failed', yes];
-    const asks = no === '' && yes === '' && caught.length === 0 && until === 0 ? (form?.questions ?? []) : [];
+    const asks = no === '' && yes === '' && caught.length === 0 && until === 0 ? (form?.questions ?? []).map((q) => (ids !== undefined ? q : { ...q, findings: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined })) })) : [];
     let asked = false;
     if (was.kind === 'prepare' && asks.length > 0) {
       if (openSet(dir, 'replan', aboutHash(pd)) === null) save('replan', ids === undefined ? asks : asks.map((q) => ({ ...q, names: Object.fromEntries((q.findings ?? []).map((f) => [f, ids[f] ?? ''])) })));

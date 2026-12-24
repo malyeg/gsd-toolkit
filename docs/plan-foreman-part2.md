@@ -159,3 +159,13 @@ Open for 2a:
 - [x] One Codex review: no-go with 14 points, all real, all mended with a test that failed first
 - [x] The confirm round: 10 of 14 solved, 4 partly, 4 new faults (no-go). All mended with tests; no third round (one was allowed)
 - [ ] The real run from the built phase 8 (`~/projects/fake-trial/foreman/run2`)
+
+## The real run of 2a (2026-12-24, phase 8 of the made-up project, kit b0e87ac)
+
+The questions were answered by the building session as the owner, not by the owner themselves.
+
+- `ui-check`, first job: 5.1 min. It started the app itself, asked for the check, found that a step
+  names a link shorter than it is, tried the longer name in a throwaway walk, and asked before
+  changing an agreed step. Answer: 1, the recommended one.
+- Fault: the question listed the check's lines as "goes into the plan". Mended: only the questions
+  about the review sort findings.

@@ -34,7 +34,7 @@ if(w==='hang'){fs.writeFileSync('half.txt','half');setInterval(()=>{},1000);retu
 if(w==='blocked'){say({type:'result',is_error:false,structured_output:{result:'blocked',said:'no browser in here',questions:[]}});process.exit(0)}
 if(w==='check'){fs.writeFileSync('checked.txt',require('child_process').spawnSync(process.execPath,[${JSON.stringify(PKG)}+'/src/launch.mjs','foreman','check','one two'],{encoding:'utf8'}).stdout)}
 if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'all good',questions:[]}});process.exit(0)}
-if(w==='round'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[{text:'One more round?',options:[{label:'Keep editing',effect:'one more try',records:'repair_round'},{label:'No',effect:'it stays'}],recommended:1},{...ANY,text:'Who tries the phone?'}]},total_cost_usd:0.1});process.exit(0)}
+if(w==='round'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[{text:'One more round?',options:[{label:'Keep editing',effect:'one more try',records:'repair_round'},{label:'No',effect:'it stays'}],recommended:1},{...ANY,text:'Who tries the phone?',findings:['C9 | T1']}]},total_cost_usd:0.1});process.exit(0)}
 if(w==='addplan'){fs.writeFileSync(pd+'01-02-PLAN.md','---\\nphase: 01\\nplan: 02\\ngap_closure: true\\n---\\n# gap\\n');git('add .');git('commit -qm gap')}
 if(w==='question'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});process.exit(0)}
 if(w==='approve'){fs.writeFileSync(pd+'01-UI-APPROVAL.md','approved: yes\\nby: the owner\\n')}
@@ -456,6 +456,7 @@ it('a late job asks for one more round: the owner sees what the choice writes do
   assert.equal(one.rc, 3, one.out + one.err);
   const first = ID.exec(one.out)?.[1] ?? '';
   assert.match(one.out, /Who tries the phone/);
+  assert.doesNotMatch(one.out, /goes into the plan/, 'only the questions about the review sort findings');
   await w.run('answer', first, 'I do');
   const two = await w.run('1', '--no-wait'), second = ID.exec(two.out)?.[1] ?? '';
   assert.match(two.out, /Keep editing[^\n]*\n\s+this choice writes down: your word for one more round/);
