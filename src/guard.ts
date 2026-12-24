@@ -22,6 +22,7 @@ import { STACK_FILE, stackCarry, stackStep, stackWhat } from './stack.ts';
 import { acceptStep } from './accept.ts';
 import { REVIEW_PROVIDER_AMBIGUOUS, reviewerFor, sessionProvider } from './provider.ts';
 import { rootInstructionProblem } from './instruction-files.ts';
+import { writerProblem } from './writer-lock.ts';
 
 export type GuardResult = { rc: number; stdout: string; stderr: string };
 export type GuardOpts = {
@@ -34,6 +35,8 @@ export type GuardOpts = {
   env?: NodeJS.ProcessEnv;
   /** bash's $PWD */
   cwd?: string;
+  /** asked by gsdt-flow-next, which only reads: who holds the worktree was asked by the command itself */
+  reads?: boolean;
 };
 
 export const USAGE = 'usage: gsdt-worktree-guard [--global] [--command gsd-… --args "…" --repo <dir>]';
@@ -351,6 +354,10 @@ export function guard(opts: GuardOpts): GuardResult {
     return block(`BLOCKED: /gsd-phase must run on '${BASE}' (main checkout), not '${branch}'.`, `ROADMAP.md changes go through ${BASE}. See .gsd/INSTRUCTIONS.md.`);
   }
 
+  if (!opts.reads && managed && FEATURE.includes(` ${cmd} `) && branch.startsWith('phase-') && top.status === 0) {
+    const busy = writerProblem(dir, env);
+    if (busy !== '') return block(`BLOCKED: ${busy}.`);
+  }
   if (!FEATURE.includes(` ${cmd} `)) return done(0); // progress, help, map-codebase, resume-work, … allowed anywhere
 
   // /gsd-verify-work for a phase already merged (worktree and branch gone, every plan ran, row not ticked:
@@ -590,11 +597,11 @@ export function guard(opts: GuardOpts): GuardResult {
 }
 
 /** The whole command: GSD_SKIP_GUARD, argv, then the guard. */
-export function guardArgv(argv: string[], io: { stdin?: string | (() => string); env?: NodeJS.ProcessEnv; cwd?: string } = {}): GuardResult {
+export function guardArgv(argv: string[], io: { stdin?: string | (() => string); env?: NodeJS.ProcessEnv; cwd?: string; reads?: boolean } = {}): GuardResult {
   const env = io.env ?? process.env;
   if (env.GSD_SKIP_GUARD === '1') return { rc: 0, stdout: '', stderr: '' };
   const p = parseArgs(argv);
   if (p.kind === 'help') return { rc: 0, stdout: `${USAGE}\n`, stderr: '' };
   if (p.kind === 'usage') return { rc: 64, stdout: '', stderr: `${p.message}\n` };
-  return guard({ command: p.command, args: p.args, repo: p.repo, global: p.global, stdin: io.stdin, env, cwd: io.cwd });
+  return guard({ command: p.command, args: p.args, repo: p.repo, global: p.global, stdin: io.stdin, env, cwd: io.cwd, reads: io.reads });
 }

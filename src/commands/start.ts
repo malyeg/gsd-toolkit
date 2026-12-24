@@ -71,6 +71,7 @@ import type { Supervisor } from '../stdio.ts';
 import { freshRestart, freshSettings, removeRecord, worktreeNotes, writeRecord } from '../flow-fresh.ts';
 import { codexHooksMissing, codexNotifyMissing } from '../hook-paths.ts';
 import { noteById, removeNote } from '../sessions.ts';
+import { startOpened, startTakes } from '../writer-lock.ts';
 import { WORKFLOW_CONFIG, ensureTddMode, validateTddConfig } from '../workflow-config.ts';
 import { flowNext } from './flow-next.ts';
 import { updateNotice } from '../version.ts';
@@ -987,6 +988,11 @@ function run(argv: string[]): number | Promise<number> {
   // ── create the worktree ────────────────────────────────────────────────────
   // Always pin the worktree to the exact phase we claimed/attached — never let wt-new re-detect it from HEAD.
   const wtArgs = ['--phase', N];
+  // one writer for each worktree: taken before an existing one is changed (src/writer-lock.ts)
+  const attached = phaseBranch(MAIN, N) === '' ? '' : worktreeOf(MAIN, phaseBranch(MAIN, N));
+  const held = attached !== '' && isDir(attached);
+  const busyBefore = held ? startTakes(attached, N) : '';
+  if (busyBefore !== '') die(busyBefore);
   if (SLUG !== '') wtArgs.push(SLUG);
   const wt = spawnSync(...selfArgv('wt-new', wtArgs, PKG), {
     cwd: MAIN,
@@ -1011,6 +1017,8 @@ function run(argv: string[]): number | Promise<number> {
     DEST = worktreeOf(MAIN, BRANCH);
   }
   if (DEST === '' || !isDir(DEST)) die(`could not locate the new worktree for phase ${N}`);
+  const busy = held ? '' : startTakes(DEST, N);
+  if (busy !== '') die(busy);
   if (HAD_BRANCH && !offerForward(DEST)) return 1;
   if (ATTACH !== '' || workflowFlag(DEST, 'tdd_mode') !== 'true') attachDefaults(DEST);
   requireTdd(DEST);
@@ -1089,9 +1097,9 @@ function run(argv: string[]): number | Promise<number> {
     out(`▶ opening ${PROVIDER} session in ${DEST}…\n`);
     if (PROVIDER === 'codex' && AUTO) {
       const sup = codexFresh(MAIN, DEST, N, AGENT_COMMAND, MODEL, COMPACT, (sn as { ok: true; value: Session }).value);
-      if (sup !== null) return runSupervised(ARGV, DEST, sup);
+      if (sup !== null) return runSupervised(ARGV, DEST, sup, (pid) => startOpened(DEST, pid));
     }
-    return runSession(ARGV[0] as string, ARGV.slice(1), DEST);
+    return runSession(ARGV[0] as string, ARGV.slice(1), DEST, (pid) => startOpened(DEST, pid));
   }
   out('\n');
   // Only an explicit --launch/--agent turns a missing executable into an error; by default the command is just printed.

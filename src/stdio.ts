@@ -53,7 +53,7 @@ export function signalNumber(sig: string): number {
  * to the launcher is passed on to the session. Resolves to its exit status (128+n on a signal; 127
  * when it cannot start).
  */
-export function runSession(cmd: string, args: string[], cwd: string): Promise<number> {
+export function runSession(cmd: string, args: string[], cwd: string, onStart: (pid: number) => void = () => {}): Promise<number> {
   return new Promise((resolve) => {
     const ignore = (): void => {};
     let done = false;
@@ -65,6 +65,7 @@ export function runSession(cmd: string, args: string[], cwd: string): Promise<nu
       resolve(rc);
     };
     const child = spawn(cmd, args, { stdio: 'inherit', cwd });
+    if (child.pid !== undefined) onStart(child.pid);
     const pass = (sig: NodeJS.Signals) => (): void => {
       try {
         child.kill(sig);
@@ -117,7 +118,7 @@ function terminalRestore(saved: string): void {
  * new argv. Only the child this function started is ever signalled. Resolves to the exit status of
  * the child that quit by itself (128+n on a signal; 127 when it cannot start).
  */
-export async function runSupervised(first: string[], cwd: string, sup: Supervisor): Promise<number> {
+export async function runSupervised(first: string[], cwd: string, sup: Supervisor, onStart: (pid: number) => void = () => {}): Promise<number> {
   const saved = sttySave();
   let argv = first;
   let child: ReturnType<typeof spawn> | null = null;
@@ -140,6 +141,7 @@ export async function runSupervised(first: string[], cwd: string, sup: Superviso
       const since = Date.now();
       const c = spawn(argv[0] as string, argv.slice(1), { stdio: 'inherit', cwd });
       child = c;
+      if (c.pid !== undefined) onStart(c.pid);
       const exited = new Promise<number>((resolve) => {
         c.on('error', () => resolve(127));
         c.on('exit', (code, signal) => resolve(code ?? 128 + (signal ? signalNumber(signal) : 0)));

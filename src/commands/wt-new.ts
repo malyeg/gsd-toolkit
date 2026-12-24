@@ -26,6 +26,7 @@ import {
 } from '../common.ts';
 import { copyLocalFiles } from '../local-files.ts';
 import { titleSlug } from '../roadmap.ts';
+import { writerProblem } from '../writer-lock.ts';
 import { err, inherit, out } from '../stdio.ts';
 
 const HELP = `gsdt-wt-new — create the worktree for a GSD phase in ONE step.
@@ -252,6 +253,8 @@ function run(argv: string[]): number {
       WT = '';
     }
     if (WT !== '') {
+      const busy = writerProblem(WT);
+      if (busy !== '') fail(busy);
       out(`• branch '${NAME}' already has a worktree — reusing it.\n`);
       // a worktree made before an env file existed (or before 0.11.7 copied env files) gets what it lacks
       for (const l of copyLocalFiles(MAIN, WT)) out(`${l}\n`);

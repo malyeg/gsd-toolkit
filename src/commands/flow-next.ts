@@ -32,6 +32,7 @@ import { FILM_RESULT_SUFFIX, FILM_SUFFIX, filmStep } from '../film.ts';
 import { PERSONAS_FILE, personasState } from '../personas.ts';
 import { summaryCoverageProblems, uatChecksAfterReviewFix } from '../uat.ts';
 import { freshFor, freshStop } from '../flow-fresh.ts';
+import { sessionTakes } from '../writer-lock.ts';
 import { recoverReview, reviewRecoveryState, reviewRunDirectory } from '../review-recovery.ts';
 
 export const HELP = `
@@ -406,7 +407,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     throw new Stop(0);
   }
   let P = N.includes('.') ? N : pad2(N);
-  const g = guardArgv(['--command', 'gsdt-flow', '--phase', N, '--repo', REPO], { env, cwd });
+  const g = guardArgv(['--command', 'gsdt-flow', '--phase', N, '--repo', REPO], { env, cwd, reads: true });
   so.push(g.stdout);
   se.push(g.stderr);
   if (g.rc !== 0) throw new Stop(g.rc);
@@ -479,7 +480,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       const sp = run.indexOf(' ');
       const gcmd = (sp >= 0 ? run.slice(0, sp) : run).replace(/^\//, '');
       const gargs = sp >= 0 ? run.slice(sp + 1) : run;
-      const r = guardArgv(['--command', gcmd, '--args', gargs, '--repo', REPO], { env, cwd });
+      const r = guardArgv(['--command', gcmd, '--args', gargs, '--repo', REPO], { env, cwd, reads: true });
       so.push(r.stdout);
       se.push(r.stderr);
       if (r.rc !== 0) throw new Stop(r.rc);
@@ -981,8 +982,25 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   return { rc: 0, stdout: so.join(''), stderr: se.join('') };
 }
 
+/** Only the command itself takes the worktree for its session (src/writer-lock.ts); gsdt-list and others that call flowNext only read. */
+function writerBusy(argv: string[]): string {
+  const writes = argv.some((a) => ['--review-run-dir', '--fresh-review-run-dir', '--recover-review'].includes(a));
+  if (process.env.GSD_SKIP_GUARD === '1' || (!writes && argv.some((a) => ['--all', '--reviewer', '-h', '--help'].includes(a)))) return '';
+  const at = argv.indexOf('--repo');
+  const dir = at >= 0 ? (argv[at + 1] ?? '') : process.cwd();
+  const r = git(dir, ['rev-parse', '--show-toplevel', '--abbrev-ref', 'HEAD']);
+  const [top = '', branch = ''] = chomp(r.stdout).split('\n');
+  const phase = /^phase-([0-9]+(?:\.[0-9]+)?)-/.exec(branch)?.[1];
+  return r.status === 0 && phase !== undefined ? sessionTakes(normalizePath(top), phase, writes) : '';
+}
+
 export function main(argv: string[]): number {
   process.stdout.on('error', () => {});
+  const busy = writerBusy(argv);
+  if (busy !== '') {
+    process.stderr.write(`${busy}\n`);
+    return 2;
+  }
   const r = flowNext(argv, process.env, process.cwd(), true);
   if (r.stdout !== '') process.stdout.write(r.stdout);
   if (r.stderr !== '') process.stderr.write(r.stderr);

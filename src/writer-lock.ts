@@ -1,0 +1,185 @@
+// src/writer-lock.ts — one writer for each worktree, whoever started it: gsdt-foreman, gsdt-start, or a session
+// that runs gsdt-flow-next by hand. docs/plan-foreman-part1.md "The lock". Machine-local, outside the repo:
+// ${XDG_CONFIG_HOME:-~/.config}/gsd/writers/<hash of the worktree>.json, so a sandboxed job cannot free it.
+// Tests: tests/node/writer-lock.test.ts.
+import { createHash, randomUUID } from 'node:crypto';
+import { linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { procOf, psTable } from './ai-run.ts';
+import type { Proc, PsRow } from './ai-run.ts';
+import { sleepMs } from './common.ts';
+import { noteById, pidAlive, sessionsDir } from './sessions.ts';
+import { normalizePath } from './spawn.ts';
+
+export type WriterKind = 'foreman' | 'start' | 'session';
+export type Writer = {
+  kind: WriterKind; top: string; phase: string; token: string; since: string;
+  /** the process that holds it; null for a Codex session, known by its thread */
+  holder: Proc | null; thread: string;
+  /** what came from it: a job's watcher and helpers, the session gsdt-start opened */
+  helpers: Proc[];
+};
+export type WriterAsk = { kind: WriterKind; phase: string; holder: Proc | null; thread?: string };
+/** the environment name that tells a child it belongs to the holder */
+export const WRITER_ENV = 'GSDT_WRITER';
+
+function writerFile(top: string, env: NodeJS.ProcessEnv): string {
+  let real = top;
+  try {
+    real = realpathSync(top);
+  } catch {
+    // the name as given
+  }
+  return path.join(path.dirname(sessionsDir(env)), 'writers', `${createHash('sha256').update(normalizePath(real)).digest('hex').slice(0, 24)}.json`);
+}
+
+export function readWriter(top: string, env: NodeJS.ProcessEnv = process.env): Writer | null {
+  try {
+    const w = JSON.parse(readFileSync(writerFile(top, env), 'utf8')) as Writer;
+    return typeof w.token === 'string' && Array.isArray(w.helpers) ? w : null;
+  } catch {
+    return null;
+  }
+}
+
+/** the same process, living; where `ps` cannot be asked (Windows, inside a sandbox) its id has to do */
+const lives = (p: Proc, rows: PsRow[] | null): boolean => (rows === null ? pidAlive(p.pid) === true : rows.some((r) => r.pid === p.pid && r.start === p.start));
+
+export function writerLives(w: Writer, env: NodeJS.ProcessEnv = process.env, rows: PsRow[] | null = psTable()): boolean {
+  if (w.holder !== null && lives(w.holder, rows)) return true;
+  if (w.thread !== '' && noteById(w.thread, env) !== null) return true;
+  return w.helpers.some((h) => lives(h, rows));
+}
+
+export function writerWords(w: Writer, rows: PsRow[] | null = psTable()): string {
+  const who = w.kind === 'foreman' ? 'gsdt-foreman' : w.kind === 'start' ? 'a session opened by gsdt-start' : 'a session';
+  const alive = w.holder !== null && lives(w.holder, rows) ? [w.holder] : w.helpers.filter((h) => lives(h, rows));
+  const id = w.thread !== '' ? `Codex thread ${w.thread}` : alive.length > 0 ? `${alive[0] === w.holder ? 'process' : 'it ended, but what it started still runs: process'} ${alive.map((p) => p.pid).join(', ')}` : 'ended';
+  return `${who} works in this worktree since ${w.since} (${id})`;
+}
+
+export function takeWriter(top: string, ask: WriterAsk, env: NodeJS.ProcessEnv = process.env): { ok: true; token: string } | { ok: false; why: string } {
+  const file = writerFile(top, env);
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const w: Writer = { kind: ask.kind, top, phase: ask.phase, token: randomUUID(), since: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), holder: ask.holder, thread: ask.thread ?? '', helpers: [] };
+  const tmp = `${file}.${w.token}`;
+  writeFileSync(tmp, `${JSON.stringify(w)}\n`, { mode: 0o600 });
+  try {
+    for (let i = 0; i < 100; i++) {
+      try {
+        linkSync(tmp, file); // whole, and only for the first one
+        return { ok: true, token: w.token };
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      }
+      const old = readWriter(top, env);
+      const rows = psTable();
+      if (old !== null && writerLives(old, env, rows)) return { ok: false, why: writerWords(old, rows) };
+      clearDead(top, file, env);
+    }
+    return { ok: false, why: `the lock ${file} could not be taken` };
+  } finally {
+    rmSync(tmp, { force: true });
+  }
+}
+
+/** Remove a dead holder's file. One at a time: two that both saw it dead must not remove the next holder's. */
+function clearDead(top: string, file: string, env: NodeJS.ProcessEnv): void {
+  const mutex = `${file}.clear`;
+  try {
+    mkdirSync(mutex);
+  } catch {
+    try {
+      if (Date.now() - statSync(mutex).mtimeMs > 10_000) rmdirSync(mutex); // its maker died in the middle
+    } catch {
+      // gone meanwhile
+    }
+    sleepMs(50);
+    return;
+  }
+  try {
+    const now = readWriter(top, env);
+    if (now === null || !writerLives(now, env)) rmSync(file, { force: true });
+  } finally {
+    rmdirSync(mutex);
+  }
+}
+
+/** What came from the holder and must end before another may write. Only with the holder's token. */
+export function setHelpers(top: string, token: string, helpers: Proc[], env: NodeJS.ProcessEnv = process.env): boolean {
+  const w = readWriter(top, env);
+  if (w === null || w.token !== token) return false;
+  const file = writerFile(top, env);
+  const tmp = `${file}.${randomUUID()}`;
+  writeFileSync(tmp, `${JSON.stringify({ ...w, helpers })}\n`, { mode: 0o600 });
+  renameSync(tmp, file);
+  return true;
+}
+
+export function releaseWriter(top: string, token: string, env: NodeJS.ProcessEnv = process.env): void {
+  if (readWriter(top, env)?.token === token) rmSync(writerFile(top, env), { force: true });
+}
+
+/** the session this command runs in, as a holder; null = a plain terminal, or a session that cannot be told */
+function sessionOf(env: NodeJS.ProcessEnv): WriterAsk | null {
+  const pid = Number.parseInt(env.CLAUDE_PID ?? '', 10);
+  if (pid > 1) return { kind: 'session', phase: '', holder: procOf(pid) ?? { pid, start: '' } };
+  const thread = env.CODEX_THREAD_ID ?? '';
+  // several Codex windows can share one process: the thread is the session, and its note says it lives
+  return thread !== '' && noteById(thread, env) !== null ? { kind: 'session', phase: '', holder: null, thread } : null;
+}
+
+const ours = (w: Writer, env: NodeJS.ProcessEnv, me: WriterAsk | null): boolean =>
+  env[WRITER_ENV] === w.token || (me !== null && ((me.holder !== null && w.holder?.pid === me.holder.pid) || (me.thread !== undefined && me.thread !== '' && me.thread === w.thread)));
+
+/** Why this command may not write in the worktree: another one holds it. '' = free, or it is ours. */
+export function writerProblem(top: string, env: NodeJS.ProcessEnv = process.env): string {
+  const w = readWriter(top, env);
+  if (w === null || ours(w, env, sessionOf(env))) return '';
+  const rows = psTable();
+  return writerLives(w, env, rows) ? `${writerWords(w, rows)}. Two writers in one worktree overwrite each other: wait until it ends, or stop it first` : '';
+}
+
+/**
+ * A session asks for its phase's next step: it becomes the writer. Returns why not ('' = fine). A plain
+ * terminal only reads, unless what it asks for `writes` (preparing or saving a review).
+ */
+export function sessionTakes(top: string, phase: string, writes: boolean, env: NodeJS.ProcessEnv = process.env): string {
+  if (!writes && sessionOf(env) === null) return '';
+  const problem = writerProblem(top, env);
+  if (problem !== '') return problem;
+  const me = sessionOf(env);
+  const w = readWriter(top, env);
+  if (me === null || (w !== null && ours(w, env, me) && writerLives(w, env))) return '';
+  try {
+    const r = takeWriter(top, { ...me, phase }, env);
+    return r.ok ? '' : r.why;
+  } catch {
+    return ''; // a session whose own sandbox cannot write there: it works as before
+  }
+}
+
+/** gsdt-start, before it changes an existing worktree: '' and this process holds it (or its session does), else why not. */
+export function startTakes(top: string, phase: string): string {
+  const problem = writerProblem(top);
+  if (problem !== '') return problem;
+  const w = readWriter(top);
+  if (w !== null && writerLives(w)) return ''; // ours already
+  let r: ReturnType<typeof takeWriter>;
+  try {
+    r = takeWriter(top, { kind: 'start', phase, holder: procOf(process.pid) ?? { pid: process.pid, start: '' } });
+  } catch {
+    return ''; // the settings folder cannot be written: no lock, and the start works as before
+  }
+  if (!r.ok) return r.why;
+  const { token } = r;
+  process.env[WRITER_ENV] = token; // what it starts belongs to it
+  process.on('exit', () => releaseWriter(top, token));
+  return '';
+}
+/** the session gsdt-start opened: the worktree stays held while it lives, also when gsdt-start is killed */
+export function startOpened(top: string, pid: number): void {
+  const p = procOf(pid);
+  const token = process.env[WRITER_ENV] ?? '';
+  if (p !== null && token !== '') setHelpers(top, token, [p]);
+}

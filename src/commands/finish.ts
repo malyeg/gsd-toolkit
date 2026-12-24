@@ -29,6 +29,7 @@ import {
 } from '../common.ts';
 import { err, inherit, inheritSelf, out } from '../stdio.ts';
 import { grepq, phaseHeadingRe, worktreeOf } from './wt-new.ts';
+import { writerProblem } from '../writer-lock.ts';
 
 const HELP = `gsdt-finish — finish a GSD phase: merge back, push, clean up
 
@@ -233,6 +234,10 @@ function run(argv: string[]): number {
   if (!grepq(/^([0-9]+(\.[0-9]+)?|phase-[0-9]+(\.[0-9]+)?-.+|batch-.+)$/, ID)) die('finish requires a phase number, a phase-N-slug branch or a batch-* branch');
   const KIND = ID.startsWith('batch-') ? 'batch' : 'phase';
   if (ID.startsWith('phase-') && isPrHelper(MAIN, ID)) die('finish the phase branch, not a PR-helper branch');
+  const own = ID.startsWith('phase-') || ID.startsWith('batch-') ? ID : phaseBranch(MAIN, ID);
+  const ownWt = own === '' ? '' : worktreeOf(MAIN, own);
+  const busy = ownWt === '' ? '' : writerProblem(ownWt);
+  if (busy !== '') die(busy);
   const cur = chomp(git(MAIN, ['branch', '--show-current'], { inheritStderr: true }).stdout);
   if (cur !== BASE) {
     if (chomp(git(MAIN, ['status', '--porcelain'], { inheritStderr: true }).stdout) !== '') {

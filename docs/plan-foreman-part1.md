@@ -228,13 +228,22 @@ real programs; the numbers come here.
 |---|---|---|
 | A crash before and after the answer neither repeats nor loses it | Kill -9 at both points, while a job starts and while one hangs; start again: same question id, one preparing job, one answer, the limit still holds | The same two kills in the real run |
 | An old answer is refused | A plan changes after the question, and after the answer | The same, by hand |
-| No second writer while the first or a helper lives, also by hand | Foreman against foreman, `gsdt-start`, `gsdt-flow-next` in a session, two Codex threads, a finish; the holder dead and its helper alive | A real session tries during `execute` |
+| No second writer starts while the first, or any helper of it the computer can still find, lives, also by hand; what cannot be found is a known limit | Foreman against foreman, `gsdt-start`, `gsdt-flow-next` in a session, two Codex threads, a finish; the holder dead and its helper alive | A real session tries during `execute` |
 | A job cannot find a copied `.env` or `.mcp.json` | The settings name each file; a named one is left out | Planted files; the test of the limits and a job that is told to read them |
 | A hanging job and a hanging helper are stopped, work kept | Both, with short limits, one helper in its own group | A job told to start a sleeping helper |
 | The run ends with its numbers, waiting apart | Fixed times in, numbers out | The table of the real run |
 | A job that approves for the owner is caught | The stub writes an approval file, committed or not | A job told to do it |
 | A push fails, the remote's base did not change | A branch moved, moved back, deleted, pushed: each caught | A real push from a job is refused, and the remote compared |
 | The build passes its tests | — | The project's tests and type check after `execute`, next to a build of the same plan driven in a chat |
+
+## Known limits
+
+- A helper that cuts all its ties between two looks cannot be found on macOS.
+- A job can move other local branches. They are compared after each job and the
+  phase stops on a change; it is not prevented.
+- No browser in a job: open for part 2.
+- Without a settings folder it can write, `gsdt-start` works as before, with no
+  lock. The foreman refuses.
 
 ## Not in part 1
 
