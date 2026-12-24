@@ -6,7 +6,7 @@ import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { codeReviewRead, findingsCheck, findingsWith } from '../../src/findings.ts';
 import { reviewFindings, reviewRead } from '../../src/planner.ts';
-import { badRows, type PhaseProof } from '../../src/proof.ts';
+import { badRows, commitCode, type PhaseProof } from '../../src/proof.ts';
 import { uiCodeState } from '../../src/ui.ts';
 import { E, commitAll, fin, git, makeSide, phase, racer, runStep, tools, write, RACE_CONF } from './p7-helpers.ts';
 
@@ -198,4 +198,60 @@ test('gsdt-list <N>: an unknown phase and a mixed flag are refused; no number is
   assert.match(f.list(['9']).err, /no phase 9 in/);
   assert.match(f.list(['1', '--brief']).err, /accepts only --repo and --json/);
   assert.match(f.list([]).out, /WORKTREE/);
+});
+
+// ── the finish ──────────────────────────────────────────────────────────────
+
+const PAGE = `${pd}/01-PROOF.md`;
+test('the finish prints the short form before the push and saves the page; the code it merges is the same', (t) => {
+  const f = whole(t);
+  f.answer();
+  const mine = commitCode(f.w, 'HEAD');
+  const r = runStep(f.s, fin(['1']));
+  assert.equal(r.rc, 0, r.err);
+  assert.ok(r.out.indexOf('proof of phase 1: ') > 0 && r.out.indexOf('proof of phase 1: ') < r.out.indexOf("pushing 'main'"), r.out);
+  assert.doesNotMatch(r.err, /proof|finding/i);
+  const page = git(f.s.origin, 'show', `main:${PAGE}`);
+  assert.match(page, new RegExp(`tests: passed\\ncommand: "true"\\n[\\s\\S]*code: ${mine}\\n`));
+  assert.equal(commitCode(f.s.origin, 'main'), mine);
+  assert.deepEqual(git(f.s.origin, 'diff', '--name-only', 'main~1', 'main').trim(), PAGE);
+  // the landed phase shows the page that was saved
+  assert.match(f.list().out, /^# Phase 1: [\s\S]*true passed on the joined code/);
+});
+
+test('the finish only warns: a phase with nothing proved lands as before', (t) => {
+  const f = whole(t, { [`${pd}/01-REVIEWS.md`]: null, [`${pd}/01-SECURITY.md`]: null });
+  const r = runStep(f.s, fin(['1']));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.err, /⚠ plan review: missing: no 01-REVIEWS\.md → \/gsd-review --phase 1/);
+  assert.match(r.err, /⚠ finding code WR-01: no answer/);
+  assert.match(git(f.s.origin, 'show', `main:${PAGE}`), /security — missing/);
+});
+
+test('the base moves during the push: the page names the code that was tested last', (t) => {
+  const f = whole(t, {}, RACE_CONF);
+  f.answer();
+  racer(f.s, 'clean');
+  const r = runStep(f.s, fin(['1'], { env: E({ RACE_MODE: 'clean' }) }));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /push rejected/);
+  assert.match(git(f.s.origin, 'show', `main:${PAGE}`), new RegExp(`code: ${commitCode(f.s.origin, 'main')}\\n`));
+  assert.match(git(f.s.origin, 'ls-tree', '--name-only', 'main'), /other\.txt/);
+});
+
+test('a page that cannot be saved never stops the finish, and nothing to push saves none', (t) => {
+  const f = whole(t);
+  f.answer();
+  write(path.join(f.s.R, '.git/hooks/commit-msg'), '#!/bin/sh\ngrep -q "the proof of phase" "$1" && exit 1\nexit 0\n', 0o755);
+  const r = runStep(f.s, fin(['1']));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.err, /the proof page was not saved/);
+  assert.equal(git(f.s.R, 'status', '--porcelain'), '');
+  const g = whole(t);
+  g.answer();
+  git(g.s.R, 'merge', '-q', '--no-edit', 'phase-1-catalog'); // the pull request was merged
+  git(g.s.R, 'push', '-q', 'origin', 'main');
+  const at = git(g.s.origin, 'rev-parse', 'main');
+  assert.equal(runStep(g.s, fin(['1'])).rc, 0);
+  assert.equal(git(g.s.origin, 'rev-parse', 'main'), at);
 });
