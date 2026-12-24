@@ -11,13 +11,14 @@ import { legacyInstructionProblem } from '../instruction-files.ts';
 import { WIN, normalizePath, spawnSyncX as spawnSync } from '../spawn.ts';
 import { readFileSync, readdirSync, realpathSync, type Dirent } from 'node:fs';
 import path from 'node:path';
-import { git, isDir, isFile, isPrHelperBranch, lf, pendingTodos, phaseFileNames } from '../common.ts';
+import { gateTree, gateTreeDone, git, isDir, isFile, isPrHelperBranch, lf, pendingTodos, phaseDir, phaseFileNames } from '../common.ts';
 import { attention, cleanLine, renderAttention } from '../attention.ts';
 import { phaseBranches, phaseKey, recoverPhase, renderRecovery } from '../recovery.ts';
 import { renderSchedule, schedule, scheduleRoadmap } from '../schedule.ts';
 import { planProgress } from '../roadmap.ts';
 import { flowNext } from './flow-next.ts';
 import { DOMAIN_DIR, domainStatus } from '../domain.ts';
+import { phaseProof, proofView, savedPage } from '../proof.ts';
 import { ago, readSessions, type SessionNote, type SessionProvider, type SessionState } from '../sessions.ts';
 import { staleHooksNotice } from '../provider.ts';
 import { updateNotice } from '../version.ts';
@@ -26,10 +27,18 @@ const HELP = `gsdt-list — list GSD phases: number, description, plan progress,
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
+  gsdt-list <N> [--json] [--repo <path>]
   gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
+
+  <N>             one phase: what it proved and what not. First what to look
+                  at (missing or old proofs, what was not tested, findings
+                  without an answer or called wrong), then what was asked,
+                  changed and tested, and each review finding. Each proof
+                  names the code it saw. A landed phase shows the page that
+                  gsdt-finish saved (<P>-PROOF.md). It only tells.
 
 OPTIONS
   --repo <path>   main checkout (default: detected from the current directory)
@@ -668,6 +677,24 @@ export function repoStatus(main: string, g: Gathered): RepoStatus {
   };
 }
 
+/** `gsdt-list <N>`: the proofs of one phase, from its worktree, its branch, or the main checkout once it landed. */
+function onePhase(main: string, row: PhaseRow, json: boolean): string {
+  const branch = row.branch ?? `phase-${row.n}-x`;
+  const live = row.branch !== null;
+  const tree = live ? gateTree(main, branch, row.worktree ?? '') : { ok: true, wt: main, tmp: '' };
+  if (!tree.ok) die(`could not check out '${branch}' to read phase ${row.n}`);
+  try {
+    const phase = phaseDir(tree.wt, branch);
+    if (phase === null) return die(`phase ${row.n} has no folder in .planning/phases/ yet: nothing to show`);
+    const page = live ? '' : savedPage(phase.pd, phase.p);
+    if (page !== '' && !json) return `${page.split('\n').map(cleanLine).join('\n').replace(/&lt;/g, '<').trimEnd()}\n`;
+    const proof = phaseProof({ main, checkout: tree.wt, phase, landed: !live });
+    return json ? `${JSON.stringify(proof)}\n` : proofView(proof, cleanLine);
+  } finally {
+    gateTreeDone(main, tree);
+  }
+}
+
 // Both --repo and the board resolve subdirectories to their checkout root.
 export function listRoot(repo: string): string {
   const r = git(repo, ['rev-parse', '--show-toplevel']);
@@ -685,6 +712,7 @@ export function main(argv: string[]): number {
     let json = false;
     let focused = false;
     let recover: string | undefined;
+    let one: string | undefined;
     let scheduling = false;
     let brief = false;
     let tableFormat = false;
@@ -729,8 +757,13 @@ export function main(argv: string[]): number {
         tableFormat = true;
         full = true; // accepted for back-compat (now the default)
         i++;
+      } else if (/^\d+(?:\.\d+)?$/.test(a)) {
+        if (one !== undefined) die('one phase at a time');
+        one = a;
+        i++;
       } else die(`unknown argument: ${a} (see gsdt-list --help)`);
     }
+    if (one !== undefined && (scheduling || recover !== undefined || focused || brief || tableFormat || listMilestones || milestone !== undefined)) die('gsdt-list <N> accepts only --repo and --json');
     if (scheduling && (recover !== undefined || focused || brief || tableFormat || listMilestones || milestone !== undefined)) die('--schedule accepts only --repo and --json');
     if (recover !== undefined && (focused || brief || tableFormat || listMilestones || milestone !== undefined)) die('--recover accepts only --repo and --json');
     if (brief && (json || focused || listMilestones || tableFormat)) die('--brief cannot be combined with --json, --attention, --milestones, --compact or --full');
@@ -779,7 +812,7 @@ export function main(argv: string[]): number {
     }
     let g: Gathered;
     try {
-      g = gather(main, ms, scheduling);
+      g = gather(main, ms, scheduling || one !== undefined); // one phase needs no sessions and no next step
     } catch (e) {
       const f = ms ? ms.roadmap : `${planning}/ROADMAP.md`;
       // only a ROADMAP that cannot be read is reported as one; anything else keeps its own reason
@@ -791,6 +824,13 @@ export function main(argv: string[]): number {
       const text = scheduleRoadmap(g.text);
       const plan = schedule(text, listPhases({ ...g, text }).phases, g.branches, g.wt);
       process.stdout.write(json ? JSON.stringify(plan) + '\n' : renderSchedule(plan));
+      return 0;
+    }
+    if (one !== undefined) {
+      const key = phaseKey(one);
+      const matches = listPhases(g).phases.filter((p) => phaseKey(p.n) === key);
+      if (matches.length !== 1) die(matches.length === 0 ? `no phase ${one} in ${planning}/ROADMAP.md` : `phase ${one} is in ${planning}/ROADMAP.md ${matches.length} times`);
+      process.stdout.write(onePhase(main, matches[0] as PhaseRow, json));
       return 0;
     }
     if (recover !== undefined) {

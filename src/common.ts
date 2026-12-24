@@ -1090,6 +1090,10 @@ type CompletionProblem = {
   step: 'verifier' | 'verify-work' | 'gaps' | 'unavailable';
   run: string;
   note: string;
+  /** the report is for older code */
+  stale?: true;
+  /** verified, only the roadmap row is not ticked yet */
+  unticked?: true;
 };
 
 /** GSD Core can spill either query's JSON to a temporary file. */
@@ -1147,7 +1151,7 @@ export function phaseCompletionProblem(checkout: string, phase: PhaseDir | null)
   if (result.status !== 0 || !status || status.staleCheckIndeterminate === true) return failed;
   if (status.status === 'stale') {
     const action = typeof status.next_action === 'string' ? status.next_action.trim() : '';
-    return { step: 'verifier', run: verifier, note: `${report} is stale.\n  ${action}`.trim() };
+    return { step: 'verifier', run: verifier, note: `${report} is stale.\n  ${action}`.trim(), stale: true };
   }
   if (status.status === 'gaps_found') return { step: 'gaps', run: `/gsd-plan-phase ${n} --gaps`, note: `${report} reports gaps.` };
   if (status.status !== 'passed' && status.status !== 'human_needed') return failed;
@@ -1167,7 +1171,7 @@ export function phaseCompletionProblem(checkout: string, phase: PhaseDir | null)
     // A previous run may have stopped between verification and Core's roadmap update.
     const roadmap = readLatin1(path.join(checkout, '.planning', 'ROADMAP.md'));
     if (roadmap && rowUnticked(roadmap, n) && allPlansRan(files)) {
-      return { step: 'verifier', run: verifier, note: 'Verification passed. Resume the phase to mark it complete in ROADMAP.md and STATE.md.' };
+      return { step: 'verifier', run: verifier, note: 'Verification passed. Resume the phase to mark it complete in ROADMAP.md and STATE.md.', unticked: true };
     }
     return null;
   }

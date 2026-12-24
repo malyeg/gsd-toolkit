@@ -1,9 +1,14 @@
 // The proofs of a phase (docs/plan-proof-before-merge.md, part 2): what a review found, the answers of
 // <P>-FINDINGS.md, and phaseProof, the one answer behind `gsdt-list <N>`, the saved page and the finish's words.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { rmSync } from 'node:fs';
+import path from 'node:path';
+import test, { type TestContext } from 'node:test';
 import { codeReviewRead, findingsCheck, findingsWith } from '../../src/findings.ts';
 import { reviewFindings, reviewRead } from '../../src/planner.ts';
+import { badRows, type PhaseProof } from '../../src/proof.ts';
+import { uiCodeState } from '../../src/ui.ts';
+import { E, commitAll, fin, git, makeSide, phase, racer, runStep, tools, write, RACE_CONF } from './p7-helpers.ts';
 
 const review = (body: string): string => `---\nphase: 1\n---\n\n# Cross-AI Plan Review\n\n## Codex Review\n\n${body}\n`;
 const TWO = review('- **HIGH** — zero is not tested\n- LOW: a wrong word');
@@ -73,4 +78,124 @@ test('writing a block replaces the same review\'s block and keeps all others', (
   assert.match(two, /code WR-01: fixed/);
   const three = findingsWith(two, '08', 'plan', 'bbbbbbb', ['- plan F1: fixed — task 1.1: new']);
   assert.equal(three.match(/^## Plan review/gm)?.length, 2);
+});
+
+// ── phaseProof, on a real repo ──────────────────────────────────────────────
+
+const pd = '.planning/phases/01-catalog';
+const GSD_RUN = `#!/usr/bin/env node
+const [verb, query, dir] = process.argv.slice(2);
+const path = require('node:path');
+if (verb === 'runtime-identity') console.log(JSON.stringify({ packageName: '@opengsd/gsd-core' }));
+else if (query === 'verification.resolve-file') console.log(path.resolve(dir, '01-VERIFICATION.md'));
+else if (query === 'verification.status') console.log(process.env.VERIFICATION || '{"status":"passed"}');
+else if (verb === 'phase' && query === 'uat-passed') console.log('{"passed":true,"blockers":[]}');
+else process.exitCode = 1;
+`;
+const SPEC = '# Spec\n\n## Requirements\n\n1. **Zero** (CAT-01): zero is shown.\n2. **Names** (CAT-02): names are shown.\n\n## Examples\n\n- EX-1: zero gives 0.00 — not: a blank\n';
+const FULL: Record<string, string> = {
+  'src/a.ts': 'export const a = 1;\n', 'tests/a.test.ts': '// EX-1\n', 'package.json': '{"scripts":{"test":"true"},"dependencies":{"left-pad":"1.0.0"}}\n', 'db/migrations/1.sql': 'select 1;\n',
+  [`${pd}/01-SPEC.md`]: SPEC, [`${pd}/01-SCREENS.md`]: '---\nscreens: no\n---\n',
+  [`${pd}/01-01-PLAN.md`]: '---\nplan: 1\n---\nEX-1\n', [`${pd}/01-01-SUMMARY.md`]: 'done\n',
+  [`${pd}/01-VERIFICATION.md`]: '---\nstatus: passed\ncovered_files:\n  - src/a.ts\ncovered_digest: "v4:sha256:0123456789abcdef"\n---\n\n| Requirement | Status |\n|---|---|\n| CAT-01 | SATISFIED |\n| CAT-02 | SATISFIED |\n',
+  [`${pd}/01-UAT.md`]: '---\nstatus: complete\n---\n\n## Tests\n\n### 1. Zero\nresult: pass\n',
+  [`${pd}/01-VALIDATION.md`]: '---\nnyquist_compliant: true\n---\n', [`${pd}/01-SECURITY.md`]: '---\nthreats_open: 0\n---\n',
+  [`${pd}/01-REVIEWS.md`]: TWO, [`${pd}/01-REVIEW.md`]: code({ status: 'issues_found', total: 1, body: '### WR-01: No bound' }),
+};
+/** a phase that did every step, up to its answers; `over` changes files (null = not there) */
+function whole(t: TestContext, over: Record<string, string | null> = {}, conf = 'base = main\ntest = true\ninstall = none\n') {
+  const s = makeSide('new', { conf, files: { 'package.json': '{"scripts":{"test":"true"}}\n' } });
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
+  tools(s);
+  write(path.join(s.stub, 'gsd_run'), GSD_RUN, 0o755);
+  const files = Object.fromEntries(Object.entries({ ...FULL, ...over }).filter((x): x is [string, string] => x[1] !== null));
+  const w = phase(s, '1', 'catalog', files);
+  const sha = git(w, 'rev-parse', '--short', 'HEAD').trim();
+  const answer = (lines?: string): void => {
+    write(path.join(w, 'src/a.ts'), 'export const a = 2;\n');
+    commitAll(w, 'the fix');
+    const fix = git(w, 'rev-parse', '--short', 'HEAD').trim();
+    write(path.join(w, `${pd}/01-FINDINGS.md`), lines ?? `## Plan review — ${sha}\n\n- plan F1: fixed — task 1.1 tests zero\n- plan F2: wrong — the word is the agreed one\n\n## Code review — ${sha}\n\n- code WR-01: fixed — ${fix}\n`);
+    commitAll(w, 'the answers');
+  };
+  const list = (args: string[] = ['1'], env: Record<string, string> = {}) => runStep(s, { cmd: 'list', args, env: E(env) });
+  const json = (env: Record<string, string> = {}): PhaseProof => {
+    const r = list(['1', '--json'], env);
+    assert.equal(r.rc, 0, r.err);
+    return JSON.parse(r.out) as PhaseProof;
+  };
+  const row = (name: string, env: Record<string, string> = {}) => json(env).rows.find((x) => x.name === name) ?? assert.fail(`no row ${name}`);
+  return { s, w, sha, answer, list, json, row };
+}
+
+test('a phase that did every step: every proof good, nothing to warn of', (t) => {
+  const f = whole(t);
+  f.answer();
+  const p = f.json();
+  assert.deepEqual([badRows(p), p.problems, p.notTested], [[], [], []]);
+  assert.deepEqual(p.asked.map((a) => [a.id, a.state]), [['R1', 'proved'], ['R2', 'proved'], ['EX-1', 'proved']]);
+  assert.deepEqual([p.changed?.packages, p.changed?.database], [['left-pad'], ['db/migrations/1.sql']]);
+  assert.deepEqual(p.findings.map((x) => x.verdict), ['fixed', 'wrong', 'fixed']);
+  assert.equal(p.code, uiCodeState(f.w));
+  const out = f.list().out;
+  // what the owner should look at comes first
+  assert.match(out, /^Phase 1: [^\n]*\n\n {2}Look at these\n {4}called wrong — plan F2/);
+  assert.equal(git(f.w, 'status', '--porcelain'), '');
+});
+
+test('each missing or old proof is named', (t) => {
+  const f = whole(t);
+  f.answer();
+  const drop = (file: string, name: string, state: string): void => {
+    git(f.w, 'rm', '-q', `${pd}/${file}`);
+    git(f.w, 'commit', '-qm', 'gone');
+    assert.equal(f.row(name).state, state, name);
+    git(f.w, 'reset', '-q', '--hard', 'HEAD~1');
+  };
+  drop('01-REVIEWS.md', 'plan review', 'missing');
+  drop('01-REVIEW.md', 'code review', 'missing');
+  drop('01-UAT.md', 'UAT', 'missing');
+  drop('01-VERIFICATION.md', 'verification', 'missing');
+  drop('01-01-SUMMARY.md', 'plans', 'missing');
+  drop('01-VALIDATION.md', 'test audit', 'missing');
+  drop('01-SECURITY.md', 'security', 'missing');
+  assert.equal(f.row('verification', { VERIFICATION: '{"status":"stale","next_action":"src/a.ts changed"}' }).state, 'old');
+  // tests after the review are the test audit's; product code is not
+  write(path.join(f.w, 'tests/b.test.ts'), '1\n');
+  commitAll(f.w, 'the audit adds a test');
+  assert.equal(f.row('code review').state, 'good');
+  write(path.join(f.w, 'src/late.ts'), '1\n');
+  commitAll(f.w, 'a late change');
+  assert.deepEqual([f.row('code review').state, /src\/late\.ts/.test(f.row('code review').why)], ['old', true]);
+});
+
+test('findings with no answer or two, an unreadable review and a verification with no code are shown', (t) => {
+  const f = whole(t, { [`${pd}/01-VERIFICATION.md`]: '---\nstatus: passed\n---\n', [`${pd}/01-REVIEWS.md`]: review('The third task is odd.') });
+  let p = f.json();
+  assert.deepEqual(p.problems, ['code WR-01: no answer']);
+  assert.deepEqual(p.toAnswer, [`## Code review — ${f.sha}`]);
+  assert.equal(p.rows.find((x) => x.name === 'plan review')?.state, 'unknown');
+  assert.match(p.rows.find((x) => x.name === 'verification')?.why ?? '', /names no code/);
+  f.answer(`## Code review — ${f.sha}\n\n- code WR-01: fixed — ${f.sha}\n- code WR-01: wrong — it was never true here\n`);
+  p = f.json();
+  assert.deepEqual(p.problems, ['code WR-01 has two answers']);
+});
+
+test('the base\'s commits never make a review old, and another phase\'s test proves nothing here', (t) => {
+  const f = whole(t, { 'tests/a.test.ts': null });
+  f.answer();
+  write(path.join(f.s.R, 'tests/old.test.ts'), '// EX-1\n');
+  write(path.join(f.s.R, 'src/other.ts'), '1\n');
+  commitAll(f.s.R, 'another phase');
+  git(f.w, 'merge', '-q', '--no-edit', 'main');
+  const p = f.json();
+  assert.equal(p.rows.find((x) => x.name === 'code review')?.state, 'good');
+  assert.equal(p.asked.find((a) => a.id === 'EX-1')?.state, 'no proof');
+});
+
+test('gsdt-list <N>: an unknown phase and a mixed flag are refused; no number is the table', (t) => {
+  const f = whole(t);
+  assert.match(f.list(['9']).err, /no phase 9 in/);
+  assert.match(f.list(['1', '--brief']).err, /accepts only --repo and --json/);
+  assert.match(f.list([]).out, /WORKTREE/);
 });

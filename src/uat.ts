@@ -51,6 +51,28 @@ export function deferredUatChecks(pd: string, p: string): { name: string; file: 
   });
 }
 
+/** Every check of the phase's UAT files with its result, as written, lower case ('' = none yet). */
+export function uatResults(pd: string, p: string): { title: string; result: string }[] {
+  const out: { title: string; result: string }[] = [];
+  let names: string[] = [];
+  try {
+    names = readdirSync(pd).filter((x) => x.startsWith(p + '-') && x.endsWith('UAT.md')).sort();
+  } catch {
+    return out;
+  }
+  for (const name of names) {
+    let on = false;
+    for (const l of readFileSync(path.join(pd, name), 'utf8').split(/\r?\n/)) {
+      if (/^##\s/.test(l)) on = /^##\s+Tests\s*$/i.test(l);
+      else if (on && /^###\s/.test(l)) out.push({ title: l.replace(/^###\s+(?:\d+\.\s+)?/, '').trim(), result: '' });
+      const last = out[out.length - 1];
+      const m = /^\s*result\s*:\s*\[?\s*([a-z]+)/i.exec(l);
+      if (on && m && last && last.result === '') last.result = (m[1] as string).toLowerCase();
+    }
+  }
+  return out;
+}
+
 export function uatChecksAfterReviewFix(checkout: string, pd: string, p: string): string[] {
   const fix = path.join(pd, p + '-REVIEW-FIX.md');
   if (!isFile(fix)) return [];
