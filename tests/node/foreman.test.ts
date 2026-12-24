@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { procOf } from '../../src/ai-run.ts';
-import { saveReview } from '../../src/foreman-review.ts';
+import { reviewPrompt, saveReview } from '../../src/foreman-review.ts';
 import { reviewRunDirectory } from '../../src/review-recovery.ts';
 import { saveQuestions } from '../../src/questions.ts';
 import { readWriter, takeWriter } from '../../src/writer-lock.ts';
@@ -478,7 +478,9 @@ it('a late job asks for one more round: the owner sees what the choice writes do
 
 it('a review that was complete when an earlier foreman died is taken over: committed, and Codex is not paid again', async (w) => {
   const pd = `${w.wt}/.planning/phases/01-x`;
-  saveReview(reviewRunDirectory(w.wt, pd, '01', 'codex'), '## 01-01\n\nHIGH: no test for zero, and that is long enough to be a review of its own\n', 'm');
+  const run = reviewRunDirectory(w.wt, pd, '01', 'codex');
+  writeFileSync(`${run}/gsd-review-prompt.md`, reviewPrompt(w.wt, pd, '1', '01'));
+  saveReview(run, '## 01-01\n\nHIGH: no test for zero, and that is long enough to be a review of its own\n', 'm');
   const r = await w.run('1', '--no-wait');
   assert.equal(r.rc, 3, r.out + r.err);
   assert.match(readFileSync(`${pd}/01-REVIEWS.md`, 'utf8'), /no test for zero/);
