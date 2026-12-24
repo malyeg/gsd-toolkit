@@ -1,6 +1,6 @@
 # Plan: no proof, no merge
 
-Status: **draft for the owner, nothing built**. 2026-12-24. Number 2 of the
+Status: **part 1 built, the rest is a draft for the owner**. 2026-12-24. Number 2 of the
 [roadmap](ROADMAP.md); the foreman may merge only once this is in.
 
 A finish gets a list of the proofs a phase needs. Each proof is for the exact code
@@ -117,6 +117,8 @@ A phase that had a plan before this version only gets the page and warnings.
 | 3 | The finish stops on a missing or old proof; `--without`; the short look at late changes; `GSD_SKIP_GUARD` no longer opens it | after part 2 was used on a real phase |
 | 4 | The foreman's finish asks the same list, with no way around it | with the foreman's part 3 |
 
+Part 1 is built (2026-12-24), not released yet.
+
 ## Good when
 
 - each hole above has a test that merges today and is refused after
@@ -146,4 +148,4 @@ A phase that had a plan before this version only gets the page and warnings.
 2026-12-24: "no go" on the first draft, seven points, all taken in: a missing
 verification, the skip variable, checks on the joined code, `--pr`, passes without a code
 hash, honest changes after the review, and the answers that `gsdt-plan` has already. It
-has not seen this version. Each part gets its own look before it is built.
+has not seen this version. Each part gets its own look by Codex when it is built.

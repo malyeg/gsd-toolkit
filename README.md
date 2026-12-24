@@ -368,13 +368,14 @@ All logic lives in the installed toolkit. A repo carries only:
   and repair.
 - **`scripts/gsdt-premerge-check.sh`** is an optional [custom validation
   hook](#custom-validation-hook). Without it, `gsdt-finish` runs the project's
-  tests.
+  tests; with neither it stops, unless `.gsd.conf` says `test = none`.
 
 ### Custom validation hook
 
 `gsdt-finish` runs `scripts/gsdt-premerge-check.sh <branch> <base>` before
 merging and again before pushing. Set `premerge` in `.gsd.conf` to use a
-different script. Make it executable on macOS and Linux. Windows runs it
+different script. A path that
+does not exist stops the finish. Make it executable on macOS and Linux. Windows runs it
 through Git's `sh`. A nonzero exit stops the finish and keeps the worktree.
 
 The hook receives two environment variables on each call.
@@ -388,7 +389,9 @@ Use `git -C "$GSDT_VALIDATION_DIR" rev-parse HEAD` to identify the commit
 under test. The branch argument stays the same even when Git detaches the
 worktree, so looking up the branch in `git worktree list` can miss the merge.
 If the original worktree was removed, the toolkit supplies temporary
-checkouts. Read the directory on each invocation.
+checkouts. Read the directory on each invocation. `gsdt-finish --pr` calls the
+hook once, as `combined`, on a trial merge in a temporary checkout, with the
+branch it is about to push (the `-pr` helper when there is one).
 
 ## Install
 

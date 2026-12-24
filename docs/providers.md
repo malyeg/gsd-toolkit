@@ -150,8 +150,8 @@ on `gsdt-start` do not rewrite the set. Refer to `gsdt-init --help` for setup fl
 | `base` | Base branch; detect develop, main, then current branch |
 | `wtdir` | Sibling worktree directory; default `<repo>-worktrees` |
 | `install` | Dependency install command; detect lockfile; `none` disables; run through `sh` (Git for Windows' on Windows) |
-| `premerge` | [Custom validation hook](../README.md#custom-validation-hook) (default `scripts/gsdt-premerge-check.sh`). Receives `GSDT_VALIDATION_STAGE` and `GSDT_VALIDATION_DIR`. Windows runs it through `sh`. Set `none` to use the test fallback. |
-| `test` | Test command; detected by project type, `none` skips tests; run through `sh` the same way |
+| `premerge` | [Custom validation hook](../README.md#custom-validation-hook) (default `scripts/gsdt-premerge-check.sh`). Receives `GSDT_VALIDATION_STAGE` and `GSDT_VALIDATION_DIR`. Windows runs it through `sh`. Set `none` to use the test fallback. Set to a file that does not exist (in the main checkout or the tree being checked): `gsdt-finish` refuses |
+| `test` | Test command; detected by project type (in the main checkout, else in the phase); run through `sh` the same way. No pre-merge script and no test command: `gsdt-finish` refuses until you set one here, or `none`. With `none` it finishes without tests and says so each time |
 | `flow` | `strict` enables prerequisite checks; unset preserves legacy non-strict behavior |
 | `flow_since` | Minimum phase included in doctor's historical flow-debt report |
 | `flow_skip` | Phases left out of that report, e.g. `flow_skip = 13.1, 14` (accepted as they are; doctor lists them as a note) |
