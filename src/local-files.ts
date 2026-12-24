@@ -1,7 +1,7 @@
 // local-files.ts — the gitignored files a new worktree needs from the main checkout (env files, the Claude
 // permission allowlist, .mcp.json). Env files are copied by an ALLOW-list of names: a phase worktree runs an agent,
 // so a production env never goes there. Used by gsdt-wt-new (copy) and gsdt-doctor (T035, what a worktree lacks).
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, lstatSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { claudeConfigured, confGet, git, isFile } from './common.ts';
 
@@ -60,11 +60,30 @@ export function missingIn(wt: string, want: string[]): string[] {
   return want.filter((rel) => !isFile(`${wt}/${rel}`));
 }
 
+/** a part of <dest>/<rel>, the file itself included, is a symbolic link: a branch can commit one that leads out of <dest> */
+function throughLink(dest: string, rel: string): boolean {
+  let at = dest;
+  for (const part of rel.split('/')) {
+    at = `${at}/${part}`;
+    try {
+      if (lstatSync(at).isSymbolicLink()) return true;
+    } catch {
+      return false; // not there: made as a plain folder or file
+    }
+  }
+  return false;
+}
+
 /** Copy what <dest> lacks (never overwrites). Returns the lines to print. */
 export function copyLocalFiles(main: string, dest: string): string[] {
   const { copy, skipped } = localFiles(main);
   const lines: string[] = [];
+  const linked: string[] = [];
   for (const rel of missingIn(dest, copy)) {
+    if (throughLink(dest, rel)) {
+      linked.push(rel);
+      continue;
+    }
     try {
       mkdirSync(`${dest}/${path.posix.dirname(rel)}`, { recursive: true });
       copyFileSync(`${main}/${rel}`, `${dest}/${rel}`);
@@ -73,6 +92,7 @@ export function copyLocalFiles(main: string, dest: string): string[] {
       // a file that cannot be copied is skipped, as before
     }
   }
+  if (linked.length > 0) lines.push(`  not copied (a symbolic link is in the way): ${linked.join(', ')}`);
   if (skipped.length > 0) lines.push(`  not copied (not a local/dev/test env; add it to copy_files in .gsd.conf to copy it): ${skipped.join(', ')}`);
   return lines;
 }

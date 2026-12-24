@@ -68,6 +68,7 @@ import {
   phaseBranch,
   phaseDir,
   phaseFolderGate,
+  planningOnly,
   PREMERGE_DEFAULT,
   registerMergeDriver,
   confGet,
@@ -308,7 +309,7 @@ function run(argv: string[]): number {
     const scriptDir = beforeMerge ? MAIN : validationDir;
     // a worktree that is gone: the branch itself tells what comes with the phase
     const look = beforeMerge ? gateTree(MAIN, BRANCH, validationDir) : undefined;
-    const check = finishCheck(MAIN, look?.wt ?? validationDir, beforeMerge);
+    const check = finishCheck(MAIN, look?.wt ?? validationDir, beforeMerge, () => planningOnly(MAIN, START, `refs/heads/${BRANCH}`));
     if (look) gateTreeDone(MAIN, look);
     if (check.kind === 'refuse') {
       err(`${check.stderr}  Nothing was ${beforeMerge ? 'merged' : `pushed (${stage})`}. The ${KIND} worktree is kept.\n`);
@@ -316,7 +317,7 @@ function run(argv: string[]): number {
     }
     if (check.kind === 'later') out(`• ${check.name} comes with '${BRANCH}' — it runs on the merged tree, before the push\n`);
     if (check.kind === 'none' && !noTestsSaid) {
-      err('⚠ no tests ran for this finish: .gsd.conf says test = none\n');
+      err(`⚠ no tests ran for this finish: ${check.why}\n`);
       noTestsSaid = true;
     }
     if (check.kind === 'script') {

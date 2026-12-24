@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { npmHasTest } from '../../src/common.ts';
 import { test, goldenSkip } from './golden.ts';
 import {
   E,
@@ -465,4 +466,52 @@ test('premerge set to a file that is not there: refused, naming it; the tests do
   const r = runStep(s, wf(['1']));
   assert.equal(r.rc, 0, r.err);
   assert.match(r.out, /tests \(true[^]*▶ merging[^]*custom combined/);
+});
+
+test('no tests, but the branch changed only .planning/: lands, and says so', () => {
+  const s = makeSide('new', { conf: 'install = none\n', files: { 'notes.md': 'a long enough note to be seen as the same file\n' } });
+  tools(s);
+  batch(s, 'batch-seed', { '.planning/domain/INDEX.md': '# Index\n' });
+  onMain(s, { 'code.txt': 'the base moved: not the branch\'s change\n' });
+  const line = /⚠ no tests ran for this finish: only \.planning\/ changed\n/g;
+  let r = runStep(s, wf(['batch-seed']));
+  assert.equal(r.rc, 0, r.err);
+  assert.equal(r.err.match(line)?.length, 1, r.err);
+  phase(s, '1', 'catalog', { '.planning/phases/01-catalog/01-01-PLAN.md': 'plan\n' });
+  assert.equal(runStep(s, wf(['1'])).rc, 0);
+
+  // one file outside, a file moved in, a file moved out: code changed
+  batch(s, 'batch-code', { '.planning/a.md': 'a', 'a.txt': 'a' });
+  refused(s, ['batch-code'], NO_TESTS, 'batch-code');
+  const moved = batch(s, 'batch-moved', { '.planning/a.md': 'a' });
+  git(moved, 'mv', 'notes.md', '.planning/notes.md');
+  commitAll(moved, 'move in');
+  refused(s, ['batch-moved'], NO_TESTS, 'batch-moved');
+  const back = batch(s, 'batch-out', { '.planning/a.md': 'a' });
+  git(back, 'mv', '.planning/ROADMAP.md', 'ROADMAP.md');
+  commitAll(back, 'move out');
+  refused(s, ['batch-out'], NO_TESTS, 'batch-out');
+
+  // a script or a test command still runs, and a wrong premerge path is still refused
+  batch(s, 'batch-more', { '.planning/b.md': 'b' });
+  write(sub(s, '.gsd.conf'), 'install = none\npremerge = custom/check.sh\n');
+  refused(s, ['batch-more'], /✗ premerge = custom\/check\.sh/, 'batch-more');
+  write(sub(s, '.gsd.conf'), 'install = none\ntest = false\n');
+  refused(s, ['batch-more'], /tests failed \(before merge\)/, 'batch-more');
+});
+
+test('npmHasTest reads package.json as JSON', () => {
+  const s = makeSide('new');
+  const f = sub(s, 'package.json');
+  const has = (text: string): boolean => {
+    write(f, text);
+    return npmHasTest(f);
+  };
+  assert.equal(has('{"scripts":{"format":"prettier src/*.{js,ts}","test":"node --test"}}'), true);
+  assert.equal(has('{"scripts":{"test":"echo \\"Error: no test specified\\" && exit 1"}}'), true, 'npm\'s placeholder, as before');
+  assert.equal(has('\uFEFF{"scripts":{"test":"x"}}'), true, 'a BOM, as npm reads it');
+  assert.equal(has('{"scripts":{"build":"x"},"config":{"test":"y"}}'), false);
+  assert.equal(has('{"scripts":{"build":"say \\"test\\": now"}}'), false);
+  for (const broken of ['', '{"scripts":{"test":"x"', 'null', '[]', '{"scripts":null}', '{"scripts":{"test":1}}']) assert.equal(has(broken), false, broken);
+  assert.equal(npmHasTest(sub(s, 'nope.json')), false);
 });

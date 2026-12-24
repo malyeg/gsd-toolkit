@@ -3,10 +3,10 @@
 // doctor T035 names a worktree that lacks them. Throwaway repos and HOME throughout.
 // Run: node --test tests/node/local-files.test.ts
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { envSafe, isEnvName, localFiles } from '../../src/local-files.ts';
+import { copyLocalFiles, envSafe, isEnvName, localFiles } from '../../src/local-files.ts';
 import { PKG, gitOk, gsdt, hostPath, joinPath, tmp, write } from './g2-helpers.ts';
 import type { Env } from './g2-helpers.ts';
 
@@ -107,5 +107,28 @@ describe('gsdt-wt-new copies the safe env files', () => {
     const none = localFiles(R);
     assert.ok(!none.copy.some((f) => f.includes('.env')), JSON.stringify(none));
     assert.deepEqual(none.skipped, []);
+  });
+});
+
+describe('a symbolic link in the new worktree', { skip: process.platform === 'win32' && 'symlinks need a privilege' }, () => {
+  it('nothing is written through it: a linked folder, a dangling link with the file\'s name', () => {
+    const repo = mkrepo('linked');
+    const outside = path.join(WORK, 'linked-outside');
+    mkdirSync(outside);
+    // the phase's branch has both links committed
+    gitOk(repo, ['checkout', '-qb', 'phase-1-one']);
+    symlinkSync(outside, path.join(repo, 'web'));
+    symlinkSync(path.join(outside, 'made'), path.join(repo, '.env.local'));
+    gitOk(repo, ['add', '-f', 'web', '.env.local']);
+    gitOk(repo, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'links']);
+    gitOk(repo, ['checkout', '-q', 'develop']);
+    write(path.join(repo, 'web', '.env'), 'SECRET\n');
+    write(path.join(repo, '.env.local'), 'SECRET\n');
+    const r = wtNew(repo);
+    assert.equal(r.status, 0, r.out);
+    assert.ok(!existsSync(path.join(outside, '.env')) && !existsSync(path.join(outside, 'made')), r.out);
+    assert.match(r.out, /not copied \(a symbolic link is in the way\): [^\n]*web\/\.env/);
+    assert.ok(existsSync(path.join(wtOf(repo), '.env.test')), 'the others are copied');
+    assert.deepEqual(copyLocalFiles(repo, wtOf(repo)).filter((l) => l.includes('  copied')), []);
   });
 });

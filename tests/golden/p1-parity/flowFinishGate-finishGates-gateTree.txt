@@ -16,11 +16,13 @@ stderr:
 # flowFinishGate strict wtExists=true skip=1
 rc=0
 stderr:
+⚠ phase 3 has no test audit: no 03-VALIDATION.md (GSD_SKIP_GUARD=1 — finishing anyway)
 
 @@@ 4 @@@
 # finishGates strict wtExists=true skip=1
 rc=0
 stderr:
+⚠ phase 3 has no test audit: no 03-VALIDATION.md (GSD_SKIP_GUARD=1 — finishing anyway)
 
 @@@ 5 @@@
 # flowFinishGate strict wtExists=false skip=undefined
@@ -43,6 +45,7 @@ stderr:
 # finishGates strict wtExists=false skip=1
 rc=0
 stderr:
+⚠ phase 3 has no test audit: no 03-VALIDATION.md (GSD_SKIP_GUARD=1 — finishing anyway)
 
 @@@ 9 @@@
 # flowFinishGate off wtExists=true skip=undefined

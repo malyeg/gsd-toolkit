@@ -945,10 +945,16 @@ export function logSkips(mainCheckout: string, branch: string, skipped: Skip[] =
   }
 }
 
-/** Every other gate reads the phase folder and has nothing to say without one: a phase branch must have it. */
-export function phaseFolderGate(checkout: string, branch: string, stage = ''): Gate {
+/**
+ * Every other gate reads the phase folder and has nothing to say without one: a phase branch must have it. On disk in
+ * `checkout`, or with `commit` in that commit (a --pr ships commits, whatever lies in the worktree).
+ */
+export function phaseFolderGate(checkout: string, branch: string, stage = '', commit = ''): Gate {
   const { n, names } = phaseDirNames(branch);
-  if (n === '' || phaseDir(checkout, branch) !== null) return { ok: true, stderr: '' };
+  const inCommit = (): boolean =>
+    git(checkout, ['ls-tree', '-d', '-z', '--name-only', commit, '--', '.planning/phases/']).stdout.split('\0')
+      .some((d) => names.some((c) => path.posix.basename(d).startsWith(`${c}-`)));
+  if (n === '' || (commit === '' ? phaseDir(checkout, branch) !== null : inCommit())) return { ok: true, stderr: '' };
   const skip = process.env.GSD_SKIP_GUARD === '1';
   return {
     ok: skip,
@@ -1186,9 +1192,10 @@ export function completionGate(checkout: string, branch: string, stage = ''): Ga
 
 /**
  * gsd_finish_gates — the phase folder, the UI steps, then the test audit. ok = false: refuse.
- * `stderr` is everything bash wrote to stderr, in order.
+ * `stderr` is everything bash wrote to stderr, in order. committed = true (--pr): the phase folder must also be in the
+ * branch's last commit.
  */
-export function finishGates(mainCheckout: string, branch: string, worktree: string, onReady?: (root: string) => void): Gate {
+export function finishGates(mainCheckout: string, branch: string, worktree: string, onReady?: (root: string) => void, committed = false): Gate {
   let stderr = '';
   const g = gateTree(mainCheckout, branch, worktree);
   if (!g.ok) {
@@ -1196,7 +1203,8 @@ export function finishGates(mainCheckout: string, branch: string, worktree: stri
   }
   let ok = false;
   let unverified: string | undefined;
-  const folder = phaseFolderGate(g.wt, branch);
+  let folder = phaseFolderGate(g.wt, branch);
+  if (committed && folder.stderr === '') folder = phaseFolderGate(mainCheckout, branch, `committed on '${branch}'`, `refs/heads/${branch}`);
   stderr += folder.stderr;
   const skipped = [...(folder.skipped ?? [])];
   const ui: Gate = folder.ok ? uiFinishGate(mainCheckout, branch, g.wt) : { ok: false, stderr: '' };
@@ -1226,7 +1234,7 @@ export function finishGates(mainCheckout: string, branch: string, worktree: stri
   } finally {
     gateTreeDone(mainCheckout, g);
   }
-  return { ok, stderr, unverified };
+  return { ok, stderr, unverified, skipped };
 }
 
 // ── gsd-core's CLI ──────────────────────────────────────────────────────────
@@ -1629,15 +1637,25 @@ export function acquireLock(mainCheckout: string): boolean {
 
 /** gsd__npm_has_test — true when package.json "scripts" defines "test" */
 export function npmHasTest(pkgJson: string): boolean {
-  const t = readLatin1(pkgJson);
+  const t = readUtf8(pkgJson);
   if (t === null) return false;
-  return /"scripts"[ \t\n\r\f\v]*:[ \t\n\r\f\v]*\{[^}]*"test"[ \t\n\r\f\v]*:/.test(t);
+  try {
+    const test = (JSON.parse(t.replace(/^\uFEFF/, '')) as { scripts?: { test?: unknown } | null } | null)?.scripts?.test;
+    return typeof test === 'string' && test.trim() !== '';
+  } catch {
+    return false; // npm cannot read it either
+  }
 }
 
 /** gsd_test_cmd — pre-merge test command ('' = skip) */
 export function testCmd(repo: string): string {
   const v = confGet(repo, 'test');
   if (v !== '') return v === 'none' ? '' : v;
+  return detectTest(repo);
+}
+
+/** the test command by the project's files alone ('' = none found) */
+export function detectTest(repo: string): string {
   try {
     for (const x of readdirSync(repo)) {
       if (!x.startsWith('.') && x.endsWith('.xcodeproj') && existsSync(`${repo}/${x}`)) return 'xcodebuild test';
@@ -1662,16 +1680,32 @@ export type FinishCheck =
   | { kind: 'script'; name: string; file: string }
   | { kind: 'tests'; cmd: string }
   | { kind: 'later'; name: string }
-  | { kind: 'none' }
+  | { kind: 'none'; why: string }
   | { kind: 'refuse'; stderr: string };
+
+/** The finish's settings: `cmd` = the test command, set or detected; `where` = the file to name when one is missing. */
+export type FinishSettings = { premerge: string; test: string; cmd: string; where: string };
+
+export function finishSettings(repo: string): FinishSettings {
+  return { premerge: confGet(repo, 'premerge'), test: confGet(repo, 'test'), cmd: testCmd(repo), where: `${repo}/.gsd.conf` };
+}
+
+/** Everything `tip` changes since it left `base` is under .planning/ (a rename counts on both sides): no code to test. */
+export function planningOnly(repo: string, base: string, tip: string): boolean {
+  const from = git(repo, ['merge-base', base, tip]);
+  if (from.status !== 0) return false;
+  const d = git(repo, ['diff', '--name-only', '--no-renames', '-z', chomp(from.stdout), tip]);
+  return d.status === 0 && d.stdout.split('\0').every((f) => f === '' || f.startsWith('.planning/'));
+}
 
 /**
  * The pre-merge script, else the tests, for the tree `dir`. Before the merge the script is the main checkout's; after
- * it, the merged tree's own copy when it has one. The settings are the main checkout's. A set `premerge` with no such
- * file, and no script, no test command and no `test = none`, are refused: they used to pass without a word.
+ * it, the merged tree's own copy when it has one. The settings are never the tree's own: a branch must not turn its
+ * tests off. A set `premerge` with no such file, and no script, no test command and no `test = none`, are refused:
+ * they used to pass without a word. Only a branch with no code in it (`noCode`) needs no tests.
  */
-export function finishCheck(mainCheckout: string, dir: string, beforeMerge: boolean): FinishCheck {
-  const set = confGet(mainCheckout, 'premerge');
+export function finishCheck(mainCheckout: string, dir: string, beforeMerge: boolean, noCode: () => boolean, settings = finishSettings(mainCheckout)): FinishCheck {
+  const { premerge: set, test, where } = settings;
   const name = set || PREMERGE_DEFAULT;
   let later = false;
   if (name !== 'none') {
@@ -1686,20 +1720,21 @@ export function finishCheck(mainCheckout: string, dir: string, beforeMerge: bool
     }
     later = beforeMerge && !abs && isFile(`${dir}/${name}`);
     if (set !== '' && !later) {
-      return { kind: 'refuse', stderr: `✗ premerge = ${set} in .gsd.conf, but there is no such file (${file}).\n  Fix the path in ${mainCheckout}/.gsd.conf, or set premerge = none to use the tests.\n` };
+      return { kind: 'refuse', stderr: `✗ premerge = ${set} in .gsd.conf, but there is no such file${abs ? '' : ' in the main checkout or the code to check'}.\n  Fix the path in ${where}, or set premerge = none to use the tests.\n` };
     }
   }
-  const test = confGet(mainCheckout, 'test');
-  // Nothing in the main checkout yet: the first test command may come with this very phase.
-  const cmd = testCmd(mainCheckout) || (test === '' ? testCmd(dir) : '');
+  // Nothing set or found on the base: the first test command may come with this very branch. What its files show goes
+  // before what its own .gsd.conf says.
+  const cmd = settings.cmd || (test === '' ? detectTest(dir) || testCmd(dir) : '');
   if (cmd !== '') return { kind: 'tests', cmd };
   if (later) return { kind: 'later', name };
-  if (test === 'none') return { kind: 'none' };
+  if (test === 'none') return { kind: 'none', why: '.gsd.conf says test = none' };
+  if (noCode()) return { kind: 'none', why: 'only .planning/ changed' };
   return {
     kind: 'refuse',
     stderr:
       `✗ no tests: there is ${name === 'none' ? 'no pre-merge script (premerge = none)' : `no ${name}`} and no test command was found, so nothing would check this code.\n` +
-      `  In ${mainCheckout}/.gsd.conf set  test = <command>  — or  test = none  to finish without tests.\n`,
+      `  In ${where} set  test = <command>  — or  test = none  to finish without tests.\n`,
   };
 }
 
@@ -1707,6 +1742,11 @@ export function finishCheck(mainCheckout: string, dir: string, beforeMerge: bool
 export function installCmd(repo: string): string {
   const v = confGet(repo, 'install');
   if (v !== '') return v === 'none' ? '' : v;
+  return detectInstall(repo);
+}
+
+/** the install command by the lockfile alone ('' = none found) */
+export function detectInstall(repo: string): string {
   if (isFile(`${repo}/pnpm-lock.yaml`)) return 'pnpm install';
   if (isFile(`${repo}/yarn.lock`)) return 'yarn install';
   if (isFile(`${repo}/package-lock.json`) || isFile(`${repo}/package.json`)) return 'npm install';
