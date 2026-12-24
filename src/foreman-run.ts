@@ -10,14 +10,14 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir } from './common.ts';
-import { decide, planEnd, planWords } from './foreman.ts';
+import { decide, findingsProblem, planEnd, planWords } from './foreman.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { boxProblem } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
 import { allRefs, cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedPlaces, managedProblem, movedRefs, movedRemote, ownEnv, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
 import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
-import { JOB_ENV, aboutHash, answerOf, answersOf, closeSet, openSet, publish, readJson, saveQuestions, sets, stateDir, waiting } from './questions.ts';
+import { JOB_ENV, aboutHash, answerOf, answersOf, closeSet, openSet, publish, questionText, readJson, saveQuestions, sets, stateDir, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
 import { selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
@@ -26,7 +26,7 @@ import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWri
 export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[] };
 /** the owner's answers in use: for this review and these plans; `about` moves on only with a replan of the foreman's own */
 type Answered = { set: string; review: string; about: string; chain: string[]; answers: Answer[]; folded: boolean };
-type Before = { kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[] };
+type Before = { kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan: the findings, id → text */ findings?: Record<string, string> };
 export class Halt extends Error {}
 const halt = (why: string): never => {
   throw new Halt(why);
@@ -184,24 +184,27 @@ export async function runForeman(o: RunAsk): Promise<number> {
       if (given === null && now !== null) write(givenFile, now);
       const kind = d.do === 'prepare' ? 'prepare' : step === 'execute' && now !== null && !now.folded ? 'replan' : step;
       const chain = now?.chain ?? [about];
-      const extra = sets(dir).filter((s) => s.step.startsWith('job-') && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) })))
-        .concat(sets(dir).filter((s) => s.step === `stuck-${step}` && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) }))).filter(({ a }) => a?.choice === 0));
+      // the owner's own words when this step was stuck
+      const stuck = sets(dir).filter((s) => s.step === `stuck-${step}` && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) }))).filter(({ a }) => a?.choice === 0);
+      const extra = sets(dir).filter((s) => s.step.startsWith('job-') && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) }))).concat(stuck);
       const told = [...(now === null ? [] : now.answers.map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) }))), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}\n  The owner's answer: ${a.words}`]));
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const mine = (now?.answers ?? []).flatMap((a) => sets(dir).flatMap((s) => s.questions).filter((q) => q.id === a.id).map((q) => ({ q, a })));
-        const [cmd, args] = selfArgv('plan', [...planner, ...planWords(mine), ...(model === '' ? [] : ['--model', model]), '--record', record]);
+        const [cmd, args] = selfArgv('plan', [...planner, ...planWords(mine, stuck.flatMap(({ a }) => (a === null ? [] : [a.words]))), ...(model === '' ? [] : ['--model', model]), '--record', record]);
         await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '' }, record, about);
         continue;
       }
-      let ids = '';
+      let ids = '', findings: Record<string, string> | undefined;
       if (kind === 'prepare' && planner !== null) {
         const [cmd, args] = selfArgv('plan', [n, '--findings']);
         const r = spawnSyncX(cmd, args, { cwd: top, env, encoding: 'utf8', timeout: 60_000 });
         if (r.status !== 0) halt(`gsdt-plan cannot list the findings: ${chomp(r.stderr)}`);
-        ids = `\n\nThe findings have ids (gsdt-plan ${n} --findings):\n${r.stdout.trim()}\nName in "findings" of each question the ids it is about, and in "leaves_out" of an option the ids this choice leaves out of the plan. Each id belongs to one question, a wrong finding too: the recommended option leaves it out.`;
+        const was = recs.at(-1);
+        ids = `\n\nThe findings have ids (gsdt-plan ${n} --findings):\n${r.stdout.trim()}\nName in "findings" of each question the ids it is about, and in "leaves_out" of an option the ids this choice leaves out of the plan. Each id belongs to one question, a wrong finding too: the recommended option leaves it out.${was?.kind === 'prepare' && was.result === 'failed' ? `\nThe last try was not taken: ${was.said}` : ''}`;
+        findings = Object.fromEntries([...r.stdout.matchAll(/^(F\d+)(?: \(\w+\))?: (.*)$/gm)].map((m) => [m[1] as string, (m[2] as string).length > 160 ? `${(m[2] as string).slice(0, 159)}…` : m[2] as string]));
       }
-      await job(kind, step, { cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(FORM)], env, input: prompt(kind, told, check !== undefined && kind === 'execute' ? check.cmd : '') + ids, ...(check !== undefined && kind === 'execute' ? { check } : {}) }, '', about);
+      await job(kind, step, { cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(FORM)], env, input: prompt(kind, told, check !== undefined && kind === 'execute' ? check.cmd : '') + ids, ...(check !== undefined && kind === 'execute' ? { check } : {}) }, '', about, findings);
     }
   }
 
@@ -219,7 +222,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
 
   async function owner(s: QuestionSet): Promise<boolean> {
-    for (const q of s.questions) if (answerOf(dir, q.id) === null) say(`\n? ${q.text}\n${q.options.map((x, i) => `  ${i + 1}. ${x.label}${i + 1 === q.recommended ? ' (recommended)' : ''}: ${x.effect}`).join('\n')}\n  gsdt-foreman answer ${q.id} <number or your words>`);
+    for (const q of s.questions) if (answerOf(dir, q.id) === null) say(`\n? ${questionText(q)}`);
     if (!o.wait) return false;
     while (aboutHash(pd) === s.about && s.questions.some((q) => answerOf(dir, q.id) === null)) await sleep(1000);
     return true;
@@ -311,12 +314,12 @@ export async function runForeman(o: RunAsk): Promise<number> {
     }
   }
 
-  async function job(kind: string, step: string, x: Pick<JobAsk, 'cmd' | 'args' | 'input' | 'env' | 'check'>, run = '', only = ''): Promise<JobRecord | null> {
+  async function job(kind: string, step: string, x: Pick<JobAsk, 'cmd' | 'args' | 'input' | 'env' | 'check'>, run = '', only = '', findings?: Record<string, string>): Promise<JobRecord | null> {
     const far = await remote(); // this can take a while
     if (only !== '' && aboutHash(pd) !== only) return null; // the plans moved meanwhile: the answers in the prompt are about others
     const id = `${String(jobs().length + 1).padStart(3, '0')}-${kind}`, jd = `${dir}/jobs/${id}`;
     mkdirSync(jd, { mode: 0o700 });
-    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), remote: far, run, env: envFiles(top) } satisfies Before);
+    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), remote: far, run, env: envFiles(top), ...(findings === undefined ? {} : { findings }) } satisfies Before);
     say(`▶ ${kind}…`);
     await startJob(jd, { ...x, id, step, top, pd, ...(only === '' ? {} : { about: only }), token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
@@ -339,10 +342,12 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const plan = was.kind === 'replan' && was.run !== '' ? planEnd(end.code, isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : end.why, readJson(was.run)) : null;
     if (plan !== null) ({ result, said, until } = plan);
     if (until > 0) result = 'usage limit';
-    const asks = caught.length === 0 && until === 0 ? (form?.questions ?? []) : [];
+    const ids = was.kind === 'prepare' ? was.findings : undefined, no = ids === undefined || (form?.questions ?? []).length === 0 ? '' : findingsProblem(form?.questions ?? [], Object.keys(ids));
+    if (no !== '') [result, said] = ['failed', `the questions do not fit the findings: ${no}`];
+    const asks = no === '' && caught.length === 0 && until === 0 ? (form?.questions ?? []) : [];
     let asked = false;
     if (was.kind === 'prepare' && asks.length > 0) {
-      if (openSet(dir, 'replan', aboutHash(pd)) === null) save('replan', asks);
+      if (openSet(dir, 'replan', aboutHash(pd)) === null) save('replan', ids === undefined ? asks : asks.map((q) => ({ ...q, names: Object.fromEntries((q.findings ?? []).map((f) => [f, ids[f] ?? ''])) })));
       asked = true;
     } else if (result === 'question' && asks.length > 0) {
       // this end may be read a second time, after a crash

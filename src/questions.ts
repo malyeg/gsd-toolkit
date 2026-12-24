@@ -10,13 +10,23 @@ import { sessionsDir } from './sessions.ts';
 import { normalizePath } from './spawn.ts';
 
 export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[] };
-export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[] };
+export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[]; /** what each of them says */ names?: Record<string, string> };
 export type Question = Ask & { id: string };
 /** the questions of one step, saved together: never half of them */
 export type QuestionSet = { id: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; /** aboutHash when asked */ about: string; asked: string; questions: Question[] };
 /** choice 0 = in the owner's own words */
 export type Answer = { id: string; choice: number; words: string; at: string; from: string };
 export type Waiting = Question & { set: QuestionSet };
+
+/** A question as the owner sees it, with what each option does with each finding. */
+export function questionText(q: Question): string {
+  const f = q.findings ?? [];
+  return [q.text, ...f.flatMap((id) => (q.names?.[id] === undefined ? [] : [`  ${id}: ${q.names[id]}`])), ...q.options.flatMap((o, i) => {
+    const no = f.filter((id) => o.leaves_out?.includes(id) === true), yes = f.filter((id) => !no.includes(id));
+    return [`  ${i + 1}. ${o.label}${i + 1 === q.recommended ? ' (recommended)' : ''}: ${o.effect}`,
+      ...(f.length === 0 ? [] : [`     ${[yes.length === 0 ? '' : `goes into the plan: ${yes.join(', ')}`, no.length === 0 ? '' : `left out: ${no.join(', ')}`].filter((x) => x !== '').join('; ')}`])];
+  }), `  gsdt-foreman answer ${q.id} <number or your words>`].join('\n');
+}
 
 /** the environment name every job of the foreman carries */
 export const JOB_ENV = 'GSDT_JOB';

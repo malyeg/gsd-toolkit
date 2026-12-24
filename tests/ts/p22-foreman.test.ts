@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, childrenOf, endProcs, parsePs, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
-import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir, waiting } from '../../src/questions.ts';
+import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir, waiting, questionText } from '../../src/questions.ts';
 import type { Question } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { decide, planEnd, planWords } from '../../src/foreman.ts';
+import { decide, planEnd, planWords, findingsProblem } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -785,6 +785,30 @@ test('planWords: the answer goes to gsdt-plan by finding: left out, or how the o
   assert.deepEqual(planWords(a(2, 'Only F1')), ['--owner', 'F1: Only F1: the rest stays', '--decline', 'F2: Only F1', '--decline', 'F3: Only F1']);
   assert.deepEqual(planWords([{ q: { ...q, findings: ['F2', '--dry-run', 'F2'] }, a: { id: 'q1', choice: 0, words: 'yes,\n but short', at: '', from: 'chat' } }]), ['--owner', 'F2: yes, but short'], 'ids only, once each, on one line');
   assert.deepEqual(planWords([{ q: { ...q, findings: undefined }, a: null }]), []);
+  // said later, when the replan was stuck: added to what goes in; a finding the words name is decided by them
+  assert.deepEqual(planWords(a(2, 'Only F1'), ['use the old\n table']), ['--owner', 'F1: Only F1: the rest stays. Also: use the old table', '--decline', 'F2: Only F1', '--decline', 'F3: Only F1']);
+  assert.deepEqual(planWords(a(2, 'Only F1'), ['do f2 too', 'F2 small']), ['--owner', 'F1: Only F1: the rest stays', '--owner', 'F2: do f2 too. Also: F2 small', '--decline', 'F3: Only F1']);
+  const none = { ...q, options: [{ label: 'None', effect: 'x', leaves_out: ['F1', 'F2', 'F3'] }] };
+  assert.deepEqual(planWords([{ q: none, a: { id: 'q1', choice: 1, words: 'None', at: '', from: 'chat' } }], ['be quick']), ['F1', 'F2', 'F3'].flatMap((f) => ['--decline', `${f}: None. Also: be quick`]), 'a no stays a no, and nothing is lost');
+  const other = { id: 'q2', text: 'Which table?', recommended: 1, options: [{ label: 'Old', effect: 'no move' }] };
+  assert.deepEqual(planWords([...a(2, 'Only F1'), { q: other, a: { id: 'q2', choice: 1, words: 'Old', at: '', from: 'chat' } }]).slice(0, 2), ['--owner', 'F1: Only F1: the rest stays. Also: Which table? Old: no move'], 'a question about no finding');
+});
+
+test('findingsProblem: every finding in exactly one question, and an option leaves out only what its question is about', () => {
+  const o = (leaves_out?: string[]) => ({ label: 'x', effect: 'y', ...(leaves_out === undefined ? {} : { leaves_out }) });
+  const q = (findings: string[] | undefined, ...options: ReturnType<typeof o>[]) => ({ text: 't', recommended: 1, options, ...(findings === undefined ? {} : { findings }) });
+  assert.equal(findingsProblem([q(['F1'], o()), q(['F2', 'F3'], o(['F2']), o()), q(undefined, o())], ['F1', 'F2', 'F3']), '');
+  assert.match(findingsProblem([q(['F1'], o())], ['F1', 'F2']), /F2 is in no question/);
+  assert.match(findingsProblem([q(['F1'], o()), q(['F1', 'F2'], o())], ['F1', 'F2']), /F1 is in 2 questions/);
+  assert.match(findingsProblem([q(['F1', 'F1'], o())], ['F1']), /F1 is in 2/);
+  assert.match(findingsProblem([q(['F1', 'F9'], o())], ['F1']), /no finding F9/);
+  assert.match(findingsProblem([q(['F1'], o(['F2'])), q(['F2'], o())], ['F1', 'F2']), /leaves out F2.*not about/);
+});
+
+test('questionText: under each option what it does with each finding', () => {
+  const q = { id: 'q1', text: 'Fold in?', findings: ['F1', 'F2'], names: { F1: 'no test', F2: 'wrong name' }, recommended: 2, options: [{ label: 'All', effect: 'more' }, { label: 'One', effect: 'less', leaves_out: ['F2'] }] };
+  assert.equal(questionText(q), 'Fold in?\n  F1: no test\n  F2: wrong name\n  1. All: more\n     goes into the plan: F1, F2\n  2. One (recommended): less\n     goes into the plan: F1; left out: F2\n  gsdt-foreman answer q1 <number or your words>');
+  assert.equal(questionText({ id: 'q2', text: 'Why?', recommended: 1, options: [{ label: 'A', effect: 'b' }] }), 'Why?\n  1. A (recommended): b\n  gsdt-foreman answer q2 <number or your words>');
 });
 
 test('planEnd: what an exit of gsdt-plan means for the phase', () => {

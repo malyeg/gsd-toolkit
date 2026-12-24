@@ -4,7 +4,7 @@
 import { askCheck } from '../foreman-check.ts';
 import { watchJob } from '../foreman-job.ts';
 import { Halt, foremanStatus, runForeman } from '../foreman-run.ts';
-import { answerQuestion, ownerOnly, waiting } from '../questions.ts';
+import { answerQuestion, ownerOnly, questionText, waiting } from '../questions.ts';
 import { err, out } from '../stdio.ts';
 import { notify } from './notify.ts';
 
@@ -34,7 +34,7 @@ export async function main(argv: string[]): Promise<number> {
   }
   if (a === 'questions') {
     const qs = waiting();
-    out(qs.length === 0 ? 'no open questions\n' : qs.map((q) => `${q.id}  (${q.set.project}, phase ${q.set.phase})\n${q.text}\n${q.options.map((x, i) => `  ${i + 1}. ${x.label}${i + 1 === q.recommended ? ' (recommended)' : ''}: ${x.effect}`).join('\n')}\n`).join('\n'));
+    out(qs.length === 0 ? 'no open questions\n' : qs.map((q) => `${q.id}  (${q.set.project}, phase ${q.set.phase})\n${questionText(q)}\n`).join('\n'));
     return 0;
   }
   if (a === 'answer') {

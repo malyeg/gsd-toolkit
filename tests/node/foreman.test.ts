@@ -41,6 +41,7 @@ if(kind==='probe'){const t=fs.readFileSync(/gsdt-foreman probe: (\\S+)/.exec(ask
  const lines=[...t.matchAll(/echo "(gsdt-probe \\S+ (work|wall):\\S+)=ok"/g)].map(m=>m[1]+(m[2]==='work'||w==='leak'?'=ok':'=refused'));
  say({type:'user',message:{content:[{type:'tool_result',content:lines.join('\\n')}]}})}
 if(kind==='prepare')out={result:'question',said:'one real finding',questions:[{text:'Fold the real finding in?',options:[{label:'Yes',effect:'the plan gets a test'},{label:'No',effect:'it stays'}],recommended:1}]};
+if(kind==='prepare'&&/--findings/.test(ask)&&w!=='forgets')Object.assign(out.questions[0],{findings:['F1'],options:[{label:'Yes',effect:'the plan gets a test'},{label:'No',effect:'it stays',leaves_out:['F1']}]});
 if(kind==='replan'){fs.appendFileSync(pd+'01-01-PLAN.md','\\nchanged after the review\\n');git('commit -qam replan')}
 if(kind==='execute'){fs.writeFileSync('built.txt','x');fs.writeFileSync(pd+'01-01-SUMMARY.md','---\\nphase: 01\\nplan: 01\\n---\\ndone\\n');git('add .');git('commit -qm build')}
 say({type:'result',subtype:'success',is_error:false,session_id:'s',total_cost_usd:0.5,structured_output:out,result:''});
@@ -270,6 +271,31 @@ it('planner = gsdt: the replan is gsdt-plan itself, with the ids for the questio
   assert.doesNotMatch(r.out + r.err, /part 1 does not run that yet/);
   assert.match(r.out, /replan: (failed|blocked)/);
   assert.equal(kinds(w).filter((k) => k === 'execute' || k === 'replan').length, 0);
+});
+
+it('planner = gsdt: a question that forgets a finding is not asked, the next try hears why; the options say what they do with each', async (w) => {
+  w.conf('planner = gsdt');
+  w.ways({ prepare: 'forgets' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  const asks = w.calls().filter((c) => c.kind === 'prepare');
+  assert.equal(asks.length, 2);
+  assert.match(asks[1]?.ask ?? '', /F1 is in no question/);
+  assert.match(r.out, /2\. No: it stays\n\s+left out: F1/);
+  assert.match((await w.run('questions')).out, /left out: F1/);
+});
+
+it('planner = gsdt: what the owner says at a stuck replan reaches gsdt-plan', async (w) => {
+  w.conf('planner = gsdt');
+  await answered(w);
+  let r = await w.run('1', '--no-wait');
+  for (let i = 0; i < 4 && r.rc !== 3; i++) r = await w.run('1', '--no-wait');
+  const id = ID.exec(r.out)?.[1] ?? '';
+  assert.match(id, /stuck-replan/, r.out + r.err);
+  await w.run('answer', id, 'keep', 'the', 'old', 'table');
+  await w.run('1', '--no-wait');
+  const jobs = readdirSync(`${w.state()}/jobs`).sort().filter((j) => j.endsWith('-replan'));
+  assert.match(readFileSync(`${w.state()}/jobs/${jobs.at(-1)}/ask.json`, 'utf8'), /F1: Yes: the plan gets a test\. Also: keep the old table/);
 });
 
 it('the keys of the home folder are shut for a job and tried before it; managed settings that open the sandbox stop the run', async (w) => {

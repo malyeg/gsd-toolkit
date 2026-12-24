@@ -3,7 +3,7 @@
 // Tests: tests/ts/p22-foreman.test.ts.
 
 /** a try that left step, note and phase files as they were, and all tries of one step */
-import type { Answer, Question } from './questions.ts';
+import type { Answer, Ask, Question } from './questions.ts';
 
 export const LIMITS = { same: 3, tries: 8 };
 
@@ -37,19 +37,42 @@ export function decide(f: Facts): Next {
   return f.step === 'review' ? { do: 'review', why: 'no review of these plans yet' } : { do: 'job', why: '' };
 }
 
-/** The owner's answers for gsdt-plan, finding by finding: `--decline` leaves one out, `--owner` says how. */
-export function planWords(told: { q: Question; a: Answer | null }[]): string[] {
-  const out = new Map<string, string[]>();
+/** The owner's answers for gsdt-plan, finding by finding: `--decline` leaves one out, `--owner` says how. `later`: what
+    the owner said when the replan was stuck. Words that name findings decide those; any other go with all that go in. */
+export function planWords(told: { q: Question; a: Answer | null }[], later: string[] = []): string[] {
+  const out = new Map<string, { no: boolean; words: string[] }>(), rest: string[] = [];
   for (const { q, a } of told) {
     if (a === null) continue;
-    const o = q.options[a.choice - 1];
-    for (const id of q.findings ?? []) {
-      if (!/^F\d+$/.test(id)) continue;
+    const o = q.options[a.choice - 1], how = o === undefined ? a.words : `${o.label}: ${o.effect}`;
+    const ids = (q.findings ?? []).filter((id) => ID.test(id));
+    if (ids.length === 0) rest.push(`${q.text} ${how}`);
+    for (const id of ids) {
       const no = o?.leaves_out?.includes(id) === true;
-      out.set(id, [no ? '--decline' : '--owner', `${id}: ${no || o === undefined ? a.words : `${o.label}: ${o.effect}`}`.replace(/\s+/g, ' ')]);
+      out.set(id, { no, words: [no ? a.words : how] });
     }
   }
-  return [...out.values()].flat();
+  for (const w of later) {
+    const named = [...new Set((w.match(/\bF\d+\b/gi) ?? []).map((x) => x.toUpperCase()))].filter((id) => out.has(id));
+    if (named.length === 0) rest.push(w);
+    for (const id of named) {
+      const was = out.get(id);
+      out.set(id, { no: false, words: [...(was === undefined || was.no ? [] : was.words), w] });
+    }
+  }
+  const all = [...out.values()], to = all.some((x) => !x.no) ? all.filter((x) => !x.no) : all;
+  for (const x of to) x.words.push(...rest);
+  return [...out].flatMap(([id, x]) => [x.no ? '--decline' : '--owner', `${id}: ${x.words.join('. Also: ')}`.replace(/\s+/g, ' ')]);
+}
+const ID = /^F\d+$/;
+
+/** gsdt-plan takes the answers by finding: one in no question would lose its answer, one in two would get two. '' = all right. */
+export function findingsProblem(ask: Ask[], ids: string[]): string {
+  const all = ask.flatMap((q) => q.findings ?? []);
+  return [
+    ...ids.flatMap((id) => { const n = all.filter((x) => x === id).length; return n === 1 ? [] : [`${id} is in ${n === 0 ? 'no question' : `${n} questions`}, and it belongs to exactly one`]; }),
+    ...[...new Set(all)].filter((x) => !ids.includes(x)).map((x) => `there is no finding ${x}`),
+    ...ask.flatMap((q) => q.options.flatMap((o) => (o.leaves_out ?? []).filter((x) => q.findings?.includes(x) !== true).map((x) => `"${o.label}" leaves out ${x}, which its question is not about`))),
+  ].join('; ');
 }
 
 /** How gsdt-plan ended, as a job says it. 3 = the plans are written, and the step is open still. */
