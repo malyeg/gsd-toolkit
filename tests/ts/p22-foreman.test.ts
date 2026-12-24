@@ -1,7 +1,7 @@
 // The foreman (docs/plan-foreman.md, docs/plan-foreman-part1.md): its parts as functions.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -16,7 +16,8 @@ import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/f
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
 import { pidAlive } from '../../src/sessions.ts';
 import { startJob, waitJob } from '../../src/foreman-job.ts';
-import { askCheck, boxProblem, checkProfile } from '../../src/foreman-check.ts';
+import { askCheck, askTool, boxProblem, checkProfile } from '../../src/foreman-check.ts';
+import { toolOf } from '../../src/foreman-tools.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
@@ -820,6 +821,50 @@ test('a check that hangs ends with the job, and nothing of it is left', { skip: 
     assert.ok(seen.has(Number(readFileSync(`${b.wt}/pid.txt`, 'utf8').split('\n')[0])), 'the check itself is written down');
     for (const pid of readFileSync(`${b.wt}/pid.txt`, 'utf8').trim().split('\n')) assert.equal(pidAlive(Number(pid)), false, pid);
     assert.deepEqual(end.left, []);
+  } finally {
+    l.end();
+    b.end();
+  }
+});
+
+test('toolOf: a fixed list of late tools; what skips a check, says a yes or leaves the worktree is refused', () => {
+  const wt = tmp();
+  try {
+    writeFileSync(`${wt}/look.mjs`, '');
+    symlinkSync('/etc/hosts', `${wt}/link.mjs`);
+    const of = (...w: string[]) => toolOf(w, { wt, phase: '8' });
+    const why = (...w: string[]): string => { const t = of(...w); return 'why' in t ? t.why : ''; };
+    const ui = of('TIP_OMAR_PASSWORD=a b', 'gsdt-ui', 'check', '8');
+    assert.ok('argv' in ui, JSON.stringify(ui));
+    assert.deepEqual([ui.env, ui.beside, ui.argv.slice(-3)], [{ TIP_OMAR_PASSWORD: 'a b' }, false, ['ui', 'check', '8']]);
+    assert.ok(path.isAbsolute(ui.argv[0] ?? ''));
+    const b = of('browser', 'look.mjs', '--wide');
+    assert.ok('argv' in b && b.argv.at(-1) === '--wide' && b.argv.at(-2) === `${wt}/look.mjs`);
+    const acc = of('gsdt-accept', 'run', '8');
+    assert.ok('argv' in acc && acc.beside, 'its reviewer needs the internet: not in the box');
+    for (const w of [['gsdt-ui', 'check', '8', '--skip', 'x'], ['gsdt-ui', 'check', '--skip=x'], ['gsdt-ui', 'approve', '8'], ['gsdt-ui', 'check', '9'], ['gsdt-ui', 'check', '8', '--repo', '/x'], ['gsdt-accept', 'overrule', '8', 'A-1'], ['gsdt-accept', 'run', '8', '--from', 'x'], ['gsdt-finish'], ['sh', '-c', 'x'], []]) assert.match(why(...w), /not a tool|may not/, w.join(' '));
+    for (const w of [['browser'], ['browser', '../x.mjs'], ['browser', '/etc/hosts'], ['browser', 'link.mjs'], ['browser', 'none.mjs']]) assert.match(why(...w), /script of this worktree/, w.join(' '));
+    for (const n of ['PATH', 'NODE_OPTIONS', 'DYLD_INSERT_LIBRARIES', 'GSD_UI_RUNNER', 'GSDT_JOB', 'HOME', 'CODEX_HOME', 'TMPDIR', 'GIT_DIR']) assert.match(why(`${n}=x`, 'gsdt-ui', 'check', '8'), /may not set/, n);
+  } finally {
+    rmSync(wt, { recursive: true, force: true });
+  }
+});
+
+test('a job asks for a tool: a script of the worktree runs in the box, and one off the list does not run', { skip: mac }, async () => {
+  const b = boxed('echo never');
+  const l = bench('');
+  try {
+    writeFileSync(`${b.wt}/look.mjs`, "import fs from 'node:fs';fs.writeFileSync('seen.txt','x');let out='open';try{fs.writeFileSync('../no.txt','x')}catch{out='shut'}console.log(process.argv[2],process.env.WHO,out);process.exit(3)");
+    const dir = `${b.state}/jobs/001`;
+    const me = `import {askTool} from ${JSON.stringify(path.resolve('src/foreman-check.ts'))};console.log(JSON.stringify([await askTool(['WHO=omar','browser','look.mjs','a b']),await askTool(['gsdt-ui','approve','1'])]))`;
+    await startJob(dir, { ...l.ask, top: l.ask.top, check: { ...b.check, wt: b.wt, phase: '1' }, cmd: process.execPath, args: ['--input-type=module', '-e', me], limitMs: 30_000, idleMs: 20_000 });
+    const end = await waitJob(dir);
+    assert.equal(end.how, 'ended', JSON.stringify(end));
+    const [one, two] = JSON.parse(readFileSync(`${dir}/out`, 'utf8').trim().split('\n').at(-1) ?? '[]') as { code: number; text: string }[];
+    assert.deepEqual([one?.code, one?.text.trim()], [3, 'a b omar shut']);
+    assert.ok(existsSync(`${b.wt}/seen.txt`));
+    assert.equal(two?.code, 64);
+    assert.match(two?.text ?? '', /not a tool/);
   } finally {
     l.end();
     b.end();

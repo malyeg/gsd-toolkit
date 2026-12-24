@@ -1,7 +1,7 @@
 // gsdt-foreman — runs one phase by itself: gives out the jobs one at a time, checks what each left, and calls the
 // owner when a decision is needed. docs/plan-foreman.md, docs/plan-foreman-part1.md.
 // Launcher: bin/gsdt-foreman -> src/launch.mjs foreman.
-import { askCheck } from '../foreman-check.ts';
+import { askCheck, askTool } from '../foreman-check.ts';
 import { watchJob } from '../foreman-job.ts';
 import { Halt, foremanStatus, runForeman } from '../foreman-run.ts';
 import { answerQuestion, ownerOnly, questionText, waiting } from '../questions.ts';
@@ -22,14 +22,15 @@ your answer, replan and execute, then stops. Run it in the phase's worktree.
   gsdt-foreman questions         what waits for your answer, in every project
   gsdt-foreman answer <id> <number or words>
   gsdt-foreman check [args]      in a job only: run foreman_check (.gsd.conf) beside it
+  gsdt-foreman tool <name> …     in a job only: a late tool that needs a browser or the reviewer
 `;
 
 export async function main(argv: string[]): Promise<number> {
   let [a = '', ...rest] = argv;
   if (a === '--watch' && rest[0] !== undefined) return watchJob(rest[0]);
   if (a === '' || a === '-h' || a === '--help') return out(HELP), a === '' ? 64 : 0;
-  if (a === 'check') {
-    const r = await askCheck(rest);
+  if (a === 'check' || a === 'tool') {
+    const r = await (a === 'check' ? askCheck : askTool)(rest);
     return out(r.text), r.code;
   }
   if (a === 'questions') {

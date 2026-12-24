@@ -10,9 +10,11 @@ import type { Proc, Program, PsRow } from './ai-run.ts';
 import { publish, readJson } from './questions.ts';
 import { spawnSyncX } from './spawn.ts';
 import { shellQuote } from './provider.ts';
+import { toolOf } from './foreman-tools.ts';
+import type { Tool } from './foreman-tools.ts';
 
 /** `cmd` is the owner's (foreman_check, from the main checkout); `asks` is the one folder a job can write its wish into */
-export type CheckAsk = { cmd: string; wt: string; secrets: string[]; /** in the worktree, and not to be written */ closed: string[]; /** the env files it may write (ownEnv) */ own: string[]; asks: string };
+export type CheckAsk = { cmd: string; wt: string; secrets: string[]; /** in the worktree, and not to be written */ closed: string[]; /** the env files it may write (ownEnv) */ own: string[]; asks: string; /** with it a job may ask for the late tools too (toolOf) */ phase?: string };
 type CheckEnd = { code: number | null; why: string };
 /** where a job asks, and where its answers come: the names its environment carries */
 export const ASKS_ENV = 'GSDT_CHECK_ASKS', ANSWERS_ENV = 'GSDT_CHECK_ANSWERS';
@@ -129,27 +131,38 @@ export class Checks {
       const id = /^([0-9a-f-]{36})\.json$/.exec(f)?.[1];
       if (id === undefined || this.done.has(id)) continue;
       this.done.add(id);
-      const args = this.wish(`${this.o.asks}/${f}`);
-      if (args === null) {
-        publish(`${this.out}/${id}.json`, { code: 64, why: 'not understood' } satisfies CheckEnd);
+      const wish = this.wish(`${this.o.asks}/${f}`);
+      const what = wish === null ? { why: 'not understood' } : Array.isArray(wish) ? { script: `${this.o.cmd} "$@"`, args: wish, env: {} }
+        : this.o.phase === undefined ? { why: 'this step has no tools' } : this.tool(toolOf(wish.tool, { wt: this.o.wt, phase: this.o.phase }));
+      if ('why' in what) {
+        publish(`${this.out}/${id}.json`, { code: 64, why: what.why } satisfies CheckEnd);
         continue;
       }
-      this.start(id, args);
+      this.start(id, what.script, what.args, what.env);
       return;
     }
   }
-  private wish(file: string): string[] | null {
+  private tool(t: Tool | { why: string }): { script: string; args: string[]; env: Record<string, string> } | { why: string } {
+    if ('why' in t) return t;
+    if (t.beside) return { why: 'the owner test cannot run beside a job yet' };
+    return { script: '"$@"', args: t.argv, env: t.env };
+  }
+  /** an array: the owner's check with these arguments; { tool }: one of the late tools */
+  private wish(file: string): string[] | { tool: string[] } | null {
     try {
       const s = lstatSync(file);
       if (!s.isFile() || s.size > 64_000) return null;
       const a = JSON.parse(readFileSync(file, 'utf8')) as unknown;
-      return Array.isArray(a) && a.every((x) => typeof x === 'string' && !x.includes('\0')) ? (a as string[]) : null;
+      const plain = (x: unknown): x is string[] => Array.isArray(x) && x.every((y) => typeof y === 'string' && !y.includes('\0'));
+      if (plain(a)) return a;
+      const tool = (a as { tool?: unknown } | null)?.tool;
+      return plain(tool) ? { tool } : null;
     } catch {
       return null;
     }
   }
-  private start(id: string, args: string[]): void {
-    const b = box(this.o, `${this.o.cmd} "$@"`, args, this.env);
+  private start(id: string, script: string, args: string[], env: Record<string, string>): void {
+    const b = box(this.o, script, args, { ...this.env, ...env });
     const run = startProgram({ cmd: '/bin/sh', args: ['-c', HOLD, `${b.dir}/go`, BOX, ...b.argv], cwd: this.o.wt, env: b.env, input: '', timeoutMs: LIMIT_MS, outFile: `${this.out}/${id}.txt` });
     const track = new Tracker(run.pid);
     const over = (async (): Promise<void> => {
@@ -173,11 +186,14 @@ export class Checks {
 }
 
 /** `gsdt-foreman check`, in a job: asks, waits, and brings the output back. */
-export async function askCheck(args: string[], env: NodeJS.ProcessEnv = process.env): Promise<{ code: number; text: string }> {
+export const askCheck = (args: string[], env: NodeJS.ProcessEnv = process.env): Promise<{ code: number; text: string }> => ask(args, env);
+/** `gsdt-foreman tool`, in a job: one of the late tools (src/foreman-tools.ts), the same way. */
+export const askTool = (words: string[], env: NodeJS.ProcessEnv = process.env): Promise<{ code: number; text: string }> => ask({ tool: words }, env);
+async function ask(wish: string[] | { tool: string[] }, env: NodeJS.ProcessEnv): Promise<{ code: number; text: string }> {
   const asks = env[ASKS_ENV] ?? '', answers = env[ANSWERS_ENV] ?? '';
   if (asks === '' || answers === '') return { code: 64, text: 'gsdt-foreman check is for a job of the foreman, in a project with foreman_check in .gsd.conf\n' };
   const id = randomUUID();
-  writeFileSync(`${asks}/${id}.tmp`, JSON.stringify(args));
+  writeFileSync(`${asks}/${id}.tmp`, JSON.stringify(wish));
   renameSync(`${asks}/${id}.tmp`, `${asks}/${id}.json`);
   for (;;) {
     const end = readJson<CheckEnd>(`${answers}/${id}.json`);
