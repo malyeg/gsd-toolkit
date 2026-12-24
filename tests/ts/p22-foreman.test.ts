@@ -10,7 +10,7 @@ import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir,
 import type { Question } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { decide, planEnd, planWords, findingsProblem } from '../../src/foreman.ts';
+import { decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -827,12 +827,17 @@ test('planWords: the answer goes to gsdt-plan by finding: left out, or how the o
   assert.deepEqual(planWords([{ q: { ...q, findings: ['F2', '--dry-run', 'F2'] }, a: { id: 'q1', choice: 0, words: 'yes,\n but short', at: '', from: 'chat' } }]), ['--owner', 'F2: yes, but short'], 'ids only, once each, on one line');
   assert.deepEqual(planWords([{ q: { ...q, findings: undefined }, a: null }]), []);
   // said later, when the replan was stuck: added to what goes in; a finding the words name is decided by them
-  assert.deepEqual(planWords(a(2, 'Only F1'), ['use the old\n table']), ['--owner', 'F1: Only F1: the rest stays. Also: use the old table', '--decline', 'F2: Only F1', '--decline', 'F3: Only F1']);
-  assert.deepEqual(planWords(a(2, 'Only F1'), ['do f2 too', 'F2 small']), ['--owner', 'F1: Only F1: the rest stays', '--owner', 'F2: first left out: Only F1. Also: do f2 too. Also: F2 small', '--decline', 'F3: Only F1'], 'the planner hears both, the first no and what came later');
+  assert.deepEqual(planWords(a(2, 'Only F1'), [{ words: 'use the old\n table' }]), ['--owner', 'F1: Only F1: the rest stays. Also: use the old table', '--decline', 'F2: Only F1', '--decline', 'F3: Only F1']);
+  // a no stays a no, whatever words name it, until the owner takes it in; and the words are never lost
+  for (const l of [{ words: 'Keep f2 out' }, { words: 'Keep f2 out', takes: [] }]) assert.deepEqual(planWords(a(2, 'Only F1'), [l]), ['--owner', 'F1: Only F1: the rest stays', '--decline', 'F2: Only F1. Also: Keep f2 out', '--decline', 'F3: Only F1']);
+  assert.deepEqual(planWords(a(2, 'Only F1'), [{ words: 'do f2 too', takes: ['F2'] }, { words: 'F2 small' }]), ['--owner', 'F1: Only F1: the rest stays', '--owner', 'F2: first left out: Only F1. Also: do f2 too. Also: F2 small', '--decline', 'F3: Only F1']);
+  assert.deepEqual(namedNo(a(2, 'Only F1'), [{ words: 'be quick' }, { words: 'do f2 and F1' }]), { at: 1, ids: ['F2'] }, 'the owner has to say which it is');
+  assert.equal(namedNo(a(2, 'Only F1'), [{ words: 'do f2', takes: ['F2'] }, { words: 'F2 small' }]), null, 'taken in: no question more');
+  assert.equal(namedNo(a(1, 'All'), [{ words: 'F2 small' }]), null);
   const none = { ...q, options: [{ label: 'None', effect: 'x', leaves_out: ['F1', 'F2', 'F3'] }] };
-  assert.deepEqual(planWords([{ q: none, a: { id: 'q1', choice: 1, words: 'None', at: '', from: 'chat' } }], ['be quick']), ['F1', 'F2', 'F3'].flatMap((f) => ['--decline', `${f}: None. Also: be quick`]), 'a no stays a no, and nothing is lost');
+  assert.deepEqual(planWords([{ q: none, a: { id: 'q1', choice: 1, words: 'None', at: '', from: 'chat' } }], [{ words: 'be quick' }]), ['F1', 'F2', 'F3'].flatMap((f) => ['--decline', `${f}: None. Also: be quick`]), 'a no stays a no, and nothing is lost');
   // questions from before `planner = gsdt` name no finding: their answers go with every one that has none
-  assert.deepEqual(planWords([{ q: { ...q, findings: undefined }, a: { id: 'q1', choice: 0, words: 'yes', at: '', from: 'chat' } }], ['fast'], ['F1', 'F2']), ['--owner', 'F1: Fold in? yes. Also: fast', '--owner', 'F2: Fold in? yes. Also: fast']);
+  assert.deepEqual(planWords([{ q: { ...q, findings: undefined }, a: { id: 'q1', choice: 0, words: 'yes', at: '', from: 'chat' } }], [{ words: 'fast' }], ['F1', 'F2']), ['--owner', 'F1: Fold in? yes. Also: fast', '--owner', 'F2: Fold in? yes. Also: fast']);
   assert.deepEqual(planWords(a(1, 'All'), [], ['F1', 'F2', 'F3', 'F4']).length, 6, 'nothing to say about F4');
   const other = { id: 'q2', text: 'Which table?', recommended: 1, options: [{ label: 'Old', effect: 'no move' }] };
   assert.deepEqual(planWords([...a(2, 'Only F1'), { q: other, a: { id: 'q2', choice: 1, words: 'Old', at: '', from: 'chat' } }]).slice(0, 2), ['--owner', 'F1: Only F1: the rest stays. Also: Which table? Old: no move'], 'a question about no finding');

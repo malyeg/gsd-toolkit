@@ -433,7 +433,9 @@ and comparison afterwards:
 2. The owner's answer becomes `--decline "F2: <words>"` for a finding the option
    leaves out, else `--owner "F2: <words>"`. The answer to a question about no finding, and what
    the owner says later at a stuck replan, go with every finding that goes in; words
-   that name a finding (`F2`) go to that one, with the first no when there was one.
+   that name a finding (`F2`) go to that one. A no stays a no: when later words name a
+   finding that was left out, the foreman asks once whether it stays out or goes in
+   (code cannot tell "keep F2 out" from "do F2 too"), and says what it did.
 3. Its Claude only reads (Read, Grep, Glob). The foreman hands it the settings of a
    read-only job, so the secret files are refused to it too.
 4. Exit 0 = moved on; 1 = failed, with its reason; 3 = the plans are written and
@@ -492,10 +494,12 @@ Two more came from tests that failed now and then on GitHub, and both were bugs:
 - `gsdt-start` wrote the lock before it listened for signals: a stop in that moment
   ended the launcher and left the session running.
 
-Its confirm round named what was still open, all worked in with a test:
+Its confirm round ended with NOT OK. What it named was worked in afterwards, each with
+a test; there was no third round by Codex:
 managed settings are looked at again before each job; `gsdt-tracker`'s other profiles
 are in the list of keys; the look for new `.env` files goes into a repository inside
-the worktree; answers given before `planner = gsdt` was set reach `gsdt-plan`; and
+the worktree; answers given before `planner = gsdt` was set reach `gsdt-plan`;
+naming a finding that was left out does not take the no away; and
 no program is started out of the worktree, whatever `PATH` says. Not taken: that locks
 of an older version stop counting on Linux, since no released version has the lock.
 

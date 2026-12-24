@@ -37,33 +37,52 @@ export function decide(f: Facts): Next {
   return f.step === 'review' ? { do: 'review', why: 'no review of these plans yet' } : { do: 'job', why: '' };
 }
 
-/** The owner's answers for gsdt-plan, finding by finding: `--decline` leaves one out, `--owner` says how. `later`: what
-    the owner said when the replan was stuck. Words that name findings go to those, with
-    the first no when there was one; any other go with all that go in. `ids`: all findings, also those no question named. */
-export function planWords(told: { q: Question; a: Answer | null }[], later: string[] = [], ids: string[] = []): string[] {
-  const out = new Map<string, { no: boolean; words: string[] }>(), rest: string[] = [];
+/** What the owner said when the replan was stuck. `takes`: of the findings left out before that these words name, those the
+    owner takes in after all. Code cannot tell "keep F2 out" from "do F2 too", so the owner is asked (namedNo). */
+export type Later = { words: string; takes?: string[] };
+type Told = { q: Question; a: Answer | null }[];
+type Said = Map<string, { no: boolean; words: string[] }>;
+const namedIn = (w: string): string[] => [...new Set((w.match(/\bF\d+\b/gi) ?? []).map((x) => x.toUpperCase()))];
+
+function saidOf(told: Told, later: Later[], ids: string[], eye: (at: number, no: string[]) => void = () => {}): Said {
+  const out: Said = new Map(), rest: string[] = [];
   for (const { q, a } of told) {
     if (a === null) continue;
     const o = q.options[a.choice - 1], how = o === undefined ? a.words : `${o.label}: ${o.effect}`;
-    const ids = (q.findings ?? []).filter((id) => ID.test(id));
-    if (ids.length === 0) rest.push(`${q.text} ${how}`);
-    for (const id of ids) {
+    const its = (q.findings ?? []).filter((id) => ID.test(id));
+    if (its.length === 0) rest.push(`${q.text} ${how}`);
+    for (const id of its) {
       const no = o?.leaves_out?.includes(id) === true;
       out.set(id, { no, words: [no ? a.words : how] });
     }
   }
-  for (const w of later) {
-    const named = [...new Set((w.match(/\bF\d+\b/gi) ?? []).map((x) => x.toUpperCase()))].filter((id) => out.has(id) || ids.includes(id));
-    if (named.length === 0) rest.push(w);
+  later.forEach((l, at) => {
+    const named = namedIn(l.words).filter((id) => out.has(id) || ids.includes(id));
+    if (named.length === 0) rest.push(l.words);
+    eye(at, named.filter((id) => out.get(id)?.no === true));
     for (const id of named) {
-      const was = out.get(id);
-      out.set(id, { no: false, words: [...(was === undefined ? [] : was.no ? [`first left out: ${was.words.join('. Also: ')}`] : was.words), w] });
+      const was = out.get(id) ?? { no: false, words: [] };
+      const back = was.no && l.takes?.includes(id) === true;
+      out.set(id, { no: was.no && !back, words: [...(back ? [`first left out: ${was.words.join('. Also: ')}`] : was.words), l.words] });
     }
-  }
+  });
   if (rest.length > 0) for (const id of ids) if (!out.has(id)) out.set(id, { no: false, words: [] });
   const all = [...out.values()], to = all.some((x) => !x.no) ? all.filter((x) => !x.no) : all;
   for (const x of to) x.words.push(...rest);
-  return [...out].flatMap(([id, x]) => [x.no ? '--decline' : '--owner', `${id}: ${x.words.join('. Also: ')}`.replace(/\s+/g, ' ')]);
+  return out;
+}
+
+/** The owner's answers for gsdt-plan, finding by finding: `--decline` leaves one out, `--owner` says how. Later words that
+    name findings go to those, any other to all that go in. A no stays one until the owner takes the finding in.
+    `ids`: all findings, also those no question named. */
+export const planWords = (told: Told, later: Later[] = [], ids: string[] = []): string[] =>
+  [...saidOf(told, later, ids)].flatMap(([id, x]) => [x.no ? '--decline' : '--owner', `${id}: ${x.words.join('. Also: ')}`.replace(/\s+/g, ' ')]);
+
+/** The first later words that name a finding left out, with nothing said yet on whether it goes in now; null = none. */
+export function namedNo(told: Told, later: Later[]): { at: number; ids: string[] } | null {
+  let hit: { at: number; ids: string[] } | null = null;
+  saidOf(told, later, [], (at, ids) => { if (hit === null && ids.length > 0 && later[at]?.takes === undefined) hit = { at, ids }; });
+  return hit;
 }
 const ID = /^F\d+$/;
 

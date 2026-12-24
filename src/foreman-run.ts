@@ -10,7 +10,8 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir } from './common.ts';
-import { decide, findingsProblem, planEnd, planWords } from './foreman.ts';
+import { decide, findingsProblem, namedNo, planEnd, planWords } from './foreman.ts';
+import type { Later } from './foreman.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { boxProblem } from './foreman-check.ts';
@@ -203,7 +204,31 @@ export async function runForeman(o: RunAsk): Promise<number> {
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const mine = (now?.answers ?? []).flatMap((a) => sets(dir).flatMap((s) => s.questions).filter((q) => q.id === a.id).map((q) => ({ q, a })));
-        const later = stuck.flatMap(({ a }) => (a === null ? [] : [a.words])), known = Object.keys(findingsOf(env).ids);
+        const known = Object.keys(findingsOf(env).ids), later: Later[] = [], lines: string[] = [];
+        let ask: QuestionSet | null = null;
+        for (const { a } of stuck) {
+          if (a === null) continue;
+          const l: Later = { words: a.words };
+          later.push(l);
+          for (const id of namedNo(mine, later)?.ids ?? []) {
+            // the owner said no to it before, and names it now: only they can say whether the no still holds
+            const step = `left-${a.id}-${id}`, said = sets(dir).filter((s) => s.step === step).flatMap((s) => answerOf(dir, s.questions[0]?.id ?? '') ?? []);
+            const clear = said.find((x) => x.choice > 0);
+            if (clear === undefined) {
+              const open = openSet(dir, step, about);
+              ask ??= open !== null && answersOf(open) === null ? open : save(step, [{ text: `You left ${id} out of the plan, and now you said: "${a.words}". Does ${id} go in?${said.length > 0 ? ' Please answer 1 or 2: words alone cannot settle this one.' : ''}`, findings: [id], options: [{ label: `Keep ${id} out`, effect: 'your first answer stays', leaves_out: [id] }, { label: `Take ${id} in`, effect: 'the plan does it, the way you say' }], recommended: 1 }]);
+              continue;
+            }
+            l.takes = [...(l.takes ?? []), ...(clear.choice === 2 ? [id] : [])];
+            for (const x of said) if (x.choice === 0) l.words += ` (${id}: ${x.words})`;
+            lines.push(`• ${id} ${clear.choice === 2 ? 'goes into the plan after all' : 'stays out of the plan'}, as you said: ${a.words}`);
+          }
+        }
+        if (ask !== null) {
+          if (!(await owner(ask))) return 3;
+          continue;
+        }
+        for (const x of lines) say(x);
         if (known.length === 0 && later.length > 0) halt('gsdt-plan takes your words only by finding, and this review has none: change the plan by hand, commit it, then start again');
         const [cmd, args] = selfArgv('plan', [...planner, ...planWords(mine, later, known), ...(model === '' ? [] : ['--model', model]), '--record', record]);
         await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '' }, record, about);
