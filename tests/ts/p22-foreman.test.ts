@@ -10,6 +10,8 @@ import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir,
 import type { Question } from '../../src/questions.ts';
 import { cleanEnv, jobSettings, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
+import { decide } from '../../src/foreman.ts';
+import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
 import { startJob, waitJob } from '../../src/foreman-job.ts';
@@ -421,4 +423,31 @@ test('the reviewer reads the worktree and not the secrets, has no network and no
   const a = codexReviewArgs({ wt: '/w', gitDir: '/m/.git', secrets: ['/w/.env'], readRoots: ['/opt'], mcpOff: ['one'], out: '/s/report.md' }).join('\n');
   for (const re of [/"\/w"="read"/, /"\/m\/\.git"="read"/, /"\/w\/\.env"="deny"/, /network\.enabled=false/, /"one"=\{enabled=false\}/, /default_permissions="gsdt_review"/, /--ephemeral/]) assert.match(a, re);
   assert.doesNotMatch(a, /="write"/);
+});
+
+// ── what the foreman does next (src/foreman.ts decide) ──────────────────────
+
+const facts = (o: Partial<Facts>): Facts => ({ step: 'execute', review: 'hash', asked: false, answered: true, handBefore: false, same: 0, tries: 0, ...o });
+
+test('decide: each step of part 1, and stop at every other one', () => {
+  assert.equal(decide(facts({ step: 'review' })).do, 'review');
+  assert.equal(decide(facts({ step: 'replan', answered: false })).do, 'prepare');
+  assert.equal(decide(facts({ step: 'replan', answered: false, asked: true })).do, 'wait');
+  assert.equal(decide(facts({ step: 'replan' })).do, 'job');
+  assert.equal(decide(facts({ step: 'execute' })).do, 'job');
+  for (const step of ['plan', 'ui-agree', 'ui-check', 'verify-work', 'done', '']) assert.equal(decide(facts({ step })).do, 'stop', step);
+});
+
+test('decide: no building without the owner answer to this review, whatever the commit times say', () => {
+  assert.equal(decide(facts({ answered: false })).do, 'prepare');
+  assert.equal(decide(facts({ answered: false, asked: true })).do, 'wait');
+  assert.equal(decide(facts({ answered: false, handBefore: true })).do, 'job', 'folded in by hand before the foreman first ran');
+  assert.equal(decide(facts({ answered: false, review: '' })).do, 'stop', 'no review at all');
+});
+
+test('decide: three tries that change nothing, or eight of one step, and the owner is asked', () => {
+  assert.equal(decide(facts({ same: 2, tries: 7 })).do, 'job');
+  assert.equal(decide(facts({ same: 3, tries: 3 })).do, 'stuck');
+  assert.equal(decide(facts({ same: 0, tries: 8 })).do, 'stuck');
+  assert.equal(decide(facts({ step: 'review', same: 3 })).do, 'stuck');
 });
