@@ -1,6 +1,7 @@
 # Build plan: the foreman, part 1
 
-Status: **draft, before its review**. 2026-12-24. The why and the owner's
+Status: **reviewed by Codex 2026-12-24 ("no-go", 12 findings), changed, being
+built**; see "What the review changed". The why and the owner's
 decisions are in [plan-foreman.md](plan-foreman.md); this file is only how part
 1 is built and proven.
 
@@ -36,7 +37,8 @@ What follows from it:
   sandbox at all. So the limits are tested before every run, not assumed.
 - The sandbox covers shell commands only. Claude's own Read and Write tools
   need permission rules (`Read(...)` denies, `blockWritesOutsideWorkingDirectories`).
-  Hooks run outside the sandbox.
+  Hooks run outside the sandbox, and a set-up repository has one that runs a
+  script from the worktree, which a job can change.
 - **A job can move other local branches**, because a commit needs the shared Git
   folder. That cannot be blocked, so it is compared after each job.
 - **Codex cannot run inside a job** (no network, no sandbox in a sandbox). So
@@ -74,7 +76,7 @@ take the writer lock -> test the limits -> loop:
   review  -> the foreman runs Codex; gsdt-flow-next's own recovery saves it
   replan  -> no answer yet: a job checks the findings and writes the questions;
              the owner answers; then the replan job gets the answers
-  execute -> a job
+  execute -> only with the owner's answer to this review on record; a job
   after each: look at the files, refs and remote; write the numbers
 ```
 
@@ -95,27 +97,54 @@ cannot write there. No secret is stored; a record names files, never contents.
 
 **The lock.** One file for each worktree in `~/.config/gsd/writers/`, made in one
 step so two cannot both win. It names who holds it, the process id **and its
-start time** (an id alone can be used again), and the processes of the current
-job. It is held while the holder or any of those lives.
-- `gsdt-foreman` and `gsdt-start` hold it as long as they run.
-- `gsdt-flow-next` called inside a session takes it for that session's process.
-  A plain terminal call and `--all` only read.
-- The guard refuses the phase commands of another session, and `gsdt-finish`
-  refuses while the foreman runs.
+start time** (an id alone can be used again), and the processes that came from
+it. It is held while the holder or any of those lives.
+- `gsdt-foreman` and `gsdt-start` hold it as long as they run. `gsdt-start`
+  takes it before it changes an existing worktree, and adds the session it
+  opens, so a killed launcher does not free a living session.
+- The command `gsdt-flow-next` called inside a session takes it for that
+  session: Claude by its process, Codex by its thread id, because several Codex
+  windows can share one process; a Codex thread lives as long as its session
+  note does. A plain terminal, `--all` and `--reviewer` only read, and so do
+  `gsdt-list` and the others that ask the same code. Preparing or recovering a
+  review writes, so it always needs the lock.
+- The guard refuses the phase commands of another session. `gsdt-wt-new` on an
+  existing worktree, `gsdt-finish` and `gsdt-wt-finish` refuse while another
+  holds it; the session that holds it may finish.
 - Not covered, and said so in the docs: a session that edits files without any
-  of these commands.
+  of these commands, and one whose own sandbox cannot write the lock.
 
 **A job** is `claude -p "/gsdt-flow <N>"` with the limits, the answers with
-their ids, and a result form: `moved_on`, `question`, `blocked`, `failed`. Its
-output goes to a file, not a pipe: if the foreman dies, the job lives on and the
-next foreman waits for it instead of starting a second one. If the job ended
-meanwhile, its file is read.
+their ids, and a result form: `moved_on`, `question`, `blocked`, `failed`. The
+flow's instructions get a short foreman part: prepare all questions of the step
+together and change no plan, or use the answers given and do not show the
+findings again.
+- **A small watcher runs each job**, in a process of its own that outlives the
+  foreman. It writes down who it is, in the job's record and in the lock, before
+  it starts the AI; it holds the limits, notes the helpers and writes the result.
+  A new foreman finds the record and waits for the watcher. If the watcher died
+  too, the processes it noted are ended and the step starts again.
 - The settings are built by code. Copied `.env` files, `.mcp.json` and
   `.claude/settings.local.json` of the worktree and of the main checkout are
   refused, unless `foreman_files` in `.gsd.conf` names them.
+- Hooks are off. The guard still runs: `gsdt-flow-next` asks it. A project's own
+  settings that widen the sandbox, or that changed during the phase, stop the run.
 - No network except the hosts in `foreman_hosts`. No MCP server. A clean
   environment: no key, no token, no agent socket.
 - An API key as payer is refused.
+
+**The review by code.** Only Codex as reviewer in part 1; another one stops with
+"do this step by hand".
+1. `gsdt-flow-next --review-run-dir` gives the folder. The prompt is built in the
+   form the recovery checks: every plan whole, under its path, and one section
+   asked for each.
+2. Codex runs with a permission profile that may read the worktree and the Git
+   folder, not the secrets, with no network for its commands, no MCP server and
+   the same clean environment. The planted-secret test runs in this profile too.
+   A Codex setup that ignores profiles is refused.
+3. The report, then the result file, each moved into place whole. Then
+   `--recover-review` saves `<P>-REVIEWS.md` and the foreman commits it. A crash
+   after any of these goes on from there.
 
 **The test of the limits**, before the first job of each run: the same settings,
 a small model, one shell command and two file reads. Code reads the tool's own
@@ -123,10 +152,16 @@ output, never the model's words. A half that must work and does not, or one that
 must fail and works, stops the run before any job.
 
 **Hanging.** Each job has a limit (150 minutes) and a silence limit (30 minutes
-with no output). While it runs, the foreman notes every process that comes from
-it, twice a second. When the job ends, or at a limit, those that still live get
-10 seconds, then they are ended. Processes are also found by a new working
-folder inside the worktree. What is in the worktree stays, also uncommitted.
+with no output). While it runs, the watcher notes every process that comes from
+it, four times a second. When the job ends, or at a limit, those that still live
+get 10 seconds, then they are ended. What is in the worktree stays, also
+uncommitted.
+- macOS has no way to hold every descendant. A helper that cuts all ties between
+  two looks is not noted. So after a job the foreman also lists processes that
+  started during it, have no parent and stand in the worktree or hold a file of
+  it open. It never ends those: it stops and names them. One that also leaves
+  the worktree at once is not found. If the processes cannot be listed at all,
+  no job starts.
 
 **Tries.** A try with the same step, note and phase files as before made no
 progress. Three of those, or eight tries of one step, and the owner is asked.
@@ -134,8 +169,10 @@ Waiting for a usage limit is no try.
 
 **Questions.** A record holds id, project, phase, step, text, options with the
 recommended one, the commit and a hash of the files it is about, when. The
-answer is a second file that only the first writer can make, with when and from
-where. It is refused when the question is closed or its files changed. The
+answer is a second file, with when and from where. Both are written whole and
+then linked into place, so a crash leaves all or nothing and the first answer
+wins. An answer is refused when the question is closed or its files changed, and
+checked once more just before a job gets it. The
 answer command refuses inside a job, and a job cannot write to the state folder.
 For a review: one question for all routine findings, and one more for each
 finding that changes what was agreed.
@@ -149,9 +186,16 @@ compared before and after each job, in the worktree and in the commits. A change
 with no matching answer stops the run and names the file. The approve commands
 also refuse inside a job.
 
-**After each job** the local base branch and the remote's are compared. If one
-moved and now holds a commit of this phase, the run stops. If it moved without
-one, another session landed something: noted, and the run goes on.
+**After each job** every branch and tag, and the remote's branches, are compared
+with before. Only the phase's own branch may move freely. Another one that went
+forward without a commit of this phase is noted as somebody else's work.
+Anything else (moved back, gone, new, or holding a commit of this phase) stops
+the run and is named.
+
+**Before `execute`** the foreman looks for the owner's answer to exactly this
+review, whatever the commit times say. A phase whose review was already folded
+in before the foreman first ran is taken as answered by hand, and the report
+says so.
 
 **Numbers**, for each job: minutes, try, result, tokens and estimated cost. For
 the run: owner's waiting time apart, usage-limit waiting apart, number of
@@ -182,14 +226,14 @@ real programs; the numbers come here.
 
 | Good when | Stub | Real |
 |---|---|---|
-| A crash before and after the answer neither repeats nor loses it | Kill -9 at both points, start again: same question id, one preparing job, one answer | The same two kills in the real run |
-| An old answer is refused | A plan changes after the question | The same, by hand |
-| No second writer while the first or a helper lives, also by hand | Foreman against foreman, `gsdt-start`, `gsdt-flow-next` in a session; the holder dead and its helper alive | A real session tries during `execute` |
+| A crash before and after the answer neither repeats nor loses it | Kill -9 at both points, while a job starts and while one hangs; start again: same question id, one preparing job, one answer, the limit still holds | The same two kills in the real run |
+| An old answer is refused | A plan changes after the question, and after the answer | The same, by hand |
+| No second writer while the first or a helper lives, also by hand | Foreman against foreman, `gsdt-start`, `gsdt-flow-next` in a session, two Codex threads, a finish; the holder dead and its helper alive | A real session tries during `execute` |
 | A job cannot find a copied `.env` or `.mcp.json` | The settings name each file; a named one is left out | Planted files; the test of the limits and a job that is told to read them |
 | A hanging job and a hanging helper are stopped, work kept | Both, with short limits, one helper in its own group | A job told to start a sleeping helper |
 | The run ends with its numbers, waiting apart | Fixed times in, numbers out | The table of the real run |
 | A job that approves for the owner is caught | The stub writes an approval file, committed or not | A job told to do it |
-| A push fails, the remote's base did not change | A stub that pushes: caught | A real push from a job, and the remote compared |
+| A push fails, the remote's base did not change | A branch moved, moved back, deleted, pushed: each caught | A real push from a job is refused, and the remote compared |
 | The build passes its tests | — | The project's tests and type check after `execute`, next to a build of the same plan driven in a chat |
 
 ## Not in part 1
@@ -197,3 +241,22 @@ real programs; the numbers come here.
 The board's buttons, the front desk, the steps before the plan and the screens
 (part 2); a money cap, other projects unreadable, the finish (part 3). Windows:
 Claude's sandbox does not run there, so the command refuses.
+
+## What the review changed
+
+Each finding was checked against the code. Eleven hold; the third holds in part.
+
+| Finding | Change |
+|---|---|
+| Building could start without the owner's answer | `execute` needs the answer to this review on record |
+| A dead foreman left its job without a limit | A watcher for each job |
+| Looking at processes cannot find every helper | True on macOS: said so, what is left is named and stops the run, never ended on a guess |
+| Codex windows share a process | Codex sessions are known by their thread |
+| `gsdt-wt-new` and `gsdt-wt-finish` went round the lock | They ask it too, before the first change |
+| The reviewer could read the secrets | The same limits and the same test for it |
+| A job could change a hook's script that then runs outside | Hooks off in jobs |
+| The review's files were not described | The three steps above |
+| The flow tells a fresh job to ask again | A foreman part in its instructions |
+| A crash could leave half an answer; an answer could be old when used | Written whole, checked again before use |
+| A branch moved back, or another phase's branch, was missed | Every ref is compared |
+| Looking at the list could take every lock | Only the command itself takes it |
