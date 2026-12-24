@@ -36,7 +36,6 @@ export function codeReviewRead(text: string): ReviewRead {
   return status === 'clean' && total === 0 ? { state: 'nothing', findings, unread: [] } : { state: 'unread', findings, unread: ['the review'] };
 }
 
-const sameCommit = (a: string, b: string): boolean => a.length >= 7 && b.length >= 7 && (a.startsWith(b) || b.startsWith(a));
 
 /** The blocks of the file: the text before the first one has no kind. */
 function blocks(text: string): { kind: ReviewKind | ''; sha: string; lines: string[] }[] {
@@ -69,7 +68,8 @@ export function findingsAnswers(kind: ReviewKind, sha: string, text: string): Fi
   return out;
 }
 
-const OWNER = /\bowner\s*:[^\p{L}\p{N}]*[\p{L}\p{N}]/iu;
+// words in quotes, or words at once: what stands after an empty quote is not the owner's
+const OWNER = /\bowner\s*:\s*(?:["“”'«‘][^"“”»’\p{L}\p{N}]*|)[\p{L}\p{N}]/iu;
 /** the commits an answer names; letters only (`defaced`) is a word, unless the branch has that commit */
 export const answerCommits = (a: FindingAnswer, onBranch: (commit: string) => boolean): string[] =>
   [...a.words.matchAll(/(?<![\w./-])[0-9a-f]{7,40}(?![\w/-])/g)].map((m) => m[0]).filter((c) => /\d/.test(c) || onBranch(c));
@@ -100,12 +100,13 @@ export function findingsCheck(kind: ReviewKind, findings: Finding[], sha: string
 }
 
 /** The file with this review's block set to `lines`; every other block stays as it is. */
-export function findingsWith(text: string, P: string, kind: ReviewKind, sha: string, lines: string[]): string {
+export function findingsWith(text: string, P: string, kind: ReviewKind, sha: string, lines: string[], whole = sha): string {
+  const mine = (b: { kind: string; sha: string }): boolean => b.kind === kind && b.sha.length >= 7 && whole.startsWith(b.sha);
   const fresh = [findingsHead(kind, sha), '', ...lines, ''];
   const all = blocks(text === '' ? `# Phase ${P} — Findings\n\nOne answer for each finding of the reviews: fixed, wrong (and why) or declined (the owner's words).\n` : text);
-  const at = all.findIndex((b) => b.kind === kind && sameCommit(b.sha, sha));
-  const kept = all.filter((b, i) => i === at || b.kind !== kind || !sameCommit(b.sha, sha));
-  const parts = kept.map((b) => (b.kind === kind && sameCommit(b.sha, sha) ? fresh : b.lines).join('\n').replace(/\n+$/, ''));
+  const at = all.findIndex(mine);
+  const kept = all.filter((b, i) => i === at || !mine(b));
+  const parts = kept.map((b) => (mine(b) ? fresh : b.lines).join('\n').replace(/\n+$/, ''));
   if (at < 0) parts.push(fresh.join('\n').replace(/\n+$/, ''));
   return `${parts.filter((p) => p !== '').join('\n\n')}\n`;
 }

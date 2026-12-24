@@ -283,6 +283,12 @@ ${hand.length > 0 ? hand.map((h) => `- ${h.replace(/\s+/g, ' ')}`).join('\n') : 
 
 // ── 6. into the repo: all of it or nothing ──────────────────────────────────
 
+/** A file with words that no commit has, as `git status` lists it ('' = none, or no such file). */
+function notInGit(top: string, file: string): string {
+  if (isFile(`${top}/${file}`) && git(top, ['ls-files', '--error-unmatch', '--', file]).status !== 0) return `?? ${file}\n`;
+  return git(top, ['status', '--porcelain', '--', file]).stdout;
+}
+
 function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd: Gsd): string {
   const { top, pd, p: P, n } = inp.place;
   const rel = inp.place.rel(pd);
@@ -297,7 +303,7 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
   const fresh = [...files.keys()].map((f) => `${rel}/${f}`);
   const gone = old.filter((f) => !fresh.includes(f));
   const touched = [...new Set([...PLANNING, validation, ...(lines.length > 0 ? [answers] : []), ...old, ...fresh])];
-  if (lines.length > 0 && git(top, ['status', '--porcelain', '--', answers]).stdout !== '') die(`${answers} was changed while the planner ran: commit it, then run this again`);
+  if (lines.length > 0 && notInGit(top, answers) !== '') die(`${answers} was changed while the planner ran: commit it, then run this again`);
   // also before the undo, which writes the same files
   const linked = touched.filter((f) => throughLink(top, f));
   if (linked.length > 0) die(`a symbolic link is in the way, and what is written there could land outside of the worktree: ${linked.join(', ')}`);
@@ -316,7 +322,7 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
     for (const [f, t] of files) writeFileSync(`${pd}/${f}`, t);
     writeFileSync(`${top}/.planning/ROADMAP.md`, roadmap);
     if (makeValidation) writeFileSync(`${top}/${validation}`, validationDraft(inp, d));
-    if (lines.length > 0) writeFileSync(`${top}/${answers}`, findingsWith(readText(`${top}/${answers}`), P, 'plan', ledger?.sha ?? '', lines));
+    if (lines.length > 0) writeFileSync(`${top}/${answers}`, findingsWith(readText(`${top}/${answers}`), P, 'plan', ledger?.sha ?? '', lines, chomp(git(top, ['rev-parse', '--verify', '--quiet', `${ledger?.sha}^{commit}`]).stdout) || undefined));
     const must = (what: string, args: string[]): Json => {
       const r = gsd(args);
       if (!r.ok) fail(`gsd-core: ${what} failed: ${r.words}`);
@@ -370,8 +376,8 @@ async function plan(a: Args): Promise<number> {
   if (matchingSummaries(plansNow, names).length > 0) die('a plan of this phase already ran (it has a SUMMARY): this command plans only before the build');
   if (!a.dry) {
     const open = git(top, ['status', '--porcelain', '--untracked-files=no', '--', '.planning/ROADMAP.md', '.planning/STATE.md', '.planning/state.json', ...plansNow.map((f) => `${pl.rel(pd)}/${f}`)]).stdout;
-    // untracked too: what is written by hand there must not be replaced or committed along
-    const own = a.replan ? git(top, ['status', '--porcelain', '--', `${pl.rel(pd)}/${P}${FINDINGS_SUFFIX}`]).stdout : '';
+    // untracked and ignored too: what is written by hand there must not be replaced or committed along
+    const own = a.replan ? notInGit(top, `${pl.rel(pd)}/${P}${FINDINGS_SUFFIX}`) : '';
     if (open + own !== '') die(`uncommitted changes in files this command writes: commit them or put them back first\n${chomp(open + own)}`);
   }
 

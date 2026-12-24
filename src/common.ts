@@ -1183,18 +1183,23 @@ export function phaseCompletionProblem(checkout: string, phase: PhaseDir | null)
 export function verificationReport(checkout: string, pd: string, reports: string[]): string | null {
   if (reports.length === 0) return '';
   const gsd = cli();
-  const r = gsd ? run(gsd, ['query', 'verification.resolve-file', relUnder(checkout, pd), '--raw'], { cwd: checkout }) : null;
-  const name = r?.status === 0 ? path.basename(chomp(r.stdout)) : '';
-  return reports.includes(name) ? name : reports.length === 1 ? (reports[0] as string) : null;
+  // without Core the only report is the one; when Core answers, its answer counts, also "none of these"
+  if (!gsd) return reports.length === 1 ? (reports[0] as string) : null;
+  const r = run(gsd, ['query', 'verification.resolve-file', relUnder(checkout, pd), '--raw'], { cwd: checkout });
+  const name = r.status === 0 ? path.basename(chomp(r.stdout)) : '';
+  return reports.includes(name) ? name : null;
 }
 
-/** Core's verdict on the UAT alone: it knows when a failed check was resolved by a later plan. null = no answer. */
-export function uatPassed(checkout: string, n: string): boolean | null {
+/** Core's verdict on the UAT alone, and the failed checks that still count: it knows which one a later plan resolved and
+ *  which one was put off on purpose. null = no answer. */
+export function uatVerdict(checkout: string, n: string): { passed: boolean; failed: string[] } | null {
   const gsd = cli();
   if (!gsd) return null;
-  const r = run(gsd, ['phase', 'uat-passed', n], { cwd: checkout });
+  const r = run(gsd, ['phase', 'uat-passed', n, '--uat-only'], { cwd: checkout });
   const v = coreResult(r);
-  return v !== null && typeof v.passed === 'boolean' && [0, 1].includes(r.status) ? v.passed && v.no_uat_artifacts !== true : null;
+  if (v === null || typeof v.passed !== 'boolean' || ![0, 1].includes(r.status) || v.no_uat_artifacts === true) return null;
+  const checks = (Array.isArray(v.checks) ? v.checks : []) as { name?: unknown; result?: unknown; passing?: unknown }[];
+  return { passed: v.passed, failed: checks.filter((c) => c?.passing === false && c.result === 'issue').map((c) => String(c.name ?? '?')) };
 }
 
 export function completionGate(checkout: string, branch: string, stage = ''): Gate {

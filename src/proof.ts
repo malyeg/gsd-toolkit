@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { acceptParse, acceptFiles, acceptReqIdsIn, acceptReqs, acceptSpec, acceptStep } from './accept.ts';
 import { cleanLine } from './attention.ts';
-import { base, chomp, finishCheck, git, isFile, lf, phaseCompletionProblem, phaseFileNames, planningOnly, planReviewPast, reviewsProblem, run, uatPassed, validationPast, validationProblem, verificationReport, workflowFlag, confGet } from './common.ts';
+import { base, chomp, finishCheck, git, isFile, lf, phaseCompletionProblem, phaseFileNames, planningOnly, planReviewPast, reviewsProblem, run, uatVerdict, validationPast, validationProblem, verificationReport, workflowFlag, confGet } from './common.ts';
 import type { PhaseDir, Skip } from './common.ts';
 import { exampleCoverage } from './domain.ts';
 import { FINDINGS_SUFFIX, answerCommits, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy } from './findings.ts';
@@ -16,7 +16,7 @@ import type { ReviewRead } from './planner.ts';
 import { planProgress, roadmapPhaseTitle } from './roadmap.ts';
 import { relUnder } from './spawn.ts';
 import { uatResults } from './uat.ts';
-import { uiAgree, uiApprovalState, uiCheckState, uiEvidence, uiExempt, uiFm, uiGate, uiGates, uiPhaseScreens, uiStepCmd } from './ui.ts';
+import { uiAgree, uiApprovalState, uiCheckState, uiCodeState, uiEvidence, uiExempt, uiFm, uiGate, uiGates, uiPhaseScreens, uiStepCmd } from './ui.ts';
 
 export const PROOF_SUFFIX = '-PROOF.md';
 /** `later` = not due yet; `off` = the project switched it off, or the phase does not need it */
@@ -187,24 +187,25 @@ export function phaseProof(o: ProofInput): PhaseProof {
   const uat = uatResults(pd, p);
   const issue = landed ? null : phaseCompletionProblem(checkout, o.phase);
   const verifier = `/gsd-execute-phase ${n}`;
+  const uatRun = `/gsd-verify-work ${n}`;
   if (reports.length === 0) row('verification', 'missing', `no ${p}-VERIFICATION.md`, '', verifier);
   else if (reportName === null) row('verification', 'unknown', `${reports.length} reports, and nobody can tell which one counts`, '', verifier);
   else if (issue?.stale) row('verification', 'old', issue.note, short(digest), issue.run);
   else if (issue?.step === 'gaps') row('verification', 'failed', issue.note, short(digest), issue.run);
-  else if (issue?.step === 'unavailable') row('verification', 'unknown', issue.note, short(digest));
   else if (verdict === 'gaps_found' || verdict === 'failed') row('verification', 'failed', `${reportName} says ${verdict}`, short(digest), `/gsd-plan-phase ${n} --gaps`);
-  else if (!['passed', 'verified', 'human_needed'].includes(verdict)) row('verification', 'unknown', `${reportName} says ${verdict === '' ? 'no result' : `"${verdict}"`}`, short(digest), verifier);
+  else if (issue?.step === 'unavailable') row('verification', 'unknown', issue.note, short(digest));
+  else if (verdict === 'human_needed') row('verification', 'open', `a person still has to check something (${reportName} says human_needed)`, short(digest), uatRun);
+  else if (!['passed', 'verified'].includes(verdict)) row('verification', 'unknown', `${reportName} says ${verdict === '' ? 'no result' : `"${verdict}"`}`, short(digest), verifier);
   else if (digest === '' && !landed) row('verification', 'old', 'it names no code, so nobody can tell which code it saw', '', verifier);
   else row('verification', 'good', issue?.unticked ? 'passed; the roadmap row is not ticked yet' : '', short(digest));
   const bad = uat.filter((x) => x.result === 'issue' || x.result === 'failed'), left = uat.filter((x) => x.result !== 'issue' && x.result !== 'failed' && x.result !== 'pass' && x.result !== 'passed');
-  const uatRun = `/gsd-verify-work ${n}`;
+  const core = uat.length > 0 ? uatVerdict(checkout, n) : null;
   if (uat.length === 0) row('UAT', files.some((x) => x.endsWith('UAT.md')) ? 'open' : 'missing', files.some((x) => x.endsWith('UAT.md')) ? 'its file has no result' : `no ${p}-UAT.md`, '', uatRun);
   else if (uat.some((x) => x.result === 'unreadable')) row('UAT', 'unknown', `${uat.filter((x) => x.result === 'unreadable').map((x) => x.title).join(', ')} cannot be read`);
-  // Core passes a failed check that a later plan resolved
-  else if (bad.length > 0 && uatPassed(checkout, n) !== true) row('UAT', 'failed', bad.map((x) => x.title).join('; '), '', uatRun);
-  else if (issue?.step === 'verify-work') row('UAT', 'open', left.length > 0 ? `${left.length} of ${uat.length} checks have no pass` : issue.note, '', issue.run);
-  else if (left.length === uat.length || left.some((x) => !/^(skipped|deferred)$/.test(x.result))) row('UAT', 'open', `${left.length} of ${uat.length} checks have no pass`, '', uatRun);
-  else if (bad.length > 0) row('UAT', 'good', `${bad.length} of ${uat.length} checks failed first and a later plan resolved it`);
+  else if (issue?.step === 'verify-work' && bad.length === 0) row('UAT', 'open', left.length > 0 ? `${left.length} of ${uat.length} checks have no pass` : issue.note, '', issue.run);
+  else if (core?.passed) row('UAT', 'good', `${uat.length - left.length - bad.length} of ${uat.length} checks passed${bad.length > 0 ? `, ${bad.length} failed first and a later plan resolved it` : ''}${left.length > 0 ? `, ${left.length} put off` : ''}`);
+  else if (core ? core.failed.length > 0 : bad.length > 0) row('UAT', 'failed', (core?.failed ?? bad.map((x) => x.title)).join('; '), '', uatRun);
+  else if (core || left.some((x) => x.result !== 'deferred')) row('UAT', 'open', left.length > 0 ? `${left.length} of ${uat.length} checks have no pass` : 'gsd-core does not count it as passed', '', uatRun);
   else row('UAT', 'good', `${uat.length - left.length} of ${uat.length} checks passed`);
   for (const x of left) notTested.push(`UAT: ${x.title} (${x.result === '' ? 'no result' : x.result})`);
 
@@ -216,7 +217,8 @@ export function phaseProof(o: ProofInput): PhaseProof {
   const toAnswer: string[] = [];
   const reviewed = (kind: ReviewKind, file: string, r: ReviewRead, name: string, runIt: string): { sha: string; fixes: string[] } => {
     const full = f(file);
-    const dirty = git(checkout, ['status', '--porcelain', '--', full]).stdout !== '';
+    const state = git(checkout, ['status', '--porcelain', '--', full]);
+    const dirty = state.status !== 0 || state.stdout !== '';
     const whole = dirty ? '' : savedBy(checkout, full);
     const sha = whole === '' ? '' : chomp(git(checkout, ['rev-parse', '--short', whole]).stdout);
     const c = findingsCheck(kind, r.findings, whole, text, onBranch);
@@ -255,12 +257,15 @@ export function phaseProof(o: ProofInput): PhaseProof {
 
   // screens, the owner test, the owner's yes
   const screens = uiPhaseScreens(pd, p);
-  if (screens && uiGates(main) === 'off') {
+  const agree = screens && !landed ? uiAgree(checkout, pd, p, true) : null;
+  // the verdict of the owner test is about this code, good or bad
+  let ownerNow = false;
+  if (agree?.open && uiGates(main) === 'off') row('screens', 'open', agree.why, '', `gsdt-flow-next ${n}`);
+  else if (screens && uiGates(main) === 'off') {
     row('screens', 'off', 'ui_gates = off');
     notTested.push('the screens: ui_gates = off');
   } else if (screens && (landed || !uiExempt(checkout, pd, p))) {
     const saw = uiFm(f('UI-CHECK.md'), 'code');
-    const agree = landed ? null : uiAgree(checkout, pd, p, true);
     const [step = '', state = '', ...rest] = (agree?.open ? `agree|open|${agree.why}` : landed ? uiGate(checkout, pd, p, landed) : uiEvidence(checkout, pd, p)).split('|');
     const why = rest.join('|');
     const check = uiCheckState(checkout, pd, p, landed);
@@ -273,9 +278,12 @@ export function phaseProof(o: ProofInput): PhaseProof {
     const as = acceptStep(checkout, pd, p, main, undefined, landed);
     const accept = acceptParse(read(acceptFiles(pd, p).acc));
     // it is compared with the check's code: when the check is old, so is the test
-    const oldCode = !landed && check === 'stale';
+    const blind = !landed && uiCodeState(checkout) === '';
+    const oldCode = !landed && (check === 'stale' || blind);
+    if (blind && rows[rows.length - 1]?.state === 'good') Object.assign(rows[rows.length - 1] as Row, { state: 'unknown', why: 'git cannot tell the code of today' });
+    ownerNow = !oldCode && !as.error && (as.state === 'ok' || as.state === 'failed');
     if (as.state === 'none') row('owner test', 'off', as.why);
-    else if (as.state === 'ok' && oldCode) row('owner test', 'old', 'the code changed after it', short(accept.header.get('code') ?? ''), `gsdt-accept run ${n}`);
+    else if (as.state === 'ok' && oldCode) row('owner test', 'old', blind ? 'git cannot tell the code of today' : 'the code changed after it', short(accept.header.get('code') ?? ''), `gsdt-accept run ${n}`);
     else if (as.state === 'ok' && !(accept.header.get('code') ?? '') && !landed) row('owner test', 'old', 'it names no code, so nobody can tell which code it saw', '', `gsdt-accept run ${n}`);
     else row('owner test', as.state === 'ok' ? 'good' : as.state === 'stale' ? 'old' : as.state === 'failed' ? 'failed' : 'missing', as.why, short(accept.header.get('code') ?? ''), as.open ? `gsdt-accept run ${n}` : '');
     for (const u of [...as.unclear, ...(as.untested ?? [])]) notTested.push(`owner test: ${u}`);
@@ -295,8 +303,8 @@ export function phaseProof(o: ProofInput): PhaseProof {
     const has = isFile(f('SECURITY.md'));
     const front = /^---\n([\s\S]*?)\n---/.exec(read(f('SECURITY.md')))?.[1] ?? '';
     const threats = /^threats_open:[ \t]*["']?(\d+)["']?[ \t]*(?:#.*)?$/m.exec(front)?.[1];
-    const draft = /^status:[ \t]*["']?draft\b/m.test(front);
-    const [state, why]: [RowState, string] = !has ? ['missing', `no ${p}-SECURITY.md`] : draft ? ['missing', `${p}-SECURITY.md is still a draft`] : threats === undefined ? ['unknown', `${p}-SECURITY.md does not say how many threats are open`] : Number(threats) > 0 ? ['failed', `${threats} open threat(s)`] : ['good', ''];
+    const status = (/^status:[ \t]*["']?([\w-]+)/m.exec(front)?.[1] ?? '').toLowerCase();
+    const [state, why]: [RowState, string] = !has ? ['missing', `no ${p}-SECURITY.md`] : status === 'draft' ? ['missing', `${p}-SECURITY.md is still a draft`] : threats === undefined ? ['unknown', `${p}-SECURITY.md does not say how many threats are open`] : Number(threats) > 0 ? ['failed', `${threats} open threat(s)`] : /^(fail|open|block|escalat|error)/.test(status) ? ['failed', `${p}-SECURITY.md says ${status}`] : ['good', ''];
     row('security', state, why, '', state === 'good' ? '' : `/gsd-secure-phase ${n}`);
   }
   for (const s of o.skipped ?? []) notTested.push(skipWords(s));
@@ -312,11 +320,16 @@ export function phaseProof(o: ProofInput): PhaseProof {
   // what was asked
   const reqs = acceptReqs(acceptSpec(checkout, pd, p).text);
   // only evidence whose own row is good: an old test says nothing about what is asked now
-  const good = (name: string): boolean => rows.find((x) => x.name === name)?.state === 'good';
-  const byTest = new Map((good('owner test') ? acceptParse(read(f('ACCEPTANCE.md'))).reqs : []).map((x) => [x.id, x]));
+  const stateOf = (name: string): RowState | undefined => rows.find((x) => x.name === name)?.state;
+  const byTest = new Map((ownerNow ? acceptParse(read(f('ACCEPTANCE.md'))).reqs : []).map((x) => [x.id, x]));
   // `R1 Bill entry (CALC-01)`: the verifier may know it by the id in its text
   const idsOf = (r: { id: string; text: string }): string[] => [r.id, ...(r.text.match(/\b[A-Z]{2,8}-\d+\b/g) ?? []).filter((x) => !x.startsWith('EX-'))];
-  const byReport = verified(good('verification') ? report : '', reqs.flatMap(idsOf));
+  // a report from before the requirements changed says nothing about them; a failed one only names what failed
+  const vRow = stateOf('verification');
+  const saved = reportName ? savedBy(checkout, `${pd}/${reportName}`) : '';
+  const asks = ['SPEC.md', 'BRIEF.md'].map(f).filter(isFile);
+  const askedLater = saved === '' || (asks.length > 0 && (git(checkout, ['log', '--format=%h', `${saved}..HEAD`, '--', ...asks]).stdout !== '' || git(checkout, ['status', '--porcelain', '--', ...asks]).stdout !== ''));
+  const byReport = new Map([...verified((vRow === 'good' || vRow === 'failed') && !askedLater ? report : '', reqs.flatMap(idsOf))].filter(([, s]) => vRow === 'good' || s === 'failed'));
   const asked: Asked[] = reqs.map((r) => {
     const t = byTest.get(r.id);
     if (t?.state === 'failed' || t?.state === 'passed') return { ...r, state: t.state === 'failed' ? 'failed' : 'proved', by: `owner test ${t.by.join(', ')}`.trim() };
@@ -398,7 +411,6 @@ export const proofRel = (checkout: string, pd: string, p: string): string => `${
 
 /** The command as a page may show it: a page goes into git, so a setting that is not in git itself stays out of it. */
 export function shownCommand(main: string, command: string): string {
-  if (path.isAbsolute(command)) return path.basename(command);
   const set = command !== '' && [confGet(main, 'test'), confGet(main, 'premerge')].includes(command);
   return !set || git(main, ['show', 'HEAD:.gsd.conf']).stdout.includes(command) ? command : 'the command set in .gsd.conf (not in git)';
 }
@@ -407,6 +419,9 @@ export function shownCommand(main: string, command: string): string {
 export function unpublished(checkout: string, pd: string): string {
   const s = git(checkout, ['status', '--porcelain', '--', '.planning']);
   if (s.status !== 0 || s.stdout !== '') return 'the worktree has uncommitted changes in .planning/';
+  // an ignored file is not in the status above, and the page would tell what it says
+  const own = phaseFileNames(pd).filter((x) => x.endsWith('.md')).map((x) => `${relUnder(checkout, pd)}/${x}`);
+  if (own.length > 0 && git(checkout, ['ls-files', '--others', '--ignored', '--exclude-standard', '--', ...own]).stdout !== '') return 'git ignores a file of the phase folder';
   return git(checkout, ['ls-tree', '-r', '--name-only', 'HEAD', '--', relUnder(checkout, pd)]).stdout === '' ? 'the phase folder is not in git' : '';
 }
 

@@ -1163,4 +1163,15 @@ test('gsdt-plan --replan: hand-written answers are not replaced, and two answers
   const r = w.run(['2', '--replan'], [{ out: two }, { out: good({ answers: [a('F1', true, 'EX-2 tests zero'), ...rest] }) }, noFinding], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
   assert.match(r.calls[1].stdin, /F1 has two answers/);
+  // the fix run answers one finding twice: seen again, not half kept
+  const prev = good({ answers: [a('F1', false, 'it is tested already')] }), rev = { ...good(), answers: [a('F1', true, 'one'), a('F1', false, 'and another')] };
+  assert.equal(mergePlan(prev as never, rev as never).answers.length, 2);
+  // an ignored file is someone's own words too
+  const v = reviewed();
+  write(path.join(v.wt, '.planning', '.gitignore'), '*-FINDINGS.md\n');
+  sh(v.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'ignore'], { cwd: v.wt });
+  write(path.join(v.pd, '02-FINDINGS.md'), 'my own words\n');
+  assert.match(v.run(['2', '--replan'], []).err, /uncommitted changes[\s\S]*02-FINDINGS\.md/);
+  assert.equal(readFileSync(path.join(v.pd, '02-FINDINGS.md'), 'utf8'), 'my own words\n');
 });

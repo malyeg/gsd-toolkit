@@ -177,6 +177,16 @@ Part 1 is in 0.44.0 (2026-12-24).
   was tried on an open and on landed phases.
 - Whether an agent writes the code review's answers on its own from the step's text.
 - The page as a comment on a real pull request (a stub `gh` in the tests).
+- The fixes after Codex's confirm round: tests only, no third review.
+
+Left as it is, on purpose:
+
+- Two reviewers and one shared table of checked findings: the table may join what both said, so code
+  only sees a table that is shorter than one reviewer's own list, not every row that is missing.
+- A check opened on the first joined code, when the base then moves: the page tells of the last joined
+  code, which is checked again in full. The first one is in the log of opened checks.
+- To do, not this part: the older messages of the finish gates print words from `<P>-UI-CHECK.md`
+  without taking control characters out (the proof's own lines do).
 
 ## Limits
 

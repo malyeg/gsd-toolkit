@@ -499,8 +499,11 @@ export function mergePlan(prev: PlanData, rev0: PlanData): PlanData {
     new_packages: whole(prev.new_packages, rev.new_packages),
     assumptions: whole(prev.assumptions, rev.assumptions),
     out_of_scope: whole(prev.out_of_scope, rev.out_of_scope),
-    // a finding answered twice, then once: the one new answer takes the place of both
-    answers: over(prev.answers.filter((a, i, all) => !rev.answers.some((r) => r.finding === a.finding) || all.findIndex((x) => x.finding === a.finding) === i), rev.answers, (a) => a.finding),
+    // every new answer counts: one takes the place of two, and two are seen by the check
+    answers: [...prev.answers.flatMap((a, i, all) => {
+      const next = rev.answers.filter((r) => r.finding === a.finding);
+      return next.length === 0 ? [a] : all.findIndex((x) => x.finding === a.finding) === i ? next : [];
+    }), ...rev.answers.filter((r) => !prev.answers.some((a) => a.finding === r.finding))],
   };
   if (shape.length > 0) out.shape = shape;
   return out;
@@ -975,7 +978,7 @@ export function reviewRead(text: string): ReviewRead {
   }, []);
   const parts = every.filter((p) => p.who !== '');
   // a table of checked findings under a heading of its own speaks for all reviewers; one inside a review only for that one
-  const all = sections.some((p) => p.who === '' && checkedTables(p.s).length > 0);
+  const all = sections.some((p) => p.who === '' && checkedTables(p.s).length > 0); // one with no rows is no table
   const findings = (all ? readable(body) : every.flatMap((p) => readable(p.s))).map((f, i) => ({ ...f, id: `F${i + 1}` }));
   // it may join what two reviewers said, but it cannot be shorter than what one of them said
   const most = Math.max(0, ...parts.map((p) => severities(p.s).length));
@@ -994,7 +997,7 @@ export function reviewFindings(text: string): Finding[] {
 }
 
 const checkedTables = (body: string): ReturnType<typeof tables> =>
-  tables(body).filter((t) => t.head.some((h) => /^(finding|concern)s?$/i.test(h)) && t.head.some((h) => /assess|verdict|checked|response|severity/i.test(h)));
+  tables(body).filter((t) => t.rows.length > 0 && t.head.some((h) => /^(finding|concern)s?$/i.test(h)) && t.head.some((h) => /assess|verdict|checked|response|severity/i.test(h)));
 
 /**
  * The findings of a review, numbered here (`F1` …) so that code can see each one answered: the rows of
