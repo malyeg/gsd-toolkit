@@ -10,11 +10,11 @@ import type { Proc, Program, PsRow } from './ai-run.ts';
 import { publish, readJson } from './questions.ts';
 import { spawnSyncX } from './spawn.ts';
 import { shellQuote } from './provider.ts';
-import { toolOf } from './foreman-tools.ts';
+import { besideProblem, toolOf } from './foreman-tools.ts';
 import type { Tool } from './foreman-tools.ts';
 
 /** `cmd` is the owner's (foreman_check, from the main checkout); `asks` is the one folder a job can write its wish into */
-export type CheckAsk = { cmd: string; wt: string; secrets: string[]; /** in the worktree, and not to be written */ closed: string[]; /** the env files it may write (ownEnv) */ own: string[]; asks: string; /** with it a job may ask for the late tools too (toolOf) */ phase?: string };
+export type CheckAsk = { cmd: string; wt: string; secrets: string[]; /** in the worktree, and not to be written */ closed: string[]; /** the env files it may write (ownEnv) */ own: string[]; asks: string; /** with it a job may ask for the late tools too (toolOf) */ phase?: string; /** the main checkout, for the owner test beside the job */ main?: string };
 type CheckEnd = { code: number | null; why: string };
 /** where a job asks, and where its answers come: the names its environment carries */
 export const ASKS_ENV = 'GSDT_CHECK_ASKS', ANSWERS_ENV = 'GSDT_CHECK_ANSWERS';
@@ -132,20 +132,20 @@ export class Checks {
       if (id === undefined || this.done.has(id)) continue;
       this.done.add(id);
       const wish = this.wish(`${this.o.asks}/${f}`);
-      const what = wish === null ? { why: 'not understood' } : Array.isArray(wish) ? { script: `${this.o.cmd} "$@"`, args: wish, env: {} }
+      const what = wish === null ? { why: 'not understood' } : Array.isArray(wish) ? { script: `${this.o.cmd} "$@"`, args: wish, env: {}, beside: false }
         : this.o.phase === undefined ? { why: 'this step has no tools' } : this.tool(toolOf(wish.tool, { wt: this.o.wt, phase: this.o.phase }));
       if ('why' in what) {
         publish(`${this.out}/${id}.json`, { code: 64, why: what.why } satisfies CheckEnd);
         continue;
       }
-      this.start(id, what.script, what.args, what.env);
+      this.start(id, what.script, what.args, what.env, what.beside);
       return;
     }
   }
-  private tool(t: Tool | { why: string }): { script: string; args: string[]; env: Record<string, string> } | { why: string } {
+  private tool(t: Tool | { why: string }): { script: string; args: string[]; env: Record<string, string>; beside: boolean } | { why: string } {
     if ('why' in t) return t;
-    if (t.beside) return { why: 'the owner test cannot run beside a job yet' };
-    return { script: '"$@"', args: t.argv, env: t.env };
+    const no = !t.beside ? '' : this.o.main === undefined ? 'the main checkout is not known' : besideProblem(this.o.wt, this.o.main);
+    return no !== '' ? { why: no } : { script: '"$@"', args: t.argv, env: t.env, beside: t.beside };
   }
   /** an array: the owner's check with these arguments; { tool }: one of the late tools */
   private wish(file: string): string[] | { tool: string[] } | null {
@@ -161,9 +161,9 @@ export class Checks {
       return null;
     }
   }
-  private start(id: string, script: string, args: string[], env: Record<string, string>): void {
+  private start(id: string, script: string, args: string[], env: Record<string, string>, beside: boolean): void {
     const b = box(this.o, script, args, { ...this.env, ...env });
-    const run = startProgram({ cmd: '/bin/sh', args: ['-c', HOLD, `${b.dir}/go`, BOX, ...b.argv], cwd: this.o.wt, env: b.env, input: '', timeoutMs: LIMIT_MS, outFile: `${this.out}/${id}.txt` });
+    const run = startProgram({ cmd: '/bin/sh', args: ['-c', HOLD, `${b.dir}/go`, ...(beside ? args : [BOX, ...b.argv])], cwd: this.o.wt, env: beside ? { ...b.env, GSDT_BOX: `${b.dir}/box.sb` } : b.env, input: '', timeoutMs: LIMIT_MS, outFile: `${this.out}/${id}.txt` });
     const track = new Tracker(run.pid);
     const over = (async (): Promise<void> => {
       const end = await run.done;

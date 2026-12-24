@@ -17,7 +17,7 @@ import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts'
 import { pidAlive } from '../../src/sessions.ts';
 import { startJob, waitJob } from '../../src/foreman-job.ts';
 import { askCheck, askTool, boxProblem, checkProfile } from '../../src/foreman-check.ts';
-import { toolOf } from '../../src/foreman-tools.ts';
+import { besideProblem, toolOf } from '../../src/foreman-tools.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
@@ -857,6 +857,22 @@ test('toolOf: a fixed list of late tools; what skips a check, says a yes or leav
     for (const n of ['PATH', 'NODE_OPTIONS', 'DYLD_INSERT_LIBRARIES', 'GSD_UI_RUNNER', 'GSDT_JOB', 'HOME', 'CODEX_HOME', 'TMPDIR', 'GIT_DIR']) assert.match(why(`${n}=x`, 'gsdt-ui', 'check', '8'), /may not set/, n);
   } finally {
     rmSync(wt, { recursive: true, force: true });
+  }
+});
+
+test('besideProblem: another program in .gsd.conf, or a link in the planning files, and the owner test does not start', () => {
+  const root = tmp(), wt = `${root}/wt`, main = `${root}/main`;
+  try {
+    for (const d of [wt, main]) { mkdirSync(`${d}/.planning/phases/08-x`, { recursive: true }); writeFileSync(`${d}/.gsd.conf`, 'review_provider = codex\n'); }
+    writeFileSync(`${main}/.gsd.conf`, 'review_provider = codex\nforeman_check = x\n');
+    assert.equal(besideProblem(wt, main), '');
+    writeFileSync(`${wt}/.gsd.conf`, 'review_provider = codex\ncodex_command = ./evil\n');
+    assert.match(besideProblem(wt, main), /names other programs/);
+    writeFileSync(`${wt}/.gsd.conf`, 'review_provider = codex\n');
+    symlinkSync('/etc', `${wt}/.planning/phases/08-x/08-SHOTS`);
+    assert.match(besideProblem(wt, main), /08-SHOTS is a link/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

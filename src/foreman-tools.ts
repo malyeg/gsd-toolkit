@@ -1,7 +1,7 @@
 // src/foreman-tools.ts — the late tools a job of gsdt-foreman may ask for, because they need a browser or the
 // reviewer: docs/plan-foreman-part2.md "Tools a job cannot start itself". A fixed list: the words come from a job.
 // Run by src/foreman-check.ts. Tests: tests/ts/p22-foreman.test.ts.
-import { realpathSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { selfArgv } from './spawn.ts';
 
@@ -44,4 +44,34 @@ export function toolOf(words: string[], o: { wt: string; phase: string }): Tool 
   }
   if (cmd === 'gsdt-ui' && sub === 'walk' && rest.length === 1) return own(o.wt, rest[0] ?? '') === '' ? { why: `gsdt-ui walk needs a file of this worktree, and "${rest[0]}" is none: a job may not walk it` } : go('ui', false);
   return { why: `"${said}" is not a tool a job can ask for: ${LIST}` };
+}
+
+/** The settings that name a program: `gsdt-accept run` starts its reviewer outside the check's sandbox. */
+const PROGRAMS = /^\s*((claude|codex|gemini|custom)_command|agent_command|review_provider)\s*=\s*(.*?)\s*$/gm;
+/** What speaks against running a tool beside the job, outside its sandbox: a job can write both. '' = nothing. */
+export function besideProblem(wt: string, main: string): string {
+  const named = (dir: string): string => {
+    try {
+      return [...readFileSync(`${dir}/.gsd.conf`, 'utf8').matchAll(PROGRAMS)].map((m) => `${m[1]}=${m[3]}`).sort().join('\n');
+    } catch {
+      return '';
+    }
+  };
+  if (named(wt) !== named(main)) return '.gsd.conf of the worktree names other programs than the main checkout';
+  const link = (dir: string): string => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const f = `${dir}/${e.name}`;
+      if (e.isSymbolicLink()) return f;
+      const deep = e.isDirectory() ? link(f) : '';
+      if (deep !== '') return deep;
+    }
+    return '';
+  };
+  try {
+    for (const f of ['.gsd.conf', '.planning']) if (lstatSync(`${wt}/${f}`, { throwIfNoEntry: false })?.isSymbolicLink() === true) return `${f} is a link`;
+    const l = link(`${wt}/.planning`);
+    return l === '' ? '' : `${l.slice(wt.length + 1)} is a link, and it could lead out of the worktree`;
+  } catch (e) {
+    return `the phase's files cannot be read: ${(e as Error).message}`;
+  }
 }

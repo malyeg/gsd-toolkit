@@ -129,7 +129,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     let check: CheckAsk | undefined;
     if (cmd !== '') {
       if (process.platform !== 'darwin') halt('foreman_check in .gsd.conf works on macOS only for now: take the key out, then no job has a browser');
-      check = { cmd, wt: top, secrets, closed: [`${top}/.git`, `${top}/.claude`], own: ownEnv(top, named).map((f) => `${top}/${f}`), asks: `${dir}/asks`, phase: n };
+      check = { cmd, wt: top, secrets, closed: [`${top}/.git`, `${top}/.claude`], own: ownEnv(top, named).map((f) => `${top}/${f}`), asks: `${dir}/asks`, phase: n, main };
       mkdirSync(check.asks, { recursive: true, mode: 0o700 });
       const open = boxProblem({ ...check, main, state: dir }, secrets.filter(readable));
       if (open !== '') halt(`the limits of the browser checks do not hold here, so no job is started: ${open}`);
