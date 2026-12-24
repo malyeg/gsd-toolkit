@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { procOf } from '../../src/ai-run.ts';
 import { reviewPrompt, saveReview } from '../../src/foreman-review.ts';
@@ -119,7 +119,7 @@ function world(): World {
   };
 }
 
-describe('gsdt-foreman', { concurrency: 8 }, () => {
+describe('gsdt-foreman', { concurrency: Math.min(8, availableParallelism() + 1) }, () => {
 test('a planned phase: review, the question, the owner answers, replan, execute, stop', { skip }, async () => {
   const w = world();
   try {
