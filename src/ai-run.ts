@@ -1,7 +1,7 @@
 // src/ai-run.ts — start a program (an AI) in a group of its own, hold it to a time limit, and end it with
 // everything it started. Used by gsdt-plan (src/planner.ts askClaude) and gsdt-foreman. It knows nothing of
 // phases or prompts. Tests: tests/ts/p22-foreman.test.ts, tests/ts/p21-planner.test.ts.
-import { closeSync, openSync, readdirSync, readlinkSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readdirSync, readlinkSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { WIN, spawnSyncX, spawnX } from './spawn.ts';
 
@@ -68,9 +68,38 @@ export function parsePs(text: string): PsRow[] {
   });
 }
 
+/** Linux: from /proc. The start time `ps` prints there is up to a second too early and moves when the clock is set
+    right, so it names no process for sure. Here it is the kernel's own count since the boot, with the boot's id. */
+const HZ = 100; // USER_HZ, the unit of /proc on every Linux that Node runs on
+export function parseStat(text: string, boot: string): PsRow | null {
+  const at = text.lastIndexOf(')'), f = text.slice(at + 2).split(' '); // the name before it may hold anything
+  const [pid, ppid, pgid, ticks] = [Number.parseInt(text, 10), Number(f[1]), Number(f[2]), Number(f[19])];
+  return at < 0 || ![pid, ppid, pgid, ticks].every((x) => Number.isInteger(x)) ? null : { pid, ppid, pgid, start: `${ticks}@${boot}` };
+}
+function procTable(): PsRow[] | null {
+  try {
+    const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').slice(0, 8);
+    return readdirSync('/proc').filter((d) => /^\d+$/.test(d)).flatMap((d) => {
+      try {
+        return parseStat(readFileSync(`/proc/${d}/stat`, 'utf8'), boot) ?? [];
+      } catch {
+        return []; // it ended meanwhile
+      }
+    });
+  } catch {
+    return null;
+  }
+}
+/** when it started, in ms */
+function startedAt(p: Proc): number {
+  if (process.platform !== 'linux') return Date.parse(`${p.start} UTC`);
+  return Date.now() - (Number(readFileSync('/proc/uptime', 'utf8').split(' ')[0]) - Number.parseInt(p.start, 10) / HZ) * 1000;
+}
+
 /** Every process here, or null when it cannot be told (Windows, no `ps`). */
 export function psTable(): PsRow[] | null {
   if (WIN) return null;
+  if (process.platform === 'linux') return procTable();
   const r = spawnSyncX('ps', ['-axo', 'pid=,ppid=,pgid=,lstart='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, maxBuffer: 1 << 26 });
   return r.error || r.status !== 0 ? null : parsePs(r.stdout);
 }
@@ -139,12 +168,22 @@ export async function endProcs(procs: Proc[], hardMs = 10_000): Promise<void> {
   await sleep(100);
 }
 
+/** Linux: with a desktop, orphans go to the user's own `systemd`, not to process 1 */
+function adopts(pid: number): boolean {
+  if (process.platform !== 'linux') return false;
+  try {
+    return readFileSync(`/proc/${pid}/comm`, 'utf8').trim() === 'systemd';
+  } catch {
+    return false;
+  }
+}
+
 /** Orphans (their parent is gone) that stand in this folder, or have a file in it open, and started since `since` (ms): perhaps a helper nobody saw
     come, perhaps the owner's. So they are named, never ended. null = it could not be asked. */
 export function orphansIn(dir: string, since: number, rows: PsRow[] | null = psTable()): Proc[] | null {
   if (rows === null) return null;
   const from = Math.floor(since / 1000) * 1000;
-  const some = rows.filter((r) => r.ppid === 1 && r.pid !== process.pid && Date.parse(`${r.start} UTC`) >= from);
+  const some = rows.filter((r) => (r.ppid === 1 || adopts(r.ppid)) && r.pid !== process.pid && startedAt(r) >= from);
   if (some.length === 0) return [];
   const inside = (f: string): boolean => f === dir || f.startsWith(`${dir}/`);
   const hit = new Set<number>();

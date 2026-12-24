@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Tracker, childrenOf, endProcs, parsePs, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
+import { Tracker, childrenOf, endProcs, parsePs, parseStat, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
 import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir, waiting, questionText } from '../../src/questions.ts';
 import type { Question } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
@@ -31,6 +31,12 @@ const tmp = (): string => realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-p22
 test('ps rows: pid, parent, group and start time; a line that is none is left out', () => {
   const rows = parsePs('  12     1    12 Thu Dec 24 11:08:14 2026\n   13    12    13 Thu 24 Dec 11:08:15 2026\nnonsense\n');
   assert.deepEqual(rows, [{ pid: 12, ppid: 1, pgid: 12, start: 'Thu Dec 24 11:08:14 2026' }, { pid: 13, ppid: 12, pgid: 13, start: 'Thu 24 Dec 11:08:15 2026' }]);
+});
+
+test('parseStat: a Linux process, whatever its name holds; its start is the count since this boot', () => {
+  const text = '4242 (a) b (c) S 7 4200 4200 0 -1 4194304 1 0 0 0 0 0 0 0 20 0 1 0 123456 1 1 1\n';
+  assert.deepEqual(parseStat(text, 'ab12'), { pid: 4242, ppid: 7, pgid: 4200, start: '123456@ab12' });
+  assert.equal(parseStat('', 'ab12'), null);
 });
 
 test('childrenOf: children of children, and everything in the group, never the root itself', () => {
@@ -592,6 +598,23 @@ test('the plans change in the last moment before the job starts: it does not sta
     assert.throws(() => readFileSync(`${b.root}/wt/ran`));
   } finally {
     b.end();
+  }
+});
+
+test('an orphan is found from its first moment on, at whatever part of a second it started', { skip: !POSIX }, async () => {
+  const root = tmp(), pids: number[] = [], missed: number[] = [];
+  try {
+    for (let i = 0; i < 10; i++) {
+      const since = Date.now();
+      const r = spawnSync('sh', ['-c', 'sleep 60 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8', cwd: root });
+      pids.push(Number(r.stdout));
+      if (orphansIn(root, since)?.some((p) => p.pid === pids[i]) !== true) missed.push(i);
+      await sleep(70);
+    }
+    assert.deepEqual(missed, []);
+  } finally {
+    for (const p of pids) process.kill(p, 'SIGKILL');
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

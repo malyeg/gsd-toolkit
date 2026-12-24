@@ -65,7 +65,6 @@ export function runSession(cmd: string, args: string[], cwd: string, onStart: (p
       resolve(rc);
     };
     const child = spawn(cmd, args, { stdio: 'inherit', cwd });
-    if (child.pid !== undefined) onStart(child.pid);
     const pass = (sig: NodeJS.Signals) => (): void => {
       try {
         child.kill(sig);
@@ -77,6 +76,7 @@ export function runSession(cmd: string, args: string[], cwd: string, onStart: (p
     for (const [s, h] of handlers) process.on(s, h);
     child.on('error', () => finish(127));
     child.on('exit', (code, signal) => finish(code ?? 128 + (signal ? signalNumber(signal) : 0)));
+    if (child.pid !== undefined) onStart(child.pid); // takes a while: the signals have to be heard before it
   });
 }
 

@@ -1200,6 +1200,17 @@ echo done > "${f('claude-done')}"; exit 7
     await launchSig('SIGTERM', 'gsdt-start -p 1');
     is('gsdt-start: a TERM reaches the session', cat('claude-sig'), 'term');
   });
+  it('a TERM right after the session opened, while the launcher still writes the lock, reaches it too', { skip: process.platform === 'win32' }, async () => {
+    for (const n of ['s-up', 's-sig']) rmSync(f(n), { force: true });
+    const js = `import {runSession} from ${JSON.stringify(path.join(PKG, 'src/stdio.ts'))};import {existsSync} from 'node:fs';
+await runSession('sh', ['-c', 'trap "echo term > ${f('s-sig')}; exit 0" TERM; echo up > ${f('s-up')}; for i in $(seq 100); do sleep 0.05; done'], '/', () => {
+  for (const end = Date.now() + 10000; !existsSync('${f('s-up')}') && Date.now() < end; );
+  process.kill(process.pid, 'SIGTERM'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+});`;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', js], { encoding: 'utf8', timeout: 20_000 });
+    is('the session got it', cat('s-sig'), 'term');
+    is('and the launcher waited for its end', `${r.signal}:${r.status}`, 'null:0');
+  });
   it('gsdt-batch: an INT to it alone neither kills it nor the session', { skip: NO_PTY }, async () => {
     await launchSig('SIGINT', "gsdt-batch '- fix a typo'");
     is('gsdt-batch: an INT to it alone neither kills it nor the session', `${cat('claude-done')}:${cat('l-rc')}`, 'done:7');
