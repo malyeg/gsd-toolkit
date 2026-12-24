@@ -10,7 +10,7 @@ import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir,
 import type { Question } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { LATE, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
+import { LATE, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -718,6 +718,14 @@ test('decide: the late steps are jobs, the yes to the screens is the owner\'s, a
   assert.equal(decide(facts({ step: 'ui-check', tries: 8 })).do, 'stuck');
   assert.match(decide(facts({ step: 'done' })).why, /ready to finish/);
   assert.match(decide(facts({ step: 'film' })).why, /ready to finish.*video.*not made/);
+});
+
+test('recordsProblem: a yes can be asked for only by the step it belongs to', () => {
+  const ask = (records: string) => [{ text: 'q', options: [{ label: 'Yes', effect: 'e', records }], recommended: 1 }];
+  assert.equal(recordsProblem(ask('screens_agreed'), 'ui-agree'), '');
+  assert.equal(recordsProblem(ask('repair_round'), 'ux-audit'), '');
+  assert.match(recordsProblem(ask('screens_agreed'), 'execute'), /cannot/);
+  assert.match(recordsProblem(ask('something'), 'ui-agree'), /cannot/);
 });
 
 test('untested: the report names every check that nobody passed', () => {

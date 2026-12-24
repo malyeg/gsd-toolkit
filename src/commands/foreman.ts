@@ -13,8 +13,8 @@ const popup = (text: string): void => {
   if (process.env.GSDT_NO_POPUP !== '1') notify('gsdt-foreman', text);
 };
 
-export const HELP = `gsdt-foreman — EXPERIMENTAL (part 1): takes a planned phase through review,
-your answer, replan and execute, then stops. Run it in the phase's worktree.
+export const HELP = `gsdt-foreman — EXPERIMENTAL: takes a planned phase through review, your
+answer, replan, execute and the late steps, up to "ready to finish". Never merges. Run it in the phase's worktree.
 
   gsdt-foreman <N> [--no-wait]   run; --no-wait ends (exit 3) when it needs you
   gsdt-foreman <N> --seen <job>  go on after a job that went too far: you looked at it
