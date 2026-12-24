@@ -1440,9 +1440,9 @@ describe('gsdt-ui agree and screens — the flow skill matches --help', () => {
 describe('gsdt-domain and gsdt-reqs — the knowledge base, a phase\'s requirements, one skill', () => {
   it('are commands: package.json bin, the launchers, --help', () => {
     const pkg = JSON.parse(read(path.join(PKG, 'package.json'))) as { bin: Record<string, string> };
-    is('37 commands', Object.keys(pkg.bin).length, 37);
+    is('38 commands', Object.keys(pkg.bin).length, 38);
     const lock = JSON.parse(read(path.join(PKG, 'package-lock.json'))) as { packages: Record<string, { bin?: Record<string, string> }> };
-    for (const [c, sub] of [['gsdt-domain', 'domain'], ['gsdt-reqs', 'reqs'], ['gsdt-stack', 'stack'], ['gsdt-accept', 'accept'], ['gsdt-compact', 'compact'], ['gsdt-memory', 'memory'], ['gsdt-personas', 'personas'], ['gsdt-film', 'film'], ['gsdt-plan', 'plan']] as const) {
+    for (const [c, sub] of [['gsdt-domain', 'domain'], ['gsdt-reqs', 'reqs'], ['gsdt-stack', 'stack'], ['gsdt-accept', 'accept'], ['gsdt-compact', 'compact'], ['gsdt-memory', 'memory'], ['gsdt-personas', 'personas'], ['gsdt-film', 'film'], ['gsdt-plan', 'plan'], ['gsdt-foreman', 'foreman']] as const) {
       is(`${c}: package.json bin`, pkg.bin[c], `dist/bin/${c}.js`);
       is(`${c}: package-lock.json bin`, lock.packages['']?.bin?.[c], `dist/bin/${c}.js`);
       has(`${c}: the launcher runs launch.mjs ${sub}`, read(path.join(PKG, 'bin', c)), new RegExp(`launch\\.mjs" ${sub} "\\$@"$`, 'm'));

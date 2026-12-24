@@ -1,7 +1,7 @@
 // src/foreman-review.ts — the plan review run by code: Codex cannot run inside a job (no network, no sandbox in a
 // sandbox), so gsdt-foreman starts it next to the jobs. The prompt and the result files have the form that
 // src/review-recovery.ts checks and saves. docs/plan-foreman-part1.md "The review by code".
-import { readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { lf } from './common.ts';
 import { roadmapSection } from './planner.ts';
@@ -45,11 +45,15 @@ In each: summary, concerns with severity, suggestions, risk (LOW, MEDIUM, HIGH).
 `;
 }
 
+/** Where Homebrew keeps programs and their libraries: without them its git does not start. Not `var` and `etc`. */
+export const toolDirs = (there: (d: string) => boolean = existsSync): string[] =>
+  ['/opt/homebrew', '/usr/local', '/home/linuxbrew/.linuxbrew'].flatMap((r) => ['bin', 'opt', 'Cellar', 'lib', 'libexec', 'share'].map((d) => `${r}/${d}`)).filter(there);
+
 const PROFILE = 'gsdt_review';
 /** `codex exec` that may read the worktree and its Git folder, not the secrets, and write nothing. */
 export function codexReviewArgs(o: { wt: string; gitDir: string; secrets: string[]; readRoots: string[]; mcpOff: string[]; out: string }): string[] {
   const rule = (f: string, r: string): string => `${JSON.stringify(f)}=${JSON.stringify(r)}`;
-  const fs = [':minimal', o.wt, o.gitDir, ...o.readRoots].map((f) => rule(f, 'read')).concat(o.secrets.map((f) => rule(f, 'deny')));
+  const fs = [':minimal', o.wt, o.gitDir, ...o.readRoots, ...toolDirs()].map((f) => rule(f, 'read')).concat(o.secrets.map((f) => rule(f, 'deny')));
   return [
     'exec', '--ephemeral', '-c', `default_permissions=${JSON.stringify(PROFILE)}`,
     '-c', `permissions.${PROFILE}.filesystem={${[...new Set(fs)].join(', ')}}`, '-c', `permissions.${PROFILE}.network.enabled=false`,

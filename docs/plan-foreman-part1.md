@@ -243,26 +243,15 @@ real programs; the numbers come here.
 
 ## State of the build (2026-12-24)
 
-Built, with tests: `src/ai-run.ts`, `src/writer-lock.ts`, `src/questions.ts`,
-`src/foreman-limits.ts`, `src/foreman-job.ts` (the watcher),
-`src/foreman-review.ts` (prompt, Codex arguments, result files) and `decide` in
-`src/foreman.ts`. `src/commands/foreman.ts` knows only `--watch`.
+Built and tested with stub programs: every part above, the command
+`gsdt-foreman` with `status`, `questions` and `answer`, and the docs.
 
-Left, in this order:
-1. **Next: `src/foreman-run.ts`, the loop.** Take the lock, check who pays and
-   the settings, test the limits (`probeScript`), then: `flowNext` → `decide` →
-   act → compare refs, owner files and the remote → write the job's record.
-   First test: `tests/node/foreman.test.ts`, a stub `claude` and `codex` take a
-   planned phase through review, answer, replan and execute.
-2. The review inside the loop: the wall test in Codex's own profile, the usage
-   limit, saving and committing `<P>-REVIEWS.md`. Not yet run with real Codex.
-3. Crash recovery: kill -9 before and after the answer, while a job starts and
-   while one hangs.
-4. The numbers, with the owner's waiting apart, and `status`.
-5. The command: `<N>`, `status`, `questions`, `answer`; `bin/gsdt-foreman`,
-   `package.json`; the approve commands refuse inside a job; the foreman part in
-   the flow's instructions; a `run=` that is a program (`gsdt-plan`).
-6. Docs. Then an estimate for the real run, which waits for the owner's word.
+Left:
+1. A review of the code by Codex, and its real findings fixed.
+2. The real run in the fake project. The estimate goes to the owner first.
+3. A `run=` that is a program (`gsdt-plan`, once it is a planner of the flow):
+   it starts an AI of its own, which cannot run inside a job. The foreman stops
+   there and says so. It has to run it next to the jobs, like the review.
 
 Open for the owner before a merge: does the lock also hold between two sessions
 opened by hand, or only while the foreman runs.
@@ -275,6 +264,9 @@ opened by hand, or only while the foreman runs.
   worktree, and no secret reached the model. About $0.007 (estimate) for a test.
 - The first try refused commits: an `Edit` deny rule counts for shell commands
   too. Fixed; there is a test.
+- Real Codex (its sandbox alone, no AI asked): the three secrets, a write and the
+  network are refused, the Git folder is read. Its `git` needed Homebrew's program
+  folders and no settings of its own; both are set.
 
 ## Known limits
 

@@ -12,7 +12,7 @@ import { cleanEnv, jobSettings, movedRefs, ownerFiles, ownerFilesChanged, probeP
 import { spawn, spawnSync } from 'node:child_process';
 import { decide } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
-import { codexReviewArgs, reviewPrompt, saveReview } from '../../src/foreman-review.ts';
+import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
 import { startJob, waitJob } from '../../src/foreman-job.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
@@ -417,6 +417,13 @@ test('the review: its prompt and report are what the recovery accepts; a report 
   } finally {
     w.end();
   }
+});
+
+test('the reviewer may start git and node from Homebrew: the program folders, never its data or settings', () => {
+  const dirs = toolDirs((d) => d.startsWith('/opt/homebrew/'));
+  assert.ok(dirs.includes('/opt/homebrew/opt') && dirs.includes('/opt/homebrew/Cellar'));
+  assert.ok(!dirs.some((d) => /homebrew$|\/(var|etc)$/.test(d)), dirs.join());
+  assert.deepEqual(toolDirs(() => false), []);
 });
 
 test('the reviewer reads the worktree and not the secrets, has no network and no MCP server', () => {

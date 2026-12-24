@@ -134,6 +134,8 @@ rc=1
 -> <W>/pkg/bin/gsdt-finish
 ### ibin/gsdt-flow-next
 -> <W>/pkg/bin/gsdt-flow-next
+### ibin/gsdt-foreman
+-> <W>/pkg/bin/gsdt-foreman
 ### ibin/gsdt-init
 -> <W>/pkg/bin/gsdt-init
 ### ibin/gsdt-list

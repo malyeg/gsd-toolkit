@@ -220,10 +220,12 @@ export async function runForeman(o: RunAsk): Promise<number> {
     }
     const text = reviewPrompt(top, pd, n, p);
     writeFileSync(`${run}/gsd-review-prompt.md`, text);
+    // git's own settings are outside the reviewer's limits, and it stops when it cannot read them
+    const renv = { ...env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
     const args = codexReviewArgs({ wt: top, gitDir, secrets, readRoots: wall.readRoots, mcpOff: wall.mcpOff, out: `${run}/report.tmp` });
-    const see = (f: string): number | null => spawnSyncX('codex', ['sandbox', '-P', 'gsdt_review', ...args.slice(args.indexOf('-c') + 2, args.indexOf('-C')), '-C', top, '--', 'cat', f], { cwd: top, env, encoding: 'utf8', timeout: 20_000 }).status;
+    const see = (f: string): number | null => spawnSyncX('codex', ['sandbox', '-P', 'gsdt_review', ...args.slice(args.indexOf('-c') + 2, args.indexOf('-C')), '-C', top, '--', 'cat', f], { cwd: top, env: renv, encoding: 'utf8', timeout: 20_000 }).status;
     if (see(`${main}/.git/HEAD`) !== 0 || secrets.some((f) => see(f) === 0)) halt("the reviewer's limits do not hold here (Codex): do the review by hand");
-    const r = await job('review', step, { cmd: 'codex', args, env, input: text });
+    const r = await job('review', step, { cmd: 'codex', args, env: renv, input: text });
     if (r.how !== 'ended' || !isFile(`${run}/report.tmp`)) return;
     saveReview(run, readFileSync(`${run}/report.tmp`, 'utf8'), 'default');
     keep();

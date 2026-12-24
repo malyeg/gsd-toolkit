@@ -74,7 +74,7 @@ Run the configured independent review. Check each finding against the plans (rea
 
 ## `replan`
 
-Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked against the plans (real, partly real, wrong). If this session has not shown them (a new or cleared session), check them and show them now, and **stop** for the user. Then invoke/follow `gsd-plan-phase <N> --reviews`. Never fold a finding in on trust.
+Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked against the plans (real, partly real, wrong). If this session has not shown them (a new or cleared session), check them and show them now, and **stop** for the user. Then invoke/follow `gsd-plan-phase <N> --reviews`. Never fold a finding in on trust. In a job of `gsdt-foreman` (its prompt says so and gives the owner's answers) the user has seen them: do not show them again, do not stop, and fold in only what the answers say.
 
 ## `verifier` / `execute`
 
