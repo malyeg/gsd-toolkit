@@ -117,7 +117,7 @@ How each step goes (2026-12-24):
 | `study`, `draft`, `keep`, `ui-phase`, `design-validate` | A job | as the flow says; "what I understood" of the study is one question with its open points |
 | `gap-review` | Code | `gsdt-reqs review <N>` as a job's program (it asks Codex, so not in Claude's sandbox; `noLinks` first), then a job that answers the findings (the flow's `then=`) |
 | `approve` | A job asks, a job writes, then code asks for the yes | the job makes the sheet and returns its questions together. The next job writes the answers under `## Your answers` and what they change into the draft, and commits (the flow wants that before the approval). Then code asks one question, as for the screens: the sheet, what changed in the draft since the answers, "is this what you want built?". After the yes code runs `gsdt-reqs approve <N>` (`--as-written "every answer was the recommended one"` when the draft did not change) and commits. About: the draft and the sheet |
-| `stack` | the same | `records: stack_approved` → `gsdt-stack approve --by`; only the Foundation phase |
+| `stack` | The owner, by hand | `STACK-CHOICE.md` is the owner's as a whole (a wall of part 1), so no job can fill it in: the foreman stops there and says so. To decide by the owner: watch only its `approved:` and `hash:` lines instead |
 | `discuss` | A job | one job, all open questions together; the next job writes `CONTEXT.md` with the answers |
 | `ui-decision` | A job reads what is written; if it is open, a question | `records: screens_yes` / `screens_no` → `gsdt-ui screens <N> yes|no --by` |
 | `design-system`, `layout` | A job | sketches as pictures in the worktree; the pick of a sketch, the jobs and their budgets are questions of one set |
@@ -131,35 +131,11 @@ not answer. The server also checks the name it was called by, the page the reque
 type and the size. Known: for the moment the browser is opened, the link stands in that program's
 command line. Seen in a real browser, wide and on a phone's width, light and dark.
 
-Done for 2b: the board; `EARLY` and `sheetReady` in `decide` (`src/foreman.ts`), with tests. The loop
-(`src/foreman-run.ts`) does not know them yet: it never says `sheetReady`, and its `approve` branch is only the one
-for the screens. To build: the records above; answers written into the sheet by code; the words for early jobs; stub tests; docs.
-
-## Not in part 2
-
-The merge and the money cap (part 3), learned rules (part 4), real projects.
-
-## State of the build (updated while building)
-
-Done, with tests: the list of tools a job may ask for (`src/foreman-tools.ts`, `gsdt-foreman
-tool`), which late steps the foreman does (`LATE`, `decide`), `foreman_until = execute` (stops after
-the build, as part 1).
-
-Tested end to end with stubs (`the screens:` in tests/node/foreman.test.ts): yes, no in words,
-old pictures, a crash before the commit. The question about the screens and `mend` (the owner's
-words when something is wrong), `RECORDS` and `recordYes` (code writes down an answered yes,
-again after a crash), questions about files other than the plans (`over`), the words for
-late jobs (`lateWords`), the answer to the review after a gap round.
-
-Open for 2a:
-- [x] More tests with stubs: "stop here", `records`, a gap round, a crash on both sides of the commit
-- [x] A test for the take-over of a finished review of a dead foreman (`keep` crashed before)
-- [x] `gsdt-accept run` in the sandbox, its reviewer outside (tried with the real Codex on a small room)
-- [x] The report's "not tested" part (UAT items, findings put off; still missing: the owner test's unclear lines). The film is not built: the foreman stops there as "ready to finish, the video is not made"
-- [x] Doctor and docs/providers.md: `foreman_until`; HELP text. Open: docs/features.md
-- [x] One Codex review: no-go with 14 points, all real, all mended with a test that failed first
-- [x] The confirm round: 10 of 14 solved, 4 partly, 4 new faults (no-go). All mended with tests; no third round (one was allowed)
-- [ ] The real run from the built phase 8 (`~/projects/fake-trial/foreman/run2`)
+Built for 2b (with stub tests, from the brief to a reviewed plan): the board; `EARLY` in `decide`; the
+second reader's look at the requirements by Codex inside the limits of the plan's review (`gapJob`); the questions of one step
+as one set; `reqs_approved`, `screens_yes` and `screens_no` written by code (`recordOf`), crash-safe; `gsdt-reqs approve
+--check` before the owner is asked, so nobody says yes to what cannot be written down; `gsdt-reqs approve --by`. Open: the
+Codex look, the real run, docs/features.md.
 
 ## The real run of 2a (2026-12-24, phase 8 of the made-up project, kit b0e87ac)
 
@@ -188,3 +164,9 @@ The questions were answered by the building session as the owner, not by the own
 - The yes to the changed words was written and committed by code, with the id of the answer; no job did it.
 - Question about the screens: yes, after a look at the pictures. Fault: the question showed whole rows of the
   audit's table. Mended (`leftWords`): one short line for each thing left as it is.
+- `secure` 1.9 min; `verifier` 6.3 min: it ran again because the file's name changed the code.
+- The session's own guard ended the foreman at $32.88, in the middle of `verify-work`. The job lived on, and the
+  next start took it over.
+- That job was "blocked": it used the Read tool on a workflow file of gsd-core, outside the worktree, and nobody
+  can allow that. The other jobs read the same file with `cat`, which the sandbox allows. No limit was changed:
+  the prompt now says which way is open.

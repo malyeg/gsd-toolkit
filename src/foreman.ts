@@ -37,12 +37,16 @@ export function leftWords(off: string, yours: string[]): string {
 }
 
 /** what comes before the review (2b); in what order is gsdt-flow-next's */
-export const EARLY = ['study', 'draft', 'gap-review', 'approve', 'stack', 'discuss', 'keep', 'ui-decision', 'design-system', 'layout', 'ui-phase', 'plan'];
+export const EARLY = ['study', 'draft', 'gap-review', 'approve', 'discuss', 'keep', 'ui-decision', 'design-system', 'layout', 'ui-phase', 'plan'];
 
 /** What an answer of the owner writes down, by code and never by a job: the step that may ask for it, the command, the
     files it writes, the files the answer is about, and what the owner reads beside the choice. */
-export type Rec = { steps: string[]; /** null = nothing for code to write: the job writes the line, with the id of the answer */ cmd: 'ui' | 'accept' | null; args: (n: string, by: string) => string[]; files: string[]; over: string[]; says: string };
+export type Rec = { steps: string[]; /** null = nothing for code to write: the job writes the line, with the id of the answer */ cmd: 'ui' | 'accept' | 'reqs' | null; args: (n: string, by: string) => string[]; files: string[]; over: string[]; says: string };
 const RECORDS: Record<string, Rec> = {
+  // asked by code only; the owner reads the draft itself, so it counts as it is written
+  reqs_approved: { steps: [], cmd: 'reqs', args: (n, by) => ['approve', n, '--as-written', 'the owner read the requirements themselves, with their answers in them', '--by', by], files: ['SPEC-APPROVAL.md', 'SPEC.md', 'REQS-DRAFT.md'], over: ['REQS-DRAFT.md', 'REQS-SHEET.md', 'SPEC.md'], says: 'your yes to the requirements' },
+  screens_yes: { steps: ['ui-decision'], cmd: 'ui', args: (n, by) => ['screens', n, 'yes', '--by', by], files: ['SCREENS.md'], over: ['SPEC.md', 'BRIEF.md', 'CONTEXT.md'], says: 'that this phase has screens' },
+  screens_no: { steps: ['ui-decision'], cmd: 'ui', args: (n, by) => ['screens', n, 'no', '--by', by], files: ['SCREENS.md'], over: ['SPEC.md', 'BRIEF.md', 'CONTEXT.md'], says: 'that this phase has no screens' },
   // everything that is on the sheet; the sheet itself: QuestionSet.shown
   screens_approved: { steps: ['ui-approve'], cmd: 'ui', args: (n) => ['approve', n], files: ['UI-APPROVAL.md', 'UI-ROUNDS.md'], over: ['UI-CHECK.md', 'UI-LOOK.md', 'UI-REVIEW.md', 'UX-AUDIT.md', 'ACCEPTANCE.md'], says: 'your yes to the screens' },
   screens_agreed: { steps: ['ui-agree'], cmd: 'ui', args: (n, by) => ['agree', n, '--by', by], files: ['UI-AGREED.md'], over: ['UI-SPEC.md'], says: 'your yes to the changed words of the screens, as UI-SPEC.md says them now' },
@@ -58,7 +62,7 @@ export function recordOf(records: string | undefined): Rec | null {
   return records === undefined ? null : (RECORDS[records] ?? null);
 }
 /** what a job may ask for: never the yes to the screens, that question is the foreman's own */
-export const JOB_RECORDS = '^(screens_agreed|repair_round|accept_fail:A[0-9]+|leave:[A-Z]+-?[0-9]+)$';
+export const JOB_RECORDS = '^(screens_yes|screens_no|screens_agreed|repair_round|accept_fail:A[0-9]+|leave:[A-Z]+-?[0-9]+)$';
 /** What is wrong with what a job wants written down; '' = nothing. */
 export const recordsProblem = (ask: Ask[], step: string): string => ask.flatMap((q) => q.options).flatMap((o) => (o.records === undefined || (new RegExp(JOB_RECORDS).test(o.records) && recordOf(o.records)?.steps.includes(step) === true) ? [] : [`"${o.label}" would record ${o.records}, and ${step} cannot`])).join('; ');
 
@@ -93,6 +97,8 @@ export function decide(f: Facts): Next {
   const late = LATE.includes(f.step);
   if (late && f.until === 'execute') return { do: 'stop', why: `the next step is ${f.step}, and foreman_until = execute stops after the build` };
   const early = EARLY.includes(f.step);
+  // a job may not touch STACK-CHOICE.md at all (ownerFiles), so none can fill it in
+  if (f.step === 'stack') return { do: 'stop', why: 'the next step is stack: the tech stack is chosen with you, by hand (the gsdt-stack skill)' };
   if (!late && !early && !['review', 'replan', 'execute'].includes(f.step)) return { do: 'stop', why: `the next step is ${f.step || 'not known'}: not one the foreman does yet` };
   const needsYes = f.step === 'replan' || (f.step === 'execute' && !f.handBefore);
   if (needsYes && f.review === '') return { do: 'stop', why: 'there is no review the owner could have answered' };

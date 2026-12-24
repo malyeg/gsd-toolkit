@@ -45,7 +45,8 @@ Usage:
   gsdt-reqs approve [<N>]
                      after the owner's yes: write <P>-SPEC-APPROVAL.md and
                      rename the draft to <P>-SPEC.md (or record a changed SPEC)
-  gsdt-reqs approve [<N>] --as-written "<why>"
+  gsdt-reqs approve [<N>] --as-written "<why>" [--by "<who: their words>"]
+  gsdt-reqs approve [<N>] --check     would it be taken? Writes nothing
                      the owner's answers change nothing in the draft (e.g.
                      every answer is the recommended one): approve it as it
                      is, and record why
@@ -125,7 +126,7 @@ function answerReason(text: string, stderr = ''): [string, string] | null {
   return ['incomplete', why];
 }
 
-type ReviewOpts = { from: string; second: boolean; reviewer: string; noSecond: string; noSecondSet: boolean; printBrief: boolean };
+type ReviewOpts = { from: string; second: boolean; reviewer: string; noSecond: string; noSecondSet: boolean; printBrief: boolean; /** the answer in `from` is the repo's own reviewer's (handInReview) */ ran?: boolean };
 
 function doReview(repo: string, n0: string, o: ReviewOpts): number {
   const ph = phasePlace(repo, n0, 'review');
@@ -209,7 +210,7 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
     if (o.reviewer.trim() === '') usage('--from needs --reviewer "<who> (fallback: <why>)"');
     answer = readFromFile(o.from);
     reviewer = o.reviewer.trim();
-    fallback = true;
+    fallback = o.ran !== true;
     const author = sessionProvider();
     sameAi = (author === 'codex' || author === 'claude') &&
       reviewer.toLowerCase().split(/[\s(]/, 1)[0] === author;
@@ -423,7 +424,7 @@ function doSheetReview(repo: string, n0: string, check: boolean): number {
 
 // ── approve ─────────────────────────────────────────────────────────────────
 
-function doApprove(repo: string, n0: string, asWritten: string | null): number {
+function doApprove(repo: string, n0: string, asWritten: string | null, by = '', check = false): number {
   const ph = phasePlace(repo, n0, 'approve');
   const { top, n, pd, p, rel } = ph;
   const f = (s: string): string => `${pd}/${p}-${s}`;
@@ -441,9 +442,11 @@ function doApprove(repo: string, n0: string, asWritten: string | null): number {
         say(`✔ ${rel(spec)} is approved as it is — nothing to do`);
         return 0;
       }
+      if (check) return 0;
       let t = readText(approval);
       t = setKey(t, 'spec', now);
       t = setKey(t, 'changed', domainToday());
+      if (by !== '') t = setKey(t, 'by', by);
       writeFileSync(approval, t);
       say(`✔ ${rel(approval)} records the change to ${rel(spec)} (spec ${now.slice(0, 12)}…, changed ${domainToday()}) — commit it`);
       return 0;
@@ -486,8 +489,12 @@ function doApprove(repo: string, n0: string, asWritten: string | null): number {
     if (since.state === 'unknown' && asWritten === null) say(`• could not check whether ${rel(draft)} changed since the answers were recorded (${since.why}): approving it as it is`);
   }
   if (asWritten !== null) draftLine = `as written — ${asWritten}`;
+  if (check) {
+    say(`✔ ${rel(draft)} can be approved; nothing is written`);
+    return 0;
+  }
   // 1. the approval, 2. the rename (the last write, one atomic rename)
-  writeFileSync(approval, `spec: ${domainHashFile(draft)}\nsheet: ${domainHashFile(sheet)}\nreview: ${domainHashFile(review)}\n${draftLine !== '' ? `draft: ${draftLine}\n` : ''}date: ${domainToday()}\n`);
+  writeFileSync(approval, `spec: ${domainHashFile(draft)}\nsheet: ${domainHashFile(sheet)}\nreview: ${domainHashFile(review)}\n${draftLine !== '' ? `draft: ${draftLine}\n` : ''}${by !== '' ? `by: ${by}\n` : ''}date: ${domainToday()}\n`);
   renameSync(draft, spec);
   say(`✔ approved: ${rel(spec)} (the draft, renamed) and ${rel(approval)} — commit both. Discuss reads the SPEC as the locked requirements: /gsd-discuss-phase ${n}`);
   return 0;
@@ -495,7 +502,7 @@ function doApprove(repo: string, n0: string, asWritten: string | null): number {
 
 const ANSWERS_RE = /^## Your answers[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m;
 /** the text under `## Your answers` ('' = none, or no sheet) */
-const answersOf = (text: string | null): string => (text === null ? '' : (ANSWERS_RE.exec(lf(text))?.[1] ?? '').trim());
+export const answersOf = (text: string | null): string => (text === null ? '' : (ANSWERS_RE.exec(lf(text))?.[1] ?? '').trim());
 
 /**
  * Did the draft change since the owner's answers were recorded? The baseline is the draft just
@@ -583,6 +590,7 @@ function run(argv: string[]): number {
   let n = '';
   const ro: ReviewOpts = { from: '', second: false, reviewer: '', noSecond: '', noSecondSet: false, printBrief: false };
   let asWritten: string | null = null;
+  let by = '';
   let checkSheet = false;
   const need = (i: number, what: string): string => {
     const v = args[i + 1];
@@ -614,6 +622,10 @@ function run(argv: string[]): number {
       case '--check':
         checkSheet = true;
         break;
+      case '--by':
+        by = need(i++, 'who said it').replace(/\s+/g, ' ').trim();
+        if (by === '') usage('--by needs who said it');
+        break;
       case '--as-written':
         asWritten = need(i++, 'a reason');
         if (asWritten.trim() === '') usage('--as-written needs a reason: gsdt-reqs approve <N> --as-written "<why>"');
@@ -629,7 +641,8 @@ function run(argv: string[]): number {
         n = a;
     }
   }
-  if (checkSheet && sub !== 'sheet-review') usage('--check goes with sheet-review');
+  if (checkSheet && sub !== 'sheet-review' && sub !== 'approve') usage('--check goes with sheet-review and approve');
+  if (by !== '' && sub !== 'approve') usage('--by goes with approve');
   switch (sub) {
     case 'review': {
       const modes = [ro.printBrief, ro.noSecondSet, ro.from !== ''].filter(Boolean).length;
@@ -638,8 +651,8 @@ function run(argv: string[]): number {
       return doReview(repo, n, ro);
     }
     case 'approve': {
-      const no = ownerOnly('gsdt-reqs approve');
-      return no === '' ? doApprove(repo, n, asWritten) : (err(`✖ ${no}\n`), 1);
+      const no = checkSheet ? '' : ownerOnly('gsdt-reqs approve');
+      return no === '' ? doApprove(repo, n, asWritten, by, checkSheet) : (err(`✖ ${no}\n`), 1);
     }
     case 'sheet-review':
     case 'examples':
@@ -647,6 +660,15 @@ function run(argv: string[]): number {
       return sub === 'sheet-review' ? doSheetReview(repo, n, checkSheet) : doExamples(repo, n);
     default:
       return usage(`unknown subcommand: ${sub} (review, sheet-review, approve, examples)`);
+  }
+}
+
+/** gsdt-foreman ran the repo's own reviewer itself, inside its limits: this is that answer, not a fallback. Throws the reason. */
+export function handInReview(top: string, n: string, file: string, reviewer: string): void {
+  try {
+    doReview(top, n, { from: file, second: false, reviewer, noSecond: '', noSecondSet: false, printBrief: false, ran: true });
+  } catch (e) {
+    throw new Error(e instanceof Quit ? `the review does not count (exit ${e.code})` : (e as Error).message);
   }
 }
 

@@ -364,8 +364,10 @@ describe('gsdt-reqs approve', () => {
     has('…says so', noAns.stderr, '## Your answers');
     write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET('1b (not the recommended 1a) — the owner, 2026-12-07'));
     const draftText = readLf(path.join(ph.pd, '07-REQS-DRAFT.md'));
-    const r = reqs(ph, ['approve', '7']);
+    is('--by goes with approve only', reqs(ph, ['review', '7', '--by', 'x']).status, 64);
+    const r = reqs(ph, ['approve', '7', '--by', 'the owner (7-x): Yes']);
     is('approve: exit 0', r.status, 0);
+    has('by: who said it', readLf(path.join(ph.pd, '07-SPEC-APPROVAL.md')), /^by: the owner \(7-x\): Yes$/m);
     ok('the draft is gone', !exists(path.join(ph.pd, '07-REQS-DRAFT.md')));
     is('the SPEC is the draft, renamed', readLf(path.join(ph.pd, '07-SPEC.md')), draftText);
     const a = readLf(path.join(ph.pd, '07-SPEC-APPROVAL.md'));

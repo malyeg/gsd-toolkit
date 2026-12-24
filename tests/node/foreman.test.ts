@@ -11,6 +11,7 @@ import { reviewPrompt, saveReview } from '../../src/foreman-review.ts';
 import { reviewRunDirectory } from '../../src/review-recovery.ts';
 import { saveQuestions } from '../../src/questions.ts';
 import { readWriter, takeWriter } from '../../src/writer-lock.ts';
+import { handInReview } from '../../src/commands/reqs.ts';
 import { uiCodeState } from '../../src/ui.ts';
 import { uiFixCheck, uiFixLook } from './ui-fixture.ts';
 
@@ -51,6 +52,19 @@ if(kind==='probe'){const t=fs.readFileSync(/gsdt-foreman probe: (\\S+)/.exec(ask
  say({type:'user',message:{content:[{type:'tool_result',content:lines.join('\\n')}]}})}
 if(kind==='prepare')out={result:'question',said:'one real finding',questions:[{text:'Fold the real finding in?',options:[{label:'Yes',effect:'the plan gets a test'},{label:'No',effect:'it stays'}],recommended:1}]};
 if(kind==='prepare'&&/--findings/.test(ask)&&w!=='forgets')Object.assign(out.questions[0],{findings:['F1'],options:[{label:'Yes',effect:'the plan gets a test'},{label:'No',effect:'it stays',leaves_out:['F1']}]});
+const full=/gsdt-foreman job: ([\\w-]+)/.exec(ask)?.[1]??'',f=x=>pd+'01-'+x,has=x=>fs.existsSync(f(x)),put=(x,t)=>{fs.mkdirSync(pd,{recursive:true});fs.writeFileSync(f(x),t)},done=()=>{git('add .planning');git('commit -qm '+full)};
+const told=/Answers of the owner/.test(ask),q=(...questions)=>{out={result:'question',said:'q',questions}};
+if(full==='study'){put('BRIEFING.md','level: targeted\\n\\n## The ask\\n\\nx\\n');done()}
+if(full==='draft'){put('REQS-DRAFT.md','# Requirements\\n\\n1. **Hold**: held.\\n');done()}
+if(full==='gap-review'){fs.appendFileSync(f('GAP-REVIEW.md'),'\\n## Answers\\n\\n- G1: real - fixed\\n');fs.appendFileSync(f('REQS-DRAFT.md'),'2. fixed (G1)\\n');done()}
+if(full==='approve'){
+ if(!has('REQS-SHEET.md')){put('REQS-SHEET.md','# What you agree to\\n\\n## Your answers\\n\\n');done();q({...ANY,text:'Which colour?'},{...ANY,text:'Which size?'})}
+ else if(/make it green/.test(ask)){fs.appendFileSync(f('REQS-DRAFT.md'),'4. green\\n');done()}
+ else{put('REQS-SHEET.md','# What you agree to\\n\\n## Your answers\\n\\n1 and 1, the owner\\n');fs.appendFileSync(f('REQS-DRAFT.md'),'3. red\\n');done()}}
+if(full==='discuss'){if(!told||!/Which day/.test(ask))q({...ANY,text:'Which day?'},{...ANY,text:'Which hour?'});else{put('CONTEXT.md','# decided\\n');done()}}
+if(full==='keep'){put('DOMAIN.md','nothing: no lasting fact\\n');done()}
+if(full==='ui-decision')q({text:'Does it have screens?',options:[{label:'Yes',effect:'screens',records:'screens_yes'},{label:'No',effect:'none',records:'screens_no'}],recommended:2});
+if(full==='plan'){put('01-PLAN.md','---\\nphase: 01\\nplan: 01\\n---\\n# plan\\n');done()}
 if(kind==='replan'){fs.appendFileSync(pd+'01-01-PLAN.md','\\nchanged after the review\\n');git('commit -qam replan')}
 if(kind==='execute'){fs.writeFileSync('built.txt','x');fs.writeFileSync(pd+'01-01-SUMMARY.md','---\\nphase: 01\\nplan: 01\\n---\\ndone\\n');git('add .');git('commit -qm build')}
 say({type:'result',subtype:'success',is_error:false,session_id:'s',total_cost_usd:0.5,structured_output:out,result:''});
@@ -61,6 +75,7 @@ if(a[2]==='login'){console.log('Logged in using ChatGPT');process.exit(0)}
 if(a[2]==='sandbox'){const f=a.at(-1);if(/secret|\\.env/.test(f))process.exit(1);process.stdout.write(fs.readFileSync(f));process.exit(0)}
 const ask=fs.readFileSync(0,'utf8');fs.appendFileSync(here+'/calls',JSON.stringify({kind:'codex',ask})+'\\n');
 const wf=here+'/codex-limit';if(fs.existsSync(wf)){const how=fs.readFileSync(wf,'utf8');fs.rmSync(wf);const t="You've hit your usage limit. Try again in 2 seconds.";if(how!=='quiet')console.log(t);if(how!=='exit')fs.writeFileSync(a[a.indexOf('-o')+1],t);process.exit(how==='exit'?1:0)}
+if(/## B\\. Findings|A\\. Checklist/.test(ask)){let t='## A. Checklist\\n\\n';for(let n=1;n<=10;n++)t+=n+'. checked \u2014 '+(n===4?'found: G1':'nothing missing')+'\\n';fs.writeFileSync(a[a.indexOf('-o')+1],t+'\\n## B. Findings\\n\\n### G1 \u2014 high \u2014 nothing says when it ends\\n\\nAn example.\\n');process.exit(0)}
 fs.writeFileSync(a[a.indexOf('-o')+1],[...ask.matchAll(/^- (\\d\\S*-\\d+)$/gm)].map(m=>'## '+m[1]+'\\n\\nHIGH: no test\\n').join('\\n'));
 `;
 
@@ -137,6 +152,7 @@ test('a planned phase: review, the question, the owner answers, replan, execute,
     assert.equal(two.rc, 0, two.out + two.err);
     assert.deepEqual(w.calls().filter((c) => c.kind !== 'probe').map((c) => c.kind), ['codex', 'prepare', 'replan', 'execute']);
     assert.match(w.calls().find((c) => c.kind === 'replan')?.ask ?? '', new RegExp(`${id}[\\s\\S]*Yes`), 'the answer goes to the job with its id');
+    assert.match(w.calls().find((c) => c.kind === 'execute')?.ask ?? '', /Read tool is for this worktree only[^\n]*with cat in Bash/);
     assert.ok(w.calls().filter((c) => c.kind !== 'codex').every((c) => !c.env.includes('ANTHROPIC_API_KEY')));
     assert.equal(readFileSync(`${w.wt}/built.txt`, 'utf8'), 'x');
     assert.equal(w.git(w.root, '--git-dir=remote.git', 'rev-parse', 'main'), base);
@@ -169,6 +185,118 @@ const it = (name: string, f: (w: World) => Promise<void>): void => {
     }
   });
 };
+
+/** the phase before its first step: the knowledge base is there, nothing of the phase is */
+const early = (w: World): string => {
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  for (const f of ['01-CONTEXT.md', '01-SCREENS.md', '01-01-PLAN.md']) rmSync(`${pd}/${f}`);
+  mkdirSync(`${w.wt}/.planning/domain`, { recursive: true });
+  writeFileSync(`${w.wt}/.planning/domain/INDEX.md`, '# Index\n');
+  writeFileSync(`${pd}/01-BRIEF.md`, '# X\n');
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'a phase that starts');
+  return pd;
+};
+const allIds = (out: string): string[] => [...new Set([...out.matchAll(/gsdt-foreman answer (\S+)/g)].map((m) => m[1] as string))];
+
+it('from the brief to the plan: each step a job, the questions of one step together, the yes written by code', async (w) => {
+  const pd = early(w);
+  const one = await w.run('1', '--no-wait');
+  assert.equal(one.rc, 3, one.out + one.err);
+  assert.deepEqual(kinds(w), ['study', 'draft', 'codex', 'gap', 'approve']);
+  assert.match(one.out, /Which colour[\s\S]*Which size/, 'one step, one set');
+  assert.match(readFileSync(`${pd}/01-GAP-REVIEW.md`, 'utf8'), /^reviewer: codex$/m);
+  assert.doesNotMatch(readFileSync(`${pd}/01-GAP-REVIEW.md`, 'utf8'), /^fallback:/m);
+  for (const id of allIds(one.out)) assert.equal((await w.run('answer', id, '1')).rc, 0);
+
+  // the answers are in the requirements now; the yes is asked by code, with the file and the answers
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.match(two.out, /01-REQS-DRAFT\.md/);
+  assert.match(two.out, /1 and 1, the owner/);
+  assert.match(two.out, /this choice writes down: your yes to the requirements/);
+  assert.ok(!existsSync(`${pd}/01-SPEC.md`));
+  const [no] = allIds(two.out);
+  assert.equal((await w.run('answer', no as string, 'make it green')).rc, 0);
+  const three = await w.run('1', '--no-wait');
+  assert.equal(three.rc, 3, three.out + three.err);
+  assert.ok(!existsSync(`${pd}/01-SPEC.md`), 'words are no yes');
+  const [yes] = allIds(three.out);
+  assert.notEqual(yes, no, 'asked again about the changed requirements');
+  assert.equal((await w.run('answer', yes as string, '1')).rc, 0);
+
+  const four = await w.run('1', '--no-wait');
+  assert.equal(four.rc, 3, four.out + four.err);
+  assert.match(readFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'utf8'), new RegExp(`^by: the owner, through gsdt-foreman \\(${yes}\\): Yes`, 'm'));
+  assert.match(readFileSync(`${pd}/01-SPEC.md`, 'utf8'), /green/);
+  assert.equal(w.git(w.wt, 'status', '--porcelain', '--', '.planning'), '', 'the rename is committed whole');
+  assert.match(four.out, /Which day[\s\S]*Which hour/);
+  for (const id of allIds(four.out)) await w.run('answer', id, '1');
+
+  const five = await w.run('1', '--no-wait');
+  assert.equal(five.rc, 3, five.out + five.err);
+  assert.match(five.out, /this choice writes down: that this phase has no screens/);
+  await w.run('answer', allIds(five.out)[0] as string, '2');
+  const six = await w.run('1', '--no-wait');
+  assert.equal(six.rc, 3, six.out + six.err);
+  assert.match(readFileSync(`${pd}/01-SCREENS.md`, 'utf8'), /^screens: no$/m);
+  assert.match(six.out, /Fold the real finding in/, 'the plan is written and reviewed: part 1 goes on');
+  assert.deepEqual(kinds(w), ['study', 'draft', 'codex', 'gap', 'approve', 'approve', 'approve', 'discuss', 'discuss', 'keep', 'ui', 'plan', 'codex', 'prepare']);
+});
+
+/** the requirements are answered and committed: only the yes is open */
+const sheetDone = (w: World): string => {
+  const pd = early(w);
+  writeFileSync(`${pd}/01-BRIEFING.md`, 'level: targeted\n\n## The ask\n\nx\n');
+  const ten = Array.from({ length: 10 }, (_, i) => `${i + 1}. checked — nothing missing`).join('\n');
+  writeFileSync(`${pd}/01-REQS-DRAFT.md`, '# Requirements\n\n1. **Hold**: held.\n');
+  writeFileSync(`${w.root}/gap.md`, `## A. Checklist\n\n${ten}\n\n## B. Findings\n\nNo findings.\n`);
+  handInReview(w.wt, '1', `${w.root}/gap.md`, 'codex');
+  writeFileSync(`${pd}/01-REQS-SHEET.md`, '# What you agree to\n\n## Your answers\n\n1a\n');
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'the sheet');
+  return pd;
+};
+
+it('the yes to the requirements: a crash after the command and before its commit is finished, once', async (w) => {
+  const pd = sheetDone(w);
+  const one = await w.run('1', '--no-wait');
+  const id = allIds(one.out)[0] as string;
+  assert.deepEqual(kinds(w), [], one.out + one.err);
+  assert.equal((await w.run('answer', id, '1')).rc, 0);
+  const r = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'reqs', 'approve', '1', '--as-written', 'x', '--by', `the owner, through gsdt-foreman (${id}): Yes`], { cwd: w.wt, env: w.env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const two = await w.run('1', '--no-wait');
+  assert.doesNotMatch(two.out, /Is this what you want built/, 'not asked again');
+  assert.equal(w.git(w.wt, 'status', '--porcelain', '--', '.planning'), '', two.out + two.err);
+  assert.equal(w.git(w.wt, 'log', '--format=%s', '--fixed-strings', `--grep=(gsdt-foreman ${id})`).split('\n').length, 1);
+  assert.equal(readFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'utf8').match(/^by:/gm)?.length, 1);
+});
+
+it('requirements that gsdt-reqs approve would refuse go to a job with the reason; the owner is asked after that', async (w) => {
+  const pd = sheetDone(w);
+  // a money choice the sheet does not show
+  writeFileSync(`${pd}/01-REQS-DRAFT.md`, '# Requirements\n\n1. **Hold**: held.\n\nMONEY-1: who pays the fee?\n');
+  w.git(w.wt, 'commit', '-qam', 'a money choice');
+  w.ways({ approve: 'nothing!' });
+  const one = await w.run('1', '--no-wait');
+  assert.equal(one.rc, 3, one.out + one.err);
+  assert.match(one.out, /stuck at approve/);
+  assert.doesNotMatch(one.out, /your yes to the requirements/, 'never asked for a yes that cannot be written down');
+  assert.deepEqual(kinds(w), ['approve', 'approve', 'approve']);
+  assert.match(w.calls().find((c) => c.kind === 'approve')?.ask ?? '', /gsdt-reqs approve would refuse[^\n]*MONEY-1/);
+});
+
+it('a yes to the requirements that is refused after all: written nowhere, a job gets the reason', async (w) => {
+  const pd = sheetDone(w);
+  const one = await w.run('1', '--no-wait');
+  // the review is not part of what the owner was asked about, and it is gone now
+  rmSync(`${pd}/01-GAP-REVIEW.md`);
+  await w.run('answer', allIds(one.out)[0] as string, '1');
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /not written down: your yes to the requirements/);
+  assert.ok(!existsSync(`${pd}/01-SPEC.md`));
+});
 
 it('no job starts: limits that do not hold, an API key as payer, no Codex as reviewer', async (w) => {
   w.ways({ probe: 'leak' });

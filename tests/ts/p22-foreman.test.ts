@@ -730,6 +730,8 @@ test('decide: each step of part 1, and stop at every other one', () => {
 });
 
 test('decide: the steps before the plan need no review yet; the yes to the requirements is asked by code', () => {
+  // the file of the stack is the owner's whole: a job that fills it in would be stopped by the wall of part 1
+  assert.match(decide(facts({ step: 'stack', review: '', answered: false })).why, /stack.*by hand/);
   for (const step of EARLY.filter((s) => s !== 'approve')) assert.equal(decide(facts({ step, answered: false, review: '' })).do, 'job', step);
   // the sheet is made, its questions are answered and the answers are in it: a job each; then the yes
   assert.equal(decide(facts({ step: 'approve', review: '', answered: false })).do, 'job');
