@@ -166,11 +166,13 @@ try {
   if (location.hash) history.replaceState(null, '', location.pathname);
 } catch { /* no storage: the key lives as long as the page */ }
 
+// not elements.choice: with one option that is the button itself, and its value is there unpicked too
+const picked = (f) => f.querySelector('input[name=choice]:checked')?.value ?? '';
 function drawAsks() {
   const ids = asked.map((q) => q.id).join();
   if (ids === shownAsks) return; // drawn already: a refresh must not wipe what the owner is writing
   const kept = {};
-  for (const f of document.querySelectorAll?.('form.ask') ?? []) kept[f.dataset.id] = { choice: f.elements.choice?.value ?? '', words: f.elements.words?.value ?? '' };
+  for (const f of document.querySelectorAll?.('form.ask') ?? []) kept[f.dataset.id] = { choice: picked(f), words: f.elements.words?.value ?? '' };
   shownAsks = ids;
   byId('questions').innerHTML = !asked.length ? '' : '<div class="section-head"><h2>Questions for you · ' + asked.length + '</h2></div>' + asked.map((q) => {
     const was = kept[q.id] ?? { choice: '', words: '' };
@@ -187,10 +189,10 @@ document.addEventListener('submit', async (event) => {
   if (!f.dataset.id) return;
   event.preventDefault();
   const say = f.querySelector('[role=status]'), button = f.querySelector('button'), words = f.elements.words.value.trim();
-  const answer = words || f.elements.choice.value;
+  const answer = words || picked(f);
   say.className = 'small bad';
   if (!answer) { say.textContent = 'Pick one, or write your answer.'; return; }
-  if (words && f.elements.choice.value) { say.textContent = 'A choice and your own words: send only one. Empty the text, or say it all in the text.'; f.reset(); f.elements.words.value = words; return; }
+  if (words && picked(f)) { say.textContent = 'A choice and your own words: send only one. Empty the text, or say it all in the text.'; f.reset(); f.elements.words.value = words; return; }
   button.disabled = true;
   try {
     const r = await fetch('/api/answer', { method: 'POST', headers: { 'content-type': 'application/json', 'x-gsdt-key': key }, body: JSON.stringify({ id: f.dataset.id, answer }) });

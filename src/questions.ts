@@ -53,12 +53,12 @@ export function stateDir(top: string, phase: string, env: NodeJS.ProcessEnv = pr
   return path.join(foremanRoot(env), createHash('sha256').update(normalizePath(real)).digest('hex').slice(0, 16), `phase-${phase}`);
 }
 
-/** What an answer is about: every plan of the phase and its review. Another plan file changes it too. `over`: these files instead. */
-export function aboutHash(pd: string, over?: string[]): string {
+/** What an answer is about: every plan of the phase and its review. Another plan file changes it too. `over`: these files instead (`dir:<path from the folder>` = all that is in there); `as`: that name now stands in this other file. */
+export function aboutHash(pd: string, over?: string[], as: Record<string, string> = {}): string {
   const h = createHash('sha256');
   let names: string[] = [];
   try {
-    names = over !== undefined ? readdirSync(pd).filter((n) => over.includes(n)).sort() : readdirSync(pd).filter((n) => /-PLAN\.md$|-REVIEWS\.md$/.test(n)).sort();
+    names = over !== undefined ? [...readdirSync(pd).filter((n) => over.includes(n) && !Object.values(as).includes(n)), ...Object.keys(as)].sort() : readdirSync(pd).filter((n) => /-PLAN\.md$|-REVIEWS\.md$/.test(n)).sort();
   } catch {
     // no folder: about nothing
   }
@@ -67,7 +67,17 @@ export function aboutHash(pd: string, over?: string[]): string {
     const file = path.join(pd, f), d = isFile(file) ? acceptParse(readFileSync(file, 'utf8')) : null;
     h.update(`${f}#${id}\0${JSON.stringify([d?.results.find((r) => r.id === id) ?? null, d?.walks?.find((w) => w.id === id) ?? null])}`);
   }
-  for (const n of names) h.update(`${n}\0`).update(createHash('sha256').update(readFileSync(path.join(pd, n))).digest());
+  for (const d of (over ?? []).filter((x) => x.startsWith('dir:'))) {
+    const root = path.join(pd, d.slice(4));
+    let files: string[] = [];
+    try {
+      files = readdirSync(root, { recursive: true, encoding: 'utf8' }).sort().filter((x) => isFile(path.join(root, x)));
+    } catch {
+      // not there yet
+    }
+    for (const f of files) h.update(`${f}\0`).update(createHash('sha256').update(readFileSync(path.join(root, f))).digest());
+  }
+  for (const n of names) h.update(`${n}\0`).update(createHash('sha256').update(readFileSync(path.join(pd, as[n] ?? n))).digest());
   return h.digest('hex');
 }
 

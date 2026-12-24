@@ -364,6 +364,7 @@ describe('gsdt-reqs approve', () => {
     has('…says so', noAns.stderr, '## Your answers');
     write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET('1b (not the recommended 1a) — the owner, 2026-12-07'));
     const draftText = readLf(path.join(ph.pd, '07-REQS-DRAFT.md'));
+    is('a job of the foreman may not waive the second review', reqs(ph, ['review', '7', '--no-second', 'the owner said so'], { GSDT_JOB: '003-x' }).status, 1);
     is('--by goes with approve only', reqs(ph, ['review', '7', '--by', 'x']).status, 64);
     const r = reqs(ph, ['approve', '7', '--by', 'the owner (7-x): Yes']);
     is('approve: exit 0', r.status, 0);

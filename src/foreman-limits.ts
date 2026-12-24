@@ -228,24 +228,27 @@ export function movedRemote(top: string, own: string, base: string, mine: Set<st
   return { stop, note };
 }
 
-const OWNER_FILE = /(^|\/)[^/]*-(SPEC-APPROVAL|UI-AGREED|UI-APPROVAL|SCREENS)\.md$|(^|\/)STACK-CHOICE\.md$/;
+const OWNER_FILE = /(^|\/)[^/]*-(SPEC-APPROVAL|UI-AGREED|UI-APPROVAL|SCREENS)\.md$|(^|\/)STACK-CHOICE\.md$/i;
 /** files a job may write, with lines in them that are only the owner's */
 const matches = (re: RegExp) => (t: string): string[] => t.match(re) ?? [];
 /** findings left as they are on the owner's word; not the head of the table, which says how to write one */
 export const exceptionLines = (t: string): string[] => (t.match(/^.*\bowner:[^:\n]*:.*$/gim) ?? []).filter((l) => !/^\W*ID\s*\|\s*severity\b/i.test(l));
 /** the lines an answer of the owner may stand in, written by a job */
-const EXCEPTIONS = /-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/;
+const EXCEPTIONS = /-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/i;
 /** an answered question whose choice leaves one finding as it is: `key` = R4, Q2, UX-1 */
 export type Given = { id: string; key: string };
 const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
-  [/-LAYOUT\.md$/, matches(/^\s*(waive|sketch:\s*skip|tasks:\s*none)\b.*$/gim)],
-  [/-ACCEPTANCE\.md$/, (t) => acceptParse(t).owner.map((o) => `${o.id}: ${o.text}`)],
-  [/-UI-CHECK\.md$/, matches(/^(status:\s*skipped|skipped:).*$/gim)],
-  [/-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/, exceptionLines],
+  [/-LAYOUT\.md$/i, matches(/^\s*(waive|sketch:\s*skip|tasks:\s*none)\b.*$/gim)],
+  [/-ACCEPTANCE\.md$/i, (t) => acceptParse(t).owner.map((o) => `${o.id}: ${o.text}`)],
+  [/-UI-CHECK\.md$/i, matches(/^(status:\s*skipped|skipped:).*$/gim)],
+  [/-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/i, exceptionLines],
+  // a full phase has two readers, and a phase a study, unless the owner says no: that word is not a job's
+  [/-GAP-REVIEW\.md$/i, matches(/^second:\s*none\b.*$/gim)],
+  [/-BRIEFING\.md$/i, matches(/^level:\s*skip\b.*$/gim)],
   // who allowed a round is its fifth cell: "-" is nobody, and gsdt-ui check writes "not asked first" by itself
-  [/-UI-ROUNDS\.md$/, (t) => t.split('\n').filter((l) => l.startsWith('yes:') || (l.startsWith('repair:') && !['-', 'not asked first', ''].includes((l.split('|')[4] ?? '').trim())))],
+  [/-UI-ROUNDS\.md$/i, (t) => t.split('\n').filter((l) => l.startsWith('yes:') || (l.startsWith('repair:') && !['-', 'not asked first', ''].includes((l.split('|')[4] ?? '').trim())))],
 ];
-const ROUNDS = /-UI-ROUNDS\.md$/;
+const ROUNDS = /-UI-ROUNDS\.md$/i;
 
 /** What says the owner's yes, in the worktree and in the last commit: path → content hash, or path#line for the lines in
     a file that is not only the owner's. `given`: a line about that finding, with the id of that answer, is no surprise. */
@@ -279,6 +282,8 @@ export function ownerFilesChanged(before: Record<string, string>, after: Record<
   }
   // rounds are only added: one that is gone or moved would give one more without the owner
   for (const [k, was] of Object.entries(before)) if (k.startsWith('worktree:') && k.endsWith('#rounds') && !(after[k] ?? '').startsWith(was)) out.add(name(k));
+  // without its approval a SPEC counts as written by hand, and nobody asks the owner again
+  for (const k of Object.keys(before)) if (/-SPEC-APPROVAL\.md$/i.test(k) && after[k] === undefined) out.add(name(k));
   return [...out].sort();
 }
 

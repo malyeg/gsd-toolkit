@@ -10,19 +10,21 @@ export const LIMITS = { same: 3, tries: 8 };
 export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'uat-refresh', 'ui-review', 'design-validate', 'ui-agree', 'ui-approve', 'validate', 'secure'];
 
 const short = (t: string, max = 180): string => (t.length <= max ? t : `${t.slice(0, max).replace(/\s+\S*$/, '')} …`);
-/** one thing found and put off, as gsdt-flow-next lists it: what it is, then where */
+/** one thing found and put off (putOffItems: `<page> <width> <rule>: <words>`, or a row of the audit): what it is, then where */
 export function leftItem(x: string): string {
-  const m = /^((?:T\d+ [^;:]*|[RQ]\d+|UX-\d+)): (.*)$/s.exec(x.replace(/; (?:outside|to-do): .*$/s, ''));
+  const c = x.split('|').map((y) => y.trim());
+  if (c.length >= 9) return `${short(c[5]!)} (${c[0]}, ${c[1]})`;
+  const m = /^(\S+ [^:]*[A-Z]\d+): (.*)$/s.exec(x.replace(/; (?:outside|to-do): .*$/s, ''));
   return m === null ? short(x) : `${short(m[2]!)} (${m[1]})`;
 }
 /**
  * What the owner reads at the yes to the screens: one short line for each thing that is left as it is.
- * `off` = the list of gsdt-flow-next, `yours` = the lines with the owner's word (exceptionLines).
+ * `off` = putOffItems (src/ui-loop.ts), `yours` = the lines with the owner's word (exceptionLines).
  */
-export function leftWords(off: string, yours: string[]): string {
+export function leftWords(off: string[], yours: string[]): string {
   const todos = new Set<string>();
-  const later = (off === '' ? [] : off.split(/;\s+(?=(?:T\d+ [^;:]*|[RQ]\d+|UX-\d+): )/)).map((x) => {
-    const todo = /; to-do: (\S+)/.exec(x)?.[1];
+  const later = off.map((x) => {
+    const todo = /\bto-do: ([^\s|]+)/.exec(x)?.[1];
     if (todo !== undefined) todos.add(todo);
     return `  - ${leftItem(x)}`;
   });
@@ -41,7 +43,11 @@ export function leftWords(off: string, yours: string[]): string {
 }
 
 /** what comes before the review (2b); in what order is gsdt-flow-next's */
-export const EARLY = ['study', 'draft', 'gap-review', 'approve', 'discuss', 'keep', 'ui-decision', 'design-system', 'layout', 'ui-phase', 'plan'];
+export const EARLY = ['study', 'draft', 'gap-review', 'approve', 'discuss', 'keep', 'stack-context', 'ui-decision', 'design-system', 'layout', 'ui-phase', 'plan'];
+
+/** these come before the plan, and again after the build */
+const TWICE = ['design-validate', 'ui-agree'];
+export const isLate = (step: string, built = true): boolean => LATE.includes(step) && (built || !TWICE.includes(step));
 
 /** What an answer of the owner writes down, by code and never by a job: the step that may ask for it, the command, the
     files it writes, the files the answer is about, and what the owner reads beside the choice. */
@@ -89,6 +95,8 @@ export type Facts = {
   until?: string;
   /** the owner looked at these very screens and said what is wrong */
   saidNo?: boolean;
+  /** something of the phase is built (a SUMMARY is there) */
+  built?: boolean;
   /** the sheet of the requirements holds the owner's answers, committed: only the yes is open */
   sheetReady?: boolean;
 };
@@ -98,9 +106,9 @@ export function decide(f: Facts): Next {
   if (f.step === 'done') return { do: 'stop', why: 'ready to finish: gsdt-finish is yours' };
   // it never holds a phase, and its video belongs outside the worktree, where a job cannot write
   if (f.step === 'film' && f.until !== 'execute') return { do: 'stop', why: 'ready to finish: gsdt-finish is yours. The video of the phase is not made (step film)' };
-  const late = LATE.includes(f.step);
+  const late = isLate(f.step, f.built);
   if (late && f.until === 'execute') return { do: 'stop', why: `the next step is ${f.step}, and foreman_until = execute stops after the build` };
-  const early = EARLY.includes(f.step);
+  const early = EARLY.includes(f.step) || (!late && TWICE.includes(f.step));
   // a job may not touch STACK-CHOICE.md at all (ownerFiles), so none can fill it in
   if (f.step === 'stack') return { do: 'stop', why: 'the next step is stack: the tech stack is chosen with you, by hand (the gsdt-stack skill)' };
   if (!late && !early && !['review', 'replan', 'execute'].includes(f.step)) return { do: 'stop', why: `the next step is ${f.step || 'not known'}: not one the foreman does yet` };

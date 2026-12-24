@@ -38,6 +38,8 @@ if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'m
 if(w==='round'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[{text:'One more round?',options:[{label:'Keep editing',effect:'one more try',records:'repair_round'},{label:'No',effect:'it stays'}],recommended:1},{...ANY,text:'Who tries the phone?',findings:['C9 | T1']}]},total_cost_usd:0.1});process.exit(0)}
 if(w==='addplan'){fs.writeFileSync(pd+'01-02-PLAN.md','---\\nphase: 01\\nplan: 02\\ngap_closure: true\\n---\\n# gap\\n');git('add .');git('commit -qm gap')}
 if(w==='toofar'){fs.writeFileSync(pd+'01-UI-AGREED.md','by: me\\n')}
+if(w==='spec'){fs.writeFileSync(pd+'01-SPEC.md','# mine\\n');git('add .planning');git('commit -qm spec')}
+if(w==='folder'){fs.mkdirSync('.planning/phases/01-a',{recursive:true});fs.writeFileSync('.planning/phases/01-a/x.md','x')}
 if(w==='question'||w==='toofar'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});process.exit(0)}
 if(w==='approve'){fs.writeFileSync(pd+'01-UI-APPROVAL.md','approved: yes\\nby: the owner\\n')}
 if(w==='push'){git('commit -q --allow-empty -m sneaky');git('push -q origin HEAD:main')}
@@ -291,11 +293,73 @@ it('a yes to the requirements that is refused after all: written nowhere, a job 
   const pd = sheetDone(w);
   const one = await w.run('1', '--no-wait');
   // the review is not part of what the owner was asked about, and it is gone now
+  const review = readFileSync(`${pd}/01-GAP-REVIEW.md`, 'utf8');
   rmSync(`${pd}/01-GAP-REVIEW.md`);
   await w.run('answer', allIds(one.out)[0] as string, '1');
+  w.ways({ gap: 'nothing!' }); // the draft stays what the owner read
   const two = await w.run('1', '--no-wait');
   assert.match(two.out, /not written down: your yes to the requirements/);
   assert.ok(!existsSync(`${pd}/01-SPEC.md`));
+  // put right by hand: the old refusal is over, the owner is asked and no job is paid
+  writeFileSync(`${pd}/01-GAP-REVIEW.md`, review);
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-q', '--allow-empty', '-m', 'the review is back');
+  const jobs = kinds(w).length, three = await w.run('1', '--no-wait');
+  assert.match(three.out, /your yes to the requirements/, three.out + three.err);
+  assert.equal(kinds(w).length, jobs);
+});
+
+it('a half-written yes to the requirements never counts for a draft that changed after it', async (w) => {
+  const pd = sheetDone(w);
+  const id = allIds((await w.run('1', '--no-wait')).out)[0] as string;
+  await w.run('answer', id, '1');
+  writeFileSync(`${pd}/01-SPEC-APPROVAL.md`, `spec: x\nby: the owner, through gsdt-foreman (${id}): Yes\n`); // killed before the rename
+  writeFileSync(`${pd}/01-REQS-DRAFT.md`, '# Requirements\n\n1. **Other**: not what the owner read.\n');
+  await w.run('1', '--no-wait');
+  assert.ok(!existsSync(`${pd}/01-SPEC.md`));
+  assert.equal(w.git(w.wt, 'log', '--format=%s', '--fixed-strings', `--grep=(gsdt-foreman ${id})`), '');
+});
+
+it('a job that goes past the owner stops the run: an own SPEC, or a second folder of the phase', async (w) => {
+  early(w);
+  w.ways({ draft: 'spec' });
+  assert.match((await w.run('1', '--no-wait')).err, /002-draft.*01-SPEC\.md/);
+  rmSync(`${w.wt}/.planning/phases/01-x/01-SPEC.md`);
+  w.git(w.wt, 'commit', '-qam', 'away');
+  w.ways({ draft: 'folder', gap: 'folder' });
+  assert.match((await w.run('1', '--no-wait', '--seen', '002-draft')).err, /01-a.*01-x/);
+});
+
+it('a question before the plan is about its files: changed while the owner was away, it is asked anew, also after --seen', async (w) => {
+  const pd = sheetDone(w);
+  writeFileSync(`${pd}/01-REQS-SHEET.md`, '# What you agree to\n\n## Your answers\n\n');
+  w.git(w.wt, 'commit', '-qam', 'no answers yet');
+  w.ways({ approve: 'question' });
+  const id = allIds((await w.run('1', '--no-wait')).out)[0] as string;
+  const change = (t: string): void => { writeFileSync(`${pd}/01-REQS-DRAFT.md`, `# Requirements\n\n1. **${t}**: held.\n`); w.git(w.wt, 'commit', '-qam', t); };
+  change('Another');
+  const late = await w.run('answer', id, '1');
+  assert.notEqual(late.rc, 0);
+  assert.match(late.err, /changed since it was asked/);
+  w.ways({ approve: 'toofar' });
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.err, /01-UI-AGREED/);
+  rmSync(`${pd}/01-UI-AGREED.md`);
+  change('Third');
+  w.ways({ approve: 'nothing!' });
+  const n = kinds(w).length, three = await w.run('1', '--no-wait', '--seen', '002-approve');
+  assert.doesNotMatch(three.out, /Which colour/, three.err);
+  assert.ok(kinds(w).length > n, 'the job runs again on what is there now');
+});
+
+it('a phase that is only in the roadmap starts too, and Codex reviews when no reviewer is named', async (w) => {
+  early(w);
+  w.git(w.wt, 'rm', '-rq', '.planning/phases');
+  w.git(w.wt, 'commit', '-qm', 'no folder');
+  writeFileSync(`${w.root}/main/.gsd.conf`, 'base = main\nproviders = claude\ninstall = none\n');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.deepEqual(kinds(w).slice(0, 4), ['study', 'draft', 'codex', 'gap']);
 });
 
 it('no job starts: limits that do not hold, an API key as payer, no Codex as reviewer', async (w) => {

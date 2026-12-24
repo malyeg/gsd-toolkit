@@ -704,20 +704,24 @@ test('the reviewer reads the worktree and not the secrets, has no network and no
 const facts = (o: Partial<Facts>): Facts => ({ step: 'execute', review: 'hash', asked: false, answered: true, handBefore: false, same: 0, tries: 0, ...o });
 
 test('leftWords: what is left as it is, one short line each, never a row of a table; the whole of it stays named', () => {
-  const off = 'T2 375 E6: The name can be emptied, but a group stays; no way to delete it; outside: older than phase 8; to-do: .planning/todos/pending/a.md; T2 1440 E7: No warning; outside: older; to-do: .planning/todos/pending/a.md';
+  const off = ['T2 375 E6: The name can be emptied, but a group stays; no way to delete it; outside: older than phase 8; to-do: .planning/todos/pending/a.md', 'T2 1440 E7: No warning; outside: older; to-do: .planning/todos/pending/a.md',
+    '/rooms 375 R3: The list jumps; outside: older; to-do: .planning/todos/pending/a.md', 'UX-2 | high | Rooms | open it | seen twice | The guest pays twice | ask once | later | to-do: .planning/todos/pending/b.md'];
   const row = `UX-14 | medium | The file | Download it; look | ten columns (createdAt) | Omar cannot add up the last month. ${'And more. '.repeat(40)} | Add a column | accepted | owner: the owner (8-job-012-x): Leave the date out`;
   const t = leftWords(off, [row, '- E3: bad — Two taps too many; owner: Mona: fine for now']);
   assert.match(t, /^ {2}- The name can be emptied, but a group stays; no way to delete it \(T2 375 E6\)$/m);
   assert.match(t, /^ {2}- No warning \(T2 1440 E7\)$/m);
+  assert.match(t, /^ {2}- The list jumps \(\/rooms 375 R3\)$/m);
+  assert.match(t, /^ {2}- The guest pays twice \(UX-2, high\)$/m);
+  assert.match(t, /pending\/b\.md/);
   assert.equal(t.split('.planning/todos/pending/a.md').length, 2, 'the to-do once');
   assert.match(t, /^ {2}- UX-14: Omar cannot add up the last month\..*… You said: Leave the date out$/m);
   assert.match(t, /^ {2}- E3: Two taps too many\. You said: fine for now$/m);
   assert.doesNotMatch(t, /createdAt|\||outside:|8-job/);
   for (const l of t.split('\n')) assert.ok(l.length < 300, l);
   assert.equal(leftItem('T2 375 E6: No way back; outside: older; to-do: .planning/todos/pending/a.md'), 'No way back (T2 375 E6)');
-  assert.equal(leftWords('', []), '');
+  assert.equal(leftWords([], []), '');
   // a line it cannot read is shown as it is, never dropped
-  assert.match(leftWords('something else', ['odd owner: Mona: ok']), /something else[\s\S]*odd/);
+  assert.match(leftWords(['something else'], ['odd owner: Mona: ok']), /something else[\s\S]*odd/);
 });
 
 test('decide: each step of part 1, and stop at every other one', () => {
@@ -739,6 +743,41 @@ test('decide: the steps before the plan need no review yet; the yes to the requi
   assert.equal(decide(facts({ step: 'approve', review: '', answered: false, sheetReady: true })).do, 'approve');
   assert.equal(decide(facts({ step: 'approve', review: '', answered: false, sheetReady: true, saidNo: true })).do, 'job', 'what the owner wants changed goes to a job');
   assert.equal(decide(facts({ step: 'plan', review: '', answered: false, same: 3 })).do, 'stuck');
+});
+
+test('decide: a step that comes twice is early until something is built; the approved stack is carried by a job', () => {
+  for (const step of ['design-validate', 'ui-agree']) {
+    assert.equal(decide(facts({ step, review: '', answered: false, until: 'execute', built: false })).do, 'job', step);
+    assert.equal(decide(facts({ step, until: 'execute', built: true })).do, 'stop', step);
+  }
+  assert.equal(decide(facts({ step: 'stack-context', review: '', answered: false })).do, 'job');
+});
+
+test('ownerFiles: small letters are the same file on a Mac; an approval that is gone is seen; a review or a study that the owner alone may skip', { skip: process.platform === 'win32' }, () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-owner-'))), pd = `${root}/.planning/phases/01-x`;
+  try {
+    mkdirSync(pd, { recursive: true });
+    spawnSync('git', ['init', '-q'], { cwd: root });
+    writeFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'spec: a\n');
+    writeFileSync(`${pd}/01-GAP-REVIEW.md`, 'draft: a\nreviewer: codex\n');
+    writeFileSync(`${pd}/01-BRIEFING.md`, 'level: full\n');
+    const caught = (f: string, t: string | null): string[] => {
+      const file = `${pd}/${f}`, was = existsSync(file) ? readFileSync(file, 'utf8') : null, before = ownerFiles(root);
+      if (t === null) rmSync(file); else writeFileSync(file, t);
+      const out = ownerFilesChanged(before, ownerFiles(root));
+      if (was === null) rmSync(file); else writeFileSync(file, was);
+      return out.map((x) => path.basename(x));
+    };
+    assert.deepEqual(caught('01-screens.md', 'screens: no\n'), ['01-screens.md']);
+    assert.deepEqual(caught('01-ui-look.md', '- R1: bad - x; owner: Mona: ok\n'), ['01-ui-look.md']);
+    assert.deepEqual(caught('01-SPEC-APPROVAL.md', null), ['01-SPEC-APPROVAL.md']);
+    assert.deepEqual(caught('01-GAP-REVIEW.md', 'draft: a\nreviewer: codex\nsecond: none - the owner said so\n'), ['01-GAP-REVIEW.md']);
+    assert.deepEqual(caught('01-GAP-REVIEW.md', 'draft: a\nreviewer: codex\nsecond: a fresh helper\n'), []);
+    assert.deepEqual(caught('01-BRIEFING.md', 'level: skip\nreason: tiny\n'), ['01-BRIEFING.md']);
+    assert.deepEqual(caught('01-BRIEFING.md', 'level: light\n'), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('decide: the late steps are jobs, the yes to the screens is the owner\'s, and done is ready to finish', () => {

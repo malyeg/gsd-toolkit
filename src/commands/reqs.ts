@@ -154,6 +154,8 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
   // --no-second: a full phase says why there is no second review
   if (/[\r\n]/.test(o.reviewer) || /[\r\n]/.test(o.noSecond)) usage('reviewer names and reasons must each fit on one line');
   if (o.noSecondSet) {
+    const no = ownerOnly('gsdt-reqs review --no-second');
+    if (no !== '') die(no);
     if (o.noSecond.trim() === '') usage('--no-second needs a reason: gsdt-reqs review <N> --no-second "<why>"');
     const why = gapReviewProblem(reviewFile);
     if (why !== null) die(`${rel(reviewFile)} does not count yet (${why}): the first review comes first`);
@@ -282,7 +284,8 @@ function doReview(repo: string, n0: string, o: ReviewOpts): number {
   const text = `${header(head)}\n\n${answer.trim()}\n`;
   // checked in full before it is published
   const tmpReview = `${reviewFile}.tmp-${process.pid}`;
-  writeFileSync(tmpReview, text);
+  rmSync(tmpReview, { force: true });
+  writeFileSync(tmpReview, text, { flag: 'wx' });
   const why = gapReviewProblem(tmpReview);
   if (why !== null) {
     rmSync(tmpReview, { force: true });

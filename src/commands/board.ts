@@ -190,11 +190,11 @@ export function main(argv: string[]): number | Promise<number> {
   // New at each start, and only in the link this command prints and opens: the page itself is given to every program
   // on this computer that asks, an AI job too, and only the owner may answer.
   const key = randomBytes(32).toString('hex');
-  const same = (a: string): boolean => a.length === key.length && timingSafeEqual(Buffer.from(a), Buffer.from(key));
+  const same = (a: string): boolean => /^[0-9a-f]{64}$/.test(a) && timingSafeEqual(Buffer.from(a), Buffer.from(key));
   const answer = (req: IncomingMessage, res: ServerResponse): void => {
     const end = (code: number, body: object): void => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', connection: 'close' }).end(JSON.stringify(body)); };
     const given = req.headers['x-gsdt-key'];
-    if (req.headers.origin !== `http://${req.headers.host}` || !/^application\/json\b/.test(req.headers['content-type'] ?? '') || typeof given !== 'string' || !same(given)) {
+    if (req.headers.origin !== `http://${req.headers.host}` || (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() !== 'application/json' || typeof given !== 'string' || !same(given)) {
       req.resume();
       return end(403, { why: 'only the board opened with the link that gsdt-board printed may answer' });
     }
