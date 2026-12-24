@@ -393,7 +393,7 @@ limit; the test of the limits cost $0.01. It stopped at `ui-check`, as part 1 is
 
 **The job used `gsdt-foreman check` by itself**, 14 times: before its first change (7 of 7),
 then with the new checks before the code (29 of 38 fail), after the code (one real fault
-left, found and mended), with rules taken out on purpose to see the checks fail, and four
+left, found and mended), with rules taken out on purpose to see the checks fail, and five
 times at the end. It never tried to start a browser itself, and nothing was refused
 to it but the pictures (below).
 
