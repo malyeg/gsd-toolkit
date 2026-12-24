@@ -95,6 +95,11 @@ fresh gsd-verifier writes a new report. Nobody edits a status by hand.
 no new behavior, message or paragraph beyond it. If the remedy needs one, it
 is a to-do or the owner's. Shorter words before more words. Retest what the
 repair touched.
+Added on 2026-12-23: it also keeps what was agreed. In a test project a repair
+of a double press made a button deaf for a second, against the agreed screens,
+and two older tests got a wait so that they passed. So the agreed lines are read
+before the fix and tried after it, and a test that has to change is a warning.
+The rule is in `skills/gsdt-flow/steps.md` for every step that fixes a built phase.
 
 **7. The design review before the build ends at the small points.** Added on
 the owner's word on 2026-12-22. Low and suggestion findings never blocked it,

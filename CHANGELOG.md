@@ -7,6 +7,14 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Unreleased
+
+- **A late fix keeps what was agreed.** Every step that fixes a built phase
+  (screen check, look, live audit, owner test, verify, code review, visual
+  review, security) now prints the same rule: read the agreed lines about the
+  thing before the fix, try them again after it, and treat a test that has to
+  change as a warning. `gsdt-ui repair <N>` names the phase's agreed files.
+
 ## 0.41.1
 
 - **A `DESIGN.md` changed by the build no longer restarts the design review.**
