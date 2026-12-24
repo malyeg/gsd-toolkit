@@ -249,11 +249,9 @@ real programs; the numbers come here.
 Built and tested with stub programs: every part above, the command
 `gsdt-foreman` with `status`, `questions` and `answer`, and the docs.
 
-Left:
-1. The points under "What the real run showed".
-2. A `run=` that is a program (`gsdt-plan`, once it is a planner of the flow):
-   it starts an AI of its own, which cannot run inside a job. The foreman stops
-   there and says so. It has to run it next to the jobs, like the review.
+Left: a whole phase with browser checks, run through the foreman from start to
+end. Codex has not looked at what was built after the real run (the browser
+checks' sandbox, `gsdt-plan` in a job).
 
 Decided by the owner on 2026-12-24: the lock also holds between two sessions
 opened by hand. It stays as built, with no switch.
@@ -435,6 +433,11 @@ and comparison afterwards:
 4. Exit 0 = moved on; 1 = failed, with its reason; 3 = the plans are written and
    the step is still open: the owner is asked. Time, tokens and cost come from its
    run record (`--record`).
+
+Built and tried on 2026-12-24 with real Claude (haiku) in a tiny repository:
+one question that named its finding, the answer handed to `gsdt-plan`, the plan
+written (4.1 min, $0.16), then the build; $1.11 in all. An answer in the owner's own words to
+a "stuck" question does not reach `gsdt-plan`: it takes words only by finding.
 
 ## Known limits
 
