@@ -74,6 +74,7 @@ import {
   confGet,
   completionGate,
   wtdir,
+  type Skip,
 } from '../common.ts';
 import { err, inherit, out } from '../stdio.ts';
 import { grepq, worktreeOf } from './wt-new.ts';
@@ -82,8 +83,12 @@ import { preserveApproval } from '../gallery.ts';
 import { DOMAIN_DIR, domainFold } from '../domain.ts';
 import { automaticAudit } from '../compact-audit.ts';
 import { deferredUatChecks } from '../uat.ts';
+import { cleanLine } from '../attention.ts';
+import { throughLink } from '../local-files.ts';
 import { startTakes } from '../writer-lock.ts';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { commitCode, phaseProof, proofPage, proofRel, proofShort, shownCommand, skipWords, unpublished } from '../proof.ts';
+import type { PhaseProof, Tested } from '../proof.ts';
+import { lstatSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 /** Report explicitly skipped or deferred checks from the landed UAT evidence. */
@@ -278,10 +283,18 @@ function run(argv: string[]): number {
   // ── UI steps of a phase with screens (ui_gates), then the test audit (flow = strict) ──
   // After the sync: a phase whose UI review is already on the base branch is left alone. A batch has no phase folder.
   let unverified: string | undefined;
+  let skipped: Skip[] = [];
   let reportedGateWarnings = '';
+  /** what the phase proved, read on its own code before the merge; null = could not be read */
+  let proof: PhaseProof | null = null;
+  /** why its page may not be saved ('' = it may) */
+  let keepOut = '';
+  /** the checks opened on the joined code */
+  let joinedSkips: Skip[] = [];
   if (KIND === 'phase') {
     const g = finishGates(MAIN, BRANCH, DEST, root => out(automaticAudit(root, 'finish')));
     unverified = g.unverified;
+    skipped = g.skipped ?? [];
     reportedGateWarnings = g.stderr;
     if (g.stderr !== '') err(g.stderr);
     if (!g.ok) {
@@ -291,6 +304,20 @@ function run(argv: string[]): number {
   }
 
   const phase = KIND === 'phase' ? phaseDir(DEST, BRANCH) : null;
+  if (KIND === 'phase') {
+    const tree = gateTree(MAIN, BRANCH, DEST);
+    try {
+      const own = tree.ok ? phaseDir(tree.wt, BRANCH) : null;
+      if (own) {
+        keepOut = unpublished(tree.wt, own.pd);
+        proof = phaseProof({ main: MAIN, checkout: tree.wt, phase: own, skipped });
+      }
+    } catch (e) {
+      err(`⚠ the proofs of this phase could not be read (finishing anyway): ${cleanLine((e as Error).message)}\n`);
+    } finally {
+      gateTreeDone(MAIN, tree);
+    }
+  }
   const phaseNeedsUI = phase && uiPhaseScreens(phase.pd, phase.p) && !uiExempt(DEST, phase.pd, phase.p);
   if (phase) {
     try {
@@ -305,6 +332,8 @@ function run(argv: string[]): number {
   // Runs after the sync so it sees the freshest base; nonzero exit aborts with nothing merged.
   const PREMERGE = confGet(MAIN, 'premerge') || PREMERGE_DEFAULT;
   let noTestsSaid = false;
+  /** what the last check of the joined code ran, for the proof page */
+  let ran = { command: '', why: '' };
   /** validate_finish: false = bash `return 1` (set -e: the command ends with exit 1). Before the merge the script runs in
    *  the main checkout, as it always did; after it, in the merged tree, from that tree's own copy when it has one. */
   const validateFinish = (validationDir: string, stage: string): boolean => {
@@ -320,6 +349,7 @@ function run(argv: string[]): number {
     };
     const check = finishCheck(MAIN, look?.wt ?? validationDir, beforeMerge, noCode);
     if (look) gateTreeDone(MAIN, look);
+    ran = { command: check.kind === 'tests' ? check.cmd : check.kind === 'script' ? check.name : '', why: check.kind === 'none' ? check.why : '' };
     if (check.kind === 'refuse') {
       err(`${check.stderr}  Nothing was ${beforeMerge ? 'merged' : `pushed (${stage})`}. The ${KIND} worktree is kept.\n`);
       return false;
@@ -426,13 +456,59 @@ function run(argv: string[]): number {
       }
       const completion = completionGate(W, BRANCH, stage);
       if (completion.stderr) err(completion.stderr);
-      logSkips(MAIN, BRANCH, [...(folder.skipped ?? []), ...(ui.skipped ?? []), ...(completion.skipped ?? [])]);
+      joinedSkips = [...(folder.skipped ?? []), ...(ui.skipped ?? []), ...(completion.skipped ?? [])];
+      logSkips(MAIN, BRANCH, joinedSkips);
       if (!completion.ok) {
         err(`  Nothing was pushed. Sync the phase worktree with the latest ${BASE} before refreshing its evidence.\n`);
         return false;
       }
     }
     return true;
+  };
+  let proofSaid = false;
+  /** the tested merge that the page's commit sits on ('' = no page yet) */
+  let pageOn = '';
+  /** The proofs of the phase and the tests of the joined code: said once, saved as <P>-PROOF.md on top of the merge. It never stops the finish. */
+  const saveProof = (): void => {
+    if (proof === null) return;
+    const undo: string[] = [];
+    try {
+      const commit = chomp(git(W, ['rev-parse', 'HEAD']).stdout);
+      const tested: Tested = { command: shownCommand(MAIN, ran.command), when: new Date().toISOString(), code: commitCode(W, commit), commit, ...(ran.why ? { why: ran.why } : {}) };
+      const rows = proof.rows.filter((x) => x.name !== 'tests');
+      const now: PhaseProof = {
+        ...proof,
+        notTested: [...new Set([...(ran.why ? [`no tests ran: ${ran.why}`] : []), ...proof.notTested.filter((x) => !x.startsWith('no tests: ')), ...joinedSkips.map(skipWords)])],
+        rows: [ran.why ? { name: 'tests', state: 'off', why: ran.why, code: '', run: '' } : { name: 'tests', state: 'good', why: `${tested.command} passed on the joined code`, code: tested.code.slice(0, 10), run: '' }, ...rows],
+      };
+      const at = phaseDir(W, BRANCH);
+      // nothing to push (a merged pull request): a page would be the only thing pushed, to a base that may be protected
+      const fresh = commit !== chomp(git(W, ['rev-parse', '--verify', '--quiet', HAS_ORIGIN ? `refs/remotes/origin/${BASE}` : START]).stdout);
+      const rel = at === null ? '' : proofRel(W, at.pd, at.p);
+      const save = fresh && at !== null && git(W, ['check-ignore', '-q', '--', rel]).status !== 0 && keepOut === '';
+      if (!proofSaid) {
+        const s = proofShort(now);
+        out(`▶ ${s.head}${save ? ` — saved as ${rel}` : ''}\n`);
+        for (const x of s.warnings) err(`⚠ ${x}\n`);
+        for (const x of s.notes) out(`  • ${x} (gsdt-list ${proof.n} before the finish, the page after it)\n`);
+        if (fresh && keepOut !== '') out(`  • the page is not saved: ${keepOut}\n`);
+        proofSaid = true;
+      }
+      if (!save) return;
+      if (throughLink(W, rel)) throw new Error(`${rel} is, or goes through, a symbolic link`);
+      if (lstatSync(`${W}/${rel}`, { throwIfNoEntry: false })?.isFile() === false) throw new Error(`${rel} is not a file`);
+      undo.push(rel);
+      writeFileSync(`${W}/${rel}`, proofPage(now, tested));
+      const c = git(W, ['add', '--', rel]).status === 0 ? git(W, ['commit', '-q', '-m', `docs: the proof of phase ${proof.n}`, '--', rel]) : null;
+      if (c === null || c.status !== 0) throw new Error(chomp(c?.stderr ?? '') || 'git did not commit it');
+      pageOn = commit;
+    } catch (e) {
+      for (const x of undo) {
+        git(W, ['reset', '-q', '--', x]);
+        if (git(W, ['checkout', '-q', '--', x]).status !== 0) rmSync(`${W}/${x}`, { force: true });
+      }
+      err(`⚠ the proof page was not saved (finishing anyway): ${cleanLine((e as Error).message)}\n`);
+    }
   };
   /** 0 = merged, pushed and the local base moved; else the exit code */
   const mergeAndPush = (): number => {
@@ -446,6 +522,7 @@ function run(argv: string[]): number {
     }
     if (!repairPlanning('the phase merge')) return 1;
     if (!validateCombined('combined tree after phase merge')) return 1;
+    saveProof();
 
     if (HAS_ORIGIN) {
       out(`▶ pushing '${BASE}'…\n`);
@@ -456,6 +533,12 @@ function run(argv: string[]): number {
           break;
         }
         out(`  push rejected (parallel session moved '${BASE}') — merging origin/${BASE} and retrying…\n`);
+        // the page tells of the merge before this one: off it goes, a new one follows the new tests
+        if (pageOn !== '' && git(W, ['reset', '-q', '--keep', pageOn]).status !== 0) {
+          err('✗ the proof page of the first try could not be taken back — nothing was pushed; re-run finish.\n');
+          return 1;
+        }
+        pageOn = '';
         // fetch + merge rather than pull: on a detached HEAD pull would title the merge "… into HEAD"
         const url = chomp(git(W, ['remote', 'get-url', 'origin']).stdout).replace(/\/$/, '').replace(/\.git$/, ''); // as git names it
         if (
@@ -471,6 +554,7 @@ function run(argv: string[]): number {
         // This pull is the divergence case union handles worst — another session moved the base branch under us.
         if (!repairPlanning(`the origin/${BASE} sync`)) return 1;
         if (!validateCombined('combined tree after remote retry')) return 1;
+        saveProof();
       }
       if (!pushed) {
         err(`✗ could not push '${BASE}' after 3 attempts — nothing was pushed; re-run finish later.\n`);

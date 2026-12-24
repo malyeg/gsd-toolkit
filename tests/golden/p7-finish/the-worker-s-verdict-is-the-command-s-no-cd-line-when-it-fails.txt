@@ -149,6 +149,7 @@ Merge made by the 'ort' strategy.
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
 ▶ tests (mkdir -p cov && echo a > cov/out, in <T>/shop-worktrees/phase-1-catalog; combined tree after phase merge)…
+▶ proof of phase 1: 1 of 8 good, 0 review findings — saved as .planning/phases/01-catalog/01-PROOF.md
 ▶ pushing 'main'…
 ▶ removing worktree + branch…
 • removing files the tests left in the worktree:
@@ -159,9 +160,17 @@ Deleted branch phase-1-catalog (was d5f9952).
 If your shell was inside the removed worktree:  cd <T>/shop
 
 --- stderr
+⚠ plans: missing: the phase has no plan → /gsd-plan-phase 1
+⚠ verification: missing: no 01-VERIFICATION.md → /gsd-execute-phase 1
+⚠ UAT: missing: no 01-UAT.md → /gsd-verify-work 1
+⚠ plan review: missing: no 01-REVIEWS.md → /gsd-review --phase 1
+⚠ code review: missing: no 01-REVIEW.md → /gsd-code-review 1
+⚠ test audit: missing: no 01-VALIDATION.md → /gsd-validate-phase 1
+⚠ security: missing: no 01-SECURITY.md → /gsd-secure-phase 1
 
 --- files left behind
 ── log
+docs: the proof of phase 1
 Merge phase-1-catalog into main
 init
 feature
@@ -196,6 +205,7 @@ branch refs/heads/main
 ── lock
 none
 ── origin
+docs: the proof of phase 1
 Merge phase-1-catalog into main
 init
 feature
@@ -221,6 +231,8 @@ Merge made by the 'ort' strategy.
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
+▶ proof of phase 1: 0 of 7 good, 0 review findings — saved as .planning/phases/01-catalog/01-PROOF.md
+  • 1 thing not tested (gsdt-list 1 before the finish, the page after it)
 ▶ pushing 'main'…
   push rejected (parallel session moved 'main') — merging origin/main and retrying…
 Already up to date.
@@ -237,6 +249,13 @@ Already up to date.
 
 --- stderr
 ⚠ no tests ran for this finish: .gsd.conf says test = none
+⚠ plans: missing: the phase has no plan → /gsd-plan-phase 1
+⚠ verification: missing: no 01-VERIFICATION.md → /gsd-execute-phase 1
+⚠ UAT: missing: no 01-UAT.md → /gsd-verify-work 1
+⚠ plan review: missing: no 01-REVIEWS.md → /gsd-review --phase 1
+⚠ code review: missing: no 01-REVIEW.md → /gsd-code-review 1
+⚠ test audit: missing: no 01-VALIDATION.md → /gsd-validate-phase 1
+⚠ security: missing: no 01-SECURITY.md → /gsd-secure-phase 1
 To <T>/shop.git
  ! [remote rejected] HEAD -> main (pre-receive hook declined)
 error: failed to push some refs to '<T>/shop.git'
@@ -317,6 +336,7 @@ Merge made by the 'ort' strategy.
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
 ▶ tests (bash "$RACE_SH", in <T>/shop-worktrees/phase-1-catalog; combined tree after phase merge)…
+▶ proof of phase 1: 1 of 8 good, 0 review findings — saved as .planning/phases/01-catalog/01-PROOF.md
 ▶ pushing 'main'…
   push rejected (parallel session moved 'main') — merging origin/main and retrying…
 Merge made by the 'ort' strategy.
@@ -333,6 +353,13 @@ Deleted branch phase-1-catalog (was 0db62e0).
 If your shell was inside the removed worktree:  cd <T>/shop
 
 --- stderr
+⚠ plans: missing: the phase has no plan → /gsd-plan-phase 1
+⚠ verification: missing: no 01-VERIFICATION.md → /gsd-execute-phase 1
+⚠ UAT: missing: no 01-UAT.md → /gsd-verify-work 1
+⚠ plan review: missing: no 01-REVIEWS.md → /gsd-review --phase 1
+⚠ code review: missing: no 01-REVIEW.md → /gsd-code-review 1
+⚠ test audit: missing: no 01-VALIDATION.md → /gsd-validate-phase 1
+⚠ security: missing: no 01-SECURITY.md → /gsd-secure-phase 1
 To <T>/shop.git
  ! [rejected]        HEAD -> main (fetch first)
 error: failed to push some refs to '<T>/shop.git'
@@ -344,6 +371,7 @@ hint: See the 'Note about fast-forwards' in 'git push --help' for details.
 
 --- files left behind
 ── log
+docs: the proof of phase 1
 Merge branch 'main' of <T>/shop
 Merge phase-1-catalog into main
 other session
@@ -380,6 +408,7 @@ branch refs/heads/main
 ── lock
 none
 ── origin
+docs: the proof of phase 1
 Merge branch 'main' of <T>/shop
 Merge phase-1-catalog into main
 other session
@@ -405,6 +434,8 @@ Merge made by the 'ort' strategy.
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
+▶ proof of phase 1: 0 of 7 good, 0 review findings — saved as .planning/phases/01-catalog/01-PROOF.md
+  • 1 thing not tested (gsdt-list 1 before the finish, the page after it)
 • no 'origin' remote — skipping push
 ▶ removing worktree + branch…
 Deleted branch phase-1-catalog (was ae6534a).
@@ -414,9 +445,17 @@ If your shell was inside the removed worktree:  cd <T>/shop
 
 --- stderr
 ⚠ no tests ran for this finish: .gsd.conf says test = none
+⚠ plans: missing: the phase has no plan → /gsd-plan-phase 1
+⚠ verification: missing: no 01-VERIFICATION.md → /gsd-execute-phase 1
+⚠ UAT: missing: no 01-UAT.md → /gsd-verify-work 1
+⚠ plan review: missing: no 01-REVIEWS.md → /gsd-review --phase 1
+⚠ code review: missing: no 01-REVIEW.md → /gsd-code-review 1
+⚠ test audit: missing: no 01-VALIDATION.md → /gsd-validate-phase 1
+⚠ security: missing: no 01-SECURITY.md → /gsd-secure-phase 1
 
 --- files left behind
 ── log
+docs: the proof of phase 1
 Merge phase-1-catalog into main
 init
 feature
@@ -472,6 +511,8 @@ Merge made by the 'ort' strategy.
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
+▶ proof of phase 1: 0 of 7 good, 0 review findings — saved as .planning/phases/01-catalog/01-PROOF.md
+  • 1 thing not tested (gsdt-list 1 before the finish, the page after it)
 ▶ pushing 'main'…
 ▶ removing worktree + branch…
 Deleted branch phase-1-catalog (was ae6534a).
@@ -481,9 +522,17 @@ If your shell was inside the removed worktree:  cd <T>/shop
 
 --- stderr
 ⚠ no tests ran for this finish: .gsd.conf says test = none
+⚠ plans: missing: the phase has no plan → /gsd-plan-phase 1
+⚠ verification: missing: no 01-VERIFICATION.md → /gsd-execute-phase 1
+⚠ UAT: missing: no 01-UAT.md → /gsd-verify-work 1
+⚠ plan review: missing: no 01-REVIEWS.md → /gsd-review --phase 1
+⚠ code review: missing: no 01-REVIEW.md → /gsd-code-review 1
+⚠ test audit: missing: no 01-VALIDATION.md → /gsd-validate-phase 1
+⚠ security: missing: no 01-SECURITY.md → /gsd-secure-phase 1
 
 --- files left behind
 ── log
+docs: the proof of phase 1
 Merge phase-1-catalog into main
 init
 feature
@@ -518,6 +567,7 @@ branch refs/heads/main
 ── lock
 none
 ── origin
+docs: the proof of phase 1
 Merge phase-1-catalog into main
 init
 feature

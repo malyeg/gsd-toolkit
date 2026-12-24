@@ -220,7 +220,7 @@ function section(text: string, title: RegExp): string {
 }
 const cells = (l: string): string[] => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
 /** The tables of a text, as header + rows. */
-function tables(text: string): { head: string[]; rows: string[][] }[] {
+export function tables(text: string): { head: string[]; rows: string[][] }[] {
   const out: { head: string[]; rows: string[][] }[] = [];
   const ls = lf(text).split('\n');
   for (let i = 0; i + 1 < ls.length; i++) {
@@ -231,7 +231,7 @@ function tables(text: string): { head: string[]; rows: string[][] }[] {
   }
   return out;
 }
-const flat = (s: string): string => s.replace(/\s+/g, ' ').trim();
+export const flat = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 /** The decisions of CONTEXT.md the plan is held to: `- **D-01:** …`, not the informational or discretion ones. */
 function decisions(context: string): Item[] {
@@ -499,7 +499,11 @@ export function mergePlan(prev: PlanData, rev0: PlanData): PlanData {
     new_packages: whole(prev.new_packages, rev.new_packages),
     assumptions: whole(prev.assumptions, rev.assumptions),
     out_of_scope: whole(prev.out_of_scope, rev.out_of_scope),
-    answers: over(prev.answers, rev.answers, (a) => a.finding),
+    // every new answer counts: one takes the place of two, and two are seen by the check
+    answers: [...prev.answers.flatMap((a, i, all) => {
+      const next = rev.answers.filter((r) => r.finding === a.finding);
+      return next.length === 0 ? [a] : all.findIndex((x) => x.finding === a.finding) === i ? next : [];
+    }), ...rev.answers.filter((r) => !prev.answers.some((a) => a.finding === r.finding))],
   };
   if (shape.length > 0) out.shape = shape;
   return out;
@@ -576,6 +580,13 @@ function namesPage(name: string, page: string): boolean {
 }
 /** All that a finding about this task could change. */
 const print = (d: PlanData, id: string): string => JSON.stringify([d.plans.flatMap((p) => p.tasks).find((t) => t.id === id) ?? null, d.risks.filter((r) => r.task === id), d.threats.filter((t) => t.task === id)]);
+
+/** What is wrong with the answers to one finding, whoever gave them ('' = nothing): one answer, and a reason for a "not real". */
+export function answerProblem(answers: { real: boolean; how: string }[]): string {
+  if (answers.length === 0) return 'has no answer';
+  if (answers.length > 1) return 'has two answers';
+  return !answers[0]?.real && (answers[0]?.how ?? '').length < 10 ? 'say why it is not real' : '';
+}
 
 /** Paths a command names that must be there for it to run: bare words with a folder and an extension. */
 function commandPaths(command: string): string[] {
@@ -746,13 +757,15 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
   });
   for (const n of d.new_packages) if (!known(n.task)) bad(`new package ${n.name}: name the task that installs it`);
   for (const f of c.ask) {
-    const a = d.answers.find((x) => x.finding === f);
+    const mine = d.answers.filter((x) => x.finding === f);
+    const a = mine[0];
     const before = c.before !== undefined && (c.fresh ?? c.ask).includes(f) ? c.before : null;
-    if (a === undefined) bad(`finding ${f} has no answer`);
+    const wrong = answerProblem(mine);
+    if (a === undefined || mine.length > 1) bad(`finding ${f} ${wrong}`);
     else if (a.real && c.declined?.includes(f)) bad(`finding ${f}: the owner declined it: real is false, and the plan changes nothing for it`);
     else if (a.real && !known(a.task)) {
       if (before === null ? c.before === undefined : !before.plans.some((p) => p.tasks.some((t) => t.id === a.task))) bad(`finding ${f} is real: name the task that handles it`);
-    } else if (!a.real && a.how.length < 10) bad(`finding ${f}: say why it is not real`);
+    } else if (wrong !== '') bad(`finding ${f}: ${wrong}`);
     else if (a.real && before !== null && print(before, a.task) === print(d, a.task)) bad(`finding ${f} is real, but task ${a.task} is as it was: change the task (or its risk or threat), or say why the finding is not real`);
   }
   return out;
@@ -932,45 +945,107 @@ export function roadmapWithPlans(text: string, n: string, plans: { file: string;
   return toEol(ls.join('\n'), eol);
 }
 
-/**
- * The findings of a REVIEWS.md, numbered here (`F1` …) so that code can see each one answered: the rows of
- * the table where they were checked against the plans; else the bullets that start with a severity, or the
- * headings that do (Codex writes "#### 1. HIGH — …") with the text under them, whichever are more; else the
- * whole review as one.
- */
-export function reviewFindings(text: string): Finding[] {
+/** The findings that can be read in a review's text (`readable`), and whether the rest says anything. */
+export type ReviewRead = {
+  /** `nothing` = it says so itself; `unread` = no finding can be read and it does not say there is none; `skipped` = nothing was reviewed */
+  state: 'findings' | 'nothing' | 'unread' | 'skipped';
+  findings: Finding[];
+  /** the reviewers whose part cannot be read, or what else is missing */
+  unread: string[];
+};
+
+const NOTHING = /^(?:there (?:are|were) )?no (?:(?:new|open|further|remaining|other) )?(?:findings?|concerns?|issues?|problems?)(?: (?:(?:was|were) )?(?:found|identified|raised|remain|remaining))?$/i;
+/** Does a review say, in a line of its own, that it found nothing? A bare "None" counts under a heading of findings. */
+function saysNothing(body: string): boolean {
+  let under = false;
+  for (const l of body.split('\n')) {
+    if (/^#+\s/.test(l)) under = /\b(findings?|concerns?|issues?|problems?)\b/i.test(l);
+    const words = l.replace(/[*_`]/g, '').replace(/^\s*[-+]\s+/, '').trim().replace(/[.!]$/, '');
+    if (NOTHING.test(words) || (under && /^none(?: found)?$/i.test(words))) return true;
+  }
+  return false;
+}
+
+/** A REVIEWS.md, read: its findings, numbered here (`F1` …), and each reviewer whose part cannot be read. */
+export function reviewRead(text: string): ReviewRead {
   const body = lf(text).replace(/^---\n[\s\S]*?\n---\n/, '');
+  const sections = body.split(/^(?=## )/m).map((s) => ({ who: /^## ((?!plan\b)\S.*? Review)\b/i.exec(s)?.[1] ?? '', s }));
+  const every = sections.reduce<{ who: string; s: string }[]>((out, p) => {
+    // a reviewer's own `## ` headings belong to it
+    if (p.who !== '' || out.length === 0) out.push({ ...p });
+    else (out[out.length - 1] as { s: string }).s += p.s;
+    return out;
+  }, []);
+  const parts = every.filter((p) => p.who !== '');
+  // a table of checked findings under a heading of its own speaks for all reviewers; one inside a review only for that one
+  const all = sections.some((p) => p.who === '' && checkedTables(p.s).length > 0); // one with no rows is no table
+  const findings = (all ? readable(body) : every.flatMap((p) => readable(p.s))).map((f, i) => ({ ...f, id: `F${i + 1}` }));
+  // it may join what two reviewers said, but it cannot be shorter than what one of them said
+  const most = Math.max(0, ...parts.map((p) => severities(p.s).length));
+  const unread = all
+    ? (findings.length < most ? [`the table of checked findings has ${findings.length} rows, one reviewer names ${most} findings`] : [])
+    : parts.filter((p) => readable(p.s).length === 0 && !saysNothing(p.s)).map((p) => p.who);
+  if (findings.length > 0) return { state: 'findings', findings, unread };
+  if (parts.length === 0) return saysNothing(body) ? { state: 'nothing', findings, unread } : { state: 'unread', findings, unread: ['the review'] };
+  return { state: unread.length > 0 ? 'unread' : 'nothing', findings, unread };
+}
+
+/** The findings the planner answers: one that cannot be read is one finding, the whole text. */
+export function reviewFindings(text: string): Finding[] {
+  const r = reviewRead(text);
+  return r.state === 'unread' ? [{ id: 'F1', severity: '', text: flat(lf(text).replace(/^---\n[\s\S]*?\n---\n/, '')).slice(0, 3000) }] : r.findings;
+}
+
+const checkedTables = (body: string): ReturnType<typeof tables> =>
+  tables(body).filter((t) => t.rows.length > 0 && t.head.some((h) => /^(finding|concern)s?$/i.test(h)) && t.head.some((h) => /assess|verdict|checked|response|severity/i.test(h)));
+
+/**
+ * The findings of a review, numbered here (`F1` …) so that code can see each one answered: the rows of
+ * the table where they were checked against the plans; else the bullets or headings that start with a severity.
+ */
+function readable(body: string): Finding[] {
   const sev = (s: string): string => /\b(BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)\b/i.exec(s)?.[1]?.toUpperCase() ?? '';
-  const checked = tables(body).filter((t) => t.head.some((h) => /^(finding|concern)s?$/i.test(h)) && t.head.some((h) => /assess|verdict|checked|response|severity/i.test(h)));
+  const checked = checkedTables(body);
   if (checked.length > 0) {
     return checked.flatMap((t) => t.rows.map((r) => ({ text: r.filter((x) => x !== '').join(' — '), severity: sev(r[t.head.findIndex((h) => /severity/i.test(h))] ?? '') }))).map((f, i) => ({ id: `F${i + 1}`, ...f }));
   }
-  const out: Finding[] = [];
-  let on = false;
-  for (const l of body.split('\n')) {
-    const m = /^\s*(?:[-*]|\d+\.)\s+[*_[(]*(BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)\b[\])*_]*\s*[:—–-]*\s*(.*)$/i.exec(l);
-    if (m) out.push({ id: `F${out.length + 1}`, severity: (m[1] as string).toUpperCase(), text: flat((m[2] as string).replace(/\*\*/g, '')) });
-    else if (on && /^\s+\S/.test(l)) (out[out.length - 1] as Finding).text = flat(`${(out[out.length - 1] as Finding).text} ${l}`);
-    on = m !== null || (on && /^\s+\S/.test(l));
-  }
-  const heads = headFindings(body);
-  if (heads.length > out.length) return heads;
-  return out.length > 0 ? out : [{ id: 'F1', severity: '', text: flat(body).slice(0, 3000) }];
+  return severities(body);
 }
 
-function headFindings(body: string): Finding[] {
-  const out: { severity: string; depth: number; lines: string[] }[] = [];
+/** The bullets and the headings that start with a severity, in the order of the text. A heading holds its own text; the
+ *  bullets inside it count instead when there are two or more. */
+function severities(body: string): Finding[] {
+  const ls = body.split('\n');
+  const bullets: { at: number; severity: string; text: string }[] = [];
+  let on = false;
+  for (const [at, l] of ls.entries()) {
+    const m = /^\s*(?:[-*]|\d+\.)\s+[*_[(]*(BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)\b[\])*_]*\s*[:—–-]*\s*(.*)$/i.exec(l);
+    const last = bullets[bullets.length - 1];
+    if (m) bullets.push({ at, severity: (m[1] as string).toUpperCase(), text: flat((m[2] as string).replace(/\*\*/g, '')) });
+    else if (on && last && /^\s+\S/.test(l)) last.text = flat(`${last.text} ${l}`);
+    on = m !== null || (on && /^\s+\S/.test(l));
+  }
+  const heads = headFindings(ls);
+  const inside = (h: { at: number; end: number }) => bullets.filter((b) => b.at > h.at && b.at < h.end);
+  const kept = heads.filter((h) => inside(h).length < 2);
+  return [...kept, ...bullets.filter((b) => !kept.some((h) => b.at > h.at && b.at < h.end))]
+    .sort((x, y) => x.at - y.at).map((f, i) => ({ id: `F${i + 1}`, severity: f.severity, text: f.text }));
+}
+
+function headFindings(ls: string[]): { at: number; end: number; severity: string; text: string }[] {
+  const out: { at: number; end: number; severity: string; depth: number; lines: string[] }[] = [];
   let on: (typeof out)[number] | null = null;
-  for (const l of body.split('\n')) {
+  for (const [at, l] of ls.entries()) {
     const h = /^(#{2,6})\s+(.*)$/.exec(l), depth = h?.[1]?.length ?? 0;
     if (h === null || (on !== null && depth > on.depth)) on?.lines.push(h?.[2] ?? l);
     else {
+      if (on !== null) on.end = at;
       const m = /^(?:\d+[.)]\s*)?(?:[*_]*[[(](BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)[\])][*_]*\s*[:—–-]*|[*_]*(BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)[*_]*\s*[:—–-])\s*(\S.*)$/i.exec(h[2] ?? '');
-      on = m === null ? null : { severity: (m[1] ?? m[2] ?? '').toUpperCase(), depth, lines: [m[3] ?? ''] };
+      on = m === null ? null : { at, end: ls.length, severity: (m[1] ?? m[2] ?? '').toUpperCase(), depth, lines: [m[3] ?? ''] };
       if (on !== null) out.push(on);
     }
   }
-  return out.map((f, i) => ({ id: `F${i + 1}`, severity: f.severity, text: flat(f.lines.join('\n').replace(/\*\*/g, '')).slice(0, 3000) }));
+  return out.map((f) => ({ at: f.at, end: f.end, severity: f.severity, text: flat(f.lines.join('\n').replace(/\*\*/g, '')).slice(0, 3000) }));
 }
 
 // ── the prompts ─────────────────────────────────────────────────────────────
@@ -1020,7 +1095,7 @@ Every one of these ids must be in \`proves\` of a task, with the test or check t
 ${itemLines.length > 0 ? itemLines.join('\n') : 'none: the phase has no ids; prove its goal'}
 ${o.replan === null ? '' : `
 This is a second round. The current plans: ${o.replan.plans.join(', ')}. An independent review is in ${o.replan.reviews}. Check each finding in the code and against the spec, never take it on trust. Real or partly real: change the plan. Wrong: say why. Answer every one in \`answers\`; keep what was good, and return the whole new plan. The findings:
-${findingList(o.replan.findings)}
+${o.replan.findings.length > 0 ? findingList(o.replan.findings) : 'none: the review found nothing to change'}
 ${ownerPart(o.replan.owner ?? [])}`}
 How to plan:
 1. The simplest plan that fully meets the spec. Reuse what the code has. No layer, option, file or package the spec does not need. One plan with 1 to 3 tasks is right for most phases; a second plan only for more work than that, or for parts that can be built side by side. At most ${MAX.tasks} tasks a plan and ${MAX.files} files a task. Join steps that touch the same files. The workflow itself keeps .planning/phases/, ROADMAP.md, STATE.md and REQUIREMENTS.md: never in \`files\`.

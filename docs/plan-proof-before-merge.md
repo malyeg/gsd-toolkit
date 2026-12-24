@@ -1,6 +1,6 @@
 # Plan: no proof, no merge
 
-Status: **part 1 released in 0.44.0, the rest is a draft for the owner**. 2026-12-24. Number 2 of the
+Status: **part 1 released in 0.44.0; part 2 built on `task/proof-part2`, not merged; the rest is a draft for the owner**. 2026-12-24. Number 2 of the
 [roadmap](ROADMAP.md); the foreman may merge only once this is in.
 
 A finish gets a list of the proofs a phase needs. Each proof is for the exact code
@@ -65,8 +65,8 @@ A new file, `<P>-FINDINGS.md`, one line for each finding of both reviews:
 ```
 - plan F2: fixed — task 1.2 tests zero
 - plan F3: wrong — the server refuses this already, server/bills.ts:41
-- code F1: fixed — 3fa9c1e
-- code F4: declined — owner: "leave it for later"
+- code WR-01: fixed — 3fa9c1e
+- code IN-02: declined — owner: "leave it for later"
 ```
 
 - It is not in the review files: a change there reopens the replan.
@@ -82,15 +82,40 @@ A new file, `<P>-FINDINGS.md`, one line for each finding of both reviews:
 
 ## One page for each phase
 
-`<P>-PROOF.md`, written by code at the finish and on demand with `gsdt-proof <N>`:
+`gsdt-list <N>` shows it; the finish saves it as `<P>-PROOF.md`. There is no
+command of its own (decided 2026-12-24; the first draft had `gsdt-proof`).
+`gsdt-list` with no number stays as it is.
 
-1. **Asked**: the requirements, each with its proof or "not tested".
-2. **Changed**: files and lines, counted; new packages; database changes.
-3. **Tested**: the command, passed or failed, when, for which code.
-4. **Not tested**: checks by hand, screens not checked, `test = none`, waivers.
+1. **Look at these**: missing and old proofs, what was not tested, findings called
+   "wrong", findings with no answer. First, because this is what the owner must see.
+2. **Asked**: the requirements, each with its proof or "not tested".
+3. **Changed**: files and lines, counted; new packages; database changes.
+4. **Tested**: the command, passed or not, when, for which code.
 5. **Findings**: fixed, wrong, declined.
 
 The finish shows its short form before the push and commits the page with the phase.
+
+### How part 2 builds it
+
+- `src/proof.ts`, `phaseProof` = the one answer; the view, the page and the finish's
+  short form only print it. `src/findings.ts` = `<P>-FINDINGS.md` (read, check, write);
+  the findings of a review come from `reviewFindings` (`src/planner.ts`).
+- Code reviews keep their own ids (`code WR-01`): that is what a reader looks for.
+- A block names its review: `## Plan review — <commit>`, `## Code review — <commit>`.
+  Only the block of the review's last commit counts; older ones stay as history.
+- The code a review saw = the commit that saved it. What changed after it counts as
+  old, except the commits its own answers name, the base's commits, and test files
+  only (the test audit writes those after the review, by design).
+- The finish reads the proofs of the phase before the merge, on the phase's own code,
+  and the tests on the joined code. So a base that moved never makes a proof old here.
+- The page is one commit on top of the tested merge, only `.planning/`. Not saved when
+  the finish has nothing to push (a pull request that is merged already), or when
+  `.planning/` is ignored. A page that cannot be made or saved never stops the finish.
+- `--pr` prints the short form; the page goes into the pull request as a comment, only
+  when the planning files are in that branch too.
+- A landed phase shows its saved page. One from before this version is worked out
+  without comparing code.
+- The flow gets no new step: `done` names findings with no answer in its note.
 
 ## When a proof is missing
 
@@ -115,7 +140,7 @@ A phase that had a plan before this version only gets the page and warnings.
 | Part | What | Released |
 |---|---|---|
 | 1 | Close the silent holes: no tests, no phase folder, a wrong `premerge` path; `--pr` tests a trial merge of what it really pushes with the newest base, and names both commits; a skip leaves a line | alone, first |
-| 2 | `gsdt-proof` and the page; `<P>-FINDINGS.md` and the flow steps that write it; the finish only warns | together |
+| 2 | `gsdt-list <N>` and the page; `<P>-FINDINGS.md` and the flow steps that write it; the finish only warns | together |
 | 3 | The finish stops on a missing or old proof; `--without`; the short look at late changes; `GSD_SKIP_GUARD` no longer opens it | after part 2 was used on a real phase |
 | 4 | The foreman's finish asks the same list, with no way around it | with the foreman's part 3 |
 
@@ -133,6 +158,35 @@ Part 1 is in 0.44.0 (2026-12-24).
 - `GSD_SKIP_GUARD=1` does not get past a missing proof
 - a refusal leaves the base branch on the remote as it was
 - a real phase that did every step passes with no extra question
+
+## Notes for the changelog (part 2)
+
+- **`gsdt-list <N>` shows what one phase proved, and what not.** First what to look at:
+  missing or old proofs, what was not tested, review findings with no answer or called
+  "wrong". Then what was asked, changed and tested. Each proof names the code it saw.
+  `gsdt-list` with no number is as before.
+- **`gsdt-finish` says the same before the push and saves it as `<P>-PROOF.md`**; `--pr`
+  puts it into the pull request as a comment. It only warns: what is merged does not change.
+- **Every review finding gets an answer** in `<P>-FINDINGS.md`: fixed, wrong and why, or
+  declined with the owner's words. `gsdt-plan` writes its own; the flow's steps the rest.
+- A review that found nothing and a review that cannot be read are no longer the same.
+
+## Not proven yet (part 2)
+
+- A finish of a real phase: only in tests. On a copy of a made-up project `gsdt-list <N>`
+  was tried on an open and on landed phases.
+- Whether an agent writes the code review's answers on its own from the step's text.
+- The page as a comment on a real pull request (a stub `gh` in the tests).
+- The fixes after Codex's confirm round: tests only, no third review.
+
+Left as it is, on purpose:
+
+- Two reviewers and one shared table of checked findings: the table may join what both said, so code
+  only sees a table that is shorter than one reviewer's own list, not every row that is missing.
+- A check opened on the first joined code, when the base then moves: the page tells of the last joined
+  code, which is checked again in full. The first one is in the log of opened checks.
+- To do, not this part: the older messages of the finish gates print words from `<P>-UI-CHECK.md`
+  without taking control characters out (the proof's own lines do).
 
 ## Limits
 

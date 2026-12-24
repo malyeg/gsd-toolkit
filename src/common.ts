@@ -915,11 +915,11 @@ export function gateTree(mainCheckout: string, branch: string, worktree: string)
 }
 
 /** gsd_gate_tree_done — remove the throwaway worktree gateTree made */
-export function gateTreeDone(mainCheckout: string, g: GateTree): void {
+export function gateTreeDone(mainCheckout: string, g: GateTree, prune = true): void {
   if (g.tmp === '') return;
   git(mainCheckout, ['worktree', 'remove', '--force', g.wt]);
   rmSync(g.tmp, { recursive: true, force: true });
-  git(mainCheckout, ['worktree', 'prune']);
+  if (prune) git(mainCheckout, ['worktree', 'prune']);
 }
 
 /** a gate that would have refused, opened by GSD_SKIP_GUARD=1 */
@@ -1090,6 +1090,10 @@ type CompletionProblem = {
   step: 'verifier' | 'verify-work' | 'gaps' | 'unavailable';
   run: string;
   note: string;
+  /** the report is for older code */
+  stale?: true;
+  /** verified, only the roadmap row is not ticked yet */
+  unticked?: true;
 };
 
 /** GSD Core can spill either query's JSON to a temporary file. */
@@ -1147,7 +1151,7 @@ export function phaseCompletionProblem(checkout: string, phase: PhaseDir | null)
   if (result.status !== 0 || !status || status.staleCheckIndeterminate === true) return failed;
   if (status.status === 'stale') {
     const action = typeof status.next_action === 'string' ? status.next_action.trim() : '';
-    return { step: 'verifier', run: verifier, note: `${report} is stale.\n  ${action}`.trim() };
+    return { step: 'verifier', run: verifier, note: `${report} is stale.\n  ${action}`.trim(), stale: true };
   }
   if (status.status === 'gaps_found') return { step: 'gaps', run: `/gsd-plan-phase ${n} --gaps`, note: `${report} reports gaps.` };
   if (status.status !== 'passed' && status.status !== 'human_needed') return failed;
@@ -1167,12 +1171,35 @@ export function phaseCompletionProblem(checkout: string, phase: PhaseDir | null)
     // A previous run may have stopped between verification and Core's roadmap update.
     const roadmap = readLatin1(path.join(checkout, '.planning', 'ROADMAP.md'));
     if (roadmap && rowUnticked(roadmap, n) && allPlansRan(files)) {
-      return { step: 'verifier', run: verifier, note: 'Verification passed. Resume the phase to mark it complete in ROADMAP.md and STATE.md.' };
+      return { step: 'verifier', run: verifier, note: 'Verification passed. Resume the phase to mark it complete in ROADMAP.md and STATE.md.', unticked: true };
     }
     return null;
   }
   const note = verdict.blockers.join(', ') || (status.status === 'human_needed' ? `${report} needs human verification` : 'UAT has no passing evidence');
   return { step: 'verify-work', run: `/gsd-verify-work ${n}`, note };
+}
+
+/** The verification report that Core reads, by name ('' = none, null = nobody can tell which). */
+export function verificationReport(checkout: string, pd: string, reports: string[]): string | null {
+  if (reports.length === 0) return '';
+  const gsd = cli();
+  // without Core the only report is the one; when Core answers, its answer counts, also "none of these"
+  if (!gsd) return reports.length === 1 ? (reports[0] as string) : null;
+  const r = run(gsd, ['query', 'verification.resolve-file', relUnder(checkout, pd), '--raw'], { cwd: checkout });
+  const name = r.status === 0 ? path.basename(chomp(r.stdout)) : '';
+  return reports.includes(name) ? name : null;
+}
+
+/** Core's verdict on the UAT alone, and the failed checks that still count: it knows which one a later plan resolved and
+ *  which one was put off on purpose. null = no answer. */
+export function uatVerdict(checkout: string, n: string): { passed: boolean; failed: string[] } | null {
+  const gsd = cli();
+  if (!gsd) return null;
+  const r = run(gsd, ['phase', 'uat-passed', n, '--uat-only'], { cwd: checkout });
+  const v = coreResult(r);
+  if (v === null || typeof v.passed !== 'boolean' || ![0, 1].includes(r.status) || v.no_uat_artifacts === true) return null;
+  const checks = (Array.isArray(v.checks) ? v.checks : []) as { name?: unknown; result?: unknown; passing?: unknown }[];
+  return { passed: v.passed, failed: checks.filter((c) => c?.passing === false && c.result === 'issue').map((c) => String(c.name ?? '?')) };
 }
 
 export function completionGate(checkout: string, branch: string, stage = ''): Gate {

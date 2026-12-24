@@ -1038,6 +1038,12 @@ export function uiStepCmd(step: string, n: string): string {
 }
 
 /** gsd_ui_finish_gate — ok = false: refuse the finish (ui_gates = strict); `stderr` is what bash printed */
+/** The open step of a phase's screens, the independent design review included ('' = none): the finish and the proof share it. */
+export function uiEvidence(worktree: string, pd: string, p: string): string {
+  const issue = reviewRequired(pd, p) ? inspectReview(worktree, pd, p, 'validate').problem : '';
+  return issue ? 'design-validate|open|' + issue : uiGate(worktree, pd, p);
+}
+
 export function uiFinishGate(mainCheckout: string, branch: string, worktree: string, previouslyRequired = false): Gate {
   const gates = uiGates(mainCheckout);
   const strictFlow = confGet(mainCheckout, 'flow') === 'strict';
@@ -1061,8 +1067,7 @@ export function uiFinishGate(mainCheckout: string, branch: string, worktree: str
   if (gates === 'off') return { ok: true, stderr: '' };
   if (!uiPhaseScreens(pd, p)) return { ok: true, stderr: '' };
   if (!previouslyRequired && uiExempt(worktree, pd, p)) return { ok: true, stderr: '' };
-  const issue = reviewRequired(pd, p) ? inspectReview(worktree, pd, p, 'validate').problem : '';
-  const gate = issue ? 'design-validate|open|' + issue : uiGate(worktree, pd, p);
+  const gate = uiEvidence(worktree, pd, p);
   if (gate === '') return { ok: true, stderr: '' };
   const why = gate.slice(gate.lastIndexOf('|') + 1);
   const cmd = uiStepCmd(gate.slice(0, gate.includes('|') ? gate.indexOf('|') : undefined), n);

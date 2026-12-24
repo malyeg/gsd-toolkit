@@ -82,6 +82,7 @@ in fresh words and get a second phase for it. State the intent explicitly.
 
 | Command | Use |
 |---|---|
+| `gsdt-list <N>` | One phase: what it proved and what not (missing or old proofs, not tested, findings without an answer). Read-only. |
 | `gsdt-list --brief` | Read-only phase numbers, titles, plan counts, stages, worktrees and sessions. Use `gsdt-list` for a table or `--compact` to clip cells. `--milestones` lists archives. `--milestone <v>` shows one milestone. |
 | `gsdt-start` | `-n "<desc>"` new · `-p <N>` attach · `--insert <N> "<desc>"` decimal hotfix · `--slug` · `--brief <file>` (the agreed brief → `<P>-BRIEF.md`, committed on the phase branch) · `--repo <path>` · `--provider <name>` · `--agent-command <path>` · `--model <id>` · `--flow` / `--auto` / `--no-flow` · `--launch` / `--no-launch` (opens the session by default in a terminal; from an agent's shell, with no terminal, it only prints) · `--no-push`. A repo with a roadmap and no knowledge base gets one stderr line, `⚠ no knowledge base: phases skip the business steps … — run: gsdt-domain seed …`: tell the user, and run the seed only on their yes (or `study = off` to never). It never blocks the start. |
 | `gsdt-finish [<N>]` | Land the phase. No argument = infer from the current worktree branch. Runs the repo's pre-merge check or its test suite first. `--pr` opens a GitHub PR instead of merging (worktree stays; re-run after it lands). |

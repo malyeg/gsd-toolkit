@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
@@ -1085,6 +1085,9 @@ test('gsdt-plan --replan: the owner\'s no and the owner\'s way win over the revi
   assert.match(r.calls[0].stdin, /The owner decided[\s\S]*F2: no, leave it out\. "leave the currency for later"[\s\S]*F3: "call it "unit price""/);
   assert.match(r.calls[1].stdin, /F2[^\n]*owner declined/);
   assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /Review Feedback Deferred[\s\S]*F2: [^\n]*Owner: leave the currency for later/);
+  // each answer is a line of the findings file, committed with the plans, under the review's commit
+  const answers = readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8');
+  assert.match(answers, /^## Plan review — [0-9a-f]{7,}\n\n- plan F1: fixed — task 01\.1: EX-2 tests zero\n- plan F2: declined — owner: "leave the currency for later"\n- plan F3: fixed — task 01\.1: /m);
   assert.deepEqual(r.record.owner, [{ finding: 'F2', declined: true, words: 'leave the currency for later' }, { finding: 'F3', declined: false, words: 'call it "unit price"' }]);
   assert.doesNotMatch(w.flow(), /^step=(plan|review|replan)$/m);
 });
@@ -1143,4 +1146,32 @@ test('gsdt-plan writes through no symbolic link: a committed one could lead out 
   assert.equal(r.rc, 1, r.out + r.err);
   assert.match(r.err, /symbolic link.*ROADMAP\.md/);
   assert.equal(readFileSync(out, 'utf8'), was);
+});
+
+test('gsdt-plan --replan: hand-written answers are not replaced, and two answers to one finding go back', () => {
+  const w = reviewed();
+  const own = path.join(w.pd, '02-FINDINGS.md');
+  write(own, 'my own words\n');
+  const no = w.run(['2', '--replan'], []);
+  assert.notEqual(no.rc, 0);
+  assert.match(no.err, /uncommitted changes[\s\S]*02-FINDINGS\.md/);
+  assert.equal(readFileSync(own, 'utf8'), 'my own words\n');
+  rmSync(own);
+  const a = (finding: string, real: boolean, how: string) => ({ finding, real, how, task: real ? '1.1' : '' });
+  const rest = [a('F2', false, 'the currency is on the page already'), a('F3', false, 'the name is the agreed one')];
+  const two = good({ answers: [a('F1', true, 'EX-2 tests zero'), a('F1', false, 'it is tested already'), ...rest] });
+  const r = w.run(['2', '--replan'], [{ out: two }, { out: good({ answers: [a('F1', true, 'EX-2 tests zero'), ...rest] }) }, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[1].stdin, /F1 has two answers/);
+  // the fix run answers one finding twice: seen again, not half kept
+  const prev = good({ answers: [a('F1', false, 'it is tested already')] }), rev = { ...good(), answers: [a('F1', true, 'one'), a('F1', false, 'and another')] };
+  assert.equal(mergePlan(prev as never, rev as never).answers.length, 2);
+  // an ignored file is someone's own words too
+  const v = reviewed();
+  write(path.join(v.wt, '.planning', '.gitignore'), '*-FINDINGS.md\n');
+  sh(v.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'ignore'], { cwd: v.wt });
+  write(path.join(v.pd, '02-FINDINGS.md'), 'my own words\n');
+  assert.match(v.run(['2', '--replan'], []).err, /uncommitted changes[\s\S]*02-FINDINGS\.md/);
+  assert.equal(readFileSync(path.join(v.pd, '02-FINDINGS.md'), 'utf8'), 'my own words\n');
 });
