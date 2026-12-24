@@ -5,20 +5,23 @@
 import { mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Tracker, endProcs, procAlive, procOf, psTable, startProgram } from './ai-run.ts';
+import { Tracker, endProcs, orphansIn, procAlive, procOf, psTable, startProgram } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
-import { publish, readJson } from './questions.ts';
+import { aboutHash, publish, readJson } from './questions.ts';
 import { selfArgv } from './spawn.ts';
 import { setHelpers } from './writer-lock.ts';
 
 export type JobAsk = {
-  id: string; step: string; top: string; /** the writer lock's */ token: string;
+  id: string; step: string; top: string; /** the phase's folder */ pd?: string; /** the writer lock's */ token: string;
   cmd: string; args: string[]; input: string; env: Record<string, string>;
   limitMs: number; /** nothing said for this long */ idleMs: number; /** for what still lives after it */ graceMs: number;
+  /** tests only: how long the program is held back after it is written down */ holdMs?: number;
 };
 /** lost = the watcher died too: nobody saw how it ended */
-export type JobEnd = { how: 'ended' | 'limit' | 'silent' | 'lost' | 'no-lock' | 'no-start'; code: number | null; ms: number; /** helpers that had to be ended */ helpers: number; why: string; at: string };
+export type JobEnd = { how: 'ended' | 'limit' | 'silent' | 'lost' | 'no-lock' | 'no-start'; code: number | null; /** null = nobody saw it */ ms: number | null; /** helpers that had to be ended */ helpers: number;
+  /** perhaps from this job and still there: named, never ended on a guess */ left: Proc[]; /** the plans and the review as the job left them; empty = nobody saw it */ about: string; why: string; at: string };
 const LOOK_MS = 250;
+const HOLD = 'i=0; while [ ! -e "$0" ]; do i=$((i+1)); [ "$i" -gt 200 ] && exit 75; sleep 0.05; done; exec "$@"';
 const at = (): string => new Date().toISOString();
 
 /** The watcher (`gsdt-foreman --watch <dir>`): it says who it is and joins the lock before anything runs. */
@@ -26,12 +29,15 @@ export async function watchJob(dir: string): Promise<number> {
   const ask = readJson<JobAsk>(`${dir}/ask.json`);
   const me = procOf(process.pid);
   if (ask === null || me === null || !publish(`${dir}/who.json`, me)) return 1; // no job, no way to look, or it is watched already
-  const over = (e: Omit<JobEnd, 'at'>): number => (publish(`${dir}/end.json`, { ...e, at: at() }), 0);
+  const over = (e: Omit<JobEnd, 'at' | 'left' | 'about'> & { left?: Proc[] }): number => (publish(`${dir}/end.json`, { left: [], ...e, about: ask.pd === undefined ? '' : aboutHash(ask.pd), at: at() }), 0);
   if (!setHelpers(ask.top, ask.token, [me])) return over({ how: 'no-lock', code: null, ms: 0, helpers: 0, why: 'the foreman no longer holds the worktree' });
-  const run = startProgram({ cmd: ask.cmd, args: ask.args, cwd: ask.top, env: ask.env, input: ask.input, timeoutMs: ask.limitMs, outFile: `${dir}/out` });
+  // the program itself waits for `go`, and that comes only when its process id is written down: a watcher killed
+  // in between leaves nothing that runs
+  const run = startProgram({ cmd: 'sh', args: ['-c', HOLD, `${dir}/go`, ask.cmd, ...ask.args], cwd: ask.top, env: ask.env, input: ask.input, timeoutMs: ask.limitMs, outFile: `${dir}/out` });
+  if (run.pid === 0) return over({ how: 'no-start', code: null, ms: 0, helpers: 0, why: (await run.done).startError });
   const track = new Tracker(run.pid);
   const t0 = Date.now();
-  let noted = '', silent = false;
+  let noted = '', silent = false, held = true;
   const note = (): void => {
     const rows = psTable();
     track.look(rows);
@@ -40,11 +46,19 @@ export async function watchJob(dir: string): Promise<number> {
     const key = live.map((p) => p.pid).join();
     if (key === noted) return;
     noted = key;
+    held = held && root !== null;
     writeFileSync(`${dir}/seen.json.tmp`, JSON.stringify(live.slice(1)));
     renameSync(`${dir}/seen.json.tmp`, `${dir}/seen.json`);
-    setHelpers(ask.top, ask.token, live);
+    held = setHelpers(ask.top, ask.token, live) && held;
   };
   note();
+  if (!held) {
+    run.stop();
+    await run.done;
+    return over({ how: 'no-lock', code: null, ms: 0, helpers: 0, why: 'the job could not be written into the lock' });
+  }
+  if (ask.holdMs !== undefined) await sleep(ask.holdMs);
+  writeFileSync(`${dir}/go`, '');
   const timer = setInterval(() => {
     note();
     if (Date.now() - Math.max(t0, statSync(`${dir}/out`).mtimeMs) > ask.idleMs) {
@@ -54,11 +68,18 @@ export async function watchJob(dir: string): Promise<number> {
   }, LOOK_MS);
   const end = await run.done;
   clearInterval(timer);
-  const left = track.living();
-  if (left.length > 0) await endProcs(left, ask.graceMs);
-  setHelpers(ask.top, ask.token, [me]);
-  const how = end.startError !== '' ? 'no-start' : end.timedOut ? 'limit' : silent ? 'silent' : 'ended';
-  return over({ how, code: end.code, ms: end.ms, helpers: left.length, why: end.startError });
+  track.look(); // what came since the last look and still has its group
+  const helpers = track.living();
+  if (helpers.length > 0) await endProcs(helpers, ask.graceMs);
+  // a helper that left group and parent between two looks: seen twice, so a command that just ends is not one
+  const once = orphansIn(ask.top, t0);
+  if (once !== null && once.length > 0) await sleep(1000);
+  const rows = psTable();
+  const left = [...track.living(rows), ...(once ?? []).filter((p) => procAlive(p, rows))].filter((p, i, a) => a.findIndex((x) => x.pid === p.pid) === i);
+  setHelpers(ask.top, ask.token, [me, ...left]);
+  const missing = end.code === 126 || end.code === 127;
+  const how = end.startError !== '' || missing ? 'no-start' : end.timedOut ? 'limit' : silent ? 'silent' : 'ended';
+  return over({ how, code: end.code, ms: end.ms, helpers: helpers.length, left, why: missing ? `${ask.cmd} could not be started (exit ${end.code})` : end.startError });
 }
 
 export async function startJob(dir: string, ask: JobAsk): Promise<Proc> {
@@ -86,7 +107,11 @@ export async function waitJob(dir: string, pollMs = 200): Promise<JobEnd> {
       const seen = readJson<Proc[]>(`${dir}/seen.json`) ?? [];
       const left = seen.filter((p) => procAlive(p, rows));
       await endProcs(left, 3000);
-      publish(`${dir}/end.json`, { how: 'lost', code: null, ms: 0, helpers: left.length, why: 'its watcher was killed', at: at() } satisfies JobEnd);
+      const now = psTable();
+      const began = readJson<JobAsk>(`${dir}/ask.json`) === null ? Date.now() : statSync(`${dir}/ask.json`).mtimeMs;
+      const top = readJson<JobAsk>(`${dir}/ask.json`)?.top ?? '';
+      const still = [...left, ...(top === '' ? [] : orphansIn(top, began, now) ?? [])].filter((p, i, a) => procAlive(p, now) && a.findIndex((x) => x.pid === p.pid) === i);
+      publish(`${dir}/end.json`, { how: 'lost', code: null, ms: null, helpers: left.length, left: still, about: '', why: 'its watcher was killed', at: at() } satisfies JobEnd);
       continue;
     }
     await sleep(pollMs);

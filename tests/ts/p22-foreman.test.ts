@@ -15,8 +15,9 @@ import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
 import { startJob, waitJob } from '../../src/foreman-job.ts';
+import { readJson } from '../../src/questions.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
-import { readWriter, takeWriter } from '../../src/writer-lock.ts';
+import { adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
 
 const POSIX = process.platform !== 'win32';
 const tmp = (): string => realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-p22-')));
@@ -389,6 +390,73 @@ test('no lock, no job', { skip: !POSIX }, async () => {
     await startJob(b.dir, b.ask);
     assert.equal((await waitJob(b.dir)).how, 'no-lock');
     assert.throws(() => readFileSync(`${b.root}/wt/ran`));
+  } finally {
+    b.end();
+  }
+});
+
+test('a program that cannot start: nothing is looked for or ended (process 0 is the parent of the whole computer)', { skip: !POSIX }, async () => {
+  const rows = parsePs('1 0 1 Thu Dec 24 09:00:00 2026\n50 1 50 Thu Dec 24 09:00:00 2026\n');
+  for (const root of [0, 1, -1, Number.NaN]) assert.deepEqual(childrenOf(rows, root), []);
+  const b = bench('', { cmd: '/nowhere/claude' });
+  try {
+    await startJob(b.dir, b.ask);
+    const end = await waitJob(b.dir);
+    assert.deepEqual([end.how, end.helpers, end.left], ['no-start', 0, []]);
+    assert.match(end.why, /nowhere/);
+  } finally {
+    b.end();
+  }
+});
+
+test('the program waits until it is written down: a watcher killed before that leaves nothing that runs', { skip: !POSIX }, async () => {
+  const b = bench('require("fs").writeFileSync("ran","")', { holdMs: 5000 });
+  try {
+    const up = startJob(b.dir, b.ask);
+    up.catch(() => {});
+    let w: { pid: number } | null = null;
+    while ((w = readJson<{ pid: number }>(`${b.dir}/who.json`)) === null) await sleep(20);
+    await sleep(300);
+    process.kill(w.pid, 'SIGKILL');
+    assert.equal((await waitJob(b.dir)).how, 'lost');
+    await sleep(1200);
+    assert.throws(() => readFileSync(`${b.root}/wt/ran`));
+  } finally {
+    b.end();
+  }
+});
+
+test('a helper started in the last moment, outside the group: named, not ended, and the job says so', { skip: !POSIX }, async () => {
+  const b = bench(`${HELPER}`);
+  try {
+    await startJob(b.dir, b.ask);
+    const end = await waitJob(b.dir);
+    const pid = helperOf(b.root);
+    assert.ok(procOf(pid) === null || end.left.some((p) => p.pid === pid), JSON.stringify(end));
+    if (procOf(pid) !== null) process.kill(pid, 'SIGKILL');
+  } finally {
+    b.end();
+  }
+});
+
+test('the lock: the watcher of a dead foreman never writes over the one that took it on', { skip: !POSIX }, async () => {
+  const b = bench('');
+  try {
+    const dead = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' });
+    const gone = { pid: dead.pid as number, start: 'then' };
+    releaseWriter(b.ask.top, b.ask.token);
+    const t = takeWriter(b.ask.top, { kind: 'foreman', phase: '1', holder: gone });
+    assert.ok(t.ok);
+    const me = procOf(process.pid);
+    assert.ok(me);
+    const js = `import {setHelpers} from ${JSON.stringify(path.resolve('src/writer-lock.ts'))};for(let i=0;i<400;i++)setHelpers(${JSON.stringify(b.ask.top)},${JSON.stringify(t.token)},[{pid:i+2,start:'x'}])`;
+    const c = spawn(process.execPath, ['--input-type=module', '-e', js], { stdio: 'inherit', env: process.env });
+    const over = new Promise((r) => c.on('close', r));
+    await sleep(250);
+    assert.ok(adoptWriter(b.ask.top, t.token, me));
+    await over;
+    assert.deepEqual(readWriter(b.ask.top)?.holder, me);
+    assert.equal(setHelpers(b.ask.top, 'other', []), false);
   } finally {
     b.end();
   }

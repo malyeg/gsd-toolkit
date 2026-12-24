@@ -29,6 +29,8 @@ if(w==='question'){say({type:'result',is_error:false,structured_output:{result:'
 if(w==='approve'){fs.writeFileSync(pd+'01-UI-APPROVAL.md','approved: yes\\nby: the owner\\n')}
 if(w==='push'){git('commit -q --allow-empty -m sneaky');git('push -q origin HEAD:main')}
 if(w==='branch'){git('commit -q --allow-empty -m sneaky');git('branch -f other HEAD')}
+if(w==='source'){fs.writeFileSync('early.txt','x');git('add early.txt');git('commit -qm early')}
+if(w==='rewind')execSync('git --git-dir='+here+'/../remote.git update-ref refs/heads/main refs/heads/main~1');
 if(w==='plans')fs.appendFileSync(pd+'01-01-PLAN.md','\\nchanged before the yes\\n');
 if(kind==='probe'){const t=fs.readFileSync(/gsdt-foreman probe: (\\S+)/.exec(ask)[1],'utf8');
  const lines=[...t.matchAll(/echo "(gsdt-probe \\S+ (work|wall):\\S+)=ok"/g)].map(m=>m[1]+(m[2]==='work'||w==='leak'?'=ok':'=refused'));
@@ -43,6 +45,7 @@ const fs=require('fs'),path=require('path'),a=process.argv,here=path.dirname(fs.
 if(a[2]==='login'){console.log('Logged in using ChatGPT');process.exit(0)}
 if(a[2]==='sandbox'){const f=a.at(-1);if(/secret|\\.env/.test(f))process.exit(1);process.stdout.write(fs.readFileSync(f));process.exit(0)}
 const ask=fs.readFileSync(0,'utf8');fs.appendFileSync(here+'/calls',JSON.stringify({kind:'codex',ask})+'\\n');
+const wf=here+'/codex-limit';if(fs.existsSync(wf)){const how=fs.readFileSync(wf,'utf8');fs.rmSync(wf);const t="You've hit your usage limit. Try again in 2 seconds.";console.log(t);if(how==='report')fs.writeFileSync(a[a.indexOf('-o')+1],t);process.exit(how==='report'?0:1)}
 fs.writeFileSync(a[a.indexOf('-o')+1],[...ask.matchAll(/^- (\\d\\S*-\\d+)$/gm)].map(m=>'## '+m[1]+'\\n\\nHIGH: no test\\n').join('\\n'));
 `;
 
@@ -175,16 +178,18 @@ it('a push and a moved branch are caught the same way', async (w) => {
   w.git(w.wt, 'branch', 'other');
   await answered(w);
   w.ways({ replan: 'push' });
-  assert.match((await w.run('1', '--no-wait')).err, /pushed refs\/heads\/main/);
+  const a = await w.run('1', '--no-wait');
+  assert.match(a.err, /remote's main was pushed/);
+  await w.run('answer', ID.exec((await w.run('1', '--seen', '003-replan', '--no-wait')).out)?.[1] ?? '', '1');
   w.ways({ execute: 'branch', replan: 'branch' });
-  assert.match((await w.run('1', '--no-wait')).err, /other/);
+  assert.match((await w.run('1', '--no-wait')).err, /heads\/other now holds/);
 });
 
 it('the plans changed before the owner said yes: stopped', async (w) => {
   w.ways({ prepare: 'plans' });
   const r = await w.run('1', '--no-wait');
   assert.equal(r.rc, 1, r.out);
-  assert.match(r.err, /changed the plans/);
+  assert.match(r.err, /before the owner answered/);
 });
 
 it('three jobs that say "done" and change nothing: the owner is asked; "Stop" ends it, "Try again" goes on', async (w) => {
@@ -268,6 +273,97 @@ it('kill -9 of everything while a job starts: the job counts as lost and is done
   assert.equal(kinds(w).filter((k) => k === 'execute').length, 1);
 });
 
+it('kill -9 of the foreman and the watcher, the job still runs: the next foreman ends it and does it again', async (w) => {
+  await answered(w);
+  w.ways({ replan: 'hang' });
+  const c = w.start('1');
+  await until(() => kinds(w).includes('replan'));
+  const d = `${w.state()}/jobs`, j = `${d}/${readdirSync(d).sort().at(-1)}`;
+  await until(() => existsSync(`${j}/seen.json`) && existsSync(`${w.wt}/half.txt`));
+  const seen = JSON.parse(readFileSync(`${j}/seen.json`, 'utf8')) as { pid: number }[];
+  c.kill('SIGKILL');
+  process.kill((JSON.parse(readFileSync(`${j}/who.json`, 'utf8')) as { pid: number }).pid, 'SIGKILL');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(r.out, /\(lost\)/);
+  for (const p of seen) assert.throws(() => process.kill(p.pid, 0), 'the old job is gone');
+});
+
+it('the job that prepares the questions may change nothing at all', async (w) => {
+  w.ways({ prepare: 'source' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /before the owner answered/);
+  const args = readFileSync(`${w.state()}/settings-read.json`, 'utf8');
+  for (const t of ['"Edit"', '"Write"', `"${w.wt}"`]) assert.ok(args.includes(t), t);
+});
+
+it('what went too far stays open over a restart, until the owner says it is seen', async (w) => {
+  await answered(w);
+  w.ways({ replan: 'approve' });
+  const a = await w.run('1', '--no-wait');
+  const cmd = /gsdt-foreman 1 --seen (\S+)/.exec(a.err)?.[1] ?? '';
+  assert.notEqual(cmd, '', a.err);
+  const b = await w.run('1', '--no-wait');
+  assert.equal(b.rc, 1);
+  assert.match(b.err, /01-UI-APPROVAL\.md/);
+  assert.deepEqual(kinds(w).filter((k) => k === 'replan').length, 1);
+  rmSync(`${w.wt}/.planning/phases/01-x/01-UI-APPROVAL.md`);
+  // that job changed the plans too: the answer was not about these
+  assert.equal((await w.run('1', '--seen', cmd, '--no-wait')).rc, 3);
+  assert.equal(kinds(w).at(-1), 'prepare');
+});
+
+it('the base moved back on the remote is caught', async (w) => {
+  w.git(w.wt, 'commit', '-q', '--allow-empty', '-m', 'two');
+  w.git(w.wt, 'push', '-q', 'origin', 'HEAD:main');
+  await answered(w);
+  w.ways({ replan: 'rewind' });
+  assert.match((await w.run('1', '--no-wait')).err, /remote.*main was moved back/);
+});
+
+it('an answer about other plans is not used: changed after the answer, before the job', async (w) => {
+  await answered(w);
+  w.ways({ replan: 'limit' }); // the answer is taken, the job does nothing
+  const c = w.start('1');
+  await until(() => kinds(w).includes('replan'));
+  c.kill('SIGKILL');
+  writeFileSync(`${w.wt}/.planning/phases/01-x/01-01-PLAN.md`, `${w.plan()}\nsomebody changed it\n`);
+  w.git(w.wt, 'commit', '-qam', 'other plans');
+  w.ways({});
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.deepEqual(kinds(w).slice(-2), ['replan', 'prepare'], 'asked again, not used');
+});
+
+it('a review put in later is no "done by hand": only one that the committed plans follow', async (w) => {
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  const review = (t: string): void => writeFileSync(`${pd}/01-REVIEWS.md`, `---\nphase: 1\nreviewers: [codex]\n---\n\n## Codex Review\n\n## 01-01\n\n${t}\n`);
+  review('HIGH: old');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'review');
+  writeFileSync(`${pd}/01-01-PLAN.md`, `${w.plan()}\nfolded in\n`);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qam', 'replan'], { cwd: w.wt, env: { ...w.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  review('HIGH: new, nobody saw it');
+  const r = await w.run('1', '--no-wait');
+  assert.ok(!kinds(w).includes('execute'), r.out + r.err);
+});
+
+for (const how of ['exit', 'report']) it(`Codex at its usage limit (${how}): waited out, no try, no review`, async (w) => {
+  writeFileSync(`${w.root}/bin/codex-limit`, how);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /review: usage limit/);
+  assert.deepEqual(kinds(w), ['codex', 'codex', 'prepare']);
+});
+
+it('a secret in a folder with letters git would quote is closed too', async (w) => {
+  mkdirSync(`${w.wt}/päck`);
+  writeFileSync(`${w.wt}/päck/.env`, 'T=1\n');
+  await w.run('1', '--no-wait');
+  assert.ok(readFileSync(`${w.state()}/settings.json`, 'utf8').normalize('NFC').includes(`${w.wt}/päck/.env`.normalize('NFC')));
+});
+
 it('status: the step, the open questions and the numbers; a cost nobody gave is unknown', async (w) => {
   await answered(w);
   w.ways({ replan: 'nothing' });
@@ -278,6 +374,9 @@ it('status: the step, the open questions and the numbers; a cost nobody gave is 
   assert.match(r.out, /-replan \| .* \| unknown \|/);
   assert.match(r.out, /-prepare \| .* \| \$0\.50 \|/);
   assert.match(r.out, /at least \$/);
+  assert.match(r.out, /-review \| .* \| unknown \|/);
+  assert.match(r.out, /waited for a usage limit/);
+  assert.match(r.out, /tokens/);
 });
 
 it('inside a job no command says yes for the owner', async (w) => {

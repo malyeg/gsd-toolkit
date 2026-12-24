@@ -12,7 +12,8 @@ import { allNotes, noteById, pidAlive, sessionsDir } from './sessions.ts';
 import type { SessionNote } from './sessions.ts';
 import { normalizePath } from './spawn.ts';
 
-export type WriterKind = 'foreman' | 'start' | 'session';
+/** command = a gsdt command that changes the worktree, for as long as it runs */
+export type WriterKind = 'foreman' | 'start' | 'session' | 'command';
 export type Writer = {
   kind: WriterKind; top: string; phase: string; token: string; since: string;
   /** the process that holds it; null for a Codex session, known by its thread */
@@ -60,7 +61,7 @@ export function writerLives(w: Writer, env: NodeJS.ProcessEnv = process.env, row
 
 export function writerWords(w: Writer, rows: PsRow[] | null = psTable(), env: NodeJS.ProcessEnv = process.env): string {
   const title = notesOf(w, env).find((n) => n.title !== '')?.title ?? '';
-  const who = w.kind === 'foreman' ? 'gsdt-foreman' : `${w.kind === 'start' ? 'a session opened by gsdt-start' : 'a session'}${title === '' ? '' : ` ("${title}")`}`;
+  const who = w.kind === 'foreman' ? 'gsdt-foreman' : w.kind === 'command' ? 'a gsdt command' : `${w.kind === 'start' ? 'a session opened by gsdt-start' : 'a session'}${title === '' ? '' : ` ("${title}")`}`;
   const alive = w.holder !== null && lives(w.holder, rows) ? [w.holder] : w.helpers.filter((h) => lives(h, rows));
   const id = w.thread !== '' ? `Codex thread ${w.thread}` : alive.length > 0 ? `${alive[0] === w.holder ? 'process' : 'it ended, but what it started still runs: process'} ${alive.map((p) => p.pid).join(', ')}` : 'ended';
   return `${who} works in this worktree since ${w.since} (${id})`;
@@ -91,41 +92,72 @@ export function takeWriter(top: string, ask: WriterAsk, env: NodeJS.ProcessEnv =
   }
 }
 
-/** Remove a dead holder's file. One at a time: two that both saw it dead must not remove the next holder's. */
-function clearDead(top: string, file: string, env: NodeJS.ProcessEnv): void {
-  const mutex = `${file}.clear`;
-  try {
-    mkdirSync(mutex);
-  } catch {
+/** Every change of an existing lock file, one at a time: read, decide and replace belong together. null = no turn. */
+function inTurn<T>(file: string, f: () => T): T | null {
+  const mutex = `${file}.turn`;
+  for (const until = Date.now() + 15_000; ; sleepMs(20)) {
     try {
-      if (Date.now() - statSync(mutex).mtimeMs > 10_000) rmdirSync(mutex); // its maker died in the middle
-    } catch {
-      // gone meanwhile
+      mkdirSync(mutex);
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
     }
-    sleepMs(50);
-    return;
+    if (Date.now() > until) return null;
+    try {
+      const old = statSync(mutex);
+      if (Date.now() - old.mtimeMs < 10_000) continue; // a turn takes far less: its maker died in the middle
+      const away = `${mutex}.${randomUUID()}`;
+      renameSync(mutex, away); // only one gets it
+      if (statSync(away).ino !== old.ino) renameSync(away, mutex); // it was a new one: put it back
+      else rmdirSync(away);
+    } catch {
+      // somebody else did
+    }
   }
   try {
+    return f();
+  } finally {
+    try {
+      rmdirSync(mutex);
+    } catch {
+      // taken for dead
+    }
+  }
+}
+function replace(file: string, w: Writer): void {
+  const tmp = `${file}.${randomUUID()}`;
+  writeFileSync(tmp, `${JSON.stringify(w)}\n`, { mode: 0o600 });
+  renameSync(tmp, file);
+}
+
+/** Remove a dead holder's file: two that both saw it dead must not remove the next holder's. */
+function clearDead(top: string, file: string, env: NodeJS.ProcessEnv): void {
+  inTurn(file, () => {
     const now = readWriter(top, env);
     if (now === null || !writerLives(now, env)) rmSync(file, { force: true });
-  } finally {
-    rmdirSync(mutex);
-  }
+  });
 }
 
 /** What came from the holder and must end before another may write. Only with the holder's token. */
 export function setHelpers(top: string, token: string, helpers: Proc[], env: NodeJS.ProcessEnv = process.env): boolean {
-  const w = readWriter(top, env);
-  if (w === null || w.token !== token) return false;
   const file = writerFile(top, env);
-  const tmp = `${file}.${randomUUID()}`;
-  writeFileSync(tmp, `${JSON.stringify({ ...w, helpers })}\n`, { mode: 0o600 });
-  renameSync(tmp, file);
-  return true;
+  if (readWriter(top, env)?.token !== token) return false;
+  return inTurn(file, () => {
+    const w = readWriter(top, env);
+    if (w === null || w.token !== token) return false;
+    replace(file, { ...w, helpers });
+    return true;
+  }) ?? false;
 }
 
-export function releaseWriter(top: string, token: string, env: NodeJS.ProcessEnv = process.env): void {
-  if (readWriter(top, env)?.token === token) rmSync(writerFile(top, env), { force: true });
+/** `holder`: only while it is still this process's (a foreman that was taken on is not). */
+export function releaseWriter(top: string, token: string, env: NodeJS.ProcessEnv = process.env, holder?: number): void {
+  const file = writerFile(top, env);
+  if (readWriter(top, env)?.token !== token) return;
+  inTurn(file, () => {
+    const w = readWriter(top, env);
+    if (w?.token === token && (holder === undefined || w.holder?.pid === holder)) rmSync(file, { force: true });
+  });
 }
 
 /** the session this command runs in, as a holder; null = a plain terminal, or a session that cannot be told */
@@ -141,6 +173,7 @@ const ours = (w: Writer, env: NodeJS.ProcessEnv, me: WriterAsk | null): boolean 
   env[WRITER_ENV] === w.token || (me !== null && ((me.holder !== null && w.holder?.pid === me.holder.pid) || (me.thread !== undefined && me.thread !== '' && me.thread === w.thread)));
 
 const advice = (w: Writer): string => (w.kind === 'foreman' ? 'Wait until it ends, or stop it with Ctrl-C in its window'
+  : w.kind === 'command' ? 'Wait until it ends'
   : `Close that session, or go on there. Left open and not working: gsdt-start -p ${w.phase} --take-over, in your own terminal`);
 
 /** gsdt-start --take-over: the owner frees a worktree whose session was left open. '' = free now, else why not. */
@@ -150,7 +183,7 @@ export function takeOver(top: string, env: NodeJS.ProcessEnv = process.env): str
   const w = readWriter(top, env);
   if (w === null || !writerLives(w, env)) return '';
   const words = writerWords(w, undefined, env);
-  if (w.kind === 'foreman') return `${words}. ${advice(w)}`;
+  if (w.kind === 'foreman' || w.kind === 'command') return `${words}. ${advice(w)}`;
   if (notesOf(w, env).some((n) => n.state === 'working' || n.state === 'background')) return `${words}, and it is working right now. Wait, or stop it there first`;
   releaseWriter(top, w.token, env);
   return '';
@@ -170,6 +203,7 @@ export function writerProblem(top: string, env: NodeJS.ProcessEnv = process.env)
  */
 export function sessionTakes(top: string, phase: string, writes: boolean, env: NodeJS.ProcessEnv = process.env): string {
   if (!writes && sessionOf(env) === null) return '';
+  if (writes && sessionOf(env) === null) return startTakes(top, phase, 'command');
   const problem = writerProblem(top, env);
   if (problem !== '') return problem;
   const me = sessionOf(env);
@@ -183,15 +217,15 @@ export function sessionTakes(top: string, phase: string, writes: boolean, env: N
   }
 }
 
-/** gsdt-start, before it changes an existing worktree: '' and this process holds it (or its session does), else why not. */
-export function startTakes(top: string, phase: string): string {
+/** gsdt-start, or another command, before it changes an existing worktree: '' and this process holds it until it ends (or its session does), else why not. */
+export function startTakes(top: string, phase: string, kind: WriterKind = 'start'): string {
   const problem = writerProblem(top);
   if (problem !== '') return problem;
   const w = readWriter(top);
   if (w !== null && writerLives(w)) return ''; // ours already
   let r: ReturnType<typeof takeWriter>;
   try {
-    r = takeWriter(top, { kind: 'start', phase, holder: procOf(process.pid) ?? { pid: process.pid, start: '' } });
+    r = takeWriter(top, { kind, phase, holder: procOf(process.pid) ?? { pid: process.pid, start: '' } });
   } catch {
     return ''; // the settings folder cannot be written: no lock, and the start works as before
   }
@@ -207,23 +241,13 @@ export function startOpened(top: string, pid: number): void {
   const token = process.env[WRITER_ENV] ?? '';
   if (p !== null && token !== '') setHelpers(top, token, [p]);
 }
-/** A new foreman goes on with the job of one that died: same token, new holder. false = somebody else was first. */
+/** A new foreman goes on where one died: same token, new holder. false = that one lives, or somebody else was first. */
 export function adoptWriter(top: string, token: string, holder: Proc, env: NodeJS.ProcessEnv = process.env): boolean {
   const file = writerFile(top, env);
-  const mutex = `${file}.clear`;
-  try {
-    mkdirSync(mutex);
-  } catch {
-    return false;
-  }
-  try {
+  return inTurn(file, () => {
     const w = readWriter(top, env);
     if (w === null || w.token !== token || w.kind !== 'foreman' || (w.holder !== null && lives(w.holder, psTable()))) return false;
-    const tmp = `${file}.${randomUUID()}`;
-    writeFileSync(tmp, `${JSON.stringify({ ...w, holder })}\n`, { mode: 0o600 });
-    renameSync(tmp, file);
+    replace(file, { ...w, holder });
     return true;
-  } finally {
-    rmdirSync(mutex);
-  }
+  }) ?? false;
 }

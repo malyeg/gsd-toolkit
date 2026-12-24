@@ -247,7 +247,7 @@ Built and tested with stub programs: every part above, the command
 `gsdt-foreman` with `status`, `questions` and `answer`, and the docs.
 
 Left:
-1. A review of the code by Codex, and its real findings fixed.
+1. Codex's second look at the fixes of its code review (15 findings, all worked in).
 2. The real run in the fake project. The estimate goes to the owner first.
 3. A `run=` that is a program (`gsdt-plan`, once it is a planner of the flow):
    it starts an AI of its own, which cannot run inside a job. The foreman stops
@@ -255,6 +255,30 @@ Left:
 
 Open for the owner before a merge: does the lock also hold between two sessions
 opened by hand, or only while the foreman runs.
+
+## What the code review changed (2026-12-24)
+
+- A program that never started had process id 0, and its "children" were the
+  whole computer: nothing below 2 is looked for or ended now.
+- The program of a job waits until its process id is written down; a watcher
+  killed before that leaves nothing that runs. A new foreman takes the lock of a
+  dead one, with or without a living watcher.
+- Every change of a lock file happens in turn. `gsdt-wt-new`, `gsdt-finish` and
+  `gsdt-wt-finish` hold the lock until they end.
+- An answer holds for one review and one state of the plans, and moves on only
+  with a replan of the foreman's own, as its watcher saw it end.
+- The job that prepares the questions can change nothing (checked with the real
+  Claude) and is compared with the whole worktree before and after.
+- "Folded in by hand" is read from the Git history, not from commit times.
+- What went too far stays open over a restart until `--seen <job>`.
+- Remote branches are compared by name; one that does not answer is asked again.
+- Codex's usage limit is waited out. An unknown time or cost is `unknown`, and
+  its sum says "at least". Tokens and limit waiting are in the numbers.
+
+More known limits: `gsdt-start` killed in the moment between opening a session
+and writing it down leaves that session unlisted until its first
+`gsdt-flow-next`. A helper that left its group, lost its parent and stands
+outside the worktree is not found.
 
 ## Results so far
 

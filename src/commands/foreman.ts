@@ -16,6 +16,7 @@ export const HELP = `gsdt-foreman — EXPERIMENTAL (part 1): takes a planned pha
 your answer, replan and execute, then stops. Run it in the phase's worktree.
 
   gsdt-foreman <N> [--no-wait]   run; --no-wait ends (exit 3) when it needs you
+  gsdt-foreman <N> --seen <job>  go on after a job that went too far: you looked at it
   gsdt-foreman status <N>        the next step, open questions, time and cost
   gsdt-foreman questions         what waits for your answer, in every project
   gsdt-foreman answer <id> <number or words>
@@ -38,13 +39,15 @@ export async function main(argv: string[]): Promise<number> {
   }
   const status = a === 'status';
   if (status) [a, rest] = [rest[0] ?? '', rest.slice(1)];
+  const at = rest.indexOf('--seen');
+  const seen = at >= 0 && !status ? (rest.splice(at, 2)[1] ?? '') : undefined;
   const extra = rest.filter((x) => x !== '--no-wait');
-  if (!/^\d+(\.\d+)?$/.test(a) || extra.length > 0) return err(`✖ not understood: ${argv.join(' ')}\n${HELP}`), 64;
+  if (!/^\d+(\.\d+)?$/.test(a) || extra.length > 0 || seen === '') return err(`✖ not understood: ${argv.join(' ')}\n${HELP}`), 64;
   const no = status ? '' : ownerOnly('gsdt-foreman');
   if (no !== '') return err(`✖ ${no}\n`), 1;
   try {
     if (status) return out(`${foremanStatus(a, process.cwd())}\n`), 0;
-    return await runForeman({ n: a, cwd: process.cwd(), wait: !rest.includes('--no-wait'), say: (l) => out(`${l}\n`), popup });
+    return await runForeman({ n: a, cwd: process.cwd(), wait: !rest.includes('--no-wait'), ...(seen === undefined ? {} : { seen }), say: (l) => out(`${l}\n`), popup });
   } catch (e) {
     if (!(e instanceof Halt)) throw e;
     err(`✖ ${e.message}\n`);

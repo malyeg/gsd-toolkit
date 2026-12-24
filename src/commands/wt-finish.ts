@@ -77,7 +77,7 @@ import { preserveApproval } from '../gallery.ts';
 import { DOMAIN_DIR, domainFold } from '../domain.ts';
 import { automaticAudit } from '../compact-audit.ts';
 import { deferredUatChecks } from '../uat.ts';
-import { writerProblem } from '../writer-lock.ts';
+import { startTakes } from '../writer-lock.ts';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
@@ -173,7 +173,7 @@ function run(argv: string[]): number {
   const branchProblem = branchInstructionProblem(MAIN, BRANCH, DEST);
   if (branchProblem) fail(branchProblem);
   if (DEST === '') DEST = `${path.dirname(MAIN)}/${wtdir(MAIN)}/${BRANCH}`;
-  const busy = writerProblem(DEST);
+  const busy = startTakes(DEST, /^phase-([\d.]+)-/.exec(BRANCH)?.[1] ?? '', 'command'); // held until this command ends
   if (busy !== '') fail(`error: ${busy}. Nothing was merged.`);
 
   if (isDir(DEST)) {

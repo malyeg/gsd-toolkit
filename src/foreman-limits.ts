@@ -13,9 +13,9 @@ const TEMPLATE = /\.(example|sample|template|dist)$/i;
 export function secretFiles(main: string, wt: string, named: string[]): string[] {
   const out: string[] = [];
   for (const root of [wt, main]) {
-    const r = git(root, ['ls-files', '--others', '--ignored', '--exclude-standard', '--', ':(glob)**/.env', ':(glob)**/.env.*', '.mcp.json', '.claude/settings.local.json']);
+    const r = git(root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', ':(glob)**/.env', ':(glob)**/.env.*', '.mcp.json', '.claude/settings.local.json']);
     if (r.status !== 0) throw new Error(`could not list the local files of ${root}`);
-    for (const rel of r.stdout.split('\n')) {
+    for (const rel of r.stdout.split('\0')) {
       if (rel === '' || rel.endsWith('/') || /(^|\/)node_modules\//.test(rel) || (isEnvName(rel) && TEMPLATE.test(rel))) continue;
       if (root === wt && named.includes(rel)) continue;
       out.push(`${root}/${rel}`);
@@ -25,7 +25,7 @@ export function secretFiles(main: string, wt: string, named: string[]): string[]
 }
 
 /** Settings for `claude --settings`. An own list and never "everything but": a part that is missing must stop the run (probe). */
-export function jobSettings(o: { main: string; wt: string; gitDir: string; secrets: string[]; hosts: string[] }): object {
+export function jobSettings(o: { main: string; wt: string; gitDir: string; secrets: string[]; hosts: string[]; /** a job that may change nothing */ readOnly?: boolean }): object {
   // names a job could still make, or that come later: the usual env names anywhere in the worktree
   const later = ['.env', ...ENV_SAFE_PARTS.map((p) => `.env.${p}`)].filter((n) => !existsSync(`${o.wt}/${n}`)).map((n) => `${o.wt}/${n}`);
   return {
@@ -33,14 +33,14 @@ export function jobSettings(o: { main: string; wt: string; gitDir: string; secre
     autoMemoryEnabled: false,
     sandbox: {
       enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false,
-      filesystem: { denyRead: o.secrets, denyWrite: [`${o.gitDir}/hooks`, `${o.gitDir}/config`, `${o.wt}/.claude`, ...later] },
+      filesystem: { denyRead: o.secrets, denyWrite: [`${o.gitDir}/hooks`, `${o.gitDir}/config`, `${o.wt}/.claude`, ...later, ...(o.readOnly ? [o.wt, o.gitDir] : [])] },
       network: { strictAllowlist: true, allowedDomains: o.hosts, allowLocalBinding: true },
     },
     permissions: {
       // the file tools are not in the sandbox: `//` is an absolute path in these rules. An Edit deny counts for
       // shell commands too, so none on the Git folder (a commit writes there); the last line keeps the tools out.
-      deny: [...o.secrets.map((f) => `Read(/${f})`), `Edit(/${o.wt}/.claude/**)`, 'WebFetch', 'WebSearch'],
-      allow: ['Skill', 'Agent', 'Edit', 'Write'],
+      deny: [...o.secrets.map((f) => `Read(/${f})`), `Edit(/${o.wt}/.claude/**)`, 'WebFetch', 'WebSearch', ...(o.readOnly ? ['Edit', 'Write', 'NotebookEdit'] : [])],
+      allow: ['Skill', 'Agent', ...(o.readOnly ? [] : ['Edit', 'Write'])],
       blockWritesOutsideWorkingDirectories: true,
     },
   };
@@ -101,6 +101,40 @@ export function movedRefs(top: string, own: string, before: Record<string, strin
   return { stop: stop.map((s) => { const ref = s.split(' ')[0] as string; return / moved back /.test(` ${s} `) && mine.has(after[ref] ?? '') ? `${ref} now holds a commit of this phase` : s; }), note };
 }
 
+/** Everything git sees in the worktree: the commit, what is staged or changed, and the new files. */
+export function treeState(top: string): string {
+  const h = createHash('sha256');
+  for (const a of [['rev-parse', 'HEAD'], ['status', '--porcelain=v1', '-z', '-uall'], ['diff', '--binary', 'HEAD']]) h.update(git(top, a).stdout).update('\0');
+  for (const f of git(top, ['ls-files', '-z', '--others', '--exclude-standard']).stdout.split('\0')) if (f !== '' && isFile(`${top}/${f}`)) h.update(readFileSync(`${top}/${f}`));
+  return h.digest('hex');
+}
+
+/** The branches on the remote; null = it did not answer. */
+export function remoteRefs(top: string): Record<string, string> | null {
+  if (git(top, ['remote', 'get-url', 'origin']).status !== 0) return {};
+  const r = git(top, ['ls-remote', '--heads', 'origin']);
+  return r.status !== 0 ? null : Object.fromEntries(chomp(r.stdout).split('\n').filter((l) => l !== '').map((l) => l.split('\t').reverse() as [string, string]));
+}
+/** Stops: the base or the phase's branch moved in any way but on with others' work, or any branch with a commit of this phase. */
+export function movedRemote(top: string, own: string, base: string, mine: Set<string>, before: Record<string, string>, after: Record<string, string>): { stop: string[]; note: string[] } {
+  const stop: string[] = [], note: string[] = [];
+  for (const ref of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const was = before[ref], is = after[ref], name = `the remote's ${ref.replace('refs/heads/', '')}`;
+    if (was === is) continue;
+    const key = ref === own || ref === `refs/heads/${base}`;
+    if (is === undefined) (key ? stop : note).push(`${name} is gone`);
+    else {
+      // the commit alone, into no branch: only to compare
+      if (git(top, ['cat-file', '-e', `${is}^{commit}`]).status !== 0) git(top, ['fetch', '-q', '--no-write-fetch-head', '--no-tags', 'origin', is]);
+      const now = git(top, ['rev-list', is, ...(was === undefined ? [] : ['--not', was])]);
+      if (ref === own || mine.has(is) || now.stdout.split('\n').some((c) => mine.has(c))) stop.push(`${name} was pushed: it holds a commit of this phase`);
+      else if (was !== undefined && git(top, ['merge-base', '--is-ancestor', was, is]).status !== 0) (key ? stop : note).push(`${name} was moved back or rewritten (${was.slice(0, 9)} → ${is.slice(0, 9)})`);
+      else note.push(`${name} ${was === undefined ? 'is new' : 'went on'} (somebody else's work)`);
+    }
+  }
+  return { stop, note };
+}
+
 const OWNER_FILE = /(^|\/)[^/]*-(SPEC-APPROVAL|UI-AGREED|UI-APPROVAL|SCREENS)\.md$|(^|\/)STACK-CHOICE\.md$/;
 /** files a job may write, with lines in them that are only the owner's */
 const OWNER_LINES: [RegExp, RegExp][] = [[/-LAYOUT\.md$/, /^\s*(waive|sketch:\s*skip|tasks:\s*none)\b.*$/gim], [/-ACCEPTANCE\.md$/, /^.*overrul.*$/gim], [/-UI-CHECK\.md$/, /^.*\bskip(ped)?\b.*$/gim]];
@@ -114,9 +148,9 @@ export function ownerFiles(top: string): Record<string, string> {
     if (what !== '') out[`${where}:${file}`] = createHash('sha256').update(what).digest('hex');
   };
   const wanted = (f: string): boolean => OWNER_FILE.test(f) || OWNER_LINES.some(([re]) => re.test(f));
-  const here = git(top, ['ls-files', '--cached', '--others', '--', '.planning']);
-  for (const f of new Set(here.stdout.split('\n'))) if (wanted(f) && isFile(`${top}/${f}`)) add(f, readFileSync(`${top}/${f}`, 'utf8'), 'worktree');
-  for (const f of git(top, ['ls-tree', '-r', '--name-only', 'HEAD', '--', '.planning']).stdout.split('\n')) if (wanted(f)) add(f, git(top, ['show', `HEAD:${f}`]).stdout, 'commit');
+  const here = git(top, ['ls-files', '-z', '--cached', '--others', '--', '.planning']);
+  for (const f of new Set(here.stdout.split('\0'))) if (wanted(f) && isFile(`${top}/${f}`)) add(f, readFileSync(`${top}/${f}`, 'utf8'), 'worktree');
+  for (const f of git(top, ['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', '.planning']).stdout.split('\0')) if (wanted(f)) add(f, git(top, ['show', `HEAD:${f}`]).stdout, 'commit');
   return out;
 }
 /** the files with an owner's yes that is new or different; the same words, committed now, are no change */
