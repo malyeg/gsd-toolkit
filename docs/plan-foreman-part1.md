@@ -241,6 +241,32 @@ real programs; the numbers come here.
 | A push fails, the remote's base did not change | A branch moved, moved back, deleted, pushed: each caught | A real push from a job is refused, and the remote compared |
 | The build passes its tests | — | The project's tests and type check after `execute`, next to a build of the same plan driven in a chat |
 
+## State of the build (2026-12-24)
+
+Built, with tests: `src/ai-run.ts`, `src/writer-lock.ts`, `src/questions.ts`,
+`src/foreman-limits.ts`, `src/foreman-job.ts` (the watcher),
+`src/foreman-review.ts` (prompt, Codex arguments, result files) and `decide` in
+`src/foreman.ts`. `src/commands/foreman.ts` knows only `--watch`.
+
+Left, in this order:
+1. **Next: `src/foreman-run.ts`, the loop.** Take the lock, check who pays and
+   the settings, test the limits (`probeScript`), then: `flowNext` → `decide` →
+   act → compare refs, owner files and the remote → write the job's record.
+   First test: `tests/node/foreman.test.ts`, a stub `claude` and `codex` take a
+   planned phase through review, answer, replan and execute.
+2. The review inside the loop: the wall test in Codex's own profile, the usage
+   limit, saving and committing `<P>-REVIEWS.md`. Not yet run with real Codex.
+3. Crash recovery: kill -9 before and after the answer, while a job starts and
+   while one hangs.
+4. The numbers, with the owner's waiting apart, and `status`.
+5. The command: `<N>`, `status`, `questions`, `answer`; `bin/gsdt-foreman`,
+   `package.json`; the approve commands refuse inside a job; the foreman part in
+   the flow's instructions; a `run=` that is a program (`gsdt-plan`).
+6. Docs. Then an estimate for the real run, which waits for the owner's word.
+
+Open for the owner before a merge: does the lock also hold between two sessions
+opened by hand, or only while the foreman runs.
+
 ## Results so far
 
 - 2026-12-24, the limits as the code builds them, real Claude, a throwaway
