@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Tracker, childrenOf, endProcs, parsePs, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
+import { Tracker, childrenOf, endProcs, parsePs, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
 import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir, waiting } from '../../src/questions.ts';
 import type { Question } from '../../src/questions.ts';
 import { cleanEnv, jobSettings, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
@@ -500,6 +500,69 @@ test('the lock: a slow but living process keeps its turn, a dead one loses it at
     assert.equal(out, 'true\n');
   } finally {
     slow.kill('SIGKILL');
+    b.end();
+  }
+});
+
+test('the lock: many that find a dead turn and a dead foreman at once: exactly one takes it on', { skip: !POSIX }, async () => {
+  for (let round = 0; round < 3; round++) {
+    const b = bench('');
+    try {
+      releaseWriter(b.ask.top, b.ask.token);
+      const t = takeWriter(b.ask.top, { kind: 'foreman', phase: '1', holder: { pid: 99999, start: 'gone' } });
+      assert.ok(t.ok);
+      const dir = `${b.root}/config/gsd/writers`;
+      writeFileSync(`${dir}/${readdirSync(dir)[0]}.turn`, JSON.stringify({ pid: 99998, start: 'gone', id: 'x' }));
+      const js = `import {adoptWriter} from ${JSON.stringify(path.resolve('src/writer-lock.ts'))};import {procOf} from ${JSON.stringify(path.resolve('src/ai-run.ts'))};console.log(adoptWriter(${JSON.stringify(b.ask.top)},${JSON.stringify(t.token)},procOf(process.pid)));setTimeout(()=>{},2500)`;
+      const all = await Promise.all(Array.from({ length: 6 }, () => new Promise<string>((done) => {
+        const c = spawn(process.execPath, ['--input-type=module', '-e', js], { stdio: ['ignore', 'pipe', 'inherit'], env: process.env });
+        let out = '';
+        c.stdout.on('data', (d) => { out += d; });
+        c.on('close', () => done(out.trim()));
+      })));
+      assert.deepEqual(all.sort(), ['false', 'false', 'false', 'false', 'false', 'true']);
+      assert.deepEqual(readdirSync(dir).filter((n) => n.includes('.turn')), []);
+    } finally {
+      b.end();
+    }
+  }
+});
+
+test('processes that cannot be listed count as living, never as ended', () => {
+  const p = { pid: 4242, start: 'then' };
+  assert.equal(mayLive(p, null), true);
+  assert.equal(mayLive(p, []), false);
+  assert.equal(mayLive(p, [{ ...p, ppid: 1, pgid: 1 }]), true);
+});
+
+test('the plans change in the last moment before the job starts: it does not start', { skip: !POSIX }, async () => {
+  const b = bench('require("fs").writeFileSync("ran","")', { holdMs: 1000 });
+  try {
+    const pd = `${b.root}/pd`;
+    mkdirSync(pd);
+    writeFileSync(`${pd}/01-01-PLAN.md`, 'a');
+    await startJob(b.dir, { ...b.ask, pd, about: aboutHash(pd) });
+    writeFileSync(`${pd}/01-01-PLAN.md`, 'b');
+    assert.equal((await waitJob(b.dir)).how, 'moved');
+    assert.throws(() => readFileSync(`${b.root}/wt/ran`));
+  } finally {
+    b.end();
+  }
+});
+
+test('a job whose watcher died: a helper nobody had noted holds the lock before the end is written', { skip: !POSIX }, async () => {
+  const b = bench('setInterval(()=>console.log("x"),200)');
+  let pid = 0;
+  try {
+    const w = await startJob(b.dir, b.ask);
+    process.kill(w.pid, 'SIGKILL');
+    const r = spawnSync(process.execPath, ['-e', 'const c=require("child_process").spawn("sleep",["60"],{detached:true,stdio:"ignore"});c.unref();console.log(c.pid)'], { encoding: 'utf8', cwd: b.ask.top });
+    pid = Number(r.stdout);
+    const end = await waitJob(b.dir);
+    assert.deepEqual([end.how, end.left.map((p) => p.pid)], ['lost', [pid]]);
+    assert.deepEqual(readWriter(b.ask.top)?.helpers.map((p) => p.pid), [pid]);
+  } finally {
+    if (pid > 1) process.kill(pid, 'SIGKILL');
     b.end();
   }
 });

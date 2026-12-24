@@ -94,6 +94,9 @@ export function procOf(pid: number, rows: PsRow[] | null = psTable()): Proc | nu
 /** Is it the same process, and does it live? */
 export const procAlive = (p: Proc, rows: PsRow[] | null = psTable()): boolean => rows?.some((r) => r.pid === p.pid && r.start === p.start) ?? false;
 
+/** The same, for a decision that must not go wrong: when the processes cannot be listed, it may still live. */
+export const mayLive = (p: Proc, rows: PsRow[] | null = psTable()): boolean => rows === null || procAlive(p, rows);
+
 /** Remembers everything seen coming from a program, so a helper that left its group and lost its parent is still known. */
 export class Tracker {
   root: number;

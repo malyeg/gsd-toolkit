@@ -5,20 +5,20 @@
 import { mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Tracker, endProcs, orphansIn, procAlive, procOf, psTable, startProgram } from './ai-run.ts';
+import { Tracker, endProcs, mayLive, orphansIn, procAlive, procOf, psTable, startProgram } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { aboutHash, publish, readJson } from './questions.ts';
 import { selfArgv } from './spawn.ts';
-import { setHelpers } from './writer-lock.ts';
+import { readWriter, setHelpers } from './writer-lock.ts';
 
 export type JobAsk = {
-  id: string; step: string; top: string; /** the phase's folder */ pd?: string; /** the writer lock's */ token: string;
+  id: string; step: string; top: string; /** the phase's folder */ pd?: string; /** it starts only while the plans and the review are still these */ about?: string; /** the writer lock's */ token: string;
   cmd: string; args: string[]; input: string; env: Record<string, string>;
   limitMs: number; /** nothing said for this long */ idleMs: number; /** for what still lives after it */ graceMs: number;
   /** tests only: how long the program is held back after it is written down */ holdMs?: number;
 };
-/** lost = the watcher died too: nobody saw how it ended */
-export type JobEnd = { how: 'ended' | 'limit' | 'silent' | 'lost' | 'no-lock' | 'no-start'; code: number | null; /** null = nobody saw it */ ms: number | null; /** helpers that had to be ended */ helpers: number;
+/** lost = the watcher died too: nobody saw how it ended; moved = the plans changed before it started */
+export type JobEnd = { how: 'ended' | 'limit' | 'silent' | 'lost' | 'no-lock' | 'no-start' | 'moved'; code: number | null; /** null = nobody saw it */ ms: number | null; /** helpers that had to be ended */ helpers: number;
   /** perhaps from this job and still there: named, never ended on a guess */ left: Proc[]; /** the plans and the review as the job left them; empty = nobody saw it */ about: string; why: string; at: string };
 const LOOK_MS = 250;
 const HOLD = 'i=0; while [ ! -e "$0" ]; do i=$((i+1)); [ "$i" -gt 200 ] && exit 75; sleep 0.05; done; exec "$@"';
@@ -58,6 +58,11 @@ export async function watchJob(dir: string): Promise<number> {
     return over({ how: 'no-lock', code: null, ms: 0, helpers: 0, why: 'the job could not be written into the lock' });
   }
   if (ask.holdMs !== undefined) await sleep(ask.holdMs);
+  if (ask.about !== undefined && ask.pd !== undefined && aboutHash(ask.pd) !== ask.about) {
+    run.stop();
+    await run.done;
+    return over({ how: 'moved', code: null, ms: 0, helpers: 0, why: 'the plans changed before it started' });
+  }
   writeFileSync(`${dir}/go`, '');
   const timer = setInterval(() => {
     note();
@@ -74,9 +79,9 @@ export async function watchJob(dir: string): Promise<number> {
   // a helper that left group and parent between two looks: seen twice, so a command that just ends is not one
   const once = orphansIn(ask.top, t0) ?? orphansIn(ask.top, t0);
   if (once !== null && once.length > 0) await sleep(1000);
-  const rows = psTable();
+  const rows = psTable() ?? psTable();
   const unknown = once === null ? ' nobody could look for helpers that left it' : '';
-  const left = [...track.living(rows), ...(once ?? []).filter((p) => procAlive(p, rows))].filter((p, i, a) => a.findIndex((x) => x.pid === p.pid) === i);
+  const left = [...track.seen.values(), ...(once ?? [])].filter((p) => mayLive(p, rows)).filter((p, i, a) => a.findIndex((x) => x.pid === p.pid) === i);
   setHelpers(ask.top, ask.token, [me, ...left]);
   const missing = end.code === 126 || end.code === 127;
   const how = end.startError !== '' || missing ? 'no-start' : end.timedOut ? 'limit' : silent ? 'silent' : 'ended';
@@ -111,7 +116,10 @@ export async function waitJob(dir: string, pollMs = 200): Promise<JobEnd> {
       const now = psTable();
       const began = readJson<JobAsk>(`${dir}/ask.json`) === null ? Date.now() : statSync(`${dir}/ask.json`).mtimeMs;
       const top = readJson<JobAsk>(`${dir}/ask.json`)?.top ?? '';
-      const still = [...left, ...(top === '' ? [] : orphansIn(top, began, now) ?? [])].filter((p, i, a) => procAlive(p, now) && a.findIndex((x) => x.pid === p.pid) === i);
+      const still = [...left, ...(top === '' ? [] : orphansIn(top, began, now) ?? [])].filter((p, i, a) => mayLive(p, now) && a.findIndex((x) => x.pid === p.pid) === i);
+      // held for them before the end is written: the foreman that reads it may die too
+      const token = top === '' ? '' : readWriter(top)?.token ?? '';
+      if (still.length > 0 && token !== '') setHelpers(top, token, still);
       publish(`${dir}/end.json`, { how: 'lost', code: null, ms: null, helpers: left.length, left: still, about: '', why: 'its watcher was killed', at: at() } satisfies JobEnd);
       continue;
     }

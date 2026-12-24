@@ -115,7 +115,7 @@ it. It is held while the holder or any of those lives.
   session that was left open the owner has `gsdt-start -p <N> --take-over`, in
   their own terminal: not while that session works, not from a session or a job,
   and never against the foreman.
-- Whether work by hand stays this strict is the owner's decision before a merge.
+- Work by hand is held to it too (the owner, 2026-12-24).
 - Not covered, and said so in the docs: a session that edits files without any
   of these commands, and one whose own sandbox cannot write the lock.
 
@@ -254,8 +254,8 @@ Left:
    it starts an AI of its own, which cannot run inside a job. The foreman stops
    there and says so. It has to run it next to the jobs, like the review.
 
-Open for the owner before a merge: does the lock also hold between two sessions
-opened by hand, or only while the foreman runs.
+Decided by the owner on 2026-12-24: the lock also holds between two sessions
+opened by hand. It stays as built, with no switch.
 
 ## What the code review changed (2026-12-24)
 
@@ -286,6 +286,12 @@ was possible; there was no third look. The main ones:
   that found the worktree free checks again when it takes it.
 - The plans are compared once more in the last moment before a job starts.
 - A `REVIEWS.md` that is no review stops the foreman before Codex is paid.
+
+A last, narrow look (only: lost work, foreign programs, a push or a yes by a job,
+a second writer) found five rare ones, all worked in with a test: helpers found
+in a recovery hold the lock at once; processes that cannot be listed count as
+living; the test of the limits runs under a watcher too; the watcher compares the
+plans right before the start; of many that find a dead turn only one removes it.
 
 More known limits: somebody who edits the plans by hand while a job runs cannot
 be told apart from the job. `gsdt-start` killed in the moment between opening a session

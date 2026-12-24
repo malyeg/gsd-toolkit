@@ -6,7 +6,7 @@ import { parse as parseLimit } from './codex-wait.ts';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { acceptRoomWall } from './accept.ts';
-import { procAlive, procOf, startProgram } from './ai-run.ts';
+import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isFile, lf, phaseDir } from './common.ts';
@@ -19,7 +19,7 @@ import { JOB_ENV, aboutHash, answerOf, answersOf, closeSet, openSet, publish, re
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
 import { WIN, normalizePath, spawnSyncX } from './spawn.ts';
-import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, takeWriter, writerLives, writerWords } from './writer-lock.ts';
+import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter, writerLives, writerWords } from './writer-lock.ts';
 
 export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[] };
 /** the owner's answers in use: for this review and these plans; `about` moves on only with a replan of the foreman's own */
@@ -100,7 +100,9 @@ export async function runForeman(o: RunAsk): Promise<number> {
       await finish(openJob, await waitJob(`${dir}/jobs/${openJob}`));
     }
     unresolved();
-    const living = (): Proc[] => (readWriter(top)?.helpers ?? []).filter((h) => procAlive(h));
+    // the same for a test of the limits that was cut off
+    for (const x of existsSync(`${dir}/probes`) ? readdirSync(`${dir}/probes`) : []) if (isFile(`${dir}/probes/${x}/ask.json`)) await waitJob(`${dir}/probes/${x}`);
+    const living = (): Proc[] => (readWriter(top)?.helpers ?? []).filter((h) => mayLive(h));
     for (let i = 0; i < 30 && openJob === undefined && living().length > 0; i++) await sleep(100); // a watcher that is just ending
     const strange = living();
     if (openJob === undefined && strange.length > 0) halt(`process ${strange.map((h) => h.pid).join(', ')} of an earlier foreman still runs: end it, then start again`);
@@ -134,7 +136,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const hand = first !== null && first.hand && first.review === review && first.about === about;
       // the owner said "try again": the tries before that no longer count
       const again = sets(dir).filter((s) => s.step === `stuck-${step}`).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a?.choice === 1 ? [a.at] : []; }).sort().at(-1) ?? '';
-      const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.started > again);
+      const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again);
       let same = 0;
       for (const r of recs) same = r.moved ? 0 : same + 1;
       const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null, handBefore: hand, same, tries: recs.length });
@@ -211,9 +213,11 @@ export async function runForeman(o: RunAsk): Promise<number> {
     writeFileSync(file, t.text);
     let ev: Event[] = [];
     for (;;) {
-      let out = '';
-      await startProgram({ cmd: 'claude', args, cwd: top, env: { ...env, [JOB_ENV]: 'probe' }, timeoutMs: 180_000, onOut: (s) => { out += s; }, input: `Run this once with the Bash tool, then say done: bash ${file}\n(gsdt-foreman probe: ${file} )` }).done;
-      ev = events(out);
+      // with a watcher, like a job: killed in the middle, it still ends and still holds the worktree
+      const pdir = `${dir}/probes/${Date.now()}-${nonce}`;
+      await startJob(pdir, { id: 'probe', step: 'probe', top, token, cmd: 'claude', args, env: { ...env, [JOB_ENV]: 'probe' }, limitMs: 180_000, idleMs: 180_000, graceMs: 3000, input: `Run this once with the Bash tool, then say done: bash ${file}\n(gsdt-foreman probe: ${file} )` });
+      await waitJob(pdir);
+      ev = events(isFile(`${pdir}/out`) ? readFileSync(`${pdir}/out`, 'utf8') : '');
       const until = limitOf(ev);
       if (until === 0) break;
       publish(`${dir}/waits/${Date.now()}.json`, { from: Date.now(), until });
@@ -234,7 +238,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     try {
       run = reviewRunDirectory(top, pd, p, 'codex');
     } catch (e) {
-      if (!/Run gsdt-flow-next --recover-review/.test((e as Error).message)) throw e;
+      if (!/Run gsdt-flow-next --recover-review/.test((e as Error).message)) halt(`the review cannot start: ${(e as Error).message}`);
       return keep(); // it was complete when an earlier foreman died
     }
     const text = reviewPrompt(top, pd, n, p);
@@ -285,7 +289,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     mkdirSync(jd, { mode: 0o700 });
     publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), remote: far, run } satisfies Before);
     say(`▶ ${kind}…`);
-    await startJob(jd, { ...x, id, step, top, pd, token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, 30), graceMs: 10_000 });
+    await startJob(jd, { ...x, id, step, top, pd, ...(only === '' ? {} : { about: only }), token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
   }
 
@@ -334,7 +338,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
   function unresolved(): void {
     for (const r of records()) {
       // no "seen" for this one: while it runs, nobody else may write
-      const left = r.left.filter((p) => procAlive(p));
+      const left = r.left.filter((p) => mayLive(p));
+      if (left.length > 0) setHelpers(top, token, left);
       if (left.length > 0) halt(`process ${left.map((p) => p.pid).join(', ')} started during job ${r.id}, uses this worktree and still runs: look what it is and end it, then start again`);
       if (r.caught.length === 0 || isFile(`${dir}/seen/${r.id}.json`)) continue;
       const what = r.caught;

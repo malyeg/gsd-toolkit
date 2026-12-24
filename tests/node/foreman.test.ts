@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { procOf } from '../../src/ai-run.ts';
-import { readWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
+import { readWriter, takeWriter } from '../../src/writer-lock.ts';
 
 const PKG = path.resolve(import.meta.dirname, '../..');
 const skip = process.platform === 'win32' ? 'the foreman refuses on Windows' : false;
@@ -372,8 +372,7 @@ it('a live process nobody can place: refused with its id, the lock stays, and --
     writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), left: [p] }));
     for (const a of [[], ['--seen', id]]) assert.match((await w.run('1', ...a, '--no-wait')).err, new RegExp(`process ${s.pid} .*still runs`));
     writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), left: [] }));
-    assert.ok(takeWriter(w.wt, { kind: 'foreman', phase: '1', holder: { pid: 99999, start: 'gone' } }, w.env).ok);
-    setHelpers(w.wt, readWriter(w.wt, w.env)?.token ?? '', [p], w.env);
+    assert.equal(takeWriter(w.wt, { kind: 'session', phase: '1', holder: procOf(process.pid) }, w.env).ok, false, 'held for it, though the foreman ended');
     assert.match((await w.run('1', '--no-wait')).err, new RegExp(`${s.pid}`));
     assert.deepEqual(readWriter(w.wt, w.env)?.helpers, [p], 'still held for it');
   } finally {
@@ -431,6 +430,24 @@ it('a file that only looks like a plan does not make a review "folded in by hand
   commit('draft', {});
   const r = await w.run('1', '--no-wait');
   assert.ok(!kinds(w).includes('execute'), r.out + r.err);
+});
+
+it('kill -9 while the limits are tested: the next foreman waits for that test and holds the lock for it', async (w) => {
+  w.ways({ probe: 'hang' });
+  const c = w.start('1');
+  await until(() => existsSync(`${w.wt}/half.txt`));
+  c.kill('SIGKILL');
+  assert.ok((readWriter(w.wt, w.env)?.helpers.length ?? 0) > 0, 'the test of the limits is in the lock');
+  const d = `${w.state()}/probes`, one = `${d}/${readdirSync(d)[0]}`;
+  const seen = JSON.parse(readFileSync(`${one}/seen.json`, 'utf8')) as { pid: number }[];
+  process.kill((JSON.parse(readFileSync(`${one}/who.json`, 'utf8')) as { pid: number }).pid, 'SIGKILL');
+  const dirty = await w.run('1', '--no-wait');
+  assert.match(dirty.err, /^✖ .*commit project source changes/, 'in plain words, no stack');
+  assert.doesNotMatch(dirty.err, /\n\s+at /);
+  rmSync(`${w.wt}/half.txt`);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  for (const p of seen) assert.throws(() => process.kill(p.pid, 0));
 });
 
 it('a secret in a folder with letters git would quote is closed too', async (w) => {

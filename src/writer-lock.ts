@@ -5,7 +5,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { procOf, psTable } from './ai-run.ts';
+import { mayLive, procOf, psTable } from './ai-run.ts';
 import type { Proc, PsRow } from './ai-run.ts';
 import { sleepMs } from './common.ts';
 import { allNotes, noteById, pidAlive, sessionsDir } from './sessions.ts';
@@ -96,12 +96,12 @@ let self: Proc | undefined;
 /** Every change of an existing lock file, one at a time: read, decide and replace belong together. The turn names its
     owner, and only a dead one loses it, however long it takes. null = no turn. */
 function inTurn<T>(file: string, f: () => T): T | null {
-  const turn = `${file}.turn`, mine = `${turn}.${randomUUID()}`;
+  const turn = `${file}.turn`, id = randomUUID(), mine = `${turn}.${id}`;
   self ??= procOf(process.pid) ?? { pid: process.pid, start: '' };
-  writeFileSync(mine, JSON.stringify(self), { mode: 0o600 });
-  const whose = (at: string): string => {
+  writeFileSync(mine, JSON.stringify({ ...self, id }), { mode: 0o600 });
+  const now = (): string => {
     try {
-      return readFileSync(at, 'utf8');
+      return readFileSync(turn, 'utf8');
     } catch {
       return '';
     }
@@ -115,18 +115,15 @@ function inTurn<T>(file: string, f: () => T): T | null {
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       }
       if (Date.now() > until) return null;
-      const text = whose(turn);
+      const text = now();
       if (text === '') continue;
       const p = JSON.parse(text) as Proc;
-      if (p.start === '' ? pidAlive(p.pid) !== false : lives(p, psTable())) continue;
-      const away = `${turn}.${randomUUID()}`;
-      try {
-        renameSync(turn, away); // only one gets it
-        if (whose(away) !== text) linkSync(away, turn); // a new owner came in between: put it back
-      } catch {
-        // somebody else did
-      }
-      rmSync(away, { force: true });
+      if (p.start === '' ? pidAlive(p.pid) !== false : mayLive(p)) continue;
+      // Its owner is dead. Each turn has its own id, and whoever removes this one needs the turn for exactly that:
+      // so nobody removes a newer one that came in between.
+      inTurn(`${turn}-${createHash('sha256').update(text).digest('hex').slice(0, 12)}`, () => {
+        if (now() === text) rmSync(turn, { force: true });
+      });
     }
     try {
       return f();
@@ -171,8 +168,8 @@ export function releaseWriter(top: string, token: string, env: NodeJS.ProcessEnv
     const w = readWriter(top, env);
     if (w?.token === token && (holder === undefined || w.holder?.pid === holder)) {
       // a foreman that ends while something of its jobs still runs leaves the worktree held for that
-      const rows = w.kind === 'foreman' ? psTable() : null;
-      if (rows !== null && w.helpers.some((h) => lives(h, rows))) return;
+      const rows = psTable();
+      if (w.kind === 'foreman' && w.helpers.some((h) => mayLive(h, rows))) return;
       rmSync(file, { force: true });
     }
   });

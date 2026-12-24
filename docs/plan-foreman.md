@@ -29,6 +29,8 @@ It is the "step engine" of `plan-from-scratch.md` (branch
   the board where the owner can answer, and the desktop popup. No messages
   through another app. Away from the desk the owner answers through Claude's
   Remote Control.
+- 2026-12-24: one writer for each worktree holds between two sessions opened by
+  hand too, not only while the foreman runs.
 - 2026-12-24: when a rule is made, the foreman asks whether it holds only in
   this project or in all of the owner's projects.
 
