@@ -1,6 +1,6 @@
 # Plan: no proof, no merge
 
-Status: **part 1 built, the rest is a draft for the owner**. 2026-12-24. Number 2 of the
+Status: **part 1 released in 0.44.0, the rest is a draft for the owner**. 2026-12-24. Number 2 of the
 [roadmap](ROADMAP.md); the foreman may merge only once this is in.
 
 A finish gets a list of the proofs a phase needs. Each proof is for the exact code
@@ -119,7 +119,7 @@ A phase that had a plan before this version only gets the page and warnings.
 | 3 | The finish stops on a missing or old proof; `--without`; the short look at late changes; `GSD_SKIP_GUARD` no longer opens it | after part 2 was used on a real phase |
 | 4 | The foreman's finish asks the same list, with no way around it | with the foreman's part 3 |
 
-Part 1 is built (2026-12-24), not released yet.
+Part 1 is in 0.44.0 (2026-12-24).
 
 ## Good when
 

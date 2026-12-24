@@ -7,7 +7,7 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
-## Unreleased
+## 0.44.0
 
 - **`gsdt-finish` no longer merges without tests in silence.** You must act if
   your project has no pre-merge script and no test command the toolkit finds:

@@ -23,7 +23,7 @@ another item, comes earlier.
 | Value | Item | Why | State | Plan |
 |---|---|---|---|---|
 | 1 | The foreman, `gsdt-foreman` | Runs a phase without the owner watching; asks only for real decisions. It saves every answer from its first part on, so a phase does not ask the same thing twice | Plan written and reviewed; can start, the planner is merged | [plan](https://github.com/malyeg/gsd-toolkit/blob/docs/foreman-1224/docs/plan-foreman.md) (branch `docs/foreman-1224`) |
-| 2 | No proof, no merge | A finish needs a list of proofs (tests, review, screens), each for the exact commit; a missing one stops it. Before part 1, a project with no pre-merge script, no `test` setting and no test command the toolkit recognises merged with no tests and no word, and some finish gates said ok when the phase folder was missing. Each review finding also needs its answer (fixed, or wrong and why): today any plan saved after the review counts as "dealt with". Also one page per phase: asked, changed, tested, not tested | Part 1 built, waits for the merge. Before the foreman may merge | [plan](plan-proof-before-merge.md) |
+| 2 | No proof, no merge | A finish needs a list of proofs (tests, review, screens), each for the exact commit; a missing one stops it. Before part 1, a project with no pre-merge script, no `test` setting and no test command the toolkit recognises merged with no tests and no word, and some finish gates said ok when the phase folder was missing. Each review finding also needs its answer (fixed, or wrong and why): today any plan saved after the review counts as "dealt with". Also one page per phase: asked, changed, tested, not tested | Part 1 is in 0.44.0. Before the foreman may merge | [plan](plan-proof-before-merge.md) |
 | 3 | Limits for helpers | A helper that runs away wastes an evening nobody watches. In a test run of 2026-12-13 one took over 45 minutes for 13 review fixes | For the foreman's jobs: its part 1. For helpers in a normal session: no plan yet | the foreman's plan |
 | 5 | Measure real phases | Where time, money and the owner's minutes go; without it nobody can show what the foreman saves | Starts with the foreman's first trial, written down as it happens. An earlier try is parked | the foreman's plan; [faster phases](plan-phase-speed.md), change 5 |
 
@@ -60,6 +60,7 @@ Not agreed. Each needs a talk first.
 
 The last ones; the rest is in the [changelog](../CHANGELOG.md).
 
+- 0.44.0: `gsdt-finish` no longer merges with no tests or no phase folder in silence, and `--pr` runs the tests first ([plan](plan-proof-before-merge.md), part 1)
 - 0.43.0: `planner = gsdt` in `.gsd.conf`: the flow plans with our own planner, and the owner's answers to the review reach it ([plan](plan-planner-setting.md))
 - 0.42.0: our own planner `gsdt-plan` as an extra command; a late fix keeps what was agreed ([loop limits](plan-loop-limits.md), point 6)
 - 0.41.1: a `DESIGN.md` changed by the build no longer restarts the design review
