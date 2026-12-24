@@ -273,7 +273,9 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
 
   /** what a late step has to know beside its own text (docs/plan-foreman-part2.md) */
-  const lateWords = (browser: boolean): string => `\n\nThis step comes after the build.${browser ? ` These need a browser or the reviewer and cannot start in your sandbox either; ask for them, with a timeout of 600000: \`gsdt-foreman tool gsdt-ui check ${n}\`, \`gsdt-foreman tool gsdt-ui walk <file.md>\`, \`gsdt-foreman tool gsdt-accept run ${n}\`, and \`gsdt-foreman tool browser <script.mjs> [arguments]\` for a Playwright script of yours in this worktree (PLAYWRIGHT_MODULE is set in it; delete the script afterwards). Variables they need go before the name: \`gsdt-foreman tool NAME=value gsdt-ui check ${n}\`. Start the app yourself first, in the background, at the address ${p}-LAYOUT.md names, and end it when you are done.` : ' No browser can run for you: what needs one is result "blocked".'} Where a skill wants the owner's yes or their word for one more round, do not run the command: result "question", and put "records" on the option that is this yes: screens_agreed (gsdt-ui agree) or repair_round (gsdt-ui repair --by). After the answer it is written down for you. What only a person can check (another program, a device, a screen reader) is one question for all of it: they check now, or it is written down as open, by hand, later; never write it down as passed.`;
+  function lateWords(browser: boolean): string {
+    return `\n\nThis step comes after the build.${browser ? ` These need a browser or the reviewer and cannot start in your sandbox either; ask for them, with a timeout of 600000: \`gsdt-foreman tool gsdt-ui check ${n}\`, \`gsdt-foreman tool gsdt-ui walk <file.md>\`, \`gsdt-foreman tool gsdt-accept run ${n}\`, and \`gsdt-foreman tool browser <script.mjs> [arguments]\` for a Playwright script of yours in this worktree (PLAYWRIGHT_MODULE is set in it; delete the script afterwards). Variables they need go before the name: \`gsdt-foreman tool NAME=value gsdt-ui check ${n}\`. Start the app yourself first, in the background, at the address ${p}-LAYOUT.md names, and end it when you are done.` : ' No browser can run for you: what needs one is result "blocked".'} Where a skill wants the owner's yes or their word for one more round, do not run the command: result "question", and put "records" on the option that is this yes: screens_agreed (gsdt-ui agree) or repair_round (gsdt-ui repair --by). After the answer it is written down for you. What only a person can check (another program, a device, a screen reader) is one question for all of it: they check now, or it is written down as open, by hand, later; never write it down as passed.`;
+  }
 
   /** The question about the screens: with the pictures, and what was found and put off. */
   function askScreens(flow: string, over: string[]): QuestionSet {
@@ -375,8 +377,9 @@ export async function runForeman(o: RunAsk): Promise<number> {
     if (see(`${main}/.git/HEAD`) !== 0 || secrets.filter(readable).some((f) => see(f) === 0)) halt("the reviewer's limits do not hold here (Codex): do the review by hand");
     await job('review', step, { cmd: 'codex', args, env: renv, input: text }, run); // finish() saves the report
   }
-  const keep = (): void => commitReview(recoverReview(top, pd, p, 'codex'));
-  const commitReview = (file: string): void => commitOwn(file, `docs(${p}): plan review (Codex)`);
+  // functions, not constants: loop() above has started before a line down here is reached
+  function keep(): void { commitReview(recoverReview(top, pd, p, 'codex')); }
+  function commitReview(file: string): void { commitOwn(file, `docs(${p}): plan review (Codex)`); }
   function commitOwn(file: string, message: string): void {
     const g = ['-c', 'core.hooksPath=/dev/null'];
     if (chomp(git(top, ['status', '--porcelain', '--', file]).stdout) === '') return;
