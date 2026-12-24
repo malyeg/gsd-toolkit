@@ -11,7 +11,7 @@ import type { Question } from '../../src/questions.ts';
 import type { Given } from '../../src/foreman-limits.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { EARLY, LATE, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
+import { EARLY, LATE, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -702,6 +702,22 @@ test('the reviewer reads the worktree and not the secrets, has no network and no
 // ── what the foreman does next (src/foreman.ts decide) ──────────────────────
 
 const facts = (o: Partial<Facts>): Facts => ({ step: 'execute', review: 'hash', asked: false, answered: true, handBefore: false, same: 0, tries: 0, ...o });
+
+test('leftWords: what is left as it is, one short line each, never a row of a table; the whole of it stays named', () => {
+  const off = 'T2 375 E6: The name can be emptied, but a group stays; no way to delete it; outside: older than phase 8; to-do: .planning/todos/pending/a.md; T2 1440 E7: No warning; outside: older; to-do: .planning/todos/pending/a.md';
+  const row = `UX-14 | medium | The file | Download it; look | ten columns (createdAt) | Omar cannot add up the last month. ${'And more. '.repeat(40)} | Add a column | accepted | owner: the owner (8-job-012-x): Leave the date out`;
+  const t = leftWords(off, [row, '- E3: bad — Two taps too many; owner: Mona: fine for now']);
+  assert.match(t, /^ {2}- The name can be emptied, but a group stays; no way to delete it \(T2 375 E6\)$/m);
+  assert.match(t, /^ {2}- No warning \(T2 1440 E7\)$/m);
+  assert.equal(t.split('.planning/todos/pending/a.md').length, 2, 'the to-do once');
+  assert.match(t, /^ {2}- UX-14: Omar cannot add up the last month\..*… You said: Leave the date out$/m);
+  assert.match(t, /^ {2}- E3: Two taps too many\. You said: fine for now$/m);
+  assert.doesNotMatch(t, /createdAt|\||outside:|8-job/);
+  for (const l of t.split('\n')) assert.ok(l.length < 300, l);
+  assert.equal(leftWords('', []), '');
+  // a line it cannot read is shown as it is, never dropped
+  assert.match(leftWords('something else', ['odd owner: Mona: ok']), /something else[\s\S]*odd/);
+});
 
 test('decide: each step of part 1, and stop at every other one', () => {
   assert.equal(decide(facts({ step: 'review' })).do, 'review');

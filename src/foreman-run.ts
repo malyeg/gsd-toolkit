@@ -10,7 +10,7 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir } from './common.ts';
-import { JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, leaveKey, recordOf, recordsProblem, untested } from './foreman.ts';
+import { leftWords, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, leaveKey, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
@@ -309,7 +309,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
     if (r.status !== 0 || sheet === '') halt(`the pictures of the screens cannot be shown: ${chomp(r.stderr)}`);
     const off = /left out of this phase — ([^\n]*)/.exec(flow)?.[1] ?? '';
     const yours = ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap((x) => exceptionLines(lf(readFileSync(x, 'utf8'))));
-    return save('ui-approve', [{ text: `The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${sheet}${off === '' ? '' : `\nFound and left for later: ${off}`}${yours.length === 0 ? '' : `\nLeft as it is, as your word:\n${yours.map((x) => `  ${x.trim()}`).join('\n')}`}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
+    const left = leftWords(off, yours);
+    return save('ui-approve', [{ text: `The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${sheet}${left === '' ? '' : `\n${left}`}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
   }
   /** the sheet that gsdt-ui sheet showed last, with its reviews */
   function shownNow(): string {

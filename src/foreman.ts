@@ -9,6 +9,33 @@ export const LIMITS = { same: 3, tries: 8 };
 /** what comes after the build (docs/plan-foreman-part2.md); the order is gsdt-flow-next's, not this list's */
 export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'uat-refresh', 'ui-review', 'design-validate', 'ui-agree', 'ui-approve', 'validate', 'secure'];
 
+const short = (t: string, max = 180): string => (t.length <= max ? t : `${t.slice(0, max).replace(/\s+\S*$/, '')} …`);
+/**
+ * What the owner reads at the yes to the screens: one short line for each thing that is left as it is.
+ * `off` = the list of gsdt-flow-next, `yours` = the lines with the owner's word (exceptionLines).
+ */
+export function leftWords(off: string, yours: string[]): string {
+  const todos = new Set<string>();
+  const later = (off === '' ? [] : off.split(/;\s+(?=(?:T\d+ [^;:]*|[RQ]\d+|UX-\d+): )/)).map((x) => {
+    const todo = /; to-do: (\S+)/.exec(x)?.[1];
+    if (todo !== undefined) todos.add(todo);
+    const m = /^((?:T\d+ [^;:]*|[RQ]\d+|UX-\d+)): (.*)$/s.exec(x.replace(/; (?:outside|to-do): .*$/s, ''));
+    return m === null ? `  - ${short(x)}` : `  - ${short(m[2]!)} (${m[1]})`;
+  });
+  const kept = yours.map((x) => {
+    const said = /\bowner:[^:]*:\s*(.*?)[\s|]*$/i.exec(x)?.[1] ?? '';
+    const cells = x.split('|').map((c) => c.trim()).filter((c, i) => c !== '' || i > 0);
+    const line = /^\W*([A-Z]+-?\d+): \w+ — (.*?); owner:/.exec(x);
+    // ID | severity | screen | steps | evidence | impact | remedy | state | retest or owner
+    const what = cells.length >= 9 ? `${cells[0]}: ${short(cells[5]!)}` : line !== null ? `${line[1]}: ${short(line[2]!)}` : short(x.trim());
+    return `  - ${what}${/[.…]$/.test(what) ? '' : '.'} You said: ${short(said)}`;
+  });
+  return [
+    ...(later.length === 0 ? [] : ['Found, and left for later:', ...later, ...(todos.size === 0 ? [] : [`  Saved in ${[...todos].join(', ')}`])]),
+    ...(kept.length === 0 ? [] : ['Left as it is, on your word:', ...kept]),
+  ].join('\n');
+}
+
 /** what comes before the review (2b); in what order is gsdt-flow-next's */
 export const EARLY = ['study', 'draft', 'gap-review', 'approve', 'stack', 'discuss', 'keep', 'ui-decision', 'design-system', 'layout', 'ui-phase', 'plan'];
 

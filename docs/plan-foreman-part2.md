@@ -185,3 +185,6 @@ The questions were answered by the building session as the owner, not by the own
   question. Answer: 1, later. They stay open as "not checked".
 - `ui-review` 8.1 min. Question of `ui-agree`: yes to the changed words? Answer: 1, after a look at the
   pictures on phone and computer width.
+- The yes to the changed words was written and committed by code, with the id of the answer; no job did it.
+- Question about the screens: yes, after a look at the pictures. Fault: the question showed whole rows of the
+  audit's table. Mended (`leftWords`): one short line for each thing left as it is.
