@@ -1,7 +1,7 @@
 // src/foreman-run.ts — gsdt-foreman's loop: ask gsdt-flow-next, do one thing, look at what it left, ask again.
 // docs/plan-foreman-part1.md. Decisions: src/foreman.ts. Tests: tests/node/foreman.test.ts.
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { parse as parseLimit } from './codex-wait.ts';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -67,6 +67,15 @@ export async function runForeman(o: RunAsk): Promise<number> {
   const main = findMain(top), B = base(main), dir = stateDir(top, n), own = `refs/heads/${branch}`;
   const ph = phaseDir(top, branch) ?? halt(`phase ${n} has no folder yet: part 1 starts from a planned phase`);
   const { pd, p } = ph as { pd: string; p: string };
+  // no program out of the worktree: a job can write there, and what the foreman starts itself runs outside every sandbox
+  process.env.PATH = (process.env.PATH ?? '').split(path.delimiter).filter((p) => {
+    if (!path.isAbsolute(p)) return false;
+    try {
+      return !`${normalizePath(realpathSync(p))}/`.startsWith(`${normalizePath(realpathSync(top))}/`);
+    } catch {
+      return false; // it is not there
+    }
+  }).join(path.delimiter);
   const gitDir = path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout));
   const me = procOf(process.pid) ?? halt('the processes cannot be listed here, so helpers could not be found: no job starts');
   mkdirSync(`${dir}/jobs`, { recursive: true, mode: 0o700 });
@@ -112,7 +121,9 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const named = words(confGet(main, 'foreman_files')), shut = envShut(top, named);
     const secrets = [...secretFiles(main, top, named), ...homeSecrets(env)]; // one list for the job, its browser checks and the reviewer
     checkPayer(env);
-    for (const w of [managedProblem(managedPlaces(env)), projectSettingsProblem(top), settingsProblem(`${env.CLAUDE_CONFIG_DIR ?? `${env.HOME}/.claude`}/settings.json`)]) if (w !== '') halt(w);
+    // before each job again: a company's settings are fetched anew while a phase runs
+    const settled = (): void => { for (const w of [managedProblem(managedPlaces(env)), projectSettingsProblem(top), settingsProblem(`${env.CLAUDE_CONFIG_DIR ?? `${env.HOME}/.claude`}/settings.json`)]) if (w !== '') halt(w); };
+    settled();
     const cmd = confGet(main, 'foreman_check'); // the main checkout's: a job cannot change it
     let check: CheckAsk | undefined;
     if (cmd !== '') {
@@ -133,6 +144,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
 
     for (;;) {
       await waitLimit(records().at(-1)?.limitUntil ?? 0);
+      settled();
       const f = flowNext([n, '--repo', top], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top);
       if (f.rc !== 0) halt(chomp(f.stderr) || 'gsdt-flow-next could not say the next step');
       const step = /^step=(\S+)/m.exec(f.stdout)?.[1] ?? '';
@@ -191,21 +203,29 @@ export async function runForeman(o: RunAsk): Promise<number> {
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const mine = (now?.answers ?? []).flatMap((a) => sets(dir).flatMap((s) => s.questions).filter((q) => q.id === a.id).map((q) => ({ q, a })));
-        const [cmd, args] = selfArgv('plan', [...planner, ...planWords(mine, stuck.flatMap(({ a }) => (a === null ? [] : [a.words]))), ...(model === '' ? [] : ['--model', model]), '--record', record]);
+        const later = stuck.flatMap(({ a }) => (a === null ? [] : [a.words])), known = Object.keys(findingsOf(env).ids);
+        if (known.length === 0 && later.length > 0) halt('gsdt-plan takes your words only by finding, and this review has none: change the plan by hand, commit it, then start again');
+        const [cmd, args] = selfArgv('plan', [...planner, ...planWords(mine, later, known), ...(model === '' ? [] : ['--model', model]), '--record', record]);
         await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '' }, record, about);
         continue;
       }
       let ids = '', findings: Record<string, string> | undefined;
       if (kind === 'prepare' && planner !== null) {
-        const [cmd, args] = selfArgv('plan', [n, '--findings']);
-        const r = spawnSyncX(cmd, args, { cwd: top, env, encoding: 'utf8', timeout: 60_000 });
-        if (r.status !== 0) halt(`gsdt-plan cannot list the findings: ${chomp(r.stderr)}`);
+        const list = findingsOf(env);
         const was = recs.at(-1);
-        ids = `\n\nThe findings have ids (gsdt-plan ${n} --findings):\n${r.stdout.trim()}\nName in "findings" of each question the ids it is about, and in "leaves_out" of an option the ids this choice leaves out of the plan. Each id belongs to one question, a wrong finding too: the recommended option leaves it out.${was?.kind === 'prepare' && was.result === 'failed' ? `\nThe last try was not taken: ${was.said}` : ''}`;
-        findings = Object.fromEntries([...r.stdout.matchAll(/^(F\d+)(?: \(\w+\))?: (.*)$/gm)].map((m) => [m[1] as string, (m[2] as string).length > 160 ? `${(m[2] as string).slice(0, 159)}…` : m[2] as string]));
+        ids = `\n\nThe findings have ids (gsdt-plan ${n} --findings):\n${list.text}\nName in "findings" of each question the ids it is about, and in "leaves_out" of an option the ids this choice leaves out of the plan. Each id belongs to one question, a wrong finding too: the recommended option leaves it out.${was?.kind === 'prepare' && was.result === 'failed' ? `\nThe last try was not taken: ${was.said}` : ''}`;
+        findings = list.ids;
       }
       await job(kind, step, { cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(FORM)], env, input: prompt(kind, told, check !== undefined && kind === 'execute' ? check.cmd : '') + ids, ...(check !== undefined && kind === 'execute' ? { check } : {}) }, '', about, findings);
     }
+  }
+
+  /** the findings of the review as gsdt-plan numbers them */
+  function findingsOf(env: Record<string, string>): { text: string; ids: Record<string, string> } {
+    const [cmd, args] = selfArgv('plan', [n, '--findings']);
+    const r = spawnSyncX(cmd, args, { cwd: top, env, encoding: 'utf8', timeout: 60_000 });
+    if (r.status !== 0) halt(`gsdt-plan cannot list the findings: ${chomp(r.stderr)}`);
+    return { text: r.stdout.trim(), ids: Object.fromEntries([...r.stdout.matchAll(/^(F\d+)(?: \(\w+\))?: (.*)$/gm)].map((m) => [m[1] as string, (m[2] as string).length > 160 ? `${(m[2] as string).slice(0, 159)}…` : m[2] as string])) };
   }
 
   function prompt(kind: string, told: string[], check: string): string {

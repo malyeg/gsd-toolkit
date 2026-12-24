@@ -38,8 +38,9 @@ export function decide(f: Facts): Next {
 }
 
 /** The owner's answers for gsdt-plan, finding by finding: `--decline` leaves one out, `--owner` says how. `later`: what
-    the owner said when the replan was stuck. Words that name findings decide those; any other go with all that go in. */
-export function planWords(told: { q: Question; a: Answer | null }[], later: string[] = []): string[] {
+    the owner said when the replan was stuck. Words that name findings go to those, with
+    the first no when there was one; any other go with all that go in. `ids`: all findings, also those no question named. */
+export function planWords(told: { q: Question; a: Answer | null }[], later: string[] = [], ids: string[] = []): string[] {
   const out = new Map<string, { no: boolean; words: string[] }>(), rest: string[] = [];
   for (const { q, a } of told) {
     if (a === null) continue;
@@ -52,13 +53,14 @@ export function planWords(told: { q: Question; a: Answer | null }[], later: stri
     }
   }
   for (const w of later) {
-    const named = [...new Set((w.match(/\bF\d+\b/gi) ?? []).map((x) => x.toUpperCase()))].filter((id) => out.has(id));
+    const named = [...new Set((w.match(/\bF\d+\b/gi) ?? []).map((x) => x.toUpperCase()))].filter((id) => out.has(id) || ids.includes(id));
     if (named.length === 0) rest.push(w);
     for (const id of named) {
       const was = out.get(id);
-      out.set(id, { no: false, words: [...(was === undefined || was.no ? [] : was.words), w] });
+      out.set(id, { no: false, words: [...(was === undefined ? [] : was.no ? [`first left out: ${was.words.join('. Also: ')}`] : was.words), w] });
     }
   }
+  if (rest.length > 0) for (const id of ids) if (!out.has(id)) out.set(id, { no: false, words: [] });
   const all = [...out.values()], to = all.some((x) => !x.no) ? all.filter((x) => !x.no) : all;
   for (const x of to) x.words.push(...rest);
   return [...out].flatMap(([id, x]) => [x.no ? '--decline' : '--owner', `${id}: ${x.words.join('. Also: ')}`.replace(/\s+/g, ' ')]);

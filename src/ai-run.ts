@@ -183,7 +183,7 @@ function adopts(pid: number): boolean {
 export function orphansIn(dir: string, since: number, rows: PsRow[] | null = psTable()): Proc[] | null {
   if (rows === null) return null;
   const from = Math.floor(since / 1000) * 1000;
-  const some = rows.filter((r) => (r.ppid === 1 || adopts(r.ppid)) && r.pid !== process.pid && startedAt(r) >= from);
+  const some = rows.filter((r) => (r.ppid === 1 || adopts(r.ppid)) && r.pid !== process.pid && startedAt(r) >= from - 50); // /proc counts in hundredths of a second, both times
   if (some.length === 0) return [];
   const inside = (f: string): boolean => f === dir || f.startsWith(`${dir}/`);
   const hit = new Set<number>();

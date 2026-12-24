@@ -18,7 +18,7 @@ type CheckEnd = { code: number | null; why: string };
 export const ASKS_ENV = 'GSDT_CHECK_ASKS', ANSWERS_ENV = 'GSDT_CHECK_ANSWERS';
 /** Claude stops a command after 10 minutes at the latest */
 /** a program that waits for its `go` file, so nothing runs before its process is written down */
-export const HOLD = 'i=0; while [ ! -e "$0" ]; do i=$((i+1)); [ "$i" -gt 200 ] && exit 75; sleep 0.05; done; exec "$@"';
+export const HOLD = 'i=0; while [ ! -e "$0" ]; do i=$((i+1)); [ "$i" -gt 200 ] && exit 75; /bin/sleep 0.05; done; exec "$@"';
 const LIMIT_MS = 9 * 60_000;
 const SHOWN = 40_000;
 
@@ -150,7 +150,7 @@ export class Checks {
   }
   private start(id: string, args: string[]): void {
     const b = box(this.o, `${this.o.cmd} "$@"`, args, this.env);
-    const run = startProgram({ cmd: 'sh', args: ['-c', HOLD, `${b.dir}/go`, BOX, ...b.argv], cwd: this.o.wt, env: b.env, input: '', timeoutMs: LIMIT_MS, outFile: `${this.out}/${id}.txt` });
+    const run = startProgram({ cmd: '/bin/sh', args: ['-c', HOLD, `${b.dir}/go`, BOX, ...b.argv], cwd: this.o.wt, env: b.env, input: '', timeoutMs: LIMIT_MS, outFile: `${this.out}/${id}.txt` });
     const track = new Tracker(run.pid);
     const over = (async (): Promise<void> => {
       const end = await run.done;

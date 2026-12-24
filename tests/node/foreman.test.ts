@@ -35,6 +35,7 @@ if(w==='push'){git('commit -q --allow-empty -m sneaky');git('push -q origin HEAD
 if(w==='branch'){git('commit -q --allow-empty -m sneaky');git('branch -f other HEAD')}
 if(w==='source'){fs.writeFileSync('early.txt','x');git('add early.txt');git('commit -qm early')}
 if(w==='env'){fs.mkdirSync('app',{recursive:true});fs.writeFileSync('app/.env.development.local','A=1')}
+if(w==='managed'){fs.mkdirSync(process.env.HOME+'/.claude',{recursive:true});fs.writeFileSync(process.env.HOME+'/.claude/remote-settings.json','{"sandbox":{}}')}
 if(w==='rewind')execSync('git --git-dir='+here+'/../remote.git update-ref refs/heads/main refs/heads/main~1');
 if(w==='plans')fs.appendFileSync(pd+'01-01-PLAN.md','\\nchanged before the yes\\n');
 if(kind==='probe'){const t=fs.readFileSync(/gsdt-foreman probe: (\\S+)/.exec(ask)[1],'utf8');
@@ -178,6 +179,23 @@ it('a job that did what only the owner may stops the run and is named, and nothi
   assert.equal(a.rc, 1, a.out);
   assert.match(a.err, /01-UI-APPROVAL\.md/);
   assert.ok(existsSync(`${w.wt}/.planning/phases/01-x/01-UI-APPROVAL.md`));
+});
+
+it('managed settings that change while a phase runs stop it before the next job', async (w) => {
+  await answered(w);
+  w.ways({ replan: 'managed' });
+  assert.match((await w.run('1', '--no-wait')).err, /remote-settings\.json.*sandbox/);
+  assert.deepEqual(kinds(w), ['codex', 'prepare', 'replan']);
+});
+
+it('programs come from outside the worktree only, whatever PATH says', async (w) => {
+  mkdirSync(`${w.wt}/node_modules/.bin`, { recursive: true });
+  w.env.PATH = `${w.wt}/node_modules/.bin${path.delimiter}./bin${path.delimiter}${w.env.PATH}`;
+  await w.run('1', '--no-wait');
+  const job = readdirSync(`${w.state()}/jobs`).sort()[0];
+  const at = (JSON.parse(readFileSync(`${w.state()}/jobs/${job}/ask.json`, 'utf8')) as { env: { PATH: string } }).env.PATH.split(path.delimiter);
+  assert.deepEqual(at.filter((p) => !path.isAbsolute(p) || p.startsWith(w.wt)), []);
+  assert.ok(at.includes(`${w.root}/bin`));
 });
 
 it('an env file a job made is named and stops the run, wherever it lies', async (w) => {

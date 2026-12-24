@@ -24,15 +24,32 @@ export function secretFiles(main: string, wt: string, named: string[]): string[]
   return [...new Set(out)];
 }
 
-const envList = (top: string, ...how: string[]): string[] => {
-  const r = git(top, ['ls-files', '-z', ...how, '--', ':(glob,icase)**/.env', ':(glob,icase)**/.env.*']);
+const committedEnv = (top: string): string[] => {
+  const r = git(top, ['ls-files', '-z', '--cached', '--', ':(glob,icase)**/.env', ':(glob,icase)**/.env.*']);
   if (r.status !== 0) throw new Error(`could not list the env files of ${top}`);
   return [...new Set(r.stdout.split('\0'))].filter((f) => f !== '' && isEnvName(f) && !TEMPLATE.test(f) && !/(^|\/)node_modules\//.test(f)).sort();
 };
-/** Every env file in the worktree, ignored, new or committed: one that is there after a job and was not before stops the run. */
-export const envFiles = (top: string): string[] => envList(top, '--cached', '--others');
+/** Every env file in the worktree, also in a repository inside it: one that is there after a job and was not before stops the run. */
+export function envFiles(top: string): string[] {
+  const out: string[] = [];
+  const look = (rel: string): void => {
+    let all;
+    try {
+      all = readdirSync(`${top}/${rel}`, { withFileTypes: true });
+    } catch {
+      out.push(`${rel} (cannot be looked into)`);
+      return;
+    }
+    for (const e of all) {
+      if (isEnvName(e.name) && !TEMPLATE.test(e.name)) out.push(rel + e.name);
+      else if (e.isDirectory() && e.name !== '.git' && e.name !== 'node_modules') look(`${rel}${e.name}/`);
+    }
+  };
+  look('');
+  return out.sort();
+}
 /** The env files a job may write: committed ones, and the ones foreman_files names. */
-export const ownEnv = (top: string, named: string[]): string[] => [...new Set([...envList(top, '--cached'), ...named.filter(isEnvName)])];
+export const ownEnv = (top: string, named: string[]): string[] => [...new Set([...committedEnv(top), ...named.filter(isEnvName)])];
 
 const ENV_MODES = [...ENV_SAFE_PARTS, 'production', 'prod', 'staging', 'preview', 'ci'];
 /** Paths with wildcards for the env files a job must not make. Claude's sandbox knows no exception for a template,
@@ -83,9 +100,16 @@ export function homeSecrets(env: NodeJS.ProcessEnv = process.env): string[] {
   const h = env.HOME ?? '', lib = `${h}/Library`, app = `${lib}/Application Support`;
   // a place moved by the environment, and the usual one too: it may still hold an older login
   const at = (moved: string | undefined, usual: string): string[] => [...new Set([moved || usual, usual])];
+  const logins = (d: string): string[] => { // gsdt-tracker: one file for each profile
+    try {
+      return readdirSync(d).filter((f) => /^clickup-.*\.env$/.test(f)).map((f) => `${d}/${f}`);
+    } catch {
+      return [];
+    }
+  };
   return [
     ...['.ssh', '.aws', '.azure', '.kube', '.docker', '.gnupg', '.npmrc', '.yarnrc.yml', '.pypirc', '.netrc', '.git-credentials', '.config/gcloud', '.mozilla', '.password-store'].map((f) => `${h}/${f}`),
-    ...at(env.XDG_CONFIG_HOME, `${h}/.config`).flatMap((x) => ['gsd/clickup.env', 'gh', 'git/credentials', 'op', 'google-chrome', 'chromium'].map((f) => `${x}/${f}`)),
+    ...at(env.XDG_CONFIG_HOME, `${h}/.config`).flatMap((x) => ['gsd/clickup.env', 'gh', 'git/credentials', 'op', 'google-chrome', 'chromium'].map((f) => `${x}/${f}`).concat(logins(`${x}/gsd`))),
     ...at(env.CODEX_HOME, `${h}/.codex`).map((d) => `${d}/auth.json`), ...at(env.CLAUDE_CONFIG_DIR, `${h}/.claude`).map((d) => `${d}/.credentials.json`), `${h}/.claude.json`,
     ...['Keychains', 'Cookies', 'Safari', 'Containers/com.apple.Safari', 'Messages', 'Mail'].map((f) => `${lib}/${f}`),
     ...['Google/Chrome', 'Chromium', 'Firefox', 'BraveSoftware', 'Microsoft Edge', 'Arc'].map((f) => `${app}/${f}`),

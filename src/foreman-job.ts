@@ -37,7 +37,7 @@ export async function watchJob(dir: string): Promise<number> {
   // in between leaves nothing that runs
   const checks = ask.check === undefined ? null : new Checks(ask.check, `${dir}/checks`, ask.env);
   const env = ask.check === undefined ? ask.env : { ...ask.env, [ASKS_ENV]: ask.check.asks, [ANSWERS_ENV]: `${dir}/checks` };
-  const run = startProgram({ cmd: 'sh', args: ['-c', HOLD, `${dir}/go`, ask.cmd, ...ask.args], cwd: ask.top, env, input: ask.input, timeoutMs: ask.limitMs, outFile: `${dir}/out` });
+  const run = startProgram({ cmd: '/bin/sh', args: ['-c', HOLD, `${dir}/go`, ask.cmd, ...ask.args], cwd: ask.top, env, input: ask.input, timeoutMs: ask.limitMs, outFile: `${dir}/out` });
   if (run.pid === 0) return over({ how: 'no-start', code: null, ms: 0, helpers: 0, why: (await run.done).startError });
   const track = new Tracker(run.pid);
   const t0 = Date.now();

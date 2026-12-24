@@ -260,10 +260,11 @@ test('envFiles: every env file of the worktree, ignored, new or committed; a tem
     assert.deepEqual(was, ['.env', 'sub/.env.production']);
     mkdirSync(`${w.wt}/a/b`, { recursive: true });
     mkdirSync(`${w.wt}/node_modules/x`, { recursive: true });
-    for (const f of ['a/b/.env', 'a/.env.odd', 'a/.env.sample', 'node_modules/x/.env', 'sub/.env.test']) writeFileSync(`${w.wt}/${f}`, 'A=1\n');
+    git(w.wt, 'init', '-q', 'mod');
+    for (const f of ['mod/.env.test', 'a/b/.env', 'a/.env.odd', 'a/.env.sample', 'node_modules/x/.env', 'sub/.env.test']) writeFileSync(`${w.wt}/${f}`, 'A=1\n');
     git(w.wt, 'add', '-f', 'sub/.env.test');
     git(w.wt, 'commit', '-qm', 'x');
-    assert.deepEqual(envFiles(w.wt).filter((f) => !was.includes(f)), ['a/.env.odd', 'a/b/.env', 'sub/.env.test']);
+    assert.deepEqual(envFiles(w.wt).filter((f) => !was.includes(f)), ['a/.env.odd', 'a/b/.env', 'mod/.env.test', 'sub/.env.test'], 'a repository inside this one too');
   } finally {
     w.end();
   }
@@ -773,6 +774,23 @@ test('the check box: no new env file, whatever its folder or its letters; a temp
   }
 });
 
+test('a check starts nothing of the worktree outside its sandbox, whatever PATH says', { skip: mac }, async () => {
+  const b = boxed('true'), l = bench('');
+  try {
+    mkdirSync(`${b.wt}/bin`);
+    for (const n of ['sh', 'sleep', 'sandbox-exec']) writeFileSync(`${b.wt}/bin/${n}`, `#!/bin/bash\necho ran > ${b.root}/out-${n}\nexit 1\n`, { mode: 0o755 });
+    const dir = `${b.state}/jobs/001`;
+    const me = `import {askCheck} from ${JSON.stringify(path.resolve('src/foreman-check.ts'))};console.log(JSON.stringify(await askCheck([])))`;
+    await startJob(dir, { ...l.ask, env: { PATH: `${b.wt}/bin:${process.env.PATH}` }, check: { ...b.check, wt: b.wt }, cmd: process.execPath, args: ['--input-type=module', '-e', me], limitMs: 30_000, idleMs: 20_000 });
+    const end = await waitJob(dir);
+    assert.deepEqual(['sh', 'sleep', 'sandbox-exec'].filter((n) => existsSync(`${b.root}/out-${n}`)), [], JSON.stringify(end));
+    assert.match(readFileSync(`${dir}/out`, 'utf8'), /"code":0/);
+  } finally {
+    l.end();
+    b.end();
+  }
+});
+
 test('a check that hangs ends with the job, and nothing of it is left', { skip: mac }, async () => {
   const b = boxed('echo $$ > pid.txt; sleep 300 & echo $! >> pid.txt; sleep 300; true');
   const l = bench('');
@@ -810,9 +828,12 @@ test('planWords: the answer goes to gsdt-plan by finding: left out, or how the o
   assert.deepEqual(planWords([{ q: { ...q, findings: undefined }, a: null }]), []);
   // said later, when the replan was stuck: added to what goes in; a finding the words name is decided by them
   assert.deepEqual(planWords(a(2, 'Only F1'), ['use the old\n table']), ['--owner', 'F1: Only F1: the rest stays. Also: use the old table', '--decline', 'F2: Only F1', '--decline', 'F3: Only F1']);
-  assert.deepEqual(planWords(a(2, 'Only F1'), ['do f2 too', 'F2 small']), ['--owner', 'F1: Only F1: the rest stays', '--owner', 'F2: do f2 too. Also: F2 small', '--decline', 'F3: Only F1']);
+  assert.deepEqual(planWords(a(2, 'Only F1'), ['do f2 too', 'F2 small']), ['--owner', 'F1: Only F1: the rest stays', '--owner', 'F2: first left out: Only F1. Also: do f2 too. Also: F2 small', '--decline', 'F3: Only F1'], 'the planner hears both, the first no and what came later');
   const none = { ...q, options: [{ label: 'None', effect: 'x', leaves_out: ['F1', 'F2', 'F3'] }] };
   assert.deepEqual(planWords([{ q: none, a: { id: 'q1', choice: 1, words: 'None', at: '', from: 'chat' } }], ['be quick']), ['F1', 'F2', 'F3'].flatMap((f) => ['--decline', `${f}: None. Also: be quick`]), 'a no stays a no, and nothing is lost');
+  // questions from before `planner = gsdt` name no finding: their answers go with every one that has none
+  assert.deepEqual(planWords([{ q: { ...q, findings: undefined }, a: { id: 'q1', choice: 0, words: 'yes', at: '', from: 'chat' } }], ['fast'], ['F1', 'F2']), ['--owner', 'F1: Fold in? yes. Also: fast', '--owner', 'F2: Fold in? yes. Also: fast']);
+  assert.deepEqual(planWords(a(1, 'All'), [], ['F1', 'F2', 'F3', 'F4']).length, 6, 'nothing to say about F4');
   const other = { id: 'q2', text: 'Which table?', recommended: 1, options: [{ label: 'Old', effect: 'no move' }] };
   assert.deepEqual(planWords([...a(2, 'Only F1'), { q: other, a: { id: 'q2', choice: 1, words: 'Old', at: '', from: 'chat' } }]).slice(0, 2), ['--owner', 'F1: Only F1: the rest stays. Also: Which table? Old: no move'], 'a question about no finding');
 });
@@ -846,6 +867,14 @@ test('homeSecrets: the logins and keys in the home folder, one list for every sa
   const l = homeSecrets({ HOME: '/h' });
   for (const f of ['.ssh', '.aws', '.config/gsd/clickup.env', '.config/gh', '.npmrc', '.netrc', '.docker', '.gnupg', '.codex/auth.json', '.claude/.credentials.json', 'Library/Keychains', 'Library/Application Support/Google/Chrome']) assert.ok(l.includes(`/h/${f}`), f);
   assert.ok(homeSecrets({ HOME: '/h', XDG_CONFIG_HOME: '/x', CODEX_HOME: '/c', CLAUDE_CONFIG_DIR: '/k' }).includes('/c/auth.json'));
+  const root = tmp();
+  try {
+    mkdirSync(`${root}/.config/gsd`, { recursive: true });
+    writeFileSync(`${root}/.config/gsd/clickup-work.env`, 'x');
+    assert.ok(homeSecrets({ HOME: root }).includes(`${root}/.config/gsd/clickup-work.env`), 'a login of another profile');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
   // moved by the environment: the usual places may still hold a login
   const both = homeSecrets({ HOME: '/h', XDG_CONFIG_HOME: '/x', CODEX_HOME: '/c', CLAUDE_CONFIG_DIR: '/k' });
   for (const f of ['/x/gh', '/h/.config/gh', '/h/.config/gsd/clickup.env', '/c/auth.json', '/h/.codex/auth.json', '/k/.credentials.json', '/h/.claude/.credentials.json']) assert.ok(both.includes(f), f);
