@@ -51,6 +51,12 @@ the job asks, the watcher runs it beside the job.
   background, and ends it. The foreman ends what is left.
 - All of it only with `foreman_check` set, and only on macOS, as today.
 
+Tried before building (2026-12-24, no AI): `gsdt-ui check 8` on the built phase of the second real
+run, wholly in the sandbox of part 1, app started outside: it opened the page, walked the
+jobs, wrote the report, the pictures and the sheet, and found four real faults of the app. It
+needs the made-up password of the jobs (`{env:NAME}` in `LAYOUT.md`), so a wish may carry
+variables (`NAME=value` first).
+
 ### Questions
 
 - The record says what it is about. For `ui-approve` that is the checked pages
