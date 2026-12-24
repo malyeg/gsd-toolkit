@@ -7,6 +7,16 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.43.0
+
+- **`planner = gsdt` in `.gsd.conf`: `gsdt-flow` plans with our own planner.**
+  The plan and folding in its review then run `gsdt-plan`; everything else stays.
+  Not set: nothing changes. When it makes no plan, the flow says why and uses
+  gsd-core for that step.
+- `gsdt-plan` takes the owner's answers to the review: `--findings` lists the
+  findings, `--decline` leaves one out, `--owner` says how. New exit code 3: the
+  plans are written, but the step is still open. `--ui` / `--no-ui` as in the flow.
+
 ## 0.42.0
 
 - **Our own planner, `gsdt-plan <N>` (experimental).** An extra command that

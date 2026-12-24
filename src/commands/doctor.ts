@@ -739,6 +739,11 @@ class Doctor {
           'T059',
         );
       }
+      // T099 (a warning): the flow then plans with gsd-core (flowPlanner, src/common.ts)
+      const planner = confGet(MAIN, 'planner');
+      if (planner !== '' && planner !== 'gsd' && planner !== 'gsdt') {
+        this.warn(`planner in .gsd.conf is not gsd or gsdt (${planner}): the flow plans with gsd-core`, 'set planner to gsdt (gsdt-plan) or gsd, or remove the key', 'T099');
+      }
       for (const cp of splitComma(configuredList)) {
         if (providerGone(cp)) continue; // T061
         if (!providerKnown(cp)) {
@@ -1497,7 +1502,7 @@ class Doctor {
     const known = new Set([
       ...'base wtdir install test premerge flow flow_since flow_skip providers provider agent_command review_provider start_mode compact_at session_name session_prefix remote_control'.split(' '),
       ...'tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '),
-      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance example_test_files film film_dir'.split(' '),
+      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance example_test_files film film_dir planner'.split(' '),
       ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model codex_helper_model codex_exec_model'.split(' '),
     ]);
     const trim = (s: string): string => s.replace(new RegExp(`^${SP}+`), '').replace(new RegExp(`${SP}+$`), '');

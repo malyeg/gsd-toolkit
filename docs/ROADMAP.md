@@ -16,7 +16,7 @@ another item, comes earlier.
 
 | Value | Item | Why | State | Plan |
 |---|---|---|---|---|
-| 7 | Try `gsdt-plan` on a real phase | So far it planned a small app only, and the late-fix rule has not met a real late fix yet | Released in 0.42.0 as an extra command the flow does not use | [plan](plan-planner-readers.md) |
+| 7 | Try `gsdt-plan` on a real phase | So far it planned a small app only, and the late-fix rule has not met a real late fix yet | Can start: 0.43.0 has the setting `planner = gsdt`, so that the flow uses it | [plan](plan-planner-setting.md) |
 
 ## Next
 
@@ -54,11 +54,13 @@ Not agreed. Each needs a talk first.
 | 18 | Send phases one way to a ticket tool; a page to search requirements and specs |
 | 19 | A product of its own, for one owner with many agents and many projects: `toolkit-next-generation-vision.md`, branch `docs/next-generation-vision-1221` (local, not pushed) |
 | not ranked | A fixed check that presses a button twice at a few speeds. In the build test only 1 of 3 live audits found the double-press bug: [result](plan-planner-readers.md) |
+| not ranked | After a replan by `gsdt-plan` the draft `<P>-VALIDATION.md` still lists the tasks of the first plan; the later test audit has to put it right |
 
 ## Done
 
 The last ones; the rest is in the [changelog](../CHANGELOG.md).
 
+- 0.43.0: `planner = gsdt` in `.gsd.conf`: the flow plans with our own planner, and the owner's answers to the review reach it ([plan](plan-planner-setting.md))
 - 0.42.0: our own planner `gsdt-plan` as an extra command; a late fix keeps what was agreed ([loop limits](plan-loop-limits.md), point 6)
 - 0.41.1: a `DESIGN.md` changed by the build no longer restarts the design review
 - 0.41.0: the screen checks stop going round

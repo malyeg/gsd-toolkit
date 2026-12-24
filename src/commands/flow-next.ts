@@ -14,7 +14,7 @@
 //  - globs ($pd/$P-[0-9]*-PLAN.md, $P-*UAT.md, $P-*) list in BYTE order here; bash
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, commitTime, confGet, findMain, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planReviewPast, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planReviewPast, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries, roadmapPhaseTitle, titleSlug } from '../roadmap.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { legacyInstructionProblem } from '../instruction-files.ts';
@@ -77,7 +77,8 @@ Order:
                screens of that UI-SPEC (before the plan;  gsdt-ui agree
                a recorded screens yes needs the UI-SPEC
                first)
-  plan         a <P>-NN-PLAN.md                           /gsd-plan-phase
+  plan         a <P>-NN-PLAN.md                           /gsd-plan-phase (.gsd.conf
+                                                          planner = gsdt: gsdt-plan)
   review       <P>-REVIEWS.md                             configured independent reviewer
                                                           + /gsd-plan-phase --reviews
   replan       a PLAN committed after REVIEWS.md            /gsd-plan-phase --reviews
@@ -476,10 +477,12 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const note = REV.warning !== '' && (step === 'gap-review' || step === 'review' || step === 'acceptance') ? `${REV.warning} (review_provider = ${RP}, and ${RP} runs this session): name another reviewer in .gsd.conf, or remove the key.${note0 !== '' ? ` ${note0}` : ''}` : note0;
     // --all is a preview, not authorization to execute future steps. Location
     // was checked above; the current executable step is checked on normal calls.
-    if (!ALL && run.split('\n').some((l) => l.startsWith('/gsd-'))) {
-      const sp = run.indexOf(' ');
-      const gcmd = (sp >= 0 ? run.slice(0, sp) : run).replace(/^\//, '');
-      const gargs = sp >= 0 ? run.slice(sp + 1) : run;
+    // gsdt-plan is held to what /gsd-plan-phase is held to.
+    const held = run.startsWith('gsdt-plan ') ? `/gsd-plan-phase ${N}${run.includes(' --replan') ? ' --reviews' : ''}` : run;
+    if (!ALL && held.split('\n').some((l) => l.startsWith('/gsd-'))) {
+      const sp = held.indexOf(' ');
+      const gcmd = (sp >= 0 ? held.slice(0, sp) : held).replace(/^\//, '');
+      const gargs = sp >= 0 ? held.slice(sp + 1) : held;
       const r = guardArgv(['--command', gcmd, '--args', gargs, '--repo', REPO], { env, cwd, reads: true });
       so.push(r.stdout);
       se.push(r.stderr);
@@ -703,6 +706,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     }
   };
   if (!agreeLate) agreeScreens();
+  // who plans before the build: `.gsd.conf` planner (gaps stay with gsd-core: gsdt-plan plans only before it)
+  const OURS = flowPlanner(REPO, main || REPO) === 'gsdt';
+  const oursRun = `gsdt-plan ${N}${uiOverride === 'yes' ? ' --ui' : uiOverride === 'no' ? ' --no-ui' : ''}`;
+  const oursNote = (back: string): string => `planner = gsdt: this project plans with gsdt-plan. It takes 15 to 25 minutes: start it as a background job and wait for its end. Exit 0: go on. Exit 1 with "no plan for phase ${N}": nothing was changed; tell the user the reason in one line, then run ${back} for this step. Any other refusal, or exit 3 (the plans are written, the step is still open): stop and tell the user; never commit or undo a plan to get past it.`;
   // 5 plan — pass an explicit flag when phase research is missing so plan-phase
   // does not pause to ask. Upstream seeds workflow.research=true, so a true
   // value alone does not imply this phase needs a separate research pass.
@@ -719,14 +726,18 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const reuseResearch = !!phaseResearch && !phaseResearch.includes('<!-- gsd:write-continue -->');
     const researchOff = workflowFlag(REPO, 'research') === 'false';
     const researchFlag = planResearch && !researchOff ? ' --research' : reuseResearch ? '' : ' --skip-research';
-    const planRun = `/gsd-plan-phase ${N}${researchFlag}`;
+    const corePlan = `/gsd-plan-phase ${N}${researchFlag}`;
+    const ours = OURS && researchFlag !== ' --research';
+    const planRun = ours ? oursRun : corePlan;
     const planNotes: string[] = [];
+    if (ours) planNotes.push(oursNote(corePlan));
+    else if (OURS) planNotes.push('planner = gsdt, but gsdt-plan makes no research pass: gsd-core plans this phase.');
     if (planResearch && researchOff) {
       planNotes.push('This project has workflow.research set to false in .planning/config.json. Use a focused probe. A separate research pass requires workflow.research to be enabled.');
     }
     if (researchFlag === ' --skip-research') {
       planNotes.push(`Plan from the agreed scope and existing project evidence. If a technical unknown could materially change the design, implementation, or verification, name the question and run a focused probe${researchOff ? '' : ` or rerun gsdt-flow-next ${N} --research for a separate research pass`}.`);
-      if (!researchOff && workflowFlag(REPO, 'nyquist_validation') !== 'false') {
+      if (!ours && !researchOff && workflowFlag(REPO, 'nyquist_validation') !== 'false') {
         planNotes.push(`Before running plan-phase, ensure ${P}-VALIDATION.md captures the test strategy, commands, and acceptance checks from the agreed scope. Use the upstream validation template for a missing file and carry those checks into the plans.`);
       }
     } else if (researchFlag === ' --research') {
@@ -769,7 +780,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       reviewRun = `gsdt-flow-next ${N} --recover-review`;
       reviewNote = `A completed ${RP} review matches the current phase inputs. Recover it locally, read and verify the findings, and commit ${P}-REVIEWS.md before presenting the findings to the user.`;
     }
-    emit('review', reviewRun, `/gsd-plan-phase ${N} --reviews`, 'show the user the independent findings before the replan; verify each against the plans, never accept on trust', `${exMismatches()}${RP === '' ? '' : reviewNote}`.trim());
+    emit('review', reviewRun, OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, 'show the user the independent findings before the replan; verify each against the plans, never accept on trust', `${exMismatches()}${RP === '' ? '' : reviewNote}`.trim());
   }
   // 6b replan — the --reviews replan leaves no artifact of its own, so use git:
   // a plan committed after REVIEWS.md means it happened (commit_docs is on in a
@@ -777,7 +788,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // reviewReplanned (src/common.ts) is the one definition.
   if (has('REVIEWS.md') && revBad === '' && PLANS !== '') {
     if (!reviewReplanned(REPO, pd, P)) {
-      emit('replan', `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}${exMismatches()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans`);
+      emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}${exMismatches()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans${OURS ? `. gsdt-plan does not see this chat: gsdt-plan ${N} --findings lists the findings with their ids; add --decline "F2: <the user's words>" for each one the user said no to, and --owner "F3: <the user's words>" where they said how. Only what the user really said. ${oursNote(`/gsd-plan-phase ${N} --reviews`)}` : ''}`);
     }
   }
   if (PLANS !== '' && !names(pd).some((name) => name.startsWith(P + '-') && name.endsWith('UAT.md'))) {

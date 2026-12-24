@@ -283,6 +283,11 @@ export function findMain(p?: string, env?: NodeJS.ProcessEnv): string {
   return '';
 }
 
+/** Who plans a phase before its build: `.gsd.conf` `planner`, the main checkout first (`gsdt` = gsdt-plan, else gsd-core). */
+export function flowPlanner(checkout: string, main: string = findMain(checkout) || checkout): 'gsd' | 'gsdt' {
+  return (confGet(main, 'planner') || confGet(checkout, 'planner')) === 'gsdt' ? 'gsdt' : 'gsd';
+}
+
 /** gsd_conf_get — value of `key = value` in <repo>/.gsd.conf ('' when unset). */
 export function confGet(repo: string, key: string): string {
   const f = `${repo}/.gsd.conf`;

@@ -1,8 +1,8 @@
 // gsdt-plan — EXPERIMENTAL: plan one phase. Code runs the steps, the AI does small bounded jobs with short
 // prompts (src/planner.ts, the engine). This file: the arguments, the inputs, the order of the steps, the
 // checks that need gsd-core, what is written into the repo (all of it or nothing) and the run record.
-// Launcher: bin/gsdt-plan -> src/launch.mjs plan. gsdt-flow-next does not name it: the flow's own planner
-// stays /gsd-plan-phase.
+// Launcher: bin/gsdt-plan -> src/launch.mjs plan. gsdt-flow-next names it only with `planner = gsdt` in
+// .gsd.conf (flowPlanner, src/common.ts); else the flow's planner is /gsd-plan-phase.
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,8 +12,8 @@ import { coreVersion } from '../core.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerPrompt, arrange, askClaude, changedText, checkPlan, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, threatIds, typecheckCmd } from '../planner.ts';
-import type { AiAsk, AiRun, Finding, Item, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
+import { MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerPrompt, arrange, askClaude, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, threatIds, typecheckCmd } from '../planner.ts';
+import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
 import { err } from '../stdio.ts';
@@ -21,7 +21,8 @@ import { gsdVersion } from '../version.ts';
 
 export const HELP = `
 gsdt-plan — EXPERIMENTAL: plan one phase, in its phase-<N>-* worktree, when
-gsdt-flow-next <N> says step=plan (with --replan: step=replan).
+gsdt-flow-next <N> says step=plan (with --replan: step=replan). The flow runs it
+by itself in a project with "planner = gsdt" in .gsd.conf.
 
 Code runs the steps; the AI does small bounded jobs with short prompts:
   1. code collects the inputs (the phase's files, the ids to prove, the facts,
@@ -39,6 +40,11 @@ Usage:
 
   --model <m>       the model for every run (default: what your Claude uses)
   --replan          fold in <P>-REVIEWS.md: the current plans + its findings
+  --findings        only list the findings of <P>-REVIEWS.md with their ids
+  --decline "F2: <the owner's words>"   (--replan) the owner said no to this
+                    finding: the plan leaves it out. Once for each finding
+  --owner "F3: <the owner's words>"     (--replan) how the owner wants it done
+  --ui, --no-ui     has the phase screens? as for gsdt-flow-next
   --dry-run         do everything, but write the plans to a folder outside the
                     repo and change nothing in it
   --record <file>   where the run record (JSON) goes; outside the repo's files
@@ -48,6 +54,7 @@ Usage:
   --repo <dir>      the worktree (default: the current one)
 
 Exit: 0 planned; 1 not planned (nothing was changed, the reason is said);
+3 the plans are written, but gsdt-flow-next still names the same step;
 64 usage.
 `;
 
@@ -59,9 +66,9 @@ const fail = (why: string): never => {
   throw new Failed(why);
 };
 
-type Args = { n: string; model: string; replan: boolean; dry: boolean; record: string; minutes: number; allowKey: boolean; repo: string };
+type Args = { n: string; model: string; replan: boolean; dry: boolean; record: string; minutes: number; allowKey: boolean; repo: string; list: boolean; ui: string[]; owner: OwnerWord[] };
 function parse(argv: string[]): Args {
-  const a: Args = { n: '', model: '', replan: false, dry: false, record: '', minutes: 20, allowKey: false, repo: '' };
+  const a: Args = { n: '', model: '', replan: false, dry: false, record: '', minutes: 20, allowKey: false, repo: '', list: false, ui: [], owner: [] };
   for (let i = 0; i < argv.length; i++) {
     const x = argv[i] as string;
     const val = (): string => {
@@ -71,6 +78,15 @@ function parse(argv: string[]): Args {
     };
     if (x === '--model') a.model = val();
     else if (x === '--replan') a.replan = true;
+    else if (x === '--findings') a.list = true;
+    else if (x === '--ui' || x === '--no-ui') a.ui = [x];
+    else if (x === '--decline' || x === '--owner') {
+      const v = val();
+      const m = /^\s*(F\d+)\s*:\s*(\S[\s\S]*)$/i.exec(v) ?? usage(`${x} ${v}: write it as "${/^\s*F\d+/i.exec(v)?.[0].trim() ?? 'F1'}: <their words>" (gsdt-plan <N> --findings lists the ids)`);
+      const finding = (m[1] as string).toUpperCase();
+      if (a.owner.some((o) => o.finding === finding)) usage(`${finding} is answered twice (--owner, --decline)`);
+      a.owner.push({ finding, declined: x === '--decline', words: (m[2] as string).trim().replace(/\s+/g, ' ') });
+    }
     else if (x === '--dry-run') a.dry = true;
     else if (x === '--record') a.record = path.resolve(val());
     else if (x === '--timeout') {
@@ -82,13 +98,14 @@ function parse(argv: string[]): Args {
     else if (a.n === '') a.n = x;
     else usage(`one phase at a time: ${x}`);
   }
+  if (a.owner.length > 0 && !a.replan) usage('--owner and --decline answer the review: they need --replan');
   if (a.model.startsWith('-')) usage(`--model: not a model name: ${a.model}`);
   return a;
 }
 
 /** The step gsdt-flow-next names now ('' = it gave none, with its words). */
-function flowStep(top: string, n: string): { step: string; words: string } {
-  const [cmd, args] = selfArgv('flow-next', [n]);
+function flowStep(top: string, n: string, ui: string[]): { step: string; words: string } {
+  const [cmd, args] = selfArgv('flow-next', [n, ...ui]);
   const r = sh(cmd, args, { cwd: top, env: { ...process.env, GSDT_FLOW_FRESH: '0' } });
   return { step: /^step=(.*)$/m.exec(r.stdout)?.[1] ?? '', words: chomp(r.stderr || r.stdout) };
 }
@@ -149,7 +166,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
   let ledger: RenderMeta['ledger'] = null;
   if (a.replan) {
     findings = reviewFindings(text('REVIEWS.md'));
-    ledger = { sha: lastCommit(top, `${rel}/${P}-REVIEWS.md`) || 'not committed', findings };
+    ledger = { sha: lastCommit(top, `${rel}/${P}-REVIEWS.md`) || 'not committed', findings, owner: a.owner };
   }
   const tdd = workflowFlag(top, 'tdd_mode') === 'true';
   const security = workflowFlag(top, 'security_enforcement') !== 'false';
@@ -157,7 +174,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
   const context = ['.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/STATE.md'].filter(has).concat(read.filter((f) => f.startsWith('.planning/')));
   const prompt = plannerPrompt({
     n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd,
-    replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, findings } : null,
+    replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, findings, owner: a.owner } : null,
   });
   return {
     place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
@@ -166,7 +183,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
       agreedPackages: [readText(`${top}/.planning/STACK-CHOICE.md`), text('SPEC.md'), text('CONTEXT.md')].join('\n'),
       ledger, oldLedgers: Object.fromEntries(planNames.map((f) => [f, ledgerOf(readText(`${pd}/${f}`))])),
     },
-    ctx: { items, tdd, security, ask: findings.map((f) => f.id), pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts },
+    ctx: { items, tdd, security, ask: findings.map((f) => f.id), declined: a.owner.filter((o) => o.declined).map((o) => o.finding), pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts },
   };
 }
 
@@ -296,7 +313,7 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
     if (isFile(`${top}/.planning/STATE.md`)) must('state.planned-phase', ['query', 'state.planned-phase', '--phase', P, '--name', inp.title, '--plans', String(files.size)]);
     must('roadmap.annotate-dependencies', ['query', 'roadmap.annotate-dependencies', P]);
     if (!a.replan) {
-      const f = flowStep(top, n);
+      const f = flowStep(top, n, a.ui);
       if (f.step !== 'review') fail(`the plans are written, but gsdt-flow-next ${n} says ${f.step === '' ? f.words : `step=${f.step}`}, not step=review`);
     }
     const dirty = (f: string): boolean => git(top, ['status', '--porcelain', '--', f]).stdout !== '';
@@ -318,13 +335,23 @@ const TRIES = 2;
 async function plan(a: Args): Promise<number> {
   const pl = phasePlace(C, a.repo, a.n, '<N>');
   const { top, pd, p: P, n } = pl;
+  if (a.list || a.owner.length > 0) {
+    const review = readText(`${pd}/${P}-REVIEWS.md`);
+    if (review === '') die(`there is no ${P}-REVIEWS.md`);
+    const found = reviewFindings(review);
+    if (a.list) {
+      say(findingList(found));
+      return 0;
+    }
+    for (const o of a.owner) if (!found.some((f) => f.id === o.finding)) usage(`${P}-REVIEWS.md has no finding ${o.finding} (gsdt-plan ${n} --findings lists them)`);
+  }
   if (a.record !== '' && insideRepo(top, a.record)) usage(`--record: ${a.record} is inside the repo; name a file outside it`);
   if ((process.env.ANTHROPIC_API_KEY ?? '') !== '' && !a.allowKey) die('ANTHROPIC_API_KEY is set, so every run would be billed to that key. Unset it, or say --allow-api-key');
   const program = gsdCli();
   if (program === null) return die(cliMissing());
   const gsd = gsdRunner(program, top);
   const want = a.replan ? 'replan' : 'plan';
-  const f0 = flowStep(top, n);
+  const f0 = flowStep(top, n, a.ui);
   if (f0.step !== want) die(f0.step === '' ? `gsdt-flow-next ${n} gives no step: ${f0.words}` : `gsdt-flow-next ${n} says step=${f0.step}, not step=${want}${f0.step === 'replan' ? ' (add --replan)' : ''}`);
   const names = readdirSync(pd);
   const plansNow = names.filter((f) => PLAN_RE(P).test(f));
@@ -338,7 +365,7 @@ async function plan(a: Args): Promise<number> {
   const recordFile = a.record !== '' ? a.record : path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-${started.toISOString().replace(/[:.]/g, '-')}.json`);
   const record: Json & { runs: AiRun[]; critic: Json[]; critic_checked: Partial<Record<Reader, unknown[]>> } = {
     schema: 2, command: 'gsdt-plan', toolkit: gsdVersion(), phase: P, mode: a.replan ? 'replan' : 'plan', dry_run: a.dry, model_asked: a.model === '' ? 'default' : a.model,
-    head: chomp(git(top, ['rev-parse', 'HEAD']).stdout), started: started.toISOString(), ended: null, seconds: null, outcome: 'running', reason: '', runs: [], totals: null, ordered: [], critic: [], critic_checked: {}, answers: [], plans: [], commit: '',
+    head: chomp(git(top, ['rev-parse', 'HEAD']).stdout), started: started.toISOString(), ended: null, seconds: null, outcome: 'running', reason: '', runs: [], totals: null, ordered: [], critic: [], critic_checked: {}, answers: [], owner: a.owner, plans: [], commit: '',
   };
   const save = (): void => {
     const sum = <T extends number>(xs: (T | 'unknown')[]): number | 'unknown' => (xs.includes('unknown') ? 'unknown' : Math.round((xs as number[]).reduce((s, x) => s + x, 0) * 1e6) / 1e6);
@@ -510,12 +537,12 @@ async function plan(a: Args): Promise<number> {
       return 0;
     }
     record.commit = land(inp, done.data, done.files, a, gsd);
-    const next = flowStep(top, n);
-    if (record.commit === 'committed' && (next.step === 'plan' || next.step === 'replan')) {
-      const why = `the plans are committed, but gsdt-flow-next ${n} still says step=${next.step}`;
+    const next = flowStep(top, n, a.ui);
+    if (next.step === want) {
+      const why = `the plans are written (${String(record.commit)}), but gsdt-flow-next ${n} still says step=${next.step}`;
       close('planned-but-open', why);
       err(`✖ gsdt-plan: ${why}\n  record: ${recordFile}\n`);
-      return 1;
+      return 3;
     }
     close('planned');
     say(`✔ ${done.files.size} plan(s) ${String(record.commit)}: ${[...done.files.keys()].join(', ')}`);

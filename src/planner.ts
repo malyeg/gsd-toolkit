@@ -41,6 +41,8 @@ export type PlanData = {
   shape?: string[];
 };
 export type Finding = { id: string; severity: string; text: string };
+/** what the owner said to a finding of the review: leave it out, or how to do it */
+export type OwnerWord = { finding: string; declined: boolean; words: string };
 
 const S = { type: 'string' } as const;
 const list = (items: unknown): object => ({ type: 'array', items });
@@ -555,6 +557,8 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   ask: string[];
   /** the plan the findings were about: a finding that is real must change it */
   before?: PlanData;
+  /** the findings the owner said no to */
+  declined?: string[];
   /** the findings that `before` belongs to; not given = all of `ask` (older ones changed the plan earlier) */
   fresh?: string[];
 };
@@ -745,6 +749,7 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     const a = d.answers.find((x) => x.finding === f);
     const before = c.before !== undefined && (c.fresh ?? c.ask).includes(f) ? c.before : null;
     if (a === undefined) bad(`finding ${f} has no answer`);
+    else if (a.real && c.declined?.includes(f)) bad(`finding ${f}: the owner declined it: real is false, and the plan changes nothing for it`);
     else if (a.real && !known(a.task)) {
       if (before === null ? c.before === undefined : !before.plans.some((p) => p.tasks.some((t) => t.id === a.task))) bad(`finding ${f} is real: name the task that handles it`);
     } else if (!a.real && a.how.length < 10) bad(`finding ${f}: say why it is not real`);
@@ -765,7 +770,7 @@ export type RenderMeta = {
   /** the text of what the owner agreed (the stack, the spec): a package named there needs no new yes */
   agreedPackages: string;
   /** a replan: the commit of REVIEWS.md and its findings */
-  ledger: { sha: string; findings: Finding[] } | null;
+  ledger: { sha: string; findings: Finding[]; owner?: OwnerWord[] } | null;
   /** the ledger section each old plan file had */
   oldLedgers: Record<string, string>;
 };
@@ -799,11 +804,12 @@ function renderLedger(d: PlanData, p: OnePlan, meta: RenderMeta, file: string): 
   if (mine.length === 0) return old;
   const round = 1 + Math.max(0, ...[...old.matchAll(/^### Round (\d+)/gm)].map((m) => Number(m[1])));
   const short = (f: Finding): string => `${f.id}: ${f.text.length > 220 ? `${f.text.slice(0, 220)}…` : f.text}`;
+  const no = (f: Finding): string => meta.ledger?.owner?.find((o) => o.declined && o.finding === f.id)?.words ?? '';
   const yes = mine.filter((x) => x.a.real), noes = mine.filter((x) => !x.a.real);
   return [
     old === '' ? '## Review Dispositions Ledger' : old.trimEnd(), '', `### Round ${round} — ${meta.ledger.sha}`,
     ...(yes.length > 0 ? ['', '### Review Feedback Addressed', table(['Concern', 'Severity', 'How Addressed'], yes.map((x) => [short(x.f), x.f.severity || 'not rated', `${taskWords(x.a.task)}: ${x.a.how}`]))] : []),
-    ...(noes.length > 0 ? ['', '### Review Feedback Deferred', table(['Concern', 'Reason'], noes.map((x) => [short(x.f), x.a.how]))] : []),
+    ...(noes.length > 0 ? ['', '### Review Feedback Deferred', table(['Concern', 'Reason'], noes.map((x) => [short(x.f), no(x.f) !== '' ? `Owner: ${no(x.f)}` : x.a.how]))] : []),
   ].join('\n');
 }
 
@@ -955,7 +961,7 @@ export type PromptInput = {
   n: string; title: string; roadmap: string; read: string[]; reference: string[]; items: Item[]; facts: string[];
   /** the pages of the layout */
   pages?: string[]; files: string[]; testCmd: string; typecheck: string; proven: string[]; tdd: boolean;
-  replan: { plans: string[]; reviews: string; findings: Finding[] } | null;
+  replan: { plans: string[]; reviews: string; findings: Finding[]; owner?: OwnerWord[] } | null;
 };
 
 /** The plan files as the readers read them: without the parts that only tell the builder which files to load. */
@@ -978,7 +984,8 @@ export function fileList(files: string[], max = 250): string {
 }
 
 const bullets = (xs: string[]): string => xs.map((x) => `- ${x}`).join('\n');
-const findingList = (fs: Finding[]): string => fs.map((f) => `${f.id}${f.severity !== '' ? ` (${f.severity})` : ''}: ${f.text}`).join('\n');
+const ownerPart = (ws: OwnerWord[]): string => (ws.length === 0 ? '' : `\nThe owner decided these. That wins over the review, over the rule above and over your own view:\n${ws.map((w) => (w.declined ? `${w.finding}: no, leave it out. "${w.words}" Answer it with real false and change nothing for it.` : `${w.finding}: "${w.words}"`)).join('\n')}\n`);
+export const findingList = (fs: Finding[]): string => fs.map((f) => `${f.id}${f.severity !== '' ? ` (${f.severity})` : ''}: ${f.text}`).join('\n');
 
 export function plannerPrompt(o: PromptInput): string {
   const own = new Set(['example', 'decision', 'walk']);
@@ -996,7 +1003,7 @@ ${itemLines.length > 0 ? itemLines.join('\n') : 'none: the phase has no ids; pro
 ${o.replan === null ? '' : `
 This is a second round. The current plans: ${o.replan.plans.join(', ')}. An independent review is in ${o.replan.reviews}. Check each finding in the code and against the spec, never take it on trust. Real or partly real: change the plan. Wrong: say why. Answer every one in \`answers\`; keep what was good, and return the whole new plan. The findings:
 ${findingList(o.replan.findings)}
-`}
+${ownerPart(o.replan.owner ?? [])}`}
 How to plan:
 1. The simplest plan that fully meets the spec. Reuse what the code has. No layer, option, file or package the spec does not need. One plan with 1 to 3 tasks is right for most phases; a second plan only for more work than that, or for parts that can be built side by side. At most ${MAX.tasks} tasks a plan and ${MAX.files} files a task. Join steps that touch the same files. The workflow itself keeps .planning/phases/, ROADMAP.md, STATE.md and REQUIREMENTS.md: never in \`files\`.
 2. Facts, not guesses: open every file you name; check each function, signature, field, script, message and path in the code. The first task goes end to end through a thin slice when the change crosses layers.
