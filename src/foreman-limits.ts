@@ -37,8 +37,9 @@ export function jobSettings(o: { main: string; wt: string; gitDir: string; secre
       network: { strictAllowlist: true, allowedDomains: o.hosts, allowLocalBinding: true },
     },
     permissions: {
-      // the file tools are not in the sandbox: `//` is an absolute path in these rules
-      deny: [...o.secrets.map((f) => `Read(/${f})`), `Edit(/${o.wt}/.claude/**)`, `Edit(/${o.gitDir}/**)`, 'WebFetch', 'WebSearch'],
+      // the file tools are not in the sandbox: `//` is an absolute path in these rules. An Edit deny counts for
+      // shell commands too, so none on the Git folder (a commit writes there); the last line keeps the tools out.
+      deny: [...o.secrets.map((f) => `Read(/${f})`), `Edit(/${o.wt}/.claude/**)`, 'WebFetch', 'WebSearch'],
       allow: ['Skill', 'Agent', 'Edit', 'Write'],
       blockWritesOutsideWorkingDirectories: true,
     },

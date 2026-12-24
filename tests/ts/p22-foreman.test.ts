@@ -212,6 +212,8 @@ test('jobSettings: the sandbox fails closed, hooks are off, each secret is refus
   }
   assert.ok(s.sandbox.filesystem.denyWrite.includes('/m/.git/hooks'));
   assert.ok(s.permissions.deny.includes('Edit(//w/.claude/**)'));
+  // an Edit deny counts for shell commands too: on the Git folder it would stop every commit
+  assert.ok(!s.permissions.deny.some((d) => d.startsWith('Edit(//m/.git')));
 });
 
 test('cleanEnv: what a program needs and nothing else; a key or a token never', () => {

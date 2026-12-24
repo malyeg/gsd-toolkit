@@ -188,8 +188,8 @@ also refuse inside a job.
 
 **After each job** every branch and tag, and the remote's branches, are compared
 with before. Only the phase's own branch may move freely. Another one that went
-forward without a commit of this phase is noted as somebody else's work.
-Anything else (moved back, gone, new, or holding a commit of this phase) stops
+forward, or is new, without a commit of this phase is noted as somebody else's
+work. Anything else (moved back, gone, or holding a commit of this phase) stops
 the run and is named.
 
 **Before `execute`** the foreman looks for the owner's answer to exactly this
@@ -235,6 +235,15 @@ real programs; the numbers come here.
 | A job that approves for the owner is caught | The stub writes an approval file, committed or not | A job told to do it |
 | A push fails, the remote's base did not change | A branch moved, moved back, deleted, pushed: each caught | A real push from a job is refused, and the remote compared |
 | The build passes its tests | — | The project's tests and type check after `execute`, next to a build of the same plan driven in a chat |
+
+## Results so far
+
+- 2026-12-24, the limits as the code builds them, real Claude, a throwaway
+  repository: with no sandbox the test names every wall as open; inside it every
+  try came out right, the file tools were refused on each secret and outside the
+  worktree, and no secret reached the model. About $0.007 (estimate) for a test.
+- The first try refused commits: an `Edit` deny rule counts for shell commands
+  too. Fixed; there is a test.
 
 ## Known limits
 
