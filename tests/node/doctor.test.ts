@@ -516,6 +516,15 @@ describe('T094: the set reviewer is also a builder (a warning)', () => {
       });
     }
   });
+  it('every key in the table of docs/providers.md → no T017', () => {
+    const keys = read(path.join(PKG, 'docs/providers.md')).split('\n').filter((l) => l.startsWith('| `')).flatMap((l) => [...(l.split('|')[1] ?? '').matchAll(/`([a-z_]+)`/g)].map((m) => m[1] ?? ''));
+    assert.ok(keys.includes('foreman_check') && keys.includes('base'), keys.join(' '));
+    const has = read(path.join(R, '.gsd.conf'));
+    withConf(keys.filter((k) => !new RegExp(`^${k} *=`, 'm').test(has)).map((k) => `${k} = x\n`).join(''), () => {
+      json(R);
+      assert.equal(/unknown \.gsd\.conf key\(s\):[^—]*/.exec(OUT)?.[0], undefined);
+    });
+  });
   it('codex_exec_model that is not one model id → T059, a warning only; a model id or default → none, and no T017', () => {
     withConf('codex_exec_model = -m x\n', () => {
       json(R);
