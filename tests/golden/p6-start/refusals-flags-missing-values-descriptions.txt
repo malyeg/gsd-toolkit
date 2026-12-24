@@ -657,6 +657,8 @@ OPTIONS
   --launch        open the session with the configured provider. The default:
                   in a terminal the session opens in the worktree. With no
                   terminal (a script, an agent's shell) the command is printed.
+  --take-over     free a worktree whose session was left open and is not working
+                  (one writer for each worktree; in your own terminal only)
   --no-launch     print the 'cd … && <agent> …' command instead of opening it
   --no-push       skip pull/push (no-remote or offline workflows): a new phase
                   then starts from the newest base this clone already has

@@ -71,7 +71,7 @@ import type { Supervisor } from '../stdio.ts';
 import { freshRestart, freshSettings, removeRecord, worktreeNotes, writeRecord } from '../flow-fresh.ts';
 import { codexHooksMissing, codexNotifyMissing } from '../hook-paths.ts';
 import { noteById, removeNote } from '../sessions.ts';
-import { startOpened, startTakes } from '../writer-lock.ts';
+import { startOpened, startTakes, takeOver } from '../writer-lock.ts';
 import { WORKFLOW_CONFIG, ensureTddMode, validateTddConfig } from '../workflow-config.ts';
 import { flowNext } from './flow-next.ts';
 import { updateNotice } from '../version.ts';
@@ -132,6 +132,8 @@ OPTIONS
   --launch        open the session with the configured provider. The default:
                   in a terminal the session opens in the worktree. With no
                   terminal (a script, an agent's shell) the command is printed.
+  --take-over     free a worktree whose session was left open and is not working
+                  (one writer for each worktree; in your own terminal only)
   --no-launch     print the 'cd … && <agent> …' command instead of opening it
   --no-push       skip pull/push (no-remote or offline workflows): a new phase
                   then starts from the newest base this clone already has
@@ -292,6 +294,7 @@ function run(argv: string[]): number | Promise<number> {
   let MODEL_CLI = '';
   let LAUNCH = true; // open the session (in a terminal); --no-launch prints it
   let LAUNCH_ASKED = false; // --launch/--agent named: a missing executable is an error
+  let TAKE_OVER = false; // the owner frees a worktree whose session was left open
   let FORCE_NOLAUNCH = false;
   let START_MODE_CLI = '';
   let AUTO = false;
@@ -382,6 +385,10 @@ function run(argv: string[]): number | Promise<number> {
         break;
       case '--launch':
         LAUNCH_ASKED = true;
+        i++;
+        break;
+      case '--take-over':
+        TAKE_OVER = true;
         i++;
         break;
       case '--no-launch':
@@ -991,7 +998,7 @@ function run(argv: string[]): number | Promise<number> {
   // one writer for each worktree: taken before an existing one is changed (src/writer-lock.ts)
   const attached = phaseBranch(MAIN, N) === '' ? '' : worktreeOf(MAIN, phaseBranch(MAIN, N));
   const held = attached !== '' && isDir(attached);
-  const busyBefore = held ? startTakes(attached, N) : '';
+  const busyBefore = held ? (TAKE_OVER ? takeOver(attached) : '') || startTakes(attached, N) : '';
   if (busyBefore !== '') die(busyBefore);
   if (SLUG !== '') wtArgs.push(SLUG);
   const wt = spawnSync(...selfArgv('wt-new', wtArgs, PKG), {

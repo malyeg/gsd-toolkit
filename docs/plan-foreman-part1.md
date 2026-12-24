@@ -111,6 +111,11 @@ it. It is held while the holder or any of those lives.
 - The guard refuses the phase commands of another session. `gsdt-wt-new` on an
   existing worktree, `gsdt-finish` and `gsdt-wt-finish` refuse while another
   holds it; the session that holds it may finish.
+- A refusal says who holds it, since when, its process and what to do. For a
+  session that was left open the owner has `gsdt-start -p <N> --take-over`, in
+  their own terminal: not while that session works, not from a session or a job,
+  and never against the foreman.
+- Whether work by hand stays this strict is the owner's decision before a merge.
 - Not covered, and said so in the docs: a session that edits files without any
   of these commands, and one whose own sandbox cannot write the lock.
 
@@ -250,6 +255,8 @@ real programs; the numbers come here.
 - A helper that cuts all its ties between two looks cannot be found on macOS.
 - A job can move other local branches. They are compared after each job and the
   phase stops on a change; it is not prevented.
+- A Codex thread holds the worktree only while it works or waits for an answer:
+  after `/new` the old one cannot be told from a second window.
 - No browser in a job: open for part 2.
 - Without a settings folder it can write, `gsdt-start` works as before, with no
   lock. The foreman refuses.

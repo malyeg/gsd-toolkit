@@ -8,7 +8,8 @@ import path from 'node:path';
 import { procOf, psTable } from './ai-run.ts';
 import type { Proc, PsRow } from './ai-run.ts';
 import { sleepMs } from './common.ts';
-import { noteById, pidAlive, sessionsDir } from './sessions.ts';
+import { allNotes, noteById, pidAlive, sessionsDir } from './sessions.ts';
+import type { SessionNote } from './sessions.ts';
 import { normalizePath } from './spawn.ts';
 
 export type WriterKind = 'foreman' | 'start' | 'session';
@@ -45,14 +46,21 @@ export function readWriter(top: string, env: NodeJS.ProcessEnv = process.env): W
 /** the same process, living; where `ps` cannot be asked (Windows, inside a sandbox) its id has to do */
 const lives = (p: Proc, rows: PsRow[] | null): boolean => (rows === null ? pidAlive(p.pid) === true : rows.some((r) => r.pid === p.pid && r.start === p.start));
 
+const BUSY = new Set(['working', 'background', 'asking', 'waiting']);
+/** the notes of the sessions behind a holder: its own process, or what it opened */
+const notesOf = (w: Writer, env: NodeJS.ProcessEnv): SessionNote[] =>
+  allNotes(env).filter((n) => (w.thread !== '' && n.id === w.thread) || (n.pid > 1 && [w.holder, ...w.helpers].some((p) => p?.pid === n.pid)));
+
 export function writerLives(w: Writer, env: NodeJS.ProcessEnv = process.env, rows: PsRow[] | null = psTable()): boolean {
   if (w.holder !== null && lives(w.holder, rows)) return true;
-  if (w.thread !== '' && noteById(w.thread, env) !== null) return true;
+  // a Codex thread left behind by /new keeps its note: only one that works, or waits for an answer, holds
+  if (w.thread !== '' && BUSY.has(noteById(w.thread, env)?.state ?? '')) return true;
   return w.helpers.some((h) => lives(h, rows));
 }
 
-export function writerWords(w: Writer, rows: PsRow[] | null = psTable()): string {
-  const who = w.kind === 'foreman' ? 'gsdt-foreman' : w.kind === 'start' ? 'a session opened by gsdt-start' : 'a session';
+export function writerWords(w: Writer, rows: PsRow[] | null = psTable(), env: NodeJS.ProcessEnv = process.env): string {
+  const title = notesOf(w, env).find((n) => n.title !== '')?.title ?? '';
+  const who = w.kind === 'foreman' ? 'gsdt-foreman' : `${w.kind === 'start' ? 'a session opened by gsdt-start' : 'a session'}${title === '' ? '' : ` ("${title}")`}`;
   const alive = w.holder !== null && lives(w.holder, rows) ? [w.holder] : w.helpers.filter((h) => lives(h, rows));
   const id = w.thread !== '' ? `Codex thread ${w.thread}` : alive.length > 0 ? `${alive[0] === w.holder ? 'process' : 'it ended, but what it started still runs: process'} ${alive.map((p) => p.pid).join(', ')}` : 'ended';
   return `${who} works in this worktree since ${w.since} (${id})`;
@@ -74,7 +82,7 @@ export function takeWriter(top: string, ask: WriterAsk, env: NodeJS.ProcessEnv =
       }
       const old = readWriter(top, env);
       const rows = psTable();
-      if (old !== null && writerLives(old, env, rows)) return { ok: false, why: writerWords(old, rows) };
+      if (old !== null && writerLives(old, env, rows)) return { ok: false, why: writerWords(old, rows, env) };
       clearDead(top, file, env);
     }
     return { ok: false, why: `the lock ${file} could not be taken` };
@@ -132,12 +140,28 @@ function sessionOf(env: NodeJS.ProcessEnv): WriterAsk | null {
 const ours = (w: Writer, env: NodeJS.ProcessEnv, me: WriterAsk | null): boolean =>
   env[WRITER_ENV] === w.token || (me !== null && ((me.holder !== null && w.holder?.pid === me.holder.pid) || (me.thread !== undefined && me.thread !== '' && me.thread === w.thread)));
 
+const advice = (w: Writer): string => (w.kind === 'foreman' ? 'Wait until it ends, or stop it with Ctrl-C in its window'
+  : `Close that session, or go on there. Left open and not working: gsdt-start -p ${w.phase} --take-over, in your own terminal`);
+
+/** gsdt-start --take-over: the owner frees a worktree whose session was left open. '' = free now, else why not. */
+export function takeOver(top: string, env: NodeJS.ProcessEnv = process.env): string {
+  if ((env.GSDT_JOB ?? '') !== '') return 'this is a job of the foreman: only the owner takes a worktree over';
+  if (sessionOf(env) !== null || (env.CLAUDECODE ?? '') !== '') return '--take-over is for the owner: run it in your own terminal, not inside a session';
+  const w = readWriter(top, env);
+  if (w === null || !writerLives(w, env)) return '';
+  const words = writerWords(w, undefined, env);
+  if (w.kind === 'foreman') return `${words}. ${advice(w)}`;
+  if (notesOf(w, env).some((n) => n.state === 'working' || n.state === 'background')) return `${words}, and it is working right now. Wait, or stop it there first`;
+  releaseWriter(top, w.token, env);
+  return '';
+}
+
 /** Why this command may not write in the worktree: another one holds it. '' = free, or it is ours. */
 export function writerProblem(top: string, env: NodeJS.ProcessEnv = process.env): string {
   const w = readWriter(top, env);
   if (w === null || ours(w, env, sessionOf(env))) return '';
   const rows = psTable();
-  return writerLives(w, env, rows) ? `${writerWords(w, rows)}. Two writers in one worktree overwrite each other: wait until it ends, or stop it first` : '';
+  return writerLives(w, env, rows) ? `${writerWords(w, rows, env)}. Two writers in one worktree overwrite each other. ${advice(w)}` : '';
 }
 
 /**

@@ -187,3 +187,66 @@ test('the guard blocks a phase command of another session while the foreman hold
     w.end();
   }
 });
+
+/** a session's note, as the hooks write it */
+const noteOf = (w: { root: string; main: string; wt: string }, id: string, o: Record<string, unknown>): void => {
+  mkdirSync(`${w.root}/config/gsd/sessions`, { recursive: true });
+  writeFileSync(`${w.root}/config/gsd/sessions/${id}.json`, JSON.stringify({ id, title: 'my chat', main: w.main, top: w.wt, cwd: w.wt, state: 'idle', since: Date.now(), updated: Date.now(), pid: 0, provider: 'claude', ...o }));
+};
+
+test('what runs under the holder passes: a command it started in the background, and a Codex window after /new', { skip }, () => {
+  const w = world();
+  const c = world();
+  try {
+    const s = { CLAUDE_PID: String(w.live().pid), CLAUDECODE: '1' };
+    assert.equal(run(w, 'flow-next', ['1'], s).rc, 0);
+    // a program of the session that asks gsdt-flow-next itself (gsdt-plan), two processes further down
+    const deep = spawnSync('sh', ['-c', `(sh -c '"${process.execPath}" "${PKG}/src/launch.mjs" flow-next 1; echo rc=$?') & wait`], { cwd: w.wt, env: { ...w.env, ...s }, encoding: 'utf8' });
+    assert.match(deep.stdout, /rc=0/, deep.stderr);
+    noteOf(c, 'old', { provider: 'codex', state: 'working' });
+    noteOf(c, 'new', { provider: 'codex', state: 'working' });
+    assert.equal(run(c, 'flow-next', ['1'], { CODEX_THREAD_ID: 'old' }).rc, 0);
+    noteOf(c, 'old', { provider: 'codex', state: 'idle' });
+    assert.equal(run(c, 'flow-next', ['1'], { CODEX_THREAD_ID: 'new' }).rc, 0, 'a thread that is not working holds nothing: /new leaves it behind');
+  } finally {
+    w.end();
+    c.end();
+  }
+});
+
+test('the refusal names the session, since when, its process, and what to do; the other provider gets the same words', { skip }, () => {
+  const w = world();
+  try {
+    const me = w.live();
+    noteOf(w, 's1', { pid: me.pid });
+    assert.equal(run(w, 'flow-next', ['1'], { CLAUDE_PID: String(me.pid), CLAUDECODE: '1' }).rc, 0);
+    const r = run({ wt: w.main, env: w.env }, 'start', ['-p', '1', '--provider', 'codex', '--no-launch']);
+    assert.equal(r.rc, 1, r.out);
+    for (const re of [/"my chat"/, /since \d{4}-/, new RegExp(`process ${me.pid}`), /Close that session/, /gsdt-start -p 1 --take-over/]) assert.match(r.err, re);
+    assert.doesNotMatch(r.err, /\n\s+at /);
+  } finally {
+    w.end();
+  }
+});
+
+test('--take-over: the owner takes a session left open; not a working one, not the foreman, not from a session or a job', { skip }, () => {
+  const w = world();
+  try {
+    const me = w.live();
+    const over = (extra: NodeJS.ProcessEnv = {}): { rc: number | null; out: string; err: string } => run({ wt: w.main, env: w.env }, 'start', ['-p', '1', '--take-over', '--no-launch'], extra);
+    assert.equal(run(w, 'flow-next', ['1'], { CLAUDE_PID: String(me.pid), CLAUDECODE: '1' }).rc, 0);
+    noteOf(w, 's1', { pid: me.pid, state: 'working' });
+    const busy = over();
+    assert.match(busy.err, /is working right now/, JSON.stringify([busy, readWriter(w.wt, w.env)]));
+    noteOf(w, 's1', { pid: me.pid, state: 'idle' });
+    assert.match(over({ GSDT_JOB: 'j1' }).err, /only the owner/);
+    assert.match(over({ CLAUDE_PID: String(w.live().pid), CLAUDECODE: '1' }).err, /own terminal/);
+    const r = over();
+    assert.equal(r.rc, 0, r.err);
+    assert.equal(readWriter(w.wt, w.env), null, 'only printed the command: nothing is held');
+    assert.ok(takeWriter(w.wt, { kind: 'foreman', phase: '1', holder: procOf(w.live().pid as number) }, w.env).ok);
+    assert.match(over().err, /Ctrl-C/);
+  } finally {
+    w.end();
+  }
+});
