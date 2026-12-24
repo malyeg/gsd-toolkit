@@ -60,6 +60,7 @@ export const BOARD_PAGE = `<!DOCTYPE html>
   .ask { background: var(--card); border: 1px solid color-mix(in srgb, var(--you) 45%, transparent); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
   .ask h3 { margin: 0 0 6px; font-size: 14px; color: var(--you); }
   .ask .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 10px; }
+  .ask legend { padding: 0; }
   .ask fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   .ask label.choice { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
   .ask label.choice:has(input:checked) { border-color: var(--work); background: var(--work-bg); }
