@@ -487,12 +487,14 @@ Seven findings, all real, each with a test that failed first:
 | The owner's words at a stuck replan were lost | They go to `gsdt-plan` |
 | A job could make an `.env` file in a subfolder | Refused by name; what gets through stops the run |
 
-Two more came from tests that failed now and then on GitHub, and both were bugs:
+Three more came from tests that failed now and then, and all were bugs:
 - On Linux `ps` says the start time up to a second too early, so a helper left from a
   job's first second was taken for older than the job. The time comes from `/proc` now.
   Helpers that a desktop's own `systemd` takes in are looked at too.
 - `gsdt-start` wrote the lock before it listened for signals: a stop in that moment
   ended the launcher and left the session running.
+- A killed program that its parent has not fetched yet (a zombie) counted as living, so
+  a foreman started right after was refused. It counts as ended now.
 
 Its confirm round ended with NOT OK. What it named was worked in afterwards, each with
 a test; there was no third round by Codex:

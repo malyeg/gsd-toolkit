@@ -61,10 +61,11 @@ export function startProgram(o: ProgramAsk): Program {
 export type Proc = { pid: number; start: string };
 export type PsRow = Proc & { ppid: number; pgid: number };
 
+/** Zombies are left out, here and in parseStat: dead, only not fetched by their parent. They write nothing and hold nothing. */
 export function parsePs(text: string): PsRow[] {
   return text.split('\n').flatMap((l) => {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S.*?)\s*$/.exec(l);
-    return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), start: m[4] as string }] : [];
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([A-Za-z]\S*)\s+(\S.*?)\s*$/.exec(l);
+    return m && !m[4]?.startsWith('Z') ? [{ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), start: m[5] as string }] : [];
   });
 }
 
@@ -74,7 +75,7 @@ const HZ = 100; // USER_HZ, the unit of /proc on every Linux that Node runs on
 export function parseStat(text: string, boot: string): PsRow | null {
   const at = text.lastIndexOf(')'), f = text.slice(at + 2).split(' '); // the name before it may hold anything
   const [pid, ppid, pgid, ticks] = [Number.parseInt(text, 10), Number(f[1]), Number(f[2]), Number(f[19])];
-  return at < 0 || ![pid, ppid, pgid, ticks].every((x) => Number.isInteger(x)) ? null : { pid, ppid, pgid, start: `${ticks}@${boot}` };
+  return at < 0 || f[0] === 'Z' || ![pid, ppid, pgid, ticks].every((x) => Number.isInteger(x)) ? null : { pid, ppid, pgid, start: `${ticks}@${boot}` };
 }
 function procTable(): PsRow[] | null {
   try {
@@ -100,7 +101,7 @@ function startedAt(p: Proc): number {
 export function psTable(): PsRow[] | null {
   if (WIN) return null;
   if (process.platform === 'linux') return procTable();
-  const r = spawnSyncX('ps', ['-axo', 'pid=,ppid=,pgid=,lstart='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, maxBuffer: 1 << 26 });
+  const r = spawnSyncX('ps', ['-axo', 'pid=,ppid=,pgid=,stat=,lstart='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, maxBuffer: 1 << 26 });
   return r.error || r.status !== 0 ? null : parsePs(r.stdout);
 }
 

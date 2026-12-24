@@ -29,7 +29,7 @@ const tmp = (): string => realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-p22
 // ── starting and stopping a program (src/ai-run.ts) ─────────────────────────
 
 test('ps rows: pid, parent, group and start time; a line that is none is left out', () => {
-  const rows = parsePs('  12     1    12 Thu Dec 24 11:08:14 2026\n   13    12    13 Thu 24 Dec 11:08:15 2026\nnonsense\n');
+  const rows = parsePs('  12     1    12 Ss   Thu Dec 24 11:08:14 2026\n   13    12    13 S+ Thu 24 Dec 11:08:15 2026\n   14    12    13 Z+ Thu 24 Dec 11:08:15 2026\nnonsense\n');
   assert.deepEqual(rows, [{ pid: 12, ppid: 1, pgid: 12, start: 'Thu Dec 24 11:08:14 2026' }, { pid: 13, ppid: 12, pgid: 13, start: 'Thu 24 Dec 11:08:15 2026' }]);
 });
 
@@ -37,6 +37,7 @@ test('parseStat: a Linux process, whatever its name holds; its start is the coun
   const text = '4242 (a) b (c) S 7 4200 4200 0 -1 4194304 1 0 0 0 0 0 0 0 20 0 1 0 123456 1 1 1\n';
   assert.deepEqual(parseStat(text, 'ab12'), { pid: 4242, ppid: 7, pgid: 4200, start: '123456@ab12' });
   assert.equal(parseStat('', 'ab12'), null);
+  assert.equal(parseStat(text.replace(' S ', ' Z '), 'ab12'), null, 'dead');
 });
 
 test('childrenOf: children of children, and everything in the group, never the root itself', () => {
@@ -49,6 +50,19 @@ test('a process is the same one only with the same start time', { skip: !POSIX }
   assert.ok(me !== null);
   assert.equal(procAlive(me), true);
   assert.equal(procAlive({ pid: me.pid, start: 'Thu Jan  1 00:00:00 1970' }), false);
+});
+
+test('a killed process nobody has fetched yet (a zombie) is not a living one', { skip: !POSIX }, async () => {
+  // the shell starts a short one and becomes `sleep`, which never fetches it
+  const c = spawn('sh', ['-c', 'sleep 0.6 & echo $!; exec sleep 20'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  try {
+    const pid = Number(String(await new Promise((r) => c.stdout.once('data', r))));
+    assert.ok(procOf(pid) !== null, 'it runs');
+    await sleep(1500);
+    assert.equal(procOf(pid), null);
+  } finally {
+    c.kill('SIGKILL');
+  }
 });
 
 test('startProgram: the input goes in, the output and the exit code come out', async () => {
