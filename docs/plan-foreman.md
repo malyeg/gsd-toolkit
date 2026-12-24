@@ -133,7 +133,12 @@ owner's own settings folder, never in this public repository.
 
 ## When something breaks
 
-- One foreman per worktree, by a lock with a process id. A second one refuses.
+- **One writer per worktree, whoever started it.** The foreman and a session the
+  owner starts by hand (`gsdt-start`, `gsdt-flow`) take the same lock, with a
+  process id. The second one refuses and names the first. Today nothing stops
+  them: `gsdt-start` reuses the worktree and releases its lock before the agent
+  starts. The lock is held as long as the session lives, and a dead one is
+  cleared.
 - Each job is written down before it starts: id, step, start commit, session.
   After a crash or a restart the foreman looks whether the job still runs, then
   starts the step again from what is in the worktree. It never throws away work
@@ -150,7 +155,9 @@ owner's own settings folder, never in this public repository.
 |---|---|
 | Push or merge | No push credentials in a job; the base branch on the remote is compared after each job |
 | Files outside the worktree | The provider's own sandbox. The probe we have (`acceptWallCheck`) tests only reading, with Codex |
-| Secrets | A cleaned environment; other projects and key folders cannot be read |
+| Secrets in the environment | A cleaned environment; other projects and key folders cannot be read |
+| Secrets in the worktree | Today a worktree gets copies of `.env` files, `.mcp.json` and sometimes Claude's own permission settings (`src/local-files.ts`). A job run by the foreman sees none of them, unless the project names the file. A build that needs a local `.env` names it once |
+| A job or helper that runs away | A time limit for each job and its helpers, from part 1; at the limit the job stops, its work stays, and the foreman tries again or asks |
 | Outside tools | MCP servers off unless the project names them |
 | Money | A cap for each job and each phase; an API key is refused unless allowed |
 | Answering for the owner | The answer command refuses inside a job |
@@ -162,21 +169,33 @@ So the probe has two halves: what must work works, what must fail fails.
 To check before building: what Claude's and Codex's sandboxes really stop on
 macOS today, and who pays for each way to start a job.
 
+## Measured from the first trial
+
+The foreman writes these down while it runs, for each job: how long it worked,
+how often it was tried, how long it waited for the owner (kept apart), how many
+questions the owner got, and the cost when the provider says it. An earlier try
+to work this out afterwards from old sessions did not hold. A number that is
+missing is shown as missing, never as zero.
+
 ## Build order
 
 | Part | What | Where it is tried |
 |---|---|---|
-| 1 | The hard middle: a phase that is already planned goes `review`, owner's answer, `replan`, `execute`, stop. With the question record, the answer in a chat, the lock, basic limits | Fake project |
+| 1 | The hard middle: a phase that is already planned goes `review`, owner's answer, `replan`, `execute`, stop. With the question record (every answer saved, none asked twice in the phase), the answer in a chat, the lock shared with manual sessions, no copied secrets, time limits for jobs and helpers, the measuring | Fake project |
 | 2 | The whole phase, from the first question to the screens; the board's buttons, the front desk, the report | Fake project |
-| 3 | The full limits for jobs, and the finish after the owner's yes | Probes, then one small real phase |
-| 4 | Rules learned from answers | Real phases |
+| 3 | The full limits for jobs, and the finish after the owner's yes, once "No proof, no merge" (roadmap) is in | Probes, then one small real phase |
+| 4 | Rules learned from answers, when real phases show questions that repeat | Real phases |
 | 5 | Several phases at once, Codex as a worker | Later, own plan |
 
 **Part 1 is good when**, in the fake project:
 
 - a crash before and after the owner's answer neither repeats nor loses it
 - an old answer (the plan changed since) is refused
-- no second writer starts while the first or one of its helpers lives
+- no second writer starts while the first or one of its helpers lives, also not
+  a session started by hand
+- a job cannot find a copied `.env` or `.mcp.json` the project did not name
+- a job and a helper that hang are stopped at the limit, and their work is kept
+- the run ends with its numbers, with the owner's waiting time apart
 - a job that approves for the owner is caught
 - a push from a job fails, and the base branch on the remote did not change
 - the build passes its tests, as one driven in a chat
@@ -202,3 +221,13 @@ Codex found twelve points. The nine about today's code were checked and hold.
 | "Goes on while a question waits" needs marks | Said so; most of the gain is in part 5 |
 | Old answers were reused before a yes to a rule | Only inside the same phase |
 | Part 1 was too big | It starts from a phase that is already planned |
+
+Codex's review of the roadmap, the same day, added four more. The facts about
+today's code were checked and hold.
+
+| Finding | Change |
+|---|---|
+| A session started by hand can collide with the foreman | One lock for both |
+| Copied `.env`, `.mcp.json` and permission settings stay readable in the worktree | Not there for a job, unless named |
+| Helper limits and measuring came too late | Both in part 1 |
+| Saving answers and learning from them were one thing | Saving in part 1, learning in part 4 |
