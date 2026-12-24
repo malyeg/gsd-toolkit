@@ -20,7 +20,7 @@ import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { boxProblem } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
-import type { Given } from './foreman-limits.ts';
+import type { Given, Said } from './foreman-limits.ts';
 import { allRefs, cleanEnv, envFiles, envShut, exceptionLines, homeSecrets, jobSettings, managedPlaces, managedProblem, movedRefs, movedRemote, ownEnv, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
 import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, openSet, publish, questionText, readJson, saveQuestions, sets, stateDir, waiting } from './questions.ts';
@@ -271,7 +271,9 @@ export async function runForeman(o: RunAsk): Promise<number> {
         }
         for (const x of lines) say(x);
         if (known.length === 0 && later.length > 0) halt('gsdt-plan takes your words only by finding, and this review has none: change the plan by hand, commit it, then start again');
-        const [cmd, args] = selfArgv('plan', [...planner, ...planWords(mine, later, known), ...(model === '' ? [] : ['--model', model]), '--record', record]);
+        const spoken = planWords(mine, later, known);
+        write(`${dir}/said.json`, (readJson<Said[]>(`${dir}/said.json`) ?? []).concat(spoken.flatMap((x, i) => { const m = /^(F\d+): (.*)$/s.exec(x); return m === null ? [] : [{ id: m[1]!, words: m[2]!, no: spoken[i - 1] === '--decline' }]; })));
+        const [cmd, args] = selfArgv('plan', [...planner, ...spoken, ...(model === '' ? [] : ['--model', model]), '--record', record]);
         await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '' }, record, about);
         continue;
       }
@@ -298,6 +300,16 @@ export async function runForeman(o: RunAsk): Promise<number> {
     return sets(dir).flatMap((s) => s.questions).flatMap((q) => { const a = answerOf(dir, q.id), key = a === null ? '' : leaveKey(q.options[a.choice - 1]?.records); return key === '' ? [] : [{ id: q.id, key }]; });
   }
   /** Commands that write for the owner run outside every sandbox, and a job may have left a link where they write. */
+  /** What the owner said about findings, for the wall around their words in the findings file: what gsdt-plan was given, and each answer to a question that names the finding. */
+  function saidOn(): Said[] {
+    const plan = readJson<Said[]>(`${dir}/said.json`) ?? [];
+    return plan.concat(sets(dir).flatMap((s) => s.questions).flatMap((q) => {
+      const a = answerOf(dir, q.id), x = a === null ? undefined : q.options[a.choice - 1];
+      if (a === null) return [];
+      const ids = new Set([...(q.findings ?? []), ...`${q.text} ${q.options.map((y) => `${y.label} ${y.effect}`).join(' ')} ${a.words}`.toUpperCase().match(/\b(?:F\d+|(?:CR|BL|WR|IN)-\d+)\b/g) ?? []]);
+      return [...ids].flatMap((id) => [a.words, ...(x === undefined ? [] : [`${x.label}: ${x.effect}`])].map((words): Said => ({ id, words, no: x !== undefined && q.findings?.includes(id) === true ? x.leaves_out?.includes(id) === true : null })));
+    }));
+  }
   /** Does an answer still go to the jobs? While what it was about is as it was; and once a job had it, until the plans are others: that job's own work changes those files. */
   function holds(s: QuestionSet, chain: string[]): boolean {
     if (s.over === undefined) return chain.includes(s.about);
@@ -332,7 +344,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       : kind === 'replan' ? `/gsdt-flow ${n}\n\nThe step is replan. The owner has seen the checked findings and answered below: do not show them again and do not stop for them. Fold in what the answers say, nothing else, and commit the plans.`
       : kind === 'mend' ? `The owner looked at the finished screens of phase ${n} and is not content: their words are below. Mend exactly that in the code, test first, run the tests, and commit. Do not check or approve the screens: they are checked again after you.` : `/gsdt-flow ${n}`;
     const late = isLate(kind, built()) || kind === 'mend';
-    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, never push, merge or finish. The Read tool is for this worktree only; the texts of the installed tools (the workflows and skills under ~/.claude) you read with cat in Bash, which your sandbox allows. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. The check can only write in this worktree, not in your $TMPDIR: name a folder in here for pictures, look at them and delete them again. Each helper you start has to be told this.`}${!late ? '' : lateWords(check !== '')}${EARLY.includes(kind) || (LATE.includes(kind) && !late) ? earlyWords(kind) : ''}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase:\n${told.join('\n')}`}\n`;
+    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, never push, merge or finish. The Read tool is for this worktree only; the texts of the installed tools (the workflows and skills under ~/.claude) you read with cat in Bash, which your sandbox allows. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. The check can only write in this worktree, not in your $TMPDIR: name a folder in here for pictures, look at them and delete them again. Each helper you start has to be told this.`}${!late ? '' : lateWords(check !== '')}${EARLY.includes(kind) || (LATE.includes(kind) && !late) ? earlyWords(kind) : ''}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase (where a file wants the owner's words, as ${p}-FINDINGS.md does, quote the answer word for word, and only for what it is about; without an answer nothing is declined):\n${told.join('\n')}`}\n`;
   }
 
   /** what a late step has to know beside its own text (docs/plan-foreman-part2.md) */
@@ -571,7 +583,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     if (only !== '' && aboutHash(pd) !== only) return null; // the plans moved meanwhile: the answers in the prompt are about others
     const id = `${String(jobs().length + 1).padStart(3, '0')}-${kind}`, jd = `${dir}/jobs/${id}`;
     mkdirSync(jd, { mode: 0o700 });
-    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top, answered()), remote: far, run, env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }) } satisfies Before);
+    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top, answered(), saidOn()), remote: far, run, env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }) } satisfies Before);
     say(`▶ ${kind}…`);
     await startJob(jd, { ...x, id, step, top, pd, ...(only === '' ? {} : { about: only }), token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
@@ -589,7 +601,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const past = was.past === undefined ? [] : pastOwner().filter((x) => was.past?.includes(x) === false);
     const mine = new Set(chomp(git(top, ['rev-list', own, '--not', ...Object.entries(was.refs).filter(([r]) => r !== own && r !== `refs/remotes/origin/${branch}`).map(([, c]) => c)]).stdout).split('\n').filter((c) => c !== ''));
     const far = movedRemote(top, own, B, mine, was.remote, await remote());
-    const caught = [...ownerFilesChanged(was.owner, ownerFiles(top, answered())).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...past.map((f) => `it made ${f}, which comes only after the owner's yes to the requirements`), ...(was.env === undefined ? [] : envFiles(top).filter((f) => was.env?.includes(f) === false).map((f) => `it made the env file ${f}`)), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
+    const caught = [...ownerFilesChanged(was.owner, ownerFiles(top, answered(), saidOn())).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...past.map((f) => `it made ${f}, which comes only after the owner's yes to the requirements`), ...(was.env === undefined ? [] : envFiles(top).filter((f) => was.env?.includes(f) === false).map((f) => `it made the env file ${f}`)), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
     let result = form?.result ?? 'failed', said = form?.said ?? String(last?.result ?? end.why), until = limitOf(ev);
     if ((was.kind === 'review' || was.kind === 'reqs-review') && caught.length === 0) [result, said, until] = reviewEnd(was, end, jd);
     const plan = (was.kind === 'replan' || was.kind === 'plan') && was.run !== '' ? planEnd(end.code, isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : end.why, readJson(was.run)) : null;

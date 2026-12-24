@@ -58,6 +58,7 @@ Not agreed. Each needs a talk first.
 | not ranked | A fixed check that presses a button twice at a few speeds. In the build test only 1 of 3 live audits found the double-press bug: [result](plan-planner-readers.md) |
 | not ranked | `gsdt-batch-report` finds no Claude batch that ran in its own `batch-*` worktree (it reads the main checkout's log folder only); `--dir` works. Found while measuring [small jobs](plan-small-jobs.md) |
 | not ranked | After a replan by `gsdt-plan` the draft `<P>-VALIDATION.md` still lists the tasks of the first plan; the later test audit has to put it right |
+| A late wish repeats every late check | In the foreman's trial one wish at the look at the screens (a date in a file's name) cost about $9 and 25 minutes of checks done again |
 
 ## Done
 

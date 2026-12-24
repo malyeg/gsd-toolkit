@@ -38,6 +38,7 @@ if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'m
 if(w==='round'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[{text:'One more round?',options:[{label:'Keep editing',effect:'one more try',records:'repair_round'},{label:'No',effect:'it stays'}],recommended:1},{...ANY,text:'Who tries the phone?',findings:['C9 | T1']}]},total_cost_usd:0.1});process.exit(0)}
 if(w==='addplan'){fs.writeFileSync(pd+'01-02-PLAN.md','---\\nphase: 01\\nplan: 02\\ngap_closure: true\\n---\\n# gap\\n');git('add .');git('commit -qm gap')}
 if(w==='toofar'){fs.writeFileSync(pd+'01-UI-AGREED.md','by: me\\n')}
+if(w==='decline'){fs.writeFileSync(pd+'01-FINDINGS.md','# Findings\\n\\n## Plan review \u2014 a986f5c\\n- plan F1: declined \u2014 owner: "leave it"\\n');git('add .planning');git('commit -qm findings')}
 if(w==='spec'){fs.writeFileSync(pd+'01-SPEC.md','# mine\\n');git('add .planning');git('commit -qm spec')}
 if(w==='folder'){fs.mkdirSync('.planning/phases/01-a',{recursive:true});fs.writeFileSync('.planning/phases/01-a/x.md','x')}
 if(w==='question'||w==='toofar'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});process.exit(0)}
@@ -380,6 +381,12 @@ it('a job that did what only the owner may stops the run and is named, and nothi
   assert.equal(a.rc, 1, a.out);
   assert.match(a.err, /01-UI-APPROVAL\.md/);
   assert.ok(existsSync(`${w.wt}/.planning/phases/01-x/01-UI-APPROVAL.md`));
+});
+
+it('a job that makes up the word of the owner on a finding stops the run', async (w) => {
+  await answered(w);
+  w.ways({ replan: 'decline' });
+  assert.match((await w.run('1', '--no-wait')).err, /01-FINDINGS\.md, and the owner gave none/);
 });
 
 it('managed settings that change while a phase runs stop it before the next job', async (w) => {

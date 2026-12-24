@@ -753,6 +753,20 @@ test('decide: a step that comes twice is early until something is built; the app
   assert.equal(decide(facts({ step: 'stack-context', review: '', answered: false })).do, 'job');
 });
 
+test('ownerFiles: a "declined" in the findings file needs an answer of the owner to that finding, word for word', () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-owner-'))), f = `${root}/.planning/phases/01-x/01-FINDINGS.md`;
+  try {
+    mkdirSync(path.dirname(f), { recursive: true });
+    spawnSync('git', ['init', '-q'], { cwd: root });
+    const said = [{ id: 'F1', words: 'No', no: true }, { id: 'F2', words: 'Yes: the plan gets a test', no: false }, { id: 'IN-02', words: 'leave it  for later', no: null }];
+    const caught = (l: string): boolean => { rmSync(f, { force: true }); const before = ownerFiles(root); writeFileSync(f, `# Findings\n\n## Plan review — a986f5c\n${l}\n`); return ownerFilesChanged(before, ownerFiles(root, [], said)).length > 0; };
+    for (const l of ['- plan F3: fixed — task 1.2 tests zero', '- plan F3: wrong — refused already', '- plan F1: declined — owner: "No"', '- plan F2: fixed — task 1: x (owner: "Yes: the plan gets a test")', '- code IN-02: declined — owner: "leave it for later"']) assert.equal(caught(l), false, l);
+    for (const l of ['- plan F3: declined — owner: "No"', '- plan F1: declined — owner: "No, never"', '- plan F1: declined', '- plan F2: declined — owner: "Yes: the plan gets a test"', '- code IN-03: declined — owner: "leave it for later"', '- plan F3: fixed — x (owner: "do it")']) assert.equal(caught(l), true, l);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('ownerFiles: small letters are the same file on a Mac; an approval that is gone is seen; a review or a study that the owner alone may skip', { skip: process.platform === 'win32' }, () => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-owner-'))), pd = `${root}/.planning/phases/01-x`;
   try {
