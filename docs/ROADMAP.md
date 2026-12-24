@@ -16,17 +16,17 @@ another item, comes earlier.
 
 | Value | Item | Why | State | Plan |
 |---|---|---|---|---|
-| 6 | Our own planner, `gsdt-plan` | Plans cheaper and quicker than gsd-core's | Won its last race; the build test is running; the merge waits for the owner | [plan](https://github.com/malyeg/gsd-toolkit/blob/task/planner-trial/docs/plan-planner-readers.md) (branch `task/planner-trial`) |
-| 7 | A late fix keeps what was agreed | A late repair broke agreed behavior in the build test | Built, being tried; the merge waits for the owner | branch `task/late-fix-agreed` |
+| 4 | A late fix keeps what was agreed | A late repair broke agreed behavior in the build test | Built; the second try passed without needing the rule, so the rule itself is not proven; the merge waits for the owner | branch `task/late-fix-agreed` |
+| 7 | Our own planner, `gsdt-plan` | Plans cheaper and quicker than gsd-core's, so far on a small app only | Won its last race; the build test failed on the first try and passed on the second; the merge waits for the owner | [plan](https://github.com/malyeg/gsd-toolkit/blob/task/planner-trial/docs/plan-planner-readers.md) (branch `task/planner-trial`) |
 
 ## Next
 
 | Value | Item | Why | State | Plan |
 |---|---|---|---|---|
-| 1 | The foreman, `gsdt-foreman` | Runs a phase without the owner watching; asks only for real decisions | Plan written and reviewed; starts after the planner is decided | [plan](https://github.com/malyeg/gsd-toolkit/blob/docs/foreman-1224/docs/plan-foreman.md) (branch `docs/foreman-1224`) |
-| 2 | No proof, no merge | A finish needs a list of proofs (tests, review, screens), each for the exact commit; a missing one stops it. Today a project whose test command is not recognised merges with no tests and no word (`testCmd`), and some finish gates say ok when the phase folder is missing. Also one page per phase: asked, changed, tested, not tested | No plan yet. Before the foreman may merge | "Landing" in [this plan](https://github.com/malyeg/gsd-toolkit/blob/docs/scratch-plan-1222/docs/plan-from-scratch.md) |
-| 4 | Store decisions and learn from them | The same question is not asked twice | Part 4 of the foreman | the foreman's plan |
-| 9 | Measure real phases | Where time, money and the owner's minutes go; without it nobody can show what the foreman saves | A first try is parked | [faster phases](plan-phase-speed.md), change 5 |
+| 1 | The foreman, `gsdt-foreman` | Runs a phase without the owner watching; asks only for real decisions. It saves every answer from its first part on, so a phase does not ask the same thing twice | Plan written and reviewed; starts after the planner is decided | [plan](https://github.com/malyeg/gsd-toolkit/blob/docs/foreman-1224/docs/plan-foreman.md) (branch `docs/foreman-1224`) |
+| 2 | No proof, no merge | A finish needs a list of proofs (tests, review, screens), each for the exact commit; a missing one stops it. Today a project with no pre-merge script, no `test` setting and no test command the toolkit recognises merges with no tests and no word, and some finish gates say ok when the phase folder is missing. Each review finding also needs its answer (fixed, or wrong and why): today any plan saved after the review counts as "dealt with". Also one page per phase: asked, changed, tested, not tested | No plan yet. Before the foreman may merge | "Landing" in [this plan](https://github.com/malyeg/gsd-toolkit/blob/docs/scratch-plan-1222/docs/plan-from-scratch.md) |
+| 3 | Limits for helpers | A helper that runs away wastes an evening nobody watches. In a test run of 2026-12-13 one took over 45 minutes for 13 review fixes | For the foreman's jobs: its part 1. For helpers in a normal session: no plan yet | the foreman's plan |
+| 5 | Measure real phases | Where time, money and the owner's minutes go; without it nobody can show what the foreman saves | Starts with the foreman's first trial, written down as it happens. An earlier try is parked | the foreman's plan; [faster phases](plan-phase-speed.md), change 5 |
 
 ## Later
 
@@ -34,13 +34,13 @@ Agreed as a direction or found in a test, but no go yet.
 
 | Value | Item | Why | Plan |
 |---|---|---|---|
-| 3 | Several phases at once, one list of questions | One phase waits for the owner while another goes on | the foreman's part 5 |
-| 5 | Steps that match the risk | A typo needs fix, check, done; payments and sign-in need everything and more reviews. Code may make a job stricter, never looser. Takes in the small-project mode: a one-screen app went through three full phases | none yet; [test follow-up](plan-fake-ab-follow-up.md), phase 5 |
-| 8 | Limits for helpers | One helper ran 45 minutes for 13 small fixes | same, phase 5 |
-| 10 | Replace the rest of gsd-core, piece by piece | Code runs the steps, not a long chat; only where it pays | [plan](https://github.com/malyeg/gsd-toolkit/blob/docs/scratch-plan-1222/docs/plan-from-scratch.md) (branch `docs/scratch-plan-1222`) |
-| 11 | Heavy steps in helpers | They fill the main session and use its costly model | none yet; a measured benefit comes first |
+| 6 | Several phases at once, one list of questions | One phase waits for the owner while another goes on. Pays off once one phase runs well alone | the foreman's part 5 |
+| 8 | Steps that match the risk | A typo needs fix, check, done; payments and sign-in need everything and more reviews. Starts as one short path for small changes that keeps the project's own checks; more classes only if that works. Code may make a job stricter, never looser. Takes in the small-project mode: a one-screen app went through three full phases | none yet; [test follow-up](plan-fake-ab-follow-up.md), phase 5 |
+| 9 | Learn from the owner's decisions | Equal answers become a rule, after the owner's yes | the foreman's part 4 |
+| 10 | Replace parts of gsd-core | Not a goal of its own: one step at a time, and only where a measurement says it pays | [plan](https://github.com/malyeg/gsd-toolkit/blob/docs/scratch-plan-1222/docs/plan-from-scratch.md) (branch `docs/scratch-plan-1222`) |
+| 11 | Heavy steps in helpers | They fill the main session and use its costly model. The one comparison so far cost 10% more | none yet; a measured benefit comes first |
 | 14 | Checks on the size of instruction files | An agent can lose rules when a file is too long | branch `task/guard-plan-1219` (local, not pushed) |
-| 15 | Phone screens in phase videos | Videos show computer screens only | [phase videos](plan-film.md) |
+| 15 | Phone apps in phase videos | Web pages at phone width already work; an app on a real phone cannot be filmed yet | [phase videos](plan-film.md) |
 
 ## Ideas
 
