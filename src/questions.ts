@@ -20,6 +20,10 @@ export type Waiting = Question & { set: QuestionSet };
 
 /** the environment name every job of the foreman carries */
 export const JOB_ENV = 'GSDT_JOB';
+/** For a command that says the owner's yes: '' = go on, else the refusal. A job that drops the variable is caught
+    after it ends (ownerFilesChanged in src/foreman-limits.ts). */
+export const ownerOnly = (what: string, env: NodeJS.ProcessEnv = process.env): string =>
+  (env[JOB_ENV] ?? '') === '' ? '' : `${what}: this is a job of the foreman, and only the owner says this. End the job with the question instead`;
 const now = (): string => new Date().toISOString();
 export const foremanRoot = (env: NodeJS.ProcessEnv = process.env): string => path.join(path.dirname(sessionsDir(env)), 'foreman');
 

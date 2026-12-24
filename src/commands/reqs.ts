@@ -9,6 +9,7 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chomp, commandOnPath, gapAnswerProblem, git, GAP_USAGE_LIMIT_RE, gapReviewParse, gapReviewProblem, isFile, lf } from '../common.ts';
+import { ownerOnly } from '../questions.ts';
 import { briefingLevel, DOMAIN_DIR, domainGate, domainHash, domainHashFile, domainSources, domainToday, exampleCoverage, fileKey, gitIgnored, plainSpecs } from '../domain.ts';
 import { cli, phasePlace as cliPhasePlace, Quit, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace as DomainPhasePlace } from '../domain-cli.ts';
@@ -636,8 +637,10 @@ function run(argv: string[]): number {
       if (asWritten !== null) usage('--as-written goes with approve');
       return doReview(repo, n, ro);
     }
-    case 'approve':
-      return doApprove(repo, n, asWritten);
+    case 'approve': {
+      const no = ownerOnly('gsdt-reqs approve');
+      return no === '' ? doApprove(repo, n, asWritten) : (err(`✖ ${no}\n`), 1);
+    }
     case 'sheet-review':
     case 'examples':
       if (ro.from !== '' || ro.second || ro.reviewer !== '' || ro.noSecondSet || ro.printBrief || asWritten !== null) usage(`${sub} takes only [<N>] and --repo${sub === 'sheet-review' ? ' and --check' : ''}`);

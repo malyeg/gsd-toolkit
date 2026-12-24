@@ -5,11 +5,12 @@
 // step are src/stack.ts. Launcher: bin/gsdt-stack -> src/launch.mjs stack.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chomp, git, isDir, isFile, lf } from '../common.ts';
+import { ownerOnly } from '../questions.ts';
 import { cli, place, readText, runCli, say } from '../domain-cli.ts';
 import { domainToday } from '../domain.ts';
 import { STACK_FILE, STACK_STUB_TEXT, stackParse, stackRead, stackWhat } from '../stack.ts';
 import type { StackDoc, StackState } from '../stack.ts';
-import { out } from '../stdio.ts';
+import { err, out } from '../stdio.ts';
 
 export const HELP = `
 gsdt-stack — the project's tech stack: the owner's choice, written down in
@@ -194,8 +195,10 @@ function run(argv: string[]): number {
       return doInit(repo);
     case 'status':
       return doStatus(repo, json);
-    case 'approve':
-      return doApprove(repo, by);
+    case 'approve': {
+      const no = ownerOnly('gsdt-stack approve');
+      return no === '' ? doApprove(repo, by) : (err(`✖ ${no}\n`), 1);
+    }
     default:
       return usage(`unknown subcommand: ${sub} (init, status, approve)`);
   }

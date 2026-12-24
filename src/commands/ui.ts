@@ -20,6 +20,7 @@ import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync,
 import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
 import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile } from '../common.ts';
+import { ownerOnly } from '../questions.ts';
 import { domainHashFile, gitIgnored } from '../domain.ts';
 import {
   UI_WIDTHS,
@@ -352,6 +353,8 @@ function run(argv: string[]): number {
         else N = a;
     }
   }
+  const no = ['approve', 'agree', 'screens'].includes(sub) ? ownerOnly(`gsdt-ui ${sub}`) : '';
+  if (no !== '') die(no);
   if (sub !== 'check' && sub !== 'shots' && skipping) die('--skip goes with check or shots');
   if (waiving && sub !== 'approve') die('--waive goes with approve');
   if (OUT !== '' && sub !== 'walk') die('--out goes with walk');

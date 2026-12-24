@@ -1,7 +1,7 @@
 // src/foreman-run.ts — gsdt-foreman's loop: ask gsdt-flow-next, do one thing, look at what it left, ask again.
 // docs/plan-foreman-part1.md. Decisions: src/foreman.ts. Tests: tests/node/foreman.test.ts.
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { acceptRoomWall } from './accept.ts';
@@ -14,11 +14,11 @@ import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { allRefs, cleanEnv, jobSettings, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, secretFiles, settingsProblem } from './foreman-limits.ts';
 import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
-import { JOB_ENV, aboutHash, answerOf, answersOf, closeSet, openSet, publish, readJson, saveQuestions, sets, stateDir } from './questions.ts';
+import { JOB_ENV, aboutHash, answerOf, answersOf, closeSet, openSet, publish, readJson, saveQuestions, sets, stateDir, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
 import { WIN, normalizePath, spawnSyncX } from './spawn.ts';
-import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, takeWriter, writerLives } from './writer-lock.ts';
+import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, takeWriter, writerLives, writerWords } from './writer-lock.ts';
 
 export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number; how: JobEnd['how']; result: string; said: string; moved: boolean; limitUntil: number; cost: number | null; helpers: number };
 type Answered = { set: string; answers: Answer[]; folded?: boolean };
@@ -35,6 +35,21 @@ const FORM = {
 };
 const minutes = (key: string, main: string, d: number): number => { const n = Number(confGet(main, key)); return (Number.isFinite(n) && n > 0 ? n : d) * 60_000; };
 const words = (v: string): string[] => v.split(',').map((x) => x.trim()).filter((x) => x !== '');
+
+/** The phase as it stands: the next step, what waits, and the numbers so far. Takes no lock. */
+export function foremanStatus(n: string, cwd: string): string {
+  const top = normalizePath(chomp(git(cwd, ['rev-parse', '--show-toplevel']).stdout));
+  const branch = chomp(git(top, ['branch', '--show-current']).stdout);
+  if (top === '' || !branch.startsWith(`phase-${n}-`)) halt(`run it in the worktree of phase ${n} (this is ${branch || 'no branch'})`);
+  const dir = stateDir(top, n), w = readWriter(top);
+  const f = flowNext([n, '--repo', top], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top);
+  const recs = existsSync(`${dir}/jobs`) ? readdirSync(`${dir}/jobs`).sort().flatMap((j) => readJson<JobRecord>(`${dir}/jobs/${j}/record.json`) ?? []) : [];
+  const open = waiting().filter((q) => q.set.top === top);
+  return [`phase ${n}, next step: ${/^step=(\S+)/m.exec(f.stdout)?.[1] ?? 'not known'}`,
+    w !== null && writerLives(w) ? writerWords(w) : 'nobody works in it now',
+    open.length === 0 ? 'no open questions' : `${open.length} question(s) for you: gsdt-foreman questions`,
+    recs.length === 0 ? 'the foreman has done nothing here yet' : numbers(dir, recs)].join('\n');
+}
 
 export type RunAsk = { n: string; cwd: string; wait: boolean; say: (l: string) => void; popup: (l: string) => void };
 /** 0 = as far as it goes, 1 = stopped with a reason, 3 = questions are open (without waiting) */
@@ -87,9 +102,12 @@ export async function runForeman(o: RunAsk): Promise<number> {
     await probe(claude('haiku'), env, secrets);
 
     for (;;) {
+      await waitLimit(records().at(-1)?.limitUntil ?? 0);
       const f = flowNext([n, '--repo', top], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top);
       if (f.rc !== 0) halt(chomp(f.stderr) || 'gsdt-flow-next could not say the next step');
       const step = /^step=(\S+)/m.exec(f.stdout)?.[1] ?? '';
+      const program = /^run=\s*["']?(gsdt-[a-z-]+)/m.exec(f.stdout)?.[1];
+      if (['replan', 'execute'].includes(step) && program !== undefined) halt(`the step ${step} is the program ${program}, which starts an AI of its own: part 1 does not run that yet. Run it by hand, then start again`);
       const review = isFile(`${pd}/${p}-REVIEWS.md`) ? createHash('sha256').update(readFileSync(`${pd}/${p}-REVIEWS.md`)).digest('hex') : '';
       publish(`${dir}/first.json`, { step, review });
       const first = readJson<{ step: string; review: string }>(`${dir}/first.json`);
@@ -102,7 +120,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       let same = 0;
       for (const r of recs) same = r.moved ? 0 : same + 1;
       const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null, handBefore: hand, same, tries: recs.length });
-      const open = sets(dir).find((s) => s.step === 'job' && s.about === aboutHash(pd) && s.questions.some((q) => answerOf(dir, q.id) === null));
+      const open = sets(dir).find((s) => s.step.startsWith('job-') && s.about === aboutHash(pd) && s.questions.some((q) => answerOf(dir, q.id) === null));
       if (d.do === 'stop') {
         say(`■ ${d.why}`);
         report();
@@ -133,7 +151,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       if (given === null && fresh !== null && review !== '') publish(givenFile, { set: (set as QuestionSet).id, answers: fresh });
       const now = readJson<Answered>(givenFile);
       const kind = d.do === 'prepare' ? 'prepare' : step === 'execute' && now !== null && now.folded !== true ? 'replan' : step;
-      const extra = sets(dir).filter((s) => s.step === 'job').flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) })));
+      const extra = sets(dir).filter((s) => s.step.startsWith('job-')).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) })));
       const told = [...(now === null ? [] : now.answers.map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) }))), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}\n  The owner's answer: ${a.words}`]));
       const rec = await job(kind, step, { cmd: 'claude', args: [...claude(confGet(main, 'foreman_model')), '--json-schema', JSON.stringify(FORM)], env, input: prompt(kind, told) });
       if (rec.kind === 'replan' && rec.result === 'moved_on' && now !== null && rec.moved) writeFileSync(givenFile, JSON.stringify({ ...now, folded: true }));
@@ -175,9 +193,16 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const nonce = randomBytes(6).toString('hex'), file = `${dir}/probe.sh`;
     const t = probeScript({ nonce, main, wt: top, state: dir, secrets, remote: chomp(git(main, ['remote', 'get-url', 'origin']).stdout), base: B });
     writeFileSync(file, t.text);
-    let out = '';
-    await startProgram({ cmd: 'claude', args, cwd: top, env: { ...env, [JOB_ENV]: 'probe' }, timeoutMs: 180_000, onOut: (s) => { out += s; }, input: `Run this once with the Bash tool, then say done: bash ${file}\n(gsdt-foreman probe: ${file} )` }).done;
-    const bad = probeProblem(events(out).flatMap((e) => (e.type === 'user' ? toolText(e) : [])).join('\n'), nonce, t.want);
+    let ev: Event[] = [];
+    for (;;) {
+      let out = '';
+      await startProgram({ cmd: 'claude', args, cwd: top, env: { ...env, [JOB_ENV]: 'probe' }, timeoutMs: 180_000, onOut: (s) => { out += s; }, input: `Run this once with the Bash tool, then say done: bash ${file}\n(gsdt-foreman probe: ${file} )` }).done;
+      ev = events(out);
+      const until = limitOf(ev);
+      if (until === 0) break;
+      await waitLimit(until);
+    }
+    const bad = probeProblem(ev.flatMap((e) => (e.type === 'user' ? toolText(e) : [])).join('\n'), nonce, t.want);
     if (bad !== '') halt(`the limits of a job do not hold here, so none is started: ${bad}`);
     say('✔ limits tested: work goes through, secrets, network, other folders and the remote are closed');
   }
@@ -223,7 +248,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
   async function job(kind: string, step: string, x: Pick<JobAsk, 'cmd' | 'args' | 'input' | 'env'>): Promise<JobRecord> {
     const id = `${String(jobs().length + 1).padStart(3, '0')}-${kind}`, jd = `${dir}/jobs/${id}`;
     mkdirSync(jd, { mode: 0o700 });
-    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), refs: allRefs(top), owner: ownerFiles(top), remote: remote() });
+    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), refs: allRefs(top), owner: ownerFiles(top), remote: remote() });
     say(`▶ ${kind}…`);
     await startJob(jd, { ...x, id, step, top, token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
@@ -231,36 +256,39 @@ export async function runForeman(o: RunAsk): Promise<number> {
 
   async function finish(id: string, end: JobEnd): Promise<JobRecord> {
     const jd = `${dir}/jobs/${id}`;
-    const b = readJson<{ kind: string; step: string; started: string; mark: string; refs: Record<string, string>; owner: Record<string, string>; remote: string }>(`${jd}/before.json`) ?? halt(`the record of job ${id} is gone`);
-    const was = b as { kind: string; step: string; started: string; mark: string; refs: Record<string, string>; owner: Record<string, string>; remote: string };
+    const b = readJson<{ kind: string; step: string; started: string; mark: string; about: string; refs: Record<string, string>; owner: Record<string, string>; remote: string }>(`${jd}/before.json`) ?? halt(`the record of job ${id} is gone`);
+    const was = b as { kind: string; step: string; started: string; mark: string; about: string; refs: Record<string, string>; owner: Record<string, string>; remote: string };
     const ev = events(isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : '');
     const last = ev.findLast((e) => e.type === 'result');
-    const limit = ev.findLast((e) => e.type === 'rate_limit_event')?.rate_limit_info as { status?: string; resetsAt?: number } | undefined;
+    const until = limitOf(ev);
     const form = (last?.structured_output ?? null) as { result: string; said: string; questions: Ask[] } | null;
-    const hit = limit?.status === 'rejected' || (last?.is_error === true && /hit your .*limit|usage limit/i.test(String(last.result ?? '')));
-    const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result: hit ? 'usage limit' : (form?.result ?? (was.kind === 'review' && end.code === 0 ? 'moved_on' : 'failed')), said: form?.said ?? String(last?.result ?? end.why), moved: mark() !== was.mark, limitUntil: hit ? (limit?.resetsAt ?? 0) * 1000 || Date.now() + 15 * 60_000 : 0, cost: typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, helpers: end.helpers };
+    const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result: until > 0 ? 'usage limit' : (form?.result ?? (was.kind === 'review' && end.code === 0 ? 'moved_on' : 'failed')), said: form?.said ?? String(last?.result ?? end.why), moved: mark() !== was.mark, limitUntil: until, cost: typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, helpers: end.helpers };
     // what a job may never do is looked at before its result counts
     const yes = ownerFilesChanged(was.owner, ownerFiles(top));
     const refs = movedRefs(top, own, was.refs, allRefs(top));
     const mine = new Set(chomp(git(top, ['rev-list', own, '--not', ...Object.entries(was.refs).filter(([r]) => r !== own).map(([, c]) => c)]).stdout).split('\n'));
     const pushed = remote().split('\n').filter((l) => l !== '' && !was.remote.includes(l) && mine.has(l.split('\t')[0] as string));
-    const caught = [...yes.map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...refs.stop, ...pushed.map((l) => `it pushed ${l.split('\t')[1]}`)];
+    const caught = [...yes.map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(was.kind === 'prepare' && aboutHash(pd) !== was.about ? ['it changed the plans before the owner answered'] : []), ...refs.stop, ...pushed.map((l) => `it pushed ${l.split('\t')[1]}`)];
     if (was.kind === 'prepare' && (form?.questions.length ?? 0) > 0 && caught.length === 0) {
       if (openSet(dir, 'replan', aboutHash(pd)) === null) save('replan', (form as { questions: Ask[] }).questions);
       rec.moved = true;
     } else if (rec.result === 'question' && (form?.questions.length ?? 0) > 0 && caught.length === 0) {
-      save('job', (form as { questions: Ask[] }).questions);
+      // this end may be read a second time, after a crash
+      if (!sets(dir).some((s) => s.step === `job-${id}`)) save(`job-${id}`, (form as { questions: Ask[] }).questions);
       rec.moved = true;
     }
     publish(`${jd}/record.json`, { ...rec, caught });
     for (const x of refs.note) say(`• ${x}`);
     say(`  ${was.kind}: ${rec.result}, ${Math.round(rec.ms / 6000) / 10} min${end.how === 'ended' ? '' : ` (${end.how})`}${end.helpers > 0 ? `, ${end.helpers} helper(s) had to be ended` : ''}`);
     if (caught.length > 0) halt(`job ${id} did what only the owner may: ${caught.join('; ')}. Nothing was undone: look at the worktree`);
-    if (hit) {
-      say(`• usage limit: waiting until ${new Date(rec.limitUntil).toLocaleString()}`);
-      while (Date.now() < rec.limitUntil + 60_000) await sleep(5000);
-    }
     return rec;
+  }
+
+  /** Not a try, and it costs nothing: the time is kept in the job's record, so a new foreman waits too. */
+  async function waitLimit(until: number): Promise<void> {
+    if (Date.now() >= until) return;
+    say(`• usage limit: waiting until ${new Date(until).toLocaleString()}`);
+    while (Date.now() < until) await sleep(Math.min(5000, until - Date.now() + 1));
   }
 
   function records(): JobRecord[] {
@@ -281,6 +309,13 @@ function events(text: string): Event[] {
       return [];
     }
   });
+}
+/** When a usage limit ends (ms), 0 = none was hit. With no time given it looks again in 15 minutes. */
+function limitOf(ev: Event[]): number {
+  const info = ev.findLast((e) => e.type === 'rate_limit_event')?.rate_limit_info as { status?: string; resetsAt?: number } | undefined;
+  const last = ev.findLast((e) => e.type === 'result');
+  const hit = last?.is_error === true && (info?.status === 'rejected' || /hit your .*limit|usage limit/i.test(String(last.result ?? '')));
+  return hit ? (info?.resetsAt ?? 0) * 1000 || Date.now() + 15 * 60_000 : 0;
 }
 const toolText = (e: Event): string[] => (((e.message as { content?: unknown })?.content ?? []) as { type?: string; content?: unknown }[]).flatMap((c) => (c.type !== 'tool_result' ? [] : typeof c.content === 'string' ? [c.content] : ((c.content ?? []) as { text?: string }[]).map((x) => x.text ?? '')));
 

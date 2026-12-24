@@ -18,6 +18,7 @@
     "gsdt-film": "dist/bin/gsdt-film.js",
     "gsdt-finish": "dist/bin/gsdt-finish.js",
     "gsdt-flow-next": "dist/bin/gsdt-flow-next.js",
+    "gsdt-foreman": "dist/bin/gsdt-foreman.js",
     "gsdt-init": "dist/bin/gsdt-init.js",
     "gsdt-list": "dist/bin/gsdt-list.js",
     "gsdt-memory": "dist/bin/gsdt-memory.js",

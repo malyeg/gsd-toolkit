@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { acceptanceProblem, base, chomp, commandOnPath, git, isDir, isFile, phaseBranch, phaseDir, toolkitRepo } from '../common.ts';
+import { ownerOnly } from '../questions.ts';
 import {
   AcceptCannot, AcceptNotTaken, acceptAuditInputs, acceptPersonasFile, acceptCoverage, acceptFiles, acceptFixesText, acceptParse, acceptPaths, acceptPipeline, acceptRecordError,
   acceptRoomRemove, acceptRoomWall, acceptSecretNames, acceptSpec, acceptStage, acceptStep, acceptTestsRead, acceptText, acceptUrlLocal, acceptWidth,
@@ -685,6 +686,8 @@ function run(argv: string[]): number {
       return doRun(repo, pos[0] ?? '', o);
     }
     case 'overrule': {
+      const no = ownerOnly('gsdt-accept overrule');
+      if (no !== '') return err(`✖ ${no}\n`), 1;
       if (runOnly) usage('--fresh, --print-brief, --from and --reviewer go with run');
       // overrule [<N>] <A-id>
       if (pos.length === 0 || pos.length > 2) usage('overrule needs the result id: gsdt-accept overrule [<N>] <A-id> --by "<who>: <why>"');

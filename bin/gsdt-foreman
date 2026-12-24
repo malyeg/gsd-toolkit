@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#
+# gsdt-foreman — EXPERIMENTAL (part 1): runs a planned phase by itself through
+# review, the owner's answer, replan and execute, then stops.
+#
+# Usage:
+#   gsdt-foreman <N> [--no-wait]
+#   gsdt-foreman status <N> | questions | answer <id> <number or words>
+#
+# More: gsdt-foreman --help.
+set -uo pipefail
+
+# Written in TypeScript (src/commands/foreman.ts, which holds the --help text);
+# this launcher only finds the package.
+SELF=$0
+while [ -L "$SELF" ]; do t=$(readlink "$SELF"); case "$t" in /*) SELF=$t ;; *) SELF="$(dirname "$SELF")/$t" ;; esac; done
+if ! command -v node >/dev/null 2>&1; then
+  echo "gsdt-foreman: needs Node.js >= 24 (node not found on PATH)" >&2
+  exit 1
+fi
+exec node "$(cd "$(dirname "$SELF")/.." && pwd)/src/launch.mjs" foreman "$@"

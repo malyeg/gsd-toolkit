@@ -2,20 +2,27 @@
 // owner when a decision is needed. docs/plan-foreman.md, docs/plan-foreman-part1.md.
 // Launcher: bin/gsdt-foreman -> src/launch.mjs foreman.
 import { watchJob } from '../foreman-job.ts';
-import { Halt, runForeman } from '../foreman-run.ts';
-import { answerQuestion, waiting } from '../questions.ts';
+import { Halt, foremanStatus, runForeman } from '../foreman-run.ts';
+import { answerQuestion, ownerOnly, waiting } from '../questions.ts';
 import { err, out } from '../stdio.ts';
+import { notify } from './notify.ts';
+
+/** A banner on the screen, on top of the text in the window. */
+const popup = (text: string): void => {
+  if (process.env.GSDT_NO_POPUP !== '1') notify('gsdt-foreman', text);
+};
 
 export const HELP = `gsdt-foreman — EXPERIMENTAL (part 1): takes a planned phase through review,
 your answer, replan and execute, then stops. Run it in the phase's worktree.
 
   gsdt-foreman <N> [--no-wait]   run; --no-wait ends (exit 3) when it needs you
+  gsdt-foreman status <N>        the next step, open questions, time and cost
   gsdt-foreman questions         what waits for your answer, in every project
   gsdt-foreman answer <id> <number or words>
 `;
 
 export async function main(argv: string[]): Promise<number> {
-  const [a = '', ...rest] = argv;
+  let [a = '', ...rest] = argv;
   if (a === '--watch' && rest[0] !== undefined) return watchJob(rest[0]);
   if (a === '' || a === '-h' || a === '--help') return out(HELP), a === '' ? 64 : 0;
   if (a === 'questions') {
@@ -29,10 +36,15 @@ export async function main(argv: string[]): Promise<number> {
     out(`✔ saved for ${r.answer.id}: ${r.answer.words}\n`);
     return 0;
   }
+  const status = a === 'status';
+  if (status) [a, rest] = [rest[0] ?? '', rest.slice(1)];
   const extra = rest.filter((x) => x !== '--no-wait');
   if (!/^\d+(\.\d+)?$/.test(a) || extra.length > 0) return err(`✖ not understood: ${argv.join(' ')}\n${HELP}`), 64;
+  const no = status ? '' : ownerOnly('gsdt-foreman');
+  if (no !== '') return err(`✖ ${no}\n`), 1;
   try {
-    return await runForeman({ n: a, cwd: process.cwd(), wait: !rest.includes('--no-wait'), say: (l) => out(`${l}\n`), popup: () => {} });
+    if (status) return out(`${foremanStatus(a, process.cwd())}\n`), 0;
+    return await runForeman({ n: a, cwd: process.cwd(), wait: !rest.includes('--no-wait'), say: (l) => out(`${l}\n`), popup });
   } catch (e) {
     if (!(e instanceof Halt)) throw e;
     err(`✖ ${e.message}\n`);

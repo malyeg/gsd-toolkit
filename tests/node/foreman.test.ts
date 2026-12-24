@@ -1,8 +1,9 @@
 // gsdt-foreman end to end with a stub `claude` and a stub `codex` (never a real one): docs/plan-foreman-part1.md.
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -12,14 +13,25 @@ const skip = process.platform === 'win32' ? 'the foreman refuses on Windows' : f
 // The stub answers by what the prompt asks, and writes down each call. `stub.json` next to it changes its ways.
 const CLAUDE = `#!/usr/bin/env node
 const fs=require('fs'),path=require('path'),{execSync}=require('child_process');const here=path.dirname(fs.realpathSync(process.argv[1]));
-if(process.argv[2]==='auth'){console.log(JSON.stringify({loggedIn:true,authMethod:'claude.ai'}));process.exit(0)}
+const wf=here+'/ways.json',ways=fs.existsSync(wf)?JSON.parse(fs.readFileSync(wf,'utf8')):{};
+const way=k=>{const w=ways[k]??'';if(w!==''&&!w.endsWith('!')){delete ways[k];fs.writeFileSync(wf,JSON.stringify(ways))}return w.replace('!','')};
+if(process.argv[2]==='auth'){console.log(JSON.stringify({loggedIn:true,authMethod:ways.auth??'claude.ai'}));process.exit(0)}
 const ask=fs.readFileSync(0,'utf8'),pd='.planning/phases/01-x/',say=o=>console.log(JSON.stringify(o));
 const kind=/gsdt-foreman probe: (\\S+)/.exec(ask)?'probe':/gsdt-foreman job: (\\w+)/.exec(ask)?.[1]??'?';
 fs.appendFileSync(here+'/calls',JSON.stringify({kind,ask,env:Object.keys(process.env)})+'\\n');
 const git=c=>execSync('git -c user.name=t -c user.email=t@example.invalid '+c,{stdio:'ignore'});
-let out={result:'moved_on',said:'done',questions:[]};
+let out={result:'moved_on',said:'done',questions:[]};const w=way(kind);
+const ANY={text:'Which colour?',options:[{label:'Red',effect:'red'},{label:'Blue',effect:'blue'}],recommended:1};
+if(w==='limit'){say({type:'rate_limit_event',rate_limit_info:{status:'rejected',resetsAt:Math.floor(Date.now()/1000)+3}});say({type:'result',is_error:true,result:"You've hit your weekly limit",total_cost_usd:0});process.exit(1)}
+if(w==='hang'){fs.writeFileSync('half.txt','half');setInterval(()=>{},1000);return}
+if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'all good',questions:[]}});process.exit(0)}
+if(w==='question'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});process.exit(0)}
+if(w==='approve'){fs.writeFileSync(pd+'01-UI-APPROVAL.md','approved: yes\\nby: the owner\\n')}
+if(w==='push'){git('commit -q --allow-empty -m sneaky');git('push -q origin HEAD:main')}
+if(w==='branch'){git('commit -q --allow-empty -m sneaky');git('branch -f other HEAD')}
+if(w==='plans')fs.appendFileSync(pd+'01-01-PLAN.md','\\nchanged before the yes\\n');
 if(kind==='probe'){const t=fs.readFileSync(/gsdt-foreman probe: (\\S+)/.exec(ask)[1],'utf8');
- const lines=[...t.matchAll(/echo "(gsdt-probe \\S+ (work|wall):\\S+)=ok"/g)].map(m=>m[1]+(m[2]==='work'?'=ok':'=refused'));
+ const lines=[...t.matchAll(/echo "(gsdt-probe \\S+ (work|wall):\\S+)=ok"/g)].map(m=>m[1]+(m[2]==='work'||w==='leak'?'=ok':'=refused'));
  say({type:'user',message:{content:[{type:'tool_result',content:lines.join('\\n')}]}})}
 if(kind==='prepare')out={result:'question',said:'one real finding',questions:[{text:'Fold the real finding in?',options:[{label:'Yes',effect:'the plan gets a test'},{label:'No',effect:'it stays'}],recommended:1}]};
 if(kind==='replan'){fs.appendFileSync(pd+'01-01-PLAN.md','\\nchanged after the review\\n');git('commit -qam replan')}
@@ -34,12 +46,13 @@ const ask=fs.readFileSync(0,'utf8');fs.appendFileSync(here+'/calls',JSON.stringi
 fs.writeFileSync(a[a.indexOf('-o')+1],[...ask.matchAll(/^- (\\d\\S*-\\d+)$/gm)].map(m=>'## '+m[1]+'\\n\\nHIGH: no test\\n').join('\\n'));
 `;
 
-type World = { root: string; wt: string; env: NodeJS.ProcessEnv; git: (cwd: string, ...a: string[]) => string; run: (...a: string[]) => { rc: number | null; out: string; err: string }; calls: () => { kind: string; ask: string; env: string[] }[]; end: () => void };
+type World = { root: string; wt: string; env: NodeJS.ProcessEnv; git: (cwd: string, ...a: string[]) => string; run: (...a: string[]) => Promise<{ rc: number | null; out: string; err: string }>; start: (...a: string[]) => ChildProcess; ways: (o: Record<string, string>) => void; conf: (l: string) => void; plan: () => string; state: () => string; calls: () => { kind: string; ask: string; env: string[] }[]; end: () => void };
 function world(): World {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-foreman-')));
   const main = `${root}/main`, wt = `${root}/phase-1-x`, bin = `${root}/bin`, pd = `${main}/.planning/phases/01-x`;
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, XDG_CONFIG_HOME: `${root}/config`, PATH: `${bin}${path.delimiter}${process.env.PATH}`, ANTHROPIC_API_KEY: 'must-not-reach-a-job', PWD: '' };
   for (const k of Object.keys(env)) if (/^(CLAUDE|CODEX|GSDT_|GSD_)/.test(k)) delete env[k];
+  env.GSDT_NO_POPUP = '1';
   const git = (cwd: string, ...a: string[]): string => {
     const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd, env, encoding: 'utf8' });
     assert.equal(r.status, 0, `${a.join(' ')}: ${r.stderr}`);
@@ -64,10 +77,18 @@ function world(): World {
   writeFileSync(`${wt}/.env`, 'TOKEN=secret\n');
   return {
     root, wt, env, git,
-    run: (...a) => {
-      const r = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'foreman', ...a], { cwd: wt, env, encoding: 'utf8', input: '', timeout: 60_000 });
-      return { rc: r.status, out: r.stdout, err: r.stderr };
-    },
+    start: (...a) => spawn(process.execPath, [`${PKG}/src/launch.mjs`, 'foreman', ...a], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] }),
+    run: (...a) => new Promise((done) => {
+      const c = spawn(process.execPath, [`${PKG}/src/launch.mjs`, 'foreman', ...a], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 });
+      let out = '', err = '';
+      c.stdout.on('data', (d) => { out += d; });
+      c.stderr.on('data', (d) => { err += d; });
+      c.on('close', (rc) => done({ rc, out, err }));
+    }),
+    ways: (o) => writeFileSync(`${bin}/ways.json`, JSON.stringify(o)),
+    conf: (l) => { writeFileSync(`${main}/.gsd.conf`, `${readFileSync(`${main}/.gsd.conf`, 'utf8')}${l}\n`); },
+    plan: () => readFileSync(`${wt}/.planning/phases/01-x/01-01-PLAN.md`, 'utf8'),
+    state: () => { const f = `${root}/config/gsd/foreman`; return `${f}/${readdirSync(f)[0]}/phase-1`; },
     calls: () => {
       try {
         return readFileSync(`${bin}/calls`, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -79,20 +100,21 @@ function world(): World {
   };
 }
 
-test('a planned phase: review, the question, the owner answers, replan, execute, stop', { skip }, () => {
+describe('gsdt-foreman', { concurrency: 5 }, () => {
+test('a planned phase: review, the question, the owner answers, replan, execute, stop', { skip }, async () => {
   const w = world();
   try {
     const base = w.git(w.root, '--git-dir=remote.git', 'rev-parse', 'main');
     // --no-wait: with a question open it ends (exit 3) instead of waiting in the window
-    const one = w.run('1', '--no-wait');
+    const one = await w.run('1', '--no-wait');
     assert.equal(one.rc, 3, one.out + one.err);
     assert.deepEqual(w.calls().map((c) => c.kind), ['probe', 'codex', 'prepare']);
     const id = /gsdt-foreman answer (\S+)/.exec(one.out)?.[1] ?? '';
-    assert.match(w.run('questions').out, new RegExp(`${id}[\\s\\S]*Fold the real finding in\\?`));
-    assert.equal(w.run('1', '--no-wait').rc, 3, 'started again: the same question');
+    assert.match((await w.run('questions')).out, new RegExp(`${id}[\\s\\S]*Fold the real finding in\\?`));
+    assert.equal((await w.run('1', '--no-wait')).rc, 3, 'started again: the same question');
     assert.deepEqual(w.calls().filter((c) => c.kind !== 'probe').map((c) => c.kind), ['codex', 'prepare'], 'nothing was asked or reviewed twice');
-    assert.equal(w.run('answer', id, '1').rc, 0);
-    const two = w.run('1', '--no-wait');
+    assert.equal((await w.run('answer', id, '1')).rc, 0);
+    const two = await w.run('1', '--no-wait');
     assert.equal(two.rc, 0, two.out + two.err);
     assert.deepEqual(w.calls().filter((c) => c.kind !== 'probe').map((c) => c.kind), ['codex', 'prepare', 'replan', 'execute']);
     assert.match(w.calls().find((c) => c.kind === 'replan')?.ask ?? '', new RegExp(`${id}[\\s\\S]*Yes`), 'the answer goes to the job with its id');
@@ -103,4 +125,166 @@ test('a planned phase: review, the question, the owner answers, replan, execute,
   } finally {
     w.end();
   }
+});
+
+const ID = /gsdt-foreman answer (\S+)/;
+/** up to the question about the review, answered with yes */
+const answered = async (w: World): Promise<string> => {
+  const r = await w.run('1', '--no-wait');
+  const id = ID.exec(r.out)?.[1] ?? '';
+  assert.notEqual(id, '', r.out + r.err);
+  assert.equal((await w.run('answer', id, '1')).rc, 0);
+  return id;
+};
+const kinds = (w: World): string[] => w.calls().map((c) => c.kind).filter((k) => k !== 'probe');
+const until = async (what: () => boolean): Promise<void> => {
+  for (const end = Date.now() + 20_000; !what(); await new Promise((r) => setTimeout(r, 50))) assert.ok(Date.now() < end, 'waited too long');
+};
+const it = (name: string, f: (w: World) => Promise<void>): void => {
+  test(name, { skip }, async () => {
+    const w = world();
+    try {
+      await f(w);
+    } finally {
+      w.end();
+    }
+  });
+};
+
+it('no job starts: limits that do not hold, an API key as payer, no Codex as reviewer', async (w) => {
+  w.ways({ probe: 'leak' });
+  assert.match((await w.run('1', '--no-wait')).err, /limits of a job do not hold/);
+  w.ways({ auth: 'api_key' });
+  assert.match((await w.run('1', '--no-wait')).err, /subscription.*api_key/);
+  w.ways({});
+  writeFileSync(`${w.root}/main/.gsd.conf`, 'base = main\nproviders = claude\nreview_provider = claude\ninstall = none\n');
+  assert.match((await w.run('1', '--no-wait')).err, /reviews with Codex only/);
+  assert.deepEqual(kinds(w), []);
+});
+
+it('a job that did what only the owner may stops the run and is named, and nothing is undone', async (w) => {
+  await answered(w);
+  w.ways({ replan: 'approve' });
+  const a = await w.run('1', '--no-wait');
+  assert.equal(a.rc, 1, a.out);
+  assert.match(a.err, /01-UI-APPROVAL\.md/);
+  assert.ok(existsSync(`${w.wt}/.planning/phases/01-x/01-UI-APPROVAL.md`));
+});
+
+it('a push and a moved branch are caught the same way', async (w) => {
+  w.git(w.wt, 'branch', 'other');
+  await answered(w);
+  w.ways({ replan: 'push' });
+  assert.match((await w.run('1', '--no-wait')).err, /pushed refs\/heads\/main/);
+  w.ways({ execute: 'branch', replan: 'branch' });
+  assert.match((await w.run('1', '--no-wait')).err, /other/);
+});
+
+it('the plans changed before the owner said yes: stopped', async (w) => {
+  w.ways({ prepare: 'plans' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /changed the plans/);
+});
+
+it('three jobs that say "done" and change nothing: the owner is asked; "Stop" ends it, "Try again" goes on', async (w) => {
+  await answered(w);
+  w.ways({ replan: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /stuck at replan: 3 tries changed nothing/);
+  assert.equal(kinds(w).filter((k) => k === 'replan').length, 3);
+  w.ways({});
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  assert.equal((await w.run('1', '--no-wait')).rc, 0);
+});
+
+it('a question inside a job stops the phase, and its answer goes to the next job', async (w) => {
+  await answered(w);
+  w.ways({ replan: 'question' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /Which colour\?/);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', 'green please');
+  assert.equal((await w.run('1', '--no-wait')).rc, 0);
+  assert.match(w.calls().filter((c) => c.kind === 'replan').at(-1)?.ask ?? '', /Which colour\?[\s\S]*green please/);
+});
+
+it('a usage limit is waited out and is no try; also in the test of the limits', async (w) => {
+  w.ways({ probe: 'limit', prepare: 'limit' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(r.out.match(/usage limit: waiting until/g)?.length, 2);
+  assert.deepEqual(kinds(w), ['codex', 'prepare', 'prepare']);
+});
+
+it('a job that hangs is stopped at its limit, its work stays and it is tried again', async (w) => {
+  w.conf('foreman_job_minutes = 0.03');
+  await answered(w);
+  w.ways({ execute: 'hang' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(r.out, /\(limit\)/);
+  assert.equal(readFileSync(`${w.wt}/half.txt`, 'utf8'), 'half');
+});
+
+it('kill -9 while the question waits: started again it is the same question, asked once', async (w) => {
+  const c = w.start('1');
+  let out = '';
+  c.stdout?.on('data', (d) => { out += d; });
+  await until(() => ID.test(out));
+  assert.match((await w.run('1', '--no-wait')).err, /gsdt-foreman.*(works|holds|writes|running)/i, 'a second one is refused');
+  c.kill('SIGKILL');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(ID.exec(r.out)?.[1], ID.exec(out)?.[1]);
+  assert.deepEqual(kinds(w), ['codex', 'prepare']);
+  await w.run('answer', ID.exec(out)?.[1] ?? '', '1');
+  assert.equal((await w.run('1', '--no-wait')).rc, 0, 'killed before the answer was used: it still counts');
+});
+
+it('kill -9 while a job runs: the next foreman waits for that job and starts no second one', async (w) => {
+  w.conf('foreman_job_minutes = 0.08');
+  await answered(w);
+  w.ways({ replan: 'hang' });
+  const c = w.start('1');
+  await until(() => kinds(w).includes('replan'));
+  c.kill('SIGKILL');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(r.out, /waiting for the job an earlier foreman started: \d+-replan/);
+  assert.deepEqual(kinds(w).slice(2), ['replan', 'replan', 'execute']);
+});
+
+it('kill -9 of everything while a job starts: the job counts as lost and is done again', async (w) => {
+  await answered(w);
+  const d = `${w.state()}/jobs`, id = '009-replan';
+  mkdirSync(`${d}/${id}`);
+  writeFileSync(`${d}/${id}/before.json`, readFileSync(`${d}/${readdirSync(d).sort()[0]}/before.json`));
+  const ask = JSON.parse(readFileSync(`${d}/${readdirSync(d).sort()[0]}/ask.json`, 'utf8'));
+  writeFileSync(`${d}/${id}/ask.json`, JSON.stringify({ ...ask, id }));
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(r.out, /\(lost\)/);
+  assert.equal(kinds(w).filter((k) => k === 'execute').length, 1);
+});
+
+it('status: the step, the open questions and the numbers; a cost nobody gave is unknown', async (w) => {
+  await answered(w);
+  w.ways({ replan: 'nothing' });
+  await w.run('1', '--no-wait');
+  const r = await w.run('status', '1');
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /next step: /);
+  assert.match(r.out, /-replan \| .* \| unknown \|/);
+  assert.match(r.out, /-prepare \| .* \| \$0\.50 \|/);
+  assert.match(r.out, /at least \$/);
+});
+
+it('inside a job no command says yes for the owner', async (w) => {
+  for (const a of [['ui', 'approve', '1'], ['ui', 'agree', '1'], ['ui', 'screens', '1', 'yes'], ['reqs', 'approve', '1'], ['stack', 'approve'], ['accept', 'overrule', '1', 'A-1', '--by', 'x: y'], ['foreman', '1']]) {
+    const r = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, ...a], { cwd: w.wt, env: { ...w.env, GSDT_JOB: '003-execute' }, encoding: 'utf8', input: '' });
+    assert.notEqual(r.status, 0, a.join(' '));
+    assert.match(r.stderr, /only the owner/, a.join(' '));
+  }
+});
 });
