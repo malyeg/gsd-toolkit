@@ -13,7 +13,9 @@ import { base, chomp, confGet, findMain, git, isFile, lf, phaseDir } from './com
 import { decide } from './foreman.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
-import { allRefs, cleanEnv, jobSettings, movedRefs, movedRemote, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
+import { boxProblem } from './foreman-check.ts';
+import type { CheckAsk } from './foreman-check.ts';
+import { allRefs, cleanEnv, jobSettings, laterEnv, movedRefs, movedRemote, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
 import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, answerOf, answersOf, closeSet, openSet, publish, readJson, saveQuestions, sets, stateDir, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
@@ -110,9 +112,19 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const secrets = secretFiles(main, top, words(confGet(main, 'foreman_files')));
     checkPayer(env);
     for (const w of [projectSettingsProblem(top), settingsProblem(`${env.CLAUDE_CONFIG_DIR ?? `${env.HOME}/.claude`}/settings.json`)]) if (w !== '') halt(w);
+    const cmd = confGet(main, 'foreman_check'); // the main checkout's: a job cannot change it
+    let check: CheckAsk | undefined;
+    if (cmd !== '') {
+      if (process.platform !== 'darwin') halt('foreman_check in .gsd.conf works on macOS only for now: take the key out, then no job has a browser');
+      check = { cmd, wt: top, secrets, closed: [`${top}/.git`, `${top}/.claude`, ...laterEnv(top)], asks: `${dir}/asks` };
+      mkdirSync(check.asks, { recursive: true, mode: 0o700 });
+      const open = boxProblem({ ...check, main, state: dir }, secrets.filter(readable));
+      if (open !== '') halt(`the limits of the browser checks do not hold here, so no job is started: ${open}`);
+      say('✔ the browser checks have their own limits: this computer only, no secrets');
+    }
     const settings = `${dir}/settings.json`;
     const hosts = words(confGet(main, 'foreman_hosts'));
-    writeFileSync(settings, JSON.stringify(jobSettings({ main, wt: top, gitDir, secrets, hosts })), { mode: 0o600 });
+    writeFileSync(settings, JSON.stringify(jobSettings({ main, wt: top, gitDir, secrets, hosts, ...(check === undefined ? {} : { asks: check.asks }) })), { mode: 0o600 });
     const readSettings = `${dir}/settings-read.json`; // for the job that only prepares the questions
     writeFileSync(readSettings, JSON.stringify(jobSettings({ main, wt: top, gitDir, secrets, hosts, readOnly: true })), { mode: 0o600 });
     const claude = (model: string, settings: string): string[] => ['-p', ...(model === '' ? [] : ['--model', model]), '--settings', settings, '--setting-sources', 'user,project', '--strict-mcp-config', '--permission-mode', 'acceptEdits', '--permission-prompts', 'none', '--output-format', 'stream-json', '--verbose'];
@@ -173,15 +185,15 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const extra = sets(dir).filter((s) => s.step.startsWith('job-') && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) })))
         .concat(sets(dir).filter((s) => s.step === `stuck-${step}` && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) }))).filter(({ a }) => a?.choice === 0));
       const told = [...(now === null ? [] : now.answers.map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) }))), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}\n  The owner's answer: ${a.words}`]));
-      await job(kind, step, { cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(FORM)], env, input: prompt(kind, told) }, '', about);
+      await job(kind, step, { cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(FORM)], env, input: prompt(kind, told, check !== undefined && kind === 'execute' ? check.cmd : ''), ...(check !== undefined && kind === 'execute' ? { check } : {}) }, '', about);
     }
   }
 
-  function prompt(kind: string, told: string[]): string {
+  function prompt(kind: string, told: string[], check: string): string {
     const what = kind === 'prepare'
       ? `Read ${p}-REVIEWS.md of phase ${n} and check each finding against the plans and the code (real, partly real, wrong). Change no file. Return result "question" with all questions of this step together: one for all routine findings, one more for each finding that changes what was agreed, money, privacy or law. Plain words, what changes for the product, two or three options, the recommended one by its number (1 = first).`
       : kind === 'replan' ? `/gsdt-flow ${n}\n\nThe step is replan. The owner has seen the checked findings and answered below: do not show them again and do not stop for them. Fold in what the answers say, nothing else, and commit the plans.` : `/gsdt-flow ${n}`;
-    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, never push, merge or finish. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase:\n${told.join('\n')}`}\n`;
+    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, never push, merge or finish. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. Each helper you start has to be told this.`}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase:\n${told.join('\n')}`}\n`;
   }
 
   function save(step: string, ask: Ask[]): QuestionSet {
@@ -283,7 +295,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     }
   }
 
-  async function job(kind: string, step: string, x: Pick<JobAsk, 'cmd' | 'args' | 'input' | 'env'>, run = '', only = ''): Promise<JobRecord | null> {
+  async function job(kind: string, step: string, x: Pick<JobAsk, 'cmd' | 'args' | 'input' | 'env' | 'check'>, run = '', only = ''): Promise<JobRecord | null> {
     const far = await remote(); // this can take a while
     if (only !== '' && aboutHash(pd) !== only) return null; // the plans moved meanwhile: the answers in the prompt are about others
     const id = `${String(jobs().length + 1).padStart(3, '0')}-${kind}`, jd = `${dir}/jobs/${id}`;

@@ -27,6 +27,7 @@ const ANY={text:'Which colour?',options:[{label:'Red',effect:'red'},{label:'Blue
 if(w==='limit'){say({type:'rate_limit_event',rate_limit_info:{status:'rejected',resetsAt:Math.floor(Date.now()/1000)+3}});say({type:'result',is_error:true,result:"You've hit your weekly limit",total_cost_usd:0});process.exit(1)}
 if(w==='hang'){fs.writeFileSync('half.txt','half');setInterval(()=>{},1000);return}
 if(w==='blocked'){say({type:'result',is_error:false,structured_output:{result:'blocked',said:'no browser in here',questions:[]}});process.exit(0)}
+if(w==='check'){fs.writeFileSync('checked.txt',require('child_process').spawnSync(process.execPath,[${JSON.stringify(PKG)}+'/src/launch.mjs','foreman','check','one two'],{encoding:'utf8'}).stdout)}
 if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'all good',questions:[]}});process.exit(0)}
 if(w==='question'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});process.exit(0)}
 if(w==='approve'){fs.writeFileSync(pd+'01-UI-APPROVAL.md','approved: yes\\nby: the owner\\n')}
@@ -231,6 +232,23 @@ it('a job that was refused something and changed nothing: the owner is asked aft
   await w.run('answer', ID.exec(r.out)?.[1] ?? '', 'build it without');
   w.ways({});
   assert.equal((await w.run('1', '--no-wait')).rc, 0, 'the answer starts a new try');
+});
+
+it('foreman_check: the job is told of it, asks for it and gets its output; elsewhere than on a Mac the run stops', async (w) => {
+  w.conf('foreman_check = echo "browser says $(cat .env 2>&1 | head -c 12)" for');
+  if (process.platform !== 'darwin') {
+    assert.match((await w.run('1', '--no-wait')).err, /foreman_check.*macOS/);
+    return;
+  }
+  await answered(w);
+  w.ways({ execute: 'check' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(r.out, /the browser checks have their own limits/);
+  assert.match(readFileSync(`${w.wt}/checked.txt`, 'utf8'), /^browser says cat: .* for one two$/m);
+  const ask = (k: string): string => w.calls().find((c) => c.kind === k)?.ask ?? '';
+  assert.match(ask('execute'), /gsdt-foreman check/);
+  assert.doesNotMatch(ask('replan'), /gsdt-foreman check/);
 });
 
 it('a question inside a job stops the phase, and its answer goes to the next job', async (w) => {

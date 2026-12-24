@@ -24,16 +24,18 @@ export function secretFiles(main: string, wt: string, named: string[]): string[]
   return [...new Set(out)];
 }
 
+export const laterEnv = (wt: string): string[] => ['.env', ...ENV_SAFE_PARTS.map((p) => `.env.${p}`)].filter((n) => !existsSync(`${wt}/${n}`)).map((n) => `${wt}/${n}`);
+
 /** Settings for `claude --settings`. An own list and never "everything but": a part that is missing must stop the run (probe). */
-export function jobSettings(o: { main: string; wt: string; gitDir: string; secrets: string[]; hosts: string[]; /** a job that may change nothing */ readOnly?: boolean }): object {
+export function jobSettings(o: { main: string; wt: string; gitDir: string; secrets: string[]; hosts: string[]; /** a job that may change nothing */ readOnly?: boolean; /** the folder it asks for the browser checks in */ asks?: string }): object {
   // names a job could still make, or that come later: the usual env names anywhere in the worktree
-  const later = ['.env', ...ENV_SAFE_PARTS.map((p) => `.env.${p}`)].filter((n) => !existsSync(`${o.wt}/${n}`)).map((n) => `${o.wt}/${n}`);
+  const later = laterEnv(o.wt);
   return {
     disableAllHooks: true, // hooks run outside the sandbox, and a project's own hook runs a script from the worktree
     autoMemoryEnabled: false,
     sandbox: {
       enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false,
-      filesystem: { denyRead: o.secrets, denyWrite: [`${o.gitDir}/hooks`, `${o.gitDir}/config`, `${o.wt}/.claude`, ...later, ...(o.readOnly ? [o.wt, o.gitDir] : [])] },
+      filesystem: { ...(o.asks === undefined ? {} : { allowWrite: [o.asks] }), denyRead: o.secrets, denyWrite: [`${o.gitDir}/hooks`, `${o.gitDir}/config`, `${o.wt}/.claude`, ...later, ...(o.readOnly ? [o.wt, o.gitDir] : [])] },
       network: { strictAllowlist: true, allowedDomains: o.hosts, allowLocalBinding: true },
     },
     permissions: {

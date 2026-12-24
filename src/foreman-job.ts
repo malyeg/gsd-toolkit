@@ -7,6 +7,8 @@ import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, endProcs, mayLive, orphansIn, procAlive, procOf, psTable, startProgram } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
+import { ANSWERS_ENV, ASKS_ENV, Checks } from './foreman-check.ts';
+import type { CheckAsk } from './foreman-check.ts';
 import { aboutHash, publish, readJson } from './questions.ts';
 import { selfArgv } from './spawn.ts';
 import { readWriter, setHelpers } from './writer-lock.ts';
@@ -15,6 +17,7 @@ export type JobAsk = {
   id: string; step: string; top: string; /** the phase's folder */ pd?: string; /** it starts only while the plans and the review are still these */ about?: string; /** the writer lock's */ token: string;
   cmd: string; args: string[]; input: string; env: Record<string, string>;
   limitMs: number; /** nothing said for this long */ idleMs: number; /** for what still lives after it */ graceMs: number;
+  /** the browser checks it may ask for */ check?: CheckAsk;
   /** tests only: how long the program is held back after it is written down */ holdMs?: number;
 };
 /** lost = the watcher died too: nobody saw how it ended; moved = the plans changed before it started */
@@ -33,16 +36,19 @@ export async function watchJob(dir: string): Promise<number> {
   if (!setHelpers(ask.top, ask.token, [me])) return over({ how: 'no-lock', code: null, ms: 0, helpers: 0, why: 'the foreman no longer holds the worktree' });
   // the program itself waits for `go`, and that comes only when its process id is written down: a watcher killed
   // in between leaves nothing that runs
-  const run = startProgram({ cmd: 'sh', args: ['-c', HOLD, `${dir}/go`, ask.cmd, ...ask.args], cwd: ask.top, env: ask.env, input: ask.input, timeoutMs: ask.limitMs, outFile: `${dir}/out` });
+  const checks = ask.check === undefined ? null : new Checks(ask.check, `${dir}/checks`, ask.env);
+  const env = ask.check === undefined ? ask.env : { ...ask.env, [ASKS_ENV]: ask.check.asks, [ANSWERS_ENV]: `${dir}/checks` };
+  const run = startProgram({ cmd: 'sh', args: ['-c', HOLD, `${dir}/go`, ask.cmd, ...ask.args], cwd: ask.top, env, input: ask.input, timeoutMs: ask.limitMs, outFile: `${dir}/out` });
   if (run.pid === 0) return over({ how: 'no-start', code: null, ms: 0, helpers: 0, why: (await run.done).startError });
   const track = new Tracker(run.pid);
   const t0 = Date.now();
+  let quiet = t0; // a job that waits for its check says nothing
   let noted = '', silent = false, held = true;
   const note = (): void => {
     const rows = psTable();
     track.look(rows);
     const root = procOf(run.pid, rows);
-    const live: Proc[] = [me, ...(root === null ? [] : [root]), ...track.living(rows)];
+    const live: Proc[] = [me, ...(root === null ? [] : [root]), ...track.living(rows), ...(checks?.living(rows) ?? [])];
     const key = live.map((p) => p.pid).join();
     if (key === noted) return;
     noted = key;
@@ -65,14 +71,17 @@ export async function watchJob(dir: string): Promise<number> {
   }
   writeFileSync(`${dir}/go`, '');
   const timer = setInterval(() => {
+    checks?.look();
+    if (checks?.busy === true) quiet = Date.now();
     note();
-    if (Date.now() - Math.max(t0, statSync(`${dir}/out`).mtimeMs) > ask.idleMs) {
+    if (Date.now() - Math.max(quiet, statSync(`${dir}/out`).mtimeMs) > ask.idleMs) {
       silent = true;
       run.stop();
     }
   }, LOOK_MS);
   const end = await run.done;
   clearInterval(timer);
+  await checks?.end();
   track.look(); // what came since the last look and still has its group
   const helpers = track.living();
   if (helpers.length > 0) await endProcs(helpers, ask.graceMs);

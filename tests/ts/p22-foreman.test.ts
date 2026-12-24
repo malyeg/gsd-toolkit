@@ -1,7 +1,7 @@
 // The foreman (docs/plan-foreman.md, docs/plan-foreman-part1.md): its parts as functions.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -14,7 +14,9 @@ import { decide } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
+import { pidAlive } from '../../src/sessions.ts';
 import { startJob, waitJob } from '../../src/foreman-job.ts';
+import { askCheck, boxProblem, checkProfile } from '../../src/foreman-check.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
@@ -647,4 +649,78 @@ test('decide: three tries that change nothing, or eight of one step, and the own
   assert.deepEqual(decide(facts({ same: 1, tries: 1, blocked: true })), { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' });
   assert.equal(decide(facts({ same: 0, tries: 8 })).do, 'stuck');
   assert.equal(decide(facts({ step: 'review', same: 3 })).do, 'stuck');
+});
+
+// ── the browser checks: a second sandbox beside the job (docs/plan-foreman-part1.md) ──
+const mac = process.platform === 'darwin' ? false : 'sandbox-exec is macOS only';
+
+test('checkProfile: refuses what it does not name; the secrets, their folders and the closed paths are named', () => {
+  const t = checkProfile({ wt: '/w', tmp: '/t', secrets: ['/w/a "b"/.mcp.json', '/m/.mcp.json'], closed: ['/w/.git', '/w/.claude'] });
+  assert.match(t, /^\(version 1\)\n\(deny default\)/);
+  assert.doesNotMatch(t, /\(allow (default|network\*|mach-lookup|file-write\*)\)/);
+  for (const re of [/\(deny file-read\* file-write\* \(subpath "\/w\/a \\"b\\"\/\.mcp\.json"\)/, /\(deny file-write\* \(subpath "\/w\/\.git"\)/, /\(deny file-write-unlink \(literal "\/w\/a \\"b\\""\)/]) assert.match(t, re);
+  assert.doesNotMatch(t, /file-write-unlink[^\n]*"\/m"/, 'the main checkout cannot be written at all');
+});
+
+const boxed = (cmd: string) => {
+  const w = repo(), state = `${w.root}/state`;
+  mkdirSync(`${state}/asks`, { recursive: true });
+  const secrets = secretFiles(w.main, w.wt, []);
+  return { ...w, state, secrets, check: { cmd, secrets, closed: [`${w.wt}/.git`, `${w.wt}/.claude`], asks: `${state}/asks` } };
+};
+
+test('boxProblem: this Mac keeps every wall, and names one that is open', { skip: mac }, () => {
+  const b = boxed('true');
+  try {
+    assert.equal(boxProblem({ ...b.check, wt: b.wt, main: b.main, state: b.state }), '');
+    assert.match(boxProblem({ ...b.check, secrets: [], wt: b.wt, main: b.main, state: b.state }, b.secrets), /wall:secret-0/);
+  } finally {
+    b.end();
+  }
+});
+
+test('a job asks for the check: it runs beside it in its own sandbox, and output and exit code come back', { skip: mac }, async () => {
+  // reads a secret, by its name and after its folder got another; writes where it may and where it may not
+  const b = boxed(`sh -c 'echo "asked for: $*"; cat sub/.env.production; mv sub sub2 && cat sub2/.env.production; echo x > made.txt; echo x > ../main/no.txt; echo x >> .git; echo TMP=$TMPDIR; exit 7' x`);
+  const l = bench('');
+  try {
+    const dir = `${b.state}/jobs/001`;
+    const me = `import {askCheck} from ${JSON.stringify(path.resolve('src/foreman-check.ts'))};const r=await askCheck(['a b','c']);console.log(JSON.stringify(r))`;
+    await startJob(dir, { ...l.ask, top: l.ask.top, check: { ...b.check, wt: b.wt }, cmd: process.execPath, args: ['--input-type=module', '-e', me], limitMs: 30_000, idleMs: 20_000 });
+    const end = await waitJob(dir);
+    assert.equal(end.how, 'ended', JSON.stringify(end));
+    const r = JSON.parse(readFileSync(`${dir}/out`, 'utf8').trim().split('\n').at(-1) ?? '') as { code: number; text: string };
+    assert.equal(r.code, 7, r.text);
+    assert.match(r.text, /asked for: a b c/);
+    assert.doesNotMatch(r.text, /^secret/m);
+    assert.ok(existsSync(`${b.wt}/made.txt`) && !existsSync(`${b.main}/no.txt`));
+    assert.doesNotMatch(readFileSync(`${b.wt}/.git`, 'utf8'), /^x$/m);
+    assert.ok(!existsSync(/TMP=(\S+)/.exec(r.text)?.[1] ?? '/'), 'its folder for temporary files is gone');
+  } finally {
+    l.end();
+    b.end();
+  }
+});
+
+test('a check that hangs ends with the job, and nothing of it is left', { skip: mac }, async () => {
+  const b = boxed('echo $$ > pid.txt; sleep 300 & echo $! >> pid.txt; sleep 300; true');
+  const l = bench('');
+  try {
+    const dir = `${b.state}/jobs/001`;
+    const me = `import {askCheck} from ${JSON.stringify(path.resolve('src/foreman-check.ts'))};await askCheck([])`;
+    await startJob(dir, { ...l.ask, check: { ...b.check, wt: b.wt }, cmd: process.execPath, args: ['--input-type=module', '-e', me], limitMs: 3000, idleMs: 20_000 });
+    const end = await waitJob(dir);
+    assert.equal(end.how, 'limit');
+    for (const pid of readFileSync(`${b.wt}/pid.txt`, 'utf8').trim().split('\n')) assert.equal(pidAlive(Number(pid)), false, pid);
+    assert.deepEqual(end.left, []);
+  } finally {
+    l.end();
+    b.end();
+  }
+});
+
+test('gsdt-foreman check without the key says so', async () => {
+  const r = await askCheck([], {});
+  assert.equal(r.code, 64);
+  assert.match(r.text, /foreman_check/);
 });
