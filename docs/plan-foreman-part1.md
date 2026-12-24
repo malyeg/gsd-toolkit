@@ -363,20 +363,55 @@ Repaired during the run, each with a test:
 - When the foreman was stuck and the owner answered in words, that counted as
   "Stop" and the words were lost. Now it goes on, and the next try gets them.
 
-Open:
-- **A phase with browser tests cannot be built unattended.** The browser has to
-  register a service with macOS, and Claude's sandbox has no setting for it
-  (`allowMachLookup` was tried and does not help). Outside the sandbox the
-  browser opens the internet and secret files for the job. A way to look at: the
-  foreman runs the project's browser checks itself, next to the job, in a sandbox
-  of its own that has only localhost, and gives the job the output.
-- **A blocked job is tried three times** though a refusal does not go away: $3.24
-  for nothing here. Better: ask the owner after the first one.
-- A session that asked `gsdt-flow-next` for the phase holds the worktree until it
-  ends, so a foreman started after it is refused. That is the lock as decided; the
-  message names the session.
-- A helper in the build was refused the normal test commands, though the job
-  itself may run them. The cause is not known.
+Worked in after it:
+- A job that was refused something and changed nothing is not tried again: the
+  owner is asked at once (it cost $3.24 here).
+- Commands with `$?` in them were refused: Claude asks for those, and in a job
+  nobody answers. `Bash` is allowed now; the sandbox is the wall, checked again
+  with real Claude.
+- A phase with browser tests: "The browser checks" below (the owner's choice).
+
+Stays: a session that asked `gsdt-flow-next` for the phase holds the worktree
+until it ends, so a foreman started after it is refused, with the session's name.
+
+## The browser checks (the owner chose this on 2026-12-24)
+
+Chromium cannot start in Claude's sandbox: it registers a service with macOS,
+and there is no setting for that (`allowMachLookup` does not help). Outside of it
+the browser would open the internet and secret files for the job. So the check
+runs beside the job, in a second sandbox, and the job gets the output.
+
+1. `foreman_check = <command>` in `.gsd.conf`, read from the main checkout only:
+   a job cannot change it. No key: as before, there is no browser in a job.
+2. A job runs `gsdt-foreman check [arguments]`. It can only ask: it writes a
+   small file with the arguments into a folder that is open to it for this.
+3. The job's watcher finds the file and runs the command, one at a time, at most
+   9 minutes, in the second sandbox. The output goes to the job's own state folder, which a
+   job can read and not write. `check` prints it and ends with its exit code.
+4. What a check started is ended with it, and with the job's limit. It holds the
+   worktree like the job does.
+5. Before the first job, code (no AI) tests this sandbox too, from both sides.
+   A wall that does not hold stops the run.
+
+The second sandbox (macOS `sandbox-exec`, everything is refused that is not named):
+
+| Open | Shut |
+|---|---|
+| Start programs, read files | The secret files of the job's own list |
+| Write in the worktree and one folder for temporary files | `.git`, `.claude`, a new `.env`, everything else |
+| Ports of this computer | The internet, name lookup, other programs' sockets (Docker, the SSH agent) |
+| Chromium's own service | Every other service: opening apps, `launchctl`, the keychain, the clipboard |
+
+What can go wrong:
+- **The check runs code the job wrote.** So the second sandbox has to be as tight
+  as the first; it is not a trusted place.
+- **Ports of this computer are open**, to every program that listens there
+  without a password, a development database for example. The job itself can reach
+  them today too. A project with such a service should not use the foreman yet.
+- It can read what is not named as a secret, as the job can, and send it nowhere.
+- `sandbox-exec` is marked as deprecated by Apple, though Claude and Codex use
+  the same mechanism. If it goes away, the test before the run fails and nothing starts.
+- macOS only for now. On Linux the key is refused with that reason.
 
 ## Known limits
 
@@ -385,7 +420,7 @@ Open:
   phase stops on a change; it is not prevented.
 - A Codex thread holds the worktree only while it works or waits for an answer:
   after `/new` the old one cannot be told from a second window.
-- No browser in a job: see "What the real run showed".
+- A browser runs only through `foreman_check`, and only on macOS.
 - Without a settings folder it can write, `gsdt-start` works as before, with no
   lock. The foreman refuses.
 
