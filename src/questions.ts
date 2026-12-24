@@ -136,7 +136,8 @@ export function answerQuestion(id: string, input: string, from: string, env: Nod
   if (aboutHash(set.pd) !== set.about) closeSet(dir, set.id, 'the plans or the review changed since it was asked');
   const closed = closedWhy(dir, set.id);
   if (closed !== null) return no(`question ${id} is closed: ${closed}. The foreman asks again when it still needs to know`);
-  const n = /^\d+$/.test(words) ? Number(words) : 0;
+  const plain = (t: string): string => t.toLowerCase().replace(/[.!]+$/, '');
+  const n = /^\d+$/.test(words) ? Number(words) : q.options.findIndex((o) => plain(o.label) === plain(words)) + 1;
   if (/^\d+$/.test(words) && (n < 1 || n > q.options.length)) return no(`choose 1 to ${q.options.length}, or answer in words`);
   const answer: Answer = { id, choice: n, words: n > 0 ? (q.options[n - 1] as Option).label : words, at: now(), from };
   if (!publish(`${dir}/answers/${id}.json`, answer)) {

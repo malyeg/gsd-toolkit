@@ -134,8 +134,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const set = openSet(dir, 'replan', about);
       const fresh = set === null ? null : answersOf(set);
       const hand = first !== null && first.hand && first.review === review && first.about === about;
-      // the owner said "try again": the tries before that no longer count
-      const again = sets(dir).filter((s) => s.step === `stuck-${step}`).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a?.choice === 1 ? [a.at] : []; }).sort().at(-1) ?? '';
+      // the owner said "try again", or what to do differently: the tries before that no longer count
+      const again = sets(dir).filter((s) => s.step === `stuck-${step}`).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a !== null && a.choice !== 2 ? [a.at] : []; }).sort().at(-1) ?? '';
       const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again);
       let same = 0;
       for (const r of recs) same = r.moved ? 0 : same + 1;
@@ -151,14 +151,14 @@ export async function runForeman(o: RunAsk): Promise<number> {
         continue;
       }
       if (d.do === 'stuck') {
-        const q = openSet(dir, `stuck-${step}`, about) ?? save(`stuck-${step}`, [{ text: `Phase ${n} is stuck at ${step}: ${d.why}. Last words: ${recs.at(-1)?.said || 'none'}. Try again?`, options: [{ label: 'Try again', effect: 'the tries start from zero' }, { label: 'Stop', effect: 'the foreman ends; the work stays in the worktree' }], recommended: 2 }]);
+        const q = openSet(dir, `stuck-${step}`, about) ?? save(`stuck-${step}`, [{ text: `Phase ${n} is stuck at ${step}: ${d.why}. Last words: ${recs.at(-1)?.said || 'none'}. Try again?`, options: [{ label: 'Try again', effect: 'the tries start from zero' }, { label: 'Stop', effect: 'the foreman ends; the work stays in the worktree. Or say in your words what to do differently: the next try gets them' }], recommended: 2 }]);
         const a = answersOf(q);
         if (a === null) {
           if (!(await owner(q))) return 3;
           continue;
         }
         closeSet(dir, q.id, 'used'); // "again" counts from its answer, not from here: a crash before this line asks nothing twice
-        if ((a[0] as Answer).choice !== 1) halt(`stopped by the owner at ${step}: ${(a[0] as Answer).words}`);
+        if ((a[0] as Answer).choice === 2) halt(`stopped by the owner at ${step}: ${(a[0] as Answer).words}`);
         continue;
       }
       if (d.do === 'review') {
@@ -170,7 +170,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
       if (given === null && now !== null) write(givenFile, now);
       const kind = d.do === 'prepare' ? 'prepare' : step === 'execute' && now !== null && !now.folded ? 'replan' : step;
       const chain = now?.chain ?? [about];
-      const extra = sets(dir).filter((s) => s.step.startsWith('job-') && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) })));
+      const extra = sets(dir).filter((s) => s.step.startsWith('job-') && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) })))
+        .concat(sets(dir).filter((s) => s.step === `stuck-${step}` && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) }))).filter(({ a }) => a?.choice === 0));
       const told = [...(now === null ? [] : now.answers.map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) }))), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}\n  The owner's answer: ${a.words}`]));
       await job(kind, step, { cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(FORM)], env, input: prompt(kind, told) }, '', about);
     }

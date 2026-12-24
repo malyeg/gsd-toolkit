@@ -206,6 +206,20 @@ it('three jobs that say "done" and change nothing: the owner is asked; "Stop" en
   assert.equal((await w.run('1', '--no-wait')).rc, 0);
 });
 
+it('stuck, and the owner answers in words: it goes on and the next job gets them; the word "stop" is the option Stop', async (w) => {
+  await answered(w);
+  w.ways({ replan: 'nothing!' });
+  const ask = async (): Promise<string> => ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '';
+  await w.run('answer', await ask(), 'leave the browser checks to me');
+  const second = await ask(); // still nothing: asked again after three more
+  assert.equal(kinds(w).filter((k) => k === 'replan').length, 6);
+  assert.match(w.calls().filter((c) => c.kind === 'replan').at(-1)?.ask ?? '', /stuck at replan[\s\S]*The owner's answer: leave the browser checks to me/);
+  await w.run('answer', second, 'stop.');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.out + r.err, /stopped by the owner at replan: Stop/);
+});
+
 it('a question inside a job stops the phase, and its answer goes to the next job', async (w) => {
   await answered(w);
   w.ways({ replan: 'question' });
