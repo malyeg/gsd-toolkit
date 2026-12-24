@@ -195,7 +195,9 @@ also refuse inside a job.
 with before. Only the phase's own branch may move freely. Another one that went
 forward, or is new, without a commit of this phase is noted as somebody else's
 work. Anything else (moved back, gone, or holding a commit of this phase) stops
-the run and is named.
+the run and is named. On the remote that holds for the base and the phase's own
+branch; another one that is gone or was rewritten is only noted, because others
+clean up their branches while a job runs, and a job has no way to the network.
 
 **Before `execute`** the foreman looks for the owner's answer to exactly this
 review, whatever the commit times say. A phase whose review was already folded
@@ -247,9 +249,8 @@ Built and tested with stub programs: every part above, the command
 `gsdt-foreman` with `status`, `questions` and `answer`, and the docs.
 
 Left:
-1. Codex's second look at the fixes of its code review (15 findings, all worked in).
-2. The real run in the fake project. The estimate goes to the owner first.
-3. A `run=` that is a program (`gsdt-plan`, once it is a planner of the flow):
+1. The real run in the fake project. The estimate goes to the owner first.
+2. A `run=` that is a program (`gsdt-plan`, once it is a planner of the flow):
    it starts an AI of its own, which cannot run inside a job. The foreman stops
    there and says so. It has to run it next to the jobs, like the review.
 
@@ -275,7 +276,19 @@ opened by hand, or only while the foreman runs.
 - Codex's usage limit is waited out. An unknown time or cost is `unknown`, and
   its sum says "at least". Tokens and limit waiting are in the numbers.
 
-More known limits: `gsdt-start` killed in the moment between opening a session
+Codex's second look found 11 of the 15 fixed only in part and 5 new faults. All
+but the one in the known limits below are worked in, each with a test where one
+was possible; there was no third look. The main ones:
+- What an earlier foreman left is ended before anything can refuse the start.
+- A process that still runs keeps the worktree held; `--seen` does not wave it
+  through. The search for helpers also looks at files they hold open.
+- A turn at the lock names its owner, and only a dead one loses it. A command
+  that found the worktree free checks again when it takes it.
+- The plans are compared once more in the last moment before a job starts.
+- A `REVIEWS.md` that is no review stops the foreman before Codex is paid.
+
+More known limits: somebody who edits the plans by hand while a job runs cannot
+be told apart from the job. `gsdt-start` killed in the moment between opening a session
 and writing it down leaves that session unlisted until its first
 `gsdt-flow-next`. A helper that left its group, lost its parent and stands
 outside the worktree is not found.

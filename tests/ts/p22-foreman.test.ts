@@ -1,11 +1,11 @@
 // The foreman (docs/plan-foreman.md, docs/plan-foreman-part1.md): its parts as functions.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Tracker, childrenOf, endProcs, parsePs, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
+import { Tracker, childrenOf, endProcs, parsePs, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
 import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir, waiting } from '../../src/questions.ts';
 import type { Question } from '../../src/questions.ts';
 import { cleanEnv, jobSettings, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
@@ -16,6 +16,8 @@ import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/f
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
 import { startJob, waitJob } from '../../src/foreman-job.ts';
 import { readJson } from '../../src/questions.ts';
+import { numbers } from '../../src/foreman-run.ts';
+import type { JobRecord } from '../../src/foreman-run.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
 import { adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
 
@@ -460,6 +462,53 @@ test('the lock: the watcher of a dead foreman never writes over the one that too
   } finally {
     b.end();
   }
+});
+
+test('an orphan that stands elsewhere but holds a file of the worktree open is found', { skip: !POSIX }, async () => {
+  const root = tmp();
+  const since = Date.now();
+  mkdirSync(`${root}/wt`);
+  const js = `require("fs").openSync("${root}/wt/f","w");process.chdir("/");setInterval(()=>{},1000)`;
+  const r = spawnSync(process.execPath, ['-e', `const c=require("child_process").spawn(process.execPath,["-e",${JSON.stringify(js)}],{detached:true,stdio:"ignore"});c.unref();console.log(c.pid)`], { encoding: 'utf8', cwd: root });
+  const pid = Number(r.stdout);
+  try {
+    await sleep(600);
+    assert.deepEqual(orphansIn(`${root}/wt`, since)?.map((p) => p.pid), [pid]);
+  } finally {
+    process.kill(pid, 'SIGKILL');
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the lock: a slow but living process keeps its turn, a dead one loses it at once', { skip: !POSIX }, async () => {
+  const b = bench('');
+  const slow = spawn('sleep', ['60'], { stdio: 'ignore' });
+  try {
+    releaseWriter(b.ask.top, b.ask.token);
+    const t = takeWriter(b.ask.top, { kind: 'foreman', phase: '1', holder: { pid: 99999, start: 'gone' } });
+    assert.ok(t.ok);
+    const dir = `${b.root}/config/gsd/writers`, file = `${dir}/${readdirSync(dir)[0]}.turn`;
+    writeFileSync(file, JSON.stringify(procOf(slow.pid as number)));
+    const c = spawn(process.execPath, ['--input-type=module', '-e', `import {adoptWriter} from ${JSON.stringify(path.resolve('src/writer-lock.ts'))};console.log(adoptWriter(${JSON.stringify(b.ask.top)},${JSON.stringify(t.token)},{pid:2,start:'x'}))`], { stdio: ['ignore', 'pipe', 'inherit'], env: process.env });
+    let out = '';
+    c.stdout.on('data', (d) => { out += d; });
+    const over = new Promise((r) => c.on('close', r));
+    await sleep(1000);
+    assert.equal(out, '');
+    slow.kill('SIGKILL');
+    await over;
+    assert.equal(out, 'true\n');
+  } finally {
+    slow.kill('SIGKILL');
+    b.end();
+  }
+});
+
+test('the numbers: a limit is waited for until its reset, not until the foreman is started again', () => {
+  const rec = (o: object): JobRecord => ({ id: '001-review', kind: 'review', step: 'review', started: '2026-12-01T10:00:00.000Z', ms: 60_000, how: 'ended', result: 'moved_on', said: '', moved: true, limitUntil: 0, cost: 1, tokens: 5, helpers: 0, left: [], caught: [], ...o });
+  const t = numbers('/nowhere', [rec({ limitUntil: Date.parse('2026-12-01T10:03:00Z') }), rec({ id: '002-review', started: '2026-12-02T10:00:00.000Z' })]);
+  assert.match(t, /usage limit 2 min/);
+  assert.match(t, /002-review \| 2 \|/, 'which try of its kind');
 });
 
 // ── the plan review, run by code (src/foreman-review.ts) ────────────────────

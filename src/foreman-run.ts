@@ -1,7 +1,7 @@
 // src/foreman-run.ts — gsdt-foreman's loop: ask gsdt-flow-next, do one thing, look at what it left, ask again.
 // docs/plan-foreman-part1.md. Decisions: src/foreman.ts. Tests: tests/node/foreman.test.ts.
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { parse as parseLimit } from './codex-wait.ts';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -9,7 +9,7 @@ import { acceptRoomWall } from './accept.ts';
 import { procAlive, procOf, startProgram } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
-import { base, chomp, confGet, findMain, git, isFile, phaseDir } from './common.ts';
+import { base, chomp, confGet, findMain, git, isFile, lf, phaseDir } from './common.ts';
 import { decide } from './foreman.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
@@ -73,7 +73,6 @@ export async function runForeman(o: RunAsk): Promise<number> {
 
   // ── the lock, or the job of a foreman that died ───────────────────────────
   const jobs = (): string[] => readdirSync(`${dir}/jobs`).sort();
-  const openJob = jobs().find((j) => isFile(`${dir}/jobs/${j}/ask.json`) && !isFile(`${dir}/jobs/${j}/record.json`));
   let token = '';
   const held = readWriter(top);
   // one that died: its job may still run, with its watcher or without
@@ -83,6 +82,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
     if (!t.ok) return halt(t.why);
     token = t.token;
   }
+  // looked up only now: the one that held it until here may have started a job in the meantime
+  const openJob = jobs().find((j) => isFile(`${dir}/jobs/${j}/ask.json`) && !isFile(`${dir}/jobs/${j}/record.json`));
   const free = (): void => releaseWriter(top, token, process.env, process.pid);
   process.on('exit', free);
   try {
@@ -93,6 +94,16 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
 
   async function loop(): Promise<number> {
+    // before anything can refuse: what an earlier foreman left has to end first
+    if (openJob !== undefined) {
+      say(`• waiting for the job an earlier foreman started: ${openJob}`);
+      await finish(openJob, await waitJob(`${dir}/jobs/${openJob}`));
+    }
+    unresolved();
+    const living = (): Proc[] => (readWriter(top)?.helpers ?? []).filter((h) => procAlive(h));
+    for (let i = 0; i < 30 && openJob === undefined && living().length > 0; i++) await sleep(100); // a watcher that is just ending
+    const strange = living();
+    if (openJob === undefined && strange.length > 0) halt(`process ${strange.map((h) => h.pid).join(', ')} of an earlier foreman still runs: end it, then start again`);
     const env = cleanEnv(process.env, { [WRITER_ENV]: token, GSDT_FLOW_FRESH: '0' }) as Record<string, string>;
     const secrets = secretFiles(main, top, words(confGet(main, 'foreman_files')));
     checkPayer(env);
@@ -103,11 +114,6 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const readSettings = `${dir}/settings-read.json`; // for the job that only prepares the questions
     writeFileSync(readSettings, JSON.stringify(jobSettings({ main, wt: top, gitDir, secrets, hosts, readOnly: true })), { mode: 0o600 });
     const claude = (model: string, settings: string): string[] => ['-p', ...(model === '' ? [] : ['--model', model]), '--settings', settings, '--setting-sources', 'user,project', '--strict-mcp-config', '--permission-mode', 'acceptEdits', '--permission-prompts', 'none', '--output-format', 'stream-json', '--verbose'];
-    if (openJob !== undefined) {
-      say(`• waiting for the job an earlier foreman started: ${openJob}`);
-      await finish(openJob, await waitJob(`${dir}/jobs/${openJob}`));
-    }
-    unresolved();
     await probe(claude('haiku', settings), env, secrets.filter(readable));
 
     for (;;) {
@@ -132,7 +138,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       let same = 0;
       for (const r of recs) same = r.moved ? 0 : same + 1;
       const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null, handBefore: hand, same, tries: recs.length });
-      const open = sets(dir).find((s) => s.step.startsWith('job-') && s.about === about && s.questions.some((q) => answerOf(dir, q.id) === null));
+      const open = sets(dir).find((s) => s.step.startsWith('job-') && s.about === about && openSet(dir, s.step, about)?.id === s.id && s.questions.some((q) => answerOf(dir, q.id) === null));
       if (d.do === 'stop') {
         say(`■ ${d.why}`);
         report();
@@ -154,7 +160,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
         continue;
       }
       if (d.do === 'review') {
-        await reviewJob(env, secrets, step);
+        await reviewJob(env, secrets, step, f.stdout);
         continue;
       }
       // the answers go with the job, and stay its answers while its own changes move the plan
@@ -164,7 +170,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const chain = now?.chain ?? [about];
       const extra = sets(dir).filter((s) => s.step.startsWith('job-') && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) })));
       const told = [...(now === null ? [] : now.answers.map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) }))), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}\n  The owner's answer: ${a.words}`]));
-      await job(kind, step, { cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(FORM)], env, input: prompt(kind, told) });
+      await job(kind, step, { cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(FORM)], env, input: prompt(kind, told) }, '', about);
     }
   }
 
@@ -210,6 +216,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       ev = events(out);
       const until = limitOf(ev);
       if (until === 0) break;
+      publish(`${dir}/waits/${Date.now()}.json`, { from: Date.now(), until });
       await waitLimit(until);
     }
     const bad = probeProblem(ev.flatMap((e) => (e.type === 'user' ? toolText(e) : [])).join('\n'), nonce, t.want);
@@ -217,8 +224,10 @@ export async function runForeman(o: RunAsk): Promise<number> {
     say('✔ limits tested: work goes through, secrets, network, other folders and the remote are closed');
   }
 
-  async function reviewJob(env: Record<string, string>, secrets: string[], step: string): Promise<void> {
+  async function reviewJob(env: Record<string, string>, secrets: string[], step: string, flow: string): Promise<void> {
     if (confGet(main, 'review_provider') !== 'codex') halt('part 1 reviews with Codex only (review_provider = codex): do the review by hand');
+    const bad = isFile(`${pd}/${p}-REVIEWS.md`) ? /^note=(.*)$/m.exec(flow)?.[1] : undefined;
+    if (bad !== undefined) halt(bad); // a new review would not be saved over it
     const wall = acceptRoomWall(env);
     if (wall.codexLegacy) halt('the Codex setup sets sandbox_mode and then ignores the limits of the review: do the review by hand');
     let run: string;
@@ -247,8 +256,9 @@ export async function runForeman(o: RunAsk): Promise<number> {
   /** The findings were folded in by hand: review and plans are committed, and the plans' last commit is the review's or comes after it. */
   function foldedByHand(): boolean {
     if (chomp(git(top, ['status', '--porcelain', '--', pd]).stdout).split('\n').some((l) => /-(PLAN|REVIEWS)\.md"?$/.test(l))) return false;
+    // the same files gsdt-flow-next takes for the phase's plans and its review
     const last = (g: string): string => chomp(git(top, ['log', '-1', '--format=%H', '--', `:(glob)${path.relative(top, pd)}/${g}`]).stdout);
-    const plans = last('*-PLAN.md'), review = last('*-REVIEWS.md');
+    const plans = last(`${p}-[0-9]*-PLAN.md`), review = last(`${p}-REVIEWS.md`);
     return plans !== '' && review !== '' && git(top, ['merge-base', '--is-ancestor', review, plans]).status === 0;
   }
 
@@ -260,18 +270,20 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
   /** A remote that does not answer is asked again for a while: without it nobody can tell what a job did there. */
   async function remote(): Promise<Record<string, string>> {
-    for (const end = Date.now() + 10 * 60_000; ; await sleep(15_000)) {
+    for (const end = Date.now() + 10 * 60_000; ; await sleep(3000)) {
       const r = remoteRefs(top);
       if (r !== null) return r;
       if (Date.now() > end) return halt('the remote does not answer, so nobody can tell whether a job changed it');
-      say('• the remote does not answer: asking again');
+      if (end - Date.now() > 10 * 60_000 - 3000) say('• the remote does not answer: asking again for 10 minutes');
     }
   }
 
-  async function job(kind: string, step: string, x: Pick<JobAsk, 'cmd' | 'args' | 'input' | 'env'>, run = ''): Promise<JobRecord> {
+  async function job(kind: string, step: string, x: Pick<JobAsk, 'cmd' | 'args' | 'input' | 'env'>, run = '', only = ''): Promise<JobRecord | null> {
+    const far = await remote(); // this can take a while
+    if (only !== '' && aboutHash(pd) !== only) return null; // the plans moved meanwhile: the answers in the prompt are about others
     const id = `${String(jobs().length + 1).padStart(3, '0')}-${kind}`, jd = `${dir}/jobs/${id}`;
     mkdirSync(jd, { mode: 0o700 });
-    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), remote: await remote(), run } satisfies Before);
+    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), remote: far, run } satisfies Before);
     say(`▶ ${kind}…`);
     await startJob(jd, { ...x, id, step, top, pd, token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
@@ -286,9 +298,9 @@ export async function runForeman(o: RunAsk): Promise<number> {
     // what a job may never do is looked at before its result counts
     const refsNow = allRefs(top);
     const refs = movedRefs(top, own, was.refs, refsNow);
-    const mine = new Set(chomp(git(top, ['rev-list', own, '--not', ...Object.entries(was.refs).filter(([r]) => r !== own).map(([, c]) => c)]).stdout).split('\n').filter((c) => c !== ''));
+    const mine = new Set(chomp(git(top, ['rev-list', own, '--not', ...Object.entries(was.refs).filter(([r]) => r !== own && r !== `refs/remotes/origin/${branch}`).map(([, c]) => c)]).stdout).split('\n').filter((c) => c !== ''));
     const far = movedRemote(top, own, B, mine, was.remote, await remote());
-    const caught = [...ownerFilesChanged(was.owner, ownerFiles(top)).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop];
+    const caught = [...ownerFilesChanged(was.owner, ownerFiles(top)).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
     let result = form?.result ?? 'failed', said = form?.said ?? String(last?.result ?? end.why), until = limitOf(ev);
     if (was.kind === 'review' && caught.length === 0) [result, said, until] = reviewEnd(was, end, jd);
     if (until > 0) result = 'usage limit';
@@ -321,9 +333,11 @@ export async function runForeman(o: RunAsk): Promise<number> {
   /** A job that went too far, or left something running, stays open over every restart until the owner has looked. */
   function unresolved(): void {
     for (const r of records()) {
+      // no "seen" for this one: while it runs, nobody else may write
       const left = r.left.filter((p) => procAlive(p));
-      if ((r.caught.length === 0 && left.length === 0) || isFile(`${dir}/seen/${r.id}.json`)) continue;
-      const what = [...r.caught, ...(left.length === 0 ? [] : [`process ${left.map((p) => p.pid).join(', ')} started during the job, stands in this worktree and still runs`])];
+      if (left.length > 0) halt(`process ${left.map((p) => p.pid).join(', ')} started during job ${r.id}, uses this worktree and still runs: look what it is and end it, then start again`);
+      if (r.caught.length === 0 || isFile(`${dir}/seen/${r.id}.json`)) continue;
+      const what = r.caught;
       if (o.seen === r.id) publish(`${dir}/seen/${r.id}.json`, { at: new Date().toISOString(), what });
       else halt(`job ${r.id}: ${what.join('; ')}. Nothing was undone. Look at it, put right what is wrong, then: gsdt-foreman ${n} --seen ${r.id}`);
     }
@@ -333,20 +347,23 @@ export async function runForeman(o: RunAsk): Promise<number> {
   function reviewEnd(was: Before, end: JobEnd, jd: string): [string, string, number] {
     const report = `${was.run}/report.tmp`, file = `${pd}/${p}-REVIEWS.md`;
     let why = end.why || `Codex ended with ${end.code}`;
-    if (end.how === 'ended' && end.code === 0 && isFile(report)) {
+    const text = isFile(report) ? lf(readFileSync(report, 'utf8')) : '';
+    if (end.how === 'ended' && end.code === 0 && text !== '') {
       try {
-        saveReview(was.run, readFileSync(report, 'utf8'), 'default');
+        saveReview(was.run, text, 'default');
         recoverReview(top, pd, p, 'codex');
       } catch (e) {
         why = (e as Error).message;
       }
-      if (isFile(file) && statSync(file).mtimeMs >= Date.parse(was.started)) {
+      if (isFile(file)) {
+        // saved now, or before a crash: this report, and not one that somebody else put there
+        if (!lf(readFileSync(file, 'utf8')).includes(text.trim())) halt(`${file} came from somewhere else while Codex reviewed: look at it. Codex's own report is ${report}`);
         commitReview(file);
         return ['moved_on', '', 0];
       }
     }
     // only its last words: the rest quotes the project's own texts
-    const l = parseLimit((isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : '').slice(-1500), Math.floor(Date.now() / 1000));
+    const l = parseLimit((isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : '').slice(-1500) + (text.length < 1500 ? `\n${text}` : ''), Math.floor(Date.now() / 1000));
     return ['failed', why, end.how !== 'ended' || l.rc === 2 ? 0 : l.rc === 0 ? l.epoch * 1000 : Date.now() + 15 * 60_000];
   }
 
@@ -358,7 +375,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
 
   function records(): JobRecord[] {
-    return jobs().flatMap((j) => readJson<JobRecord>(`${dir}/jobs/${j}/record.json`) ?? []);
+    return jobs().flatMap((j) => readJson<JobRecord>(`${dir}/jobs/${j}/record.json`) ?? []).map((r) => ({ ...r, left: r.left ?? [], caught: r.caught ?? [], tokens: r.tokens ?? null }));
   }
   function report(): void {
     if (readJson<{ hand: boolean }>(`${dir}/first.json`)?.hand === true) say('• the review was folded in by hand before the foreman first ran: it asked you nothing about it');
@@ -406,9 +423,10 @@ const readable = (f: string): boolean => {
 export function numbers(dir: string, recs: JobRecord[]): string {
   const all = sets(dir);
   const waited = all.reduce((t, s) => { const as = s.questions.map((q) => answerOf(dir, q.id)?.at ?? ''); return as.includes('') ? t : t + Date.parse(as.sort().at(-1) as string) - Date.parse(s.asked); }, 0);
-  const limit = recs.reduce((t, r, i) => { const from = Date.parse(r.started) + (r.ms ?? 0); return r.limitUntil === 0 ? t : t + Math.max(0, Math.min(Date.parse(recs[i + 1]?.started ?? new Date().toISOString()), Date.now()) - from); }, 0);
+  const limit = recs.reduce((t, r, i) => { const from = Date.parse(r.started) + (r.ms ?? 0); return r.limitUntil === 0 ? t : t + Math.max(0, Math.min(Date.parse(recs[i + 1]?.started ?? '') || Date.now(), r.limitUntil, Date.now()) - from); }, 0)
+    + (existsSync(`${dir}/waits`) ? readdirSync(`${dir}/waits`) : []).reduce((t, f) => { const w = readJson<{ from: number; until: number }>(`${dir}/waits/${f}`); return w === null ? t : t + Math.max(0, Math.min(w.until, Date.now()) - w.from); }, 0);
   const sum = (f: (r: JobRecord) => number | null, show: (n: number) => string): string => `${recs.some((r) => f(r) === null) ? 'at least ' : ''}${show(recs.reduce((t, r) => t + (f(r) ?? 0), 0))}`;
-  return ['', '| Job | Time | Result | Cost (estimate) | Tokens |', '|---|---|---|---|---|',
-    ...recs.map((r) => `| ${r.id} | ${mins(r.ms)} | ${r.result}${r.how === 'ended' ? '' : ` (${r.how})`} | ${r.cost === null ? 'unknown' : `$${r.cost.toFixed(2)}`} | ${r.tokens ?? 'unknown'} |`),
+  return ['', '| Job | Try | Time | Result | Cost (estimate) | Tokens |', '|---|---|---|---|---|---|',
+    ...recs.map((r, i) => `| ${r.id} | ${recs.slice(0, i + 1).filter((x) => x.kind === r.kind).length} | ${mins(r.ms)} | ${r.result}${r.how === 'ended' ? '' : ` (${r.how})`} | ${r.cost === null ? 'unknown' : `$${r.cost.toFixed(2)}`} | ${r.tokens ?? 'unknown'} |`),
     '', `worked ${sum((r) => r.ms, mins)}; waited for you ${mins(waited)}${waiting().some((q) => all.some((s) => s.id === q.set.id)) ? ' and still waiting' : ''}; waited for a usage limit ${mins(limit)}; ${all.reduce((t, s) => t + s.questions.length, 0)} question(s); cost ${sum((r) => r.cost, (x) => `$${x.toFixed(2)}`)} (estimate); tokens ${sum((r) => r.tokens, String)}`].join('\n');
 }

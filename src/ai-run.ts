@@ -1,7 +1,7 @@
 // src/ai-run.ts — start a program (an AI) in a group of its own, hold it to a time limit, and end it with
 // everything it started. Used by gsdt-plan (src/planner.ts askClaude) and gsdt-foreman. It knows nothing of
 // phases or prompts. Tests: tests/ts/p22-foreman.test.ts, tests/ts/p21-planner.test.ts.
-import { closeSync, openSync, readlinkSync } from 'node:fs';
+import { closeSync, openSync, readdirSync, readlinkSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { WIN, spawnSyncX, spawnX } from './spawn.ts';
 
@@ -136,30 +136,32 @@ export async function endProcs(procs: Proc[], hardMs = 10_000): Promise<void> {
   await sleep(100);
 }
 
-/** Orphans (their parent is gone) that stand in this folder and started since `since` (ms): perhaps a helper nobody saw
+/** Orphans (their parent is gone) that stand in this folder, or have a file in it open, and started since `since` (ms): perhaps a helper nobody saw
     come, perhaps the owner's. So they are named, never ended. null = it could not be asked. */
 export function orphansIn(dir: string, since: number, rows: PsRow[] | null = psTable()): Proc[] | null {
   if (rows === null) return null;
   const from = Math.floor(since / 1000) * 1000;
   const some = rows.filter((r) => r.ppid === 1 && r.pid !== process.pid && Date.parse(`${r.start} UTC`) >= from);
   if (some.length === 0) return [];
-  const cwd = new Map<number, string>();
+  const inside = (f: string): boolean => f === dir || f.startsWith(`${dir}/`);
+  const hit = new Set<number>();
   if (process.platform === 'linux') {
     for (const r of some) {
       try {
-        cwd.set(r.pid, readlinkSync(`/proc/${r.pid}/cwd`));
+        for (const f of ['cwd', ...readdirSync(`/proc/${r.pid}/fd`).map((n) => `fd/${n}`)]) if (inside(readlinkSync(`/proc/${r.pid}/${f}`))) hit.add(r.pid);
       } catch {
         // gone, or somebody else's
       }
     }
   } else {
-    const r = spawnSyncX('lsof', ['-a', '-d', 'cwd', '-p', some.map((x) => x.pid).join(), '-Fpn'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20_000 });
-    if (r.error) return null; // exit 1 only says that one of them is gone
+    // its folder and every file it has open; exit 1 only says that one of them is gone
+    const r = spawnSyncX('lsof', ['-n', '-P', '-p', some.map((x) => x.pid).join(), '-Fpn'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20_000, maxBuffer: 1 << 26 });
+    if (r.error || r.status === null) return null;
     let pid = 0;
     for (const l of r.stdout.split('\n')) {
       if (l.startsWith('p')) pid = Number(l.slice(1));
-      else if (l.startsWith('n')) cwd.set(pid, l.slice(1));
+      else if (l.startsWith('n') && inside(l.slice(1))) hit.add(pid);
     }
   }
-  return some.filter((r) => cwd.get(r.pid) === dir || cwd.get(r.pid)?.startsWith(`${dir}/`)).map((r) => ({ pid: r.pid, start: r.start }));
+  return some.filter((r) => hit.has(r.pid)).map((r) => ({ pid: r.pid, start: r.start }));
 }

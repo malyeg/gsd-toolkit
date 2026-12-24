@@ -3,7 +3,7 @@
 // ${XDG_CONFIG_HOME:-~/.config}/gsd/writers/<hash of the worktree>.json, so a sandboxed job cannot free it.
 // Tests: tests/node/writer-lock.test.ts.
 import { createHash, randomUUID } from 'node:crypto';
-import { linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { procOf, psTable } from './ai-run.ts';
 import type { Proc, PsRow } from './ai-run.ts';
@@ -92,36 +92,49 @@ export function takeWriter(top: string, ask: WriterAsk, env: NodeJS.ProcessEnv =
   }
 }
 
-/** Every change of an existing lock file, one at a time: read, decide and replace belong together. null = no turn. */
+let self: Proc | undefined;
+/** Every change of an existing lock file, one at a time: read, decide and replace belong together. The turn names its
+    owner, and only a dead one loses it, however long it takes. null = no turn. */
 function inTurn<T>(file: string, f: () => T): T | null {
-  const mutex = `${file}.turn`;
-  for (const until = Date.now() + 15_000; ; sleepMs(20)) {
+  const turn = `${file}.turn`, mine = `${turn}.${randomUUID()}`;
+  self ??= procOf(process.pid) ?? { pid: process.pid, start: '' };
+  writeFileSync(mine, JSON.stringify(self), { mode: 0o600 });
+  const whose = (at: string): string => {
     try {
-      mkdirSync(mutex);
-      break;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-    }
-    if (Date.now() > until) return null;
-    try {
-      const old = statSync(mutex);
-      if (Date.now() - old.mtimeMs < 10_000) continue; // a turn takes far less: its maker died in the middle
-      const away = `${mutex}.${randomUUID()}`;
-      renameSync(mutex, away); // only one gets it
-      if (statSync(away).ino !== old.ino) renameSync(away, mutex); // it was a new one: put it back
-      else rmdirSync(away);
+      return readFileSync(at, 'utf8');
     } catch {
-      // somebody else did
+      return '';
     }
-  }
+  };
   try {
-    return f();
-  } finally {
-    try {
-      rmdirSync(mutex);
-    } catch {
-      // taken for dead
+    for (const until = Date.now() + 15_000; ; sleepMs(20)) {
+      try {
+        linkSync(mine, turn);
+        break;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      }
+      if (Date.now() > until) return null;
+      const text = whose(turn);
+      if (text === '') continue;
+      const p = JSON.parse(text) as Proc;
+      if (p.start === '' ? pidAlive(p.pid) !== false : lives(p, psTable())) continue;
+      const away = `${turn}.${randomUUID()}`;
+      try {
+        renameSync(turn, away); // only one gets it
+        if (whose(away) !== text) linkSync(away, turn); // a new owner came in between: put it back
+      } catch {
+        // somebody else did
+      }
+      rmSync(away, { force: true });
     }
+    try {
+      return f();
+    } finally {
+      rmSync(turn, { force: true });
+    }
+  } finally {
+    rmSync(mine, { force: true });
   }
 }
 function replace(file: string, w: Writer): void {
@@ -156,7 +169,12 @@ export function releaseWriter(top: string, token: string, env: NodeJS.ProcessEnv
   if (readWriter(top, env)?.token !== token) return;
   inTurn(file, () => {
     const w = readWriter(top, env);
-    if (w?.token === token && (holder === undefined || w.holder?.pid === holder)) rmSync(file, { force: true });
+    if (w?.token === token && (holder === undefined || w.holder?.pid === holder)) {
+      // a foreman that ends while something of its jobs still runs leaves the worktree held for that
+      const rows = w.kind === 'foreman' ? psTable() : null;
+      if (rows !== null && w.helpers.some((h) => lives(h, rows))) return;
+      rmSync(file, { force: true });
+    }
   });
 }
 
@@ -222,7 +240,7 @@ export function startTakes(top: string, phase: string, kind: WriterKind = 'start
   const problem = writerProblem(top);
   if (problem !== '') return problem;
   const w = readWriter(top);
-  if (w !== null && writerLives(w)) return ''; // ours already
+  if (w !== null && ours(w, process.env, sessionOf(process.env)) && writerLives(w)) return ''; // ours already; one that came since is not
   let r: ReturnType<typeof takeWriter>;
   try {
     r = takeWriter(top, { kind, phase, holder: procOf(process.pid) ?? { pid: process.pid, start: '' } });

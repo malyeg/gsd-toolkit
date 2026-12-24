@@ -72,14 +72,15 @@ export async function watchJob(dir: string): Promise<number> {
   const helpers = track.living();
   if (helpers.length > 0) await endProcs(helpers, ask.graceMs);
   // a helper that left group and parent between two looks: seen twice, so a command that just ends is not one
-  const once = orphansIn(ask.top, t0);
+  const once = orphansIn(ask.top, t0) ?? orphansIn(ask.top, t0);
   if (once !== null && once.length > 0) await sleep(1000);
   const rows = psTable();
+  const unknown = once === null ? ' nobody could look for helpers that left it' : '';
   const left = [...track.living(rows), ...(once ?? []).filter((p) => procAlive(p, rows))].filter((p, i, a) => a.findIndex((x) => x.pid === p.pid) === i);
   setHelpers(ask.top, ask.token, [me, ...left]);
   const missing = end.code === 126 || end.code === 127;
   const how = end.startError !== '' || missing ? 'no-start' : end.timedOut ? 'limit' : silent ? 'silent' : 'ended';
-  return over({ how, code: end.code, ms: end.ms, helpers: helpers.length, left, why: missing ? `${ask.cmd} could not be started (exit ${end.code})` : end.startError });
+  return over({ how, code: end.code, ms: end.ms, helpers: helpers.length, left, why: missing ? `${ask.cmd} could not be started (exit ${end.code})` : end.startError + unknown });
 }
 
 export async function startJob(dir: string, ask: JobAsk): Promise<Proc> {

@@ -3,9 +3,11 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { procOf } from '../../src/ai-run.ts';
+import { readWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
 
 const PKG = path.resolve(import.meta.dirname, '../..');
 const skip = process.platform === 'win32' ? 'the foreman refuses on Windows' : false;
@@ -45,7 +47,7 @@ const fs=require('fs'),path=require('path'),a=process.argv,here=path.dirname(fs.
 if(a[2]==='login'){console.log('Logged in using ChatGPT');process.exit(0)}
 if(a[2]==='sandbox'){const f=a.at(-1);if(/secret|\\.env/.test(f))process.exit(1);process.stdout.write(fs.readFileSync(f));process.exit(0)}
 const ask=fs.readFileSync(0,'utf8');fs.appendFileSync(here+'/calls',JSON.stringify({kind:'codex',ask})+'\\n');
-const wf=here+'/codex-limit';if(fs.existsSync(wf)){const how=fs.readFileSync(wf,'utf8');fs.rmSync(wf);const t="You've hit your usage limit. Try again in 2 seconds.";console.log(t);if(how==='report')fs.writeFileSync(a[a.indexOf('-o')+1],t);process.exit(how==='report'?0:1)}
+const wf=here+'/codex-limit';if(fs.existsSync(wf)){const how=fs.readFileSync(wf,'utf8');fs.rmSync(wf);const t="You've hit your usage limit. Try again in 2 seconds.";if(how!=='quiet')console.log(t);if(how!=='exit')fs.writeFileSync(a[a.indexOf('-o')+1],t);process.exit(how==='exit'?1:0)}
 fs.writeFileSync(a[a.indexOf('-o')+1],[...ask.matchAll(/^- (\\d\\S*-\\d+)$/gm)].map(m=>'## '+m[1]+'\\n\\nHIGH: no test\\n').join('\\n'));
 `;
 
@@ -328,6 +330,8 @@ it('an answer about other plans is not used: changed after the answer, before th
   const c = w.start('1');
   await until(() => kinds(w).includes('replan'));
   c.kill('SIGKILL');
+  const d = `${w.state()}/jobs`;
+  await until(() => existsSync(`${d}/${readdirSync(d).sort().at(-1)}/end.json`));
   writeFileSync(`${w.wt}/.planning/phases/01-x/01-01-PLAN.md`, `${w.plan()}\nsomebody changed it\n`);
   w.git(w.wt, 'commit', '-qam', 'other plans');
   w.ways({});
@@ -349,12 +353,84 @@ it('a review put in later is no "done by hand": only one that the committed plan
   assert.ok(!kinds(w).includes('execute'), r.out + r.err);
 });
 
-for (const how of ['exit', 'report']) it(`Codex at its usage limit (${how}): waited out, no try, no review`, async (w) => {
+for (const how of ['exit', 'report', 'quiet']) it(`Codex at its usage limit (${how}): waited out, no try, no review`, async (w) => {
   writeFileSync(`${w.root}/bin/codex-limit`, how);
   const r = await w.run('1', '--no-wait');
   assert.equal(r.rc, 3, r.out + r.err);
   assert.match(r.out, /review: usage limit/);
   assert.deepEqual(kinds(w), ['codex', 'codex', 'prepare']);
+});
+
+it('a live process nobody can place: refused with its id, the lock stays, and --seen does not wave it through', async (w) => {
+  await answered(w);
+  const d = `${w.state()}/jobs`, id = readdirSync(d).sort().at(-1) as string;
+  const s = spawn('sleep', ['60'], { stdio: 'ignore', cwd: w.wt });
+  try {
+    const p = procOf(s.pid as number);
+    assert.ok(p);
+    const f = `${d}/${id}/record.json`;
+    writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), left: [p] }));
+    for (const a of [[], ['--seen', id]]) assert.match((await w.run('1', ...a, '--no-wait')).err, new RegExp(`process ${s.pid} .*still runs`));
+    writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), left: [] }));
+    assert.ok(takeWriter(w.wt, { kind: 'foreman', phase: '1', holder: { pid: 99999, start: 'gone' } }, w.env).ok);
+    setHelpers(w.wt, readWriter(w.wt, w.env)?.token ?? '', [p], w.env);
+    assert.match((await w.run('1', '--no-wait')).err, new RegExp(`${s.pid}`));
+    assert.deepEqual(readWriter(w.wt, w.env)?.helpers, [p], 'still held for it');
+  } finally {
+    s.kill('SIGKILL');
+  }
+  assert.equal((await w.run('1', '--no-wait')).rc, 0, 'it ended: free again');
+});
+
+it('everything killed but the job, then a start that is refused: the old job is ended first', async (w) => {
+  await answered(w);
+  w.ways({ replan: 'hang' });
+  const c = w.start('1');
+  await until(() => existsSync(`${w.wt}/half.txt`));
+  const d = `${w.state()}/jobs`, j = `${d}/${readdirSync(d).sort().at(-1)}`;
+  const seen = JSON.parse(readFileSync(`${j}/seen.json`, 'utf8')) as { pid: number }[];
+  c.kill('SIGKILL');
+  process.kill((JSON.parse(readFileSync(`${j}/who.json`, 'utf8')) as { pid: number }).pid, 'SIGKILL');
+  w.ways({ auth: 'api_key' });
+  assert.match((await w.run('1', '--no-wait')).err, /subscription/);
+  for (const p of seen) assert.throws(() => process.kill(p.pid, 0));
+});
+
+it('a REVIEWS.md that is no review stops the foreman before Codex is paid', async (w) => {
+  writeFileSync(`${w.wt}/.planning/phases/01-x/01-REVIEWS.md`, 'nothing\n');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /01-REVIEWS\.md .*not a usable review/);
+  assert.deepEqual(kinds(w), []);
+});
+
+it('the plans change while the foreman waits for the remote: the answer is not handed on', async (w) => {
+  await answered(w);
+  renameSync(`${w.root}/remote.git`, `${w.root}/away.git`);
+  const c = w.start('1', '--no-wait');
+  let out = '';
+  c.stdout?.on('data', (d) => { out += d; });
+  const over = new Promise((r) => c.on('close', r));
+  await until(() => /remote does not answer/.test(out));
+  writeFileSync(`${w.wt}/.planning/phases/01-x/01-01-PLAN.md`, `${w.plan()}\nsomebody changed it\n`);
+  w.git(w.wt, 'commit', '-qam', 'other plans');
+  renameSync(`${w.root}/away.git`, `${w.root}/remote.git`);
+  await over;
+  assert.ok(!kinds(w).includes('replan'), out);
+  assert.equal(kinds(w).at(-1), 'prepare');
+});
+
+it('a file that only looks like a plan does not make a review "folded in by hand"', async (w) => {
+  const pd = `${w.wt}/.planning/phases/01-x`, at = { GIT_COMMITTER_DATE: '2026-12-01T10:00:00Z', GIT_AUTHOR_DATE: '2026-12-01T10:00:00Z' };
+  const commit = (m: string, env: object): void => void spawnSync('sh', ['-c', `git add . && git -c user.name=t -c user.email=t@example.invalid commit -qm ${m}`], { cwd: w.wt, env: { ...w.env, ...env } });
+  writeFileSync(`${pd}/01-01-PLAN.md`, `${w.plan()}\nx\n`);
+  commit('plan', at);
+  writeFileSync(`${pd}/01-REVIEWS.md`, '---\nphase: 1\nreviewers: [codex]\n---\n\n## Codex Review\n\n## 01-01\n\nHIGH: x\n');
+  commit('review', at);
+  writeFileSync(`${pd}/draft-PLAN.md`, 'x\n');
+  commit('draft', {});
+  const r = await w.run('1', '--no-wait');
+  assert.ok(!kinds(w).includes('execute'), r.out + r.err);
 });
 
 it('a secret in a folder with letters git would quote is closed too', async (w) => {
