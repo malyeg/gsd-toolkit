@@ -129,7 +129,7 @@ late jobs (`lateWords`), the answer to the review after a gap round.
 
 Open for 2a:
 - [x] More tests with stubs: "stop here", `records`, a gap round, a crash on both sides of the commit
-- [ ] A test for the take-over of a finished review of a dead foreman (`keep` crashed before)
+- [x] A test for the take-over of a finished review of a dead foreman (`keep` crashed before)
 - [x] `gsdt-accept run` in the sandbox, its reviewer outside (tried with the real Codex on a small room)
 - [x] The report's "not tested" part (UAT items, findings put off; still missing: the owner test's unclear lines). The film is not built: the foreman stops there as "ready to finish, the video is not made"
 - [x] Doctor and docs/providers.md: `foreman_until`; HELP text. Open: docs/features.md
