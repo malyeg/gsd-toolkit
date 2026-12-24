@@ -16,7 +16,7 @@ another item, comes earlier.
 
 | Value | Item | Why | State | Plan |
 |---|---|---|---|---|
-| 7 | Try `gsdt-plan` on a real phase | So far it planned a small app only, and the late-fix rule has not met a real late fix yet | Released in 0.42.0 as an extra command the flow does not use | [plan](plan-planner-readers.md) |
+| 7 | Try `gsdt-plan` on a real phase | So far it planned a small app only, and the late-fix rule has not met a real late fix yet | Released in 0.42.0. The setting `planner = gsdt`, so that the flow uses it, is built and waits for the merge | [plan](plan-planner-setting.md) |
 
 ## Next
 
@@ -54,6 +54,7 @@ Not agreed. Each needs a talk first.
 | 18 | Send phases one way to a ticket tool; a page to search requirements and specs |
 | 19 | A product of its own, for one owner with many agents and many projects: `toolkit-next-generation-vision.md`, branch `docs/next-generation-vision-1221` (local, not pushed) |
 | not ranked | A fixed check that presses a button twice at a few speeds. In the build test only 1 of 3 live audits found the double-press bug: [result](plan-planner-readers.md) |
+| not ranked | After a replan by `gsdt-plan` the draft `<P>-VALIDATION.md` still lists the tasks of the first plan; the later test audit has to put it right |
 
 ## Done
 

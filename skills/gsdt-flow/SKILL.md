@@ -62,10 +62,10 @@ Start the selected step immediately. Honor the approval gates below in both mode
 A `then=` instruction that finishes the current step, such as committing its evidence, belongs to that step. If it starts a different step, apply the invocation mode before running it. When an invoked GSD skill reaches its next-step suggestion or configured auto-advance, return control to this driver before launching another step. Keep the project's GSD settings intact. `gsdt-flow-next` decides what comes next.
 
 Never end your turn while a helper of the step still runs (a planner, a
-checker, a reviewer): wait for its result. In a headless run (`claude -p`,
-`codex exec`) launch step helpers in the foreground. If the host returns a
+checker, a reviewer): wait for its result. Headless (`claude -p`,
+`codex exec`): helpers in the foreground, unless `note=` says background. If the host returns a
 task handle, wait on it until completion and read the result before ending
-the turn or advancing the flow.
+the turn or advancing.
 
 A step note that names `gsdt-rules skill <name> --part <part>` needs only
 that part: run it and follow what it prints. For an unsplit skill, check

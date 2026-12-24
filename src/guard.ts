@@ -12,7 +12,7 @@
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { WIN } from './spawn.ts';
 import path from 'node:path';
-import { chomp, confGet, findMain, git, installCmd, isDir, isFile, planReviewPast, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, reviewsProblem, toolkitRepo, validationPast, validationProblem, workflowFlag } from './common.ts';
+import { chomp, confGet, findMain, flowPlanner, git, installCmd, isDir, isFile, planReviewPast, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, reviewsProblem, toolkitRepo, validationPast, validationProblem, workflowFlag } from './common.ts';
 import { automaticAudit } from './compact-audit.ts';
 import { unmarkedDone } from './roadmap.ts';
 import { inspectReview, reviewRequired } from './design-review.ts';
@@ -534,7 +534,7 @@ export function guard(opts: GuardOpts): GuardResult {
       if ((r = screensWait(true))) return r;
       if (` ${args} `.includes(' --gaps-only ')) break;
       if ((r = stackWaits())) return r;
-      if ((r = need('REVIEWS.md', 'the cross-AI plan review', `/gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews`))) return r;
+      if ((r = need('REVIEWS.md', 'the cross-AI plan review', `/gsd-review --phase ${N}  then  ${flowPlanner(dir, main) === 'gsdt' ? `gsdt-plan ${N} --replan` : `/gsd-plan-phase ${N} --reviews`}`))) return r;
       const rp = reviewerFor(main, sessionProvider(env)).reviewer || confGet(main, 'review_provider');
       // a phase past the review (planReviewPast: a plan ran, or the replan happened) keeps the old
       // answer for a file with no reviewer section
@@ -542,7 +542,7 @@ export function guard(opts: GuardOpts): GuardResult {
       if (why !== null) {
         return block(
           `BLOCKED (flow = strict): /${shown} ${N} needs a usable ${P}-REVIEWS.md — ${why}.`,
-          why.endsWith(REVIEW_SIGNED_OUT) ? REVIEW_LOGIN_HELP : `Open it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase ${N}  then  /gsd-plan-phase ${N} --reviews   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
+          why.endsWith(REVIEW_SIGNED_OUT) ? REVIEW_LOGIN_HELP : `Open it first: a rerun costs a full review. If the reviewer really failed, delete it and run: /gsd-review --phase ${N}  then  ${flowPlanner(dir, main) === 'gsdt' ? `gsdt-plan ${N} --replan` : `/gsd-plan-phase ${N} --reviews`}   (Codex usage limit: gsdt-codex-wait --wait-only first, as a background job; or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
         );
       }
       // Before the build, each worked example is named in a plan and explicit plan outcomes

@@ -1041,6 +1041,78 @@ test('gsdt-plan --replan: the review is folded in, a plan that goes away is remo
   assert.match(r.out, /execute|step=/);
 });
 
+/** a phase with one plan and a committed review of three findings: at step=replan */
+function reviewed(): World {
+  const w = world();
+  assert.equal(w.run(['2'], [{ out: good() }, noFinding]).rc, 0);
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **HIGH**: zero is not tested\n- **LOW**: the total has no currency\n- **LOW**: the name is unclear\n\n${'The review reads the code and says what it found in it. '.repeat(20)}\n`);
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  assert.match(w.flow(), /^step=replan$/m);
+  return w;
+}
+const LATER = { GIT_COMMITTER_DATE: '2030-01-02T00:00:00Z' };
+
+test('gsdt-plan --findings: the review findings with their ids, and no Claude', () => {
+  const w = reviewed();
+  const r = w.run(['2', '--findings'], []);
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /^F1 \(HIGH\): zero is not tested$/m);
+  assert.match(r.out, /^F2 \(LOW\): the total has no currency$/m);
+  assert.equal(r.calls.length, 0);
+});
+
+test('gsdt-plan --replan: the owner\'s no and the owner\'s way win over the review', () => {
+  const w = reviewed();
+  const a3 = { finding: 'F3', real: true, how: 'renamed it as the owner says', task: '1.1' };
+  const a1 = { finding: 'F1', real: true, how: 'EX-2 tests zero', task: '1.1' };
+  const args = ['2', '--replan', '--decline', 'F2: leave the currency for later', '--owner', 'F3: call it "unit price"'];
+  // the planner folds the declined one in: it goes back
+  const r = w.run(args, [{ out: good({ answers: [a1, { finding: 'F2', real: true, how: 'added the currency', task: '1.1' }, a3] }) }, { out: good({ answers: [a1, { finding: 'F2', real: false, how: 'left out, as decided', task: '' }, a3] }) }, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /The owner decided[\s\S]*F2: no, leave it out\. "leave the currency for later"[\s\S]*F3: "call it "unit price""/);
+  assert.match(r.calls[1].stdin, /F2[^\n]*owner declined/);
+  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /Review Feedback Deferred[\s\S]*F2: [^\n]*Owner: leave the currency for later/);
+  assert.deepEqual(r.record.owner, [{ finding: 'F2', declined: true, words: 'leave the currency for later' }, { finding: 'F3', declined: false, words: 'call it "unit price"' }]);
+  assert.doesNotMatch(w.flow(), /^step=(plan|review|replan)$/m);
+});
+
+test('gsdt-plan: --owner and --decline need --replan, a finding that exists and words; without them the prompt has no owner part', () => {
+  const w = reviewed();
+  for (const [args, why] of [[['--decline', 'F9: no'], /F9/], [['--decline', 'F2'], /F2: <their words>/], [['--owner', 'F1: a', '--decline', 'F1: b'], /F1.*twice/]] as const) {
+    const r = w.run(['2', '--replan', ...args], []);
+    assert.equal(r.rc, 64, r.err);
+    assert.match(r.err, why);
+    assert.equal(r.calls.length, 0);
+  }
+  assert.equal(w.run(['2', '--decline', 'F2: no'], []).rc, 64);
+  const ans = good({ answers: ['F1', 'F2', 'F3'].map((finding) => ({ finding, real: true, how: 'did what it asks', task: '1.1' })) });
+  const r = w.run(['2', '--replan'], [{ out: ans }, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err);
+  assert.doesNotMatch(r.calls[0].stdin, /The owner decided/);
+});
+
+test('gsdt-plan: plans written but the step still open is exit 3, never 0 or 1', () => {
+  const w = reviewed();
+  const ans = good({ answers: ['F1', 'F2', 'F3'].map((finding) => ({ finding, real: true, how: 'did what it asks', task: '1.1' })) });
+  // committed with a date before the review: gsdt-flow-next still says replan
+  const r = w.run(['2', '--replan'], [{ out: ans }, noFinding], { GIT_COMMITTER_DATE: '2029-01-01T00:00:00Z' });
+  assert.equal(r.rc, 3, r.err + r.out);
+  assert.match(r.err, /still says step=replan/);
+  assert.equal(r.record.outcome, 'planned-but-open');
+});
+
+test('gsdt-plan --no-ui: the flag reaches the flow, so an open screens question does not stop it', () => {
+  const w = world();
+  sh(w.wt, 'git', ['rm', '-q', '.planning/phases/02-discounts/02-SCREENS.md']);
+  sh(w.wt, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'no answer yet']);
+  const no = w.run(['2'], []);
+  assert.equal(no.rc, 1);
+  assert.match(no.err, /step=ui-decision/);
+  const r = w.run(['2', '--no-ui'], [{ out: good() }, noFinding]);
+  assert.equal(r.rc, 0, r.err + r.out);
+});
+
 test('gsdt-plan --help and the launcher', () => {
   const r = spawnSync(path.join(PKG, 'bin/gsdt-plan'), ['--help'], { encoding: 'utf8' });
   assert.equal(r.status, 0);

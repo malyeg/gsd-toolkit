@@ -25,6 +25,10 @@ const gcommit = (date: string, msg: string): void => {
   git(REPO, 'add', '-A');
   gitAt(REPO, date, 'commit', '-q', '-m', msg, '--allow-empty');
 };
+const gcommitIn = (repo: string, date: string): void => {
+  git(repo, 'add', '-A');
+  gitAt(repo, date, 'commit', '-q', '-m', 'step', '--allow-empty');
+};
 /** GSD_TRACKER for the next runs (the bash suite exports it part-way and unsets it later). */
 let TRACKER: string | undefined;
 const nx = (phase: string, repo: string, ...args: string[]): Run =>
@@ -846,4 +850,79 @@ process.stdout.write(JSON.stringify(o));`;
   assert.equal(child.status, 0, child.out);
   const o = JSON.parse(child.stdout) as { stdout: string; stderr: string };
   assert.equal(o.stdout, 'reviewer=codex\nstate=ready\nwhy=signed in\n', o.stderr);
+});
+
+test('planner = gsdt: the plan and the replan are named with gsdt-plan, everything else stays', () => {
+  const repo = tmp('planner');
+  const pd = path.join(repo, '.planning', 'phases', '07-thing');
+  mkdirSync(pd, { recursive: true });
+  write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. A thing works.\n');
+  write(path.join(pd, '07-CONTEXT.md'), 'x\n');
+  write(path.join(pd, '07-SCREENS.md'), 'screens: no\nby: the owner\n');
+  const cfg = (tdd: boolean): void => write(path.join(repo, '.planning/config.json'), `{"workflow":{"tdd_mode":${tdd},"research":true}}`);
+  const conf = (planner: string): void => write(path.join(repo, '.gsd.conf'), `base = develop\nproviders = claude\nui_gates = off\n${planner}`);
+  cfg(true);
+  conf('');
+  git(repo, 'init', '-q', '-b', 'develop');
+  git(repo, 'add', '-A');
+  gitAt(repo, '2026-01-01T00:00:00Z', 'commit', '-q', '-m', 'init');
+  git(repo, 'checkout', '-q', '-b', 'phase-7-thing');
+  const get = (key: string, ...args: string[]): string => join(vals(out('7', repo, ...args), key));
+
+  const plain = out('7', repo);
+  assert.equal(get('run'), '/gsd-plan-phase 7 --skip-research', 'not set: as before');
+  for (const same of ['planner = gsd\n', 'planner = other\n']) {
+    conf(same);
+    assert.equal(out('7', repo), plain, `${same.trim()}: byte for byte as not set`);
+  }
+
+  conf('planner = gsdt\n');
+  assert.equal(get('run'), 'gsdt-plan 7');
+  assert.match(get('note'), /background job/);
+  assert.match(get('note'), /\/gsd-plan-phase 7 --skip-research/, 'the note names the way back');
+  assert.match(get('note'), /never commit or undo a plan/);
+  assert.doesNotMatch(get('note'), /Before running plan-phase/, 'gsdt-plan drafts VALIDATION.md itself');
+  assert.equal(get('run', '--no-ui'), 'gsdt-plan 7 --no-ui', 'a UI flag goes along');
+  assert.equal(get('run', '--research'), '/gsd-plan-phase 7 --research', 'a research pass is gsd-core\'s');
+
+  // the guard holds it as it holds /gsd-plan-phase
+  cfg(false);
+  const blocked = nx('7', repo);
+  assert.notEqual(blocked.status, 0);
+  assert.match(blocked.stdout + blocked.stderr, /tdd_mode/);
+  cfg(true);
+
+  touch(path.join(pd, '07-01-PLAN.md'));
+  assert.equal(get('step'), 'review');
+  assert.equal(get('then'), 'gsdt-plan 7 --replan');
+  write(path.join(pd, '07-REVIEWS.md'), `## Codex Review\n\n- **HIGH**: zero is not tested\n\n${'It reads the code and says what it found. '.repeat(20)}\n`);
+  assert.equal(get('step'), 'replan');
+  assert.equal(get('run'), 'gsdt-plan 7 --replan');
+  assert.match(get('note'), /--findings/);
+  assert.match(get('note'), /--decline/);
+  assert.match(get('stop'), /each checked against the plans/, 'the owner still sees the findings first');
+
+  // gaps: gsdt-plan plans only before the build
+  gcommitIn(repo, '2026-01-02T00:00:00Z');
+  write(path.join(pd, '07-01-PLAN.md'), 'changed\n');
+  gcommitIn(repo, '2026-01-03T00:00:00Z');
+  touch(path.join(pd, '07-01-SUMMARY.md'));
+  write(path.join(pd, '07-VERIFICATION.md'), '---\nstatus: gaps_found\n---\n');
+  touch(path.join(pd, '07-UAT.md'));
+  assert.equal(get('step'), 'gaps');
+  assert.equal(get('run'), '/gsd-plan-phase 7 --gaps');
+});
+
+test('planner = gsdt in the main checkout counts for a worktree made before', () => {
+  const main = tmp('planner-main');
+  write(path.join(main, '.gsd.conf'), 'base = develop\nproviders = claude\nui_gates = off\n');
+  write(path.join(main, '.planning/config.json'), '{"workflow":{"tdd_mode":true}}');
+  for (const [f, t] of [['07-SPEC.md', '# R\n\n1. A thing.\n'], ['07-CONTEXT.md', 'x\n'], ['07-SCREENS.md', 'screens: no\n']] as const) write(path.join(main, '.planning/phases/07-thing', f), t);
+  git(main, 'init', '-q', '-b', 'develop');
+  git(main, 'add', '-A');
+  gitAt(main, '2026-01-01T00:00:00Z', 'commit', '-q', '-m', 'init');
+  const wt = path.join(tmp('planner-wt'), 'phase-7-thing');
+  git(main, 'worktree', 'add', '-q', '-b', 'phase-7-thing', wt);
+  write(path.join(main, '.gsd.conf'), 'base = develop\nproviders = claude\nui_gates = off\nplanner = gsdt\n');
+  assert.equal(join(vals(out('7', wt), 'run')), 'gsdt-plan 7');
 });
