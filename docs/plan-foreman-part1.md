@@ -413,6 +413,29 @@ What can go wrong:
   the same mechanism. If it goes away, the test before the run fails and nothing starts.
 - macOS only for now. On Linux the key is refused with that reason.
 
+Built and tried on 2026-12-24. Beside the tests: with real Claude (haiku) in a
+tiny repository the same browser script failed inside the job and ran through
+`gsdt-foreman check`, with the internet and a planted secret refused. The 28
+browser checks of the real run pass in this sandbox (43 s, no AI). Also tried
+from inside it and refused: opening an app, `launchctl submit`, `crontab`, the
+SSH agent, Docker, the clipboard, a sandbox in the sandbox. Not tried yet: a whole
+phase whose job uses it by its own reading of the prompt.
+
+## `gsdt-plan` in a job (`planner = gsdt`)
+
+`run=` is then a program that starts Claude itself, and that cannot run inside a
+job. So the foreman runs it as the job's program, with the same watcher, limits
+and comparison afterwards:
+1. The job that prepares the questions gets the ids of `gsdt-plan <N> --findings`
+   and names for each question its findings, and for each option those it leaves out.
+2. The owner's answer becomes `--decline "F2: <words>"` for a finding the option
+   leaves out, else `--owner "F2: <words>"`. A finding no question names gets none.
+3. Its Claude only reads (Read, Grep, Glob). The foreman hands it the settings of a
+   read-only job, so the secret files are refused to it too.
+4. Exit 0 = moved on; 1 = failed, with its reason; 3 = the plans are written and
+   the step is still open: the owner is asked. Time, tokens and cost come from its
+   run record (`--record`).
+
 ## Known limits
 
 - A helper that cuts all its ties between two looks cannot be found on macOS.
