@@ -5,7 +5,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Tracker, endProcs, startProgram } from './ai-run.ts';
+import { Tracker, endProcs, procOf, startProgram } from './ai-run.ts';
 import type { Proc, Program, PsRow } from './ai-run.ts';
 import { publish, readJson } from './questions.ts';
 import { spawnSyncX } from './spawn.ts';
@@ -17,6 +17,8 @@ type CheckEnd = { code: number | null; why: string };
 /** where a job asks, and where its answers come: the names its environment carries */
 export const ASKS_ENV = 'GSDT_CHECK_ASKS', ANSWERS_ENV = 'GSDT_CHECK_ANSWERS';
 /** Claude stops a command after 10 minutes at the latest */
+/** a program that waits for its `go` file, so nothing runs before its process is written down */
+export const HOLD = 'i=0; while [ ! -e "$0" ]; do i=$((i+1)); [ "$i" -gt 200 ] && exit 75; sleep 0.05; done; exec "$@"';
 const LIMIT_MS = 9 * 60_000;
 const SHOWN = 40_000;
 
@@ -93,7 +95,7 @@ export class Checks {
   private readonly out: string;
   private readonly env: Record<string, string>;
   private readonly done = new Set<string>();
-  private now: { run: Program; track: Tracker; box: Box; over: Promise<void> } | null = null;
+  private now: { run: Program; track: Tracker; box: Box; known: boolean; over: Promise<void> } | null = null;
   private closed = false;
   constructor(o: CheckAsk, out: string, env: Record<string, string>) {
     this.o = o;
@@ -107,7 +109,13 @@ export class Checks {
   }
   living(rows: PsRow[] | null): Proc[] {
     this.now?.track.look(rows);
-    return this.now?.track.living(rows) ?? [];
+    if (this.now === null) return [];
+    const root = procOf(this.now.run.pid, rows);
+    this.now.known = root !== null;
+    return [...(root === null ? [] : [root]), ...this.now.track.living(rows)];
+  }
+  noted(): void {
+    if (this.now?.known === true && !existsSync(`${this.now.box.dir}/go`)) writeFileSync(`${this.now.box.dir}/go`, '');
   }
   look(): void {
     if (this.closed || this.now !== null) return;
@@ -136,7 +144,7 @@ export class Checks {
   }
   private start(id: string, args: string[]): void {
     const b = box(this.o, `${this.o.cmd} "$@"`, args, this.env);
-    const run = startProgram({ cmd: BOX, args: b.argv, cwd: this.o.wt, env: b.env, input: '', timeoutMs: LIMIT_MS, outFile: `${this.out}/${id}.txt` });
+    const run = startProgram({ cmd: 'sh', args: ['-c', HOLD, `${b.dir}/go`, BOX, ...b.argv], cwd: this.o.wt, env: b.env, input: '', timeoutMs: LIMIT_MS, outFile: `${this.out}/${id}.txt` });
     const track = new Tracker(run.pid);
     const over = (async (): Promise<void> => {
       const end = await run.done;
@@ -146,7 +154,7 @@ export class Checks {
       this.now = null;
       publish(`${this.out}/${id}.json`, { code: end.code, why: end.startError !== '' ? end.startError : end.timedOut ? `stopped after ${LIMIT_MS / 60_000} minutes: run fewer checks at once` : '' } satisfies CheckEnd);
     })();
-    this.now = { run, track, box: b, over };
+    this.now = { run, track, box: b, known: false, over };
     track.look();
   }
   /** The job is over: so is its check. */

@@ -709,8 +709,12 @@ test('a check that hangs ends with the job, and nothing of it is left', { skip: 
     const dir = `${b.state}/jobs/001`;
     const me = `import {askCheck} from ${JSON.stringify(path.resolve('src/foreman-check.ts'))};await askCheck([])`;
     await startJob(dir, { ...l.ask, check: { ...b.check, wt: b.wt }, cmd: process.execPath, args: ['--input-type=module', '-e', me], limitMs: 3000, idleMs: 20_000 });
+    const seen = new Set<number>();
+    const eye = setInterval(() => { try { for (const p of JSON.parse(readFileSync(`${dir}/seen.json`, 'utf8')) as { pid: number }[]) seen.add(p.pid); } catch { /* being written */ } }, 100);
     const end = await waitJob(dir);
+    clearInterval(eye);
     assert.equal(end.how, 'limit');
+    assert.ok(seen.has(Number(readFileSync(`${b.wt}/pid.txt`, 'utf8').split('\n')[0])), 'the check itself is written down');
     for (const pid of readFileSync(`${b.wt}/pid.txt`, 'utf8').trim().split('\n')) assert.equal(pidAlive(Number(pid)), false, pid);
     assert.deepEqual(end.left, []);
   } finally {

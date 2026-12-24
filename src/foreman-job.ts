@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, endProcs, mayLive, orphansIn, procAlive, procOf, psTable, startProgram } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
-import { ANSWERS_ENV, ASKS_ENV, Checks } from './foreman-check.ts';
+import { ANSWERS_ENV, ASKS_ENV, Checks, HOLD } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
 import { aboutHash, publish, readJson } from './questions.ts';
 import { selfArgv } from './spawn.ts';
@@ -24,7 +24,6 @@ export type JobAsk = {
 export type JobEnd = { how: 'ended' | 'limit' | 'silent' | 'lost' | 'no-lock' | 'no-start' | 'moved'; code: number | null; /** null = nobody saw it */ ms: number | null; /** helpers that had to be ended */ helpers: number;
   /** perhaps from this job and still there: named, never ended on a guess */ left: Proc[]; /** the plans and the review as the job left them; empty = nobody saw it */ about: string; why: string; at: string };
 const LOOK_MS = 250;
-const HOLD = 'i=0; while [ ! -e "$0" ]; do i=$((i+1)); [ "$i" -gt 200 ] && exit 75; sleep 0.05; done; exec "$@"';
 const at = (): string => new Date().toISOString();
 
 /** The watcher (`gsdt-foreman --watch <dir>`): it says who it is and joins the lock before anything runs. */
@@ -74,6 +73,7 @@ export async function watchJob(dir: string): Promise<number> {
     checks?.look();
     if (checks?.busy === true) quiet = Date.now();
     note();
+    checks?.noted(); // its process is in seen.json and in the lock now: it may start
     if (Date.now() - Math.max(quiet, statSync(`${dir}/out`).mtimeMs) > ask.idleMs) {
       silent = true;
       run.stop();
