@@ -1,0 +1,96 @@
+# Build plan: the foreman, part 2
+
+Status: **being built** on `task/foreman-part2` (started 2026-12-24, night). Part 1:
+[plan-foreman-part1.md](plan-foreman-part1.md). Why and the owner's decisions:
+[plan-foreman.md](plan-foreman.md).
+
+The owner handed the product questions of this night to the planning session and
+allowed two real runs in the made-up project (each at most $40 or 3 hours). Not
+allowed: a merge to `main`, a release, a real project, opening a limit of part 1.
+
+**Goal:** the whole phase, not only its middle. 2a = after the build, 2b = before the plan.
+
+## 2a. After the build, up to "ready to finish"
+
+`gsdt-flow-next` stays the only one that knows the order. The late steps it can name:
+`summary-coverage`, `verifier`, `gaps`, `ui-check`, `ui-look`, `ux-audit`, `acceptance`,
+`verify-work`, `code-review`, `uat-refresh`, `ui-review`, `design-validate`, `ui-agree`,
+`ui-approve`, `validate`, `secure`, `film`, `done`.
+
+### Who does what
+
+| Step | Who | How |
+|---|---|---|
+| Most of them | A job (`/gsdt-flow <N>`), one fresh session each | As `execute` in part 1 |
+| `ui-approve` | **Code**, after the owner's answer | `gsdt-ui sheet <N>`, one question with the link to the pictures and the findings put off, then `gsdt-ui approve <N> --by "<words>"`, then code commits the file |
+| `ui-agree` | A job writes the question (what changed), **code** runs the command | `gsdt-ui agree <N> --by "<words>"` |
+| A used-up limit (`gapStop`, `repairStop`) | A job writes the question, the owner chooses; "one more round" is recorded by **code** | `gsdt-ui repair <N> --by "<words>"` |
+| `film` | Code, no AI, when the scenes are written; it never holds the phase | see "The film" |
+| `done` | Stop: "ready to finish", with the report. No merge | |
+
+### Tools a job cannot start itself
+
+`gsdt-ui check`, `gsdt-accept run`, `gsdt-ui walk` and a look at the page need a browser;
+the owner test also needs the reviewer. **No wall is opened.** The way of part 1 is used:
+the job asks, the watcher runs it beside the job.
+
+- `gsdt-foreman tool <name> [arguments]` in a job; a fixed list in code, nothing else:
+  `gsdt-ui check|shots|walk` (never `--skip`, `--waive`), `gsdt-accept run` (never `--from`,
+  `--reviewer`), `gsdt-film check|run`, and `browser <script.mjs> [arguments]` (a script of the worktree).
+- The toolkit's own command runs as the foreman runs `gsdt-flow-next`: its own code, fixed
+  arguments. **Its browser child runs in the second sandbox of part 1** (`GSDT_BOX`, read where
+  the runner is started), because it opens the pages and the Playwright of the job's code.
+  The reviewer of `gsdt-accept` keeps its own room.
+- `browser` runs wholly in the second sandbox: the same place that runs the job's check
+  scripts today.
+- The app: the job starts it itself (its sandbox may listen on this computer), in the
+  background, and ends it. The foreman ends what is left.
+- All of it only with `foreman_check` set, and only on macOS, as today.
+
+### Questions
+
+- The record says what it is about. For `ui-approve` that is the checked pages
+  (`UI-CHECK.md`), not only the plans: an answer after the pages changed is refused.
+- "No" to the screens, in words: the next job gets the words and mends; the pages are checked
+  again, and the owner is asked again.
+- A finding that changes what was agreed is a question of the job. A normal repair is not.
+- What only a person can check (Excel, a screen reader) is one question: checked now, or
+  written down as "by hand, later".
+
+### An approval nobody gave
+
+Unchanged: an owner's file that a job wrote or changed stops the phase
+(`ownerFilesChanged`). New: the files code writes after an answer are written between jobs, with
+the id of the answer, so they never look like the job's.
+
+### After a gap round
+
+`gaps` writes new plans. The owner's answer to the review of the first plans goes on
+holding: they were not asked about other plans.
+
+### The report
+
+Time, tries, money for each job, waiting, the questions with their answers, and **what was not
+tested**: the open or deferred items of the UAT, the owner test's unclear lines, the findings
+put off, a film that is missing.
+
+### Good when
+
+- One phase goes from the plan review to "ready to finish" with only owner questions.
+- An approval with no owner answer behind it stops the phase.
+- A crash between the answer, the approve command and its commit neither repeats nor loses it.
+- Tests, type check and browser checks pass when run again outside.
+- An answer to pictures that have changed is refused.
+
+## 2b. Before the plan
+
+The steps the flow names before `plan`: `study`, `draft`, `gap-review`, `approve`, `stack`,
+`discuss`, `keep`, `ui-decision`, `design-system`, `layout`, `design-validate`, `ui-phase`,
+`ui-agree`, then `plan`. All open questions of one step come together, each with its
+options and a pick. The board gets answer buttons (a secret for each start, a check of where a request
+comes from); chat and board write the same record, and the first answer counts.
+Written out when 2a is built.
+
+## Not in part 2
+
+The merge and the money cap (part 3), learned rules (part 4), real projects.
