@@ -10,6 +10,8 @@ import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir,
 import type { Question } from '../../src/questions.ts';
 import { cleanEnv, jobSettings, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
+import { codexReviewArgs, reviewPrompt, saveReview } from '../../src/foreman-review.ts';
+import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
 import { startJob, waitJob } from '../../src/foreman-job.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
 import { readWriter, takeWriter } from '../../src/writer-lock.ts';
@@ -388,4 +390,35 @@ test('no lock, no job', { skip: !POSIX }, async () => {
   } finally {
     b.end();
   }
+});
+
+// ── the plan review, run by code (src/foreman-review.ts) ────────────────────
+
+test('the review: its prompt and report are what the recovery accepts; a report that skips a plan is not', () => {
+  const w = repo();
+  try {
+    const pd = w.wt + '/.planning/phases/01-x';
+    mkdirSync(pd, { recursive: true });
+    writeFileSync(w.wt + '/.planning/ROADMAP.md', '# Roadmap\n\n### Phase 1: X\n\n**Goal:** a clerk can pay\n\n### Phase 2: Y\n\nnot this\n');
+    for (const n of ['01', '02']) writeFileSync(pd + '/01-' + n + '-PLAN.md', '# plan ' + n + '\n\nbody\n');
+    git(w.wt, 'add', '.planning');
+    git(w.wt, 'commit', '-qm', 'plans');
+    const dir = reviewRunDirectory(w.wt, pd, '01', 'codex');
+    const text = reviewPrompt(w.wt, pd, '1', '01');
+    assert.match(text, /a clerk can pay/);
+    assert.doesNotMatch(text, /not this/);
+    writeFileSync(dir + '/gsd-review-prompt.md', text);
+    saveReview(dir, '## 01-01\n\nfine\n', 'some-model');
+    assert.throws(() => recoverReview(w.wt, pd, '01', 'codex'), /no completed review/);
+    saveReview(dir, '## 01-01\n\nfine\n\n## 01-02\n\nHIGH: x\n', 'some-model');
+    assert.match(readFileSync(recoverReview(w.wt, pd, '01', 'codex'), 'utf8'), /## Codex Review[\s\S]*HIGH: x/);
+  } finally {
+    w.end();
+  }
+});
+
+test('the reviewer reads the worktree and not the secrets, has no network and no MCP server', () => {
+  const a = codexReviewArgs({ wt: '/w', gitDir: '/m/.git', secrets: ['/w/.env'], readRoots: ['/opt'], mcpOff: ['one'], out: '/s/report.md' }).join('\n');
+  for (const re of [/"\/w"="read"/, /"\/m\/\.git"="read"/, /"\/w\/\.env"="deny"/, /network\.enabled=false/, /"one"=\{enabled=false\}/, /default_permissions="gsdt_review"/, /--ephemeral/]) assert.match(a, re);
+  assert.doesNotMatch(a, /="write"/);
 });
