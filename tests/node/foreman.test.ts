@@ -278,6 +278,7 @@ it('foreman_check: the job is told of it, asks for it and gets its output; elsew
   assert.match(readFileSync(`${w.wt}/checked.txt`, 'utf8'), /^browser says cat: .* for one two$/m);
   const ask = (k: string): string => w.calls().find((c) => c.kind === k)?.ask ?? '';
   assert.match(ask('execute'), /gsdt-foreman check/);
+  assert.match(ask('execute'), /can only write in this worktree[^\n]*pictures/, 'its box is not the job\'s: no $TMPDIR of the job');
   assert.doesNotMatch(ask('replan'), /gsdt-foreman check/);
 });
 
