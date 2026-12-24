@@ -17,7 +17,8 @@ const skip = process.platform === 'win32' ? 'POSIX processes' : false;
 function world(): { root: string; main: string; wt: string; env: NodeJS.ProcessEnv; live: () => ChildProcess; end: () => void } {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-lock-')));
   const main = `${root}/main`, wt = `${root}/phase-1-x`;
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: `${root}/config`, GSDT_FLOW_FRESH: '0', PWD: '' };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: `${root}/config`, GSDT_FLOW_FRESH: '0', PWD: '',
+    GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' }; // gsdt-start commits, and a CI machine has no name set
   for (const k of Object.keys(env)) if (/^(CLAUDE|CODEX|GSDT_WRITER|GSDT_JOB|GSD_)/.test(k)) delete env[k];
   const git = (cwd: string, ...a: string[]): void => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd, env, encoding: 'utf8' }).status, 0, a.join(' '));
   mkdirSync(`${main}/.planning/phases/01-x`, { recursive: true });

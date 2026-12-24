@@ -9,6 +9,7 @@ import path from 'node:path';
 import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, run as sh, testCmd, workflowFlag } from '../common.ts';
 import { layoutPagesOf } from '../accept.ts';
 import { coreVersion } from '../core.ts';
+import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
@@ -290,6 +291,9 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
   const fresh = [...files.keys()].map((f) => `${rel}/${f}`);
   const gone = old.filter((f) => !fresh.includes(f));
   const touched = [...new Set([...PLANNING, validation, ...old, ...fresh])];
+  // also before the undo, which writes the same files
+  const linked = touched.filter((f) => throughLink(top, f));
+  if (linked.length > 0) die(`a symbolic link is in the way, and what is written there could land outside of the worktree: ${linked.join(', ')}`);
   const before = new Map(touched.map((f) => [f, isFile(`${top}/${f}`) ? readFileSync(`${top}/${f}`) : null]));
   const head = chomp(git(top, ['rev-parse', 'HEAD']).stdout);
   const undo = (): void => {

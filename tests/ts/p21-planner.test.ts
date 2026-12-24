@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
@@ -1117,4 +1117,18 @@ test('gsdt-plan --help and the launcher', () => {
   const r = spawnSync(path.join(PKG, 'bin/gsdt-plan'), ['--help'], { encoding: 'utf8' });
   assert.equal(r.status, 0);
   for (const s of ['EXPERIMENTAL', '--replan', '--dry-run', '--record', '--timeout', '--allow-api-key', '--model']) assert.ok(r.stdout.includes(s), s);
+});
+
+test('gsdt-plan writes through no symbolic link: a committed one could lead out of the worktree', { skip: process.platform === 'win32' }, () => {
+  const w = world();
+  const out = path.join(path.dirname(w.wt), 'outside.md'), map = path.join(w.wt, '.planning/ROADMAP.md');
+  const was = readFileSync(map, 'utf8');
+  writeFileSync(out, was);
+  spawnSync('rm', [map]);
+  symlinkSync(out, map);
+  for (const a of [['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'link']]) spawnSync('git', a, { cwd: w.wt });
+  const r = w.run(['2'], [{ out: good() }, noFinding]);
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.err, /symbolic link.*ROADMAP\.md/);
+  assert.equal(readFileSync(out, 'utf8'), was);
 });

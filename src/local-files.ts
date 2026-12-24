@@ -61,7 +61,7 @@ export function missingIn(wt: string, want: string[]): string[] {
 }
 
 /** a part of <dest>/<rel>, the file itself included, is a symbolic link: a branch can commit one that leads out of <dest> */
-function throughLink(dest: string, rel: string): boolean {
+export function throughLink(dest: string, rel: string): boolean {
   let at = dest;
   for (const part of rel.split('/')) {
     at = `${at}/${part}`;
