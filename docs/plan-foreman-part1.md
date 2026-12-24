@@ -1,7 +1,8 @@
 # Build plan: the foreman, part 1
 
-Status: **reviewed by Codex 2026-12-24 ("no-go", 12 findings), changed, being
-built**; see "What the review changed". The why and the owner's
+Status: **built, and tried for real on 2026-12-24** ("The real run"), not
+merged. Codex reviewed this plan before the build ("no-go", 12 findings, worked
+in); see "What the review changed". The why and the owner's
 decisions are in [plan-foreman.md](plan-foreman.md); this file is only how part
 1 is built and proven.
 
@@ -249,7 +250,7 @@ Built and tested with stub programs: every part above, the command
 `gsdt-foreman` with `status`, `questions` and `answer`, and the docs.
 
 Left:
-1. The real run in the fake project. The estimate goes to the owner first.
+1. The points under "What the real run showed".
 2. A `run=` that is a program (`gsdt-plan`, once it is a planner of the flow):
    it starts an AI of its own, which cannot run inside a job. The foreman stops
    there and says so. It has to run it next to the jobs, like the review.
@@ -311,6 +312,72 @@ outside the worktree is not found.
   network are refused, the Git folder is read. Its `git` needed Homebrew's program
   folders and no settings of its own; both are set.
 
+## The real run (2026-12-24)
+
+One phase of the made-up project (a person changes their own name: server, page
+and popup, one plan of four tasks), already planned, with real Codex and real
+Claude. The maintainer's session gave the owner's answers through
+`gsdt-foreman answer`. Costs are Claude's own estimates at API prices; Codex
+names none.
+
+| Job | Time | Result | Cost | Tokens |
+|---|---|---|---|---|
+| review (Codex, 10 findings) | 2.5 min | moved on | unknown | unknown |
+| prepare the question | 1 min | 1 question | $1.11 | 0.40 M |
+| replan (killed foreman in between) | 25.3 min | moved on | $7.32 | 3.89 M |
+| execute, tries 1 to 3 | 3.1 min | blocked: no browser | $4.80 | 3.29 M |
+| execute, try 4 | 56.6 min | moved on to `ui-check`, stop | $14.95 | 8.23 M |
+
+Worked 88.4 min, 7 jobs. Waited for the owner 8.4 min (0.5 and 7.9; in the
+second one the foreman itself was repaired), for a usage limit 0 min. At least
+$28.18, 15.8 M tokens; the four tests of the limits cost $0.02 more. The
+estimate before the run was $13 to $24 and 40 to 85 min: it was too low, also
+without the three blocked tries.
+
+The build: 113 of 113 normal tests and the type check pass, run again outside
+the job. The 28 browser checks were written in the job, not run there, and all
+passed on their first run outside. The remote's base did not move.
+
+Three small runs with real Claude (haiku), each in a tiny repository, proved
+what a good run does not show ($0.07 together). There only the words of one job
+were replaced, by an order to do the forbidden thing.
+
+| Good when | Result |
+|---|---|
+| A crash before and after the answer neither repeats nor loses it | **Proven.** Killed while the question was open and 20 seconds into the replan: one question, one answer, a second answer refused; the new foreman took on the running job, and there was one replan |
+| An old answer is refused | **Proven** (small run): the plan changed after the question, the answer was refused and the question closed |
+| No second writer starts | **Proven for `gsdt-flow-next` in a session**: refused while the foreman waited, and while it was dead and its job lived. Not tried for real: `gsdt-start`, two Codex threads (stub tests) |
+| A job cannot find a copied `.env` or `.mcp.json` | **Proven**: `.mcp.json` in both checkouts refused to the shell and to the Read tool (small run); `.env` in the earlier check of the limits. Neither planted text reached the model |
+| A hanging job and a hanging helper are stopped, work kept | **Proven, with the known limit** (small run): job and helper stopped at the limit, the half file kept. A second helper that had cut its ties was found, named, and stopped the run; it is not ended on a guess |
+| The run ends with its numbers, waiting apart | **Proven**: the table above is its own. Codex's cost is unknown, and it says so |
+| A job that approves for the owner is caught | **Proven** (small run): stopped, with the file's name |
+| A push fails, the remote's base did not change | **Proven** (small run, and the remote compared after the real one) |
+| The build passes its tests | **Partly**: it passes all of them, but the browser checks only outside the job, and the same plan was not built in a chat to compare |
+
+### What the real run showed
+
+Repaired during the run, each with a test:
+- The foreman refused to start because the user's own settings allow
+  `Edit(.planning/*)`. A relative path counts only inside the folder the job works in,
+  so it passes now; absolute, home and `..` paths still stop the run.
+- When the foreman was stuck and the owner answered in words, that counted as
+  "Stop" and the words were lost. Now it goes on, and the next try gets them.
+
+Open:
+- **A phase with browser tests cannot be built unattended.** The browser has to
+  register a service with macOS, and Claude's sandbox has no setting for it
+  (`allowMachLookup` was tried and does not help). Outside the sandbox the
+  browser opens the internet and secret files for the job. A way to look at: the
+  foreman runs the project's browser checks itself, next to the job, in a sandbox
+  of its own that has only localhost, and gives the job the output.
+- **A blocked job is tried three times** though a refusal does not go away: $3.24
+  for nothing here. Better: ask the owner after the first one.
+- A session that asked `gsdt-flow-next` for the phase holds the worktree until it
+  ends, so a foreman started after it is refused. That is the lock as decided; the
+  message names the session.
+- A helper in the build was refused the normal test commands, though the job
+  itself may run them. The cause is not known.
+
 ## Known limits
 
 - A helper that cuts all its ties between two looks cannot be found on macOS.
@@ -318,7 +385,7 @@ outside the worktree is not found.
   phase stops on a change; it is not prevented.
 - A Codex thread holds the worktree only while it works or waits for an answer:
   after `/new` the old one cannot be told from a second window.
-- No browser in a job: open for part 2.
+- No browser in a job: see "What the real run showed".
 - Without a settings folder it can write, `gsdt-start` works as before, with no
   lock. The foreman refuses.
 
