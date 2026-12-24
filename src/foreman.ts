@@ -7,7 +7,7 @@ import type { Answer, Ask, Question } from './questions.ts';
 
 export const LIMITS = { same: 3, tries: 8 };
 /** what comes after the build (docs/plan-foreman-part2.md); the order is gsdt-flow-next's, not this list's */
-export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'uat-refresh', 'ui-review', 'design-validate', 'ui-agree', 'ui-approve', 'validate', 'secure', 'film'];
+export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'uat-refresh', 'ui-review', 'design-validate', 'ui-agree', 'ui-approve', 'validate', 'secure'];
 
 /** What an answer of the owner writes down, by code and never by a job: the step that may ask for it, the command, its file,
     and the files the answer is about. */
@@ -43,6 +43,8 @@ export type Next = { do: 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'me
 
 export function decide(f: Facts): Next {
   if (f.step === 'done') return { do: 'stop', why: 'ready to finish: gsdt-finish is yours' };
+  // it never holds a phase, and its video belongs outside the worktree, where a job cannot write
+  if (f.step === 'film' && f.until !== 'execute') return { do: 'stop', why: 'ready to finish: gsdt-finish is yours. The video of the phase is not made (step film)' };
   const late = LATE.includes(f.step);
   if (late && f.until === 'execute') return { do: 'stop', why: `the next step is ${f.step}, and foreman_until = execute stops after the build` };
   if (!late && !['review', 'replan', 'execute'].includes(f.step)) return { do: 'stop', why: `the next step is ${f.step || 'not known'}: not one the foreman does yet` };

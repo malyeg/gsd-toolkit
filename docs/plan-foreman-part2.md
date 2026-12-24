@@ -120,7 +120,7 @@ late jobs (`lateWords`), the answer to the review after a gap round.
 Open for 2a:
 - [ ] More tests with stubs: the late jobs in order, "stop here", `records` (screens_agreed, repair_round, and asked by a wrong step), a gap round
 - [ ] A test for the take-over of a finished review of a dead foreman (`keep` crashed before)
-- [ ] `gsdt-accept run` beside the job: `GSDT_BOX` for its browser child, the guards on `.gsd.conf` and links
-- [ ] The report's "not tested" part; the film (until then the foreman should stop before `film` as "ready to finish, no video")
+- [x] `gsdt-accept run` beside the job: `GSDT_BOX` for its browser child, the guards on `.gsd.conf` and links (not tried with a real reviewer yet)
+- [ ] The report's "not tested" part. The film is not built: the foreman stops there as "ready to finish, the video is not made"
 - [ ] Doctor and docs/providers.md: `foreman_until`; docs/features.md; HELP text (part 1 → 2)
 - [ ] One Codex review, then the real run from a copy of the built phase 8 (`~/projects/fake-trial/foreman/run2`)

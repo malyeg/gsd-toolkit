@@ -717,6 +717,7 @@ test('decide: the late steps are jobs, the yes to the screens is the owner\'s, a
   assert.equal(decide(facts({ step: 'ui-approve', saidNo: true, same: 3 })).do, 'stuck');
   assert.equal(decide(facts({ step: 'ui-check', tries: 8 })).do, 'stuck');
   assert.match(decide(facts({ step: 'done' })).why, /ready to finish/);
+  assert.match(decide(facts({ step: 'film' })).why, /ready to finish.*video.*not made/);
 });
 
 test('decide: no building without the owner answer to this review, whatever the commit times say', () => {
