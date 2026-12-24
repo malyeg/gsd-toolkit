@@ -282,6 +282,14 @@ test('projectSettingsProblem: a project that widens the sandbox, or cannot be re
     const put = (o: string): void => writeFileSync(`${w.wt}/.claude/settings.json`, o);
     put('{"hooks":{},"permissions":{"deny":["Read(x)"]}}');
     assert.equal(projectSettingsProblem(w.wt), '');
+    // a path without a leading `/` or `~` means the folder the job works in: it may edit there anyway
+    put('{"permissions":{"allow":["Read(.planning/*)","Edit(.planning/*)","Edit(STATE.md)","Edit(./src/**)"]}}');
+    assert.equal(projectSettingsProblem(w.wt), '');
+    for (const out of ['/x', '//x/**', '~/x', '../x', './../x', 'a/../../x', ' /x', '!/x', '!x', 'C:/x', 'a\\\\..\\\\x']) {
+      put(`{"permissions":{"allow":["Edit(.planning/*)","Edit(${out})"]}}`);
+      assert.match(projectSettingsProblem(w.wt), /permissions\.allow Edit\(/, out);
+      assert.doesNotMatch(projectSettingsProblem(w.wt), /planning/, out);
+    }
     for (const bad of ['{"sandbox":{"excludedCommands":["git push"]}}', '{"permissions":{"allow":["Edit(//Users/**)"]}}', '{"permissions":{"additionalDirectories":["/"]}}', '{"apiKeyHelper":"x"}', '{"env":{"ANTHROPIC_API_KEY":"x"}}', '{nonsense']) {
       put(bad);
       assert.notEqual(projectSettingsProblem(w.wt), '', bad);

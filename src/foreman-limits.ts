@@ -51,6 +51,12 @@ export function cleanEnv(env: NodeJS.ProcessEnv, add: Record<string, string>): N
   return { ...Object.fromEntries(KEEP.filter((k) => env[k] !== undefined).map((k) => [k, env[k]])), ...add };
 }
 
+/** `Edit(.planning/*)`: a plain relative path counts from the folder the job works in, where it may edit anyway */
+const insideOnly = (rule: string): boolean => {
+  const at = /^(?:Edit|Write|NotebookEdit)\((.*)\)$/.exec(rule)?.[1];
+  return at !== undefined && /^[\w.*]/.test(at) && !/^\w:/.test(at) && !at.split(/[\\/]/).includes('..');
+};
+
 /** Lists of all settings files are merged, so another file can widen the sandbox. '' = none of it here. */
 export function settingsProblem(file: string): string {
   if (!isFile(file)) return '';
@@ -66,7 +72,7 @@ export function settingsProblem(file: string): string {
   const bad = [
     ...(s.sandbox !== undefined ? ['sandbox'] : []), ...(s.apiKeyHelper !== undefined ? ['apiKeyHelper'] : []),
     ...(p.additionalDirectories !== undefined ? ['permissions.additionalDirectories'] : []),
-    ...allow.filter((r) => /^(Edit|Write|NotebookEdit|WebFetch)\(/.test(r)).map((r) => `permissions.allow ${r}`),
+    ...allow.filter((r) => /^(Edit|Write|NotebookEdit|WebFetch)\(/.test(r) && !insideOnly(r)).map((r) => `permissions.allow ${r}`),
     ...e.filter((k) => /KEY|TOKEN|SECRET|BASE_URL|USE_(BEDROCK|VERTEX|FOUNDRY)/.test(k)).map((k) => `env.${k}`),
   ];
   return bad.length === 0 ? '' : `${file} changes what a job may do or who pays: ${bad.join(', ')}`;
