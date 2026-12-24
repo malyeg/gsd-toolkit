@@ -104,9 +104,9 @@ BEHAVIOR
   - Tests: scripts/gsdt-premerge-check.sh (or 'premerge' in .gsd.conf), else
     the test command ('test' in .gsd.conf, or detected). With neither, the
     finish refuses: set  test = <command>, or  test = none  to finish without
-    tests (it then says so each time). Only a branch that changed nothing
-    outside .planning/ lands without one, and says so. A 'premerge' that names
-    no file is refused too. Holds for phases and batches.
+    tests (it then says so each time). Only a finish whose push
+    brings nothing outside .planning/ lands without one, and says so. A
+    'premerge' that names no file is refused too. Holds for phases and batches.
   - Refuses a phase branch that has no folder in .planning/phases/.
   - Each gate opened with GSD_SKIP_GUARD=1 is a line in .git/gsdt-finish.log.
     It never skips the tests.
@@ -198,8 +198,10 @@ function trialMerge(main: string, base: string, branch: string, o: { helper: boo
     registerMergeDriver(main); // .planning merges as it does in a finish
     if (git(main, ['worktree', 'add', '-q', '--detach', wt, onto], { inheritStderr: true }).status !== 0) stop('could not make the temporary copy');
     // The copy is the newest base here. Its settings count: the main checkout may be behind, and the branch must not
-    // turn its own tests off. Only a .gsd.conf that is not committed there is read from the main checkout.
-    const onBase = isFile(`${wt}/.gsd.conf`);
+    // turn its own tests off. Only a .gsd.conf that git never tracked is read from the main checkout; one that was
+    // deleted on the base leaves the defaults.
+    const tips = [onto, commit(`refs/heads/${base}`)].filter((c) => c !== '');
+    const onBase = isFile(`${wt}/.gsd.conf`) || git(main, ['log', '-1', '--format=%H', ...tips, '--', '.gsd.conf']).stdout !== '';
     const conf = finishSettings(onBase ? wt : main);
     const settings = { ...conf, cmd: conf.test === '' ? detectTest(wt) : conf.cmd, where: onBase ? `.gsd.conf on '${base}'` : conf.where };
     const installSet = confGet(onBase ? wt : main, 'install');
@@ -221,10 +223,14 @@ function trialMerge(main: string, base: string, branch: string, o: { helper: boo
       if (!folder.ok) stop(`bring '${base}' into the branch and look at what it did to the phase folder`);
     }
     // The branch changed or removed the script: the base's copy checks it first, then its own, as before and after a merge.
+    // Each is committed in this throwaway copy: a script may want a clean tree. What is pushed stays `head`.
     const own = isFile(`${wt}/${script}`);
     const changed = baseScript && git(wt, ['diff', '--quiet', onto, 'HEAD', '--', script]).status !== 0;
+    const merged = chomp(git(wt, ['rev-parse', 'HEAD']).stdout);
     const take = (from: string): void => {
-      if (git(wt, ['checkout', '-q', from, '--', script]).status !== 0) stop(`the branch changes ${script}, and the copy to check with could not be put in place`);
+      const done = git(wt, ['checkout', '-q', from, '--', script]).status === 0
+        && git(wt, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', `Trial: ${script} to check with`]).status === 0;
+      if (!done) stop(`the branch changes ${script}, and the copy to check with could not be put in place`);
     };
     if (changed) take(onto);
     // A script that nobody committed is in the main checkout only; a committed one that the base no longer has is gone.
@@ -259,7 +265,7 @@ function trialMerge(main: string, base: string, branch: string, o: { helper: boo
       const run = (): number => (WIN ? inherit('sh', [shellPath(check.file), branch, base], opts) : inherit(check.file, [branch, base], opts));
       rc = run();
       if (rc === 0 && changed && own) {
-        take('HEAD');
+        take(merged);
         out(`▶ pre-merge check (${check.name}, the branch's own copy)…\n`);
         rc = run();
       }

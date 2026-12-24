@@ -105,7 +105,7 @@ agent can set it, so it would make the owner's word worthless. It still opens th
 
 `test = none` stays a choice of the project; the finish then says "no tests, by
 `.gsd.conf`" each time. No test command found and nothing set is a missing proof. Only
-a branch that changed nothing outside `.planning/` (the first knowledge base of a new
+a finish whose push brings nothing outside `.planning/` (the first knowledge base of a new
 project) needs no tests; the finish says so.
 
 A phase that had a plan before this version only gets the page and warnings.

@@ -60,9 +60,9 @@ BEHAVIOR
   - Tests: scripts/gsdt-premerge-check.sh (or 'premerge' in .gsd.conf), else
     the test command ('test' in .gsd.conf, or detected). With neither, the
     finish refuses: set  test = <command>, or  test = none  to finish without
-    tests (it then says so each time). Only a branch that changed nothing
-    outside .planning/ lands without one, and says so. A 'premerge' that names
-    no file is refused too. Holds for phases and batches.
+    tests (it then says so each time). Only a finish whose push
+    brings nothing outside .planning/ lands without one, and says so. A
+    'premerge' that names no file is refused too. Holds for phases and batches.
   - Refuses a phase branch that has no folder in .planning/phases/.
   - Each gate opened with GSD_SKIP_GUARD=1 is a line in .git/gsdt-finish.log.
     It never skips the tests.
@@ -179,9 +179,9 @@ BEHAVIOR
   - Tests: scripts/gsdt-premerge-check.sh (or 'premerge' in .gsd.conf), else
     the test command ('test' in .gsd.conf, or detected). With neither, the
     finish refuses: set  test = <command>, or  test = none  to finish without
-    tests (it then says so each time). Only a branch that changed nothing
-    outside .planning/ lands without one, and says so. A 'premerge' that names
-    no file is refused too. Holds for phases and batches.
+    tests (it then says so each time). Only a finish whose push
+    brings nothing outside .planning/ lands without one, and says so. A
+    'premerge' that names no file is refused too. Holds for phases and batches.
   - Refuses a phase branch that has no folder in .planning/phases/.
   - Each gate opened with GSD_SKIP_GUARD=1 is a line in .git/gsdt-finish.log.
     It never skips the tests.
@@ -298,9 +298,9 @@ BEHAVIOR
   - Tests: scripts/gsdt-premerge-check.sh (or 'premerge' in .gsd.conf), else
     the test command ('test' in .gsd.conf, or detected). With neither, the
     finish refuses: set  test = <command>, or  test = none  to finish without
-    tests (it then says so each time). Only a branch that changed nothing
-    outside .planning/ lands without one, and says so. A 'premerge' that names
-    no file is refused too. Holds for phases and batches.
+    tests (it then says so each time). Only a finish whose push
+    brings nothing outside .planning/ lands without one, and says so. A
+    'premerge' that names no file is refused too. Holds for phases and batches.
   - Refuses a phase branch that has no folder in .planning/phases/.
   - Each gate opened with GSD_SKIP_GUARD=1 is a line in .git/gsdt-finish.log.
     It never skips the tests.

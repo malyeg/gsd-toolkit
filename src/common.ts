@@ -1690,11 +1690,12 @@ export function finishSettings(repo: string): FinishSettings {
   return { premerge: confGet(repo, 'premerge'), test: confGet(repo, 'test'), cmd: testCmd(repo), where: `${repo}/.gsd.conf` };
 }
 
-/** Everything `tip` changes since it left `base` is under .planning/ (a rename counts on both sides): no code to test. */
+/** Everything `tip` changes since it left `base` is under .planning/ (a rename counts on both sides): no code to test.
+ *  The flags beat the user's git settings: `diff.ignoreSubmodules` hides a changed submodule. */
 export function planningOnly(repo: string, base: string, tip: string): boolean {
   const from = git(repo, ['merge-base', base, tip]);
   if (from.status !== 0) return false;
-  const d = git(repo, ['diff', '--name-only', '--no-renames', '-z', chomp(from.stdout), tip]);
+  const d = git(repo, ['diff', '--name-only', '--no-renames', '--no-ext-diff', '--ignore-submodules=none', '-z', chomp(from.stdout), tip]);
   return d.status === 0 && d.stdout.split('\0').every((f) => f === '' || f.startsWith('.planning/'));
 }
 

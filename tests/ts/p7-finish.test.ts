@@ -515,6 +515,41 @@ test('--pr: the settings are those of the newest base, not of a stale main check
   prRefused(own, /✖ the tests failed on the trial merge/);
 });
 
+test('--pr: a tracked .gsd.conf that origin deleted is not read from a stale main checkout', () => {
+  const s = makeSide('new'); // here, committed: test = none
+  P(s);
+  racer(s);
+  const other = path.join(s.root, 'racer');
+  git(other, 'rm', '-q', '.gsd.conf');
+  write(path.join(other, 'Makefile'), 'test:\n\t@echo found-test >&2; false\n');
+  commitAll(other, 'no conf');
+  git(other, 'push', '-q', 'origin', 'main');
+  prRefused(s, /found-test[^]*✖ the tests failed on the trial merge/);
+  // the deletion is here too, and a local file came back: git did track it once
+  git(s.R, 'pull', '-q', 'origin', 'main');
+  write(sub(s, '.gsd.conf'), 'install = none\ntest = none\n');
+  prRefused(s, /found-test[^]*✖ the tests failed on the trial merge/);
+});
+
+test('--pr: a check script that wants a clean tree gets one when the branch changed or removed it', () => {
+  const clean = '#!/bin/sh\ngit status --porcelain >&2\necho ran-%s >&2\ntest -z "$(git status --porcelain)"\n';
+  for (const change of ['edit', 'remove']) {
+    const s = makeSide('new');
+    tools(s);
+    onMain(s, { 'scripts/gsdt-premerge-check.sh': clean.replace('%s', 'base') }, { mode: 0o755 });
+    const dir = phase(s);
+    if (change === 'edit') write(path.join(dir, 'scripts/gsdt-premerge-check.sh'), clean.replace('%s', 'own'), 0o755);
+    else git(dir, 'rm', '-q', 'scripts/gsdt-premerge-check.sh');
+    commitAll(dir, change);
+    const tip = git(dir, 'rev-parse', 'HEAD').trim();
+    const r = runStep(s, fin(['1', '--pr']));
+    assert.equal(r.rc, 0, r.out + r.err);
+    assert.match(r.err, change === 'edit' ? /ran-base[^]*ran-own/ : /ran-base/);
+    assert.equal(git(s.origin, 'rev-parse', 'phase-1-catalog').trim(), tip);
+    assert.equal(git(dir, 'rev-parse', 'HEAD').trim(), tip);
+  }
+});
+
 test('--pr: the branch cannot turn its own tests off', () => {
   const s = makeSide('new', { conf: 'install = none\ntest = false\n' });
   tools(s);

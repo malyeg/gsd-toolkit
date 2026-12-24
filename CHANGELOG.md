@@ -15,7 +15,7 @@ becomes its release notes.
   finish refuses, for phases and batches. With `test = none` it finishes and
   says each time that no tests ran. A branch that changed only `.planning/`, such
   as the first knowledge base of a new project, still lands and says that no
-  tests ran.
+  tests ran. Commits of your local base that origin lacks count too.
 - `premerge` set to a file that does not exist: the finish refuses and names it.
   Before, it was passed over.
 - A phase branch with no folder in `.planning/phases/` is refused. Before, every

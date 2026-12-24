@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { npmHasTest } from '../../src/common.ts';
+import { npmHasTest, planningOnly } from '../../src/common.ts';
 import { test, goldenSkip } from './golden.ts';
 import {
   E,
@@ -498,6 +498,70 @@ test('no tests, but the branch changed only .planning/: lands, and says so', () 
   refused(s, ['batch-more'], /✗ premerge = custom\/check\.sh/, 'batch-more');
   write(sub(s, '.gsd.conf'), 'install = none\ntest = false\n');
   refused(s, ['batch-more'], /tests failed \(before merge\)/, 'batch-more');
+});
+
+test('only .planning/ changed: judged by everything the push would bring', () => {
+  const only = /⚠ no tests ran for this finish: only \.planning\/ changed\n/;
+  const s = makeSide('new', { conf: 'install = none\n' });
+  tools(s);
+  onMain(s, { '.planning/note.md': 'n' }, { push: false }); // not pushed, but no code either
+  batch(s, 'batch-a', { '.planning/a.md': 'a' });
+  let r = runStep(s, wf(['batch-a']));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.err, only);
+  onMain(s, { 'code.txt': 'code' }, { push: false });
+  batch(s, 'batch-b', { '.planning/b.md': 'b' });
+  refused(s, ['batch-b'], NO_TESTS, 'batch-b');
+  git(s.R, 'push', '-q', 'origin', 'main');
+  assert.equal(runStep(s, wf(['batch-b'])).rc, 0);
+
+  // no remote: the branch against the base, there is no push
+  git(s.R, 'remote', 'remove', 'origin');
+  onMain(s, { 'more.txt': 'code' }, { push: false });
+  batch(s, 'batch-c', { '.planning/c.md': 'c' });
+  r = runStep(s, wf(['batch-c']));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.err, only);
+});
+
+test('only .planning/ changed: code another session pushed meanwhile is not ours', { skip: process.platform === 'win32' && 'a PATH stub named git is not run on Windows' }, () => {
+  const s = makeSide('new', { conf: 'install = none\n' });
+  tools(s);
+  racer(s);
+  batch(s, 'batch-a', { '.planning/a.md': 'a' });
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  write(path.join(s.stub, 'git'), `#!/bin/sh\ncase " $* " in *" push origin HEAD:"*) [ -e "$RACE_CLONE.done" ] || sh "$RACE_SH" ;; esac\nexec "${real}" "$@"\n`, 0o755);
+  const r = runStep(s, wf(['batch-a'], { env: E({ RACE_MODE: 'other' }) }));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /push rejected/);
+  assert.equal(git(s.origin, 'show', 'main:other.txt'), 'x\n');
+});
+
+test('planningOnly: no git setting hides a path', () => {
+  const s = makeSide('new');
+  const base = git(s.R, 'rev-parse', 'HEAD').trim();
+  const commit = (msg: string): string => {
+    git(s.R, 'commit', '-qm', msg);
+    return git(s.R, 'rev-parse', 'HEAD').trim();
+  };
+  git(s.R, 'update-index', '--add', '--cacheinfo', `160000,${base},lib`);
+  const module = commit('submodule');
+  git(s.R, 'mv', '.planning/ROADMAP.md', 'ROADMAP.md');
+  const moved = commit('move out');
+  write(sub(s, 'é "x".txt'), 'x');
+  git(s.R, 'add', 'é "x".txt');
+  const odd = commit('odd name');
+  write(sub(s, '.planning/é "x".md'), 'x');
+  git(s.R, 'add', '.planning');
+  const plan = commit('planning');
+  const hidden: string[] = [];
+  const settings: Array<[string, string]> = [['', ''], ['diff.ignoreSubmodules', 'all'], ['submodule.lib.ignore', 'all'], ['diff.renames', 'copies'], ['diff.external', 'true'], ['diff.trustExitCode', 'true'], ['core.quotePath', 'true'], ['diff.relative', 'true'], ['diff.submodule', 'log'], ['diff.noprefix', 'true']];
+  for (const [k, v] of settings) {
+    if (k !== '') git(s.R, 'config', k, v); // they add up
+    for (const [name, from, to] of [['module', base, module], ['moved', module, moved], ['odd', moved, odd]] as const) if (planningOnly(s.R, from, to)) hidden.push(`${name}: ${k}`);
+    assert.equal(planningOnly(s.R, odd, plan), true, k);
+  }
+  assert.deepEqual(hidden, []);
 });
 
 test('npmHasTest reads package.json as JSON', () => {

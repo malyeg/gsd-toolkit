@@ -309,7 +309,13 @@ function run(argv: string[]): number {
     const scriptDir = beforeMerge ? MAIN : validationDir;
     // a worktree that is gone: the branch itself tells what comes with the phase
     const look = beforeMerge ? gateTree(MAIN, BRANCH, validationDir) : undefined;
-    const check = finishCheck(MAIN, look?.wt ?? validationDir, beforeMerge, () => planningOnly(MAIN, START, `refs/heads/${BRANCH}`));
+    // All that the push brings: the local base may have commits that origin lacks. After the merge, the merged tree tells.
+    const noCode = (): boolean => {
+      const branchOnly = (): boolean => planningOnly(MAIN, START, `refs/heads/${BRANCH}`);
+      if (!HAS_ORIGIN) return branchOnly();
+      return beforeMerge ? planningOnly(MAIN, `refs/remotes/origin/${BASE}`, START) && branchOnly() : planningOnly(validationDir, `refs/remotes/origin/${BASE}`, 'HEAD');
+    };
+    const check = finishCheck(MAIN, look?.wt ?? validationDir, beforeMerge, noCode);
     if (look) gateTreeDone(MAIN, look);
     if (check.kind === 'refuse') {
       err(`${check.stderr}  Nothing was ${beforeMerge ? 'merged' : `pushed (${stage})`}. The ${KIND} worktree is kept.\n`);
