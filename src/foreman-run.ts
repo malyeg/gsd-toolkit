@@ -17,7 +17,7 @@ import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { boxProblem } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
 import type { Given } from './foreman-limits.ts';
-import { allRefs, cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedPlaces, managedProblem, movedRefs, movedRemote, ownEnv, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
+import { allRefs, cleanEnv, envFiles, envShut, exceptionLines, homeSecrets, jobSettings, managedPlaces, managedProblem, movedRefs, movedRemote, ownEnv, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
 import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, openSet, publish, questionText, readJson, saveQuestions, sets, stateDir, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
@@ -308,7 +308,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const sheet = chomp(r.stdout).split('\n').at(-1) ?? '';
     if (r.status !== 0 || sheet === '') halt(`the pictures of the screens cannot be shown: ${chomp(r.stderr)}`);
     const off = /left out of this phase — ([^\n]*)/.exec(flow)?.[1] ?? '';
-    const yours = ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap((x) => lf(readFileSync(x, 'utf8')).match(/^.*\bowner:[^:\n]*:.*$/gim) ?? []);
+    const yours = ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap((x) => exceptionLines(lf(readFileSync(x, 'utf8'))));
     return save('ui-approve', [{ text: `The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${sheet}${off === '' ? '' : `\nFound and left for later: ${off}`}${yours.length === 0 ? '' : `\nLeft as it is, as your word:\n${yours.map((x) => `  ${x.trim()}`).join('\n')}`}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
   }
   /** the sheet that gsdt-ui sheet showed last, with its reviews */
@@ -488,20 +488,13 @@ export async function runForeman(o: RunAsk): Promise<number> {
     if (no !== '') [result, said] = ['failed', `the questions do not fit the findings: ${no}`];
     const yes = recordsProblem(form?.questions ?? [], was.step);
     if (yes !== '') [result, said] = ['failed', yes];
-    const asks = no === '' && yes === '' && caught.length === 0 && until === 0 ? (form?.questions ?? []).map((q) => (ids !== undefined ? q : { ...q, findings: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined })) })) : [];
+    const asks = no === '' && yes === '' && caught.length === 0 && until === 0 ? (form?.questions ?? []).map((q) => (ids !== undefined ? q : plainAsk(q))) : [];
     let asked = false;
     if (was.kind === 'prepare' && asks.length > 0) {
       if (openSet(dir, 'replan', aboutHash(pd)) === null) save('replan', ids === undefined ? asks : asks.map((q) => ({ ...q, names: Object.fromEntries((q.findings ?? []).map((f) => [f, ids[f] ?? ''])) })));
       asked = true;
     } else if (result === 'question' && asks.length > 0) {
-      // this end may be read a second time, after a crash
-// a yes that is written down is asked by itself: it is about its own files, the other questions are not
-      const yes = asks.filter((q) => q.options.some((x) => x.records !== undefined)), rest = asks.filter((q) => !yes.includes(q));
-      for (const [step, qs] of [[`job-${id}`, rest], ...yes.map((q, i) => [`job-${id}-yes${i + 1}`, [q]])] as [string, Ask[]][]) {
-        if (qs.length === 0 || sets(dir).some((s) => s.step === step)) continue;
-        const over = [...new Set(qs.flatMap((q) => q.options).flatMap((x) => overOf(x.records)))];
-        save(step, qs, over.length === 0 ? undefined : over);
-      }
+      saveAsks(id, asks);
       asked = true;
     }
     const moved = asked || (mark() !== was.mark && !(plan !== null && result === 'blocked'));
@@ -523,6 +516,17 @@ export async function runForeman(o: RunAsk): Promise<number> {
     return rec;
   }
 
+  /** The questions of a job. Its end may be read a second time, after a crash: nothing is asked twice. */
+  function saveAsks(id: string, asks: Ask[]): void {
+    // a yes that is written down is asked by itself: it is about its own files, the other questions are not
+    const yes = asks.filter((q) => q.options.some((x) => x.records !== undefined)), rest = asks.filter((q) => !yes.includes(q));
+    for (const [step, qs] of [[`job-${id}`, rest], ...yes.map((q, i) => [`job-${id}-yes${i + 1}`, [q]])] as [string, Ask[]][]) {
+      if (qs.length === 0 || sets(dir).some((s) => s.step === step)) continue;
+      const over = [...new Set(qs.flatMap((q) => q.options).flatMap((x) => overOf(x.records)))];
+      save(step, qs, over.length === 0 ? undefined : over);
+    }
+  }
+
   /** A job that went too far, or left something running, stays open over every restart until the owner has looked. */
   function unresolved(): void {
     for (const r of records()) {
@@ -532,7 +536,13 @@ export async function runForeman(o: RunAsk): Promise<number> {
       if (left.length > 0) halt(`process ${left.map((p) => p.pid).join(', ')} started during job ${r.id}, uses this worktree and still runs: look what it is and end it, then start again`);
       if (r.caught.length === 0 || isFile(`${dir}/seen/${r.id}.json`)) continue;
       const what = r.caught;
-      if (o.seen === r.id) publish(`${dir}/seen/${r.id}.json`, { at: new Date().toISOString(), what });
+      if (o.seen === r.id) {
+        // the owner has looked: what the job asked is still a question, and paying the job again would only ask it again
+        const form = events(isFile(`${dir}/jobs/${r.id}/out`) ? readFileSync(`${dir}/jobs/${r.id}/out`, 'utf8') : '').findLast((e) => e.type === 'result')?.structured_output as { result?: string; questions?: Ask[] } | null | undefined;
+        const asks = r.kind !== 'prepare' && form?.result === 'question' ? (form.questions ?? []).map(plainAsk) : [];
+        if (recordsProblem(asks, r.step) === '') saveAsks(r.id, asks);
+        publish(`${dir}/seen/${r.id}.json`, { at: new Date().toISOString(), what });
+      }
       else halt(`job ${r.id}: ${what.join('; ')}. Nothing was undone. Look at it, put right what is wrong, then: gsdt-foreman ${n} --seen ${r.id}`);
     }
   }
@@ -582,6 +592,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
 }
 
+/** only the questions about the review sort findings into the plan */
+const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined })) });
 type Event = Record<string, unknown> & { type?: string };
 function events(text: string): Event[] {
   return text.split('\n').flatMap((l) => {

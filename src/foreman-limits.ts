@@ -231,6 +231,8 @@ export function movedRemote(top: string, own: string, base: string, mine: Set<st
 const OWNER_FILE = /(^|\/)[^/]*-(SPEC-APPROVAL|UI-AGREED|UI-APPROVAL|SCREENS)\.md$|(^|\/)STACK-CHOICE\.md$/;
 /** files a job may write, with lines in them that are only the owner's */
 const matches = (re: RegExp) => (t: string): string[] => t.match(re) ?? [];
+/** findings left as they are on the owner's word; not the head of the table, which says how to write one */
+export const exceptionLines = (t: string): string[] => (t.match(/^.*\bowner:[^:\n]*:.*$/gim) ?? []).filter((l) => !/^\W*ID\s*\|\s*severity\b/i.test(l));
 /** the lines an answer of the owner may stand in, written by a job */
 const EXCEPTIONS = /-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/;
 /** an answered question whose choice leaves one finding as it is: `key` = R4, Q2, UX-1 */
@@ -239,7 +241,7 @@ const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
   [/-LAYOUT\.md$/, matches(/^\s*(waive|sketch:\s*skip|tasks:\s*none)\b.*$/gim)],
   [/-ACCEPTANCE\.md$/, (t) => acceptParse(t).owner.map((o) => `${o.id}: ${o.text}`)],
   [/-UI-CHECK\.md$/, matches(/^(status:\s*skipped|skipped:).*$/gim)],
-  [/-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/, matches(/^.*\bowner:[^:\n]*:.*$/gim)],
+  [/-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/, exceptionLines],
   // who allowed a round is its fifth cell: "-" is nobody, and gsdt-ui check writes "not asked first" by itself
   [/-UI-ROUNDS\.md$/, (t) => t.split('\n').filter((l) => l.startsWith('yes:') || (l.startsWith('repair:') && !['-', 'not asked first', ''].includes((l.split('|')[4] ?? '').trim())))],
 ];

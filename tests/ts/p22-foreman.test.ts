@@ -904,6 +904,7 @@ test('ownerFiles: only the owner\'s own lines of a file that a job writes; a lin
     assert.equal(changed('ACCEPTANCE.md', acc([]), acc([{ id: 'A1', text: 'accepted 2026-01-01 the owner (1-job-7-ab): fine' }]), [{ id: '1-job-7-ab', key: 'A1' }]), true, 'code writes this one, never a job');
     assert.equal(changed('UI-LOOK.md', '- R1: bad — owner: Omar: it is fine\n', '- R2: ok — good\n- R1: bad — owner: Omar: it is fine\n'), false, 'an old one, kept');
     assert.equal(changed('UX-AUDIT.md', 'UX-1 | high | a | b | c | d | e | open | -\n', 'UX-1 | high | a | b | c | d | e | accepted | owner: Omar: leave it\n'), true);
+    assert.equal(changed('UX-AUDIT.md', '', 'ID | severity | screen | steps | evidence | impact | remedy | state | retest or owner: name: reason\nUX-1 | high | a | b | c | d | e | open | -\n'), false, 'the head of the table');
     assert.equal(changed('UI-ROUNDS.md', 'repair: 1 | d | c | x | - | R1\n', 'repair: 1 | d | c | x | - | R1\nrepair: 2 | d | c | x | - | R1\n'), false);
     assert.equal(changed('UI-ROUNDS.md', 'repair: 1 | d | c | x | - | R1\n', 'repair: 1 | d | c | x | - | R1\nyes: d | c\n'), true);
     assert.equal(changed('UI-ROUNDS.md', '', 'repair: 3 | d | c | x | Omar: go on | R1\n'), true);

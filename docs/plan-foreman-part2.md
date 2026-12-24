@@ -170,3 +170,7 @@ The questions were answered by the building session as the owner, not by the own
   changing an agreed step. Answer: 1, the recommended one.
 - Fault: the question listed the check's lines as "goes into the plan". Mended: only the questions
   about the review sort findings.
+- `ui-check` again 2.4 min, `design-validate` 9.4 min, `ui-look` 10.4 min: about $9.00 together with the first.
+- Fault: the wall stopped the run after `ui-look`, wrongly: it took the head of the audit's table
+  ("retest or owner: name: reason") for an exception. The job had asked a fair question instead. Mended,
+  and after `--seen` a job's question is still asked, so the job is not paid twice.

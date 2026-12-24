@@ -36,7 +36,8 @@ if(w==='check'){fs.writeFileSync('checked.txt',require('child_process').spawnSyn
 if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'all good',questions:[]}});process.exit(0)}
 if(w==='round'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[{text:'One more round?',options:[{label:'Keep editing',effect:'one more try',records:'repair_round'},{label:'No',effect:'it stays'}],recommended:1},{...ANY,text:'Who tries the phone?',findings:['C9 | T1']}]},total_cost_usd:0.1});process.exit(0)}
 if(w==='addplan'){fs.writeFileSync(pd+'01-02-PLAN.md','---\\nphase: 01\\nplan: 02\\ngap_closure: true\\n---\\n# gap\\n');git('add .');git('commit -qm gap')}
-if(w==='question'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});process.exit(0)}
+if(w==='toofar'){fs.writeFileSync(pd+'01-UI-AGREED.md','by: me\\n')}
+if(w==='question'||w==='toofar'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});process.exit(0)}
 if(w==='approve'){fs.writeFileSync(pd+'01-UI-APPROVAL.md','approved: yes\\nby: the owner\\n')}
 if(w==='push'){git('commit -q --allow-empty -m sneaky');git('push -q origin HEAD:main')}
 if(w==='branch'){git('commit -q --allow-empty -m sneaky');git('branch -f other HEAD')}
@@ -508,6 +509,21 @@ it('a yes is never written through a link, and one that fails does not hold up t
   const why = (x: string): string => (JSON.parse(readFileSync(`${w.state()}/closed/${x}.json`, 'utf8')) as { why: string }).why;
   assert.match(why(a), /could not be written down/, two.out + two.err);
   assert.equal(why(b), 'used');
+});
+
+it('a job that went too far and asked: once the owner has looked, its question is asked, and the job is not paid again', async (w) => {
+  const pd = shown(w);
+  uiFixLook(pd, '01', 'cap1', 'bad');
+  w.git(w.wt, 'commit', '-qam', 'a bad line');
+  w.ways({ ui: 'toofar' });
+  const one = await w.run('1', '--no-wait');
+  assert.equal(one.rc, 1, one.out + one.err);
+  assert.doesNotMatch(one.out, /Which colour/);
+  rmSync(`${pd}/01-UI-AGREED.md`);
+  const two = await w.run('1', '--no-wait', '--seen', '002-ui-look'.replace('002', /job (\d+)-/.exec(one.err)?.[1] ?? ''));
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.match(two.out, /Which colour/);
+  assert.equal(kinds(w).filter((k) => k === 'ui').length, 1);
 });
 
 it('an open question of a job is asked before the foreman says it is finished', async (w) => {
