@@ -3,8 +3,11 @@
 // slow filesystem and Git calls stay off the HTTP thread.
 import { fork, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
+import { recordOf } from '../foreman.ts';
+import { answerQuestion, waiting } from '../questions.ts';
 import { attention, renderAttention, type StatusRow } from '../attention.ts';
 import { BOARD_PAGE } from '../board-page.ts';
 import { commandOnPath } from '../common.ts';
@@ -36,7 +39,8 @@ Options:
   -h, --help   show this help
 
 The page is served on 127.0.0.1 only and answers only to that address or
-localhost. Stop it with Ctrl-C.
+localhost. Stop it with Ctrl-C. Questions of gsdt-foreman are answered on it, but
+only in the page opened with the printed link: it holds a secret of this start.
 `;
 
 const DEFAULT_PORT = 4870;
@@ -111,6 +115,13 @@ export async function boardStatus(folders: string[]): Promise<BoardRow[]> {
   return rows;
 }
 
+/** the open questions of gsdt-foreman, never from the cache */
+const asked = (): object[] => waiting().map((q) => ({
+  id: q.id, project: q.set.project, phase: q.set.phase, step: q.set.step, asked: q.set.asked, text: q.text, recommended: q.recommended,
+  about: (q.findings ?? []).map((f) => `${f}${q.names?.[f] === undefined ? '' : `: ${q.names[f]}`}`),
+  options: q.options.map((o) => ({ label: o.label, effect: o.effect, out: o.leaves_out ?? [], writes: recordOf(o.records)?.says ?? '' })),
+}));
+
 function openBrowser(url: string): void {
   const opener = WIN ? 'explorer' : commandOnPath('open') ? 'open' : commandOnPath('xdg-open') ? 'xdg-open' : '';
   if (opener === '') return;
@@ -176,6 +187,37 @@ export function main(argv: string[]): number | Promise<number> {
     return pending;
   };
 
+  // New at each start, and only in the link this command prints and opens: the page itself is given to every program
+  // on this computer that asks, an AI job too, and only the owner may answer.
+  const key = randomBytes(32).toString('hex');
+  const same = (a: string): boolean => a.length === key.length && timingSafeEqual(Buffer.from(a), Buffer.from(key));
+  const answer = (req: IncomingMessage, res: ServerResponse): void => {
+    const end = (code: number, body: object): void => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', connection: 'close' }).end(JSON.stringify(body)); };
+    const given = req.headers['x-gsdt-key'];
+    if (req.headers.origin !== `http://${req.headers.host}` || !/^application\/json\b/.test(req.headers['content-type'] ?? '') || typeof given !== 'string' || !same(given)) {
+      req.resume();
+      return end(403, { why: 'only the board opened with the link that gsdt-board printed may answer' });
+    }
+    const parts: Buffer[] = [];
+    let size = 0;
+    req.on('data', (d: Buffer) => {
+      size += d.length;
+      if (size <= 32_000) parts.push(d);
+    });
+    req.on('end', () => {
+      if (size > 32_000) return end(413, { why: 'the answer is too long' });
+      let a: { id?: unknown; answer?: unknown } | null = null;
+      try {
+        a = JSON.parse(Buffer.concat(parts).toString('utf8')) as { id?: unknown; answer?: unknown } | null;
+      } catch {
+        // said below
+      }
+      if (typeof a?.id !== 'string' || typeof a.answer !== 'string') return end(400, { why: 'not understood' });
+      const r = answerQuestion(a.id, a.answer, 'board');
+      return r.ok ? end(200, { words: r.answer.words }) : end(409, { why: r.why });
+    });
+  };
+
   return new Promise<number>((resolve) => {
     let bound = 0;
     const server = createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -186,14 +228,15 @@ export function main(argv: string[]): number | Promise<number> {
         return;
       }
       const url = (req.url ?? '/').split('?')[0];
-      if (req.method !== 'GET') {
+      if (req.method === 'POST' && url === '/api/answer') answer(req, res);
+      else if (req.method !== 'GET') {
         res.writeHead(405, { 'content-type': 'text/plain', allow: 'GET' }).end('method not allowed\n');
       } else if (url === '/') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(BOARD_PAGE);
       } else if (url === '/api/status' || url === '/api/overview') {
         status().then(
           (rows) => res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(
-            JSON.stringify(url === '/api/status' ? rows : { repos: rows, attention: attention(rows) }),
+            JSON.stringify(url === '/api/status' ? rows : { repos: rows, attention: attention(rows), questions: asked() }),
           ),
           (e: unknown) => res.writeHead(500, { 'content-type': 'text/plain' }).end(`${e instanceof Error ? e.message : String(e)}\n`),
         );
@@ -214,8 +257,8 @@ export function main(argv: string[]): number | Promise<number> {
     server.on('listening', () => {
       const a = server.address();
       bound = typeof a === 'object' && a !== null ? a.port : port;
-      const url = `http://127.0.0.1:${bound}/`;
-      out(`GSD board: ${url}  (Ctrl-C stops it)\n`);
+      const url = `http://127.0.0.1:${bound}/#key=${key}`;
+      out(`GSD board: ${url}  (Ctrl-C stops it)\nThis link can answer questions for you: do not pass it on.\n`);
       if (open && process.stdout.isTTY) openBrowser(url);
     });
     const stop = (): void => {

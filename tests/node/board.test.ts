@@ -11,6 +11,7 @@ import { attention, type StatusRow } from '../../src/attention.ts';
 import { BOARD_PAGE } from '../../src/board-page.ts';
 import { LAUNCH, envWith, gitOk, gsdt, tmp, write } from './g2-helpers.ts';
 import type { Env } from './g2-helpers.ts';
+import { saveQuestions, stateDir } from '../../src/questions.ts';
 
 const WORK = tmp('gsd-board-');
 const HOME = path.join(WORK, 'home');
@@ -207,12 +208,14 @@ describe('the board page', () => {
 describe('gsdt-board server', () => {
   const child = spawn(process.execPath, [LAUNCH, 'board', '--port', '0', '--no-open'], { env: envWith(env), stdio: ['ignore', 'pipe', 'pipe'] });
   const exited = new Promise<number | null>((res) => child.on('exit', (c) => res(c)));
+  let key = '';
   const url = new Promise<string>((res, rej) => {
     let buf = '';
     child.stdout.on('data', (d: Buffer) => {
       buf += d.toString();
       const m = /http:\/\/127\.0\.0\.1:(\d+)\//.exec(buf);
-      if (m) res(`http://127.0.0.1:${m[1]}`);
+      key = /#key=([0-9a-f]{64})\b/.exec(buf)?.[1] ?? key;
+      if (m && key !== '') res(`http://127.0.0.1:${m[1]}`);
     });
     child.on('exit', () => rej(new Error(`the board exited: ${buf}`)));
   });
@@ -237,6 +240,32 @@ describe('gsdt-board server', () => {
     assert.deepEqual(body.attention, JSON.parse(JSON.stringify(attention(body.repos))));
     assert.ok(body.repos[0].phases[1].next);
     assert.match(body.attention[0].command, /gsdt-list --recover 2 --repo/);
+  });
+  it('an answer from the page: only with the secret of this start, from this page, and the first one counts', async () => {
+    const u = await url, port = new URL(u).port, pd = path.join(SHOP, '.planning', 'phases', '02-cart');
+    const stateHome = { ...process.env, XDG_CONFIG_HOME: CONF };
+    const ask = (step: string) => saveQuestions({ dir: stateDir(SHOP, '2', stateHome), project: 'shop', top: SHOP, pd, phase: '2', step, commit: '', ask: [{ text: 'Which <colour>?', options: [{ label: 'Red', effect: 'red' }, { label: 'Fine', effect: 'z', records: 'screens_agreed' }], recommended: 1 }] }).id;
+    const one = ask('job-1'), two = ask('job-2');
+    const list = async (): Promise<{ id: string; options: { label: string; writes: string }[] }[]> => ((await (await fetch(`${u}/api/overview`)).json()) as { questions: { id: string; options: { label: string; writes: string }[] }[] }).questions;
+    assert.deepEqual((await list()).map((q) => q.id).sort(), [one, two].sort());
+    assert.match((await list())[0]?.options[1]?.writes ?? '', /your yes to the changed words/);
+    // the secret is in nothing the server gives out: an AI job on this computer can read all of that
+    for (const p of ['/', '/api/overview', '/api/status']) assert.ok(!(await (await fetch(u + p)).text()).includes(key), p);
+    const http = await import('node:http');
+    const post = (headers: Record<string, string>, body = JSON.stringify({ id: one, answer: '1' })): Promise<{ code: number; text: string }> =>
+      new Promise((res, rej) => { const r = http.request({ host: '127.0.0.1', port, path: '/api/answer', method: 'POST', headers: { host: `127.0.0.1:${port}`, ...headers } }, (x) => { let t = ''; x.on('data', (d) => { t += d; }); x.on('end', () => res({ code: x.statusCode ?? 0, text: t })); }); r.on('error', rej); r.end(body); });
+    const good = { origin: u, 'content-type': 'application/json', 'x-gsdt-key': key };
+    const { origin: _o, ...noOrigin } = good, { 'x-gsdt-key': _k, ...noKey } = good;
+    for (const [why, h] of [['no key', noKey], ['wrong key', { ...good, 'x-gsdt-key': 'a'.repeat(64) }], ['no origin', noOrigin], ['another page', { ...good, origin: 'http://evil.example' }], ['another port', { ...good, origin: 'http://127.0.0.1:1' }], ['a form', { ...good, 'content-type': 'text/plain' }], ['another name', { ...good, host: `evil.example:${port}` }]] as [string, Record<string, string>][]) assert.equal((await post(h)).code, 403, why);
+    assert.equal((await post(good, 'x'.repeat(40_000))).code, 413);
+    assert.equal((await post(good, '{"id":3}')).code, 400);
+    assert.equal((await list()).length, 2, 'nothing was answered by any of these');
+    assert.deepEqual(await post(good), { code: 200, text: '{"words":"Red"}' });
+    const again = await post(good, JSON.stringify({ id: one, answer: '2' }));
+    assert.equal(again.code, 409);
+    assert.match(again.text, /already answered .*board.*Red/);
+    assert.equal((await post(good, JSON.stringify({ id: two, answer: 'something of my own' }))).code, 200);
+    assert.deepEqual(await list(), []);
   });
   it('answers only to its own address, only GET, nothing else', async () => {
     const u = await url;

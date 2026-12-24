@@ -57,6 +57,19 @@ export const BOARD_PAGE = `<!DOCTYPE html>
   .waiting.none { background: transparent; border: 1px dashed var(--line); }
   .waiting.none h2 { color: var(--muted); font-weight: 500; }
   .offline { background: var(--bad-bg); color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent); }
+  .ask { background: var(--card); border: 1px solid color-mix(in srgb, var(--you) 45%, transparent); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+  .ask h3 { margin: 0 0 6px; font-size: 14px; color: var(--you); }
+  .ask .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 10px; }
+  .ask fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .ask label.choice { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
+  .ask label.choice:has(input:checked) { border-color: var(--work); background: var(--work-bg); }
+  .ask .rec { font-size: 12px; color: var(--ok); font-weight: 600; margin-left: 6px; }
+  .ask .writes { color: var(--you); font-size: 13px; }
+  .ask textarea { width: 100%; font: inherit; font-size: 14px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 42px; resize: vertical; }
+  .ask .foot { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+  .ask .foot button { background: var(--work); border-color: var(--work); color: var(--card); padding: 8px 18px; }
+  .ask .foot button:disabled { opacity: .5; cursor: default; }
+  .ask .bad { color: var(--bad); }
   .wait-row { display: grid; grid-template-columns: minmax(200px, auto) 1fr auto; gap: 12px; padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--you) 18%, transparent); }
   .wait-row:first-of-type { border-top: 0; margin-top: 6px; }
   .said { font-style: italic; color: var(--muted); }
@@ -111,6 +124,7 @@ export const BOARD_PAGE = `<!DOCTYPE html>
 </header>
 <main>
   <div id="offline" role="alert"></div>
+  <section id="questions" aria-live="polite"></section>
   <section class="banner waiting none" id="waiting"><h2>Loading…</h2></section>
   <section id="followups"></section>
   <div class="section-head"><h2 id="count">Repositories</h2>
@@ -142,7 +156,50 @@ const sessLine = (s) => {
   return '<span class="said' + (yours(s) ? ' you' : '') + '"><b>' + esc(nameOf(s)) + '</b> · ' + esc(STATE[s.state] ?? s.state) + ' · ' + age + recent + summary + '</span>';
 };
 const byId = (id) => document.getElementById(id);
-let data = [], queue = [];
+let data = [], queue = [], asked = [], shownAsks = null;
+// the secret of this start: only in the link that gsdt-board printed, never in what the server sends
+let key = '';
+try {
+  key = (/^#key=([0-9a-f]{64})$/.exec(location.hash) ?? [])[1] ?? sessionStorage.getItem('gsdt-key') ?? '';
+  if (key) sessionStorage.setItem('gsdt-key', key);
+  if (location.hash) history.replaceState(null, '', location.pathname);
+} catch { /* no storage: the key lives as long as the page */ }
+
+function drawAsks() {
+  const ids = asked.map((q) => q.id).join();
+  if (ids === shownAsks) return; // drawn already: a refresh must not wipe what the owner is writing
+  const kept = {};
+  for (const f of document.querySelectorAll?.('form.ask') ?? []) kept[f.dataset.id] = { choice: f.elements.choice?.value ?? '', words: f.elements.words?.value ?? '' };
+  shownAsks = ids;
+  byId('questions').innerHTML = !asked.length ? '' : '<div class="section-head"><h2>Questions for you · ' + asked.length + '</h2></div>' + asked.map((q) => {
+    const was = kept[q.id] ?? { choice: '', words: '' };
+    return '<form class="ask" data-id="' + esc(q.id) + '"><h3>' + esc(q.project) + ' · phase ' + esc(q.phase) + ' · ' + ago(Date.now() - Date.parse(q.asked)) + '</h3>'
+      + '<fieldset><legend class="text">' + esc(q.text) + (q.about.length ? '\\n' + q.about.map((a) => '• ' + esc(a)).join('\\n') : '') + '</legend>'
+      + q.options.map((o, i) => '<label class="choice"><input type="radio" name="choice" value="' + (i + 1) + '"' + (was.choice === String(i + 1) ? ' checked' : '') + '><span><b>' + esc(o.label) + '</b>' + (i + 1 === q.recommended ? '<span class="rec">recommended</span>' : '')
+        + '<br><span class="muted small">' + esc(o.effect) + (o.out.length ? ' · left out: ' + esc(o.out.join(', ')) : '') + '</span>' + (o.writes ? '<br><span class="writes">This writes down ' + esc(o.writes) + '</span>' : '') + '</span></label>').join('')
+      + '<textarea name="words" rows="1" aria-label="Or answer in your own words" placeholder="Or answer in your own words">' + esc(was.words) + '</textarea></fieldset>'
+      + '<div class="foot">' + (key ? '<button type="submit">Send answer</button><span class="small" role="status"></span>' : '<span class="small muted">To answer here, open the link that gsdt-board printed. Or in a terminal: <code>gsdt-foreman answer ' + esc(q.id) + ' 1</code></span>') + '</div></form>';
+  }).join('');
+}
+document.addEventListener('submit', async (event) => {
+  const f = event.target;
+  if (!f.dataset.id) return;
+  event.preventDefault();
+  const say = f.querySelector('[role=status]'), button = f.querySelector('button'), words = f.elements.words.value.trim();
+  const answer = words || f.elements.choice.value;
+  say.className = 'small bad';
+  if (!answer) { say.textContent = 'Pick one, or write your answer.'; return; }
+  if (words && f.elements.choice.value) { say.textContent = 'A choice and your own words: send only one. Empty the text, or say it all in the text.'; f.reset(); f.elements.words.value = words; return; }
+  button.disabled = true;
+  try {
+    const r = await fetch('/api/answer', { method: 'POST', headers: { 'content-type': 'application/json', 'x-gsdt-key': key }, body: JSON.stringify({ id: f.dataset.id, answer }) });
+    const got = await r.json();
+    if (!r.ok) { say.textContent = got.why; button.disabled = r.status === 409; return; }
+    say.className = 'small'; say.textContent = '✔ Saved: ' + got.words;
+    asked = asked.filter((q) => q.id !== f.dataset.id);
+    setTimeout(drawAsks, 1500);
+  } catch { say.textContent = 'Not saved: the board does not answer. Try again.'; button.disabled = false; }
+});
 let readAt = 0, loading = false;
 const expanded = new Set();
 
@@ -150,7 +207,7 @@ function drawWaiting(items) {
   const rows = items.filter(i => i.kind === 'question').map(i => ({ where: i.repo + ' · ' + i.where, s: i.session }));
   const el = document.getElementById('waiting');
   el.className = 'banner waiting' + (rows.length ? '' : ' none');
-  if (!rows.length) { el.innerHTML = '<h2>Nothing is waiting on you</h2>'; return; }
+  if (!rows.length) { el.innerHTML = '<h2>' + (asked.length ? 'No session is waiting on you' : 'Nothing is waiting on you') + '</h2>'; return; }
   el.innerHTML = '<h2>Waiting on you (' + rows.length + ')</h2>' + rows.map(({ where, s }) =>
     '<div class="wait-row"><b>' + esc(where) + ' <span class="who muted small">' + esc(nameOf(s)) + '</span></b><span class="said">' + esc(said(s)) + '</span><span class="muted small">' + ago(Date.now() - s.since) + '</span></div>').join('');
 }
@@ -247,6 +304,8 @@ async function load() {
     const result = await r.json();
     data = result.repos;
     queue = result.attention;
+    asked = result.questions ?? [];
+    drawAsks();
     readAt = Date.now();
     document.getElementById('offline').innerHTML = '';
     draw();
