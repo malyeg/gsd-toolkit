@@ -6,10 +6,18 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
+  gsdt-list <N> [--json] [--repo <path>]
   gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
+
+  <N>             one phase: what it proved and what not. First what to look
+                  at (missing or old proofs, what was not tested, findings
+                  without an answer or called wrong), then what was asked,
+                  changed and tested, and each review finding. Each proof
+                  names the code it saw. A landed phase shows the page that
+                  gsdt-finish saved (<P>-PROOF.md). It only tells.
 
 OPTIONS
   --repo <path>   main checkout (default: detected from the current directory)
@@ -61,10 +69,18 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
+  gsdt-list <N> [--json] [--repo <path>]
   gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
+
+  <N>             one phase: what it proved and what not. First what to look
+                  at (missing or old proofs, what was not tested, findings
+                  without an answer or called wrong), then what was asked,
+                  changed and tested, and each review finding. Each proof
+                  names the code it saw. A landed phase shows the page that
+                  gsdt-finish saved (<P>-PROOF.md). It only tells.
 
 OPTIONS
   --repo <path>   main checkout (default: detected from the current directory)
@@ -116,10 +132,18 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
+  gsdt-list <N> [--json] [--repo <path>]
   gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
+
+  <N>             one phase: what it proved and what not. First what to look
+                  at (missing or old proofs, what was not tested, findings
+                  without an answer or called wrong), then what was asked,
+                  changed and tested, and each review finding. Each proof
+                  names the code it saw. A landed phase shows the page that
+                  gsdt-finish saved (<P>-PROOF.md). It only tells.
 
 OPTIONS
   --repo <path>   main checkout (default: detected from the current directory)
@@ -178,10 +202,18 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
+  gsdt-list <N> [--json] [--repo <path>]
   gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
+
+  <N>             one phase: what it proved and what not. First what to look
+                  at (missing or old proofs, what was not tested, findings
+                  without an answer or called wrong), then what was asked,
+                  changed and tested, and each review finding. Each proof
+                  names the code it saw. A landed phase shows the page that
+                  gsdt-finish saved (<P>-PROOF.md). It only tells.
 
 OPTIONS
   --repo <path>   main checkout (default: detected from the current directory)
@@ -233,10 +265,18 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
+  gsdt-list <N> [--json] [--repo <path>]
   gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
+
+  <N>             one phase: what it proved and what not. First what to look
+                  at (missing or old proofs, what was not tested, findings
+                  without an answer or called wrong), then what was asked,
+                  changed and tested, and each review finding. Each proof
+                  names the code it saw. A landed phase shows the page that
+                  gsdt-finish saved (<P>-PROOF.md). It only tells.
 
 OPTIONS
   --repo <path>   main checkout (default: detected from the current directory)
@@ -351,10 +391,18 @@ gsdt-list — list GSD phases: number, description, plan progress, worktree
 
 USAGE
   gsdt-list [--repo <path>] [--compact | --brief]
+  gsdt-list <N> [--json] [--repo <path>]
   gsdt-list (--attention | --recover <N> | --schedule) [--json] [--repo <path>]
   gsdt-list --milestones [--repo <path>]
   gsdt-list --milestone <version> [--repo <path>] [--compact | --brief]
   gsdt-list --json [--repo <path>] [--milestone <version>]
+
+  <N>             one phase: what it proved and what not. First what to look
+                  at (missing or old proofs, what was not tested, findings
+                  without an answer or called wrong), then what was asked,
+                  changed and tested, and each review finding. Each proof
+                  names the code it saw. A landed phase shows the page that
+                  gsdt-finish saved (<P>-PROOF.md). It only tells.
 
 OPTIONS
   --repo <path>   main checkout (default: detected from the current directory)

@@ -12,6 +12,8 @@ Merge made by the 'ort' strategy.
  create mode 100644 .planning/phases/01-catalog/.gitkeep
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
+▶ proof of phase 1: 0 of 7 good, 0 review findings — saved as .planning/phases/01-catalog/01-PROOF.md
+  • 1 thing not tested (gsdt-list 1 before the finish, the page after it)
 ▶ pushing 'main'…
 ▶ removing worktree + branch…
 Deleted branch phase-1-catalog (was d0268db).
@@ -19,6 +21,13 @@ Deleted branch phase-1-catalog (was d0268db).
 
 --- stderr
 ⚠ no tests ran for this finish: .gsd.conf says test = none
+⚠ plans: missing: the phase has no plan → /gsd-plan-phase 1
+⚠ verification: missing: no 01-VERIFICATION.md → /gsd-execute-phase 1
+⚠ UAT: missing: no 01-UAT.md → /gsd-verify-work 1
+⚠ plan review: missing: no 01-REVIEWS.md → /gsd-review --phase 1
+⚠ code review: missing: no 01-REVIEW.md → /gsd-code-review 1
+⚠ test audit: missing: no 01-VALIDATION.md → /gsd-validate-phase 1
+⚠ security: missing: no 01-SECURITY.md → /gsd-secure-phase 1
 error: Your local changes to the following files would be overwritten by merge:
 	f.txt
 Please commit your changes or stash them before you merge.
@@ -29,8 +38,9 @@ Aborting
 --- files left behind
 ── log
 main change
-Merge phase-1-catalog into main
+docs: the proof of phase 1
 init
+Merge phase-1-catalog into main
 resolve
 feature
 
@@ -65,6 +75,7 @@ branch refs/heads/main
 ── lock
 none
 ── origin
+docs: the proof of phase 1
 Merge phase-1-catalog into main
 main change
 resolve
@@ -89,6 +100,8 @@ Merge made by the 'ort' strategy.
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
+▶ proof of phase 1: 0 of 7 good, 0 review findings — saved as .planning/phases/01-catalog/01-PROOF.md
+  • 1 thing not tested (gsdt-list 1 before the finish, the page after it)
 ▶ pushing 'main'…
 ▶ removing worktree + branch…
 Deleted branch phase-1-catalog (was ae6534a).
@@ -101,6 +114,13 @@ Please move or remove them before you merge.
 Aborting
 ⚠ the main checkout has uncommitted changes in the way — it stays behind origin/main; the finish goes on without it.
 ⚠ no tests ran for this finish: .gsd.conf says test = none
+⚠ plans: missing: the phase has no plan → /gsd-plan-phase 1
+⚠ verification: missing: no 01-VERIFICATION.md → /gsd-execute-phase 1
+⚠ UAT: missing: no 01-UAT.md → /gsd-verify-work 1
+⚠ plan review: missing: no 01-REVIEWS.md → /gsd-review --phase 1
+⚠ code review: missing: no 01-REVIEW.md → /gsd-code-review 1
+⚠ test audit: missing: no 01-VALIDATION.md → /gsd-validate-phase 1
+⚠ security: missing: no 01-SECURITY.md → /gsd-secure-phase 1
 error: The following untracked working tree files would be overwritten by merge:
 	o.txt
 Please move or remove them before you merge.
@@ -111,6 +131,7 @@ Aborting
 --- files left behind
 ── log
 init
+docs: the proof of phase 1
 Merge phase-1-catalog into main
 theirs
 feature
@@ -146,6 +167,7 @@ branch refs/heads/main
 ── lock
 none
 ── origin
+docs: the proof of phase 1
 Merge phase-1-catalog into main
 theirs
 feature
@@ -169,6 +191,8 @@ Merge made by the 'ort' strategy.
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
+▶ proof of phase 1: 0 of 7 good, 0 review findings — saved as .planning/phases/01-catalog/01-PROOF.md
+  • 1 thing not tested (gsdt-list 1 before the finish, the page after it)
 ▶ pushing 'main'…
 ▶ removing worktree + branch…
 Deleted branch phase-1-catalog (was ae6534a).
@@ -176,9 +200,17 @@ Deleted branch phase-1-catalog (was ae6534a).
 
 --- stderr
 ⚠ no tests ran for this finish: .gsd.conf says test = none
+⚠ plans: missing: the phase has no plan → /gsd-plan-phase 1
+⚠ verification: missing: no 01-VERIFICATION.md → /gsd-execute-phase 1
+⚠ UAT: missing: no 01-UAT.md → /gsd-verify-work 1
+⚠ plan review: missing: no 01-REVIEWS.md → /gsd-review --phase 1
+⚠ code review: missing: no 01-REVIEW.md → /gsd-code-review 1
+⚠ test audit: missing: no 01-VALIDATION.md → /gsd-validate-phase 1
+⚠ security: missing: no 01-SECURITY.md → /gsd-secure-phase 1
 
 --- files left behind
 ── log
+docs: the proof of phase 1
 Merge phase-1-catalog into main
 main change
 feature
@@ -215,6 +247,7 @@ branch refs/heads/main
 ── lock
 none
 ── origin
+docs: the proof of phase 1
 Merge phase-1-catalog into main
 main change
 feature
@@ -236,10 +269,19 @@ Merge made by the 'ort' strategy.
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
+▶ proof of phase 1: 0 of 7 good, 0 review findings — saved as .planning/phases/01-catalog/01-PROOF.md
+  • 1 thing not tested (gsdt-list 1 before the finish, the page after it)
 • no 'origin' remote — skipping push
 
 --- stderr
 ⚠ no tests ran for this finish: .gsd.conf says test = none
+⚠ plans: missing: the phase has no plan → /gsd-plan-phase 1
+⚠ verification: missing: no 01-VERIFICATION.md → /gsd-execute-phase 1
+⚠ UAT: missing: no 01-UAT.md → /gsd-verify-work 1
+⚠ plan review: missing: no 01-REVIEWS.md → /gsd-review --phase 1
+⚠ code review: missing: no 01-REVIEW.md → /gsd-code-review 1
+⚠ test audit: missing: no 01-VALIDATION.md → /gsd-validate-phase 1
+⚠ security: missing: no 01-SECURITY.md → /gsd-secure-phase 1
 error: The following untracked working tree files would be overwritten by merge:
 	f.txt
 Please move or remove them before you merge.

@@ -15,6 +15,7 @@ import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
 import { MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerPrompt, arrange, askClaude, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, threatIds, typecheckCmd } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
+import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
 import { err } from '../stdio.ts';
@@ -40,7 +41,8 @@ Usage:
   gsdt-plan <N> [options]
 
   --model <m>       the model for every run (default: what your Claude uses)
-  --replan          fold in <P>-REVIEWS.md: the current plans + its findings
+  --replan          fold in <P>-REVIEWS.md: the current plans + its findings;
+                    each finding's answer goes into <P>-FINDINGS.md
   --findings        only list the findings of <P>-REVIEWS.md with their ids
   --decline "F2: <the owner's words>"   (--replan) the owner said no to this
                     finding: the plan leaves it out. Once for each finding
@@ -287,10 +289,14 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
   const PLANNING = ['.planning/ROADMAP.md', '.planning/STATE.md', '.planning/state.json'];
   const validation = `${rel}/${P}-VALIDATION.md`;
   const makeValidation = workflowFlag(top, 'nyquist_validation') !== 'false' && !isFile(`${top}/${validation}`);
+  // the review's findings with their answers, for the proof of the phase (src/proof.ts)
+  const ledger = inp.meta.ledger;
+  const answers = `${rel}/${P}${FINDINGS_SUFFIX}`;
+  const lines = ledger === null ? [] : planAnswerLines(inp.findings, d.answers, ledger.owner ?? []);
   const old = inp.planNames.map((f) => `${rel}/${f}`);
   const fresh = [...files.keys()].map((f) => `${rel}/${f}`);
   const gone = old.filter((f) => !fresh.includes(f));
-  const touched = [...new Set([...PLANNING, validation, ...old, ...fresh])];
+  const touched = [...new Set([...PLANNING, validation, ...(lines.length > 0 ? [answers] : []), ...old, ...fresh])];
   // also before the undo, which writes the same files
   const linked = touched.filter((f) => throughLink(top, f));
   if (linked.length > 0) die(`a symbolic link is in the way, and what is written there could land outside of the worktree: ${linked.join(', ')}`);
@@ -309,6 +315,7 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
     for (const [f, t] of files) writeFileSync(`${pd}/${f}`, t);
     writeFileSync(`${top}/.planning/ROADMAP.md`, roadmap);
     if (makeValidation) writeFileSync(`${top}/${validation}`, validationDraft(inp, d));
+    if (lines.length > 0) writeFileSync(`${top}/${answers}`, findingsWith(readText(`${top}/${answers}`), P, 'plan', ledger?.sha ?? '', lines));
     const must = (what: string, args: string[]): Json => {
       const r = gsd(args);
       if (!r.ok) fail(`gsd-core: ${what} failed: ${r.words}`);
@@ -321,7 +328,7 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
       if (f.step !== 'review') fail(`the plans are written, but gsdt-flow-next ${n} says ${f.step === '' ? f.words : `step=${f.step}`}, not step=review`);
     }
     const dirty = (f: string): boolean => git(top, ['status', '--porcelain', '--', f]).stdout !== '';
-    const add = [...fresh, ...PLANNING, ...(makeValidation ? [validation] : [])].filter((f) => isFile(`${top}/${f}`) && dirty(f));
+    const add = [...fresh, ...PLANNING, ...(makeValidation ? [validation] : []), ...(lines.length > 0 ? [answers] : [])].filter((f) => isFile(`${top}/${f}`) && dirty(f));
     const c = must('commit', ['query', 'commit', `docs(${P}): ${a.replan ? 'fold the plan review into the plans' : 'create phase plan'}`, '--files', ...add, ...(gone.length > 0 ? ['--files-removed', ...gone] : [])]);
     if (c.committed === true) return 'committed';
     if (c.skipped === true) return `not committed: ${String(c.reason)}`;
