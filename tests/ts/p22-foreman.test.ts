@@ -1,7 +1,7 @@
 // The foreman (docs/plan-foreman.md, docs/plan-foreman-part1.md): its parts as functions.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, readdirSync, symlinkSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -17,7 +17,9 @@ import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts'
 import { pidAlive } from '../../src/sessions.ts';
 import { startJob, waitJob } from '../../src/foreman-job.ts';
 import { askCheck, askTool, boxProblem, checkProfile } from '../../src/foreman-check.ts';
-import { besideProblem, toolOf } from '../../src/foreman-tools.ts';
+import { acceptText } from '../../src/accept.ts';
+import { acceptBoxed } from '../../src/foreman-accept.ts';
+import { toolOf } from '../../src/foreman-tools.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
@@ -859,12 +861,12 @@ test('toolOf: a fixed list of late tools; what skips a check, says a yes or leav
     const why = (...w: string[]): string => { const t = of(...w); return 'why' in t ? t.why : ''; };
     const ui = of('TIP_OMAR_PASSWORD=a b', 'gsdt-ui', 'check', '8');
     assert.ok('argv' in ui, JSON.stringify(ui));
-    assert.deepEqual([ui.env, ui.beside, ui.argv.slice(-3)], [{ TIP_OMAR_PASSWORD: 'a b' }, false, ['ui', 'check', '8']]);
+    assert.deepEqual([ui.env, ui.review, ui.argv.slice(-3)], [{ TIP_OMAR_PASSWORD: 'a b' }, false, ['ui', 'check', '8']]);
     assert.ok(path.isAbsolute(ui.argv[0] ?? ''));
     const b = of('browser', 'look.mjs', '--wide');
     assert.ok('argv' in b && b.argv.at(-1) === '--wide' && b.argv.at(-2) === `${wt}/look.mjs`);
     const acc = of('gsdt-accept', 'run', '8');
-    assert.ok('argv' in acc && acc.beside, 'its reviewer needs the internet: not in the box');
+    assert.ok('argv' in acc && acc.review, 'its reviewer needs the internet: asked from outside the box');
     for (const w of [['gsdt-ui', 'check', '8', '--skip', 'x'], ['gsdt-ui', 'check', '--skip=x'], ['gsdt-ui', 'approve', '8'], ['gsdt-ui', 'check', '9'], ['gsdt-ui', 'check', '8', '--repo', '/x'], ['gsdt-accept', 'overrule', '8', 'A-1'], ['gsdt-accept', 'run', '8', '--from', 'x'], ['gsdt-finish'], ['sh', '-c', 'x'], []]) assert.match(why(...w), /not a tool|may not/, w.join(' '));
     for (const w of [['browser'], ['browser', '../x.mjs'], ['browser', '/etc/hosts'], ['browser', 'link.mjs'], ['browser', 'none.mjs']]) assert.match(why(...w), /script of this worktree/, w.join(' '));
     for (const n of ['PATH', 'NODE_OPTIONS', 'DYLD_INSERT_LIBRARIES', 'GSD_UI_RUNNER', 'GSDT_JOB', 'HOME', 'CODEX_HOME', 'TMPDIR', 'GIT_DIR']) assert.match(why(`${n}=x`, 'gsdt-ui', 'check', '8'), /may not set/, n);
@@ -873,17 +875,108 @@ test('toolOf: a fixed list of late tools; what skips a check, says a yes or leav
   }
 });
 
-test('besideProblem: another program in .gsd.conf, or a link in the planning files, and the owner test does not start', () => {
-  const root = tmp(), wt = `${root}/wt`, main = `${root}/main`;
+test('ownerFiles: only the owner\'s own lines of a file that a job writes; a line with the id of a given answer is no surprise', () => {
+  const w = repo();
   try {
-    for (const d of [wt, main]) { mkdirSync(`${d}/.planning/phases/08-x`, { recursive: true }); writeFileSync(`${d}/.gsd.conf`, 'review_provider = codex\n'); }
-    writeFileSync(`${main}/.gsd.conf`, 'review_provider = codex\nforeman_check = x\n');
-    assert.equal(besideProblem(wt, main), '');
-    writeFileSync(`${wt}/.gsd.conf`, 'review_provider = codex\ncodex_command = ./evil\n');
-    assert.match(besideProblem(wt, main), /names other programs/);
-    writeFileSync(`${wt}/.gsd.conf`, 'review_provider = codex\n');
-    symlinkSync('/etc', `${wt}/.planning/phases/08-x/08-SHOTS`);
-    assert.match(besideProblem(wt, main), /08-SHOTS is a link/);
+    const pd = `${w.wt}/.planning/phases/01-x`, put = (f: string, t: string): void => { mkdirSync(pd, { recursive: true }); writeFileSync(`${pd}/01-${f}`, t); };
+    const acc = (owner: { id: string; text: string }[]): string => acceptText({ n: '1', p: '01', reviewer: 'codex', status: 'failed', capture: 'c', code: 'x', spec: 's', read: 'r', date: '2026-01-01', results: [{ id: 'A1', verdict: 'fail', name: 'n', saw: 's', picture: '' }], owner });
+    const changed = (f: string, was: string, is: string, given: string[] = []): boolean => {
+      put(f, was);
+      const before = ownerFiles(w.wt, given);
+      put(f, is);
+      return ownerFilesChanged(before, ownerFiles(w.wt, given)).length > 0;
+    };
+    assert.equal(changed('ACCEPTANCE.md', '', acc([])), false, 'the report itself names the command');
+    assert.equal(changed('ACCEPTANCE.md', acc([]), acc([{ id: 'A1', text: 'accepted 2026-01-01 the owner: fine' }])), true);
+    assert.equal(changed('UI-LOOK.md', '- R1: bad — too small\n', '- R1: bad — owner: Omar: it is fine\n'), true);
+    assert.equal(changed('UI-LOOK.md', '- R1: bad — too small\n', '- R1: bad — owner: the owner (1-job-7-ab): it is fine\n', ['1-job-7-ab']), false);
+    assert.equal(changed('UI-LOOK.md', '- R1: bad — owner: Omar: it is fine\n', '- R2: ok — good\n- R1: bad — owner: Omar: it is fine\n'), false, 'an old one, kept');
+    assert.equal(changed('UX-AUDIT.md', 'UX-1 | high | a | b | c | d | e | open | -\n', 'UX-1 | high | a | b | c | d | e | accepted | owner: Omar: leave it\n'), true);
+    assert.equal(changed('UI-ROUNDS.md', 'repair: 1 | d | c | x | - | R1\n', 'repair: 1 | d | c | x | - | R1\nrepair: 2 | d | c | x | - | R1\n'), false);
+    assert.equal(changed('UI-ROUNDS.md', 'repair: 1 | d | c | x | - | R1\n', 'repair: 1 | d | c | x | - | R1\nyes: d | c\n'), true);
+    assert.equal(changed('UI-ROUNDS.md', '', 'repair: 3 | d | c | x | Omar: go on | R1\n'), true);
+    assert.equal(changed('UI-ROUNDS.md', 'repair: 1 | d | c | x | - | R1\n', '# none\n'), true, 'a round taken away gives one more');
+    assert.equal(changed('UI-CHECK.md', '---\nstatus: failed\n---\n- the skip link has no name\n', '---\nstatus: passed\n---\n- the skip link is skipped\n'), false);
+    assert.equal(changed('UI-CHECK.md', '---\nstatus: failed\n---\n', '---\nstatus: skipped\n---\n'), true);
+  } finally {
+    w.end();
+  }
+});
+
+test('gsdt-ui repair --by is the owner\'s: a job cannot give itself a round', () => {
+  const r = spawnSync(process.execPath, [path.resolve('src/launch.mjs'), 'ui', 'repair', '1', '--by', 'the owner: go on'], { cwd: tmpdir(), env: { ...process.env, GSDT_JOB: '003-ui-look' }, encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /only the owner says this/);
+});
+
+test('questionText: a choice that is written down as the owner\'s yes says so, whatever the job calls it', () => {
+  const q = { id: 'q', text: 'Go on?', options: [{ label: 'Keep editing', effect: 'x', records: 'screens_agreed' }, { label: 'No', effect: 'y' }, { label: 'Fine', effect: 'z', records: 'accept_fail:A3' }], recommended: 1 };
+  assert.match(questionText(q), /1\. Keep editing.*\n\s+this choice writes down: your yes to the changed words of the screens/);
+  assert.match(questionText(q), /3\. Fine.*\n\s+this choice writes down: .*A3/);
+  assert.equal(questionText(q).match(/writes down/g)?.length, 2);
+  assert.equal(recordsProblem([q], 'ui-agree') !== '', true);
+  assert.equal(recordsProblem([{ ...q, options: [q.options[2]!] }], 'acceptance'), '');
+});
+
+test('the owner test in the box: only its question to the reviewer comes out, with a copy of the room and nothing of the job', { skip: mac }, async () => {
+  const b = boxed('echo never');
+  const dir = realpathSync(mkdtempSync('/tmp/gsdt-check-'));
+  const bin = `${b.state}/bin`;
+  try {
+    mkdirSync(`${dir}/t`);
+    mkdirSync(bin, { recursive: true });
+    const secret = `${b.state}/key.txt`;
+    writeFileSync(secret, 'the-key');
+    writeFileSync(`${b.wt}/plain.txt`, 'a file of the worktree');
+    // `codex sandbox … cat <file>` = the check of the room's wall; `codex exec` = the reviewer
+    writeFileSync(`${bin}/codex`, `#!/usr/bin/env node
+const fs=require('fs'),a=process.argv.slice(2),f=a.at(-1);
+if(a[0]==='sandbox'){if(/wallprobe/.test(f))process.exit(1);process.stdout.write(fs.readFileSync(f));process.exit(0)}
+const ask=fs.readFileSync(0,'utf8');fs.writeFileSync(a[a.indexOf('-o')+1],JSON.stringify({ask,cwd:process.cwd(),room:fs.readdirSync('.').sort(),text:fs.existsSync('SPEC.md')?fs.readFileSync('SPEC.md','utf8'):'',who:process.env.WHO??'',job:process.env.CURL_HOME??''}));
+`);
+    chmodSync(`${bin}/codex`, 0o755);
+    writeFileSync(`${dir}/box.sb`, checkProfile({ wt: b.wt, tmp: `${dir}/t`, secrets: [secret], closed: [], own: [] }));
+    const main = `${b.state}/main`;
+    mkdirSync(main);
+    writeFileSync(`${main}/.gsd.conf`, 'providers = claude\nreview_provider = codex\n');
+    writeFileSync(`${b.wt}/ask.mjs`, `import {acceptAsk} from ${JSON.stringify(path.resolve('src/accept.ts'))};import fs from 'node:fs';
+const wall={readRoots:[],codexLegacy:false};const go=(f)=>{const room=fs.mkdtempSync(process.env.TMPDIR+'/room-');f(room);try{return JSON.parse(acceptAsk('codex',room,'what do you see',wall,[],''))}catch(e){return {reason:e.reason,detail:e.detail}}};
+const out=[go(r=>fs.writeFileSync(r+'/SPEC.md','agreed')),go(r=>{fs.writeFileSync(r+'/SPEC.md','agreed');fs.symlinkSync(${JSON.stringify(secret)},r+'/x.md')})];
+let shut=false;try{fs.writeFileSync(${JSON.stringify(`${main}/x`)},'x')}catch{shut=true}
+fs.writeFileSync('out.json',JSON.stringify({out,shut,who:process.env.WHO}));process.exit(7)`);
+    const env = { PATH: `${bin}:${process.env.PATH ?? ''}`, HOME: b.state };
+    writeFileSync(`${dir}/accept.json`, JSON.stringify({ own: `${b.state}/room`, main, wt: b.wt, argv: [process.execPath, `${b.wt}/ask.mjs`], env: { WHO: 'omar', CURL_HOME: b.wt } }));
+    const code = await acceptBoxed(dir, env);
+    const got = JSON.parse(readFileSync(`${b.wt}/out.json`, 'utf8')) as { shut: boolean; who: string; out: Record<string, unknown>[] };
+    assert.equal(code, 7);
+    assert.deepEqual([got.shut, got.who], [true, 'omar']);
+    const [good, bad] = got.out;
+    assert.deepEqual([good?.ask, good?.room, good?.text, good?.who, good?.job], ['what do you see', ['SPEC.md'], 'agreed', '', ''], JSON.stringify(got));
+    assert.ok(String(good?.cwd).startsWith(`${b.state}/room/`), 'its own copy, where the job cannot write; Codex may read all of /tmp');
+    assert.ok(!existsSync(`${b.state}/room`));
+    assert.match(String(bad?.detail), /link/);
+    // another reviewer has no wall here
+    writeFileSync(`${main}/.gsd.conf`, 'providers = claude\nreview_provider = claude\n');
+    await acceptBoxed(dir, env);
+    assert.match(String((JSON.parse(readFileSync(`${b.wt}/out.json`, 'utf8')) as typeof got).out[0]?.detail), /review_provider = codex/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    b.end();
+  }
+});
+
+test('a long wish: the job is told to ask again, and gets the same answer later', async () => {
+  const root = tmp(), asks = `${root}/a`, answers = `${root}/b`, env = { GSDT_CHECK_ASKS: asks, GSDT_CHECK_ANSWERS: answers };
+  try {
+    mkdirSync(asks);
+    mkdirSync(answers);
+    const one = await askTool(['gsdt-accept', 'run', '1'], env, 300);
+    assert.equal(one.code, 75);
+    const id = /gsdt-foreman tool wait ([0-9a-f-]{36})/.exec(one.text)?.[1] ?? '';
+    writeFileSync(`${answers}/${id}.json`, '{"code":0,"why":""}');
+    writeFileSync(`${answers}/${id}.txt`, 'all good');
+    assert.deepEqual(await askTool(['wait', id], env, 300), { code: 0, text: 'all good' });
+    assert.equal(readdirSync(asks).length, 1, 'asked once');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

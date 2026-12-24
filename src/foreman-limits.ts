@@ -1,5 +1,6 @@
 // src/foreman-limits.ts — what a job of gsdt-foreman may do, the test that this really holds, and what is compared
 // after it. docs/plan-foreman-part1.md "Checked before building". Tests: tests/ts/p22-foreman.test.ts.
+import { acceptParse } from './accept.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -229,15 +230,26 @@ export function movedRemote(top: string, own: string, base: string, mine: Set<st
 
 const OWNER_FILE = /(^|\/)[^/]*-(SPEC-APPROVAL|UI-AGREED|UI-APPROVAL|SCREENS)\.md$|(^|\/)STACK-CHOICE\.md$/;
 /** files a job may write, with lines in them that are only the owner's */
-const OWNER_LINES: [RegExp, RegExp][] = [[/-LAYOUT\.md$/, /^\s*(waive|sketch:\s*skip|tasks:\s*none)\b.*$/gim], [/-ACCEPTANCE\.md$/, /^.*overrul.*$/gim], [/-UI-CHECK\.md$/, /^.*\bskip(ped)?\b.*$/gim]];
+const matches = (re: RegExp) => (t: string): string[] => t.match(re) ?? [];
+const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
+  [/-LAYOUT\.md$/, matches(/^\s*(waive|sketch:\s*skip|tasks:\s*none)\b.*$/gim)],
+  [/-ACCEPTANCE\.md$/, (t) => acceptParse(t).owner.map((o) => `${o.id}: ${o.text}`)],
+  [/-UI-CHECK\.md$/, matches(/^(status:\s*skipped|skipped:).*$/gim)],
+  [/-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/, matches(/^.*\bowner:[^:\n]*:.*$/gim)],
+  // who allowed a round is its fifth cell: "-" is nobody, and gsdt-ui check writes "not asked first" by itself
+  [/-UI-ROUNDS\.md$/, (t) => t.split('\n').filter((l) => l.startsWith('yes:') || (l.startsWith('repair:') && !['-', 'not asked first', ''].includes((l.split('|')[4] ?? '').trim())))],
+];
+const ROUNDS = /-UI-ROUNDS\.md$/;
 
-/** What says the owner's yes, in the worktree and in the last commit: path → content hash. */
-export function ownerFiles(top: string): Record<string, string> {
+/** What says the owner's yes, in the worktree and in the last commit: path → content hash, or path#line for the lines in
+    a file that is not only the owner's. `given`: ids of answers the owner gave; a line that names one is no surprise. */
+export function ownerFiles(top: string, given: string[] = []): Record<string, string> {
   const out: Record<string, string> = {};
   const add = (file: string, text: string, where: string): void => {
-    const lines = OWNER_LINES.find(([f]) => f.test(file))?.[1];
-    const what = OWNER_FILE.test(file) ? text : lines === undefined ? '' : (text.match(lines) ?? []).join('\n');
-    if (what !== '') out[`${where}:${file}`] = createHash('sha256').update(what).digest('hex');
+    const hash = (t: string): string => createHash('sha256').update(t).digest('hex');
+    if (OWNER_FILE.test(file)) out[`${where}:${file}`] = hash(text);
+    for (const l of OWNER_LINES.find(([f]) => f.test(file))?.[1](text) ?? []) if (!given.some((id) => l.includes(`(${id})`))) out[`${where}:${file}#${hash(l.trim())}`] = 'line';
+    if (ROUNDS.test(file)) out[`${where}:${file}#rounds`] = String(text.split('\n').filter((l) => l.startsWith('repair:')).length);
   };
   const wanted = (f: string): boolean => OWNER_FILE.test(f) || OWNER_LINES.some(([re]) => re.test(f));
   const here = git(top, ['ls-files', '-z', '--cached', '--others', '--', '.planning']);
@@ -248,10 +260,13 @@ export function ownerFiles(top: string): Record<string, string> {
 /** the files with an owner's yes that is new or different; the same words, committed now, are no change */
 export function ownerFilesChanged(before: Record<string, string>, after: Record<string, string>): string[] {
   const out = new Set<string>();
+  const name = (k: string): string => k.slice(k.indexOf(':') + 1).replace(/#[a-z0-9]+$/, '');
   for (const [k, h] of Object.entries(after)) {
-    const file = k.slice(k.indexOf(':') + 1);
-    if (before[k] !== h && before[`worktree:${file}`] !== h && before[`commit:${file}`] !== h) out.add(file);
+    const what = k.slice(k.indexOf(':') + 1);
+    if (!what.endsWith('#rounds') && before[k] !== h && before[`worktree:${what}`] !== h && before[`commit:${what}`] !== h) out.add(name(k));
   }
+  // a round that is gone would give one more without the owner
+  for (const [k, n] of Object.entries(before)) if (k.startsWith('worktree:') && k.endsWith('#rounds') && Number(after[k] ?? 0) < Number(n)) out.add(name(k));
   return [...out].sort();
 }
 

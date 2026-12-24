@@ -10,7 +10,7 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir } from './common.ts';
-import { LATE, RECORDS, decide, findingsProblem, namedNo, planEnd, planWords, recordsProblem, untested } from './foreman.ts';
+import { JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
@@ -37,7 +37,7 @@ const FORM = {
   type: 'object', additionalProperties: false, required: ['result', 'said', 'questions'],
   properties: {
     result: { type: 'string', enum: ['moved_on', 'question', 'blocked', 'failed'] }, said: { type: 'string' },
-    questions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'options', 'recommended'], properties: { findings: { type: 'array', items: { type: 'string' } }, text: { type: 'string' }, recommended: { type: 'integer' }, options: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'effect'], properties: { label: { type: 'string' }, effect: { type: 'string' }, leaves_out: { type: 'array', items: { type: 'string' } }, records: { type: 'string', enum: Object.keys(RECORDS).filter((k) => k !== 'screens_approved') } } } } } } },
+    questions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'options', 'recommended'], properties: { findings: { type: 'array', items: { type: 'string' } }, text: { type: 'string' }, recommended: { type: 'integer' }, options: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'effect'], properties: { label: { type: 'string' }, effect: { type: 'string' }, leaves_out: { type: 'array', items: { type: 'string' } }, records: { type: 'string', pattern: JOB_RECORDS } } } } } } },
   },
 };
 const minutes = (key: string, main: string, d: number): number => { const n = Number(confGet(main, key)); return (Number.isFinite(n) && n > 0 ? n : d) * 60_000; };
@@ -107,6 +107,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
 
   async function loop(): Promise<number> {
+    const begun = new Date().toISOString();
     // before anything can refuse: what an earlier foreman left has to end first
     if (openJob !== undefined) {
       say(`• waiting for the job an earlier foreman started: ${openJob}`);
@@ -165,21 +166,25 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const hand = first !== null && first.hand && first.review === review && first.about === about;
       // the owner said "try again", or what to do differently: the tries before that no longer count
       const again = sets(dir).filter((s) => s.step === `stuck-${step}`).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a !== null && a.choice !== 2 ? [a.at] : []; }).sort().at(-1) ?? '';
-      const over = (RECORDS.screens_approved as { over: string[] }).over.map((x) => `${p}-${x}`);
+      const over = overOf('screens_approved');
       const look = step === 'ui-approve' ? openSet(dir, step, aboutHash(pd, over)) : null, looked = look === null ? null : (answersOf(look)?.[0] ?? null);
       const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again);
       let same = 0;
       for (const r of recs) same = r.moved ? 0 : same + 1;
+      if (look !== null && look.shown !== shownNow()) {
+        closeSet(dir, look.id, 'another sheet was made since it was asked');
+        continue;
+      }
       const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: looked?.choice === 0 });
       const open = sets(dir).find((s) => s.step.startsWith('job-') && s.about === aboutSet(s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
+      if (open !== undefined || d.do === 'wait') { // before "ready to finish": a late job may close its step and still ask
+        if (!(await owner((open ?? set) as QuestionSet))) return 3;
+        continue;
+      }
       if (d.do === 'stop') {
         say(`■ ${d.why}`);
         report();
         return step === '' ? 1 : 0;
-      }
-      if (open !== undefined || d.do === 'wait') {
-        if (!(await owner((open ?? set) as QuestionSet))) return 3;
-        continue;
       }
       if (d.do === 'stuck') {
         const q = openSet(dir, `stuck-${step}`, about) ?? save(`stuck-${step}`, [{ text: `Phase ${n} is stuck at ${step}: ${d.why}. Last words: ${recs.at(-1)?.said || 'none'}. Try again?`, options: [{ label: 'Try again', effect: 'the tries start from zero' }, { label: 'Stop', effect: 'the foreman ends; the work stays in the worktree. Or say in your words what to do differently: the next try gets them' }], recommended: 2 }]);
@@ -193,8 +198,12 @@ export async function runForeman(o: RunAsk): Promise<number> {
         continue;
       }
       if (d.do === 'approve') {
-        if (looked?.choice === 2) halt('stopped by the owner before the screens were agreed: start again when you want to look');
-        if (looked !== null) halt('your yes to the screens could not be written down: gsdt-ui status says why'); // recordYes would have
+        if (look !== null && looked?.choice === 2) {
+          closeSet(dir, look.id, 'stopped by the owner'); // the next start asks again; and this one, when "stop" was said to the one before
+          if (looked.at < begun) continue;
+          halt('stopped by the owner before the screens were agreed: start again when you want to look');
+        }
+        if (looked !== null) halt('your yes to the screens could not be written down'); // recordYes has said why, or took it
         if (!(await owner(look ?? askScreens(f.stdout, over)))) return 3;
         continue;
       }
@@ -209,8 +218,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const chain = now?.chain ?? [about];
       // the owner's own words when this step was stuck
       const stuck = sets(dir).filter((s) => s.step === `stuck-${step}` && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) }))).filter(({ a }) => a?.choice === 0);
-      const extra = sets(dir).filter((s) => s.step.startsWith('job-') && (s.over !== undefined || chain.includes(s.about))).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) }))).concat(stuck);
-      const told = [...(now === null ? [] : now.answers.map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) }))), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}\n  The owner's answer: ${a.words}`])).concat(kind === 'mend' && looked !== null ? [`- ${looked.id}: the screens. What the owner said is wrong with them: ${looked.words}`] : []);
+      const extra = sets(dir).filter((s) => s.step.startsWith('job-') && (s.over === undefined ? chain.includes(s.about) : aboutSet(s) === s.about && /^(used|it could not be written down.*)?$/s.test(closedWhy(dir, s.id) ?? ''))).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) }))).concat(stuck);
+      const told = [...(now === null ? [] : now.answers.map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) }))), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}\n  The owner's answer: ${a.words}${notWritten(a.id)}`])).concat(kind === 'mend' && looked !== null ? [`- ${looked.id}: the screens. What the owner said is wrong with them: ${looked.words}`] : []);
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const mine = (now?.answers ?? []).flatMap((a) => sets(dir).flatMap((s) => s.questions).filter((q) => q.id === a.id).map((q) => ({ q, a })));
@@ -256,6 +265,11 @@ export async function runForeman(o: RunAsk): Promise<number> {
     }
   }
 
+  /** ids of all answers of the owner on this phase */
+  function answered(): string[] {
+    return sets(dir).flatMap((s) => s.questions.map((q) => q.id)).filter((id) => answerOf(dir, id) !== null);
+  }
+
   /** the findings of the review as gsdt-plan numbers them */
   function findingsOf(env: Record<string, string>): { text: string; ids: Record<string, string> } {
     const [cmd, args] = selfArgv('plan', [n, '--findings']);
@@ -275,7 +289,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
 
   /** what a late step has to know beside its own text (docs/plan-foreman-part2.md) */
   function lateWords(browser: boolean): string {
-    return `\n\nThis step comes after the build.${browser ? ` These need a browser or the reviewer and cannot start in your sandbox either; ask for them, with a timeout of 600000: \`gsdt-foreman tool gsdt-ui check ${n}\`, \`gsdt-foreman tool gsdt-ui walk <file.md>\`, \`gsdt-foreman tool gsdt-accept run ${n}\`, and \`gsdt-foreman tool browser <script.mjs> [arguments]\` for a Playwright script of yours in this worktree (PLAYWRIGHT_MODULE is set in it; delete the script afterwards). Variables they need go before the name: \`gsdt-foreman tool NAME=value gsdt-ui check ${n}\`. Start the app yourself first, in the background, at the address ${p}-LAYOUT.md names, and end it when you are done.` : ' No browser can run for you: what needs one is result "blocked".'} Where a skill wants the owner's yes or their word for one more round, do not run the command: result "question", and put "records" on the option that is this yes: screens_agreed (gsdt-ui agree) or repair_round (gsdt-ui repair --by). After the answer it is written down for you. What only a person can check (another program, a device, a screen reader) is one question for all of it: they check now, or it is written down as open, by hand, later; never write it down as passed.`;
+    return `\n\nThis step comes after the build.${browser ? ` These need a browser or the reviewer and cannot start in your sandbox either; ask for them, with a timeout of 600000: \`gsdt-foreman tool gsdt-ui check ${n}\`, \`gsdt-foreman tool gsdt-ui walk <file.md>\`, \`gsdt-foreman tool gsdt-accept run ${n}\`, and \`gsdt-foreman tool browser <script.mjs> [arguments]\` for a Playwright script of yours in this worktree (PLAYWRIGHT_MODULE is set in it; delete the script afterwards). Variables they need go before the name: \`gsdt-foreman tool NAME=value gsdt-ui check ${n}\`. Start the app yourself first, in the background, at the address ${p}-LAYOUT.md names, and end it when you are done. A long one answers "still runs" with the command to wait on; a walk leaves its report in .gsdt-walk/.` : ' No browser can run for you: what needs one is result "blocked".'} Where a skill wants the owner's yes or their word for one more round, do not run the command: result "question", and put "records" on the option that is this yes: screens_agreed (gsdt-ui agree), repair_round (gsdt-ui repair --by) or accept_fail:<A-id> (gsdt-accept overrule; one question for each line). After the answer it is written down for you. An exception of the owner in ${p}-UI-LOOK.md or ${p}-UX-AUDIT.md needs their answer to a question about just that, and its id: \`owner: the owner (<id of the answer>): <their words>\`; without the id the run is stopped. What only a person can check (another program, a device, a screen reader) is one question for all of it: they check now, or it is written down as open, by hand, later; never write it down as passed.`;
   }
 
   /** The question about the screens: with the pictures, and what was found and put off. */
@@ -285,34 +299,54 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const sheet = chomp(r.stdout).split('\n').at(-1) ?? '';
     if (r.status !== 0 || sheet === '') halt(`the pictures of the screens cannot be shown: ${chomp(r.stderr)}`);
     const off = /left out of this phase — ([^\n]*)/.exec(flow)?.[1] ?? '';
-    return save('ui-approve', [{ text: `The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${sheet}${off === '' ? '' : `\nFound and left for later: ${off}`}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over);
+    const yours = ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap((x) => lf(readFileSync(x, 'utf8')).match(/^.*\bowner:[^:\n]*:.*$/gim) ?? []);
+    return save('ui-approve', [{ text: `The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${sheet}${off === '' ? '' : `\nFound and left for later: ${off}`}${yours.length === 0 ? '' : `\nLeft as it is, as your word:\n${yours.map((x) => `  ${x.trim()}`).join('\n')}`}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
+  }
+  /** the sheet that gsdt-ui sheet showed last, with its reviews */
+  function shownNow(): string {
+    const f = `${chomp(git(top, ['rev-parse', '--absolute-git-dir']).stdout)}/gsdt-shown-gallery-${p}`;
+    return isFile(f) ? createHash('sha256').update(readFileSync(f)).digest('hex') : '';
+  }
+  function overOf(records: string | undefined): string[] {
+    return (recordOf(records)?.over ?? []).map((x) => `${p}-${x}`);
+  }
+  function notWritten(id: string): string {
+    const why = sets(dir).filter((s) => s.questions.some((q) => q.id === id)).map((s) => closedWhy(dir, s.id) ?? '').find((x) => x.startsWith('it could not be written down'));
+    return why === undefined ? '' : `\n  (${why})`;
   }
 
-  /** Writes down each yes the owner gave and nobody wrote down yet. Also after a crash in the middle: the command may run twice, its commit may not be missing. */
+  /** Writes down each yes the owner gave and nobody wrote down yet. A crash at any place: the next start does what is missing, and nothing twice. */
   function recordYes(): void {
     for (const s of sets(dir)) {
-      if (closedWhy(dir, s.id) !== null || aboutSet(s) !== s.about) continue;
+      if (closedWhy(dir, s.id) !== null || aboutSet(s) !== s.about || (s.shown !== undefined && s.shown !== shownNow())) continue;
       const picks = s.questions.flatMap((q) => { const a = answerOf(dir, q.id), k = a === null ? undefined : q.options[a.choice - 1]?.records; return a === null || k === undefined ? [] : [{ a, k }]; });
       if (picks.length === 0 || s.questions.some((q) => answerOf(dir, q.id) === null)) continue;
       for (const { a, k } of picks) {
-        const what = RECORDS[k];
-        if (what === undefined) continue;
-        const [cmd, args] = selfArgv('ui', what.args(n, `the owner, through gsdt-foreman (${a.id}): ${a.words}`));
-        const r = spawnSyncX(cmd, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
-        if (r.status !== 0) {
-          closeSet(dir, s.id, `it could not be written down: ${chomp(r.stderr)}`);
-          say(`• ${what.says} could not be written down: ${chomp(r.stderr)}`);
-          return;
+        const what = recordOf(k);
+        if (what === null) continue;
+        const files = what.files.map((x) => `${pd}/${p}-${x}`), mark = `(gsdt-foreman ${a.id})`;
+        if (chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', `--grep=${mark}`]).stdout) !== '') continue; // killed after its commit
+        if (!files.some((f) => isFile(f) && readFileSync(f, 'utf8').includes(`(${a.id})`))) { // else killed before its commit
+          const [cmd, args] = selfArgv(what.cmd, what.args(n, `the owner, through gsdt-foreman (${a.id}): ${a.words.replace(/\s+/g, ' ')}`));
+          const r = spawnSyncX(cmd, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
+          if (r.status !== 0) {
+            const why = chomp(r.stderr) || `exit ${r.status}`;
+            // no job stands behind this one, so nothing would end asking for it again: the owner has to look
+            if (k === 'screens_approved' && !/changed since it was shown/.test(why)) halt(`${what.says} could not be written down: ${why}`);
+            closeSet(dir, s.id, `it could not be written down: ${why}`);
+            say(`• not written down: ${what.says}: ${why}`);
+            return;
+          }
         }
-        commitOwn(`${pd}/${p}-${what.file}`, `docs(${p}): ${what.says} (gsdt-foreman ${a.id})`.replace('your', "the owner's"));
+        commitOwn(files, `docs(${p}): ${what.says.replace(/\byour\b/, "the owner's").replace(/^that you accept/, 'the owner accepts')} ${mark}`);
         say(`✔ written down: ${what.says}`);
       }
       closeSet(dir, s.id, 'used');
     }
   }
 
-  function save(step: string, ask: Ask[], over?: string[]): QuestionSet {
-    const s = saveQuestions({ dir, project: path.basename(main), top, pd, phase: n, step, commit: chomp(git(top, ['rev-parse', 'HEAD']).stdout), ...(over === undefined ? {} : { over }), ask });
+  function save(step: string, ask: Ask[], over?: string[], shown?: string): QuestionSet {
+    const s = saveQuestions({ dir, project: path.basename(main), top, pd, phase: n, step, commit: chomp(git(top, ['rev-parse', 'HEAD']).stdout), ...(over === undefined ? {} : { over }), ...(shown === undefined ? {} : { shown }), ask });
     o.popup(`Phase ${n}: ${ask.length === 1 ? 'a question' : `${ask.length} questions`} for you`);
     return s;
   }
@@ -380,11 +414,11 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
   // functions, not constants: loop() above has started before a line down here is reached
   function keep(): void { commitReview(recoverReview(top, pd, p, 'codex')); }
-  function commitReview(file: string): void { commitOwn(file, `docs(${p}): plan review (Codex)`); }
-  function commitOwn(file: string, message: string): void {
-    const g = ['-c', 'core.hooksPath=/dev/null'];
-    if (chomp(git(top, ['status', '--porcelain', '--', file]).stdout) === '') return;
-    if (git(top, [...g, 'add', '--', file]).status !== 0 || git(top, [...g, 'commit', '-q', '-m', message, '--', file]).status !== 0) halt(`could not commit ${file}`);
+  function commitReview(file: string): void { commitOwn([file], `docs(${p}): plan review (Codex)`); }
+  function commitOwn(files: string[], message: string): void {
+    const g = ['-c', 'core.hooksPath=/dev/null'], open = files.filter((f) => chomp(git(top, ['status', '--porcelain', '--', f]).stdout) !== '');
+    if (open.length === 0) return;
+    if (git(top, [...g, 'add', '--', ...open]).status !== 0 || git(top, [...g, 'commit', '-q', '-m', message, '--', ...open]).status !== 0) halt(`could not commit ${open.join(', ')}`);
   }
 
   /** The findings were folded in by hand: review and plans are committed, and the plans' last commit is the review's or comes after it. */
@@ -417,7 +451,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     if (only !== '' && aboutHash(pd) !== only) return null; // the plans moved meanwhile: the answers in the prompt are about others
     const id = `${String(jobs().length + 1).padStart(3, '0')}-${kind}`, jd = `${dir}/jobs/${id}`;
     mkdirSync(jd, { mode: 0o700 });
-    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), remote: far, run, env: envFiles(top), ...(findings === undefined ? {} : { findings }) } satisfies Before);
+    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top, answered()), remote: far, run, env: envFiles(top), ...(findings === undefined ? {} : { findings }) } satisfies Before);
     say(`▶ ${kind}…`);
     await startJob(jd, { ...x, id, step, top, pd, ...(only === '' ? {} : { about: only }), token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
@@ -434,7 +468,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const refs = movedRefs(top, own, was.refs, refsNow);
     const mine = new Set(chomp(git(top, ['rev-list', own, '--not', ...Object.entries(was.refs).filter(([r]) => r !== own && r !== `refs/remotes/origin/${branch}`).map(([, c]) => c)]).stdout).split('\n').filter((c) => c !== ''));
     const far = movedRemote(top, own, B, mine, was.remote, await remote());
-    const caught = [...ownerFilesChanged(was.owner, ownerFiles(top)).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(was.env === undefined ? [] : envFiles(top).filter((f) => was.env?.includes(f) === false).map((f) => `it made the env file ${f}`)), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
+    const caught = [...ownerFilesChanged(was.owner, ownerFiles(top, answered())).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(was.env === undefined ? [] : envFiles(top).filter((f) => was.env?.includes(f) === false).map((f) => `it made the env file ${f}`)), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
     let result = form?.result ?? 'failed', said = form?.said ?? String(last?.result ?? end.why), until = limitOf(ev);
     if (was.kind === 'review' && caught.length === 0) [result, said, until] = reviewEnd(was, end, jd);
     const plan = was.kind === 'replan' && was.run !== '' ? planEnd(end.code, isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : end.why, readJson(was.run)) : null;
@@ -451,7 +485,13 @@ export async function runForeman(o: RunAsk): Promise<number> {
       asked = true;
     } else if (result === 'question' && asks.length > 0) {
       // this end may be read a second time, after a crash
-      if (!sets(dir).some((s) => s.step === `job-${id}`)) { const about = asks.flatMap((q) => q.options).flatMap((x) => (x.records === undefined ? [] : RECORDS[x.records]?.over ?? [])).map((x) => `${p}-${x}`); save(`job-${id}`, asks, about.length === 0 ? undefined : about); }
+// a yes that is written down is asked by itself: it is about its own files, the other questions are not
+      const yes = asks.filter((q) => q.options.some((x) => x.records !== undefined)), rest = asks.filter((q) => !yes.includes(q));
+      for (const [step, qs] of [[`job-${id}`, rest], ...yes.map((q, i) => [`job-${id}-yes${i + 1}`, [q]])] as [string, Ask[]][]) {
+        if (qs.length === 0 || sets(dir).some((s) => s.step === step)) continue;
+        const over = [...new Set(qs.flatMap((q) => q.options).flatMap((x) => overOf(x.records)))];
+        save(step, qs, over.length === 0 ? undefined : over);
+      }
       asked = true;
     }
     const moved = asked || (mark() !== was.mark && !(plan !== null && result === 'blocked'));
@@ -460,6 +500,9 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const { about } = end; // as the job left them, not as somebody changed them since
       write(givenFile, { ...given, about, chain: [...given.chain, about], folded: given.folded || (was.kind === 'replan' && result === 'moved_on' && moved) });
     }
+    // folded in by hand before the foreman first ran: a gap round's new plan does not undo that
+    const first = readJson<{ review: string; about: string; hand: boolean }>(`${dir}/first.json`);
+    if (was.kind === 'gaps' && first?.hand === true && first.about === was.about && caught.length === 0 && end.about !== '') write(`${dir}/first.json`, { ...first, about: end.about });
     const u = (last?.usage ?? null) as Record<string, unknown> | null;
     const tokens = u === null ? null : ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'].reduce((t, k) => t + (Number(u[k]) || 0), 0);
     const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, limitUntil: until, cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
@@ -522,6 +565,9 @@ export async function runForeman(o: RunAsk): Promise<number> {
     if (readJson<{ hand: boolean }>(`${dir}/first.json`)?.hand === true) say('• the review was folded in by hand before the foreman first ran: it asked you nothing about it');
     const open = [...readdirSync(pd).filter((x) => x.startsWith(`${p}-`) && x.endsWith('UAT.md')).flatMap((x) => untested(lf(readFileSync(`${pd}/${x}`, 'utf8')))), ...putOffItems(pd, p).map((x) => `${x} (found, left for later)`)];
     if (open.length > 0) say(`\nNot tested, or left for later:\n${open.map((x) => `- ${x}`).join('\n')}`);
+    const last = jobs().map((j) => readJson<Before>(`${dir}/jobs/${j}/before.json`)?.started ?? '').sort().at(-1) ?? '';
+    const free = sets(dir).filter((s) => s.step.startsWith('job-')).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) }))).filter(({ q, a }) => a !== null && a.at > last && q.options[a.choice - 1]?.records === undefined);
+    if (free.length > 0) say(`\nYour answers that no job has used, because no step came after them:\n${free.map(({ q, a }) => `- ${q.text}\n  ${a?.words}`).join('\n')}`);
     say(numbers(dir, records()));
   }
 }

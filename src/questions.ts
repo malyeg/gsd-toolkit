@@ -7,13 +7,14 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { linkSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { sessionsDir } from './sessions.ts';
+import { recordOf } from './foreman.ts';
 import { normalizePath } from './spawn.ts';
 
-export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (src/foreman.ts RECORDS) */ records?: string };
+export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (recordOf in src/foreman.ts) */ records?: string };
 export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[]; /** what each of them says */ names?: Record<string, string> };
 export type Question = Ask & { id: string };
 /** the questions of one step, saved together: never half of them */
-export type QuestionSet = { id: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; /** what it is about when it is not the plans: these files of the phase folder */ over?: string[]; /** aboutSet when asked */ about: string; asked: string; questions: Question[] };
+export type QuestionSet = { id: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; /** what it is about when it is not the plans: these files of the phase folder */ over?: string[]; /** the sheet of the screens that was shown with it (its hash) */ shown?: string; /** aboutSet when asked */ about: string; asked: string; questions: Question[] };
 /** choice 0 = in the owner's own words */
 export type Answer = { id: string; choice: number; words: string; at: string; from: string };
 export type Waiting = Question & { set: QuestionSet };
@@ -23,7 +24,10 @@ export function questionText(q: Question): string {
   const f = q.findings ?? [];
   return [q.text, ...f.flatMap((id) => (q.names?.[id] === undefined ? [] : [`  ${id}: ${q.names[id]}`])), ...q.options.flatMap((o, i) => {
     const no = f.filter((id) => o.leaves_out?.includes(id) === true), yes = f.filter((id) => !no.includes(id));
+    const rec = recordOf(o.records);
     return [`  ${i + 1}. ${o.label}${i + 1 === q.recommended ? ' (recommended)' : ''}: ${o.effect}`,
+      // said by code: the label is a job's, and may call it something else
+      ...(rec === null ? [] : [`     this choice writes down: ${rec.says}`]),
       ...(f.length === 0 ? [] : [`     ${[yes.length === 0 ? '' : `goes into the plan: ${yes.join(', ')}`, no.length === 0 ? '' : `left out: ${no.join(', ')}`].filter((x) => x !== '').join('; ')}`])];
   }), `  gsdt-foreman answer ${q.id} <number or your words>`].join('\n');
 }
@@ -93,7 +97,7 @@ const list = (dir: string): string[] => {
   }
 };
 
-export function saveQuestions(o: { dir: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; over?: string[]; ask: Ask[] }): QuestionSet {
+export function saveQuestions(o: { dir: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; over?: string[]; shown?: string; ask: Ask[] }): QuestionSet {
   const id = `${o.phase}-${o.step}-${randomBytes(3).toString('hex')}`;
   const { dir, ask, ...rest } = o;
   const set: QuestionSet = { id, ...rest, about: aboutSet(o), asked: now(), questions: ask.map((a, i) => ({ ...a, id: ask.length === 1 ? id : `${id}-${i + 1}` })) };

@@ -41,10 +41,15 @@ the job asks, the watcher runs it beside the job.
   A job can write `.gsd.conf` and links in the worktree, so a command outside the sandbox
   could be led to start a program or to write elsewhere. What they keep outside the worktree
   (the saved pictures, the video) goes to the sandbox's temporary folder, and code copies it afterwards.
-- **`gsdt-accept run` cannot: its reviewer needs the internet.** It runs beside the job, its
-  browser child in the second sandbox (`GSDT_BOX`), its reviewer in its own room. Before it
-  starts, code refuses when the worktree's `.gsd.conf` is not the one of the job's start, when that
-  one names a command the main checkout does not, or when a file or folder of the phase is a link.
+- **`gsdt-accept run` too; only its reviewer needs the internet.** The test runs in the sandbox and hands its
+  question out (`GSDT_REVIEWS`). A program outside (`src/foreman-accept.ts`), with none of the job's
+  variables, reads the question and the room through the sandbox, copies the room to the
+  foreman's own folder, refuses a link in it, tests the reviewer's wall there, and gives the
+  answer back. Nothing outside writes where a job can write. (The first way, the whole
+  command outside with its files checked once, fell in the Codex review: a job can change them while it runs.)
+  Found with the real Codex: it may always read `/tmp`, so the copy does not lie there.
+- A wish that takes longer than Claude lets a command run says "still runs" and is waited on with
+  `gsdt-foreman tool wait <id>`.
 - `browser` runs wholly in the second sandbox: the same place that runs the job's check
   scripts today.
 - The app: the job starts it itself (its sandbox may listen on this computer), in the
@@ -60,7 +65,10 @@ variables (`NAME=value` first).
 ### Questions
 
 - The record says what it is about. For `ui-approve` that is the checked pages
-  (`UI-CHECK.md`), not only the plans: an answer after the pages changed is refused.
+  (`UI-CHECK.md`), what was judged on them, and the sheet that was shown: an answer after
+  any of it changed is refused.
+- A yes that is written down (`records`) is said by code under the choice ("this choice writes
+  down: …"), whatever a job calls the choice, and it is a question by itself.
 - "No" to the screens, in words: the next job gets the words and mends; the pages are checked
   again, and the owner is asked again.
 - A finding that changes what was agreed is a question of the job. A normal repair is not.
@@ -71,7 +79,9 @@ variables (`NAME=value` first).
 
 Unchanged: an owner's file that a job wrote or changed stops the phase
 (`ownerFilesChanged`). New: the files code writes after an answer are written between jobs, with
-the id of the answer, so they never look like the job's.
+the id of the answer, so they never look like the job's. Also watched, line by line: the owner's
+lines in `ACCEPTANCE.md`, `UI-LOOK.md`, `UX-AUDIT.md` and `UI-ROUNDS.md`; a job may write an exception only
+with the id of an answer, and the owner sees it again with the screens.
 
 ### After a gap round
 
@@ -118,9 +128,10 @@ again after a crash), questions about files other than the plans (`over`), the w
 late jobs (`lateWords`), the answer to the review after a gap round.
 
 Open for 2a:
-- [ ] More tests with stubs: the late jobs in order, "stop here", `records` (screens_agreed, repair_round, and asked by a wrong step), a gap round
+- [x] More tests with stubs: "stop here", `records`, a gap round, a crash on both sides of the commit
 - [ ] A test for the take-over of a finished review of a dead foreman (`keep` crashed before)
-- [x] `gsdt-accept run` beside the job: `GSDT_BOX` for its browser child, the guards on `.gsd.conf` and links (not tried with a real reviewer yet)
+- [x] `gsdt-accept run` in the sandbox, its reviewer outside (tried with the real Codex on a small room)
 - [x] The report's "not tested" part (UAT items, findings put off; still missing: the owner test's unclear lines). The film is not built: the foreman stops there as "ready to finish, the video is not made"
-- [ ] Doctor and docs/providers.md: `foreman_until`; docs/features.md; HELP text (part 1 → 2)
-- [ ] One Codex review, then the real run from a copy of the built phase 8 (`~/projects/fake-trial/foreman/run2`)
+- [x] Doctor and docs/providers.md: `foreman_until`; HELP text. Open: docs/features.md
+- [x] One Codex review: no-go with 14 points, all real, all mended with a test that failed first
+- [ ] The confirm round, then the real run from a copy of the built phase 8 (`~/projects/fake-trial/foreman/run2`)

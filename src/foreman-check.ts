@@ -8,20 +8,24 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, endProcs, procOf, startProgram } from './ai-run.ts';
 import type { Proc, Program, PsRow } from './ai-run.ts';
 import { publish, readJson } from './questions.ts';
-import { spawnSyncX } from './spawn.ts';
+import { selfArgv, spawnSyncX } from './spawn.ts';
 import { shellQuote } from './provider.ts';
-import { besideProblem, toolOf } from './foreman-tools.ts';
+import { toolOf } from './foreman-tools.ts';
 import type { Tool } from './foreman-tools.ts';
+import type { AcceptBoxed } from './foreman-accept.ts';
 
 /** `cmd` is the owner's (foreman_check, from the main checkout); `asks` is the one folder a job can write its wish into */
-export type CheckAsk = { cmd: string; wt: string; secrets: string[]; /** in the worktree, and not to be written */ closed: string[]; /** the env files it may write (ownEnv) */ own: string[]; asks: string; /** with it a job may ask for the late tools too (toolOf) */ phase?: string; /** the main checkout, for the owner test beside the job */ main?: string };
+export type CheckAsk = { cmd: string; wt: string; secrets: string[]; /** in the worktree, and not to be written */ closed: string[]; /** the env files it may write (ownEnv) */ own: string[]; asks: string; /** with it a job may ask for the late tools too (toolOf) */ phase?: string; /** the main checkout: its .gsd.conf names the reviewer */ main?: string };
 type CheckEnd = { code: number | null; why: string };
 /** where a job asks, and where its answers come: the names its environment carries */
 export const ASKS_ENV = 'GSDT_CHECK_ASKS', ANSWERS_ENV = 'GSDT_CHECK_ANSWERS';
-/** Claude stops a command after 10 minutes at the latest */
 /** a program that waits for its `go` file, so nothing runs before its process is written down */
 export const HOLD = 'i=0; while [ ! -e "$0" ]; do i=$((i+1)); [ "$i" -gt 200 ] && exit 75; /bin/sleep 0.05; done; exec "$@"';
 const LIMIT_MS = 9 * 60_000;
+/** two questions to the reviewer and a walk */
+const REVIEW_MS = 60 * 60_000;
+/** Claude stops a command after 10 minutes at the latest: before that the job hears how to ask again */
+const WAIT_MS = 9 * 60_000;
 const SHOWN = 40_000;
 
 const real = (f: string): string => {
@@ -132,20 +136,20 @@ export class Checks {
       if (id === undefined || this.done.has(id)) continue;
       this.done.add(id);
       const wish = this.wish(`${this.o.asks}/${f}`);
-      const what = wish === null ? { why: 'not understood' } : Array.isArray(wish) ? { script: `${this.o.cmd} "$@"`, args: wish, env: {}, beside: false }
+      const what = wish === null ? { why: 'not understood' } : Array.isArray(wish) ? { script: `${this.o.cmd} "$@"`, args: wish, env: {}, review: false }
         : this.o.phase === undefined ? { why: 'this step has no tools' } : this.tool(toolOf(wish.tool, { wt: this.o.wt, phase: this.o.phase }));
       if ('why' in what) {
         publish(`${this.out}/${id}.json`, { code: 64, why: what.why } satisfies CheckEnd);
         continue;
       }
-      this.start(id, what.script, what.args, what.env, what.beside);
+      this.start(id, what.script, what.args, what.env, what.review);
       return;
     }
   }
-  private tool(t: Tool | { why: string }): { script: string; args: string[]; env: Record<string, string>; beside: boolean } | { why: string } {
+  private tool(t: Tool | { why: string }): { script: string; args: string[]; env: Record<string, string>; review: boolean } | { why: string } {
     if ('why' in t) return t;
-    const no = !t.beside ? '' : this.o.main === undefined ? 'the main checkout is not known' : besideProblem(this.o.wt, this.o.main);
-    return no !== '' ? { why: no } : { script: '"$@"', args: t.argv, env: t.env, beside: t.beside };
+    if (t.review && this.o.main === undefined) return { why: 'the main checkout is not known' };
+    return { script: '"$@"', args: t.argv, env: t.env, review: t.review };
   }
   /** an array: the owner's check with these arguments; { tool }: one of the late tools */
   private wish(file: string): string[] | { tool: string[] } | null {
@@ -161,9 +165,13 @@ export class Checks {
       return null;
     }
   }
-  private start(id: string, script: string, args: string[], env: Record<string, string>, beside: boolean): void {
+  private start(id: string, script: string, args: string[], env: Record<string, string>, review: boolean): void {
     const b = box(this.o, script, args, { ...this.env, ...env });
-    const run = startProgram({ cmd: '/bin/sh', args: ['-c', HOLD, `${b.dir}/go`, ...(beside ? args : [BOX, ...b.argv])], cwd: this.o.wt, env: beside ? { ...b.env, GSDT_BOX: `${b.dir}/box.sb` } : b.env, input: '', timeoutMs: LIMIT_MS, outFile: `${this.out}/${id}.txt` });
+    // the owner test: a program of ours outside, without the job's variables, that starts the test in the box
+    const [cmd, more] = selfArgv('foreman', ['--accept', b.dir]);
+    if (review) publish(`${b.dir}/accept.json`, { own: `${this.out}/${id}.room`, main: this.o.main ?? '', wt: this.o.wt, argv: args, env } satisfies AcceptBoxed);
+    const limit = review ? REVIEW_MS : LIMIT_MS;
+    const run = startProgram({ cmd: '/bin/sh', args: ['-c', HOLD, `${b.dir}/go`, ...(review ? [cmd, ...more] : [BOX, ...b.argv])], cwd: this.o.wt, env: review ? this.env : b.env, input: '', timeoutMs: limit, outFile: `${this.out}/${id}.txt` });
     const track = new Tracker(run.pid);
     const over = (async (): Promise<void> => {
       const end = await run.done;
@@ -171,7 +179,7 @@ export class Checks {
       await endProcs(track.living(), 2000);
       b.end();
       this.now = null;
-      publish(`${this.out}/${id}.json`, { code: end.code, why: end.startError !== '' ? end.startError : end.timedOut ? `stopped after ${LIMIT_MS / 60_000} minutes: run fewer checks at once` : '' } satisfies CheckEnd);
+      publish(`${this.out}/${id}.json`, { code: end.code, why: end.startError !== '' ? end.startError : end.timedOut ? `stopped after ${limit / 60_000} minutes: run fewer checks at once` : '' } satisfies CheckEnd);
     })();
     this.now = { run, track, box: b, known: false, over };
     track.look();
@@ -188,19 +196,23 @@ export class Checks {
 /** `gsdt-foreman check`, in a job: asks, waits, and brings the output back. */
 export const askCheck = (args: string[], env: NodeJS.ProcessEnv = process.env): Promise<{ code: number; text: string }> => ask(args, env);
 /** `gsdt-foreman tool`, in a job: one of the late tools (src/foreman-tools.ts), the same way. */
-export const askTool = (words: string[], env: NodeJS.ProcessEnv = process.env): Promise<{ code: number; text: string }> => ask({ tool: words }, env);
-async function ask(wish: string[] | { tool: string[] }, env: NodeJS.ProcessEnv): Promise<{ code: number; text: string }> {
+export const askTool = (words: string[], env: NodeJS.ProcessEnv = process.env, waitMs = WAIT_MS): Promise<{ code: number; text: string }> => ask(words[0] === 'wait' ? { wait: words[1] ?? '' } : { tool: words }, env, waitMs);
+async function ask(wish: string[] | { tool: string[] } | { wait: string }, env: NodeJS.ProcessEnv, waitMs = WAIT_MS): Promise<{ code: number; text: string }> {
   const asks = env[ASKS_ENV] ?? '', answers = env[ANSWERS_ENV] ?? '';
   if (asks === '' || answers === '') return { code: 64, text: 'gsdt-foreman check is for a job of the foreman, in a project with foreman_check in .gsd.conf\n' };
-  const id = randomUUID();
-  writeFileSync(`${asks}/${id}.tmp`, JSON.stringify(wish));
-  renameSync(`${asks}/${id}.tmp`, `${asks}/${id}.json`);
-  for (;;) {
+  const again = 'wait' in wish ? wish.wait : '', id = again === '' ? randomUUID() : again;
+  if (!/^[0-9a-f-]{36}$/.test(id)) return { code: 64, text: `"${id}" is no wish that was asked\n` };
+  if (again === '') {
+    writeFileSync(`${asks}/${id}.tmp`, JSON.stringify(wish));
+    renameSync(`${asks}/${id}.tmp`, `${asks}/${id}.json`);
+  } else if (!existsSync(`${asks}/${id}.json`)) return { code: 64, text: `"${id}" is no wish that was asked\n` };
+  for (const until = Date.now() + waitMs; ; ) {
     const end = readJson<CheckEnd>(`${answers}/${id}.json`);
     if (end !== null) {
       const all = existsSync(`${answers}/${id}.txt`) ? readFileSync(`${answers}/${id}.txt`, 'utf8') : '';
       return { code: end.code ?? 124, text: `${all.length > SHOWN ? `(the first ${all.length - SHOWN} letters are in ${answers}/${id}.txt)\n` : ''}${all.slice(-SHOWN)}${end.why === '' ? '' : `\n✖ ${end.why}\n`}` };
     }
+    if (Date.now() > until) return { code: 75, text: `It still runs; this is no failure. Wait on: gsdt-foreman tool wait ${id}\n` };
     await sleep(200);
   }
 }

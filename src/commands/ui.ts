@@ -353,7 +353,7 @@ function run(argv: string[]): number {
         else N = a;
     }
   }
-  const no = ['approve', 'agree', 'screens'].includes(sub) ? ownerOnly(`gsdt-ui ${sub}`) : '';
+  const no = ['approve', 'agree', 'screens'].includes(sub) || (sub === 'repair' && byGiven) ? ownerOnly(`gsdt-ui ${sub}`) : '';
   if (no !== '') die(no);
   if (sub !== 'check' && sub !== 'shots' && skipping) die('--skip goes with check or shots');
   if (waiving && sub !== 'approve') die('--waive goes with approve');
@@ -1151,12 +1151,9 @@ function runRunner(runner: string, runDir: string, pkg: string): number {
   const errFd = openSync(`${runDir}/err.txt`, 'w');
   try {
     const job = `${runDir}/job.tsv`;
-    // set by gsdt-foreman's watcher only: the browser opens pages a job wrote, so it runs in the sandbox of the browser checks
-    const box = process.env.GSDT_BOX ?? '';
     const stdio: ['inherit', number, number] = ['inherit', outFd, errFd];
     let r = runner !== ''
       ? spawnSync(runner, [job], { stdio })
-      : box !== '' ? spawnSync('/usr/bin/sandbox-exec', ['-f', box, process.execPath, `${pkg}/src/launch.mjs`, 'ui-check', job], { stdio })
       : spawnSync(process.execPath, [`${pkg}/src/launch.mjs`, 'ui-check', job], { stdio });
     if (runner !== '' && r.error && (r.error as NodeJS.ErrnoException).code === 'ENOEXEC') r = spawnSync(SH, [runner, job], { stdio });
     if (r.error) {

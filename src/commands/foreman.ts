@@ -2,6 +2,7 @@
 // owner when a decision is needed. docs/plan-foreman.md, docs/plan-foreman-part1.md.
 // Launcher: bin/gsdt-foreman -> src/launch.mjs foreman.
 import { askCheck, askTool } from '../foreman-check.ts';
+import { acceptBoxed } from '../foreman-accept.ts';
 import { watchJob } from '../foreman-job.ts';
 import { Halt, foremanStatus, runForeman } from '../foreman-run.ts';
 import { answerQuestion, ownerOnly, questionText, waiting } from '../questions.ts';
@@ -28,6 +29,7 @@ answer, replan, execute and the late steps, up to "ready to finish". Never merge
 export async function main(argv: string[]): Promise<number> {
   let [a = '', ...rest] = argv;
   if (a === '--watch' && rest[0] !== undefined) return watchJob(rest[0]);
+  if (a === '--accept' && rest[0] !== undefined) return acceptBoxed(rest[0], process.env as Record<string, string>);
   if (a === '' || a === '-h' || a === '--help') return out(HELP), a === '' ? 64 : 0;
   if (a === 'check' || a === 'tool') {
     const r = await (a === 'check' ? askCheck : askTool)(rest);

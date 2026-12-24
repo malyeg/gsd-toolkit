@@ -11,8 +11,8 @@
 // the `gsdt-ui check` runner in its `accept` mode (src/commands/ui.ts acceptWalk); the briefs are
 // in src/accept-text.ts.
 import type { SpawnSyncReturns } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { acceptanceProblem, commandOnPath, confGet, findMain, GAP_USAGE_LIMIT_RE, isDir, isFile, lf, phaseDir } from './common.ts';
@@ -1401,9 +1401,30 @@ export function acceptRecordError(paths: AcceptPaths, o: { n: string; p: string;
   writeFileSync(paths.acc, acceptText({ n: o.n, p: o.p, reviewer: o.who, sameAi: o.sameAi, status: 'error', reason: o.reason, error: o.detail, date: domainToday(), results: [], owner, by: o.by, label: o.label }));
 }
 
+/** set by src/foreman-accept.ts: this program runs in a sandbox with no internet, and the reviewer is asked through this folder */
+export const REVIEWS_ENV = 'GSDT_REVIEWS';
+export type ReviewSaid = { answer: string } | { reason: string; detail: string };
+function askOutside(dir: string, room: string, brief: string): ReviewSaid {
+  const id = randomUUID(), asks = `${dir}/t/reviews`;
+  writeFileSync(`${asks}/${id}.tmp`, JSON.stringify({ room, brief }));
+  renameSync(`${asks}/${id}.tmp`, `${asks}/${id}.json`);
+  const beat = new Int32Array(new SharedArrayBuffer(4));
+  for (const end = Date.now() + 50 * 60_000; Date.now() < end; Atomics.wait(beat, 0, 0, 200)) {
+    const t = readText(`${dir}/r/${id}.json`);
+    if (t !== null) return JSON.parse(t) as ReviewSaid;
+  }
+  return { reason: 'reviewer-failed', detail: 'no answer came from outside the sandbox' };
+}
+
 /** run the reviewer once in the room; the answer, or AcceptCannot */
 export function acceptAsk(rp: string, room: string, brief: string, wall: ReviewerRoom, secrets: string[], next: string): string {
   if (rp === '') throw new AcceptCannot('ambiguous-provider', REVIEW_PROVIDER_AMBIGUOUS, '');
+  const outside = process.env[REVIEWS_ENV] ?? '';
+  if (outside !== '') {
+    const said = askOutside(outside, room, brief);
+    if ('answer' in said) return said.answer;
+    throw new AcceptCannot(said.reason, said.detail, next);
+  }
   const tmp = mkdtempSync(path.join(tmpdir(), 'gsdt-accept-'));
   try {
     const outFile = path.join(tmp, 'answer.md');
@@ -1503,6 +1524,7 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
     if (wallChecked) return;
     wallChecked = true;
     if (r.rp !== 'codex' || r.wall.codexLegacy) return;
+    if ((process.env[REVIEWS_ENV] ?? '') !== '') return; // checked out there, on the room the reviewer really gets
     // Windows: `codex sandbox` has its own sandbox there (its `uninstall` subcommand names a Windows
     // one) and the check's shape was never tried on it, so it is not run there; the run is as before.
     if ((r.platform ?? process.platform) === 'win32') return;

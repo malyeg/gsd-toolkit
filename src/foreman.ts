@@ -9,15 +9,24 @@ export const LIMITS = { same: 3, tries: 8 };
 /** what comes after the build (docs/plan-foreman-part2.md); the order is gsdt-flow-next's, not this list's */
 export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'uat-refresh', 'ui-review', 'design-validate', 'ui-agree', 'ui-approve', 'validate', 'secure'];
 
-/** What an answer of the owner writes down, by code and never by a job: the step that may ask for it, the command, its file,
-    and the files the answer is about. */
-export const RECORDS: Record<string, { steps: string[]; args: (n: string, by: string) => string[]; file: string; over: string[]; says: string }> = {
-  screens_approved: { steps: ['ui-approve'], args: (n) => ['approve', n], file: 'UI-APPROVAL.md', over: ['UI-CHECK.md', 'UI-LOOK.md'], says: 'your yes to the screens' },
-  screens_agreed: { steps: ['ui-agree'], args: (n, by) => ['agree', n, '--by', by], file: 'UI-AGREED.md', over: ['UI-SPEC.md'], says: 'your yes to the changed words of the screens' },
-  repair_round: { steps: ['ui-look', 'ux-audit'], args: (n, by) => ['repair', n, '--by', by], file: 'UI-ROUNDS.md', over: ['UI-LOOK.md', 'UX-AUDIT.md'], says: 'your word for one more round of repairs' },
+/** What an answer of the owner writes down, by code and never by a job: the step that may ask for it, the command, the
+    files it writes, the files the answer is about, and what the owner reads beside the choice. */
+export type Rec = { steps: string[]; cmd: 'ui' | 'accept'; args: (n: string, by: string) => string[]; files: string[]; over: string[]; says: string };
+const RECORDS: Record<string, Rec> = {
+  // everything that is on the sheet; the sheet itself: QuestionSet.shown
+  screens_approved: { steps: ['ui-approve'], cmd: 'ui', args: (n) => ['approve', n], files: ['UI-APPROVAL.md', 'UI-ROUNDS.md'], over: ['UI-CHECK.md', 'UI-LOOK.md', 'UI-REVIEW.md', 'UX-AUDIT.md', 'ACCEPTANCE.md'], says: 'your yes to the screens' },
+  screens_agreed: { steps: ['ui-agree'], cmd: 'ui', args: (n, by) => ['agree', n, '--by', by], files: ['UI-AGREED.md'], over: ['UI-SPEC.md'], says: 'your yes to the changed words of the screens, as UI-SPEC.md says them now' },
+  repair_round: { steps: ['ui-look', 'ux-audit'], cmd: 'ui', args: (n, by) => ['repair', n, '--by', by], files: ['UI-ROUNDS.md'], over: ['UI-LOOK.md', 'UX-AUDIT.md'], says: 'your word for one more round of repairs' },
 };
+export function recordOf(records: string | undefined): Rec | null {
+  const id = /^accept_fail:(A\d+)$/.exec(records ?? '')?.[1];
+  if (id !== undefined) return { steps: ['acceptance', 'verify-work'], cmd: 'accept', args: (n, by) => ['overrule', n, id, '--by', by], files: ['ACCEPTANCE.md'], over: ['ACCEPTANCE-TESTS.md', 'UI-CHECK.md'], says: `that you accept the failed line ${id} of the owner test as it is` };
+  return records === undefined ? null : (RECORDS[records] ?? null);
+}
+/** what a job may ask for: never the yes to the screens, that question is the foreman's own */
+export const JOB_RECORDS = '^(screens_agreed|repair_round|accept_fail:A[0-9]+)$';
 /** What is wrong with what a job wants written down; '' = nothing. */
-export const recordsProblem = (ask: Ask[], step: string): string => ask.flatMap((q) => q.options).flatMap((o) => (o.records === undefined || RECORDS[o.records]?.steps.includes(step) === true ? [] : [`"${o.label}" would record ${o.records}, and ${step} cannot`])).join('; ');
+export const recordsProblem = (ask: Ask[], step: string): string => ask.flatMap((q) => q.options).flatMap((o) => (o.records === undefined || (new RegExp(JOB_RECORDS).test(o.records) && recordOf(o.records)?.steps.includes(step) === true) ? [] : [`"${o.label}" would record ${o.records}, and ${step} cannot`])).join('; ');
 
 export type Facts = {
   /** from gsdt-flow-next */
