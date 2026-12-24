@@ -396,7 +396,7 @@ The second sandbox (macOS `sandbox-exec`, everything is refused that is not name
 | Open | Shut |
 |---|---|
 | Start programs, read files | The secret files of the job's own list |
-| Write in the worktree and one folder for temporary files | `.git`, `.claude`, a new `.env`, everything else |
+| Write in the worktree and one folder for temporary files | `.git`, `.claude`, an `.env` file in any folder (templates stay free), everything else |
 | Ports of this computer | The internet, name lookup, other programs' sockets (Docker, the SSH agent) |
 | Chromium's own service | Every other service: opening apps, `launchctl`, the keychain, the clipboard |
 
@@ -407,6 +407,8 @@ What can go wrong:
   without a password, a development database for example. The job itself can reach
   them today too. A project with such a service should not use the foreman yet.
 - It can read what is not named as a secret, as the job can, and send it nowhere.
+  Named are the project's own secret files and the logins and keys of the home folder
+  (`homeSecrets` in `src/foreman-limits.ts`); another project's files are not.
 - `sandbox-exec` is marked as deprecated by Apple, though Claude and Codex use
   the same mechanism. If it goes away, the test before the run fails and nothing starts.
 - macOS only for now. On Linux the key is refused with that reason.
@@ -426,8 +428,12 @@ job. So the foreman runs it as the job's program, with the same watcher, limits
 and comparison afterwards:
 1. The job that prepares the questions gets the ids of `gsdt-plan <N> --findings`
    and names for each question its findings, and for each option those it leaves out.
+   Each finding has to be in exactly one question, else nobody is asked and the next
+   try hears why. The owner sees under each option what it does with each finding.
 2. The owner's answer becomes `--decline "F2: <words>"` for a finding the option
-   leaves out, else `--owner "F2: <words>"`. A finding no question names gets none.
+   leaves out, else `--owner "F2: <words>"`. The answer to a question about no finding, and what
+   the owner says later at a stuck replan, go with every finding that goes in; words
+   that name a finding (`F2`) decide that one.
 3. Its Claude only reads (Read, Grep, Glob). The foreman hands it the settings of a
    read-only job, so the secret files are refused to it too.
 4. Exit 0 = moved on; 1 = failed, with its reason; 3 = the plans are written and
@@ -436,12 +442,19 @@ and comparison afterwards:
 
 Built and tried on 2026-12-24 with real Claude (haiku) in a tiny repository:
 one question that named its finding, the answer handed to `gsdt-plan`, the plan
-written (4.1 min, $0.16), then the build; $1.11 in all. An answer in the owner's own words to
-a "stuck" question does not reach `gsdt-plan`: it takes words only by finding.
+written (4.1 min, $0.16), then the build; $1.11 in all.
 
 ## Known limits
 
 - A helper that cuts all its ties between two looks cannot be found on macOS.
+- Claude's sandbox knows no exception to a name with a wildcard. So a job is refused the
+  `.env` names that frameworks load, and any other one stops the run after the job. On
+  Linux it knows no such wildcard for writing: there only the top folder is shut, and
+  the look after the job does the rest. A package that brings an `.env` file cannot be
+  installed by a job on macOS.
+- With `planner = gsdt`: when the flow already says `execute` though the owner was not
+  asked (a plan committed after the review), the plans are changed by Claude and not
+  by `gsdt-plan`.
 - A job can move other local branches. They are compared after each job and the
   phase stops on a change; it is not prevented.
 - A Codex thread holds the worktree only while it works or waits for an answer:
@@ -455,6 +468,27 @@ a "stuck" question does not reach `gsdt-plan`: it takes words only by finding.
 The board's buttons, the front desk, the steps before the plan and the screens
 (part 2); a money cap, other projects unreadable, the finish (part 3). Windows:
 Claude's sandbox does not run there, so the command refuses.
+
+## What Codex's look at the build changed (2026-12-24)
+
+Seven findings, all real, each with a test that failed first:
+
+| Finding | Change |
+|---|---|
+| Managed settings of a company could open the sandbox | They are checked before a run; one that opens it, or cannot be read, stops it |
+| `gsdt-plan` wrote through a symlink | Refused |
+| The keys in the home folder could be read | One list, shut for the job, the browser checks and the reviewer |
+| An option did not say what it leaves out; a forgotten finding lost its answer | Each finding in exactly one question, shown under each option |
+| A browser check ran before it was written down | It waits until it is |
+| The owner's words at a stuck replan were lost | They go to `gsdt-plan` |
+| A job could make an `.env` file in a subfolder | Refused by name; what gets through stops the run |
+
+Two more came from tests that failed now and then on GitHub, and both were bugs:
+- On Linux `ps` says the start time up to a second too early, so a helper left from a
+  job's first second was taken for older than the job. The time comes from `/proc` now.
+  Helpers that a desktop's own `systemd` takes in are looked at too.
+- `gsdt-start` wrote the lock before it listened for signals: a stop in that moment
+  ended the launcher and left the session running.
 
 ## What the review changed
 

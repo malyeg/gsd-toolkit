@@ -80,11 +80,13 @@ const insideOnly = (rule: string): boolean => {
 
 /** Logins and keys in the home folder: shut in every sandbox of the foreman, one list for all of them. Also what is not there yet. */
 export function homeSecrets(env: NodeJS.ProcessEnv = process.env): string[] {
-  const h = env.HOME ?? '', x = env.XDG_CONFIG_HOME || `${h}/.config`, lib = `${h}/Library`, app = `${lib}/Application Support`;
+  const h = env.HOME ?? '', lib = `${h}/Library`, app = `${lib}/Application Support`;
+  // a place moved by the environment, and the usual one too: it may still hold an older login
+  const at = (moved: string | undefined, usual: string): string[] => [...new Set([moved || usual, usual])];
   return [
     ...['.ssh', '.aws', '.azure', '.kube', '.docker', '.gnupg', '.npmrc', '.yarnrc.yml', '.pypirc', '.netrc', '.git-credentials', '.config/gcloud', '.mozilla', '.password-store'].map((f) => `${h}/${f}`),
-    ...['gsd/clickup.env', 'gh', 'git/credentials', 'op', 'google-chrome', 'chromium'].map((f) => `${x}/${f}`),
-    `${env.CODEX_HOME || `${h}/.codex`}/auth.json`, `${env.CLAUDE_CONFIG_DIR || `${h}/.claude`}/.credentials.json`, `${h}/.claude.json`,
+    ...at(env.XDG_CONFIG_HOME, `${h}/.config`).flatMap((x) => ['gsd/clickup.env', 'gh', 'git/credentials', 'op', 'google-chrome', 'chromium'].map((f) => `${x}/${f}`)),
+    ...at(env.CODEX_HOME, `${h}/.codex`).map((d) => `${d}/auth.json`), ...at(env.CLAUDE_CONFIG_DIR, `${h}/.claude`).map((d) => `${d}/.credentials.json`), `${h}/.claude.json`,
     ...['Keychains', 'Cookies', 'Safari', 'Containers/com.apple.Safari', 'Messages', 'Mail'].map((f) => `${lib}/${f}`),
     ...['Google/Chrome', 'Chromium', 'Firefox', 'BraveSoftware', 'Microsoft Edge', 'Arc'].map((f) => `${app}/${f}`),
   ];

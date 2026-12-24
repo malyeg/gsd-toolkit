@@ -846,6 +846,9 @@ test('homeSecrets: the logins and keys in the home folder, one list for every sa
   const l = homeSecrets({ HOME: '/h' });
   for (const f of ['.ssh', '.aws', '.config/gsd/clickup.env', '.config/gh', '.npmrc', '.netrc', '.docker', '.gnupg', '.codex/auth.json', '.claude/.credentials.json', 'Library/Keychains', 'Library/Application Support/Google/Chrome']) assert.ok(l.includes(`/h/${f}`), f);
   assert.ok(homeSecrets({ HOME: '/h', XDG_CONFIG_HOME: '/x', CODEX_HOME: '/c', CLAUDE_CONFIG_DIR: '/k' }).includes('/c/auth.json'));
+  // moved by the environment: the usual places may still hold a login
+  const both = homeSecrets({ HOME: '/h', XDG_CONFIG_HOME: '/x', CODEX_HOME: '/c', CLAUDE_CONFIG_DIR: '/k' });
+  for (const f of ['/x/gh', '/h/.config/gh', '/h/.config/gsd/clickup.env', '/c/auth.json', '/h/.codex/auth.json', '/k/.credentials.json', '/h/.claude/.credentials.json']) assert.ok(both.includes(f), f);
 });
 
 test('managedProblem: a managed source that opens the sandbox, or cannot be read, stops the run', () => {
