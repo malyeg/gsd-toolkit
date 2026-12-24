@@ -11,7 +11,7 @@ its instructions asked for a helper agent first, then `gsd-fast` or
 
 - `gsdt-batch` decides from the words (`isOneJob` in `src/commands/batch.ts`)
   and gives the skill `--one`. A list, a brief, a file, a `gsd-quick-batch`
-  flag, two orders in one sentence, text that is not English, or any doubt:
+  flag, two orders in one sentence, a comma list ("fix login, signup, reset"), text that is not English, or any doubt:
   all the steps, as before. `--one` typed by hand forces it.
 - With `--one` the session looks itself, writes a failing test when behavior
   changes, fixes, runs the affected tests and commits. No helper.
@@ -73,15 +73,21 @@ Proposal: Sonnet for `--one`, after a few real jobs with `--model sonnet`.
   questions and the right `gsdt-start` command.
 - **`--finish`** on the typo: 109 s and $0.60, with the tests, the merge and the
   push; the worktree was removed.
+- **`--one` by hand on three jobs in one sentence:** it said "This is three
+  jobs, not one" and went back to all the steps: one Sonnet helper, two jobs
+  fixed in two commits, the third dropped because the app already did it. 71 s,
+  $0.99, right.
 
 ## Not proven
 
 - Real projects: only a small made-up app was used.
 - Other agents: Codex gets `--one` too, but no run was made. A custom agent
   keeps all the steps.
-- The words `isOneJob` looks for are a first list. A wrong "one job" costs
-  little: the session sees a list or several jobs and goes back to all the
-  steps (written in the skill, not tried).
+- The words `isOneJob` looks for are a first list; size is not judged there
+  ("add payments with …" counts as one job, the stop rule has to catch it). A
+  wrong "one job" costs little: the one time it was tried, the session went
+  back to all the steps.
+- `--confirm` together with `--one`.
 
 ## Later
 
