@@ -10,7 +10,7 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir } from './common.ts';
-import { LATE, RECORDS, decide, findingsProblem, namedNo, planEnd, planWords, recordsProblem } from './foreman.ts';
+import { LATE, RECORDS, decide, findingsProblem, namedNo, planEnd, planWords, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
@@ -21,6 +21,7 @@ import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, openSet, publish, questionText, readJson, saveQuestions, sets, stateDir, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
+import { putOffItems } from './ui-loop.ts';
 import { selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
 import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter, writerLives, writerWords } from './writer-lock.ts';
 
@@ -519,6 +520,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
   function report(): void {
     if (readJson<{ hand: boolean }>(`${dir}/first.json`)?.hand === true) say('• the review was folded in by hand before the foreman first ran: it asked you nothing about it');
+    const open = [...readdirSync(pd).filter((x) => x.startsWith(`${p}-`) && x.endsWith('UAT.md')).flatMap((x) => untested(lf(readFileSync(`${pd}/${x}`, 'utf8')))), ...putOffItems(pd, p).map((x) => `${x} (found, left for later)`)];
+    if (open.length > 0) say(`\nNot tested, or left for later:\n${open.map((x) => `- ${x}`).join('\n')}`);
     say(numbers(dir, records()));
   }
 }

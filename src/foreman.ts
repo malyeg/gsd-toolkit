@@ -128,3 +128,11 @@ export function planEnd(code: number | null, text: string, record: unknown, now 
     cost: typeof t?.cost_usd === 'number' ? t.cost_usd : null, tokens: tokens.length > 0 && tokens.every((x) => typeof x === 'number') ? (tokens as number[]).reduce((s, x) => s + x, 0) : null,
   };
 }
+
+/** The checks of a UAT file that nobody passed: skipped, pending, blocked, or with no result. */
+export function untested(uat: string): string[] {
+  return uat.split(/^### /m).slice(1).flatMap((part) => {
+    const name = (part.split('\n')[0] ?? '').replace(/^\d+\.\s*/, '').trim(), result = /^result:\s*\[?(\w+)/m.exec(part)?.[1] ?? 'no result';
+    return /^(pass|passed|issue)$/i.test(result) ? [] : [`${name} (${result})`];
+  });
+}

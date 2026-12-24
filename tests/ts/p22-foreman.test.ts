@@ -10,7 +10,7 @@ import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir,
 import type { Question } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { LATE, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
+import { LATE, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -718,6 +718,10 @@ test('decide: the late steps are jobs, the yes to the screens is the owner\'s, a
   assert.equal(decide(facts({ step: 'ui-check', tries: 8 })).do, 'stuck');
   assert.match(decide(facts({ step: 'done' })).why, /ready to finish/);
   assert.match(decide(facts({ step: 'film' })).why, /ready to finish.*video.*not made/);
+});
+
+test('untested: the report names every check that nobody passed', () => {
+  assert.deepEqual(untested('---\nstatus: complete\n---\n### 1. Excel\nexpected: x\nresult: skipped\n\n### 2. Login\nresult: pass\n\n### 3. Phone\nresult: [pending]\n\n### 4. Reader\nexpected: y\n'), ['Excel (skipped)', 'Phone (pending)', 'Reader (no result)']);
 });
 
 test('decide: no building without the owner answer to this review, whatever the commit times say', () => {
