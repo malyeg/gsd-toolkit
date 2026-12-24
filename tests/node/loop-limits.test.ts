@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
-import { gsdt, git, tmp, write } from './g1-helpers.ts';
+import { gsdt, git, run, tmp, write } from './g1-helpers.ts';
 import { uiFixAll, uiFixCheck, uiFixLook } from './ui-fixture.ts';
 import { inspectReview } from '../../src/design-review.ts';
 import { gapRounds, putOffItems, repairsUsed, uiAgreeLate } from '../../src/ui-loop.ts';
-import { uiApprovalState, uiGate, uiLookState } from '../../src/ui.ts';
+import { uiApprovalState, uiFinishGate, uiGate, uiLookState } from '../../src/ui.ts';
 
 const read = (f: string): string => readFileSync(f, 'utf8');
 
@@ -403,4 +403,152 @@ test('the design review before the build ends at the small points', () => {
   write(f, clean);
   assert.doesNotMatch(p.ui('validate').out, /Stop changing the sketch/);
   assert.match(gsdt('rules', ['skill', 'gsdt-design', '--part', 'validate']).stdout.replace(/\s+/g, ' '), /only low or suggestion findings are open, stop changing the sketch/);
+});
+
+/** the phase of built(), back in the middle of its build: one plan done, one to go, DESIGN.md changed by the build */
+function building() {
+  const p = built();
+  rmSync(p.file('VERIFICATION'));
+  write(p.file('02-PLAN'), '---\nphase: 5\n---\n# plan\n');
+  const design = p.repo + '/.planning/design/DESIGN.md';
+  write(design, '# Style\nSidePanel: 344 wide\n');
+  const guard = (skill: string): number => gsdt('worktree-guard', [], {
+    input: JSON.stringify({ tool_name: 'Skill', tool_input: { skill, args: '5' } }), env: { CLAUDE_PROJECT_DIR: p.repo },
+  }).status;
+  return { ...p, design, guard };
+}
+
+test('DESIGN.md changed by the build does not stop the build', () => {
+  const p = building();
+  assert.match(p.next(), /^step=execute$/m);
+  assert.equal(p.guard('gsd-execute-phase'), 0);
+  assert.equal(p.guard('gsd-plan-phase'), 0, 'a gap plan');
+  const r = p.ui('validate');
+  assert.equal(r.status, 1, 'the review is still open');
+  assert.match(r.out, /changed: design system; the build changed it\)/);
+  assert.match(r.out, /only the changed lines of DESIGN\.md/);
+  assert.doesNotMatch(r.out, /full review/);
+});
+
+test('DESIGN.md changed before the build still asks for a full review first', () => {
+  const p = building();
+  rmSync(p.file('01-SUMMARY'));
+  assert.match(p.next(), /^step=design-validate$/m);
+  assert.equal(p.guard('gsd-execute-phase'), 2);
+  assert.match(p.ui('validate').out, /changed: design system; full review\)/);
+});
+
+test('during the build only DESIGN.md can wait: any other change or an open point stops it', () => {
+  const p = building();
+  const f = p.file('DESIGN-REVIEW');
+  const clean = read(f);
+  const stops = (what: string): void => {
+    assert.match(p.next(), /^step=design-validate$/m, what);
+    assert.equal(p.guard('gsd-execute-phase'), 2, what);
+  };
+  for (const name of ['SPEC', 'LAYOUT', 'UI-SPEC']) {
+    const was = read(p.file(name));
+    write(p.file(name), was + 'one more line\n');
+    stops(name);
+    write(p.file(name), was);
+  }
+  write(f, clean.replace('findings: none', 'findings: listed') + row('D1', 'high', 'open | pending') + '\n');
+  stops('an open finding');
+  write(f, clean.replace(/^source: .*\n/m, ''));
+  stops('no valid record: what changed is not known');
+  write(f, clean.replace(/^access: .*$/m, 'access:'));
+  stops('an answer is missing');
+  write(f, clean);
+  assert.match(p.next(), /^step=execute$/m);
+});
+
+test('DESIGN.md is compared once after the build, before the yes, and the finish waits for it', () => {
+  const p = building();
+  write(p.file('02-SUMMARY'), '# done\n');
+  assert.doesNotMatch(p.next(), /^step=design-validate$/m, 'the verification comes first');
+  write(p.file('VERIFICATION'), '---\nstatus: gaps_found\n---\n');
+  assert.match(p.next(), /^step=gaps$/m);
+  write(p.file('VERIFICATION'), '---\nstatus: passed\n---\n');
+  write(p.file('UI-REVIEW'), '---\ncapture: cap1\n---\n');
+  p.audit();
+  const steps = (): string[] => p.next('--all').match(/^step=.*$/gm)!.map((s) => s.slice(5));
+  let s = steps();
+  assert.ok(s.indexOf('verify-work') < s.indexOf('design-validate') && s.indexOf('design-validate') < s.indexOf('ui-approve'), s.join(' '));
+  assert.equal(s.filter((x) => x === 'design-validate').length, 1, s.join(' '));
+  assert.doesNotMatch(gsdt('accept', ['run', '5', '--repo', p.repo]).out, /screens validate/);
+  const finish = uiFinishGate(p.repo, 'phase-5-shop', p.repo);
+  assert.match(finish.stderr, /changed lines of DESIGN\.md/);
+  assert.equal(finish.ok, false);
+  assert.equal(p.ui('approve', '--waive', 'owner: ok').status, 1);
+
+  // the words of the UI-SPEC changed too: both are compared at the same late step
+  const spec = read(p.file('UI-SPEC'));
+  write(p.file('UI-SPEC'), 'Use a dialog. The button says Save.\n');
+  p.audit();
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), true);
+  s = steps();
+  assert.ok(s.indexOf('verify-work') < s.indexOf('design-validate') && s.indexOf('design-validate') < s.indexOf('ui-agree'), s.join(' '));
+  write(p.file('UI-SPEC'), spec);
+  p.audit();
+
+  const now = inspectReview(p.repo, p.dir, '05', 'validate');
+  const f = p.file('DESIGN-REVIEW');
+  write(f, read(f).replace(/^source: .*\n/gm, '').replace(/^inputs: .*$/m, [`inputs: ${now.inputs}`, ...now.record].join('\n')));
+  assert.equal(p.ui('validate').status, 0);
+  assert.ok(!steps().includes('design-validate'));
+});
+
+test('code review: DESIGN.md that waits is no dead end when a yes is due during the build', () => {
+  const p = building();
+  const spec = 'Use a dialog. The button says Save.\n';
+  write(p.file('UI-SPEC'), spec);
+  const f = p.file('DESIGN-REVIEW');
+  const line = inspectReview(p.repo, p.dir, '05', 'validate').template.match(/^spec: .*$/m)![0];
+  write(f, read(f).replace(/^spec: .*$/m, line));
+  assert.match(p.next(), /^step=ui-agree$/m);
+  const r = p.ui('agree', '--by', 'owner: yes');
+  assert.equal(r.status, 0, r.out);
+  assert.match(p.next(), /^step=execute$/m);
+  // before the build it is refused, as ever
+  rmSync(p.file('01-SUMMARY'));
+  assert.equal(p.ui('agree', '--by', 'owner: yes').status, 1);
+});
+
+test('code review: only a real built plan starts the build, however its file is written', () => {
+  const p = building();
+  rmSync(p.file('01-SUMMARY'));
+  write(p.file('notes-PLAN'), 'x\n');
+  write(p.file('notes-SUMMARY'), 'x\n');
+  assert.match(p.ui('validate').out, /full review/, 'not a plan');
+  write(`${p.dir}/05-01-SUMMARY.md/keep`, 'x\n');
+  assert.match(p.ui('validate').out, /full review/, 'a folder is no summary');
+  rmSync(`${p.dir}/05-01-SUMMARY.md`, { recursive: true });
+  write(`${p.dir}/05-01-summary.MD`, '# done\n');
+  assert.match(p.ui('validate').out, /the build changed it/);
+});
+
+test('code review: the way to read the changed lines shows what is not committed too', () => {
+  const p = building();
+  write(p.file('02-SUMMARY'), '# done\n');
+  write(p.file('VERIFICATION'), '---\nstatus: passed\n---\n');
+  const cmd = p.next('--all').match(/git diff "\$\(git log[^)]*\)" -- \.planning\/design\/DESIGN\.md/)![0];
+  assert.match(run('sh', ['-c', cmd], { cwd: p.repo }).out, /^\+SidePanel: 344 wide$/m);
+});
+
+test('confirm round: the late step counts the same built plans, and needs a UI specification', () => {
+  const p = building();
+  write(p.file('VERIFICATION'), '---\nstatus: passed\n---\n');
+  write(p.file('UI-SPEC'), 'Use a dialog. The button says Save.\n');
+  write(`${p.dir}/05-02-SUMMARY.md/keep`, 'x\n');
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false, 'a folder is no summary');
+  rmSync(`${p.dir}/05-02-SUMMARY.md`, { recursive: true });
+  write(`${p.dir}/05-02-summary.MD`, '# done\n');
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), true);
+
+  const q = building();
+  rmSync(q.file('UI-SPEC'));
+  const f = q.file('DESIGN-REVIEW');
+  write(f, read(f).replace(/^spec: .*$/m, 'spec: pending'));
+  assert.match(q.next(), /^step=design-validate$/m, 'no specification yet: the review comes first');
+  assert.match(q.ui('validate').out, /full review/);
 });

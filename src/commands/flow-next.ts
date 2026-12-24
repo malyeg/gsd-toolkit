@@ -23,7 +23,7 @@ import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, reviewerReadiness, sessionProvider } from '../provider.ts';
 import { inspectReview, reviewRequired } from '../design-review.ts';
 import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
-import { gapStop, putOffItems, repairStop, uiAgreeLate } from '../ui-loop.ts';
+import { designReviewLate, gapStop, putOffItems, repairStop, uiAgreeLate } from '../ui-loop.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
@@ -670,13 +670,16 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const independent = UI === 'yes' && GATES !== 'off' && reviewRequired(pd, P);
   // the words changed after the build and nothing else is open: compared and agreed once, just before the user's yes
   const agreeLate = UI === 'yes' && uiAgreeLate(REPO, pd, P);
+  // DESIGN.md changed by the build waits for the same place, also while the build runs
+  const reviewLate = agreeLate || (independent && designReviewLate(REPO, pd, P));
   const designValidate = (): void => {
     if (!independent) return;
     const review = inspectReview(REPO, pd, P, 'validate');
     if (review.problem) emit('design-validate', `gsdt-screens validate ${N}`, `commit ${relPd}/${P}-DESIGN-REVIEW.md`, '',
+      review.late === 'design' || review.late === 'both' ? `${review.problem}. Read what changed since the review, not committed lines too: git diff "$(git log -1 -G'^inputs:' --format=%h -- ${relPd}/${P}-DESIGN-REVIEW.md)" -- .planning/design/DESIGN.md. Write the result under comparison: in ${P}-DESIGN-REVIEW.md and a finding for a line that breaks a reviewed choice, then copy the lines gsdt-screens validate ${N} prints` :
       `${review.problem}. ${partLoadText('gsdt-design', 'validate')}. Fix and retest medium or worse, then rerun validation. When only low or suggestion findings are open, stop changing the sketch: list them for the UI spec and the build, and go on.`);
   };
-  if (!agreeLate) designValidate();
+  if (!reviewLate) designValidate();
   // 4 ui-phase
   if (UI === 'yes' && !has('UI-SPEC.md')) {
     const uiNote = GATES === 'off' ? '' : `follow .planning/design/DESIGN.md and ${relPd}/${P}-LAYOUT.md (the user, the jobs under ## Tasks, the chosen sketch); add the layout: sections top to bottom, the one main focus, the main button; the words on the screens are the user's own words for the job`;
@@ -928,11 +931,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('ui-review', `/gsd-ui-review ${N}`, '', '', rvNote);
     }
   }
-  // 10b the changed words, compared and agreed once (agreeLate above)
-  if (agreeLate) {
-    designValidate();
-    agreeScreens();
-  }
+  // 10b the changed words and DESIGN.md, compared and agreed once (agreeLate, reviewLate above)
+  if (reviewLate) designValidate();
+  if (agreeLate) agreeScreens();
   // 11 ui-approve — the user sees the sheet only after the agent checked,
   // looked at, walked and reviewed the pages.
   if (lookOpen || gstep === 'ui-approve') {

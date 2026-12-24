@@ -598,7 +598,8 @@ function run(argv: string[]): number {
     case 'agree': {
       if (!isFile(SPEC_MD)) die(`no ${rel(SPEC_MD)}: there are no screens to agree yet — run /gsd-ui-phase ${N} first`);
       if (gitIgnored(repoDir, AGREED_MD)) die(`${rel(AGREED_MD)} is git-ignored: it would be lost with the worktree`);
-      const issue = designProblem();
+      // DESIGN.md changed by the build is compared after it: a yes that is due now does not wait for that
+      const issue = reviews && inspectReview(repoDir, PD, P, 'validate').late === 'design' ? '' : designProblem();
       if (issue) die(`${issue}. Run gsdt-screens validate ${N}`);
       const deviation = uiPlanDeviationProblem(PD, P);
       if (deviation) die(deviation);

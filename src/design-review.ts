@@ -2,8 +2,9 @@
 // A file captures evidence and reviewer attribution. It cannot prove independence.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { git, isFile } from './common.ts';
+import { git, isFile, phaseFileNames } from './common.ts';
 import { domainHash, domainHashFile, gitIgnored } from './domain.ts';
+import { matchingSummaries } from './roadmap.ts';
 import { uiField, uiFm, uiProbeDigest } from './ui.ts';
 
 export type ReviewKind = 'validate' | 'audit';
@@ -20,8 +21,9 @@ export interface Review {
   copyable: boolean;
   /** the evidence is complete; what is left is a finding someone has to decide or fix */
   finding: boolean;
-  /** only the comparison with a changed UI-SPEC is open: every other input, answer and finding is in order */
-  specOnly: boolean;
+  /** the design review only: what can wait until the build is verified, every other input, answer and finding in order.
+   *  spec = the comparison with a changed UI-SPEC; design = DESIGN.md, changed since the build started; both */
+  late: '' | 'spec' | 'design' | 'both';
 }
 
 export function reviewRequired(dir: string, p: string): boolean {
@@ -142,6 +144,24 @@ function storedRecord(lines: string[], pre: boolean, inputs: string): Entry[] | 
 }
 const entryKey = (e: Entry): string => e.label === 'sketch' && isPair(e.value) ? 'sketch\0' + e.value[0] : e.label;
 
+/** the phase's plans and how many of them are built. From the first one on, DESIGN.md changes because the plans say so */
+export function builtPlans(dir: string, p: string): { done: number; total: number } {
+  let names: string[] = [];
+  try {
+    names = phaseFileNames(dir);
+  } catch {
+    return { done: 0, total: 0 };
+  }
+  const plans = names.filter(x => x.startsWith(p + '-') && /^\d.*-PLAN\.md$/.test(x.slice(p.length + 1)));
+  return { done: matchingSummaries(plans, names).length, total: plans.length };
+}
+/** the record differs from the inputs in DESIGN.md and in nothing else */
+function onlyDesign(before: Entry[], now: Entry[]): boolean {
+  if (before.length !== now.length) return false;
+  const moved = now.filter((e, i) => entryKey(e) !== entryKey(before[i]!) || JSON.stringify(e.value) !== JSON.stringify(before[i]!.value));
+  return moved.length === 1 && moved[0]!.label === 'design-system';
+}
+
 /** `changed: …; added: …; removed: …; full review` — fixed words only (never a `|`). */
 function recordNames(before: Entry[], now: Entry[], fulls: number): string {
   const old = new Map(before.map(e => [entryKey(e), JSON.stringify(e.value)]));
@@ -207,8 +227,8 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     'findings:', '', '## Findings', '',
   ].join('\n');
   const rows: string[] = [];
-  const result = (problem: string, copyable = true, more: { finding?: boolean; specOnly?: boolean } = {}): Review =>
-    ({ file, problem, rows, template, inputs, record, copyable, finding: false, specOnly: false, ...more });
+  const result = (problem: string, copyable = true, more: { finding?: boolean; late?: Review['late'] } = {}): Review =>
+    ({ file, problem, rows, template, inputs, record, copyable, finding: false, late: '', ...more });
   if (!isFile(file)) return result('missing ' + path.basename(file));
   if (gitIgnored(repo, file)) return result(path.basename(file) + ' is ignored by Git');
   const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
@@ -221,6 +241,9 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   };
   const specProblem = field('spec') !== spec ? 'Check the UI specification against the reviewed design before updating spec: ' + spec : '';
   const storedInputs = field('inputs');
+  const evidence = Object.keys(prompts).find(key => !meaningful(field(key)));
+  const finding = findingsProblem(rows, field('findings'), pre);
+  const settled = pre && !evidence && !finding && spec !== 'pending' && meaningful(field('comparison'));
   if (!pre && !capture) {
     // the check holds no capture: nothing to retest against or copy; a new screen check comes first
     const stale = `stale review (the screen check recorded no capture; ${FULL}). Run gsdt-screens check ${p.replace(/^0+(?=\d)/, '')} again before updating the audit`;
@@ -234,14 +257,16 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     else {
       const stored = storedRecord(sections[0]!.split('\n').filter(l => l.startsWith('source:')), pre, storedInputs);
       const fulls = new Set(pre ? [] : sections[0]!.split('\n').filter(l => l.startsWith('full:')).map(l => l.slice(5).trim()).filter(Boolean));
+      if (stored && settled && onlyDesign(stored, snapshot) && builtPlans(dir, p).done > 0) {
+        const late = `stale review (changed: design system; the build changed it). After the build, compare only the changed lines of DESIGN.md with the reviewed design, once. Then update inputs: ${inputs}`;
+        return result(specProblem ? `${late}. ${specProblem}` : late, true, { late: specProblem ? 'both' : 'design' });
+      }
       if (stored) names = recordNames(stored, snapshot, fulls.size);
     }
     const stale = `stale review (${names || 'no per-input record; ' + FULL}). Retest changes before updating inputs: ${inputs}${pre ? '' : ' and capture: ' + capture}`;
     return result(specProblem ? `${stale}. ${specProblem}` : stale);
   }
-  const evidence = Object.keys(prompts).find(key => !meaningful(field(key)));
-  const finding = findingsProblem(rows, field('findings'), pre);
-  if (specProblem) return result(specProblem, true, { specOnly: !evidence && !finding && meaningful(field('comparison')) });
+  if (specProblem) return result(specProblem, true, { late: settled ? 'spec' : '' });
   if (evidence) return result('needs evidence for ' + evidence);
   if (pre && spec !== 'pending' && !meaningful(field('comparison'))) {
     return result('needs comparison of the UI specification with the reviewed design');

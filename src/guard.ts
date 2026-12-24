@@ -424,8 +424,10 @@ export function guard(opts: GuardOpts): GuardResult {
     block(`BLOCKED (ui_gates = strict): /${shown} ${N} needs ${what}.`, `Run: ${fix}   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`);
   if (UI_STRICT) {
     if (pdir && ['gsd-ui-phase', 'gsd-plan-phase', 'gsd-execute-phase'].includes(cmd) && reviewRequired(pdir, P)) {
-      const issue = inspectReview(dir, pdir, P, 'validate').problem;
-      if (issue) return uiBlock(issue, uiStepCmd('design-validate', N));
+      const review = inspectReview(dir, pdir, P, 'validate');
+      const issue = review.problem;
+      // DESIGN.md changed by the build is compared after it: neither the build nor a gap plan waits
+      if (issue && !(review.late === 'design' && cmd !== 'gsd-ui-phase')) return uiBlock(issue, uiStepCmd('design-validate', N));
     }
     if (cmd === 'gsd-ui-phase') {
       if (uiDesignState(dir) !== 'ok') return uiBlock('a filled .planning/design/DESIGN.md (the design system, from a style the user chose)', 'gsdt-ui design, then fill it with the user');

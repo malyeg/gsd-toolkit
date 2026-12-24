@@ -54,7 +54,7 @@ The job comes before the screen. Run `run=` when there is one (`gsdt-ui layout <
 
 ## `design-validate`
 
-Run `gsdt-screens validate <N>`. Exit 1 keeps the review open. Ask a fresh reviewer to try the sketch, then follow `gsdt-rules skill gsdt-design --part validate` to record evidence and findings. Resolve significant issues before the specification. Once drafted, compare the UI spec to the validated choices and resolve deviations before updating its fingerprint. Rerun until clean, then commit the record. Preserve earlier findings on refresh.
+Run `gsdt-screens validate <N>`. Exit 1 keeps the review open. Ask a fresh reviewer to try the sketch, then follow `gsdt-rules skill gsdt-design --part validate` to record evidence and findings. Resolve significant issues before the specification. Once drafted, compare the UI spec to the validated choices and resolve deviations before updating its fingerprint. Rerun until clean, then commit the record. Preserve earlier findings on refresh. When `note=` says the build changed `DESIGN.md`: no fresh reviewer and no sketch, compare only its changed lines and record the result.
 
 ## `ui-phase`
 
