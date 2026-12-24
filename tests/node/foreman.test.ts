@@ -251,6 +251,17 @@ it('foreman_check: the job is told of it, asks for it and gets its output; elsew
   assert.doesNotMatch(ask('replan'), /gsdt-foreman check/);
 });
 
+it('planner = gsdt: the replan is gsdt-plan itself, with the ids for the questions and a read-only Claude', async (w) => {
+  w.conf('planner = gsdt');
+  await answered(w);
+  const ask = w.calls().find((c) => c.kind === 'prepare')?.ask ?? '';
+  assert.match(ask, /gsdt-plan 1 --findings[\s\S]*F1/);
+  const r = await w.run('1', '--no-wait'); // the stub is no planner: gsdt-plan says so, and nothing was built
+  assert.doesNotMatch(r.out + r.err, /part 1 does not run that yet/);
+  assert.match(r.out, /replan: (failed|blocked)/);
+  assert.equal(kinds(w).filter((k) => k === 'execute' || k === 'replan').length, 0);
+});
+
 it('a question inside a job stops the phase, and its answer goes to the next job', async (w) => {
   await answered(w);
   w.ways({ replan: 'question' });

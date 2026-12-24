@@ -3,6 +3,8 @@
 // Tests: tests/ts/p22-foreman.test.ts.
 
 /** a try that left step, note and phase files as they were, and all tries of one step */
+import type { Answer, Question } from './questions.ts';
+
 export const LIMITS = { same: 3, tries: 8 };
 
 export type Facts = {
@@ -33,4 +35,30 @@ export function decide(f: Facts): Next {
   if (f.tries >= LIMITS.tries) return { do: 'stuck', why: `${f.tries} tries of ${f.step}` };
   if (needsYes && !f.answered) return { do: 'prepare', why: 'the findings are checked and the questions written' };
   return f.step === 'review' ? { do: 'review', why: 'no review of these plans yet' } : { do: 'job', why: '' };
+}
+
+/** The owner's answers for gsdt-plan, finding by finding: `--decline` leaves one out, `--owner` says how. */
+export function planWords(told: { q: Question; a: Answer | null }[]): string[] {
+  const out = new Map<string, string[]>();
+  for (const { q, a } of told) {
+    if (a === null) continue;
+    const o = q.options[a.choice - 1];
+    for (const id of q.findings ?? []) {
+      if (!/^F\d+$/.test(id)) continue;
+      const no = o?.leaves_out?.includes(id) === true;
+      out.set(id, [no ? '--decline' : '--owner', `${id}: ${no || o === undefined ? a.words : `${o.label}: ${o.effect}`}`.replace(/\s+/g, ' ')]);
+    }
+  }
+  return [...out.values()].flat();
+}
+
+/** How gsdt-plan ended, as a job says it. 3 = the plans are written, and the step is open still. */
+export function planEnd(code: number | null, text: string, record: unknown, now = Date.now()): { result: string; said: string; until: number; cost: number | null; tokens: number | null } {
+  const t = (record as { totals?: { cost_usd?: unknown; tokens?: Record<string, unknown> } | null } | null)?.totals;
+  const tokens = Object.values(t?.tokens ?? {});
+  return {
+    result: code === 0 ? 'moved_on' : code === 3 ? 'blocked' : 'failed', said: text.trim().slice(-1500),
+    until: code !== 0 && /hit your .*limit|usage limit/i.test(text) ? now + 15 * 60_000 : 0,
+    cost: typeof t?.cost_usd === 'number' ? t.cost_usd : null, tokens: tokens.length > 0 && tokens.every((x) => typeof x === 'number') ? (tokens as number[]).reduce((s, x) => s + x, 0) : null,
+  };
 }

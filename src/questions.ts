@@ -9,8 +9,8 @@ import path from 'node:path';
 import { sessionsDir } from './sessions.ts';
 import { normalizePath } from './spawn.ts';
 
-export type Option = { label: string; effect: string };
-export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number };
+export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[] };
+export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[] };
 export type Question = Ask & { id: string };
 /** the questions of one step, saved together: never half of them */
 export type QuestionSet = { id: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; /** aboutHash when asked */ about: string; asked: string; questions: Question[] };

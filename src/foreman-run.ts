@@ -10,7 +10,7 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isFile, lf, phaseDir } from './common.ts';
-import { decide } from './foreman.ts';
+import { decide, planEnd, planWords } from './foreman.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { boxProblem } from './foreman-check.ts';
@@ -20,7 +20,7 @@ import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, answerOf, answersOf, closeSet, openSet, publish, readJson, saveQuestions, sets, stateDir, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
-import { WIN, normalizePath, spawnSyncX } from './spawn.ts';
+import { selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
 import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter, writerLives, writerWords } from './writer-lock.ts';
 
 export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[] };
@@ -35,7 +35,7 @@ const FORM = {
   type: 'object', additionalProperties: false, required: ['result', 'said', 'questions'],
   properties: {
     result: { type: 'string', enum: ['moved_on', 'question', 'blocked', 'failed'] }, said: { type: 'string' },
-    questions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'options', 'recommended'], properties: { text: { type: 'string' }, recommended: { type: 'integer' }, options: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'effect'], properties: { label: { type: 'string' }, effect: { type: 'string' } } } } } } },
+    questions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'options', 'recommended'], properties: { findings: { type: 'array', items: { type: 'string' } }, text: { type: 'string' }, recommended: { type: 'integer' }, options: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'effect'], properties: { label: { type: 'string' }, effect: { type: 'string' }, leaves_out: { type: 'array', items: { type: 'string' } } } } } } } },
   },
 };
 const minutes = (key: string, main: string, d: number): number => { const n = Number(confGet(main, key)); return (Number.isFinite(n) && n > 0 ? n : d) * 60_000; };
@@ -135,8 +135,9 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const f = flowNext([n, '--repo', top], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top);
       if (f.rc !== 0) halt(chomp(f.stderr) || 'gsdt-flow-next could not say the next step');
       const step = /^step=(\S+)/m.exec(f.stdout)?.[1] ?? '';
-      const program = /^run=\s*["']?(gsdt-[a-z-]+)/m.exec(f.stdout)?.[1];
-      if (['replan', 'execute'].includes(step) && program !== undefined) halt(`the step ${step} is the program ${program}, which starts an AI of its own: part 1 does not run that yet. Run it by hand, then start again`);
+      const program = /^run=\s*["']?(gsdt-[a-z-]+)([^\n]*)/m.exec(f.stdout);
+      const planner = step === 'replan' && program?.[1] === 'gsdt-plan' ? (program[2] as string).trim().split(/\s+/) : null;
+      if (['replan', 'execute'].includes(step) && program !== null && planner === null) halt(`the step ${step} is the program ${program[1]}, which the foreman does not run yet. Run it by hand, then start again`);
       const review = isFile(`${pd}/${p}-REVIEWS.md`) ? createHash('sha256').update(readFileSync(`${pd}/${p}-REVIEWS.md`)).digest('hex') : '';
       const about = aboutHash(pd);
       if (!isFile(`${dir}/first.json`)) publish(`${dir}/first.json`, { review, about, hand: step === 'execute' && foldedByHand() });
@@ -185,7 +186,21 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const extra = sets(dir).filter((s) => s.step.startsWith('job-') && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) })))
         .concat(sets(dir).filter((s) => s.step === `stuck-${step}` && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) }))).filter(({ a }) => a?.choice === 0));
       const told = [...(now === null ? [] : now.answers.map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) }))), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}\n  The owner's answer: ${a.words}`]));
-      await job(kind, step, { cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(FORM)], env, input: prompt(kind, told, check !== undefined && kind === 'execute' ? check.cmd : ''), ...(check !== undefined && kind === 'execute' ? { check } : {}) }, '', about);
+      if (kind === 'replan' && planner !== null) {
+        const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
+        const mine = (now?.answers ?? []).flatMap((a) => sets(dir).flatMap((s) => s.questions).filter((q) => q.id === a.id).map((q) => ({ q, a })));
+        const [cmd, args] = selfArgv('plan', [...planner, ...planWords(mine), ...(model === '' ? [] : ['--model', model]), '--record', record]);
+        await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '' }, record, about);
+        continue;
+      }
+      let ids = '';
+      if (kind === 'prepare' && planner !== null) {
+        const [cmd, args] = selfArgv('plan', [n, '--findings']);
+        const r = spawnSyncX(cmd, args, { cwd: top, env, encoding: 'utf8', timeout: 60_000 });
+        if (r.status !== 0) halt(`gsdt-plan cannot list the findings: ${chomp(r.stderr)}`);
+        ids = `\n\nThe findings have ids (gsdt-plan ${n} --findings):\n${r.stdout.trim()}\nName in "findings" of each question the ids it is about, and in "leaves_out" of an option the ids this choice leaves out of the plan. Each id belongs to one question, a wrong finding too: the recommended option leaves it out.`;
+      }
+      await job(kind, step, { cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(FORM)], env, input: prompt(kind, told, check !== undefined && kind === 'execute' ? check.cmd : '') + ids, ...(check !== undefined && kind === 'execute' ? { check } : {}) }, '', about);
     }
   }
 
@@ -320,6 +335,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const caught = [...ownerFilesChanged(was.owner, ownerFiles(top)).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
     let result = form?.result ?? 'failed', said = form?.said ?? String(last?.result ?? end.why), until = limitOf(ev);
     if (was.kind === 'review' && caught.length === 0) [result, said, until] = reviewEnd(was, end, jd);
+    const plan = was.kind === 'replan' && was.run !== '' ? planEnd(end.code, isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : end.why, readJson(was.run)) : null;
+    if (plan !== null) ({ result, said, until } = plan);
     if (until > 0) result = 'usage limit';
     const asks = caught.length === 0 && until === 0 ? (form?.questions ?? []) : [];
     let asked = false;
@@ -331,7 +348,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       if (!sets(dir).some((s) => s.step === `job-${id}`)) save(`job-${id}`, asks);
       asked = true;
     }
-    const moved = asked || mark() !== was.mark;
+    const moved = asked || (mark() !== was.mark && !(plan !== null && result === 'blocked'));
     const given = readJson<Answered>(givenFile);
     if (was.kind === 'replan' && given !== null && given.about === was.about && caught.length === 0 && end.about !== '') {
       const { about } = end; // as the job left them, not as somebody changed them since
@@ -339,7 +356,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     }
     const u = (last?.usage ?? null) as Record<string, unknown> | null;
     const tokens = u === null ? null : ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'].reduce((t, k) => t + (Number(u[k]) || 0), 0);
-    const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, limitUntil: until, cost: typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens, helpers: end.helpers, left: end.left, caught };
+    const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, limitUntil: until, cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
     publish(`${jd}/record.json`, rec);
     for (const x of [...refs.note, ...far.note]) say(`• ${x}`);
     say(`  ${was.kind}: ${result}, ${mins(rec.ms)}${end.how === 'ended' ? '' : ` (${end.how})`}${end.helpers > 0 ? `, ${end.helpers} helper(s) had to be ended` : ''}`);

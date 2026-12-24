@@ -1104,7 +1104,8 @@ export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: 
  * limit the program and what it started are killed. `data` is null when there is no usable answer.
  */
 export function askClaude(o: AiAsk, onChild: (kill: (() => void) | null) => void = () => {}): Promise<{ run: AiRun; data: unknown; seen: Seen | null }> {
-  const args = ['-p', '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--disable-slash-commands', '--permission-prompts', 'none', '--settings', '{"disableAllHooks":true}',
+  const args = ['-p', '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--disable-slash-commands', '--permission-prompts', 'none', '--settings', process.env.GSDT_CLAUDE_SETTINGS || '{"disableAllHooks":true}', // the foreman's: hooks off, and the secret files refused
+   
     '--output-format', 'json', '--json-schema', JSON.stringify(o.schema), ...(o.model !== '' ? ['--model', o.model] : []), ...(o.resume !== '' ? ['--resume', o.resume] : [])];
   const t0 = Date.now();
   const run: AiRun = { role: o.role, started: new Date(t0).toISOString(), seconds: 0, session: 'unknown', model_asked: o.model === '' ? 'default' : o.model, models: 'unknown', tokens: 'unknown', cost_usd: 'unknown', turns: 'unknown', result: 'error', reason: '', problems: [] };

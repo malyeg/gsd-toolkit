@@ -10,7 +10,7 @@ import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir,
 import type { Question } from '../../src/questions.ts';
 import { cleanEnv, jobSettings, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { decide } from '../../src/foreman.ts';
+import { decide, planEnd, planWords } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -723,4 +723,22 @@ test('gsdt-foreman check without the key says so', async () => {
   const r = await askCheck([], {});
   assert.equal(r.code, 64);
   assert.match(r.text, /foreman_check/);
+});
+
+// ── gsdt-plan as the job's program ──
+test('planWords: the answer goes to gsdt-plan by finding: left out, or how the owner wants it', () => {
+  const q = { id: 'q1', text: 'Fold in?', findings: ['F1', 'F2', 'F3'], recommended: 1, options: [{ label: 'All', effect: 'three tests more' }, { label: 'Only F1', effect: 'the rest stays', leaves_out: ['F2', 'F3'] }] };
+  const a = (choice: number, words: string) => [{ q, a: { id: 'q1', choice, words, at: '', from: 'chat' } }];
+  assert.deepEqual(planWords(a(1, 'All')), ['--owner', 'F1: All: three tests more', '--owner', 'F2: All: three tests more', '--owner', 'F3: All: three tests more']);
+  assert.deepEqual(planWords(a(2, 'Only F1')), ['--owner', 'F1: Only F1: the rest stays', '--decline', 'F2: Only F1', '--decline', 'F3: Only F1']);
+  assert.deepEqual(planWords([{ q: { ...q, findings: ['F2', '--dry-run', 'F2'] }, a: { id: 'q1', choice: 0, words: 'yes,\n but short', at: '', from: 'chat' } }]), ['--owner', 'F2: yes, but short'], 'ids only, once each, on one line');
+  assert.deepEqual(planWords([{ q: { ...q, findings: undefined }, a: null }]), []);
+});
+
+test('planEnd: what an exit of gsdt-plan means for the phase', () => {
+  const rec = { totals: { cost_usd: 1.5, tokens: { input: 1, output: 2, cache_read: 3, cache_write: 4 } } };
+  assert.deepEqual(planEnd(0, 'planned', rec, 1000), { result: 'moved_on', said: 'planned', until: 0, cost: 1.5, tokens: 10 });
+  assert.equal(planEnd(1, 'no plan for phase 1: x', rec, 1000).result, 'failed');
+  assert.equal(planEnd(3, 'still replan', rec, 1000).result, 'blocked', 'the owner is asked at once');
+  assert.deepEqual(planEnd(1, "You've hit your weekly limit", null, 1000), { result: 'failed', said: "You've hit your weekly limit", until: 901_000, cost: null, tokens: null });
 });
