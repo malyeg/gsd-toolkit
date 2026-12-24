@@ -7,7 +7,7 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
-## Unreleased
+## 0.43.0
 
 - **`planner = gsdt` in `.gsd.conf`: `gsdt-flow` plans with our own planner.**
   The plan and folding in its review then run `gsdt-plan`; everything else stays.
