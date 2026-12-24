@@ -39,6 +39,8 @@ if(w==='round'){say({type:'result',is_error:false,structured_output:{result:'que
 if(w==='addplan'){fs.writeFileSync(pd+'01-02-PLAN.md','---\\nphase: 01\\nplan: 02\\ngap_closure: true\\n---\\n# gap\\n');git('add .');git('commit -qm gap')}
 if(w==='toofar'){fs.writeFileSync(pd+'01-UI-AGREED.md','by: me\\n')}
 if(w==='decline'){fs.writeFileSync(pd+'01-FINDINGS.md','# Findings\\n\\n## Plan review \u2014 a986f5c\\n- plan F1: declined \u2014 owner: "leave it"\\n');git('add .planning');git('commit -qm findings')}
+if(w==='lower'){const b=pd+'01-BRIEFING.md';fs.writeFileSync(b,fs.readFileSync(b,'utf8').replace('level: full','level: targeted'));git('commit -qam lower')}
+if(w==='nobrief'){git('rm -q '+pd+'01-BRIEFING.md');git('commit -qm nobrief')}
 if(w==='spec'){fs.writeFileSync(pd+'01-SPEC.md','# mine\\n');git('add .planning');git('commit -qm spec')}
 if(w==='folder'){fs.mkdirSync('.planning/phases/01-a',{recursive:true});fs.writeFileSync('.planning/phases/01-a/x.md','x')}
 if(w==='question'||w==='toofar'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});process.exit(0)}
@@ -351,6 +353,43 @@ it('a question before the plan is about its files: changed while the owner was a
   const n = kinds(w).length, three = await w.run('1', '--no-wait', '--seen', '002-approve');
   assert.doesNotMatch(three.out, /Which colour/, three.err);
   assert.ok(kinds(w).length > n, 'the job runs again on what is there now');
+});
+
+it('a job that makes the study smaller, or takes it away, stops the run: both would skip a yes', async (w) => {
+  const pd = sheetDone(w);
+  writeFileSync(`${pd}/01-BRIEFING.md`, 'level: full\n\n## The ask\n\nx\n');
+  writeFileSync(`${pd}/01-GAP-REVIEW.md`, `${readFileSync(`${pd}/01-GAP-REVIEW.md`, 'utf8').replace(/^second:.*\n/m, '')}`);
+  w.git(w.wt, 'commit', '-qam', 'a full phase');
+  w.ways({ gap: 'lower' });
+  assert.match((await w.run('1', '--no-wait')).err, /01-BRIEFING\.md.*full/);
+  w.git(w.wt, 'revert', '--no-edit', 'HEAD');
+  w.ways({ gap: 'nobrief' });
+  assert.match((await w.run('1', '--no-wait', '--seen', '001-gap-review')).err, /01-BRIEFING\.md/);
+});
+
+it('an answer counts only for the folder it was asked in, and a phase has one folder', async (w) => {
+  const pd = sheetDone(w);
+  const id = allIds((await w.run('1', '--no-wait')).out)[0] as string;
+  await w.run('answer', id, '1');
+  const other = `${w.wt}/.planning/phases/01-a`;
+  w.git(w.wt, 'mv', pd, other);
+  writeFileSync(`${other}/01-REQS-DRAFT.md`, '# Requirements\n\n1. **Other**: not what the owner read.\n');
+  mkdirSync(pd);
+  for (const f of ['01-REQS-DRAFT.md', '01-REQS-SHEET.md']) writeFileSync(`${pd}/${f}`, w.git(w.wt, 'show', `HEAD:.planning/phases/01-x/${f}`) + '\n');
+  assert.match((await w.run('1', '--no-wait')).err, /01-a.*01-x|01-x.*01-a/);
+  rmSync(pd, { recursive: true });
+  await w.run('1', '--no-wait');
+  assert.ok(!existsSync(`${other}/01-SPEC.md`));
+});
+
+it('a phase folder is never made through a link', async (w) => {
+  early(w);
+  w.git(w.wt, 'rm', '-rq', '.planning/phases');
+  w.git(w.wt, 'commit', '-qm', 'no folder');
+  mkdirSync(`${w.root}/else`);
+  symlinkSync(`${w.root}/else`, `${w.wt}/.planning/phases`);
+  assert.match((await w.run('1', '--no-wait')).err, /phases is a link/);
+  assert.deepEqual(readdirSync(`${w.root}/else`), []);
 });
 
 it('a phase that is only in the roadmap starts too, and Codex reviews when no reviewer is named', async (w) => {

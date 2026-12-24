@@ -703,6 +703,19 @@ test('the reviewer reads the worktree and not the secrets, has no network and no
 
 const facts = (o: Partial<Facts>): Facts => ({ step: 'execute', review: 'hash', asked: false, answered: true, handBefore: false, same: 0, tries: 0, ...o });
 
+test('aboutHash: the file that a command would read, whatever its spelling, and a path outside the folder', () => {
+  const pd = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-about-')));
+  try {
+    const at = (): string => aboutHash(pd, ['01-REQS-DRAFT.md', '../x.md']);
+    writeFileSync(`${pd}/01-reqs-draft.md`, 'a');
+    const same = existsSync(`${pd}/01-REQS-DRAFT.md`), one = at(); // true where small letters are the same file
+    writeFileSync(`${pd}/01-reqs-draft.md`, 'b');
+    assert.equal(at() !== one, same);
+  } finally {
+    rmSync(pd, { recursive: true, force: true });
+  }
+});
+
 test('leftWords: what is left as it is, one short line each, never a row of a table; the whole of it stays named', () => {
   const off = ['T2 375 E6: The name can be emptied, but a group stays; no way to delete it; outside: older than phase 8; to-do: .planning/todos/pending/a.md', 'T2 1440 E7: No warning; outside: older; to-do: .planning/todos/pending/a.md',
     '/rooms 375 R3: The list jumps; outside: older; to-do: .planning/todos/pending/a.md', 'UX-2 | high | Rooms | open it | seen twice | The guest pays twice | ask once | later | to-do: .planning/todos/pending/b.md'];
@@ -758,10 +771,15 @@ test('ownerFiles: a "declined" in the findings file needs an answer of the owner
   try {
     mkdirSync(path.dirname(f), { recursive: true });
     spawnSync('git', ['init', '-q'], { cwd: root });
-    const said = [{ id: 'F1', words: 'No', no: true }, { id: 'F2', words: 'Yes: the plan gets a test', no: false }, { id: 'IN-02', words: 'leave it  for later', no: null }];
-    const caught = (l: string): boolean => { rmSync(f, { force: true }); const before = ownerFiles(root); writeFileSync(f, `# Findings\n\n## Plan review — a986f5c\n${l}\n`); return ownerFilesChanged(before, ownerFiles(root, [], said)).length > 0; };
-    for (const l of ['- plan F3: fixed — task 1.2 tests zero', '- plan F3: wrong — refused already', '- plan F1: declined — owner: "No"', '- plan F2: fixed — task 1: x (owner: "Yes: the plan gets a test")', '- code IN-02: declined — owner: "leave it for later"']) assert.equal(caught(l), false, l);
-    for (const l of ['- plan F3: declined — owner: "No"', '- plan F1: declined — owner: "No, never"', '- plan F1: declined', '- plan F2: declined — owner: "Yes: the plan gets a test"', '- code IN-03: declined — owner: "leave it for later"', '- plan F3: fixed — x (owner: "do it")']) assert.equal(caught(l), true, l);
+    const said = [{ kind: 'plan', sha: 'a986f5c1', id: 'F1', words: 'No' }, { kind: 'code', sha: '818f76b2', id: 'IN-02', words: 'leave it  for later' }] as const;
+    const caught = (l: string, head = '## Plan review — a986f5c', was = ''): boolean => { writeFileSync(f, was); const before = ownerFiles(root); writeFileSync(f, `# Findings\n\n${head}\n${l}\n`); return ownerFilesChanged(before, ownerFiles(root, [], [...said])).length > 0; };
+    const code = '## Code review — 818f76b';
+    for (const l of ['- plan F3: fixed — task 1.2 tests zero', '- plan F3: wrong — refused already', '- plan F1: declined — owner: "No"', '- plan F1: declined — owner: No.']) assert.equal(caught(l), false, l);
+    for (const l of ['- code IN-02: declined — owner: "leave it for later"', '- code IN-02: declined — owner: "leave it for later".']) assert.equal(caught(l, code), false, l);
+    for (const l of ['- plan F3: declined — owner: "No"', '- plan F1: declined — owner: "No, never"', '- plan F1: declined', '- code IN-03: declined — owner: "leave it for later"']) assert.equal(caught(l), true, l);
+    assert.equal(caught('- plan F1: declined — owner: "No"', '## Plan review — bbbbbbb'), true, 'said about another review');
+    const old = '# Findings\n\n## Plan review — ccccccc\n- plan F1: declined — owner: "No"\n';
+    assert.equal(caught('- plan F1: declined — owner: "No"', '## Plan review — bbbbbbb', old), true, 'an old line under a new heading');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
