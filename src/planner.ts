@@ -8,9 +8,10 @@
 // steps, git, gsd-core and what is written where. Tests: tests/ts/p21-planner.test.ts.
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { startProgram } from './ai-run.ts';
 import { chomp, eolOf, git, lf, toEol } from './common.ts';
 import { specExamples } from './domain.ts';
-import { normalizePath, spawnX } from './spawn.ts';
+import { normalizePath } from './spawn.ts';
 
 // ── the plan as data ────────────────────────────────────────────────────────
 
@@ -1100,68 +1101,45 @@ export function askClaude(o: AiAsk, onChild: (kill: (() => void) | null) => void
     '--output-format', 'json', '--json-schema', JSON.stringify(o.schema), ...(o.model !== '' ? ['--model', o.model] : []), ...(o.resume !== '' ? ['--resume', o.resume] : [])];
   const t0 = Date.now();
   const run: AiRun = { role: o.role, started: new Date(t0).toISOString(), seconds: 0, session: 'unknown', model_asked: o.model === '' ? 'default' : o.model, models: 'unknown', tokens: 'unknown', cost_usd: 'unknown', turns: 'unknown', result: 'error', reason: '', problems: [] };
-  return new Promise((resolve) => {
-    const group = process.platform !== 'win32';
-    const child = spawnX('claude', args, { cwd: o.cwd, detached: group, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } });
-    let out = '', errText = '', timedOut = false, stopped = false, finished = false;
-    const signal = (s: NodeJS.Signals): void => {
-      try {
-        if (group && child.pid !== undefined) process.kill(-child.pid, s);
-        else child.kill(s);
-      } catch {
-        // already gone
-      }
-    };
-    let hard: NodeJS.Timeout | undefined;
-    const kill = (): void => {
-      signal('SIGTERM');
-      hard ??= setTimeout(() => signal('SIGKILL'), 3000);
-    };
-    onChild(() => { stopped = true; signal('SIGKILL'); });
-    const timer = setTimeout(() => { timedOut = true; kill(); }, o.timeoutMs);
-    const end = (code: number | null, why = ''): void => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timer);
-      if (hard !== undefined) clearTimeout(hard);
-      onChild(null);
-      run.seconds = Math.round((Date.now() - t0) / 100) / 10;
-      if (timedOut || stopped) {
-        run.result = timedOut ? 'timeout' : 'stopped';
-        run.reason = timedOut ? `it ran past the limit of ${Math.round((o.timeoutMs / 60_000) * 100) / 100} minutes and was killed` : 'stopped';
-        return resolve({ run, data: null, seen: o.seen });
-      }
-      let r: Record<string, unknown> | null = null;
-      try {
-        const j: unknown = JSON.parse(out);
-        const last: unknown = Array.isArray(j) ? j.at(-1) : j;
-        if (last !== null && typeof last === 'object') r = last as Record<string, unknown>;
-      } catch {
-        // not JSON: its words are the reason
-      }
-      if (r === null) {
-        run.reason = why || `claude ended with ${code ?? 'a signal'} and no JSON: ${flat(errText || out).slice(0, 600) || 'it said nothing'}`;
-        return resolve({ run, data: null, seen: o.seen });
-      }
-      const u = usageOf(r, o.seen);
-      Object.assign(run, { tokens: u.tokens, cost_usd: u.cost_usd, models: u.models });
-      if (typeof r.session_id === 'string') run.session = r.session_id;
-      if (typeof r.num_turns === 'number') run.turns = r.num_turns;
-      const data = r.structured_output ?? null;
-      if (r.is_error === true || code !== 0 || data === null) {
-        run.reason = flat(`claude: ${typeof r.subtype === 'string' ? r.subtype : `exit ${code}`}${typeof r.result === 'string' && r.result !== '' ? `: ${r.result}` : data === null ? ': no answer in the asked form' : ''}`).slice(0, 600);
-        return resolve({ run, data: null, seen: u.seen });
-      }
-      run.result = 'ok';
-      resolve({ run, data, seen: u.seen });
-    };
-    child.stdout?.setEncoding('utf8').on('data', (s: string) => { out += s; });
-    child.stderr?.setEncoding('utf8').on('data', (s: string) => { errText += s; });
-    child.on('error', (e: NodeJS.ErrnoException) => end(null, e.code === 'ENOENT' ? 'the claude program is not on PATH' : `claude could not start: ${e.message}`));
-    child.on('close', (code) => end(code));
-    child.stdin?.on('error', () => { /* it ended before it read the prompt: its exit says why */ });
-    // claude reads a file named "@path" into the prompt; what a run sees is what it was given and what it opens
-    child.stdin?.end(o.prompt.replace(/(^|\s)@(?=[~./])/g, '$1'));
+  let out = '', errText = '';
+  // claude reads a file named "@path" into the prompt; what a run sees is what it was given and what it opens
+  const program = startProgram({
+    cmd: 'claude', args, cwd: o.cwd, env: { ...process.env, CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, timeoutMs: o.timeoutMs,
+    input: o.prompt.replace(/(^|\s)@(?=[~./])/g, '$1'), onOut: (s) => { out += s; }, onErr: (s) => { errText += s; },
+  });
+  onChild(program.stop);
+  return program.done.then((end) => {
+    onChild(null);
+    run.seconds = Math.round(end.ms / 100) / 10;
+    if (end.timedOut || end.stopped) {
+      run.result = end.timedOut ? 'timeout' : 'stopped';
+      run.reason = end.timedOut ? `it ran past the limit of ${Math.round((o.timeoutMs / 60_000) * 100) / 100} minutes and was killed` : 'stopped';
+      return { run, data: null, seen: o.seen };
+    }
+    let r: Record<string, unknown> | null = null;
+    try {
+      const j: unknown = JSON.parse(out);
+      const last: unknown = Array.isArray(j) ? j.at(-1) : j;
+      if (last !== null && typeof last === 'object') r = last as Record<string, unknown>;
+    } catch {
+      // not JSON: its words are the reason
+    }
+    if (r === null) {
+      const why = end.startError === '' ? '' : end.startError.startsWith('ENOENT') ? 'the claude program is not on PATH' : `claude could not start: ${end.startError}`;
+      run.reason = why || `claude ended with ${end.code ?? 'a signal'} and no JSON: ${flat(errText || out).slice(0, 600) || 'it said nothing'}`;
+      return { run, data: null, seen: o.seen };
+    }
+    const u = usageOf(r, o.seen);
+    Object.assign(run, { tokens: u.tokens, cost_usd: u.cost_usd, models: u.models });
+    if (typeof r.session_id === 'string') run.session = r.session_id;
+    if (typeof r.num_turns === 'number') run.turns = r.num_turns;
+    const data = r.structured_output ?? null;
+    if (r.is_error === true || end.code !== 0 || data === null) {
+      run.reason = flat(`claude: ${typeof r.subtype === 'string' ? r.subtype : `exit ${end.code}`}${typeof r.result === 'string' && r.result !== '' ? `: ${r.result}` : data === null ? ': no answer in the asked form' : ''}`).slice(0, 600);
+      return { run, data: null, seen: u.seen };
+    }
+    run.result = 'ok';
+    return { run, data, seen: u.seen };
   });
 }
 

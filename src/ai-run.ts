@@ -1,0 +1,136 @@
+// src/ai-run.ts — start a program (an AI) in a group of its own, hold it to a time limit, and end it with
+// everything it started. Used by gsdt-plan (src/planner.ts askClaude) and gsdt-foreman. It knows nothing of
+// phases or prompts. Tests: tests/ts/p22-foreman.test.ts, tests/ts/p21-planner.test.ts.
+import { closeSync, openSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { WIN, spawnSyncX, spawnX } from './spawn.ts';
+
+export type ProgramAsk = {
+  cmd: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; input: string; timeoutMs: number;
+  /** after the polite signal, this long until the hard one (default 3 s) */
+  hardMs?: number;
+  onOut?: (s: string) => void; onErr?: (s: string) => void;
+  /** both outputs go to this file (appended): the program can then outlive the one that started it */
+  outFile?: string;
+};
+/** how it ended; startError = it never ran (`ENOENT: …`), '' otherwise */
+export type ProgramEnd = { code: number | null; timedOut: boolean; stopped: boolean; startError: string; ms: number };
+export type Program = { pid: number; done: Promise<ProgramEnd>; stop: () => void };
+
+export function startProgram(o: ProgramAsk): Program {
+  const t0 = Date.now();
+  const fd = o.outFile === undefined ? null : openSync(o.outFile, 'a', 0o600);
+  const child = spawnX(o.cmd, o.args, { cwd: o.cwd, detached: !WIN, stdio: ['pipe', fd ?? 'pipe', fd ?? 'pipe'], env: o.env });
+  if (fd !== null) closeSync(fd);
+  let timedOut = false, stopped = false, finished = false;
+  const signal = (s: NodeJS.Signals): void => {
+    try {
+      if (!WIN && child.pid !== undefined) process.kill(-child.pid, s);
+      else child.kill(s);
+    } catch {
+      // already gone
+    }
+  };
+  let hard: NodeJS.Timeout | undefined;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    signal('SIGTERM');
+    hard = setTimeout(() => signal('SIGKILL'), o.hardMs ?? 3000);
+  }, o.timeoutMs);
+  const done = new Promise<ProgramEnd>((resolve) => {
+    const end = (code: number | null, startError = ''): void => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      if (hard !== undefined) clearTimeout(hard);
+      resolve({ code, timedOut, stopped, startError, ms: Date.now() - t0 });
+    };
+    child.on('error', (e: NodeJS.ErrnoException) => end(null, `${e.code ?? 'error'}: ${e.message}`));
+    child.on('close', (code) => end(code));
+  });
+  child.stdout?.setEncoding('utf8').on('data', (s: string) => o.onOut?.(s));
+  child.stderr?.setEncoding('utf8').on('data', (s: string) => o.onErr?.(s));
+  child.stdin?.on('error', () => { /* it ended before it read the input: its exit says why */ });
+  child.stdin?.end(o.input);
+  return { pid: child.pid ?? 0, done, stop: () => { stopped = true; signal('SIGKILL'); } };
+}
+
+// ── who came from it ────────────────────────────────────────────────────────
+
+/** A process id is used again after a while: only with its start time does it name one process. */
+export type Proc = { pid: number; start: string };
+export type PsRow = Proc & { ppid: number; pgid: number };
+
+export function parsePs(text: string): PsRow[] {
+  return text.split('\n').flatMap((l) => {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S.*?)\s*$/.exec(l);
+    return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), start: m[4] as string }] : [];
+  });
+}
+
+/** Every process here, or null when it cannot be told (Windows, no `ps`). */
+export function psTable(): PsRow[] | null {
+  if (WIN) return null;
+  const r = spawnSyncX('ps', ['-axo', 'pid=,ppid=,pgid=,lstart='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, maxBuffer: 1 << 26 });
+  return r.error || r.status !== 0 ? null : parsePs(r.stdout);
+}
+
+export function childrenOf(rows: PsRow[], root: number): PsRow[] {
+  const known = new Set([root]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const r of rows) if (!known.has(r.pid) && (known.has(r.ppid) || r.pgid === root)) grew = known.add(r.pid) !== undefined;
+  }
+  return rows.filter((r) => r.pid !== root && known.has(r.pid));
+}
+
+/** This process with its start time; null = not there, or it cannot be told. */
+export function procOf(pid: number, rows: PsRow[] | null = psTable()): Proc | null {
+  const r = rows?.find((x) => x.pid === pid);
+  return r === undefined ? null : { pid: r.pid, start: r.start };
+}
+
+/** Is it the same process, and does it live? */
+export const procAlive = (p: Proc, rows: PsRow[] | null = psTable()): boolean => rows?.some((r) => r.pid === p.pid && r.start === p.start) ?? false;
+
+/** Remembers everything seen coming from a program, so a helper that left its group and lost its parent is still known. */
+export class Tracker {
+  root: number;
+  seen = new Map<number, Proc>();
+  constructor(root: number) {
+    this.root = root;
+  }
+  look(rows: PsRow[] | null = psTable()): void {
+    if (rows === null) return;
+    const roots = [this.root, ...[...this.seen.values()].filter((p) => procAlive(p, rows)).map((p) => p.pid)];
+    for (const root of roots) for (const r of childrenOf(rows, root)) this.seen.set(r.pid, { pid: r.pid, start: r.start });
+  }
+  /** those seen that still live (the program itself is not among them) */
+  living(rows: PsRow[] | null = psTable()): Proc[] {
+    return [...this.seen.values()].filter((p) => procAlive(p, rows));
+  }
+}
+
+/** End these: politely, then after `hardMs` for good. Only a process with the same start time is touched. */
+export async function endProcs(procs: Proc[], hardMs = 10_000): Promise<void> {
+  const send = (s: NodeJS.Signals): Proc[] => {
+    const rows = psTable();
+    const left = procs.filter((p) => procAlive(p, rows));
+    for (const p of left) {
+      try {
+        process.kill(p.pid, s);
+      } catch {
+        // gone meanwhile
+      }
+    }
+    return left;
+  };
+  if (send('SIGTERM').length === 0) return;
+  for (const until = Date.now() + hardMs; Date.now() < until; ) {
+    await sleep(100);
+    const rows = psTable();
+    if (!procs.some((p) => procAlive(p, rows))) return;
+  }
+  send('SIGKILL');
+  await sleep(100);
+}
