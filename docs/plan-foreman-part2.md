@@ -111,14 +111,14 @@ Done, with tests: the list of tools a job may ask for (`src/foreman-tools.ts`, `
 tool`), which late steps the foreman does (`LATE`, `decide`), `foreman_until = execute` (stops after
 the build, as part 1).
 
-Written, no end-to-end test yet: the question about the screens and `mend` (the owner's
+Tested end to end with stubs (`the screens:` in tests/node/foreman.test.ts): yes, no in words,
+old pictures, a crash before the commit. The question about the screens and `mend` (the owner's
 words when something is wrong), `RECORDS` and `recordYes` (code writes down an answered yes,
 again after a crash), questions about files other than the plans (`over`), the words for
 late jobs (`lateWords`), the answer to the review after a gap round.
 
 Open for 2a:
-- [ ] End-to-end tests with stubs: the late steps in order; yes, no in words, stop; a crash
-      between answer, command and commit; pictures changed after the answer; `records` asked by a wrong step
+- [ ] More tests with stubs: the late jobs in order, "stop here", `records` (screens_agreed, repair_round, and asked by a wrong step), a gap round
 - [ ] A test for the take-over of a finished review of a dead foreman (`keep` crashed before)
 - [ ] `gsdt-accept run` beside the job: `GSDT_BOX` for its browser child, the guards on `.gsd.conf` and links
 - [ ] The report's "not tested" part; the film (until then the foreman should stop before `film` as "ready to finish, no video")
