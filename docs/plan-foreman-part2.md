@@ -116,7 +116,7 @@ How each step goes (2026-12-24):
 |---|---|---|
 | `study`, `draft`, `keep`, `ui-phase`, `design-validate` | A job | as the flow says; "what I understood" of the study is one question with its open points |
 | `gap-review` | Code | `gsdt-reqs review <N>` as a job's program (it asks Codex, so not in Claude's sandbox; `noLinks` first), then a job that answers the findings (the flow's `then=`) |
-| `approve` | A job asks, code writes | the job makes the sheet and returns all its questions together, the last one with `records: reqs_approved`. After the answers, code writes them under `## Your answers` of the sheet (question, words, date), runs `gsdt-reqs approve <N>` and commits. About: the draft, and the sheet without its answers part |
+| `approve` | A job asks, a job writes, then code asks for the yes | the job makes the sheet and returns its questions together. The next job writes the answers under `## Your answers` and what they change into the draft, and commits (the flow wants that before the approval). Then code asks one question, as for the screens: the sheet, what changed in the draft since the answers, "is this what you want built?". After the yes code runs `gsdt-reqs approve <N>` (`--as-written "every answer was the recommended one"` when the draft did not change) and commits. About: the draft and the sheet |
 | `stack` | the same | `records: stack_approved` → `gsdt-stack approve --by`; only the Foundation phase |
 | `discuss` | A job | one job, all open questions together; the next job writes `CONTEXT.md` with the answers |
 | `ui-decision` | A job reads what is written; if it is open, a question | `records: screens_yes` / `screens_no` → `gsdt-ui screens <N> yes|no --by` |
