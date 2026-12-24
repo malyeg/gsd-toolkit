@@ -112,6 +112,7 @@ gsdt-finish              # test, merge, push, remove the worktree
 
 # Any time
 gsdt-list                # what is in flight
+gsdt-list 7              # what phase 7 proved, and what not
 gsdt-board --attention   # questions and follow-ups across repos
 gsdt-board               # searchable local dashboard
 gsdt-doctor              # what is wrong, and how to fix it

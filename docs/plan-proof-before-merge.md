@@ -1,6 +1,6 @@
 # Plan: no proof, no merge
 
-Status: **part 1 released in 0.44.0, the rest is a draft for the owner**. 2026-12-24. Number 2 of the
+Status: **part 1 released in 0.44.0; part 2 built on `task/proof-part2`, not merged; the rest is a draft for the owner**. 2026-12-24. Number 2 of the
 [roadmap](ROADMAP.md); the foreman may merge only once this is in.
 
 A finish gets a list of the proofs a phase needs. Each proof is for the exact code
@@ -158,6 +158,25 @@ Part 1 is in 0.44.0 (2026-12-24).
 - `GSD_SKIP_GUARD=1` does not get past a missing proof
 - a refusal leaves the base branch on the remote as it was
 - a real phase that did every step passes with no extra question
+
+## Notes for the changelog (part 2)
+
+- **`gsdt-list <N>` shows what one phase proved, and what not.** First what to look at:
+  missing or old proofs, what was not tested, review findings with no answer or called
+  "wrong". Then what was asked, changed and tested. Each proof names the code it saw.
+  `gsdt-list` with no number is as before.
+- **`gsdt-finish` says the same before the push and saves it as `<P>-PROOF.md`**; `--pr`
+  puts it into the pull request as a comment. It only warns: what is merged does not change.
+- **Every review finding gets an answer** in `<P>-FINDINGS.md`: fixed, wrong and why, or
+  declined with the owner's words. `gsdt-plan` writes its own; the flow's steps the rest.
+- A review that found nothing and a review that cannot be read are no longer the same.
+
+## Not proven yet (part 2)
+
+- A finish of a real phase: only in tests. On a copy of a made-up project `gsdt-list <N>`
+  was tried on an open and on landed phases.
+- Whether an agent writes the code review's answers on its own from the step's text.
+- The page as a comment on a real pull request (a stub `gh` in the tests).
 
 ## Limits
 
