@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { procOf } from '../../src/ai-run.ts';
 import { readWriter, takeWriter } from '../../src/writer-lock.ts';
+import { uiCodeState } from '../../src/ui.ts';
+import { uiFixCheck, uiFixLook } from './ui-fixture.ts';
 
 const PKG = path.resolve(import.meta.dirname, '../..');
 const skip = process.platform === 'win32' ? 'the foreman refuses on Windows' : false;
@@ -280,6 +282,92 @@ it('foreman_check: the job is told of it, asks for it and gets its output; elsew
   assert.match(ask('execute'), /gsdt-foreman check/);
   assert.match(ask('execute'), /can only write in this worktree[^\n]*pictures/, 'its box is not the job\'s: no $TMPDIR of the job');
   assert.doesNotMatch(ask('replan'), /gsdt-foreman check/);
+});
+
+/** a phase that is built and checked: only the owner's yes to the screens is open */
+function shown(w: World, cap = 'cap1'): string {
+  const pd = `${w.wt}/.planning/phases/01-x`, put = (f: string, t: string): void => writeFileSync(`${pd}/${f}`, t);
+  const conf = `${w.root}/main/.gsd.conf`;
+  writeFileSync(conf, readFileSync(conf, 'utf8').replace('foreman_until = execute\n', 'acceptance = off\nfilm = off\n'));
+  put('01-SCREENS.md', 'screens: yes\nby: test\n');
+  put('01-REVIEWS.md', '# Review\n\n## Codex Review\n\n- HIGH: no test for zero, and that is long enough to be a review of its own\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'review');
+  put('01-01-PLAN.md', `${readFileSync(`${pd}/01-01-PLAN.md`, 'utf8')}\nfolded in\n`);
+  put('01-01-SUMMARY.md', '---\nphase: 01\nplan: 01\n---\ndone\n');
+  put('01-VERIFICATION.md', '---\nstatus: passed\n---\n');
+  put('01-UAT.md', '---\nstatus: complete\n---\n');
+  put('01-REVIEW.md', '---\nstatus: clean\n---\n');
+  put('01-UI-SPEC.md', '# screens\n');
+  put('01-LAYOUT.md', '# layout\n');
+  writeFileSync(`${w.wt}/app.js`, 'code\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'built');
+  pictures(w, cap);
+  return pd;
+}
+function pictures(w: World, cap: string): void {
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  uiFixCheck(pd, '01', 'passed', cap, uiCodeState(w.wt, w.env));
+  uiFixLook(pd, '01', cap);
+  writeFileSync(`${pd}/01-UI-REVIEW.md`, `---\ncapture: ${cap}\n---\n`);
+  mkdirSync(`${pd}/01-SHOTS`, { recursive: true });
+  writeFileSync(`${pd}/01-SHOTS/.gitignore`, '*\n');
+  writeFileSync(`${pd}/01-SHOTS/index.html`, '<img src="home-375-aaaaaa.png"><img src="cart-375-bbbbbb.png">\n');
+  for (const f of ['home-375-aaaaaa.png', 'cart-375-bbbbbb.png']) writeFileSync(`${pd}/01-SHOTS/${f}`, 'picture\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', `pictures ${cap}`);
+}
+const APPROVED = '.planning/phases/01-x/01-UI-APPROVAL.md';
+
+it('the screens: one question with the pictures; after the yes, code writes it down and commits it, and no job did', async (w) => {
+  shown(w);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /The screens of phase 1 are built and checked[\s\S]*index\.html/);
+  assert.ok(!existsSync(`${w.wt}/${APPROVED}`));
+  assert.equal((await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1')).rc, 0);
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /written down: your yes to the screens/, two.out + two.err);
+  assert.match(readFileSync(`${w.wt}/${APPROVED}`, 'utf8'), /status: approved[\s\S]*capture: cap1/);
+  assert.match(w.git(w.wt, 'log', '-1', '--format=%s', '--', APPROVED), /the owner's yes to the screens \(gsdt-foreman 1-ui-approve-/);
+  assert.equal(kinds(w).filter((k) => k === 'ui-approve').length, 0);
+});
+
+it('the screens: "no" in words goes to a job that mends; then they are checked again, and the old answer counts no more', async (w) => {
+  shown(w);
+  const r = await w.run('1', '--no-wait'), id = ID.exec(r.out)?.[1] ?? '';
+  await w.run('answer', id, 'the button is too small');
+  await w.run('1', '--no-wait');
+  const mend = w.calls().find((c) => c.kind === 'mend')?.ask ?? '';
+  assert.match(mend, /What the owner said is wrong with them: the button is too small/);
+  assert.ok(!existsSync(`${w.wt}/${APPROVED}`));
+});
+
+it('the screens: an answer to other pictures is refused, and the owner is asked about the new ones', async (w) => {
+  shown(w);
+  const r = await w.run('1', '--no-wait'), id = ID.exec(r.out)?.[1] ?? '';
+  pictures(w, 'cap2');
+  const a = await w.run('answer', id, '1');
+  assert.equal(a.rc, 1);
+  assert.match(a.err, /what it showed changed/);
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.notEqual(ID.exec(two.out)?.[1], id);
+  assert.ok(!existsSync(`${w.wt}/${APPROVED}`));
+});
+
+it('the screens: a crash after the command and before its commit: the next start commits the yes, once', async (w) => {
+  shown(w);
+  const r = await w.run('1', '--no-wait');
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  const c = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', 'approve', '1'], { cwd: w.wt, env: w.env, encoding: 'utf8' });
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(w.git(w.wt, 'status', '--porcelain'), /01-UI-APPROVAL\.md/);
+  await w.run('1', '--no-wait');
+  await w.run('1', '--no-wait');
+  assert.equal(w.git(w.wt, 'log', '--format=%s', '--', APPROVED).split('\n').length, 1);
+  assert.doesNotMatch(w.git(w.wt, 'status', '--porcelain'), /UI-APPROVAL/);
 });
 
 it('planner = gsdt: the replan is gsdt-plan itself, with the ids for the questions and a read-only Claude', async (w) => {
