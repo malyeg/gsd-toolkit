@@ -419,6 +419,10 @@ test('isOneJob: only a plain single job; everything unclear goes the old way', (
     'Fix the typo "teh" in README.md',
     'The save and close button does nothing on a phone',
     'Show "All items; also these" above the bills list',
+    'An old bill whose amount was typed with a thousands comma, like 1,250.50, breaks the group page. Read it as 1250.50.',
+    'The total, which is rounded, shows one cent too much',
+    'When the list is empty, the page stays blank',
+    'Fix the label, please',
   ]) assert.equal(isOneJob([one]), true, one);
   assert.equal(isOneJob(['--confirm', 'fix the price label']), true, '--confirm is the skill\'s own flag');
   assert.equal(isOneJob(['fix the price label', '--finish']), true, '--finish too');
@@ -434,6 +438,10 @@ test('isOneJob: only a plain single job; everything unclear goes the old way', (
     'Fix the label, then add a test page',
     'Fix the label. Also make the title bold.',
     '1) fix the label 2) fix the button',
+    'fix login, signup, reset',
+    'Fix login, signup and reset',
+    'Fix the login page, the signup page, and the reset page',
+    'fix login, signup',
     'Fix all typos',
     'Fix both labels',
     'Review the sign-in page',

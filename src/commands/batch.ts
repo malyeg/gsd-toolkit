@@ -109,6 +109,8 @@ export function isListItem(a: string): boolean {
 const MANY_RE = /\b(?:each|every|all|both|several|these|those|also|plus|then|as well as|brief|validate|verify|recommend|suggest|review|audit|investigate|findings|issues|bugs|tasks|todos|typos)\b/i;
 /** "… and rename …": a second order in the same sentence */
 const SECOND_ORDER_RE = /(?:\band|,|&)\s+(?:add|build|change|create|delete|drop|fix|hide|make|move|remove|rename|replace|set|show|sort|update|write)\b/i;
+/** "login, signup, reset", "login, signup and reset", "login, signup": a list of targets, not an aside (", like 1,250.50, …", ", which …,") */
+const COMMA_LIST_RE = /,\s+(?!(?:like|such|e\.g|i\.e|for|which|who|when|where|while|if|not|even|as|but|so|please)\b)(?:[a-z'-]+(?:\s+[a-z'-]+){0,2}(?:,|\s+(?:and|or|&)\s)|[a-z'-]+(?:\s+[a-z'-]+)?[.!?]?$)/i;
 const DOC_RE = /[\w./-]+\.(?:md|txt|csv|docx?|pdf|xlsx?)\b/i;
 
 /**
@@ -126,7 +128,7 @@ export function isOneJob(args: string[]): boolean {
   if (/;|https?:\/\//.test(plain) || /(?:^|\s)\(?\d+[.)]\s/.test(plain)) return false;
   if ((plain.match(/[.!?](?=\s+\S)/g)?.length ?? 0) > 1) return false; // more than two sentences
   if (DOC_RE.test(plain) && !/\b(?:typo|misspell\w*|spelling)\b/i.test(plain)) return false; // the file may hold many items
-  return !MANY_RE.test(plain) && !SECOND_ORDER_RE.test(plain);
+  return !MANY_RE.test(plain) && !SECOND_ORDER_RE.test(plain) && !COMMA_LIST_RE.test(plain.trim());
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
