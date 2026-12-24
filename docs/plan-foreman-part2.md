@@ -104,3 +104,23 @@ Written out when 2a is built.
 ## Not in part 2
 
 The merge and the money cap (part 3), learned rules (part 4), real projects.
+
+## State of the build (updated while building)
+
+Done, with tests: the list of tools a job may ask for (`src/foreman-tools.ts`, `gsdt-foreman
+tool`), which late steps the foreman does (`LATE`, `decide`), `foreman_until = execute` (stops after
+the build, as part 1).
+
+Written, no end-to-end test yet: the question about the screens and `mend` (the owner's
+words when something is wrong), `RECORDS` and `recordYes` (code writes down an answered yes,
+again after a crash), questions about files other than the plans (`over`), the words for
+late jobs (`lateWords`), the answer to the review after a gap round.
+
+Open for 2a:
+- [ ] End-to-end tests with stubs: the late steps in order; yes, no in words, stop; a crash
+      between answer, command and commit; pictures changed after the answer; `records` asked by a wrong step
+- [ ] A test for the take-over of a finished review of a dead foreman (`keep` crashed before)
+- [ ] `gsdt-accept run` beside the job: `GSDT_BOX` for its browser child, the guards on `.gsd.conf` and links
+- [ ] The report's "not tested" part; the film (until then the foreman should stop before `film` as "ready to finish, no video")
+- [ ] Doctor and docs/providers.md: `foreman_until`; docs/features.md; HELP text (part 1 → 2)
+- [ ] One Codex review, then the real run from a copy of the built phase 8 (`~/projects/fake-trial/foreman/run2`)
