@@ -106,7 +106,8 @@ function world(): World {
         return [];
       }
     },
-    end: () => rmSync(root, { recursive: true, force: true }),
+    // a test that failed halfway may leave a hanging stub: all of them carry this folder's name in their command
+    end: () => { spawnSync('pkill', ['-9', '-f', root]); rmSync(root, { recursive: true, force: true }); },
   };
 }
 
