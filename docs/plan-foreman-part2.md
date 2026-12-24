@@ -131,8 +131,9 @@ not answer. The server also checks the name it was called by, the page the reque
 type and the size. Known: for the moment the browser is opened, the link stands in that program's
 command line. Seen in a real browser, wide and on a phone's width, light and dark.
 
-To build for 2b: `EARLY` in `src/foreman.ts` beside `LATE`, `foreman_from` is not needed (the flow names the
-step); the records above; answers written into the sheet by code; the words for early jobs; stub tests; docs.
+Done for 2b: the board; `EARLY` and `sheetReady` in `decide` (`src/foreman.ts`), with tests. The loop
+(`src/foreman-run.ts`) does not know them yet: it never says `sheetReady`, and its `approve` branch is only the one
+for the screens. To build: the records above; answers written into the sheet by code; the words for early jobs; stub tests; docs.
 
 ## Not in part 2
 
