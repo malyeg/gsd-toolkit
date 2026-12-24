@@ -11,7 +11,7 @@ import type { Question } from '../../src/questions.ts';
 import type { Given } from '../../src/foreman-limits.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { LATE, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
+import { EARLY, LATE, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -709,8 +709,17 @@ test('decide: each step of part 1, and stop at every other one', () => {
   assert.equal(decide(facts({ step: 'replan', answered: false, asked: true })).do, 'wait');
   assert.equal(decide(facts({ step: 'replan' })).do, 'job');
   assert.equal(decide(facts({ step: 'execute' })).do, 'job');
-  for (const step of ['plan', 'discuss', 'done', '']) assert.equal(decide(facts({ step })).do, 'stop', step);
+  for (const step of ['none-of-ours', 'done', '']) assert.equal(decide(facts({ step })).do, 'stop', step);
   for (const step of LATE) assert.equal(decide(facts({ step, until: 'execute' })).do, 'stop', step);
+});
+
+test('decide: the steps before the plan need no review yet; the yes to the requirements is asked by code', () => {
+  for (const step of EARLY.filter((s) => s !== 'approve')) assert.equal(decide(facts({ step, answered: false, review: '' })).do, 'job', step);
+  // the sheet is made, its questions are answered and the answers are in it: a job each; then the yes
+  assert.equal(decide(facts({ step: 'approve', review: '', answered: false })).do, 'job');
+  assert.equal(decide(facts({ step: 'approve', review: '', answered: false, sheetReady: true })).do, 'approve');
+  assert.equal(decide(facts({ step: 'approve', review: '', answered: false, sheetReady: true, saidNo: true })).do, 'job', 'what the owner wants changed goes to a job');
+  assert.equal(decide(facts({ step: 'plan', review: '', answered: false, same: 3 })).do, 'stuck');
 });
 
 test('decide: the late steps are jobs, the yes to the screens is the owner\'s, and done is ready to finish', () => {

@@ -9,6 +9,9 @@ export const LIMITS = { same: 3, tries: 8 };
 /** what comes after the build (docs/plan-foreman-part2.md); the order is gsdt-flow-next's, not this list's */
 export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'uat-refresh', 'ui-review', 'design-validate', 'ui-agree', 'ui-approve', 'validate', 'secure'];
 
+/** what comes before the review (2b); in what order is gsdt-flow-next's */
+export const EARLY = ['study', 'draft', 'gap-review', 'approve', 'stack', 'discuss', 'keep', 'ui-decision', 'design-system', 'layout', 'ui-phase', 'plan'];
+
 /** What an answer of the owner writes down, by code and never by a job: the step that may ask for it, the command, the
     files it writes, the files the answer is about, and what the owner reads beside the choice. */
 export type Rec = { steps: string[]; /** null = nothing for code to write: the job writes the line, with the id of the answer */ cmd: 'ui' | 'accept' | null; args: (n: string, by: string) => string[]; files: string[]; over: string[]; says: string };
@@ -51,6 +54,8 @@ export type Facts = {
   until?: string;
   /** the owner looked at these very screens and said what is wrong */
   saidNo?: boolean;
+  /** the sheet of the requirements holds the owner's answers, committed: only the yes is open */
+  sheetReady?: boolean;
 };
 export type Next = { do: 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop'; why: string };
 
@@ -60,13 +65,15 @@ export function decide(f: Facts): Next {
   if (f.step === 'film' && f.until !== 'execute') return { do: 'stop', why: 'ready to finish: gsdt-finish is yours. The video of the phase is not made (step film)' };
   const late = LATE.includes(f.step);
   if (late && f.until === 'execute') return { do: 'stop', why: `the next step is ${f.step}, and foreman_until = execute stops after the build` };
-  if (!late && !['review', 'replan', 'execute'].includes(f.step)) return { do: 'stop', why: `the next step is ${f.step || 'not known'}: not one the foreman does yet` };
+  const early = EARLY.includes(f.step);
+  if (!late && !early && !['review', 'replan', 'execute'].includes(f.step)) return { do: 'stop', why: `the next step is ${f.step || 'not known'}: not one the foreman does yet` };
   const needsYes = f.step === 'replan' || (f.step === 'execute' && !f.handBefore);
   if (needsYes && f.review === '') return { do: 'stop', why: 'there is no review the owner could have answered' };
   if (needsYes && !f.answered && f.asked) return { do: 'wait', why: 'the owner has not answered yet' };
   if (f.blocked === true) return { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' };
   if (f.same >= LIMITS.same) return { do: 'stuck', why: `${f.same} tries changed nothing` };
   if (f.tries >= LIMITS.tries) return { do: 'stuck', why: `${f.tries} tries of ${f.step}` };
+  if (f.step === 'approve' && f.sheetReady === true && f.saidNo !== true) return { do: 'approve', why: 'the owner reads the requirements' };
   if (f.step === 'ui-approve') return f.saidNo === true ? { do: 'mend', why: 'the owner said what is wrong with the screens' } : { do: 'approve', why: 'the owner looks at the screens' };
   if (needsYes && !f.answered) return { do: 'prepare', why: 'the findings are checked and the questions written' };
   return f.step === 'review' ? { do: 'review', why: 'no review of these plans yet' } : { do: 'job', why: '' };
