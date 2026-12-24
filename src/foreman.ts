@@ -6,6 +6,8 @@
 import type { Answer, Ask, Question } from './questions.ts';
 
 export const LIMITS = { same: 3, tries: 8 };
+/** what comes after the build (docs/plan-foreman-part2.md); the order is gsdt-flow-next's, not this list's */
+export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'uat-refresh', 'ui-review', 'design-validate', 'ui-agree', 'ui-approve', 'validate', 'secure', 'film'];
 
 export type Facts = {
   /** from gsdt-flow-next */
@@ -22,17 +24,25 @@ export type Facts = {
   same: number; tries: number;
   /** the last try says a tool was refused, and it changed nothing */
   blocked?: boolean;
+  /** foreman_until in .gsd.conf: 'execute' = stop after the build */
+  until?: string;
+  /** the owner looked at these very screens and said what is wrong */
+  saidNo?: boolean;
 };
-export type Next = { do: 'review' | 'prepare' | 'wait' | 'job' | 'stuck' | 'stop'; why: string };
+export type Next = { do: 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop'; why: string };
 
 export function decide(f: Facts): Next {
-  if (!['review', 'replan', 'execute'].includes(f.step)) return { do: 'stop', why: f.step === 'done' ? 'nothing is left' : `the next step is ${f.step || 'not known'}: not one the foreman does yet` };
+  if (f.step === 'done') return { do: 'stop', why: 'ready to finish: gsdt-finish is yours' };
+  const late = LATE.includes(f.step);
+  if (late && f.until === 'execute') return { do: 'stop', why: `the next step is ${f.step}, and foreman_until = execute stops after the build` };
+  if (!late && !['review', 'replan', 'execute'].includes(f.step)) return { do: 'stop', why: `the next step is ${f.step || 'not known'}: not one the foreman does yet` };
   const needsYes = f.step === 'replan' || (f.step === 'execute' && !f.handBefore);
   if (needsYes && f.review === '') return { do: 'stop', why: 'there is no review the owner could have answered' };
   if (needsYes && !f.answered && f.asked) return { do: 'wait', why: 'the owner has not answered yet' };
   if (f.blocked === true) return { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' };
   if (f.same >= LIMITS.same) return { do: 'stuck', why: `${f.same} tries changed nothing` };
   if (f.tries >= LIMITS.tries) return { do: 'stuck', why: `${f.tries} tries of ${f.step}` };
+  if (f.step === 'ui-approve') return f.saidNo === true ? { do: 'mend', why: 'the owner said what is wrong with the screens' } : { do: 'approve', why: 'the owner looks at the screens' };
   if (needsYes && !f.answered) return { do: 'prepare', why: 'the findings are checked and the questions written' };
   return f.step === 'review' ? { do: 'review', why: 'no review of these plans yet' } : { do: 'job', why: '' };
 }

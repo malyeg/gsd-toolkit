@@ -10,7 +10,7 @@ import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir,
 import type { Question } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
+import { LATE, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -706,7 +706,17 @@ test('decide: each step of part 1, and stop at every other one', () => {
   assert.equal(decide(facts({ step: 'replan', answered: false, asked: true })).do, 'wait');
   assert.equal(decide(facts({ step: 'replan' })).do, 'job');
   assert.equal(decide(facts({ step: 'execute' })).do, 'job');
-  for (const step of ['plan', 'ui-agree', 'ui-check', 'verify-work', 'done', '']) assert.equal(decide(facts({ step })).do, 'stop', step);
+  for (const step of ['plan', 'discuss', 'done', '']) assert.equal(decide(facts({ step })).do, 'stop', step);
+  for (const step of LATE) assert.equal(decide(facts({ step, until: 'execute' })).do, 'stop', step);
+});
+
+test('decide: the late steps are jobs, the yes to the screens is the owner\'s, and done is ready to finish', () => {
+  for (const step of LATE.filter((s) => s !== 'ui-approve')) assert.equal(decide(facts({ step, answered: false, review: '' })).do, 'job', step);
+  assert.equal(decide(facts({ step: 'ui-approve' })).do, 'approve');
+  assert.equal(decide(facts({ step: 'ui-approve', saidNo: true })).do, 'mend', 'the owner said what is wrong with the screens');
+  assert.equal(decide(facts({ step: 'ui-approve', saidNo: true, same: 3 })).do, 'stuck');
+  assert.equal(decide(facts({ step: 'ui-check', tries: 8 })).do, 'stuck');
+  assert.match(decide(facts({ step: 'done' })).why, /ready to finish/);
 });
 
 test('decide: no building without the owner answer to this review, whatever the commit times say', () => {

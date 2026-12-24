@@ -75,7 +75,7 @@ function world(): World {
     chmodSync(`${bin}/${n}`, 0o755);
   }
   writeFileSync(`${main}/.gitignore`, '.env\n');
-  writeFileSync(`${main}/.gsd.conf`, 'base = main\nproviders = claude\nreview_provider = codex\ninstall = none\n');
+  writeFileSync(`${main}/.gsd.conf`, 'base = main\nproviders = claude\nreview_provider = codex\ninstall = none\nforeman_until = execute\n');
   writeFileSync(`${main}/.planning/ROADMAP.md`, '# Roadmap\n\n- [ ] **Phase 1: X**\n\n### Phase 1: X\n\n**Goal:** x\n');
   writeFileSync(`${main}/.planning/config.json`, '{"workflow":{"tdd_mode":true}}\n');
   writeFileSync(`${pd}/01-CONTEXT.md`, '# decided\n');
