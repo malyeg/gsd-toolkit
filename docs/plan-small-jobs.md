@@ -1,7 +1,7 @@
 # A short way for one small job
 
-Status: steps 1 and 2 built 2026-12-24 on the owner's go; not merged, not
-released. Step 3 comes later.
+Status: steps 1 and 2 built 2026-12-24 on the owner's go; on main since
+2026-12-24, not released. Step 3 comes later.
 
 `gsdt-batch` was made for several jobs. For one small job in a plain sentence
 its instructions asked for a helper agent first, then `gsd-fast` or
