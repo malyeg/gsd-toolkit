@@ -316,36 +316,30 @@ it('planner = gsdt: what the owner says at a stuck replan reaches gsdt-plan', as
   assert.match(readFileSync(`${w.state()}/jobs/${jobs.at(-1)}/ask.json`, 'utf8'), /F1: Yes: the plan gets a test\. Also: keep the old table/);
 });
 
-it('planner = gsdt: words that name a finding left out: the no holds until the owner takes it back, and is asked once', async (w) => {
+// a test for each way: together they start the foreman too often for one test on a slow machine
+for (const [say, pick, flag, line] of [['Keep F1 out', '1', '--decline', /F1 stays out of the plan/], ['do F1 too', '2', '--owner', /F1 goes into the plan after all/]] as const) it(`planner = gsdt: "${say}" about a finding left out: the no holds until the owner takes it back, and they are asked once`, async (w) => {
   w.conf('planner = gsdt');
-  const until3 = async (): Promise<{ id: string; out: string }> => {
-    for (let i = 0; i < 5; i++) {
-      const r = await w.run('1', '--no-wait');
-      if (r.rc === 3) return { id: ID.exec(r.out)?.[1] ?? '', out: r.out };
-    }
-    return assert.fail('no question came');
+  const question = async (): Promise<{ id: string; out: string }> => {
+    const r = await w.run('1', '--no-wait');
+    assert.equal(r.rc, 3, r.out + r.err);
+    return { id: ID.exec(r.out)?.[1] ?? '', out: r.out };
   };
-  const last = (): string[] => {
-    const j = readdirSync(`${w.state()}/jobs`).sort().filter((x) => x.endsWith('-replan')).at(-1);
-    return (JSON.parse(readFileSync(`${w.state()}/jobs/${j}/ask.json`, 'utf8')) as { args: string[] }).args;
-  };
-  await w.run('answer', (await until3()).id, '2');
-  for (const [say, pick, flag, line] of [['Keep F1 out', '1', '--decline', /F1 stays out of the plan/], ['do F1 too', '2', '--owner', /F1 goes into the plan after all/]] as const) {
-    const stuck = await until3();
-    assert.match(stuck.id, /stuck-replan/, stuck.out);
-    await w.run('answer', stuck.id, say);
-    const jobs = readdirSync(`${w.state()}/jobs`).length, q = await until3();
-    assert.match(q.out, new RegExp(`You left F1 out.*${say}[\\s\\S]*left out: F1[\\s\\S]*goes into the plan: F1`));
-    assert.equal(readdirSync(`${w.state()}/jobs`).length, jobs, 'nothing runs before it is clear');
-    await w.run('answer', q.id, 'hmm');
-    const again = await until3();
-    assert.match(again.out, /1 or 2/, 'words cannot settle it');
-    await w.run('answer', again.id, pick);
-    assert.match((await until3()).out, line);
-    const a = last(), at = a.findIndex((x) => x.startsWith('F1: '));
-    assert.equal(a[at - 1], flag);
-    assert.ok(a[at]?.includes(say) && a[at]?.includes('hmm'), a[at]);
-  }
+  await w.run('answer', (await question()).id, '2');
+  const stuck = await question();
+  assert.match(stuck.id, /stuck-replan/, stuck.out);
+  await w.run('answer', stuck.id, say);
+  const jobs = readdirSync(`${w.state()}/jobs`).length, q = await question();
+  assert.match(q.out, new RegExp(`You left F1 out.*${say}[\\s\\S]*left out: F1[\\s\\S]*goes into the plan: F1`));
+  await w.run('answer', q.id, 'hmm');
+  const again = await question();
+  assert.match(again.out, /1 or 2/, 'words cannot settle it');
+  assert.equal(readdirSync(`${w.state()}/jobs`).length, jobs, 'nothing runs before it is clear');
+  await w.run('answer', again.id, pick);
+  assert.match((await question()).out, line);
+  const last = readdirSync(`${w.state()}/jobs`).sort().at(-1);
+  const a = (JSON.parse(readFileSync(`${w.state()}/jobs/${last}/ask.json`, 'utf8')) as { args: string[] }).args, at = a.findIndex((x) => x.startsWith('F1: '));
+  assert.equal(a[at - 1], flag);
+  assert.ok(a[at]?.includes(say) && a[at]?.includes('hmm'), a[at]);
 });
 
 it('the keys of the home folder are shut for a job and tried before it; managed settings that open the sandbox stop the run', async (w) => {
