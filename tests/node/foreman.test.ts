@@ -485,7 +485,7 @@ it('a review that was complete when an earlier foreman died is taken over: commi
   assert.equal(r.rc, 3, r.out + r.err);
   assert.match(readFileSync(`${pd}/01-REVIEWS.md`, 'utf8'), /no test for zero/);
   assert.equal(w.git(w.wt, 'status', '--porcelain', '--', pd), '');
-  assert.deepEqual(kinds(w), ['probe', 'prepare']);
+  assert.deepEqual(kinds(w), ['prepare']);
 });
 
 it('an open question of a job is asked before the foreman says it is finished', async (w) => {
