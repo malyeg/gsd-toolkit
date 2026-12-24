@@ -34,7 +34,7 @@ Agreed as a direction or found in a test, but no go yet.
 | Value | Item | Why | Plan |
 |---|---|---|---|
 | 6 | Several phases at once, one list of questions | One phase waits for the owner while another goes on. Pays off once one phase runs well alone | the foreman's part 5 |
-| 8 | Steps that match the risk | A typo needs fix, check, done; payments and sign-in need everything and more reviews. Starts as one short path for small changes that keeps the project's own checks; more classes only if that works. Code may make a job stricter, never looser. Takes in the small-project mode: a one-screen app went through three full phases | none yet; [test follow-up](plan-fake-ab-follow-up.md), phase 5 |
+| 8 | Steps that match the risk | A typo needs fix, check, done; payments and sign-in need everything and more reviews. Starts as one short path for small changes that keeps the project's own checks; more classes only if that works. Code may make a job stricter, never looser. Takes in the small-project mode: a one-screen app went through three full phases | [small jobs](plan-small-jobs.md): one small job goes straight in with `gsdt-batch`, built 2026-12-24, not merged; the careful files come next. [Test follow-up](plan-fake-ab-follow-up.md), phase 5 |
 | 9 | Learn from the owner's decisions | Equal answers become a rule, after the owner's yes | the foreman's part 4 |
 | 10 | Replace parts of gsd-core | Not a goal of its own: one step at a time, and only where a measurement says it pays | [plan](https://github.com/malyeg/gsd-toolkit/blob/docs/scratch-plan-1222/docs/plan-from-scratch.md) (branch `docs/scratch-plan-1222`) |
 | 11 | Heavy steps in helpers | They fill the main session and use its costly model. The one comparison so far cost 10% more | none yet; a measured benefit comes first |
@@ -54,6 +54,7 @@ Not agreed. Each needs a talk first.
 | 18 | Send phases one way to a ticket tool; a page to search requirements and specs |
 | 19 | A product of its own, for one owner with many agents and many projects: `toolkit-next-generation-vision.md`, branch `docs/next-generation-vision-1221` (local, not pushed) |
 | not ranked | A fixed check that presses a button twice at a few speeds. In the build test only 1 of 3 live audits found the double-press bug: [result](plan-planner-readers.md) |
+| not ranked | `gsdt-batch-report` finds no Claude batch that ran in its own `batch-*` worktree (it reads the main checkout's log folder only); `--dir` works. Found while measuring [small jobs](plan-small-jobs.md) |
 | not ranked | After a replan by `gsdt-plan` the draft `<P>-VALIDATION.md` still lists the tasks of the first plan; the later test audit has to put it right |
 
 ## Done

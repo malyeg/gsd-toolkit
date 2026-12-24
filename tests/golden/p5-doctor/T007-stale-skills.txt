@@ -94,7 +94,7 @@ base = develop
 ### Phase 2: Two
 
 ### skills/gsdt-batch/SKILL.md
-<12374 chars sha1 4bc2fd13f11200b93aa100ea9a34ddaa1992ed61>
+<14816 chars sha1 18342ecade33db5662cb83e350df5cc08b634e1b>
 ### skills/gsdt-compact/SKILL.md
 <3888 chars sha1 251f6d1bd886369e7ec9b4c1053503e0792b6640>
 ### skills/gsdt-compact/guide.md
