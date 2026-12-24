@@ -61,6 +61,7 @@ describe('R01 — install/test values are shell commands, not word lists', () =>
     commit(T);
     const wt = path.join(W, 'r01t-wt');
     gitOk(T, ['worktree', 'add', '-qb', 'phase-1-x', wt]);
+    write(path.join(wt, '.planning', 'phases', '01-x', '.gitkeep'), '');
     write(path.join(wt, 'feature'), '');
     commit(wt);
     const r = fails('a failing compound test command blocks the finish (exit)', gsdt('gsdt-wt-finish', ['1'], { cwd: T }));
@@ -77,6 +78,7 @@ describe('R02 — a non-executable pre-merge check is refused, not skipped', () 
     commit(R);
     const wt = path.join(W, 'r02-wt');
     gitOk(R, ['worktree', 'add', '-qb', 'phase-1-x', wt]);
+    write(path.join(wt, '.planning', 'phases', '01-x', '.gitkeep'), '');
     write(path.join(wt, 'feature'), '');
     commit(wt);
     const before = gitOut(R, ['rev-parse', 'HEAD']);

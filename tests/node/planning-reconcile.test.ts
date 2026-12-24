@@ -418,7 +418,7 @@ function finishScenario(): { repo: string; wt: string } {
   mkdirSync(path.join(repo, '.planning', 'phases', '01-a'), { recursive: true });
   gitInit(repo, 'develop');
   touch(path.join(repo, '.planning/phases/01-a/01-01-PLAN.md'));
-  write(path.join(repo, '.gsd.conf'), 'base = develop\nwtdir = wt\ninstall = none\n');
+  write(path.join(repo, '.gsd.conf'), 'base = develop\nwtdir = wt\ninstall = none\ntest = none\n');
   write(path.join(repo, '.gitattributes'), ATTRS);
   roadmap(repo, ' ', '', ' ', '', NOT_STARTED, NOT_STARTED);
   state(repo, 'planning', '1', '0', '2026-01-01T00:00:00.000Z');

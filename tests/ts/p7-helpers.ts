@@ -64,11 +64,13 @@ export function tools(s: Side, o: { repair?: boolean; gh?: boolean } = {}): void
   write(path.join(s.stub, 'race.sh'), RACE, 0o755);
 }
 
-/** a phase worktree (branch phase-<n>-<slug>, in the conventional sibling dir) with one commit */
-export function phase(s: Side, n = '1', slug = 'catalog', files: Record<string, string> = { 'f.txt': 'feature\n' }, dir?: string): string {
+/** a phase worktree (branch phase-<n>-<slug>, in the conventional sibling dir) with one commit; it has its phase
+ *  folder unless folder = false (a finish refuses a phase without one) */
+export function phase(s: Side, n = '1', slug = 'catalog', files: Record<string, string> = { 'f.txt': 'feature\n' }, dir?: string, folder = true): string {
   const dest = dir ?? path.join(s.wtdir, `phase-${n}-${slug}`);
   git(s.R, 'worktree', 'add', '-q', '-b', `phase-${n}-${slug}`, dest);
   for (const [f, c] of Object.entries(files)) write(path.join(dest, f), c);
+  if (folder && !Object.keys(files).some((f) => f.startsWith('.planning/phases/'))) write(path.join(dest, `.planning/phases/${n.replace(/^\d(?!\d)/, '0$&')}-${slug}/.gitkeep`), '');
   commitAll(dest, 'feature');
   return dest;
 }

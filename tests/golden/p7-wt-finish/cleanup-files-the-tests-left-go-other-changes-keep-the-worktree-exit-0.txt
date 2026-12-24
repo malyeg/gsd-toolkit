@@ -7,8 +7,10 @@ Already up to date.
 ▶ tests (mkdir -p cov && echo a > cov/out; echo b > leftover.txt, in <T>/shop-worktrees/phase-1-catalog; before merge)…
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- f.txt | 1 +
- 1 file changed, 1 insertion(+)
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 1 +
+ 2 files changed, 1 insertion(+)
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
@@ -18,7 +20,7 @@ Merge made by the 'ort' strategy.
 • removing files the tests left in the worktree:
     cov/
     leftover.txt
-Deleted branch phase-1-catalog (was e075da0).
+Deleted branch phase-1-catalog (was 221c02a).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
@@ -75,8 +77,10 @@ Already up to date.
 ▶ tests (git symbolic-ref -q HEAD >/dev/null || echo more >> f.txt; true, in <T>/shop-worktrees/phase-1-catalog; before merge)…
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- f.txt | 1 +
- 1 file changed, 1 insertion(+)
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 1 +
+ 2 files changed, 1 insertion(+)
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
@@ -138,6 +142,9 @@ feature
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 gsdt-planning-merge %O %A %B %P
@@ -151,8 +158,10 @@ Already up to date.
 ▶ tests (git symbolic-ref -q HEAD >/dev/null || { echo more >> f.txt; echo n > new.txt; }; true, in <T>/shop-worktrees/phase-1-catalog; before merge)…
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- f.txt | 1 +
- 1 file changed, 1 insertion(+)
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 1 +
+ 2 files changed, 1 insertion(+)
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
@@ -215,6 +224,9 @@ feature
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 new.txt
 ── merge driver
@@ -229,17 +241,19 @@ Already up to date.
 ▶ tests (echo i > ignored.log, in <T>/shop-worktrees/phase-1-catalog; before merge)…
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- .gitignore | 1 +
- f.txt      | 1 +
- 2 files changed, 2 insertions(+)
+ .gitignore                           | 1 +
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 1 +
+ 3 files changed, 2 insertions(+)
  create mode 100644 .gitignore
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
 ▶ tests (echo i > ignored.log, in <T>/shop-worktrees/phase-1-catalog; combined tree after phase merge)…
 ▶ pushing 'main'…
 ▶ removing worktree + branch…
-Deleted branch phase-1-catalog (was c06bd63).
+Deleted branch phase-1-catalog (was c952a35).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr

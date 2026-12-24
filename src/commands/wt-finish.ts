@@ -33,12 +33,14 @@
 // GSDT_VALIDATION_DIR points at the tree to inspect. GSDT_VALIDATION_STAGE is
 // before-merge for the branch and combined for the merge and every push retry.
 // Without that script the project's tests run (`test = <cmd>`, 'none' disables, else
-// detected) in the checkout being validated. The validator runs again on the merged
-// tree (in the phase worktree) after the phase merge and every remote retry, before
-// pushing. Failure pushes nothing and keeps the phase worktree.
+// detected) in the checkout being validated. Neither there, and no `test = none`, or a
+// `premerge` that names no file: refused (`finishCheck`, common.ts). The validator runs
+// again on the merged tree (in the phase worktree) after the phase merge and every
+// remote retry, before pushing. Failure pushes nothing and keeps the phase worktree.
 //
-// Gates (`finishGates`, common.ts): the UI steps (ui_gates) then, with flow = strict,
-// the test audit. Recheck Core completion on the phase and each combined tree.
+// Gates (`finishGates`, common.ts): the phase folder, the UI steps (ui_gates) then, with
+// flow = strict, the test audit. Recheck Core completion on the phase and each combined
+// tree. What GSD_SKIP_GUARD=1 opens goes to .git/gsdt-finish.log.
 // A batch (batch-*) has no phase folder and skips these gates.
 //
 // Still outside this file: gsdt-planning-repair (found on PATH, as bash did) and
@@ -52,20 +54,23 @@ import {
   chomp,
   commandOnPath,
   findMain,
+  finishCheck,
   finishGates,
   gateTree,
   gateTreeDone,
   git,
   GsdExit,
   isDir,
-  isExec,
   isFile,
   isPrHelper,
+  logSkips,
   originLacks,
   phaseBranch,
   phaseDir,
+  phaseFolderGate,
+  planningOnly,
+  PREMERGE_DEFAULT,
   registerMergeDriver,
-  testCmd,
   confGet,
   completionGate,
   wtdir,
@@ -78,7 +83,7 @@ import { DOMAIN_DIR, domainFold } from '../domain.ts';
 import { automaticAudit } from '../compact-audit.ts';
 import { deferredUatChecks } from '../uat.ts';
 import { startTakes } from '../writer-lock.ts';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 /** Report explicitly skipped or deferred checks from the landed UAT evidence. */
@@ -116,7 +121,7 @@ function toStderr(cmd: string, args: string[], cwd?: string): number {
 }
 
 /** `git diff --name-only --diff-filter=U | tr '\n' ' '` */
-function conflictList(main: string): string {
+export function conflictList(main: string): string {
   const r = git(main, ['diff', '--name-only', '--diff-filter=U']);
   return r.stdout.split('\n').filter((l) => l !== '').map((l) => `${l} `).join('');
 }
@@ -298,21 +303,34 @@ function run(argv: string[]): number {
 
   // ── pre-merge check hook (repo-specific validations) ─────────────────────
   // Runs after the sync so it sees the freshest base; nonzero exit aborts with nothing merged.
-  const PREMERGE = confGet(MAIN, 'premerge') || 'scripts/gsdt-premerge-check.sh';
-  const ABS_PREMERGE = PREMERGE.startsWith('/') || (WIN && path.isAbsolute(PREMERGE));
+  const PREMERGE = confGet(MAIN, 'premerge') || PREMERGE_DEFAULT;
+  let noTestsSaid = false;
   /** validate_finish: false = bash `return 1` (set -e: the command ends with exit 1). Before the merge the script runs in
    *  the main checkout, as it always did; after it, in the merged tree, from that tree's own copy when it has one. */
   const validateFinish = (validationDir: string, stage: string): boolean => {
     const beforeMerge = stage === 'before merge';
     const scriptDir = beforeMerge ? MAIN : validationDir;
-    const PREMERGE_PATH = ABS_PREMERGE ? PREMERGE : existsSync(`${scriptDir}/${PREMERGE}`) ? `${scriptDir}/${PREMERGE}` : `${MAIN}/${PREMERGE}`;
-    // Windows has no exec bit: the script is run as `sh <script>` there
-    if (!WIN && PREMERGE !== 'none' && existsSync(PREMERGE_PATH) && !isExec(PREMERGE_PATH)) {
-      // Present but not runnable: falling through to tests (or to nothing under `test = none`) would merge code the repo meant to gate.
-      err(`✗ ${PREMERGE} exists but is not executable — chmod +x it (or set premerge = none).\n`);
+    // a worktree that is gone: the branch itself tells what comes with the phase
+    const look = beforeMerge ? gateTree(MAIN, BRANCH, validationDir) : undefined;
+    // All that the push brings: the local base may have commits that origin lacks. After the merge, the merged tree tells.
+    const noCode = (): boolean => {
+      const branchOnly = (): boolean => planningOnly(MAIN, START, `refs/heads/${BRANCH}`);
+      if (!HAS_ORIGIN) return branchOnly();
+      return beforeMerge ? planningOnly(MAIN, `refs/remotes/origin/${BASE}`, START) && branchOnly() : planningOnly(validationDir, `refs/remotes/origin/${BASE}`, 'HEAD');
+    };
+    const check = finishCheck(MAIN, look?.wt ?? validationDir, beforeMerge, noCode);
+    if (look) gateTreeDone(MAIN, look);
+    if (check.kind === 'refuse') {
+      err(`${check.stderr}  Nothing was ${beforeMerge ? 'merged' : `pushed (${stage})`}. The ${KIND} worktree is kept.\n`);
       return false;
     }
-    if (PREMERGE !== 'none' && isExec(PREMERGE_PATH)) {
+    if (check.kind === 'later') out(`• ${check.name} comes with '${BRANCH}' — it runs on the merged tree, before the push\n`);
+    if (check.kind === 'none' && !noTestsSaid) {
+      err(`⚠ no tests ran for this finish: ${check.why}\n`);
+      noTestsSaid = true;
+    }
+    if (check.kind === 'script') {
+      const PREMERGE_PATH = check.file;
       out(`▶ pre-merge check (${PREMERGE})…\n`);
       // Only the first call can lack a worktree. A retry must always check the actual merge.
       const tree = beforeMerge ? gateTree(MAIN, BRANCH, validationDir) : undefined;
@@ -339,8 +357,8 @@ function run(argv: string[]): number {
       }
       return true;
     }
-    const TEST_CMD = testCmd(MAIN);
-    if (TEST_CMD !== '') {
+    if (check.kind === 'tests') {
+      const TEST_CMD = check.cmd;
       // No repo-authored check: the project's test suite, run in the checkout being validated.
       out(`▶ tests (${TEST_CMD}, in ${validationDir}; ${stage})…\n`);
       let rc: number;
@@ -393,6 +411,12 @@ function run(argv: string[]): number {
   const validateCombined = (stage: string): boolean => {
     if (!validateFinish(W, stage)) return false;
     if (KIND === 'phase') {
+      const folder = phaseFolderGate(W, BRANCH, stage);
+      if (!folder.ok) {
+        err(`${folder.stderr}  Nothing was pushed. The phase worktree is kept.\n`);
+        return false;
+      }
+      if (phase) err(folder.stderr); // else said before the merge
       const ui = uiFinishGate(MAIN, BRANCH, W, Boolean(phaseNeedsUI));
       if (ui.stderr && !reportedGateWarnings.includes(ui.stderr)) err(ui.stderr);
       reportedGateWarnings = ui.stderr;
@@ -402,6 +426,7 @@ function run(argv: string[]): number {
       }
       const completion = completionGate(W, BRANCH, stage);
       if (completion.stderr) err(completion.stderr);
+      logSkips(MAIN, BRANCH, [...(folder.skipped ?? []), ...(ui.skipped ?? []), ...(completion.skipped ?? [])]);
       if (!completion.ok) {
         err(`  Nothing was pushed. Sync the phase worktree with the latest ${BASE} before refreshing its evidence.\n`);
         return false;

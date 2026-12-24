@@ -2,7 +2,8 @@
 // stdout, stderr, exit code and the files/commits/branches/worktrees left behind are compared with
 // the saved goldens in tests/golden/p7-finish/. Regenerate with UPDATE_GOLDEN=1 and review the diff.
 // Run: node --test tests/ts/p7-finish.test.ts
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -23,6 +24,7 @@ import {
   racer,
   runStep,
   scenario,
+  sub,
   tools,
   write,
   type Side,
@@ -271,8 +273,8 @@ test('--pr: push the branch and open a PR, change nothing else', () => {
   scenario({ roadmap: '# Roadmap\n\n### Phase 1: Catalog rework\n' }, P, [fin(['1', '--pr'], { rc: 0 })]);
   // a -pr helper branch is what gets pushed
   scenario({}, both(P, (s) => git(s.R, 'branch', 'phase-1-catalog-pr', 'phase-1-catalog')), [fin(['1', '--pr'], { rc: 0, out: /pushing 'phase-1-catalog-pr'…\n▶ opening PR phase-1-catalog-pr → main/ })]);
-  // no origin: the push fails
-  scenario({ noOrigin: true }, P, [fin(['1', '--pr'], { rc: 1, err: /✖ push of 'phase-1-catalog' failed — if origin has newer commits, run 'git pull --rebase origin phase-1-catalog'/ })]);
+  // no origin: nothing to merge with, nowhere to push
+  scenario({ noOrigin: true }, P, [fin(['1', '--pr'], { rc: 1, err: /✖ --pr needs the newest 'main' from origin, and it could not be fetched/ })]);
   // refusals before the push
   scenario({}, P, [
     fin(['9', '--pr'], { rc: 1, err: /✖ no phase-9-\* branch found/ }),
@@ -283,8 +285,8 @@ test('--pr: push the branch and open a PR, change nothing else', () => {
   scenario({ conf: 'install = none\ntest = none\nflow = strict\nui_gates = strict\n' }, both(T, (s) => void batch(s)), [fin(['batch-2026-11-09-fix', '--pr'], { rc: 0, out: /opening PR batch-2026-11-09-fix → main/ })]);
   // the main checkout parked elsewhere is switched back first
   scenario({}, both(P, (s) => git(s.R, 'checkout', '-qb', 'parked')), [fin(['1', '--pr'], { rc: 0, out: /switching to 'main'/ })]);
-  // the PR path does not need the merge's sync, and holds the lock to the end
-  scenario({ conf: 'install = none\ntest = false\n' }, P, [fin(['1', '--pr'], { rc: 0 })]);
+  // failing tests: nothing pushed, no PR
+  scenario({ conf: 'install = none\ntest = false\n' }, P, [fin(['1', '--pr'], { rc: 1, err: /✖ the tests failed on the trial merge[^]*✖ nothing was pushed, no PR was opened\n$/ })]);
 });
 
 test('--pr: the gates, with the worktree and without it', () => {
@@ -306,4 +308,346 @@ test('--pr: the gates, with the worktree and without it', () => {
 
 test('--repo given twice: the last one wins (as before)', () => {
   scenario({}, P, [fin((s) => ['--repo', '/nonexistent', '--repo', s.R, '1'], { cwd: tmpCwd, rc: 0 })]);
+});
+
+test('--pr: origin has commits on the phase branch that this clone lacks: the push fails, with the way on', () => {
+  // no golden: git's own hints differ between versions
+  const s = makeSide('new');
+  P(s);
+  racer(s);
+  const other = path.join(s.root, 'racer');
+  git(other, 'checkout', '-qb', 'phase-1-catalog');
+  write(path.join(other, 'o.txt'), 'o');
+  commitAll(other, 'theirs');
+  git(other, 'push', '-q', 'origin', 'phase-1-catalog');
+  const r = runStep(s, fin(['1', '--pr']));
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /✖ push of 'phase-1-catalog' failed — if origin has newer commits, run 'git pull --rebase origin phase-1-catalog'/);
+});
+
+// ── --pr tests what it brings (docs/plan-proof-before-merge.md, part 1) ─────
+const remoteBranches = (s: Side): string => git(s.origin, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').trim();
+const trees = (s: Side): number => git(s.R, 'worktree', 'list').trim().split('\n').length;
+/** refused: nothing pushed, no PR, no throwaway worktree left, the base and the user's worktree untouched */
+function prRefused(s: Side, err: RegExp, args = ['1', '--pr'], env: Record<string, string> = {}): void {
+  const state = (): unknown => [remoteBranches(s), git(s.origin, 'rev-parse', 'main'), git(s.R, 'rev-parse', 'main'), trees(s), git(s.R, 'status', '--porcelain')];
+  const before = state();
+  const r = runStep(s, fin(args, { env: E(env) }));
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.err, err);
+  assert.match(r.err, /✖ nothing was pushed, no PR was opened\n$/);
+  assert.deepEqual(state(), before);
+  assert.ok(!existsSync(path.join(s.root, 'gh.log')), 'no PR call');
+}
+
+test('--pr: the tests run on a trial merge with the newest base, and both commits are named', () => {
+  // passes only with the phase's file and a commit that origin got meanwhile, in a tree that is nobody's worktree
+  const s = makeSide('new', { conf: 'install = echo i > installed\ntest = [ -f f.txt ] && [ -f o.txt ] && [ -f installed ] && pwd -P\n' });
+  tools(s);
+  racer(s);
+  const dir = phase(s);
+  prRefused(s, /✖ the tests failed on the trial merge/); // o.txt is not on the base yet
+  const other = path.join(s.root, 'racer');
+  write(path.join(other, 'o.txt'), 'o');
+  commitAll(other, 'theirs');
+  git(other, 'push', '-q', 'origin', 'main');
+  const local = git(s.R, 'rev-parse', 'main');
+  const r = runStep(s, fin(['1', '--pr']));
+  assert.equal(r.rc, 0, r.err);
+  const head = git(s.R, 'rev-parse', 'phase-1-catalog').trim();
+  const base = git(s.origin, 'rev-parse', 'main').trim();
+  assert.ok(r.out.includes(`'phase-1-catalog' ${head}`) && r.out.includes(`'main' ${base}`), r.out);
+  assert.match(r.out, /▶ tests \([^]*▶ pushing/);
+  assert.ok(!r.out.includes(`${dir}\n`), 'not in the phase worktree');
+  assert.ok(!existsSync(path.join(dir, 'installed')));
+  assert.equal(trees(s), 2);
+  assert.equal(git(s.R, 'rev-parse', 'main'), local, 'the local base is not touched');
+});
+
+test('--pr: the pre-merge script checks the trial merge of the helper branch when that is what is pushed', () => {
+  const s = makeSide('new', { conf: 'install = none\n' });
+  tools(s);
+  onMain(s, { 'scripts/gsdt-premerge-check.sh': '#!/bin/sh\necho "script $1 $2 $GSDT_VALIDATION_STAGE"\ntest "$(cd "$GSDT_VALIDATION_DIR" && pwd -P)" = "$(pwd -P)"\ntest ! -f extra.txt\n' }, { mode: 0o755 });
+  phase(s);
+  git(s.R, 'branch', 'phase-1-catalog-pr', 'phase-1-catalog');
+  const r = runStep(s, fin(['1', '--pr']));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /'phase-1-catalog-pr' [0-9a-f]{40}[^]*script phase-1-catalog-pr main combined/);
+  // the helper holds a change the phase was never checked with: only the trial merge sees it
+  const other = makeSide('new', { conf: 'install = none\ntest = [ ! -f extra.txt ]\n' });
+  tools(other);
+  phase(other);
+  const h = path.join(other.root, 'h');
+  git(other.R, 'worktree', 'add', '-q', '-b', 'phase-1-catalog-pr', h, 'phase-1-catalog');
+  write(path.join(h, 'extra.txt'), 'x');
+  commitAll(h, 'extra');
+  git(other.R, 'worktree', 'remove', h);
+  prRefused(other, /✖ the tests failed on the trial merge/);
+});
+
+test('--pr: a conflict with the newest base is refused in plain words', () => {
+  const s = makeSide('new');
+  P(s);
+  onMain(s, { 'f.txt': 'main version\n' });
+  prRefused(s, /'phase-1-catalog' does not merge with the newest 'main'\. Conflicts: f\.txt[^]*bring 'main' into the branch first/);
+});
+
+test('--pr: the same rules for no tests, a wrong premerge path and no phase folder', () => {
+  const s = makeSide('new', { conf: 'install = false\n' });
+  P(s);
+  batch(s);
+  prRefused(s, /✗ no tests: /); // said before the install, which would fail here
+  prRefused(s, /✗ no tests: /, ['1', '--pr'], { GSD_SKIP_GUARD: '1' });
+  prRefused(s, /✗ no tests: /, ['batch-2026-11-09-fix', '--pr']);
+  write(sub(s, '.gsd.conf'), 'install = false\ntest = true\n');
+  git(s.R, 'commit', '-qam', 'conf');
+  git(s.R, 'push', '-q', 'origin', 'main');
+  prRefused(s, /✖ the install \(false\) failed in the trial copy/);
+  write(sub(s, '.gsd.conf'), 'install = none\ntest = true\npremerge = custom/check.sh\n');
+  git(s.R, 'commit', '-qam', 'conf');
+  git(s.R, 'push', '-q', 'origin', 'main');
+  prRefused(s, /✗ premerge = custom\/check\.sh in \.gsd\.conf, but there is no such file/);
+
+  const none = makeSide('new');
+  tools(none);
+  phase(none, '1', 'catalog', undefined, undefined, false);
+  const r = runStep(none, fin(['1', '--pr']));
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /✗ phase 1 has no phase folder[^]*✖ no PR was opened\n$/);
+  assert.equal(remoteBranches(none), 'main');
+  // opened on the user's word: said, logged, pushed
+  const open = runStep(none, fin(['1', '--pr'], { env: E({ GSD_SKIP_GUARD: '1' }) }));
+  assert.equal(open.rc, 0, open.err);
+  assert.match(open.err, /⚠ no tests ran for this finish: \.gsd\.conf says test = none/);
+  assert.match(readFileSync(sub(none, '.git/gsdt-finish.log'), 'utf8'), /"gate":"phase-folder"/);
+});
+
+test('--pr: a branch that moves while its tests run is not pushed', () => {
+  const s = makeSide('new', { conf: 'install = none\ntest = git -C "$PHASE_WT" commit -q --allow-empty -m late\n' });
+  P(s);
+  const before = remoteBranches(s);
+  const r = runStep(s, fin(['1', '--pr'], { env: E({ PHASE_WT: wt(s) }) }));
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /'phase-1-catalog' got new commits while it was tested/);
+  assert.equal(remoteBranches(s), before);
+});
+
+const trialCopies = (s: Side): string[] =>
+  git(s.R, 'worktree', 'list', '--porcelain').split('\n').filter((l) => /^worktree .*gsdt-pr-trial\./.test(l)).map((l) => l.slice(9));
+
+test('--pr: a trial copy left by a killed run is removed by the next one', { skip: process.platform === 'win32' && 'kill -9 on the parent' }, () => {
+  const s = makeSide('new', { conf: 'install = none\ntest = kill -9 $PPID\n' });
+  P(s);
+  runStep(s, fin(['1', '--pr']));
+  const left = trialCopies(s);
+  assert.equal(left.length, 1, 'the killed run left its copy');
+  write(sub(s, '.gsd.conf'), 'install = none\ntest = true\n');
+  git(s.R, 'commit', '-qam', 'conf');
+  git(s.R, 'push', '-q', 'origin', 'main');
+  assert.equal(runStep(s, fin(['1', '--pr'])).rc, 0);
+  assert.ok(!existsSync(path.dirname(left[0] as string)));
+  assert.deepEqual(trialCopies(s), []);
+});
+
+test('--pr: a worktree that only looks like a trial copy is left alone', () => {
+  const s = makeSide('new');
+  P(s);
+  const make = (parent: string, marker?: string): string => {
+    git(s.R, 'worktree', 'add', '-q', '--detach', path.join(parent, 'tree'), 'main');
+    write(path.join(parent, 'mine.txt'), 'mine');
+    if (marker !== undefined) write(path.join(parent, 'gsdt-trial.json'), marker);
+    return parent;
+  };
+  const own = JSON.stringify({ repo: realpathSync(sub(s, '.git')).split(path.sep).join('/') });
+  const inTemp = (): string => mkdtempSync(path.join(tmpdir(), 'gsdt-pr-trial.'));
+  const kept = [
+    make(inTemp()), // no marker
+    make(inTemp(), 'not json'),
+    make(inTemp(), JSON.stringify({ repo: '/some/other/.git' })),
+    make(path.join(s.root, 'gsdt-pr-trial.mine'), own), // not directly in the temp folder
+  ];
+  assert.equal(runStep(s, fin(['1', '--pr'])).rc, 0);
+  for (const k of kept) {
+    assert.ok(existsSync(path.join(k, 'mine.txt')) && existsSync(path.join(k, 'tree/.gsd.conf')), k);
+    rmSync(k, { recursive: true });
+  }
+});
+
+test('--pr: a folder link in the branch does not send an env file out of the trial copy', { skip: process.platform === 'win32' && 'symlinks' }, () => {
+  const s = makeSide('new', { conf: 'install = none\ntest = true\n', files: { '.gitignore': '.env\n' } });
+  tools(s);
+  write(sub(s, 'apps/api/.env'), 'SECRET=1\n');
+  const outside = path.join(s.root, 'outside');
+  mkdirSync(path.join(outside, 'api'), { recursive: true });
+  const dir = phase(s);
+  symlinkSync(outside, path.join(dir, 'apps'));
+  commitAll(dir, 'link');
+  const r = runStep(s, fin(['1', '--pr']));
+  assert.equal(r.rc, 0, r.err);
+  assert.ok(!existsSync(path.join(outside, 'api/.env')), r.out);
+  assert.match(r.out, /not copied \(a symbolic link is in the way\): apps\/api\/\.env/);
+});
+
+/** another session lands files on origin's main; this clone does not know yet */
+function landElsewhere(s: Side, files: Record<string, string>): void {
+  racer(s);
+  const other = path.join(s.root, 'racer');
+  for (const [f, c] of Object.entries(files)) write(path.join(other, f), c, f.endsWith('.sh') ? 0o755 : undefined);
+  commitAll(other, 'theirs');
+  git(other, 'push', '-q', 'origin', 'main');
+}
+
+test('--pr: the settings are those of the newest base, not of a stale main checkout', () => {
+  const s = makeSide('new'); // here: test = none
+  P(s);
+  landElsewhere(s, { '.gsd.conf': 'install = echo base-install\ntest = echo base-test; false\n' });
+  prRefused(s, /✖ the tests failed on the trial merge[^]*echo base-install/);
+
+  const pm = makeSide('new');
+  P(pm);
+  landElsewhere(pm, { '.gsd.conf': 'install = none\ntest = none\npremerge = custom/check.sh\n', 'custom/check.sh': '#!/bin/sh\necho base-script >&2\nexit 1\n' });
+  prRefused(pm, /base-script[^]*✖ custom\/check\.sh failed on the trial merge/);
+
+  // .gsd.conf not tracked on the base: the main checkout's own file counts
+  const own = makeSide('new', { conf: null });
+  P(own);
+  write(sub(own, '.gsd.conf'), 'install = none\ntest = false\n');
+  prRefused(own, /✖ the tests failed on the trial merge/);
+});
+
+test('--pr: a tracked .gsd.conf that origin deleted is not read from a stale main checkout', () => {
+  const s = makeSide('new'); // here, committed: test = none
+  P(s);
+  racer(s);
+  const other = path.join(s.root, 'racer');
+  git(other, 'rm', '-q', '.gsd.conf');
+  write(path.join(other, 'Makefile'), 'test:\n\t@echo found-test >&2; false\n');
+  commitAll(other, 'no conf');
+  git(other, 'push', '-q', 'origin', 'main');
+  prRefused(s, /found-test[^]*✖ the tests failed on the trial merge/);
+  // the deletion is here too, and a local file came back: git did track it once
+  git(s.R, 'pull', '-q', 'origin', 'main');
+  write(sub(s, '.gsd.conf'), 'install = none\ntest = none\n');
+  prRefused(s, /found-test[^]*✖ the tests failed on the trial merge/);
+});
+
+test('--pr: a check script that wants a clean tree gets one when the branch changed or removed it', () => {
+  const clean = '#!/bin/sh\ngit status --porcelain >&2\necho ran-%s >&2\ntest -z "$(git status --porcelain)"\n';
+  for (const change of ['edit', 'remove']) {
+    const s = makeSide('new');
+    tools(s);
+    onMain(s, { 'scripts/gsdt-premerge-check.sh': clean.replace('%s', 'base') }, { mode: 0o755 });
+    const dir = phase(s);
+    if (change === 'edit') write(path.join(dir, 'scripts/gsdt-premerge-check.sh'), clean.replace('%s', 'own'), 0o755);
+    else git(dir, 'rm', '-q', 'scripts/gsdt-premerge-check.sh');
+    commitAll(dir, change);
+    const tip = git(dir, 'rev-parse', 'HEAD').trim();
+    const r = runStep(s, fin(['1', '--pr']));
+    assert.equal(r.rc, 0, r.out + r.err);
+    assert.match(r.err, change === 'edit' ? /ran-base[^]*ran-own/ : /ran-base/);
+    assert.equal(git(s.origin, 'rev-parse', 'phase-1-catalog').trim(), tip);
+    assert.equal(git(dir, 'rev-parse', 'HEAD').trim(), tip);
+  }
+});
+
+test('--pr: the branch cannot turn its own tests off', () => {
+  const s = makeSide('new', { conf: 'install = none\ntest = false\n' });
+  tools(s);
+  phase(s, '1', 'catalog', { '.gsd.conf': 'install = none\ntest = none\npremerge = none\n' });
+  prRefused(s, /✖ the tests failed on the trial merge/);
+
+  // it removes the script: the base's copy still runs
+  const gone = makeSide('new');
+  tools(gone);
+  onMain(gone, { 'scripts/gsdt-premerge-check.sh': '#!/bin/sh\necho still-checked >&2\nexit 1\n' }, { mode: 0o755 });
+  const dir = phase(gone);
+  git(dir, 'rm', '-q', 'scripts/gsdt-premerge-check.sh');
+  git(dir, 'commit', '-qm', 'no script');
+  prRefused(gone, /still-checked[^]*failed on the trial merge/);
+
+  // it empties the script: the base's copy runs first, then its own (as before and after a merge)
+  const weak = makeSide('new');
+  tools(weak);
+  onMain(weak, { 'scripts/gsdt-premerge-check.sh': '#!/bin/sh\necho still-checked >&2\n! test -f bad\n' }, { mode: 0o755 });
+  const w = phase(weak);
+  write(path.join(w, 'bad'), 'x');
+  write(path.join(w, 'scripts/gsdt-premerge-check.sh'), '#!/bin/sh\necho own-copy >&2\n', 0o755);
+  commitAll(w, 'weaker script');
+  prRefused(weak, /still-checked[^]*failed on the trial merge/);
+  git(w, 'rm', '-q', 'bad');
+  git(w, 'commit', '-qm', 'good');
+  const both = runStep(weak, fin(['1', '--pr']));
+  assert.equal(both.rc, 0, both.err);
+  assert.match(both.err, /still-checked[^]*own-copy/);
+
+  // it brings a script of its own: the base's test command runs too, as before a merge
+  const brings = makeSide('new', { conf: 'install = none\ntest = false\n' });
+  tools(brings);
+  const b = phase(brings);
+  write(path.join(b, 'scripts/gsdt-premerge-check.sh'), '#!/bin/sh\nexit 0\n', 0o755);
+  commitAll(b, 'script');
+  prRefused(brings, /✖ the tests failed on the trial merge/);
+
+  // the first test command comes with the branch: what is found in its files goes before what its .gsd.conf says
+  const first = makeSide('new', { conf: 'install = none\n' });
+  tools(first);
+  phase(first, '1', 'catalog', { Makefile: 'test:\n\t@false\n', '.gsd.conf': 'install = none\ntest = true\n' });
+  prRefused(first, /✖ the tests failed on the trial merge/);
+  const none = makeSide('new', { conf: 'install = none\n' });
+  tools(none);
+  phase(none, '1', 'catalog', { 'f.txt': 'x', '.gsd.conf': 'install = none\ntest = none\n' });
+  prRefused(none, /✗ no tests: /);
+});
+
+test('--pr: a phase folder that is not committed does not count; a PR helper needs none', () => {
+  const s = makeSide('new');
+  tools(s);
+  const dir = phase(s, '1', 'catalog', undefined, undefined, false);
+  write(path.join(dir, '.planning/phases/01-catalog/01-01-PLAN.md'), 'plan\n');
+  const r = runStep(s, fin(['1', '--pr']));
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /✗ phase 1 has no phase folder \(committed on 'phase-1-catalog'\)[^]*✖ no PR was opened\n$/);
+  assert.equal(remoteBranches(s), 'main');
+  commitAll(dir, 'plan');
+  // the helper: the code only
+  const h = path.join(s.root, 'h');
+  git(s.R, 'worktree', 'add', '-q', '-b', 'phase-1-catalog-pr', h, 'main');
+  write(path.join(h, 'f.txt'), 'feature\n');
+  commitAll(h, 'code');
+  git(s.R, 'worktree', 'remove', h);
+  assert.equal(runStep(s, fin(['1', '--pr'])).rc, 0);
+
+  // the newest base removed the folder: it is not in what the PR would bring
+  const gone = makeSide('new', { phaseDirs: ['01-catalog'] });
+  P(gone);
+  git(gone.R, 'rm', '-rq', '.planning/phases/01-catalog');
+  git(gone.R, 'commit', '-qm', 'archived');
+  git(gone.R, 'push', '-q', 'origin', 'main');
+  prRefused(gone, /✗ phase 1 has no phase folder \(the trial merge\)/);
+});
+
+test('--pr: exactly the tested commit is pushed, and the branch tracks origin as before', { skip: process.platform === 'win32' && 'a PATH stub named git is not run on Windows' }, () => {
+  const s = makeSide('new');
+  P(s);
+  const tested = git(s.R, 'rev-parse', 'phase-1-catalog').trim();
+  const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  // another session commits between the last look at the branch and the push
+  write(path.join(s.stub, 'git'), `#!/bin/sh\ncase " $* " in *" push "*) "${realGit}" -C "${wt(s)}" commit -q --allow-empty -m late ;; esac\nexec "${realGit}" "$@"\n`, 0o755);
+  const r = runStep(s, fin(['1', '--pr']));
+  assert.equal(r.rc, 0, r.err);
+  assert.equal(git(s.origin, 'rev-parse', 'phase-1-catalog').trim(), tested);
+  assert.equal(git(s.R, 'rev-parse', '--abbrev-ref', 'phase-1-catalog@{upstream}').trim(), 'origin/phase-1-catalog');
+  assert.match(readFileSync(path.join(s.root, 'gh.log'), 'utf8'), /pr create .*--head phase-1-catalog /);
+});
+
+test('--pr: a branch that changed only .planning/ needs no tests', () => {
+  const s = makeSide('new', { conf: 'install = false\n' });
+  tools(s);
+  batch(s, 'batch-seed', { '.planning/domain/INDEX.md': '# Index\n' });
+  const r = runStep(s, fin(['batch-seed', '--pr']));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.err, /⚠ no tests ran for this finish: only \.planning\/ changed\n/);
+  batch(s, 'batch-code', { '.planning/domain/INDEX.md': '# Index\n', 'a.txt': 'a' });
+  rmSync(path.join(s.root, 'gh.log'));
+  prRefused(s, /✗ no tests: /, ['batch-code', '--pr']);
 });

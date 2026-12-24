@@ -63,6 +63,10 @@ f.txt
 step 2 (gsdt-finish 1 --pr)
 rc=0
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/1
@@ -74,6 +78,7 @@ Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
   (GSD_SKIP_GUARD=1 — finishing anyway)
 ⚠ phase 1's owner test is not done: the acceptance step is missing — the owner test never ran (no 01-ACCEPTANCE.md) — gsdt-flow-next 1 (finishing anyway)
 ⚠ no video of phase 1 yet (gsdt-film run 1) — it does not hold the phase
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -128,6 +133,7 @@ f.txt
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 
 @@@ 3 @@@
 step 1 (gsdt-finish 1 --pr)
@@ -258,6 +264,10 @@ gsdt-planning-merge %O %A %B %P
 step 3 (gsdt-finish 1 --pr)
 rc=0
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/1
@@ -265,6 +275,8 @@ https://github.com/x/y/pull/1
 Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 
 --- stderr
+⚠ phase 1 has no test audit: no 01-VALIDATION.md (GSD_SKIP_GUARD=1 — finishing anyway)
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log

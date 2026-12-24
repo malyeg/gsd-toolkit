@@ -2,6 +2,10 @@
 step 1 (gsdt-finish 1 --pr)
 rc=0
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/1
@@ -9,6 +13,7 @@ https://github.com/x/y/pull/1
 Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -55,16 +60,24 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 
 @@@ 2 @@@
 step 2 (gsdt-finish 1 --pr)
 rc=0
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/2
@@ -72,6 +85,7 @@ https://github.com/x/y/pull/2
 Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -118,17 +132,25 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 
 @@@ 3 @@@
 step 1 (gsdt-finish 1 --pr --draft)
 rc=0
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/1
@@ -136,6 +158,7 @@ https://github.com/x/y/pull/1
 Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -182,16 +205,24 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose --draft
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 
 @@@ 4 @@@
 step 2 (gsdt-finish phase-1-catalog --draft --pr)
 rc=0
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/2
@@ -199,6 +230,7 @@ https://github.com/x/y/pull/2
 Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -245,17 +277,25 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose --draft
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose --draft
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 
 @@@ 5 @@@
 step 1 (gsdt-finish --pr)
 rc=0
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/1
@@ -263,6 +303,7 @@ https://github.com/x/y/pull/1
 Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -309,16 +350,24 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 
 @@@ 6 @@@
 step 1 (gsdt-finish 1 --pr)
 rc=0
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/2
@@ -326,6 +375,7 @@ https://github.com/x/y/pull/2
 Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -372,21 +422,30 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
 gh pr create --base main --head phase-1-catalog --title Phase 1: catalog --body 
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 
 @@@ 7 @@@
 step 1 (gsdt-finish 1 --pr)
 rc=1
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 gh: boom
 ✖ gh pr create failed (is origin a GitHub repo and gh authenticated?)
 
@@ -435,12 +494,16 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
 gh pr create --base main --head phase-1-catalog --title Phase 1: catalog --body 
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 
 @@@ 8 @@@
 step 1 (gsdt-finish 1 --pr)
@@ -495,6 +558,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 
@@ -502,6 +568,10 @@ f.txt
 step 1 (gsdt-finish 1 --pr)
 rc=0
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/1
@@ -509,6 +579,7 @@ https://github.com/x/y/pull/1
 Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -555,16 +626,24 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: Catalog rework --fill-verbose
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 
 @@@ 10 @@@
 step 1 (gsdt-finish 1 --pr)
 rc=0
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog-pr' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog-pr'…
 ▶ opening PR phase-1-catalog-pr → main…
 https://github.com/x/y/pull/1
@@ -572,6 +651,7 @@ https://github.com/x/y/pull/1
 Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -619,17 +699,21 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog-pr --title Phase 1: catalog --fill-verbose
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 
 @@@ 11 @@@
 step 1 (gsdt-finish 1 --pr)
 rc=1
 --- stdout
-▶ pushing 'phase-1-catalog'…
+▶ fetching the newest 'main'…
 
 --- stderr
 fatal: 'origin' does not appear to be a git repository
@@ -637,7 +721,8 @@ fatal: Could not read from remote repository.
 
 Please make sure you have the correct access rights
 and the repository exists.
-✖ push of 'phase-1-catalog' failed — if origin has newer commits, run 'git pull --rebase origin phase-1-catalog' where that branch is checked out, then rerun gsdt-finish --pr
+✖ --pr needs the newest 'main' from origin, and it could not be fetched
+✖ nothing was pushed, no PR was opened
 
 --- files left behind
 ── log
@@ -681,6 +766,9 @@ none
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 
@@ -737,6 +825,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 
@@ -793,6 +884,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 
@@ -849,6 +943,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 
@@ -856,6 +953,10 @@ f.txt
 step 1 (gsdt-finish batch-2026-11-09-fix --pr)
 rc=0
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'batch-2026-11-09-fix' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'batch-2026-11-09-fix'…
 ▶ opening PR batch-2026-11-09-fix → main…
 https://github.com/x/y/pull/1
@@ -863,6 +964,7 @@ https://github.com/x/y/pull/1
 Worktree kept. After the PR merges:  gsdt-finish batch-2026-11-09-fix
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -914,12 +1016,17 @@ b.txt
 gh pr create --repo <T>/shop.git --base main --head batch-2026-11-09-fix --title batch-2026-11-09-fix --fill-verbose
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 
 @@@ 16 @@@
 step 1 (gsdt-finish 1 --pr)
 rc=0
 --- stdout
 ▶ main checkout was on 'parked' — switching to 'main'…
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/1
@@ -927,6 +1034,7 @@ https://github.com/x/y/pull/1
 Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -974,23 +1082,30 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 
 @@@ 17 @@@
 step 1 (gsdt-finish 1 --pr)
-rc=0
+rc=1
 --- stdout
-▶ pushing 'phase-1-catalog'…
-▶ opening PR phase-1-catalog → main…
-https://github.com/x/y/pull/1
-
-Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
+▶ tests (false) on the trial merge…
 
 --- stderr
+✖ the tests failed on the trial merge of 'phase-1-catalog' with the newest 'main'
+✖ they ran in a fresh copy, with only the dependencies that 'install' gives it (none: no install command)
+✖ nothing was pushed, no PR was opened
 
 --- files left behind
 ── log
@@ -1037,9 +1152,10 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
-── gh.log
-gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
-
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 

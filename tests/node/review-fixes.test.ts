@@ -235,6 +235,7 @@ fi
     commit(R, 'validator');
     gitOk(R, ['push', '-q', 'origin', 'main']);
     gitOk(racer, ['pull', '-q', '--no-rebase', 'origin', 'main']);
+    write(path.join(phase, '.planning', 'phases', '01-feature', '.gitkeep'), '');
     write(path.join(phase, 'feature'), 'phase\n');
     commit(phase, 'feature');
     write(
@@ -283,6 +284,7 @@ esac
       gitOk(repo, ['worktree', 'add', '-qb', 'phase-3-test', wt]);
       write(path.join(repo, 'base'), '');
       commit(repo, 'base');
+      write(path.join(wt, '.planning', 'phases', '03-test', '.gitkeep'), '');
       write(path.join(wt, 'feature'), '');
       commit(wt, 'feature');
       if (removed) gitOk(repo, ['worktree', 'remove', wt]);
@@ -305,6 +307,7 @@ esac
     gitOk(R, ['worktree', 'add', '-qb', 'phase-2-combined', wt]);
     write(path.join(R, 'base-file'), '');
     commit(R, 'base');
+    write(path.join(wt, '.planning', 'phases', '02-combined', '.gitkeep'), '');
     write(path.join(wt, 'feature-file'), '');
     commit(wt, 'feature');
     const r = fails('wt-finish fails on the combined tree', gsdt('gsdt-wt-finish', ['2'], { cwd: R }));

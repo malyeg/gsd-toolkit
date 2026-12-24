@@ -6,16 +6,19 @@ rc=0
 Already up to date.
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- f.txt | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 2 +-
+ 2 files changed, 1 insertion(+), 1 deletion(-)
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
 ▶ pushing 'main'…
 ▶ removing worktree + branch…
-Deleted branch phase-1-catalog (was 42b315c).
+Deleted branch phase-1-catalog (was d0268db).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 error: Your local changes to the following files would be overwritten by merge:
 	f.txt
 Please commit your changes or stash them before you merge.
@@ -79,14 +82,16 @@ rc=0
 Updating 5c05f5c..7db14e0
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- f.txt | 1 +
- 1 file changed, 1 insertion(+)
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 1 +
+ 2 files changed, 1 insertion(+)
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
 ▶ pushing 'main'…
 ▶ removing worktree + branch…
-Deleted branch phase-1-catalog (was 259a7f0).
+Deleted branch phase-1-catalog (was ae6534a).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
@@ -95,6 +100,7 @@ error: The following untracked working tree files would be overwritten by merge:
 Please move or remove them before you merge.
 Aborting
 ⚠ the main checkout has uncommitted changes in the way — it stays behind origin/main; the finish goes on without it.
+⚠ no tests ran for this finish: .gsd.conf says test = none
 error: The following untracked working tree files would be overwritten by merge:
 	o.txt
 Please move or remove them before you merge.
@@ -156,17 +162,20 @@ rc=0
 Already up to date.
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- f.txt | 1 +
- 1 file changed, 1 insertion(+)
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 1 +
+ 2 files changed, 1 insertion(+)
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
 ▶ pushing 'main'…
 ▶ removing worktree + branch…
-Deleted branch phase-1-catalog (was 259a7f0).
+Deleted branch phase-1-catalog (was ae6534a).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -220,14 +229,17 @@ rc=1
 --- stdout
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- f.txt | 1 +
- 1 file changed, 1 insertion(+)
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 1 +
+ 2 files changed, 1 insertion(+)
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
 • no 'origin' remote — skipping push
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 error: The following untracked working tree files would be overwritten by merge:
 	f.txt
 Please move or remove them before you merge.
@@ -277,6 +289,9 @@ none
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 gsdt-planning-merge %O %A %B %P
