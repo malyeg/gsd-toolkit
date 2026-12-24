@@ -68,6 +68,7 @@ export function recordOf(records: string | undefined): Rec | null {
   const id = /^accept_fail:(A\d+)$/.exec(records ?? '')?.[1];
   if (id !== undefined) return { steps: ['acceptance', 'verify-work'], cmd: 'accept', args: (n, by) => ['overrule', n, id, '--by', by], files: ['ACCEPTANCE.md'], over: ['ACCEPTANCE-TESTS.md', 'UI-CHECK.md', `ACCEPTANCE.md#${id}`], says: `that you accept the failed line ${id} of the owner test as it is` };
   const key = leaveKey(records);
+  if (/^(CR|BL|WR|IN)-/.test(key)) return { steps: ['code-review', 'gaps', 'verifier', 'execute', 'verify-work'], cmd: null, args: () => [], files: [], over: ['REVIEW.md'], says: `that ${key} of the code review stays as it is` };
   if (key !== '') return { steps: ['ui-look', 'ux-audit', 'design-validate'], cmd: null, args: () => [], files: [], over: ['UI-CHECK.md'], says: `that ${key} of the look at the screens stays as it is` };
   return records === undefined ? null : (RECORDS[records] ?? null);
 }

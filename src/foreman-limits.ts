@@ -237,20 +237,28 @@ export const exceptionLines = (t: string): string[] => (t.match(/^.*\bowner:[^:\
 const EXCEPTIONS = /-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/i;
 /** an answered question whose choice leaves one finding as it is: `key` = R4, Q2, UX-1 */
 export type Given = { id: string; key: string };
-/** what the owner said about a finding of a review; `no`: they left it out (null = code cannot tell) */
-export type Said = { id: string; words: string; no: boolean | null };
-const FINDINGS = /-FINDINGS\.md$/i, FINDING = /^\s*[-*]\s+(?:plan|code)\s+([A-Z]{1,3}-?\d+)\s*:\s*(\w+)/i;
-/** a line of the findings file that quotes the owner: do they say that, about this finding? */
+/** the owner left this finding of this review out (its commit, and their words) */
+export type Said = { kind: 'plan' | 'code'; sha: string; id: string; words: string };
+const FINDINGS = /-FINDINGS\.md$/i;
+/** the lines that say the owner declined a finding, each with the review it stands under: moved to another one, it is a new line */
+function declinedLines(t: string): string[] {
+  let head = '';
+  return t.split('\n').flatMap((l) => {
+    if (/^#+\s/.test(l)) head = /^##\s+((?:plan|code) review\b.*?[0-9a-f]{7,40})\s*$/i.exec(l)?.[1] ?? '';
+    return /^\s*[-*]\s+(?:plan|code)\s+[A-Z]{1,3}-?\d+\s*:\s*declined\b/i.test(l) ? [`${head} | ${l.trim()}`] : [];
+  });
+}
 function saidIt(line: string, said: Said[]): boolean {
-  const m = FINDING.exec(line), quote = /\bowner\s*:\s*["“”'«‘](.*)["“”»’']\)?\s*$/i.exec(line)?.[1], flat = (t: string): string => t.replace(/\s+/g, ' ').trim();
-  return m !== null && quote !== undefined && said.some((s) => s.id === m[1]!.toUpperCase() && flat(s.words) === flat(quote) && !(s.no === false && /^declined$/i.test(m[2]!)));
+  const m = /^(plan|code) review\b.*?([0-9a-f]{7,40}) \| [-*]\s+(plan|code)\s+([A-Z]{1,3}-?\d+)\s*:\s*declined\b.*?\bowner\s*:(.*)$/i.exec(line);
+  const bare = (t: string): string => t.replace(/\s+/g, ' ').replace(/^[\s"“”'«»‘’(]+|[\s"“”'«»‘’).,;!]+$/g, '');
+  return m !== null && m[1]!.toLowerCase() === m[3]!.toLowerCase() && said.some((s) => s.kind === m[1]!.toLowerCase() && s.sha.startsWith(m[2]!) && s.id === m[4]!.toUpperCase() && bare(s.words) !== '' && bare(s.words) === bare(m[5]!));
 }
 const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
   [/-LAYOUT\.md$/i, matches(/^\s*(waive|sketch:\s*skip|tasks:\s*none)\b.*$/gim)],
   [/-ACCEPTANCE\.md$/i, (t) => acceptParse(t).owner.map((o) => `${o.id}: ${o.text}`)],
   [/-UI-CHECK\.md$/i, matches(/^(status:\s*skipped|skipped:).*$/gim)],
   [/-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/i, exceptionLines],
-  [FINDINGS, (t) => t.split('\n').filter((l) => /^declined$/i.test(FINDING.exec(l)?.[2] ?? '') || /\bowner\s*:/i.test(l))],
+  [FINDINGS, declinedLines],
   // a full phase has two readers, and a phase a study, unless the owner says no: that word is not a job's
   [/-GAP-REVIEW\.md$/i, matches(/^second:\s*none\b.*$/gim)],
   [/-BRIEFING\.md$/i, matches(/^level:\s*skip\b.*$/gim)],

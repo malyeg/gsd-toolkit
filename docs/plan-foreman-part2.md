@@ -137,6 +137,11 @@ as one set; `reqs_approved`, `screens_yes` and `screens_no` written by code (`re
 --check` before the owner is asked, so nobody says yes to what cannot be written down; `gsdt-reqs approve --by`. Open: the
 Codex look, the real run, docs/features.md.
 
+Codex on 2b: first look no-go with 16 points, the confirm round no-go too (7 solved, 9 partly, 6 new). All of them mended,
+the ones that can be tested with a test that was red before. No third look. The rule behind the mends: an answer counts for
+exactly what was shown: the same folder, the same words, the same review; a job's own work may move that, nobody else's.
+By hand on purpose: the stack, a phase without a study, a full phase without a second reader.
+
 ## The real run of 2a (2026-12-24, phase 8 of the made-up project, kit b0e87ac)
 
 The questions were answered by the building session as the owner, not by the owner themselves.

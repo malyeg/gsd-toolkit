@@ -362,7 +362,7 @@ it('a job that makes the study smaller, or takes it away, stops the run: both wo
   w.git(w.wt, 'commit', '-qam', 'a full phase');
   w.ways({ gap: 'lower' });
   assert.match((await w.run('1', '--no-wait')).err, /01-BRIEFING\.md.*full/);
-  w.git(w.wt, 'revert', '--no-edit', 'HEAD');
+  w.git(w.wt, 'reset', '-q', '--hard', 'HEAD~2'); // the job made two commits
   w.ways({ gap: 'nobrief' });
   assert.match((await w.run('1', '--no-wait', '--seen', '001-gap-review')).err, /01-BRIEFING\.md/);
 });

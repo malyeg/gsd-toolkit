@@ -58,7 +58,8 @@ export function aboutHash(pd: string, over?: string[], as: Record<string, string
   const h = createHash('sha256');
   let names: string[] = [];
   try {
-    names = over !== undefined ? [...readdirSync(pd).filter((n) => over.includes(n) && !Object.values(as).includes(n)), ...Object.keys(as)].sort() : readdirSync(pd).filter((n) => /-PLAN\.md$|-REVIEWS\.md$/.test(n)).sort();
+    // by the name a command would open: on a Mac 01-reqs-draft.md is that file too
+    names = over !== undefined ? [...new Set([...over.filter((n) => !/^dir:|#/.test(n) && !Object.values(as).includes(n) && isFile(path.join(pd, n))), ...Object.keys(as)])].sort() : readdirSync(pd).filter((n) => /-PLAN\.md$|-REVIEWS\.md$/.test(n)).sort();
   } catch {
     // no folder: about nothing
   }

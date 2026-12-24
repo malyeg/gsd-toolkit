@@ -22,7 +22,8 @@ export type JobAsk = {
 };
 /** lost = the watcher died too: nobody saw how it ended; moved = the plans changed before it started */
 export type JobEnd = { how: 'ended' | 'limit' | 'silent' | 'lost' | 'no-lock' | 'no-start' | 'moved'; code: number | null; /** null = nobody saw it */ ms: number | null; /** helpers that had to be ended */ helpers: number;
-  /** perhaps from this job and still there: named, never ended on a guess */ left: Proc[]; /** the plans and the review as the job left them; empty = nobody saw it */ about: string; why: string; at: string };
+  /** perhaps from this job and still there: named, never ended on a guess */ left: Proc[]; /** the plans and the review as the job left them; empty = nobody saw it */ about: string; /** the whole phase folder and the sketches as the job left them (leftAs) */ state?: string; why: string; at: string };
+export const leftAs = (pd: string): string => aboutHash(pd, ['dir:.', 'dir:../../sketches', '../../STACK-CHOICE.md']);
 const LOOK_MS = 250;
 const at = (): string => new Date().toISOString();
 
@@ -31,7 +32,7 @@ export async function watchJob(dir: string): Promise<number> {
   const ask = readJson<JobAsk>(`${dir}/ask.json`);
   const me = procOf(process.pid);
   if (ask === null || me === null || !publish(`${dir}/who.json`, me)) return 1; // no job, no way to look, or it is watched already
-  const over = (e: Omit<JobEnd, 'at' | 'left' | 'about'> & { left?: Proc[] }): number => (publish(`${dir}/end.json`, { left: [], ...e, about: ask.pd === undefined ? '' : aboutHash(ask.pd), at: at() }), 0);
+  const over = (e: Omit<JobEnd, 'at' | 'left' | 'about'> & { left?: Proc[] }): number => (publish(`${dir}/end.json`, { left: [], ...e, about: ask.pd === undefined ? '' : aboutHash(ask.pd), ...(ask.pd === undefined ? {} : { state: leftAs(ask.pd) }), at: at() }), 0);
   if (!setHelpers(ask.top, ask.token, [me])) return over({ how: 'no-lock', code: null, ms: 0, helpers: 0, why: 'the foreman no longer holds the worktree' });
   // the program itself waits for `go`, and that comes only when its process id is written down: a watcher killed
   // in between leaves nothing that runs
