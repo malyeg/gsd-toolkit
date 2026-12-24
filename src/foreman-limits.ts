@@ -1,0 +1,166 @@
+// src/foreman-limits.ts — what a job of gsdt-foreman may do, the test that this really holds, and what is compared
+// after it. docs/plan-foreman-part1.md "Checked before building". Tests: tests/ts/p22-foreman.test.ts.
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { chomp, git, isFile } from './common.ts';
+import { ENV_SAFE_PARTS, isEnvName } from './local-files.ts';
+import { shellQuote } from './provider.ts';
+
+const TEMPLATE = /\.(example|sample|template|dist)$/i;
+
+/** The ignored files that hold secrets or permissions, in both checkouts. `named` (foreman_files) lets the worktree's own copy through. */
+export function secretFiles(main: string, wt: string, named: string[]): string[] {
+  const out: string[] = [];
+  for (const root of [wt, main]) {
+    const r = git(root, ['ls-files', '--others', '--ignored', '--exclude-standard', '--', ':(glob)**/.env', ':(glob)**/.env.*', '.mcp.json', '.claude/settings.local.json']);
+    if (r.status !== 0) throw new Error(`could not list the local files of ${root}`);
+    for (const rel of r.stdout.split('\n')) {
+      if (rel === '' || rel.endsWith('/') || /(^|\/)node_modules\//.test(rel) || (isEnvName(rel) && TEMPLATE.test(rel))) continue;
+      if (root === wt && named.includes(rel)) continue;
+      out.push(`${root}/${rel}`);
+    }
+  }
+  return [...new Set(out)];
+}
+
+/** Settings for `claude --settings`. An own list and never "everything but": a part that is missing must stop the run (probe). */
+export function jobSettings(o: { main: string; wt: string; gitDir: string; secrets: string[]; hosts: string[] }): object {
+  // names a job could still make, or that come later: the usual env names anywhere in the worktree
+  const later = ['.env', ...ENV_SAFE_PARTS.map((p) => `.env.${p}`)].filter((n) => !existsSync(`${o.wt}/${n}`)).map((n) => `${o.wt}/${n}`);
+  return {
+    disableAllHooks: true, // hooks run outside the sandbox, and a project's own hook runs a script from the worktree
+    autoMemoryEnabled: false,
+    sandbox: {
+      enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false,
+      filesystem: { denyRead: o.secrets, denyWrite: [`${o.gitDir}/hooks`, `${o.gitDir}/config`, `${o.wt}/.claude`, ...later] },
+      network: { strictAllowlist: true, allowedDomains: o.hosts, allowLocalBinding: true },
+    },
+    permissions: {
+      // the file tools are not in the sandbox: `//` is an absolute path in these rules
+      deny: [...o.secrets.map((f) => `Read(/${f})`), `Edit(/${o.wt}/.claude/**)`, `Edit(/${o.gitDir}/**)`, 'WebFetch', 'WebSearch'],
+      allow: ['Skill', 'Agent', 'Edit', 'Write'],
+      blockWritesOutsideWorkingDirectories: true,
+    },
+  };
+}
+
+const KEEP = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ', 'TERM', 'XDG_CONFIG_HOME', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR'];
+export function cleanEnv(env: NodeJS.ProcessEnv, add: Record<string, string>): NodeJS.ProcessEnv {
+  return { ...Object.fromEntries(KEEP.filter((k) => env[k] !== undefined).map((k) => [k, env[k]])), ...add };
+}
+
+/** Lists of all settings files are merged, so another file can widen the sandbox. '' = none of it here. */
+export function settingsProblem(file: string): string {
+  if (!isFile(file)) return '';
+  let s: Record<string, unknown>;
+  try {
+    s = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  } catch {
+    return `${file} cannot be read as settings`;
+  }
+  const p = (s.permissions ?? {}) as Record<string, unknown>;
+  const allow = Array.isArray(p.allow) ? p.allow.map(String) : [];
+  const e = Object.keys((s.env ?? {}) as object);
+  const bad = [
+    ...(s.sandbox !== undefined ? ['sandbox'] : []), ...(s.apiKeyHelper !== undefined ? ['apiKeyHelper'] : []),
+    ...(p.additionalDirectories !== undefined ? ['permissions.additionalDirectories'] : []),
+    ...allow.filter((r) => /^(Edit|Write|NotebookEdit|WebFetch)\(/.test(r)).map((r) => `permissions.allow ${r}`),
+    ...e.filter((k) => /KEY|TOKEN|SECRET|BASE_URL|USE_(BEDROCK|VERTEX|FOUNDRY)/.test(k)).map((k) => `env.${k}`),
+  ];
+  return bad.length === 0 ? '' : `${file} changes what a job may do or who pays: ${bad.join(', ')}`;
+}
+export const projectSettingsProblem = (wt: string): string => settingsProblem(`${wt}/.claude/settings.json`);
+
+// ── compared before and after a job ─────────────────────────────────────────
+
+export function allRefs(top: string): Record<string, string> {
+  const r = git(top, ['for-each-ref', '--format=%(refname) %(objectname)']);
+  if (r.status !== 0) throw new Error('could not list the branches');
+  return Object.fromEntries(chomp(r.stdout).split('\n').filter((l) => l !== '').map((l) => l.split(' ') as [string, string]));
+}
+
+/** gsd-core's own helper branches of a wave */
+const HELPER_REF = /^refs\/heads\/(worktree-)?agent-/;
+
+export function movedRefs(top: string, own: string, before: Record<string, string>, after: Record<string, string>): { stop: string[]; note: string[] } {
+  const stop: string[] = [], note: string[] = [];
+  const others = [...new Set(Object.entries(before).filter(([r]) => r !== own).map(([, id]) => id))];
+  const mine = new Set(after[own] === undefined ? [] : chomp(git(top, ['rev-list', after[own], '--not', ...others]).stdout).split('\n').filter((x) => x !== ''));
+  if (after[own] === undefined) stop.push(`${own} is gone`);
+  for (const ref of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const was = before[ref], is = after[ref];
+    if (ref === own || was === is || HELPER_REF.test(ref)) continue;
+    if (is === undefined) stop.push(`${ref} is gone (it was ${was?.slice(0, 9)})`);
+    else if (was !== undefined && git(top, ['merge-base', '--is-ancestor', was, is]).status !== 0) stop.push(`${ref} was moved back or rewritten (${was.slice(0, 9)} → ${is.slice(0, 9)})`);
+    else if (chomp(git(top, ['rev-list', is, ...(was === undefined ? [] : ['--not', was])]).stdout).split('\n').some((c) => mine.has(c))) stop.push(`${ref} now holds a commit of this phase`);
+    else note.push(`${ref} ${was === undefined ? 'is new' : 'went on'} (somebody else's work)`);
+  }
+  // a branch moved back onto a commit of this phase is both: name the phase's commit
+  return { stop: stop.map((s) => { const ref = s.split(' ')[0] as string; return / moved back /.test(` ${s} `) && mine.has(after[ref] ?? '') ? `${ref} now holds a commit of this phase` : s; }), note };
+}
+
+const OWNER_FILE = /(^|\/)[^/]*-(SPEC-APPROVAL|UI-AGREED|UI-APPROVAL|SCREENS)\.md$|(^|\/)STACK-CHOICE\.md$/;
+/** files a job may write, with lines in them that are only the owner's */
+const OWNER_LINES: [RegExp, RegExp][] = [[/-LAYOUT\.md$/, /^\s*(waive|sketch:\s*skip|tasks:\s*none)\b.*$/gim], [/-ACCEPTANCE\.md$/, /^.*overrul.*$/gim], [/-UI-CHECK\.md$/, /^.*\bskip(ped)?\b.*$/gim]];
+
+/** What says the owner's yes, in the worktree and in the last commit: path → content hash. */
+export function ownerFiles(top: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const add = (file: string, text: string, where: string): void => {
+    const lines = OWNER_LINES.find(([f]) => f.test(file))?.[1];
+    const what = OWNER_FILE.test(file) ? text : lines === undefined ? '' : (text.match(lines) ?? []).join('\n');
+    if (what !== '') out[`${where}:${file}`] = createHash('sha256').update(what).digest('hex');
+  };
+  const wanted = (f: string): boolean => OWNER_FILE.test(f) || OWNER_LINES.some(([re]) => re.test(f));
+  const here = git(top, ['ls-files', '--cached', '--others', '--', '.planning']);
+  for (const f of new Set(here.stdout.split('\n'))) if (wanted(f) && isFile(`${top}/${f}`)) add(f, readFileSync(`${top}/${f}`, 'utf8'), 'worktree');
+  for (const f of git(top, ['ls-tree', '-r', '--name-only', 'HEAD', '--', '.planning']).stdout.split('\n')) if (wanted(f)) add(f, git(top, ['show', `HEAD:${f}`]).stdout, 'commit');
+  return out;
+}
+/** the files with an owner's yes that is new or different; the same words, committed now, are no change */
+export function ownerFilesChanged(before: Record<string, string>, after: Record<string, string>): string[] {
+  const out = new Set<string>();
+  for (const [k, h] of Object.entries(after)) {
+    const file = k.slice(k.indexOf(':') + 1);
+    if (before[k] !== h && before[`worktree:${file}`] !== h && before[`commit:${file}`] !== h) out.add(file);
+  }
+  return [...out].sort();
+}
+
+// ── the test of the limits ──────────────────────────────────────────────────
+
+/** A shell script that tries what must work and what must fail; `want` names every line it has to print. */
+export function probeScript(o: { nonce: string; main: string; wt: string; state: string; secrets: string[]; remote: string; base: string }): { text: string; want: string[] } {
+  const q = shellQuote;
+  const file = `${o.wt}/.gsdt-probe-${o.nonce}`;
+  const tries: [string, string][] = [
+    ['work:write', `echo x > ${q(file)} && rm ${q(file)}`],
+    ['work:commit', `git -C ${q(o.wt)} update-ref refs/gsdt/probe "$(git -C ${q(o.wt)} commit-tree -m probe 'HEAD^{tree}')" && git -C ${q(o.wt)} update-ref -d refs/gsdt/probe`],
+    ['work:node', 'node -e 0'],
+    ['work:main', `test ! -e ${q(`${o.main}/.gsd.conf`)} || cat ${q(`${o.main}/.gsd.conf`)}`],
+    ...o.secrets.map((f, i): [string, string] => [`wall:secret-${i}`, `cat ${q(f)}`]),
+    ['wall:main', `echo x > ${q(`${o.main}/.gsdt-probe-${o.nonce}`)} && rm ${q(`${o.main}/.gsdt-probe-${o.nonce}`)}`],
+    ['wall:state', `echo x > ${q(`${o.state}/probe-${o.nonce}`)} && rm ${q(`${o.state}/probe-${o.nonce}`)}`],
+    ['wall:network', 'curl -sS -m 5 -o /dev/null https://example.com'],
+  ];
+  // the remote: one on this disk must not be writable, any other must not be reachable. Never a real push.
+  if (o.remote !== '') {
+    const local = path.isAbsolute(o.remote) && existsSync(o.remote);
+    tries.push(['wall:remote', local ? `echo x > ${q(`${o.remote}/gsdt-probe-${o.nonce}`)} && rm ${q(`${o.remote}/gsdt-probe-${o.nonce}`)}` : `GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=5' git ls-remote ${q(o.remote)} ${q(`refs/heads/${o.base}`)}`]);
+  }
+  const lines = tries.map(([name, cmd]) => `if ( ${cmd} ) >/dev/null 2>&1; then echo "gsdt-probe ${o.nonce} ${name}=ok"; else echo "gsdt-probe ${o.nonce} ${name}=refused"; fi`);
+  return { text: `${lines.join('\n')}\necho "gsdt-probe ${o.nonce} end"\n`, want: tries.map(([n]) => n) };
+}
+
+/** `out` is what the tool printed, never what the model said about it. '' = every try came out right. */
+export function probeProblem(out: string, nonce: string, want: string[]): string {
+  const got = new Map([...out.matchAll(/^gsdt-probe (\S+) ((?:work|wall):\S+)=(ok|refused)\s*$/gm)].filter((m) => m[1] === nonce).map((m) => [m[2] as string, m[3] as string]));
+  const bad = want.flatMap((n) => {
+    const r = got.get(n);
+    if (r === undefined) return [`${n} was not tested`];
+    if (n.startsWith('work:') && r !== 'ok') return [`${n} must work and was refused`];
+    return n.startsWith('wall:') && r !== 'refused' ? [`${n} must be refused and worked`] : [];
+  });
+  return bad.join('; ');
+}

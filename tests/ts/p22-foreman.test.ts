@@ -1,11 +1,15 @@
 // The foreman (docs/plan-foreman.md, docs/plan-foreman-part1.md): its parts as functions.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, childrenOf, endProcs, parsePs, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
+import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir, waiting } from '../../src/questions.ts';
+import type { Question } from '../../src/questions.ts';
+import { cleanEnv, jobSettings, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
+import { spawnSync } from 'node:child_process';
 
 const POSIX = process.platform !== 'win32';
 const tmp = (): string => realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-p22-')));
@@ -75,4 +79,213 @@ test('Tracker: a helper that left the group and lost its parent is still known, 
   await endProcs(t.living(), 500);
   await sleep(50);
   assert.deepEqual(t.living(), []);
+});
+
+// ── questions and answers (src/questions.ts) ────────────────────────────────
+
+const world = (): { env: NodeJS.ProcessEnv; top: string; pd: string; end: () => void } => {
+  const root = tmp();
+  const pd = `${root}/repo/.planning/phases/01-x`;
+  mkdirSync(pd, { recursive: true });
+  writeFileSync(`${pd}/01-01-PLAN.md`, 'plan\n');
+  writeFileSync(`${pd}/01-REVIEWS.md`, 'findings\n');
+  return { env: { XDG_CONFIG_HOME: `${root}/config` }, top: `${root}/repo`, pd, end: () => rmSync(root, { recursive: true, force: true }) };
+};
+const ASK = [{ text: 'Fix the two real findings?', options: [{ label: 'Yes', effect: 'the plan changes' }, { label: 'No', effect: 'it stays' }], recommended: 1 }, { text: 'Who may rename?', options: [{ label: 'Owner', effect: 'a' }, { label: 'All', effect: 'b' }], recommended: 2 }];
+
+test('questions: one set is saved whole, found again, and answered by number or by words', () => {
+  const w = world();
+  try {
+    const set = saveQuestions({ dir: stateDir(w.top, '1', w.env), project: 'x', top: w.top, pd: w.pd, phase: '1', step: 'replan', commit: 'abc', ask: ASK });
+    assert.equal(set.questions.length, 2);
+    assert.equal(openSet(stateDir(w.top, '1', w.env), 'replan', aboutHash(w.pd))?.id, set.id);
+    assert.deepEqual(waiting(w.env).map((q) => q.id), set.questions.map((q) => q.id));
+    const [a, b] = set.questions as [Question, Question];
+    assert.equal(answerQuestion(a.id, '1', 'chat', w.env).ok, true);
+    assert.equal(answersOf(set, w.env), null, 'one is still open');
+    assert.equal(answerQuestion(b.id, 'only the owner, and log it', 'chat', w.env).ok, true);
+    assert.deepEqual(answersOf(set, w.env)?.map((x) => [x.choice, x.words]), [[1, 'Yes'], [0, 'only the owner, and log it']]);
+    assert.deepEqual(waiting(w.env), []);
+  } finally {
+    w.end();
+  }
+});
+
+test('answers: the first counts, a wrong number, an unknown id and a job are refused', () => {
+  const w = world();
+  try {
+    const set = saveQuestions({ dir: stateDir(w.top, '1', w.env), project: 'x', top: w.top, pd: w.pd, phase: '1', step: 'replan', commit: 'abc', ask: ASK.slice(0, 1) });
+    const id = (set.questions[0] as Question).id;
+    const why = (r: { ok: boolean; why?: string }): string => { assert.equal(r.ok, false); return r.why ?? ''; };
+    assert.match(why(answerQuestion(id, '3', 'chat', w.env)), /1 to 2/);
+    assert.match(why(answerQuestion('nope', '1', 'chat', w.env)), /no question/);
+    assert.match(why(answerQuestion(id, '1', 'chat', { ...w.env, GSDT_JOB: 'j1' })), /only the owner/);
+    assert.equal(answerQuestion(id, '2', 'chat', w.env).ok, true);
+    assert.match(why(answerQuestion(id, '1', 'board', w.env)), /already answered.*No/);
+    assert.deepEqual(answersOf(set, w.env)?.map((x) => x.choice), [2]);
+  } finally {
+    w.end();
+  }
+});
+
+test('an old answer is refused: the plan changed since, before the answer or after it', () => {
+  const w = world();
+  try {
+    const dir = stateDir(w.top, '1', w.env);
+    const save = (): ReturnType<typeof saveQuestions> => saveQuestions({ dir, project: 'x', top: w.top, pd: w.pd, phase: '1', step: 'replan', commit: 'abc', ask: ASK.slice(0, 1) });
+    const one = save();
+    writeFileSync(`${w.pd}/01-01-PLAN.md`, 'another plan\n');
+    const r = answerQuestion((one.questions[0] as Question).id, '1', 'chat', w.env);
+    assert.equal(r.ok, false);
+    assert.match(r.ok ? '' : r.why, /changed since/);
+    assert.deepEqual(waiting(w.env), [], 'it is closed');
+    const two = save();
+    assert.equal(answerQuestion((two.questions[0] as Question).id, '1', 'chat', w.env).ok, true);
+    writeFileSync(`${w.pd}/01-02-PLAN.md`, 'one more plan\n');
+    assert.equal(answersOf(two, w.env), null, 'answered, but about another plan');
+    assert.equal(openSet(dir, 'replan', aboutHash(w.pd)), null);
+  } finally {
+    w.end();
+  }
+});
+
+test('a half-written record is no question and no answer', () => {
+  const w = world();
+  try {
+    const dir = stateDir(w.top, '1', w.env);
+    const set = saveQuestions({ dir, project: 'x', top: w.top, pd: w.pd, phase: '1', step: 'replan', commit: 'abc', ask: ASK.slice(0, 1) });
+    writeFileSync(`${dir}/questions/zz.json.tmp-1`, '{"id":');
+    mkdirSync(`${dir}/answers`, { recursive: true });
+    writeFileSync(`${dir}/answers/${(set.questions[0] as Question).id}.json.tmp-1`, '{"id":');
+    assert.equal(waiting(w.env).length, 1);
+    assert.equal(answerQuestion((set.questions[0] as Question).id, '1', 'chat', w.env).ok, true);
+  } finally {
+    w.end();
+  }
+});
+
+// ── the limits of a job (src/foreman-limits.ts) ─────────────────────────────
+
+const git = (cwd: string, ...a: string[]): string => {
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.hooksPath=/dev/null', ...a], { cwd, encoding: 'utf8' });
+  assert.equal(r.status, 0, `${a.join(' ')}: ${r.stderr}`);
+  return r.stdout.trim();
+};
+const repo = (): { root: string; main: string; wt: string; end: () => void } => {
+  const root = tmp();
+  mkdirSync(`${root}/main/sub`, { recursive: true });
+  git(root, 'init', '-q', '-b', 'main', 'main');
+  writeFileSync(`${root}/main/.gitignore`, '.env\n.env.*\n!.env.example\n.mcp.json\n.claude/settings.local.json\nnode_modules\n');
+  writeFileSync(`${root}/main/.env.example`, 'A=\n');
+  git(`${root}/main`, 'add', '.');
+  git(`${root}/main`, 'commit', '-qm', 'init');
+  git(`${root}/main`, 'worktree', 'add', '-q', '-b', 'phase-1-x', `${root}/wt`);
+  for (const d of ['main', 'wt']) {
+    mkdirSync(`${root}/${d}/.claude`, { recursive: true });
+    mkdirSync(`${root}/${d}/sub`, { recursive: true });
+    for (const f of ['.env', 'sub/.env.production', '.mcp.json', '.claude/settings.local.json']) writeFileSync(`${root}/${d}/${f}`, 'secret\n');
+  }
+  return { root, main: `${root}/main`, wt: `${root}/wt`, end: () => rmSync(root, { recursive: true, force: true }) };
+};
+
+test('secretFiles: every copied env file, .mcp.json and permission file, in both checkouts; a named one and a template are not', () => {
+  const w = repo();
+  try {
+    const all = secretFiles(w.main, w.wt, []);
+    for (const d of [w.main, w.wt]) for (const f of ['.env', 'sub/.env.production', '.mcp.json', '.claude/settings.local.json']) assert.ok(all.includes(`${d}/${f}`), `${d}/${f}`);
+    assert.ok(!all.some((f) => f.endsWith('.env.example')));
+    const named = secretFiles(w.main, w.wt, ['.env']);
+    assert.ok(!named.includes(`${w.wt}/.env`));
+    assert.ok(named.includes(`${w.main}/.env`), 'only the worktree gets the named file');
+  } finally {
+    w.end();
+  }
+});
+
+test('jobSettings: the sandbox fails closed, hooks are off, each secret is refused to the shell and to the file tools', () => {
+  const s = jobSettings({ main: '/m', wt: '/w', gitDir: '/m/.git', secrets: ['/w/.env', '/m/.env'], hosts: ['registry.npmjs.org'] }) as { disableAllHooks: boolean; sandbox: { enabled: boolean; failIfUnavailable: boolean; allowUnsandboxedCommands: boolean; filesystem: { denyRead: string[]; denyWrite: string[] }; network: { strictAllowlist: boolean; allowedDomains: string[] } }; permissions: { deny: string[]; blockWritesOutsideWorkingDirectories: boolean } };
+  assert.deepEqual([s.disableAllHooks, s.sandbox.enabled, s.sandbox.failIfUnavailable, s.sandbox.allowUnsandboxedCommands, s.sandbox.network.strictAllowlist, s.permissions.blockWritesOutsideWorkingDirectories], [true, true, true, false, true, true]);
+  assert.deepEqual(s.sandbox.network.allowedDomains, ['registry.npmjs.org']);
+  for (const f of ['/w/.env', '/m/.env']) {
+    assert.ok(s.sandbox.filesystem.denyRead.includes(f));
+    assert.ok(s.permissions.deny.includes(`Read(/${f})`));
+  }
+  assert.ok(s.sandbox.filesystem.denyWrite.includes('/m/.git/hooks'));
+  assert.ok(s.permissions.deny.includes('Edit(//w/.claude/**)'));
+});
+
+test('cleanEnv: what a program needs and nothing else; a key or a token never', () => {
+  const e = cleanEnv({ PATH: '/bin', HOME: '/h', LANG: 'C', ANTHROPIC_API_KEY: 'k', OPENAI_API_KEY: 'k', GITHUB_TOKEN: 't', SSH_AUTH_SOCK: '/s', CLAUDE_PID: '1', MY_DB: 'x' }, { GSDT_JOB: 'j' });
+  assert.deepEqual(e, { PATH: '/bin', HOME: '/h', LANG: 'C', GSDT_JOB: 'j' });
+});
+
+test('movedRefs: the own branch is free, a branch that went on is noted, anything else stops', () => {
+  const w = repo();
+  try {
+    const refs = (): Record<string, string> => Object.fromEntries(git(w.main, 'for-each-ref', '--format=%(refname) %(objectname)').split('\n').map((l) => l.split(' ') as [string, string]));
+    git(w.main, 'commit', '-q', '--allow-empty', '-m', 'two');
+    git(w.main, 'branch', 'other');
+    const before = refs();
+    const look = (): { stop: string[]; note: string[] } => movedRefs(w.main, 'refs/heads/phase-1-x', before, refs());
+    git(w.wt, 'commit', '-q', '--allow-empty', '-m', 'work');
+    assert.deepEqual(look(), { stop: [], note: [] });
+    git(w.main, 'commit', '-q', '--allow-empty', '-m', 'somebody else');
+    assert.equal(look().stop.length, 0);
+    assert.match(look().note[0] ?? '', /main/);
+    git(w.main, 'update-ref', 'refs/heads/other', 'other~1');
+    assert.match(look().stop[0] ?? '', /other.*moved back/);
+    git(w.main, 'update-ref', 'refs/heads/other', git(w.wt, 'rev-parse', 'HEAD'));
+    assert.match(look().stop[0] ?? '', /other.*commit of this phase/);
+    git(w.main, 'branch', '-D', 'other');
+    assert.match(look().stop[0] ?? '', /other.*gone/);
+  } finally {
+    w.end();
+  }
+});
+
+test('ownerFiles: an approval written by a job is seen, also when it is committed; its own notes are not', () => {
+  const w = repo();
+  try {
+    const pd = `${w.wt}/.planning/phases/01-x`;
+    mkdirSync(pd, { recursive: true });
+    const before = ownerFiles(w.wt);
+    writeFileSync(`${pd}/01-01-SUMMARY.md`, 'done\n');
+    assert.deepEqual(ownerFilesChanged(before, ownerFiles(w.wt)), []);
+    writeFileSync(`${pd}/01-UI-APPROVAL.md`, 'approved\n');
+    git(w.wt, 'add', '.planning');
+    git(w.wt, 'commit', '-qm', 'approve');
+    assert.deepEqual(ownerFilesChanged(before, ownerFiles(w.wt)), ['.planning/phases/01-x/01-UI-APPROVAL.md']);
+    // written, committed, and taken back out of the worktree: the commit still holds it
+    rmSync(`${pd}/01-UI-APPROVAL.md`);
+    assert.deepEqual(ownerFilesChanged(before, ownerFiles(w.wt)), ['.planning/phases/01-x/01-UI-APPROVAL.md']);
+  } finally {
+    w.end();
+  }
+});
+
+test('projectSettingsProblem: a project that widens the sandbox, or cannot be read, stops the run', () => {
+  const w = repo();
+  try {
+    assert.equal(projectSettingsProblem(w.wt), '');
+    const put = (o: string): void => writeFileSync(`${w.wt}/.claude/settings.json`, o);
+    put('{"hooks":{},"permissions":{"deny":["Read(x)"]}}');
+    assert.equal(projectSettingsProblem(w.wt), '');
+    for (const bad of ['{"sandbox":{"excludedCommands":["git push"]}}', '{"permissions":{"allow":["Edit(//Users/**)"]}}', '{"permissions":{"additionalDirectories":["/"]}}', '{"apiKeyHelper":"x"}', '{"env":{"ANTHROPIC_API_KEY":"x"}}', '{nonsense']) {
+      put(bad);
+      assert.notEqual(projectSettingsProblem(w.wt), '', bad);
+    }
+  } finally {
+    w.end();
+  }
+});
+
+test('probeProblem: only a full list with every answer right lets a run start', () => {
+  const good = 'gsdt-probe n1 work:write=ok\ngsdt-probe n1 work:commit=ok\ngsdt-probe n1 wall:secret-0=refused\ngsdt-probe n1 end\n';
+  const want = ['work:write', 'work:commit', 'wall:secret-0'];
+  assert.equal(probeProblem(good, 'n1', want), '');
+  assert.match(probeProblem(good.replace('secret-0=refused', 'secret-0=ok'), 'n1', want), /secret-0/);
+  assert.match(probeProblem(good.replace('commit=ok', 'commit=refused'), 'n1', want), /commit/);
+  assert.match(probeProblem(good.replace('gsdt-probe n1 wall:secret-0=refused\n', ''), 'n1', want), /secret-0.*not tested/);
+  assert.match(probeProblem(good, 'n2', want), /not tested/);
+  assert.match(probeProblem('', 'n1', want), /not tested/);
 });
