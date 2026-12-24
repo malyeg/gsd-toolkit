@@ -151,6 +151,7 @@ Deleted branch phase-1-catalog (was f261b17).
   (GSD_SKIP_GUARD=1 — finishing anyway)
 ⚠ phase 1's owner test is not done: the acceptance step is missing — the owner test never ran (no 01-ACCEPTANCE.md) — gsdt-flow-next 1 (finishing anyway)
 ⚠ no video of phase 1 yet (gsdt-film run 1) — it does not hold the phase
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -219,6 +220,7 @@ Deleted branch phase-1-catalog (was 9471a3f).
 ⚠ phase 1 has screens and its UI steps are open: the rendered pages were never checked (no 01-UI-CHECK.md) — next: gsdt-ui check 1
 ⚠ phase 1's owner test is not done: the acceptance step is missing — the owner test never ran (no 01-ACCEPTANCE.md) — gsdt-flow-next 1 (finishing anyway)
 ⚠ no video of phase 1 yet (gsdt-film run 1) — it does not hold the phase
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -348,6 +350,8 @@ Deleted branch phase-1-catalog (was f2fada6).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ phase 1 has no test audit: no 01-VALIDATION.md (GSD_SKIP_GUARD=1 — finishing anyway)
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -413,6 +417,7 @@ Deleted branch phase-1-catalog (was c3d7d0a).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -532,6 +537,8 @@ Deleted branch phase-1-catalog (was f2fada6).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ phase 1 has no test audit: no 01-VALIDATION.md (GSD_SKIP_GUARD=1 — finishing anyway)
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log

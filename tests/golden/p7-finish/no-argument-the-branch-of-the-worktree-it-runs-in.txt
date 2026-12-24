@@ -21,6 +21,7 @@ Deleted branch phase-1-catalog (was ae6534a).
 If your shell was inside the removed worktree:  cd <T>/shop
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -89,6 +90,7 @@ Deleted branch batch-2026-11-09-fix (was ec19856).
 If your shell was inside the removed worktree:  cd <T>/shop
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -157,6 +159,7 @@ Deleted branch batch-2026-11-09-fix (was d891f32).
 If your shell was inside the removed worktree:  cd <T>/shop
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log

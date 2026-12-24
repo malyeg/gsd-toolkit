@@ -21,7 +21,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WIN, relUnder } from './spawn.ts';
-import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, run } from './common.ts';
+import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, run, type Gate } from './common.ts';
 import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
 import { frontmatterValues } from './planning.ts';
 // accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
@@ -1038,7 +1038,7 @@ export function uiStepCmd(step: string, n: string): string {
 }
 
 /** gsd_ui_finish_gate — ok = false: refuse the finish (ui_gates = strict); `stderr` is what bash printed */
-export function uiFinishGate(mainCheckout: string, branch: string, worktree: string, previouslyRequired = false): { ok: boolean; stderr: string } {
+export function uiFinishGate(mainCheckout: string, branch: string, worktree: string, previouslyRequired = false): Gate {
   const gates = uiGates(mainCheckout);
   const strictFlow = confGet(mainCheckout, 'flow') === 'strict';
   if (gates === 'off' && !strictFlow) return { ok: true, stderr: '' };
@@ -1052,7 +1052,11 @@ export function uiFinishGate(mainCheckout: string, branch: string, worktree: str
     const guidance = `Run gsdt-flow-next ${n} in the phase worktree to resolve UI agreement.\n`;
     const msg = `phase ${n} has an open UI agreement step: ${agreement.why}.\n  ${guidance}`;
     if (policy && !skip) return { ok: false, stderr: `✗ (${policy}) ${msg}` };
-    return { ok: true, stderr: `⚠ ${msg}${policy ? '  (GSD_SKIP_GUARD=1 — finishing anyway)\n' : ''}` };
+    return {
+      ok: true,
+      stderr: `⚠ ${msg}${policy ? '  (GSD_SKIP_GUARD=1 — finishing anyway)\n' : ''}`,
+      ...(policy ? { skipped: [{ gate: 'ui-agreement', why: agreement.why }] } : {}),
+    };
   }
   if (gates === 'off') return { ok: true, stderr: '' };
   if (!uiPhaseScreens(pd, p)) return { ok: true, stderr: '' };
@@ -1070,9 +1074,9 @@ export function uiFinishGate(mainCheckout: string, branch: string, worktree: str
         `  In the phase worktree: ${cmd}   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n`,
     };
   }
-  let err = `⚠ phase ${n} has screens and its UI steps are open: ${why} — next: ${cmd}\n`;
-  if (gates === 'strict') err += '  (GSD_SKIP_GUARD=1 — finishing anyway)\n';
-  return { ok: true, stderr: err };
+  const err = `⚠ phase ${n} has screens and its UI steps are open: ${why} — next: ${cmd}\n`;
+  if (gates !== 'strict') return { ok: true, stderr: err };
+  return { ok: true, stderr: `${err}  (GSD_SKIP_GUARD=1 — finishing anyway)\n`, skipped: [{ gate: 'ui', why }] };
 }
 
 // ── the app's stack, add-ons, scaffolding ───────────────────────────────────

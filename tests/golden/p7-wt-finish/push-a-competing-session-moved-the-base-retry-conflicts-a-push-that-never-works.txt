@@ -376,6 +376,7 @@ Already up to date.
 ✔ .planning/ is consistent
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 remote: no pushes today        
 To <T>/shop.git
  ! [remote rejected] HEAD -> main (pre-receive hook declined)

@@ -21,6 +21,7 @@ Deleted branch phase-1-catalog (was e6279e8).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
   reconciled — ROADMAP.md: duplicate progress-table row for Phase 1
 
 --- files left behind
@@ -102,6 +103,7 @@ Deleted branch phase-1-catalog (was 5833f59).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -173,6 +175,7 @@ Merge made by the 'ort' strategy.
 ✔ .planning/ is consistent
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 ✗ .planning is STILL self-contradictory after the repair — not pushing.
 stub: ROADMAP is self-contradictory
 stub check failed
@@ -258,6 +261,7 @@ Deleted branch phase-1-catalog (was 1fbe122).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 stub repair broke
 ⚠ .planning reconcile exited nonzero — verifying before we go on
 
@@ -328,6 +332,7 @@ Merge made by the 'ort' strategy.
 ▶ reconciling .planning after the phase merge…
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 ✗ the .planning repair was not committed — not pushing.
  M .planning/ROADMAP.md
   Nothing was pushed. Re-run finish.
@@ -414,6 +419,7 @@ Deleted branch phase-1-catalog (was 1fbe122).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -485,6 +491,7 @@ Deleted branch phase-1-catalog (was ae6534a).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log

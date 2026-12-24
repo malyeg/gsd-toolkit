@@ -21,6 +21,7 @@ Deleted branch phase-1-catalog (was 12c927a).
 If your shell was inside the removed worktree:  cd <T>/shop
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -74,6 +75,10 @@ gsdt-planning-merge %O %A %B %P
 step 1 (gsdt-finish 1 --pr)
 rc=0
 --- stdout
+▶ fetching the newest 'main'…
+▶ trial merge in a temporary copy:
+    'phase-1-catalog' <sha40>
+  into 'main' <sha40>
 ▶ pushing 'phase-1-catalog'…
 ▶ opening PR phase-1-catalog → main…
 https://github.com/x/y/pull/1
@@ -81,6 +86,7 @@ https://github.com/x/y/pull/1
 Worktree kept. After the PR merges:  gsdt-finish phase-1-catalog
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -137,4 +143,5 @@ f.txt
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog tk-ABC-1 --fill-verbose
 
 ── merge driver
+gsdt-planning-merge %O %A %B %P
 

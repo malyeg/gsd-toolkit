@@ -198,6 +198,11 @@ function journey(label: string, autocrlf: boolean): void {
       write(path.join(wt!, 'cart.txt'), 'cart\n');
       write(path.join(phaseDir(wt!), '01-product-catalog', '01-01-SUMMARY.md'), '# summary\n');
       gitOk(wt!, ['add', '-A']); gitOk(wt!, ['commit', '-qm', 'phase work']);
+      const no = gsdt('gsdt-finish', [phase], { cwd: p.main }); // gsdt-init found no test command in this project
+      assert.equal(no.status, 1, no.out);
+      assert.match(no.out, /no tests: .*\n.*test = <command>.*test = none/);
+      write(D('.gsd.conf'), `${lf(read(D('.gsd.conf'))).replace(/\n*$/, '\n')}test = none\n`);
+      gitOk(p.main, ['commit', '-qam', 'no tests yet']); gitOk(p.main, ['push', '-q', 'origin', 'main']);
       const r = gsdt('gsdt-finish', [phase], { cwd: p.main });
       assert.equal(r.status, 0, r.out);
       assert.ok(gitOk(p.main, ['--git-dir', p.origin, 'cat-file', '-e', 'main:cart.txt'] ) === '', 'cart.txt on origin');

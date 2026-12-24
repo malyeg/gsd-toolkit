@@ -74,6 +74,7 @@ CONFLICT (add/add): Merge conflict in f.txt
 Automatic merge failed; fix conflicts and then commit the result.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 ✗ merge conflict with 'main' — aborted, 'main' left clean. Conflicts: f.txt 
   Resolve in the worktree: git -C <T>/shop-worktrees/phase-1-catalog merge main, fix conflicts, commit, then re-run finish.
 
@@ -235,6 +236,7 @@ Already up to date.
 ✔ .planning/ is consistent
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 To <T>/shop.git
  ! [remote rejected] HEAD -> main (pre-receive hook declined)
 error: failed to push some refs to '<T>/shop.git'
@@ -411,6 +413,7 @@ Deleted branch phase-1-catalog (was ae6534a).
 If your shell was inside the removed worktree:  cd <T>/shop
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -477,6 +480,7 @@ Deleted branch phase-1-catalog (was ae6534a).
 If your shell was inside the removed worktree:  cd <T>/shop
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log

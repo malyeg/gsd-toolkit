@@ -446,6 +446,7 @@ describe('gsdt-wt-finish — a conflicting merge aborts cleanly', () => {
     commit(R, 'base-file');
     gitOk(R, ['push', '-q']);
     gitOk(R, ['worktree', 'add', '-qb', 'phase-1-catalog', wt]);
+    write(path.join(wt, '.planning', 'phases', '01-catalog', '.gitkeep'), '');
     write(path.join(wt, 'shared.txt'), 'phase version\n');
     commit(wt, 'phase-edit');
     write(path.join(R, 'shared.txt'), 'main version\n');
@@ -779,6 +780,7 @@ describe('gsdt-finish --pr — push + open a PR, keep the worktree', () => {
     const wt = path.join(W, 'pr-wt');
     project(R);
     gitOk(R, ['worktree', 'add', '-qb', 'phase-1-catalog', wt]);
+    write(path.join(wt, '.planning', 'phases', '01-catalog', '.gitkeep'), '');
     write(path.join(wt, 'f.txt'), 'feature\n');
     commit(wt, 'feature');
     writeFileSync(GH_LOG, '');
@@ -900,6 +902,7 @@ describe('finish — files the tests leave behind do not stop the cleanup', () =
     gitOk(R, ['push', '-q']);
     gsdt('gsdt-wt-new', ['--phase', '1'], { cwd: R });
     const wt = worktreeOf(R, 'phase-1-');
+    write(path.join(wt, '.planning', 'phases', '01-catalog', '.gitkeep'), '');
     write(path.join(wt, 'f.txt'), 'x\n');
     commit(wt, 'feat');
     const r = gsdt('gsdt-wt-finish', ['1'], { cwd: R });
@@ -1013,6 +1016,7 @@ describe('phase branches — a slug ending in -pr, a worktree deleted by hand', 
     rmSync(wt, { recursive: true, force: true });
     const r = gsdt('gsdt-wt-new', ['--phase', '1'], { cwd: R });
     is('a deleted worktree folder is re-created', `${r.status}:${isDir(wt) ? 'yes' : ''}`, '0:yes');
+    write(path.join(wt, '.planning', 'phases', '01-catalog', '.gitkeep'), '');
     write(path.join(wt, 'f.txt'), 'x\n');
     commit(wt, 'feat');
     is('…and the -pr phase finishes', gsdt('gsdt-wt-finish', ['1'], { cwd: R }).status, 0);
@@ -1136,6 +1140,7 @@ describe('a signal stops a command that holds the lock (TS port review, 2026-11-
     gitOk(R, ['push', '-q']);
     gsdt('gsdt-wt-new', ['--phase', '1'], { cwd: R });
     wt = worktreeOf(R, 'phase-1-');
+    write(path.join(wt, '.planning', 'phases', '01-catalog', '.gitkeep'), '');
     write(path.join(wt, 'f.txt'), 'x\n');
     commit(wt, 'feat');
   });
@@ -1235,6 +1240,7 @@ describe('finish — a stray untracked file in .planning/ does not strand the me
     project(R);
     gsdt('gsdt-wt-new', ['--phase', '1'], { cwd: R });
     const wt = worktreeOf(R, 'phase-1-');
+    write(path.join(wt, '.planning', 'phases', '01-catalog', '.gitkeep'), '');
     write(path.join(wt, 'f.txt'), 'x\n');
     commit(wt, 'feat');
     write(path.join(R, '.planning', 'scratch.md'), 'notes\n');

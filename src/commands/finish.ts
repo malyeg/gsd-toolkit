@@ -10,24 +10,33 @@ import { automaticAudit } from '../compact-audit.ts';
 import { branchInstructionProblem, legacyInstructionProblem } from '../instruction-files.ts';
 import { planningSize } from '../context.ts';
 import { addRepo } from '../repos.ts';
-import { spawnSyncX as spawnSync } from '../spawn.ts';
-import { existsSync, readFileSync } from 'node:fs';
+import { SH, WIN, shellPath, spawnSyncX as spawnSync } from '../spawn.ts';
+import { copyLocalFiles } from '../local-files.ts';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import {
   acquireLock,
   base,
   chomp,
   commandOnPath,
+  confGet,
   findMain,
+  finishCheck,
   finishGates,
+  gateTreeDone,
   git,
   GsdExit,
   gsdPkg,
+  installCmd,
   isPrHelper,
   lf,
   migrateRefuse,
   phaseBranch,
+  registerMergeDriver,
 } from '../common.ts';
 import { err, inherit, inheritSelf, out } from '../stdio.ts';
+import { conflictList } from './wt-finish.ts';
 import { grepq, phaseHeadingRe, worktreeOf } from './wt-new.ts';
 
 const HELP = `gsdt-finish — finish a GSD phase: merge back, push, clean up
@@ -52,7 +61,11 @@ OPTIONS
   --pr            do NOT merge: push the phase branch and open a GitHub PR
                   against the base branch (needs gh). Uses the *-pr branch
                   from /gsd-pr-branch when one exists (planning commits
-                  stripped), else the phase branch itself. Worktree stays;
+                  stripped), else the phase branch itself. First the same
+                  tests as a merge run on a trial merge of that branch with
+                  the newest base, in a temporary copy (dependencies from
+                  'install' in .gsd.conf). A conflict or a failure: nothing
+                  is pushed, no PR. Worktree stays;
                   run gsdt-finish again (without --pr) once the PR is merged.
   --draft         with --pr: open it as a draft
   -h, --help      show this help
@@ -80,6 +93,14 @@ BEHAVIOR
   - Safe to run from inside the worktree being removed; afterwards cd to the
     main checkout (the command prints the path).
   - Refuses if the worktree has uncommitted changes — commit them first.
+  - Tests: scripts/gsdt-premerge-check.sh (or 'premerge' in .gsd.conf), else
+    the test command ('test' in .gsd.conf, or detected). With neither, the
+    finish refuses: set  test = <command>, or  test = none  to finish without
+    tests (it then says so each time). A 'premerge' that names no file is
+    refused too. Holds for phases and batches.
+  - Refuses a phase branch that has no folder in .planning/phases/.
+  - Each gate opened with GSD_SKIP_GUARD=1 is a line in .git/gsdt-finish.log.
+    It never skips the tests.
   - Checks GSD Core verification and UAT evidence before a merge or PR.
     On a blocker, run gsdt-flow-next <N> in the phase worktree.
   - Validates the phase and combined base tree, including remote push retries.
@@ -120,6 +141,77 @@ function prHelperStale(main: string, br: string, helper: string): boolean {
 const die = (...lines: string[]): never => {
   throw new Die(lines);
 };
+
+const TRIAL = 'gsdt-pr-trial.';
+/**
+ * What the PR would bring: the branch to push merged with the base as origin has it now, checked with the same script
+ * or tests as a merge, in a throwaway worktree that always goes. Anything wrong ends the command before the push.
+ * Returns the commit that was tested.
+ */
+function trialMerge(main: string, base: string, branch: string, helper: boolean): string {
+  const stop = (...lines: string[]): never => die(...lines, 'nothing was pushed, no PR was opened');
+  out(`▶ fetching the newest '${base}'…\n`);
+  if (inherit('git', ['-C', main, 'fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`]) !== 0) {
+    stop(`--pr needs the newest '${base}' from origin, and it could not be fetched`);
+  }
+  const commit = (ref: string): string => chomp(git(main, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).stdout);
+  const head = commit(`refs/heads/${branch}`);
+  const onto = commit(`refs/remotes/origin/${base}`);
+  // A run killed in its tests leaves its copy behind. The lock is ours, so none of them is in use.
+  for (const l of git(main, ['worktree', 'list', '--porcelain']).stdout.split('\n')) {
+    const old = l.startsWith('worktree ') ? l.slice(9) : '';
+    if (path.basename(old) === 'tree' && path.basename(path.dirname(old)).startsWith(TRIAL)) gateTreeDone(main, { ok: true, wt: old, tmp: path.dirname(old) });
+  }
+  const tmp = mkdtempSync(path.join(tmpdir(), TRIAL));
+  const wt = `${tmp}/tree`;
+  try {
+    out(`▶ trial merge in a temporary copy:\n    '${branch}' ${head}\n  into '${base}' ${onto}\n`);
+    registerMergeDriver(main); // .planning merges as it does in a finish
+    if (git(main, ['worktree', 'add', '-q', '--detach', wt, onto], { inheritStderr: true }).status !== 0) stop('could not make the temporary copy');
+    const m = git(wt, ['-c', 'commit.gpgsign=false', 'merge', '--no-ff', '--no-verify', '-m', `Trial merge of ${branch} into ${base}`, head]);
+    if (m.status !== 0) {
+      const conflicts = conflictList(wt).trim();
+      if (conflicts === '') stop(`the trial merge failed: ${chomp(m.stderr) || chomp(m.stdout)}`);
+      stop(
+        `'${branch}' does not merge with the newest '${base}'. Conflicts: ${conflicts}`,
+        `bring '${base}' into the branch first: in its worktree git merge origin/${base}, fix the conflicts, commit${helper ? ', make the PR-helper branch again (/gsd-pr-branch)' : ''}, then run gsdt-finish --pr again`,
+      );
+    }
+    const check = finishCheck(main, wt, false);
+    if (check.kind === 'refuse') {
+      err(check.stderr);
+      stop('the finish cannot be checked');
+    }
+    if (check.kind === 'none') err('⚠ no tests ran for this finish: .gsd.conf says test = none\n');
+    if (check.kind !== 'script' && check.kind !== 'tests') return head;
+
+    // A fresh copy has no env files and no dependencies: the same as a new phase worktree gets.
+    for (const l of copyLocalFiles(main, wt)) out(`${l}\n`);
+    const install = installCmd(confGet(main, 'install') !== '' ? main : wt);
+    if (install !== '') {
+      out(`▶ installing dependencies in the temporary copy (${install})…\n`);
+      if (inherit(SH, ['-c', install], { cwd: wt }) !== 0) stop(`the install (${install}) failed in the trial copy`);
+    }
+    let rc: number;
+    if (check.kind === 'script') {
+      out(`▶ pre-merge check (${check.name}) on the trial merge…\n`);
+      const opts = { cwd: wt, env: { ...process.env, GSDT_VALIDATION_STAGE: 'combined', GSDT_VALIDATION_DIR: shellPath(path.resolve(wt)) } };
+      rc = WIN ? inherit('sh', [shellPath(check.file), branch, base], opts) : inherit(check.file, [branch, base], opts);
+    } else {
+      out(`▶ tests (${check.cmd}) on the trial merge…\n`);
+      rc = inherit(SH, ['-c', check.cmd], { cwd: wt });
+    }
+    if (rc !== 0) {
+      stop(
+        `${check.kind === 'script' ? `${check.name} failed` : 'the tests failed'} on the trial merge of '${branch}' with the newest '${base}'`,
+        `they ran in a fresh copy, with only the dependencies that 'install' gives it (${install === '' ? 'none: no install command' : install})`,
+      );
+    }
+    return head;
+  } finally {
+    gateTreeDone(main, { ok: true, wt, tmp });
+  }
+}
 /** bash `exit N` after the output so far */
 class Stop extends Error {
   code: number;
@@ -274,6 +366,10 @@ function run(argv: string[]): number {
       unverified = g.unverified;
       if (g.stderr !== '') err(g.stderr);
       if (!g.ok) die('no PR was opened');
+    }
+    const tested = trialMerge(MAIN, BASE, HEAD_BR, HEAD_BR !== BR);
+    if (chomp(git(MAIN, ['rev-parse', '--verify', '--quiet', `refs/heads/${HEAD_BR}^{commit}`]).stdout) !== tested) {
+      die(`'${HEAD_BR}' got new commits while it was tested — run gsdt-finish --pr again`, 'nothing was pushed, no PR was opened');
     }
     out(`▶ pushing '${HEAD_BR}'…\n`);
     // No retry loop here: a rejected push means origin has commits this branch lacks, and only the user can say how to integrate them.

@@ -144,6 +144,7 @@ Already up to date.
 
 --- stderr
 ✗ scripts/gsdt-premerge-check.sh exists but is not executable — chmod +x it (or set premerge = none).
+  Nothing was merged. The phase worktree is kept.
 
 --- files left behind
 ── log
@@ -220,6 +221,7 @@ Deleted branch phase-1-catalog (was 53ff548).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log

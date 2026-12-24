@@ -10,6 +10,7 @@ CONFLICT (add/add): Merge conflict in f.txt
 Automatic merge failed; fix conflicts and then commit the result.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 ✗ merge conflict with 'main' — aborted, 'main' left clean. Conflicts: f.txt 
   Resolve in the worktree: git -C <T>/shop-worktrees/phase-1-catalog merge main, fix conflicts, commit, then re-run finish.
 
@@ -79,6 +80,7 @@ CONFLICT (add/add): Merge conflict in f.txt
 Automatic merge failed; fix conflicts and then commit the result.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 ✗ merge conflict with 'main' — aborted, 'main' left clean. Conflicts: f.txt 
   Resolve in the worktree: git -C <T>/shop-worktrees/phase-1-catalog merge main, fix conflicts, commit, then re-run finish.
 
@@ -150,6 +152,7 @@ CONFLICT (add/add): Merge conflict in b.txt
 Automatic merge failed; fix conflicts and then commit the result.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 ✗ merge conflict with 'main' — aborted, 'main' left clean. Conflicts: a.txt b.txt 
   Resolve in the worktree: git -C <T>/shop-worktrees/phase-1-catalog merge main, fix conflicts, commit, then re-run finish.
 

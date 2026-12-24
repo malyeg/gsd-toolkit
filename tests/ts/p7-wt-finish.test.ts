@@ -3,7 +3,7 @@
 // the saved goldens in tests/golden/p7-wt-finish/. Regenerate with UPDATE_GOLDEN=1 and review the diff.
 // Run: node --test tests/ts/p7-wt-finish.test.ts
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -336,4 +336,133 @@ test('--help on the worker is an id (parity: the bash had no --help)', () => {
   const r = runStep(s, wf(['--help']));
   assert.equal(r.rc, 1);
   assert.match(r.err, /finish requires a phase number/);
+});
+
+// ── no proof, no merge, part 1 (docs/plan-proof-before-merge.md): the holes a finish passed over in silence ──
+const originMain = (s: Side): string => git(s.origin, 'rev-parse', 'main').trim();
+const finishLog = (s: Side): Array<Record<string, string>> => {
+  const f = sub(s, '.git/gsdt-finish.log');
+  return existsSync(f) ? readFileSync(f, 'utf8').trimEnd().split('\n').map((l) => JSON.parse(l) as Record<string, string>) : [];
+};
+/** refused before the merge: nothing moved, the worktree kept on its branch */
+function refused(s: Side, args: string[], err: RegExp, branch = 'phase-1-catalog', env: Record<string, string> = {}): void {
+  const before = [git(s.R, 'rev-parse', 'main'), originMain(s)];
+  const r = runStep(s, wf(args, { env: E(env) }));
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.err, err);
+  assert.doesNotMatch(r.out, /▶ merging/);
+  assert.deepEqual([git(s.R, 'rev-parse', 'main'), originMain(s)], before);
+  assert.equal(git(wt(s, branch), 'branch', '--show-current').trim(), branch);
+}
+const NO_TESTS = /✗ no tests: .*scripts\/gsdt-premerge-check\.sh.*\n.*test = <command>.*test = none.*\n {2}Nothing was merged/;
+
+test('no script, no test command, `test` not set: refused before the merge, a phase and a batch', () => {
+  const s = makeSide('new', { conf: 'install = none\n' });
+  P(s);
+  batch(s);
+  refused(s, ['1'], NO_TESTS);
+  refused(s, ['1'], NO_TESTS, 'phase-1-catalog', { GSD_SKIP_GUARD: '1' }); // the variable never skipped the tests
+  refused(s, ['batch-2026-11-09-fix'], NO_TESTS, 'batch-2026-11-09-fix');
+  // `premerge = none` leaves the tests, and there are none
+  write(sub(s, '.gsd.conf'), 'install = none\npremerge = none\n');
+  refused(s, ['1'], /✗ no tests: /);
+});
+
+test('test = none with no script: lands, and says once that no tests ran', () => {
+  const s = makeSide('new', { conf: 'install = none\ntest = none\n' });
+  P(s);
+  batch(s);
+  for (const id of ['1', 'batch-2026-11-09-fix']) {
+    const r = runStep(s, wf([id]));
+    assert.equal(r.rc, 0, r.err);
+    assert.equal(r.err.match(/⚠ no tests ran for this finish: \.gsd\.conf says test = none\n/g)?.length, 1, r.err);
+  }
+});
+
+test('the first test command or script comes with the phase itself: it is used, not refused', () => {
+  const make = makeSide('new', { conf: 'install = none\n' });
+  tools(make);
+  phase(make, '1', 'catalog', { Makefile: 'test:\n\t@echo made-tests\n' });
+  let r = runStep(make, wf(['1']));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /tests \(make test[^]*made-tests[^]*combined tree[^]*made-tests/);
+
+  const script = makeSide('new', { conf: 'install = none\n' });
+  tools(script);
+  const dir = phase(script);
+  write(path.join(dir, 'scripts/gsdt-premerge-check.sh'), '#!/bin/sh\necho "script $GSDT_VALIDATION_STAGE"\n', 0o755);
+  commitAll(dir, 'script');
+  r = runStep(script, wf(['1']));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /comes with 'phase-1-catalog'[^]*▶ merging[^]*script combined/);
+  assert.doesNotMatch(r.err, /no tests/);
+});
+
+test('a phase branch with no phase folder is refused; GSD_SKIP_GUARD opens it and leaves a line in the log', () => {
+  const s = makeSide('new');
+  tools(s);
+  phase(s, '1', 'catalog', undefined, undefined, false);
+  const none = /✗ phase 1 has no phase folder: looked for \.planning\/phases\/01-\*\/ or \.planning\/phases\/1-\*\/[^]*Nothing was merged/;
+  refused(s, ['1'], none);
+  assert.deepEqual(finishLog(s), []);
+  const commit = git(s.R, 'rev-parse', 'phase-1-catalog').trim();
+  const r = runStep(s, wf(['1'], { env: E({ GSD_SKIP_GUARD: '1' }) }));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.err, /⚠ phase 1 has no phase folder[^]*GSD_SKIP_GUARD=1 — finishing anyway/);
+  const log = finishLog(s);
+  assert.equal(log.length, 1, 'once for a finish, though the merged tree is checked too');
+  assert.deepEqual({ ...log[0], time: '' }, { time: '', branch: 'phase-1-catalog', commit, gate: 'phase-folder', why: 'no phase folder' });
+  assert.ok(!Number.isNaN(Date.parse(log[0]?.time ?? '')));
+});
+
+test('the phase folder is gone from the merged tree: refused before the push', () => {
+  const s = makeSide('new', { phaseDirs: ['01-catalog'] });
+  tools(s);
+  phase(s);
+  git(s.R, 'rm', '-rq', '.planning/phases/01-catalog');
+  git(s.R, 'commit', '-qm', 'archived');
+  git(s.R, 'push', '-q', 'origin', 'main');
+  const before = originMain(s);
+  const r = runStep(s, wf(['1']));
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /✗ phase 1 has no phase folder \(combined tree after phase merge\)[^]*Nothing was pushed/);
+  assert.equal(originMain(s), before);
+});
+
+test('GSD_SKIP_GUARD: each gate it opened is a line in the log, with the reason', () => {
+  const s = makeSide('new', { conf: 'install = none\ntest = none\nflow = strict\nui_gates = strict\n' });
+  tools(s);
+  phase(s, '1', 'catalog', { '.planning/phases/01-catalog/01-UI-SPEC.md': '' });
+  assert.equal(runStep(s, wf(['1'])).rc, 1);
+  const r = runStep(s, wf(['1'], { env: E({ GSD_SKIP_GUARD: '1' }) }));
+  assert.equal(r.rc, 0, r.err);
+  const log = finishLog(s);
+  assert.ok(log.some((l) => l.gate === 'ui' && l.why !== ''), JSON.stringify(log));
+  assert.ok(log.some((l) => l.gate === 'test-audit' && /VALIDATION/.test(l.why ?? '')), JSON.stringify(log));
+  assert.equal(new Set(log.map((l) => l.gate)).size, log.length, 'one line for each gate');
+  // the variable set, but nothing to open: no line
+  const clean = makeSide('new');
+  P(clean);
+  assert.equal(runStep(clean, wf(['1'], { env: E({ GSD_SKIP_GUARD: '1' }) })).rc, 0);
+  assert.deepEqual(finishLog(clean), []);
+});
+
+test('premerge set to a file that is not there: refused, naming it; the tests do not stand in for it', () => {
+  const s = makeSide('new', { conf: 'install = none\ntest = true\npremerge = custom/check.sh\n' });
+  P(s);
+  batch(s);
+  const gone = /✗ premerge = custom\/check\.sh in \.gsd\.conf, but there is no such file[^]*Nothing was merged/;
+  refused(s, ['1'], gone);
+  refused(s, ['1'], gone, 'phase-1-catalog', { GSD_SKIP_GUARD: '1' });
+  refused(s, ['batch-2026-11-09-fix'], gone, 'batch-2026-11-09-fix');
+  const abs = path.join(s.root, 'nowhere.sh');
+  write(sub(s, '.gsd.conf'), `install = none\ntest = true\npremerge = ${abs}\n`);
+  assert.ok(runStep(s, wf(['1'])).err.includes(`premerge = ${abs} in .gsd.conf, but there is no such file`));
+  // the script comes with the phase: the tests run before the merge, the script on the merged tree
+  write(sub(s, '.gsd.conf'), 'install = none\ntest = true\npremerge = custom/check.sh\n');
+  write(path.join(wt(s), 'custom/check.sh'), '#!/bin/sh\necho custom $GSDT_VALIDATION_STAGE\n', 0o755);
+  commitAll(wt(s), 'script');
+  const r = runStep(s, wf(['1']));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /tests \(true[^]*▶ merging[^]*custom combined/);
 });

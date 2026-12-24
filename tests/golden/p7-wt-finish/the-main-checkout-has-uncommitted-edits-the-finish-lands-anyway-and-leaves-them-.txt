@@ -18,6 +18,7 @@ Deleted branch phase-1-catalog (was d0268db).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 error: Your local changes to the following files would be overwritten by merge:
 	f.txt
 Please commit your changes or stash them before you merge.
@@ -99,6 +100,7 @@ error: The following untracked working tree files would be overwritten by merge:
 Please move or remove them before you merge.
 Aborting
 ⚠ the main checkout has uncommitted changes in the way — it stays behind origin/main; the finish goes on without it.
+⚠ no tests ran for this finish: .gsd.conf says test = none
 error: The following untracked working tree files would be overwritten by merge:
 	o.txt
 Please move or remove them before you merge.
@@ -173,6 +175,7 @@ Deleted branch phase-1-catalog (was ae6534a).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 
 --- files left behind
 ── log
@@ -236,6 +239,7 @@ Merge made by the 'ort' strategy.
 • no 'origin' remote — skipping push
 
 --- stderr
+⚠ no tests ran for this finish: .gsd.conf says test = none
 error: The following untracked working tree files would be overwritten by merge:
 	f.txt
 Please move or remove them before you merge.

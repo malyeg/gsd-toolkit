@@ -872,7 +872,7 @@ class Doctor {
           safe('chmod');
           this.pmAbs = pmAbs;
         } else if (pm !== '' && !exists(pmAbs)) {
-          fail(`premerge = ${pm}, but that file does not exist — gsdt-finish falls back to the tests`, 'fix premerge in .gsd.conf (or premerge = none)', 'T019');
+          fail(`premerge = ${pm}, but that file does not exist — gsdt-finish will refuse`, 'fix premerge in .gsd.conf (or premerge = none)', 'T019');
         } else if (isExec(pmAbs)) {
           pass(`pre-merge gate: ${pmRel}`);
         }

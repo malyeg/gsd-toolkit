@@ -800,17 +800,23 @@ export function validationProblem(phaseDirPath: string, p: string, checkout: str
 
 export type PhaseDir = { pd: string; p: string; n: string };
 
+/** The phase number of a phase-<N>-* branch ('' = none) and what its folder's name may start with: padded, then not. */
+function phaseDirNames(branch: string): { n: string; names: string[] } {
+  const n = /^phase-([0-9]+(?:\.[0-9]+)?)-/.exec(branch)?.[1] ?? '';
+  if (n === '') return { n, names: [] };
+  const ni = parseInt(n.split('.')[0] as string, 10);
+  const nd = n.includes('.') ? `.${n.slice(n.indexOf('.') + 1)}` : '';
+  return { n, names: [...new Set([`${String(ni).padStart(2, '0')}${nd}`, `${ni}${nd}`])] };
+}
+
 /**
  * gsd_phase_dir — the phase dir for a phase-<N>-* branch (GSD_PD, GSD_P,
  * GSD_N), or null (bash status 1). Dirs come padded (07-, 02.1-) or not (7.1-).
  */
 export function phaseDir(checkout: string, branch: string): PhaseDir | null {
-  const m = /^phase-([0-9]+(?:\.[0-9]+)?)-/.exec(branch);
-  const n = m ? (m[1] as string) : '';
+  const { n, names: prefixes } = phaseDirNames(branch);
   if (n === '' || !isDir(checkout)) return null;
-  const ni = parseInt(n.split('.')[0] as string, 10);
-  const nd = n.includes('.') ? `.${n.slice(n.indexOf('.') + 1)}` : '';
-  for (const c of [`${String(ni).padStart(2, '0')}${nd}`, `${ni}${nd}`]) {
+  for (const c of prefixes) {
     const dir = `${checkout}/.planning/phases`;
     let names: string[] = [];
     try {
@@ -916,7 +922,42 @@ export function gateTreeDone(mainCheckout: string, g: GateTree): void {
   git(mainCheckout, ['worktree', 'prune']);
 }
 
-export type Gate = { ok: boolean; stderr: string; /** phase number merged without verification (verifyDebtGate) */ unverified?: string };
+/** a gate that would have refused, opened by GSD_SKIP_GUARD=1 */
+export type Skip = { gate: string; why: string };
+export type Gate = { ok: boolean; stderr: string; /** phase number merged without verification (verifyDebtGate) */ unverified?: string; skipped?: Skip[] };
+
+const skipsLogged = new Set<string>();
+/**
+ * One JSON line for each gate GSD_SKIP_GUARD=1 opened, in <git common dir>/gsdt-finish.log. The merged tree is checked
+ * again after the phase: a gate already written down by this command is not repeated.
+ */
+export function logSkips(mainCheckout: string, branch: string, skipped: Skip[] = []): void {
+  const fresh = skipped.filter((s) => !skipsLogged.has(s.gate));
+  if (fresh.length === 0) return;
+  const file = path.join(path.resolve(mainCheckout, chomp(git(mainCheckout, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-finish.log');
+  const commit = chomp(git(mainCheckout, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`]).stdout);
+  const time = new Date().toISOString();
+  try {
+    appendFileSync(file, fresh.map((s) => `${JSON.stringify({ time, branch, commit, gate: s.gate, why: s.why })}\n`).join(''));
+    for (const s of fresh) skipsLogged.add(s.gate);
+  } catch (e) {
+    process.stderr.write(`⚠ the skipped gates could not be written to ${file}: ${(e as Error).message}\n`);
+  }
+}
+
+/** Every other gate reads the phase folder and has nothing to say without one: a phase branch must have it. */
+export function phaseFolderGate(checkout: string, branch: string, stage = ''): Gate {
+  const { n, names } = phaseDirNames(branch);
+  if (n === '' || phaseDir(checkout, branch) !== null) return { ok: true, stderr: '' };
+  const skip = process.env.GSD_SKIP_GUARD === '1';
+  return {
+    ok: skip,
+    stderr:
+      `${skip ? '⚠' : '✗'} phase ${n} has no phase folder${stage ? ` (${stage})` : ''}: looked for ${names.map((c) => `.planning/phases/${c}-*/`).join(' or ')} — without it no phase check can run.\n` +
+      (skip ? '  GSD_SKIP_GUARD=1 — finishing anyway.\n' : `  Commit the folder on '${branch}'   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n`),
+    ...(skip ? { skipped: [{ gate: 'phase-folder', why: 'no phase folder' }] } : {}),
+  };
+}
 
 /**
  * gsd_flow_finish_gate — ok = false: refuse the finish; `stderr` is what it printed.
@@ -933,6 +974,7 @@ export function flowFinishGate(mainCheckout: string, branch: string, worktree: s
   const pd = phaseDir(worktree, branch);
   if (pd === null) return { ok: true, stderr: '' };
   let stderr = '';
+  const skipped: Skip[] = []; // reached only when the variable opens what strict refuses
   const dg = domainGate(worktree, pd.pd, pd.p);
   if (dg.step === 'gap-review' || dg.step === 'approve') {
     if (strict && !skip) {
@@ -943,6 +985,7 @@ export function flowFinishGate(mainCheckout: string, branch: string, worktree: s
           `  In the phase worktree: gsdt-flow-next ${pd.n} (the gsdt-domain skill)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n`,
       };
     }
+    if (strict) skipped.push({ gate: 'requirements', why: `${dg.step} — ${dg.why}` });
     stderr += `⚠ phase ${pd.n}'s requirements draft waits: ${dg.step} — ${dg.why}${strict ? ' (GSD_SKIP_GUARD=1 — finishing anyway)' : ''}\n`;
   } else if (dg.step === 'keep') {
     stderr += `⚠ phase ${pd.n} kept nothing for the knowledge base: ${dg.why} — the gsdt-domain skill, part keep (finishing anyway)\n`;
@@ -959,6 +1002,7 @@ export function flowFinishGate(mainCheckout: string, branch: string, worktree: s
           `  In the phase worktree: gsdt-flow-next ${pd.n} (its stack step; the gsdt-stack skill)   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n`,
       };
     }
+    if (strict) skipped.push({ gate: 'stack', why: `${STACK_FILE} is ${stackWhat(ss.state)}` });
     stderr += `⚠ phase ${pd.n}'s tech stack is not the owner's choice yet: ${STACK_FILE} is ${stackWhat(ss.state)}${strict ? ' (GSD_SKIP_GUARD=1 — finishing anyway)' : ' — gsdt-flow-next ' + pd.n + ' (finishing anyway)'}\n`;
   }
   // the owner test (src/accept.ts acceptStep): the reviewer tested the screens against what was agreed
@@ -973,6 +1017,7 @@ export function flowFinishGate(mainCheckout: string, branch: string, worktree: s
           `  In the phase worktree: gsdt-flow-next ${pd.n} (its acceptance step: gsdt-accept run ${pd.n})   (or GSD_SKIP_GUARD=1 if the user asked to skip it)\n`,
       };
     }
+    if (strict) skipped.push({ gate: 'owner-test', why: `${as.state} — ${as.why}` });
     stderr += `⚠ phase ${pd.n}'s owner test is not done: the acceptance step is ${as.state} — ${as.why}${strict ? ' (GSD_SKIP_GUARD=1 — finishing anyway)' : ` — gsdt-flow-next ${pd.n} (finishing anyway)`}\n`;
   }
   // the phase's video (src/film.ts filmStep): a warning only, with or without flow = strict — filming
@@ -980,9 +1025,13 @@ export function flowFinishGate(mainCheckout: string, branch: string, worktree: s
   const fs = filmStep(worktree, pd.pd, pd.p);
   if (fs.state === 'missing') stderr += `⚠ no video of phase ${pd.n} yet (gsdt-film run ${pd.n}) — it does not hold the phase\n`;
   else if (fs.state === 'incomplete' || fs.state === 'stale') stderr += `⚠ phase ${pd.n}'s video: ${fs.why} (gsdt-film status ${pd.n}) — it does not hold the phase\n`;
-  if (!strict || skip) return { ok: true, stderr };
+  if (!strict) return { ok: true, stderr };
   const why = validationProblem(pd.pd, pd.p, worktree, validationPast(pd.pd, pd.p));
-  if (why === null) return { ok: true, stderr };
+  if (why === null) return { ok: true, stderr, skipped };
+  if (skip) {
+    stderr += `⚠ phase ${pd.n} has no test audit: ${why} (GSD_SKIP_GUARD=1 — finishing anyway)\n`;
+    return { ok: true, stderr, skipped: [...skipped, { gate: 'test-audit', why }] };
+  }
   return {
     ok: false,
     stderr:
@@ -1131,11 +1180,12 @@ export function completionGate(checkout: string, branch: string, stage = ''): Ga
     ok: skip,
     stderr: `${skip ? '⚠' : '✗'} phase ${phase.n}${context}: ${issue.note}\n${action}` +
       (skip ? '  GSD_SKIP_GUARD=1 — finishing anyway.\n' : ''),
+    ...(skip ? { skipped: [{ gate: 'completion', why: issue.note }] } : {}),
   };
 }
 
 /**
- * gsd_finish_gates — the UI steps, then the test audit. ok = false: refuse.
+ * gsd_finish_gates — the phase folder, the UI steps, then the test audit. ok = false: refuse.
  * `stderr` is everything bash wrote to stderr, in order.
  */
 export function finishGates(mainCheckout: string, branch: string, worktree: string, onReady?: (root: string) => void): Gate {
@@ -1146,15 +1196,21 @@ export function finishGates(mainCheckout: string, branch: string, worktree: stri
   }
   let ok = false;
   let unverified: string | undefined;
-  const ui = uiFinishGate(mainCheckout, branch, g.wt);
+  const folder = phaseFolderGate(g.wt, branch);
+  stderr += folder.stderr;
+  const skipped = [...(folder.skipped ?? [])];
+  const ui: Gate = folder.ok ? uiFinishGate(mainCheckout, branch, g.wt) : { ok: false, stderr: '' };
   stderr += ui.stderr;
+  skipped.push(...(ui.skipped ?? []));
   if (ui.ok) {
     const f = flowFinishGate(mainCheckout, branch, g.wt);
     stderr += f.stderr;
+    skipped.push(...(f.skipped ?? []));
     ok = f.ok;
     if (ok) {
       const completion = completionGate(g.wt, branch);
       stderr += completion.stderr;
+      skipped.push(...(completion.skipped ?? []));
       ok = completion.ok;
       if (ok) {
         const v = verifyDebtGate(g.wt, branch);
@@ -1163,6 +1219,7 @@ export function finishGates(mainCheckout: string, branch: string, worktree: stri
       }
     }
   }
+  logSkips(mainCheckout, branch, skipped);
   // Let callers inspect the same phase files before a temporary checkout is removed.
   try {
     if (ok && g.ok) onReady?.(g.wt);
@@ -1596,6 +1653,54 @@ export function testCmd(repo: string): string {
   if (isFile(`${repo}/package.json`) && npmHasTest(`${repo}/package.json`)) return 'npm test';
   if (isFile(`${repo}/pyproject.toml`) || isFile(`${repo}/pytest.ini`)) return 'python -m pytest';
   return '';
+}
+
+export const PREMERGE_DEFAULT = 'scripts/gsdt-premerge-check.sh';
+
+/** What checks a tree at a finish (`finishCheck`). `later`: the script comes with the branch, so it runs once merged. */
+export type FinishCheck =
+  | { kind: 'script'; name: string; file: string }
+  | { kind: 'tests'; cmd: string }
+  | { kind: 'later'; name: string }
+  | { kind: 'none' }
+  | { kind: 'refuse'; stderr: string };
+
+/**
+ * The pre-merge script, else the tests, for the tree `dir`. Before the merge the script is the main checkout's; after
+ * it, the merged tree's own copy when it has one. The settings are the main checkout's. A set `premerge` with no such
+ * file, and no script, no test command and no `test = none`, are refused: they used to pass without a word.
+ */
+export function finishCheck(mainCheckout: string, dir: string, beforeMerge: boolean): FinishCheck {
+  const set = confGet(mainCheckout, 'premerge');
+  const name = set || PREMERGE_DEFAULT;
+  let later = false;
+  if (name !== 'none') {
+    const abs = name.startsWith('/') || (WIN && path.isAbsolute(name));
+    const own = `${beforeMerge ? mainCheckout : dir}/${name}`;
+    const file = abs ? name : existsSync(own) ? own : `${mainCheckout}/${name}`;
+    if (isFile(file)) {
+      // Windows has no exec bit: the script is run as `sh <script>` there. Elsewhere, falling through to the tests (or
+      // to nothing under `test = none`) would merge code the repo meant to gate.
+      if (!WIN && !isExec(file)) return { kind: 'refuse', stderr: `✗ ${name} exists but is not executable — chmod +x it (or set premerge = none).\n` };
+      return { kind: 'script', name, file };
+    }
+    later = beforeMerge && !abs && isFile(`${dir}/${name}`);
+    if (set !== '' && !later) {
+      return { kind: 'refuse', stderr: `✗ premerge = ${set} in .gsd.conf, but there is no such file (${file}).\n  Fix the path in ${mainCheckout}/.gsd.conf, or set premerge = none to use the tests.\n` };
+    }
+  }
+  const test = confGet(mainCheckout, 'test');
+  // Nothing in the main checkout yet: the first test command may come with this very phase.
+  const cmd = testCmd(mainCheckout) || (test === '' ? testCmd(dir) : '');
+  if (cmd !== '') return { kind: 'tests', cmd };
+  if (later) return { kind: 'later', name };
+  if (test === 'none') return { kind: 'none' };
+  return {
+    kind: 'refuse',
+    stderr:
+      `✗ no tests: there is ${name === 'none' ? 'no pre-merge script (premerge = none)' : `no ${name}`} and no test command was found, so nothing would check this code.\n` +
+      `  In ${mainCheckout}/.gsd.conf set  test = <command>  — or  test = none  to finish without tests.\n`,
+  };
 }
 
 /** gsd_install_cmd — worktree bootstrap command ('' = skip) */
