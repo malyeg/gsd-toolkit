@@ -53,6 +53,8 @@ Not agreed. Each needs a talk first.
 | 17 | A nightly scan for bugs, and planning on the API credit: [draft](plan-api-credit.md). Its part on who pays is out of date |
 | 18 | Send phases one way to a ticket tool; a page to search requirements and specs |
 | 19 | A product of its own, for one owner with many agents and many projects: `toolkit-next-generation-vision.md`, branch `docs/next-generation-vision-1221` (local, not pushed) |
+| not ranked | Two reviewers and one shared table of checked findings: see each finding that the table leaves out, not only a table that is shorter than one reviewer's list ([plan](plan-proof-before-merge.md), part 2) |
+| not ranked | Take control characters out of the older finish-gate messages: they print words from `<P>-UI-CHECK.md` as they are |
 | not ranked | A fixed check that presses a button twice at a few speeds. In the build test only 1 of 3 live audits found the double-press bug: [result](plan-planner-readers.md) |
 | not ranked | `gsdt-batch-report` finds no Claude batch that ran in its own `batch-*` worktree (it reads the main checkout's log folder only); `--dir` works. Found while measuring [small jobs](plan-small-jobs.md) |
 | not ranked | After a replan by `gsdt-plan` the draft `<P>-VALIDATION.md` still lists the tasks of the first plan; the later test audit has to put it right |

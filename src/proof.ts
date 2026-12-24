@@ -11,7 +11,7 @@ import type { PhaseDir, Skip } from './common.ts';
 import { exampleCoverage } from './domain.ts';
 import { FINDINGS_SUFFIX, answerCommits, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy } from './findings.ts';
 import type { ReviewKind, Verdict } from './findings.ts';
-import { flat, reviewRead } from './planner.ts';
+import { flat, reviewRead, tables } from './planner.ts';
 import type { ReviewRead } from './planner.ts';
 import { planProgress, roadmapPhaseTitle } from './roadmap.ts';
 import { relUnder } from './spawn.ts';
@@ -22,7 +22,7 @@ export const PROOF_SUFFIX = '-PROOF.md';
 /** `later` = not due yet; `off` = the project switched it off, or the phase does not need it */
 export type RowState = 'good' | 'missing' | 'old' | 'failed' | 'open' | 'unknown' | 'later' | 'off';
 export type Row = { name: string; state: RowState; why: string; /** the code (or commit) it saw, short */ code: string; /** the command that makes it */ run: string };
-export type Asked = { id: string; text: string; state: 'proved' | 'failed' | 'no proof'; by: string };
+export type Asked = { id: string; text: string; /** `unsure` = the verification says more than "satisfied", as that a person has to look */ state: 'proved' | 'unsure' | 'failed' | 'no proof'; by: string };
 export type Changed = { files: number; added: number; removed: number; packages: string[]; database: string[]; list: string[] };
 export type FoundFinding = { kind: ReviewKind; id: string; severity: string; text: string; verdict: Verdict | 'no answer'; words: string };
 /** the tests of a finish: what ran on the joined code, or why nothing did */
@@ -110,14 +110,30 @@ function changes(repo: string, from: string, to: string): Changed | null {
   return out;
 }
 
-/** What the verifier's table says about each requirement id: `proved`, `failed`, or nothing. */
-function verified(report: string, ids: string[]): Map<string, Asked['state']> {
-  const out = new Map<string, Asked['state']>();
-  for (const l of report.split('\n')) {
-    if (!/^\s*\|/.test(l)) continue;
-    for (const id of acceptReqIdsIn(l.split('|')[1] ?? '', ids)) {
-      if (/\|\s*[^|\w]*\s*(blocked|failed|not satisfied|unsatisfied)\b/i.test(l)) out.set(id, 'failed');
-      else if (/\|\s*[^|\w]*\s*(satisfied|verified|passed)\b/i.test(l) && !out.has(id)) out.set(id, 'proved');
+type Said = { state: 'proved' | 'unsure' | 'failed'; words: string };
+/** The examples a table row is about: the ids its first cell starts with (`EX-1, EX-2`, `EX-3 to EX-5`), never one it only mentions. */
+function exampleIds(cell: string): string[] {
+  const list = /^\W*(EX-\d+(?:(?:\s*(?:,|;|&|\+|\/|and|to|through|–|—|-|\.\.\.?|…)\s*)+EX-\d+)*)/i.exec(cell)?.[1] ?? '';
+  const out: string[] = [];
+  for (const m of list.matchAll(/EX-(\d+)(?:\s*(?:to|through|–|—|-|\.\.\.?|…)\s*EX-(\d+))?/gi)) {
+    const from = Number(m[1]), to = Number(m[2] ?? m[1]);
+    for (let i = from; i <= Math.min(to, from + 200); i++) out.push(`EX-${i}`);
+  }
+  return out;
+}
+/** What the verifier's tables say about each id. Only a status that is nothing but "satisfied" proves one: with more
+ *  words ("SATISFIED in the file; save-again NEEDS HUMAN") those words are shown. Of two rows the worse one counts. */
+function verified(report: string, ids: string[]): Map<string, Said> {
+  const out = new Map<string, Said>();
+  const worse = { proved: 0, unsure: 1, failed: 2 };
+  for (const t of tables(report)) {
+    const at = t.head.findIndex((h) => /^\W*(status|result|verdict)\W*$/i.test(h));
+    for (const r of t.rows) {
+      const cell = at > 0 ? r[at] ?? '' : r.slice(1).find((c) => /^\W*(satisfied|verified|pass(ed)?|blocked|fail(ed)?|not satisfied|unsatisfied)\W*$/i.test(c)) ?? '';
+      const words = flat(cell.replace(/[*_`]/g, ''));
+      if (!/\w/.test(words)) continue;
+      const state = /^\W*(satisfied|verified|pass(ed)?)\W*$/i.test(words) ? 'proved' : /^\W*(blocked|fail(ed)?|not satisfied|unsatisfied)\b/i.test(words) ? 'failed' : 'unsure';
+      for (const id of [...acceptReqIdsIn(r[0] ?? '', ids), ...exampleIds(r[0] ?? '')]) if (worse[state] >= worse[out.get(id)?.state ?? 'proved']) out.set(id, { state, words });
     }
   }
   return out;
@@ -324,25 +340,37 @@ export function phaseProof(o: ProofInput): PhaseProof {
   const byTest = new Map((ownerNow ? acceptParse(read(f('ACCEPTANCE.md'))).reqs : []).map((x) => [x.id, x]));
   // `R1 Bill entry (CALC-01)`: the verifier may know it by the id in its text
   const idsOf = (r: { id: string; text: string }): string[] => [r.id, ...(r.text.match(/\b[A-Z]{2,8}-\d+\b/g) ?? []).filter((x) => !x.startsWith('EX-'))];
-  // a report from before the requirements changed says nothing about them; a failed one only names what failed
+  // a report from before the requirements changed says nothing about them, nor does one for other code
   const vRow = stateOf('verification');
   const saved = reportName ? savedBy(checkout, `${pd}/${reportName}`) : '';
   const asks = ['SPEC.md', 'BRIEF.md'].map(f).filter(isFile);
-  const askedLater = saved === '' || (asks.length > 0 && (git(checkout, ['log', '--format=%h', `${saved}..HEAD`, '--', ...asks]).stdout !== '' || git(checkout, ['status', '--porcelain', '--', ...asks]).stdout !== ''));
-  const byReport = new Map([...verified((vRow === 'good' || vRow === 'failed') && !askedLater ? report : '', reqs.flatMap(idsOf))].filter(([, s]) => vRow === 'good' || s === 'failed'));
+  const changedSince = (r: { status: number; stdout: string }): boolean => r.status !== 0 || r.stdout !== '';
+  const askedLater = saved === '' || (asks.length > 0 && (changedSince(git(checkout, ['log', '--format=%h', `${saved}..HEAD`, '--', ...asks])) || changedSince(git(checkout, ['status', '--porcelain', '--', ...asks]))));
+  // `open` = human_needed: its other rows were checked all the same; a failed report only names what failed
+  const counts = !askedLater && (vRow === 'good' || vRow === 'failed' || (vRow === 'open' && (digest !== '' || landed)));
+  // the report passed and every hand check has a pass: what needed a person had one
+  const handDone = vRow === 'good' && stateOf('UAT') === 'good' && left.length === 0;
+  const says = new Map([...(counts ? verified(report, reqs.flatMap(idsOf)) : [])].filter(([, s]) => vRow !== 'failed' || s.state === 'failed')
+    .map(([id, s]): [string, Said & { by: string }] => (s.state === 'unsure' && handDone && /\bhuman\b/i.test(s.words) ? [id, { state: 'proved', words: '', by: 'the verification and the UAT' }] : [id, { ...s, by: 'the verification' }])));
+  /** the worst answer counts: a proof elsewhere never hides a failure or an open half */
+  const answer = (x: { id: string; text: string }, ids: string[], by: string): Asked => {
+    const all = ids.flatMap((id) => says.get(id) ?? []);
+    const bad = all.find((s) => s.state === 'failed') ?? all.find((s) => s.state === 'unsure');
+    if (bad) return { id: x.id, text: x.text, state: bad.state, by: bad.state === 'failed' ? bad.by : `${bad.by} says "${clip(bad.words, 80)}"` };
+    return { id: x.id, text: x.text, state: by !== '' || all.length > 0 ? 'proved' : 'no proof', by: by || (all[0]?.by ?? '') };
+  };
   const asked: Asked[] = reqs.map((r) => {
     const t = byTest.get(r.id);
-    if (t?.state === 'failed' || t?.state === 'passed') return { ...r, state: t.state === 'failed' ? 'failed' : 'proved', by: `owner test ${t.by.join(', ')}`.trim() };
-    const says = idsOf(r).map((x) => byReport.get(x)).filter((x) => x !== undefined);
-    const v = says.includes('failed') ? 'failed' : says[0];
-    return v !== undefined ? { ...r, state: v, by: 'the verification' } : { ...r, state: 'no proof', by: '' };
+    const by = `owner test ${t?.by.join(', ') ?? ''}`.trim();
+    return t?.state === 'failed' ? { ...r, state: 'failed', by } : answer(r, idsOf(r), t?.state === 'passed' ? by : '');
   });
   for (const e of exampleCoverage(checkout, pd, p).examples) {
-    // the ids start again in every phase: only a test this phase wrote or changed can mean its own example
+    // the ids start again in every phase: this phase's own report, or a test this phase wrote or changed
     const own = e.tests.filter((x) => changed?.list.includes(x));
-    const by = own.length > 0 ? some(own) : e.byHand.replace(/^.*?:\s*/, '');
-    asked.push({ id: e.id, text: flat(e.text), state: by !== '' ? 'proved' : 'no proof', by });
+    asked.push(answer({ id: e.id, text: flat(e.text) }, [e.id], own.length > 0 ? some(own) : says.has(e.id) ? '' : e.byHand.replace(/^.*?:\s*/, '')));
   }
+  const unsure = asked.filter((a) => a.state === 'unsure');
+  for (const by of new Set(unsure.map((a) => a.by))) notTested.push(`${unsure.filter((a) => a.by === by).map((a) => a.id).join(', ')}: ${by}`);
   const bare = asked.filter((a) => a.state === 'no proof');
   if (bare.length > 0) notTested.push(`asked, and nothing names it as proved: ${bare.map((a) => a.id).join(', ')}`);
 

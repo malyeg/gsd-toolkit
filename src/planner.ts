@@ -220,7 +220,7 @@ function section(text: string, title: RegExp): string {
 }
 const cells = (l: string): string[] => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
 /** The tables of a text, as header + rows. */
-function tables(text: string): { head: string[]; rows: string[][] }[] {
+export function tables(text: string): { head: string[]; rows: string[][] }[] {
   const out: { head: string[]; rows: string[][] }[] = [];
   const ls = lf(text).split('\n');
   for (let i = 0; i + 1 < ls.length; i++) {

@@ -322,7 +322,7 @@ test('an empty owner quote, a made-up longer commit and an answer in the wrong b
 test('a failed verification, unfinished UAT and a bad security file are never good, also once landed', (t) => {
   for (const landed of [false, true]) {
     const f = whole(t, {
-      [`${pd}/01-VERIFICATION.md`]: '---\nstatus: gaps_found\ncovered_digest: "v4:sha256:0123456789abcdef"\n---\n\n| CAT-01 | SATISFIED |\n',
+      [`${pd}/01-VERIFICATION.md`]: '---\nstatus: gaps_found\ncovered_digest: "v4:sha256:0123456789abcdef"\n---\n\n| Requirement | Status |\n|---|---|\n| CAT-01 | SATISFIED |\n',
       [`${pd}/01-UAT.md`]: '---\nstatus: partial\n---\n\n## Tests\n\n### 1. Zero\nresult: blocked\n',
       [`${pd}/01-SECURITY.md`]: '---\nstatus: draft\nthreats_open: 0\n---\n',
     });
@@ -344,7 +344,7 @@ test('a failed verification, unfinished UAT and a bad security file are never go
 });
 
 test('only the report that Core reads counts', (t) => {
-  const f = whole(t, { [`${pd}/00-VERIFICATION.md`]: '---\nstatus: passed\ncovered_digest: "ffffffffffff"\n---\n\n| CAT-02 | SATISFIED |\n', [`${pd}/01-VERIFICATION.md`]: '---\nstatus: passed\ncovered_files:\n  - src/a.ts\ncovered_digest: "0123456789ab"\n---\n\n| CAT-01 | SATISFIED |\n' });
+  const f = whole(t, { [`${pd}/00-VERIFICATION.md`]: '---\nstatus: passed\ncovered_digest: "ffffffffffff"\n---\n\n| Requirement | Status |\n|---|---|\n| CAT-02 | SATISFIED |\n', [`${pd}/01-VERIFICATION.md`]: '---\nstatus: passed\ncovered_files:\n  - src/a.ts\ncovered_digest: "0123456789ab"\n---\n\n| Requirement | Status |\n|---|---|\n| CAT-01 | SATISFIED |\n' });
   f.answer();
   const p = f.json();
   assert.equal(p.rows.find((x) => x.name === 'verification')?.code, '0123456789');
@@ -537,4 +537,67 @@ test('an agreement that changed is shown also with ui_gates = off', (t) => {
   const f = whole(t, { [`${pd}/01-SCREENS.md`]: 'screens: yes\n', [`${pd}/01-UI-SPEC.md`]: '# screens\n', [`${pd}/01-UI-AGREED.md`]: 'spec: 0000\nby: Sam\n' }, 'base = main\ntest = true\ninstall = none\nui_gates = off\nflow = strict\n');
   const row = f.row('screens');
   assert.deepEqual([row.state, /changed after the user agreed/.test(row.why)], ['open', true], JSON.stringify(row));
+});
+
+// ── the verification report proves the examples too (the shape of a real one) ─
+
+const EXS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const LONG_SPEC = `${SPEC.split('## Examples')[0]}## Examples\n\n${EXS.map((i) => `- EX-${i}: case ${i} gives ${i}.00 — not: a blank\n`).join('')}`;
+const report = (status: string, digest = 'covered_digest: "v4:sha256:0123456789abcdef"\n'): string => `---\nstatus: ${status}\ncovered_files:\n  - src/a.ts\n${digest}---
+
+| Requirement | Status |
+|---|---|
+| CAT-01 | SATISFIED |
+| CAT-02 — see EX-9 | SATISFIED |
+
+### Examples (01-SPEC.md)
+
+| ID | Status | Evidence |
+|---|---|---|
+| EX-1, EX-2 | SATISFIED | \`a.test.ts:45-74\`, exact rows |
+| EX-3 to EX-5 | **SATISFIED** | walk \`:267\` |
+| EX-6 | SATISFIED in the file; save-again NEEDS HUMAN | test \`:116\` |
+| EX-7 | PASS | the old one FAILED, this one not |
+| EX-8 | PARTIAL | only the first half |
+`;
+const uatFile = (result: string): string => `---\nstatus: testing\n---\n\n## Tests\n\n### 1. Save again in Excel\nresult: ${result}\n`;
+const PENDING = { UAT: '{"passed":false,"blockers":["01-UAT.md: test 1 (pending)"],"checks":[{"name":"Save again in Excel","result":"pending","passing":false}]}' };
+const statesOf = (p: PhaseProof): string => p.asked.filter((a) => a.id.startsWith('EX-')).map((a) => `${a.id.slice(3)}${a.state[0]}`).join(' ');
+
+test('human_needed: what is plainly satisfied counts, a row that needs a person says so', (t) => {
+  const f = whole(t, { 'tests/a.test.ts': null, [`${pd}/01-SPEC.md`]: LONG_SPEC, [`${pd}/01-VERIFICATION.md`]: report('human_needed'), [`${pd}/01-UAT.md`]: uatFile('[pending]') });
+  f.answer();
+  const p = f.json({ ...PENDING, VERIFICATION: '{"status":"human_needed"}' });
+  assert.equal(rowsOf(p).verification, 'open');
+  // EX-9 stands only in the words of another row
+  assert.equal(statesOf(p), '1p 2p 3p 4p 5p 6u 7p 8u 9n');
+  assert.deepEqual(p.asked.slice(0, 2).map((a) => [a.id, a.state, a.by]), [['R1', 'proved', 'the verification'], ['R2', 'proved', 'the verification']]);
+  const said = p.notTested.join('\n');
+  assert.match(said, /EX-6: the verification says "SATISFIED in the file; save-again NEEDS HUMAN"/);
+  assert.match(said, /EX-8: the verification says "PARTIAL"/);
+  assert.match(said, /nothing names it as proved: EX-9$/m);
+  assert.match(f.list(['1'], { ...PENDING, VERIFICATION: '{"status":"human_needed"}' }).out, /✔ EX-4 .*\(the verification\)/);
+});
+
+test('once the person did the checks, the row that needed them is proved; a half one is not', (t) => {
+  const f = whole(t, { 'tests/a.test.ts': null, [`${pd}/01-SPEC.md`]: LONG_SPEC, [`${pd}/01-VERIFICATION.md`]: report('passed'), [`${pd}/01-UAT.md`]: uatFile('pass') });
+  f.answer();
+  const p = f.json();
+  assert.equal(statesOf(p), '1p 2p 3p 4p 5p 6p 7p 8u 9n');
+  assert.match(p.asked.find((a) => a.id === 'EX-6')?.by ?? '', /UAT/);
+});
+
+test('an old report, one with no code and one from before the ask changed prove no example; a failed one names what failed', (t) => {
+  const base = { 'tests/a.test.ts': null, [`${pd}/01-SPEC.md`]: LONG_SPEC, [`${pd}/01-UAT.md`]: uatFile('pass') };
+  const none = '1n 2n 3n 4n 5n 6n 7n 8n 9n';
+  const f = whole(t, { ...base, [`${pd}/01-VERIFICATION.md`]: report('passed') });
+  assert.equal(statesOf(f.json({ VERIFICATION: '{"status":"stale","next_action":"src/a.ts changed"}' })), none);
+  write(path.join(f.w, `${pd}/01-SPEC.md`), LONG_SPEC.replace('gives 1.00', 'gives 2.00'));
+  commitAll(f.w, 'a new wish');
+  assert.equal(statesOf(f.json()), none);
+  const g = whole(t, { ...base, [`${pd}/01-VERIFICATION.md`]: report('human_needed', '') });
+  assert.equal(statesOf(g.json({ ...PENDING, VERIFICATION: '{"status":"human_needed"}' })), none);
+  // a test that names the example does not hide that the verification saw it fail
+  const h = whole(t, { ...base, 'tests/a.test.ts': '// EX-7\n', [`${pd}/01-VERIFICATION.md`]: report('gaps_found').replace('| EX-7 | PASS |', '| EX-7 | FAILED |') });
+  assert.equal(statesOf(h.json({ VERIFICATION: '{"status":"gaps_found"}' })), '1n 2n 3n 4n 5n 6n 7f 8n 9n');
 });
