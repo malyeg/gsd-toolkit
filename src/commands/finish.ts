@@ -48,8 +48,9 @@ import {
 import { err, inherit, inheritSelf, out } from '../stdio.ts';
 import { conflictList } from './wt-finish.ts';
 import { grepq, phaseHeadingRe, worktreeOf } from './wt-new.ts';
+import { cleanLine } from '../attention.ts';
 import { startTakes } from '../writer-lock.ts';
-import { commitCode, phaseProof, proofPage, proofShort } from '../proof.ts';
+import { commitCode, phaseProof, proofPage, proofShort, shownCommand, unpublished } from '../proof.ts';
 import type { PhaseProof, Tested } from '../proof.ts';
 
 const HELP = `gsdt-finish — finish a GSD phase: merge back, push, clean up
@@ -251,7 +252,7 @@ function trialMerge(main: string, base: string, branch: string, o: { helper: boo
       stop('the finish cannot be checked');
     }
     if (check.kind === 'none') err(`⚠ no tests ran for this finish: ${check.why}\n`);
-    const tell = (): void => o.tested?.({ command: check.kind === 'tests' ? check.cmd : check.kind === 'script' ? check.name : '', when: new Date().toISOString(), code: commitCode(wt, merged), commit: merged, ...(check.kind === 'none' ? { why: check.why } : {}) });
+    const tell = (): void => o.tested?.({ command: shownCommand(main, check.kind === 'tests' ? check.cmd : check.kind === 'script' ? check.name : ''), when: new Date().toISOString(), code: commitCode(wt, merged), commit: merged, ...(check.kind === 'none' ? { why: check.why } : {}) });
     if (check.kind !== 'script' && check.kind !== 'tests') {
       tell();
       return head;
@@ -473,9 +474,11 @@ function run(argv: string[]): number {
         for (const x of s.warnings) err(`⚠ ${x}\n`);
         for (const x of s.notes) out(`  • ${x} (gsdt-list ${proof.n})\n`);
         // a -pr helper leaves the planning files out on purpose: so does its pull request
-        if (HEAD_BR === BR) page = proofPage(proof, t).replace(/^---\n[\s\S]*?\n---\n+/, '');
+        const keepOut = HEAD_BR === BR ? unpublished(tree.wt, phase.pd) : '';
+        if (keepOut !== '') out(`  • the page does not go into the pull request: ${keepOut}\n`);
+        else if (HEAD_BR === BR) page = proofPage(proof, t).replace(/^---\n[\s\S]*?\n---\n+/, '');
       } catch (e) {
-        err(`⚠ the proofs of this phase could not be read (going on anyway): ${(e as Error).message}\n`);
+        err(`⚠ the proofs of this phase could not be read (going on anyway): ${cleanLine((e as Error).message)}\n`);
       } finally {
         gateTreeDone(MAIN, tree);
       }

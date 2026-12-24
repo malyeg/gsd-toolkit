@@ -18,7 +18,7 @@ import { renderSchedule, schedule, scheduleRoadmap } from '../schedule.ts';
 import { planProgress } from '../roadmap.ts';
 import { flowNext } from './flow-next.ts';
 import { DOMAIN_DIR, domainStatus } from '../domain.ts';
-import { phaseProof, proofView, savedPage } from '../proof.ts';
+import { phaseProof, proofView, savedProof } from '../proof.ts';
 import { ago, readSessions, type SessionNote, type SessionProvider, type SessionState } from '../sessions.ts';
 import { staleHooksNotice } from '../provider.ts';
 import { updateNotice } from '../version.ts';
@@ -685,13 +685,18 @@ function onePhase(main: string, row: PhaseRow, json: boolean): string {
   if (!tree.ok) die(`could not check out '${branch}' to read phase ${row.n}`);
   try {
     const phase = phaseDir(tree.wt, branch);
-    if (phase === null) return die(`phase ${row.n} has no folder in .planning/phases/ yet: nothing to show`);
-    const page = live ? '' : savedPage(phase.pd, phase.p);
-    if (page !== '' && !json) return `${page.split('\n').map(cleanLine).join('\n').replace(/&lt;/g, '<').trimEnd()}\n`;
+    if (phase === null) {
+      const why = 'no folder in .planning/phases/: no proof was kept';
+      return json ? `${JSON.stringify({ n: row.n, title: row.title, landed: !live, missing: why })}\n` : `${cleanLine(`Phase ${row.n}: ${row.title}`)}\n\n  Look at these\n    ${why}\n`;
+    }
+    const { page, head } = live ? { page: '', head: {} } : savedProof(phase.pd, phase.p);
+    // the record of the finish, never a new look at old files
+    if (page !== '' && json) return `${JSON.stringify({ n: phase.n, p: phase.p, title: row.title, landed: true, saved: head, page })}\n`;
+    if (page !== '') return `${page.split('\n').map(cleanLine).join('\n').replace(/&lt;/g, '<').trimEnd()}\n`;
     const proof = phaseProof({ main, checkout: tree.wt, phase, landed: !live });
-    return json ? `${JSON.stringify(proof)}\n` : proofView(proof, cleanLine);
+    return json ? `${JSON.stringify(proof)}\n` : proofView(proof);
   } finally {
-    gateTreeDone(main, tree);
+    gateTreeDone(main, tree, false); // reading never prunes another session's worktree
   }
 }
 

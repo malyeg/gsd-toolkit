@@ -1,9 +1,11 @@
 // The proofs of a phase (docs/plan-proof-before-merge.md, part 2): what a review found, the answers of
 // <P>-FINDINGS.md, and phaseProof, the one answer behind `gsdt-list <N>`, the saved page and the finish's words.
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { acceptSpec } from '../../src/accept.ts';
 import { codeReviewRead, findingsCheck, findingsWith, unanswered } from '../../src/findings.ts';
 import { reviewFindings, reviewRead } from '../../src/planner.ts';
 import { badRows, commitCode, type PhaseProof } from '../../src/proof.ts';
@@ -88,8 +90,8 @@ const [verb, query, dir] = process.argv.slice(2);
 const path = require('node:path');
 if (verb === 'runtime-identity') console.log(JSON.stringify({ packageName: '@opengsd/gsd-core' }));
 else if (query === 'verification.resolve-file') console.log(path.resolve(dir, '01-VERIFICATION.md'));
-else if (query === 'verification.status') console.log(process.env.VERIFICATION || '{"status":"passed"}');
-else if (verb === 'phase' && query === 'uat-passed') console.log('{"passed":true,"blockers":[]}');
+else if (query === 'verification.status') console.log((process.env.JOINED && require('node:child_process').execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim() === '' && process.env.JOINED) || process.env.VERIFICATION || '{"status":"passed"}');
+else if (verb === 'phase' && query === 'uat-passed') console.log(process.env.UAT || '{"passed":true,"blockers":[]}');
 else process.exitCode = 1;
 `;
 const SPEC = '# Spec\n\n## Requirements\n\n1. **Zero** (CAT-01): zero is shown.\n2. **Names** (CAT-02): names are shown.\n\n## Examples\n\n- EX-1: zero gives 0.00 — not: a blank\n';
@@ -285,4 +287,185 @@ test('the last step of the flow names the findings without an answer, and is qui
   const r = next();
   assert.match(r.out, /step=done/);
   assert.doesNotMatch(r.out, /FINDINGS/);
+});
+
+// ── what Codex found (2026-12-24) ───────────────────────────────────────────
+
+const rowsOf = (p: PhaseProof): Record<string, string> => Object.fromEntries(p.rows.map((x) => [x.name, x.state]));
+
+test('two reviewers and two forms: no finding is lost', () => {
+  const high = '#### 1. HIGH — lost writes\n\nTwo savers overwrite each other.';
+  const mixed = reviewRead(`${review('- LOW: a typo')}\n## Claude Review\n\n${high}\n`);
+  assert.deepEqual(mixed.findings.map((f) => [f.id, f.severity]), [['F1', 'LOW'], ['F2', 'HIGH']]);
+  assert.deepEqual(reviewRead(review(`- LOW: a typo\n\n${high}`)).findings.map((f) => f.severity), ['LOW', 'HIGH']);
+  const table = '| Finding | Assessment |\n|---|---|\n| lost writes | real |\n';
+  // a table inside one review speaks for that review only
+  assert.equal(reviewRead(`${review(table)}\n## Claude Review\n\n- HIGH: no limit\n`).findings.length, 2);
+  // the shared table speaks for all, but it cannot be shorter than one reviewer's list
+  assert.deepEqual([reviewRead(`${TWO}\n## Checked findings\n\n${table}`).findings.length, reviewRead(`${TWO}\n## Checked findings\n\n${table}`).unread.length], [1, 1]);
+  assert.deepEqual(reviewRead(`${review('- HIGH: lost writes')}\n## Checked findings\n\n${table}`).unread, []);
+});
+
+test('an empty owner quote, a made-up longer commit and an answer in the wrong block do not count', () => {
+  const good = '- code IN-02: wrong — the server refuses this already\n';
+  assert.match(check(`${good}- code WR-01: declined — owner: ""`).problems.join(), /WR-01: declined needs/);
+  const full = `abcdef1${'0'.repeat(33)}`;
+  const fake = findingsCheck('code', FOUND, full, `## Code review — abcdef1999\n\n${good}- code WR-01: fixed — 62cac2e\n`, () => true);
+  assert.equal(fake.answers.length, 0);
+  // a commit whose short id has letters only
+  assert.deepEqual(check(`${good}- code WR-01: fixed — abcdefa`).problems, []);
+  assert.match(check(`${good}- code WR-01: fixed — defaced`, () => false).problems.join(), /names no commit/);
+  // a plan line in a code block with a second line: no crash, no answer
+  assert.match(check('- plan F1: fixed — here\n  and here').problems.join(), /WR-01 has no answer/);
+});
+
+test('a failed verification, unfinished UAT and a bad security file are never good, also once landed', (t) => {
+  for (const landed of [false, true]) {
+    const f = whole(t, {
+      [`${pd}/01-VERIFICATION.md`]: '---\nstatus: gaps_found\ncovered_digest: "v4:sha256:0123456789abcdef"\n---\n\n| CAT-01 | SATISFIED |\n',
+      [`${pd}/01-UAT.md`]: '---\nstatus: partial\n---\n\n## Tests\n\n### 1. Zero\nresult: blocked\n',
+      [`${pd}/01-SECURITY.md`]: '---\nstatus: draft\nthreats_open: 0\n---\n',
+    });
+    f.answer();
+    if (landed) {
+      git(f.s.R, 'merge', '-q', '--no-edit', 'phase-1-catalog');
+      git(f.s.R, 'worktree', 'remove', '--force', f.w);
+      git(f.s.R, 'branch', '-D', 'phase-1-catalog');
+    }
+    const p = f.json();
+    assert.equal(p.landed, landed);
+    const r = rowsOf(p);
+    assert.deepEqual([r.verification, r.UAT, r.security], ['failed', 'open', 'missing'], String(landed));
+    // a report that is not good proves no requirement
+    assert.equal(p.asked.find((a) => a.id === 'R1')?.state, 'no proof');
+  }
+  const f = whole(t, { [`${pd}/01-SECURITY.md`]: 'nothing here\n' });
+  assert.equal(f.row('security').state, 'unknown');
+});
+
+test('only the report that Core reads counts', (t) => {
+  const f = whole(t, { [`${pd}/00-VERIFICATION.md`]: '---\nstatus: passed\ncovered_digest: "ffffffffffff"\n---\n\n| CAT-02 | SATISFIED |\n', [`${pd}/01-VERIFICATION.md`]: '---\nstatus: passed\ncovered_files:\n  - src/a.ts\ncovered_digest: "0123456789ab"\n---\n\n| CAT-01 | SATISFIED |\n' });
+  f.answer();
+  const p = f.json();
+  assert.equal(p.rows.find((x) => x.name === 'verification')?.code, '0123456789');
+  assert.deepEqual(p.asked.map((a) => a.state), ['proved', 'no proof', 'proved']);
+});
+
+test('a review file that is not committed as it is now proves nothing', (t) => {
+  const f = whole(t);
+  f.answer();
+  write(path.join(f.w, `${pd}/01-REVIEW.md`), code({}));
+  assert.equal(f.row('code review').state, 'unknown');
+});
+
+test('old screens make the owner test and the yes old too', (t) => {
+  const f = whole(t, { [`${pd}/01-SCREENS.md`]: 'screens: yes\n' });
+  f.answer();
+  const at = uiCodeState(f.w), dir = path.join(f.w, pd);
+  write(path.join(dir, '01-UI-CHECK.md'), `---\nstatus: passed\ncapture: c1\ncode: ${at}\nfailures: 0\n---\n`);
+  write(path.join(dir, '01-ACCEPTANCE.md'), `status: passed\nreviewer: codex\ncapture: c1\ncode: ${at}\nspec: ${acceptSpec(f.w, dir, '01').hash}\n\n## Results\n\n- A1 | pass | Zero | shows 0.00 (a1.png)\n\n## Requirements\n\n- R1 | passed | A1 | zero\n`);
+  commitAll(f.w, 'screens');
+  assert.equal(f.row('owner test').state, 'good', JSON.stringify(f.row('owner test')));
+  write(path.join(f.w, 'src/late.ts'), '1\n');
+  commitAll(f.w, 'late');
+  assert.equal(f.row('owner test').state, 'old');
+});
+
+test('the printed words hold no control characters', (t) => {
+  const f = whole(t, { [`${pd}/01-UAT.md`]: '## Tests\n\n### 1. A \x1b[2Jtitle\nresult: issue\n' });
+  assert.doesNotMatch(f.list().out, /\x1b/);
+  const r = runStep(f.s, fin(['1'], { env: E({ GSD_SKIP_GUARD: '1', UAT: '{"passed":false,"blockers":["x"]}' }) }));
+  assert.equal(r.rc, 0, r.err);
+  const said = r.err.split('\n').filter((l) => l.startsWith('⚠ UAT'));
+  assert.match(said.join(), /title/);
+  assert.doesNotMatch(said.join(), /\x1b/);
+});
+
+test('a page that is a link is not written through', (t) => {
+  const f = whole(t);
+  f.answer();
+  const other = path.join(f.s.root, 'other.txt');
+  write(other, 'mine\n');
+  symlinkSync(other, path.join(f.w, PAGE));
+  commitAll(f.w, 'a link');
+  const r = runStep(f.s, fin(['1']));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.err, /symbolic link/);
+  assert.equal(readFileSync(other, 'utf8'), 'mine\n');
+});
+
+test('a retry whose page fails pushes no old page', (t) => {
+  const f = whole(t, {}, RACE_CONF);
+  f.answer();
+  racer(f.s, 'clean');
+  // the first page is committed, the second one is refused
+  write(path.join(f.s.R, '.git/hooks/commit-msg'), `#!/bin/sh\ngrep -q "the proof of phase" "$1" || exit 0\n[ -e "${f.s.root}/one" ] && exit 1\n: > "${f.s.root}/one"\n`, 0o755);
+  const r = runStep(f.s, fin(['1'], { env: E({ RACE_MODE: 'clean' }) }));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.err, /the proof page was not saved/);
+  assert.equal(git(f.s.origin, 'ls-tree', '--name-only', 'main', '--', PAGE), '');
+});
+
+test('a test command that is not in git stays out of the page; test = none is said', (t) => {
+  const f = whole(t);
+  f.answer();
+  git(f.s.R, 'rm', '-q', '--cached', '.gsd.conf');
+  write(path.join(f.s.R, '.git/info/exclude'), '.gsd.conf\n');
+  git(f.s.R, 'commit', '-qm', 'conf is private');
+  git(f.s.R, 'push', '-q', 'origin', 'main');
+  write(path.join(f.s.R, '.gsd.conf'), 'base = main\ntest = KEY=s3cret true\ninstall = none\n');
+  const r = runStep(f.s, fin(['1']));
+  assert.equal(r.rc, 0, r.err);
+  assert.doesNotMatch(git(f.s.origin, 'show', `main:${PAGE}`), /s3cret/);
+  const g = whole(t, {}, 'base = main\ntest = none\ninstall = none\n');
+  g.answer();
+  assert.equal(runStep(g.s, fin(['1'])).rc, 0);
+  const page = git(g.s.origin, 'show', `main:${PAGE}`);
+  assert.match(page, /tests: none/);
+  assert.doesNotMatch(page, /The tests ran/);
+  // the saved record, not a new look
+  const j = JSON.parse(g.list(['1', '--json']).out) as { saved: { tests: string }; page: string };
+  assert.deepEqual([j.saved.tests, page.endsWith(j.page)], ['none', true]);
+});
+
+test('a phase with no folder and a worktree that is away: a page, no error, nothing pruned', (t) => {
+  const f = whole(t);
+  git(f.w, 'rm', '-rq', pd);
+  git(f.w, 'commit', '-qm', 'no folder');
+  const r = f.list();
+  assert.equal(r.rc, 0, r.err);
+  assert.match(r.out, /no folder in \.planning\/phases\//);
+  const g = whole(t);
+  renameSync(g.w, `${g.w}-away`);
+  assert.equal(g.list().rc, 0, g.list().err);
+  assert.match(git(g.s.R, 'worktree', 'list'), /phase-1-catalog/);
+});
+
+test('--pr: words that are not committed do not go into the pull request', (t) => {
+  const f = whole(t);
+  f.answer();
+  write(path.join(f.w, `${pd}/01-FINDINGS.md`), '## Code review — 1234567\n\n- code WR-01: declined — owner: "a private word"\n');
+  const r = runStep(f.s, fin(['1', '--pr']));
+  const log = readFileSync(path.join(f.s.root, 'gh.log'), { encoding: 'utf8', flag: 'a+' });
+  assert.doesNotMatch(log, /pr comment/, r.err);
+});
+
+test('a failed check that a later plan resolved is no failure: gsd-core says so', (t) => {
+  const f = whole(t, { [`${pd}/01-UAT.md`]: '## Tests\n\n### 1. Zero\nresult: issue\n' });
+  assert.equal(f.row('UAT').state, 'good');
+  assert.equal(f.row('UAT', { UAT: '{"passed":false,"blockers":["01-UAT.md: test 1"]}' }).state, 'failed');
+});
+
+test('a check opened on the joined code is on the page', (t) => {
+  const f = whole(t);
+  f.answer();
+  const r = runStep(f.s, fin(['1'], { env: E({ GSD_SKIP_GUARD: '1', JOINED: '{"status":"stale","next_action":"src/a.ts changed"}' }) }));
+  assert.equal(r.rc, 0, r.err);
+  assert.match(git(f.s.origin, 'show', `main:${PAGE}`), /not tested — a check was opened with GSD_SKIP_GUARD=1: completion/);
+});
+
+test('the screens row asks for the same design review as the finish', (t) => {
+  const f = whole(t, { [`${pd}/01-SCREENS.md`]: 'screens: yes\n', [`${pd}/01-LAYOUT.md`]: 'design-review: required\n' });
+  const row = f.row('screens');
+  assert.match(row.run + row.why, /design/i, JSON.stringify(row));
 });

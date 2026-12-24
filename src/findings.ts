@@ -10,8 +10,8 @@
 // Only the block of the review's last commit counts; older blocks stay as history. Code sees the form, not the
 // truth: that "wrong" is wrong is for a person to judge, so the page shows those first.
 import { readFileSync } from 'node:fs';
-import { git, lf } from './common.ts';
-import { answerProblem, flat, lastCommit, reviewRead } from './planner.ts';
+import { chomp, git, lf } from './common.ts';
+import { answerProblem, flat, reviewRead } from './planner.ts';
 import type { Answer, Finding, OwnerWord, ReviewRead } from './planner.ts';
 
 export type ReviewKind = 'plan' | 'code';
@@ -54,21 +54,28 @@ function blocks(text: string): { kind: ReviewKind | ''; sha: string; lines: stri
 export function findingsAnswers(kind: ReviewKind, sha: string, text: string): FindingAnswer[] {
   const out: FindingAnswer[] = [];
   for (const b of blocks(text)) {
-    if (b.kind !== kind || !sameCommit(b.sha, sha)) continue;
-    let on = false;
+    // `sha` is the whole id when git gave it: a longer made-up one never fits
+    if (b.kind !== kind || b.sha.length < 7 || !sha.startsWith(b.sha)) continue;
+    let on: FindingAnswer | null = null;
     for (const l of b.lines) {
       const m = /^\s*[-*]\s+(plan|code)\s+([A-Z]{1,3}-?\d+)\s*:\s*(fixed|wrong|declined)\b\s*[—–:-]*\s*(.*)$/i.exec(l);
-      if (m && (m[1] as string).toLowerCase() === kind) out.push({ id: (m[2] as string).toUpperCase(), verdict: (m[3] as string).toLowerCase() as Verdict, words: flat(m[4] as string) });
-      else if (on && /^\s+[^\s*-]/.test(l)) (out[out.length - 1] as FindingAnswer).words = flat(`${(out[out.length - 1] as FindingAnswer).words} ${l}`);
-      on = m !== null || (on && /^\s+[^\s*-]/.test(l));
+      if (m) {
+        on = (m[1] as string).toLowerCase() === kind ? { id: (m[2] as string).toUpperCase(), verdict: (m[3] as string).toLowerCase() as Verdict, words: flat(m[4] as string) } : null;
+        if (on !== null) out.push(on);
+      } else if (on !== null && /^\s+[^\s*-]/.test(l)) on.words = flat(`${on.words} ${l}`);
+      else on = null;
     }
   }
   return out;
 }
 
-const OWNER = /\bowner\s*:\s*["“”'«]?\s*\S/i;
-/** the commits an answer names */
-export const answerCommits = (a: FindingAnswer): string[] => [...a.words.matchAll(/(?<![\w./-])(?=[0-9a-f]*\d)[0-9a-f]{7,40}(?![\w/-])/g)].map((m) => m[0]);
+const OWNER = /\bowner\s*:[^\p{L}\p{N}]*[\p{L}\p{N}]/iu;
+/** the commits an answer names; letters only (`defaced`) is a word, unless the branch has that commit */
+export const answerCommits = (a: FindingAnswer, onBranch: (commit: string) => boolean): string[] =>
+  [...a.words.matchAll(/(?<![\w./-])[0-9a-f]{7,40}(?![\w/-])/g)].map((m) => m[0]).filter((c) => /\d/.test(c) || onBranch(c));
+
+/** The whole id of the commit that last touched a file ('' = none). */
+export const savedBy = (top: string, file: string): string => chomp(git(top, ['log', '-1', '--format=%H', '--', file]).stdout);
 
 /** Each finding with its answer, and what is wrong with the answers. `onBranch` = is this commit in the phase's history? */
 export function findingsCheck(kind: ReviewKind, findings: Finding[], sha: string, text: string, onBranch: (commit: string) => boolean): { answers: FindingAnswer[]; problems: string[] } {
@@ -82,7 +89,7 @@ export function findingsCheck(kind: ReviewKind, findings: Finding[], sha: string
     else if (a?.verdict === 'declined' && !OWNER.test(a.words)) problems.push(`${kind} ${f.id}: declined needs the owner's words (owner: "…")`);
     else if (a?.verdict === 'fixed' && a.words === '') problems.push(`${kind} ${f.id}: fixed does not say how`);
     else if (a?.verdict === 'fixed' && kind === 'code') {
-      const named = answerCommits(a);
+      const named = answerCommits(a, onBranch);
       const off = named.filter((c) => !onBranch(c));
       if (named.length === 0) problems.push(`${kind} ${f.id}: fixed names no commit`);
       else if (off.length > 0) problems.push(`${kind} ${f.id}: commit ${off.join(', ')} is not on this branch`);
@@ -130,6 +137,6 @@ export function unanswered(checkout: string, pd: string, P: string): string {
     const body = read(`${pd}/${P}-${file}`);
     if (body === '') return [];
     const r = kind === 'plan' ? reviewRead(body) : codeReviewRead(body);
-    return findingsCheck(kind, r.findings, lastCommit(checkout, `${pd}/${P}-${file}`), text, onBranch).problems.map((x) => /^\S+ \S+/.exec(x)?.[0].replace(/:$/, '') ?? x);
+    return findingsCheck(kind, r.findings, savedBy(checkout, `${pd}/${P}-${file}`), text, onBranch).problems.map((x) => /^\S+ \S+/.exec(x)?.[0].replace(/:$/, '') ?? x);
   }).filter((x, i, all) => all.indexOf(x) === i).join(', ');
 }

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
@@ -1146,4 +1146,21 @@ test('gsdt-plan writes through no symbolic link: a committed one could lead out 
   assert.equal(r.rc, 1, r.out + r.err);
   assert.match(r.err, /symbolic link.*ROADMAP\.md/);
   assert.equal(readFileSync(out, 'utf8'), was);
+});
+
+test('gsdt-plan --replan: hand-written answers are not replaced, and two answers to one finding go back', () => {
+  const w = reviewed();
+  const own = path.join(w.pd, '02-FINDINGS.md');
+  write(own, 'my own words\n');
+  const no = w.run(['2', '--replan'], []);
+  assert.notEqual(no.rc, 0);
+  assert.match(no.err, /uncommitted changes[\s\S]*02-FINDINGS\.md/);
+  assert.equal(readFileSync(own, 'utf8'), 'my own words\n');
+  rmSync(own);
+  const a = (finding: string, real: boolean, how: string) => ({ finding, real, how, task: real ? '1.1' : '' });
+  const rest = [a('F2', false, 'the currency is on the page already'), a('F3', false, 'the name is the agreed one')];
+  const two = good({ answers: [a('F1', true, 'EX-2 tests zero'), a('F1', false, 'it is tested already'), ...rest] });
+  const r = w.run(['2', '--replan'], [{ out: two }, { out: good({ answers: [a('F1', true, 'EX-2 tests zero'), ...rest] }) }, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[1].stdin, /F1 has two answers/);
 });

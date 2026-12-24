@@ -62,7 +62,14 @@ export function uatResults(pd: string, p: string): { title: string; result: stri
   }
   for (const name of names) {
     let on = false;
-    for (const l of readFileSync(path.join(pd, name), 'utf8').split(/\r?\n/)) {
+    let text: string;
+    try {
+      text = readFileSync(path.join(pd, name), 'utf8');
+    } catch {
+      out.push({ title: name, result: 'unreadable' });
+      continue;
+    }
+    for (const l of text.split(/\r?\n/)) {
       if (/^##\s/.test(l)) on = /^##\s+Tests\s*$/i.test(l);
       else if (on && /^###\s/.test(l)) out.push({ title: l.replace(/^###\s+(?:\d+\.\s+)?/, '').trim(), result: '' });
       const last = out[out.length - 1];

@@ -373,9 +373,8 @@ hint: See the 'Note about fast-forwards' in 'git push --help' for details.
 ── log
 docs: the proof of phase 1
 Merge branch 'main' of <T>/shop
-docs: the proof of phase 1
-other session
 Merge phase-1-catalog into main
+other session
 init
 feature
 
@@ -411,9 +410,8 @@ none
 ── origin
 docs: the proof of phase 1
 Merge branch 'main' of <T>/shop
-docs: the proof of phase 1
-other session
 Merge phase-1-catalog into main
+other session
 init
 feature
 

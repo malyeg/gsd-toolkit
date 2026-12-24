@@ -297,6 +297,7 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
   const fresh = [...files.keys()].map((f) => `${rel}/${f}`);
   const gone = old.filter((f) => !fresh.includes(f));
   const touched = [...new Set([...PLANNING, validation, ...(lines.length > 0 ? [answers] : []), ...old, ...fresh])];
+  if (lines.length > 0 && git(top, ['status', '--porcelain', '--', answers]).stdout !== '') die(`${answers} was changed while the planner ran: commit it, then run this again`);
   // also before the undo, which writes the same files
   const linked = touched.filter((f) => throughLink(top, f));
   if (linked.length > 0) die(`a symbolic link is in the way, and what is written there could land outside of the worktree: ${linked.join(', ')}`);
@@ -369,7 +370,9 @@ async function plan(a: Args): Promise<number> {
   if (matchingSummaries(plansNow, names).length > 0) die('a plan of this phase already ran (it has a SUMMARY): this command plans only before the build');
   if (!a.dry) {
     const open = git(top, ['status', '--porcelain', '--untracked-files=no', '--', '.planning/ROADMAP.md', '.planning/STATE.md', '.planning/state.json', ...plansNow.map((f) => `${pl.rel(pd)}/${f}`)]).stdout;
-    if (open !== '') die(`uncommitted changes in files this command writes: commit them or put them back first\n${chomp(open)}`);
+    // untracked too: what is written by hand there must not be replaced or committed along
+    const own = a.replan ? git(top, ['status', '--porcelain', '--', `${pl.rel(pd)}/${P}${FINDINGS_SUFFIX}`]).stdout : '';
+    if (open + own !== '') die(`uncommitted changes in files this command writes: commit them or put them back first\n${chomp(open + own)}`);
   }
 
   const started = new Date();

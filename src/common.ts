@@ -915,11 +915,11 @@ export function gateTree(mainCheckout: string, branch: string, worktree: string)
 }
 
 /** gsd_gate_tree_done — remove the throwaway worktree gateTree made */
-export function gateTreeDone(mainCheckout: string, g: GateTree): void {
+export function gateTreeDone(mainCheckout: string, g: GateTree, prune = true): void {
   if (g.tmp === '') return;
   git(mainCheckout, ['worktree', 'remove', '--force', g.wt]);
   rmSync(g.tmp, { recursive: true, force: true });
-  git(mainCheckout, ['worktree', 'prune']);
+  if (prune) git(mainCheckout, ['worktree', 'prune']);
 }
 
 /** a gate that would have refused, opened by GSD_SKIP_GUARD=1 */
@@ -1177,6 +1177,24 @@ export function phaseCompletionProblem(checkout: string, phase: PhaseDir | null)
   }
   const note = verdict.blockers.join(', ') || (status.status === 'human_needed' ? `${report} needs human verification` : 'UAT has no passing evidence');
   return { step: 'verify-work', run: `/gsd-verify-work ${n}`, note };
+}
+
+/** The verification report that Core reads, by name ('' = none, null = nobody can tell which). */
+export function verificationReport(checkout: string, pd: string, reports: string[]): string | null {
+  if (reports.length === 0) return '';
+  const gsd = cli();
+  const r = gsd ? run(gsd, ['query', 'verification.resolve-file', relUnder(checkout, pd), '--raw'], { cwd: checkout }) : null;
+  const name = r?.status === 0 ? path.basename(chomp(r.stdout)) : '';
+  return reports.includes(name) ? name : reports.length === 1 ? (reports[0] as string) : null;
+}
+
+/** Core's verdict on the UAT alone: it knows when a failed check was resolved by a later plan. null = no answer. */
+export function uatPassed(checkout: string, n: string): boolean | null {
+  const gsd = cli();
+  if (!gsd) return null;
+  const r = run(gsd, ['phase', 'uat-passed', n], { cwd: checkout });
+  const v = coreResult(r);
+  return v !== null && typeof v.passed === 'boolean' && [0, 1].includes(r.status) ? v.passed && v.no_uat_artifacts !== true : null;
 }
 
 export function completionGate(checkout: string, branch: string, stage = ''): Gate {
