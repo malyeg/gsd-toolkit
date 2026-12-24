@@ -11,7 +11,7 @@ import type { Question } from '../../src/questions.ts';
 import type { Given } from '../../src/foreman-limits.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { EARLY, LATE, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
+import { EARLY, LATE, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -714,6 +714,7 @@ test('leftWords: what is left as it is, one short line each, never a row of a ta
   assert.match(t, /^ {2}- E3: Two taps too many\. You said: fine for now$/m);
   assert.doesNotMatch(t, /createdAt|\||outside:|8-job/);
   for (const l of t.split('\n')) assert.ok(l.length < 300, l);
+  assert.equal(leftItem('T2 375 E6: No way back; outside: older; to-do: .planning/todos/pending/a.md'), 'No way back (T2 375 E6)');
   assert.equal(leftWords('', []), '');
   // a line it cannot read is shown as it is, never dropped
   assert.match(leftWords('something else', ['odd owner: Mona: ok']), /something else[\s\S]*odd/);

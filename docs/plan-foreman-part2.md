@@ -170,3 +170,11 @@ The questions were answered by the building session as the owner, not by the own
 - That job was "blocked": it used the Read tool on a workflow file of gsd-core, outside the worktree, and nobody
   can allow that. The other jobs read the same file with `cat`, which the sandbox allows. No limit was changed:
   the prompt now says which way is open.
+- `verify-work` again 2.1 min, then **ready to finish**. The late steps: 18 jobs, 86 min of work, $34.74, about 3 min
+  of waiting for answers. With part 1 of the same phase (review to build): 143 min, at least $52.82.
+- Run again outside the foreman: types clean, 92 of 92 tests, 39 of 39 browser checks; the worktree clean, no
+  program left over, `main` and the remote as before; each yes written once, by code.
+- About $9 and 25 min of it is the second round of `design-validate`, `ui-check` and `ui-look` after the one
+  change (date and time in the file's name).
+- Not proven by it: a real crash in a late step (only in tests); Excel, a screen reader, a phone; the video; a third
+  look by Codex after its second no-go (all points mended, each with a test).

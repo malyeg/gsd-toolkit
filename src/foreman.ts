@@ -10,6 +10,11 @@ export const LIMITS = { same: 3, tries: 8 };
 export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'uat-refresh', 'ui-review', 'design-validate', 'ui-agree', 'ui-approve', 'validate', 'secure'];
 
 const short = (t: string, max = 180): string => (t.length <= max ? t : `${t.slice(0, max).replace(/\s+\S*$/, '')} …`);
+/** one thing found and put off, as gsdt-flow-next lists it: what it is, then where */
+export function leftItem(x: string): string {
+  const m = /^((?:T\d+ [^;:]*|[RQ]\d+|UX-\d+)): (.*)$/s.exec(x.replace(/; (?:outside|to-do): .*$/s, ''));
+  return m === null ? short(x) : `${short(m[2]!)} (${m[1]})`;
+}
 /**
  * What the owner reads at the yes to the screens: one short line for each thing that is left as it is.
  * `off` = the list of gsdt-flow-next, `yours` = the lines with the owner's word (exceptionLines).
@@ -19,8 +24,7 @@ export function leftWords(off: string, yours: string[]): string {
   const later = (off === '' ? [] : off.split(/;\s+(?=(?:T\d+ [^;:]*|[RQ]\d+|UX-\d+): )/)).map((x) => {
     const todo = /; to-do: (\S+)/.exec(x)?.[1];
     if (todo !== undefined) todos.add(todo);
-    const m = /^((?:T\d+ [^;:]*|[RQ]\d+|UX-\d+)): (.*)$/s.exec(x.replace(/; (?:outside|to-do): .*$/s, ''));
-    return m === null ? `  - ${short(x)}` : `  - ${short(m[2]!)} (${m[1]})`;
+    return `  - ${leftItem(x)}`;
   });
   const kept = yours.map((x) => {
     const said = /\bowner:[^:]*:\s*(.*?)[\s|]*$/i.exec(x)?.[1] ?? '';

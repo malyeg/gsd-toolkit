@@ -11,7 +11,7 @@ import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir } from './common.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
-import { leftWords, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, leaveKey, recordOf, recordsProblem, untested } from './foreman.ts';
+import { leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, leaveKey, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
@@ -664,7 +664,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
   function report(): void {
     if (readJson<{ hand: boolean }>(`${dir}/first.json`)?.hand === true) say('• the review was folded in by hand before the foreman first ran: it asked you nothing about it');
-    const open = [...readdirSync(pd).filter((x) => x.startsWith(`${p}-`) && x.endsWith('UAT.md')).flatMap((x) => untested(lf(readFileSync(`${pd}/${x}`, 'utf8')))), ...putOffItems(pd, p).map((x) => `${x} (found, left for later)`)];
+    const open = [...readdirSync(pd).filter((x) => x.startsWith(`${p}-`) && x.endsWith('UAT.md')).flatMap((x) => untested(lf(readFileSync(`${pd}/${x}`, 'utf8')))), ...putOffItems(pd, p).map((x) => `${leftItem(x)}, found and left for later`)];
     if (open.length > 0) say(`\nNot tested, or left for later:\n${open.map((x) => `- ${x}`).join('\n')}`);
     const last = jobs().map((j) => readJson<Before>(`${dir}/jobs/${j}/before.json`)?.started ?? '').sort().at(-1) ?? '';
     const free = sets(dir).filter((s) => s.step.startsWith('job-')).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) }))).filter(({ q, a }) => a !== null && a.at > last && q.options[a.choice - 1]?.records === undefined);
