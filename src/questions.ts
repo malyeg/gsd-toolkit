@@ -1,0 +1,143 @@
+// src/questions.ts — what gsdt-foreman asks the owner, and the answers. docs/plan-foreman-part1.md "Questions".
+// Machine-local, outside the repo (a finish removes the worktree, and a sandboxed job cannot write here):
+//   ${XDG_CONFIG_HOME:-~/.config}/gsd/foreman/<hash of the worktree>/phase-<N>/{questions,answers,closed}/<id>.json
+// Every record is written whole and then linked into place: a crash leaves all of it or nothing, and of two
+// answers the first one counts. Tests: tests/ts/p22-foreman.test.ts.
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { linkSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { sessionsDir } from './sessions.ts';
+import { normalizePath } from './spawn.ts';
+
+export type Option = { label: string; effect: string };
+export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number };
+export type Question = Ask & { id: string };
+/** the questions of one step, saved together: never half of them */
+export type QuestionSet = { id: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; /** aboutHash when asked */ about: string; asked: string; questions: Question[] };
+/** choice 0 = in the owner's own words */
+export type Answer = { id: string; choice: number; words: string; at: string; from: string };
+export type Waiting = Question & { set: QuestionSet };
+
+/** the environment name every job of the foreman carries */
+export const JOB_ENV = 'GSDT_JOB';
+const now = (): string => new Date().toISOString();
+export const foremanRoot = (env: NodeJS.ProcessEnv = process.env): string => path.join(path.dirname(sessionsDir(env)), 'foreman');
+
+export function stateDir(top: string, phase: string, env: NodeJS.ProcessEnv = process.env): string {
+  let real = top;
+  try {
+    real = realpathSync(top);
+  } catch {
+    // the name as given
+  }
+  return path.join(foremanRoot(env), createHash('sha256').update(normalizePath(real)).digest('hex').slice(0, 16), `phase-${phase}`);
+}
+
+/** What an answer is about: every plan of the phase and its review. Another plan file changes it too. */
+export function aboutHash(pd: string): string {
+  const h = createHash('sha256');
+  let names: string[] = [];
+  try {
+    names = readdirSync(pd).filter((n) => /-PLAN\.md$|-REVIEWS\.md$/.test(n)).sort();
+  } catch {
+    // no folder: about nothing
+  }
+  for (const n of names) h.update(`${n}\0`).update(createHash('sha256').update(readFileSync(path.join(pd, n))).digest());
+  return h.digest('hex');
+}
+
+/** Written whole, only when nobody was first. */
+export function publish(file: string, data: unknown): boolean {
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.tmp-${randomUUID()}`;
+  writeFileSync(tmp, `${JSON.stringify(data, null, 1)}\n`, { mode: 0o600 });
+  try {
+    linkSync(tmp, file);
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw e;
+  } finally {
+    rmSync(tmp, { force: true });
+  }
+}
+
+export function readJson<T>(file: string): T | null {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+const list = (dir: string): string[] => {
+  try {
+    return readdirSync(dir).sort();
+  } catch {
+    return [];
+  }
+};
+
+export function saveQuestions(o: { dir: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; ask: Ask[] }): QuestionSet {
+  const id = `${o.phase}-${o.step}-${randomBytes(3).toString('hex')}`;
+  const { dir, ask, ...rest } = o;
+  const set: QuestionSet = { id, ...rest, about: aboutHash(o.pd), asked: now(), questions: ask.map((a, i) => ({ ...a, id: ask.length === 1 ? id : `${id}-${i + 1}` })) };
+  publish(`${dir}/questions/${id}.json`, set);
+  return set;
+}
+
+export function sets(dir: string): QuestionSet[] {
+  return list(`${dir}/questions`).filter((n) => n.endsWith('.json')).flatMap((n) => readJson<QuestionSet>(`${dir}/questions/${n}`) ?? []).sort((a, b) => a.asked.localeCompare(b.asked));
+}
+const dirOf = (s: QuestionSet, env: NodeJS.ProcessEnv): string => stateDir(s.top, s.phase, env);
+const closedWhy = (dir: string, id: string): string | null => readJson<{ why: string }>(`${dir}/closed/${id}.json`)?.why ?? null;
+export const closeSet = (dir: string, id: string, why: string): boolean => publish(`${dir}/closed/${id}.json`, { why, at: now() });
+export const answerOf = (dir: string, id: string): Answer | null => readJson<Answer>(`${dir}/answers/${id}.json`);
+
+/** the newest set of this step that is still about the same plans: asked once, never again */
+export const openSet = (dir: string, step: string, about: string): QuestionSet | null => sets(dir).filter((s) => s.step === step && s.about === about && closedWhy(dir, s.id) === null).at(-1) ?? null;
+
+function* all(env: NodeJS.ProcessEnv): Generator<{ dir: string; set: QuestionSet }> {
+  const root = foremanRoot(env);
+  for (const r of list(root)) for (const p of list(`${root}/${r}`)) for (const set of sets(`${root}/${r}/${p}`)) yield { dir: `${root}/${r}/${p}`, set };
+}
+
+/** every question of every phase on this machine that still needs an answer */
+export function waiting(env: NodeJS.ProcessEnv = process.env): Waiting[] {
+  const out: Waiting[] = [];
+  for (const { dir, set } of all(env)) {
+    if (closedWhy(dir, set.id) !== null || aboutHash(set.pd) !== set.about) continue;
+    for (const q of set.questions) if (answerOf(dir, q.id) === null) out.push({ ...q, set });
+  }
+  return out;
+}
+
+/** The answers of a whole set, in order; null while one is open, or when the plans are no longer those asked about. */
+export function answersOf(set: QuestionSet, env: NodeJS.ProcessEnv = process.env): Answer[] | null {
+  const dir = dirOf(set, env);
+  if (closedWhy(dir, set.id) !== null || aboutHash(set.pd) !== set.about) return null;
+  const as = set.questions.map((q) => answerOf(dir, q.id));
+  return as.every((a) => a !== null) ? (as as Answer[]) : null;
+}
+
+export function answerQuestion(id: string, input: string, from: string, env: NodeJS.ProcessEnv = process.env): { ok: true; question: Question; answer: Answer } | { ok: false; why: string } {
+  const no = (why: string): { ok: false; why: string } => ({ ok: false, why });
+  if ((env[JOB_ENV] ?? '') !== '') return no('this is a job of the foreman: only the owner answers');
+  const hit = [...all(env)].flatMap(({ dir, set }) => set.questions.filter((q) => q.id === id).map((q) => ({ dir, set, q })))[0];
+  if (hit === undefined) return no(`there is no question ${id} (gsdt-foreman questions lists the open ones)`);
+  const { dir, set, q } = hit;
+  const words = input.trim();
+  if (words === '') return no('the answer is empty');
+  const first = answerOf(dir, id);
+  if (first !== null) return no(`already answered ${first.at} (${first.from}): ${first.words}`);
+  if (aboutHash(set.pd) !== set.about) closeSet(dir, set.id, 'the plans or the review changed since it was asked');
+  const closed = closedWhy(dir, set.id);
+  if (closed !== null) return no(`question ${id} is closed: ${closed}. The foreman asks again when it still needs to know`);
+  const n = /^\d+$/.test(words) ? Number(words) : 0;
+  if (/^\d+$/.test(words) && (n < 1 || n > q.options.length)) return no(`choose 1 to ${q.options.length}, or answer in words`);
+  const answer: Answer = { id, choice: n, words: n > 0 ? (q.options[n - 1] as Option).label : words, at: now(), from };
+  if (!publish(`${dir}/answers/${id}.json`, answer)) {
+    const won = answerOf(dir, id);
+    return no(`already answered${won === null ? '' : ` ${won.at} (${won.from}): ${won.words}`}`);
+  }
+  return { ok: true, question: q, answer };
+}
