@@ -13,7 +13,9 @@ becomes its release notes.
   your project has no pre-merge script and no test command the toolkit finds:
   write `test = <command>` in `.gsd.conf`, or `test = none`. Until then the
   finish refuses, for phases and batches. With `test = none` it finishes and
-  says each time that no tests ran.
+  says each time that no tests ran. A branch that changed only `.planning/`, such
+  as the first knowledge base of a new project, still lands and says that no
+  tests ran.
 - `premerge` set to a file that does not exist: the finish refuses and names it.
   Before, it was passed over.
 - A phase branch with no folder in `.planning/phases/` is refused. Before, every
@@ -21,7 +23,11 @@ becomes its release notes.
 - **`gsdt-finish --pr` runs the tests before it pushes**: on a trial merge of the
   branch with the newest base, in a temporary copy that is removed after. It
   installs the dependencies there (`install` in `.gsd.conf`) and prints both
-  commits. A conflict or a failed test: nothing is pushed, no PR.
+  commits. `test`, `premerge` and `install` come from the `.gsd.conf` on that
+  base, so a branch cannot turn its own tests off. A conflict or a failed test:
+  nothing is pushed, no PR. The phase folder must be committed.
+- An env file is never copied into a worktree through a symbolic link.
+- A `test` script in `package.json` is found whatever stands before it.
 - A finish gate opened with `GSD_SKIP_GUARD=1` leaves a line in
   `.git/gsdt-finish.log`: when, which branch and commit, which gate and why it
   had refused. The variable does not skip the tests.
