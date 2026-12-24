@@ -16,8 +16,7 @@ another item, comes earlier.
 
 | Value | Item | Why | State | Plan |
 |---|---|---|---|---|
-| 4 | A late fix keeps what was agreed | A late repair broke agreed behavior in the build test | Built; the second try passed without needing the rule, so the rule itself is not proven; merged, waits for a release | [loop limits](plan-loop-limits.md), point 6 |
-| 7 | Our own planner, `gsdt-plan` | Plans cheaper and quicker than gsd-core's, so far on a small app only | Won its last race; the build test failed on the first try and passed on the second; merged as an extra command the flow does not use, waits for a release | [plan](plan-planner-readers.md) |
+| 7 | Try `gsdt-plan` on a real phase | So far it planned a small app only, and the late-fix rule has not met a real late fix yet | Released in 0.42.0 as an extra command the flow does not use | [plan](plan-planner-readers.md) |
 
 ## Next
 
@@ -60,6 +59,7 @@ Not agreed. Each needs a talk first.
 
 The last ones; the rest is in the [changelog](../CHANGELOG.md).
 
+- 0.42.0: our own planner `gsdt-plan` as an extra command; a late fix keeps what was agreed ([loop limits](plan-loop-limits.md), point 6)
 - 0.41.1: a `DESIGN.md` changed by the build no longer restarts the design review
 - 0.41.0: the screen checks stop going round
 - 0.40.0: a brand-new phase starts at its first step
