@@ -188,7 +188,8 @@ skipped
 }
 
 ── agent.log
-argv: [--name] [shop-batch-<DATE>-fix-a-2] [--remote-control] [shop-batch-<DATE>-fix-a-2] [/gsdt-batch - fix a]
+argv: [--name] [shop-batch-<DATE>-fix-a-2] [--remote-control] [shop-batch-<DATE>-fix-a-2] [/gsdt-batch --one
+- fix a]
 cwd: <T>/shop-worktrees/batch-<DATE>-fix-a-2
 
 ── merge driver
@@ -1441,6 +1442,14 @@ Usage (from anywhere inside the repo):
   A brief is anything else, in your own words, quoted:
     gsdt-batch "Read plan/FIX-BRIEF-7.md. Validate every item, fix only the
     real ones, recommend the owner calls."
+  ONE small job in a plain sentence takes a short way (the skill gets --one):
+  no helper looks at it first; the session writes a failing test, fixes it,
+  runs the affected tests and commits:
+    gsdt-batch "Fix the price label on the card: it shows no currency."
+  It stops, with nothing committed, when the job is bigger than it looked
+  (more than 3 files, a new package, a database change, an open product
+  question) and names gsd-quick or gsdt-start. A list, a brief, a --file, a
+  gsd-quick-batch flag or anything unclear runs with all the steps.
   Everything that is not an option below goes to the skill unchanged.
   The skill shows the sorted list and goes on without asking; add
   --confirm to make it wait for your OK first.
@@ -1461,6 +1470,7 @@ Options:
   --name <slug>       the batch's name (default: the first words of the
                       list or brief, or the --file name)
   --repo <path>       the repo (default: the main checkout of the cwd)
+  --one               one small job, whatever the words look like (see above)
   --finish            land a clean batch without asking (see above)
   --no-finish         not this time, whatever .gsd.conf says
   --print             print the worktree and command; make nothing
@@ -1830,7 +1840,8 @@ skipped
 }
 
 ── agent.log
-argv: [--model] [opus] [--name] [shop-batch-<DATE>-in] [--remote-control] [shop-batch-<DATE>-in] [/gsdt-batch - here]
+argv: [--model] [opus] [--name] [shop-batch-<DATE>-in] [--remote-control] [shop-batch-<DATE>-in] [/gsdt-batch --one
+- here]
 cwd: <T>/shop-worktrees/batch-<DATE>-in
 
 ── merge driver

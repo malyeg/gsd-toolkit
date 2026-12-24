@@ -2,7 +2,7 @@
 step 1 (gsdt-batch --print - fix the login bug)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-the-login-bug && claude --model opus --name shop-batch-<DATE>-fix-the-login-bug --remote-control shop-batch-<DATE>-fix-the-login-bug /gsdt-batch\ -\ fix\ the\ login\ bug
+cd <T>/shop-worktrees/batch-<DATE>-fix-the-login-bug && claude --model opus --name shop-batch-<DATE>-fix-the-login-bug --remote-control shop-batch-<DATE>-fix-the-login-bug $'/gsdt-batch --one\n- fix the login bug'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-fix-the-login-bug (branch 'batch-<DATE>-fix-the-login-bug' off main)
@@ -96,7 +96,7 @@ init
 step 3 (gsdt-batch --print 3) Third)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-third && claude --model opus --name shop-batch-<DATE>-third --remote-control shop-batch-<DATE>-third /gsdt-batch\ 3\)\ Third
+cd <T>/shop-worktrees/batch-<DATE>-third && claude --model opus --name shop-batch-<DATE>-third --remote-control shop-batch-<DATE>-third $'/gsdt-batch --one\n3) Third'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-third (branch 'batch-<DATE>-third' off main)
@@ -143,7 +143,7 @@ init
 step 4 (gsdt-batch --print * star item)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-star-item && claude --model opus --name shop-batch-<DATE>-star-item --remote-control shop-batch-<DATE>-star-item /gsdt-batch\ \*\ star\ item
+cd <T>/shop-worktrees/batch-<DATE>-star-item && claude --model opus --name shop-batch-<DATE>-star-item --remote-control shop-batch-<DATE>-star-item $'/gsdt-batch --one\n* star item'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-star-item (branch 'batch-<DATE>-star-item' off main)
@@ -190,7 +190,7 @@ init
 step 5 (gsdt-batch --print   - indented item)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-indented-item && claude --model opus --name shop-batch-<DATE>-indented-item --remote-control shop-batch-<DATE>-indented-item /gsdt-batch\ \ \ -\ indented\ item
+cd <T>/shop-worktrees/batch-<DATE>-indented-item && claude --model opus --name shop-batch-<DATE>-indented-item --remote-control shop-batch-<DATE>-indented-item /gsdt-batch\ --one\ \ \ -\ indented\ item
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-indented-item (branch 'batch-<DATE>-indented-item' off main)
@@ -334,7 +334,7 @@ init
 step 8 (gsdt-batch --print Unicode stuff 123)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-unicode-stuff-123 && claude --model opus --name shop-batch-<DATE>-unicode-stuff-123 --remote-control shop-batch-<DATE>-unicode-stuff-123 /gsdt-batch\ Unicode\ stuff\ 123
+cd <T>/shop-worktrees/batch-<DATE>-unicode-stuff-123 && claude --model opus --name shop-batch-<DATE>-unicode-stuff-123 --remote-control shop-batch-<DATE>-unicode-stuff-123 /gsdt-batch\ --one\ Unicode\ stuff\ 123
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-unicode-stuff-123 (branch 'batch-<DATE>-unicode-stuff-123' off main)

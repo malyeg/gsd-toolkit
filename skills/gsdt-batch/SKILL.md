@@ -1,6 +1,6 @@
 ---
 name: gsdt-batch
-description: "Run several quick tasks at once, cheaper: use this INSTEAD of /gsd-quick-batch. Start it with the gsdt-batch shell command (gsdt-batch '<list or brief>'), not by typing /gsdt-batch in the main checkout: there it only prints that command. Takes a task list (inline or --file) OR any brief in plain words (\"Read FIX-BRIEF.md, validate each item, fix the real ones, recommend the owner calls\"). A helper checks and scouts each item first so the planners search less, tiny items go to gsd-fast instead of a planner, and gsdt-batch-report shows what it cost. Use when asked to batch, fix or do several small tasks/bugs together, or to work through a fix brief."
+description: "Run one small job or several quick tasks at once, cheaper: use this INSTEAD of /gsd-quick-batch. Start it with the gsdt-batch shell command (gsdt-batch '<list or brief>'), not by typing /gsdt-batch in the main checkout: there it only prints that command. Takes a task list (inline or --file) OR any brief in plain words (\"Read FIX-BRIEF.md, validate each item, fix the real ones, recommend the owner calls\"). A helper checks and scouts each item first so the planners search less, tiny items go to gsd-fast instead of a planner, and gsdt-batch-report shows what it cost. Use when asked to batch, fix or do several small tasks/bugs together, or to work through a fix brief. One small job in a plain sentence takes a short way: no helper, test, fix, commit."
 ---
 
 # gsdt-batch — scout, sort, then run the batch
@@ -39,6 +39,49 @@ It makes the batch worktree and starts this skill there. Then print
 `gsdt-batch: done items=0 real=0 tiny=0` on a line of its own and end. Anywhere else (a batch worktree): go
 on.
 
+## One job (`--one`)
+
+`gsdt-batch` adds the flag `--one` when the input is one small job in plain
+words. Then do this section only: skip steps 1–9, and read no other step
+until it sends you there. No helper agent, no planner, no `gsd-fast`.
+
+1. **Look yourself.** Find the code and its test: a few searches, a few
+   files. With `--confirm`, say in one or two lines what you will change and
+   wait for the OK.
+2. **Stop if it is bigger than it looked:** more than 3 files to change
+   (tests not counted), a new package, a database change (schema, migration,
+   stored data), or an open product question. The same when it shows later. Then undo
+   your own edits. Commit nothing half-done. Say what you found and name the
+   way: `gsd-quick` in this worktree for a clear job that only needs a plan;
+   `gsdt-start` in a terminal for a feature, a database change or an open
+   question. Print the done line with `items=0 real=0 tiny=0` and end.
+   - It is really several jobs, or the sentence names a file with a list:
+     forget `--one` and go on at step 1.
+3. **Test first when behavior changes.** Write one focused test, run it, see it fail
+   for the right reason, fix the code, run it again. Words, comments or
+   styles only: no new test.
+4. **Run the affected tests** (the changed files' and their callers'), and
+   the type check when the project has one. Not the full suite: `gsdt-finish`
+   runs the tests before it merges. Wait for the install first: `cat
+   .gsd-install.status` must say `ok` or `skipped` (no file: no install
+   step); `fail` → stop and show `.gsd-install.log`. A changed screen: look
+   at it once if the project's rules ask for it.
+5. **Commit** only the files you changed: one commit, `fix: …` / `feat: …` /
+   `docs: …`. When `.planning/STATE.md` has a "Quick Tasks Completed" table,
+   run `gsd_run quick-tasks-append --task "<the job in one line>"` first and
+   commit it with the rest.
+6. Report: this line, on a line of its own, then what changed, and which
+   tests ran with their result (the first failing run too):
+
+   ```
+   gsdt-batch: done items=1 real=0 tiny=1
+   ```
+
+   Do not run `gsdt-batch-report`; the user can.
+7. Land it as step 11 says. For one job "clean" means: committed, the
+   affected tests passed, no open question, `git status --porcelain` prints
+   nothing.
+
 ## 1. Input
 
 Either of these, inline or `--file <path>`:
@@ -50,8 +93,8 @@ Either of these, inline or `--file <path>`:
   don't build them". The user never has to write a special format.
 
 Flags for gsd-quick-batch (`--validate`, `--research`, `--jobs N`) are passed
-on to it unchanged in step 7. `--confirm` (step 5) and `--finish` (step 11)
-are this skill's own flags: never pass them on.
+on to it unchanged in step 7. `--confirm` (step 5), `--finish` (step 11) and
+`--one` are this skill's own flags: never pass them on.
 
 Check the planner's model once:
 

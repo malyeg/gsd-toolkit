@@ -13,7 +13,7 @@ import { test, golden, skipFileOnWindows } from './golden.ts';
 // through launch.mjs on Windows.
 skipFileOnWindows('bash launcher through msys sh + python pty; covered by tests/node/batch.test.ts');
 import assert from 'node:assert/strict';
-import { main, slugify, firstItem, isListItem } from '../../src/commands/batch.ts';
+import { main, slugify, firstItem, isListItem, isOneJob } from '../../src/commands/batch.ts';
 import { PKG, commitAll, envFor, git, makeSide, norm, settle, snapshot, tmp, write, type Project, type R, type Side } from './p6-helpers.ts';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -407,6 +407,47 @@ test('slugify, firstItem and isListItem (pure helpers)', () => {
   assert.equal(isListItem('--flag'), false);
   assert.equal(isListItem('a\nb'), true);
   assert.equal(isListItem('9 lives. ok'), true);
+});
+
+test('isOneJob: only a plain single job; everything unclear goes the old way', () => {
+  for (const one of [
+    'Fix the typo in the message for an unknown user name: it says "Nobody has this user nmae."',
+    'An old amount with a comma, like 1,250.50, breaks the group page. Read it as 1250.50.',
+    '- fix the price label on the card',
+    '1. fix the price label',
+    '\n  fix the price label  \n',
+    'Fix the typo "teh" in README.md',
+    'The save and close button does nothing on a phone',
+    'Show "All items; also these" above the bills list',
+  ]) assert.equal(isOneJob([one]), true, one);
+  assert.equal(isOneJob(['--confirm', 'fix the price label']), true, '--confirm is the skill\'s own flag');
+  assert.equal(isOneJob(['fix the price label', '--finish']), true, '--finish too');
+  for (const many of [
+    '- fix a\n- fix b',
+    'fix the label\nfix the button',
+    'Read plan/FIX-BRIEF-7.md. Validate every item, fix only the real ones, recommend the owner calls.',
+    'Fix what is in NOTES.md',
+    'Work through docs/fixes.txt',
+    'Fix the bugs from https://example.com/list',
+    'Fix the label; rename the button',
+    'Fix the label and rename the button',
+    'Fix the label, then add a test page',
+    'Fix the label. Also make the title bold.',
+    '1) fix the label 2) fix the button',
+    'Fix all typos',
+    'Fix both labels',
+    'Review the sign-in page',
+    'Fix the label. Move the button. Change the title.',
+    `Fix the label ${'very '.repeat(80)}soon`,
+    'صلّح عنوان الصفحة',
+    '',
+    '- ',
+  ]) assert.equal(isOneJob([many]), false, many);
+  assert.equal(isOneJob(['- fix a', '- fix b']), false, 'two arguments');
+  assert.equal(isOneJob(['--file', '/x/a.md']), false, 'a file');
+  assert.equal(isOneJob(['--validate', 'fix the label']), false, 'a gsd-quick-batch flag asks for gsd-quick-batch');
+  assert.equal(isOneJob(['--jobs', '2', 'fix the label']), false, 'a flag with a value');
+  assert.equal(isOneJob(['--finish']), false, 'no job at all');
 });
 
 test('main() is callable and returns the exit code', () => {

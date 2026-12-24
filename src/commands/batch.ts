@@ -30,6 +30,14 @@ Usage (from anywhere inside the repo):
   A brief is anything else, in your own words, quoted:
     gsdt-batch "Read plan/FIX-BRIEF-7.md. Validate every item, fix only the
     real ones, recommend the owner calls."
+  ONE small job in a plain sentence takes a short way (the skill gets --one):
+  no helper looks at it first; the session writes a failing test, fixes it,
+  runs the affected tests and commits:
+    gsdt-batch "Fix the price label on the card: it shows no currency."
+  It stops, with nothing committed, when the job is bigger than it looked
+  (more than 3 files, a new package, a database change, an open product
+  question) and names gsd-quick or gsdt-start. A list, a brief, a --file, a
+  gsd-quick-batch flag or anything unclear runs with all the steps.
   Everything that is not an option below goes to the skill unchanged.
   The skill shows the sorted list and goes on without asking; add
   --confirm to make it wait for your OK first.
@@ -50,6 +58,7 @@ Options:
   --name <slug>       the batch's name (default: the first words of the
                       list or brief, or the --file name)
   --repo <path>       the repo (default: the main checkout of the cwd)
+  --one               one small job, whatever the words look like (see above)
   --finish            land a clean batch without asking (see above)
   --no-finish         not this time, whatever .gsd.conf says
   --print             print the worktree and command; make nothing
@@ -94,6 +103,30 @@ export function firstItem(first: string): string {
 /** Does an argument belong to the task list (not the flags)? The bash `case` patterns. */
 export function isListItem(a: string): boolean {
   return a.includes('\n') || /^-[ \t\n\r\f\v]/.test(a) || /^\*[ \t\n\r\f\v]/.test(a) || /^[0-9][\s\S]*[.)][ \t\n\r\f\v]/.test(a);
+}
+
+/** Words that make a sentence more than one job, or a brief: check, list, recommend first. Quoted text is taken out before. */
+const MANY_RE = /\b(?:each|every|all|both|several|these|those|also|plus|then|as well as|brief|validate|verify|recommend|suggest|review|audit|investigate|findings|issues|bugs|tasks|todos|typos)\b/i;
+/** "… and rename …": a second order in the same sentence */
+const SECOND_ORDER_RE = /(?:\band|,|&)\s+(?:add|build|change|create|delete|drop|fix|hide|make|move|remove|rename|replace|set|show|sort|update|write)\b/i;
+const DOC_RE = /[\w./-]+\.(?:md|txt|csv|docx?|pdf|xlsx?)\b/i;
+
+/**
+ * One small job, plain enough to skip the scout (the skill's `--one`)? Only a single short argument in plain English
+ * with nothing that points at more work. Any doubt is a no: then the batch runs as it always did.
+ */
+export function isOneJob(args: string[]): boolean {
+  const own = ['--confirm', '--finish', '--one']; // the skill's own flags; any other one is gsd-quick-batch's
+  const jobs = args.filter((a) => !own.includes(a));
+  const text = (jobs[0] ?? '').trim();
+  if (jobs.length !== 1 || text.startsWith('--') || text.includes('\n') || text.length > 300) return false;
+  const plain = firstItem(text).replace(/"[^"]*"|“[^”]*”|`[^`]*`/g, '""');
+  const latin = plain.match(/[a-z]/gi)?.length ?? 0;
+  if (latin < 3 || (plain.match(/[^\x00-\u024f\u2000-\u206f]/g)?.length ?? 0) > latin) return false; // the word lists are English
+  if (/;|https?:\/\//.test(plain) || /(?:^|\s)\(?\d+[.)]\s/.test(plain)) return false;
+  if ((plain.match(/[.!?](?=\s+\S)/g)?.length ?? 0) > 1) return false; // more than two sentences
+  if (DOC_RE.test(plain) && !/\b(?:typo|misspell\w*|spelling)\b/i.test(plain)) return false; // the file may hold many items
+  return !MANY_RE.test(plain) && !SECOND_ORDER_RE.test(plain);
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -291,7 +324,9 @@ function run(argv: string[]): number | Promise<number> {
   // Flags first, then the task list on lines of its own: a flag typed after
   // the list must not become part of its last item.
   // --finish is the skill's own flag (never gsd-quick-batch's): it goes first.
+  // --one, too: one plain small job, no scout. A custom agent's prompt names the full steps, so it keeps them.
   let FLAGS = AUTO_FINISH ? '--finish' : '';
+  if (P !== 'custom' && !REST.includes('--one') && isOneJob(REST)) FLAGS = FLAGS !== '' ? `--one ${FLAGS}` : '--one';
   let LIST = '';
   for (const a of REST) {
     if (isListItem(a)) LIST = LIST !== '' ? `${LIST}\n${a}` : a;

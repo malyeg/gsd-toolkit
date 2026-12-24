@@ -2,7 +2,7 @@
 step 1 (gsdt-batch --name inside - one)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-inside && claude --model opus --name shop-batch-<DATE>-inside --remote-control shop-batch-<DATE>-inside /gsdt-batch\ -\ one
+cd <T>/shop-worktrees/batch-<DATE>-inside && claude --model opus --name shop-batch-<DATE>-inside --remote-control shop-batch-<DATE>-inside $'/gsdt-batch --one\n- one'
 
 --- stderr
 ▶ creating worktree: <T>/shop-worktrees/batch-<DATE>-inside   (branch 'batch-<DATE>-inside' off main)
@@ -83,7 +83,7 @@ skipped
 step 2 (gsdt-batch --print - two)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-inside && claude --model opus --name shop-batch-<DATE>-inside --remote-control shop-batch-<DATE>-inside /gsdt-batch\ -\ two
+cd <T>/shop-worktrees/batch-<DATE>-inside && claude --model opus --name shop-batch-<DATE>-inside --remote-control shop-batch-<DATE>-inside $'/gsdt-batch --one\n- two'
 
 --- stderr
 gsdt-batch: would use worktree <T>/shop-worktrees/batch-<DATE>-inside
@@ -704,7 +704,7 @@ skipped
 step 1 (gsdt-batch --print - from a phase)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-from-a-phase && claude --model opus --name shop-batch-<DATE>-from-a-phase --remote-control shop-batch-<DATE>-from-a-phase /gsdt-batch\ -\ from\ a\ phase
+cd <T>/shop-worktrees/batch-<DATE>-from-a-phase && claude --model opus --name shop-batch-<DATE>-from-a-phase --remote-control shop-batch-<DATE>-from-a-phase $'/gsdt-batch --one\n- from a phase'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-from-a-phase (branch 'batch-<DATE>-from-a-phase' off main)
@@ -767,7 +767,7 @@ init
 step 2 (gsdt-batch - from a phase)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-from-a-phase && claude --model opus --name shop-batch-<DATE>-from-a-phase --remote-control shop-batch-<DATE>-from-a-phase /gsdt-batch\ -\ from\ a\ phase
+cd <T>/shop-worktrees/batch-<DATE>-from-a-phase && claude --model opus --name shop-batch-<DATE>-from-a-phase --remote-control shop-batch-<DATE>-from-a-phase $'/gsdt-batch --one\n- from a phase'
 
 --- stderr
 ▶ creating worktree: <T>/shop-worktrees/batch-<DATE>-from-a-phase   (branch 'batch-<DATE>-from-a-phase' off main)
@@ -863,7 +863,7 @@ skipped
 step 3 (gsdt-batch --print - from feature)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-from-feature && claude --model opus --name shop-batch-<DATE>-from-feature --remote-control shop-batch-<DATE>-from-feature /gsdt-batch\ -\ from\ feature
+cd <T>/shop-worktrees/batch-<DATE>-from-feature && claude --model opus --name shop-batch-<DATE>-from-feature --remote-control shop-batch-<DATE>-from-feature $'/gsdt-batch --one\n- from feature'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-from-feature (branch 'batch-<DATE>-from-feature' off main)
@@ -952,7 +952,7 @@ skipped
 step 4 (gsdt-batch --print - from a subdir)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-from-a-subdir && claude --model opus --name shop-batch-<DATE>-from-a-subdir --remote-control shop-batch-<DATE>-from-a-subdir /gsdt-batch\ -\ from\ a\ subdir
+cd <T>/shop-worktrees/batch-<DATE>-from-a-subdir && claude --model opus --name shop-batch-<DATE>-from-a-subdir --remote-control shop-batch-<DATE>-from-a-subdir $'/gsdt-batch --one\n- from a subdir'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-from-a-subdir (branch 'batch-<DATE>-from-a-subdir' off main)

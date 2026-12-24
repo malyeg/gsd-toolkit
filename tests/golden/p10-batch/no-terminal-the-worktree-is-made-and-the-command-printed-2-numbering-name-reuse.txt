@@ -2,7 +2,7 @@
 step 1 (gsdt-batch - fix a)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model opus --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a /gsdt-batch\ -\ fix\ a
+cd <T>/shop-worktrees/batch-<DATE>-fix-a && claude --model opus --name shop-batch-<DATE>-fix-a --remote-control shop-batch-<DATE>-fix-a $'/gsdt-batch --one\n- fix a'
 
 --- stderr
 ▶ creating worktree: <T>/shop-worktrees/batch-<DATE>-fix-a   (branch 'batch-<DATE>-fix-a' off main)
@@ -82,7 +82,7 @@ skipped
 step 2 (gsdt-batch - fix a)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a-2 && claude --model opus --name shop-batch-<DATE>-fix-a-2 --remote-control shop-batch-<DATE>-fix-a-2 /gsdt-batch\ -\ fix\ a
+cd <T>/shop-worktrees/batch-<DATE>-fix-a-2 && claude --model opus --name shop-batch-<DATE>-fix-a-2 --remote-control shop-batch-<DATE>-fix-a-2 $'/gsdt-batch --one\n- fix a'
 
 --- stderr
 ▶ creating worktree: <T>/shop-worktrees/batch-<DATE>-fix-a-2   (branch 'batch-<DATE>-fix-a-2' off main)
@@ -183,7 +183,7 @@ skipped
 step 3 (gsdt-batch - fix a)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a-3 && claude --model opus --name shop-batch-<DATE>-fix-a-3 --remote-control shop-batch-<DATE>-fix-a-3 /gsdt-batch\ -\ fix\ a
+cd <T>/shop-worktrees/batch-<DATE>-fix-a-3 && claude --model opus --name shop-batch-<DATE>-fix-a-3 --remote-control shop-batch-<DATE>-fix-a-3 $'/gsdt-batch --one\n- fix a'
 
 --- stderr
 ▶ creating worktree: <T>/shop-worktrees/batch-<DATE>-fix-a-3   (branch 'batch-<DATE>-fix-a-3' off main)
@@ -305,7 +305,7 @@ skipped
 step 4 (gsdt-batch --print - fix a)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-fix-a-4 && claude --model opus --name shop-batch-<DATE>-fix-a-4 --remote-control shop-batch-<DATE>-fix-a-4 /gsdt-batch\ -\ fix\ a
+cd <T>/shop-worktrees/batch-<DATE>-fix-a-4 && claude --model opus --name shop-batch-<DATE>-fix-a-4 --remote-control shop-batch-<DATE>-fix-a-4 $'/gsdt-batch --one\n- fix a'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-fix-a-4 (branch 'batch-<DATE>-fix-a-4' off main)
@@ -2031,7 +2031,7 @@ skipped
 step 1 (gsdt-batch --print - orphan)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-orphan-2 && claude --model opus --name shop-batch-<DATE>-orphan-2 --remote-control shop-batch-<DATE>-orphan-2 /gsdt-batch\ -\ orphan
+cd <T>/shop-worktrees/batch-<DATE>-orphan-2 && claude --model opus --name shop-batch-<DATE>-orphan-2 --remote-control shop-batch-<DATE>-orphan-2 $'/gsdt-batch --one\n- orphan'
 
 --- stderr
 gsdt-batch: would make worktree <T>/shop-worktrees/batch-<DATE>-orphan-2 (branch 'batch-<DATE>-orphan-2' off main)
@@ -2207,7 +2207,7 @@ skipped
 step 4 (gsdt-batch orphan)
 rc=0
 --- stdout
-cd <T>/shop-worktrees/batch-<DATE>-orphan-2 && claude --model opus --name shop-batch-<DATE>-orphan-2 --remote-control shop-batch-<DATE>-orphan-2 /gsdt-batch\ orphan
+cd <T>/shop-worktrees/batch-<DATE>-orphan-2 && claude --model opus --name shop-batch-<DATE>-orphan-2 --remote-control shop-batch-<DATE>-orphan-2 /gsdt-batch\ --one\ orphan
 
 --- stderr
 ▶ creating worktree: <T>/shop-worktrees/batch-<DATE>-orphan-2   (branch 'batch-<DATE>-orphan-2' off main)
