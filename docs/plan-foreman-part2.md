@@ -37,10 +37,14 @@ the job asks, the watcher runs it beside the job.
 - `gsdt-foreman tool <name> [arguments]` in a job; a fixed list in code, nothing else:
   `gsdt-ui check|shots|walk` (never `--skip`, `--waive`), `gsdt-accept run` (never `--from`,
   `--reviewer`), `gsdt-film check|run`, and `browser <script.mjs> [arguments]` (a script of the worktree).
-- The toolkit's own command runs as the foreman runs `gsdt-flow-next`: its own code, fixed
-  arguments. **Its browser child runs in the second sandbox of part 1** (`GSDT_BOX`, read where
-  the runner is started), because it opens the pages and the Playwright of the job's code.
-  The reviewer of `gsdt-accept` keeps its own room.
+- **`gsdt-ui` and `gsdt-film` run wholly in the second sandbox of part 1**, toolkit and browser.
+  A job can write `.gsd.conf` and links in the worktree, so a command outside the sandbox
+  could be led to start a program or to write elsewhere. What they keep outside the worktree
+  (the saved pictures, the video) goes to the sandbox's temporary folder, and code copies it afterwards.
+- **`gsdt-accept run` cannot: its reviewer needs the internet.** It runs beside the job, its
+  browser child in the second sandbox (`GSDT_BOX`), its reviewer in its own room. Before it
+  starts, code refuses when the worktree's `.gsd.conf` is not the one of the job's start, when that
+  one names a command the main checkout does not, or when a file or folder of the phase is a link.
 - `browser` runs wholly in the second sandbox: the same place that runs the job's check
   scripts today.
 - The app: the job starts it itself (its sandbox may listen on this computer), in the
