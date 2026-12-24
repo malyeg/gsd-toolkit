@@ -60,6 +60,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 gsdt-planning-merge %O %A %B %P
@@ -126,6 +129,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 gsdt-planning-merge %O %A %B %P
@@ -194,6 +200,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 a.txt
 b.txt
 ── merge driver

@@ -55,6 +55,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 gsdt-planning-merge %O %A %B %P
@@ -121,6 +124,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 gsdt-planning-merge %O %A %B %P
@@ -134,8 +140,10 @@ Already up to date.
 ▶ tests (mkdir -p cov && echo a > cov/out, in <T>/shop-worktrees/phase-1-catalog; before merge)…
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- f.txt | 1 +
- 1 file changed, 1 insertion(+)
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 1 +
+ 2 files changed, 1 insertion(+)
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
@@ -144,7 +152,7 @@ Merge made by the 'ort' strategy.
 ▶ removing worktree + branch…
 • removing files the tests left in the worktree:
     cov/
-Deleted branch phase-1-catalog (was 7440f1a).
+Deleted branch phase-1-catalog (was d5f9952).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 If your shell was inside the removed worktree:  cd <T>/shop
@@ -205,8 +213,10 @@ rc=1
 Already up to date.
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- f.txt | 1 +
- 1 file changed, 1 insertion(+)
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 1 +
+ 2 files changed, 1 insertion(+)
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
@@ -281,6 +291,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 gsdt-planning-merge %O %A %B %P
@@ -294,8 +307,10 @@ Already up to date.
 ▶ tests (bash "$RACE_SH", in <T>/shop-worktrees/phase-1-catalog; before merge)…
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- f.txt | 1 +
- 1 file changed, 1 insertion(+)
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 1 +
+ 2 files changed, 1 insertion(+)
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
@@ -310,7 +325,7 @@ Merge made by the 'ort' strategy.
 ✔ .planning/ is consistent
 ▶ tests (bash "$RACE_SH", in <T>/shop-worktrees/phase-1-catalog; combined tree after remote retry)…
 ▶ removing worktree + branch…
-Deleted branch phase-1-catalog (was 229b005).
+Deleted branch phase-1-catalog (was 0db62e0).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 If your shell was inside the removed worktree:  cd <T>/shop
@@ -381,14 +396,16 @@ rc=0
 --- stdout
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- f.txt | 1 +
- 1 file changed, 1 insertion(+)
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 1 +
+ 2 files changed, 1 insertion(+)
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
 • no 'origin' remote — skipping push
 ▶ removing worktree + branch…
-Deleted branch phase-1-catalog (was 259a7f0).
+Deleted branch phase-1-catalog (was ae6534a).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 If your shell was inside the removed worktree:  cd <T>/shop
@@ -445,14 +462,16 @@ rc=0
 Already up to date.
 ▶ merging 'phase-1-catalog' into 'main'…
 Merge made by the 'ort' strategy.
- f.txt | 1 +
- 1 file changed, 1 insertion(+)
+ .planning/phases/01-catalog/.gitkeep | 0
+ f.txt                                | 1 +
+ 2 files changed, 1 insertion(+)
+ create mode 100644 .planning/phases/01-catalog/.gitkeep
  create mode 100644 f.txt
 ▶ reconciling .planning after the phase merge…
 ✔ .planning/ is consistent
 ▶ pushing 'main'…
 ▶ removing worktree + branch…
-Deleted branch phase-1-catalog (was 259a7f0).
+Deleted branch phase-1-catalog (was ae6534a).
 ✅ 'phase-1-catalog' merged into 'main', pushed, and cleaned up.
 
 If your shell was inside the removed worktree:  cd <T>/shop

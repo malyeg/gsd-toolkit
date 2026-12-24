@@ -55,6 +55,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
@@ -118,6 +121,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
@@ -182,6 +188,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose --draft
@@ -245,6 +254,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose --draft
@@ -309,6 +321,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
@@ -372,6 +387,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
@@ -435,6 +453,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
@@ -495,6 +516,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 
@@ -555,6 +579,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: Catalog rework --fill-verbose
@@ -619,6 +646,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog-pr --title Phase 1: catalog --fill-verbose
@@ -681,6 +711,9 @@ none
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 
@@ -737,6 +770,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 
@@ -793,6 +829,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 
@@ -849,6 +888,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── merge driver
 
@@ -974,6 +1016,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
@@ -1037,6 +1082,9 @@ init
 .gsd.conf
 .planning/
 .planning/ROADMAP.md
+.planning/phases/
+.planning/phases/01-catalog/
+.planning/phases/01-catalog/.gitkeep
 f.txt
 ── gh.log
 gh pr create --repo <T>/shop.git --base main --head phase-1-catalog --title Phase 1: catalog --fill-verbose
