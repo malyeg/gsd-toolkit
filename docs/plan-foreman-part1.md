@@ -1,7 +1,7 @@
 # Build plan: the foreman, part 1
 
-Status: **built, and tried for real on 2026-12-24** ("The real run"), on
-`main`, not released. Codex reviewed this plan before the build ("no-go", 12 findings, worked
+Status: **built, and tried for real twice on 2026-12-24** ("The real run", "The
+second real run"), on `main`, not released. Codex reviewed this plan before the build ("no-go", 12 findings, worked
 in); see "What the review changed". The why and the owner's
 decisions are in [plan-foreman.md](plan-foreman.md); this file is only how part
 1 is built and proven.
@@ -372,6 +372,58 @@ Worked in after it:
 Stays: a session that asked `gsdt-flow-next` for the phase holds the worktree
 until it ends, so a foreman started after it is refused, with the session's name.
 
+## The second real run (2026-12-24, evening): does a job use the browser checks?
+
+Another phase of the made-up project ("a copy of the group's bills": a button that
+makes a spreadsheet, in two languages), planned with `gsdt-plan`, `planner = gsdt`,
+`foreman_check` set, code of `main` at e5928d3. The maintainer's session answered as the
+owner, through `gsdt-foreman answer`. Costs are Claude's estimates at API prices.
+
+| Job | Tries | Time | Cost | Tokens |
+|---|---|---|---|---|
+| (planning, done the day before) | 1 | 16.1 min | $6.77 | |
+| review (Codex, 8 findings) | 1 | 2.5 min | unknown | unknown |
+| prepare the question | 1 | 0.8 min | $0.88 | 0.28 M |
+| replan (`gsdt-plan --replan`) | 1 | 15.8 min | $7.62 | 2.19 M |
+| execute | 1 | 36.7 min | $9.59 | 4.25 M |
+| **Without the planning** | | **55.8 min** | **at least $18.08** | 6.73 M |
+
+One question, answered after 0.2 min (the owner took the recommended option); no usage
+limit; the test of the limits cost $0.01. It stopped at `ui-check`, as part 1 is meant to.
+
+**The job used `gsdt-foreman check` by itself**, 14 times: before its first change (7 of 7),
+then with the new checks before the code (29 of 38 fail), after the code (one real fault
+left, found and mended), with rules taken out on purpose to see the checks fail, and four
+times at the end. It never tried to start a browser itself, and nothing was refused
+to it but the pictures (below).
+
+Checked again outside the job: 91 of 91 tests, the type check, 38 of 38 browser checks,
+and the three older browser scripts the job could not run. The remote's base did not
+move, the worktree was clean. **Not checked:** the file in a real Excel, a screen
+reader, any other browser; nobody has looked at the page yet (the next step does).
+
+**Beside a chat.** The same plan was built the day before by a script that opened a fresh
+Claude session for each step, from the same commit with the same model:
+
+| | A session for each step | The foreman |
+|---|---|---|
+| Review and the findings checked | 6.5 min, $1.91 | 3.3 min, $0.88 |
+| Replan | 21.0 min, $9.14 | 15.8 min, $7.62 |
+| Build | 54.9 min, $12.13 | 36.7 min, $9.59 |
+| Together | 82.4 min, $23.18 | 55.8 min, $18.08 |
+
+One run each, so a hint and no proof; the toolkit was a version older there, the
+review's findings were others, and no person sat in that chat. What can be said: the
+foreman was not dearer. The quality of the two builds was not compared.
+
+What it showed, each mended on `task/foreman-run2` with a test that failed first:
+- Codex writes its findings as headings (`#### 1. HIGH — …`), and `gsdt-plan --findings`
+  did not know them: eight findings were one, so the owner could only take or leave all.
+- The job wanted pictures in its own temporary folder. The check cannot write there, so
+  it went on without looking at the pages. It is told now where they can go.
+- `gsdt-doctor` called the `foreman_…` keys typos, and `experimental_memory` too.
+- A test of the foreman that failed halfway left its stub `claude` running.
+
 ## The browser checks (the owner chose this on 2026-12-24)
 
 Chromium cannot start in Claude's sandbox: it registers a service with macOS,
@@ -418,8 +470,11 @@ tiny repository the same browser script failed inside the job and ran through
 `gsdt-foreman check`, with the internet and a planted secret refused. The 28
 browser checks of the real run pass in this sandbox (43 s, no AI). Also tried
 from inside it and refused: opening an app, `launchctl submit`, `crontab`, the
-SSH agent, Docker, the clipboard, a sandbox in the sandbox. Not tried yet: a whole
-phase whose job uses it by its own reading of the prompt.
+SSH agent, Docker, the clipboard, a sandbox in the sandbox. A whole phase whose job
+uses it by its own reading of the prompt: "The second real run".
+
+`foreman_check` is one command. A project with several check scripts leaves the script's
+name to the job: `foreman_check = node`, then `gsdt-foreman check scripts/check-style.mjs --all`.
 
 ## `gsdt-plan` in a job (`planner = gsdt`)
 
@@ -449,6 +504,8 @@ written (4.1 min, $0.16), then the build; $1.11 in all.
 ## Known limits
 
 - A helper that cuts all its ties between two looks cannot be found on macOS.
+- When the foreman and the watcher are both killed hard, the job goes on with no time
+  limit until the foreman is started again: it ends the job then.
 - Claude's sandbox knows no exception to a name with a wildcard. So a job is refused the
   `.env` names that frameworks load, and any other one stops the run after the job. On
   Linux it knows no such wildcard for writing: there only the top folder is shut, and
