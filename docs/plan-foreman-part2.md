@@ -179,3 +179,9 @@ The questions were answered by the building session as the owner, not by the own
 - Second question of `ui-look`: a date for each bill in the file? The job recommended it; answer: 2, leave
   it, because the brief says "what the page shows, no more" (`leave:UX-14`). To think about: a late look may
   bring new wishes, not only faults, and each costs a round of about 25 min.
+- `acceptance` 2.2 min, $0.72: the owner test ran in the box with the real Codex asked outside. 4 pass, 0 fail,
+  5 unclear: it cannot look inside the file, and says so.
+- Question of `verify-work`: three checks only a person can do (Excel twice, a screen reader), in one
+  question. Answer: 1, later. They stay open as "not checked".
+- `ui-review` 8.1 min. Question of `ui-agree`: yes to the changed words? Answer: 1, after a look at the
+  pictures on phone and computer width.
