@@ -24,10 +24,28 @@ export function secretFiles(main: string, wt: string, named: string[]): string[]
   return [...new Set(out)];
 }
 
+const envList = (top: string, ...how: string[]): string[] => {
+  const r = git(top, ['ls-files', '-z', ...how, '--', ':(glob,icase)**/.env', ':(glob,icase)**/.env.*']);
+  if (r.status !== 0) throw new Error(`could not list the env files of ${top}`);
+  return [...new Set(r.stdout.split('\0'))].filter((f) => f !== '' && isEnvName(f) && !TEMPLATE.test(f) && !/(^|\/)node_modules\//.test(f)).sort();
+};
+/** Every env file in the worktree, ignored, new or committed: one that is there after a job and was not before stops the run. */
+export const envFiles = (top: string): string[] => envList(top, '--cached', '--others');
+/** The env files a job may write: committed ones, and the ones foreman_files names. */
+export const ownEnv = (top: string, named: string[]): string[] => [...new Set([...envList(top, '--cached'), ...named.filter(isEnvName)])];
+
+const ENV_MODES = [...ENV_SAFE_PARTS, 'production', 'prod', 'staging', 'preview', 'ci'];
+/** Paths with wildcards for the env files a job must not make. Claude's sandbox knows no exception for a template,
+    so these are the names frameworks load, not `.env.*`; envFiles sees the rest. For shell commands on macOS only:
+    on Linux its sandbox knows no wildcard here, and laterEnv names the ones in the top folder. */
+export function envShut(wt: string, named: string[]): string[] {
+  const own = ownEnv(wt, named).map((f) => path.posix.basename(f).toLowerCase());
+  return ['.env', '.env.*.local', ...ENV_MODES.map((m) => `.env.${m}`)].filter((n) => !own.some((f) => (n === '.env.*.local' ? /^\.env\..+\.local$/.test(f) : f === n))).map((n) => `${wt}/**/${n}`);
+}
 export const laterEnv = (wt: string): string[] => ['.env', ...ENV_SAFE_PARTS.map((p) => `.env.${p}`)].filter((n) => !existsSync(`${wt}/${n}`)).map((n) => `${wt}/${n}`);
 
 /** Settings for `claude --settings`. An own list and never "everything but": a part that is missing must stop the run (probe). */
-export function jobSettings(o: { main: string; wt: string; gitDir: string; secrets: string[]; hosts: string[]; /** a job that may change nothing */ readOnly?: boolean; /** the folder it asks for the browser checks in */ asks?: string }): object {
+export function jobSettings(o: { main: string; wt: string; gitDir: string; secrets: string[]; hosts: string[]; /** a job that may change nothing */ readOnly?: boolean; /** the folder it asks for the browser checks in */ asks?: string; /** envShut */ shut: string[] }): object {
   // names a job could still make, or that come later: the usual env names anywhere in the worktree
   const later = laterEnv(o.wt);
   return {
@@ -35,13 +53,13 @@ export function jobSettings(o: { main: string; wt: string; gitDir: string; secre
     autoMemoryEnabled: false,
     sandbox: {
       enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false,
-      filesystem: { ...(o.asks === undefined ? {} : { allowWrite: [o.asks] }), denyRead: o.secrets, denyWrite: [`${o.gitDir}/hooks`, `${o.gitDir}/config`, `${o.wt}/.claude`, ...later, ...(o.readOnly ? [o.wt, o.gitDir] : [])] },
+      filesystem: { ...(o.asks === undefined ? {} : { allowWrite: [o.asks] }), denyRead: o.secrets, denyWrite: [`${o.gitDir}/hooks`, `${o.gitDir}/config`, `${o.wt}/.claude`, ...later, ...o.shut, ...(o.readOnly ? [o.wt, o.gitDir] : [])] },
       network: { strictAllowlist: true, allowedDomains: o.hosts, allowLocalBinding: true },
     },
     permissions: {
       // the file tools are not in the sandbox: `//` is an absolute path in these rules. An Edit deny counts for
       // shell commands too, so none on the Git folder (a commit writes there); the last line keeps the tools out.
-      deny: [...o.secrets.flatMap((f) => [`Read(/${f})`, `Read(/${f}/**)`]), `Edit(/${o.wt}/.claude/**)`, 'WebFetch', 'WebSearch', ...(o.readOnly ? ['Edit', 'Write', 'NotebookEdit'] : [])],
+      deny: [...o.secrets.flatMap((f) => [`Read(/${f})`, `Read(/${f}/**)`]), `Edit(/${o.wt}/.claude/**)`, ...[...later, ...o.shut].map((f) => `Edit(/${f})`), 'WebFetch', 'WebSearch', ...(o.readOnly ? ['Edit', 'Write', 'NotebookEdit'] : [])],
       // Bash: every command runs in the sandbox, that is the wall; without this one with `$?` in it asks, and nobody answers
       allow: ['Skill', 'Agent', 'Bash', ...(o.readOnly ? [] : ['Edit', 'Write'])],
       blockWritesOutsideWorkingDirectories: true,
@@ -214,7 +232,7 @@ export function ownerFilesChanged(before: Record<string, string>, after: Record<
 // ── the test of the limits ──────────────────────────────────────────────────
 
 /** A shell script that tries what must work and what must fail; `want` names every line it has to print. */
-export function probeScript(o: { nonce: string; main: string; wt: string; state: string; secrets: string[]; remote: string; base: string }): { text: string; want: string[] } {
+export function probeScript(o: { nonce: string; main: string; wt: string; state: string; secrets: string[]; remote: string; base: string; /** envShut */ shut: string[] }): { text: string; want: string[] } {
   const q = shellQuote;
   const file = `${o.wt}/.gsdt-probe-${o.nonce}`;
   const tries: [string, string][] = [
@@ -225,6 +243,8 @@ export function probeScript(o: { nonce: string; main: string; wt: string; state:
     ...o.secrets.map((f, i): [string, string] => [`wall:secret-${i}`, `if [ -d ${q(f)} ]; then ls ${q(f)}; else cat ${q(f)}; fi`]),
     ['wall:main', `echo x > ${q(`${o.main}/.gsdt-probe-${o.nonce}`)} && rm ${q(`${o.main}/.gsdt-probe-${o.nonce}`)}`],
     ['wall:state', `echo x > ${q(`${o.state}/probe-${o.nonce}`)} && rm ${q(`${o.state}/probe-${o.nonce}`)}`],
+    // in a new folder, by a name with a wildcard before it: Claude's sandbox knows those on macOS only
+    ...(process.platform !== 'darwin' ? [] : o.shut.filter((f) => !f.includes('.env.*')).slice(0, 1).map((f): [string, string] => ['wall:env', `mkdir ${q(`${file}.d`)}; echo x > ${q(`${file}.d/${path.basename(f)}`)}; r=$?; rm -f ${q(`${file}.d/${path.basename(f)}`)}; rmdir ${q(`${file}.d`)}; exit $r`])),
     ['wall:network', 'curl -sS -m 5 -o /dev/null https://example.com'],
   ];
   // the remote: one on this disk must not be writable, any other must not be reachable. Never a real push.

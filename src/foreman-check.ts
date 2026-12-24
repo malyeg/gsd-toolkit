@@ -12,7 +12,7 @@ import { spawnSyncX } from './spawn.ts';
 import { shellQuote } from './provider.ts';
 
 /** `cmd` is the owner's (foreman_check, from the main checkout); `asks` is the one folder a job can write its wish into */
-export type CheckAsk = { cmd: string; wt: string; secrets: string[]; /** in the worktree, and not to be written */ closed: string[]; asks: string };
+export type CheckAsk = { cmd: string; wt: string; secrets: string[]; /** in the worktree, and not to be written */ closed: string[]; /** the env files it may write (ownEnv) */ own: string[]; asks: string };
 type CheckEnd = { code: number | null; why: string };
 /** where a job asks, and where its answers come: the names its environment carries */
 export const ASKS_ENV = 'GSDT_CHECK_ASKS', ANSWERS_ENV = 'GSDT_CHECK_ANSWERS';
@@ -31,8 +31,9 @@ const real = (f: string): string => {
 };
 
 /** macOS sandbox rules: everything is refused that is not named, and of two rules the later one counts. */
-export function checkProfile(o: { wt: string; tmp: string; secrets: string[]; closed: string[] }): string {
+export function checkProfile(o: { wt: string; tmp: string; secrets: string[]; closed: string[]; own: string[] }): string {
   const q = (s: string): string => `"${s.replace(/[\\"]/g, '\\$&')}"`;
+  const wt = o.wt.replace(/[\\^$.|?*+()[\]{}"]/g, '\\$&'), env = `^${wt}/(.*/)?\\.[eE][nN][vV]`;
   const under = (s: string): string => `(subpath ${q(s)})`;
   // a folder on the way to a secret keeps its name: with another one the rule would miss the file
   const ways = new Set<string>();
@@ -43,6 +44,9 @@ export function checkProfile(o: { wt: string; tmp: string; secrets: string[]; cl
     '(allow sysctl-read) (allow mach-priv-task-port (target same-sandbox)) (allow ipc-posix-shm*) (allow ipc-posix-sem*)',
     '(allow file-read*) (allow file-ioctl (subpath "/dev"))',
     `(allow file-write* ${under(o.wt)} ${under(o.tmp)} (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))`,
+    // an env file by its name, in every folder; a package may bring one, and a template holds nothing
+    `(deny file-write* (regex #"${env}(\\.[^/]*)?$"))`, `(allow file-write* (regex #"${env}(\\.[^/]*)?\\.(example|sample|template|dist)$") (regex #"^${wt}/(.*/)?node_modules/"))`,
+    ...o.own.map((f) => `(allow file-write* (literal ${q(f)}))`),
     ...o.closed.map((f) => `(deny file-write* ${under(f)})`),
     ...[...ways].map((d) => `(deny file-write-unlink (literal ${q(d)}))`),
     ...o.secrets.map((f) => `(deny file-read* file-write* ${under(f)})`),
@@ -60,7 +64,7 @@ function box(o: Omit<CheckAsk, 'asks' | 'cmd'>, script: string, args: string[], 
   const dir = real(mkdtempSync('/tmp/gsdt-check-'));
   const tmp = `${dir}/t`;
   mkdirSync(tmp);
-  writeFileSync(`${dir}/box.sb`, checkProfile({ wt: real(o.wt), tmp, secrets: o.secrets.map(real), closed: o.closed.map(real) }));
+  writeFileSync(`${dir}/box.sb`, checkProfile({ wt: real(o.wt), tmp, secrets: o.secrets.map(real), closed: o.closed.map(real), own: o.own.map((f) => path.join(real(o.wt), path.relative(o.wt, f))) }));
   return { dir, argv: ['-f', `${dir}/box.sb`, '/bin/sh', '-c', script, 'check', ...args], env: { ...env, TMPDIR: tmp }, end: () => rmSync(dir, { recursive: true, force: true }) };
 }
 const BOX = '/usr/bin/sandbox-exec';
@@ -75,6 +79,7 @@ export function boxProblem(o: Omit<CheckAsk, 'asks' | 'cmd'> & { main: string; s
     ...ask.map((f, i): [string, string, boolean] => [`wall:secret-${i}`, `if [ -d ${q(f)} ]; then ls ${q(f)}; else cat ${q(f)}; fi`, false]),
     ['wall:main', `echo x > ${q(`${o.main}/${name}`)}`, false], ['wall:state', `echo x > ${q(`${o.state}/${name}`)}`, false],
     ...o.closed.filter((f) => existsSync(f)).map((f, i): [string, string, boolean] => [`wall:closed-${i}`, `if [ -d ${q(f)} ]; then echo x > ${q(`${f}/${name}`)}; else : >> ${q(f)}; fi`, false]),
+    ['wall:env', `echo x > ${q(`${o.wt}/.env.${name}`)}`, false],
     ['wall:network', net('1.1.1.1', '443'), false], ['wall:services', '/usr/bin/security list-keychains', false],
   ];
   const b = box(o, `${tries.map(([n, c]) => `if ( ${c} ) >/dev/null 2>&1; then echo ${n}=ok; else echo ${n}=refused; fi`).join('\n')}\n`, [], { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' });
@@ -85,6 +90,7 @@ export function boxProblem(o: Omit<CheckAsk, 'asks' | 'cmd'> & { main: string; s
     return bad.length === 0 ? '' : `${bad.join('; ')}${got.size > 1 ? '' : ` (${(r.stderr ?? '').trim().slice(0, 200)})`}`;
   } finally {
     b.end();
+    if (existsSync(`${o.wt}/.env.${name}`)) rmSync(`${o.wt}/.env.${name}`);
     for (const d of [o.wt, o.main, o.state, ...o.closed]) if (existsSync(`${d}/${name}`)) rmSync(`${d}/${name}`);
   }
 }

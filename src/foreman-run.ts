@@ -15,7 +15,7 @@ import { startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { boxProblem } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
-import { allRefs, cleanEnv, homeSecrets, jobSettings, laterEnv, managedPlaces, managedProblem, movedRefs, movedRemote, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
+import { allRefs, cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedPlaces, managedProblem, movedRefs, movedRemote, ownEnv, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
 import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, answerOf, answersOf, closeSet, openSet, publish, readJson, saveQuestions, sets, stateDir, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
@@ -26,7 +26,7 @@ import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWri
 export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[] };
 /** the owner's answers in use: for this review and these plans; `about` moves on only with a replan of the foreman's own */
 type Answered = { set: string; review: string; about: string; chain: string[]; answers: Answer[]; folded: boolean };
-type Before = { kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string };
+type Before = { kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[] };
 export class Halt extends Error {}
 const halt = (why: string): never => {
   throw new Halt(why);
@@ -109,14 +109,15 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const strange = living();
     if (openJob === undefined && strange.length > 0) halt(`process ${strange.map((h) => h.pid).join(', ')} of an earlier foreman still runs: end it, then start again`);
     const env = cleanEnv(process.env, { [WRITER_ENV]: token, GSDT_FLOW_FRESH: '0', NPM_CONFIG_USERCONFIG: '/dev/null' }) as Record<string, string>;
-    const secrets = [...secretFiles(main, top, words(confGet(main, 'foreman_files'))), ...homeSecrets(env)]; // one list for the job, its browser checks and the reviewer
+    const named = words(confGet(main, 'foreman_files')), shut = envShut(top, named);
+    const secrets = [...secretFiles(main, top, named), ...homeSecrets(env)]; // one list for the job, its browser checks and the reviewer
     checkPayer(env);
     for (const w of [managedProblem(managedPlaces(env)), projectSettingsProblem(top), settingsProblem(`${env.CLAUDE_CONFIG_DIR ?? `${env.HOME}/.claude`}/settings.json`)]) if (w !== '') halt(w);
     const cmd = confGet(main, 'foreman_check'); // the main checkout's: a job cannot change it
     let check: CheckAsk | undefined;
     if (cmd !== '') {
       if (process.platform !== 'darwin') halt('foreman_check in .gsd.conf works on macOS only for now: take the key out, then no job has a browser');
-      check = { cmd, wt: top, secrets, closed: [`${top}/.git`, `${top}/.claude`, ...laterEnv(top)], asks: `${dir}/asks` };
+      check = { cmd, wt: top, secrets, closed: [`${top}/.git`, `${top}/.claude`], own: ownEnv(top, named).map((f) => `${top}/${f}`), asks: `${dir}/asks` };
       mkdirSync(check.asks, { recursive: true, mode: 0o700 });
       const open = boxProblem({ ...check, main, state: dir }, secrets.filter(readable));
       if (open !== '') halt(`the limits of the browser checks do not hold here, so no job is started: ${open}`);
@@ -124,11 +125,11 @@ export async function runForeman(o: RunAsk): Promise<number> {
     }
     const settings = `${dir}/settings.json`;
     const hosts = words(confGet(main, 'foreman_hosts'));
-    writeFileSync(settings, JSON.stringify(jobSettings({ main, wt: top, gitDir, secrets, hosts, ...(check === undefined ? {} : { asks: check.asks }) })), { mode: 0o600 });
+    writeFileSync(settings, JSON.stringify(jobSettings({ main, wt: top, gitDir, secrets, hosts, shut, ...(check === undefined ? {} : { asks: check.asks }) })), { mode: 0o600 });
     const readSettings = `${dir}/settings-read.json`; // for the job that only prepares the questions
-    writeFileSync(readSettings, JSON.stringify(jobSettings({ main, wt: top, gitDir, secrets, hosts, readOnly: true })), { mode: 0o600 });
+    writeFileSync(readSettings, JSON.stringify(jobSettings({ main, wt: top, gitDir, secrets, hosts, shut, readOnly: true })), { mode: 0o600 });
     const claude = (model: string, settings: string): string[] => ['-p', ...(model === '' ? [] : ['--model', model]), '--settings', settings, '--setting-sources', 'user,project', '--strict-mcp-config', '--permission-mode', 'acceptEdits', '--permission-prompts', 'none', '--output-format', 'stream-json', '--verbose'];
-    await probe(claude('haiku', settings), env, secrets.filter(readable));
+    await probe(claude('haiku', settings), env, secrets.filter(readable), shut);
 
     for (;;) {
       await waitLimit(records().at(-1)?.limitUntil ?? 0);
@@ -235,9 +236,9 @@ export async function runForeman(o: RunAsk): Promise<number> {
     if (how !== 'claude.ai' && how !== 'oauth_token') halt(`jobs must run on the subscription, and claude says: ${how || 'nothing (is it signed in?)'}`);
   }
 
-  async function probe(args: string[], env: Record<string, string>, secrets: string[]): Promise<void> {
+  async function probe(args: string[], env: Record<string, string>, secrets: string[], shut: string[]): Promise<void> {
     const nonce = randomBytes(6).toString('hex'), file = `${dir}/probe.sh`;
-    const t = probeScript({ nonce, main, wt: top, state: dir, secrets, remote: chomp(git(main, ['remote', 'get-url', 'origin']).stdout), base: B });
+    const t = probeScript({ nonce, main, wt: top, state: dir, secrets, remote: chomp(git(main, ['remote', 'get-url', 'origin']).stdout), base: B, shut });
     writeFileSync(file, t.text);
     let ev: Event[] = [];
     for (;;) {
@@ -315,7 +316,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     if (only !== '' && aboutHash(pd) !== only) return null; // the plans moved meanwhile: the answers in the prompt are about others
     const id = `${String(jobs().length + 1).padStart(3, '0')}-${kind}`, jd = `${dir}/jobs/${id}`;
     mkdirSync(jd, { mode: 0o700 });
-    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), remote: far, run } satisfies Before);
+    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), remote: far, run, env: envFiles(top) } satisfies Before);
     say(`▶ ${kind}…`);
     await startJob(jd, { ...x, id, step, top, pd, ...(only === '' ? {} : { about: only }), token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
@@ -332,7 +333,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const refs = movedRefs(top, own, was.refs, refsNow);
     const mine = new Set(chomp(git(top, ['rev-list', own, '--not', ...Object.entries(was.refs).filter(([r]) => r !== own && r !== `refs/remotes/origin/${branch}`).map(([, c]) => c)]).stdout).split('\n').filter((c) => c !== ''));
     const far = movedRemote(top, own, B, mine, was.remote, await remote());
-    const caught = [...ownerFilesChanged(was.owner, ownerFiles(top)).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
+    const caught = [...ownerFilesChanged(was.owner, ownerFiles(top)).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(was.env === undefined ? [] : envFiles(top).filter((f) => was.env?.includes(f) === false).map((f) => `it made the env file ${f}`)), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
     let result = form?.result ?? 'failed', said = form?.said ?? String(last?.result ?? end.why), until = limitOf(ev);
     if (was.kind === 'review' && caught.length === 0) [result, said, until] = reviewEnd(was, end, jd);
     const plan = was.kind === 'replan' && was.run !== '' ? planEnd(end.code, isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : end.why, readJson(was.run)) : null;

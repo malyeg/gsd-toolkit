@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, childrenOf, endProcs, parsePs, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
 import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir, waiting } from '../../src/questions.ts';
 import type { Question } from '../../src/questions.ts';
-import { homeSecrets, managedProblem, cleanEnv, jobSettings, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
+import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
 import { decide, planEnd, planWords } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
@@ -215,7 +215,7 @@ test('secretFiles: every copied env file, .mcp.json and permission file, in both
 });
 
 test('jobSettings: the sandbox fails closed, hooks are off, each secret is refused to the shell and to the file tools', () => {
-  const s = jobSettings({ main: '/m', wt: '/w', gitDir: '/m/.git', secrets: ['/w/.env', '/m/.env'], hosts: ['registry.npmjs.org'] }) as { disableAllHooks: boolean; sandbox: { enabled: boolean; failIfUnavailable: boolean; allowUnsandboxedCommands: boolean; filesystem: { denyRead: string[]; denyWrite: string[] }; network: { strictAllowlist: boolean; allowedDomains: string[] } }; permissions: { deny: string[]; blockWritesOutsideWorkingDirectories: boolean } };
+  const s = jobSettings({ main: '/m', wt: '/w', gitDir: '/m/.git', secrets: ['/w/.env', '/m/.env'], hosts: ['registry.npmjs.org'], shut: [] }) as { disableAllHooks: boolean; sandbox: { enabled: boolean; failIfUnavailable: boolean; allowUnsandboxedCommands: boolean; filesystem: { denyRead: string[]; denyWrite: string[] }; network: { strictAllowlist: boolean; allowedDomains: string[] } }; permissions: { deny: string[]; blockWritesOutsideWorkingDirectories: boolean } };
   assert.deepEqual([s.disableAllHooks, s.sandbox.enabled, s.sandbox.failIfUnavailable, s.sandbox.allowUnsandboxedCommands, s.sandbox.network.strictAllowlist, s.permissions.blockWritesOutsideWorkingDirectories], [true, true, true, false, true, true]);
   assert.deepEqual(s.sandbox.network.allowedDomains, ['registry.npmjs.org']);
   for (const f of ['/w/.env', '/m/.env']) {
@@ -227,6 +227,40 @@ test('jobSettings: the sandbox fails closed, hooks are off, each secret is refus
   assert.ok((s.permissions as unknown as { allow: string[] }).allow.includes('Bash'), 'the sandbox is the wall: a command with $? in it would else ask, and nobody answers');
   // an Edit deny counts for shell commands too: on the Git folder it would stop every commit
   assert.ok(!s.permissions.deny.some((d) => d.startsWith('Edit(//m/.git')));
+});
+
+test('envShut: a new env file is refused by its name in every folder; a template, a committed one and a named one are not', () => {
+  const w = repo();
+  try {
+    const has = (l: string[], n: string): boolean => l.includes(`${w.wt}/**/${n}`);
+    const all = envShut(w.wt, []);
+    for (const n of ['.env', '.env.local', '.env.*.local', '.env.development', '.env.production', '.env.test']) assert.ok(has(all, n), n);
+    assert.ok(!all.some((f) => /example|sample|template|dist|\*$/.test(f)), 'templates stay free');
+    writeFileSync(`${w.wt}/sub/.env.test`, 'PORT=1\n');
+    git(w.wt, 'add', '-f', 'sub/.env.test');
+    const some = envShut(w.wt, ['.env']);
+    assert.ok(!has(some, '.env') && !has(some, '.env.test') && has(some, '.env.local'));
+    const s = jobSettings({ main: w.main, wt: w.wt, gitDir: `${w.main}/.git`, secrets: [], hosts: [], shut: all }) as { sandbox: { filesystem: { denyWrite: string[] } }; permissions: { deny: string[] } };
+    assert.ok(s.sandbox.filesystem.denyWrite.includes(`${w.wt}/**/.env.*.local`) && s.permissions.deny.includes(`Edit(/${w.wt}/**/.env.*.local)`));
+  } finally {
+    w.end();
+  }
+});
+
+test('envFiles: every env file of the worktree, ignored, new or committed; a template and a package are not', () => {
+  const w = repo();
+  try {
+    const was = envFiles(w.wt);
+    assert.deepEqual(was, ['.env', 'sub/.env.production']);
+    mkdirSync(`${w.wt}/a/b`, { recursive: true });
+    mkdirSync(`${w.wt}/node_modules/x`, { recursive: true });
+    for (const f of ['a/b/.env', 'a/.env.odd', 'a/.env.sample', 'node_modules/x/.env', 'sub/.env.test']) writeFileSync(`${w.wt}/${f}`, 'A=1\n');
+    git(w.wt, 'add', '-f', 'sub/.env.test');
+    git(w.wt, 'commit', '-qm', 'x');
+    assert.deepEqual(envFiles(w.wt).filter((f) => !was.includes(f)), ['a/.env.odd', 'a/b/.env', 'sub/.env.test']);
+  } finally {
+    w.end();
+  }
 });
 
 test('cleanEnv: what a program needs and nothing else; a key or a token never', () => {
@@ -655,7 +689,7 @@ test('decide: three tries that change nothing, or eight of one step, and the own
 const mac = process.platform === 'darwin' ? false : 'sandbox-exec is macOS only';
 
 test('checkProfile: refuses what it does not name; the secrets, their folders and the closed paths are named', () => {
-  const t = checkProfile({ wt: '/w', tmp: '/t', secrets: ['/w/a "b"/.mcp.json', '/m/.mcp.json'], closed: ['/w/.git', '/w/.claude'] });
+  const t = checkProfile({ wt: '/w', tmp: '/t', secrets: ['/w/a "b"/.mcp.json', '/m/.mcp.json'], closed: ['/w/.git', '/w/.claude'], own: [] });
   assert.match(t, /^\(version 1\)\n\(deny default\)/);
   assert.doesNotMatch(t, /\(allow (default|network\*|mach-lookup|file-write\*)\)/);
   for (const re of [/\(deny file-read\* file-write\* \(subpath "\/w\/a \\"b\\"\/\.mcp\.json"\)/, /\(deny file-write\* \(subpath "\/w\/\.git"\)/, /\(deny file-write-unlink \(literal "\/w\/a \\"b\\""\)/]) assert.match(t, re);
@@ -666,7 +700,7 @@ const boxed = (cmd: string) => {
   const w = repo(), state = `${w.root}/state`;
   mkdirSync(`${state}/asks`, { recursive: true });
   const secrets = secretFiles(w.main, w.wt, []);
-  return { ...w, state, secrets, check: { cmd, secrets, closed: [`${w.wt}/.git`, `${w.wt}/.claude`], asks: `${state}/asks` } };
+  return { ...w, state, secrets, check: { cmd, secrets, closed: [`${w.wt}/.git`, `${w.wt}/.claude`], own: [], asks: `${state}/asks` } };
 };
 
 test('boxProblem: this Mac keeps every wall, and names one that is open', { skip: mac }, () => {
@@ -698,6 +732,20 @@ test('a job asks for the check: it runs beside it in its own sandbox, and output
     assert.ok(!existsSync(/TMP=(\S+)/.exec(r.text)?.[1] ?? '/'), 'its folder for temporary files is gone');
   } finally {
     l.end();
+    b.end();
+  }
+});
+
+test('the check box: no new env file, whatever its folder or its letters; a template and a named one can be written', { skip: mac }, () => {
+  const b = boxed('true');
+  try {
+    const own = [`${b.wt}/sub/.env.test`], made = ['new/.env', '.env.development.local', 'new/.ENV.odd', 'new/.env.example', 'sub/.env.test', '.claude/.env.example'];
+    const f = `${b.root}/box.sb`;
+    writeFileSync(f, checkProfile({ wt: b.wt, tmp: `${b.root}/t`, secrets: b.secrets, closed: b.check.closed, own }));
+    const r = spawnSync('/usr/bin/sandbox-exec', ['-f', f, '/bin/sh', '-c', `mkdir new; for f in ${made.join(' ')}; do (echo x > $f) 2>/dev/null; done; echo y > plain; mv plain new/.env 2>/dev/null; true`], { cwd: b.wt, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(made.filter((n) => existsSync(`${b.wt}/${n}`)), ['new/.env.example', 'sub/.env.test']);
+  } finally {
     b.end();
   }
 });

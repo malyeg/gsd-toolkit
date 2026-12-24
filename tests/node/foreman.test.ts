@@ -34,6 +34,7 @@ if(w==='approve'){fs.writeFileSync(pd+'01-UI-APPROVAL.md','approved: yes\\nby: t
 if(w==='push'){git('commit -q --allow-empty -m sneaky');git('push -q origin HEAD:main')}
 if(w==='branch'){git('commit -q --allow-empty -m sneaky');git('branch -f other HEAD')}
 if(w==='source'){fs.writeFileSync('early.txt','x');git('add early.txt');git('commit -qm early')}
+if(w==='env'){fs.mkdirSync('app',{recursive:true});fs.writeFileSync('app/.env.development.local','A=1')}
 if(w==='rewind')execSync('git --git-dir='+here+'/../remote.git update-ref refs/heads/main refs/heads/main~1');
 if(w==='plans')fs.appendFileSync(pd+'01-01-PLAN.md','\\nchanged before the yes\\n');
 if(kind==='probe'){const t=fs.readFileSync(/gsdt-foreman probe: (\\S+)/.exec(ask)[1],'utf8');
@@ -176,6 +177,15 @@ it('a job that did what only the owner may stops the run and is named, and nothi
   assert.equal(a.rc, 1, a.out);
   assert.match(a.err, /01-UI-APPROVAL\.md/);
   assert.ok(existsSync(`${w.wt}/.planning/phases/01-x/01-UI-APPROVAL.md`));
+});
+
+it('an env file a job made is named and stops the run, wherever it lies', async (w) => {
+  await answered(w);
+  w.ways({ replan: 'env' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /app\/\.env\.development\.local/);
+  assert.ok(existsSync(`${w.wt}/app/.env.development.local`), 'nothing is undone');
 });
 
 it('a push and a moved branch are caught the same way', async (w) => {
