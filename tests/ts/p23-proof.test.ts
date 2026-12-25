@@ -605,6 +605,13 @@ test('once the person did the checks, the row that needed them is proved; a half
   assert.match(p.asked.find((a) => a.id === 'EX-6')?.by ?? '', /UAT/);
 });
 
+test('a check a person failed is no hand check done, also when a later plan mended it', (t) => {
+  const f = whole(t, { 'tests/a.test.ts': null, [`${pd}/01-SPEC.md`]: LONG_SPEC, [`${pd}/01-VERIFICATION.md`]: report('passed'), [`${pd}/01-UAT.md`]: uatFile('issue') });
+  const p = f.json();
+  assert.equal(rowsOf(p).UAT, 'good', 'gsd-core counts it as resolved');
+  assert.equal(p.asked.find((a) => a.id === 'EX-6')?.state, 'unsure');
+});
+
 test('an old report, one with no code and one from before the ask changed prove no example; a failed one names what failed', (t) => {
   const base = { 'tests/a.test.ts': null, [`${pd}/01-SPEC.md`]: LONG_SPEC, [`${pd}/01-UAT.md`]: uatFile('pass') };
   const none = '1n 2n 3n 4n 5n 6n 7n 8n 9n';

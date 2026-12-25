@@ -349,7 +349,7 @@ export function phaseProof(o: ProofInput): PhaseProof {
   // `open` = human_needed: its other rows were checked all the same; a failed report only names what failed
   const counts = !askedLater && (vRow === 'good' || vRow === 'failed' || (vRow === 'open' && (digest !== '' || landed)));
   // the report passed and every hand check has a pass: what needed a person had one
-  const handDone = vRow === 'good' && stateOf('UAT') === 'good' && left.length === 0;
+  const handDone = vRow === 'good' && stateOf('UAT') === 'good' && left.length === 0 && bad.length === 0;
   const says = new Map([...(counts ? verified(report, reqs.flatMap(idsOf)) : [])].filter(([, s]) => vRow !== 'failed' || s.state === 'failed')
     .map(([id, s]): [string, Said & { by: string }] => (s.state === 'unsure' && handDone && /\bhuman\b/i.test(s.words) ? [id, { state: 'proved', words: '', by: 'the verification and the UAT' }] : [id, { ...s, by: 'the verification' }])));
   /** the worst answer counts: a proof elsewhere never hides a failure or an open half */
