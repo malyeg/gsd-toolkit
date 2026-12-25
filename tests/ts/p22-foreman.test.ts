@@ -11,7 +11,7 @@ import type { Question } from '../../src/questions.ts';
 import type { Given } from '../../src/foreman-limits.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { EARLY, LATE, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
+import { browses, EARLY, LATE, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -714,6 +714,12 @@ test('aboutHash: the file that a command would read, whatever its spelling, and 
   } finally {
     rmSync(pd, { recursive: true, force: true });
   }
+});
+
+test('browses: every step that has to try a page may ask for the browser, before the build too; the others may not', () => {
+  for (const k of ['design-system', 'layout', 'design-validate', 'ui-phase']) assert.equal(browses(k, false), true, k);
+  for (const k of ['execute', 'mend', 'ui-check', 'ui-look', 'acceptance', 'design-validate']) assert.equal(browses(k, true), true, k);
+  for (const k of ['study', 'draft', 'gap-review', 'approve', 'discuss', 'keep', 'ui-decision', 'ui-agree', 'prepare', 'replan', 'plan']) assert.equal(browses(k, false), false, k);
 });
 
 test('leftWords: what is left as it is, one short line each, never a row of a table; the whole of it stays named', () => {

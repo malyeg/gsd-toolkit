@@ -199,7 +199,7 @@ export const askCheck = (args: string[], env: NodeJS.ProcessEnv = process.env): 
 export const askTool = (words: string[], env: NodeJS.ProcessEnv = process.env, waitMs = WAIT_MS): Promise<{ code: number; text: string }> => ask(words[0] === 'wait' ? { wait: words[1] ?? '' } : { tool: words }, env, waitMs);
 async function ask(wish: string[] | { tool: string[] } | { wait: string }, env: NodeJS.ProcessEnv, waitMs = WAIT_MS): Promise<{ code: number; text: string }> {
   const asks = env[ASKS_ENV] ?? '', answers = env[ANSWERS_ENV] ?? '';
-  if (asks === '' || answers === '') return { code: 64, text: 'gsdt-foreman check is for a job of the foreman, in a project with foreman_check in .gsd.conf\n' };
+  if (asks === '' || answers === '') return { code: 64, text: 'No browser for this one: gsdt-foreman gives it only to its own jobs, in the steps that need a page, and only with foreman_check in .gsd.conf\n' };
   const again = 'wait' in wish ? wish.wait : '', id = again === '' ? randomUUID() : again;
   if (!/^[0-9a-f-]{36}$/.test(id)) return { code: 64, text: `"${id}" is no wish that was asked\n` };
   if (again === '') {

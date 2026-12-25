@@ -16,7 +16,7 @@ import { savedBy } from './findings.ts';
 import { builtPlans } from './design-review.ts';
 import { reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
-import { isLate, leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, leaveKey, recordOf, recordsProblem, untested } from './foreman.ts';
+import { browses, isLate, leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, leaveKey, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
 import { leftAs, startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
@@ -290,7 +290,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
         await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '' }, record, about);
         continue;
       }
-      const builds = ['layout', 'design-system'].includes(kind) || kind === 'execute' || kind === 'mend' || isLate(kind, built()); // may ask for the browser checks
+      const builds = browses(kind, built()); // may ask for the browser checks
       let ids = '', findings: Record<string, string> | undefined;
       if (kind === 'prepare' && planner !== null) {
         const list = findingsOf(env);
@@ -351,7 +351,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       : kind === 'replan' ? `/gsdt-flow ${n}\n\nThe step is replan. The owner has seen the checked findings and answered below: do not show them again and do not stop for them. Fold in what the answers say, nothing else, and commit the plans.`
       : kind === 'mend' ? `The owner looked at the finished screens of phase ${n} and is not content: their words are below. Mend exactly that in the code, test first, run the tests, and commit. Do not check or approve the screens: they are checked again after you.` : `/gsdt-flow ${n}`;
     const late = isLate(kind, built()) || kind === 'mend';
-    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, never push, merge or finish. The Read tool is for this worktree only; the texts of the installed tools (the workflows and skills under ~/.claude) you read with cat in Bash, which your sandbox allows. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. The check can only write in this worktree, not in your $TMPDIR: name a folder in here for pictures, look at them and delete them again. Each helper you start has to be told this.`}${!late ? '' : lateWords(check !== '')}${EARLY.includes(kind) || (LATE.includes(kind) && !late) ? earlyWords(kind) : ''}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase (where a file wants the owner's words, as ${p}-FINDINGS.md does, quote the answer word for word, and only for what it is about. A finding of the code review is declined only after an answer with records leave:<WR-01> to a question about that one; a finding of the plan review never by you: without that, leave its line out):\n${told.join('\n')}`}\n`;
+    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, never push, merge or finish. The Read tool is for this worktree only; the texts of the installed tools (the workflows and skills under ~/.claude) you read with cat in Bash, which your sandbox allows. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. The check can only write in this worktree, not in your $TMPDIR: name a folder in here for pictures, look at them and delete them again. Each helper you start has to be told this.`}${!late ? '' : lateWords(check !== '')}${EARLY.includes(kind) || (LATE.includes(kind) && !late) ? earlyWords(kind, check !== '') : ''}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase (where a file wants the owner's words, as ${p}-FINDINGS.md does, quote the answer word for word, and only for what it is about. A finding of the code review is declined only after an answer with records leave:<WR-01> to a question about that one; a finding of the plan review never by you: without that, leave its line out):\n${told.join('\n')}`}\n`;
   }
 
   /** what a late step has to know beside its own text (docs/plan-foreman-part2.md) */
@@ -360,7 +360,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
 
   /** what a step before the plan has to know beside its own text */
-  function earlyWords(kind: string): string {
+  function earlyWords(kind: string, browser: boolean): string {
     const own: Record<string, string> = {
       'ui-agree': ' The yes to the words of the screens is a question with records: screens_agreed; do not run gsdt-ui agree.',
       'gap-review': ' A full phase gets its second reader from you: a fresh helper. Never write "second: none" and never "level: skip": those are the owner\'s.',
@@ -371,7 +371,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       layout: ` The sketches are made first and committed, with a picture of each option. Then one result "question" with all that the owner picks: the sketch (give the full path of each picture), the jobs, their budgets. With the answers below, write ${p}-LAYOUT.md.`,
       'design-system': ' The sketches are made first and committed, with a picture of each option; then the pick is a question, with the full path of each picture.',
     };
-    return `\n\nThis step comes before the plan. Nobody answers while you run: gather every open question of this step and return them together, the ones that hang on each other as one. Ask only what the owner alone can know or decide; what the brief, the knowledge base or the code says is no question.${own[kind] ?? ''}`;
+    return `\n\nThis step comes before the plan. Nobody answers while you run: gather every open question of this step and return them together, the ones that hang on each other as one. Ask only what the owner alone can know or decide; what the brief, the knowledge base or the code says is no question.${own[kind] ?? ''}${browser ? ' To try or photograph a page, a sketch too, write a Playwright script in this worktree (PLAYWRIGHT_MODULE is set in it) and run it with `gsdt-foreman tool browser <script.mjs> [arguments]`, timeout 600000; delete it afterwards.' : ''}`;
   }
 
   /** a plan of the phase is built */

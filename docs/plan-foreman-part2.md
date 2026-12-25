@@ -183,3 +183,20 @@ The questions were answered by the building session as the owner, not by the own
   change (date and time in the file's name).
 - Not proven by it: a real crash in a late step (only in tests); Excel, a screen reader, a phone; the video; a third
   look by Codex after its second no-go (all points mended, each with a test).
+
+## The real run of 2b (2026-12-25, phase 10 of the made-up project, kit 288e569)
+
+- Before it began: the session's own `gsdt-flow-next` had reserved the worktree, so the foreman refused, as built. A session
+  has no command to give that back before it ends (only the owner's `--take-over`). A new worktree was made instead.
+- `study` 0.9 min, `draft` 1.3, `reqs-review` (the real Codex, inside the limits) 2.1, `gap-review` 2.3 min.
+- Question 1 (`gap-review`): may an old screen overwrite a newer name? Answer: 1, no, tell the person first (as for bills).
+  The questions were answered by the building session as the owner, not by the owner themselves.
+- `approve` 1.4 min. The page and the full requirements were read before the yes: 8 requirements, the answer of question 1
+  is in them word for word. Question 2 (the yes to the requirements): 1, yes.
+- `discuss` 1.6 min and `keep` 0.6 min, no question. `ui-decision` 0.5 min, question 3: has the phase screens? 1, yes.
+  The brief said so already ("One screen"): this question is one too many here, asked on purpose (a job may not write it).
+- `layout` 5.1 min, two drawings with pictures and two questions at once. Question 4: where is the button? 1, at the title
+  (both pictures were looked at first). Question 5: which jobs are walked? 1, all three (4, 6 and 4 actions).
+- `design-validate` stopped after 1 min, "blocked": it has to try the sketch in a browser, and the list of steps that may
+  ask for one left it out, `ui-phase` too. The job said so and wrote no review. Mended in the run (`browses` in
+  src/foreman.ts): the same sandbox and tools as `layout`, no wall moved. The run went on with the mended kit.

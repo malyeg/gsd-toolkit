@@ -49,6 +49,10 @@ export const EARLY = ['study', 'draft', 'gap-review', 'approve', 'discuss', 'kee
 const TWICE = ['design-validate', 'ui-agree'];
 export const isLate = (step: string, built = true): boolean => LATE.includes(step) && (built || !TWICE.includes(step));
 
+/** before the build these draw a page or have to try one: they may ask for the browser beside the job, as the late steps do */
+const DRAWS = ['design-system', 'layout', 'design-validate', 'ui-phase'];
+export const browses = (kind: string, built: boolean): boolean => DRAWS.includes(kind) || kind === 'execute' || kind === 'mend' || isLate(kind, built);
+
 /** What an answer of the owner writes down, by code and never by a job: the step that may ask for it, the command, the
     files it writes, the files the answer is about, and what the owner reads beside the choice. */
 export type Rec = { steps: string[]; /** null = nothing for code to write: the job writes the line, with the id of the answer */ cmd: 'ui' | 'accept' | 'reqs' | null; args: (n: string, by: string) => string[]; files: string[]; over: string[]; says: string };
