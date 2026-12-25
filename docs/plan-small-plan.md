@@ -1,7 +1,7 @@
 # Plan: a small plan for a small phase
 
 2026-12-25. For `gsdt-plan` ([three readers](plan-planner-readers.md)). Roadmap number 22.
-Branch `task/small-plan`. Not merged, not released.
+Branch `task/small-plan`. The replan is done, the first plan is open. Not merged, not released.
 
 ## The cause, from the records
 
@@ -23,27 +23,55 @@ replan $8.87 and 17 minutes, the file 13,578 and then 17,634 words.
 - A replan was a new plan: all read again, all written again, all checked again.
 - About 4,200 words of the file were added by code, mostly the same text a second time.
 
-## What changes
+## What stands now
 
-1. **The file says each fact once.** Proofs get ids (`P1`), the hard cases point at them, the
-   texts of the spec are named by their ids.
-2. **Answers send the changed words and entries**, never a whole task. Words that are not
-   there, or are there twice, go back as a problem: no guess.
-3. **A replan changes the kept plan.** The plan is kept as data in `.git/gsdt-plan/`, with the
-   hash of its files. Files changed by hand, or none kept: the whole plan is made again. The
-   readers get what changed, the tasks that use it, and the paths of the rest. A task that
-   nobody named must come out as it went in, or the run fails.
-4. **The second look**: the readers whose findings changed a task (whatever they called them), always
-   the one of the rules, and the one of the promises (privacy, access) whenever a changed task
-   has risk in it, whoever raised the finding.
-5. **Code picks the readers.** All three, unless every sign says low risk; then the two
-   without the promises. Risk words only add. The output says how many and why.
-6. **A shared start**: the agreement, the named code and the plan stand in a system file, the
-   same for all readers. The reader of tests starts at the first sign of the one of promises,
-   or after a minute. Only tracked files, no links, no names of secrets.
-7. **Findings are answered at low effort**; an answer that fails the checks is tried again at
-   the normal one.
-8. The prompt asks for short words, and says that a missing case is worse than a long plan.
+**A replan is cheap. A first plan goes the way of 0.45.0**: the same prompts, forms, flags,
+efforts and second look, word for word. A test holds that against what the code of 0.45.0 sent
+(`tests/golden/p21-planner/`). The cheaper first plan lost cases (below) and is out; the
+branch's history has it.
+
+For every plan:
+
+- **The file says each fact once.** Proofs get ids (`P1`), the hard cases point at them, the
+  texts of the spec are named by their ids. So the readers of a first plan see the same facts in
+  another layout than in 0.45.0. The free checks lost nothing (below).
+
+For a replan of a plan that is kept as data (`.git/gsdt-plan/`, with the hash of its files):
+
+1. **The planner changes that plan** and sends the changed words and entries, never a whole
+   task. Words that are not there, or are there twice, go back as a problem: no guess. A task
+   that nobody named must come out as it went in, or the run fails.
+2. **The three readers get what changed**, the tasks that use it, and the paths of the rest.
+3. **They share one start**: the agreement and the named code stand in a system file. The
+   reader of tests starts at the first sign of the one of promises, or after a minute. Only
+   tracked files, no links, no names of secrets.
+4. **The second look**: the readers whose findings changed a task (whatever they called them),
+   always the one of the rules, and the one of the promises (privacy, access) whenever a changed
+   task has risk in it, whoever raised the finding.
+5. **At most five findings with no high one are answered at low effort**; an answer that fails
+   the checks is tried again at the normal one.
+
+Files changed by hand, a plan of 0.45.0 or before, or another clone: nothing is kept, the whole
+plan is made again the old way, and the output says so.
+
+**Not run for real in this mix.** The paid replan ($4.83, one run) had the same parts and its
+answers were at low effort by this rule too (4 and 2 findings, all low). Since then two things
+changed: the sentence "the plan must not grow with each round" is gone from its prompts, and the
+form asks for a new task's files before its change.
+
+## What we learned
+
+- **The care is lost mostly in the answers, not in the first draft.** The old plan went from
+  11.75 to 13.5 points through its findings, the cheap one from 10 to 8.5. The strongest suspect
+  is low effort for 13 findings; it is not proven.
+- **Chance is large.** Two drafts made in the same way were 1.25 points of 20 apart. One plan
+  against one plan proves little.
+- **Word limits were not shown to be the cause.** A draft without them scored the same 10. They
+  also save little: plan text is a small part of the bill, reading and thinking are 86%.
+- A shorter file costs nothing when code does it (the layout), not the model.
+- Open: a cheaper first plan. A guess for one with the normal effort is $6.70 against $8.32.
+
+What follows is the record, in the order in which it happened.
 
 ## Rules for the paid runs, written before the first one
 

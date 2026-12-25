@@ -45,6 +45,8 @@ Usage:
   --model <m>       the model for every run (default: what your Claude uses)
   --replan          fold in <P>-REVIEWS.md: the current plans + its findings;
                     each finding's answer goes into <P>-FINDINGS.md
+                    Only what the findings change is written again when the last
+                    plan is kept (gsdt-plan/ in .git) and nobody edited its files
   --findings        only list the findings of <P>-REVIEWS.md with their ids
   --decline "F2: <the owner's words>"   (--replan) the owner said no to this
                     finding: the plan leaves it out. Once for each finding
