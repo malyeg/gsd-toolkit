@@ -316,6 +316,16 @@ test('gsdt-ui look and approve', () => {
   is('look on a new capture writes a new template', fmv(LOOK, 'capture'), 'capB');
   fileHas('…with the old answer beside the line', LOOK, /^ {2}was: bad — the title is cut off$/m);
   fileHas('…and the line itself open again', LOOK, /^- Q1: $/m);
+  {
+    // the same number asks something else: the old answer is no answer to that, whoever gave it
+    const check = path.join(PD, '05-UI-CHECK.md'), kept = [read(check), read(LOOK)] as const;
+    w(LOOK, kept[1].replace(/^- Q1: $/m, '- Q1: bad — cut off; owner: Sam: leave it'));
+    w(check, kept[0].replace('possible clipped text', 'clipped total'));
+    g('gsdt-ui', ['look', '5'], R);
+    fileHas('another question under the number → a new template', LOOK, /^- Q1: \n {2}asks \(C2\): clipped total/m);
+    w(check, kept[0]);
+    w(LOOK, kept[1]);
+  }
   w(LOOK, read(LOOK).replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture').replace(/^- Q1: $/gm, '- Q1: fixed — the title wraps now'));
   statusR();
   has('every line answered → complete', OUT.v, 'look        complete');

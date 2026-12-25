@@ -822,12 +822,38 @@ export function uiLookKeys(checkout: string, pdir: string, p: string): string[] 
   return out;
 }
 
+/** The questions of a check as `gsdt-ui look` writes them under their line: `asks (C2): …` */
+export const uiQuestions = (check: string): { page: string; w: string; id: string; asks: string }[] => uiCheckList(check, 'Questions').map((l) => {
+  const q = l.split(' | ');
+  // `IFS=$'\t' read -r q qc qt`: tabs collapse, the last name keeps the rest
+  let rest = `${q[0] ?? ''}\t${q[3] ?? ''}\t${q.slice(4).join(' | ')}`.replace(/^\t+/, '');
+  const take = (): string => {
+    const i = rest.indexOf('\t');
+    const v = i < 0 ? rest : rest.slice(0, i);
+    rest = i < 0 ? '' : rest.slice(i).replace(/^\t+/, '');
+    return v;
+  };
+  const id = take(), c = take();
+  return { page: q[1] ?? '', w: q[2] ?? '', id, asks: `asks (${c}): ${rest.replace(/\t+$/, '')}` };
+});
+/** The question under the line at `at` ('' = none): the next picture may ask something else under the same number. */
+export function uiLookAsks(ls: string[], at: number): string {
+  for (let i = at + 1; /^\s+\S/.test(ls[i] ?? ''); i++) if (/^\s+asks \(/.test(ls[i] as string)) return (ls[i] as string).trim();
+  return '';
+}
+/** Does the owner's word stand on a line whose question is another one in the check now? */
+export function uiLookReused(check: string, look: string): boolean {
+  const now = uiQuestions(check);
+  return uiLookLines(readText(look) ?? '').some((x) => x.verdict === 'bad' && x.asks !== '' && /(?:^|;\s*)owner:[^:]*:/i.test(x.text) && now.some((q) => q.page === x.page && q.w === x.w && q.id === x.id && q.asks.trim() !== x.asks));
+}
+
 /** every answered line of a look file; `at` = its place in the lines of the text */
-export function uiLookLines(t: string): { page: string; w: string; id: string; verdict: string; text: string; at: number }[] {
+export function uiLookLines(t: string): { page: string; w: string; id: string; verdict: string; text: string; asks: string; at: number }[] {
   const out: ReturnType<typeof uiLookLines> = [];
   let page = '';
   let w = '';
-  for (const [at, l] of lines(t).entries()) {
+  const all = lines(t);
+  for (const [at, l] of all.entries()) {
     if (l.startsWith('## ')) {
       page = '';
       w = '';
@@ -845,7 +871,7 @@ export function uiLookLines(t: string): { page: string; w: string; id: string; v
       const verdict = rest.replace(/[ \t].*$/, '');
       let text = rest.replace(/^[^ \t]+[ \t]*/, '');
       text = text.replace(/^(—|--|-|:)[ \t]*/, '').replace(/[ \t]+$/, '');
-      if (verdict === 'ok' || verdict === 'fixed' || verdict === 'bad' || verdict === 'n/a') out.push({ page, w, id, verdict, text, at });
+      if (verdict === 'ok' || verdict === 'fixed' || verdict === 'bad' || verdict === 'n/a') out.push({ page, w, id, verdict, text, asks: uiLookAsks(all, at), at });
     }
   }
   return out;
@@ -906,7 +932,7 @@ export function uiLookState(checkout: string, pdir: string, p: string): LookStat
   if (!isFile(f)) return 'missing';
   const cap = uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture');
   if (cap === '' || uiFm(f, 'capture') !== cap) return 'stale';
-  if (uiFm(f, 'probes') !== uiProbeDigest(`${pdir}/${p}-UI-CHECK.md`)) return 'stale';
+  if (uiFm(f, 'probes') !== uiProbeDigest(`${pdir}/${p}-UI-CHECK.md`) || uiLookReused(`${pdir}/${p}-UI-CHECK.md`, f)) return 'stale';
   const want = new Set<string>();
   let n = 0;
   for (const k of uiLookKeys(checkout, pdir, p)) {
