@@ -1,7 +1,7 @@
 // The proofs of a phase (docs/plan-proof-before-merge.md, part 2): what a review found, the answers of
 // <P>-FINDINGS.md, and phaseProof, the one answer behind `gsdt-list <N>`, the saved page and the finish's words.
 import assert from 'node:assert/strict';
-import { isFile } from '../../src/common.ts';
+import { codeLines, isFile } from '../../src/common.ts';
 import { chmodSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 
 import path from 'node:path';
@@ -11,6 +11,7 @@ import { codeReviewRead, findingsCheck, findingsWith, planAnswerLines, unanswere
 import { reviewFindings, reviewRead } from '../../src/planner.ts';
 import { badRows, commitCode, shownCommand, unpublished, type PhaseProof } from '../../src/proof.ts';
 import { uiCodeState } from '../../src/ui.ts';
+import { planWords } from '../../src/foreman.ts';
 import { E, commitAll, fin, git, makeSide, phase, racer, runStep, tools, write, RACE_CONF } from './p7-helpers.ts';
 
 const review = (body: string): string => `---\nphase: 1\n---\n\n# Cross-AI Plan Review\n\n## Codex Review\n\n${body}\n`;
@@ -25,6 +26,10 @@ test('planAnswerLines: owner: holds only what the owner said; the text of a choi
   assert.equal(line('[first left out] No. Also: do it after all'), '- plan F1: fixed — task 1.1: a test (owner: "No", "do it after all")');
   assert.equal(line('[asked: Which way?] Fast [the choice says: no wait]. Also: but [really] small'), '- plan F1: fixed — task 1.1: a test (owner: "Fast", "but [really] small"; the choice says: "no wait")');
   assert.equal(planAnswerLines(f, a, [])[0], '- plan F1: fixed — task 1.1: a test');
+  // the owner's own brackets stay in the quote, also when they look like a label
+  const q = { id: 'q1', text: 'In?', findings: ['F1'], recommended: 1, options: [{ label: 'Yes', effect: 'a test' }] };
+  const [, words = ''] = planWords([{ q, a: { id: 'q1', choice: 0, words: 'keep [asked: x] and [the choice says: y]', at: '', from: 'chat' } }]);
+  assert.equal(line(words.replace(/^F1: /, '')), '- plan F1: fixed — task 1.1: a test (owner: "keep [asked: x] and [the choice says: y]")');
 });
 
 test('a plan review: findings, nothing found and unreadable are three answers', () => {
@@ -516,6 +521,68 @@ test('requirements that changed after the verification are not proved by it', (t
   write(path.join(f.w, `${pd}/01-SPEC.md`), SPEC.replace('zero is shown', 'zero is hidden'));
   commitAll(f.w, 'a new wish');
   assert.equal(f.json().asked.find((a) => a.id === 'R1')?.state, 'no proof');
+});
+
+test('a phase with no SPEC: a criterion of the roadmap that changed after the verification is not proved by it; a ticked box changes nothing', (t) => {
+  const long = 'the list shows every name of the catalog, also the very long ones that do not fit in one line of the phone, and it is';
+  const roadmap = (last: string, box = ' '): string => `# Roadmap\n\n- [${box}] **Phase 1: Catalog**\n\n### Phase 1: Catalog\n\n**Goal**: a catalog\n**Success Criteria**:\n  1. ${long} ${last}\n\n**Plans**: ${box === 'x' ? '1/1 plans complete' : 'TBD'}\n- [${box}] 01-01-PLAN.md\n`;
+  const f = whole(t, { [`${pd}/01-SPEC.md`]: null, '.planning/ROADMAP.md': roadmap('sorted'), [`${pd}/01-VERIFICATION.md`]: FULL[`${pd}/01-VERIFICATION.md`]!.replace('CAT-01', 'R1') });
+  f.answer();
+  const r1 = (): string | undefined => f.json().asked.find((a) => a.id === 'R1')?.state;
+  assert.equal(r1(), 'proved');
+  write(path.join(f.w, '.planning/ROADMAP.md'), roadmap('sorted', 'x'));
+  commitAll(f.w, 'ticked');
+  assert.equal(r1(), 'proved');
+  write(path.join(f.w, '.planning/ROADMAP.md'), roadmap('not sorted'));
+  assert.equal(r1(), 'no proof', 'not committed yet');
+  commitAll(f.w, 'a new wish');
+  assert.equal(r1(), 'no proof');
+});
+
+test('a phase with no SPEC: a box in the words of a criterion is no tick, and an empty SPEC that nobody touched is none', (t) => {
+  const roadmap = (box: string): string => `# Roadmap\n\n- [ ] **Phase 1: Catalog**\n\n### Phase 1: Catalog\n\n**Success Criteria**:\n  1. Export open items with the prefix [${box}] before the name\n`;
+  const f = whole(t, { [`${pd}/01-SPEC.md`]: '\n', '.planning/ROADMAP.md': roadmap(' '), [`${pd}/01-VERIFICATION.md`]: FULL[`${pd}/01-VERIFICATION.md`]!.replace('CAT-01', 'R1') });
+  f.answer();
+  const r1 = (): string | undefined => f.json().asked.find((a) => a.id === 'R1')?.state;
+  assert.equal(r1(), 'proved');
+  write(path.join(f.w, '.planning/ROADMAP.md'), roadmap('x'));
+  commitAll(f.w, 'the other prefix');
+  assert.equal(r1(), 'no proof');
+});
+
+test('a phase with no SPEC: nothing inside code is a tick, a heading or a plan line', (t) => {
+  const roadmap = (line: string, pad = '  '): string => `# Roadmap\n\n\`\`\`md\n### Phase 1: only an example\n\`\`\`\n\n- [ ] **Phase 1: Catalog**\n\n### Phase 1: Catalog\n\n**Success Criteria**:\n1. Export exactly this\n\n${pad}\`\`\`md\n${pad}# Open\n# Items\n${pad}${line}\n${pad}\`\`\`\n\n- [ ] 01-01-PLAN.md\n`;
+  const f = whole(t, { [`${pd}/01-SPEC.md`]: null, '.planning/ROADMAP.md': roadmap('- [ ] Invoice', ''), [`${pd}/01-VERIFICATION.md`]: FULL[`${pd}/01-VERIFICATION.md`]!.replace('CAT-01', 'R1') });
+  f.answer();
+  const r1 = (): string | undefined => f.json().asked.find((a) => a.id === 'R1')?.state;
+  const now = (r: string): string | undefined => { write(path.join(f.w, '.planning/ROADMAP.md'), r); return r1(); };
+  assert.equal(r1(), 'proved');
+  assert.equal(now(roadmap('- [ ] Invoice', '').replace('- [ ] 01-01', '- [x] 01-01').replace('- [ ] **Phase', '- [x] **Phase')), 'proved', 'a real tick');
+  assert.equal(now(roadmap('- [x] Invoice', '')), 'no proof');
+  assert.equal(now(roadmap('see 01-01-PLAN.md', '')), 'no proof');
+  assert.equal(now(roadmap('Status: open', '')), 'no proof');
+});
+
+test('a tick in an example of a list, in an indented one, and in one that nothing closes', () => {
+  const ls = (t: string): boolean[] => { const ls = t.split('\n'), r = codeLines(ls); return ls.map((_, i) => r.code[i] === true || (r.open >= 0 && i >= r.open)); };
+  const at = (t: string): boolean => ls(t)[t.split('\n').findIndex((l) => l.includes('[x]'))] === true;
+  for (const [t, code] of [
+    ['- [x] a', false], ['1. a\n   - [x] b', false], ['1. a\n    - [x] b', false], ['- a\n    - [x] b', false], ['- a\n\n  - b\n\n    - [x] c', false],
+    ['10. a\n\n    ```\n    - [x] b\n    ```', true], ['1. a\n\n        - [x] b', true], ['a\n\n    - [x] b', true], ['a\n\n\t- [x] b', true],
+    ['```\n- [x] b\n```', true], ['```\na\n```\n- [x] b', false], ['1. a\n   ```\n   b\n- [x] c', false], ['~~~\n```\n- [x] b\n~~~', true], ['```\n- [x] b', true], ['``` a`b\n- [x] b', false],
+  ] as const) assert.equal(at(t), code, JSON.stringify(t));
+});
+
+test('a code review with a fence\'s signs as text: the example under it is no finding of the page', (t) => {
+  const f = whole(t, { [`${pd}/01-REVIEW.md`]: code({ status: 'issues_found', total: 1, body: '### WR-01: No bound\n\nIt writes\n\n    ```\n\nand then\n\n```\n### WR-02: Example\n```\n' }) });
+  f.answer();
+  assert.deepEqual(f.json().problems, []);
+});
+
+test('an example number too big to count is no number: the page is made, and nothing else is proved by it', { timeout: 60_000 }, (t) => {
+  const row = (id: string): string => `| ${id} | SATISFIED |\n`;
+  const f = whole(t, { 'tests/a.test.ts': null, [`${pd}/01-SPEC.md`]: LONG_SPEC, [`${pd}/01-UAT.md`]: uatFile('pass'), [`${pd}/01-VERIFICATION.md`]: `${FULL[`${pd}/01-VERIFICATION.md`]}${row('EX-1')}${row('EX-9007199254740992')}${row('EX-2 to EX-9007199254740993')}` });
+  assert.equal(statesOf(f.json()), '1p 2n 3n 4n 5n 6n 7n 8n 9n');
 });
 
 test('a requirement the owner test failed stays failed, whatever the verification says', (t) => {

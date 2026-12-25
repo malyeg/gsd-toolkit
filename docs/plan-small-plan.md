@@ -1,7 +1,7 @@
 # Plan: a small plan for a small phase
 
 2026-12-25. For `gsdt-plan` ([three readers](plan-planner-readers.md)). Roadmap number 22.
-Branch `task/small-plan`. The replan is done, the first plan is open. Not merged, not released.
+The replan is done, on main, not released. The first plan is open.
 
 ## The cause, from the records
 

@@ -13,7 +13,7 @@
 //  - `pages:` entries are split on commas and blanks (no globbing);
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
-import { inspectReview, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
+import { inspectReview, ownersWord, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -44,7 +44,10 @@ import {
   uiReviewProblem,
   uiLayoutState,
   uiLayoutTemplate,
-  uiLookAnswers,
+  uiLookLast,
+  awkEq,
+  uiLookReused,
+  uiQuestions,
   uiLookKeys,
   uiProbeDigest,
   uiLookState,
@@ -785,20 +788,15 @@ function run(argv: string[]): number {
     }
     const cap = uiFm(CHECK_MD, 'capture');
     const probes = uiProbeDigest(CHECK_MD);
-    if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap && uiFm(LOOK_MD, 'probes') === probes) {
+    if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap && uiFm(LOOK_MD, 'probes') === probes && !uiLookReused(CHECK_MD, LOOK_MD)) {
       echo(`• ${rel(LOOK_MD)} is for this capture (${cap}) — state: ${uiLookState(repoDir, PD, P)}`);
       return 0;
     }
-    const old = uiLookAnswers(LOOK_MD);
-    const was = (k: string): string => {
-      for (const l of old) {
-        const f = l.split('|');
-        if (`${f[0]}|${f[1]}|${f[2]}` === k) {
-          const t = f.slice(4).join('|');
-          return `${f[3]} — ${t}`;
-        }
-      }
-      return '';
+    const old = uiLookLast(isFile(LOOK_MD) ? readFileSync(LOOK_MD, 'utf8') : '');
+    /** the answer to the line before; under a number that asks something else now it is no answer to this, and the owner's word has to say what it was about */
+    const was = (k: string, asks = ''): string => {
+      const x = old.find((l) => `${l.page}|${l.w}|${l.id}` === k);
+      return x === undefined || (asks !== '' && x.asks !== asks.trim() && (x.asks !== '' || ownersWord(x.text))) ? '' : `${x.verdict} — ${x.text}`;
     };
     const shotsBase = path.basename(SHOTS_DIR);
     const rules = uiRules(repoDir);
@@ -809,28 +807,16 @@ function run(argv: string[]): number {
     t += `An answer needs its text. \`bad\` keeps the step open. Run \`gsdt-ui repair ${N}\`\nbefore changing anything, then fix the page, \`gsdt-ui check ${N}\` and \`gsdt-ui look ${N}\`.\nA bad line this phase did not cause can end with \`; outside: <why>; to-do: <where>\`. Keep the \`## \` and \`- R1:\` parts as they are.\n\n`;
     t += '## Rules\n\n';
     for (const r of rules) t += `${r.replace(/^(R[0-9]+)\|/, '$1 — ')}\n`;
-    const questions = uiCheckList(CHECK_MD, 'Questions').map((l) => l.split(' | '));
+    const questions = uiQuestions(CHECK_MD);
     /** the question lines of one picture or walk (`key` = a page or a job id) */
     const asked = (key: string, w: string): string => {
       let o = '';
       for (const q of questions) {
-        if (q[1] !== key || q[2] !== w) continue;
-        const tx = q.slice(4).join(' | ');
-        // `IFS=$'\t' read -r q qc qt`: tabs collapse, the last name keeps the rest
-        let rest = `${q[0] ?? ''}\t${q[3] ?? ''}\t${tx}`.replace(/^\t+/, '');
-        const take = (): string => {
-          const i = rest.indexOf('\t');
-          const v = i < 0 ? rest : rest.slice(0, i);
-          rest = i < 0 ? '' : rest.slice(i).replace(/^\t+/, '');
-          return v;
-        };
-        const qid = take();
-        const qc = take();
-        const qt = rest.replace(/\t+$/, '');
-        o += `- ${qid}: \n`;
-        const w0 = was(`${key}|${w}|${qid}`);
+        if (!awkEq(q.page, key) || !awkEq(q.w, w)) continue;
+        o += `- ${q.id}: \n`;
+        const w0 = was(`${key}|${w}|${q.id}`, q.asks);
         if (w0 !== '') o += `  was: ${w0}\n`;
-        o += `  asks (${qc}): ${qt}\n`;
+        o += `  ${q.asks}\n`;
       }
       return o;
     };

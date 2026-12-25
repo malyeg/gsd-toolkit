@@ -1041,7 +1041,8 @@ test('gsdt-plan: a signal ends every reader and closes the record', { skip: proc
   assert.deepEqual(KINDS.map((k) => alive(w, k)), [true, true, true]);
   done.child.kill('SIGTERM');
   assert.equal(await done.code, 130);
-  await new Promise((r) => setTimeout(r, 200));
+  // killed at once, but a busy machine may need a moment to clear them away
+  for (let i = 0; i < 100 && KINDS.some((k) => alive(w, k)); i++) await new Promise((r) => setTimeout(r, 50));
   assert.deepEqual(KINDS.map((k) => alive(w, k)), [false, false, false]);
   assert.equal(JSON.parse(readFileSync(w.rec, 'utf8')).outcome, 'stopped');
   assert.equal(clean(w), '');

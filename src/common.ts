@@ -182,6 +182,52 @@ export function pendingTodos(root: string): { files: number; boxes: number } {
 
 /** CRLF → LF (Git for Windows checks repo text out with CRLF; every reader of repo text sees LF). */
 export const lf = (t: string): string => (t.includes('\r\n') ? t.replace(/\r\n/g, '\n') : t);
+/**
+ * Which lines of a Markdown text are code: a fence with both its ends, or an indented block. By Markdown's rules: a fence has
+ * at most 3 spaces before it, counted from the text of the list item it stands in; it ends at the same sign, at least as
+ * long, with nothing behind it, or with its list item. `open` = the line of a fence that nothing closes (-1 = none): what
+ * comes after it is not marked, so that nothing is hidden; who needs to be sure has to ask for it.
+ */
+export function codeLines(ls: string[]): { code: boolean[]; open: number } {
+  const flat = ls.map((l) => {
+    for (let i = l.indexOf('\t'); i >= 0; i = l.indexOf('\t')) l = `${l.slice(0, i)}${' '.repeat(4 - (i % 4))}${l.slice(i + 1)}`;
+    return l.trimEnd();
+  });
+  const code = ls.map(() => false), lists: number[] = [], pad = (l: string): number => l.length - l.trimStart().length;
+  let open = -1, para = false; // para: a line four spaces in goes on with the text before it
+  for (let i = 0; i < flat.length; i++) {
+    const l = flat[i] as string;
+    if (l === '') {
+      para = false;
+      continue;
+    }
+    let at = pad(l);
+    while (at < (lists.at(-1) ?? 0)) lists.pop();
+    if (at - (lists.at(-1) ?? 0) >= 4) {
+      code[i] = !para;
+      continue;
+    }
+    for (let m; !/^([-*_])(?: *\1){2,}$/.test(l.slice(at)) && (m = /^(?:[-*+]|\d{1,9}[.)])(?= |$)( *)/.exec(l.slice(at))) !== null;) {
+      const gap = (m[1] as string).length;
+      lists.push(at + m[0].length - gap + (gap > 4 || gap === 0 ? 1 : gap));
+      at += m[0].length;
+    }
+    const [, mark = '', info = ''] = /^(`{3,}|~{3,})(.*)$/.exec(l.slice(at)) ?? [], from = lists.at(-1) ?? 0;
+    para = !/^#{1,6}(?: |$)/.test(l.slice(at));
+    if (mark === '' || (mark.startsWith('`') && info.includes('`'))) continue;
+    const ends = (x: string): boolean => pad(x) - from < 4 && x.trim().length >= mark.length && [...x.trim()].every((c) => c === mark[0]);
+    const end = flat.findIndex((x, k) => k > i && x !== '' && (pad(x) < from || ends(x)));
+    if (end < 0) {
+      if (open < 0) open = i;
+      continue;
+    }
+    const last = pad(flat[end] as string) < from ? end - 1 : end;
+    code.fill(true, i, last + 1);
+    para = false;
+    i = last;
+  }
+  return { code, open };
+}
 /** The line ending a file mostly uses: CRLF only when it has more CRLF lines than bare LF lines. */
 export function eolOf(text: string): '\r\n' | '\n' {
   const all = (text.match(/\n/g) ?? []).length;

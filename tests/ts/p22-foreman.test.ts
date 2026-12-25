@@ -3,15 +3,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, childrenOf, endProcs, parsePs, parseStat, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
-import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir, waiting, questionText } from '../../src/questions.ts';
-import type { Answer, Question } from '../../src/questions.ts';
-import type { Given } from '../../src/foreman-limits.ts';
+import { aboutHash, answerQuestion, answersOf, closeSet, openSet, ownEdit, saveQuestions, stateDir, waiting, questionText } from '../../src/questions.ts';
+import type { Ask } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { browses, EARLY, LATE, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, lastLeaves, findingsProblem } from '../../src/foreman.ts';
+import { browses, EARLY, LATE, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
+import { findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
+import type { Finding } from '../../src/foreman-leave.ts';
+import { findingsAnswers } from '../../src/findings.ts';
+import { uiLookState } from '../../src/ui.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -620,6 +625,21 @@ test('the plans change in the last moment before the job starts: it does not sta
   }
 });
 
+test('what an answer is about changes in the last moment before the job starts: it does not start', { skip: !POSIX }, async () => {
+  const b = bench('require("fs").writeFileSync("ran","")', { holdMs: 1000 });
+  try {
+    const pd = `${b.root}/pd`, over = ['dir:sketches'];
+    mkdirSync(`${pd}/sketches`, { recursive: true });
+    writeFileSync(`${pd}/sketches/a.png`, 'a');
+    await startJob(b.dir, { ...b.ask, pd, about: aboutHash(pd), holds: [{ pd, over, about: aboutHash(pd, over) }] });
+    writeFileSync(`${pd}/sketches/a.png`, 'b');
+    assert.equal((await waitJob(b.dir)).how, 'moved');
+    assert.throws(() => readFileSync(`${b.root}/wt/ran`));
+  } finally {
+    b.end();
+  }
+});
+
 test('an orphan is found from its first moment on, at whatever part of a second it started', { skip: !POSIX }, async () => {
   const root = tmp(), pids: number[] = [], missed: number[] = [];
   try {
@@ -749,7 +769,7 @@ test('ownerFilesChanged: a removed agreement, an old decline under a subheading 
     const text = (sha: string, more = ''): string => `# Findings\n\n## Code review — ${sha}\n### Deferred\n- code WR-01: declined — owner: "later"\n${more}`;
     writeFileSync(f, text('aaaaaaa'));
     const before = ownerFiles(root);
-    assert.deepEqual(ownerFilesChanged(before, ownerFiles(root, [], [])), [], 'nobody touched it');
+    assert.deepEqual(ownerFilesChanged(before, ownerFiles(root)), [], 'nobody touched it');
     writeFileSync(f, text('bbbbbbb'));
     assert.equal(ownerFilesChanged(before, ownerFiles(root)).length, 1, 'the same words for another review');
     writeFileSync(f, text('aaaaaaa'));
@@ -760,14 +780,330 @@ test('ownerFilesChanged: a removed agreement, an old decline under a subheading 
   }
 });
 
-test('lastLeaves: a later choice to mend a finding takes its leave back; the order of the files says nothing', () => {
-  const q = (id: string): Question => ({ id, text: 'WR-01?', recommended: 1, options: [{ label: 'Leave it', effect: 'it stays', records: 'leave:WR-01' }, { label: 'Mend it', effect: 'a job' }] });
-  const a = (id: string, choice: number, at: string): Answer => ({ id, choice, words: choice === 1 ? 'Leave it' : 'Mend it', at, from: 'chat' });
-  const first = { q: q('q1'), a: a('q1', 1, '2026-12-24T10:00:00Z') }, later = { q: q('q2'), a: a('q2', 2, '2026-12-24T11:00:00Z') };
-  assert.deepEqual(lastLeaves([first]), [{ id: 'q1', key: 'WR-01', words: 'Leave it' }]);
-  assert.deepEqual(lastLeaves([first, later]), []);
-  assert.deepEqual(lastLeaves([later, first]), []);
-  assert.equal(lastLeaves([first, { q: q('q2'), a: null }]).length, 1, 'no answer yet takes nothing back');
+// ── "leave it as it is" (src/foreman-leave.ts) ──
+/** a phase folder in a repo of its own */
+function leaves(): { top: string; pd: string; put: (f: string, t: string) => void; get: (f: string) => string; save: () => void; end: () => void } {
+  const top = tmp(), pd = `${top}/.planning/phases/01-x`;
+  mkdirSync(pd, { recursive: true });
+  spawnSync('git', ['init', '-q', top]);
+  return {
+    top, pd, put: (f, t) => writeFileSync(`${pd}/01-${f}`, t), get: (f) => readFileSync(`${pd}/01-${f}`, 'utf8'),
+    save: () => { spawnSync('sh', ['-c', 'git add -A && git -c user.name=t -c user.email=t@example.invalid commit -qm x'], { cwd: top }); },
+    end: () => rmSync(top, { recursive: true, force: true }),
+  };
+}
+const ROW = 'UX-1 | high | Visits | open the list | seen twice | no date column | add one | open | -';
+const SEEN = '---\ncapture: c1\n---\n\n## /visits at 375px\n\n- R3: ok — fine\n- R4: bad — the list jumps\n  was: ok — it stood still\n\n## /visits at 1440px\n\n- R4: bad — the list jumps\n';
+const HIS = { id: '1-job-2-ab', words: 'Leave it' };
+
+test('findFinding: one finding with its own text; none, two or a file that is not committed is said', () => {
+  const w = leaves();
+  try {
+    w.put('UX-AUDIT.md', `# Audit\n\n## Findings\n\n${ROW}\nUX-2 | low | a | b | c | d | e | fixed | tried again\nUX-3 | low | a | b\nUX-4 | low | a | b | c | d | e | open | -\nUX-4 | low | a | b | c | d | e | open | -\n`);
+    w.put('UI-LOOK.md', SEEN);
+    w.put('REVIEW.md', '# Review\n\n### WR-01: a slow loop\n\n```sh\n# not a heading\n```\n**Fix:** one query\n\n### IN-02: a name\n\n---\n\n_Reviewed: today_\n_Depth: standard_\n');
+    const find = (key: string, step = 'ux-audit'): string => { const f = findFinding(w.pd, '01', key, step); return typeof f === 'string' ? `no: ${f}` : `${f.file} ${f.key}: ${f.text}`; };
+    assert.match(find('UX-1'), /^01-UX-AUDIT\.md UX-1: UX-1 \(high\), Visits: no date column\nsteps: open the list\nevidence: seen twice\nremedy: add one$/);
+    assert.match(find('UX-2'), /no: .*fixed already/);
+    assert.match(find('UX-3'), /no: .*4 cells and not 9/);
+    assert.match(find('UX-4'), /no: .*2 findings with the number UX-4/);
+    assert.match(find('UX-9'), /no: .*no finding UX-9/);
+    assert.match(find('R4', 'ui-look'), /no: .*leave:R4 \/visits 375 or leave:R4 \/visits 1440/);
+    assert.equal(find('R4 /visits 1440px'), '01-UI-LOOK.md R4 /visits 1440: /visits at 1440px, R4: the list jumps');
+    assert.match(find('R3 /visits 375'), /no: .*no bad line/);
+    assert.match(find('UX-1', 'design-validate'), /no: 01-DESIGN-REVIEW\.md has no finding/, 'another step works on another file');
+    assert.match(find('WR-01', 'code-review'), /no: .*not committed/);
+    w.save();
+    assert.equal(find('WR-01', 'code-review'), '01-REVIEW.md WR-01: ### WR-01: a slow loop\n\n```sh\n# not a heading\n```\n**Fix:** one query');
+    assert.equal(find('IN-02', 'verifier'), '01-REVIEW.md IN-02: ### IN-02: a name', 'the foot belongs to the review');
+    // what the owner reads is what the answer hangs on: the text, and not the state
+    const at = (): string => aboutHash(w.pd, ['01-UX-AUDIT.md#UX-1']), was = at();
+    w.put('UX-AUDIT.md', `## Findings\n\n${ROW.replace('open | -', 'accepted | owner: x: fine')}\n`);
+    assert.equal(at(), was);
+    w.put('UX-AUDIT.md', `## Findings\n\n${ROW.replace('add one', 'add two')}\n`);
+    assert.notEqual(at(), was);
+  } finally {
+    w.end();
+  }
+});
+
+test('leaveIt and takeBack: the line of this finding and nothing else, once however often it is called; another text is left alone', () => {
+  const w = leaves();
+  try {
+    const f = (key: string): Finding => { const x = findFinding(w.pd, '01', key, /^WR/.test(key) ? 'code-review' : 'ux-audit'); assert.ok(typeof x !== 'string', String(x)); return x; };
+    w.put('UX-AUDIT.md', `## Findings\r\n\r\n${ROW}\r\n`);
+    w.put('UI-LOOK.md', SEEN);
+    w.put('REVIEW.md', '### WR-01: a slow loop\n\n### WR-02: a name\n');
+    w.save();
+    for (const key of ['UX-1', 'R4 /visits 1440', 'WR-01']) for (let i = 0; i < 2; i++) assert.ok(leaveIt(w.pd, '01', f(key), HIS));
+    assert.equal(w.get('UX-AUDIT.md'), `## Findings\r\n\r\n${ROW.replace('open | -', 'accepted | owner: the owner (1-job-2-ab): Leave it')}\r\n`, 'the line ends stay');
+    assert.equal(w.get('UI-LOOK.md'), SEEN.replace(/the list jumps\n$/, 'the list jumps; owner: the owner (1-job-2-ab): Leave it\n'));
+    assert.match(w.get('FINDINGS.md'), /^## Code review — [0-9a-f]{7,}\n\n- code WR-01: declined — owner: "Leave it"\n$/m);
+    // what a job wrote about the others stays, and so do older reviews
+    const all = `## Code review — aaaaaaa\n- code WR-01: declined — owner: "older"\n\n${w.get('FINDINGS.md').replace(/^[\s\S]*?(?=## )/, '')}- code WR-02: fixed — 1234567\n`;
+    w.put('FINDINGS.md', all);
+    for (const key of ['UX-1', 'R4 /visits 1440', 'WR-01']) for (let i = 0; i < 2; i++) assert.ok(takeBack(w.pd, '01', f(key)));
+    assert.equal(w.get('UX-AUDIT.md'), `## Findings\r\n\r\n${ROW}\r\n`);
+    assert.equal(w.get('UI-LOOK.md'), SEEN);
+    assert.equal(w.get('FINDINGS.md'), all.replace('- code WR-01: declined — owner: "Leave it"\n', ''));
+    // the finding of the question is another one now
+    const old = f('UX-1');
+    w.put('UX-AUDIT.md', `## Findings\n\n${ROW.replace('no date column', 'the total is wrong')}\n`);
+    for (const x of [leaveIt(w.pd, '01', old, HIS), takeBack(w.pd, '01', old)]) assert.equal(x, null);
+    assert.doesNotMatch(w.get('UX-AUDIT.md'), /owner/);
+    // nor may what gsdt-ui look keeps of it bring the word back
+    w.put('UI-LOOK.md', SEEN.replace('was: ok — it stood still', 'was: bad — the list jumps; owner: the owner (x): Leave it'));
+    takeBack(w.pd, '01', f('R4 /visits 375'));
+    assert.doesNotMatch(w.get('UI-LOOK.md'), /owner:/);
+  } finally {
+    w.end();
+  }
+});
+
+test('a finding of the code review is read whole: a heading in an example is none, and only the known foot is cut', () => {
+  const w = leaves();
+  try {
+    const text = (why: string, more = ''): string => { w.put('REVIEW.md', `# Review\n\n### WR-01: the reader\n\n${why}${more}`); w.save(); const f = findFinding(w.pd, '01', 'WR-01', 'code-review'); return typeof f === 'string' ? f : f.text; };
+    const shown = (after: string): string => `\`\`\`\`md\n### WR-02: Example\n\`\`\`\n# more\n\`\`\`\`\n\n${after}\n`;
+    assert.match(text(shown('Previews only.')), /Previews only\.$/);
+    assert.notEqual(text(shown('Previews only.')), text(shown('Saved documents too.')));
+    assert.match(findFinding(w.pd, '01', 'WR-02', 'code-review') as string, /no finding/);
+    assert.match(text('It loops.\n', '\n---\n\n_Only on phones._\n'), /_Only on phones\._$/);
+    assert.match(text('It loops.\n', '\n---\n\n_Reviewed: today_\n_Reviewer: Claude (gsd-code-reviewer)_\n_Depth: deep_\n'), /It loops\.$/);
+    // a fence that nothing closes hides no finding; where the one that opened it ends nobody can say, so all after it belongs to it
+    assert.match(text('```js\nx\n', '\n### WR-02: two\n'), /```js\nx\n\n### WR-02: two$/);
+    assert.equal(typeof findFinding(w.pd, '01', 'WR-02', 'code-review'), 'object');
+    // what Markdown takes for a fence, and what only looks like one
+    const example = '```\n### WR-02: Example\n```\n\n';
+    for (const [before, odd] of [['four spaces are text', '    ```\n\n'], ['so is a tab', '\t```\n\n'], ['a list has its own', '- Fix:\n\n  ```sh\n  x\n  ```\n\n'], ['a sign inside', '~~~\n```\n~~~\n\n'], ['no end with words behind it', '```md\n``` no\n# x\n```\n\n'], ['no end four spaces in', '```md\n    ```\n# x\n```\n\n'], ['a list ends its own', '- Fix:\n  ```sh\n  x\n\n']]) {
+      assert.match(text(`${odd}${example}Previews only.`), /Previews only\.$/, before);
+      assert.match(findFinding(w.pd, '01', 'WR-02', 'code-review') as string, /no finding/, before);
+    }
+  } finally {
+    w.end();
+  }
+});
+
+test('a question of the check is part of the finding: the same number that asks something else is another one', () => {
+  const w = leaves();
+  try {
+    const asks = (q: string): string => `  asks (C2): clipped: ${q}\n`, his = '; owner: the owner (1-job-2-ab): Leave it';
+    const look = (cap: string, line: string, q: string): string => `---\ncapture: ${cap}\n---\n\n## /cart at 375px\n\n- Q1: ${line}\n${asks(q)}`;
+    const bad = 'bad — confirmed in the picture';
+    w.put('UI-LOOK.md', look('c1', bad, 'the description'));
+    const f = findFinding(w.pd, '01', 'Q1', 'ui-look') as Finding;
+    assert.match(f.text, /clipped: the description/);
+    assert.ok(leaveIt(w.pd, '01', f, HIS));
+    const left = w.get('UI-LOOK.md'), before = ownerFiles(w.top);
+    assert.equal(left, look('c1', bad + his, 'the description'));
+    const caught = (t: string): boolean => { w.put('UI-LOOK.md', t); return ownerFilesChanged(before, ownerFiles(w.top)).length > 0; };
+    assert.equal(caught(look('c2', bad + his, 'the description')), false, 'the same question in new pictures');
+    assert.equal(caught(look('c2', bad + his, 'the total')), true);
+    // the whole old look brought back for the new check
+    w.put('UI-LOOK.md', left);
+    w.put('UI-CHECK.md', '---\nstatus: passed\ncapture: c1\n---\n\n## Shots\n\n- /cart | 375 | a.png\n\n## Questions\n\n- Q1 | /cart | 375 | C2 | clipped: the description\n');
+    assert.notEqual(uiLookState(w.top, w.pd, '01'), 'stale');
+    w.put('UI-CHECK.md', '---\nstatus: passed\ncapture: c1\n---\n\n## Shots\n\n- /cart | 375 | a.png\n\n## Questions\n\n- Q1 | /cart | 375 | C2 | clipped: the total\n');
+    assert.equal(uiLookState(w.top, w.pd, '01'), 'stale');
+  } finally {
+    w.end();
+  }
+});
+
+/** what somebody else does to the files in the middle of a write: after the first look at `file`, or once the new text lies beside it */
+function meanwhile(when: 'read' | 'write', file: string, change: () => void, run: () => void): void {
+  const real = { read: fs.readFileSync, write: fs.writeFileSync };
+  let done = false;
+  const now = (hit: boolean): void => { if (hit && !done) { done = true; change(); } };
+  if (when === 'read') fs.readFileSync = ((...a: Parameters<typeof real.read>) => { const t = real.read(...a); now(a[0] === file); return t; }) as typeof real.read;
+  else fs.writeFileSync = ((...a: Parameters<typeof real.write>) => { real.write(...a); now(String(a[0]).includes('.gsdt-foreman-leave-')); }) as typeof real.write;
+  syncBuiltinESMExports();
+  try {
+    run();
+  } finally {
+    [fs.readFileSync, fs.writeFileSync] = [real.read, real.write];
+    syncBuiltinESMExports();
+  }
+  assert.ok(done, 'it happened in the middle');
+}
+
+test('leaveIt: another finding that comes in the middle never gets the word, and nothing that somebody else writes meanwhile is lost', () => {
+  const w = leaves();
+  try {
+    const file = `${w.pd}/01-UX-AUDIT.md`, real = fs.writeFileSync;
+    const other = `## Findings\n\n${ROW.replace('no date column', 'the total is wrong')}\n`, more = `## Findings\n\n${ROW}\n${ROW.replace('UX-1', 'UX-2')}\n`;
+    for (const when of ['read', 'write'] as const) {
+      w.put('UX-AUDIT.md', `## Findings\n\n${ROW}\n`);
+      const f = findFinding(w.pd, '01', 'UX-1', 'ux-audit') as Finding;
+      meanwhile(when, file, () => real(file, other), () => assert.equal(leaveIt(w.pd, '01', f, HIS), null, when));
+      assert.equal(w.get('UX-AUDIT.md'), other, when);
+      w.put('UX-AUDIT.md', `## Findings\n\n${ROW}\n`);
+      meanwhile(when, file, () => real(file, more), () => assert.ok(leaveIt(w.pd, '01', f, HIS), when));
+      assert.equal(w.get('UX-AUDIT.md'), more.replace('open | -', 'accepted | owner: the owner (1-job-2-ab): Leave it'), when);
+    }
+    // the same for the findings file
+    w.put('REVIEW.md', '### WR-01: a slow loop\n');
+    w.put('FINDINGS.md', '# Findings\n');
+    w.save();
+    const f = findFinding(w.pd, '01', 'WR-01', 'code-review') as Finding;
+    meanwhile('write', '', () => real(`${w.pd}/01-FINDINGS.md`, '# Findings\n\n## Plan review — aaaaaaa\n\n- plan F1: wrong — it is there\n'), () => assert.ok(leaveIt(w.pd, '01', f, HIS)));
+    assert.match(w.get('FINDINGS.md'), /plan F1: wrong[\s\S]*code WR-01: declined/);
+    assert.deepEqual(readdirSync(w.pd).filter((x) => x.startsWith('.')), [], 'nothing half is left');
+  } finally {
+    w.end();
+  }
+});
+
+test('the owner\'s word on a question that nobody can name counts for none, and is not asked for', () => {
+  const w = leaves();
+  try {
+    const his = '; owner: the owner (1-job-2-ab): Leave it', look = (...l: string[]): string => `---\ncapture: c1\n---\n\n## /cart at 375px\n\n${l.join('\n')}\n`;
+    const check = (q: string): void => w.put('UI-CHECK.md', `---\nstatus: passed\ncapture: c1\n---\n\n## Shots\n\n- /cart | 375 | a.png\n\n## Questions\n\n${q}\n`), total = '- Q1 | /cart | 375 | C2 | clipped: the total';
+    const state = (): string => uiLookState(w.top, w.pd, '01');
+    // a blank line between them: the question still belongs to its line
+    w.put('UI-LOOK.md', look('- Q1: bad — cut off', '', '  asks (C2): clipped: the description', '- Q2: ', '  asks (C2): clipped: a name'));
+    const f = findFinding(w.pd, '01', 'Q1', 'ui-look') as Finding;
+    assert.match(f.text, /clipped: the description$/);
+    assert.ok(leaveIt(w.pd, '01', f, HIS));
+    check(total);
+    assert.equal(state(), 'stale');
+    check(total.replace('the total', 'the description'));
+    assert.notEqual(state(), 'stale');
+    // none under it, or only the one of the next line
+    for (const l of [['- Q1: bad — cut off'], ['- Q1: bad — cut off', '- Q2: ', '  asks (C2): clipped: the total']]) {
+      w.put('UI-LOOK.md', look(...l));
+      assert.match(findFinding(w.pd, '01', 'Q1', 'ui-look') as string, /does not say what is asked/);
+      w.put('UI-LOOK.md', look(...l).replace('cut off', `cut off${his}`));
+      check(total);
+      assert.equal(state(), 'stale');
+      check('- none');
+      assert.notEqual(state(), 'stale', 'the check asks nothing there now');
+    }
+    // what is wrong goes on in the next line, where no reader looks: the owner would not read it either
+    w.put('UI-LOOK.md', look('- R4: bad — the list jumps', '  and the total is wrong'));
+    assert.match(findFinding(w.pd, '01', 'R4', 'ui-look') as string, /in one line/);
+  } finally {
+    w.end();
+  }
+});
+
+test('takeBack: a heading that the look\'s reader takes is one here too, however it is spaced', () => {
+  const w = leaves();
+  try {
+    for (const head of ['## /cart  at 375px', '##\t/cart at\t375px', '## /cart at 375px  ']) {
+      const text = `${head}\n\n- R4: bad — the list jumps\n`;
+      w.put('UI-LOOK.md', text);
+      const f = findFinding(w.pd, '01', 'R4', 'ui-look');
+      if (typeof f === 'string') { assert.match(f, /no bad line/); continue; }
+      assert.ok(leaveIt(w.pd, '01', f, HIS));
+      assert.match(w.get('UI-LOOK.md'), /owner:/);
+      assert.ok(takeBack(w.pd, '01', f));
+      assert.equal(w.get('UI-LOOK.md'), text, head);
+    }
+  } finally {
+    w.end();
+  }
+});
+
+test('takeBack: no older copy of the same finding at that place keeps the owner\'s word; another finding does', () => {
+  const w = leaves();
+  try {
+    const his = '; owner: the owner (1-job-2-ab): Leave it', place = (w1: string, ...l: string[]): string => `## /visits at ${w1}px\n\n${l.join('\n')}\n\n`;
+    const text = (word: string): string => place('375', `- R4: bad — the list jumps${word}`, `- R5: bad — too small${his}`, '- R4: bad — the list jumps', `  was: bad — the list jumps${word}`, `  was: bad — it was red${his}`) + place('1440', `- R4: bad — the list jumps${his}`);
+    w.put('UI-LOOK.md', text(his));
+    assert.ok(takeBack(w.pd, '01', findFinding(w.pd, '01', 'R4 /visits 375', 'ui-look') as Finding));
+    assert.equal(w.get('UI-LOOK.md'), text(''));
+  } finally {
+    w.end();
+  }
+});
+
+test('the text the owner reads is the text the answer is about, also when the file changes while the question is saved', () => {
+  const w = leaves(), env = { ...process.env, XDG_CONFIG_HOME: `${w.top}/config` };
+  try {
+    w.put('UX-AUDIT.md', `## Findings\n\n${ROW}\n`);
+    const f = findFinding(w.pd, '01', 'UX-1', 'ux-audit') as Finding;
+    w.put('UX-AUDIT.md', `## Findings\n\n${ROW.replace('no date column', 'the total is wrong')}\n`);
+    const set = saveQuestions({ dir: stateDir(w.top, '1', env), project: 'x', top: w.top, pd: w.pd, phase: '1', step: 'job-1', commit: '', over: ['01-UX-AUDIT.md#UX-1'], ask: [{ text: 'q', shows: f.text, recommended: 1, options: [{ label: 'Leave it', effect: 'e', records: 'leave:UX-1' }] }] });
+    assert.deepEqual(waiting(env), []);
+    assert.equal(answerQuestion(set.id, '1', 'chat', env).ok, false);
+  } finally {
+    w.end();
+  }
+});
+
+test('a question about the whole file goes on after the foreman\'s own edit of it, from any state, and after nobody else\'s', () => {
+  const w = leaves(), env = { ...process.env, XDG_CONFIG_HOME: `${w.top}/config` }, dir = stateDir(w.top, '1', env);
+  try {
+    const at = (state: string): string => `## Findings\n\n${ROW.replace('open | -', state)}\n`, note = (name: string, half: string): void => ownEdit(dir, name, half);
+    const ask = (): string => saveQuestions({ dir, project: 'x', top: w.top, pd: w.pd, phase: '1', step: 'job-1', commit: '', over: ['01-UX-AUDIT.md'], ask: [{ text: 'q', recommended: 1, options: [{ label: 'Go on', effect: 'e' }] }] }).id;
+    const open = (): string[] => waiting(env).map((x) => x.id);
+    for (const state of ['open | -', 'later | outside: phase 2; to-do: docs/todo.md', 'open | tried twice']) {
+      w.put('UX-AUDIT.md', at(state));
+      const id = ask(), f = findFinding(w.pd, '01', 'UX-1', 'ux-audit') as Finding;
+      assert.ok(leaveIt(w.pd, '01', f, HIS, note));
+      assert.ok(open().includes(id), state);
+      assert.ok(takeBack(w.pd, '01', f, note));
+      assert.ok(open().includes(id), `${state}, and taken back`);
+      const now = w.get('UX-AUDIT.md');
+      w.put('UX-AUDIT.md', now.replace('open | -', 'accepted | owner: somebody: Leave it'));
+      assert.ok(!open().includes(id), 'the same by somebody else');
+      w.put('UX-AUDIT.md', now.replace('open | -', 'fixed | seen'));
+      assert.ok(leaveIt(w.pd, '01', f, HIS, note) === null && !open().includes(id));
+      closeSet(dir, id, 'used');
+    }
+  } finally {
+    w.end();
+  }
+});
+
+test('a review commit is named with 7 signs or more, whatever git is set to', () => {
+  const w = leaves();
+  try {
+    spawnSync('git', ['config', 'core.abbrev', '5'], { cwd: w.top });
+    w.put('REVIEW.md', '### WR-01: a slow loop\n');
+    w.save();
+    assert.ok(leaveIt(w.pd, '01', findFinding(w.pd, '01', 'WR-01', 'code-review') as Finding, HIS));
+    const sha = spawnSync('git', ['log', '-1', '--format=%H'], { cwd: w.top, encoding: 'utf8' }).stdout.trim();
+    assert.deepEqual(findingsAnswers('code', sha, w.get('FINDINGS.md')).map((a) => a.id), ['WR-01']);
+  } finally {
+    w.end();
+  }
+});
+
+test('leaveProblem: one finding in a question, nothing else in it, and words that the readers take for the owner\'s', () => {
+  const w = leaves();
+  try {
+    w.put('UX-AUDIT.md', `## Findings\n\n${ROW}\n${ROW.replace('UX-1', 'UX-2')}\n`);
+    const ask = (...o: [string, string?][]): Ask[] => [{ text: 'q', recommended: 1, options: o.map(([label, records]) => ({ label, effect: 'e', ...(records === undefined ? {} : { records }) })) }];
+    const no = (a: Ask[]): string => leaveProblem(a, w.pd, '01', 'ux-audit');
+    assert.equal(no(ask(['Leave it', 'leave:UX-1'], ['Mend it'])), '');
+    assert.equal(no(ask(['Go on', 'repair_round'], ['No'])), '');
+    assert.match(no(ask(['Leave it', 'leave:UX-1'], ['The other', 'leave:UX-2'])), /one question for each finding/);
+    assert.match(no(ask(['Leave it', 'leave:UX-1'], ['Go on', 'repair_round'])), /records something else too/);
+    for (const label of ['Yes', 'OK', 'a | b']) assert.match(no(ask([label, 'leave:UX-1'])), /name the choice by what it does/, label);
+    assert.match(no(ask(['Leave it', 'leave:UX-7'])), /no finding UX-7/);
+    assert.equal(recordsProblem(ask(['Leave it', 'leave:R4 /visits 375']), 'ui-look'), '');
+  } finally {
+    w.end();
+  }
+});
+
+test('ownerFiles: the owner\'s word on a look stays with its screen; an old one under it is no new one, and "Owner:" on a screen is none', () => {
+  const w = leaves();
+  try {
+    const his = '; owner: the owner (1-job-2-ab): Leave it', left = SEEN.replace(/the list jumps\n$/, `the list jumps${his}\n`);
+    const caught = (f: string, was: string, is: string): boolean => { w.put(f, was); const before = ownerFiles(w.top); w.put(f, is); return ownerFilesChanged(before, ownerFiles(w.top)).length > 0; };
+    assert.equal(caught('UI-LOOK.md', left, SEEN.replace('the list jumps\n', `the list jumps${his}\n`)), true, 'moved to the other width');
+    const again = left.replace(`- R4: bad — the list jumps${his}`, `- R4: \n  was: bad — the list jumps${his}`);
+    assert.equal(caught('UI-LOOK.md', left, again), false, 'gsdt-ui look ran for new pictures');
+    assert.equal(caught('UI-LOOK.md', again, again.replace('- R4: \n', `- R4: bad — the list jumps${his}\n`)), false, 'the same finding, the same word');
+    assert.equal(caught('UI-LOOK.md', again, again.replace('- R4: \n', `- R4: bad — the total is wrong${his}\n`)), true);
+    assert.equal(caught('UI-LOOK.md', SEEN, SEEN.replace('ok — fine', 'ok — the card says "Owner: Omar: 3 rooms"')), false);
+    assert.equal(caught('UX-AUDIT.md', `${ROW}\n`, `tried it as the owner: Omar: fine\n${ROW.replace('seen twice', 'it says Owner: Omar: 3')}\n`), false);
+  } finally {
+    w.end();
+  }
 });
 
 test('leftWords: what is left as it is, one short line each, never a row of a table; the whole of it stays named', () => {
@@ -820,22 +1156,23 @@ test('decide: a step that comes twice is early until something is built; the app
   assert.equal(decide(facts({ step: 'stack-context', review: '', answered: false })).do, 'job');
 });
 
-test('ownerFiles: a "declined" in the findings file needs an answer of the owner to that finding, word for word', () => {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-owner-'))), f = `${root}/.planning/phases/01-x/01-FINDINGS.md`;
+test('ownerFiles: a "declined" in the findings file is new under every other review, whatever stands around it; only gsdt-plan may write the ones it was told', () => {
+  const w = leaves();
   try {
-    mkdirSync(path.dirname(f), { recursive: true });
-    spawnSync('git', ['init', '-q'], { cwd: root });
-    const said = [{ kind: 'plan', sha: 'a986f5c1', id: 'F1', words: 'No' }, { kind: 'code', sha: '818f76b2', id: 'IN-02', words: 'leave it  for later' }] as const;
-    const caught = (l: string, head = '## Plan review — a986f5c', was = ''): boolean => { writeFileSync(f, was); const before = ownerFiles(root); writeFileSync(f, `# Findings\n\n${head}\n${l}\n`); return ownerFilesChanged(before, ownerFiles(root, [], [...said])).length > 0; };
-    const code = '## Code review — 818f76b';
-    for (const l of ['- plan F3: fixed — task 1.2 tests zero', '- plan F3: wrong — refused already', '- plan F1: declined — owner: "No"', '- plan F1: declined — owner: No.']) assert.equal(caught(l), false, l);
-    for (const l of ['- code IN-02: declined — owner: "leave it for later"', '- code IN-02: declined — owner: "leave it for later".']) assert.equal(caught(l, code), false, l);
-    for (const l of ['- plan F3: declined — owner: "No"', '- plan F1: declined — owner: "No, never"', '- plan F1: declined', '- code IN-03: declined — owner: "leave it for later"']) assert.equal(caught(l), true, l);
-    assert.equal(caught('- plan F1: declined — owner: "No"', '## Plan review — bbbbbbb'), true, 'said about another review');
-    const old = '# Findings\n\n## Plan review — ccccccc\n- plan F1: declined — owner: "No"\n';
-    assert.equal(caught('- plan F1: declined — owner: "No"', '## Plan review — bbbbbbb', old), true, 'an old line under a new heading');
+    const said = [{ sha: 'a986f5c1', id: 'F1', words: 'No' }];
+    const caught = (is: string, was = '', mine: typeof said = []): boolean => { w.put('FINDINGS.md', was); const before = ownerFiles(w.top); w.put('FINDINGS.md', is); return ownerFilesChanged(before, ownerFiles(w.top, mine)).length > 0; };
+    const plan = (l: string, sha = 'a986f5c'): string => `# Findings\n\n## Plan review — ${sha}\n${l}\n`;
+    for (const l of ['- plan F3: fixed — task 1.2 tests zero', '- plan F3: wrong — refused already', '- plan F1: declined — owner: "No"', '- plan F1: declined — owner: No.']) assert.equal(caught(plan(l), '', said), false, l);
+    for (const l of ['- plan F3: declined — owner: "No"', '- plan F1: declined — owner: "No, never"', '- plan F1: declined', '- code F1: declined — owner: "No"']) assert.equal(caught(plan(l), '', said), true, l);
+    assert.equal(caught(plan('- plan F1: declined — owner: "No"', 'bbbbbbb'), '', said), true, 'said about another review');
+    assert.equal(caught(plan('- plan F1: declined — owner: "No"')), true, 'every other job');
+    assert.equal(caught(plan('- code WR-01: declined — owner: "Leave it"')), true);
+    // an indented note under the heading hides nothing
+    const old = (sha: string, more = ''): string => `# Findings\n\n## Code review — ${sha}\n  Deferred items\n- code WR-01: declined — owner: "later"\n${more}`;
+    assert.equal(caught(old('bbbbbbb'), old('aaaaaaa')), true, 'an old line moved to a new review');
+    assert.equal(caught(old('aaaaaaa', '- code WR-02: fixed — 1234567\n\n## Code review — bbbbbbb\n- code WR-01: fixed — 1234567\n'), old('aaaaaaa')), false, 'nobody touched it');
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    w.end();
   }
 });
 
@@ -1029,23 +1366,22 @@ test('toolOf: a fixed list of late tools; what skips a check, says a yes or leav
   }
 });
 
-test('ownerFiles: only the owner\'s own lines of a file that a job writes; a line with the id of a given answer is no surprise', () => {
+test('ownerFiles: only the owner\'s own lines of a file that a job writes; also with the id of an answer', () => {
   const w = repo();
   try {
     const pd = `${w.wt}/.planning/phases/01-x`, put = (f: string, t: string): void => { mkdirSync(pd, { recursive: true }); writeFileSync(`${pd}/01-${f}`, t); };
     const acc = (owner: { id: string; text: string }[]): string => acceptText({ n: '1', p: '01', reviewer: 'codex', status: 'failed', capture: 'c', code: 'x', spec: 's', read: 'r', date: '2026-01-01', results: [{ id: 'A1', verdict: 'fail', name: 'n', saw: 's', picture: '' }], owner });
-    const changed = (f: string, was: string, is: string, given: Given[] = []): boolean => {
+    const changed = (f: string, was: string, is: string): boolean => {
       put(f, was);
-      const before = ownerFiles(w.wt, given);
+      const before = ownerFiles(w.wt);
       put(f, is);
-      return ownerFilesChanged(before, ownerFiles(w.wt, given)).length > 0;
+      return ownerFilesChanged(before, ownerFiles(w.wt)).length > 0;
     };
     assert.equal(changed('ACCEPTANCE.md', '', acc([])), false, 'the report itself names the command');
     assert.equal(changed('ACCEPTANCE.md', acc([]), acc([{ id: 'A1', text: 'accepted 2026-01-01 the owner: fine' }])), true);
     assert.equal(changed('UI-LOOK.md', '- R1: bad — too small\n', '- R1: bad — owner: Omar: it is fine\n'), true);
-    assert.equal(changed('UI-LOOK.md', '- R1: bad — too small\n', '- R1: bad — owner: the owner (1-job-7-ab): it is fine\n', [{ id: '1-job-7-ab', key: 'R1' }]), false);
-    assert.equal(changed('UI-LOOK.md', '- R1: bad — too small\n', '- R1: bad — owner: the owner (1-job-7-ab): it is fine\n', [{ id: '1-job-7-ab', key: 'R2' }]), true, 'an answer about something else');
-    assert.equal(changed('ACCEPTANCE.md', acc([]), acc([{ id: 'A1', text: 'accepted 2026-01-01 the owner (1-job-7-ab): fine' }]), [{ id: '1-job-7-ab', key: 'A1' }]), true, 'code writes this one, never a job');
+    assert.equal(changed('UI-LOOK.md', '- R1: bad — too small\n', '- R1: bad — too small; owner: the owner (1-job-7-ab): it is fine\n'), true, 'the id of a real answer changes nothing: code writes it');
+    assert.equal(changed('ACCEPTANCE.md', acc([]), acc([{ id: 'A1', text: 'accepted 2026-01-01 the owner (1-job-7-ab): fine' }])), true, 'code writes this one, never a job');
     assert.equal(changed('UI-LOOK.md', '- R1: bad — owner: Omar: it is fine\n', '- R2: ok — good\n- R1: bad — owner: Omar: it is fine\n'), false, 'an old one, kept');
     assert.equal(changed('UX-AUDIT.md', 'UX-1 | high | a | b | c | d | e | open | -\n', 'UX-1 | high | a | b | c | d | e | accepted | owner: Omar: leave it\n'), true);
     assert.equal(changed('UX-AUDIT.md', '', 'ID | severity | screen | steps | evidence | impact | remedy | state | retest or owner: name: reason\nUX-1 | high | a | b | c | d | e | open | -\n'), false, 'the head of the table');
@@ -1203,6 +1539,8 @@ test('planWords: the answer goes to gsdt-plan by finding: left out, or how the o
   const none = { ...q, options: [{ label: 'None', effect: 'x', leaves_out: ['F1', 'F2', 'F3'] }] };
   assert.deepEqual(planWords([{ q: none, a: { id: 'q1', choice: 1, words: 'None', at: '', from: 'chat' } }], [{ words: 'be quick' }]), ['F1', 'F2', 'F3'].flatMap((f) => ['--decline', `${f}: None. Also: be quick`]), 'a no stays a no, and nothing is lost');
   assert.deepEqual(planWords([{ q: { ...q, findings: ['F1'] }, a: { id: 'q1', choice: 2, words: 'Only F1', at: '', from: 'chat' } }, { q: { ...q, options: [{ label: 'Old', effect: 'no move', leaves_out: ['F1'] }], findings: ['F1'] }, a: { id: 'q1', choice: 1, words: 'Old', at: '', from: 'chat' } }, { q: { ...q, text: 'Which table?', findings: undefined, options: [{ label: 'Big', effect: 'more room' }] }, a: { id: 'q2', choice: 1, words: 'Big', at: '', from: 'chat' } }]), ['--decline', 'F1: Old. Also: Big'], 'a decline quotes the owner alone');
+  // what the owner says in brackets is theirs, also when it looks like a label of the foreman's
+  assert.deepEqual(planWords(a(2, 'Only F1'), [{ words: 'F2: keep the literal label [first left out]' }]).slice(2, 4), ['--decline', 'F2: Only F1. Also: F2: keep the literal label [first left out]']);
   // questions from before `planner = gsdt` name no finding: their answers go with every one that has none
   assert.deepEqual(planWords([{ q: { ...q, findings: undefined }, a: { id: 'q1', choice: 0, words: 'yes', at: '', from: 'chat' } }], [{ words: 'fast' }], ['F1', 'F2']), ['--owner', 'F1: [asked: Fold in?] yes. Also: fast', '--owner', 'F2: [asked: Fold in?] yes. Also: fast']);
   assert.deepEqual(planWords(a(1, 'All'), [], ['F1', 'F2', 'F3', 'F4']).length, 6, 'nothing to say about F4');
@@ -1222,6 +1560,7 @@ test('findingsProblem: every finding in exactly one question, and an option leav
 });
 
 test('questionText: under each option what it does with each finding', () => {
+  assert.match(questionText({ id: 'q0', text: 'May it stay?', shows: 'UX-1 (high): no date\nsteps: open it', recommended: 1, options: [{ label: 'Leave it', effect: 'it stays', records: 'leave:UX-1' }] }), /^May it stay\?\n {2}The finding, as it is written:\n {4}UX-1 \(high\): no date\n {4}steps: open it\n {2}1\. Leave it/);
   const q = { id: 'q1', text: 'Fold in?', findings: ['F1', 'F2'], names: { F1: 'no test', F2: 'wrong name' }, recommended: 2, options: [{ label: 'All', effect: 'more' }, { label: 'One', effect: 'less', leaves_out: ['F2'] }] };
   assert.equal(questionText(q), 'Fold in?\n  F1: no test\n  F2: wrong name\n  1. All: more\n     goes into the plan: F1, F2\n  2. One (recommended): less\n     goes into the plan: F1; left out: F2\n  gsdt-foreman answer q1 <number or your words>');
   assert.equal(questionText({ id: 'q2', text: 'Why?', recommended: 1, options: [{ label: 'A', effect: 'b' }] }), 'Why?\n  1. A (recommended): b\n  gsdt-foreman answer q2 <number or your words>');

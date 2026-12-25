@@ -316,6 +316,42 @@ test('gsdt-ui look and approve', () => {
   is('look on a new capture writes a new template', fmv(LOOK, 'capture'), 'capB');
   fileHas('…with the old answer beside the line', LOOK, /^ {2}was: bad — the title is cut off$/m);
   fileHas('…and the line itself open again', LOOK, /^- Q1: $/m);
+  {
+    // the same number asks something else: the old answer is no answer to that, whoever gave it
+    const check = path.join(PD, '05-UI-CHECK.md'), kept = [read(check), read(LOOK)] as const;
+    w(LOOK, kept[1].replace(/^- Q1: $/m, '- Q1: bad — cut off; owner: Sam: leave it'));
+    w(check, kept[0].replace('possible clipped text', 'clipped total'));
+    g('gsdt-ui', ['look', '5'], R);
+    fileHas('another question under the number → a new template', LOOK, /^- Q1: \n {2}asks \(C2\): clipped total/m);
+    // …and once somebody answered the new question below it, the last answer is the one that counts: nothing is asked again
+    const answered = kept[1].replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture').replace(/^- Q1: \n( {2}was: .*\n)?( {2}asks .*)$/m, (_, _was: string, asks: string) =>
+      `- Q1: bad — cut off; owner: Sam: leave it\n${asks}\n- Q1: fixed — the total wraps now\n${asks.replace('possible clipped text', 'clipped total')}`);
+    w(LOOK, answered);
+    statusR();
+    has('an old answer of the owner above a newer one to the question of now → complete', OUT.v, 'look        complete');
+    has('…and look keeps the file', g('gsdt-ui', ['look', '5'], R).out, 'is for this capture (capB) — state: complete');
+    is('…as it was', read(LOOK), answered);
+    // his word on a line that does not say what was asked: it counts for no question, and is not kept beside one
+    for (const l of ['- Q1: bad — cut off; owner: Sam: leave it', '- Q1: bad — cut off; owner: Sam: leave it\n\n  asks (C2): something from before']) {
+      w(LOOK, kept[1].replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture').replace(/^- Q1: \n( {2}was: .*\n)?( {2}asks .*)$/m, l));
+      statusR();
+      has('the owner\'s word with no question → stale', OUT.v, 'look        stale');
+      g('gsdt-ui', ['look', '5'], R);
+      fileHas('…a new template, without it', LOOK, /^- Q1: \n {2}asks \(C2\): clipped total/m);
+      fileHas('…and with the other answers', LOOK, /^- R1: \n {2}was: ok — R1 looks right in the picture$/m);
+    }
+    // a space too many after the width of the question: it is still this picture's question, for the state and for the template
+    const spaced = kept[0].replace(/^(- )?(Q1 \| \S+ \| \d+)( \| .*)possible clipped text/m, '$1$2 $3clipped total');
+    ok('the check has a question with a space more', / \d+ {2}\| C2 \| clipped total/.test(spaced));
+    w(check, spaced);
+    w(LOOK, kept[1].replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture').replace(/^- Q1: \n( {2}was: .*\n)?/m, '- Q1: bad — cut off; owner: Sam: leave it\n'));
+    statusR();
+    has('the owner\'s word on another question, a space after its width → stale', OUT.v, 'look        stale');
+    g('gsdt-ui', ['look', '5'], R);
+    fileHas('…and the new template asks that question', LOOK, /^- Q1: \n {2}asks \(C2\): clipped total/m);
+    w(check, kept[0]);
+    w(LOOK, kept[1]);
+  }
   w(LOOK, read(LOOK).replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture').replace(/^- Q1: $/gm, '- Q1: fixed — the title wraps now'));
   statusR();
   has('every line answered → complete', OUT.v, 'look        complete');

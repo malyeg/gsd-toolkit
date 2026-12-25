@@ -14,7 +14,7 @@
 //    only trailing whitespace is dropped (flow-next's fm() drops all of it);
 //  - uiLookState compares answer text by BYTE length (`LC_ALL=C awk length`);
 //  - awk's `==` on two numeric-looking strings is numeric (lookKeys widths).
-import { inspectReview, reviewRequired, settledText } from './design-review.ts';
+import { inspectReview, ownersWord, reviewRequired, settledText } from './design-review.ts';
 import { putOffDigest } from './ui-loop.ts';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
@@ -113,7 +113,7 @@ function globDir(dir: string): string[] {
   }
 }
 /** awk's `a == b`: numeric when both look like numbers, else string */
-function awkEq(a: string, b: string): boolean {
+export function awkEq(a: string, b: string): boolean {
   const num = /^[ \t]*[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?[ \t]*$/;
   if (num.test(a) && num.test(b)) return Number(a) === Number(b);
   return a === b;
@@ -822,35 +822,66 @@ export function uiLookKeys(checkout: string, pdir: string, p: string): string[] 
   return out;
 }
 
+/** The questions of a check as `gsdt-ui look` writes them under their line: `asks (C2): …`. Which picture one is about: compare
+    page and width with awkEq, as uiLookKeys does, or a line that has to be answered finds no question. */
+export const uiQuestions = (check: string): { page: string; w: string; id: string; asks: string }[] => uiCheckList(check, 'Questions').map((l) => {
+  const q = l.split(' | ');
+  // `IFS=$'\t' read -r q qc qt`: tabs collapse, the last name keeps the rest
+  let rest = `${q[0] ?? ''}\t${q[3] ?? ''}\t${q.slice(4).join(' | ')}`.replace(/^\t+/, '');
+  const take = (): string => {
+    const i = rest.indexOf('\t');
+    const v = i < 0 ? rest : rest.slice(0, i);
+    rest = i < 0 ? '' : rest.slice(i).replace(/^\t+/, '');
+    return v;
+  };
+  const id = take(), c = take();
+  return { page: q[1] ?? '', w: q[2] ?? '', id, asks: `asks (${c}): ${rest.replace(/\t+$/, '')}` };
+});
+/** Does the owner's word stand on a line whose question is another one in the check now, or on one that does not say what was asked?
+    An older answer above a newer one says nothing any more. */
+export function uiLookReused(check: string, look: string): boolean {
+  const now = uiQuestions(check);
+  return uiLookLast(readText(look) ?? '').some((x) => x.verdict === 'bad' && ownersWord(x.text) && now.some((q) => awkEq(q.page, x.page) && awkEq(q.w, x.w) && q.id === x.id && q.asks.trim() !== x.asks));
+}
+
+/** `page` '' = it stands under no picture; `asks` = the question of the check that stands under it; `at` = its place in the lines of the text; `was` = an answer from before, kept under the line */
+export type LookLine = { page: string; w: string; id: string; verdict: string; text: string; asks: string; at: number; was: boolean };
+/** Every answer of a look file, also those kept under a line: the one reader of its headings and lines, for all who count, write or guard them. */
+export function uiLookAll(t: string): LookLine[] {
+  const out: LookLine[] = [];
+  let page = '', w = '', id = '', asks = '';
+  const all = lines(lf(t));
+  for (const [at, l] of all.entries()) {
+    if (l.startsWith('## ')) {
+      const a = l.split(/[ \t]+/).filter((x) => x !== '');
+      [page, w, id] = a.length === 4 && a[2] === 'at' && /^[0-9]+px$/.test(a[3] as string) ? [a[1] as string, (a[3] as string).replace(/px$/, ''), ''] : ['', '', ''];
+      continue;
+    }
+    const own = /^- [RQE][0-9]+:[ \t]*(.*)$/.exec(l), said = own?.[1] ?? (id === '' ? undefined : /^\s+was:[ \t]*(.*)$/.exec(l)?.[1]);
+    if (said === undefined) continue;
+    if (own !== null) {
+      id = (l.split(/[ \t]+/)[1] as string).replace(/:$/, ''); // `- R6:ok` with no space answers no R6
+      // down to the next line of the look or the next picture, whatever stands between
+      const end = all.findIndex((x, k) => k > at && /^(?:- [RQE][0-9]+:|## )/.test(x));
+      asks = all.slice(at + 1, end < 0 ? undefined : end).find((x) => /^\s*asks \(/.test(x))?.trim() ?? '';
+    }
+    const verdict = said.replace(/[ \t].*$/, '');
+    const text = said.replace(/^[^ \t]+[ \t]*/, '').replace(/^(—|--|-|:)[ \t]*/, '').replace(/[ \t]+$/, '');
+    if (['ok', 'fixed', 'bad', 'n/a'].includes(verdict)) out.push({ page, w, id, verdict, text, asks, at, was: own === null });
+  }
+  return out;
+}
+/** every answered line of a look file; one under no picture answers nothing */
+export const uiLookLines = (t: string): LookLine[] => uiLookAll(t).filter((x) => !x.was && x.page !== '');
+
+/** the answers that count: one with a text, and of two to the same line the later one (uiLookState) */
+export const uiLookLast = (t: string): LookLine[] =>
+  [...new Map(uiLookLines(t).filter((x) => Buffer.byteLength(x.text, 'utf8') >= 3).map((x) => [`${x.page}|${x.w}|${x.id}`, x])).values()];
+
 /** gsd_ui_look_answers — `page|width|id|verdict|text` for every answered line */
 export function uiLookAnswers(file: string): string[] {
   const t = readText(file);
-  if (t === null || !isFile(file)) return [];
-  const out: string[] = [];
-  let page = '';
-  let w = '';
-  for (const l of lines(t)) {
-    if (l.startsWith('## ')) {
-      page = '';
-      w = '';
-      const a = l.replace(/^[ \t\n]+/, '').replace(/[ \t\n]+$/, '').split(/[ \t\n]+/);
-      if (a.length === 4 && a[2] === 'at' && /^[0-9]+px$/.test(a[3] as string)) {
-        page = a[1] as string;
-        w = (a[3] as string).replace(/px$/, '');
-      }
-      continue;
-    }
-    if (page !== '' && /^- [RQE][0-9]+:/.test(l)) {
-      const f = l.replace(/^[ \t\n]+/, '').replace(/[ \t\n]+$/, '').split(/[ \t\n]+/);
-      const id = (f[1] ?? '').replace(/:$/, '');
-      const rest = l.replace(/^- [RQE][0-9]+:[ \t]*/, '');
-      const verdict = rest.replace(/[ \t].*$/, '');
-      let text = rest.replace(/^[^ \t]+[ \t]*/, '');
-      text = text.replace(/^(—|--|-|:)[ \t]*/, '').replace(/[ \t]+$/, '');
-      if (verdict === 'ok' || verdict === 'fixed' || verdict === 'bad' || verdict === 'n/a') out.push(`${page}|${w}|${id}|${verdict}|${text}`);
-    }
-  }
-  return out;
+  return t === null || !isFile(file) ? [] : uiLookLines(t).map((x) => `${x.page}|${x.w}|${x.id}|${x.verdict}|${x.text}`);
 }
 
 export type LookState = 'missing' | 'stale' | 'open' | 'bad' | 'repeated' | 'complete';
@@ -902,7 +933,7 @@ export function uiLookState(checkout: string, pdir: string, p: string): LookStat
   if (!isFile(f)) return 'missing';
   const cap = uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture');
   if (cap === '' || uiFm(f, 'capture') !== cap) return 'stale';
-  if (uiFm(f, 'probes') !== uiProbeDigest(`${pdir}/${p}-UI-CHECK.md`)) return 'stale';
+  if (uiFm(f, 'probes') !== uiProbeDigest(`${pdir}/${p}-UI-CHECK.md`) || uiLookReused(`${pdir}/${p}-UI-CHECK.md`, f)) return 'stale';
   const want = new Set<string>();
   let n = 0;
   for (const k of uiLookKeys(checkout, pdir, p)) {

@@ -15,7 +15,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { acceptanceProblem, commandOnPath, confGet, findMain, GAP_USAGE_LIMIT_RE, isDir, isFile, lf, phaseDir } from './common.ts';
+import { acceptanceProblem, codeLines, commandOnPath, confGet, findMain, GAP_USAGE_LIMIT_RE, isDir, isFile, lf, phaseDir } from './common.ts';
 import { judgeBrief, sendBack, testsBrief } from './accept-text.ts';
 import { domainToday } from './domain.ts';
 import { PERSONAS_FILE, personasState } from './personas.ts';
@@ -402,13 +402,13 @@ const normN = (s: string): string =>
     .map((x) => String(parseInt(x, 10)))
     .join('.');
 
-/** The phase's section of a roadmap: its heading to the next heading of the same or a higher level, plan lines left out. */
+/** The phase's section of a roadmap: its heading to the next heading of the same or a higher level, plan lines left out. In a piece of code there is none of them. */
 export function roadmapPhaseSection(roadmap: string, n: string): string {
-  const ls = lf(roadmap).split('\n');
+  const ls = lf(roadmap).split('\n'), { code } = codeLines(ls);
   let start = -1;
   let level = 0;
   for (let i = 0; i < ls.length; i++) {
-    const m = /^(#{2,4}) Phase ([0-9]+(?:\.[0-9]+)?):/.exec(ls[i] as string);
+    const m = code[i] === true ? null : /^(#{2,4}) Phase ([0-9]+(?:\.[0-9]+)?):/.exec(ls[i] as string);
     if (m && normN(m[2] as string) === normN(n)) {
       start = i;
       level = (m[1] as string).length;
@@ -419,6 +419,10 @@ export function roadmapPhaseSection(roadmap: string, n: string): string {
   const out: string[] = [ls[start] as string];
   for (let i = start + 1; i < ls.length; i++) {
     const l = ls[i] as string;
+    if (code[i] === true) {
+      out.push(l);
+      continue;
+    }
     const h = /^(#{1,6}) /.exec(l);
     if (h && (h[1] as string).length <= level) break;
     if (/-PLAN\.md\b/.test(l) || /^\*{0,2}Plans?\*{0,2}:/i.test(l)) continue;
@@ -471,13 +475,12 @@ const reqText = (t: string): string => {
  *  2. else the numbered lines (`1. …`, at the outer level), numbered R1, R2, … in file order — in a
  *     SPEC those are its numbered requirements, in a roadmap section the success criteria;
  *  3. else the outer bullet lines (`- …`, `- [ ] …`), numbered the same way.
+ * An example in code is no requirement and no heading; only a text with nothing else is read with its code.
  * [] = none found: the owner test then counts result lines, as before the ids.
  */
 export function acceptReqs(text: string): AcceptReq[] {
-  const all = lf(text).split('\n');
-  let scope = all;
+  const whole = lf(text).split('\n'), { code } = codeLines(whole), all = whole.filter((_, i) => code[i] !== true);
   const sec = sectionLines(all, /^requirements\b/i);
-  if (sec.length > 0) scope = sec;
   const pick = (ls: string[]): AcceptReq[] => {
     const ids = ls.map((l) => REQ_ID_LINE.exec(l)).filter((m): m is RegExpExecArray => m !== null).map((m) => ({ id: m[1] as string, text: reqText(m[2] as string) }));
     if (ids.length > 0 && new Set(ids.map((x) => x.id)).size === ids.length) return ids;
@@ -489,8 +492,11 @@ export function acceptReqs(text: string): AcceptReq[] {
     }
     return [];
   };
-  const got = pick(scope);
-  return got.length > 0 || scope === all ? got : pick(all);
+  for (const ls of [sec, all, whole]) {
+    const got = pick(ls);
+    if (got.length > 0) return got;
+  }
+  return [];
 }
 
 /** the requirement ids a `req:` value or a "cannot test" line names (whole words, of the ids given) */

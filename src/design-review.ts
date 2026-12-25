@@ -47,6 +47,8 @@ const outsideText = (s: string): boolean => {
   const m = /(?:^|;\s*)outside:([^;]*);\s*to-do:(.*)$/i.exec(s);
   return m !== null && meaningful(m[1]!.trim()) && meaningful(m[2]!.trim());
 };
+/** does this end with the owner's word on it? */
+export const ownersWord = (s: string): boolean => /(?:^|;\s*)owner:[^:]*:/i.test(s);
 export const settledText = (s: string): boolean => {
   const m = /(?:^|;\s*)owner:([^:]*):(.*)$/i.exec(s);
   return outsideText(s) || (m !== null && meaningful(m[1]!.trim(), 1) && meaningful(m[2]!.trim()));

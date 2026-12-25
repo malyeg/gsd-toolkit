@@ -279,3 +279,6 @@ Medium and small:
 The first two and most of the medium ones have one cause: a job writes the owner's word, and the foreman only compares.
 Next: code writes the "leave it" right after the answer, with the finding's own text. Another text is asked again, and a
 later "mend it" takes the line out.
+
+That, and the other faults of both lists, are built since, but for the job that was started before an update and ends after it:
+[plan-foreman-leave-it.md](plan-foreman-leave-it.md). Reviewed three times; what is open stands at its end.
