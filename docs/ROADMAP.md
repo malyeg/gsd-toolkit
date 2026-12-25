@@ -22,8 +22,8 @@ another item, comes earlier.
 
 | Value | Item | Why | State | Plan |
 |---|---|---|---|---|
-| 1 | The foreman, `gsdt-foreman` | Runs a phase without the owner watching; asks only for real decisions. It saves every answer from its first part on, so a phase does not ask the same thing twice | Parts 1 and 2 are on `main`, not released. Part 2 was tried for real on made-up phases: the late steps up to "ready to finish" (87 min, $35), and from the brief to the mended plan (106 min, $41). Open: a money limit, the tech stack step | [part 2](plan-foreman-part2.md), [plan](https://github.com/malyeg/gsd-toolkit/blob/docs/foreman-1224/docs/plan-foreman.md) (branch `docs/foreman-1224`) |
-| 2 | No proof, no merge | A finish needs a list of proofs (tests, review, screens), each for the exact commit; a missing one stops it. Before part 1, a project with no pre-merge script, no `test` setting and no test command the toolkit recognises merged with no tests and no word, and some finish gates said ok when the phase folder was missing. Each review finding also needs its answer (fixed, or wrong and why): today any plan saved after the review counts as "dealt with". Also one page per phase: asked, changed, tested, not tested | Part 1 is in 0.44.0. Part 2 (`gsdt-list <N>`, the saved page, an answer for every finding; it only warns) is on `main`, not released. Before the foreman may merge | [plan](plan-proof-before-merge.md) |
+| 1 | The foreman, `gsdt-foreman` | Runs a phase without the owner watching; asks only for real decisions. It saves every answer from its first part on, so a phase does not ask the same thing twice | Parts 1 and 2 are in 0.45.0, for a fake project only: known faults, see number 24. Part 2 was tried for real on made-up phases: the late steps up to "ready to finish" (87 min, $35), and from the brief to the mended plan (106 min, $41). Open: a money limit, the tech stack step | [part 2](plan-foreman-part2.md), [plan](https://github.com/malyeg/gsd-toolkit/blob/docs/foreman-1224/docs/plan-foreman.md) (branch `docs/foreman-1224`) |
+| 2 | No proof, no merge | A finish needs a list of proofs (tests, review, screens), each for the exact commit; a missing one stops it. Before part 1, a project with no pre-merge script, no `test` setting and no test command the toolkit recognises merged with no tests and no word, and some finish gates said ok when the phase folder was missing. Each review finding also needs its answer (fixed, or wrong and why): today any plan saved after the review counts as "dealt with". Also one page per phase: asked, changed, tested, not tested | Part 1 is in 0.44.0. Part 2 (`gsdt-list <N>`, the saved page, an answer for every finding; it only warns) is in 0.45.0. Before the foreman may merge | [plan](plan-proof-before-merge.md) |
 | 3 | Limits for helpers | A helper that runs away wastes an evening nobody watches. In a test run of 2026-12-13 one took over 45 minutes for 13 review fixes | For the foreman's jobs: its part 1. For helpers in a normal session: no plan yet | the foreman's plan |
 | 5 | Measure real phases | Where time, money and the owner's minutes go; without it nobody can show what the foreman saves | Starts with the foreman's first trial, written down as it happens. An earlier try is parked | the foreman's plan; [faster phases](plan-phase-speed.md), change 5 |
 
@@ -34,7 +34,7 @@ Agreed as a direction or found in a test, but no go yet.
 | Value | Item | Why | Plan |
 |---|---|---|---|
 | 6 | Several phases at once, one list of questions | One phase waits for the owner while another goes on. Pays off once one phase runs well alone | the foreman's part 5 |
-| 8 | Steps that match the risk | A typo needs fix, check, done; payments and sign-in need everything and more reviews. Starts as one short path for small changes that keeps the project's own checks; more classes only if that works. Code may make a job stricter, never looser. Takes in the small-project mode: a one-screen app went through three full phases | [small jobs](plan-small-jobs.md): one small job goes straight in with `gsdt-batch`, on main since 2026-12-24, not released; the careful files come next. [Test follow-up](plan-fake-ab-follow-up.md), phase 5 |
+| 8 | Steps that match the risk | A typo needs fix, check, done; payments and sign-in need everything and more reviews. Starts as one short path for small changes that keeps the project's own checks; more classes only if that works. Code may make a job stricter, never looser. Takes in the small-project mode: a one-screen app went through three full phases | [small jobs](plan-small-jobs.md): one small job goes straight in with `gsdt-batch`, in 0.45.0; the careful files come next. [Test follow-up](plan-fake-ab-follow-up.md), phase 5 |
 | 9 | Learn from the owner's decisions | Equal answers become a rule, after the owner's yes | the foreman's part 4 |
 | 10 | Replace parts of gsd-core | Not a goal of its own: one step at a time, and only where a measurement says it pays | [plan](https://github.com/malyeg/gsd-toolkit/blob/docs/scratch-plan-1222/docs/plan-from-scratch.md) (branch `docs/scratch-plan-1222`) |
 | 11 | Heavy steps in helpers | They fill the main session and use its costly model. The one comparison so far cost 10% more | none yet; a measured benefit comes first |
@@ -62,12 +62,13 @@ Not agreed. Each needs a talk first.
 | 21 | A money limit in the foreman itself (its part 3): looked at before each job, by what that kind of job cost before, and it ends the job too. In the trial a script outside went $1 over the $40 |
 | 22 | A small plan for a small phase: renaming a group got a plan of 17,634 words that cost $17.19 with its replan |
 | 23 | A retest looks only at the mend: one small change in a sketch was tested again for 16 minutes |
-| 24 | Four rare cases in the foreman and the proof page, from the last review of part 2; list at the end of [plan-foreman-part2.md](plan-foreman-part2.md) |
+| 24 | The foreman's "leave this finding" is written by code, with the finding's own text, never by a job; and the other known faults of 0.45.0, first of all before a real project. List at the end of [plan-foreman-part2.md](plan-foreman-part2.md) |
 
 ## Done
 
 The last ones; the rest is in the [changelog](../CHANGELOG.md).
 
+- 0.45.0: one small job goes straight in ([plan](plan-small-jobs.md)); what a phase proved, `gsdt-list <N>` ([plan](plan-proof-before-merge.md), part 2); the foreman, for a fake project only ([part 2](plan-foreman-part2.md))
 - 0.44.0: `gsdt-finish` no longer merges with no tests or no phase folder in silence, and `--pr` runs the tests first ([plan](plan-proof-before-merge.md), part 1)
 - 0.43.0: `planner = gsdt` in `.gsd.conf`: the flow plans with our own planner, and the owner's answers to the review reach it ([plan](plan-planner-setting.md))
 - 0.42.0: our own planner `gsdt-plan` as an extra command; a late fix keeps what was agreed ([loop limits](plan-loop-limits.md), point 6)

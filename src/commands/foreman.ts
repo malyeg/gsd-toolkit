@@ -18,6 +18,9 @@ export const HELP = `gsdt-foreman — EXPERIMENTAL: takes a phase from its brief
 on through review, build and the late steps, up to "ready to finish". It stops for
 your decisions and never merges. Run it in the phase's worktree.
 
+FOR A FAKE PROJECT ONLY for now: it has known faults, and your word can be
+counted for something you did not see (docs/plan-foreman-part2.md, the end).
+
   gsdt-foreman <N> [--no-wait]   run; --no-wait ends (exit 3) when it needs you
   gsdt-foreman <N> --seen <job>  go on after a job that went too far: you looked at it
   gsdt-foreman status <N>        the next step, open questions, time and cost
@@ -57,6 +60,7 @@ export async function main(argv: string[]): Promise<number> {
   if (no !== '') return err(`✖ ${no}\n`), 1;
   try {
     if (status) return out(`${foremanStatus(a, process.cwd())}\n`), 0;
+    out('⚠ gsdt-foreman is for a fake project only for now: known faults, see gsdt-foreman --help\n');
     return await runForeman({ n: a, cwd: process.cwd(), wait: !rest.includes('--no-wait'), ...(seen === undefined ? {} : { seen }), say: (l) => out(`${l}\n`), popup });
   } catch (e) {
     if (!(e instanceof Halt)) throw e;

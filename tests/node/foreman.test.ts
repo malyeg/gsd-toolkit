@@ -154,6 +154,8 @@ test('a planned phase: review, the question, the owner answers, replan, execute,
     // --no-wait: with a question open it ends (exit 3) instead of waiting in the window
     const one = await w.run('1', '--no-wait');
     assert.equal(one.rc, 3, one.out + one.err);
+    assert.match(one.out, /for a fake project only/);
+    assert.match((await w.run('--help')).out, /FOR A FAKE PROJECT ONLY/);
     assert.deepEqual(w.calls().map((c) => c.kind), ['probe', 'codex', 'prepare']);
     const id = /gsdt-foreman answer (\S+)/.exec(one.out)?.[1] ?? '';
     assert.match((await w.run('questions')).out, new RegExp(`${id}[\\s\\S]*Fold the real finding in\\?`));

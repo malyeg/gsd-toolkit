@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# gsdt-foreman — EXPERIMENTAL (part 1): runs a planned phase by itself through
-# review, the owner's answer, replan and execute, then stops.
+# gsdt-foreman — EXPERIMENTAL, for a fake project only for now: runs a phase by
+# itself, from its brief to "ready to finish", and stops for the owner's answers.
 #
 # Usage:
 #   gsdt-foreman <N> [--no-wait]

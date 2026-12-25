@@ -1,6 +1,6 @@
 # Build plan: the foreman, part 2
 
-Status: **on `main` since 2026-12-25, not released** (built from 2026-12-24, night). Part 1:
+Status: **released in 0.45.0 (2026-12-25), for a fake project only**: known faults at the end. Built from 2026-12-24, night. Part 1:
 [plan-foreman-part1.md](plan-foreman-part1.md). Why and the owner's decisions:
 [plan-foreman.md](plan-foreman.md).
 
@@ -248,3 +248,34 @@ Open, all rare, none of them found in a run:
 - the pictures change in the minutes between an answer and the start of its job: the job gets the answer about the old ones;
 - a phase with no SPEC: a success criterion changed in the roadmap after the check keeps the proof of the old one;
 - an example number beyond 9007199254740991 hangs the proof reader.
+
+### The look at those mends (2026-12-25): the known faults of 0.45.0
+
+NO-GO: 7 serious, 5 medium, 1 small. The two that every project could meet are mended before the release: a failure
+accepted in the owner test counts only for that failure, also after a retry or an error, and no proof page is saved from
+a link or an ignored file, whatever its name. The rest is only about the foreman and stays open, so 0.45.0 calls it "for
+a fake project only". None was found in a run; the reviewer read them in the code.
+
+Serious:
+
+- **"Leave it" is kept by number, not by finding.** Another finding that gets the same number later, in the look at the
+  screens or in a new code review, can be written down as left by the owner. For the code review the mend before this
+  look made it possible: the state in which a job left the review counts as the one the owner saw.
+- **A "leave it" that the owner took back** stays in `<P>-FINDINGS.md` when it was written there before, and the proof goes
+  on saying the owner declined it.
+- **The first plan hides a changed SPEC**: a job that changes the approved requirements and writes the first plan at once
+  is not stopped, and with a plan there nobody asks again.
+- **An indented note under a review's heading** in `<P>-FINDINGS.md` hides which review the block is for, so an old "leave
+  it" can be moved to a new review.
+
+Medium and small:
+
+- the same note stops an honest job that writes down a real "leave it";
+- two answers about the same rule on two screens (R4 at 375px and at 1440px): the later one takes the first away;
+- a job started before the last mends and ended after them can be stopped for an old line;
+- an answer about a review that was not committed yet is not known any more once a job commits it;
+- words of the owner in square brackets that look like the foreman's own labels are cut from the quote.
+
+The first two and most of the medium ones have one cause: a job writes the owner's word, and the foreman only compares.
+Next: code writes the "leave it" right after the answer, with the finding's own text. Another text is asked again, and a
+later "mend it" takes the line out.

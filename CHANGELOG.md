@@ -7,6 +7,71 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.45.0
+
+**What every project will notice**
+
+- **One open session for each phase.** The first session in a phase's worktree
+  holds it. While it is open, a second one is refused by `gsdt-start`, the flow,
+  `gsdt-finish` and the `/gsd-*` phase commands, and told who holds it. A session
+  that was left open: `gsdt-start -p <N> --take-over`, in your own terminal; it
+  is refused while that session works.
+- **`gsdt-finish` says what the phase proved, and what not.** Before the push it
+  warns about proofs that are missing or older than the code, and about review
+  findings without an answer. It saves the page as `<P>-PROOF.md`, in a commit of
+  its own on top of the merge. It only warns: no finish stops on it.
+- **`gsdt-finish --pr` puts that page into the pull request as a comment.** It
+  holds the findings and your answers to them, so everyone who can read the pull
+  request can read them.
+- **New: `gsdt-list <N>`** shows the same for one phase at any time: what to look
+  at first, then what was asked, changed and tested, and each review finding.
+- The flow's steps write one line for each finding of the plan review and the
+  code review into `<P>-FINDINGS.md`: fixed, wrong (and why), or declined in your
+  words. The flow's last step names those with no answer.
+- **One small job takes a short way.** `gsdt-batch "Fix the price label: it shows
+  no currency."` starts no helper: a failing test, the fix, the affected tests, a
+  commit. It stops with nothing committed when the job is bigger than it looked.
+  Several jobs, a brief or any doubt: all the steps as before. `--one` forces it.
+- **A failure you accepted in the owner test counts only for that failure.**
+  `<P>-ACCEPTANCE.md` keeps its words (`## Accepted failures`). When a new run says
+  something else about that line, you are asked again; before, your yes held for
+  any later failure with the same number. Old files count as before until the
+  next run.
+- Requirements that change after your yes, before there is a plan, need a new yes
+  also when the phase's briefing is missing or broken.
+- `gsdt-reqs approve --check` tells whether it could be approved and writes
+  nothing; `--by` keeps whose yes it was.
+- `gsdt-doctor` knows `experimental_memory` in `.gsd.conf`.
+
+**`gsdt-plan` / `planner = gsdt`**
+
+- A plan that changes screens you agreed to has to say so, and the flow asks for
+  your yes before the build.
+- It writes its answers to the review into `<P>-FINDINGS.md`; that file has to be
+  committed before a replan.
+- Findings that Codex writes as headings are read as findings, each with its id.
+- It refuses to write through a symbolic link.
+
+**The foreman, `gsdt-foreman <N>` (new, for a fake project only)**
+
+- Runs one phase by itself, from its brief to "ready to finish", and stops for
+  your decisions. It never merges. Each job runs in a sandbox: no secrets, no
+  push, no network for its commands, a time limit. It goes on after a crash.
+- **Do not use it on a real project yet.** The last review found faults that are
+  still open. The main ones:
+  - "leave this finding as it is" is kept by the finding's number. A later review
+    with another finding under that number can count as answered by you, and a
+    "leave it" that you took back can stay in `<P>-FINDINGS.md`.
+  - a job that changes the approved requirements and writes the first plan at
+    once is not stopped, and you are not asked again.
+  - an honest job can be stopped for no reason after you left a finding as it is.
+  The whole list: the end of `docs/plan-foreman-part2.md`. The "leave it" part is
+  being rebuilt.
+- It has no money limit of its own: a run cost about $35 to $41. The tech stack
+  step stays by hand. Not on Windows; browser checks beside a job only on macOS.
+- `questions`, `answer <id> <words>` and `status <N>`; `gsdt-board` shows the
+  questions too. Settings: the `foreman_*` keys in `docs/providers.md`.
+
 ## 0.44.0
 
 - **`gsdt-finish` no longer merges without tests in silence.** You must act if
