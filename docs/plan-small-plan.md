@@ -60,18 +60,29 @@ answers were at low effort by this rule too (4 and 2 findings, all low). Since t
 changed: the sentence "the plan must not grow with each round" is gone from its prompts, and the
 form asks for a new task's files before its change.
 
-## Review by Codex (27 findings)
+## Review by Codex (27 findings, one confirm look)
 
-Fixed: 1 to 6, 8 to 23, 26 and 27, and of 24 the order of the calls. Of 8 the names of secret
-files; a tracked file that was changed but not committed is still sent, as a reader could open it
-anyway. Three faults were older than this change: 10 (partly), 11 and 13.
+The confirm look closed 9 of them, called 16 partly closed and 2 open, and named 7 new small
+bugs in the fixes. Those 7 are fixed with 1 and 3; nobody outside has looked at that last step.
 
-Not fixed:
+What stays open:
 
-- 7, older: a full disk while the plans are written can stop the undo half way.
-- 24, second half: the facts inside a plan file are held by other tests, not by the comparison
-  with 0.45.0.
-- 25: the test with the real gsd-core needs gsd-core's own folder beside its command.
+- 7, older than this change: a full disk while the plans are written can stop the undo half way.
+- 6: two planners at once in one worktree are not queued. The second one refuses to write when
+  the plan files or the review changed; a small gap between that check and the writing stays.
+- 4: a task sent again whole can still lose one of two proofs with the same name.
+- 8: files are kept out by name. A secret inside an ordinary tracked file is sent, as a reader
+  could open it anyway.
+- 10: after a failure the readers are stopped, but not waited for.
+- 14, 15, 16: a double quote is a single one in the header (the exact words stand below); an
+  edge backstop has no id there; a proof name used in two plans stays ambiguous.
+- 19, 20: a task that waited for a removed one is not marked; threats in another order make a
+  second look without words.
+- 22: an answer with no lists at all passes the reader's check here; Claude's own form check
+  should stop it.
+- 2, 24, 25, 27: saved data made to fit on purpose; the facts inside a plan file are held by other
+  tests than the comparison with 0.45.0; the test with the real gsd-core needs its folder; the
+  help does not say that a replan may need fewer looks.
 
 ## What we learned
 

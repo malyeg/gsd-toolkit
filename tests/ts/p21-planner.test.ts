@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, answerEffort, answerPrompt, arrange, changedText, checkPlan, forCritic, lastCommit, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, answerEffort, answerPrompt, arrange, changedText, checkPlan, forCritic, lastCommit, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { cli as gsdCli } from '../../src/common.ts';
@@ -717,6 +717,18 @@ test('the plan file: a dropped task leaves the numbers right, a quoted value sta
   const ui = [...renderPlans(arrange(uiGood({}, { proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })] })).data, [...uiItems(), { id: 'T1', kind: 'walk', text: 'See it' }], META).values()].join('\n');
   assert.match(ui, /T1, T2, … are walks in 02-LAYOUT\.md/);
   assert.match(ui, /statement: .UI#3: /);
+});
+
+test('a small change, the last look: a plan sent twice, drop and add in one, a wrong field, names, a plan that is the same', () => {
+  const p = three().plans[0]!, say = (d: PlanData, r: Any): string => (arrange(mergePlan(d, rev(r), true)).data.shape ?? []).join('\n');
+  assert.match(say(three(), { plans: [{ ...p, id: '1', tasks: [p.tasks[0]] }, { ...p, id: '01' }] }), /plan 01 is sent twice/);
+  const q = { ids: ['AC#1'], by: 'test_cost', start: '10', expect: '9' }, d = arrange(good({ plans: [plan({ tasks: [task({ proves: [...task().proves, q, { ...q, start: '20' }] })] })] })).data;
+  const drop = { field: 'proves', name: 'test_cost' };
+  assert.equal(say(d, { changes: [{ task: '1.1', drop: [drop, drop], proves: [q] }] }), '');
+  assert.match(say(d, { changes: [{ task: '1.1', drop: [{ field: 'action', name: 'x' }] }] }), /action has no "x"/);
+  assert.ok(samePlan({ ...base(), tasks: [], drop_tasks: [], drop_plans: [] }, arrange(mergePlan(base(), rev({}), true)).data));
+  const a = three(); a.plans[0]!.tasks[0]!.creates = ['data()']; a.plans[0]!.tasks[2]!.action += ' It calls data() once.';
+  assert.ok(usesChanged(a, arrange(mergePlan(a, rev({ changes: [{ task: '1.1', done: ['more'] }] }), true)).data).uses.includes('01.3'));
 });
 
 test('usageOf: a resumed session reports sums: only the new part counts; no numbers stay unknown', () => {
@@ -1440,7 +1452,7 @@ test('gsdt-plan --replan: a review that found nothing is noted in the plan, and 
 test('gsdt-plan --replan: a plan file that changes while Claude works is not written over', async () => {
   const w = reviewedTwo(), file = path.join(w.pd, '02-01-PLAN.md');
   const run = w.start(['2', '--replan'], [{ ...mend(), wait: 1500 }, noFinding]);
-  while (!existsSync(path.join(w.stub, 'call-planner-1.json'))) await new Promise((ok) => setTimeout(ok, 30));
+  for (let i = 0; i < 600 && run.child.exitCode === null && !existsSync(path.join(w.stub, 'call-planner-1.json')); i++) await new Promise((ok) => setTimeout(ok, 30));
   appendFileSync(file, '\nby hand\n');
   assert.equal(await run.code, 1);
   assert.match(readFileSync(file, 'utf8'), /by hand\n$/);

@@ -199,7 +199,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
     findings = reviewFindings(text('REVIEWS.md'));
     ledger = { sha: lastCommit(top, `${rel}/${P}-REVIEWS.md`) || 'not committed', findings, owner: a.owner };
   }
-  const basis = hashOf(JSON.stringify([items, read.filter((f) => f.startsWith('.planning/')).map((f) => [f, lf(readText(`${top}/${f}`))])]));
+  const basis = hashOf(JSON.stringify([items, lf(readText(`${top}/.planning/REQUIREMENTS.md`)), read.filter((f) => f.startsWith('.planning/')).map((f) => [f, lf(readText(`${top}/${f}`))])]));
   const prev = a.replan ? keptPlan(top, pd, P, planNames, basis) : null;
   const tdd = workflowFlag(top, 'tdd_mode') === 'true';
   const agreed = uiAgreeState(top, pd, P) === 'ok' ? fileKey(`${pd}/${P}-UI-AGREED.md`, 'spec') : '';

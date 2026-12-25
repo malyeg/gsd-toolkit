@@ -549,7 +549,8 @@ function changeTask(t: PlanTask, c: TaskChange, shape: string[]): PlanTask {
   }
   // several entries with one name (two proofs of one test): one cannot stand for all of them
   const several = (k: string, name: string, sent: number): boolean => {
-    const n0 = ((t as unknown as Record<string, unknown[]>)[k] ?? []).filter((y) => entryName(y) === name).length;
+    const now = lists.some((l) => l === k) ? (n[k] as unknown[]) : [];
+    const n0 = now.filter((y) => entryName(y) === name).length;
     if (n0 < 2 || sent >= n0) return false;
     shape.push(`task ${t.id}: ${n0} entries of ${k} are named "${name.slice(0, 80)}": send all ${n0} of them as they must be, or drop the name ${n0} times`);
     return true;
@@ -593,6 +594,7 @@ export function mergePlan(prev: PlanData, rev0: PlanData, small = false): PlanDa
   const drop = new Set(rev.drop_plans ?? []);
   const plans = over(prev.plans, rev.plans, (p) => p.id).filter((p) => !drop.has(p.id) || rev.plans.some((x) => x.id === p.id)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const shape = [...(rev.shape ?? [])];
+  if (small) for (const [i, p] of rev.plans.entries()) if (rev.plans.findIndex((x) => x.id === p.id) !== i) shape.push(`plan ${p.id} is sent twice`);
   if (small) for (const p of rev.plans) for (const t of prev.plans.find((x) => x.id === p.id)?.tasks ?? []) {
     if (!rev.plans.some((x) => x.tasks.some((y) => y.id === t.id)) && !(rev.drop_tasks ?? []).includes(t.id)) shape.push(`plan ${p.id} is sent again without task ${t.id}: send all its tasks, or name it in drop_tasks`);
   }
@@ -643,7 +645,7 @@ export function changedText(before: PlanData, after: PlanData, small = false): s
   const j = (x: unknown): string => JSON.stringify(x);
   const name = (x: unknown): string => {
     const r = x as Record<string, unknown>;
-    return typeof x === 'string' ? x : String(r.id ?? r.by ?? r.path ?? r.command ?? r.component ?? (Array.isArray(r.names) ? r.names.join(', ') : '') ?? '');
+    return typeof x === 'string' ? x : small && r.category !== undefined ? `${String(r.component)} (${String(r.category)})` : String(r.id ?? r.by ?? r.path ?? r.command ?? r.component ?? (Array.isArray(r.names) ? r.names.join(', ') : '') ?? '');
   };
   const diff = (at: string, a: Record<string, unknown>, b: Record<string, unknown>, skip: string[] = []): void => {
     for (const [k, v] of Object.entries(b)) {
@@ -677,8 +679,9 @@ export function changedText(before: PlanData, after: PlanData, small = false): s
   return out.join('\n');
 }
 
+const rests = (d: PlanData): string => JSON.stringify([d.plans, d.risks, d.threats, d.new_packages, d.assumptions, d.out_of_scope, d.screen_changes ?? []]);
 /** the same plan? The answers alone do not count. */
-export const samePlan = (a: PlanData, b: PlanData): boolean => JSON.stringify({ ...a, answers: 0 }) === JSON.stringify({ ...b, answers: 0 });
+export const samePlan = (a: PlanData, b: PlanData): boolean => rests(a) === rests(b);
 
 const KEYWORD = /^(async|class|const|data|def|enum|export|fn|func|function|interface|let|new|public|static|struct|table|the|type|var)$/i;
 /** Which tasks a revision changed, which others use something a changed one makes or alters, and which are the same. */
@@ -690,7 +693,7 @@ export function usesChanged(before: PlanData, after: PlanData): { changed: strin
   // what they were counts too: a file or a name that went away was perhaps in use
   const touched = [...diff, ...gone, ...tasks(before).filter((t) => diff.some((x) => x.id === t.id))];
   const files = new Set(touched.flatMap((t) => t.files.map((f) => f.path)));
-  const names = [...new Set(touched.flatMap((t) => [...t.creates.map((c) => (c.match(/[\w$.-]*[A-Za-z_$][\w$-]*/g) ?? []).find((x) => !KEYWORD.test(x)) ?? ''), ...t.proves.map((q) => q.by)]))].filter((x) => x.length > 2);
+  const names = [...new Set(touched.flatMap((t) => [...t.creates.map((c) => { const w = c.match(/[\w$.-]*[A-Za-z_$][\w$-]*/g) ?? []; return w.find((x) => !KEYWORD.test(x)) ?? w[0] ?? ''; }), ...t.proves.map((q) => q.by)]))].filter((x) => x.length > 2);
   const waits = new Set(after.plans.filter((p) => p.depends_on.some((x) => after.plans.find((q) => q.id === x)?.tasks.some((t) => diff.includes(t)))).flatMap((p) => p.tasks.map((t) => t.id)));
   const uses = tasks(after).filter((t) => !diff.includes(t) && (waits.has(t.id) || t.files.some((f) => files.has(f.path)) || t.read_first.some((f) => files.has(f)) || names.some((x) => new RegExp(`(?<![\\w$])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`).test(JSON.stringify(t)))));
   return { changed: diff.map((t) => t.id), uses: uses.map((t) => t.id), same: tasks(after).filter((t) => !diff.includes(t) && !uses.includes(t)).map((t) => t.id) };
@@ -1099,10 +1102,10 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
         const other = d.plans.some((x) => x.id !== p.id && x.tasks.some((t) => t.proves.some((q) => q.by === k.by)));
         const at = other ? '' : every.filter((x) => x.q.by === k.by).map((x) => x.id).join(', ');
         // a proof of another plan has no id here: its name
-        const key = k.by !== '' ? `${at || k.by} for ` : `:${k.why}`;
+        const key = k.by !== '' ? `${at || k.by} for ` : `\0${k.why}`;
         said.set(key, [...(said.get(key) ?? []), k.case]);
       }
-      return `- ${line(h.names.join(', '))}: ${[...said].map(([key, cs]) => (key.startsWith(':') ? `not for ${cs.join(', ')}: ${line(key.slice(1))}` : `${line(key)} ${cs.join(', ')}`)).join('; ')}`;
+      return `- ${line(h.names.join(', '))}: ${[...said].map(([key, cs]) => (key.startsWith('\0') ? `not for ${cs.join(', ')}: ${line(key.slice(1))}` : `${line(key)} ${cs.join(', ')}`)).join('; ')}`;
     }), '');
     const risks = d.risks.filter((r) => planOf(d, r.task) === p.id);
     if (risks.length > 0) L.push('## Risks found in the code', '', table(['ID', 'Finding', 'Where', 'Handled by'], risks.map((r) => [r.id, r.finding, r.where, r.task !== '' ? `Task ${r.task.split('.')[1]}` : `no task: ${r.dismissed}`])), '');
