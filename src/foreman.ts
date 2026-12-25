@@ -3,6 +3,8 @@
 // Tests: tests/ts/p22-foreman.test.ts.
 
 /** a try that left step, note and phase files as they were, and all tries of one step */
+import { ownLabels } from './findings.ts';
+import { leaveKey } from './foreman-leave.ts';
 import type { Answer, Ask, Question } from './questions.ts';
 
 export const LIMITS = { same: 3, tries: 8 };
@@ -55,7 +57,7 @@ export const browses = (kind: string, built: boolean): boolean => DRAWS.includes
 
 /** What an answer of the owner writes down, by code and never by a job: the step that may ask for it, the command, the
     files it writes, the files the answer is about, and what the owner reads beside the choice. */
-export type Rec = { steps: string[]; /** null = nothing for code to write: the job writes the line, with the id of the answer */ cmd: 'ui' | 'accept' | 'reqs' | null; args: (n: string, by: string) => string[]; files: string[]; over: string[]; says: string };
+export type Rec = { steps: string[]; /** null = no command: src/foreman-leave.ts writes it */ cmd: 'ui' | 'accept' | 'reqs' | null; args: (n: string, by: string) => string[]; files: string[]; over: string[]; says: string };
 const RECORDS: Record<string, Rec> = {
   // asked by code only; the owner reads the draft itself, so it counts as it is written
   reqs_approved: { steps: [], cmd: 'reqs', args: (n, by) => ['approve', n, '--as-written', 'the owner read the requirements themselves, with their answers in them', '--by', by], files: ['SPEC-APPROVAL.md', 'SPEC.md', 'REQS-DRAFT.md'], over: ['REQS-DRAFT.md', 'REQS-SHEET.md', 'SPEC.md'], says: 'your yes to the requirements' },
@@ -66,26 +68,16 @@ const RECORDS: Record<string, Rec> = {
   screens_agreed: { steps: ['ui-agree'], cmd: 'ui', args: (n, by) => ['agree', n, '--by', by], files: ['UI-AGREED.md'], over: ['UI-SPEC.md'], says: 'your yes to the changed words of the screens, as UI-SPEC.md says them now' },
   repair_round: { steps: ['ui-look', 'ux-audit'], cmd: 'ui', args: (n, by) => ['repair', n, '--by', by], files: ['UI-ROUNDS.md'], over: ['UI-LOOK.md', 'UX-AUDIT.md'], says: 'your word for one more round of repairs' },
 };
-/** leave:R4 → R4 */
-export const leaveKey = (records: string | undefined): string => /^leave:([A-Z]+-?\d+)$/.exec(records ?? '')?.[1] ?? '';
-/** What the owner said last about each finding that a choice could leave as it is: a later choice to mend it takes the leave back. */
-export function lastLeaves(rows: { q: Question; a: Answer | null }[]): { id: string; key: string; words: string }[] {
-  const last = new Map<string, { id: string; words: string; at: string; left: boolean }>();
-  for (const { q, a } of rows) if (a !== null) for (const key of q.options.map((o) => leaveKey(o.records)).filter((k) => k !== '')) {
-    if ((last.get(key)?.at ?? '') <= a.at) last.set(key, { id: q.id, words: a.words, at: a.at, left: leaveKey(q.options[a.choice - 1]?.records) === key });
-  }
-  return [...last].filter(([, x]) => x.left).map(([key, x]) => ({ id: x.id, key, words: x.words }));
-}
 export function recordOf(records: string | undefined): Rec | null {
   const id = /^accept_fail:(A\d+)$/.exec(records ?? '')?.[1];
   if (id !== undefined) return { steps: ['acceptance', 'verify-work'], cmd: 'accept', args: (n, by) => ['overrule', n, id, '--by', by], files: ['ACCEPTANCE.md'], over: ['ACCEPTANCE-TESTS.md', 'UI-CHECK.md', `ACCEPTANCE.md#${id}`], says: `that you accept the failed line ${id} of the owner test as it is` };
-  const key = leaveKey(records);
-  if (/^(CR|BL|WR|IN)-/.test(key)) return { steps: ['code-review', 'gaps', 'verifier', 'execute', 'verify-work'], cmd: null, args: () => [], files: [], over: ['REVIEW.md'], says: `that ${key} of the code review stays as it is` };
-  if (key !== '') return { steps: ['ui-look', 'ux-audit', 'design-validate'], cmd: null, args: () => [], files: [], over: ['UI-CHECK.md'], says: `that ${key} of the look at the screens stays as it is` };
+  // the files it is about: overAsks (src/foreman-run.ts), with the finding itself
+  const key = leaveKey(records), code = /^(CR|BL|WR|IN)-/.test(key);
+  if (key !== '') return { steps: code ? ['code-review', 'gaps', 'verifier', 'execute', 'verify-work'] : ['ui-look', 'ux-audit', 'design-validate'], cmd: null, args: () => [], files: [], over: [], says: `that ${key} of the ${code ? 'code review' : 'look at the screens'} stays as it is` };
   return records === undefined ? null : (RECORDS[records] ?? null);
 }
 /** what a job may ask for: never the yes to the screens, that question is the foreman's own */
-export const JOB_RECORDS = '^(screens_yes|screens_no|screens_agreed|repair_round|accept_fail:A[0-9]+|leave:[A-Z]+-?[0-9]+)$';
+export const JOB_RECORDS = '^(screens_yes|screens_no|screens_agreed|repair_round|accept_fail:A[0-9]+|leave:[A-Z]+-?[0-9]+( \\S+ [0-9]+(px)?)?)$';
 /** What is wrong with what a job wants written down; '' = nothing. */
 export const recordsProblem = (ask: Ask[], step: string): string => ask.flatMap((q) => q.options).flatMap((o) => (o.records === undefined || (new RegExp(JOB_RECORDS).test(o.records) && recordOf(o.records)?.steps.includes(step) === true) ? [] : [`"${o.label}" would record ${o.records}, and ${step} cannot`])).join('; ');
 
@@ -141,32 +133,34 @@ export function decide(f: Facts): Next {
     owner takes in after all. Code cannot tell "keep F2 out" from "do F2 too", so the owner is asked (namedNo). */
 export type Later = { words: string; takes?: string[] };
 type Told = { q: Question; a: Answer | null }[];
-/** the owner's words without the question and the text of the choice: a decline is quoted as theirs */
-const alone = (w: string): string => w.replace(/\[(?:asked: |the choice says: |first left out)[^\]]*\]/g, '').trim();
-type Said = Map<string, { no: boolean; words: string[] }>;
+/** `own` = what the owner said, nothing else: a decline is quoted as theirs. `full` = the same for gsdt-plan, with what is
+    not the owner's word in [ ]: the question, the text of the choice (ownerWords in src/findings.ts takes them apart again) */
+type Word = { own: string; full: string };
+const word = (own: string, before = '', after = ''): Word => ({ own, full: `${before}${ownLabels(own)}${after}` });
+type Said = Map<string, { no: boolean; words: Word[] }>;
 const namedIn = (w: string): string[] => [...new Set((w.match(/\bF\d+\b/gi) ?? []).map((x) => x.toUpperCase()))];
 
 function saidOf(told: Told, later: Later[], ids: string[], eye: (at: number, no: string[]) => void = () => {}): Said {
-  const out: Said = new Map(), rest: string[] = [];
+  const out: Said = new Map(), rest: Word[] = [];
   for (const { q, a } of told) {
     if (a === null) continue;
-    const o = q.options[a.choice - 1], note = (x: string): string => x.replace(/\[/g, '(').replace(/\]/g, ')'); // what is not the owner's word stands in [ ] (planAnswerLines)
-    const how = o === undefined ? a.words : `${o.label} [the choice says: ${note(o.effect)}]`;
+    const o = q.options[a.choice - 1], note = (x: string): string => x.replace(/\[/g, '(').replace(/\]/g, ')');
+    const how = (before = ''): Word => (o === undefined ? word(a.words, before) : word(o.label, before, ` [the choice says: ${note(o.effect)}]`));
     const its = (q.findings ?? []).filter((id) => ID.test(id));
-    if (its.length === 0) rest.push(`[asked: ${note(q.text)}] ${how}`);
+    if (its.length === 0) rest.push(how(`[asked: ${note(q.text)}] `));
     for (const id of its) {
       const no = o?.leaves_out?.includes(id) === true;
-      out.set(id, { no, words: [no ? a.words : how] });
+      out.set(id, { no, words: [no ? word(a.words) : how()] });
     }
   }
   later.forEach((l, at) => {
     const named = namedIn(l.words).filter((id) => out.has(id) || ids.includes(id));
-    if (named.length === 0) rest.push(l.words);
+    if (named.length === 0) rest.push(word(l.words));
     eye(at, named.filter((id) => out.get(id)?.no === true));
     for (const id of named) {
       const was = out.get(id) ?? { no: false, words: [] };
       const back = was.no && l.takes?.includes(id) === true;
-      out.set(id, { no: was.no && !back, words: [...(back ? [`[first left out] ${was.words.join('. Also: ')}`] : was.words), l.words] });
+      out.set(id, { no: was.no && !back, words: [...was.words.map((w, i) => (back && i === 0 ? { own: w.own, full: `[first left out] ${w.full}` } : w)), word(l.words)] });
     }
   });
   if (rest.length > 0) for (const id of ids) if (!out.has(id)) out.set(id, { no: false, words: [] });
@@ -179,7 +173,7 @@ function saidOf(told: Told, later: Later[], ids: string[], eye: (at: number, no:
     name findings go to those, any other to all that go in. A no stays one until the owner takes the finding in.
     `ids`: all findings, also those no question named. */
 export const planWords = (told: Told, later: Later[] = [], ids: string[] = []): string[] =>
-  [...saidOf(told, later, ids)].flatMap(([id, x]) => [x.no ? '--decline' : '--owner', `${id}: ${(x.no ? x.words.map(alone) : x.words).join('. Also: ')}`.replace(/\s+/g, ' ')]);
+  [...saidOf(told, later, ids)].flatMap(([id, x]) => [x.no ? '--decline' : '--owner', `${id}: ${x.words.map((w) => (x.no ? w.own : w.full)).join('. Also: ')}`.replace(/\s+/g, ' ')]);
 
 /** The first later words that name a finding left out, with nothing said yet on whether it goes in now; null = none. */
 export function namedNo(told: Told, later: Later[]): { at: number; ids: string[] } | null {

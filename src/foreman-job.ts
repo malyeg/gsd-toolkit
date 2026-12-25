@@ -14,7 +14,7 @@ import { selfArgv } from './spawn.ts';
 import { readWriter, setHelpers } from './writer-lock.ts';
 
 export type JobAsk = {
-  id: string; step: string; top: string; /** the phase's folder */ pd?: string; /** it starts only while the plans and the review are still these */ about?: string; /** the writer lock's */ token: string;
+  id: string; step: string; top: string; /** the phase's folder */ pd?: string; /** it starts only while the plans and the review are still these */ about?: string; /** and what the answers in its prompt are about is still this (aboutHash) */ holds?: { pd: string; over?: string[]; about: string }[]; /** the writer lock's */ token: string;
   cmd: string; args: string[]; input: string; env: Record<string, string>;
   limitMs: number; /** nothing said for this long */ idleMs: number; /** for what still lives after it */ graceMs: number;
   /** the browser checks it may ask for */ check?: CheckAsk;
@@ -23,6 +23,7 @@ export type JobAsk = {
 /** lost = the watcher died too: nobody saw how it ended; moved = the plans changed before it started */
 export type JobEnd = { how: 'ended' | 'limit' | 'silent' | 'lost' | 'no-lock' | 'no-start' | 'moved'; code: number | null; /** null = nobody saw it */ ms: number | null; /** helpers that had to be ended */ helpers: number;
   /** perhaps from this job and still there: named, never ended on a guess */ left: Proc[]; /** the plans and the review as the job left them; empty = nobody saw it */ about: string; /** the whole phase folder and the sketches as the job left them (leftAs) */ state?: string; why: string; at: string };
+export const stillHolds = (ask: Pick<JobAsk, 'holds'>): boolean => (ask.holds ?? []).every((x) => aboutHash(x.pd, x.over) === x.about);
 export const leftAs = (pd: string): string => aboutHash(pd, ['dir:.', 'dir:../../sketches', '../../STACK-CHOICE.md']);
 const LOOK_MS = 250;
 const at = (): string => new Date().toISOString();
@@ -64,10 +65,10 @@ export async function watchJob(dir: string): Promise<number> {
     return over({ how: 'no-lock', code: null, ms: 0, helpers: 0, why: 'the job could not be written into the lock' });
   }
   if (ask.holdMs !== undefined) await sleep(ask.holdMs);
-  if (ask.about !== undefined && ask.pd !== undefined && aboutHash(ask.pd) !== ask.about) {
+  if ((ask.about !== undefined && ask.pd !== undefined && aboutHash(ask.pd) !== ask.about) || !stillHolds(ask)) {
     run.stop();
     await run.done;
-    return over({ how: 'moved', code: null, ms: 0, helpers: 0, why: 'the plans changed before it started' });
+    return over({ how: 'moved', code: null, ms: 0, helpers: 0, why: 'the plans, or what an answer is about, changed before it started' });
   }
   writeFileSync(`${dir}/go`, '');
   const timer = setInterval(() => {

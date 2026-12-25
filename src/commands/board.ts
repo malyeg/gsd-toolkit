@@ -7,7 +7,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { recordOf } from '../foreman.ts';
-import { answerQuestion, waiting } from '../questions.ts';
+import { answerQuestion, shownLines, waiting } from '../questions.ts';
 import { attention, renderAttention, type StatusRow } from '../attention.ts';
 import { BOARD_PAGE } from '../board-page.ts';
 import { commandOnPath } from '../common.ts';
@@ -117,7 +117,7 @@ export async function boardStatus(folders: string[]): Promise<BoardRow[]> {
 
 /** the open questions of gsdt-foreman, never from the cache */
 const asked = (): object[] => waiting().map((q) => ({
-  id: q.id, project: q.set.project, phase: q.set.phase, step: q.set.step, asked: q.set.asked, text: q.text, recommended: q.recommended,
+  id: q.id, project: q.set.project, phase: q.set.phase, step: q.set.step, asked: q.set.asked, text: [q.text, ...shownLines(q)].join('\n'), recommended: q.recommended,
   about: (q.findings ?? []).map((f) => `${f}${q.names?.[f] === undefined ? '' : `: ${q.names[f]}`}`),
   options: q.options.map((o) => ({ label: o.label, effect: o.effect, out: o.leaves_out ?? [], writes: recordOf(o.records)?.says ?? '' })),
 }));

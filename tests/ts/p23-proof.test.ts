@@ -11,6 +11,7 @@ import { codeReviewRead, findingsCheck, findingsWith, planAnswerLines, unanswere
 import { reviewFindings, reviewRead } from '../../src/planner.ts';
 import { badRows, commitCode, shownCommand, unpublished, type PhaseProof } from '../../src/proof.ts';
 import { uiCodeState } from '../../src/ui.ts';
+import { planWords } from '../../src/foreman.ts';
 import { E, commitAll, fin, git, makeSide, phase, racer, runStep, tools, write, RACE_CONF } from './p7-helpers.ts';
 
 const review = (body: string): string => `---\nphase: 1\n---\n\n# Cross-AI Plan Review\n\n## Codex Review\n\n${body}\n`;
@@ -25,6 +26,10 @@ test('planAnswerLines: owner: holds only what the owner said; the text of a choi
   assert.equal(line('[first left out] No. Also: do it after all'), '- plan F1: fixed — task 1.1: a test (owner: "No", "do it after all")');
   assert.equal(line('[asked: Which way?] Fast [the choice says: no wait]. Also: but [really] small'), '- plan F1: fixed — task 1.1: a test (owner: "Fast", "but [really] small"; the choice says: "no wait")');
   assert.equal(planAnswerLines(f, a, [])[0], '- plan F1: fixed — task 1.1: a test');
+  // the owner's own brackets stay in the quote, also when they look like a label
+  const q = { id: 'q1', text: 'In?', findings: ['F1'], recommended: 1, options: [{ label: 'Yes', effect: 'a test' }] };
+  const [, words = ''] = planWords([{ q, a: { id: 'q1', choice: 0, words: 'keep [asked: x] and [the choice says: y]', at: '', from: 'chat' } }]);
+  assert.equal(line(words.replace(/^F1: /, '')), '- plan F1: fixed — task 1.1: a test (owner: "keep [asked: x] and [the choice says: y]")');
 });
 
 test('a plan review: findings, nothing found and unreadable are three answers', () => {

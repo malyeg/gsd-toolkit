@@ -4,7 +4,9 @@ import { acceptParse, acceptSeen } from './accept.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { chomp, git, isFile } from './common.ts';
+import { chomp, git, isFile, lf } from './common.ts';
+import { findingsDeclined } from './findings.ts';
+import type { Declined } from './findings.ts';
 import { ENV_SAFE_PARTS, isEnvName } from './local-files.ts';
 import { shellQuote } from './provider.ts';
 
@@ -231,34 +233,41 @@ export function movedRemote(top: string, own: string, base: string, mine: Set<st
 const OWNER_FILE = /(^|\/)[^/]*-(SPEC-APPROVAL|UI-AGREED|UI-APPROVAL|SCREENS)\.md$|(^|\/)STACK-CHOICE\.md$/i;
 /** files a job may write, with lines in them that are only the owner's */
 const matches = (re: RegExp) => (t: string): string[] => t.match(re) ?? [];
-/** findings left as they are on the owner's word; not the head of the table, which says how to write one */
-export const exceptionLines = (t: string): string[] => (t.match(/^.*\bowner:[^:\n]*:.*$/gim) ?? []).filter((l) => !/^\W*ID\s*\|\s*severity\b/i.test(l));
-/** the lines an answer of the owner may stand in, written by a job */
-const EXCEPTIONS = /-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/i;
-/** an answered question whose choice leaves one finding as it is: `key` = R4, Q2, UX-1 */
-export type Given = { id: string; key: string };
-/** the owner left this finding of this review out (its commit, and their words) */
-export type Said = { kind: 'plan' | 'code'; sha: string; id: string; words: string };
-const FINDINGS = /-FINDINGS\.md$/i;
-/** the lines that say the owner declined a finding, each with the review it stands under: moved to another one, it is a new line */
-function declinedLines(t: string): string[] {
-  let head = '';
-  return t.replace(/\r?\n[ \t]+(?=\S)(?![-*]\s)/g, ' ').split('\n').flatMap((l) => { // an indented line goes on with the one before it
-    if (/^##?\s/.test(l)) head = /^##\s+((?:plan|code) review\b.*?[0-9a-f]{7,40})\s*$/i.exec(l)?.[1] ?? '';
-    return /^\s*[-*]\s+(?:plan|code)\s+[A-Z]{1,3}-?\d+\s*:\s*declined\b/i.test(l) ? [`${head} | ${l.trim()}`] : [];
-  });
+/** Does this line leave a finding as it is on the owner's word? As the readers take it (settledText, findingsProblem): a bad line
+    of the look, or a row with it in the last cell. Words like "Owner: Omar" that stand elsewhere are what a screen shows. */
+const excepts = (l: string): boolean => {
+  const said = /^- [RQE]\d+:\s*bad\b\s*(?:—|--|-|:)?\s*(.*)$/.exec(l)?.[1], cells = l.split('|');
+  return said !== undefined ? /(?:^|;\s*)owner:[^:]*:/i.test(said) : cells.length === 9 && /^\s*owner:/i.test(cells[8] as string);
+};
+export const exceptionLines = (t: string): string[] => lf(t).split('\n').filter(excepts);
+/** The same of a look, each with its screen: moved to another one it is another line. gsdt-ui look moves an answer to a `was:`
+    under it for new pictures: that is the same line, and a job may bring it back as it was. */
+function lookLines(t: string): string[] {
+  const out = new Set<string>();
+  let place = '', id = '';
+  for (const l of lf(t).split('\n')) {
+    if (l.startsWith('## ')) [place, id] = [l.trim().replace(/\s+/g, ' '), ''];
+    const m = /^- ([RQE]\d+):\s*(.*)$/.exec(l), said = m?.[2] ?? /^\s+was:\s*(.*)$/.exec(l)?.[1];
+    if (m !== null) id = m[1] as string;
+    if (said !== undefined && excepts(`- ${id}: ${said}`)) out.add(`${place} | ${id} | ${said.trim().replace(/^(\S+)\s+(?:—|--|-|:)\s*/, '$1 ')}`);
+  }
+  return [...out];
 }
-function saidIt(line: string, said: Said[]): boolean {
-  const m = /^(plan|code) review\b.*?([0-9a-f]{7,40}) \| [-*]\s+(plan|code)\s+([A-Z]{1,3}-?\d+)\s*:\s*declined\b.*?\bowner\s*:(.*)$/i.exec(line);
-  const bare = (t: string): string => t.replace(/\s+/g, ' ').replace(/^[\s"“”'«»‘’(]+|[\s"“”'«»‘’).,;!]+$/g, '');
-  return m !== null && m[1]!.toLowerCase() === m[3]!.toLowerCase() && said.some((s) => s.kind === m[1]!.toLowerCase() && s.sha.startsWith(m[2]!) && s.id === m[4]!.toUpperCase() && bare(s.words) !== '' && bare(s.words) === bare(m[5]!));
+const FINDINGS = /-FINDINGS\.md$/i;
+/** what gsdt-plan was told to leave out of the plan: the review (its commit from before the job) and the owner's words */
+export type Said = { sha: string; id: string; words: string };
+const declinedLine = (d: Declined): string => `${d.under} review — ${d.sha} | ${d.kind} ${d.id}: ${d.words}`;
+function saidIt(d: Declined, said: Said[]): boolean {
+  const bare = (t: string): string => t.replace(/\s+/g, ' ').replace(/^[\s"“”'«»‘’(]+|[\s"“”'«»‘’).,;!]+$/g, ''), words = /\bowner\s*:(.*)$/i.exec(d.words)?.[1] ?? '';
+  return d.kind === 'plan' && d.under === 'plan' && d.sha.length >= 7 && said.some((s) => s.sha.startsWith(d.sha) && s.id === d.id && bare(s.words) !== '' && bare(s.words) === bare(words));
 }
 const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
   [/-LAYOUT\.md$/i, matches(/^\s*(waive|sketch:\s*skip|tasks:\s*none)\b.*$/gim)],
   [/-ACCEPTANCE\.md$/i, (t) => { const d = acceptParse(t); return d.owner.map((o) => `${o.id}: ${o.text} | ${acceptSeen(d, o)}`); }],
   [/-UI-CHECK\.md$/i, matches(/^(status:\s*skipped|skipped:).*$/gim)],
-  [/-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/i, exceptionLines],
-  [FINDINGS, declinedLines],
+  [/-UI-LOOK\.md$/i, lookLines],
+  [/-(UX-AUDIT|DESIGN-REVIEW)\.md$/i, exceptionLines],
+  [FINDINGS, (t) => findingsDeclined(t).map(declinedLine)],
   // a full phase has two readers, and a phase a study, unless the owner says no: that word is not a job's
   [/-GAP-REVIEW\.md$/i, matches(/^second:\s*none\b.*$/gim)],
   [/-BRIEFING\.md$/i, matches(/^level:\s*skip\b.*$/gim)],
@@ -268,16 +277,16 @@ const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
 const ROUNDS = /-UI-ROUNDS\.md$/i;
 
 /** What says the owner's yes, in the worktree and in the last commit: path → content hash, or path#line for the lines in
-    a file that is not only the owner's. `given`: a line about that finding, with the id of that answer, is no surprise. */
-export function ownerFiles(top: string, given: Given[] = [], said: Said[] = []): Record<string, string> {
+    a file that is not only the owner's. `said`: gsdt-plan writes these itself, and only when it was the job. */
+export function ownerFiles(top: string, said: Said[] = []): Record<string, string> {
   const out: Record<string, string> = {};
   const add = (file: string, text: string, where: string): void => {
     const hash = (t: string): string => createHash('sha256').update(t).digest('hex');
     if (OWNER_FILE.test(file)) out[`${where}:${file}`] = hash(text);
     const nth = new Map<string, number>(); // the same line once more is a new one
+    const told = FINDINGS.test(file) ? new Set(findingsDeclined(text).filter((d) => saidIt(d, said)).map(declinedLine)) : null;
     for (const l of OWNER_LINES.find(([f]) => f.test(file))?.[1](text) ?? []) {
-      if (EXCEPTIONS.test(file) && given.some((g) => l.includes(`(${g.id})`) && new RegExp(`^[-\\s|]*${g.key}\\b`).test(l))) continue;
-      if (FINDINGS.test(file) && saidIt(l, said)) continue;
+      if (told?.has(l) === true) continue;
       const h = hash(l.trim()), i = nth.get(h) ?? 0;
       nth.set(h, i + 1);
       out[`${where}:${file}#${h}${i === 0 ? '' : `x${i}`}`] = 'line';

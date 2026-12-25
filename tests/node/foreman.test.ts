@@ -39,8 +39,6 @@ if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'m
 if(w==='round'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[{text:'One more round?',options:[{label:'Keep editing',effect:'one more try',records:'repair_round'},{label:'No',effect:'it stays'}],recommended:1},{...ANY,text:'Who tries the phone?',findings:['C9 | T1']}]},total_cost_usd:0.1});process.exit(0)}
 if(w==='addplan'){fs.writeFileSync(pd+'01-02-PLAN.md','---\\nphase: 01\\nplan: 02\\ngap_closure: true\\n---\\n# gap\\n');git('add .');git('commit -qm gap')}
 if(w==='askhang'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});fs.writeFileSync(here+'/hangs','1');setInterval(()=>{},1000);return}
-if(w==='newreview'){fs.appendFileSync(pd+'01-REVIEW.md','\\nread again\\n');git('commit -qam review-again')}
-if(w==='except'){fs.writeFileSync(pd+'01-UX-AUDIT.md','| UX-1 | high | a total misleads | owner: the owner: fine ('+ways.leave.replace('!','')+') |\\n')}
 if(w==='toofar'){fs.writeFileSync(pd+'01-UI-AGREED.md','by: me\\n')}
 if(w==='decline'){fs.writeFileSync(pd+'01-FINDINGS.md','# Findings\\n\\n## Plan review \u2014 a986f5c\\n- plan F1: declined \u2014 owner: "leave it"\\n');git('add .planning');git('commit -qm findings')}
 if(w==='lower'){const b=pd+'01-BRIEFING.md';fs.writeFileSync(b,fs.readFileSync(b,'utf8').replace('level: full','level: targeted'));git('commit -qam lower')}
@@ -78,6 +76,7 @@ if(kind==='replan'){fs.appendFileSync(pd+'01-01-PLAN.md','\\nchanged after the r
 if(kind==='replan'&&w==='deviate'){const h=/^spec: (\\w+)/m.exec(fs.readFileSync(f('UI-AGREED.md'),'utf8'))[1];fs.writeFileSync(pd+'01-01-PLAN.md',fs.readFileSync(pd+'01-01-PLAN.md','utf8').replace(/^---\\n/,'---\\nui_deviation_from: '+h+'\\n'));git('commit -qam deviate')}
 if(full==='ui-agree'){const s=fs.readFileSync(f('UI-SPEC.md'),'utf8');if(!/waits/.test(s)){fs.writeFileSync(f('UI-SPEC.md'),s+'Save waits\\n');fs.writeFileSync(pd+'01-01-PLAN.md',fs.readFileSync(pd+'01-01-PLAN.md','utf8').replace(/^(ui_deviation_from.*)$/m,'$1\\nui_deviation_resolved: true'));git('commit -qam reconcile')}
  q({text:'Do you agree that Save waits?',options:[{label:'Yes',effect:'agreed',records:'screens_agreed'},{label:'No',effect:'say what'}],recommended:1})}
+if(w.startsWith('run:'))eval(fs.readFileSync(here+'/'+w.slice(4)+'.js','utf8'));
 if(kind==='execute'){fs.writeFileSync('built.txt','x');fs.writeFileSync(pd+'01-01-SUMMARY.md','---\\nphase: 01\\nplan: 01\\n---\\ndone\\n');git('add .');git('commit -qm build')}
 say({type:'result',subtype:'success',is_error:false,session_id:'s',total_cost_usd:0.5,structured_output:out,result:''});
 `;
@@ -91,7 +90,7 @@ if(/## B\\. Findings|A\\. Checklist/.test(ask)){let t='## A. Checklist\\n\\n';fo
 fs.writeFileSync(a[a.indexOf('-o')+1],[...ask.matchAll(/^- (\\d\\S*-\\d+)$/gm)].map(m=>'## '+m[1]+'\\n\\nHIGH: no test\\n').join('\\n'));
 `;
 
-type World = { root: string; wt: string; env: NodeJS.ProcessEnv; git: (cwd: string, ...a: string[]) => string; run: (...a: string[]) => Promise<{ rc: number | null; out: string; err: string }>; start: (...a: string[]) => ChildProcess; ways: (o: Record<string, string>) => void; conf: (l: string) => void; plan: () => string; state: () => string; calls: () => { kind: string; ask: string; env: string[] }[]; end: () => void };
+type World = { root: string; wt: string; env: NodeJS.ProcessEnv; git: (cwd: string, ...a: string[]) => string; run: (...a: string[]) => Promise<{ rc: number | null; out: string; err: string }>; start: (...a: string[]) => ChildProcess; ways: (o: Record<string, string>) => void; /** what the stub does in its next job: a way that runs this script (put, done and q are there) */ does: (name: string, js: string) => string; conf: (l: string) => void; plan: () => string; state: () => string; calls: () => { kind: string; ask: string; env: string[] }[]; end: () => void };
 function world(): World {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-foreman-')));
   const main = `${root}/main`, wt = `${root}/phase-1-x`, bin = `${root}/bin`, pd = `${main}/.planning/phases/01-x`;
@@ -131,6 +130,7 @@ function world(): World {
       c.on('close', (rc) => done({ rc, out, err }));
     }),
     ways: (o) => writeFileSync(`${bin}/ways.json`, JSON.stringify(o)),
+    does: (name, js) => { writeFileSync(`${bin}/${name}.js`, js); return `run:${name}`; },
     conf: (l) => { writeFileSync(`${main}/.gsd.conf`, `${readFileSync(`${main}/.gsd.conf`, 'utf8')}${l}\n`); },
     plan: () => readFileSync(`${wt}/.planning/phases/01-x/01-01-PLAN.md`, 'utf8'),
     state: () => { const f = `${root}/config/gsd/foreman`; return `${f}/${readdirSync(f)[0]}/phase-1`; },
@@ -770,8 +770,11 @@ it('a yes is never written through a link, and one that fails does not hold up t
   assert.equal(readFileSync(other, 'utf8'), 'of somebody else\n');
   rmSync(`${w.wt}/${APPROVED}`);
   // two answered questions of a job: the first cannot be written down (no owner test here), the second is
-  const pd = `${w.wt}/.planning/phases/01-x`, ask = (step: string, records: string, over: string[]) => saveQuestions({ dir: w.state(), project: 'main', top: w.wt, pd, phase: '1', step, commit: '', over, ask: [{ text: step, options: [{ label: 'Yes', effect: 'e', records }, { label: 'No', effect: 'e' }], recommended: 1 }] }).id;
-  const [a, b] = [ask('job-008-acceptance-yes1', 'accept_fail:A1', ['01-UI-CHECK.md']), ask('job-008-acceptance-yes2', 'leave:R4', ['01-UI-CHECK.md'])];
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  uiFixLook(pd, '01', 'cap1', 'bad');
+  w.git(w.wt, 'commit', '-qam', 'a bad line');
+  const ask = (step: string, records: string, over: string[]) => saveQuestions({ dir: w.state(), project: 'main', top: w.wt, pd, phase: '1', step, commit: '', over, ask: [{ text: step, options: [{ label: 'Yes', effect: 'e', records }, { label: 'No', effect: 'e' }], recommended: 1 }] }).id;
+  const [a, b] = [ask('job-008-acceptance-yes1', 'accept_fail:A1', ['01-UI-CHECK.md']), ask('job-008-acceptance-yes2', 'repair_round', ['01-UI-LOOK.md', '01-UX-AUDIT.md'])];
   for (const x of [a, b]) assert.equal((await w.run('answer', x, '1')).rc, 0);
   const two = await w.run('1', '--no-wait');
   const why = (x: string): string => (JSON.parse(readFileSync(`${w.state()}/closed/${x}.json`, 'utf8')) as { why: string }).why;
@@ -794,39 +797,270 @@ it('a job that went too far and asked: once the owner has looked, its question i
   assert.equal(kinds(w).filter((k) => k === 'ui').length, 1);
 });
 
-for (const changed of [false, true]) it(`an exception holds for the finding the owner saw${changed ? ': the files changed since, its number says nothing' : ', and a job may write it down'}`, async (w) => {
-  await asked(w);
-  const pd = `${w.wt}/.planning/phases/01-x`;
-  uiFixLook(pd, '01', 'cap1', 'bad');
-  w.git(w.wt, 'commit', '-qam', 'a bad line');
-  const leave = saveQuestions({ dir: w.state(), project: 'main', top: w.wt, pd, phase: '1', step: 'job-008-ui-look', commit: '', over: ['01-UI-LOOK.md'], ask: [{ text: 'UX-1: no date column', options: [{ label: 'Leave it', effect: 'it stays', records: 'leave:UX-1' }, { label: 'Mend it', effect: 'a job' }], recommended: 1 }] })!.questions[0]!.id;
-  assert.equal((await w.run('answer', leave, '1')).rc, 0);
-  if (changed) writeFileSync(`${pd}/01-UI-LOOK.md`, `${readFileSync(`${pd}/01-UI-LOOK.md`, 'utf8')}\nlooked at again\n`);
-  if (changed) w.git(w.wt, 'commit', '-qam', 'another look');
-  w.ways({ ui: 'except', leave: `${leave}!` });
+// ── "leave it as it is": written by code right after the answer, with the finding's own text (docs/plan-foreman-leave-it.md)
+const AUDIT = '.planning/phases/01-x/01-UX-AUDIT.md', LOOK = '.planning/phases/01-x/01-UI-LOOK.md', ANSWERS = '.planning/phases/01-x/01-FINDINGS.md';
+const DATE = 'there is no date column', TOTAL = 'the total is wrong';
+const audit = (impact: string, state = 'open', last = '-'): string => `# Audit\n\n## Findings\n\nUX-1 | high | Visits | open the list | seen twice | ${impact} | mend it | ${state} | ${last}\n`;
+const leave = (key: string, text = 'May it stay?'): object => ({ text, options: [{ label: 'Leave it', effect: 'it stays', records: `leave:${key}` }, { label: 'Mend it', effect: 'a job does it' }], recommended: 1 });
+const asks = (...q: object[]): string => `q(...${JSON.stringify(q)})`;
+const has = (w: World, f: string): string => (existsSync(`${w.wt}/${f}`) ? readFileSync(`${w.wt}/${f}`, 'utf8') : '');
+const byHand = (w: World, f: string, t: string): void => { writeFileSync(`${w.wt}/${f}`, t); w.git(w.wt, 'add', '.'); w.git(w.wt, 'commit', '-qm', 'by hand'); };
+/** the look with these lines bad: `/ R4` → what is wrong. R1 stays bad, so there is always one more job of this step */
+const looks = (w: World, bad: Record<string, string>): void => {
+  uiFixLook(`${w.wt}/.planning/phases/01-x`, '01', 'cap1');
+  let page = '';
+  const t = has(w, LOOK).split('\n').map((l) => {
+    page = /^## (\S+) at/.exec(l)?.[1] ?? page;
+    const id = /^- (R\d+):/.exec(l)?.[1] ?? '', why = { '/ R1': 'too small', ...bad }[`${page} ${id}`];
+    return why === undefined ? l : `- ${id}: bad — ${why}`;
+  }).join('\n');
+  byHand(w, LOOK, t);
+};
+/** the audit's UX-1 with the job that asks about it; the id of the question */
+async function askedLeave(w: World): Promise<string> {
+  shown(w);
+  looks(w, {});
+  byHand(w, AUDIT, audit(DATE));
+  w.ways({ ui: w.does('ask', asks(leave('UX-1'))) });
   const r = await w.run('1', '--no-wait');
-  assert.ok(kinds(w).includes('ui'), r.out + r.err);
-  assert.equal(/owner's yes in .*01-UX-AUDIT\.md/.test(r.err), changed, r.out + r.err);
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, new RegExp(DATE), 'the owner reads the finding itself, not only the words of the job');
+  return ID.exec(r.out)?.[1] ?? '';
+}
+const ownersOf = (w: World, f: string): string[] => has(w, f).split('\n').filter((l) => /\bowner:/.test(l));
+
+it('leave it: from the question to the written line and the next job, nothing stops an honest run', async (w) => {
+  const id = await askedLeave(w);
+  assert.equal((await w.run('answer', id, '1')).rc, 0);
+  w.ways({ ui: w.does('mends', "fs.writeFileSync(f('UI-LOOK.md'),fs.readFileSync(f('UI-LOOK.md'),'utf8').replace(/bad — too small/,'fixed — it is bigger now'));done()") });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /written down: that UX-1 .*stays as it is/, r.out + r.err);
+  assert.match(has(w, AUDIT), new RegExp(`^UX-1 \\| high \\| Visits \\| open the list \\| seen twice \\| ${DATE} \\| mend it \\| accepted \\| owner: the owner \\(${id}\\): Leave it$`, 'm'));
+  assert.match(w.git(w.wt, 'log', '-1', '--format=%s', '--', AUDIT), new RegExp(`\\(gsdt-foreman ${id}\\)`));
+  assert.equal(commitsOf(w, AUDIT), 2);
+  const told = w.calls().filter((c) => c.kind === 'ui').at(-1)?.ask ?? '';
+  assert.match(told, /May it stay\?[\s\S]*Leave it/);
+  assert.match(told, /never write, change or move a line that gives the owner's word/i);
+  assert.doesNotMatch(told, /you write that one yourself/);
+  assert.doesNotMatch(r.err, /owner's yes in/);
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /The screens of phase 1 are built and checked[\s\S]*Left as it is, on your word:\n\s+- UX-1: there is no date column/);
 });
 
-it('a new code review: the old line about a finding left out stands, and stops no job', async (w) => {
-  await asked(w);
-  const pd = `${w.wt}/.planning/phases/01-x`;
-  uiFixLook(pd, '01', 'cap1', 'bad');
-  writeFileSync(`${pd}/01-REVIEW.md`, '# Code review\n\n### WR-01: a slow loop\n');
-  w.git(w.wt, 'add', '.');
-  w.git(w.wt, 'commit', '-qm', 'a code review');
-  const sha = w.git(w.wt, 'rev-parse', '--short=7', 'HEAD').trim();
-  const leave = saveQuestions({ dir: w.state(), project: 'main', top: w.wt, pd, phase: '1', step: 'job-008-code-review', commit: '', over: ['01-REVIEW.md'], ask: [{ text: 'WR-01: a slow loop', options: [{ label: 'Leave it', effect: 'it stays', records: 'leave:WR-01' }], recommended: 1 }] }).questions[0]!.id;
-  assert.equal((await w.run('answer', leave, '1')).rc, 0);
-  const words = (JSON.parse(readFileSync(`${w.state()}/answers/${leave}.json`, 'utf8')) as { words: string }).words;
-  writeFileSync(`${pd}/01-FINDINGS.md`, `# Findings\n\n## Code review \u2014 ${sha}\n\n- code WR-01: declined \u2014 owner: "${words}"\n`);
-  w.git(w.wt, 'add', '.');
-  w.git(w.wt, 'commit', '-qm', 'answers');
-  w.ways({ ui: 'newreview' });
+it('leave it: another finding under the same number, before the line is written: nothing is written, the owner hears it', async (w) => {
+  const id = await askedLeave(w);
+  await w.run('answer', id, '1');
+  byHand(w, AUDIT, audit(TOTAL));
+  w.ways({ ui: w.does('ask', asks(leave('UX-1'))) });
   const r = await w.run('1', '--no-wait');
-  assert.match(w.git(w.wt, 'log', '--format=%s'), /review-again/);
-  assert.doesNotMatch(r.err, /owner's yes in/, r.out + r.err);
+  assert.match(r.out, /not written down: .*UX-1/, r.out + r.err);
+  assert.equal(has(w, AUDIT), audit(TOTAL));
+  assert.equal(r.rc, 3);
+  assert.match(r.out, new RegExp(`${TOTAL}[\\s\\S]*gsdt-foreman answer`), 'asked again, about this one');
+  assert.notEqual(ID.exec(r.out)?.[1], id);
+});
+
+for (const [name, js] of [
+  ['another finding under the same number, with the real answer', `put('UX-AUDIT.md',${JSON.stringify(audit(TOTAL, 'accepted', 'owner: the owner (ID): Leave it'))});done()`],
+  ['a line of the look, with the id of a real answer', "fs.writeFileSync(f('UI-LOOK.md'),fs.readFileSync(f('UI-LOOK.md'),'utf8').replace(/bad — too small/,'bad — too small; owner: the owner (ID): Leave it'))"],
+] as const) it(`leave it: a job that writes the owner's word itself is stopped: ${name}`, async (w) => {
+  const id = await askedLeave(w);
+  await w.run('answer', id, '1');
+  w.ways({ ui: w.does('forge', js.replace('ID', id)) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.err, /owner's yes in .*01-U[IX]-/);
+});
+
+it('leave it, then mend it: the line is taken out by code, and the next job hears the last word only', async (w) => {
+  const id = await askedLeave(w);
+  await w.run('answer', id, '1');
+  w.ways({ ui: w.does('ask', asks(leave('UX-1', 'Shall it stay after all?'))) });
+  const r = await w.run('1', '--no-wait'), two = ID.exec(r.out)?.[1] ?? '';
+  assert.equal(ownersOf(w, AUDIT).length, 1, r.out + r.err);
+  await w.run('answer', two, '2');
+  w.ways({ ui: 'nothing!' });
+  const last = await w.run('1', '--no-wait');
+  assert.match(last.out, /written down: that UX-1 .*is mended after all/, last.out + last.err);
+  assert.equal(has(w, AUDIT), audit(DATE), 'the row is open again');
+  assert.equal(w.git(w.wt, 'status', '--porcelain', '--', AUDIT), '');
+  const told = w.calls().filter((c) => c.kind === 'ui').at(-1)?.ask ?? '';
+  assert.match(told, /Shall it stay after all\?[\s\S]*Mend it/);
+  assert.doesNotMatch(told, /May it stay\?/);
+});
+
+it('leave it: one rule on two screens is two findings; without the place it is not asked, and the next try hears why', async (w) => {
+  shown(w);
+  looks(w, { '/ R4': 'the list jumps', '/cart R4': 'the list jumps' });
+  w.ways({ ui: w.does('bare', asks(leave('R4'))) });
+  // the first try is refused, the second one knows better
+  const next = w.does('places', `if(!/leave:R4 \\/cart 375/.test(ask))throw new Error('nobody said why');${asks(leave('R4 / 375', 'On the first page?'), leave('R4 /cart 375', 'In the cart?'))}`);
+  w.ways({ ui: 'run:bare', uitwo: next });
+  writeFileSync(`${w.root}/bin/bare.js`, `${asks(leave('R4'))};ways.ui='${next}';fs.writeFileSync(wf,JSON.stringify(ways))`);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /On the first page\?/);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '2');
+  const b = await w.run('1', '--no-wait');
+  assert.match(b.out, /In the cart\?/, b.out + b.err);
+  await w.run('answer', ID.exec(b.out)?.[1] ?? '', '1');
+  w.ways({ ui: 'nothing!' });
+  await w.run('1', '--no-wait');
+  const lines = ownersOf(w, LOOK);
+  assert.equal(lines.length, 1, lines.join('\n'));
+  assert.match(has(w, LOOK), /## \/cart at 375px[\s\S]*- R4: bad — the list jumps; owner: the owner \(\S+\): Leave it/);
+});
+
+/** a code review with one finding, written and committed by the job that asks about it */
+const REVIEWED = (what: string): string => `---\nstatus: issues_found\n---\n# Code review\n\n### WR-01: ${what}\n\n**File:** app.js:1\n`;
+const reviews = (what: string): string => `put('REVIEW.md',${JSON.stringify(REVIEWED(what))});done();`;
+async function askedReview(w: World): Promise<string> {
+  const pd = shown(w);
+  looks(w, {});
+  rmSync(`${pd}/01-REVIEW.md`);
+  looks(w, {}); // commits it too
+  // the look comes first in the order: its job answers it, and the review follows
+  w.ways({ ui: w.does('ok', "fs.writeFileSync(f('UI-LOOK.md'),fs.readFileSync(f('UI-LOOK.md'),'utf8').replace(/bad — too small/,'ok — big enough'));done()"), code: w.does('review', `${reviews('a slow loop')}${asks(leave('WR-01'))}`) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /a slow loop[\s\S]*app\.js:1/);
+  return ID.exec(r.out)?.[1] ?? '';
+}
+const shaOf = (w: World): string => w.git(w.wt, 'log', '-1', '--format=%h', '--', '.planning/phases/01-x/01-REVIEW.md');
+
+it('leave it, a finding of the code review: under this review in the findings file; a job that brings a new review cannot carry it over', async (w) => {
+  const id = await askedReview(w), sha = shaOf(w);
+  await w.run('answer', id, '1');
+  const forge = `const s=fs.readFileSync(f('FINDINGS.md'),'utf8');${reviews('the total is wrong')}fs.writeFileSync(f('FINDINGS.md'),s.replace(/— [0-9a-f]{7,}$/m,'— '+execSync('git log -1 --format=%h -- '+f('REVIEW.md')).toString().trim()));done()`;
+  w.ways({ code: w.does('forge', forge) });
+  const r = await w.run('1', '--no-wait');
+  assert.match(w.git(w.wt, 'log', '--format=%H', '--', ANSWERS), /./, r.out + r.err);
+  assert.match(w.git(w.wt, 'show', `:/gsdt-foreman ${id}`), new RegExp(`## Code review — ${sha}[\\s\\S]*- code WR-01: declined — owner: "Leave it"`));
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.err, /owner's yes in .*01-FINDINGS\.md/);
+});
+
+it('leave it: a code review that is saved again with the same finding in it takes the answer along, by code and once', async (w) => {
+  const id = await askedReview(w), old = shaOf(w);
+  await w.run('answer', id, '1');
+  w.ways({ code: w.does('again', "fs.writeFileSync(f('REVIEW.md'),fs.readFileSync(f('REVIEW.md'),'utf8').replace('# Code review','# Code review, read again'));done()") });
+  await w.run('1', '--no-wait');
+  await w.run('1', '--no-wait');
+  const now = shaOf(w), t = has(w, ANSWERS);
+  assert.notEqual(now, old);
+  for (const sha of [old, now]) assert.match(t, new RegExp(`## Code review — ${sha}\\s+- code WR-01: declined — owner: "Leave it"`));
+  assert.equal(t.match(/: declined/g)?.length, 2);
+  assert.equal(commitsOf(w, ANSWERS), 2);
+  // taken out by hand: it is not brought back
+  byHand(w, ANSWERS, t.replace(/(.*)- code WR-01: declined[^\n]*\n/s, '$1'));
+  await w.run('1', '--no-wait');
+  assert.equal(has(w, ANSWERS).match(/: declined/g)?.length, 1);
+});
+
+it('leave it, then mend it, in the code review: the line is gone and the page of the proofs says the finding has no answer', async (w) => {
+  await w.run('answer', await askedReview(w), '1');
+  w.ways({ code: w.does('again', asks(leave('WR-01', 'Shall it stay after all?'))) });
+  const r = await w.run('1', '--no-wait');
+  const page = (): string => spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'list', '1'], { cwd: w.wt, env: w.env, encoding: 'utf8' }).stdout;
+  assert.match(page(), /declined — code WR-01 "a slow loop": owner: "Leave it"/, r.out + r.err);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '2');
+  w.ways({ code: 'nothing!' });
+  await w.run('1', '--no-wait');
+  assert.doesNotMatch(has(w, ANSWERS), /: declined/);
+  assert.match(page(), /finding code WR-01: no answer/);
+});
+
+it('leave it: a code review that is not committed is not asked about; the next try hears why', async (w) => {
+  const pd = shown(w);
+  rmSync(`${pd}/01-REVIEW.md`);
+  w.git(w.wt, 'commit', '-qam', 'no review yet');
+  w.does('committed', `if(!/01-REVIEW\\.md is not committed/.test(ask))throw new Error('nobody said why');done();${asks(leave('WR-01'))}`);
+  w.ways({ code: w.does('open', `put('REVIEW.md',${JSON.stringify(REVIEWED('a slow loop'))});${asks(leave('WR-01'))};ways.code='run:committed';fs.writeFileSync(wf,JSON.stringify(ways))`) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /code-review: failed[\s\S]*a slow loop/);
+});
+
+it('leave it, killed on the way: each place between the answer and the end, and the next start writes it once', async (w) => {
+  const id = await askedLeave(w);
+  await w.run('answer', id, '1');
+  w.ways({ ui: 'nothing!' });
+  // a foreman that died before the file was in its place
+  writeFileSync(`${w.wt}/.planning/phases/01-x/.01-UX-AUDIT.md.tmp`, 'half of it');
+  await w.run('1', '--no-wait');
+  const written = has(w, AUDIT);
+  assert.equal(ownersOf(w, AUDIT).length, 1);
+  assert.equal(w.git(w.wt, 'status', '--porcelain', '--', '.planning'), '', 'nothing half is left');
+  // before the set was closed: the commit is there
+  rmSync(`${w.state()}/closed/${id}.json`);
+  await w.run('1', '--no-wait');
+  assert.equal(commitsOf(w, AUDIT), 2);
+  // before the commit: the line is there
+  w.git(w.wt, 'reset', '-q', '--soft', `${w.git(w.wt, 'log', '-1', '--format=%H', '--', AUDIT)}~1`);
+  rmSync(`${w.state()}/closed/${id}.json`);
+  await w.run('1', '--no-wait');
+  assert.equal(commitsOf(w, AUDIT), 2);
+  assert.equal(has(w, AUDIT), written);
+  assert.ok(existsSync(`${w.state()}/closed/${id}.json`));
+});
+
+it('leave it, beside a question about the whole look: that one is answered first, and both are written', async (w) => {
+  shown(w);
+  looks(w, { '/ R4': 'the list jumps' });
+  const round = { text: 'One more round?', options: [{ label: 'Go on', effect: 'one more', records: 'repair_round' }, { label: 'No', effect: 'it stays' }], recommended: 1 };
+  w.ways({ ui: w.does('ask', asks(leave('R4'), round)) });
+  const one = await w.run('1', '--no-wait');
+  assert.match(one.out, /May it stay\?/, one.out + one.err);
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /One more round\?/, two.out + two.err);
+  assert.equal(kinds(w).filter((k) => k === 'ui').length, 1, 'nothing is asked twice');
+  await w.run('answer', ID.exec(two.out)?.[1] ?? '', '1');
+  w.ways({ ui: 'nothing!' });
+  await w.run('1', '--no-wait');
+  assert.match(has(w, '.planning/phases/01-x/01-UI-ROUNDS.md'), /^repair: 1 /m);
+  assert.equal(ownersOf(w, LOOK).length, 1);
+});
+
+it('leave it: the answer in words writes nothing down, and goes to the next job', async (w) => {
+  const id = await askedLeave(w);
+  await w.run('answer', id, 'ask Omar first');
+  w.ways({ ui: 'nothing!' });
+  await w.run('1', '--no-wait');
+  assert.equal(has(w, AUDIT), audit(DATE));
+  assert.match(w.calls().filter((c) => c.kind === 'ui').at(-1)?.ask ?? '', /May it stay\?[\s\S]*ask Omar first/);
+});
+
+it('a job that changes the approved requirements and writes the first plan at once is stopped', async (w) => {
+  const pd = early(w), spec = '# Requirements\n\n1. **Hold**: held.\n';
+  const put = (f: string, t: string): void => writeFileSync(`${pd}/01-${f}`, t);
+  put('SPEC.md', spec);
+  put('SPEC-APPROVAL.md', `spec: ${createHash('sha256').update(spec).digest('hex')}\nby: the owner\n`);
+  put('CONTEXT.md', '# decided\n');
+  put('DOMAIN.md', 'nothing: no lasting fact\n');
+  put('SCREENS.md', 'screens: no\nby: test\n');
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'ready for the plan');
+  w.ways({ plan: w.does('both', "put('SPEC.md','# Requirements\\n\\n1. **Hold**: sold at once.\\n');done()") });
+  const r = await w.run('1', '--no-wait');
+  assert.deepEqual(kinds(w), ['plan'], r.out + r.err);
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.err, /01-SPEC\.md, which the owner approved/);
+});
+
+it('the folder of the phase gets another name while a question waits: it is closed and asked anew, not for ever', async (w) => {
+  const id = await asked(w), pd = `${w.wt}/.planning/phases/01-x`;
+  renameSync(pd, `${w.wt}/.planning/phases/01-y`);
+  w.git(w.wt, 'add', '-A', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'another name');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  const two = ID.exec(r.out)?.[1] ?? '';
+  assert.notEqual(two, id);
+  assert.match((JSON.parse(readFileSync(`${w.state()}/closed/${id}.json`, 'utf8')) as { why: string }).why, /01-y now/);
+  await w.run('answer', two, '1');
+  await w.run('1', '--no-wait');
+  assert.ok(existsSync(`${w.wt}/.planning/phases/01-y/01-UI-APPROVAL.md`));
 });
 
 it('a question of a job whose watcher died is not asked: nobody saw which files it was about', async (w) => {

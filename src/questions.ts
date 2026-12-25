@@ -10,10 +10,11 @@ import { sessionsDir } from './sessions.ts';
 import { acceptParse } from './accept.ts';
 import { isFile } from './common.ts';
 import { recordOf } from './foreman.ts';
+import { findingIn } from './foreman-leave.ts';
 import { normalizePath } from './spawn.ts';
 
 export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (recordOf in src/foreman.ts) */ records?: string };
-export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[]; /** what each of them says */ names?: Record<string, string> };
+export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[]; /** what each of them says */ names?: Record<string, string>; /** the finding a choice would leave as it is, word for word from its file: by code, never by a job */ shows?: string };
 export type Question = Ask & { id: string };
 /** the questions of one step, saved together: never half of them */
 export type QuestionSet = { id: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; /** what it is about when it is not the plans: these files of the phase folder */ over?: string[]; /** the sheet of the screens that was shown with it (its hash) */ shown?: string; /** aboutSet when asked */ about: string; asked: string; questions: Question[] };
@@ -21,10 +22,12 @@ export type QuestionSet = { id: string; project: string; top: string; pd: string
 export type Answer = { id: string; choice: number; words: string; at: string; from: string };
 export type Waiting = Question & { set: QuestionSet };
 
+/** the finding itself, under the job's words about it */
+export const shownLines = (q: Ask): string[] => (q.shows === undefined ? [] : ['The finding, as it is written:', ...q.shows.split('\n').map((l) => `  ${l}`)]);
 /** A question as the owner sees it, with what each option does with each finding. */
 export function questionText(q: Question): string {
   const f = q.findings ?? [];
-  return [q.text, ...f.flatMap((id) => (q.names?.[id] === undefined ? [] : [`  ${id}: ${q.names[id]}`])), ...q.options.flatMap((o, i) => {
+  return [q.text, ...shownLines(q).map((l) => `  ${l}`), ...f.flatMap((id) => (q.names?.[id] === undefined ? [] : [`  ${id}: ${q.names[id]}`])), ...q.options.flatMap((o, i) => {
     const no = f.filter((id) => o.leaves_out?.includes(id) === true), yes = f.filter((id) => !no.includes(id));
     const rec = recordOf(o.records);
     return [`  ${i + 1}. ${o.label}${i + 1 === q.recommended ? ' (recommended)' : ''}: ${o.effect}`,
@@ -63,10 +66,16 @@ export function aboutHash(pd: string, over?: string[], as: Record<string, string
   } catch {
     // no folder: about nothing
   }
-  // <file>#A3: that one result of the owner test, with what it was judged on
-  for (const [f = '', id = ''] of (over ?? []).filter((x) => x.includes('#')).map((x) => x.split('#'))) {
-    const file = path.join(pd, f), d = isFile(file) ? acceptParse(readFileSync(file, 'utf8')) : null;
-    h.update(`${f}#${id}\0${JSON.stringify([d?.results.find((r) => r.id === id) ?? null, d?.walks?.find((w) => w.id === id) ?? null])}`);
+  // <file>#A3: that one result of the owner test, with what it was judged on; <file>#UX-1: that one finding, its own text
+  for (const x of (over ?? []).filter((y) => y.includes('#'))) {
+    const at = x.indexOf('#'), f = x.slice(0, at), id = x.slice(at + 1), file = path.join(pd, f);
+    if (/-ACCEPTANCE\.md$/i.test(f)) {
+      const d = isFile(file) ? acceptParse(readFileSync(file, 'utf8')) : null;
+      h.update(`${f}#${id}\0${JSON.stringify([d?.results.find((r) => r.id === id) ?? null, d?.walks?.find((w) => w.id === id) ?? null])}`);
+    } else {
+      const found = findingIn(file, id);
+      h.update(`${f}#${id}\0${typeof found === 'string' ? '' : found.text}`);
+    }
   }
   for (const d of (over ?? []).filter((x) => x.startsWith('dir:'))) {
     const root = path.join(pd, d.slice(4));
