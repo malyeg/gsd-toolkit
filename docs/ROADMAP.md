@@ -63,7 +63,7 @@ Not agreed. Each needs a talk first.
 | 22 | A small plan for a small phase. The replan is in 0.46.0: $4.83 and $5.73 in two runs in place of $8.87. Open: a cheaper first plan; the first try ($5.97 in place of $8.32) lost cases and is out: [plan](plan-small-plan.md) |
 | not ranked | `gsdt-plan`: a look at the planner's last answer, in which a real replan got a rare but serious fault. Built, not released; one real look found that fault ($0.66). Open: a whole run with the mend in it; the foreman does not show the open faults by itself. [plan](plan-small-plan.md) |
 | 23 | A retest looks only at the mend: one small change in a sketch was tested again for 16 minutes |
-| 24 | The foreman's "leave this finding" is written by code, with the finding's own text, never by a job; and the other known faults of 0.45.0, first of all before a real project. List at the end of [plan-foreman-part2.md](plan-foreman-part2.md); in 0.46.0; what the last review left open is at the end of its [plan](plan-foreman-leave-it.md). A first real run found more faults in the foreman; their mends are not in 0.46.0 |
+| 24 | The foreman's "leave this finding" is written by code, with the finding's own text, never by a job; and the other known faults of 0.45.0, first of all before a real project. List at the end of [plan-foreman-part2.md](plan-foreman-part2.md); in 0.46.0; what the last review left open is at the end of its [plan](plan-foreman-leave-it.md). A real run then went to "ready to finish" and found more faults; their mends are built after 0.46.0, and nobody has reviewed the last five |
 
 ## Done
 

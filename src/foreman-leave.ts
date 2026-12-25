@@ -156,6 +156,17 @@ export function leftIn(file: string): string[] {
   const t = lf(raw(file)), ls = t.split('\n');
   return /-UI-LOOK\.md$/i.test(file) ? badOf(t).filter((x) => ownersWord(x.text)).map((x) => ls[x.at] as string) : exceptionRows(t);
 }
+/** The findings of the reviews of the screens that stand as left and that these words name; with a place, only the one there.
+    A row with a number of the code review is none: the answer to it would be written into the code review (set). */
+export function leftNamed(pd: string, p: string, words: string): Finding[] {
+  const says = (x: string): boolean => new RegExp(`(?<![\\w-])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(words);
+  const look = `${pd}/${p}-UI-LOOK.md`, audit = `${pd}/${p}-UX-AUDIT.md`, t = lf(raw(look)), rows = lf(raw(audit));
+  // a place counts for its own rule only, also when the line there is not left any more
+  const here = (x: LookLine): boolean => says(`${x.id} ${x.page} ${x.w}`), placed = uiLookLast(t).filter(here).map((x) => x.id);
+  const lines = badOf(t).filter((x) => ownersWord(x.text) && says(x.id) && (here(x) || !placed.includes(x.id)));
+  return [...lines.map((x) => findingOf(path.basename(look), t, keyOf(x))),
+    ...exceptionRows(rows).map((l) => cellsOf(l)[0] as string).filter((k) => !CODE.test(k) && says(k)).map((k) => findingOf(path.basename(audit), rows, k))].filter((f) => typeof f !== 'string');
+}
 /** Writes the owner's word where the readers expect it: in the row, in the line, or under this review in <P>-FINDINGS.md. */
 export const leaveIt = (pd: string, p: string, f: Finding, answer: { id: string; words: string }, note?: Note): Written | null => set(pd, p, f, answer, note);
 /** The last word was to mend it: the finding is open again. Older blocks of <P>-FINDINGS.md stay as they are. */

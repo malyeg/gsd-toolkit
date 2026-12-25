@@ -513,7 +513,8 @@ function run(argv: string[]): number {
     if (page !== '') {
       // through stdin: no temporary file, and the text is never an argument
       const c = spawnSync('gh', ['pr', 'comment', HEAD_BR, '--repo', remote, '--body-file', '-'], { input: page, encoding: 'utf8', stdio: ['pipe', 'ignore', 'inherit'] });
-      if (c.error || c.status !== 0) err('⚠ the proof page could not be put into the pull request (the request itself is open)\n');
+      // only what gh says counts: c.error is also set when it ended well before it read the whole page; one that cannot start has status null
+      if (c.status !== 0) err('⚠ the proof page could not be put into the pull request (the request itself is open)\n');
     }
     out('\n');
     out(`Worktree kept. After the PR merges:  gsdt-finish ${BR}\n`);
