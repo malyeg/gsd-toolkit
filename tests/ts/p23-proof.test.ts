@@ -292,6 +292,21 @@ test('--pr: the short form before the push, the page as a comment; none for a -p
   assert.doesNotMatch(readFileSync(path.join(g.s.root, 'gh.log'), 'utf8'), /pr comment/);
 });
 
+test('--pr: a gh that ends well without reading the whole page gives no warning; one that fails does', (t) => {
+  for (const [code, warned] of [[0, false], [1, true]] as const) {
+    const f = whole(t), file = path.join(f.w, `${pd}/01-FINDINGS.md`);
+    f.answer();
+    // more than a pipe holds: the page cannot be written to a program that has ended
+    write(file, readFileSync(file, 'utf8').replace('the word is the agreed one', `the word is the agreed one ${'so it stays '.repeat(20_000)}`));
+    commitAll(f.w, 'a long answer');
+    write(path.join(f.s.stub, 'gh'), `#!/bin/sh\necho "gh $*" >> "$GH_LOG"\n[ "$2" = comment ] && exit ${code}\nexit 0\n`, 0o755);
+    const r = runStep(f.s, fin(['1', '--pr']));
+    assert.equal(r.rc, 0, r.err);
+    assert.match(readFileSync(path.join(f.s.root, 'gh.log'), 'utf8'), /pr comment/);
+    assert.equal(r.err.includes('the proof page could not be put into the pull request'), warned, `gh ended with ${code}`);
+  }
+});
+
 test('the last step of the flow names the findings without an answer, and is quiet when all have one', (t) => {
   const f = whole(t);
   write(path.join(f.w, pd, '01-CONTEXT.md'), 'agreed\n');
