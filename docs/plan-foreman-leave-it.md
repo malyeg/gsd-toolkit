@@ -1,7 +1,7 @@
 # Build plan: the owner's "leave it" is written by code
 
-Status: **built** on `task/foreman-leave-it` (2026-12-25), with stub tests only. Not reviewed, not merged, not tried in a real
-run. What was built, what differs from this plan and what is open: at the end. Why: the known faults of
+Status: **built** on `task/foreman-leave-it` (2026-12-25), with stub tests only. Codex reviewed it once: NO-GO, 15
+findings, mended since (below). Nobody has looked at the mends. Not merged, not tried in a real run. What was built, what differs from this plan and what is open: at the end. Why: the known faults of
 0.45.0 at the end of [plan-foreman-part2.md](plan-foreman-part2.md). Until this is done and reviewed, `gsdt-foreman` stays
 "for a fake project only".
 
@@ -80,19 +80,39 @@ as planned: handed to the one job that runs `gsdt-plan`, and to no other.
 - The text of a row of the audit holds its evidence too: it is what the owner reads and judges by. New evidence is asked again.
 - The label of the choice stays in the file as the owner's words. So one that the readers would not take ("Yes", "OK") is not
   asked, and the next try hears why. A question about a finding is about that one and records nothing else.
-- "Leave it" is written after the other yeses, and waits while another question about the whole file is open: it would change the
-  file which the owner has just read for that question.
+- "Leave it" is written after the other yeses. The owner's words that code writes into a review of the screens do not count as a
+  change of that file, so another question about the whole file, and an answer to it, go on holding.
 - An answer in the owner's own words to such a question is no "leave it": a line that is there is taken out, and the words go to
   the next job.
 - A code review that is saved again with the very same finding in it takes the answer along to the new commit, by code. The text
   is the one the owner read, so rule 2 holds; without this an honest run would ask the same thing after each mend.
-- The guard knows the owner's lines as the readers of those files do, and each line of the look with its screen. A `was:` line
-  that `gsdt-ui look` keeps is the same line. Words such as "Owner: Omar" on a screen are none.
+- The guard knows the owner's lines as the readers of those files do, and each line of the look with its screen and with what the
+  check asks there. A `was:` line that `gsdt-ui look` keeps is the same line. Words such as "Owner: Omar" on a screen are none.
 - In the page of the proofs, a SPEC that was there at the check and is gone now counts as a changed ask too.
+
+### The review (Codex, 2026-12-25) and its mends
+
+6 serious, 8 medium, 1 small. Each was checked in the code first, and all were real. Each mend has a test that failed before it.
+
+- **One text** (S3, M5): the finding is looked at once when the question is saved. That text is shown, compared, and asked for again
+  when the line is written. A question without it, from 0.45.0, is listed nowhere, takes no answer, and is closed at the start.
+- **One reader of a code review** (S1): it knows a piece of code from a heading, and cuts only the foot of the reviewer's template.
+- **One note for each answer and commit of the review** (S2, M2, M3), in the foreman's own folder. "Leave it" goes along to a new
+  commit only while it stands, committed, under the review before. Taken out by hand it stays out. A kill in between is finished,
+  and the same words said twice count as said.
+- **The question of the check** (S4) belongs to a Q line: shown, compared and guarded. `gsdt-ui look` keeps no old answer under a
+  number that asks something else now, and a look with the owner's word on such a line is stale.
+- **"Mend it"** (S5) clears each copy of that finding at that place. Another finding there keeps its word.
+- **An answer during the last look at the flow** (S6) is written down before the foreman goes on or says it is ready.
+- M1: only a job that ran has had its answers. M4: see "do not count as a change" above. M6: a review is named with 7 signs or more.
+  M7: only a real box of a list is a tick. M8: the half-written file has a name of the foreman's own. L1: an empty old SPEC is none.
 
 ### Open
 
-- Nobody has reviewed it, and no real run was made. Until both, `gsdt-foreman` stays "for a fake project only".
+- Nobody has reviewed the mends, and no real run was made. Until both, `gsdt-foreman` stays "for a fake project only".
+- M6 for the plan review: `lastCommit` in `src/planner.ts` still takes git's own short form, so with `core.abbrev` under 7 the
+  answers of `gsdt-plan` are not read. Left alone, because another session works in that file.
+- A question of the check with a number in it that differs each time ("the page took 2.3 s") is another question each time, so
+  "leave it" is asked again after new pictures.
 - `fixed — … (owner: "…")` that a job writes in `<P>-FINDINGS.md` is not caught. No reader takes it for the owner's decision.
 - A job that was started by 0.45.0 and ends under the new code can be stopped once, for a line it was allowed to write then.
-- A question that 0.45.0 saved about a finding does not hold the finding's text: it is closed and asked anew.
