@@ -84,12 +84,15 @@ const TASK_LISTS = {
   done: { ...list(S), description: '1 to 5 facts that can be checked' },
   by_hand: { ...list(S), description: 'only what no command can check' },
 };
+const { files, read_first, ...REST } = TASK_LISTS;
 const TASK = obj({
   id: say('"1.1", "1.2", …'),
   name: S,
+  // the order is the order the model writes in: the files first, then the tests and the change
+  files, read_first,
   test_first: say('the failing tests to write first: names, inputs, expected values, and why they fail today; "none: <why>" when no behaviour changes'),
   action: say('the change: exact names, signatures, values, messages, edge cases, what to leave alone and why; no code block'),
-  ...TASK_LISTS,
+  ...REST,
 });
 const PLAN_PROPS = {
   plans: list(obj({
@@ -1249,8 +1252,14 @@ export type PromptInput = {
   pages?: string[]; /** the owner agreed the screens */ agreed?: boolean; files: string[]; testCmd: string; typecheck: string; proven: string[]; tdd: boolean;
   replan: { plans: string[]; reviews: string; findings: Finding[]; owner?: OwnerWord[]; /** the plan as data: only its changes are asked for; none: the whole plan is made again */ data?: PlanData | null } | null;
 };
+/**
+ * How hard the planner thinks about the findings: less only when they are few and none is high. In the first
+ * paid run 13 findings, one of them high, were answered at low effort; a blind reader found the answers less careful.
+ */
+export const answerEffort = (found: { severity: string }[]): string => (found.length > 5 || found.some((f) => f.severity === 'high') ? '' : 'low');
+
 /** how a revision is written: the least words that say it */
-const REVISE = `Return only what changes. Small changes of a task go in \`changes\`: in \`edits\` the old words and the new ones, and in its lists only the entries that are new or different. Never send a task again whole because of a few words; \`tasks\` is for new tasks. The title, objective, truths or links of a plan: \`plan_changes\`. \`plans\` is for a new plan. Changed or new risks alone; what goes away in \`drop\`, \`drop_tasks\` or \`drop_plans\`; empty lists for the rest. A list of threats, assumptions, packages, out_of_scope or screen_changes that is not empty replaces the whole list: return it with what stays; a screen change is taken back by its entry with an empty now. Put new words in the place of old ones where you can: the plan must not grow with each round.`;
+const REVISE = `Return only what changes. Small changes of a task go in \`changes\`: in \`edits\` the old words and the new ones, and in its lists only the entries that are new or different. Never send a task again whole because of a few words; \`tasks\` is for new tasks. The title, objective, truths or links of a plan: \`plan_changes\`. \`plans\` is for a new plan. Changed or new risks alone; what goes away in \`drop\`, \`drop_tasks\` or \`drop_plans\`; empty lists for the rest. A list of threats, assumptions, packages, out_of_scope or screen_changes that is not empty replaces the whole list: return it with what stays; a screen change is taken back by its entry with an empty now.`;
 
 /** The plan files as the readers read them: without the parts that only tell the builder which files to load. */
 export const forCritic = (files: Map<string, string>): string => [...files].map(([f, t]) => `===== ${f} =====\n${t.replace(/<(execution_context|context)>\n[\s\S]*?<\/\1>\n+/g, '')}`).join('\n');
@@ -1318,7 +1327,6 @@ This is a second round. The current plans: ${o.replan.plans.join(', ')}. An inde
 ${o.replan.findings.length > 0 ? findingList(o.replan.findings) : 'none: the review found nothing to change'}
 ${ownerPart(o.replan.owner ?? [])}`}
 How to plan:
-0. Short. The builder has the spec and the screen agreement open, so nothing of them is said again: an id or "as in UI-SPEC, Copywriting" is enough. Each fact stands once in the plan: what a proof starts from and sees is in \`proves\` and not again in \`test_first\`, \`action\` or \`done\`; a danger that the action closes is one line in \`risks\`. At most: \`start\` 25 words, \`expect\` 30, a risk 25, a truth 20, a \`why\` 12, an assumption 20 (only a choice that changes what is built), \`test_first\` the names and why each fails today. Leave out words, never a case: a value, a condition or a hard case that is missing is worse than a long plan.
 1. The simplest plan that fully meets the spec. Reuse what the code has. No layer, option, file or package the spec does not need. One plan with 1 to 3 tasks is right for most phases; a second plan only for more work than that, or for parts that can be built side by side. At most ${MAX.tasks} tasks a plan and ${MAX.files} files a task. Join steps that touch the same files. The workflow itself keeps .planning/phases/, ROADMAP.md, STATE.md and REQUIREMENTS.md: never in \`files\`.
 2. Facts, not guesses: open every file you name; check each function, signature, field, script, message and path in the code. The first task goes end to end through a thin slice when the change crosses layers.
 3. Look for what the change breaks before you decide: who calls or imports what changes; the same rule written in a second place (server and client, code and query, docs, seeds, exports); stored data written in an older shape (rows, files, settings, caches) and what happens to it; every way in that must check permission; tests, fixtures and facts that say the old behaviour and must change. Follow each to every place that uses the thing: what is shown, kept, sent, saved. Each effect needs its own answer in the plan; closing one leaves the others open. Close a danger at its source: let the one who knows say it with the answer that uses it, in one place, not by catching the events that could make it wrong. What cannot be known (the check fails or comes late) counts as the bad case: hide, refuse or keep, whichever loses nothing. Put each in \`risks\` with path:line, tied to a task or dismissed with a reason. Only what you saw in the code.

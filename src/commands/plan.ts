@@ -14,7 +14,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { MAX, PLAN_SCHEMA, READERS, answerPrompt, arrange, askClaude, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, readersFor, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
+import { MAX, PLAN_SCHEMA, READERS, answerEffort, answerPrompt, arrange, askClaude, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, readersFor, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
@@ -527,8 +527,8 @@ async function plan(a: Args): Promise<number> {
     let session = '';
     let seen: Seen | null = null;
     const named = new Set<string>();
-    const turn = async (role: AiRun['role'], prompt: string): Promise<{ data: PlanData; run: AiRun }> => {
-      const r = await ask({ role, prompt, schema: PLAN_SCHEMA, resume: session, seen, effort: role === 'answer' ? 'low' : '' }); // a failed one goes on as 'fix', at the normal effort
+    const turn = async (role: AiRun['role'], prompt: string, effort = ''): Promise<{ data: PlanData; run: AiRun }> => {
+      const r = await ask({ role, prompt, schema: PLAN_SCHEMA, resume: session, seen, effort }); // a failed one goes on as 'fix', at the normal effort
       seen = r.seen;
       if (r.run.session !== 'unknown') session = r.run.session;
       const d = arrange(r.data as PlanData).data;
@@ -575,7 +575,7 @@ async function plan(a: Args): Promise<number> {
       const ids = found.map((f) => f.id);
       inp.ctx.ask.push(...ids);
       Object.assign(inp.ctx, { before: done.data, fresh: ids });
-      const answered = await turn('answer', answerPrompt(found));
+      const answered = await turn('answer', answerPrompt(found), answerEffort(found));
       done = await settle(mergePlan(done.data, answered.data), answered.run);
     };
     const read1 = done;

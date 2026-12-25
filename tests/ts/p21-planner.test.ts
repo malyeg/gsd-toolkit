@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, answerPrompt, arrange, changedText, checkPlan, forCritic, lastCommit, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, readersFor, reviewFindings, roadmapWithPlans, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, PLAN_SCHEMA, answerEffort, answerPrompt, arrange, changedText, checkPlan, forCritic, lastCommit, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, readersFor, reviewFindings, roadmapWithPlans, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { cli as gsdCli } from '../../src/common.ts';
@@ -1244,6 +1244,22 @@ function reviewed(): World {
 }
 const LATER = { GIT_COMMITTER_DATE: '2030-01-02T00:00:00Z' };
 
+test('the first draft is asked for as in 0.45.0: no limit on its words, and a task says its files before its change', () => {
+  const p = plannerPrompt({ n: '2', title: 'x', roadmap: 'r', read: [], reference: [], items: [], facts: [], files: [], testCmd: 't', typecheck: 'c', proven: [], tdd: true, replan: null });
+  assert.doesNotMatch(p, /Short\.|At most:|Leave out words|\d+ words/);
+  const task = (PLAN_SCHEMA as Any).properties.plans.items.properties.tasks.items;
+  assert.deepEqual(Object.keys(task.properties), ['id', 'name', 'files', 'read_first', 'test_first', 'action', 'creates', 'proves', 'hard', 'checks', 'done', 'by_hand']);
+  assert.deepEqual(Object.keys((PLAN_SCHEMA as Any).properties.tasks.items.properties), Object.keys(task.properties));
+});
+
+test('answerEffort: low only for a few findings with no high one; the answers may make the plan longer', () => {
+  const f = (n: number, severity: string): Any[] => Array.from({ length: n }, () => ({ severity }));
+  assert.equal(answerEffort(f(5, 'medium')), 'low');
+  assert.equal(answerEffort(f(6, 'low')), '');
+  assert.equal(answerEffort([...f(1, 'low'), ...f(1, 'high')]), '');
+  assert.doesNotMatch(answerPrompt([{ id: 'F1', severity: 'high', text: 'X' }]), /must not grow/);
+});
+
 test('packFiles: the code the plan names, whole and once; no secret, no link, nothing past the limit unsaid', { skip: process.platform === 'win32' }, () => {
   const dir = tmp();
   for (const [f, t] of Object.entries({ ...FILES, '.env': 'KEY=hush', 'config/secret.key': 'hush', 'big.py': 'x = 1\n'.repeat(400) })) write(path.join(dir, f), t);
@@ -1271,11 +1287,16 @@ test('gsdt-plan: the two readers of one model share their start; the second wait
   assert.equal(q.rc, 0, 'no sign: both just run');
 });
 
-test('gsdt-plan: findings are answered at low effort; an answer that fails the checks is tried again at the normal one', () => {
+test('gsdt-plan: a few small findings are answered at low effort; an answer that fails the checks is tried again at the normal one', () => {
   const w = world(), effort = (c: Any): string => (c.argv.includes('--effort') ? c.argv[c.argv.indexOf('--effort') + 1] : '');
-  const r = w.run(['2'], [{ out: good() }, { readers: { rules: [found('rules', 'ten is left out')] } }, { out: rev({}) }, answer(['F1'], ['ten counts'], 0.6)]);
+  const one = found('rules', 'ten is left out');
+  one.out.findings[0].severity = 'medium';
+  const r = w.run(['2'], [{ out: good() }, { readers: { rules: [one] } }, { out: rev({}) }, answer(['F1'], ['ten counts'], 0.6)]);
   assert.equal(r.rc, 0, r.err + r.out);
   assert.deepEqual(r.calls.map(effort), ['', 'low', '']);
+  const v = world(), q = v.run(['2'], [{ out: good() }, { readers: { rules: [found('rules', 'ten is left out')] } }, answer(['F1'], ['ten counts'], 0.6)]);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.deepEqual(q.calls.map(effort), ['', ''], 'a high finding: the normal effort at once');
   assert.match(r.calls[2].stdin, /finding F1 has no answer/);
 });
 
