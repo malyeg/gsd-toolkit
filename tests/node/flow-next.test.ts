@@ -152,6 +152,12 @@ test('walks the order as artifacts appear', () => {
   writeFileSync(path.join(PD, '07-01-PLAN.md'), 'y\n', { flag: 'a' });
   gcommit('2026-01-01T12:00:00', 'replan');
   assert.equal(step(), 'execute', 'plan committed after REVIEWS → execute');
+  const ready = readFileSync(path.join(PD, '07-01-PLAN.md'), 'utf8');
+  write(path.join(PD, '07-01-PLAN.md'), `${ready}\n## Open: not ready to build\n\n- F4: an old name comes back\n`);
+  assert.equal(step(), 'replan', 'a plan that says what is open is not ready → replan');
+  assert.equal(count(out('7', REPO), /NOT ready to build.*an old name comes back/), 1, '…and the note names it');
+  assert.equal(join(vals(out('7', REPO), 'run')), '/gsd-plan-phase 7 --reviews', 'who plans is as before');
+  write(path.join(PD, '07-01-PLAN.md'), ready);
   touch(path.join(PD, '07-01-SUMMARY.md'));
   assert.equal(step(), 'execute', 'one summary short → execute');
   const kept = readFileSync(path.join(PD, '07-REVIEWS.md'), 'utf8');

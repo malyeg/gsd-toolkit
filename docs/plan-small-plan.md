@@ -70,6 +70,40 @@ for "good" were written before the run. **One was missed:** "no new high fault, 
   cheap one won narrowly both times. The old one had one high fault in one count and two in the
   other. Against the cheap one of $4.83 it lost narrowly.
 
+## The look at the planner's last answer (2026-12-25, built, not released)
+
+No change gets into the plan files that no reader has seen, in a first plan and in a replan.
+
+1. When the last answer changed the plan, **one fresh reader** (the planner's model) looks at that
+   change only. It gets the old words beside the new ones, the findings that called for them with
+   their answers, the paths of the agreement, and the plan as it is now.
+2. Its form makes it first write what the old words held and which words still carry it, then what
+   it found: `dropped` (a condition is gone), `fault` (something goes wrong that did not before),
+   `open` (the finding is not closed), `small`. The first three are serious, however rare the
+   case is. The kind decides, not a word like "low": the readers called every finding of the real
+   run low.
+3. Nothing serious: done. Else **one mend, and one look at the mend** in the reader's own session.
+   Never more: at most two looks and one mend. A mend that fails the checks goes back as every
+   answer does.
+4. Still serious: the plans are written and committed, the output says **NOT ready to build**, the
+   record says `planned-not-ready`, and the first plan file has a part "Open: not ready to build".
+   - `gsdt-flow-next` says `step=replan` while that part is there (`planOpen`), and the guard's
+     `flow = strict` holds the build.
+   - After `--replan`: exit 3, which meant "written, but the step is still open" before too.
+   - After a first plan: exit 0. The review is next in any case; the replan after it gets what is
+     open together with the review's findings, also when the review found nothing.
+   - The next `--replan` is about what is open alone when the review is folded in already. The
+     planner's own "not real" does not close it: the last reader looks at the reason. The owner's
+     no (`--decline`) does.
+5. A last answer that changed nothing costs nothing.
+6. A look that is cut, cannot be read or compared nothing is asked for once more. Then the run
+   fails and nothing is written, as with every other reader. The plan is in the run record.
+7. The questions of a first plan are those of 0.45.0, word for word; the new ones come after them.
+
+Found on the way: the second look of a first plan gets only the title of a plan that an answer
+added, not its truths and links (the words of 0.45.0). Then the last reader gets all that changed
+since the first look.
+
 ## Review by Codex (27 findings, one confirm look)
 
 The confirm look closed 9 of them, called 16 partly closed and 2 open, and named 7 new small

@@ -5,7 +5,7 @@
 // The rule is opt-in, so the first section proves a repo WITHOUT `flow = strict` is untouched.
 // Port of tests/test-worktree-guard.sh. Run: node --test tests/node/worktree-guard.test.ts
 import assert from 'node:assert/strict';
-import { accessSync, appendFileSync, constants, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, accessSync, appendFileSync, constants, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, WIN, env, git, gitAt, gsdt, run, tmp, touch, write } from './g1-helpers.ts';
@@ -151,6 +151,15 @@ test('flow = strict — execute-phase needs the cross-AI review', () => {
   blocked('execute with a hand-written REVIEWS (no reviewer section) is blocked', 'gsd-execute-phase', '7');
   write(rev, '## Claude Review\n\nfindings\n');
   allowed('execute with one reviewer section (not the configured reviewer) passes', 'gsd-execute-phase', '7');
+  // gsdt-plan's last look left a serious fault in the plan: written, not ready
+  const plan = path.join(PDIR, '07-01-PLAN.md'), was = existsSync(plan) ? readFileSync(plan, 'utf8') : null;
+  write(plan, '# Plan\n\n## Open: not ready to build\n\n- F4: an old name comes back\n\n## Every proof\n');
+  blocked('execute waits for what the plan says is open', 'gsd-execute-phase', '7');
+  assert.match(lastErr, /07-01-PLAN\.md still says what is open: an old name comes back/);
+  allowed('a gap round after the build does not', 'gsd-execute-phase', '7 --gaps-only');
+  write(plan, '# Plan\n\n## Every proof\n');
+  allowed('execute with nothing open passes', 'gsd-execute-phase', '7');
+  if (was === null) rm(plan); else write(plan, was);
 });
 
 test('flow = strict — secure-phase is the last gate', () => {

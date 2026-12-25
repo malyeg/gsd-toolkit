@@ -9,7 +9,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { startProgram } from './ai-run.ts';
-import { chomp, eolOf, git, lf, toEol } from './common.ts';
+import { chomp, eolOf, git, lf, PLAN_OPEN, toEol } from './common.ts';
 import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
 import { normalizePath } from './spawn.ts';
@@ -161,6 +161,20 @@ export const CHANGE_SCHEMA = obj({
 export type Reader = 'rules' | 'promises' | 'tests';
 export const READER_ORDER: Reader[] = ['rules', 'promises', 'tests'];
 const FINDINGS = list(obj({ what: say('what breaks, is missed or is wrong, with the case that shows it, step by step with real values'), where: say('path:line in the code, or the id or sentence in the spec, and the task of the plan'), severity: { type: 'string', enum: ['high', 'medium', 'low'] }, fix: say('the smallest change to the plan') }));
+/** The look at the planner's last answer. Its list comes first: the old words beside the new ones, before any verdict. */
+export const LAST_KINDS = ['dropped', 'fault', 'open', 'small'] as const;
+export const LAST_SCHEMA = obj({
+  compared: { ...list(obj({
+    old: say('a condition, limit, order, exception, check or expected value in the old words'),
+    now: say('the exact words of the plan as it is now that still carry it, here or elsewhere; "" when there are none'),
+    then: say('what a person then sees, keeps, sends or loses, step by step with real values; "" when it is still carried'),
+  })), description: 'one entry for each thing the old words of a changed place said, and one for each new instruction (old: "")' },
+  findings: list(obj({
+    what: say('what goes wrong, with the case that shows it, step by step with real values'), where: say('path:line in the code, or the id or sentence in the spec, and the task of the plan'),
+    kind: { type: 'string', enum: [...LAST_KINDS], description: 'dropped: the change took away a condition the plan had, and something goes wrong without it; fault: the change makes something go wrong that did not before; open: the change says it closes a finding, and does not; small: anything else' },
+    fix: say('the smallest change to the plan'),
+  })),
+});
 /** One form for the two readers of the planner's model at a replan: with another form they could not share their start in the cache (measured). */
 const DEEP = obj({
       promises: { ...list(obj({
@@ -679,6 +693,54 @@ export function changedText(before: PlanData, after: PlanData, small = false): s
   return out.join('\n');
 }
 
+/** The sentences that went away and those that came, in the order of the text. */
+function sentences(was: string, now: string): string {
+  const cut = (s: string): string[] => s.split(/(?<=[.;:!?])\s+|\n+/).filter((x) => x !== '');
+  const a = cut(was), b = cut(now);
+  // the longest common run of sentences: what is not in it changed or moved
+  const n = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  const at = (i: number, k: number): number => n[i]?.[k] ?? 0;
+  for (let i = a.length - 1; i >= 0; i--) for (let k = b.length - 1; k >= 0; k--) (n[i] as number[])[k] = a[i] === b[k] ? at(i + 1, k + 1) + 1 : Math.max(at(i + 1, k), at(i, k + 1));
+  const out: string[] = [];
+  for (let i = 0, k = 0; i < a.length || k < b.length;) {
+    if (i < a.length && k < b.length && a[i] === b[k]) { i++; k++; }
+    else if (i < a.length && (k >= b.length || at(i + 1, k) >= at(i, k + 1))) out.push(`  - ${a[i++]}`);
+    else out.push(`  + ${b[k++]}`);
+  }
+  return out.length > 0 ? out.join('\n') : `  - ${JSON.stringify(was)}\n  + ${JSON.stringify(now)}`; // only the space between them
+}
+/**
+ * All that is different between two plans, the old words (-) beside the new ones (+): for the reader of the last
+ * answer, who must see what a change took away. '' only when `samePlan` says the same.
+ */
+export function bothWays(before: PlanData, after: PlanData): string {
+  const out: string[] = [];
+  const j = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
+  const diff = (at: string, a: Record<string, unknown>, b: Record<string, unknown>, skip: string[]): void => {
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const x = a[k] ?? [], y = b[k] ?? [];
+      if (skip.includes(k) || j(x) === j(y)) continue;
+      if (typeof x === 'string' && typeof y === 'string') out.push(`${at}, ${k}:\n${sentences(x, y)}`);
+      else if (!Array.isArray(x) || !Array.isArray(y)) out.push(`${at}, ${k}:\n  - ${j(x)}\n  + ${j(y)}`);
+      else {
+        // each entry counts once: of two equal ones, one may have gone
+        const left = y.map(j), gone = x.map(j).filter((e) => { const i = left.indexOf(e); if (i >= 0) left.splice(i, 1); return i < 0; });
+        out.push(`${at}, ${k}${gone.length + left.length === 0 ? `, only the order: ${y.map(j).join(' | ')}` : `:\n${[...gone.map((e) => `  - ${e}`), ...left.map((e) => `  + ${e}`)].join('\n')}`}`);
+      }
+    }
+  };
+  const rec = (x: unknown): Record<string, unknown> => x as Record<string, unknown>;
+  const tasks = (d: PlanData): PlanTask[] => d.plans.flatMap((p) => p.tasks);
+  const pairs = <T extends { id: string }>(what: string, a: T[], b: T[], skip: string[], whole: (x: T) => unknown): void => {
+    for (const x of b) { const was = a.find((y) => y.id === x.id); if (was === undefined) out.push(`${what} ${x.id} is new:\n  + ${j(whole(x))}`); else diff(`${what} ${x.id}`, rec(was), rec(x), skip); }
+    for (const x of a) if (!b.some((y) => y.id === x.id)) out.push(`${what} ${x.id} went away:\n  - ${j(whole(x))}`);
+  };
+  pairs('Plan', before.plans, after.plans, ['tasks'], (p) => ({ ...p, tasks: undefined }));
+  pairs('Task', tasks(before), tasks(after), [], (t) => t);
+  diff('The plan', rec(before), rec(after), ['plans', 'answers', 'shape', 'tasks', 'changes', 'plan_changes', 'drop_plans', 'drop_tasks']);
+  return out.join('\n') || (samePlan(before, after) ? '' : 'The order of the plans or tasks changed.');
+}
+
 const rests = (d: PlanData): string => JSON.stringify([d.plans, d.risks, d.threats, d.new_packages, d.assumptions, d.out_of_scope, d.screen_changes ?? []]);
 /** the same plan? The answers alone do not count. */
 export const samePlan = (a: PlanData, b: PlanData): boolean => rests(a) === rests(b);
@@ -972,6 +1034,8 @@ export type RenderMeta = {
   agreedPackages: string;
   /** the hash of the agreed UI-SPEC, or '' */
   agreedScreens?: string;
+  /** what the last look left open: the plans are written, but not ready to build */
+  open?: { id: string; text: string }[];
   /** a replan: the commit of REVIEWS.md and its findings */
   ledger: { sha: string; findings: Finding[]; owner?: OwnerWord[] } | null;
   /** the ledger section each old plan file had */
@@ -1088,6 +1152,8 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
       L.push('  </verify>', '  <acceptance_criteria>', ...t.done.map((x) => `    - ${line(x)}`), '  </acceptance_criteria>', '  <done>Every criterion above holds and the checks pass.</done>', '</task>', '');
     });
     L.push('</tasks>', '');
+    // "EX 1", not its id: what follows an example's id in a plan is read as its outcome (exampleCoverage)
+    if (pi === 0 && (meta.open ?? []).length > 0) L.push(PLAN_OPEN, '', 'The last look at this plan found what is not closed yet. Do not build it: fold these in first, and take this part out with them.', '', ...(meta.open ?? []).map((x) => `- ${x.id}: ${line(x.text).replace(/\bEX-(?=\d)/g, 'EX ')}`), '');
     if (changes.length > 0) L.push('## Changes to the agreed screens', '', 'Nothing is built before the owner agrees to these and UI-SPEC.md says them.', '', table(['Task', 'Agreed', 'This plan'], changes.map((x) => [x.task.split('.')[1] ?? '', x.was, x.now])), '');
     const no = (id: string): string => id.split('.')[1] ?? '';
     // each proof gets an id: the hard cases point at it, and nothing about it is said twice
@@ -1415,6 +1481,46 @@ ${changed}
 `;
 }
 
+/** The findings with the planner's answers, as a reader reads them. */
+const answered = (mine: { finding: Finding; answer: Answer | undefined }[]): string => mine.map(({ finding: f, answer: a }) => `- ${f.id}: ${f.text}\n  ${a === undefined ? 'no answer' : `${a.real ? `real, task ${a.task}` : 'not real'}: ${a.how}`}`).join('\n');
+const LAST_FINDINGS = `Then \`findings\`, at most ${MAX.again}, the worst first, only what you confirmed. How rare a case is does not make it small: what counts is what happens to a person or their data in it. None: an empty list.`;
+/** The look at the planner's last answer, by a reader who has seen nothing of the plan yet: only at what that answer changed. */
+export function lastPrompt(o: { n: string; title: string; read: string[]; facts: string[]; mine: { finding: Finding; answer: Answer | undefined }[]; changed: string; plans: string }): string {
+  return `Below is a plan for phase ${o.n} (${o.title}) of this project. Nobody has built it yet. You only read: use Read, Grep and Glob.
+
+Others read the plan and checked it. Then the planner answered the last findings and changed the plan once more. Nobody has looked at that change yet. You do, and only at that: after you it is built as it stands.
+
+Binding; open the parts that the change touches: ${o.read.join(', ')}.
+${o.facts.length > 0 ? `\nFacts of this business (must stay true unless the spec changes them):\n${bullets(o.facts)}\n` : ''}
+Your job:
+1. Put the old words (-) of each changed place beside the new ones (+). What did the old words hold: each condition, limit, order, exception, check, expected value? Find the words of the plan that still carry it, in this place or in another. When none do, work out what happens without it.
+2. Take each new instruction as the builder will and follow it to its end with real values. Who runs it, and in which state? What runs into it now that did not before? What if two are under way, an answer comes late, in another order, twice or never, or the check itself fails? What is then shown, kept, sent, saved?
+3. Hold both to the agreement, the decisions, and the hard cases, proofs and risks of the plan that this touches.
+4. Is each finding below that called for the change really closed by it? Is a "not real" right?
+The rest of the plan was looked at: leave it. Write \`compared\` first. ${LAST_FINDINGS}
+
+The findings that called for the change, and the answers:
+${answered(o.mine)}
+
+What changed:
+${o.changed === '' ? 'nothing: the answers alone' : o.changed}
+
+The plan as it is now:
+${o.plans}
+`;
+}
+/** The same look at the one mend of what that reader found, in its own session. */
+export function mendPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string): string {
+  return `The planner answered your findings. This is the last look: nothing is changed after it. Do your job again, only on what is below: is each finding really closed by these words, whole? Is a "not real" right? Did the mend take away something the old words (-) held, or does it make something else go wrong? Write \`compared\` first. A finding that is not closed comes back as "open". ${LAST_FINDINGS}
+
+Your findings and the answers:
+${answered(mine)}
+
+What changed:
+${changed === '' ? 'nothing: the answers alone' : changed}
+`;
+}
+
 export function answerPrompt(findings: Finding[], small = false): string {
   return `Other readers went through the plan and the code. Check each finding in the code yourself. Real: change the plan, in the smallest way that closes all of it, at its source and not event by event, with the safe side when something cannot be known; and keep every rule as wide as the spec and the screen agreement say it. Not real: say why. Two findings with one cause get one change that closes both. Answer every id in \`answers\`; for a real one name the task you changed for it${small ? ', and say in at most 30 words how' : ''}. ${small ? REVISE : WHOLE_ANSWER} The limits hold: an action of at most ${MAX.action} characters, at most ${MAX.tasks} tasks a plan and ${MAX.files} files a task; say it shorter or split a task that grows past them.
 
@@ -1459,7 +1565,7 @@ export type AiRun = {
   role: 'planner' | 'fix' | 'critic' | 'answer'; started: string; seconds: number; session: string | 'unknown'; model_asked: string; models: string[] | 'unknown';
   tokens: Tokens | 'unknown'; cost_usd: number | 'unknown'; turns: number | 'unknown'; result: 'ok' | 'error' | 'timeout' | 'stopped'; reason: string; problems: string[];
   /** a reader's run: which one, its first or second look, its first or second try */
-  reader?: Reader; look?: 1 | 2; attempt?: 1 | 2;
+  reader?: Reader | 'last'; look?: 1 | 2; attempt?: 1 | 2;
 };
 export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number; /** a file with the system text */ system?: string; effort?: string; /** called once when the answer begins */ onBegin?: () => void };
 

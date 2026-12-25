@@ -544,6 +544,31 @@ export function reviewReplanned(checkout: string, pd: string, p: string): boolea
   return names.some((n) => commitTime(checkout, `${pd}/${n}`) >= rt);
 }
 
+/** The heading under which gsdt-plan leaves what its last look still found wrong. */
+export const PLAN_OPEN = '## Open: not ready to build';
+/**
+ * THE answer to "is a plan of this phase written, but not ready to build": the serious faults that gsdt-plan's last
+ * look left open, as the plan files say them. The `replan` step stays open until they are gone (gsdt-flow-next, the
+ * guard's flow = strict, gsdt-plan --replan). Once a plan ran nothing here counts.
+ */
+export function planOpen(pd: string, p: string): { file: string; text: string }[] {
+  const re = new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-(PLAN|SUMMARY)\\.md$`);
+  let all: string[] = [];
+  try {
+    all = readdirSync(pd).filter((n) => re.test(n) && isFile(`${pd}/${n}`)).sort();
+  } catch {
+    return [];
+  }
+  if (all.some((n) => n.endsWith('-SUMMARY.md'))) return [];
+  return all.flatMap((file) => {
+    const ls = lf(readFileSync(`${pd}/${file}`, 'utf8')).split('\n');
+    const at = ls.indexOf(PLAN_OPEN);
+    if (at < 0) return [];
+    const end = ls.findIndex((l, i) => i > at && /^(#|<)/.test(l));
+    return ls.slice(at + 1, end < 0 ? undefined : end).flatMap((l) => { const m = /^- F\d+: (.+)$/.exec(l); return m ? [{ file, text: m[1] as string }] : []; });
+  });
+}
+
 /**
  * THE answer to "is this phase past the plan review": a plan ran (a `*-SUMMARY.md`), or the
  * replan after the review happened (`reviewReplanned`). Passed as `executed` to reviewsProblem by

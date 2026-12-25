@@ -15,7 +15,7 @@
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { FINDINGS_SUFFIX, unanswered } from '../findings.ts';
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planReviewPast, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries, roadmapPhaseTitle, titleSlug } from '../roadmap.ts';
 import { planningSize, planningSizeNotice } from '../context.ts';
 import { legacyInstructionProblem } from '../instruction-files.ts';
@@ -82,7 +82,8 @@ Order:
                                                           planner = gsdt: gsdt-plan)
   review       <P>-REVIEWS.md                             configured independent reviewer
                                                           + /gsd-plan-phase --reviews
-  replan       a PLAN committed after REVIEWS.md            /gsd-plan-phase --reviews
+  replan       a PLAN committed after REVIEWS.md, with      /gsd-plan-phase --reviews
+               no "Open: not ready to build" in it
                (a REVIEWS.md with no reviewer section counts
                once a plan ran or the replan happened)
   execute      a SUMMARY for every PLAN                   /gsd-execute-phase
@@ -788,6 +789,11 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // GSD repo). Same commit counts as done; REVIEWS.md uncommitted = not yet.
   // reviewReplanned (src/common.ts) is the one definition.
   if (has('REVIEWS.md') && revBad === '' && PLANS !== '') {
+    // the last look of gsdt-plan left a serious fault open (planOpen): written, but not ready to build
+    const left = planOpen(pd, P);
+    if (reviewReplanned(REPO, pd, P) && left.length > 0) {
+      emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', 'before this replan the user sees what is still open in the plan: if this session has not shown it, show it now and wait', `the plan is written but NOT ready to build; its part "${PLAN_OPEN.slice(3)}" says: ${left.map((x) => x.text).join(' | ')}. ${OURS ? `gsdt-plan ${N} --findings lists these with their ids; --decline "F1: <the user's words>" only when the user says one may stay. ${oursNote(`/gsd-plan-phase ${N} --reviews`)} ` : ''}A plan that is changed by hand or by gsd-core loses that part only when each line of it is closed.`);
+    }
     if (!reviewReplanned(REPO, pd, P)) {
       emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}${exMismatches()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans${OURS ? `. gsdt-plan does not see this chat: gsdt-plan ${N} --findings lists the findings with their ids; add --decline "F2: <the user's words>" for each one the user said no to, and --owner "F3: <the user's words>" where they said how. Only what the user really said. ${oursNote(`/gsd-plan-phase ${N} --reviews`)}` : ''}`);
     }

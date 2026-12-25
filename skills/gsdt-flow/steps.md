@@ -74,7 +74,7 @@ Run the configured independent review. Check each finding against the plans (rea
 
 ## `replan`
 
-Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked against the plans (real, partly real, wrong). If this session has not shown them (a new or cleared session), check them and show them now, and **stop** for the user. Then invoke/follow the `run=` command. When it is `gsdt-plan`, that program does not see this chat: hand it the user's own answers with `--decline` and `--owner` as `note=` says, never one the user did not give. Never fold a finding in on trust. In a job of `gsdt-foreman` (its prompt says so and gives the owner's answers) the user has seen them: do not show them again, do not stop, and fold in only what the answers say.
+Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked against the plans (real, partly real, wrong). If this session has not shown them (a new or cleared session), check them and show them now, and **stop** for the user. Then invoke/follow the `run=` command. When it is `gsdt-plan`, that program does not see this chat: hand it the user's own answers with `--decline` and `--owner` as `note=` says, never one the user did not give. A plan with a part "Open: not ready to build" keeps this step open: show the user what stands there and treat it as findings. Never fold a finding in on trust. In a job of `gsdt-foreman` (its prompt says so and gives the owner's answers) the user has seen them: do not show them again, do not stop, and fold in only what the answers say.
 
 ## `verifier` / `execute`
 
