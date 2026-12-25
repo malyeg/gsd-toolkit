@@ -198,7 +198,19 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const again = sets(dir).filter((s) => s.step === `stuck-${step}`).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a !== null && a.choice !== 2 ? [a.at] : []; }).sort().at(-1) ?? '';
       const over = overOf(step === 'approve' ? 'reqs_approved' : 'screens_approved');
       const look = step === 'ui-approve' || step === 'approve' ? openSet(dir, step, aboutHash(pd, over)) : null, looked = look === null ? null : (answersOf(look)?.[0] ?? null);
-      const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again && (looked === null || r.started > looked.at)); // each word of the owner about the screens is new work
+      // What the owner said is wrong with these very screens, whatever the next step is: it holds until the pictures are others.
+      const shownTo = openSet(dir, 'ui-approve', aboutHash(pd, overOf('screens_approved'))), said = shownTo === null ? null : (answersOf(shownTo)?.[0] ?? null), wrong = shownTo !== null && said?.choice === 0 ? { text: shownTo.questions[0]?.text ?? '', words: said.words, at: said.at, id: said.id } : null;
+      // Their words may name a finding that stands as left on their word. Code cannot tell "mend it" from "it is fine", so they are
+      // asked; the answer goes the way of every other one about a finding (recordLeaves). Before each step, so that a kill between two
+      // of these questions, or a first answer that makes another step the next one, loses none. A finding asked about since is settled.
+      const name = wrong === null ? undefined : leftNamed(pd, p, wrong.words).find((f) => !sets(dir).some((s) => s.asked > wrong.at && s.over?.[0] === `${f.file}#${f.key}`));
+      if (name !== undefined) {
+        save(`job-left-${createHash('sha256').update(`${wrong?.id}#${name.file}#${name.key}`).digest('hex').slice(0, 12)}`, [{ text: `Your words about the screens name ${name.key}, and you left it as it is before. What holds now?`, options: [{ label: 'Mend it after all', effect: 'your "leave it" goes away, and a job does what you said' }, { label: 'Leave it as it is', effect: 'your word stays; the rest of what you said is done', records: `leave:${name.key}` }], recommended: 1, shows: name.text }], [`${name.file}#${name.key}`]);
+        continue; // the next one, or asked below with the questions of the jobs
+      }
+      // the owner's last words about this step are new work: the tries before them count no more, also when they are asked again since
+      const heardAt = sets(dir).filter((s) => s.step === step && (step === 'ui-approve' || step === 'approve')).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a?.choice === 0 ? [a.at] : []; }).sort().at(-1) ?? '';
+      const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again && r.started > heardAt);
       let same = 0;
       for (const r of recs) same = r.moved ? 0 : same + 1;
       // what gsdt-reqs approve would refuse goes to a job, before the owner is asked
@@ -240,19 +252,12 @@ export async function runForeman(o: RunAsk): Promise<number> {
         if (!(await owner(look ?? (step === 'approve' ? askReqs(over) : askScreens(over))))) return 3;
         continue;
       }
-      if (d.do === 'mend' && look !== null && looked !== null) {
-        // The owner's words name a finding that stands as left on their word. Code cannot tell "mend it" from "it is fine", so they
-        // are asked; the answer goes the way of every other one about a finding: recordLeaves, and the next jobs hear only it.
-        // All at once: the first answer may open its finding again, and then the next step is another one.
-        const next = leftNamed(pd, p, looked.words).map((f) => ({ f, step: `job-${looked.id}-left-${f.key.replace(/[^\w.]+/g, '_')}` })).filter((x) => !sets(dir).some((s) => s.step === x.step));
-        for (const { f, step: name } of next) save(name, [{ text: `You said about the screens: "${looked.words}"\nThat names ${f.key}, and you left it as it is before. What holds now?`, options: [{ label: 'Mend it after all', effect: 'your "leave it" goes away, and a job does what you said' }, { label: 'Leave it as it is', effect: 'your word stays; the rest of what you said is done', records: `leave:${f.key}` }], recommended: 1, shows: f.text }], [`${f.file}#${f.key}`]);
-        if (next.length > 0) continue; // asked above, with the questions of the jobs
-        const last = recs.at(-1);
-        if (last !== undefined && last.kind === 'mend' && last.result === 'moved_on' && !last.moved) {
-          closeSet(dir, look.id, 'the job found nothing to change');
-          if (!(await owner(askScreens(over, `You said: "${looked.words}". The job changed nothing: ${last.said}`)))) return 3;
-          continue;
-        }
+      const last = recs.at(-1);
+      if (d.do === 'mend' && look !== null && looked !== null && last?.kind === 'mend' && last.result === 'moved_on' && !last.moved) {
+        const next = askScreens(over, `You said: "${looked.words}". The job changed nothing: ${last.said}`); // first the new one: killed in between, it is the newest
+        closeSet(dir, look.id, 'the job found nothing to change');
+        if (!(await owner(next))) return 3;
+        continue;
       }
       if (d.do === 'review') {
         await reviewJob(env, secrets, step, f.stdout);
@@ -274,8 +279,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
       // of two answers about one finding only the last word goes to a job
       const extra = asked.filter((x) => leaveOf(x.q) === '' || !asked.some((y) => leaveOf(y.q) !== '' && y.s.over?.join() === x.s.over?.join() && (y.a?.at ?? '') > (x.a?.at ?? ''))).concat(stuck);
       handed = [...new Set(extra.filter(({ a, s }) => a !== null && s.over !== undefined).map(({ s }) => s.id))];
-      const hold = sets(dir).filter((s) => handed.includes(s.id) || (looked !== null && s.id === look?.id)).map((s) => ({ pd: s.pd, ...(s.over === undefined ? {} : { over: s.over }), about: state.get(s.id) ?? '' }));
-      const told = [...(now === null ? [] : now.answers.map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) }))), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${notWritten(a.id)}`])).concat(kind === 'mend' && looked !== null ? [`- ${looked.id}: the screens. What the owner said is wrong with them: ${looked.words}`] : []).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
+      const hold = sets(dir).filter((s) => handed.includes(s.id) || (looked !== null && s.id === look?.id) || (wrong !== null && s.id === shownTo?.id)).map((s) => ({ pd: s.pd, ...(s.over === undefined ? {} : { over: s.over }), about: state.get(s.id) ?? '' }));
+      const told = [...(now === null ? [] : now.answers.map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) }))), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const mine = (now?.answers ?? []).flatMap((a) => sets(dir).flatMap((s) => s.questions).filter((q) => q.id === a.id).map((q) => ({ q, a })));

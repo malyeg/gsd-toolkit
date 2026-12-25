@@ -151,10 +151,15 @@ Broken, mended on `task/foreman-last-word`, each with a test that was red before
 - The first mend asked only about the first of two named findings. Found by the same run, mended too, not seen in a run since.
 - Not seen in the run, found while mending: a mend that changes nothing was tried three times. Now the owner is asked again.
 
+Codex looked at these mends: NO-GO, 3 serious, 5 medium, 1 small, all real. The piece was made simpler instead of patched: the owner's
+words about the screens are looked at before each step, whatever the next one is, and are told to the jobs for as long as the pictures
+are those very ones; the question about a finding does not carry them any more. So a kill between two questions loses none, and old words
+do not reach later jobs. A row of the audit with a number of the code review is not asked about (the answer would go into the code review).
+
 Not shown: another finding under an old number (none came up), "leave it" in a code review and in the look at the pictures, a crash.
 
-To think about: what a job wrote behind `open` in a row goes when the owner's word takes its place (it is in git). The run took 37 min
-and $8 for two retests of a small change.
+To think about: what a job wrote behind `open` in a row goes when the owner's word takes its place (it is in git). The design check, the
+audit and the page check after one small change took 37 min and $8.
 
 ### Open
 

@@ -156,13 +156,14 @@ export function leftIn(file: string): string[] {
   const t = lf(raw(file)), ls = t.split('\n');
   return /-UI-LOOK\.md$/i.test(file) ? badOf(t).filter((x) => ownersWord(x.text)).map((x) => ls[x.at] as string) : exceptionRows(t);
 }
-/** The findings of the reviews of the screens that stand as left and whose number is in these words. */
+/** The findings of the reviews of the screens that stand as left and that these words name; with a place, only the one there.
+    A row with a number of the code review is none: the answer to it would be written into the code review (set). */
 export function leftNamed(pd: string, p: string, words: string): Finding[] {
-  return ['UI-LOOK', 'UX-AUDIT'].flatMap((x) => {
-    const file = `${pd}/${p}-${x}.md`, t = lf(raw(file));
-    const keys = x === 'UI-LOOK' ? badOf(t).filter((y) => ownersWord(y.text)).map(keyOf) : exceptionRows(t).map((l) => cellsOf(l)[0] as string);
-    return keys.filter((k) => new RegExp(`(?<![\\w-])${k.split(' ')[0]}(?![\\w-])`, 'i').test(words)).flatMap((k) => { const f = findingOf(path.basename(file), t, k); return typeof f === 'string' ? [] : [f]; });
-  });
+  const says = (x: string): boolean => new RegExp(`(?<![\\w-])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(words);
+  const look = `${pd}/${p}-UI-LOOK.md`, audit = `${pd}/${p}-UX-AUDIT.md`, t = lf(raw(look)), rows = lf(raw(audit));
+  const lines = badOf(t).filter((x) => ownersWord(x.text) && says(x.id)), there = lines.filter((x) => words.includes(`${x.page} ${x.w}`));
+  return [...(there.length > 0 ? there : lines).map((x) => findingOf(path.basename(look), t, keyOf(x))),
+    ...exceptionRows(rows).map((l) => cellsOf(l)[0] as string).filter((k) => !CODE.test(k) && says(k)).map((k) => findingOf(path.basename(audit), rows, k))].filter((f) => typeof f !== 'string');
 }
 /** Writes the owner's word where the readers expect it: in the row, in the line, or under this review in <P>-FINDINGS.md. */
 export const leaveIt = (pd: string, p: string, f: Finding, answer: { id: string; words: string }, note?: Note): Written | null => set(pd, p, f, answer, note);

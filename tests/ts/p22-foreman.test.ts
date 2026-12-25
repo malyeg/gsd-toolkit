@@ -13,7 +13,7 @@ import type { Ask } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
 import { browses, EARLY, LATE, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
-import { findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
+import { leftNamed, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { findingsAnswers } from '../../src/findings.ts';
 import { uiLookState } from '../../src/ui.ts';
@@ -1608,5 +1608,23 @@ test('managedProblem: a managed source that opens the sandbox, or cannot be read
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the findings that the owner names and has left: by the whole number, by the place when one is named, never one of the code review', () => {
+  const pd = mkdtempSync(path.join(tmpdir(), 'gsdt-named-'));
+  try {
+    const row = (id: string): string => `${id} | low | Visits | open | seen | no date | mend | accepted | owner: the owner (x): Leave it as it is`;
+    writeFileSync(`${pd}/01-UX-AUDIT.md`, `# Audit\n\n## Findings\n\n${['UX-1', 'UX-10', 'WR-01'].map(row).join('\n')}\n`);
+    writeFileSync(`${pd}/01-UI-LOOK.md`, ['/visits', '/cart'].map((x) => `## ${x} at 375px\n\n- R4: bad — it jumps; owner: the owner (x): Leave it as it is\n`).join('\n'));
+    const keys = (words: string): string[] => leftNamed(pd, '01', words).map((f) => f.key);
+    assert.deepEqual(keys('ux-10, please'), ['UX-10']);
+    assert.deepEqual(keys('UX-1.'), ['UX-1']);
+    assert.deepEqual(keys('WR-01 after all'), [], 'the answer would be written into the code review');
+    assert.deepEqual(keys('mend R4'), ['R4 /visits 375', 'R4 /cart 375']);
+    assert.deepEqual(keys('mend R4 /cart 375'), ['R4 /cart 375']);
+    assert.deepEqual(keys('nothing named'), []);
+  } finally {
+    rmSync(pd, { recursive: true, force: true });
   }
 });
