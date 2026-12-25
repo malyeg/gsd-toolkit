@@ -1133,7 +1133,10 @@ test('decide: each step of part 1, and stop at every other one', () => {
   assert.equal(decide(facts({ step: 'replan', answered: false, asked: true })).do, 'wait');
   assert.equal(decide(facts({ step: 'replan' })).do, 'job');
   assert.equal(decide(facts({ step: 'execute' })).do, 'job');
-  for (const step of ['none-of-ours', 'done', '']) assert.equal(decide(facts({ step })).do, 'stop', step);
+  for (const step of ['none-of-ours', '']) assert.equal(decide(facts({ step })).do, 'stop', step);
+  assert.equal(decide(facts({ step: 'done' })).do, 'finish');
+  assert.equal(decide(facts({ step: 'film' })).do, 'finish');
+  assert.equal(decide(facts({ step: 'done', until: 'execute' })).do, 'stop');
   for (const step of LATE) assert.equal(decide(facts({ step, until: 'execute' })).do, 'stop', step);
 });
 

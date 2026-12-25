@@ -106,7 +106,8 @@ ONE AGREED COMMIT
   gsdt-finish <branch> --commit <sha> --into <base>
       What gsdt-foreman runs after your yes. It refuses when the branch or the
       base is another one, and when the local base has commits that origin does
-      not have. In the base already: it only tidies up, and never merges again.
+      not have. In the base already: it only tidies up, and never merges again;
+      with --tidy-only it refuses when it is not.
 
 BEHAVIOR
   - If the main checkout was left on another branch, it is switched back to
@@ -357,6 +358,7 @@ function run(argv: string[]): number {
   let DRAFT = false;
   let ONLY = '';
   let INTO = '';
+  let TIDY = false;
   for (let i = 0; i < argv.length; ) {
     const a = argv[i] as string;
     if (a === '-h' || a === '--help') {
@@ -373,6 +375,9 @@ function run(argv: string[]): number {
       if (a === '--commit') ONLY = v;
       else INTO = v;
       i += 2;
+    } else if (a === '--tidy-only') {
+      TIDY = true;
+      i++;
     } else if (a === '--pr') {
       PR = true;
       i++;
@@ -391,6 +396,7 @@ function run(argv: string[]): number {
   // the finish of one agreed commit (gsdt-foreman): both flags, or a finish as ever
   if ((ONLY === '') !== (INTO === '')) die('--commit and --into go together');
   if (ONLY !== '' && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(ONLY)) die('--commit needs the whole commit (40 characters)');
+  if (TIDY && ONLY === '') die('--tidy-only goes with --commit and --into');
   if (ONLY !== '' && PR) die('--commit does not go with --pr');
 
   // ── locate the main checkout ─────────────────────────────────────────────
@@ -545,7 +551,7 @@ function run(argv: string[]): number {
   // Run from the main checkout so removing the worktree we may be standing in is safe; the toolkit worker does the merge →
   // push → cleanup.
   process.chdir(MAIN);
-  const wrc = inheritSelf('wt-finish', [ID, BASE, ...(ONLY === '' ? [] : [ONLY])]);
+  const wrc = inheritSelf('wt-finish', [ID, BASE, ...(ONLY === '' ? [] : [ONLY]), ...(TIDY ? ['tidy'] : [])]);
   if (wrc !== 0) return wrc;
 
   // Batches skip phase gates and keep the existing size reminder.

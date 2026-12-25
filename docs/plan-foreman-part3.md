@@ -1,6 +1,6 @@
 # Build plan: gsdt-foreman part 3, the finish after the owner's yes
 
-Status: **plan** (2026-12-25), nothing built. Codex read it once: 8 serious, 3 medium, 1 small, all taken in below. Vision: [plan-foreman.md](plan-foreman.md), "How it works" 7. Before it:
+Status: **B is built** (2026-12-25) on `task/foreman-part3`, with stub tests only: never seen in a real run, not merged, not released. Codex read the plan once: 8 serious, 3 medium, 1 small, all taken in below. Vision: [plan-foreman.md](plan-foreman.md), "How it works" 7. Before it:
 [part 2](plan-foreman-part2.md), ["leave it"](plan-foreman-leave-it.md). Stubs only, no paid run. `gsdt-foreman` stays "for a fake
 project only".
 
@@ -79,9 +79,16 @@ worktree, this works from the main checkout too: `gsdt-foreman <N>`.
    changes, no merge is half done and the branch is at that commit; the commit it stood on is kept under `refs/gsdt/interrupted/…`. Else the
    foreman stops and says what is there. Then the owner is asked again.
 
-Tested with a kill: after the yes and before the program starts; during the tests before the merge; after the merge and before the push;
+Tested with a kill: during the tests before the merge; after the merge and before the push;
 after the push and before the tidying; the `gsdt-finish` process alone, with its child still running; after the worktree is gone and before
 the result is written.
+
+### After Codex's look at the code (NO-GO: 9 serious, 3 medium, all real)
+
+Mended, simpler rather than longer: what is pushed is the tested commit by its name, never `HEAD`; `--tidy-only` for the tidying after a landing, which
+refuses when the commit is not in the base; of an agreed finish nothing is deleted by force (git's own refusal counts), only a worktree that git
+lists, and the branch only while it is at that commit; the main checkout is touched only while it is on the base; what is left of a killed finish
+is found by its process group; an answer is refused when branch, commit or base is another one.
 
 ### Not in it
 

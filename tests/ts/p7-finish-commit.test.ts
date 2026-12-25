@@ -118,6 +118,52 @@ test('landed already, and somebody made a commit on the merge in the worktree: i
   assert.match(r.err, /refs\/gsdt\/interrupted/);
 });
 
+test('--tidy-only merges nothing when the commit is not in the base', (t) => {
+  const f = side(t), r = f.run('--commit', f.sha, '--into', 'main', '--tidy-only');
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /only to tidy up/);
+  assert.equal(f.origin(), f.base);
+  assert.ok(existsSync(f.w));
+});
+
+test('landed already, and a folder of somebody else has the usual name of the worktree: it is not touched', (t) => {
+  const f = side(t, 'exit 1');
+  pushedAndDied(f);
+  git(f.s.R, 'worktree', 'remove', '--force', f.w);
+  write(path.join(f.w, 'mine.txt'), 'mine\n');
+  const r = f.run();
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.equal(readFileSync(path.join(f.w, 'mine.txt'), 'utf8'), 'mine\n');
+});
+
+test('new files that git status is told to hide are seen all the same', (t) => {
+  const f = side(t, 'echo mine > "$WT/new-note.txt"');
+  git(f.s.R, 'config', 'status.showUntrackedFiles', 'no');
+  const r = f.run();
+  assert.equal(f.merges(), 1, r.err);
+  assert.ok(existsSync(path.join(f.w, 'new-note.txt')));
+});
+
+test('without origin, the main checkout goes to another branch while the tests run: nothing is merged there, nothing is removed', (t) => {
+  const f = side(t, 'git -C "$MAIN_R" checkout -q -B elsewhere');
+  git(f.s.R, 'remote', 'remove', 'origin');
+  const r = f.run();
+  assert.equal(r.rc, 1, r.out);
+  assert.equal(git(f.s.R, 'rev-parse', 'elsewhere'), git(f.s.R, 'rev-parse', 'main'));
+  assert.ok(existsSync(f.w) && f.has(`refs/heads/${BR}`));
+});
+
+test('landed already, with commits that only the local base has: the knowledge base does not push them along', (t) => {
+  const f = side(t, 'exit 1');
+  pushedAndDied(f);
+  git(f.s.R, 'pull', '-q', '--ff-only', 'origin', 'main');
+  onMain(f.s, { 'mine.txt': 'not pushed\n' }, { push: false });
+  const at = f.origin(), r = f.run();
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(r.err, /the knowledge base is not folded/);
+  assert.equal(f.origin(), at);
+});
+
 test('a new file in the worktree while the finish ran: landed, and the worktree is kept; a plain finish removes it as before', (t) => {
   const note = 'echo mine > "$WT/new-note.txt"', f = side(t, note), r = f.run();
   assert.equal(r.rc, 0, r.out + r.err);

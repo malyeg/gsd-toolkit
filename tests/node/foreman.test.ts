@@ -685,8 +685,38 @@ it('the finish: a yes is for one commit: with a new one the answer is refused, a
   assert.notEqual(next, id);
   assert.equal((await w.run('answer', next, '1')).rc, 0);
   w.git(w.wt, 'commit', '-q', '--allow-empty', '-m', 'after the yes');
-  await askedFinish(w);
+  const last = await askedFinish(w);
+  const conf = `${w.root}/main/.gsd.conf`;
+  writeFileSync(conf, readFileSync(conf, 'utf8').replace('base = main', 'base = other'));
+  assert.equal((await w.run('answer', last, '1')).rc, 1, 'another base');
   assert.equal(onOrigin(w), before);
+});
+
+it('the finish: it landed but was not tidied, and the base was moved back since: the old yes merges nothing', async (w) => {
+  ready(w);
+  const before = onOrigin(w);
+  await w.run('answer', await askedFinish(w), '1');
+  writeFileSync(`${w.root}/remote.git/hooks/post-receive`, `#!/bin/sh\n: > "${w.root}/pushed"\nsleep 30\n`, { mode: 0o755 });
+  await killedAt(w, 'pushed', true);
+  rmSync(`${w.root}/remote.git/hooks/post-receive`);
+  writeFileSync(`${w.state()}/finish/1/result.json`, '{"landed":true,"code":1,"why":"x"}');
+  w.git(w.root, '--git-dir=remote.git', 'update-ref', 'refs/heads/main', before);
+  const r = fromMain(w);
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.err, /not in main any more/);
+  assert.equal(onOrigin(w), before);
+});
+
+it('the finish: it landed, the worktree was kept, and the branch has newer commits: said, and they stay', async (w) => {
+  ready(w, `echo x > "${w.wt}/note.txt"`);
+  await w.run('answer', await askedFinish(w), '1');
+  const one = await w.run('1', '--no-wait');
+  assert.equal(one.rc, 0, one.out + one.err);
+  assert.match(one.out, /worktree was kept/);
+  w.git(w.wt, 'commit', '-q', '--allow-empty', '-m', 'newer');
+  const r = fromMain(w);
+  assert.match(r.out, /newer commits[\s\S]*phase 1 is in main/, r.out + r.err);
+  assert.ok(existsSync(w.wt));
 });
 
 it('the finish: changes that are not committed, or commits that only the local base has: a stop with the reason, no question', async (w) => {

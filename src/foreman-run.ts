@@ -22,7 +22,7 @@ import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, 
 import type { Finding } from './foreman-leave.ts';
 import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
-import { findTry, judge, landed, lastTry, putBack, resultOf, runTry, untidy } from './foreman-finish.ts';
+import { findTry, judge, landed, lastTry, putBack, resultOf, runTry, tipOf, untidy } from './foreman-finish.ts';
 import type { Result, Try } from './foreman-finish.ts';
 import { badRows, phaseProof, proofShort, proofView } from './proof.ts';
 import { boxProblem } from './foreman-check.ts';
@@ -30,7 +30,7 @@ import type { CheckAsk } from './foreman-check.ts';
 import type { Said } from './foreman-limits.ts';
 import { allRefs, cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedPlaces, managedProblem, movedRefs, movedRemote, ownEnv, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
 import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
-import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, goesOn, openSet, ownEdit, publish, questionText, readJson, saveQuestions, sets, stands, stateDir, textless, textsOf, waiting } from './questions.ts';
+import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, finishInto, goesOn, openSet, ownEdit, publish, questionText, readJson, saveQuestions, sets, stands, stateDir, textless, textsOf, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
 import { putOffItems } from './ui-loop.ts';
@@ -77,7 +77,7 @@ export async function runForeman(ask: RunAsk): Promise<number> {
   return typeof at === 'number' ? at : runPhase({ ...ask, cwd: at });
 }
 
-const SILENT = 'origin does not answer, so nobody can tell whether the phase landed. Nothing is started again: run gsdt-foreman again when it does';
+const SILENT = 'origin does not answer, or something of the finish still runs, so nobody can tell whether the phase landed. Nothing is started again: run gsdt-foreman again when it does';
 /** the worktree for this foreman, or for the one it goes on for */
 function hold(top: string, n: string): string {
   const me = procOf(process.pid) ?? halt('the processes cannot be listed here, so helpers could not be found: no job starts'), held = readWriter(top);
@@ -90,9 +90,13 @@ function hold(top: string, n: string): string {
 async function settle(o: RunAsk): Promise<number | string> {
   const last = findTry(o.n, o.cwd);
   if (last === null || WIN) return o.cwd;
-  const { dir, at, t } = last, tip = untidy(t);
+  const { dir, at, t } = last, tip = tipOf(t.main, t.branch);
   let r = resultOf(at);
-  if (r?.landed === true && !tip) return chomp(git(o.cwd, ['branch', '--show-current']).stdout).startsWith(`phase-${o.n}-`) ? o.cwd : isIn(o, t);
+  if (r?.landed === true && tip !== t.commit) {
+    if (chomp(git(o.cwd, ['branch', '--show-current']).stdout).startsWith(`phase-${o.n}-`)) return o.cwd; // new work after the landing
+    if (tip !== '') o.say(`• ${t.branch} has newer commits since: it is kept`);
+    return isIn(o, t);
+  }
   const token = hold(t.top, o.n), free = (): void => releaseWriter(t.top, token, process.env, process.pid);
   process.on('exit', free);
   try {
@@ -119,10 +123,11 @@ async function tidied(o: RunAsk, t: Try, dir: string, token: string, was: Result
   if (r.code !== 0 && untidy(t)) {
     const no = putBack(t, o.say); // gsdt-finish finds the worktree by its branch
     if (no !== '') halt(`phase ${o.n} IS merged into ${t.base}, and only the tidying is left. ${no}, and start gsdt-foreman ${o.n} again`);
-    r = await runTry(dir, t, token, o.say) ?? halt(SILENT) as Result;
+    r = await runTry(dir, t, token, o.say, true) ?? halt(SILENT) as Result;
+    if (!r.landed) halt(`phase ${o.n} landed before, and its commit is not in ${t.base} any more: somebody moved ${t.base} back. Nothing is merged on the old yes`);
   }
   isIn(o, t);
-  if (r.code !== 0 && isDir(t.top)) halt(`the phase IS merged${r.why === '' ? '' : `, but tidying up failed: ${r.why}`}\nStart gsdt-foreman ${o.n} again to tidy up: it merges nothing twice`);
+  if (r.code !== 0 && tipOf(t.main, t.branch) !== '') halt(`the phase IS merged${r.why === '' ? '' : `, but tidying up failed: ${r.why}`}\nStart gsdt-foreman ${o.n} again to tidy up: it merges nothing twice`);
   if (isDir(t.top)) o.say(`• its worktree was kept: ${t.top}`);
   return 0;
 }
@@ -393,8 +398,9 @@ async function runPhase(o: RunAsk): Promise<number> {
 
   /** Asks for the owner's yes to this very commit, and after it runs gsdt-finish: docs/plan-foreman-part3.md. null = look again. */
   async function finishStep(why: string, begun: string): Promise<number | null> {
-    const commit = chomp(git(top, ['rev-parse', 'HEAD']).stdout), into = `${branch} -> ${B}`, t = { phase: n, main, top, branch, base: B, commit };
+    const commit = chomp(git(top, ['rev-parse', 'HEAD']).stdout), into = finishInto(top), t = { phase: n, main, top, branch, base: B, commit };
     const dirty = git(top, ['status', '--porcelain']).stdout;
+    if (into !== `${branch} -> ${B}`) halt(`the branch or the base is another one since the foreman started (${into}): start again`);
     if (dirty !== '') halt(`ready to finish, but the worktree has changes that are not committed:\n${dirty}Commit or undo them, then start again`);
     const there = landed(t);
     if (there === null) halt('ready to finish, but origin does not answer: start again when it does');
@@ -441,7 +447,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       proof = `⚠ the proofs of this phase could not be read: ${(e as Error).message}`;
     }
     const text = `${was !== null && !was.landed ? `The last try did not land: ${was.why}\n\n` : ''}Merge ${branch} into ${B}? It is merged and pushed, then its worktree and branch are removed.\n${proof}\nBefore the merge your project's tests run on this computer with your own rights, as in every gsdt-finish. The yes is for the commit ${commit.slice(0, 12)} only.`;
-    return save('finish', [{ text, options: [{ label: 'Yes, merge it', effect: `gsdt-finish runs; when a test or a check fails, nothing is merged` }, { label: 'Not yet', effect: 'the foreman ends, everything stays as it is' }], recommended: good ? 1 : 2 }], [], into);
+    return save('finish', [{ text, options: [{ label: 'Yes, merge it', effect: `gsdt-finish runs; when a test or a check fails, nothing is merged` }, { label: 'Not yet', effect: 'the foreman ends, everything stays as it is' }], recommended: good ? 1 : 2 }], [], into, commit);
   }
 
   /** Does an answer still go to the jobs? While what it was about is as it was; and as the jobs that had it left it: their own work changes those files, nobody else's may. */
@@ -656,8 +662,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     }
   }
 
-  function save(step: string, ask: Ask[], over?: string[], shown?: string): QuestionSet {
-    const s = saveQuestions({ dir, project: path.basename(main), top, pd, phase: n, step, commit: chomp(git(top, ['rev-parse', 'HEAD']).stdout), ...(over === undefined ? {} : { over }), ...(shown === undefined ? {} : { shown }), ask });
+  function save(step: string, ask: Ask[], over?: string[], shown?: string, commit = chomp(git(top, ['rev-parse', 'HEAD']).stdout)): QuestionSet {
+    const s = saveQuestions({ dir, project: path.basename(main), top, pd, phase: n, step, commit, ...(over === undefined ? {} : { over }), ...(shown === undefined ? {} : { shown }), ask });
     o.popup(`Phase ${n}: ${ask.length === 1 ? 'a question' : `${ask.length} questions`} for you`);
     return s;
   }

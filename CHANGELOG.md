@@ -7,6 +7,21 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Next
+
+**The foreman (still for a fake project only)**
+
+- At "ready to finish" `gsdt-foreman` shows what the phase proved and asks whether to merge. Only the owner's yes, for that one commit and
+  base, starts `gsdt-finish`; the program does it, never an AI job. Killed in the middle, the next start looks first whether it landed: it
+  never merges twice.
+- "Mend it after all" and other words said at the question about the screens now reach the file and the next jobs.
+
+**Smaller things**
+
+- `gsdt-finish <branch> --commit <sha> --into <base>`: the finish of one agreed commit. It refuses anything else, and only tidies up when the
+  commit is in the base already. Without the two flags a finish is as before.
+- `gsdt-finish --pr` no longer warns that the proof page is missing when `gh` took it.
+
 ## 0.46.0
 
 **What every project will notice**

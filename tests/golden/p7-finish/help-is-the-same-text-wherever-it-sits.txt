@@ -55,7 +55,8 @@ ONE AGREED COMMIT
   gsdt-finish <branch> --commit <sha> --into <base>
       What gsdt-foreman runs after your yes. It refuses when the branch or the
       base is another one, and when the local base has commits that origin does
-      not have. In the base already: it only tidies up, and never merges again.
+      not have. In the base already: it only tidies up, and never merges again;
+      with --tidy-only it refuses when it is not.
 
 BEHAVIOR
   - If the main checkout was left on another branch, it is switched back to
@@ -184,7 +185,8 @@ ONE AGREED COMMIT
   gsdt-finish <branch> --commit <sha> --into <base>
       What gsdt-foreman runs after your yes. It refuses when the branch or the
       base is another one, and when the local base has commits that origin does
-      not have. In the base already: it only tidies up, and never merges again.
+      not have. In the base already: it only tidies up, and never merges again;
+      with --tidy-only it refuses when it is not.
 
 BEHAVIOR
   - If the main checkout was left on another branch, it is switched back to
@@ -313,7 +315,8 @@ ONE AGREED COMMIT
   gsdt-finish <branch> --commit <sha> --into <base>
       What gsdt-foreman runs after your yes. It refuses when the branch or the
       base is another one, and when the local base has commits that origin does
-      not have. In the base already: it only tidies up, and never merges again.
+      not have. In the base already: it only tidies up, and never merges again;
+      with --tidy-only it refuses when it is not.
 
 BEHAVIOR
   - If the main checkout was left on another branch, it is switched back to

@@ -16,7 +16,9 @@ const popup = (text: string): void => {
 
 export const HELP = `gsdt-foreman — EXPERIMENTAL: takes a phase from its brief to the plan, and
 on through review, build and the late steps, up to "ready to finish". It stops for
-your decisions and never merges. Run it in the phase's worktree.
+your decisions. At the end it asks whether to merge: only your yes, for that one
+commit, starts gsdt-finish. Run it in the phase's worktree; after a finish that was
+cut off also in the main checkout: it looks first whether the phase landed.
 
 FOR A FAKE PROJECT ONLY for now: it has known faults, and your word can be
 counted for something you did not see (docs/plan-foreman-part2.md, the end).

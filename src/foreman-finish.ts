@@ -8,6 +8,8 @@ import { chomp, findMain, git, isDir, isFile } from './common.ts';
 import { keepDetached } from './commands/wt-finish.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobEnd } from './foreman-job.ts';
+import { endProcs, psTable } from './ai-run.ts';
+import type { Proc } from './ai-run.ts';
 import { closeSet, foremanRoot, publish, readJson } from './questions.ts';
 import { normalizePath, selfArgv } from './spawn.ts';
 import { WRITER_ENV } from './writer-lock.ts';
@@ -42,15 +44,15 @@ export function landed(t: Pick<Try, 'main' | 'base' | 'commit'>): boolean | null
 }
 
 /** gsdt-finish for exactly this commit, with the watcher of the jobs beside it: it outlives the foreman. */
-export async function runTry(dir: string, t: Try, token: string, say: Say): Promise<Result | null> {
+export async function runTry(dir: string, t: Try, token: string, say: Say, tidyOnly = false): Promise<Result | null> {
   const at = `${dir}/finish/${Number(tries(dir).at(-1)?.split('/').at(-1) ?? 0) + 1}`;
   if (!publish(`${at}/try.json`, t)) throw new Error(`${at} is there already`);
-  const [cmd, args] = selfArgv('finish', [t.branch, '--repo', t.main, '--commit', t.commit, '--into', t.base]);
+  const [cmd, args] = selfArgv('finish', [t.branch, '--repo', t.main, '--commit', t.commit, '--into', t.base, ...(tidyOnly ? ['--tidy-only'] : [])]);
   await startJob(at, { id: 'finish', step: 'finish', top: t.top, cwd: t.main, own: true, token, cmd, args, env: { [WRITER_ENV]: token }, input: '', limitMs: NEVER, idleMs: NEVER, graceMs: 10_000 });
   return judge(dir, at, t, say);
 }
 
-/** Waits for the end of a try, showing its lines, and looks whether it landed. null = origin does not answer: look again later. */
+/** Waits for the end of a try, showing its lines, and looks whether it landed. null = nobody can tell now (origin does not answer, or something of it still runs): look again later. */
 export async function judge(dir: string, at: string, t: Try, say: Say): Promise<Result | null> {
   // killed right after ask.json: its watcher may be about to start
   for (; isFile(`${at}/ask.json`) && !isFile(`${at}/who.json`) && Date.now() - statSync(`${at}/ask.json`).mtimeMs < 20_000;) await sleep(200);
@@ -69,6 +71,11 @@ export async function judge(dir: string, at: string, t: Try, say: Say): Promise<
       clearInterval(timer);
     }
     show();
+    // its watcher may have been killed before it saw all that the finish started: they share its process group
+    const groups = (readJson<Proc[]>(`${at}/seen.json`) ?? []).map((p) => p.pid), live = (): Proc[] | null => psTable()?.filter((p) => groups.includes(p.pgid)).map(({ pid, start }) => ({ pid, start })) ?? null;
+    const left = live();
+    if (left !== null && left.length > 0) await endProcs(left, 3000);
+    if (live()?.length !== 0) return null;
   }
   const is = landed(t);
   if (is === null) return null;
