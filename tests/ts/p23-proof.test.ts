@@ -539,6 +539,17 @@ test('a phase with no SPEC: a criterion of the roadmap that changed after the ve
   assert.equal(r1(), 'no proof');
 });
 
+test('a phase with no SPEC: a box in the words of a criterion is no tick, and an empty SPEC that nobody touched is none', (t) => {
+  const roadmap = (box: string): string => `# Roadmap\n\n- [ ] **Phase 1: Catalog**\n\n### Phase 1: Catalog\n\n**Success Criteria**:\n  1. Export open items with the prefix [${box}] before the name\n`;
+  const f = whole(t, { [`${pd}/01-SPEC.md`]: '\n', '.planning/ROADMAP.md': roadmap(' '), [`${pd}/01-VERIFICATION.md`]: FULL[`${pd}/01-VERIFICATION.md`]!.replace('CAT-01', 'R1') });
+  f.answer();
+  const r1 = (): string | undefined => f.json().asked.find((a) => a.id === 'R1')?.state;
+  assert.equal(r1(), 'proved');
+  write(path.join(f.w, '.planning/ROADMAP.md'), roadmap('x'));
+  commitAll(f.w, 'the other prefix');
+  assert.equal(r1(), 'no proof');
+});
+
 test('an example number too big to count is no number: the page is made, and nothing else is proved by it', { timeout: 60_000 }, (t) => {
   const row = (id: string): string => `| ${id} | SATISFIED |\n`;
   const f = whole(t, { 'tests/a.test.ts': null, [`${pd}/01-SPEC.md`]: LONG_SPEC, [`${pd}/01-UAT.md`]: uatFile('pass'), [`${pd}/01-VERIFICATION.md`]: `${FULL[`${pd}/01-VERIFICATION.md`]}${row('EX-1')}${row('EX-9007199254740992')}${row('EX-2 to EX-9007199254740993')}` });

@@ -22,14 +22,39 @@ const TITLE: Record<ReviewKind, string> = { plan: 'Plan review', code: 'Code rev
 export const findingsHead = (kind: ReviewKind, sha: string): string => `## ${TITLE[kind]} — ${sha}`;
 
 const SEVERITY: Record<string, string> = { CR: 'CRITICAL', BL: 'CRITICAL', WR: 'WARNING', IN: 'INFO' };
-const CODE_FINDING = /^#{2,5}[ \t]+\**((CR|BL|WR|IN)-\d+)\**[ \t]*[:—–-]?[ \t]*(.*)$/gm;
+const CODE_FINDING = /^#{2,5}[ \t]+\**((CR|BL|WR|IN)-\d+)\**[ \t]*[:—–-]?[ \t]*(.*)$/;
+/** the last lines of the reviewer's own template: who read what, and when */
+const FOOT = /\n+---\n+_Reviewed: [^\n]*_(?:\n+_(?:Reviewer|Depth): [^\n]*_)*\s*$/;
+/** Which lines stand in a piece of code: a # there is an example, and no heading. A fence that nothing closes is no fence. */
+function inCode(ls: string[]): boolean[] {
+  const out = ls.map(() => false);
+  for (let i = 0; i < ls.length; i++) {
+    const [, pad = '', mark = '', info = ''] = /^([ \t]*)(`{3,}|~{3,})(.*)$/.exec(ls[i] as string) ?? [];
+    if (mark === '' || (mark.startsWith('`') && info.includes('`'))) continue;
+    const end = ls.findIndex((l, k) => { const m = /^([ \t]*)(`{3,}|~{3,})[ \t]*$/.exec(l); return k > i && m !== null && m[2]?.[0] === mark[0] && (m[2] as string).length >= mark.length && (m[1] as string).length <= pad.length + 3; });
+    if (end < 0) continue;
+    out.fill(true, i, end + 1);
+    i = end;
+  }
+  return out;
+}
+/** The findings of a code review, each whole: its heading and all that stands under it. The one reader of them. */
+function codeFindings(text: string): { id: string; severity: string; title: string; whole: string }[] {
+  const ls = lf(text).split('\n'), code = inCode(ls), deep = (i: number): number => (code[i] === true ? 9 : /^#{1,6}(?=\s)/.exec(ls[i] as string)?.[0].length ?? 9);
+  return ls.flatMap((l, i) => {
+    const m = code[i] === true ? null : CODE_FINDING.exec(l);
+    if (m === null) return [];
+    const end = ls.findIndex((x, k) => k > i && (deep(k) <= deep(i) || (code[k] !== true && CODE_FINDING.test(x))));
+    const whole = ls.slice(i, end < 0 ? undefined : end).join('\n');
+    return [{ id: m[1] as string, severity: SEVERITY[m[2] as string] as string, title: flat(m[3] as string), whole: (end < 0 ? whole.replace(FOOT, '') : whole).trimEnd() }];
+  });
+}
 /** gsd-core's <P>-REVIEW.md, read: its findings under their own ids. */
 export function codeReviewRead(text: string): ReviewRead {
   const t = lf(text);
   const front = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(t)?.[1] ?? '';
   const status = (/^status:[ \t]*["']?([a-z_]+)/m.exec(front)?.[1] ?? '').toLowerCase();
-  const findings = [...t.matchAll(CODE_FINDING)]
-    .map((m) => ({ id: m[1] as string, severity: SEVERITY[m[2] as string] as string, text: flat(m[3] as string) }))
+  const findings = codeFindings(t).map(({ id, severity, title }) => ({ id, severity, text: title }))
     .filter((f, i, all) => all.findIndex((x) => x.id === f.id) === i);
   const total = Number(/^[ \t]+total:[ \t]*(\d+)/m.exec(front)?.[1] ?? findings.length);
   if (findings.length > 0) return { state: 'findings', findings, unread: total > findings.length ? [`it counts ${total} findings, ${findings.length} can be read`] : [] };
@@ -37,22 +62,8 @@ export function codeReviewRead(text: string): ReviewRead {
   return status === 'clean' && total === 0 ? { state: 'nothing', findings, unread: [] } : { state: 'unread', findings, unread: ['the review'] };
 }
 
-/** The whole of each finding with this id: its heading and all that stands under it. */
-export function codeFindingTexts(text: string, id: string): string[] {
-  const t = lf(text), all = [...t.matchAll(CODE_FINDING)];
-  return all.flatMap((m, i) => {
-    if (m[1] !== id) return [];
-    const ls = t.slice(m.index, all[i + 1]?.index).split('\n');
-    const deep = (/^#+/.exec(ls[0] as string) as RegExpExecArray)[0].length;
-    let code = false; // a # in a piece of code is no heading
-    const end = ls.findIndex((l, k) => {
-      if (/^\s*(```|~~~)/.test(l)) code = !code;
-      return k > 0 && !code && (/^#+(?=\s)/.exec(l)?.[0].length ?? 9) <= deep;
-    });
-    // the foot of the whole review (who, when) stands under the last one
-    return [ls.slice(0, end < 0 ? undefined : end).join('\n').replace(/\n+---\n+(?:_[^\n]*_\s*)+$/, '').trimEnd()];
-  });
-}
+/** The whole of each finding with this id. */
+export const codeFindingTexts = (text: string, id: string): string[] => codeFindings(text).filter((f) => f.id === id).map((f) => f.whole);
 
 type Block = { kind: ReviewKind | ''; sha: string; lines: string[] };
 /** The blocks of the file: the text before the first one has no kind. */
@@ -111,6 +122,8 @@ export const ownerSaid = (words: string): boolean => OWNER.test(words);
 export const answerCommits = (a: FindingAnswer, onBranch: (commit: string) => boolean): string[] =>
   [...a.words.matchAll(/(?<![\w./-])[0-9a-f]{7,40}(?![\w/-])/g)].map((m) => m[0]).filter((c) => /\d/.test(c) || onBranch(c));
 
+/** A commit as the headings name it: 7 signs or more, whatever core.abbrev says, for fewer are not read. */
+export const shortSha = (top: string, whole: string): string => chomp(git(top, ['rev-parse', '--short=7', whole]).stdout);
 /** The whole id of the commit that last touched a file ('' = none). */
 export const savedBy = (top: string, file: string): string => chomp(git(top, ['log', '-1', '--format=%H', '--', file]).stdout);
 

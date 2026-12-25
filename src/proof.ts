@@ -9,7 +9,7 @@ import { cleanLine } from './attention.ts';
 import { base, chomp, finishCheck, git, isFile, lf, phaseCompletionProblem, phaseFileNames, planningOnly, planReviewPast, reviewsProblem, run, uatVerdict, validationPast, validationProblem, verificationReport, workflowFlag, confGet } from './common.ts';
 import type { PhaseDir, Skip } from './common.ts';
 import { exampleCoverage } from './domain.ts';
-import { FINDINGS_SUFFIX, answerCommits, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy } from './findings.ts';
+import { FINDINGS_SUFFIX, answerCommits, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
 import type { ReviewKind, Verdict } from './findings.ts';
 import { flat, reviewRead, tables } from './planner.ts';
 import type { ReviewRead } from './planner.ts';
@@ -142,7 +142,7 @@ function verified(report: string, ids: string[]): Map<string, Said> {
 
 /** What a roadmap asks of the phase, without what only tells how far it is. */
 const criteria = (roadmap: string, p: string): string =>
-  roadmapPhaseSection(roadmap, p).split('\n').slice(1).filter((l) => l.trim() !== '' && !/^\*{0,2}(status|completed)\*{0,2}:/i.test(l)).map((l) => l.trimEnd().replace(/\[[ xX]\]/, '[ ]')).join('\n');
+  roadmapPhaseSection(roadmap, p).split('\n').slice(1).filter((l) => l.trim() !== '' && !/^\*{0,2}(status|completed)\*{0,2}:/i.test(l)).map((l) => l.trimEnd().replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[xX]\](?=\s)/, '$1[ ]')).join('\n');
 
 export type ProofInput = {
   main: string;
@@ -241,7 +241,7 @@ export function phaseProof(o: ProofInput): PhaseProof {
     const state = git(checkout, ['status', '--porcelain', '--', full]);
     const dirty = state.status !== 0 || state.stdout !== '';
     const whole = dirty ? '' : savedBy(checkout, full);
-    const sha = whole === '' ? '' : chomp(git(checkout, ['rev-parse', '--short', whole]).stdout);
+    const sha = whole === '' ? '' : shortSha(checkout, whole);
     const c = findingsCheck(kind, r.findings, whole, text, onBranch);
     for (const x of r.findings) {
       const a = c.answers.find((y) => y.id === x.id);
@@ -352,7 +352,7 @@ export function phaseProof(o: ProofInput): PhaseProof {
   const changedSince = (r: { status: number; stdout: string }): boolean => r.status !== 0 || r.stdout !== '';
   // with no SPEC the roadmap asks: its words at the check, not only its place in the list
   const then = (file: string): { status: number; stdout: string } => git(checkout, ['show', `${saved}:${file}`]);
-  const roadmapLater = saved !== '' && spec.thin === true && (then(relUnder(checkout, f('SPEC.md'))).status === 0 || criteria(then('.planning/ROADMAP.md').stdout, p) !== criteria(read(`${checkout}/.planning/ROADMAP.md`), p));
+  const roadmapLater = saved !== '' && spec.thin === true && (then(relUnder(checkout, f('SPEC.md'))).stdout.trim() !== '' || criteria(then('.planning/ROADMAP.md').stdout, p) !== criteria(read(`${checkout}/.planning/ROADMAP.md`), p));
   const askedLater = saved === '' || roadmapLater || (asks.length > 0 && (changedSince(git(checkout, ['log', '--format=%h', `${saved}..HEAD`, '--', ...asks])) || changedSince(git(checkout, ['status', '--porcelain', '--', ...asks]))));
   // `open` = human_needed: its other rows were checked all the same; a failed report only names what failed
   const counts = !askedLater && (vRow === 'good' || vRow === 'failed' || (vRow === 'open' && (digest !== '' || landed)));
