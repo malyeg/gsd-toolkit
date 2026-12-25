@@ -115,6 +115,11 @@ with tests; nobody outside has looked at that last step.
 Not done: `gsdt-foreman` after exit 3 still holds the owner's answers to the review. They cannot
 close what is open any more (the numbers differ), but it does not show the open faults by itself yet.
 
+**Tried for real (2026-12-25, $0.66, 79 seconds):** one look at the last answer of the $5.73 replan
+above, whose state was kept. The rule, written before: it must name the known fault as serious. It
+did, as its only finding, with the same case that the blind reader (Codex) had found, a mend and a
+test for it. One run of one look: the mend and the second look have run with stub tests only.
+
 ## Review by Codex (27 findings, one confirm look)
 
 The confirm look closed 9 of them, called 16 partly closed and 2 open, and named 7 new small

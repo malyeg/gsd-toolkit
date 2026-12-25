@@ -61,7 +61,7 @@ Not agreed. Each needs a talk first.
 | 20 | Gather the owner's late wishes first, then check once. In the foreman's trial one wish at the look at the screens (a date in a file's name) cost about $9 and 25 minutes of checks done again |
 | 21 | A money limit in the foreman itself (its part 3): looked at before each job, by what that kind of job cost before, and it ends the job too. In the trial a script outside went $1 over the $40 |
 | 22 | A small plan for a small phase. The replan is in 0.46.0: $4.83 and $5.73 in two runs in place of $8.87. Open: a cheaper first plan; the first try ($5.97 in place of $8.32) lost cases and is out: [plan](plan-small-plan.md) |
-| not ranked | `gsdt-plan`: a look at the planner's last answer, in which a real replan got a rare but serious fault. Built with stub tests, not released; open: does it find that fault with the real Claude? [plan](plan-small-plan.md) |
+| not ranked | `gsdt-plan`: a look at the planner's last answer, in which a real replan got a rare but serious fault. Built, not released; one real look found that fault ($0.66). Open: a whole run with the mend in it; the foreman does not show the open faults by itself. [plan](plan-small-plan.md) |
 | 23 | A retest looks only at the mend: one small change in a sketch was tested again for 16 minutes |
 | 24 | The foreman's "leave this finding" is written by code, with the finding's own text, never by a job; and the other known faults of 0.45.0, first of all before a real project. List at the end of [plan-foreman-part2.md](plan-foreman-part2.md); in 0.46.0; what the last review left open is at the end of its [plan](plan-foreman-leave-it.md). A first real run found more faults in the foreman; their mends are not in 0.46.0 |
 
