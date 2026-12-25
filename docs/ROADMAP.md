@@ -62,6 +62,7 @@ Not agreed. Each needs a talk first.
 | 21 | A money limit in the foreman itself (its part 3): looked at before each job, by what that kind of job cost before, and it ends the job too. In the trial a script outside went $1 over the $40 |
 | 22 | A small plan for a small phase: renaming a group got a plan of 17,634 words that cost $17.19 with its replan |
 | 23 | A retest looks only at the mend: one small change in a sketch was tested again for 16 minutes |
+| 24 | Five rare cases in the foreman and the proof page, from the last review of part 2; list at the end of [plan-foreman-part2.md](plan-foreman-part2.md) |
 
 ## Done
 

@@ -450,7 +450,7 @@ export function unpublished(checkout: string, pd: string): string {
   const s = git(checkout, ['status', '--porcelain', '--', '.planning']);
   if (s.status !== 0 || s.stdout !== '') return 'the worktree has uncommitted changes in .planning/';
   // a link would put what it leads to on the page, also something git ignores
-  if (/^120000 /m.test(git(checkout, ['ls-files', '-s', '--', relUnder(checkout, pd)]).stdout)) return 'a file of the phase folder is a link';
+  if (/^120000 /m.test(git(checkout, ['ls-files', '-s', '--', relUnder(checkout, pd)]).stdout)) return 'a file of the phase folder is a symbolic link';
   // an ignored file is not in the status above, and the page would tell what it says
   const own = phaseFileNames(pd).filter((x) => x.endsWith('.md')).map((x) => `${relUnder(checkout, pd)}/${x}`);
   if (own.length > 0 && git(checkout, ['ls-files', '--others', '--ignored', '--exclude-standard', '--', ...own]).stdout !== '') return 'git ignores a file of the phase folder';

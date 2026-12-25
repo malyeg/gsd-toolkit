@@ -38,6 +38,8 @@ if(w==='check'){fs.writeFileSync('checked.txt',require('child_process').spawnSyn
 if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'all good',questions:[]}});process.exit(0)}
 if(w==='round'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[{text:'One more round?',options:[{label:'Keep editing',effect:'one more try',records:'repair_round'},{label:'No',effect:'it stays'}],recommended:1},{...ANY,text:'Who tries the phone?',findings:['C9 | T1']}]},total_cost_usd:0.1});process.exit(0)}
 if(w==='addplan'){fs.writeFileSync(pd+'01-02-PLAN.md','---\\nphase: 01\\nplan: 02\\ngap_closure: true\\n---\\n# gap\\n');git('add .');git('commit -qm gap')}
+if(w==='askhang'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});fs.writeFileSync(here+'/hangs','1');setInterval(()=>{},1000);return}
+if(w==='except'){fs.writeFileSync(pd+'01-UX-AUDIT.md','| UX-1 | high | a total misleads | owner: the owner: fine ('+ways.leave.replace('!','')+') |\\n')}
 if(w==='toofar'){fs.writeFileSync(pd+'01-UI-AGREED.md','by: me\\n')}
 if(w==='decline'){fs.writeFileSync(pd+'01-FINDINGS.md','# Findings\\n\\n## Plan review \u2014 a986f5c\\n- plan F1: declined \u2014 owner: "leave it"\\n');git('add .planning');git('commit -qm findings')}
 if(w==='lower'){const b=pd+'01-BRIEFING.md';fs.writeFileSync(b,fs.readFileSync(b,'utf8').replace('level: full','level: targeted'));git('commit -qam lower')}
@@ -787,6 +789,39 @@ it('a job that went too far and asked: once the owner has looked, its question i
   assert.equal(two.rc, 3, two.out + two.err);
   assert.match(two.out, /Which colour/);
   assert.equal(kinds(w).filter((k) => k === 'ui').length, 1);
+});
+
+for (const changed of [false, true]) it(`an exception holds for the finding the owner saw${changed ? ': the files changed since, its number says nothing' : ', and a job may write it down'}`, async (w) => {
+  await asked(w);
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  uiFixLook(pd, '01', 'cap1', 'bad');
+  w.git(w.wt, 'commit', '-qam', 'a bad line');
+  const leave = saveQuestions({ dir: w.state(), project: 'main', top: w.wt, pd, phase: '1', step: 'job-008-ui-look', commit: '', over: ['01-UI-LOOK.md'], ask: [{ text: 'UX-1: no date column', options: [{ label: 'Leave it', effect: 'it stays', records: 'leave:UX-1' }, { label: 'Mend it', effect: 'a job' }], recommended: 1 }] })!.questions[0]!.id;
+  assert.equal((await w.run('answer', leave, '1')).rc, 0);
+  if (changed) writeFileSync(`${pd}/01-UI-LOOK.md`, `${readFileSync(`${pd}/01-UI-LOOK.md`, 'utf8')}\nlooked at again\n`);
+  if (changed) w.git(w.wt, 'commit', '-qam', 'another look');
+  w.ways({ ui: 'except', leave: `${leave}!` });
+  const r = await w.run('1', '--no-wait');
+  assert.ok(kinds(w).includes('ui'), r.out + r.err);
+  assert.equal(/owner's yes in .*01-UX-AUDIT\.md/.test(r.err), changed, r.out + r.err);
+});
+
+it('a question of a job whose watcher died is not asked: nobody saw which files it was about', async (w) => {
+  await asked(w);
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  uiFixLook(pd, '01', 'cap1', 'bad');
+  w.git(w.wt, 'commit', '-qam', 'a bad line');
+  w.ways({ ui: 'askhang' });
+  const c = w.start('1');
+  const d = `${w.state()}/jobs`;
+  await until(() => existsSync(d) && readdirSync(d).some((x) => x.endsWith('-ui-look') && existsSync(`${d}/${x}/out`) && readFileSync(`${d}/${x}/out`, 'utf8').includes('Which colour')));
+  const j = `${d}/${readdirSync(d).sort().at(-1)}`;
+  c.kill('SIGKILL');
+  process.kill((JSON.parse(readFileSync(`${j}/who.json`, 'utf8')) as { pid: number }).pid, 'SIGKILL');
+  w.ways({ ui: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /\(lost\)/, r.out + r.err);
+  assert.doesNotMatch(r.out + r.err, /Which colour/);
 });
 
 it('an open question of a job is asked before the foreman says it is finished', async (w) => {

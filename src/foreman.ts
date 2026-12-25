@@ -68,6 +68,14 @@ const RECORDS: Record<string, Rec> = {
 };
 /** leave:R4 → R4 */
 export const leaveKey = (records: string | undefined): string => /^leave:([A-Z]+-?\d+)$/.exec(records ?? '')?.[1] ?? '';
+/** What the owner said last about each finding that a choice could leave as it is: a later choice to mend it takes the leave back. */
+export function lastLeaves(rows: { q: Question; a: Answer | null }[]): { id: string; key: string; words: string }[] {
+  const last = new Map<string, { id: string; words: string; at: string; left: boolean }>();
+  for (const { q, a } of rows) if (a !== null) for (const key of q.options.map((o) => leaveKey(o.records)).filter((k) => k !== '')) {
+    if ((last.get(key)?.at ?? '') <= a.at) last.set(key, { id: q.id, words: a.words, at: a.at, left: leaveKey(q.options[a.choice - 1]?.records) === key });
+  }
+  return [...last].filter(([, x]) => x.left).map(([key, x]) => ({ id: x.id, key, words: x.words }));
+}
 export function recordOf(records: string | undefined): Rec | null {
   const id = /^accept_fail:(A\d+)$/.exec(records ?? '')?.[1];
   if (id !== undefined) return { steps: ['acceptance', 'verify-work'], cmd: 'accept', args: (n, by) => ['overrule', n, id, '--by', by], files: ['ACCEPTANCE.md'], over: ['ACCEPTANCE-TESTS.md', 'UI-CHECK.md', `ACCEPTANCE.md#${id}`], says: `that you accept the failed line ${id} of the owner test as it is` };

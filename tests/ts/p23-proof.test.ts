@@ -537,7 +537,7 @@ test('an ignored answers file and a private command with a path stay out of the 
     symlinkSync('../../../secret.md', path.join(f.w, pd, '01-NOTE.md'));
     git(f.w, 'add', '-A');
     git(f.w, 'commit', '-qm', 'a link');
-    assert.match(unpublished(f.w, path.join(f.w, pd)), /is a link/);
+    assert.match(unpublished(f.w, path.join(f.w, pd)), /is a symbolic link/);
     git(f.w, 'reset', '-q', '--hard', 'HEAD~1');
   }
   git(f.w, 'rm', '-q', '--cached', `${pd}/01-FINDINGS.md`);

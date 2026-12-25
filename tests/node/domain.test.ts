@@ -1148,6 +1148,13 @@ describe('gsdt-accept', () => {
     has('rerun: the fail kept', accOf(ph), /^- A2 \| fail \| /m);
     has('rerun: the owner line kept', accOf(ph), /^- A2: accepted .* Mohamed:/m);
     has('rerun: status ok', accept(ph, ['status', '7']).stdout, /^state +ok$/m);
+    // other screens, and another failure under the same number: the owner never saw that one
+    write(path.join(ph.pd, '07-UI-CHECK.md'), '---\nstatus: passed\ncapture: capC\n---\n\n## Shots\n\n- /visits | 375 | visits-375-aaaaaa.png\n');
+    write(path.join(ph.dir, 'judge.md'), JUDGE.replace('- A2 | pass | the form says the date is in the past | a2-4.png', '- A2 | fail | the visit was booked twice | a2-4.png'));
+    const m = accept(ph, ['run', '7'], { WALK_SALT: 'A2' });
+    is('another failure: exit 1', m.status, 1, m.out);
+    has('…it is in the file', accOf(ph), /^- A2 \| fail \| .*booked twice/m);
+    is('…and nobody accepted it', /^- A2: accepted /m.test(accOf(ph)), false);
   });
 
   it('the retry round: new steps walked and judged once more; a second miss is unclear', () => {

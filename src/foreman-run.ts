@@ -16,7 +16,7 @@ import { savedBy } from './findings.ts';
 import { builtPlans } from './design-review.ts';
 import { reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
-import { browses, isLate, leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, leaveKey, recordOf, recordsProblem, untested } from './foreman.ts';
+import { browses, isLate, leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, lastLeaves, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
 import { leftAs, startJob, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
@@ -307,17 +307,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const now = aboutSet(s);
     return now === s.about || (existsSync(`${dir}/taken`) && readdirSync(`${dir}/taken`).some((x) => x.startsWith(`${s.id}@`) && readJson<{ state: string }>(`${dir}/taken/${x}`)?.state === now));
   }
-  /** What the owner said last about each finding a choice could leave as it is: a later choice to mend it takes the leave back. */
   function leaves(): { id: string; key: string; words: string }[] {
-    const last = new Map<string, { id: string; key: string; words: string; at: string; left: boolean }>();
-    for (const s of sets(dir)) if (current(s)) for (const q of s.questions) {
-      const a = answerOf(dir, q.id);
-      if (a === null) continue;
-      for (const key of new Set(q.options.map((o) => leaveKey(o.records)).filter((k) => k !== ''))) {
-        if ((last.get(key)?.at ?? '') <= a.at) last.set(key, { id: q.id, key, words: a.words, at: a.at, left: leaveKey(q.options[a.choice - 1]?.records) === key });
-      }
-    }
-    return [...last.values()].filter((x) => x.left);
+    return lastLeaves(sets(dir).filter(current).flatMap((s) => s.questions).map((q) => ({ q, a: answerOf(dir, q.id) })));
   }
   /** the findings the owner said may stay as they are, with the answer that says it */
   function answered(): Given[] { return leaves().map(({ id, key }) => ({ id, key })); }

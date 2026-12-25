@@ -7,11 +7,11 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, childrenOf, endProcs, parsePs, parseStat, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
 import { aboutHash, answerQuestion, answersOf, openSet, saveQuestions, stateDir, waiting, questionText } from '../../src/questions.ts';
-import type { Question } from '../../src/questions.ts';
+import type { Answer, Question } from '../../src/questions.ts';
 import type { Given } from '../../src/foreman-limits.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { browses, EARLY, LATE, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
+import { browses, EARLY, LATE, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, lastLeaves, findingsProblem } from '../../src/foreman.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -741,6 +741,16 @@ test('ownerFilesChanged: a removed agreement, an old decline under a subheading 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('lastLeaves: a later choice to mend a finding takes its leave back; the order of the files says nothing', () => {
+  const q = (id: string): Question => ({ id, text: 'WR-01?', recommended: 1, options: [{ label: 'Leave it', effect: 'it stays', records: 'leave:WR-01' }, { label: 'Mend it', effect: 'a job' }] });
+  const a = (id: string, choice: number, at: string): Answer => ({ id, choice, words: choice === 1 ? 'Leave it' : 'Mend it', at, from: 'chat' });
+  const first = { q: q('q1'), a: a('q1', 1, '2026-12-24T10:00:00Z') }, later = { q: q('q2'), a: a('q2', 2, '2026-12-24T11:00:00Z') };
+  assert.deepEqual(lastLeaves([first]), [{ id: 'q1', key: 'WR-01', words: 'Leave it' }]);
+  assert.deepEqual(lastLeaves([first, later]), []);
+  assert.deepEqual(lastLeaves([later, first]), []);
+  assert.equal(lastLeaves([first, { q: q('q2'), a: null }]).length, 1, 'no answer yet takes nothing back');
 });
 
 test('leftWords: what is left as it is, one short line each, never a row of a table; the whole of it stays named', () => {

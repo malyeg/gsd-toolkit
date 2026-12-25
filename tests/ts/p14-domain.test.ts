@@ -297,6 +297,17 @@ test('gate rows 0–3', () => {
   put(s5, 'BRIEFING.md', 'no level here\n');
   assert.equal(step(s5), '2:study', 'no level: line');
   assert.match(domainGate(s5.wt, s5.pd, '07').why, /no level: line/);
+  // the study spoilt or gone after the yes: a changed SPEC still needs a new yes
+  const s6 = seededRepo();
+  approveFile(s6, 'agreed\n');
+  put(s6, 'SPEC.md', 'agreed\n');
+  put(s6, 'CONTEXT.md');
+  put(s6, 'BRIEFING.md', 'level: target\n');
+  assert.equal(step(s6), '1:', 'the SPEC as agreed: never pulled back');
+  put(s6, 'SPEC.md', 'something else\n');
+  assert.equal(step(s6), '5:approve');
+  rmSync(path.join(s6.pd, '07-BRIEFING.md'));
+  assert.equal(step(s6), '5:approve', 'no study at all');
 });
 
 test('gate rows 8–10: draft, gap-review, approve', () => {

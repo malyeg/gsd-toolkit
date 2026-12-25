@@ -232,3 +232,19 @@ The questions were answered by the building session as the owner, not by the own
   finding of the plan review reads "fixed in the plan", and `owner:` holds only what the owner said.
 - Known limit: the sentence behind a finding is the planner's own. "EX-10 is now proved there" stood in it before anything was
   built, and no code checks such a sentence.
+
+### Codex's one last look (2026-12-25), at what nobody had reviewed
+
+NO-GO: 8 serious, 6 medium, 1 small. Mended, each with a test that was red before: the 8 serious ones and two of the medium
+ones. Nobody has reviewed these last mends. In short: a yes or a "leave it" counts only for the text the owner saw, and only
+the last word counts; a job may not take `<P>-UI-AGREED.md` away; an accepted failure of the owner test is asked again when the
+judge sees another failure; a question of a job whose watcher died is dropped; a page is not published when a file of the phase
+folder is a symbolic link.
+
+Open, all rare, none of them found in a run:
+
+- the phase's folder is renamed while a question waits: the foreman may ask the old question for ever;
+- the pictures change in the minutes between an answer and the start of its job: the job gets the answer about the old ones;
+- a phase with no SPEC: a success criterion changed in the roadmap after the check keeps the proof of the old one;
+- an example that needs a human reads "proved" when its only UAT result is an issue;
+- an example number beyond 9007199254740991 hangs the proof reader.
