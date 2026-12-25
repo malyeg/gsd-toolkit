@@ -401,7 +401,7 @@ test('a page that is a link is not written through', (t) => {
   commitAll(f.w, 'a link');
   const r = runStep(f.s, fin(['1']));
   assert.equal(r.rc, 0, r.err);
-  assert.match(r.err, /symbolic link/);
+  assert.match(r.out + r.err, /the page is not saved: a file of the phase folder is a symbolic link/);
   assert.equal(readFileSync(other, 'utf8'), 'mine\n');
 });
 
