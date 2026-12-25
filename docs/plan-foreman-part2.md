@@ -200,3 +200,6 @@ The questions were answered by the building session as the owner, not by the own
 - `design-validate` stopped after 1 min, "blocked": it has to try the sketch in a browser, and the list of steps that may
   ask for one left it out, `ui-phase` too. The job said so and wrote no review. Mended in the run (`browses` in
   src/foreman.ts): the same sandbox and tools as `layout`, no wall moved. The run went on with the mended kit.
+- `design-validate`, second try: 26.6 min and $4.54, through. A fresh helper found one real fault (at twice the text size the
+  name broke inside a word) and it was mended in the sketch. The review took 8 min; the retest of that one mend 16, with
+  sweeps over sizes and languages it was not asked for. To do: a retest looks at the mend and what it touches, no more.
