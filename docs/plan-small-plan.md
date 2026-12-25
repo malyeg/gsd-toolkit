@@ -55,3 +55,33 @@ replan $8.87 and 17 minutes, the file 13,578 and then 17,634 words.
   proof, all 24 proofs have their start and what they must see, gsd-core's own checks read it,
   all 17 examples are found.
 - The recorded answers in the new form give the same tasks.
+
+## Where a dollar goes (both recorded runs, $17.19; thinking is estimated)
+
+Reading 57% (files and prompts written to the cache $9.19, read again $0.61), thinking 29%
+($5.06), visible output 14% ($2.33).
+
+## The probe (2026-12-25, $2.78 of the $20)
+
+Single steps on the recorded first draft. One replay each: a hint, not a proof.
+
+| Lever | Seen | Verdict |
+|---|---|---|
+| Only the lines that the plan names | 21k tokens in place of 23k: the files are short | send the files whole; line ranges may pay in a large repo, not tried |
+| The agreement, the code and the plan up front, shared by the two Opus readers | $1.70 for both at the 1-hour price, $2.81 before | pays |
+| Lower effort for the answer to findings | about $0.50 in a real run, $0.87 before; 16 of 16 answered, no problem in the checks, 18k characters sent, 49k before. Low effort and the new form together; nobody judged the words | pays |
+| Lower effort for the second look | not tried; all its thinking is about $0.39 | open |
+| 5 minutes in place of 1 hour | the second look began 265 to 464 seconds after the last call; then all is written twice | out while a second look is likely |
+
+- Sharing works only for the system part, with the same answer form, and when the second
+  reader starts after the first response has begun. Another form shares nothing. The Sonnet
+  reader has its own cache.
+- A lower effort in a resumed session keeps the cache (seen with Opus 5.6).
+- The three high findings of the recorded first look were found again: two by the reader of
+  promises (now called medium and low), one by the reader of tests (high). Not found again:
+  "Saving… stays for ever" and "save again after the server never got it", both medium. New:
+  a wrong focus test, which the outside review had found only later.
+- The planner ($2.30) and the first look (about $2.10) come to more than $4 before any
+  answer. So $4 is out of reach with three fresh readers and the first draft as it is.
+- Point 5 saves next to nothing for now: words like "save", "user" and "price" are in nearly
+  every phase. That is the safe side.
