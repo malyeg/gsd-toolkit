@@ -1,7 +1,7 @@
 # Plan: a small plan for a small phase
 
 2026-12-25. For `gsdt-plan` ([three readers](plan-planner-readers.md)). Roadmap number 22.
-The replan is done, on main, not released. The first plan is open.
+The replan is done, in 0.46.0. The first plan is open.
 
 ## The cause, from the records
 
@@ -55,10 +55,20 @@ Files or kept data changed by hand, an agreement (spec, screens, decisions) that
 else now, a plan of 0.45.0 or before, or another clone: nothing is kept, the whole
 plan is made again the old way, and the output says so.
 
-**Not run for real in this mix.** The paid replan ($4.83, one run) had the same parts and its
-answers were at low effort by this rule too (4 and 2 findings, all low). Since then two things
-changed: the sentence "the plan must not grow with each round" is gone from its prompts, and the
-form asks for a new task's files before its change.
+**Run for real (2026-12-25, the code of af47bda):** the same replan, from start to end: $5.73 and
+9 minutes, 4 findings and then 1, no failed check. All 71 ids are still proved, no hard case is
+gone, all 8 review findings have their answer and the declined one stayed declined. The rules
+for "good" were written before the run. **One was missed:** "no new high fault, by a blind reader
+(Codex)".
+
+- The fault: a late, older answer can put an old name back in the title after a newer one was
+  saved, when a save without a change came between and the next question to the server fails.
+  Rare, but real. The original plan had a condition against it.
+- It came in with the planner's **last** answer, which nobody looks at any more. That is so in
+  a plan made the old way too.
+- Held against the replan of the old way ($8.87), blind, twice, with the order swapped: the
+  cheap one won narrowly both times. The old one had one high fault in one count and two in the
+  other. Against the cheap one of $4.83 it lost narrowly.
 
 ## Review by Codex (27 findings, one confirm look)
 

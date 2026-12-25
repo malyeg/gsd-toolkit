@@ -1,6 +1,7 @@
 # Build plan: the owner's "leave it" is written by code
 
-Status: **built** (2026-12-25), not released, tried in one real run the same day ("The real run"). Codex looked three times, NO-GO
+Status: **built** (2026-12-25), in 0.46.0. Its first real run came after that code was done ("The real run"); the mends of what that run
+found are not in 0.46.0. Codex looked three times at the first build, NO-GO
 each time: 15 findings, then 10, then 7. The first two lists are mended but for some edges, two of the last seven are mended
 too, and the owner took it to main with the other five written down. What was built, what differs from this plan and what is
 open: at the end. Why: the known faults of 0.45.0 at the end of [plan-foreman-part2.md](plan-foreman-part2.md). `gsdt-foreman`
@@ -148,7 +149,7 @@ Broken, mended on `task/foreman-last-word`, each with a test that was red before
   later jobs heard only the old word, and one asked the owner the same thing again. Now the owner is asked about each finding that
   their words name and that stands as left, and the answer goes the way of every other one.
 - The job that mends could not ask about such a finding: its question was refused, $0.75 for nothing.
-- The first mend asked only about the first of two named findings. Found by the same run, mended too, not seen in a run since.
+- The first mend asked only about the first of two named findings. Found by the same run, mended too, and seen to work at its end.
 - Not seen in the run, found while mending: a mend that changes nothing was tried three times. Now the owner is asked again.
 
 Codex looked at these mends: NO-GO, 3 serious, 5 medium, 1 small, all real. The piece was made simpler instead of patched: the owner's
@@ -168,7 +169,8 @@ stayed. "Leave it" held five times of five. Checked outside the foreman: types, 
 
 ### Open
 
-- `gsdt-foreman` stays "for a fake project only" until the owner says otherwise: one real run is not much.
+- One real run was made, after the code of 0.46.0 was done; its mends are not in 0.46.0. `gsdt-foreman` stays "for a fake project
+  only" until the owner says otherwise.
 - The third and last look (2026-12-25) closed six of its ten points. Mended after it, with tests and without another review: a
   phase with no SPEC took a line like `INV-42: Paid` in a code example for its only requirement (an example in a SPEC did the
   same); and the owner's word counted for another question when the check had a space too many after the width. What it found
