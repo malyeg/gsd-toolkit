@@ -693,22 +693,28 @@ export function changedText(before: PlanData, after: PlanData, small = false): s
   return out.join('\n');
 }
 
-/** The sentences that went away and those that came, in the order of the text. */
-function sentences(was: string, now: string): string {
-  const cut = (s: string): string[] => s.split(/(?<=[.;:!?])\s+|\n+/).filter((x) => x !== '');
-  const a = cut(was), b = cut(now);
-  // the longest common run of sentences: what is not in it changed or moved
+/** What went away (-) and what came (+), in its order, with the entry before and after each change: a move is told by its place. */
+function steps(a: string[], b: string[]): string {
+  // the longest common run: what is not in it changed or moved
   const n = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
   const at = (i: number, k: number): number => n[i]?.[k] ?? 0;
   for (let i = a.length - 1; i >= 0; i--) for (let k = b.length - 1; k >= 0; k--) (n[i] as number[])[k] = a[i] === b[k] ? at(i + 1, k + 1) + 1 : Math.max(at(i + 1, k), at(i, k + 1));
-  const out: string[] = [];
+  const all: [string, string][] = [];
   for (let i = 0, k = 0; i < a.length || k < b.length;) {
-    if (i < a.length && k < b.length && a[i] === b[k]) { i++; k++; }
-    else if (i < a.length && (k >= b.length || at(i + 1, k) >= at(i, k + 1))) out.push(`  - ${a[i++]}`);
-    else out.push(`  + ${b[k++]}`);
+    if (i < a.length && k < b.length && a[i] === b[k]) { all.push([' ', a[i++] as string]); k++; }
+    else if (i < a.length && (k >= b.length || at(i + 1, k) >= at(i, k + 1))) all.push(['-', a[i++] as string]);
+    else all.push(['+', b[k++] as string]);
   }
-  return out.length > 0 ? out.join('\n') : `  - ${JSON.stringify(was)}\n  + ${JSON.stringify(now)}`; // only the space between them
+  const near = (i: number): boolean => [i - 1, i, i + 1].some((x) => all[x] !== undefined && all[x][0] !== ' ');
+  return all.flatMap(([m, t], i) => (!near(i) ? (near(i - 1) || i === 0 ? ['    …'] : []) : [`  ${m} ${m === ' ' && t.length > 160 ? `${t.slice(0, 160)}…` : t}`])).join('\n');
 }
+/** the same for a text: sentence by sentence */
+function sentences(was: string, now: string): string {
+  const cut = (s: string): string[] => s.split(/(?<=[.;:!?])\s+|\n+/).filter((x) => x !== '');
+  const a = cut(was), b = cut(now);
+  return a.join('\n') === b.join('\n') ? `  - ${JSON.stringify(was)}\n  + ${JSON.stringify(now)}` : steps(a, b); // else only the space between them
+}
+const allTasks = (d: PlanData): PlanTask[] => d.plans.flatMap((p) => p.tasks);
 /**
  * All that is different between two plans, the old words (-) beside the new ones (+): for the reader of the last
  * answer, who must see what a change took away. '' only when `samePlan` says the same.
@@ -720,25 +726,37 @@ export function bothWays(before: PlanData, after: PlanData): string {
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       const x = a[k] ?? [], y = b[k] ?? [];
       if (skip.includes(k) || j(x) === j(y)) continue;
-      if (typeof x === 'string' && typeof y === 'string') out.push(`${at}, ${k}:\n${sentences(x, y)}`);
-      else if (!Array.isArray(x) || !Array.isArray(y)) out.push(`${at}, ${k}:\n  - ${j(x)}\n  + ${j(y)}`);
-      else {
-        // each entry counts once: of two equal ones, one may have gone
-        const left = y.map(j), gone = x.map(j).filter((e) => { const i = left.indexOf(e); if (i >= 0) left.splice(i, 1); return i < 0; });
-        out.push(`${at}, ${k}${gone.length + left.length === 0 ? `, only the order: ${y.map(j).join(' | ')}` : `:\n${[...gone.map((e) => `  - ${e}`), ...left.map((e) => `  + ${e}`)].join('\n')}`}`);
-      }
+      out.push(`${at}, ${k}:\n${typeof x === 'string' && typeof y === 'string' ? sentences(x, y) : Array.isArray(x) && Array.isArray(y) ? steps(x.map(j), y.map(j)) : `  - ${j(x)}\n  + ${j(y)}`}`);
     }
   };
   const rec = (x: unknown): Record<string, unknown> => x as Record<string, unknown>;
-  const tasks = (d: PlanData): PlanTask[] => d.plans.flatMap((p) => p.tasks);
   const pairs = <T extends { id: string }>(what: string, a: T[], b: T[], skip: string[], whole: (x: T) => unknown): void => {
     for (const x of b) { const was = a.find((y) => y.id === x.id); if (was === undefined) out.push(`${what} ${x.id} is new:\n  + ${j(whole(x))}`); else diff(`${what} ${x.id}`, rec(was), rec(x), skip); }
     for (const x of a) if (!b.some((y) => y.id === x.id)) out.push(`${what} ${x.id} went away:\n  - ${j(whole(x))}`);
+    if (moved(a.map((x) => x.id), b.map((x) => x.id))) out.push(`The order of the ${what.toLowerCase()}s: was ${a.map((x) => x.id).join(', ')}; now ${b.map((x) => x.id).join(', ')}`);
   };
   pairs('Plan', before.plans, after.plans, ['tasks'], (p) => ({ ...p, tasks: undefined }));
-  pairs('Task', tasks(before), tasks(after), [], (t) => t);
+  pairs('Task', allTasks(before), allTasks(after), [], (t) => t);
   diff('The plan', rec(before), rec(after), ['plans', 'answers', 'shape', 'tasks', 'changes', 'plan_changes', 'drop_plans', 'drop_tasks']);
-  return out.join('\n') || (samePlan(before, after) ? '' : 'The order of the plans or tasks changed.');
+  return out.join('\n') || (samePlan(before, after) ? '' : `The plan as it was:\n${rests(before)}`);
+}
+/** what both lists have stands in another order, or another number of times */
+const moved = (a: string[], b: string[]): boolean => {
+  const both = (x: string[], y: string[]): string => JSON.stringify(x.filter((e) => y.includes(e)));
+  return both(a, b) !== both(b, a);
+};
+/**
+ * Did `changedText` leave something out? It tells what is new and what went away by name: not an order, not one of two
+ * equal entries; without `small` (the words of 0.45.0) also not a new plan's frame. Then the last reader gets it.
+ */
+export function changeHidden(before: PlanData, after: PlanData, small: boolean): boolean {
+  if (!small && changedText(before, after, true) !== changedText(before, after)) return true;
+  const lists = (a: object, b: object): boolean => Object.entries(b).some(([k, v]) => {
+    const was = (a as Record<string, unknown>)[k];
+    return Array.isArray(v) && Array.isArray(was) && k !== 'plans' && k !== 'tasks' && k !== 'answers' && moved(was.map((x) => JSON.stringify(x)), v.map((x) => JSON.stringify(x)));
+  });
+  const pairs = <T extends { id: string }>(a: T[], b: T[]): boolean => moved(a.map((x) => x.id), b.map((x) => x.id)) || b.some((x) => { const w = a.find((y) => y.id === x.id); return w !== undefined && lists(w, x); }) || a.some((x) => !b.some((y) => y.id === x.id));
+  return lists(before, after) || pairs(before.plans, after.plans) || moved(allTasks(before).map((t) => t.id), allTasks(after).map((t) => t.id)) || allTasks(after).some((x) => { const w = allTasks(before).find((y) => y.id === x.id); return w !== undefined && lists(w, x); });
 }
 
 const rests = (d: PlanData): string => JSON.stringify([d.plans, d.risks, d.threats, d.new_packages, d.assumptions, d.out_of_scope, d.screen_changes ?? []]);

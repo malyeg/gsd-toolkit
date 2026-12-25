@@ -100,9 +100,17 @@ No change gets into the plan files that no reader has seen, in a first plan and 
    fails and nothing is written, as with every other reader. The plan is in the run record.
 7. The questions of a first plan are those of 0.45.0, word for word; the new ones come after them.
 
-Found on the way: the second look of a first plan gets only the title of a plan that an answer
-added, not its truths and links (the words of 0.45.0). Then the last reader gets all that changed
-since the first look.
+What is open keeps its number, and none is one of the review's: the owner's old "no" to F1 never
+lands on another fault. A review that is not folded in yet is never dropped for what is open.
+
+Found on the way: the older looks are not told everything. A new order, one of two equal entries,
+and in a first plan the truths and links of a plan that an answer added are left out
+(`changeHidden`). Then the last reader gets all that changed since the last plan that was told whole.
+
+Codex looked at it (9 findings, 6 of them high, all real, all mended with tests).
+
+Not done: `gsdt-foreman` after exit 3 still holds the owner's answers to the review. They cannot
+close what is open any more (the numbers differ), but it does not show the open faults by itself yet.
 
 ## Review by Codex (27 findings, one confirm look)
 

@@ -14,7 +14,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, ledgerOf, lookPrompt, mendPrompt, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
+import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, ledgerOf, lookPrompt, mendPrompt, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
@@ -124,8 +124,16 @@ function parse(argv: string[]): Args {
  */
 function roundFindings(top: string, pd: string, P: string): { review: Finding[]; open: Finding[] } {
   const left = planOpen(pd, P);
-  const review = left.length > 0 && reviewReplanned(top, pd, P) ? [] : reviewFindings(readText(`${pd}/${P}-REVIEWS.md`));
-  return { review, open: left.map((x, i) => ({ id: `F${review.length + i + 1}`, severity: 'high', text: `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
+  const all = reviewFindings(readText(`${pd}/${P}-REVIEWS.md`)), file = `${pd}/${P}-REVIEWS.md`;
+  // folded in: the plan that says what is open was committed after this very review, whatever the clock says
+  const sha = (f: string): string => chomp(git(top, ['log', '-1', '--format=%H', '--', f]).stdout);
+  const saw = sha(file), wrote = sha(`${pd}/${left[0]?.file}`);
+  const past = left.length > 0 && reviewReplanned(top, pd, P) && notInGit(top, path.relative(top, file)) === '' && saw !== wrote && git(top, ['merge-base', '--is-ancestor', saw, wrote]).status === 0;
+  const review = past ? [] : all;
+  // they keep their numbers, and none is one of the review's: an answer to F1 of the review never lands on another fault
+  const taken = new Set(all.map((f) => f.id));
+  const own = (id: string): string => { let k = Number(id.slice(1)); while (taken.has(`F${k}`)) k = Math.max(k, all.length) + 1; taken.add(`F${k}`); return `F${k}`; };
+  return { review, open: left.map((x) => ({ id: own(x.id), severity: 'high', text: `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
 }
 
 /** The step gsdt-flow-next names now ('' = it gave none, with its words). */
@@ -632,11 +640,12 @@ async function plan(a: Args): Promise<number> {
       startFile = path.join(startDir, 'start.md');
       writeFileSync(startFile, `You check a plan for one phase of a software project. Nobody has built it yet. You only read. Here stand the agreement (binding) and the code that the plan names, with line numbers. Do not open these again; look with Read, Grep and Glob for what is not here.\n\n${packFiles(top, part, docs)}\n`, { mode: 0o600 });
     }
-    const found = idle ? [] : await look(1, READER_ORDER, (k) => (prev === null ? whole(k, read1.files) : some(k)), inp.findings.length);
+    let count = Math.max(0, ...inp.findings.map((f) => Number(f.id.slice(1))));
+    const found = idle ? [] : await look(1, READER_ORDER, (k) => (prev === null ? whole(k, read1.files) : some(k)), count);
     await answer(found);
     // the last plan that the readers know whole; what comes after it nobody has looked at
-    let known = read1.data;
-    let count = inp.findings.length + found.length;
+    let known = prev !== null && changeHidden(prev, read1.data, true) ? prev : read1.data;
+    count += found.length;
     const changed = changedText(read1.data, done.data, prev !== null);
     if (changed !== '') {
       const answers = done.data.answers;
@@ -648,7 +657,7 @@ async function plan(a: Args): Promise<number> {
       const more = await look(2, kinds, (k) => (sessions[k] === undefined ? `${whole(k, read2.files)}\n${again(k)}` : again(k)), count);
       count += more.length;
       // a first plan's second look has the words of 0.45.0, which leave out a new plan's frame and one of two entries with one name
-      if (prev !== null || changedText(read1.data, read2.data, true) === changed) known = read2.data;
+      if (known === read1.data && !changeHidden(read1.data, read2.data, prev !== null)) known = read2.data;
       await answer(more);
     }
     // what an earlier run left open is not closed by the planner's own "not real"; only by the owner's no, or by a reader
@@ -667,7 +676,8 @@ async function plan(a: Args): Promise<number> {
           Object.assign(r.run, { reader: 'last', look: nr, attempt });
           if (data !== null) {
             const bad = !Array.isArray(xs) ? 'the answer has no list of findings' : xs.some((x: Json) => !(LAST_KINDS as readonly unknown[]).includes(x?.kind) || String(x?.what ?? '').trim() === '') ? 'a finding says no kind or no words'
-              : changed !== '' && !(Array.isArray(data.compared) && data.compared.length > 0) ? 'it compared nothing of what changed' : '';
+              : !Array.isArray(data.compared) ? 'the answer does not say what it compared'
+              : changed !== '' && !data.compared.some((x: Json | null) => `${String(x?.old ?? '')}${String(x?.now ?? '')}`.trim() !== '') ? 'it compared nothing of what changed' : '';
             if (bad !== '') Object.assign(r.run, { result: 'error', reason: bad });
           }
           record.runs.push(r.run);
@@ -675,7 +685,8 @@ async function plan(a: Args): Promise<number> {
           tell(r.run);
           if (r.run.result === 'ok') {
             s = r.run.session !== 'unknown' ? { id: r.run.session, seen: r.seen } : null;
-            const all = (xs as Json[]).slice(0, MAX.again).map((x, i) => ({ id: `F${count + i + 1}`, severity: x.kind === 'small' ? 'low' : 'high', text: `${String(x.what)} [${String(x.where ?? '')}]${x.fix ? ` Proposed: ${String(x.fix)}` : ''}`, reader: 'last', look: nr, kind: String(x.kind) }));
+            const small = (xs as Json[]).filter((x) => x.kind === 'small').slice(0, MAX.again); // of the serious ones none is cut
+            const all = [...(xs as Json[]).filter((x) => x.kind !== 'small'), ...small].map((x, i) => ({ id: `F${count + i + 1}`, severity: x.kind === 'small' ? 'low' : 'high', text: `${String(x.what)} [${String(x.where ?? '')}]${x.fix ? ` Proposed: ${String(x.fix)}` : ''}`, reader: 'last', look: nr, kind: String(x.kind) }));
             count += all.length;
             record.critic.push(...all);
             const bad = all.filter((x) => x.kind !== 'small');
@@ -743,7 +754,7 @@ const kept = { files: Object.fromEntries([...done.files].map(([f, t]) => [f, has
       const left = `${done.files.size} plan(s) ${String(record.commit)}, but ${notReady(open)}`;
       close('planned-not-ready', left);
       if (a.replan) {
-        err(`✖ gsdt-plan: ${left}\n  gsdt-flow-next ${n} says step=replan until they are closed: gsdt-plan ${n} --replan takes them up (--findings lists them; --decline "F1: <the owner's words>" when the owner says it may stay)\n  record: ${recordFile}\n`);
+        err(`✖ gsdt-plan: ${left}\n  ${next.step === 'replan' ? 'next:' : `gsdt-flow-next ${n} says step=${next.step || '? '} first; then`} gsdt-plan ${n} --replan takes them up, the build waits for that (--findings lists them; --decline "${open[0]?.id}: <the owner's words>" when the owner says it may stay)\n  record: ${recordFile}\n`);
         return 3;
       }
       say(`⚠ ${left}\n  they stand in the plan; the review comes next, and the replan after it takes them up\n  record: ${recordFile}`);

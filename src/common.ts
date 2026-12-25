@@ -42,7 +42,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { baserefState } from './claude-settings.ts';
 import { WIN, relUnder, resolveWin, spawnSyncX as spawnSync } from './spawn.ts';
-import { allPlansRan, rowUnticked } from './roadmap.ts'; // import cycle too: call-time only
+import { allPlansRan, matchingSummaries, rowUnticked } from './roadmap.ts'; // import cycle too: call-time only
 import { uiFinishGate } from './ui.ts'; // import cycle: ui.ts uses common.ts too; both only call at run time
 import { frontmatterValues } from './planning.ts'; // import cycle too: call-time only
 import { domainGate } from './domain.ts'; // import cycle too: call-time only
@@ -551,21 +551,23 @@ export const PLAN_OPEN = '## Open: not ready to build';
  * look left open, as the plan files say them. The `replan` step stays open until they are gone (gsdt-flow-next, the
  * guard's flow = strict, gsdt-plan --replan). Once a plan ran nothing here counts.
  */
-export function planOpen(pd: string, p: string): { file: string; text: string }[] {
-  const re = new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-(PLAN|SUMMARY)\\.md$`);
+export function planOpen(pd: string, p: string): { file: string; id: string; text: string }[] {
+  const re = new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
   let all: string[] = [];
   try {
-    all = readdirSync(pd).filter((n) => re.test(n) && isFile(`${pd}/${n}`)).sort();
+    const names = readdirSync(pd);
+    all = names.filter((n) => re.test(n) && isFile(`${pd}/${n}`)).sort();
+    if (matchingSummaries(all, names).length > 0) return [];
   } catch {
     return [];
   }
-  if (all.some((n) => n.endsWith('-SUMMARY.md'))) return [];
   return all.flatMap((file) => {
     const ls = lf(readFileSync(`${pd}/${file}`, 'utf8')).split('\n');
-    const at = ls.indexOf(PLAN_OPEN);
+    // it stands after the tasks: words of the plan that look like the heading are before their end
+    const at = ls.indexOf(PLAN_OPEN, ls.lastIndexOf('</tasks>') + 1);
     if (at < 0) return [];
     const end = ls.findIndex((l, i) => i > at && /^(#|<)/.test(l));
-    return ls.slice(at + 1, end < 0 ? undefined : end).flatMap((l) => { const m = /^- F\d+: (.+)$/.exec(l); return m ? [{ file, text: m[1] as string }] : []; });
+    return ls.slice(at + 1, end < 0 ? undefined : end).flatMap((l) => { const m = /^- (F\d+): (.+)$/.exec(l); return m ? [{ file, id: m[1] as string, text: m[2] as string }] : []; });
   });
 }
 
