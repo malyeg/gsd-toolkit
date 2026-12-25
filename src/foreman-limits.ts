@@ -6,9 +6,9 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { chomp, git, isFile, lf } from './common.ts';
 import { ownersWord } from './design-review.ts';
+import { ENV_SAFE_PARTS, isEnvName } from './env-names.ts';
 import { findingsDeclined } from './findings.ts';
 import type { Declined } from './findings.ts';
-import { ENV_SAFE_PARTS, isEnvName } from './local-files.ts';
 import { shellQuote } from './provider.ts';
 import { uiLookAll } from './ui.ts';
 

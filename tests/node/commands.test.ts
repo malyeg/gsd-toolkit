@@ -7,6 +7,7 @@ import { after, describe, it } from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   GH_JS, GSD_RUN_JS, LAUNCH, NO_PTY, PKG, W, WIN, assertionCount, commit, countLines, envOf, exists, fails, fwd, git, gitOk, gitOut, gsdt, has, hasnt, inTty, inTtyAsync,
   is, isDir, linesOf, nodeModule, ok, project, read, readLf, run, setBaseEnv, setStubDirs, sleep, stubNode, stubSh, worktreeOf, write,
@@ -1296,6 +1297,26 @@ describe('lint — bash 3.2 traps', () => {
         });
     }
     is('no $VAR directly followed by a non-ASCII character', risky.join('\n'), '');
+  });
+});
+
+describe('lint — every file of src/ loads as the first one', () => {
+  // files that import each other in a circle work only as long as the right one comes first
+  it('no file needs another one loaded before it', async () => {
+    const files = ['src', 'src/commands', 'src/tracker'].flatMap((d) => readdirSync(path.join(PKG, d)).filter((f) => f.endsWith('.ts')).map((f) => `${d}/${f}`));
+    ok('the files were found', files.length > 100);
+    const bad: string[] = [], todo = [...files];
+    const one = (f: string): Promise<void> => new Promise((done) => {
+      const p = spawn(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(path.join(PKG, f)).href)})`], { stdio: ['ignore', 'ignore', 'pipe'] });
+      let err = '';
+      p.stderr.on('data', (x) => (err += String(x)));
+      p.on('close', (code) => {
+        if (code !== 0) bad.push(`${f}: ${/^\w*Error.*$/m.exec(err)?.[0] ?? `exit ${code}`}`);
+        done();
+      });
+    });
+    await Promise.all(Array.from({ length: 6 }, async () => { for (let f = todo.pop(); f !== undefined; f = todo.pop()) await one(f); }));
+    is('files that do not load alone', bad.join('\n'), '');
   });
 });
 
