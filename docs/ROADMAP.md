@@ -60,7 +60,7 @@ Not agreed. Each needs a talk first.
 | not ranked | After a replan by `gsdt-plan` the draft `<P>-VALIDATION.md` still lists the tasks of the first plan; the later test audit has to put it right |
 | 20 | Gather the owner's late wishes first, then check once. In the foreman's trial one wish at the look at the screens (a date in a file's name) cost about $9 and 25 minutes of checks done again |
 | 21 | A money limit in the foreman itself (its part 3): looked at before each job, by what that kind of job cost before, and it ends the job too. In the trial a script outside went $1 over the $40 |
-| 22 | A small plan for a small phase: renaming a group got a plan of 17,634 words that cost $17.19 with its replan |
+| 22 | A small plan for a small phase: renaming a group got a plan of 17,634 words that cost $17.19 with its replan. Being built on branch `task/small-plan`: [plan](plan-small-plan.md) |
 | 23 | A retest looks only at the mend: one small change in a sketch was tested again for 16 minutes |
 | 24 | The foreman's "leave this finding" is written by code, with the finding's own text, never by a job; and the other known faults of 0.45.0, first of all before a real project. List at the end of [plan-foreman-part2.md](plan-foreman-part2.md) |
 
