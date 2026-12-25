@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, answerPrompt, arrange, changedText, checkPlan, forCritic, mergePlan, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, usageOf } from '../../src/planner.ts';
+import { HARD, MAX, answerPrompt, arrange, changedText, checkPlan, forCritic, mergePlan, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, readersFor, reviewFindings, roadmapWithPlans, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { cli as gsdCli } from '../../src/common.ts';
@@ -610,6 +610,82 @@ test('the prompts ask for the screen points, the hard cases and an honest start;
   for (const k of KINDS) assert.ok(c[k]!.includes('PLANS') && c[k]!.includes('at most 6'), k);
   const a = answerPrompt([{ id: 'F1', severity: 'high', text: 'x' }]);
   for (const s of [String(MAX.action), String(MAX.tasks), 'whole list', 'one cause']) assert.ok(a.includes(s), s);
+});
+
+// ── only what changes: answers, a replan, the readers ───────────────────────
+
+const rev = (o: Any): Any => ({ plans: [], risks: [], threats: [], new_packages: [], assumptions: [], out_of_scope: [], answers: [], tasks: [], drop_plans: [], drop_tasks: [], ...o });
+const base = (): PlanData => arrange(uiGood({}, {})).data;
+
+test('mergePlan: a change names the words and entries it touches; the rest of the task stays', () => {
+  const a = base(), t = a.plans[0]!.tasks[0]!;
+  const b = arrange(mergePlan(a, rev({ changes: [{ task: '1.1', edits: [{ field: 'action', old: 'rounds half  up', new: 'rounds half down' }, { field: 'test_first', old: '', new: 'test_two fails too' }],
+    proves: [proof({ start: 'one price' })], hard: [{ kind: 'screen', names: ['/prices'], cases: [{ case: 'no items', by: '', why: 'the shop always has a price' }] }], done: ['a new fact'], drop: [{ field: 'read_first', name: 'app/report.py' }] }] }))).data;
+  const n = b.plans[0]!.tasks[0]!;
+  assert.equal(b.shape, undefined);
+  assert.equal(n.action, t.action.replace('rounds half up', 'rounds half down'));
+  assert.equal(n.test_first, `${t.test_first}\ntest_two fails too`);
+  assert.deepEqual(n.proves, [t.proves[0], { ...t.proves[1]!, start: 'one price' }]);
+  assert.deepEqual(n.hard[0]!.cases.map((c) => (c.case === 'no items' ? c.why : c.by)), HARD.screen.map((c) => (c === 'no items' ? 'the shop always has a price' : 'test_price_page')));
+  assert.deepEqual([n.done, n.read_first, n.files, n.checks, n.hard[1]], [[...t.done, 'a new fact'], [], t.files, t.checks, t.hard[1]]);
+  assert.deepEqual(problems(b, { items: uiItems(), pages: ['/prices'] }), []);
+});
+
+test('mergePlan: a change that fits nowhere, or in two places, is a problem and never a guess', () => {
+  const say = (c: Any): string => (arrange(mergePlan(base(), rev({ changes: [{ task: '1.1', ...c }] }))).data.shape ?? []).join('\n');
+  assert.match(say({ edits: [{ field: 'action', old: 'no such words', new: 'x' }] }), /1\.1.*action.*no such words.*not there/);
+  assert.match(say({ edits: [{ field: 'action', old: 'price', new: 'x' }] }), /1\.1.*action.*more than once/);
+  assert.match(say({ edits: [{ field: 'files', old: 'a', new: 'x' }] }), /1\.1.*files/);
+  assert.match(say({ drop: [{ field: 'proves', name: 'no_such_test' }] }), /1\.1.*proves.*no_such_test/);
+  assert.match(say({ task: '1.7' }), /1\.7.*no such task/);
+  assert.equal(say({}), '');
+});
+
+test('mergePlan: the frame of a plan changes without its tasks', () => {
+  const a = base(), b = arrange(mergePlan(a, rev({ plan_changes: [{ id: '1', title: '', objective: 'New words.', truths: ['A new truth.'], links: [] }] }))).data;
+  assert.deepEqual(b, { ...a, plans: [{ ...a.plans[0]!, objective: 'New words.', truths: ['A new truth.'] }] });
+});
+
+const three = (o: Any = {}): PlanData => arrange(good({ plans: [plan({ tasks: [task(), task({ id: '1.2', name: 'Show it', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], read_first: [], creates: ['show()'], action: 'Print what discount gives, in whole words, for every line of the report page.' }), task({ id: '1.3', name: 'Words', files: [{ path: 'README.md', change: 'modify', what: 'x' }], read_first: [], creates: [], action: 'Write down in the readme what the clerk can do now and what stays as it was before.', proves: [{ ids: ['DISC-01'], by: 'test_readme', start: 'the file', expect: 'the words' }] })] })], ...o })).data;
+test('usesChanged: a task that reads, changes or names what a changed task makes counts as touched', () => {
+  const a = three(), b = arrange(mergePlan(a, rev({ changes: [{ task: '1.1', done: ['more'] }] }))).data;
+  assert.deepEqual(usesChanged(a, b), { changed: ['01.1'], uses: ['01.2'], same: ['01.3'] });
+  assert.deepEqual(usesChanged(a, a), { changed: [], uses: [], same: ['01.1', '01.2', '01.3'] });
+});
+
+const quiet = (o: Any = {}): Any => ({ texts: ['The heading of the help page says Help in place of Info. It is the only thing that is new, and all of the rest of the page stays as it is.'], items: items(), pages: [],
+  data: arrange(good({ risks: [], threats: [{ boundary: 'none', category: 'Tampering', component: 'heading', severity: 'low', mitigation: '', task: '', accepted: 'a fixed word' }], plans: [plan({ title: 'New heading', objective: 'The page says Help.', truths: ['The page says Help.'], links: [], tasks: [task({ name: 'Heading', files: [{ path: 'a.html', change: 'modify', what: 'the word' }], read_first: [], creates: [], test_first: '', action: 'Change the heading.', done: ['it says Help'], proves: [{ ids: ['EX-1'], by: 'test_heading', start: 'the page', expect: 'Help' }] })] })] })).data, ...o });
+test('readersFor: two readers only when every sign says low risk; anything else is all three, with the reason', () => {
+  assert.deepEqual(readersFor(quiet()).kinds, ['rules', 'tests']);
+  const all = (o: Any, why: RegExp): void => { const r = readersFor(quiet(o)); assert.deepEqual(r.kinds, ['rules', 'promises', 'tests']); assert.match(r.why, why); };
+  const t0 = quiet().texts[0];
+  for (const w of ['payment', 'the bill', 'sign-in', 'signed in', 'password', 'the owner', 'permissions', 'delete', 'migration', 'personal', 'at the same time', 'cookie']) all({ texts: [`${t0} It has ${w} in it.`] }, /risk/);
+  all({ texts: ['Der Titel der Seite heisst jetzt Hilfe und sonst bleibt alles wie es ist und war.'] }, /language/);
+  all({ texts: ['\u0627\u0644\u0639\u0646\u0648\u0627\u0646 '.repeat(20)] }, /language/);
+  all({ texts: [''] }, /spec/);
+  all({ items: [] }, /spec/);
+  all({ pages: ['/a', '/b'] }, /pages/);
+  all({ data: three() }, /tasks/);
+  const d = quiet().data;
+  all({ data: { ...d, risks: [{ id: 'R1', kind: 'permission', finding: 'x', where: '', task: '', dismissed: '' }] } }, /permission/);
+  all({ data: { ...d, new_packages: [{ name: 'x', manager: 'npm', why: '', task: '01.1' }] } }, /package/);
+  all({ data: { ...d, plans: d.plans.map((p: Any) => ({ ...p, tasks: p.tasks.map((t: Any) => ({ ...t, hard: [stored()] })) })) } }, /stored/);
+  all({ data: { ...d, threats: [{ ...d.threats[0], severity: 'high' }] } }, /threat/);
+  all({ data: { ...d, plans: d.plans.map((p: Any) => ({ ...p, tasks: p.tasks.map((t: Any) => ({ ...t, action: 'Ask for the password first.' })) })) } }, /password/);
+});
+
+test('secondLook: who had a high or medium finding that changed the plan; the reader of promises when a changed task has risk in it', () => {
+  const safe = quiet().data, moved = arrange(mergePlan(safe, rev({ changes: [{ task: '1.1', done: ['more'] }] }))).data;
+  const f = (reader: string, severity: string, id = 'F1'): Any => ({ id, severity, text: 'x', reader });
+  const ans = (o: Any = {}): Any[] => [{ finding: 'F1', real: true, how: 'x', task: '01.1', ...o }];
+  assert.deepEqual(secondLook([f('tests', 'medium')], ans(), safe, moved), ['rules', 'tests']);
+  assert.deepEqual(secondLook([f('tests', 'low')], ans(), safe, moved), ['rules']);
+  assert.deepEqual(secondLook([f('tests', 'high')], ans({ real: false }), safe, moved), ['rules']);
+  assert.deepEqual(secondLook([f('tests', 'high')], ans(), safe, safe), [], 'nothing changed');
+  // the privacy hole an answer opened again: a low finding of another reader, in a task that decides who sees what
+  const risky = arrange(good({ threats: [{ boundary: 'account', category: 'Information disclosure', component: 'draft', severity: 'high', mitigation: 'the server says who asks', task: '1.1', accepted: '' }] })).data;
+  const opened = arrange(mergePlan(risky, rev({ changes: [{ task: '1.1', edits: [{ field: 'action', old: 'Leave price() as it is.', new: 'Show the empty box to everyone.' }] }] }))).data;
+  assert.deepEqual(secondLook([f('rules', 'low')], ans(), risky, opened), ['rules', 'promises']);
 });
 
 test('usageOf: a resumed session reports sums: only the new part counts; no numbers stay unknown', () => {

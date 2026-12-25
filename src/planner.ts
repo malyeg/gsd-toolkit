@@ -34,11 +34,15 @@ export type NewPackage = { name: string; manager: string; why: string; task: str
 export type Answer = { finding: string; real: boolean; how: string; task: string };
 /** what the plan changes in the screens the owner agreed (UI-SPEC): they are asked before anything is built */
 export type ScreenChange = { task: string; was: string; now: string };
+/** a small change of one task: words of its long texts, entries of its lists (by their name), what goes away */
+export type TaskChange = Omit<PlanTask, 'id' | 'name' | 'test_first' | 'action'> & { task: string; edits: { field: string; old: string; new: string }[]; drop: { field: string; name: string }[] };
+/** a change of the frame of a plan; '' or [] = as it was */
+export type FrameChange = Pick<OnePlan, 'id' | 'title' | 'objective' | 'truths' | 'links'>;
 export type PlanData = {
   plans: OnePlan[]; risks: Risk[]; threats: Threat[]; new_packages: NewPackage[]; assumptions: string[]; out_of_scope: string[];
   answers: Answer[]; screen_changes?: ScreenChange[];
   /** only in a revision: changed tasks alone, and what goes away */
-  tasks?: PlanTask[]; drop_plans?: string[]; drop_tasks?: string[];
+  tasks?: PlanTask[]; drop_plans?: string[]; drop_tasks?: string[]; changes?: TaskChange[]; plan_changes?: FrameChange[];
   /** what was not of the right type (set by arrange) */
   shape?: string[];
 };
@@ -57,13 +61,9 @@ export const HARD: Record<'screen' | 'write', string[]> = {
   write: ['two at once', 'same request twice', 'no right', 'old data'],
 };
 
-const TASK = obj({
-  id: say('"1.1", "1.2", …'),
-  name: S,
+const TASK_LISTS = {
   files: list(obj({ path: say('from the repo root'), change: { type: 'string', enum: ['create', 'modify', 'delete'] }, what: say('what this file gets') })),
   read_first: { ...list(S), description: 'other files the builder must read before the change' },
-  test_first: say('the failing tests to write first: names, inputs, expected values, and why they fail today; "none: <why>" when no behaviour changes'),
-  action: say('the change: exact names, signatures, values, messages, edge cases, what to leave alone and why; no code block'),
   creates: { ...list(S), description: 'new functions, types, flags, tables, routes' },
   proves: list(obj({
     ids: { ...list(S), description: '[] for a test that only proves a hard case' },
@@ -82,6 +82,13 @@ const TASK = obj({
   checks: list(obj({ command: say('runs from the repo root, ends by itself, exits non-zero on failure'), fails_when: say('the signal in its output or exit code') })),
   done: { ...list(S), description: '1 to 5 facts that can be checked' },
   by_hand: { ...list(S), description: 'only what no command can check' },
+};
+const TASK = obj({
+  id: say('"1.1", "1.2", …'),
+  name: S,
+  test_first: say('the failing tests to write first: names, inputs, expected values, and why they fail today; "none: <why>" when no behaviour changes'),
+  action: say('the change: exact names, signatures, values, messages, edge cases, what to leave alone and why; no code block'),
+  ...TASK_LISTS,
 });
 const PLAN_PROPS = {
   plans: list(obj({
@@ -122,7 +129,14 @@ const PLAN_PROPS = {
  */
 export const PLAN_SCHEMA = obj({
   ...PLAN_PROPS,
-  tasks: { ...list(TASK), description: 'only when you revise a plan: the changed or new tasks, whole; else []' },
+  changes: { ...list(obj({
+    task: say('the id of the task'),
+    edits: list(obj({ field: { type: 'string', enum: ['name', 'test_first', 'action'] }, old: say('the words as they are now, enough of them to be there only once; "" adds the new ones at the end'), new: say('the words in their place; "" takes them away') })),
+    ...TASK_LISTS,
+    drop: { ...list(obj({ field: { type: 'string', enum: Object.keys(TASK_LISTS) }, name: say('the path, the `by`, the command, the names joined with ", ", or the words of the entry') })), description: 'entries that go away' },
+  })), description: 'only when you revise a plan: the small changes of a task that stays. In its lists only the new or changed entries (one with the same path, `by`, command or names takes the place of the old one; of `hard` only the cases that change); else []' },
+  plan_changes: { ...list(obj({ id: S, title: S, objective: S, truths: list(S), links: list(obj({ from: S, to: S, via: S })) })), description: 'only when you revise: the frame of a plan, "" or [] = as it was; a list that is not empty replaces the whole list; else []' },
+  tasks: { ...list(TASK), description: 'only when you revise a plan: new tasks, whole; else []' },
   drop_plans: { ...list(S), description: 'only when you revise: ids of plans that go away; else []' },
   drop_tasks: { ...list(S), description: 'only when you revise: ids of tasks that go away; else []' },
 });
@@ -434,6 +448,15 @@ function normal(d0: unknown): PlanData {
     answers: arr(d, 'answers', '', (v, at) => { const r = rec(v, at); return { finding: str(r, 'finding').trim(), real: r.real === true, how: flat(str(r, 'how')), task: tid(str(r, 'task')) }; }),
   };
   if (d.tasks !== undefined) out.tasks = arr(d, 'tasks', '', task);
+  if (d.changes !== undefined) out.changes = arr(d, 'changes', '', (v, at) => {
+    const c = rec(v, at);
+    const { id: _i, name: _n, test_first: _t, action: _a, ...lists } = task(c, at);
+    return { ...lists, task: tid(str(c, 'task')), edits: arr(c, 'edits', `${at}.`, (y, b) => { const e = rec(y, b); return { field: str(e, 'field'), old: str(e, 'old'), new: str(e, 'new') }; }), drop: arr(c, 'drop', `${at}.`, (y, b) => { const e = rec(y, b); return { field: str(e, 'field'), name: flat(str(e, 'name')) }; }) };
+  });
+  if (d.plan_changes !== undefined) out.plan_changes = arr(d, 'plan_changes', '', (v, at) => {
+    const c = rec(v, at);
+    return { id: pid(str(c, 'id')), title: flat(str(c, 'title')), objective: str(c, 'objective').trim(), truths: arr(c, 'truths', `${at}.`, text).map(flat), links: arr(c, 'links', `${at}.`, (x, a) => { const l = rec(x, a); return { from: str(l, 'from').trim(), to: str(l, 'to').trim(), via: flat(str(l, 'via')) }; }) };
+  });
   if (d.drop_plans !== undefined) out.drop_plans = arr(d, 'drop_plans', '', text).map(pid);
   if (d.drop_tasks !== undefined) out.drop_tasks = arr(d, 'drop_tasks', '', text).map(tid);
   if (Array.isArray(d.shape)) shape.push(...d.shape.filter((x) => typeof x === 'string')); // of a merged revision
@@ -480,6 +503,52 @@ export function arrange(d: PlanData): { data: PlanData; ordered: string[] } {
   }
 }
 
+/** the name of an entry of a task's lists */
+const entryName = (x: unknown): string => {
+  const e = x as Record<string, unknown>;
+  return flat(typeof x === 'string' ? x : String(e.path ?? e.by ?? e.command ?? (Array.isArray(e.names) ? e.names.join(', ') : '')));
+};
+/** A small change put into its task. What fits nowhere, or in two places, is said in `shape`: never a guess. */
+function changeTask(t: PlanTask, c: TaskChange, shape: string[]): PlanTask {
+  const n = { ...t } as PlanTask & Record<string, unknown>;
+  const lists = ['files', 'read_first', 'creates', 'proves', 'hard', 'checks', 'done', 'by_hand'] as const;
+  for (const e of c.edits) {
+    if (e.field !== 'name' && e.field !== 'test_first' && e.field !== 'action') { shape.push(`task ${t.id}: edits change name, test_first or action, not ${e.field}`); continue; }
+    const was = n[e.field];
+    if (e.old.trim() === '') { n[e.field] = `${was}\n${e.new}`.trim(); continue; }
+    // the same words with other spaces or line ends are the same words
+    const re = new RegExp(e.old.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'), 'g');
+    const hits = [...was.matchAll(re)];
+    const short = flat(e.old).slice(0, 80);
+    if (hits.length !== 1) shape.push(`task ${t.id}: the change of ${e.field}: "${short}" is ${hits.length === 0 ? 'not there' : 'there more than once: take more of the words around it'}`);
+    else n[e.field] = (was.slice(0, hits[0]?.index) + e.new.trim() + was.slice((hits[0]?.index ?? 0) + (hits[0]?.[0].length ?? 0))).trim();
+  }
+  for (const x of c.drop) {
+    const k = lists.find((l) => l === x.field);
+    const kept = k === undefined ? [] : (n[k] as unknown[]).filter((y) => entryName(y) !== x.name);
+    if (k === undefined || kept.length === (n[k] as unknown[]).length) shape.push(`task ${t.id}: drop: ${x.field} has no "${x.name.slice(0, 80)}"`);
+    else (n as Record<string, unknown>)[k] = kept;
+  }
+  for (const k of lists) {
+    let add = c[k] as unknown[];
+    if (add.length === 0) continue;
+    const old = n[k] as unknown[];
+    if (k === 'hard') add = c.hard.map((h) => {
+      const was = t.hard.find((x) => x.kind === h.kind && entryName(x) === entryName(h));
+      return was === undefined ? h : { ...h, cases: [...was.cases.map((q) => h.cases.find((y) => y.case === q.case) ?? q), ...h.cases.filter((q) => !was.cases.some((y) => y.case === q.case))] };
+    });
+    const key = (x: unknown): string => (k === 'hard' ? `${(x as Hard).kind} ` : '') + entryName(x);
+    const fresh = new Set(add.map(key)), done = new Set<string>();
+    (n as Record<string, unknown>)[k] = [...old.flatMap((x) => {
+      if (!fresh.has(key(x))) return [x];
+      if (done.has(key(x))) return [];
+      done.add(key(x));
+      return add.filter((y) => key(y) === key(x));
+    }), ...add.filter((y) => !old.some((x) => key(x) === key(y)))];
+  }
+  return n;
+}
+
 /** A revision over the plan it revises: plans, single tasks and risks by id; an empty list = unchanged. */
 export function mergePlan(prev: PlanData, rev0: PlanData): PlanData {
   const rev = normal(rev0);
@@ -496,6 +565,16 @@ export function mergePlan(prev: PlanData, rev0: PlanData): PlanData {
     else plans[i] = { ...p, tasks: over(p.tasks, [t], (x) => x.id).sort((x, y) => num(x) - num(y)) };
   }
   const whole = <T>(a: T[], b: T[]): T[] => (b.length > 0 ? b : a);
+  for (const c of rev.changes ?? []) {
+    const i = plans.findIndex((p) => p.tasks.some((t) => t.id === c.task));
+    if (i < 0) shape.push(`changes: ${c.task === '' ? '""' : c.task}: there is no such task`);
+    else plans[i] = { ...(plans[i] as OnePlan), tasks: (plans[i] as OnePlan).tasks.map((t) => (t.id === c.task ? changeTask(t, c, shape) : t)) };
+  }
+  for (const c of rev.plan_changes ?? []) {
+    const i = plans.findIndex((p) => p.id === c.id), p = plans[i];
+    if (p === undefined) shape.push(`plan_changes: there is no plan ${c.id}`);
+    else plans[i] = { ...p, title: c.title || p.title, objective: c.objective || p.objective, truths: whole(p.truths, c.truths), links: whole(p.links, c.links) };
+  }
   const out: PlanData = {
     plans,
     risks: over(prev.risks, rev.risks, (r) => r.id),
@@ -554,6 +633,81 @@ export function changedText(before: PlanData, after: PlanData): string {
   const { plans: _p, answers: _a, ...a } = before, { plans: _q, answers: _b, ...b } = after;
   diff('The plan', a, b);
   return out.join('\n');
+}
+
+/** Which tasks a revision changed, which others use something a changed one makes or alters, and which are the same. */
+export function usesChanged(before: PlanData, after: PlanData): { changed: string[]; uses: string[]; same: string[] } {
+  const tasks = (d: PlanData): PlanTask[] => d.plans.flatMap((p) => p.tasks);
+  const was = new Map(tasks(before).map((t) => [t.id, JSON.stringify(t)]));
+  const diff = tasks(after).filter((t) => was.get(t.id) !== JSON.stringify(t));
+  const gone = tasks(before).filter((t) => !tasks(after).some((x) => x.id === t.id));
+  // what they were counts too: a file or a name that went away was perhaps in use
+  const touched = [...diff, ...gone, ...tasks(before).filter((t) => diff.some((x) => x.id === t.id))];
+  const files = new Set(touched.flatMap((t) => t.files.map((f) => f.path)));
+  const names = [...new Set(touched.flatMap((t) => [...t.creates.map((c) => /[\w$.-]*[A-Za-z_$][\w$-]*/.exec(c)?.[0] ?? ''), ...t.proves.map((q) => q.by)]))].filter((x) => x.length > 2);
+  const uses = tasks(after).filter((t) => !diff.includes(t) && (t.files.some((f) => files.has(f.path)) || t.read_first.some((f) => files.has(f)) || names.some((x) => new RegExp(`(?<![\\w$])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`).test(JSON.stringify(t)))));
+  return { changed: diff.map((t) => t.id), uses: uses.map((t) => t.id), same: tasks(after).filter((t) => !diff.includes(t) && !uses.includes(t)).map((t) => t.id) };
+}
+
+// ── how many readers: code counts, no opinion ───────────────────────────────
+
+/** Words of what is dear to get wrong: money, who may see what, stored data, two at once. They only ever add readers. */
+const RISK = /\b(pay(s|ing|ments?|out)?|paid|money|prices?|amounts?|balances?|ow(e|es|ed|ing)|bill(s|ed|ing)?|invoices?|refund(s|ed)?|currenc(y|ies)|tax(es)?|charge[sd]?|discounts?|totals?|sign(s|ed|ing)?[- ](in|out|up)|log(s|ged|ging)?[- ]?(in|out)|password|passcode|accounts?|sessions?|tokens?|cookies?|secrets?|permissions?|roles?|owners?|admins?|members?|users?|access|allowed|forbidden|private|privacy|personal|delet(e|es|ed|ing|ion)|remov(e|es|ed|ing)|eras(e|es|ed|ing)|migrat(e|es|ed|ing|ions?)|databases?|tables?|schemas?|sav(e|es|ed|ing)|stor(e|es|ed|ing|age)|upload(s|ed|ing)?|imports?|exports?|e?-?mails?|sync(s|ed)?|concurren(t|cy)|race|lock(s|ed|ing)?|same time|encrypt(s|ed|ion)?|health|medical|legal)\b/i;
+/** Is this text in the language of RISK? In another one its words say nothing, so nothing is sure. */
+function english(text: string): boolean {
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  return words.length > 0 && words.filter((w) => /^(the|a|an|and|of|to|is|in|it|that|on|for|as|with|not|are)$/.test(w)).length / words.length > 0.15;
+}
+/** what is risky in one task ('' = no sign of it) */
+export function taskRisk(d: PlanData, id: string): string {
+  const t = d.plans.flatMap((p) => p.tasks).find((x) => x.id === id);
+  const kind = d.risks.find((r) => r.task === id && (r.kind === 'permission' || r.kind === 'stored-data'))?.kind;
+  if (kind !== undefined) return `a ${kind} risk`;
+  const th = d.threats.find((x) => x.task === id || x.severity === 'critical' || x.severity === 'high');
+  if (th !== undefined) return `a threat (${th.component})`;
+  if (t === undefined) return '';
+  if (t.hard.some((h) => h.kind === 'write')) return 'it changes stored data';
+  const word = RISK.exec(JSON.stringify([t.name, t.action, t.test_first, t.files, t.proves, t.done]))?.[0];
+  return word === undefined ? '' : `the word "${word}"`;
+}
+/**
+ * Which readers a plan gets. All three, unless every sign that code can count says low risk; then the two
+ * without the reader of promises (privacy, access, lost data: none of it is there).
+ */
+export function readersFor(o: { texts: string[]; items: Item[]; pages: string[]; data: PlanData }): { kinds: Reader[]; why: string } {
+  const all = (why: string): { kinds: Reader[]; why: string } => ({ kinds: [...READER_ORDER], why });
+  const text = o.texts.join('\n'), d = o.data, ts = d.plans.flatMap((p) => p.tasks);
+  if (text.trim() === '' || o.items.length === 0) return all('no spec to tell the risk from');
+  const word = RISK.exec(text)?.[0];
+  if (word !== undefined) return all(`risk in the phase: "${word}"`);
+  if (!english(text)) return all('the risk words are English, the language of the spec is not');
+  if (o.items.length > 30) return all(`${o.items.length} ids to prove`);
+  if (o.pages.length > 1) return all(`${o.pages.length} pages`);
+  if (ts.length > 2) return all(`${ts.length} tasks`);
+  const files = new Set(ts.flatMap((t) => t.files.map((f) => f.path))).size;
+  if (files > 6) return all(`${files} files`);
+  if (d.new_packages.length > 0) return all('a new package');
+  const kind = d.risks.find((r) => r.kind === 'permission' || r.kind === 'stored-data')?.kind;
+  if (kind !== undefined) return all(`a ${kind} risk in the code`);
+  for (const t of ts) {
+    const why = taskRisk(d, t.id);
+    if (why !== '') return all(`task ${t.id}: ${why}`);
+  }
+  if (d.threats.some((t) => t.severity !== 'low')) return all('a threat above low');
+  return { kinds: ['rules', 'tests'], why: `low risk: no risk word, ${o.items.length} ids, ${files} file(s), ${ts.length} task(s)` };
+}
+/**
+ * Who looks at what the answers changed: the readers whose high or medium findings changed the plan; the
+ * reader of rules (the cheap one: answers have made a rule smaller before); and, whoever raised the finding,
+ * the reader of promises when a changed task has risk in it (an answer has opened a privacy hole again).
+ */
+export function secondLook(found: (Finding & { reader: Reader })[], answers: Answer[], before: PlanData, after: PlanData): Reader[] {
+  if (changedText(before, after) === '') return [];
+  const loud = (k: Reader): boolean => found.some((f) => f.reader === k && f.severity !== 'low' && answers.some((a) => a.finding === f.id && a.real));
+  const ids = usesChanged(before, after).changed;
+  const other = JSON.stringify([before.risks, before.threats]) !== JSON.stringify([after.risks, after.threats]) || before.plans.flatMap((p) => p.tasks).some((t) => !after.plans.flatMap((p) => p.tasks).some((x) => x.id === t.id));
+  const risky = other || ids.some((id) => taskRisk(before, id) !== '' || taskRisk(after, id) !== '');
+  return READER_ORDER.filter((k) => k === 'rules' || loud(k) || (k === 'promises' && risky));
 }
 
 // ── the checks in code ──────────────────────────────────────────────────────
