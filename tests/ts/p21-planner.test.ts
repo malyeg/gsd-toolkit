@@ -646,7 +646,7 @@ test('mergePlan: the frame of a plan changes without its tasks', () => {
   assert.deepEqual(b, { ...a, plans: [{ ...a.plans[0]!, objective: 'New words.', truths: ['A new truth.'] }] });
 });
 
-const three = (o: Any = {}): PlanData => arrange(good({ plans: [plan({ tasks: [task(), task({ id: '1.2', name: 'Show it', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], read_first: [], creates: ['show()'], action: 'Print what discount gives, in whole words, for every line of the report page.' }), task({ id: '1.3', name: 'Words', files: [{ path: 'README.md', change: 'modify', what: 'x' }], read_first: [], creates: [], action: 'Write down in the readme what the clerk can do now and what stays as it was before.', proves: [{ ids: ['DISC-01'], by: 'test_readme', start: 'the file', expect: 'the words' }] })] })], ...o })).data;
+const three = (o: Any = {}): PlanData => arrange(good({ plans: [plan({ tasks: [task(), task({ id: '1.2', name: 'Show it', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], read_first: [], creates: ['show()'], action: 'Print what discount gives, in whole words, for every line of the report page.' }), task({ id: '1.3', name: 'Words', files: [{ path: 'README.md', change: 'modify', what: 'x' }], read_first: [], creates: [], action: 'Write down in the readme what the clerk can do now and what stays as it was before.', proves: [{ ids: ['DISC-01'], by: 'test_readme', start: 'the file', expect: 'the words' }], checks: [], test_first: '', done: ['the words are there'] })] })], ...o })).data;
 test('usesChanged: a task that reads, changes or names what a changed task makes counts as touched', () => {
   const a = three(), b = arrange(mergePlan(a, rev({ changes: [{ task: '1.1', done: ['more'] }] }))).data;
   assert.deepEqual(usesChanged(a, b), { changed: ['01.1'], uses: ['01.2'], same: ['01.3'] });
@@ -930,8 +930,9 @@ test('gsdt-plan: a second look at what the answers changed, in the readers\' own
   const readers = { rules: [found('rules', 'ten or more became more than ten'), { ...found('rules', 'the new wording leaves out ten itself', 'b', 'c', 'd'), cost: 0.15 }], tests: [found('tests')], promises: [found('promises')] };
   const r = w.run(['2'], [{ out: good(), cost: 0.5 }, { readers }, answer(['F1'], ['ten counts as well'], 0.6), answer(['F2', 'F3', 'F4'], ['ten counts, tested with 10'], 0.7)]);
   assert.equal(r.rc, 0, r.err + r.out);
-  assert.deepEqual(KINDS.map((k) => r.readers[k].length), [2, 2, 2]);
-  for (const k of KINDS) {
+  assert.deepEqual(KINDS.map((k) => r.readers[k].length), [2, 2, 1], 'the reader of tests found nothing; the one of promises looks because the task has a threat');
+  assert.deepEqual(r.record.second_look, ['rules', 'promises']);
+  for (const k of ['rules', 'promises'] as const) {
     const c = r.readers[k][1];
     assert.equal(c.argv[c.argv.indexOf('--resume') + 1], `${k}-1`);
     assert.equal(c.argv[c.argv.indexOf('--json-schema') + 1], r.readers[k][0].argv[r.readers[k][0].argv.indexOf('--json-schema') + 1], 'another schema would drop the prompt cache');
@@ -939,7 +940,7 @@ test('gsdt-plan: a second look at what the answers changed, in the readers\' own
     assert.ok(!c.stdin.includes('rounds half up'), 'only what changed');
   }
   assert.match(r.readers.rules[1].stdin, /F1[\s\S]*ten or more became more than ten[\s\S]*the test names it now/);
-  assert.ok(!r.readers.tests[1].stdin.includes('ten or more became'), 'each its own findings');
+  assert.ok(!r.readers.promises[1].stdin.includes('ten or more became'), 'each its own findings');
   assert.match(r.calls[2].stdin, /F2[^\n]*leaves out ten itself/);
   assert.ok(!r.calls[2].stdin.includes('F5'), 'at most three each');
   assert.equal(r.calls.length, 3);
@@ -1011,7 +1012,7 @@ test('gsdt-plan in a phase with screens: the agreed points and the pages count, 
   assert.equal(r.rc, 0, r.err + r.out);
   assert.match(r.calls[0].stdin, /UI#1: Waiting/);
   assert.match(r.calls[1].stdin, /page \/prices of the layout/);
-  assert.match(r.readers.tests[0].stdin, /\| \/prices \| late answer \| test_price_page \|/);
+  assert.match(r.readers.tests[0].stdin, /- \/prices: P2 for [^\n]*late answer/);
   assert.match(r.readers.tests[0].stdin, /three prices, the clerk is signed in/);
   assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /UI#5: Out of date/);
   assert.match(w.flow(), /^step=review$/m);
@@ -1210,7 +1211,7 @@ test('gsdt-plan --replan: the review is folded in, a plan that goes away is remo
   git('add', '-A');
   spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
   assert.match(w.flow(), /^step=replan$/m);
-  const ans = good({ answers: [{ finding: 'F1', real: true, how: 'EX-2 tests zero', task: '1.1' }, { finding: 'F2', real: true, how: 'dropped it', task: '1.1' }] });
+  const ans = rev({ answers: [{ finding: 'F1', real: true, how: 'EX-2 tests zero', task: '1.1' }, { finding: 'F2', real: true, how: 'dropped it', task: '2.1' }], changes: [{ task: '1.1', done: ['zero stays zero'] }], drop_plans: ['2'] });
   const r = w.run(['2', '--replan'], [{ out: ans }, noFinding], { GIT_COMMITTER_DATE: '2030-01-02T00:00:00Z' });
   assert.equal(r.rc, 0, r.err + r.out);
   assert.match(r.calls[0].stdin, /02-REVIEWS\.md/);
@@ -1224,6 +1225,8 @@ test('gsdt-plan --replan: the review is folded in, a plan that goes away is remo
 });
 
 /** a phase with one plan and a committed review of three findings: at step=replan */
+/** the plan kept as data goes away, as in another clone */
+const forget = (w: World): void => rmSync(path.resolve(w.wt, sh(w.wt, 'git', ['rev-parse', '--git-common-dir']).trim(), 'gsdt-plan/02-plan.json'));
 function reviewed(): World {
   const w = world();
   assert.equal(w.run(['2'], [{ out: good() }, noFinding]).rc, 0);
@@ -1231,9 +1234,64 @@ function reviewed(): World {
   sh(w.wt, 'git', ['add', '-A']);
   spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
   assert.match(w.flow(), /^step=replan$/m);
+  forget(w); // these tests hold the way without a kept plan: the answer is a whole plan
   return w;
 }
 const LATER = { GIT_COMMITTER_DATE: '2030-01-02T00:00:00Z' };
+
+/** a phase with two tasks, planned and reviewed */
+function reviewedTwo(): World {
+  const w = world();
+  const other = task({ id: '1.2', name: 'Words', files: [{ path: 'README.md', change: 'create', what: 'x' }], read_first: [], creates: [], test_first: 'none: only words', action: 'Write down in the readme what the clerk can do now and what stays as it was before.', proves: [{ ids: ['AC#1'], by: 'check_readme', start: 'the file', expect: 'the word Rebate' }], checks: [{ command: 'grep -q Rebate README.md', fails_when: 'exit code 1' }], done: ['the words are there'] });
+  const r = w.run(['2'], [{ out: good({ plans: [plan({ tasks: [task(), other] })] }) }, noFinding]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.out, /3 readers \(rules, promises, tests\): risk in the phase: "/);
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **HIGH**: zero is not tested\n\n${'The review reads the code and says what it found in it. '.repeat(20)}\n`);
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  return w;
+}
+const block = (text: string, nr: number): string => text.split(`<name>Task ${nr}:`)[1]!.split('</task>')[0]!;
+const mend = (o: Any = {}): Any => ({ out: rev({ answers: [{ finding: 'F1', real: true, how: 'zero is tested', task: '1.1' }], changes: [{ task: '1.1', edits: [{ field: 'action', old: 'never returns less than 0', new: 'gives 0 for 0' }], done: ['zero stays zero'] }], ...o }) });
+
+test('gsdt-plan --replan: only what the review changes is asked for, read and written; the other task is the same', () => {
+  const w = reviewedTwo(), file = path.join(w.pd, '02-01-PLAN.md'), before = readFileSync(file, 'utf8');
+  const r = w.run(['2', '--replan'], [mend(), noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /The plan as it is now:\n\{"plans"/);
+  assert.doesNotMatch(r.calls[0].stdin, /return the whole new plan/);
+  const text = readFileSync(file, 'utf8');
+  assert.match(block(text, 1), /gives 0 for 0/);
+  assert.equal(block(text, 2), block(before, 2));
+  for (const k of KINDS) {
+    const c = r.readers[k][0].stdin;
+    assert.match(c, /What changed:\n[\s\S]*gives 0 for 0/);
+    assert.match(c, /02-SPEC\.md[\s\S]*02-01-PLAN\.md/);
+    assert.match(c, /F1: zero is not tested\n {2}real, task 01\.1: zero is tested/);
+    assert.ok(!c.includes('Write down in the readme'), 'a task that uses nothing of it is not sent');
+  }
+  assert.deepEqual(r.record.tasks, { changed: ['01.1'], uses: [], same: ['01.2'] });
+  assert.match(r.out, /as before: 01\.2/);
+});
+
+test('gsdt-plan --replan: a plan file changed by hand, or none kept: the whole plan is made again', () => {
+  const w = reviewedTwo(), file = path.join(w.pd, '02-01-PLAN.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('rounds half up', 'rounds half down'));
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'by hand'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2029-12-31T00:00:00Z' } });
+  const r = w.run(['2', '--replan'], [{ out: good({ answers: [{ finding: 'F1', real: true, how: 'EX-2 tests zero', task: '1.1' }] }) }, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /return the whole new plan/);
+  assert.match(r.out, /the whole plan is made again/);
+});
+
+test('gsdt-plan --replan: a finding that is not real changes nothing: no reader runs, and the output says so', () => {
+  const w = reviewedTwo();
+  const r = w.run(['2', '--replan'], [mend({ answers: [{ finding: 'F1', real: false, how: 'EX-2 tests zero already', task: '' }], changes: [] })], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.out, /changed nothing in the plan: no reader/);
+  assert.deepEqual(r.record.runs.filter((x: Any) => x.role === 'critic'), []);
+});
 
 test('gsdt-plan --findings: the review findings with their ids, and no Claude', () => {
   const w = reviewed();

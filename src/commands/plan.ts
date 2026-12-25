@@ -5,6 +5,7 @@
 // .gsd.conf (flowPlanner, src/common.ts); else the flow's planner is /gsd-plan-phase.
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, run as sh, testCmd, workflowFlag } from '../common.ts';
 import { layoutPagesOf } from '../accept.ts';
@@ -13,7 +14,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerPrompt, arrange, askClaude, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, threatIds, typecheckCmd } from '../planner.ts';
+import { MAX, PLAN_SCHEMA, READERS, answerPrompt, arrange, askClaude, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, phaseItems, plannerPrompt, readerPrompt, readersFor, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
@@ -134,8 +135,29 @@ function gsdRunner(program: string, top: string): Gsd {
 type Inputs = {
   place: PhasePlace; dir: string; title: string; items: Item[]; read: string[]; reference: string[]; facts: string[];
   planNames: string[]; findings: Finding[]; meta: RenderMeta; ctx: PlanCtx; files: string[]; prompt: string;
+  /** a replan: the plan as data, when it was kept */
+  prev: PlanData | null;
+  /** the phase's own words, to count its risk by */
+  risk: string[];
 };
 const PLAN_RE = (P: string): RegExp => new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
+
+/** where the last plan is kept as data: a replan changes that, and does not write the whole plan again */
+const keptFile = (top: string, P: string): string => path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-plan.json`);
+const hashOf = (t: string): string => createHash('sha256').update(lf(t)).digest('hex');
+/** The kept plan, only when the plan files are byte for byte the ones it wrote; else null, and the plan is made whole. */
+function keptPlan(top: string, pd: string, P: string, now: string[]): PlanData | null {
+  try {
+    const k = JSON.parse(readFileSync(keptFile(top, P), 'utf8')) as { schema?: number; files?: Record<string, string>; data?: PlanData };
+    const names = Object.keys(k.files ?? {}).sort();
+    if (k.schema !== 1 || k.data === undefined || names.length === 0 || names.join() !== [...now].sort().join()) return null;
+    if (names.some((f) => hashOf(readText(`${pd}/${f}`)) !== k.files?.[f])) return null;
+    const d = arrange(k.data).data;
+    return d.shape === undefined ? { ...d, answers: [] } : null;
+  } catch {
+    return null; // none kept (another clone, an older version, a plan written by hand)
+  }
+}
 
 function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
   const { top, pd, p: P, n } = pl;
@@ -172,6 +194,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
     findings = reviewFindings(text('REVIEWS.md'));
     ledger = { sha: lastCommit(top, `${rel}/${P}-REVIEWS.md`) || 'not committed', findings, owner: a.owner };
   }
+  const prev = a.replan ? keptPlan(top, pd, P, planNames) : null;
   const tdd = workflowFlag(top, 'tdd_mode') === 'true';
   const agreed = uiAgreeState(top, pd, P) === 'ok' ? fileKey(`${pd}/${P}-UI-AGREED.md`, 'spec') : '';
   const security = workflowFlag(top, 'security_enforcement') !== 'false';
@@ -179,9 +202,10 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
   const context = ['.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/STATE.md'].filter(has).concat(read.filter((f) => f.startsWith('.planning/')));
   const prompt = plannerPrompt({
     n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd, agreed: agreed !== '',
-    replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, findings, owner: a.owner } : null,
+    replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, findings, owner: a.owner, data: prev } : null,
   });
   return {
+    prev, risk: [sectionText, text('SPEC.md'), text('CONTEXT.md'), text('UI-SPEC.md'), text('LAYOUT.md'), a.replan ? text('REVIEWS.md') : ''],
     place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
     meta: {
       P, dir, phaseTitle: title, core: `~/.${agent}/gsd-core`, tdd, security, context,
@@ -443,8 +467,8 @@ async function plan(a: Args): Promise<number> {
    * fails too, or its time is over, the others are stopped and waited for, and the run fails: what was not
    * looked at is never "nothing found". The findings come in the order of the readers, not of their ends.
    */
-  const look = async (nr: 1 | 2, prompt: (k: Reader) => string, from: number): Promise<(Finding & { reader: Reader; look: number })[]> => {
-    say(nr === 1 ? '▶ three readers look for what would break…' : '▶ the readers look at what changed…');
+  const look = async (nr: 1 | 2, kinds: Reader[], prompt: (k: Reader) => string, from: number): Promise<(Finding & { reader: Reader; look: number })[]> => {
+    say(nr === 1 ? '▶ the readers look for what would break…' : `▶ ${kinds.join(', ')}: a look at what the answers changed…`);
     let dead = '';
     const one = async (kind: Reader): Promise<Json[]> => {
       for (const attempt of [1, 2] as const) {
@@ -472,9 +496,9 @@ async function plan(a: Args): Promise<number> {
       }
       return [];
     };
-    const got = await Promise.all(READER_ORDER.map(one));
+    const got = await Promise.all(kinds.map(one));
     if (dead !== '') fail(dead);
-    const found = got.flatMap((xs, i) => xs.map((x) => ({ reader: READER_ORDER[i] as Reader, x })))
+    const found = got.flatMap((xs, i) => xs.map((x) => ({ reader: kinds[i] as Reader, x })))
       .map(({ reader, x }, i) => ({ id: `F${from + i + 1}`, severity: String(x.severity ?? ''), text: `${String(x.what ?? '')} [${String(x.where ?? '')}]${x.fix ? ` Proposed: ${String(x.fix)}` : ''}`, reader, look: nr }));
     record.critic.push(...found);
     save();
@@ -487,10 +511,13 @@ async function plan(a: Args): Promise<number> {
     say(`Phase ${n}: ${inp.title} — ${inp.items.length} ids to prove${a.replan ? `, ${inp.findings.length} review finding(s)` : ''}`);
     let session = '';
     let seen: Seen | null = null;
+    const named = new Set<string>();
     const turn = async (role: AiRun['role'], prompt: string): Promise<{ data: PlanData; run: AiRun }> => {
       const r = await ask({ role, prompt, schema: PLAN_SCHEMA, resume: session, seen });
       seen = r.seen;
       if (r.run.session !== 'unknown') session = r.run.session;
+      const d = arrange(r.data as PlanData).data;
+      for (const id of [...(d.changes ?? []).map((c) => c.task), ...(d.tasks ?? []).map((t) => t.id), ...d.plans.flatMap((p) => p.tasks.map((t) => t.id))]) named.add(id);
       return { data: r.data as PlanData, run: r.run };
     };
     /** the checks; what is wrong goes back to the same session, at most TRIES times */
@@ -519,8 +546,13 @@ async function plan(a: Args): Promise<number> {
       }
     };
 
+    const prev = inp.prev;
+    if (a.replan) say(prev === null ? '  the last plan is not kept as data here: the whole plan is made again' : '  only what the review changes is written again');
+    if (prev !== null) Object.assign(inp.ctx, { before: prev, fresh: inp.findings.map((f) => f.id) });
     const first = await turn('planner', inp.prompt);
-    let done = await settle(first.data, first.run);
+    let done = await settle(prev === null ? first.data : mergePlan(prev, first.data), first.run);
+    const pick = readersFor({ texts: inp.risk, items: inp.items, pages: inp.ctx.pages, data: done.data });
+    record.readers = pick;
 
     /** the findings of one look go to the planner in one turn; the plan before it says whether a real one changed it */
     const answer = async (found: Finding[]): Promise<void> => {
@@ -533,7 +565,15 @@ async function plan(a: Args): Promise<number> {
     };
     const whole = (k: Reader, files: Map<string, string>): string => readerPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: forCritic(files) });
     const read1 = done;
-    const found = await look(1, (k) => whole(k, read1.files), inp.findings.length);
+    /** a replan of a kept plan: the readers get what changed, and the tasks that use it */
+    const touched = prev === null ? null : usesChanged(prev, read1.data);
+    const some = (k: Reader): string => {
+      const uses = read1.data.plans.flatMap((p) => p.tasks).filter((t) => touched?.uses.includes(t.id));
+      return changeReaderPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: inp.planNames.map((f) => `${pl.rel(pd)}/${f}`), changed: changedText(prev as PlanData, read1.data), uses: uses.map((t) => JSON.stringify(t)).join('\n'), findings: inp.findings.map((f) => { const x = read1.data.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${f.text}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}`; }).join('\n') });
+    };
+    const idle = prev !== null && changedText(prev, read1.data) === '';
+    say(idle ? '  the review changed nothing in the plan: no reader is needed' : `  ${pick.kinds.length} readers (${pick.kinds.join(', ')}): ${pick.why}`);
+    const found = idle ? [] : await look(1, pick.kinds, (k) => (prev === null ? whole(k, read1.files) : some(k)), inp.findings.length);
     await answer(found);
     const changed = changedText(read1.data, done.data);
     if (changed !== '') {
@@ -541,10 +581,20 @@ async function plan(a: Args): Promise<number> {
       const again = (k: Reader): string => lookPrompt(found.filter((f) => f.reader === k).map((f) => ({ finding: f, answer: answers.find((x) => x.finding === f.id) })), changed);
       const read2 = done;
       // a reader whose session Claude did not name reads the whole plan again
-      await answer(await look(2, (k) => (sessions[k] === undefined ? `${whole(k, read2.files)}\n${again(k)}` : again(k)), inp.findings.length + found.length));
+      const kinds = secondLook(found, answers, read1.data, done.data);
+      record.second_look = kinds;
+      await answer(await look(2, kinds, (k) => (sessions[k] === undefined ? `${whole(k, read2.files)}\n${again(k)}` : again(k)), inp.findings.length + found.length));
     }
     record.answers = done.data.answers;
     record.plan = done.data;
+    if (prev !== null) {
+      const u = usesChanged(prev, done.data);
+      // a task nobody named is the same as before: held here, not hoped for
+      const stray = u.changed.filter((id) => !named.has(id) && prev.plans.some((p) => p.tasks.some((t) => t.id === id)));
+      if (stray.length > 0) fail(`task ${stray.join(', ')} changed, but no answer named it`);
+      record.tasks = u;
+      say(`  tasks: ${u.changed.length} changed${u.uses.length + u.same.length > 0 ? `, as before: ${[...u.uses, ...u.same].sort().join(', ')}` : ''}`);
+    }
     record.plans = [...done.files.keys()];
 
     if (a.dry) {
@@ -559,6 +609,12 @@ async function plan(a: Args): Promise<number> {
       return 0;
     }
     record.commit = land(inp, done.data, done.files, a, gsd);
+    try {
+      mkdirSync(path.dirname(keptFile(top, P)), { recursive: true });
+      writeFileSync(keptFile(top, P), `${JSON.stringify({ schema: 1, files: Object.fromEntries([...done.files].map(([f, t]) => [f, hashOf(t)])), data: done.data })}\n`);
+    } catch {
+      // not kept: the next replan makes the whole plan again
+    }
     const next = flowStep(top, n, a.ui);
     if (next.step === want) {
       const why = `the plans are written (${String(record.commit)}), but gsdt-flow-next ${n} still says step=${next.step}`;
