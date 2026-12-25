@@ -51,13 +51,27 @@ For a replan of a plan that is kept as data (`.git/gsdt-plan/`, with the hash of
 5. **At most five findings with no high one are answered at low effort**; an answer that fails
    the checks is tried again at the normal one.
 
-Files changed by hand, a plan of 0.45.0 or before, or another clone: nothing is kept, the whole
+Files or kept data changed by hand, an agreement (spec, screens, decisions) that says something
+else now, a plan of 0.45.0 or before, or another clone: nothing is kept, the whole
 plan is made again the old way, and the output says so.
 
 **Not run for real in this mix.** The paid replan ($4.83, one run) had the same parts and its
 answers were at low effort by this rule too (4 and 2 findings, all low). Since then two things
 changed: the sentence "the plan must not grow with each round" is gone from its prompts, and the
 form asks for a new task's files before its change.
+
+## Review by Codex (27 findings)
+
+Fixed: 1 to 6, 8 to 23, 26 and 27, and of 24 the order of the calls. Of 8 the names of secret
+files; a tracked file that was changed but not committed is still sent, as a reader could open it
+anyway. Three faults were older than this change: 10 (partly), 11 and 13.
+
+Not fixed:
+
+- 7, older: a full disk while the plans are written can stop the undo half way.
+- 24, second half: the facts inside a plan file are held by other tests, not by the comparison
+  with 0.45.0.
+- 25: the test with the real gsd-core needs gsd-core's own folder beside its command.
 
 ## What we learned
 

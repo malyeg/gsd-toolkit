@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -662,13 +662,61 @@ test('secondLook: who had a high or medium finding that changed the plan; the re
   const ans = (o: Any = {}): Any[] => [{ finding: 'F1', real: true, how: 'x', task: '01.1', ...o }];
   assert.deepEqual(secondLook([f('tests', 'medium')], ans(), safe, moved), ['rules', 'tests']);
   assert.deepEqual(secondLook([f('tests', 'low')], ans(), safe, moved), ['rules', 'tests'], 'a reader may call a grave thing low: what counts is that the plan changed for it');
-  assert.deepEqual(secondLook([f('tests', 'low')], ans({ task: '01.9' }), safe, moved), ['rules'], 'its task did not change');
+  assert.deepEqual(secondLook([f('tests', 'low')], ans({ task: '01.9' }), safe, moved), ['rules', 'tests'], 'its finding was real: it looks at what became of it');
+  const hidden = arrange(mergePlan(safe, rev({ changes: [{ task: '1.1', by_hand: ['Switch accounts: the private draft stays hidden'] }] }), true)).data;
+  assert.deepEqual(secondLook([f('tests', 'low')], ans(), safe, hidden), ['rules', 'promises', 'tests'], 'risk in a manual check counts too');
   assert.deepEqual(secondLook([f('tests', 'high')], ans({ real: false }), safe, moved), ['rules']);
   assert.deepEqual(secondLook([f('tests', 'high')], ans(), safe, safe), [], 'nothing changed');
   // the privacy hole an answer opened again: a low finding of another reader, in a task that decides who sees what
   const risky = arrange(good({ threats: [{ boundary: 'account', category: 'Information disclosure', component: 'draft', severity: 'high', mitigation: 'the server says who asks', task: '1.1', accepted: '' }] })).data;
   const opened = arrange(mergePlan(risky, rev({ changes: [{ task: '1.1', edits: [{ field: 'action', old: 'Leave price() as it is.', new: 'Show the empty box to everyone.' }] }] }))).data;
   assert.deepEqual(secondLook([f('rules', 'low')], ans(), risky, opened), ['rules', 'promises']);
+});
+
+test('mergePlan of a small change: nothing goes away unnamed, no entry stands for two, no place is guessed', () => {
+  const say = (d: PlanData, r: Any): string => (arrange(mergePlan(d, rev(r), true)).data.shape ?? []).join('\n');
+  const p = three().plans[0]!;
+  assert.match(say(three(), { plans: [{ ...p, id: '1', tasks: [p.tasks[0]] }] }), /plan 01 is sent again without task 01\.2.*drop_tasks/);
+  assert.equal(say(three(), { plans: [{ ...p, id: '1', tasks: [p.tasks[0]] }], drop_tasks: ['1.2', '1.3'] }), '');
+  const twice = arrange(good({ plans: [plan({ tasks: [task({ proves: [...task().proves, { ids: ['AC#1'], by: 'test_cost', start: '10', expect: '9' }, { ids: ['AC#1'], by: 'test_cost', start: '20', expect: '18' }] })] })] })).data;
+  const one = { ids: ['AC#1'], by: 'test_cost', start: '10', expect: '8' };
+  assert.match(say(twice, { changes: [{ task: '1.1', proves: [one] }] }), /2 entries of proves are named "test_cost"/);
+  assert.match(say(twice, { changes: [{ task: '1.1', drop: [{ field: 'proves', name: 'test_cost' }] }] }), /2 entries of proves are named "test_cost"/);
+  assert.equal(say(twice, { changes: [{ task: '1.1', proves: [one, { ...one, start: '20' }] }] }), '');
+  const go = arrange(good({ plans: [plan({ tasks: [task({ action: 'Go Go Go and do all of the rest that the spec asks for here.' })] })] })).data;
+  assert.match(say(go, { changes: [{ task: '1.1', edits: [{ field: 'action', old: 'Go Go', new: 'Now' }] }] }), /more than once/);
+});
+
+test('changedText of a small change: of two entries with one name the one that went away is told; a new plan with its whole frame', () => {
+  const th = (category: string): Any => ({ boundary: 'b', category, component: 'Cart', severity: 'high', mitigation: 'm', task: '1.1', accepted: '' });
+  const a = arrange(good({ threats: [th('Spoofing'), th('Tampering')] })).data, b = { ...a, threats: a.threats.slice(1) };
+  assert.match(changedText(a, b, true), /threats, went away: Cart/);
+  const c = { ...a, plans: [...a.plans, { ...a.plans[0]!, id: '02', depends_on: ['01'], truths: ['Do not round up'], tasks: [] }] };
+  assert.match(changedText(a, c, true), /Plan 02 is new[^\n]*Do not round up/);
+});
+
+test('usesChanged: a name behind "function", and a plan that waits for a changed one', () => {
+  const t2 = task({ id: '2.1', name: 'Other', files: [{ path: 'x.py', change: 'create', what: 'x' }], read_first: [], creates: [], action: 'Nothing in common with it, only later.', proves: [], hard: [] });
+  const a = arrange(good({ plans: [plan({ tasks: [task({ creates: ['function computeCost()'] }), task({ id: '1.2', name: 'Use', files: [{ path: 'y.py', change: 'create', what: 'y' }], read_first: [], creates: [], action: 'It calls computeCost() once.', proves: [], hard: [] })] }), plan({ id: '2', depends_on: ['1'], tasks: [t2] })] })).data;
+  const b = arrange(mergePlan(a, rev({ changes: [{ task: '1.1', done: ['more'] }] }), true)).data;
+  assert.deepEqual(usesChanged(a, b).uses, ['01.2', '02.1']);
+});
+
+test('arrange: two plans with one id end the ordering, and the checks say it', () => {
+  const same = (id: string, depends_on: string[]): Any => plan({ id, depends_on });
+  const d = arrange(good({ plans: [same('1', []), same('01', ['2']), same('2', []), same('3', ['2'])] })).data;
+  assert.ok(problems(d).length > 0);
+});
+
+test('the plan file: a dropped task leaves the numbers right, a quoted value stays exact, every id has its place', () => {
+  const d = arrange(mergePlan(three(), rev({ drop_tasks: ['1.1'] }), true)).data;
+  d.plans[0]!.truths = ['Export emits {"state":"ok"} exactly.'];
+  const text = [...renderPlans(d, items(), META).values()].join('\n');
+  assert.match(text, /<name>Task 2: Show it/);
+  assert.match(text, /<success_criteria>[\s\S]*\{"state":"ok"\}/);
+  const ui = [...renderPlans(arrange(uiGood({}, { proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })] })).data, [...uiItems(), { id: 'T1', kind: 'walk', text: 'See it' }], META).values()].join('\n');
+  assert.match(ui, /T1, T2, … are walks in 02-LAYOUT\.md/);
+  assert.match(ui, /statement: .UI#3: /);
 });
 
 test('usageOf: a resumed session reports sums: only the new part counts; no numbers stay unknown', () => {
@@ -1253,7 +1301,8 @@ test('a plan that is made whole asks Claude as 0.45.0 sent it, word for word: pr
   const ans = ['F1', 'F2', 'F3'].map((finding) => ({ finding, real: finding !== 'F2', how: 'done as said', task: finding === 'F2' ? '' : '1.1' }));
   const c = old.run(['2', '--replan', '--decline', 'F2: later'], [{ out: good({ answers: ans }) }, { readers: { rules: [found('rules', 'late one')] } }, answer(['F4'], ['ten counts'], 0.6)], LATER);
   for (const r of [a, b, c]) assert.equal(r.rc, 0, r.err + r.out);
-  const now = [...sent(a, 'screens'), ...sent(b, 'plain'), ...sent(c, 'replan, nothing kept')];
+  const order = (r: Any): string => r.record.runs.map((x: Any) => `${x.role}${x.look ?? ''}`).join(' ');
+  const now: Any[] = [{ call: 'the order of the calls', argv: '', stdin: [a, b, c].map(order).join('\n') }, ...sent(a, 'screens'), ...sent(b, 'plain'), ...sent(c, 'replan, nothing kept')];
   if (process.env.GSDT_SAVE_SENT === '1') {
     assert.notEqual(PLAN_PKG, PKG, 'only an older version may write this file');
     write(SENT, `${JSON.stringify(now, null, 1)}\n`);
@@ -1276,11 +1325,11 @@ test('answerEffort: low only for a few findings with no high one; the answers ma
 
 test('packFiles: the code the plan names, whole and once; no secret, no link, nothing past the limit unsaid', { skip: process.platform === 'win32' }, () => {
   const dir = tmp();
-  for (const [f, t] of Object.entries({ ...FILES, '.env': 'KEY=hush', 'config/secret.key': 'hush', 'big.py': 'x = 1\n'.repeat(400) })) write(path.join(dir, f), t);
+  for (const [f, t] of Object.entries({ ...FILES, '.env': 'KEY=hush', 'config/secret.key': 'hush', 'ops/production.env': 'hush', '.pypirc': 'hush', '.yarnrc.yml': 'hush', '.mcp.json': 'hush', 'big.py': 'x = 1\n'.repeat(400) })) write(path.join(dir, f), t);
   symlinkSync('/etc/hosts', path.join(dir, 'link.py'));
   sh(dir, 'git', ['init', '-q']);
   sh(dir, 'git', ['add', '-A', '-f']);
-  const d = withTask({ read_first: ['app/report.py', 'app/prices.py', '.env', 'config/secret.key', 'link.py', 'big.py'] });
+  const d = withTask({ read_first: ['app/report.py', 'app/prices.py', '.env', 'config/secret.key', 'ops/production.env', '.pypirc', '.yarnrc.yml', '.mcp.json', 'link.py', 'big.py'] });
   const text = packFiles(dir, d, ['pyproject.toml'], 1200);
   assert.match(text, /===== pyproject\.toml =====\n1\t\[project\]/);
   assert.equal(text.split('===== app/prices.py =====').length, 2);
@@ -1331,8 +1380,10 @@ test('gsdt-plan --replan: the two readers of one model share their start; the se
   const form = (c: Any): string => c.argv[c.argv.indexOf('--json-schema') + 1];
   assert.equal(form(p), form(t));
   assert.ok(t.at >= p.at && t.at - p.at < 1500, 'after its first sign, not after its end');
-  const v = reviewedTwo(), q = v.run(['2', '--replan'], [mend(), noFinding], { ...LATER, STUB_NO_SIGN: '1', GSDT_PLAN_SIGN_MS: '300' });
-  assert.equal(q.rc, 0, 'no sign: both just run');
+  const v = reviewedTwo(), q = v.run(['2', '--replan'], [mend(), { readers: { promises: [{ ...found('promises'), wait: 3000 }] } }], { ...LATER, STUB_NO_SIGN: '1', GSDT_PLAN_SIGN_MS: '300' });
+  assert.equal(q.rc, 0, q.err + q.out);
+  const gap = q.readers.tests[0].at - q.readers.promises[0].at;
+  assert.ok(gap > 100 && gap < 3000, `no sign: it starts after the limit, before the other one ends (${gap} ms)`);
 });
 
 test('gsdt-plan --replan: a few small findings are answered at low effort, a failed answer or a high finding at the normal one; who had nothing to say does not look again', () => {
@@ -1349,6 +1400,57 @@ test('gsdt-plan --replan: a few small findings are answered at low effort, a fai
   const v = reviewedTwo(), q = v.run(['2', '--replan'], [mend(), { readers: { rules: [found('rules', 'ten is left out')] } }, more], LATER);
   assert.equal(q.rc, 0, q.err + q.out);
   assert.deepEqual(q.calls.map(effort), ['', '']);
+});
+
+test('gsdt-plan --replan: an answer that fits only in part is not taken at all; sent again, it must be whole', () => {
+  const bad = mend({ changes: [{ task: '1.1', edits: [{ field: 'action', old: 'words that are not there', new: 'x' }], done: ['half of it'] }] });
+  const w = reviewedTwo(), r = w.run(['2', '--replan'], [bad, { out: rev({}) }, mend(), noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[1].stdin, /not there[\s\S]*Nothing of your last answer was taken/);
+  assert.match(r.calls[2].stdin, /finding F1 has no answer/);
+  assert.doesNotMatch(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /half of it/);
+});
+
+test('gsdt-plan --replan: kept data that was edited, or an agreement that says something else now: the whole plan is made again', () => {
+  const whole = (w: World, why: string): void => {
+    const r = w.run(['2', '--replan'], [{ out: good({ answers: [{ finding: 'F1', real: true, how: 'EX-2 tests zero', task: '1.1' }] }) }, noFinding], LATER);
+    assert.equal(r.rc, 0, r.err + r.out);
+    assert.match(r.calls[0].stdin, /return the whole new plan/, why);
+  };
+  const w = reviewedTwo(), at = path.resolve(w.wt, sh(w.wt, 'git', ['rev-parse', '--git-common-dir']).trim(), 'gsdt-plan/02-plan.json');
+  writeFileSync(at, readFileSync(at, 'utf8').replace('Write down in the readme', 'Write nothing in the readme'));
+  whole(w, 'edited data');
+  const v = reviewedTwo(), spec = path.join(v.pd, '02-SPEC.md');
+  writeFileSync(spec, `${readFileSync(spec, 'utf8')}\nThe price is never below 1.\n`);
+  sh(v.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'spec'], { cwd: v.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2029-12-31T00:00:00Z' } });
+  whole(v, 'another spec');
+});
+
+test('gsdt-plan --replan: a review that found nothing is noted in the plan, and the flow moves on', () => {
+  const w = reviewedTwo(), file = path.join(w.pd, '02-REVIEWS.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('- **HIGH**: zero is not tested', 'No findings.'));
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review 2'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T10:00:00Z' } });
+  const r = w.run(['2', '--replan'], [{ out: rev({}) }], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /### Round 1 — [0-9a-f]{7,}\n\nThe review found nothing to change/);
+});
+
+test('gsdt-plan --replan: a plan file that changes while Claude works is not written over', async () => {
+  const w = reviewedTwo(), file = path.join(w.pd, '02-01-PLAN.md');
+  const run = w.start(['2', '--replan'], [{ ...mend(), wait: 1500 }, noFinding]);
+  while (!existsSync(path.join(w.stub, 'call-planner-1.json'))) await new Promise((ok) => setTimeout(ok, 30));
+  appendFileSync(file, '\nby hand\n');
+  assert.equal(await run.code, 1);
+  assert.match(readFileSync(file, 'utf8'), /by hand\n$/);
+});
+
+test('gsdt-plan --replan: a reader that did the other one\'s job has not looked: it is asked again', () => {
+  const wrong = { session: 'tests-1', cost: 0.1, out: { promises: [{ promise: 'x', rests_on: 'y', wrong_when: 'z', effects: [] }], proofs: [], findings: [] } };
+  const w = reviewedTwo(), r = w.run(['2', '--replan'], [mend(), { readers: { tests: [wrong] } }], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.readers.tests.length, 2);
 });
 
 // the plan that the code of v0.45.0 wrote for reviewedTwo()'s answers: it kept no data, and its layout was another

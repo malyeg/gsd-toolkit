@@ -513,7 +513,7 @@ export function arrange(d: PlanData): { data: PlanData; ordered: string[] } {
     for (let j = 1; j < data.plans.length && !hit; j++) {
       for (let i = 0; i < j && !hit; i++) {
         const a = data.plans[i] as OnePlan, b = data.plans[j] as OnePlan;
-        if (a.wave === 0 || a.wave !== b.wave || a.id === b.id) continue;
+        if (a.wave === 0 || a.wave !== b.wave || a.id === b.id || b.depends_on.includes(a.id)) continue; // named already: two plans have one id, checkPlan says so
         const f = changed(a).find((x) => changed(b).includes(x));
         if (f === undefined) continue;
         b.depends_on.push(a.id);
@@ -540,12 +540,23 @@ function changeTask(t: PlanTask, c: TaskChange, shape: string[]): PlanTask {
     if (e.old.trim() === '') { n[e.field] = `${was}\n${e.new}`.trim(); continue; }
     // the same words with other spaces or line ends are the same words
     const re = new RegExp(e.old.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'), 'g');
-    const hits = [...was.matchAll(re)];
+    const hits: RegExpExecArray[] = [];
+    // from one letter further on: two places may lie over each other
+    for (let m = re.exec(was); m !== null; m = re.exec(was)) { hits.push(m); re.lastIndex = m.index + 1; }
     const short = flat(e.old).slice(0, 80);
     if (hits.length !== 1) shape.push(`task ${t.id}: the change of ${e.field}: "${short}" is ${hits.length === 0 ? 'not there' : 'there more than once: take more of the words around it'}`);
     else n[e.field] = (was.slice(0, hits[0]?.index) + e.new.trim() + was.slice((hits[0]?.index ?? 0) + (hits[0]?.[0].length ?? 0))).trim();
   }
+  // several entries with one name (two proofs of one test): one cannot stand for all of them
+  const several = (k: string, name: string, sent: number): boolean => {
+    const n0 = ((t as unknown as Record<string, unknown[]>)[k] ?? []).filter((y) => entryName(y) === name).length;
+    if (n0 < 2 || sent >= n0) return false;
+    shape.push(`task ${t.id}: ${n0} entries of ${k} are named "${name.slice(0, 80)}": send all ${n0} of them as they must be, or drop the name ${n0} times`);
+    return true;
+  };
   for (const x of c.drop) {
+    if (several(x.field, x.name, c.drop.filter((y) => y.field === x.field && y.name === x.name).length)) continue;
+    if (c.drop.findIndex((y) => y.field === x.field && y.name === x.name) !== c.drop.indexOf(x)) continue;
     const k = lists.find((l) => l === x.field);
     const kept = k === undefined ? [] : (n[k] as unknown[]).filter((y) => entryName(y) !== x.name);
     if (k === undefined || kept.length === (n[k] as unknown[]).length) shape.push(`task ${t.id}: drop: ${x.field} has no "${x.name.slice(0, 80)}"`);
@@ -560,6 +571,7 @@ function changeTask(t: PlanTask, c: TaskChange, shape: string[]): PlanTask {
       return was === undefined ? h : { ...h, cases: [...was.cases.map((q) => h.cases.find((y) => y.case === q.case) ?? q), ...h.cases.filter((q) => !was.cases.some((y) => y.case === q.case))] };
     });
     const key = (x: unknown): string => (k === 'hard' ? `${(x as Hard).kind} ` : '') + entryName(x);
+    if (k !== 'hard' && add.some((x) => several(k, entryName(x), add.filter((y) => entryName(y) === entryName(x)).length))) continue;
     const fresh = new Set(add.map(key)), done = new Set<string>();
     (n as Record<string, unknown>)[k] = [...old.flatMap((x) => {
       if (!fresh.has(key(x))) return [x];
@@ -571,13 +583,19 @@ function changeTask(t: PlanTask, c: TaskChange, shape: string[]): PlanTask {
   return n;
 }
 
-/** A revision over the plan it revises: plans, single tasks and risks by id; an empty list = unchanged. */
-export function mergePlan(prev: PlanData, rev0: PlanData): PlanData {
+/**
+ * A revision over the plan it revises: plans, single tasks and risks by id; an empty list = unchanged.
+ * `small`: a replan of a kept plan, where nothing may go away that is not named.
+ */
+export function mergePlan(prev: PlanData, rev0: PlanData, small = false): PlanData {
   const rev = normal(rev0);
   const over = <T>(a: T[], b: T[], key: (x: T) => string): T[] => [...a.map((x) => b.find((y) => key(y) === key(x)) ?? x), ...b.filter((y) => !a.some((x) => key(x) === key(y)))];
   const drop = new Set(rev.drop_plans ?? []);
   const plans = over(prev.plans, rev.plans, (p) => p.id).filter((p) => !drop.has(p.id) || rev.plans.some((x) => x.id === p.id)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const shape = [...(rev.shape ?? [])];
+  if (small) for (const p of rev.plans) for (const t of prev.plans.find((x) => x.id === p.id)?.tasks ?? []) {
+    if (!rev.plans.some((x) => x.tasks.some((y) => y.id === t.id)) && !(rev.drop_tasks ?? []).includes(t.id)) shape.push(`plan ${p.id} is sent again without task ${t.id}: send all its tasks, or name it in drop_tasks`);
+  }
   const num = (t: PlanTask): number => Number(t.id.split('.')[1] ?? 0);
   for (const id of rev.drop_tasks ?? []) if (!(rev.tasks ?? []).some((t) => t.id === id)) for (const [i, p] of plans.entries()) plans[i] = { ...p, tasks: p.tasks.filter((t) => t.id !== id) };
   for (const t of rev.tasks ?? []) {
@@ -618,8 +636,9 @@ export function mergePlan(prev: PlanData, rev0: PlanData): PlanData {
 /**
  * What a revision changed, as data for a reader who knows the plan before it: a changed text whole, of a
  * list only the new entries, what went away by name. '' = nothing (the answers alone do not count).
+ * `small` (a replan of a kept plan): also what went away beside another entry of the same name, and a new plan's whole frame.
  */
-export function changedText(before: PlanData, after: PlanData): string {
+export function changedText(before: PlanData, after: PlanData, small = false): string {
   const out: string[] = [];
   const j = (x: unknown): string => JSON.stringify(x);
   const name = (x: unknown): string => {
@@ -635,7 +654,8 @@ export function changedText(before: PlanData, after: PlanData): string {
         continue;
       }
       const old = new Set(was.map(j)), now = new Set(v.map(j)), names = new Set(v.map(name));
-      const add = v.filter((x) => !old.has(j(x))), gone = was.filter((x) => !now.has(j(x)) && !names.has(name(x)));
+      const add = v.filter((x) => !old.has(j(x))), count = (xs: unknown[], n: string): number => xs.filter((x) => name(x) === n).length;
+      const gone = was.filter((x) => !now.has(j(x)) && (!names.has(name(x)) || (small && count(v, name(x)) < count(was, name(x)))));
       if (add.length > 0) out.push(`${at}, ${k}, new or changed:\n${add.map((x) => `  - ${typeof x === 'string' ? x : j(x)}`).join('\n')}`);
       if (gone.length > 0) out.push(`${at}, ${k}, went away: ${gone.map(name).join('; ')}`);
     }
@@ -643,7 +663,7 @@ export function changedText(before: PlanData, after: PlanData): string {
   const tasks = (d: PlanData): PlanTask[] => d.plans.flatMap((p) => p.tasks);
   for (const p of after.plans) {
     const was = before.plans.find((x) => x.id === p.id);
-    if (was === undefined) out.push(`Plan ${p.id} is new: ${p.title}. ${p.objective}`);
+    if (was === undefined) out.push(small ? `Plan ${p.id} is new: ${j({ ...p, tasks: undefined })}` : `Plan ${p.id} is new: ${p.title}. ${p.objective}`);
     else diff(`Plan ${p.id}`, was, p, ['tasks', 'wave']);
   }
   for (const t of tasks(after)) {
@@ -657,6 +677,10 @@ export function changedText(before: PlanData, after: PlanData): string {
   return out.join('\n');
 }
 
+/** the same plan? The answers alone do not count. */
+export const samePlan = (a: PlanData, b: PlanData): boolean => JSON.stringify({ ...a, answers: 0 }) === JSON.stringify({ ...b, answers: 0 });
+
+const KEYWORD = /^(async|class|const|data|def|enum|export|fn|func|function|interface|let|new|public|static|struct|table|the|type|var)$/i;
 /** Which tasks a revision changed, which others use something a changed one makes or alters, and which are the same. */
 export function usesChanged(before: PlanData, after: PlanData): { changed: string[]; uses: string[]; same: string[] } {
   const tasks = (d: PlanData): PlanTask[] => d.plans.flatMap((p) => p.tasks);
@@ -666,8 +690,9 @@ export function usesChanged(before: PlanData, after: PlanData): { changed: strin
   // what they were counts too: a file or a name that went away was perhaps in use
   const touched = [...diff, ...gone, ...tasks(before).filter((t) => diff.some((x) => x.id === t.id))];
   const files = new Set(touched.flatMap((t) => t.files.map((f) => f.path)));
-  const names = [...new Set(touched.flatMap((t) => [...t.creates.map((c) => /[\w$.-]*[A-Za-z_$][\w$-]*/.exec(c)?.[0] ?? ''), ...t.proves.map((q) => q.by)]))].filter((x) => x.length > 2);
-  const uses = tasks(after).filter((t) => !diff.includes(t) && (t.files.some((f) => files.has(f.path)) || t.read_first.some((f) => files.has(f)) || names.some((x) => new RegExp(`(?<![\\w$])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`).test(JSON.stringify(t)))));
+  const names = [...new Set(touched.flatMap((t) => [...t.creates.map((c) => (c.match(/[\w$.-]*[A-Za-z_$][\w$-]*/g) ?? []).find((x) => !KEYWORD.test(x)) ?? ''), ...t.proves.map((q) => q.by)]))].filter((x) => x.length > 2);
+  const waits = new Set(after.plans.filter((p) => p.depends_on.some((x) => after.plans.find((q) => q.id === x)?.tasks.some((t) => diff.includes(t)))).flatMap((p) => p.tasks.map((t) => t.id)));
+  const uses = tasks(after).filter((t) => !diff.includes(t) && (waits.has(t.id) || t.files.some((f) => files.has(f.path)) || t.read_first.some((f) => files.has(f)) || names.some((x) => new RegExp(`(?<![\\w$])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`).test(JSON.stringify(t)))));
   return { changed: diff.map((t) => t.id), uses: uses.map((t) => t.id), same: tasks(after).filter((t) => !diff.includes(t) && !uses.includes(t)).map((t) => t.id) };
 }
 
@@ -684,18 +709,18 @@ export function taskRisk(d: PlanData, id: string): string {
   if (th !== undefined) return `a threat (${th.component})`;
   if (t === undefined) return '';
   if (t.hard.some((h) => h.kind === 'write')) return 'it changes stored data';
-  const word = RISK.exec(JSON.stringify([t.name, t.action, t.test_first, t.files, t.proves, t.done]))?.[0];
+  const word = RISK.exec(JSON.stringify(t))?.[0];
   return word === undefined ? '' : `the word "${word}"`;
 }
 /**
- * Who looks at what the answers of a replan changed: the readers whose findings changed a task, whatever they called them; the
+ * Who looks at what the answers of a replan changed: the readers with a real finding, whatever they called it; the
  * reader of rules (the cheap one: answers have made a rule smaller before); and, whoever raised the finding,
  * the reader of promises when a changed task has risk in it (an answer has opened a privacy hole again).
  */
 export function secondLook(found: (Finding & { reader: Reader })[], answers: Answer[], before: PlanData, after: PlanData): Reader[] {
-  if (changedText(before, after) === '') return [];
+  if (samePlan(before, after)) return [];
   const ids = usesChanged(before, after).changed;
-  const loud = (k: Reader): boolean => found.some((f) => f.reader === k && answers.some((a) => a.finding === f.id && a.real && (ids.includes(a.task) || (before.plans.some((p) => p.tasks.some((t) => t.id === a.task)) && !after.plans.some((p) => p.tasks.some((t) => t.id === a.task))))));
+  const loud = (k: Reader): boolean => found.some((f) => f.reader === k && answers.some((a) => a.finding === f.id && a.real));
   const other = JSON.stringify([before.risks, before.threats]) !== JSON.stringify([after.risks, after.threats]) || before.plans.flatMap((p) => p.tasks).some((t) => !after.plans.flatMap((p) => p.tasks).some((x) => x.id === t.id));
   const risky = other || ids.some((id) => taskRisk(before, id) !== '' || taskRisk(after, id) !== '');
   return READER_ORDER.filter((k) => k === 'rules' || loud(k) || (k === 'promises' && risky));
@@ -976,13 +1001,16 @@ function renderLedger(d: PlanData, p: OnePlan, meta: RenderMeta, file: string): 
   const old = meta.oldLedgers[file] ?? '';
   if (meta.ledger === null) return old;
   const mine = meta.ledger.findings.map((f) => ({ f, a: d.answers.find((x) => x.finding === f.id) })).filter((x) => x.a !== undefined && planOf(d, x.a.task) === p.id) as { f: Finding; a: Answer }[];
-  if (mine.length === 0) return old;
+  // a review that found nothing is said once: else the plans stay older than the review, and the flow asks for a replan for ever
+  const none = meta.ledger.findings.length === 0 && p.id === d.plans[0]?.id;
+  if (mine.length === 0 && !none) return old;
   const round = 1 + Math.max(0, ...[...old.matchAll(/^### Round (\d+)/gm)].map((m) => Number(m[1])));
   const short = (f: Finding): string => `${f.id}: ${f.text.length > 220 ? `${f.text.slice(0, 220)}…` : f.text}`;
   const no = (f: Finding): string => meta.ledger?.owner?.find((o) => o.declined && o.finding === f.id)?.words ?? '';
   const yes = mine.filter((x) => x.a.real), noes = mine.filter((x) => !x.a.real);
   return [
     old === '' ? '## Review Dispositions Ledger' : old.trimEnd(), '', `### Round ${round} — ${meta.ledger.sha}`,
+    ...(none ? ['', 'The review found nothing to change.'] : []),
     ...(yes.length > 0 ? ['', '### Review Feedback Addressed', table(['Concern', 'Severity', 'How Addressed'], yes.map((x) => [short(x.f), x.f.severity || 'not rated', `${taskWords(x.a.task)}: ${x.a.how}`]))] : []),
     ...(noes.length > 0 ? ['', '### Review Feedback Deferred', table(['Concern', 'Reason'], noes.map((x) => [short(x.f), no(x.f) !== '' ? `Owner: ${no(x.f)}` : x.a.how]))] : []),
   ].join('\n');
@@ -996,8 +1024,9 @@ function whereIds(items: Item[], meta: RenderMeta): string[] {
     ...(nth.length > 0 ? [`${nth.map(([a, , t]) => `${a}#n is line n of ${t}`).join(', ')} in ${meta.P}-SPEC.md (dismissed lines do not count)`] : []),
     ...(items.some((i) => i.id.startsWith('SC#')) ? ['SC#n is success criterion n of the phase in ROADMAP.md'] : []),
     ...(has('screen') ? [`UI#n is a line at the top of this file, from ${meta.P}-UI-SPEC.md`] : []),
+    ...(has('requirement') ? ['a requirement by its name is in .planning/REQUIREMENTS.md'] : []),
     ...(has('example') ? [`EX-n is in ${meta.P}-SPEC.md, its values are asserted exactly`] : []),
-    ...(has('walk') ? [`T-n is a walk in ${meta.P}-LAYOUT.md`] : []),
+    ...(has('walk') ? [`T1, T2, … are walks in ${meta.P}-LAYOUT.md`] : []),
   ];
   return out.length > 0 ? [`${out.join('. ')}.`, ''] : [];
 }
@@ -1008,8 +1037,8 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
   const threats = threatIds(d, meta.P);
   d.plans.forEach((p, pi) => {
     const file = `${meta.P}-${p.id}-PLAN.md`;
-    const proofs = p.tasks.flatMap((t) => t.proves.flatMap((q) => q.ids.map((id) => ({ id, by: q.by, task: t.id }))));
-    const mine = items.filter((i) => proofs.some((x) => x.id === i.id));
+    const proofs = new Set(p.tasks.flatMap((t) => t.proves.flatMap((q) => q.ids)));
+    const mine = items.filter((i) => proofs.has(i.id));
     const files = new Map<string, PlanFile>();
     for (const t of p.tasks) for (const f of t.files) files.set(f.path, { ...f, change: files.get(f.path)?.change === 'create' && f.change === 'modify' ? 'create' : f.change, what: [files.get(f.path)?.what ?? '', f.what].filter((x, i, a) => x !== '' && a.indexOf(x) === i).join('; ') });
     const kept = [...files.values()].filter((f) => f.change !== 'delete'), deleted = [...files.values()].filter((f) => f.change === 'delete');
@@ -1023,7 +1052,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     for (const t of p.truths) L.push(`    - ${yq(t)}`);
     for (const i of mine) if (i.kind === 'decision') L.push(`    - ${yq(`${i.id}: ${i.text}`)}`);
     for (const i of mine) if ((i.kind === 'screen' || i.kind === 'edge') && !i.backstop && !i.open) L.push(`    - ${yq(`${i.id}: ${i.text}`)}`);
-    for (const i of mine) if (i.backstop) L.push(`    - statement: ${yq(i.text)}`, '      verification: backstop');
+    for (const i of mine) if (i.backstop) L.push(`    - statement: ${yq(i.kind === 'screen' ? `${i.id}: ${i.text}` : i.text)}`, '      verification: backstop');
     if (kept.length > 0) L.push('  artifacts:');
     for (const f of kept) L.push(`    - path: ${yword(f.path)}`, `      provides: ${yq(f.what === '' ? p.title : f.what)}`);
     if (p.links.length > 0) L.push('  key_links:');
@@ -1047,7 +1076,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
       }
       const tdd = meta.tdd && t.test_first !== '' && !/^none\b/i.test(t.test_first);
       const own = t.files.filter((f) => f.change !== 'create').map((f) => f.path);
-      L.push(`<task type="${isTracer(i) ? 'tracer' : 'auto'}"${tdd ? ' tdd="true"' : ''}>`, `  <name>Task ${i + 1}: ${line(t.name)}</name>`, `  <files>${t.files.map((f) => f.path).join(', ')}</files>`,
+      L.push(`<task type="${isTracer(i) ? 'tracer' : 'auto'}"${tdd ? ' tdd="true"' : ''}>`, `  <name>Task ${t.id.split('.')[1] ?? i + 1}: ${line(t.name)}</name>`, `  <files>${t.files.map((f) => f.path).join(', ')}</files>`,
         `  <read_first>${[...new Set([...own, ...t.read_first])].join(', ') || meta.context[0]}</read_first>`);
       if (tdd) L.push(`  <behavior>Write these tests first and see them fail for this reason: ${prose(t.test_first)}</behavior>`);
       L.push(`  <action>${prose(t.action)}</action>`, '  <verify>');
@@ -1066,7 +1095,9 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     if (hard.length > 0) L.push('## Hard cases', '', ...hard.map((h) => {
       const said = new Map<string, string[]>();
       for (const k of h.cases) {
-        const at = every.filter((x) => x.q.by === k.by).map((x) => x.id).join(', ');
+        // another plan has a proof of that name too: the name, not only the one here
+        const other = d.plans.some((x) => x.id !== p.id && x.tasks.some((t) => t.proves.some((q) => q.by === k.by)));
+        const at = other ? '' : every.filter((x) => x.q.by === k.by).map((x) => x.id).join(', ');
         // a proof of another plan has no id here: its name
         const key = k.by !== '' ? `${at || k.by} for ` : `:${k.why}`;
         said.set(key, [...(said.get(key) ?? []), k.case]);
@@ -1091,7 +1122,8 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
         ]), '</threat_model>', '');
     }
     L.push('<verification>', ...[...new Set(p.tasks.flatMap((t) => t.checks.map((k) => k.command)))].map((x) => `- \`${x}\``), ...(handAt < 0 ? hand.map((h) => `- By hand, at the end of the phase: ${line(h)}`) : []), '</verification>', '');
-    L.push('<success_criteria>', '- Every truth and prohibition at the top of this file holds, and every check passes.', '</success_criteria>', '', '<output>', `Create \`.planning/phases/${meta.dir}/${meta.P}-${p.id}-SUMMARY.md\` when done.`, '</output>', '');
+    L.push('<success_criteria>', '- Every truth and prohibition at the top of this file holds, and every check passes.', ...p.truths.filter((t) => t.includes('"')).map((t) => `- Exactly: ${line(t)}`), // the header turns " into '
+      '</success_criteria>', '', '<output>', `Create \`.planning/phases/${meta.dir}/${meta.P}-${p.id}-SUMMARY.md\` when done.`, '</output>', '');
     out.set(file, L.join('\n'));
   });
   return out;
@@ -1249,12 +1281,12 @@ export const answerEffort = (found: { severity: string }[]): string => (found.le
 const WHOLE = `Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest. A list of threats, assumptions, packages, out_of_scope or screen_changes that is not empty replaces the whole list; a screen change is taken back by its entry with an empty now.`;
 const WHOLE_ANSWER = `Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest. A list of threats, assumptions, packages, out_of_scope or screen_changes that is not empty replaces the whole list: return it with what stays.`;
 /** how a replan of a kept plan is revised: only the changes */
-const REVISE = `Return only what changes. Small changes of a task go in \`changes\`: in \`edits\` the old words and the new ones, and in its lists only the entries that are new or different. Never send a task again whole because of a few words; \`tasks\` is for new tasks. The title, objective, truths or links of a plan: \`plan_changes\`. \`plans\` is for a new plan. Changed or new risks alone; what goes away in \`drop\`, \`drop_tasks\` or \`drop_plans\`; empty lists for the rest. A list of threats, assumptions, packages, out_of_scope or screen_changes that is not empty replaces the whole list: return it with what stays; a screen change is taken back by its entry with an empty now.`;
+const REVISE = `Return only what changes. Small changes of a task go in \`changes\`: in \`edits\` the old words and the new ones, and in its lists only the entries that are new or different. Never send a task again whole because of a few words; \`tasks\` is for new tasks. The title, objective, truths or links of a plan: \`plan_changes\`. \`plans\` is for a new plan, or for one whose depends_on changes or whose last link goes away: then whole, with all its tasks. Changed or new risks alone; what goes away in \`drop\`, \`drop_tasks\` or \`drop_plans\`; empty lists for the rest. A list of threats, assumptions, packages, out_of_scope or screen_changes that is not empty replaces the whole list: return it with what stays; a screen change is taken back by its entry with an empty now.`;
 
 /** The plan files as the readers read them: without the parts that only tell the builder which files to load. */
 export const forCritic = (files: Map<string, string>): string => [...files].map(([f, t]) => `===== ${f} =====\n${t.replace(/<(execution_context|context)>\n[\s\S]*?<\/\1>\n+/g, '')}`).join('\n');
 
-const SECRET = /(^|\/)\.env|secret|credential|passw|\.(pem|key|p12|pfx)$|(^|\/)(id_[a-z0-9]+|\.npmrc|\.netrc)$/i;
+const SECRET = /(^|\/)\.env|\.env(\.|$)|(^|\/)\.(pypirc|yarnrc|mcp\.json|git-credentials|htpasswd|dockercfg)|settings\.local|secret|credential|passw|\.(pem|key|p12|pfx)$|(^|\/)(id_[a-z0-9]+|\.npmrc|\.netrc)$/i;
 /**
  * The agreement and the code that the plan names, whole and with line numbers, for the start that the readers
  * share. Only tracked text files of the repo, never a link or a file named like a secret; past the limit
@@ -1331,11 +1363,11 @@ ${o.replan?.data ? `\nThe plan as it is now:\n${JSON.stringify({ ...o.replan.dat
 }
 
 /** `small`: a replan of a kept plan, which sends only small changes */
-export function fixPrompt(problems: string[], small = false): string {
+export function fixPrompt(problems: string[], small = false, untaken = false): string {
   return `A program checked the plan. Fix these problems, looking at the code again where needed. ${small ? REVISE : WHOLE}
 
 ${bullets(problems)}
-`;
+${untaken ? '\nNothing of your last answer was taken: send all of it again, put right.\n' : ''}`;
 }
 
 /** the first look: the whole plan */

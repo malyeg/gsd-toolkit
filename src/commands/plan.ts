@@ -14,7 +14,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CHANGE_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, changeForm, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
+import { CHANGE_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, changeForm, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
@@ -35,14 +35,16 @@ Code runs the steps; the AI does small bounded jobs with short prompts:
   3. code checks it: every id is proved, every path is real, the order works,
      every task has a check, every risk is handled; problems go back to the
      same session, at most twice
-  4. a fresh Claude looks for what would break; its findings go back once
+  4. three fresh readers look for what would break; their findings go back once,
+     and they look once more at what the answers changed
   5. code writes the PLAN.md files, ROADMAP.md and STATE.md and commits them
      as gsd-core does. All of it or nothing.
 
 Usage:
   gsdt-plan <N> [options]
 
-  --model <m>       the model for every run (default: what your Claude uses)
+  --model <m>       the model for every run but the reader of the rules, which is
+                    always Sonnet (default: what your Claude uses)
   --replan          fold in <P>-REVIEWS.md: the current plans + its findings;
                     each finding's answer goes into <P>-FINDINGS.md
                     Only what the findings change is written again when the last
@@ -139,18 +141,21 @@ type Inputs = {
   planNames: string[]; findings: Finding[]; meta: RenderMeta; ctx: PlanCtx; files: string[]; prompt: string;
   /** a replan: the plan as data, when it was kept */
   prev: PlanData | null;
+  /** what the plan rests on, as a hash: the ids with their texts, the phase's documents */
+  basis: string;
 };
 const PLAN_RE = (P: string): RegExp => new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
 
 /** where the last plan is kept as data: a replan changes that, and does not write the whole plan again */
 const keptFile = (top: string, P: string): string => path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-plan.json`);
 const hashOf = (t: string): string => createHash('sha256').update(lf(t)).digest('hex');
-/** The kept plan, only when the plan files are byte for byte the ones it wrote; else null, and the plan is made whole. */
-function keptPlan(top: string, pd: string, P: string, now: string[]): PlanData | null {
+/** The kept plan, only when nobody edited it, the plan files are byte for byte the ones it wrote, and the agreement (`basis`) says what it said then; else null, and the plan is made whole. */
+function keptPlan(top: string, pd: string, P: string, now: string[], basis: string): PlanData | null {
   try {
-    const k = JSON.parse(readFileSync(keptFile(top, P), 'utf8')) as { schema?: number; files?: Record<string, string>; data?: PlanData };
+    const k = JSON.parse(readFileSync(keptFile(top, P), 'utf8')) as { schema?: number; files?: Record<string, string>; basis?: string; data?: PlanData; sum?: string };
     const names = Object.keys(k.files ?? {}).sort();
     if (k.schema !== 1 || k.data === undefined || names.length === 0 || names.join() !== [...now].sort().join()) return null;
+    if (k.basis !== basis || k.sum !== hashOf(JSON.stringify([k.files, k.basis, k.data]))) return null;
     if (names.some((f) => hashOf(readText(`${pd}/${f}`)) !== k.files?.[f])) return null;
     const d = arrange(k.data).data;
     return d.shape === undefined ? { ...d, answers: [] } : null;
@@ -194,7 +199,8 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
     findings = reviewFindings(text('REVIEWS.md'));
     ledger = { sha: lastCommit(top, `${rel}/${P}-REVIEWS.md`) || 'not committed', findings, owner: a.owner };
   }
-  const prev = a.replan ? keptPlan(top, pd, P, planNames) : null;
+  const basis = hashOf(JSON.stringify([items, read.filter((f) => f.startsWith('.planning/')).map((f) => [f, lf(readText(`${top}/${f}`))])]));
+  const prev = a.replan ? keptPlan(top, pd, P, planNames, basis) : null;
   const tdd = workflowFlag(top, 'tdd_mode') === 'true';
   const agreed = uiAgreeState(top, pd, P) === 'ok' ? fileKey(`${pd}/${P}-UI-AGREED.md`, 'spec') : '';
   const security = workflowFlag(top, 'security_enforcement') !== 'false';
@@ -205,7 +211,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
     replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, findings, owner: a.owner, data: prev } : null,
   });
   return {
-    prev,
+    prev, basis,
     place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
     meta: {
       P, dir, phaseTitle: title, core: `~/.${agent}/gsd-core`, tdd, security, context,
@@ -441,6 +447,7 @@ async function plan(a: Args): Promise<number> {
   };
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
+  process.on('SIGHUP', onSignal);
 
   const start = (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'model' | 'system' | 'effort' | 'onBegin'>): ReturnType<typeof askClaude> => {
     let mine: (() => void) | null = null;
@@ -462,7 +469,7 @@ async function plan(a: Args): Promise<number> {
   };
 
   /** a replan of a kept plan: the file with the start that all readers share */
-  let startFile = '', startDir = '';
+  let startFile = '', startDir = '', over = false;
   /** each reader's session, to go on in the second look */
   const sessions: Partial<Record<Reader, { id: string; seen: Seen | null }>> = {};
   /**
@@ -483,7 +490,7 @@ async function plan(a: Args): Promise<number> {
         let t: NodeJS.Timeout | undefined;
         await Promise.race([begun, new Promise<void>((ok) => { t = setTimeout(ok, Number(process.env.GSDT_PLAN_SIGN_MS) || 60_000); })]);
         clearTimeout(t);
-        if (dead !== '') return [];
+        if (dead !== '' || over) return [];
       }
       for (const attempt of [1, 2] as const) {
         const s = nr === 2 ? sessions[kind] : undefined;
@@ -491,6 +498,8 @@ async function plan(a: Args): Promise<number> {
         if (kind === 'promises') begin(); // ended without a sign: nobody waits for it
         const data = r.data as Json | null;
         Object.assign(r.run, { reader: kind, look: nr, attempt });
+        const its = READERS[kind].list, other = its === 'proofs' ? 'promises' : 'proofs';
+        if (data !== null && small && Array.isArray(data[other]) && (data[other] as unknown[]).length > 0 && !((data[its] as unknown[] | undefined)?.length)) Object.assign(r.run, { result: 'error', reason: `the reader of ${kind} did the job of another one` });
         if (data !== null && !Array.isArray(data.findings)) Object.assign(r.run, { result: 'error', reason: 'the answer has no list of findings' });
         record.runs.push(r.run);
         save();
@@ -526,6 +535,8 @@ async function plan(a: Args): Promise<number> {
     say(`Phase ${n}: ${inp.title} — ${inp.items.length} ids to prove${a.replan ? `, ${inp.findings.length} review finding(s)` : ''}`);
     // a plan that is made whole goes the way of 0.45.0; only a replan of a kept plan sends and reads just what changes
     const prev = inp.prev;
+    const standing = (): string => readdirSync(pd).filter((f) => PLAN_RE(P).test(f) || f === `${P}-REVIEWS.md`).sort().map((f) => `${f} ${hashOf(readText(`${pd}/${f}`))}`).join('\n');
+    const was = standing();
     let session = '';
     let seen: Seen | null = null;
     const named = new Set<string>();
@@ -538,9 +549,10 @@ async function plan(a: Args): Promise<number> {
       return { data: r.data as PlanData, run: r.run };
     };
     /** the checks; what is wrong goes back to the same session, at most TRIES times */
-    const settle = async (first: PlanData, run0: AiRun): Promise<{ data: PlanData; files: Map<string, string> }> => {
+    const settle = async (first: PlanData, run0: AiRun, before: PlanData | null = null): Promise<{ data: PlanData; files: Map<string, string> }> => {
       let raw = first;
       let run = run0;
+      let base = before; // a replan: the plan under the last revision
       for (let tries = 0; ; tries++) {
         const { data, ordered } = arrange(raw);
         record.ordered = ordered;
@@ -557,8 +569,10 @@ async function plan(a: Args): Promise<number> {
         const listed = problems.map((x) => `  - ${x}`).join('\n');
         if (tries === TRIES) fail(`the plan still fails the checks after ${TRIES} tries:\n${listed}`);
         if (session === '') fail(`the plan fails the checks and Claude named no session to go back to:\n${listed}`);
-        const fixed = await turn('fix', fixPrompt(problems, prev !== null));
-        raw = mergePlan(data, fixed.data);
+        const fixed = await turn('fix', fixPrompt(problems, prev !== null, prev !== null && data.shape !== undefined));
+        // a small change that does not fit is not taken in part: the next one goes over the plan before it
+        if (prev === null || data.shape === undefined) base = data;
+        raw = mergePlan(base ?? data, fixed.data, prev !== null);
         run = fixed.run;
       }
     };
@@ -566,7 +580,7 @@ async function plan(a: Args): Promise<number> {
     if (a.replan) say(prev === null ? '  the last plan is not kept as data here: the whole plan is made again' : '  only what the review changes is written again');
     if (prev !== null) Object.assign(inp.ctx, { before: prev, fresh: inp.findings.map((f) => f.id) });
     const first = await turn('planner', inp.prompt);
-    let done = await settle(prev === null ? first.data : mergePlan(prev, first.data), first.run);
+    let done = await settle(prev === null ? first.data : mergePlan(prev, first.data, true), first.run, prev);
 
     /** the findings of one look go to the planner in one turn; the plan before it says whether a real one changed it */
     const answer = async (found: Finding[]): Promise<void> => {
@@ -575,7 +589,7 @@ async function plan(a: Args): Promise<number> {
       inp.ctx.ask.push(...ids);
       Object.assign(inp.ctx, { before: done.data, fresh: ids });
       const answered = await turn('answer', answerPrompt(found, prev !== null), prev === null ? '' : answerEffort(found));
-      done = await settle(mergePlan(done.data, answered.data), answered.run);
+      done = await settle(mergePlan(done.data, answered.data, prev !== null), answered.run, done.data);
     };
     const read1 = done;
     const whole = (k: Reader, files: Map<string, string>): string => readerPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: forCritic(files) });
@@ -583,9 +597,9 @@ async function plan(a: Args): Promise<number> {
     const touched = prev === null ? null : usesChanged(prev, read1.data);
     const some = (k: Reader): string => {
       const uses = read1.data.plans.flatMap((p) => p.tasks).filter((t) => touched?.uses.includes(t.id));
-      return changeReaderPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: inp.planNames.map((f) => `${pl.rel(pd)}/${f}`), changed: changedText(prev as PlanData, read1.data), uses: uses.map((t) => JSON.stringify(t)).join('\n'), findings: inp.findings.map((f) => { const x = read1.data.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${f.text}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}`; }).join('\n') });
+      return changeReaderPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: inp.planNames.map((f) => `${pl.rel(pd)}/${f}`), changed: changedText(prev as PlanData, read1.data, true), uses: uses.map((t) => JSON.stringify(t)).join('\n'), findings: inp.findings.map((f) => { const x = read1.data.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${f.text}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}`; }).join('\n') });
     };
-    const idle = prev !== null && changedText(prev, read1.data) === '';
+    const idle = prev !== null && samePlan(prev, read1.data);
     if (idle) say('  the review changed nothing in the plan: no reader is needed');
     else if (touched !== null) {
       const docs = inp.read.filter((f) => f.startsWith('.planning/'));
@@ -596,7 +610,7 @@ async function plan(a: Args): Promise<number> {
     }
     const found = idle ? [] : await look(1, READER_ORDER, (k) => (prev === null ? whole(k, read1.files) : some(k)), inp.findings.length);
     await answer(found);
-    const changed = changedText(read1.data, done.data);
+    const changed = changedText(read1.data, done.data, prev !== null);
     if (changed !== '') {
       const answers = done.data.answers;
       const again = (k: Reader): string => lookPrompt(found.filter((f) => f.reader === k).map((f) => ({ finding: f, answer: answers.find((x) => x.finding === f.id) })), changed);
@@ -629,10 +643,12 @@ async function plan(a: Args): Promise<number> {
       say(`  record: ${recordFile}`);
       return 0;
     }
+    if (standing() !== was) fail('the plan files or the review changed while Claude worked: nothing is written over them; run it again');
     record.commit = land(inp, done.data, done.files, a, gsd);
     try {
       mkdirSync(path.dirname(keptFile(top, P)), { recursive: true });
-      writeFileSync(keptFile(top, P), `${JSON.stringify({ schema: 1, files: Object.fromEntries([...done.files].map(([f, t]) => [f, hashOf(t)])), data: done.data })}\n`);
+const kept = { files: Object.fromEntries([...done.files].map(([f, t]) => [f, hashOf(t)])), basis: inp.basis, data: done.data };
+      writeFileSync(keptFile(top, P), `${JSON.stringify({ schema: 1, ...kept, sum: hashOf(JSON.stringify([kept.files, kept.basis, kept.data])) })}\n`);
     } catch {
       // not kept: the next replan makes the whole plan again
     }
@@ -657,9 +673,12 @@ async function plan(a: Args): Promise<number> {
     err(`✖ gsdt-plan: no plan for phase ${n}: ${e.message}\n  record: ${recordFile}\n`);
     return 1;
   } finally {
+    over = true;
+    for (const k of [...kills]) k(); // a reader that still runs after a failure
     if (startDir !== '') rmSync(startDir, { recursive: true, force: true });
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
+    process.off('SIGHUP', onSignal);
   }
 }
 
