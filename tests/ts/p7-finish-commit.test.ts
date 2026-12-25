@@ -1,0 +1,131 @@
+// gsdt-finish <branch> --commit <sha> --into <base>: the finish of one agreed commit (docs/plan-foreman-part3.md, B).
+// It only refuses more and deletes less, never merges twice, and once the commit is in the base it only tidies.
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+import { fin, git, makeSide, onMain, phase, runStep, tools, write, type Side } from './p7-helpers.ts';
+
+const BR = 'phase-1-catalog';
+type F = { s: Side; w: string; sha: string; base: string; run: (...more: string[]) => { rc: number | null; out: string; err: string }; origin: () => string; merges: () => number; has: (ref: string) => boolean };
+/** `test` = the project's test command: a script beside the repository, so that it is not a change in it */
+function side(t: TestContext, script = 'exit 0'): F {
+  const s = makeSide('new', { conf: 'base = main\ninstall = none\ntest = sh "$STEP_SH"\n' });
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
+  tools(s);
+  const w = phase(s), sha = git(w, 'rev-parse', 'HEAD').trim(), step = path.join(s.root, 'step.sh');
+  write(step, `echo "$PWD" >> "${s.root}/tests-ran"\n${script}\n`);
+  const env = (): Record<string, string> => ({ STEP_SH: step, WT: w, ORIGIN: s.origin, SIDE: s.root, MAIN_R: s.R });
+  const has = (ref: string): boolean => git(s.R, 'for-each-ref', '--format=%(refname)', ref).trim() !== '';
+  const origin = (): string => git(s.R, 'ls-remote', 'origin', 'refs/heads/main').split('\t')[0] as string;
+  const base = origin();
+  return {
+    s, w, sha, base, origin, has,
+    run: (...more) => runStep(s, fin([BR, ...(more.length > 0 ? more : ['--commit', sha, '--into', 'main'])], { env: () => env() })),
+    merges: () => { git(s.R, 'fetch', '-q', 'origin'); return git(s.R, 'rev-list', '--merges', `${base}..origin/main`).trim().split('\n').filter((x) => x !== '').length; },
+  };
+}
+const ran = (f: F): boolean => existsSync(path.join(f.s.root, 'tests-ran'));
+/** what a finish that was killed right after its push leaves: the merge is on origin, the worktree stands on it */
+function pushedAndDied(f: F): void {
+  git(f.w, 'checkout', '-q', '--detach', 'main');
+  git(f.w, 'merge', '-q', '--no-ff', BR, '-m', `Merge ${BR} into main`);
+  git(f.w, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
+}
+
+test('the agreed commit lands like in every finish', (t) => {
+  const f = side(t), r = f.run();
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.equal(f.merges(), 1);
+  assert.ok(!existsSync(f.w) && !f.has(`refs/heads/${BR}`));
+});
+
+test('both flags or none, a whole commit, not with --pr; another base or another commit: nothing happens', (t) => {
+  const f = side(t), other = git(f.s.R, 'rev-parse', 'main').trim();
+  for (const [args, why] of [[['--commit', f.sha], /--commit and --into/], [['--into', 'main'], /--commit and --into/], [['--commit', f.sha.slice(0, 8), '--into', 'main'], /whole commit/],
+    [['--pr', '--commit', f.sha, '--into', 'main'], /--pr/], [['--commit', f.sha, '--into', 'develop'], /the base is 'main'[\s\S]*'develop'/], [['--commit', other, '--into', 'main'], /was agreed/]] as [string[], RegExp][]) {
+    const r = f.run(...args);
+    assert.equal(r.rc, 1, args.join(' ') + r.out);
+    assert.match(r.err, why);
+  }
+  assert.equal(f.origin(), f.base);
+  assert.ok(existsSync(f.w) && !ran(f));
+});
+
+test('the branch moves while the tests run: nothing is merged', (t) => {
+  const f = side(t, `[ -e "$SIDE/once" ] || { : > "$SIDE/once"; git -C "$WT" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m later; }`), r = f.run();
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /was agreed/);
+  assert.equal(f.origin(), f.base);
+});
+
+test('commits of the local base that origin lacks are not pushed along', (t) => {
+  const f = side(t);
+  onMain(f.s, { 'mine.txt': 'not pushed\n' }, { push: false });
+  const r = f.run();
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /1 commit[\s\S]*origin does not have/);
+  assert.equal(f.origin(), f.base);
+});
+
+test('tests that make a commit on the merged tree: nothing is pushed', (t) => {
+  const f = side(t, 'git symbolic-ref -q HEAD > /dev/null || git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m sneaky'), r = f.run();
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /the tests moved/);
+  assert.equal(f.origin(), f.base);
+  assert.equal(git(f.w, 'branch', '--show-current').trim(), BR);
+});
+
+test('the push of an earlier, killed try arrives during this one: one merge, not two', (t) => {
+  // the earlier try's merge is made beside the repository and arrives when the tests of the merged tree run
+  const f = side(t, `git symbolic-ref -q HEAD > /dev/null || [ -e "$SIDE/once" ] || { : > "$SIDE/once"; git clone -q "$ORIGIN" "$SIDE/first"; cd "$SIDE/first"; git fetch -q "$MAIN_R" ${BR}; git -c user.name=t -c user.email=t@example.invalid merge -q --no-ff FETCH_HEAD -m first; git push -q origin HEAD:main; }`);
+  const r = f.run();
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.equal(f.merges(), 1);
+  assert.equal(git(f.s.R, 'log', '-1', '--format=%s', 'origin/main').trim(), 'first');
+  assert.ok(!existsSync(f.w) && !f.has(`refs/heads/${BR}`));
+});
+
+test('landed already, the worktree still on the merge: only the tidying, no tests, no push', (t) => {
+  const f = side(t, 'exit 1');
+  pushedAndDied(f);
+  const at = f.origin(), r = f.run();
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(r.out, /only the tidying/);
+  assert.ok(!ran(f) && !existsSync(f.w) && !f.has(`refs/heads/${BR}`));
+  assert.equal(f.origin(), at);
+  assert.equal(git(f.s.R, 'rev-parse', 'main').trim(), at);
+});
+
+test('landed already, and the worktree is gone: the branch goes too', (t) => {
+  const f = side(t, 'exit 1');
+  pushedAndDied(f);
+  git(f.s.R, 'worktree', 'remove', '--force', f.w);
+  const r = f.run();
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.ok(!f.has(`refs/heads/${BR}`));
+});
+
+test('landed already, and somebody made a commit on the merge in the worktree: it is kept under a name', (t) => {
+  const f = side(t, 'exit 1');
+  pushedAndDied(f);
+  write(path.join(f.w, 'only-copy.txt'), 'x\n');
+  git(f.w, 'add', '.');
+  git(f.w, 'commit', '-q', '-m', 'only copy');
+  const x = git(f.w, 'rev-parse', 'HEAD').trim(), r = f.run();
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(git(f.s.R, 'for-each-ref', '--format=%(objectname)', 'refs/gsdt/interrupted'), new RegExp(x));
+  assert.match(r.err, /refs\/gsdt\/interrupted/);
+});
+
+test('a new file in the worktree while the finish ran: landed, and the worktree is kept; a plain finish removes it as before', (t) => {
+  const note = 'echo mine > "$WT/new-note.txt"', f = side(t, note), r = f.run();
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.equal(f.merges(), 1);
+  assert.equal(readFileSync(path.join(f.w, 'new-note.txt'), 'utf8'), 'mine\n');
+  assert.match(r.err, /new-note\.txt/);
+  assert.ok(f.has(`refs/heads/${BR}`));
+  const g = side(t, note);
+  assert.equal(runStep(g.s, fin([BR], { env: () => ({ STEP_SH: path.join(g.s.root, 'step.sh'), WT: g.w, SIDE: g.s.root }) })).rc, 0);
+  assert.ok(!existsSync(g.w));
+});

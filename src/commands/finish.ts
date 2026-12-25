@@ -102,6 +102,12 @@ EXAMPLES
   gsdt-finish 7 --repo ~/projects/acme/webshop
       Finish a phase of another repo without cd-ing into it first.
 
+ONE AGREED COMMIT
+  gsdt-finish <branch> --commit <sha> --into <base>
+      What gsdt-foreman runs after your yes. It refuses when the branch or the
+      base is another one, and when the local base has commits that origin does
+      not have. In the base already: it only tidies up, and never merges again.
+
 BEHAVIOR
   - If the main checkout was left on another branch, it is switched back to
     the base branch automatically (only when it has no uncommitted changes).
@@ -349,6 +355,8 @@ function run(argv: string[]): number {
   let REPO = '';
   let PR = false;
   let DRAFT = false;
+  let ONLY = '';
+  let INTO = '';
   for (let i = 0; i < argv.length; ) {
     const a = argv[i] as string;
     if (a === '-h' || a === '--help') {
@@ -358,6 +366,12 @@ function run(argv: string[]): number {
     if (a === '--repo') {
       if (argv.length - i < 2) die('--repo needs a value');
       REPO = argv[i + 1] as string;
+      i += 2;
+    } else if (a === '--commit' || a === '--into') {
+      const v = argv[i + 1] ?? '';
+      if (v === '') die(`${a} needs a value`);
+      if (a === '--commit') ONLY = v;
+      else INTO = v;
       i += 2;
     } else if (a === '--pr') {
       PR = true;
@@ -373,6 +387,11 @@ function run(argv: string[]): number {
       i++;
     }
   }
+
+  // the finish of one agreed commit (gsdt-foreman): both flags, or a finish as ever
+  if ((ONLY === '') !== (INTO === '')) die('--commit and --into go together');
+  if (ONLY !== '' && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(ONLY)) die('--commit needs the whole commit (40 characters)');
+  if (ONLY !== '' && PR) die('--commit does not go with --pr');
 
   // ── locate the main checkout ─────────────────────────────────────────────
   if (REPO !== '') {
@@ -396,6 +415,7 @@ function run(argv: string[]): number {
   // ── local lock: serialize gsd commands touching this checkout ────────────
   // Same lock as gsdt-start. The env tells the delegated worker (gsdt-wt-finish) the lock is already held — deliberate that
   // only gsdt-finish sets it, because everything it runs afterwards stays inside this one finish.
+  if (INTO !== '' && INTO !== BASE) die(`the base is '${BASE}' now, and '${INTO}' was agreed`, 'nothing was merged');
   if (!acquireLock(MAIN)) return 1;
   process.env.GSD_LOCK_HELD = '1';
 
@@ -525,7 +545,7 @@ function run(argv: string[]): number {
   // Run from the main checkout so removing the worktree we may be standing in is safe; the toolkit worker does the merge →
   // push → cleanup.
   process.chdir(MAIN);
-  const wrc = inheritSelf('wt-finish', [ID, BASE]);
+  const wrc = inheritSelf('wt-finish', [ID, BASE, ...(ONLY === '' ? [] : [ONLY])]);
   if (wrc !== 0) return wrc;
 
   // Batches skip phase gates and keep the existing size reminder.

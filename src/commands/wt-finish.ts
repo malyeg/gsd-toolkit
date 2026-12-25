@@ -144,6 +144,17 @@ export function main(argv: string[]): number {
   }
 }
 
+const isIn = (repo: string, commit: string, ref: string): boolean => git(repo, ['merge-base', '--is-ancestor', commit, ref]).status === 0;
+const tipOf = (repo: string, ref: string): string => chomp(git(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).stdout);
+/** A worktree that a killed finish left off its branch may hold a commit that nothing else holds: it gets a name. '' = no need. */
+export function keepDetached(dest: string, branch: string): string {
+  const head = tipOf(dest, 'HEAD');
+  if (head === '' || chomp(git(dest, ['branch', '--show-current']).stdout) !== '' || chomp(git(dest, ['for-each-ref', '--count=1', `--contains=${head}`, '--format=%(refname)']).stdout) !== '') return '';
+  const ref = `refs/gsdt/interrupted/${branch}-${head.slice(0, 12)}`;
+  if (git(dest, ['update-ref', ref, head]).status !== 0) fail(`error: ${dest} stands on the commit ${head}, which is on no branch, and it could not be given a name. Nothing was changed.`);
+  return ref;
+}
+
 function run(argv: string[]): number {
   const ID = argv[0] ?? '';
   if (ID === '') {
@@ -178,15 +189,28 @@ function run(argv: string[]): number {
   }
 
   if (git(MAIN, ['show-ref', '--verify', '--quiet', `refs/heads/${BRANCH}`]).status !== 0) fail(`error: branch '${BRANCH}' not found`);
+  // One agreed commit (gsdt-finish --commit): the branch is still there, and is it in the base already? Then nothing is merged again.
+  const ONLY = argv[2] ?? '';
+  const agreed = (): void => {
+    const tip = tipOf(MAIN, `refs/heads/${BRANCH}`);
+    if (ONLY !== '' && tip !== ONLY) fail(`error: '${BRANCH}' is at ${tip.slice(0, 12)}, and ${ONLY.slice(0, 12)} was agreed. Nothing was merged.`);
+  };
+  agreed();
+  let ALREADY = false;
+  if (ONLY !== '') {
+    const far = git(MAIN, ['remote', 'get-url', 'origin']).status === 0;
+    if (far && inherit('git', ['-C', MAIN, 'fetch', 'origin', BASE, '--quiet']) !== 0) fail(`error: origin does not answer, so nobody can tell whether '${BRANCH}' is in '${BASE}' already. Nothing was merged.`);
+    ALREADY = isIn(MAIN, ONLY, far ? `refs/remotes/origin/${BASE}` : `refs/heads/${BASE}`);
+  }
   // The branch's actual worktree path, from git itself (a worktree can live outside the conventional sibling dir).
   let DEST = worktreeOf(MAIN, BRANCH);
   const branchProblem = branchInstructionProblem(MAIN, BRANCH, DEST);
-  if (branchProblem) fail(branchProblem);
+  if (branchProblem && !ALREADY) fail(branchProblem);
   if (DEST === '') DEST = `${path.dirname(MAIN)}/${wtdir(MAIN)}/${BRANCH}`;
   const busy = startTakes(DEST, /^phase-([\d.]+)-/.exec(BRANCH)?.[1] ?? '', 'command'); // held until this command ends
   if (busy !== '') fail(`error: ${busy}. Nothing was merged.`);
 
-  if (isDir(DEST)) {
+  if (isDir(DEST) && !ALREADY) {
     const status = git(DEST, ['status', '--porcelain'], { inheritStderr: true });
     if (status.status !== 0) fail(`error: could not check worktree status in ${DEST}`);
     if (chomp(status.stdout) !== '') {
@@ -279,6 +303,16 @@ function run(argv: string[]): number {
   const startRef = HAS_ORIGIN && git(MAIN, ['merge-base', '--is-ancestor', `origin/${BASE}`, BASE]).status !== 0 ? `origin/${BASE}` : BASE;
   const START = chomp(git(MAIN, ['rev-parse', '--verify', '--quiet', `${startRef}^{commit}`]).stdout);
   if (START === '') fail(`error: could not resolve '${startRef}'. The ${KIND} worktree is kept.`);
+
+  if (ALREADY) {
+    out(`• '${BRANCH}' is in '${BASE}' already: only the tidying is left\n`);
+    const moved = isIn(MAIN, ONLY, `refs/heads/${BASE}`);
+    if (moved) foldAfterLanding(MAIN, BASE, BRANCH, HAS_ORIGIN);
+    else err(`⚠ the main checkout does not have the merge yet: it has uncommitted changes in the way. Once they are put away: git -C "${MAIN}" pull --ff-only origin ${BASE}, then gsdt-domain fold there\n`);
+    return tidy(moved, START, undefined);
+  }
+  const extra = ONLY !== '' && HAS_ORIGIN ? Number(chomp(git(MAIN, ['rev-list', '--count', `refs/remotes/origin/${BASE}..refs/heads/${BASE}`]).stdout)) : 0;
+  if (extra !== 0) fail(`error: the local '${BASE}' has ${extra} commit${extra === 1 ? '' : 's'} that origin does not have, and this finish would push them along. Push them first (git -C "${MAIN}" push origin ${BASE}). Nothing was merged.`);
 
   // ── UI steps of a phase with screens (ui_gates), then the test audit (flow = strict) ──
   // After the sync: a phase whose UI review is already on the base branch is left alone. A batch has no phase folder.
@@ -510,10 +544,19 @@ function run(argv: string[]): number {
       err(`⚠ the proof page was not saved (finishing anyway): ${cleanLine((e as Error).message)}\n`);
     }
   };
+  /** validateCombined, and for an agreed commit: what was tested is what is pushed */
+  const validateStill = (stage: string): boolean => {
+    const before = tipOf(W, 'HEAD');
+    if (!validateCombined(stage)) return false;
+    if (ONLY === '' || tipOf(W, 'HEAD') === before) return true;
+    err(`✗ the tests moved the merged tree to another commit (${stage}). Nothing was pushed.\n`);
+    return false;
+  };
   /** 0 = merged, pushed and the local base moved; else the exit code */
   const mergeAndPush = (): number => {
     out(`▶ merging '${BRANCH}' into '${BASE}'…\n`);
-    if (inherit('git', ['-C', W, 'merge', '--no-ff', BRANCH, '-m', `Merge ${BRANCH} into ${BASE}`]) !== 0) {
+    agreed();
+    if (inherit('git', ['-C', W, 'merge', '--no-ff', ONLY || BRANCH, '-m', `Merge ${BRANCH} into ${BASE}`]) !== 0) {
       const conflicts = conflictList(W);
       git(W, ['merge', '--abort']);
       err(`✗ merge conflict with '${BASE}' — aborted, '${BASE}' left clean. Conflicts: ${conflicts || '?'}\n`);
@@ -521,7 +564,7 @@ function run(argv: string[]): number {
       return 1;
     }
     if (!repairPlanning('the phase merge')) return 1;
-    if (!validateCombined('combined tree after phase merge')) return 1;
+    if (!validateStill('combined tree after phase merge')) return 1;
     saveProof();
 
     if (HAS_ORIGIN) {
@@ -541,8 +584,16 @@ function run(argv: string[]): number {
         pageOn = '';
         // fetch + merge rather than pull: on a detached HEAD pull would title the merge "… into HEAD"
         const url = chomp(git(W, ['remote', 'get-url', 'origin']).stdout).replace(/\/$/, '').replace(/\.git$/, ''); // as git names it
+        const fetched = inherit('git', ['-C', W, 'fetch', '--quiet', 'origin', BASE]) === 0;
+        // the push of an earlier try that was killed, or this one's after all: its merge counts, and this one's is thrown away
+        if (fetched && ONLY !== '' && isIn(W, ONLY, `refs/remotes/origin/${BASE}`)) {
+          out(`• '${BRANCH}' is in '${BASE}' already, from an earlier try: nothing is merged again\n`);
+          if (inherit('git', ['-C', W, 'checkout', '-q', '--detach', `refs/remotes/origin/${BASE}`]) !== 0) return 1;
+          pushed = true;
+          break;
+        }
         if (
-          inherit('git', ['-C', W, 'fetch', '--quiet', 'origin', BASE]) !== 0 ||
+          !fetched ||
           inherit('git', ['-C', W, 'merge', '--no-ff', '--no-edit', '-m', `Merge branch '${BASE}' of ${url}`, `origin/${BASE}`]) !== 0
         ) {
           const conflicts = conflictList(W);
@@ -553,7 +604,7 @@ function run(argv: string[]): number {
         }
         // This pull is the divergence case union handles worst — another session moved the base branch under us.
         if (!repairPlanning(`the origin/${BASE} sync`)) return 1;
-        if (!validateCombined('combined tree after remote retry')) return 1;
+        if (!validateStill('combined tree after remote retry')) return 1;
         saveProof();
       }
       if (!pushed) {
@@ -601,63 +652,81 @@ function run(argv: string[]): number {
   }
   if (mrc !== 0) return mrc;
 
-  out('▶ removing worktree + branch…\n');
-  if (isDir(DEST)) {
-    // The worktree was clean when the finish began, so new files in it now came from the finish's own test run (coverage,
-    // caches). Its work is merged and pushed by now: those go. Anything else is kept, with the branch — and the finish still
-    // succeeds, since the merge is already on origin.
-    const left = chomp(git(DEST, ['status', '--porcelain']).stdout);
-    const leftLines = left.split('\n');
-    if (left !== '' && leftLines.some((l) => !l.startsWith('?? '))) {
-      git(DEST, ['checkout', '-q', BRANCH]); // back on its branch when the changes allow it; else it stays on the merge
-      err(`⚠ ${DEST} has changes made while the finish ran — kept it and '${BRANCH}':\n`);
-      toStderr('git', ['-C', DEST, 'status', '--short']);
-      if (unverified !== undefined) err(`⚠ phase ${unverified} merged but not marked complete — /gsd-verify-work ${unverified}\n`);
-      err('  The phase IS merged and pushed. Once you have looked at them:\n');
-      err(`    git worktree remove --force "${DEST}" && git branch -D ${BRANCH}\n`);
-      return 0;
-    }
-    if (left !== '') {
-      out('• removing files the tests left in the worktree:\n');
-      for (const l of leftLines) out(`${l.replace(/^\?\? /, '    ')}\n`);
-    }
-    // Windows cannot delete a folder that is some process's working directory, and this one may be run from inside it.
-    try {
-      process.chdir(MAIN);
-    } catch {
-      /* the removal then reports what it cannot do */
-    }
-    const rc = inherit('git', ['-C', MAIN, 'worktree', 'remove', '--force', DEST]);
-    if (rc !== 0) {
-      // Seen live: "failed to delete '<dest>': Directory not empty" — something still running from the worktree (a dev
-      // server, a watcher, a test daemon) wrote new files while git deleted it. The work is merged and pushed and the tree
-      // was clean: delete the folder ourselves (rmSync retries ENOTEMPTY/EBUSY), then let git forget it, then the branch.
-      if (!isDir(DEST) || normalizePath(path.resolve(DEST)) === normalizePath(path.resolve(MAIN))) return rc;
-      out('• git could not delete the worktree folder — deleting it again…\n');
-      try {
-        rmSync(DEST, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-      } catch (e) {
-        err(`✗ could not delete ${DEST}: ${(e as Error).message}\n`);
-      }
-      inherit('git', ['-C', MAIN, 'worktree', 'prune']);
-      if (isDir(DEST) || worktreeOf(MAIN, BRANCH) !== '') {
-        err(`✗ ${DEST} is still there — is something still running in it? The phase IS merged and pushed. Stop it, then:\n`);
-        err(`    rm -rf "${DEST}" && git -C "${MAIN}" worktree prune && git -C "${MAIN}" branch -D ${BRANCH}\n`);
-        return rc;
-      }
-    }
-  } else {
-    out('• worktree already removed — cleaning up the branch only\n');
-    inherit('git', ['-C', MAIN, 'worktree', 'prune']);
-  }
-  // `branch -d` checks the main checkout's HEAD, which stays behind when its edits were in the way: then check the merge.
-  const merged = mainMoved || git(MAIN, ['merge-base', '--is-ancestor', BRANCH, MERGED]).status === 0;
-  const rc = inherit('git', ['-C', MAIN, 'branch', mainMoved || !merged ? '-d' : '-D', BRANCH]);
-  if (rc !== 0) return rc;
+  return tidy(mainMoved, MERGED, unverified);
 
-  out(`✅ '${BRANCH}' merged into '${BASE}', pushed, and cleaned up.\n`);
-  if (unverified !== undefined) err(`⚠ phase ${unverified} merged but not marked complete — /gsd-verify-work ${unverified}\n`);
-  return 0;
+  /** After the landing: the worktree and the branch go. It may run again after a kill, and never merges or pushes. */
+  function tidy(mainMoved: boolean, MERGED: string, unverified: string | undefined): number {
+    out('▶ removing worktree + branch…\n');
+    if (isDir(DEST)) {
+      // The worktree was clean when the finish began, so new files in it now came from the finish's own test run (coverage,
+      // caches). Its work is merged and pushed by now: those go. Anything else is kept, with the branch — and the finish still
+      // succeeds, since the merge is already on origin.
+      const left = chomp(git(DEST, ['status', '--porcelain']).stdout);
+      const leftLines = left.split('\n');
+      if (ONLY !== '') {
+        const ref = keepDetached(DEST, BRANCH);
+        if (ref !== '') err(`⚠ ${DEST} stood on a commit that was on no branch: it is kept as ${ref}\n`);
+      }
+      if (ONLY !== '' && left !== '' && leftLines.every((l) => l.startsWith('?? '))) {
+        git(DEST, ['checkout', '-q', BRANCH]);
+        err(`⚠ ${DEST} has new files since the finish began, from the tests or from you — kept it and '${BRANCH}':\n`);
+        for (const l of leftLines) err(`${l.replace(/^\?\? /, '    ')}\n`);
+        err('  The phase IS merged. Once you have looked at them:\n');
+        err(`    git worktree remove --force "${DEST}" && git branch -D ${BRANCH}\n`);
+        return 0;
+      }
+      if (left !== '' && leftLines.some((l) => !l.startsWith('?? '))) {
+        git(DEST, ['checkout', '-q', BRANCH]); // back on its branch when the changes allow it; else it stays on the merge
+        err(`⚠ ${DEST} has changes made while the finish ran — kept it and '${BRANCH}':\n`);
+        toStderr('git', ['-C', DEST, 'status', '--short']);
+        if (unverified !== undefined) err(`⚠ phase ${unverified} merged but not marked complete — /gsd-verify-work ${unverified}\n`);
+        err('  The phase IS merged and pushed. Once you have looked at them:\n');
+        err(`    git worktree remove --force "${DEST}" && git branch -D ${BRANCH}\n`);
+        return 0;
+      }
+      if (left !== '') {
+        out('• removing files the tests left in the worktree:\n');
+        for (const l of leftLines) out(`${l.replace(/^\?\? /, '    ')}\n`);
+      }
+      // Windows cannot delete a folder that is some process's working directory, and this one may be run from inside it.
+      try {
+        process.chdir(MAIN);
+      } catch {
+        /* the removal then reports what it cannot do */
+      }
+      const rc = inherit('git', ['-C', MAIN, 'worktree', 'remove', '--force', DEST]);
+      if (rc !== 0) {
+        // Seen live: "failed to delete '<dest>': Directory not empty" — something still running from the worktree (a dev
+        // server, a watcher, a test daemon) wrote new files while git deleted it. The work is merged and pushed and the tree
+        // was clean: delete the folder ourselves (rmSync retries ENOTEMPTY/EBUSY), then let git forget it, then the branch.
+        if (!isDir(DEST) || normalizePath(path.resolve(DEST)) === normalizePath(path.resolve(MAIN))) return rc;
+        out('• git could not delete the worktree folder — deleting it again…\n');
+        try {
+          rmSync(DEST, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+        } catch (e) {
+          err(`✗ could not delete ${DEST}: ${(e as Error).message}\n`);
+        }
+        inherit('git', ['-C', MAIN, 'worktree', 'prune']);
+        if (isDir(DEST) || worktreeOf(MAIN, BRANCH) !== '') {
+          err(`✗ ${DEST} is still there — is something still running in it? The phase IS merged and pushed. Stop it, then:\n`);
+          err(`    rm -rf "${DEST}" && git -C "${MAIN}" worktree prune && git -C "${MAIN}" branch -D ${BRANCH}\n`);
+          return rc;
+        }
+      }
+    } else {
+      out('• worktree already removed — cleaning up the branch only\n');
+      inherit('git', ['-C', MAIN, 'worktree', 'prune']);
+    }
+    // `branch -d` checks the main checkout's HEAD, which stays behind when its edits were in the way: then check the merge.
+    const merged = mainMoved || git(MAIN, ['merge-base', '--is-ancestor', BRANCH, MERGED]).status === 0;
+    if (ONLY !== '') agreed(); // a commit that came since stays, with its branch
+    const rc = inherit('git', ['-C', MAIN, 'branch', mainMoved || !merged ? '-d' : '-D', BRANCH]);
+    if (rc !== 0) return rc;
+
+    out(`✅ '${BRANCH}' merged into '${BASE}', pushed, and cleaned up.\n`);
+    if (unverified !== undefined) err(`⚠ phase ${unverified} merged but not marked complete — /gsd-verify-work ${unverified}\n`);
+    return 0;
+  }
 }
 
 /**
