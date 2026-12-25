@@ -7,6 +7,55 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## 0.46.0
+
+**What every project will notice**
+
+- **`gsdt-ui look`: your word counts only for the question you read.** When a later
+  look asks something else under the same number, or the line does not say what was
+  asked, you are asked again. Only the last answer to a line counts: an older one
+  above it no longer makes the whole look stale.
+- **`gsdt-accept`: a line in a code example is no requirement any more.** Before, a
+  line like `INV-42: Paid` in an example could take the place of the real
+  requirements.
+- **`gsdt-list <N>` and the finish's proof page** no longer show a success criterion
+  as proved when the roadmap changed it after the check (a phase with no SPEC). An
+  example heading in a code review is no finding and cuts none short; a box or
+  heading inside code in the roadmap counts for nothing; a very big example number
+  no longer hangs the page.
+- Known, rare: three backticks inside an HTML `<pre>` still count as the start of
+  code, so a finding can be cut there; a list item that begins with code can keep an
+  old proof.
+
+**`gsdt-plan` / `planner = gsdt` (still experimental)**
+
+- **A replan is cheaper and faster**: $4.83 and $5.73 in two runs on one made-up
+  phase, $8.87 before; the second took 9 minutes, 17 before. It changes the plan it
+  kept in `.git/gsdt-plan/`, and the readers look at what changed, in place of making
+  and reading the whole plan again.
+- The whole plan is still made again, at the old price, when nothing is kept (a plan
+  of 0.45.0 or before, another clone), when the plan's files or the kept data were
+  changed by hand, or when the agreement (spec, screens, decisions,
+  `REQUIREMENTS.md`) changed. The output says so.
+- A first plan asks Claude the same as in 0.45.0 and costs the same.
+- The plan file says each fact once: proofs have ids, and the hard cases point at
+  them.
+- Known: nobody checks the planner's last answer, in a first plan too. In one of the
+  two runs it brought a rare but serious fault into the plan. A blind reader still put
+  that plan a little ahead of the one made the old way. More: `docs/plan-small-plan.md`.
+
+**The foreman, `gsdt-foreman <N>` (still experimental, still for a fake project only)**
+
+- Your "leave it" is written by the program, never by an AI job, and belongs to one
+  finding with its own text. Another finding under the same number is asked again;
+  "Mend it after all" takes the line out.
+- A job that changes the approved SPEC and writes the first plan at once is stopped.
+- Known faults:
+  - when you leave a finding and later say in your own words, at the question about
+    the screens, to mend it after all, the app is mended but the file still says
+    "leave it";
+  - after an edit by hand: the list at the end of `docs/plan-foreman-leave-it.md`.
+
 ## 0.45.0
 
 **What every project will notice**

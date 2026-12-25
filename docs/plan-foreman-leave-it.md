@@ -1,6 +1,6 @@
 # Build plan: the owner's "leave it" is written by code
 
-Status: **built** (2026-12-25), with stub tests only, not released and not tried in a real run. Codex looked three times, NO-GO
+Status: **built** (2026-12-25), in 0.46.0, with stub tests; its first real run came after that code was done. Codex looked three times, NO-GO
 each time: 15 findings, then 10, then 7. The first two lists are mended but for some edges, two of the last seven are mended
 too, and the owner took it to main with the other five written down. What was built, what differs from this plan and what is
 open: at the end. Why: the known faults of 0.45.0 at the end of [plan-foreman-part2.md](plan-foreman-part2.md). `gsdt-foreman`
@@ -131,7 +131,7 @@ once the one reader cut the text short, so that "its own text" was not all of it
 
 ### Open
 
-- No real run was made. Until then `gsdt-foreman` stays "for a fake project only".
+- The first real run came after this code was done; what it found is mended after 0.46.0. `gsdt-foreman` stays "for a fake project only".
 - The third and last look (2026-12-25) closed six of its ten points. Mended after it, with tests and without another review: a
   phase with no SPEC took a line like `INV-42: Paid` in a code example for its only requirement (an example in a SPEC did the
   same); and the owner's word counted for another question when the check had a space too many after the width. What it found

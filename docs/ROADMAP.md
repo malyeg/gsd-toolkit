@@ -60,14 +60,16 @@ Not agreed. Each needs a talk first.
 | not ranked | After a replan by `gsdt-plan` the draft `<P>-VALIDATION.md` still lists the tasks of the first plan; the later test audit has to put it right |
 | 20 | Gather the owner's late wishes first, then check once. In the foreman's trial one wish at the look at the screens (a date in a file's name) cost about $9 and 25 minutes of checks done again |
 | 21 | A money limit in the foreman itself (its part 3): looked at before each job, by what that kind of job cost before, and it ends the job too. In the trial a script outside went $1 over the $40 |
-| 22 | A small plan for a small phase. The replan is done, on main, not released: $4.83 in place of $8.87 in one run, judged as good. Open: a cheaper first plan; the first try ($5.97 in place of $8.32) lost cases and is out: [plan](plan-small-plan.md) |
+| 22 | A small plan for a small phase. The replan is in 0.46.0: $4.83 and $5.73 in two runs in place of $8.87. Open: a cheaper first plan; the first try ($5.97 in place of $8.32) lost cases and is out: [plan](plan-small-plan.md) |
+| not ranked | `gsdt-plan`: nobody looks at the planner's last answer. In a real replan it brought in a rare but serious fault: [plan](plan-small-plan.md) |
 | 23 | A retest looks only at the mend: one small change in a sketch was tested again for 16 minutes |
-| 24 | The foreman's "leave this finding" is written by code, with the finding's own text, never by a job; and the other known faults of 0.45.0, first of all before a real project. List at the end of [plan-foreman-part2.md](plan-foreman-part2.md); built with stub tests, on main, not released; what the last review left open is at the end of its [plan](plan-foreman-leave-it.md); no real run yet |
+| 24 | The foreman's "leave this finding" is written by code, with the finding's own text, never by a job; and the other known faults of 0.45.0, first of all before a real project. List at the end of [plan-foreman-part2.md](plan-foreman-part2.md); in 0.46.0; what the last review left open is at the end of its [plan](plan-foreman-leave-it.md). A first real run found more faults in the foreman; their mends are not in 0.46.0 |
 
 ## Done
 
 The last ones; the rest is in the [changelog](../CHANGELOG.md).
 
+- 0.46.0: a cheaper replan by `gsdt-plan` ([plan](plan-small-plan.md)); the owner's "leave it" in the foreman, written by the program ([plan](plan-foreman-leave-it.md)); stricter reading of code examples and of old answers
 - 0.45.0: one small job goes straight in ([plan](plan-small-jobs.md)); what a phase proved, `gsdt-list <N>` ([plan](plan-proof-before-merge.md), part 2); the foreman, for a fake project only ([part 2](plan-foreman-part2.md))
 - 0.44.0: `gsdt-finish` no longer merges with no tests or no phase folder in silence, and `--pr` runs the tests first ([plan](plan-proof-before-merge.md), part 1)
 - 0.43.0: `planner = gsdt` in `.gsd.conf`: the flow plans with our own planner, and the owner's answers to the review reach it ([plan](plan-planner-setting.md))
