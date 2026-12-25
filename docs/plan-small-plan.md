@@ -162,3 +162,33 @@ reader named in the first comparison, for or against either plan:
 18. A request sent as one person is answered after another signed in: the second one does not see the first one's text or a saved name they may not see.
 19. A too large rename by someone who may not rename is refused as "not allowed", and the page is taken away as for any other name.
 20. A save and a background read end in either order: name, title and typed text are right both ways.
+
+### What the counts showed ($4.88 for two drafts; $18.47 of the $20 in all)
+
+Points of 20, the mean of two blind counts. Drafts and finished plans were counted apart, so
+compare inside a column first; from one column to the other is only roughly right.
+
+| | Draft | Finished |
+|---|---|---|
+| The recorded old plan | 11.75 | 13.5 |
+| The plan with "Short" | 10 | 8.5 |
+| New draft 1 ($2.45) | 10 | – |
+| New draft 2 ($2.43) | 11.25 | – |
+| The recorded old replan | – | 15 |
+| The new replan | – | 15 |
+
+- **The rule was not met:** both new drafts are below the old one.
+- "Short" is not shown to be the cause: draft 1 has no such rule and scores the same. Two
+  drafts made in the same way are 1.25 apart, so chance is large.
+- **Most of the loss came after the draft.** The findings made the old plan better and the new
+  one not. Seen in the marks: "the check of who is signed in fails" was right in the draft and
+  wrong after an answer. The blind reader had named three medium faults that answers brought in.
+  The strongest suspect is the low effort for 13 findings; it is changed, and not yet tested. The
+  readers are the other one: they did not report several cases that the draft lacked.
+- The replan is as good as before in this count too.
+- The list leans to the old plan: it was made from a comparison of the finished old and new plan.
+
+A saved draft can go on through the readers and the answers later, in its own copy (tried with
+a stub: the checks pass, the answer resumes the right session). With draft 2 that is about
+$5.30 to $5.50, of which $1.15 only because its cache is gone by then. As it stands now a whole
+first plan would cost about $6.70. Both are sums from the records, not measured.
