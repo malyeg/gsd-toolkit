@@ -1,10 +1,10 @@
 # Build plan: the owner's "leave it" is written by code
 
-Status: **built** on `task/foreman-leave-it` (2026-12-25), with stub tests only. Codex looked twice, NO-GO both times: 15
-findings, then 10. All are mended (below); nobody has looked at the last mends. Not merged, not tried in a real run. What was
-built, what differs from this plan and what is open: at the end. Why: the known faults of
-0.45.0 at the end of [plan-foreman-part2.md](plan-foreman-part2.md). Until this is done and reviewed, `gsdt-foreman` stays
-"for a fake project only".
+Status: **built** (2026-12-25), with stub tests only, not released and not tried in a real run. Codex looked three times, NO-GO
+each time: 15 findings, then 10, then 7. The first two lists are mended but for some edges, two of the last seven are mended
+too, and the owner took it to main with the other five written down. What was built, what differs from this plan and what is
+open: at the end. Why: the known faults of 0.45.0 at the end of [plan-foreman-part2.md](plan-foreman-part2.md). `gsdt-foreman`
+stays "for a fake project only".
 
 ## What is wrong today
 
@@ -131,7 +131,22 @@ once the one reader cut the text short, so that "its own text" was not all of it
 
 ### Open
 
-- Nobody has reviewed the last mends, and no real run was made. Until both, `gsdt-foreman` stays "for a fake project only".
+- No real run was made. Until then `gsdt-foreman` stays "for a fake project only".
+- The third and last look (2026-12-25) closed six of its ten points. Mended after it, with tests and without another review: a
+  phase with no SPEC took a line like `INV-42: Paid` in a code example for its only requirement (an example in a SPEC did the
+  same); and the owner's word counted for another question when the check had a space too many after the width. What it found
+  and is still so:
+  - *Foreman only, needs a kill at one exact place and an edit by hand:* a "leave it" of a code review that was taken out comes back.
+    The foreman carried it to review B and was killed before it noted that; somebody takes it out under B and saves review C.
+  - *Foreman only, needs an edit by hand:* a phase folder that gets another name while an old question about its look or audit
+    exists: every "leave it" fails after that, also after a restart.
+  - *Foreman only, needs an edit by hand:* a "leave it" that somebody took out of `<P>-FINDINGS.md` is still told to the next job as
+    the owner's answer. The file stays right.
+  - *Rare, every project:* the reader of code does not know HTML blocks. Three backticks inside `<pre>` count as a fence, so a
+    heading in an example after it is read as a finding. In the foreman the finding before it is cut short, and a "leave it" is
+    carried on although its last part changed.
+  - *Rare, every project:* a list item that begins with code (five spaces or more after its marker): a tick in it counts as
+    progress, so a changed example keeps its old proof.
 - M6 for the plan review: `lastCommit` in `src/planner.ts` still takes git's own short form, so with `core.abbrev` under 7 the
   answers of `gsdt-plan` are not read. Left alone, because another session works in that file.
 - A question of the check with a number in it that differs each time ("the page took 2.3 s") is another question each time, so
