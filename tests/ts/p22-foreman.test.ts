@@ -1624,6 +1624,12 @@ test('the findings that the owner names and has left: by the whole number, by th
     assert.deepEqual(keys('mend R4'), ['R4 /visits 375', 'R4 /cart 375']);
     assert.deepEqual(keys('mend R4 /cart 375'), ['R4 /cart 375']);
     assert.deepEqual(keys('nothing named'), []);
+    // the place counts for its own rule only, and also once the line there is open again
+    const look = readFileSync(`${pd}/01-UI-LOOK.md`, 'utf8');
+    writeFileSync(`${pd}/01-UI-LOOK.md`, `${look}- R5: bad — too small; owner: the owner (x): Leave it as it is\n`);
+    assert.deepEqual(keys('R4 /visits 375 is fine. Mend R5'), ['R4 /visits 375', 'R5 /cart 375']);
+    writeFileSync(`${pd}/01-UI-LOOK.md`, look.replace(/(\/cart[\s\S]*jumps); owner:.*/, '$1'));
+    assert.deepEqual(keys('mend R4 /cart 375'), []);
   } finally {
     rmSync(pd, { recursive: true, force: true });
   }

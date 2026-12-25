@@ -161,8 +161,10 @@ export function leftIn(file: string): string[] {
 export function leftNamed(pd: string, p: string, words: string): Finding[] {
   const says = (x: string): boolean => new RegExp(`(?<![\\w-])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(words);
   const look = `${pd}/${p}-UI-LOOK.md`, audit = `${pd}/${p}-UX-AUDIT.md`, t = lf(raw(look)), rows = lf(raw(audit));
-  const lines = badOf(t).filter((x) => ownersWord(x.text) && says(x.id)), there = lines.filter((x) => words.includes(`${x.page} ${x.w}`));
-  return [...(there.length > 0 ? there : lines).map((x) => findingOf(path.basename(look), t, keyOf(x))),
+  // a place counts for its own rule only, also when the line there is not left any more
+  const here = (x: LookLine): boolean => says(`${x.id} ${x.page} ${x.w}`), placed = uiLookLast(t).filter(here).map((x) => x.id);
+  const lines = badOf(t).filter((x) => ownersWord(x.text) && says(x.id) && (here(x) || !placed.includes(x.id)));
+  return [...lines.map((x) => findingOf(path.basename(look), t, keyOf(x))),
     ...exceptionRows(rows).map((l) => cellsOf(l)[0] as string).filter((k) => !CODE.test(k) && says(k)).map((k) => findingOf(path.basename(audit), rows, k))].filter((f) => typeof f !== 'string');
 }
 /** Writes the owner's word where the readers expect it: in the row, in the line, or under this review in <P>-FINDINGS.md. */

@@ -155,6 +155,7 @@ Codex looked at these mends: NO-GO, 3 serious, 5 medium, 1 small, all real. The 
 words about the screens are looked at before each step, whatever the next one is, and are told to the jobs for as long as the pictures
 are those very ones; the question about a finding does not carry them any more. So a kill between two questions loses none, and old words
 do not reach later jobs. A row of the audit with a number of the code review is not asked about (the answer would go into the code review).
+The confirm look: 7 of the 9 closed, 2 partly, 3 new (2 serious, 1 medium), NO-GO. All five mended with tests; nobody has reviewed those.
 
 Not shown: another finding under an old number (none came up), "leave it" in a code review and in the look at the pictures, a crash.
 

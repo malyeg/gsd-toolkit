@@ -199,7 +199,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const over = overOf(step === 'approve' ? 'reqs_approved' : 'screens_approved');
       const look = step === 'ui-approve' || step === 'approve' ? openSet(dir, step, aboutHash(pd, over)) : null, looked = look === null ? null : (answersOf(look)?.[0] ?? null);
       // What the owner said is wrong with these very screens, whatever the next step is: it holds until the pictures are others.
-      const shownTo = openSet(dir, 'ui-approve', aboutHash(pd, overOf('screens_approved'))), said = shownTo === null ? null : (answersOf(shownTo)?.[0] ?? null), wrong = shownTo !== null && said?.choice === 0 ? { text: shownTo.questions[0]?.text ?? '', words: said.words, at: said.at, id: said.id } : null;
+      const newest = sets(dir).filter((s) => s.step === 'ui-approve').at(-1), open1 = openSet(dir, 'ui-approve', aboutHash(pd, overOf('screens_approved')));
+      const shownTo = open1 !== null && open1.id === newest?.id && open1.shown === shownNow() ? open1 : null, said = shownTo === null ? null : (answersOf(shownTo)?.[0] ?? null), wrong = shownTo !== null && said?.choice === 0 ? { text: shownTo.questions[0]?.text ?? '', words: said.words, at: said.at, id: said.id } : null;
       // Their words may name a finding that stands as left on their word. Code cannot tell "mend it" from "it is fine", so they are
       // asked; the answer goes the way of every other one about a finding (recordLeaves). Before each step, so that a kill between two
       // of these questions, or a first answer that makes another step the next one, loses none. A finding asked about since is settled.
@@ -254,7 +255,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       }
       const last = recs.at(-1);
       if (d.do === 'mend' && look !== null && looked !== null && last?.kind === 'mend' && last.result === 'moved_on' && !last.moved) {
-        const next = askScreens(over, `You said: "${looked.words}". The job changed nothing: ${last.said}`); // first the new one: killed in between, it is the newest
+        const next = askScreens(over, `${(look.questions[0]?.text ?? '').startsWith('You said: ') ? `${look.questions[0]?.text.split('\n\nThe screens of phase')[0]}\n` : ''}You said: "${looked.words}". The job changed nothing: ${last.said}`); // first the new one: killed in between, it is the newest
         closeSet(dir, look.id, 'the job found nothing to change');
         if (!(await owner(next))) return 3;
         continue;

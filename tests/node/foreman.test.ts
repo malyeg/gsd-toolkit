@@ -962,10 +962,34 @@ it('the screens: the answer to "the job changed nothing" goes on with what was s
   const second = w.calls().filter((c) => c.kind === 'mend')[1]?.ask ?? '';
   assert.match(second, /the one above the table/);
   assert.match(second, /make the title bigger[\s\S]*all good/);
+  assert.match(w.calls().filter((c) => c.kind === 'mend')[2]?.ask ?? '', /no, the blue one[\s\S]*make the title bigger[\s\S]*the one above the table/, 'all that was said since');
   const again = await w.run('1', '--no-wait');
   assert.equal(ID.exec(again.out)?.[1], id, again.out + again.err);
   assert.doesNotMatch(again.out, /is stuck/);
   assert.equal(kinds(w).filter((k) => k === 'mend').length, 3);
+});
+
+it('the screens: killed before the old question was closed: after the yes to the new one, the old words reach no job', async (w) => {
+  shown(w);
+  await w.run('answer', ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '', 'make the title bigger');
+  w.ways({ mend: 'nothing!' });
+  const id = ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '';
+  rmSync(`${w.state()}/closed`, { recursive: true, force: true }); // never closed
+  await w.run('answer', id, '1');
+  const jobs = w.calls().length, r = await w.run('1', '--no-wait');
+  assert.ok(existsSync(`${w.wt}/${APPROVED}`), r.out + r.err);
+  const after = w.calls().slice(jobs).filter((c) => c.kind !== 'probe');
+  assert.ok(after.length > 0, 'a job came after the yes');
+  for (const c of after) assert.doesNotMatch(c.ask, /make the title bigger/);
+});
+
+it('the screens: words about a sheet that was replaced ask nothing about a finding', async (w) => {
+  await w.run('answer', await askedScreens(w), 'mend UX-1');
+  const f = `${w.git(w.wt, 'rev-parse', '--absolute-git-dir')}/gsdt-shown-gallery-01`;
+  writeFileSync(f, `${readFileSync(f, 'utf8')}\n`);
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /The screens of phase 1/, r.out + r.err);
+  assert.equal(setsOf(w).filter((x) => x.step.startsWith('job-left-')).length, 0);
 });
 
 it('the screens: a finding that was left is named, and stays left: the line stands, the job gets the words', async (w) => {
