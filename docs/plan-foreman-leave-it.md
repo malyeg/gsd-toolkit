@@ -133,7 +133,7 @@ once the one reader cut the text short, so that "its own text" was not all of it
 
 A fresh copy at the end of the build, kit af47bda, limit $40 and 3 hours. The building session answered as the owner, not the owner
 themselves. 19 jobs, 113 min of work, $36.59, 11 questions. The session ended it before one more round of mends, because that
-could have gone over $40. So the phase is **not** at "ready to finish".
+could have gone over $40. So the phase was not at "ready to finish" then; the end is below.
 
 Held:
 
@@ -162,9 +162,13 @@ Not shown: another finding under an old number (none came up), "leave it" in a c
 To think about: what a job wrote behind `open` in a row goes when the owner's word takes its place (it is in git). The design check, the
 audit and the page check after one small change took 37 min and $8.
 
+**The end of the run, with the mends (the limit was lifted by the owner):** it went on to "ready to finish": 170 min of work, about $58, 17
+questions in all. Two findings named in one sentence were both asked about before any job; one was opened, tested and `fixed`, the other
+stayed. "Leave it" held five times of five. Checked outside the foreman: types, 92 tests, 45 browser checks; `main` and the remote as before.
+
 ### Open
 
-- `gsdt-foreman` stays "for a fake project only": the real run did not reach "ready to finish".
+- `gsdt-foreman` stays "for a fake project only" until the owner says otherwise: one real run is not much.
 - The third and last look (2026-12-25) closed six of its ten points. Mended after it, with tests and without another review: a
   phase with no SPEC took a line like `INV-42: Paid` in a code example for its only requirement (an example in a SPEC did the
   same); and the owner's word counted for another question when the check had a space too many after the width. What it found
