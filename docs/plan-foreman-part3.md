@@ -4,7 +4,10 @@ Status: **plan** (2026-12-25), nothing built. Vision: [plan-foreman.md](plan-for
 [part 2](plan-foreman-part2.md), ["leave it"](plan-foreman-leave-it.md). Stubs only, no paid run. `gsdt-foreman` stays "for a fake
 project only".
 
-- **A. A money limit in the foreman: open, the owner decides** whether it is needed at all. Nothing is built for it.
+- **A. A money limit in the foreman: not built, the owner's choice of 2026-12-25** ("if we need it we could add it later"). The time limits,
+  the tries and the repair rounds stay as they are. Two facts for later, so that nobody has to find them again: while a job runs, the
+  output tokens in Claude's stream are far too low (260 live, 12,983 at the end), so a sum made live is too small; and `claude` has a flag
+  `--max-budget-usd` (print mode only), not tried: how it ends a job, and whether its helpers count, is not known.
 - **B. The finish:** below.
 - **C. The open faults of a plan that is not ready** (exit 3 of `gsdt-plan`, "Open: not ready to build") are shown to the owner. Last, and
   only once that check of the planner is on main.

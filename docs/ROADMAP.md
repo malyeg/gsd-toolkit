@@ -59,7 +59,7 @@ Not agreed. Each needs a talk first.
 | not ranked | `gsdt-batch-report` finds no Claude batch that ran in its own `batch-*` worktree (it reads the main checkout's log folder only); `--dir` works. Found while measuring [small jobs](plan-small-jobs.md) |
 | not ranked | After a replan by `gsdt-plan` the draft `<P>-VALIDATION.md` still lists the tasks of the first plan; the later test audit has to put it right |
 | 20 | Gather the owner's late wishes first, then check once. In the foreman's trial one wish at the look at the screens (a date in a file's name) cost about $9 and 25 minutes of checks done again |
-| 21 | A money limit in the foreman itself (its part 3): looked at before each job, by what that kind of job cost before, and it ends the job too. In the trial a script outside went $1 over the $40 |
+| 21 | Later, not next: a money limit in the foreman itself. The owner chose on 2026-12-25 to go on without one (jobs run on a subscription; the limits on time, tries and repair rounds stay). What is known for it: [plan](plan-foreman-part3.md), A |
 | 22 | A small plan for a small phase. The replan is in 0.46.0: $4.83 and $5.73 in two runs in place of $8.87. Open: a cheaper first plan; the first try ($5.97 in place of $8.32) lost cases and is out: [plan](plan-small-plan.md) |
 | not ranked | `gsdt-plan`: nobody looks at the planner's last answer. In a real replan it brought in a rare but serious fault: [plan](plan-small-plan.md) |
 | 23 | A retest looks only at the mend: one small change in a sketch was tested again for 16 minutes |
