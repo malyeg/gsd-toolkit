@@ -1,7 +1,8 @@
 # Build plan: the owner's "leave it" is written by code
 
-Status: **built** on `task/foreman-leave-it` (2026-12-25), with stub tests only. Codex reviewed it once: NO-GO, 15
-findings, mended since (below). Nobody has looked at the mends. Not merged, not tried in a real run. What was built, what differs from this plan and what is open: at the end. Why: the known faults of
+Status: **built** on `task/foreman-leave-it` (2026-12-25), with stub tests only. Codex looked twice, NO-GO both times: 15
+findings, then 10. All are mended (below); nobody has looked at the last mends. Not merged, not tried in a real run. What was
+built, what differs from this plan and what is open: at the end. Why: the known faults of
 0.45.0 at the end of [plan-foreman-part2.md](plan-foreman-part2.md). Until this is done and reviewed, `gsdt-foreman` stays
 "for a fake project only".
 
@@ -80,8 +81,8 @@ as planned: handed to the one job that runs `gsdt-plan`, and to no other.
 - The text of a row of the audit holds its evidence too: it is what the owner reads and judges by. New evidence is asked again.
 - The label of the choice stays in the file as the owner's words. So one that the readers would not take ("Yes", "OK") is not
   asked, and the next try hears why. A question about a finding is about that one and records nothing else.
-- "Leave it" is written after the other yeses. The owner's words that code writes into a review of the screens do not count as a
-  change of that file, so another question about the whole file, and an answer to it, go on holding.
+- "Leave it" is written after the other yeses. The foreman's own edit of a review of the screens is noted with
+  the file's hash before and after it, so another question about the whole file, and an answer to it, go on holding.
 - An answer in the owner's own words to such a question is no "leave it": a line that is there is taken out, and the words go to
   the next job.
 - A code review that is saved again with the very same finding in it takes the answer along to the new commit, by code. The text
@@ -104,15 +105,41 @@ as planned: handed to the one job that runs `gsdt-plan`, and to no other.
   number that asks something else now, and a look with the owner's word on such a line is stale.
 - **"Mend it"** (S5) clears each copy of that finding at that place. Another finding there keeps its word.
 - **An answer during the last look at the flow** (S6) is written down before the foreman goes on or says it is ready.
-- M1: only a job that ran has had its answers. M4: see "do not count as a change" above. M6: a review is named with 7 signs or more.
+- M1: only a job that ran has had its answers. M4: his words were left out of the hash of the file (done in another way since). M6: a review is named with 7 signs or more.
   M7: only a real box of a list is a tick. M8: the half-written file has a name of the foreman's own. L1: an empty old SPEC is none.
+
+### The second look (Codex, 2026-12-25) and its mends
+
+5 serious, 5 medium, all real; 6 of the first 15 were closed. What the serious ones share: in three places the owner's line was
+still found by its label or number and not by the finding's text (S2, S3, S4: rule 2), once two readers read one file (S5), and
+once the one reader cut the text short, so that "its own text" was not all of it (S1). Each mend has a test that was red before.
+
+- **An answer ends for good** (S2) once its line is gone, or a review had another finding under its number. The reviews that were
+  saved while no foreman ran are looked at too. A review without that number ends nothing.
+- **Found, compared and written from one text** (S3), and read once more right before the new file takes its place. If somebody wrote
+  in it meanwhile, it looks again, three times at most. For a code review it is the text in the commit the line stands under.
+- **A question nobody can name** (S4): the owner's word on a Q line without its question is stale, is not kept as `was:`, and is not
+  asked for. The question is found below a blank line too. Only the last answer to a line counts, as everywhere: an older one above
+  it made the whole look stale, in every project.
+- **One reader of the look** (S5), `uiLookAll`, for counting, writing, taking out and guarding. Before a file is replaced the new text
+  goes through the readers: "mend it" is not reported as written while the word would still count.
+- **One reader of code in Markdown** (S1, M7), `codeLines`: fences and indented blocks by Markdown's rules, in lists too. Used for a
+  code review and for the phase in the roadmap: nothing in code is a heading, a tick or a plan line. After a fence that nothing
+  closes no finding is hidden, but the one it stands in runs to the end of the file, so any change there is asked again.
+- M1: a job that was held back at the door changes nothing about answers. M4: see "is noted with" above; nothing is guessed from the
+  text. M8: only the four names that the foreman makes for this phase are taken away.
 
 ### Open
 
-- Nobody has reviewed the mends, and no real run was made. Until both, `gsdt-foreman` stays "for a fake project only".
+- Nobody has reviewed the last mends, and no real run was made. Until both, `gsdt-foreman` stays "for a fake project only".
 - M6 for the plan review: `lastCommit` in `src/planner.ts` still takes git's own short form, so with `core.abbrev` under 7 the
   answers of `gsdt-plan` are not read. Left alone, because another session works in that file.
 - A question of the check with a number in it that differs each time ("the page took 2.3 s") is another question each time, so
   "leave it" is asked again after new pictures.
 - `fixed — … (owner: "…")` that a job writes in `<P>-FINDINGS.md` is not caught. No reader takes it for the owner's decision.
 - A job that was started by 0.45.0 and ends under the new code can be stopped once, for a line it was allowed to write then.
+- Between the last look at a file and its new name there is still a very short moment in which an editor can save. Only a lock that
+  editors keep would close it.
+- A roadmap whose phase has code with a `#` line or a plan's name in it gives another text than before: its owner test is asked once
+  more in a phase with no SPEC.
+- The older readers of other files (`domain.ts`, `film.ts`, `film-journey.ts`, `personas.ts`, …) still know fences in their own way.

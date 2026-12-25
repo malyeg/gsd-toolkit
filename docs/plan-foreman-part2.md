@@ -281,4 +281,4 @@ Next: code writes the "leave it" right after the answer, with the finding's own 
 later "mend it" takes the line out.
 
 That, and the other faults of both lists, are built since, but for the job that was started before an update and ends after it:
-[plan-foreman-leave-it.md](plan-foreman-leave-it.md), reviewed once and mended.
+[plan-foreman-leave-it.md](plan-foreman-leave-it.md), reviewed twice and mended.
