@@ -14,7 +14,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { MAX, PLAN_SCHEMA, READERS, answerEffort, answerPrompt, arrange, askClaude, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, readersFor, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
+import { CHANGE_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, changeForm, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
@@ -137,8 +137,6 @@ type Inputs = {
   planNames: string[]; findings: Finding[]; meta: RenderMeta; ctx: PlanCtx; files: string[]; prompt: string;
   /** a replan: the plan as data, when it was kept */
   prev: PlanData | null;
-  /** the phase's own words, to count its risk by */
-  risk: string[];
 };
 const PLAN_RE = (P: string): RegExp => new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
 
@@ -205,7 +203,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
     replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, findings, owner: a.owner, data: prev } : null,
   });
   return {
-    prev, risk: [sectionText, text('SPEC.md'), text('CONTEXT.md'), text('UI-SPEC.md'), text('LAYOUT.md'), a.replan ? text('REVIEWS.md') : ''],
+    prev,
     place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
     meta: {
       P, dir, phaseTitle: title, core: `~/.${agent}/gsd-core`, tdd, security, context,
@@ -375,7 +373,6 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
 // ── the steps ───────────────────────────────────────────────────────────────
 
 const TRIES = 2;
-const ABOVE = 'The agreement, the code that the plan names and the plan itself stand in your instructions, whole.';
 
 async function plan(a: Args): Promise<number> {
   const pl = phasePlace(C, a.repo, a.n, '<N>');
@@ -462,7 +459,7 @@ async function plan(a: Args): Promise<number> {
     return r;
   };
 
-  /** the file with the start that all readers share */
+  /** a replan of a kept plan: the file with the start that all readers share */
   let startFile = '', startDir = '';
   /** each reader's session, to go on in the second look */
   const sessions: Partial<Record<Reader, { id: string; seen: Seen | null }>> = {};
@@ -472,12 +469,13 @@ async function plan(a: Args): Promise<number> {
    * looked at is never "nothing found". The findings come in the order of the readers, not of their ends.
    */
   const look = async (nr: 1 | 2, kinds: Reader[], prompt: (k: Reader) => string, from: number): Promise<(Finding & { reader: Reader; look: number })[]> => {
-    say(nr === 1 ? '▶ the readers look for what would break…' : `▶ ${kinds.join(', ')}: a look at what the answers changed…`);
+    const small = startFile !== '';
+    say(nr === 1 ? '▶ three readers look for what would break…' : small ? `▶ ${kinds.join(', ')}: a look at what the answers changed…` : '▶ the readers look at what changed…');
     let dead = '';
     // the reader of tests starts when the one of promises got its first sign: only then can it read the same start from the cache
     let begin = (): void => {};
     const begun = new Promise<void>((ok) => { begin = ok; });
-    const share = nr === 1 && kinds.includes('promises') && kinds.includes('tests');
+    const share = nr === 1 && small;
     const one = async (kind: Reader): Promise<Json[]> => {
       if (share && kind === 'tests') {
         let t: NodeJS.Timeout | undefined;
@@ -487,7 +485,7 @@ async function plan(a: Args): Promise<number> {
       }
       for (const attempt of [1, 2] as const) {
         const s = nr === 2 ? sessions[kind] : undefined;
-        const r = await start({ role: 'critic', prompt: prompt(kind), schema: READERS[kind].schema, model: READERS[kind].model || a.model, resume: s?.id ?? '', seen: s?.seen ?? null, system: startFile, ...(share && kind === 'promises' ? { onBegin: begin } : {}) });
+        const r = await start({ role: 'critic', prompt: prompt(kind), schema: small ? changeForm(kind) : READERS[kind].schema, model: READERS[kind].model || a.model, resume: s?.id ?? '', seen: s?.seen ?? null, system: startFile, ...(share && kind === 'promises' ? { onBegin: begin } : {}) });
         if (kind === 'promises') begin(); // ended without a sign: nobody waits for it
         const data = r.data as Json | null;
         Object.assign(r.run, { reader: kind, look: nr, attempt });
@@ -524,11 +522,13 @@ async function plan(a: Args): Promise<number> {
   try {
     const inp = collect(pl, a, gsd);
     say(`Phase ${n}: ${inp.title} — ${inp.items.length} ids to prove${a.replan ? `, ${inp.findings.length} review finding(s)` : ''}`);
+    // a plan that is made whole goes the way of 0.45.0; only a replan of a kept plan sends and reads just what changes
+    const prev = inp.prev;
     let session = '';
     let seen: Seen | null = null;
     const named = new Set<string>();
     const turn = async (role: AiRun['role'], prompt: string, effort = ''): Promise<{ data: PlanData; run: AiRun }> => {
-      const r = await ask({ role, prompt, schema: PLAN_SCHEMA, resume: session, seen, effort }); // a failed one goes on as 'fix', at the normal effort
+      const r = await ask({ role, prompt, schema: prev === null ? PLAN_SCHEMA : CHANGE_SCHEMA, resume: session, seen, effort }); // a failed one goes on as 'fix', at the normal effort
       seen = r.seen;
       if (r.run.session !== 'unknown') session = r.run.session;
       const d = arrange(r.data as PlanData).data;
@@ -555,19 +555,16 @@ async function plan(a: Args): Promise<number> {
         const listed = problems.map((x) => `  - ${x}`).join('\n');
         if (tries === TRIES) fail(`the plan still fails the checks after ${TRIES} tries:\n${listed}`);
         if (session === '') fail(`the plan fails the checks and Claude named no session to go back to:\n${listed}`);
-        const fixed = await turn('fix', fixPrompt(problems));
+        const fixed = await turn('fix', fixPrompt(problems, prev !== null));
         raw = mergePlan(data, fixed.data);
         run = fixed.run;
       }
     };
 
-    const prev = inp.prev;
     if (a.replan) say(prev === null ? '  the last plan is not kept as data here: the whole plan is made again' : '  only what the review changes is written again');
     if (prev !== null) Object.assign(inp.ctx, { before: prev, fresh: inp.findings.map((f) => f.id) });
     const first = await turn('planner', inp.prompt);
     let done = await settle(prev === null ? first.data : mergePlan(prev, first.data), first.run);
-    const pick = readersFor({ texts: inp.risk, items: inp.items, pages: inp.ctx.pages, data: done.data });
-    record.readers = pick;
 
     /** the findings of one look go to the planner in one turn; the plan before it says whether a real one changed it */
     const answer = async (found: Finding[]): Promise<void> => {
@@ -575,11 +572,11 @@ async function plan(a: Args): Promise<number> {
       const ids = found.map((f) => f.id);
       inp.ctx.ask.push(...ids);
       Object.assign(inp.ctx, { before: done.data, fresh: ids });
-      const answered = await turn('answer', answerPrompt(found), answerEffort(found));
+      const answered = await turn('answer', answerPrompt(found, prev !== null), prev === null ? '' : answerEffort(found));
       done = await settle(mergePlan(done.data, answered.data), answered.run);
     };
     const read1 = done;
-    const whole = (k: Reader, files: Map<string, string>): string => readerPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: files === read1.files ? ABOVE : forCritic(files) });
+    const whole = (k: Reader, files: Map<string, string>): string => readerPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: forCritic(files) });
     /** a replan of a kept plan: the readers get what changed, and the tasks that use it */
     const touched = prev === null ? null : usesChanged(prev, read1.data);
     const some = (k: Reader): string => {
@@ -587,15 +584,15 @@ async function plan(a: Args): Promise<number> {
       return changeReaderPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: inp.planNames.map((f) => `${pl.rel(pd)}/${f}`), changed: changedText(prev as PlanData, read1.data), uses: uses.map((t) => JSON.stringify(t)).join('\n'), findings: inp.findings.map((f) => { const x = read1.data.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${f.text}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}`; }).join('\n') });
     };
     const idle = prev !== null && changedText(prev, read1.data) === '';
-    say(idle ? '  the review changed nothing in the plan: no reader is needed' : `  ${pick.kinds.length} readers (${pick.kinds.join(', ')}): ${pick.why}`);
-    const docs = inp.read.filter((f) => f.startsWith('.planning/'));
-    const part: PlanData = touched === null ? read1.data : { ...read1.data, plans: read1.data.plans.map((p) => ({ ...p, tasks: p.tasks.filter((t) => touched.changed.includes(t.id) || touched.uses.includes(t.id)) })) };
-    if (!idle) {
+    if (idle) say('  the review changed nothing in the plan: no reader is needed');
+    else if (touched !== null) {
+      const docs = inp.read.filter((f) => f.startsWith('.planning/'));
+      const part: PlanData = { ...read1.data, plans: read1.data.plans.map((p) => ({ ...p, tasks: p.tasks.filter((t) => touched.changed.includes(t.id) || touched.uses.includes(t.id)) })) };
       startDir = mkdtempSync(path.join(tmpdir(), 'gsdt-plan-start-'));
       startFile = path.join(startDir, 'start.md');
-      writeFileSync(startFile, `You check a plan for one phase of a software project. Nobody has built it yet. You only read. Here stand the agreement (binding) and the code that the plan names, with line numbers${prev === null ? ', and the plan' : ''}. Do not open these again; look with Read, Grep and Glob for what is not here.\n\n${packFiles(top, part, docs)}\n${prev === null ? `\n${forCritic(read1.files)}\n` : ''}`, { mode: 0o600 });
+      writeFileSync(startFile, `You check a plan for one phase of a software project. Nobody has built it yet. You only read. Here stand the agreement (binding) and the code that the plan names, with line numbers. Do not open these again; look with Read, Grep and Glob for what is not here.\n\n${packFiles(top, part, docs)}\n`, { mode: 0o600 });
     }
-    const found = idle ? [] : await look(1, pick.kinds, (k) => (prev === null ? whole(k, read1.files) : some(k)), inp.findings.length);
+    const found = idle ? [] : await look(1, READER_ORDER, (k) => (prev === null ? whole(k, read1.files) : some(k)), inp.findings.length);
     await answer(found);
     const changed = changedText(read1.data, done.data);
     if (changed !== '') {
@@ -603,8 +600,8 @@ async function plan(a: Args): Promise<number> {
       const again = (k: Reader): string => lookPrompt(found.filter((f) => f.reader === k).map((f) => ({ finding: f, answer: answers.find((x) => x.finding === f.id) })), changed);
       const read2 = done;
       // a reader whose session Claude did not name reads the whole plan again
-      const kinds = secondLook(found, answers, read1.data, done.data);
-      record.second_look = kinds;
+      const kinds = prev === null ? READER_ORDER : secondLook(found, answers, read1.data, done.data);
+      if (prev !== null) record.second_look = kinds;
       await answer(await look(2, kinds, (k) => (sessions[k] === undefined ? `${whole(k, read2.files)}\n${again(k)}` : again(k)), inp.findings.length + found.length));
     }
     record.answers = done.data.answers;

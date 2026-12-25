@@ -133,6 +133,13 @@ const PLAN_PROPS = {
  */
 export const PLAN_SCHEMA = obj({
   ...PLAN_PROPS,
+  tasks: { ...list(TASK), description: 'only when you revise a plan: the changed or new tasks, whole; else []' },
+  drop_plans: { ...list(S), description: 'only when you revise: ids of plans that go away; else []' },
+  drop_tasks: { ...list(S), description: 'only when you revise: ids of tasks that go away; else []' },
+});
+/** The form of a replan of a kept plan: a task that stays sends only its small changes. One form for the whole session: another one loses its cache. */
+export const CHANGE_SCHEMA = obj({
+  ...PLAN_PROPS,
   changes: { ...list(obj({
     task: say('the id of the task'),
     edits: list(obj({ field: { type: 'string', enum: ['name', 'test_first', 'action'] }, old: say('the words as they are now, enough of them to be there only once; "" adds the new ones at the end'), new: say('the words in their place; "" takes them away') })),
@@ -154,7 +161,7 @@ export const PLAN_SCHEMA = obj({
 export type Reader = 'rules' | 'promises' | 'tests';
 export const READER_ORDER: Reader[] = ['rules', 'promises', 'tests'];
 const FINDINGS = list(obj({ what: say('what breaks, is missed or is wrong, with the case that shows it, step by step with real values'), where: say('path:line in the code, or the id or sentence in the spec, and the task of the plan'), severity: { type: 'string', enum: ['high', 'medium', 'low'] }, fix: say('the smallest change to the plan') }));
-/** One form for the two readers of the planner's model: with another form they could not share their start in the cache (measured). */
+/** One form for the two readers of the planner's model at a replan: with another form they could not share their start in the cache (measured). */
 const DEEP = obj({
       promises: { ...list(obj({
         promise: say('what must never happen, or always hold'),
@@ -183,7 +190,15 @@ Go through the spec and the screen agreement sentence by sentence, the running t
   promises: {
     model: '',
     list: 'promises',
-    schema: DEEP,
+    schema: obj({
+      promises: { ...list(obj({
+        promise: say('what must never happen, or always hold'),
+        rests_on: say('what in the code or the plan this depends on being true: a variable, a copy, an order, one check'),
+        wrong_when: say('when that is not true, or no longer: the ways you found'),
+        effects: { ...list(obj({ effect: say('one thing that goes wrong then: something shown, kept, sent, saved, counted, lost'), closed_by: say('the exact instruction of the plan that stops THIS effect, or ""') })), description: 'every place that uses it, each on its own' },
+      })), description: 'one entry per promise, risk and threat' },
+      findings: FINDINGS,
+    }),
     job: `Your job: break the promises. A plan closes the way it thought of and leaves the others open.
 Take each promise that something never happens, is never lost, shown, doubled or changed, or is only for some people (in the spec, the screen agreement and the facts), and each risk and threat the plan lists, also the dismissed ones. For each:
 1. What does it rest on? Name the thing the code or the plan trusts: a value held in memory, a copy, an order of events, a check in one place.
@@ -195,7 +210,10 @@ Then the plan's "Hard cases": a screen or a write that a task changes and the ta
   tests: {
     model: '',
     list: 'proofs',
-    schema: DEEP,
+    schema: obj({
+      proofs: { ...list(obj({ proof: say('its name'), wrong_build: say('the most likely wrong build it should catch: the new rule left out, half done, or the old behaviour kept'), result: say('what the test sees with that wrong build, worked out with the real values of its start'), caught: { type: 'boolean' } })), description: 'one entry per row of "Every proof"' },
+      findings: FINDINGS,
+    }),
     job: `Your job: find the tests that cannot fail, and the statements that are not true.
 For each row of "Every proof", and for each case of "Hard cases" that points at it:
 1. Open the fixture or helper and write down the real values it starts from. Work out the expected values again from the rules of the spec.
@@ -653,15 +671,10 @@ export function usesChanged(before: PlanData, after: PlanData): { changed: strin
   return { changed: diff.map((t) => t.id), uses: uses.map((t) => t.id), same: tasks(after).filter((t) => !diff.includes(t) && !uses.includes(t)).map((t) => t.id) };
 }
 
-// ── how many readers: code counts, no opinion ───────────────────────────────
+// ── who looks again at a replan: code counts, no opinion ───────────────────────────────
 
-/** Words of what is dear to get wrong: money, who may see what, stored data, two at once. They only ever add readers. */
+/** Words of what is dear to get wrong: money, who may see what, stored data, two at once. They only ever add a reader. */
 const RISK = /\b(pay(s|ing|ments?|out)?|paid|money|prices?|amounts?|balances?|ow(e|es|ed|ing)|bill(s|ed|ing)?|invoices?|refund(s|ed)?|currenc(y|ies)|tax(es)?|charge[sd]?|discounts?|totals?|sign(s|ed|ing)?[- ](in|out|up)|log(s|ged|ging)?[- ]?(in|out)|password|passcode|accounts?|sessions?|tokens?|cookies?|secrets?|permissions?|roles?|owners?|admins?|members?|users?|access|allowed|forbidden|private|privacy|personal|delet(e|es|ed|ing|ion)|remov(e|es|ed|ing)|eras(e|es|ed|ing)|migrat(e|es|ed|ing|ions?)|databases?|tables?|schemas?|sav(e|es|ed|ing)|stor(e|es|ed|ing|age)|upload(s|ed|ing)?|imports?|exports?|e?-?mails?|sync(s|ed)?|concurren(t|cy)|race|lock(s|ed|ing)?|same time|encrypt(s|ed|ion)?|health|medical|legal)\b/i;
-/** Is this text in the language of RISK? In another one its words say nothing, so nothing is sure. */
-function english(text: string): boolean {
-  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
-  return words.length > 0 && words.filter((w) => /^(the|a|an|and|of|to|is|in|it|that|on|for|as|with|not|are)$/.test(w)).length / words.length > 0.15;
-}
 /** what is risky in one task ('' = no sign of it) */
 export function taskRisk(d: PlanData, id: string): string {
   const t = d.plans.flatMap((p) => p.tasks).find((x) => x.id === id);
@@ -675,33 +688,7 @@ export function taskRisk(d: PlanData, id: string): string {
   return word === undefined ? '' : `the word "${word}"`;
 }
 /**
- * Which readers a plan gets. All three, unless every sign that code can count says low risk; then the two
- * without the reader of promises (privacy, access, lost data: none of it is there).
- */
-export function readersFor(o: { texts: string[]; items: Item[]; pages: string[]; data: PlanData }): { kinds: Reader[]; why: string } {
-  const all = (why: string): { kinds: Reader[]; why: string } => ({ kinds: [...READER_ORDER], why });
-  const text = o.texts.join('\n'), d = o.data, ts = d.plans.flatMap((p) => p.tasks);
-  if (text.trim() === '' || o.items.length === 0) return all('no spec to tell the risk from');
-  const word = RISK.exec(text)?.[0];
-  if (word !== undefined) return all(`risk in the phase: "${word}"`);
-  if (!english(text)) return all('the risk words are English, the language of the spec is not');
-  if (o.items.length > 30) return all(`${o.items.length} ids to prove`);
-  if (o.pages.length > 1) return all(`${o.pages.length} pages`);
-  if (ts.length > 2) return all(`${ts.length} tasks`);
-  const files = new Set(ts.flatMap((t) => t.files.map((f) => f.path))).size;
-  if (files > 6) return all(`${files} files`);
-  if (d.new_packages.length > 0) return all('a new package');
-  const kind = d.risks.find((r) => r.kind === 'permission' || r.kind === 'stored-data')?.kind;
-  if (kind !== undefined) return all(`a ${kind} risk in the code`);
-  for (const t of ts) {
-    const why = taskRisk(d, t.id);
-    if (why !== '') return all(`task ${t.id}: ${why}`);
-  }
-  if (d.threats.some((t) => t.severity !== 'low')) return all('a threat above low');
-  return { kinds: ['rules', 'tests'], why: `low risk: no risk word, ${o.items.length} ids, ${files} file(s), ${ts.length} task(s)` };
-}
-/**
- * Who looks at what the answers changed: the readers whose findings changed a task, whatever they called them; the
+ * Who looks at what the answers of a replan changed: the readers whose findings changed a task, whatever they called them; the
  * reader of rules (the cheap one: answers have made a rule smaller before); and, whoever raised the finding,
  * the reader of promises when a changed task has risk in it (an answer has opened a privacy hole again).
  */
@@ -1253,12 +1240,15 @@ export type PromptInput = {
   replan: { plans: string[]; reviews: string; findings: Finding[]; owner?: OwnerWord[]; /** the plan as data: only its changes are asked for; none: the whole plan is made again */ data?: PlanData | null } | null;
 };
 /**
- * How hard the planner thinks about the findings: less only when they are few and none is high. In the first
+ * How hard the planner thinks about the findings at a replan: less only when they are few and none is high. In the first
  * paid run 13 findings, one of them high, were answered at low effort; a blind reader found the answers less careful.
  */
 export const answerEffort = (found: { severity: string }[]): string => (found.length > 5 || found.some((f) => f.severity === 'high') ? '' : 'low');
 
-/** how a revision is written: the least words that say it */
+/** how a plan that was made whole is revised: a changed task is sent whole */
+const WHOLE = `Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest. A list of threats, assumptions, packages, out_of_scope or screen_changes that is not empty replaces the whole list; a screen change is taken back by its entry with an empty now.`;
+const WHOLE_ANSWER = `Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest. A list of threats, assumptions, packages, out_of_scope or screen_changes that is not empty replaces the whole list: return it with what stays.`;
+/** how a replan of a kept plan is revised: only the changes */
 const REVISE = `Return only what changes. Small changes of a task go in \`changes\`: in \`edits\` the old words and the new ones, and in its lists only the entries that are new or different. Never send a task again whole because of a few words; \`tasks\` is for new tasks. The title, objective, truths or links of a plan: \`plan_changes\`. \`plans\` is for a new plan. Changed or new risks alone; what goes away in \`drop\`, \`drop_tasks\` or \`drop_plans\`; empty lists for the rest. A list of threats, assumptions, packages, out_of_scope or screen_changes that is not empty replaces the whole list: return it with what stays; a screen change is taken back by its entry with an empty now.`;
 
 /** The plan files as the readers read them: without the parts that only tell the builder which files to load. */
@@ -1323,7 +1313,7 @@ ${o.facts.length > 0 ? `\nFacts of this business (must stay true unless the spec
 Every one of these ids must be in \`proves\` of a task, with the test or check that proves it (examples EX-n, decisions D-n and walks T-n are in the files above; an example's expected values must be asserted exactly):
 ${itemLines.length > 0 ? itemLines.join('\n') : 'none: the phase has no ids; prove its goal'}
 ${o.replan === null ? '' : `
-This is a second round. The current plans: ${o.replan.plans.join(', ')}. An independent review is in ${o.replan.reviews}. Check each finding in the code and against the spec, never take it on trust. Real or partly real: change the plan. Wrong: say why. Answer every one in \`answers\`. ${o.replan.data ? `The plan as it is now stands at the end, as data; it was checked against the code before, so open only the code that the findings touch. A task that no finding touches stays as it is. ${REVISE}` : 'Keep what was good, and return the whole new plan.'} The findings:
+This is a second round. The current plans: ${o.replan.plans.join(', ')}. An independent review is in ${o.replan.reviews}. Check each finding in the code and against the spec, never take it on trust. Real or partly real: change the plan. Wrong: say why. Answer every one in \`answers\`${o.replan.data ? `. The plan as it is now stands at the end, as data; it was checked against the code before, so open only the code that the findings touch. A task that no finding touches stays as it is. ${REVISE}` : '; keep what was good, and return the whole new plan.'} The findings:
 ${o.replan.findings.length > 0 ? findingList(o.replan.findings) : 'none: the review found nothing to change'}
 ${ownerPart(o.replan.owner ?? [])}`}
 How to plan:
@@ -1340,8 +1330,9 @@ ${fileList(o.files)}
 ${o.replan?.data ? `\nThe plan as it is now:\n${JSON.stringify({ ...o.replan.data, answers: undefined })}\n` : ''}`;
 }
 
-export function fixPrompt(problems: string[]): string {
-  return `A program checked the plan. Fix these problems, looking at the code again where needed. ${REVISE}
+/** `small`: a replan of a kept plan, which sends only small changes */
+export function fixPrompt(problems: string[], small = false): string {
+  return `A program checked the plan. Fix these problems, looking at the code again where needed. ${small ? REVISE : WHOLE}
 
 ${bullets(problems)}
 `;
@@ -1360,6 +1351,9 @@ Others look at the rest of the plan; stay with your job. In \`findings\` put onl
 ${o.plans}
 `;
 }
+
+/** the form of a reader at a replan */
+export const changeForm = (k: Reader): object => (k === 'rules' ? READERS.rules.schema : DEEP);
 
 /** the first look at a replan: what the review changed, with the rest at hand */
 export function changeReaderPrompt(kind: Reader, o: { n: string; title: string; read: string[]; facts: string[]; plans: string[]; changed: string; uses: string; findings: string }): string {
@@ -1386,8 +1380,8 @@ ${changed}
 `;
 }
 
-export function answerPrompt(findings: Finding[]): string {
-  return `Other readers went through the plan and the code. Check each finding in the code yourself. Real: change the plan, in the smallest way that closes all of it, at its source and not event by event, with the safe side when something cannot be known; and keep every rule as wide as the spec and the screen agreement say it. Not real: say why. Two findings with one cause get one change that closes both. Answer every id in \`answers\`; for a real one name the task you changed for it, and say in at most 30 words how. ${REVISE} The limits hold: an action of at most ${MAX.action} characters, at most ${MAX.tasks} tasks a plan and ${MAX.files} files a task; say it shorter or split a task that grows past them.
+export function answerPrompt(findings: Finding[], small = false): string {
+  return `Other readers went through the plan and the code. Check each finding in the code yourself. Real: change the plan, in the smallest way that closes all of it, at its source and not event by event, with the safe side when something cannot be known; and keep every rule as wide as the spec and the screen agreement say it. Not real: say why. Two findings with one cause get one change that closes both. Answer every id in \`answers\`; for a real one name the task you changed for it${small ? ', and say in at most 30 words how' : ''}. ${small ? REVISE : WHOLE_ANSWER} The limits hold: an action of at most ${MAX.action} characters, at most ${MAX.tasks} tasks a plan and ${MAX.files} files a task; say it shorter or split a task that grows past them.
 
 ${findingList(findings)}
 `;
