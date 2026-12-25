@@ -6,7 +6,7 @@ import { readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { acceptSpec } from '../../src/accept.ts';
-import { codeReviewRead, findingsCheck, findingsWith, unanswered } from '../../src/findings.ts';
+import { codeReviewRead, findingsCheck, findingsWith, planAnswerLines, unanswered } from '../../src/findings.ts';
 import { reviewFindings, reviewRead } from '../../src/planner.ts';
 import { badRows, commitCode, shownCommand, unpublished, type PhaseProof } from '../../src/proof.ts';
 import { uiCodeState } from '../../src/ui.ts';
@@ -16,6 +16,15 @@ const review = (body: string): string => `---\nphase: 1\n---\n\n# Cross-AI Plan 
 const TWO = review('- **HIGH** — zero is not tested\n- LOW: a wrong word');
 const code = (o: { status?: string; total?: number; body?: string }): string =>
   `---\nphase: 01\nfindings:\n  critical: 0\n  total: ${o.total ?? 0}\nstatus: ${o.status ?? 'clean'}\n---\n\n# Code Review\n\n${o.body ?? ''}\n`;
+
+test('planAnswerLines: owner: holds only what the owner said; the text of a choice and of the question has its own label', () => {
+  const f = [{ id: 'F1', severity: 'HIGH', text: 'x' }, { id: 'F2', severity: '', text: 'y' }], a = f.map((x) => ({ finding: x.id, real: true, how: 'a test', task: '1.1' }));
+  const line = (words: string): string => planAnswerLines(f, a, [{ finding: 'F1', declined: false, words }])[0]!;
+  assert.equal(line('All but F8 [the choice says: the other six go in]'), '- plan F1: fixed — task 1.1: a test (owner: "All but F8"; the choice says: "the other six go in")');
+  assert.equal(line('[first left out] No. Also: do it after all'), '- plan F1: fixed — task 1.1: a test (owner: "No", "do it after all")');
+  assert.equal(line('[asked: Which way?] Fast [the choice says: no wait]. Also: but [really] small'), '- plan F1: fixed — task 1.1: a test (owner: "Fast", "but [really] small"; the choice says: "no wait")');
+  assert.equal(planAnswerLines(f, a, [])[0], '- plan F1: fixed — task 1.1: a test');
+});
 
 test('a plan review: findings, nothing found and unreadable are three answers', () => {
   assert.equal(reviewRead(TWO).state, 'findings');
@@ -140,6 +149,8 @@ test('a phase that did every step: every proof good, nothing to warn of', (t) =>
   assert.deepEqual(p.findings.map((x) => x.verdict), ['fixed', 'wrong', 'fixed']);
   assert.equal(p.code, uiCodeState(f.w));
   const out = f.list().out;
+  assert.match(out, /fixed in the plan — plan F1/, 'mended in the plan says nothing about the code');
+  assert.match(out, /\n\s+fixed — code WR-01/);
   // what the owner should look at comes first
   assert.match(out, /^Phase 1: [^\n]*\n\n {2}Look at these\n {4}called wrong — plan F2/);
   assert.equal(git(f.w, 'status', '--porcelain'), '');

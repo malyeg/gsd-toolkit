@@ -398,14 +398,16 @@ function parts(r: PhaseProof): Part[] {
     ...r.notTested.map((x) => `not tested — ${x}`),
     ...wrong.map((x) => `called wrong — ${x.kind} ${x.id} "${clip(x.text, 90)}": ${x.words}`),
   ];
-  const count = (v: FoundFinding['verdict']): number => r.findings.filter((x) => x.verdict === v).length;
-  const tally = (['fixed', 'wrong', 'declined', 'no answer'] as const).filter((v) => count(v) > 0).map((v) => `${count(v)} ${v}`).join(' · ');
+  // a finding of the plan review is mended in the plan: that says nothing about the code
+  const says = (x: FoundFinding): string => (x.kind === 'plan' && x.verdict === 'fixed' ? 'fixed in the plan' : x.verdict);
+  const count = (v: string): number => r.findings.filter((x) => says(x) === v).length;
+  const tally = ['fixed in the plan', 'fixed', 'wrong', 'declined', 'no answer'].filter((v) => count(v) > 0).map((v) => `${count(v)} ${v}`).join(' · ');
   const all: Part[] = [
     { title: 'Look at these', items: look.length > 0 ? look : ['nothing: every proof is there'] },
     { title: 'Asked', items: r.asked.length > 0 ? r.asked.map((a) => `${a.state === 'proved' ? '✔' : a.state === 'failed' ? '✖' : '–'} ${a.id} ${clip(a.text, 90)}${a.by === '' ? '' : ` (${a.by})`}`) : ['no requirement with a number was found'] },
     { title: 'Changed', items: changedWords(r.changed) },
     { title: 'Tested', items: r.rows.map((x) => `${MARK[x.state]} ${x.name}${rowWords(x) === '' ? '' : ` — ${rowWords(x)}`}`) },
-    { title: 'Findings', items: r.findings.length === 0 ? ['none'] : [tally, ...r.findings.filter((x) => x.verdict !== 'wrong' && x.verdict !== 'no answer').map((x) => `${x.verdict} — ${x.kind} ${x.id} "${clip(x.text, 70)}": ${x.words}`)] },
+    { title: 'Findings', items: r.findings.length === 0 ? ['none'] : [tally, ...r.findings.filter((x) => x.verdict !== 'wrong' && x.verdict !== 'no answer').map((x) => `${says(x)} — ${x.kind} ${x.id} "${clip(x.text, 70)}": ${x.words}`)] },
   ];
   // the words come from files: no control characters in a terminal or a page
   return all.map((s) => ({ ...s, items: s.items.map(cleanLine) }));

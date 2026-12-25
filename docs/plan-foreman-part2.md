@@ -218,7 +218,7 @@ The questions were answered by the building session as the owner, not by the own
   requirements, the screens and "has it screens" written by code only. The foreman was started again twice in the middle.
 - **Not proven here**: the build and the late steps of this phase (the run of 2a did those), the answer buttons of the board with a
   real run, `stack`, `design-system`, a phase only in the roadmap, a full study with a second reader.
-- **Broken, open: a change to the agreed screens reached the build without the owner.** The answer to F4 says the screen text
+- **Broken in the run, mended after it: a change to the agreed screens reached the build without the owner.** The answer to F4 says the screen text
   is changed first and shown again. `gsdt-plan --replan` wrote `ui_deviation_from` into the plan's text; `gsdt-flow-next` reads
   it only at the top of the plan (`src/ui.ts`), so it named `execute`. `10-UI-SPEC.md` was not changed, and F4 counts as "fixed".
 - `gsdt-list 10`, what is not true in it: F4 "fixed" (above); F7 "are now proved there" (nothing is built, so nothing is
@@ -226,4 +226,9 @@ The questions were answered by the building session as the owner, not by the own
   the text of the choice, not what the owner said. The rest was checked against the repository and holds.
 - To do: a money limit in the foreman itself, looked at before each job and counting what the kind of job cost before; and
   `gsdt-plan` is dear for a small phase: $17.19 of the $41 for one plan, now 17,634 words.
-
+- Mended after the run, with stub tests only (no money for another real run): the planner has a field `screen_changes`; code writes
+  `ui_deviation_from` at the top of the plan, for a first plan too, and the word in the text alone is refused (`checkPlan`; tried
+  on the real plan of this run: it is refused, and passes when mended). The foreman asks at `ui-agree` before the build. A
+  finding of the plan review reads "fixed in the plan", and `owner:` holds only what the owner said.
+- Known limit: the sentence behind a finding is the planner's own. "EX-10 is now proved there" stood in it before anything was
+  built, and no code checks such a sentence.

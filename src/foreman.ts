@@ -140,9 +140,10 @@ function saidOf(told: Told, later: Later[], ids: string[], eye: (at: number, no:
   const out: Said = new Map(), rest: string[] = [];
   for (const { q, a } of told) {
     if (a === null) continue;
-    const o = q.options[a.choice - 1], how = o === undefined ? a.words : `${o.label}: ${o.effect}`;
+    const o = q.options[a.choice - 1], note = (x: string): string => x.replace(/\[/g, '(').replace(/\]/g, ')'); // what is not the owner's word stands in [ ] (planAnswerLines)
+    const how = o === undefined ? a.words : `${o.label} [the choice says: ${note(o.effect)}]`;
     const its = (q.findings ?? []).filter((id) => ID.test(id));
-    if (its.length === 0) rest.push(`${q.text} ${how}`);
+    if (its.length === 0) rest.push(`[asked: ${note(q.text)}] ${how}`);
     for (const id of its) {
       const no = o?.leaves_out?.includes(id) === true;
       out.set(id, { no, words: [no ? a.words : how] });
@@ -155,7 +156,7 @@ function saidOf(told: Told, later: Later[], ids: string[], eye: (at: number, no:
     for (const id of named) {
       const was = out.get(id) ?? { no: false, words: [] };
       const back = was.no && l.takes?.includes(id) === true;
-      out.set(id, { no: was.no && !back, words: [...(back ? [`first left out: ${was.words.join('. Also: ')}`] : was.words), l.words] });
+      out.set(id, { no: was.no && !back, words: [...(back ? [`[first left out] ${was.words.join('. Also: ')}`] : was.words), l.words] });
     }
   });
   if (rest.length > 0) for (const id of ids) if (!out.has(id)) out.set(id, { no: false, words: [] });

@@ -111,6 +111,13 @@ export function findingsWith(text: string, P: string, kind: ReviewKind, sha: str
   return `${parts.filter((p) => p !== '').join('\n\n')}\n`;
 }
 
+/** The words gsdt-foreman hands over hold more than the owner said, in [ ]: the question, the text of a choice. Each gets its own label. */
+function ownerWords(words: string): string {
+  const said = words.split('. Also: ').map((x) => flat(x.replace(/\[(?:asked: |the choice says: |first left out)[^\]]*\]/g, ' '))).filter((x) => x !== '');
+  const choice = [...words.matchAll(/\[the choice says: ([^\]]*)\]/g)].map((m) => `"${m[1]}"`);
+  return ` (owner: ${said.map((x) => `"${x}"`).join(', ')}${choice.length === 0 ? '' : `; the choice says: ${choice.join(', ')}`})`;
+}
+
 /** gsdt-plan's own answers to the plan review, as lines of the file. */
 export function planAnswerLines(findings: Finding[], answers: Answer[], owner: OwnerWord[]): string[] {
   return findings.flatMap((f) => {
@@ -119,7 +126,7 @@ export function planAnswerLines(findings: Finding[], answers: Answer[], owner: O
     if (word?.declined) return [`- plan ${f.id}: declined — owner: "${word.words}"`];
     if (a === undefined) return [];
     if (!a.real) return [`- plan ${f.id}: wrong — ${flat(a.how)}`];
-    return [`- plan ${f.id}: fixed — ${a.task === '' ? '' : `task ${a.task}: `}${flat(a.how)}${word ? ` (owner: "${word.words}")` : ''}`];
+    return [`- plan ${f.id}: fixed — ${a.task === '' ? '' : `task ${a.task}: `}${flat(a.how)}${word ? ownerWords(word.words) : ''}`];
   });
 }
 
