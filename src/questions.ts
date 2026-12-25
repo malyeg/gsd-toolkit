@@ -10,7 +10,7 @@ import { sessionsDir } from './sessions.ts';
 import { acceptParse } from './accept.ts';
 import { isFile } from './common.ts';
 import { recordOf } from './foreman.ts';
-import { findingIn } from './foreman-leave.ts';
+import { findingIn, leaveOf, wordless } from './foreman-leave.ts';
 import { normalizePath } from './spawn.ts';
 
 export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (recordOf in src/foreman.ts) */ records?: string };
@@ -56,8 +56,8 @@ export function stateDir(top: string, phase: string, env: NodeJS.ProcessEnv = pr
   return path.join(foremanRoot(env), createHash('sha256').update(normalizePath(real)).digest('hex').slice(0, 16), `phase-${phase}`);
 }
 
-/** What an answer is about: every plan of the phase and its review. Another plan file changes it too. `over`: these files instead (`dir:<path from the folder>` = all that is in there); `as`: that name now stands in this other file. */
-export function aboutHash(pd: string, over?: string[], as: Record<string, string> = {}): string {
+/** What an answer is about: every plan of the phase and its review. Another plan file changes it too. `over`: these files instead (`dir:<path from the folder>` = all that is in there); `as`: that name now stands in this other file; `texts`: the text of <file>#<finding>, instead of a look at it. */
+export function aboutHash(pd: string, over?: string[], as: Record<string, string> = {}, texts: Record<string, string> = {}): string {
   const h = createHash('sha256');
   let names: string[] = [];
   try {
@@ -73,8 +73,8 @@ export function aboutHash(pd: string, over?: string[], as: Record<string, string
       const d = isFile(file) ? acceptParse(readFileSync(file, 'utf8')) : null;
       h.update(`${f}#${id}\0${JSON.stringify([d?.results.find((r) => r.id === id) ?? null, d?.walks?.find((w) => w.id === id) ?? null])}`);
     } else {
-      const found = findingIn(file, id);
-      h.update(`${f}#${id}\0${typeof found === 'string' ? '' : found.text}`);
+      const found = texts[x] ?? findingIn(file, id);
+      h.update(`${f}#${id}\0${typeof found !== 'string' ? found.text : texts[x] ?? ''}`);
     }
   }
   for (const d of (over ?? []).filter((x) => x.startsWith('dir:'))) {
@@ -87,11 +87,19 @@ export function aboutHash(pd: string, over?: string[], as: Record<string, string
     }
     for (const f of files) h.update(`${f}\0`).update(createHash('sha256').update(readFileSync(path.join(root, f))).digest());
   }
-  for (const n of names) h.update(`${n}\0`).update(createHash('sha256').update(readFileSync(path.join(pd, as[n] ?? n))).digest());
+  for (const n of names) {
+    const raw = readFileSync(path.join(pd, as[n] ?? n)), text = raw.toString('utf8'), bare = over === undefined ? text : wordless(n, text);
+    h.update(`${n}\0`).update(createHash('sha256').update(bare === text ? raw : bare).digest());
+  }
   return h.digest('hex');
 }
 
 export const aboutSet = (s: Pick<QuestionSet, 'pd' | 'over'>): string => aboutHash(s.pd, s.over);
+/** the text of the finding a question is about, as the owner reads it: shown, compared and asked for again when it is written down */
+export const textsOf = (over: string[] | undefined, ask: Ask[]): Record<string, string> => Object.fromEntries(ask.flatMap((q) => (q.shows === undefined || over?.[0] === undefined ? [] : [[over[0], q.shows]])));
+/** "leave it" from before the text was kept with the question: nobody could say which finding was meant */
+export const textless = (s: QuestionSet): boolean => s.questions.some((q) => leaveOf(q) !== '' && q.shows === undefined);
+const stands = (s: QuestionSet): boolean => !textless(s) && aboutSet(s) === s.about;
 
 /** Written whole, only when nobody was first. */
 export function publish(file: string, data: unknown): boolean {
@@ -127,7 +135,7 @@ const list = (dir: string): string[] => {
 export function saveQuestions(o: { dir: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; over?: string[]; shown?: string; ask: Ask[] }): QuestionSet {
   const id = `${o.phase}-${o.step}-${randomBytes(3).toString('hex')}`;
   const { dir, ask, ...rest } = o;
-  const set: QuestionSet = { id, ...rest, about: aboutSet(o), asked: now(), questions: ask.map((a, i) => ({ ...a, id: ask.length === 1 ? id : `${id}-${i + 1}` })) };
+  const set: QuestionSet = { id, ...rest, about: aboutHash(o.pd, o.over, {}, textsOf(o.over, ask)), asked: now(), questions: ask.map((a, i) => ({ ...a, id: ask.length === 1 ? id : `${id}-${i + 1}` })) };
   publish(`${dir}/questions/${id}.json`, set);
   return set;
 }
@@ -152,7 +160,7 @@ function* all(env: NodeJS.ProcessEnv): Generator<{ dir: string; set: QuestionSet
 export function waiting(env: NodeJS.ProcessEnv = process.env): Waiting[] {
   const out: Waiting[] = [];
   for (const { dir, set } of all(env)) {
-    if (closedWhy(dir, set.id) !== null || aboutSet(set) !== set.about) continue;
+    if (closedWhy(dir, set.id) !== null || !stands(set)) continue;
     for (const q of set.questions) if (answerOf(dir, q.id) === null) out.push({ ...q, set });
   }
   return out;
@@ -161,7 +169,7 @@ export function waiting(env: NodeJS.ProcessEnv = process.env): Waiting[] {
 /** The answers of a whole set, in order; null while one is open, or when the plans are no longer those asked about. */
 export function answersOf(set: QuestionSet, env: NodeJS.ProcessEnv = process.env): Answer[] | null {
   const dir = dirOf(set, env);
-  if (closedWhy(dir, set.id) !== null || aboutSet(set) !== set.about) return null;
+  if (closedWhy(dir, set.id) !== null || !stands(set)) return null;
   const as = set.questions.map((q) => answerOf(dir, q.id));
   return as.every((a) => a !== null) ? (as as Answer[]) : null;
 }
@@ -176,7 +184,7 @@ export function answerQuestion(id: string, input: string, from: string, env: Nod
   if (words === '') return no('the answer is empty');
   const first = answerOf(dir, id);
   if (first !== null) return no(`already answered ${first.at} (${first.from}): ${first.words}`);
-  if (aboutSet(set) !== set.about) closeSet(dir, set.id, set.over === undefined ? 'the plans or the review changed since it was asked' : 'what it showed changed since it was asked');
+  if (!stands(set)) closeSet(dir, set.id, set.over === undefined ? 'the plans or the review changed since it was asked' : 'what it showed changed since it was asked');
   const closed = closedWhy(dir, set.id);
   if (closed !== null) return no(`question ${id} is closed: ${closed}. The foreman asks again when it still needs to know`);
   const plain = (t: string): string => t.toLowerCase().replace(/[.!]+$/, '');

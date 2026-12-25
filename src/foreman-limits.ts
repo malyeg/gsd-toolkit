@@ -9,6 +9,7 @@ import { findingsDeclined } from './findings.ts';
 import type { Declined } from './findings.ts';
 import { ENV_SAFE_PARTS, isEnvName } from './local-files.ts';
 import { shellQuote } from './provider.ts';
+import { uiLookAsks } from './ui.ts';
 
 const TEMPLATE = /\.(example|sample|template|dist)$/i;
 
@@ -240,16 +241,17 @@ const excepts = (l: string): boolean => {
   return said !== undefined ? /(?:^|;\s*)owner:[^:]*:/i.test(said) : cells.length === 9 && /^\s*owner:/i.test(cells[8] as string);
 };
 export const exceptionLines = (t: string): string[] => lf(t).split('\n').filter(excepts);
-/** The same of a look, each with its screen: moved to another one it is another line. gsdt-ui look moves an answer to a `was:`
+/** The same of a look, each with its screen and what is asked there: moved to another one it is another line. gsdt-ui look moves an answer to a `was:`
     under it for new pictures: that is the same line, and a job may bring it back as it was. */
 function lookLines(t: string): string[] {
   const out = new Set<string>();
-  let place = '', id = '';
-  for (const l of lf(t).split('\n')) {
+  let place = '', id = '', asks = '';
+  const ls = lf(t).split('\n');
+  for (const [i, l] of ls.entries()) {
     if (l.startsWith('## ')) [place, id] = [l.trim().replace(/\s+/g, ' '), ''];
     const m = /^- ([RQE]\d+):\s*(.*)$/.exec(l), said = m?.[2] ?? /^\s+was:\s*(.*)$/.exec(l)?.[1];
-    if (m !== null) id = m[1] as string;
-    if (said !== undefined && excepts(`- ${id}: ${said}`)) out.add(`${place} | ${id} | ${said.trim().replace(/^(\S+)\s+(?:—|--|-|:)\s*/, '$1 ')}`);
+    if (m !== null) [id, asks] = [m[1] as string, uiLookAsks(ls, i)];
+    if (said !== undefined && excepts(`- ${id}: ${said}`)) out.add(`${place} | ${id} | ${asks} | ${said.trim().replace(/^(\S+)\s+(?:—|--|-|:)\s*/, '$1 ')}`);
   }
   return [...out];
 }

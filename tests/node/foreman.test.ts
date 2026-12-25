@@ -10,7 +10,8 @@ import path from 'node:path';
 import { procOf } from '../../src/ai-run.ts';
 import { reviewPrompt, saveReview } from '../../src/foreman-review.ts';
 import { reviewRunDirectory } from '../../src/review-recovery.ts';
-import { saveQuestions } from '../../src/questions.ts';
+import { leftAs } from '../../src/foreman-job.ts';
+import { aboutHash, saveQuestions } from '../../src/questions.ts';
 import { readWriter, takeWriter } from '../../src/writer-lock.ts';
 import { handInReview } from '../../src/commands/reqs.ts';
 import { uiCodeState } from '../../src/ui.ts';
@@ -955,6 +956,116 @@ it('leave it: a code review that is saved again with the same finding in it take
   byHand(w, ANSWERS, t.replace(/(.*)- code WR-01: declined[^\n]*\n/s, '$1'));
   await w.run('1', '--no-wait');
   assert.equal(has(w, ANSWERS).match(/: declined/g)?.length, 1);
+  // nor by the review after that, though the finding is the same
+  readAgain(w, 'once more');
+  await w.run('1', '--no-wait');
+  assert.equal(has(w, ANSWERS).match(/: declined/g)?.length, 1);
+});
+
+/** the code review committed again with other words around the same finding */
+const readAgain = (w: World, how: string): void => byHand(w, '.planning/phases/01-x/01-REVIEW.md', has(w, '.planning/phases/01-x/01-REVIEW.md').replace(/# Code review.*/, `# Code review, ${how}`));
+const declinedUnder = (w: World): string[] => [...has(w, ANSWERS).matchAll(/^## Code review — (\w+)\n+- code WR-01: declined/gm)].map((m) => m[1] as string);
+
+it('leave it, killed while the answer goes along to a new review: the next start finishes it', async (w) => {
+  await w.run('answer', await askedReview(w), '1');
+  w.ways({ code: 'nothing!' });
+  await w.run('1', '--no-wait');
+  readAgain(w, 'read again');
+  await w.run('1', '--no-wait');
+  assert.deepEqual(declinedUnder(w).length, 2);
+  // as after a kill between the file and its commit
+  const sha = w.git(w.wt, 'log', '-1', '--format=%H', '--', '.planning/phases/01-x/01-REVIEW.md');
+  assert.equal(w.git(w.wt, 'log', '-1', '--format=%H', '--', ANSWERS), w.git(w.wt, 'rev-parse', 'HEAD'));
+  w.git(w.wt, 'reset', '-q', '--soft', 'HEAD~1');
+  for (const x of existsSync(`${w.state()}/stands`) ? readdirSync(`${w.state()}/stands`) : []) if (x.includes(sha)) rmSync(`${w.state()}/stands/${x}`);
+  assert.notEqual(w.git(w.wt, 'status', '--porcelain', '--', ANSWERS), '');
+  await w.run('1', '--no-wait');
+  assert.equal(w.git(w.wt, 'status', '--porcelain', '--', ANSWERS), '');
+  assert.equal(declinedUnder(w).length, 2);
+});
+
+it('leave it, said twice in the same words: it still goes along to the next review', async (w) => {
+  await w.run('answer', await askedReview(w), '1');
+  w.ways({ code: w.does('again', asks(leave('WR-01', 'Shall it still stay?'))) });
+  const r = await w.run('1', '--no-wait');
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  w.ways({ code: 'nothing!' });
+  await w.run('1', '--no-wait');
+  readAgain(w, 'read again');
+  await w.run('1', '--no-wait');
+  assert.equal(declinedUnder(w).length, 2);
+  assert.ok(declinedUnder(w).includes(shaOf(w)));
+});
+
+it('mend it after all, said while the foreman looks for the next step: the line is out before it says it is ready', async (w) => {
+  await w.run('answer', await askedReview(w), '1');
+  w.ways({ code: w.does('again', asks(leave('WR-01', 'Shall it stay after all?'))) });
+  const id = ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '';
+  assert.equal(declinedUnder(w).length, 1);
+  w.conf('foreman_until = execute');
+  // the answer comes from another window, in the middle of gsdt-flow-next
+  const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim(), now = `${w.root}/now`;
+  writeFileSync(now, '');
+  writeFileSync(`${w.root}/bin/git`, `#!/bin/sh\ncase "$*" in *"cat-file -e HEAD:.planning/domain/INDEX.md"*) if [ -e '${now}' ]; then rm '${now}'; '${process.execPath}' '${PKG}/src/launch.mjs' foreman answer ${id} 2 >&2; fi;; esac\nexec '${real}' "$@"\n`);
+  chmodSync(`${w.root}/bin/git`, 0o755);
+  const r = await w.run('1', '--no-wait');
+  assert.ok(!existsSync(now), 'answered in the middle');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.equal(declinedUnder(w).length, 0, r.out + r.err);
+});
+
+it('a job that was held back at the door has not had the answer: the changed pictures do not become the ones it was about', async (w) => {
+  const pd = early(w), put = (f: string, t: string): void => writeFileSync(`${pd}/01-${f}`, t);
+  assert.match((await w.run('1', '--no-wait')).out, /Which colour/);
+  const state = w.state(), old = `${state}/jobs/${readdirSync(`${state}/jobs`).sort().at(-1)}`, set = readdirSync(`${state}/questions`)[0]?.replace('.json', '') ?? '';
+  // the files changed between the answer and the start; the watcher saw it, and the foreman died before it read the end
+  const jd = `${state}/jobs/099-approve`, before = JSON.parse(readFileSync(`${old}/before.json`, 'utf8')) as object;
+  mkdirSync(jd);
+  put('REQS-SHEET.md', '# What you agree to\n\nother words\n');
+  writeFileSync(`${jd}/ask.json`, readFileSync(`${old}/ask.json`));
+  writeFileSync(`${jd}/before.json`, JSON.stringify({ ...before, handed: [set] }));
+  writeFileSync(`${jd}/end.json`, JSON.stringify({ how: 'moved', code: null, ms: 0, helpers: 0, left: [], about: aboutHash(pd), state: leftAs(pd), why: 'changed', at: new Date().toISOString() }));
+  await w.run('1', '--no-wait');
+  assert.ok(existsSync(`${jd}/record.json`));
+  assert.deepEqual(existsSync(`${state}/taken`) ? readdirSync(`${state}/taken`).filter((x) => x.includes('099-approve')) : [], []);
+});
+
+it('leave it, beside an answer in words about the whole look: the words still reach the next job', async (w) => {
+  shown(w);
+  looks(w, { '/ R4': 'the list jumps' });
+  const round = { text: 'One more round?', options: [{ label: 'Go on', effect: 'one more', records: 'repair_round' }, { label: 'No', effect: 'it stays' }], recommended: 1 };
+  w.ways({ ui: w.does('ask', asks(leave('R4'), round)) });
+  const one = await w.run('1', '--no-wait');
+  const [first, second] = [ID.exec(one.out)?.[1] ?? '', allIds((await w.run('questions')).out)];
+  await w.run('answer', second.find((x) => x !== first) ?? '', 'Fix only the checkout button');
+  await w.run('answer', first, '1');
+  w.ways({ ui: 'nothing!' });
+  await w.run('1', '--no-wait');
+  assert.equal(ownersOf(w, LOOK).length, 1);
+  assert.match(w.calls().filter((c) => c.kind === 'ui').at(-1)?.ask ?? '', /Fix only the checkout button/);
+});
+
+it('leave it, asked by a foreman that did not keep the text of the finding: closed before anybody sees it', async (w) => {
+  const id = await askedLeave(w), f = `${w.state()}/questions/${id}.json`;
+  const set = JSON.parse(readFileSync(f, 'utf8')) as { over: string[]; about: string; questions: { shows?: string }[] };
+  for (const q of set.questions) delete q.shows;
+  set.over = ['01-UI-CHECK.md'];
+  set.about = aboutHash(`${w.wt}/.planning/phases/01-x`, set.over);
+  writeFileSync(f, JSON.stringify(set));
+  assert.doesNotMatch((await w.run('questions')).out, /May it stay/);
+  assert.notEqual((await w.run('answer', id, '1')).rc, 0);
+  w.ways({ ui: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.doesNotMatch(r.out, new RegExp(`answer ${id}`));
+});
+
+it('a file of somebody else that only looks like one of the foreman\'s own is not taken away', async (w) => {
+  shown(w);
+  const f = `${w.wt}/.planning/phases/01-x/.draft-UX-AUDIT.md.tmp`;
+  writeFileSync(f, 'not saved yet');
+  w.ways({ ui: 'nothing!' });
+  await w.run('1', '--no-wait');
+  assert.equal(readFileSync(f, 'utf8'), 'not saved yet');
 });
 
 it('leave it, then mend it, in the code review: the line is gone and the page of the proofs says the finding has no answer', async (w) => {
@@ -986,7 +1097,7 @@ it('leave it, killed on the way: each place between the answer and the end, and 
   await w.run('answer', id, '1');
   w.ways({ ui: 'nothing!' });
   // a foreman that died before the file was in its place
-  writeFileSync(`${w.wt}/.planning/phases/01-x/.01-UX-AUDIT.md.tmp`, 'half of it');
+  writeFileSync(`${w.wt}/.planning/phases/01-x/.gsdt-foreman-leave-01-UX-AUDIT.md.tmp`, 'half of it');
   await w.run('1', '--no-wait');
   const written = has(w, AUDIT);
   assert.equal(ownersOf(w, AUDIT).length, 1);

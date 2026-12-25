@@ -3,13 +3,14 @@
 // another text is another finding. Tests: tests/ts/p22-foreman.test.ts, tests/node/foreman.test.ts.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { chomp, git, lf } from './common.ts';
+import { git, lf } from './common.ts';
 import { settledText } from './design-review.ts';
-import { FINDINGS_SUFFIX, codeFindingTexts, findingsSet, ownerSaid, savedBy } from './findings.ts';
+import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, findingsSet, ownerSaid, savedBy, shortSha } from './findings.ts';
 import type { Ask } from './questions.ts';
-import { uiLookLines } from './ui.ts';
+import { flat } from './planner.ts';
+import { uiLookAsks, uiLookLines } from './ui.ts';
 
-/** `key` = R4 /visits 375, UX-1 or WR-01; `text` = the finding without its state, its evidence and the owner's word on it */
+/** `key` = R4 /visits 375, UX-1 or WR-01; `text` = the finding without its state and the owner's word on it; with the question it answers */
 export type Finding = { file: string; key: string; text: string };
 
 const read = (f: string): string => {
@@ -33,14 +34,18 @@ function badOf(t: string): ReturnType<typeof uiLookLines> {
   return [...last.values()].filter((x) => x.verdict === 'bad');
 }
 
+const saidOf = (text: string): string => text.replace(WORD, '').trim();
+/** what is wrong there, with the question of the check: another question under the same number is another finding */
+const lookText = (x: { page: string; w: string; id: string; asks: string }, said: string): string => `${x.page} at ${x.w}px, ${x.id}: ${said}${x.asks === '' ? '' : `\nthe check ${x.asks}`}`;
+
 /** The finding with this key in this very file; a string = why there is none to answer about. */
 export function findingIn(file: string, key: string): Finding | string {
   const name = path.basename(file), t = read(file), [, id = '', page = '', w = ''] = /^(\S+)(?: (\S+) (\d+)(?:px)?)?$/.exec(key) ?? [];
   if (/-UI-LOOK\.md$/i.test(name)) {
     const bad = badOf(t).filter((x) => x.id === id), hits = page === '' ? bad : bad.filter((x) => x.page === page && x.w === w);
     if (hits.length > 1) return `${id} is bad on ${hits.length} screens in ${name}: name the place, ${hits.map((x) => `leave:${x.id} ${x.page} ${x.w}`).join(' or ')}`;
-    const [x] = hits, said = x?.text.replace(WORD, '').trim() ?? '';
-    return x === undefined || said === '' ? `${name} has no bad line ${key} that says what is wrong` : { file: name, key: `${x.id} ${x.page} ${x.w}`, text: `${x.page} at ${x.w}px, ${x.id}: ${said}` };
+    const [x] = hits, said = saidOf(x?.text ?? '');
+    return x === undefined || said === '' ? `${name} has no bad line ${key} that says what is wrong` : { file: name, key: `${x.id} ${x.page} ${x.w}`, text: lookText(x, said) };
   }
   if (/-REVIEW\.md$/i.test(name) && !/-DESIGN-REVIEW\.md$/i.test(name)) {
     const all = codeFindingTexts(t, id);
@@ -80,10 +85,12 @@ export const leaveProblem = (ask: Ask[], pd: string, p: string, step: string): s
   return [...odd, ...(typeof found === 'string' ? [`leave:${key}: ${found}`] : [])];
 }).join('; ');
 
-/** Whole or not at all: a foreman that is killed here leaves the old file, and the next one writes over the half one. */
+/** a file that only this one writes: what is left of it after a kill may go */
+export const TMP = '.gsdt-foreman-leave-';
+/** Whole or not at all: a foreman that is killed here leaves the old file, and the next one takes the half one away. */
 function put(file: string, was: string, now: string): void {
   if (was === now) return;
-  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.tmp`);
+  const tmp = path.join(path.dirname(file), `${TMP}${path.basename(file)}.tmp`);
   let crlf = false;
   try {
     crlf = readFileSync(file, 'utf8').includes('\r\n');
@@ -102,17 +109,25 @@ function set(pd: string, p: string, f: Finding, word: { id: string; words: strin
   const file = path.join(pd, f.file), t = read(file), ls = t.split('\n'), owner = word === null ? '' : `owner: the owner (${word.id}): ${word.words}`;
   if (CODE.test(f.key)) {
     if (word !== null && !committed(file)) return null; // taken out it is under the last commit in any case
-    const whole = savedBy(pd, file), short = chomp(git(pd, ['rev-parse', '--short', whole]).stdout), to = `${pd}/${p}${FINDINGS_SUFFIX}`, was = read(to);
-    put(to, was, findingsSet(was, p, 'code', short, whole, f.key, word === null ? '' : `- code ${f.key}: declined — owner: "${word.words}"`));
+    const whole = savedBy(pd, file), short = shortSha(pd, whole), to = `${pd}/${p}${FINDINGS_SUFFIX}`, was = read(to);
+    put(to, was, findingsSet(was, p, 'code', short, whole, f.key, word === null ? '' : `- code ${f.key}: declined — ${quoted(word.words)}`));
     return to;
   }
   if (/-UI-LOOK\.md$/i.test(f.file)) {
     const x = badOf(t).find((y) => `${y.id} ${y.page} ${y.w}` === f.key);
     if (x === undefined) return null;
     const bare = (l: string): string => l.replace(/;\s*owner:[^:]*:.*$/i, '');
-    ls[x.at] = `${bare(ls[x.at] as string).trimEnd()}${word === null ? '' : `; ${owner}`}`;
-    // what gsdt-ui look keeps of the line under it (`was:`) says the same once more
-    if (word === null) for (let i = x.at + 1; /^\s+\S/.test(ls[i] ?? ''); i++) if (/^\s+was:/.test(ls[i] as string)) ls[i] = bare(ls[i] as string);
+    if (word !== null) ls[x.at] = `${bare(ls[x.at] as string).trimEnd()}; ${owner}`;
+    // every copy of it at this place: an older answer, and what gsdt-ui look keeps under a line (`was:`). One left would hold again
+    else {
+      let place = '', at = { page: '', w: '', id: '', asks: '' };
+      for (const [i, l] of ls.entries()) {
+        const m = /^## (\S+) at (\d+)px\s*$/.exec(l), id = /^- ([RQE]\d+):/.exec(l)?.[1], said = /^(?:- [RQE]\d+:|\s+was:)\s*bad\s*(?:—|--|-|:)?\s*(.*)$/.exec(l)?.[1];
+        if (l.startsWith('## ')) [place, at] = [m === null ? '' : `${m[1]} ${m[2]}`, { page: m?.[1] ?? '', w: m?.[2] ?? '', id: '', asks: '' }];
+        if (id !== undefined) at = { ...at, id, asks: uiLookAsks(ls, i) };
+        if (said !== undefined && `${at.id} ${place}` === f.key && lookText(at, saidOf(said)) === f.text) ls[i] = bare(l);
+      }
+    }
   } else {
     const row = rowsOf(t).find((r) => r.cells[0] === f.key);
     if (row === undefined) return null;
@@ -120,6 +135,16 @@ function set(pd: string, p: string, f: Finding, word: { id: string; words: strin
   }
   put(file, t, ls.join('\n'));
   return file;
+}
+const quoted = (words: string): string => `owner: "${words}"`;
+/** Does this very "leave it" stand under this review in the findings file? */
+export const leftUnder = (findings: string, sha: string, key: string, words: string): boolean =>
+  findingsAnswers('code', sha, findings).some((a) => a.id === key && a.verdict === 'declined' && a.words === flat(quoted(words)));
+/** A review of the screens without the owner's words in it: only code writes them, right after the answer, and what somebody read there is as it was. */
+export function wordless(name: string, text: string): string {
+  if (!/-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/i.test(name)) return text;
+  return text.replace(/^((?:- [RQE]\d+:|\s+was:)[ \t]*bad\b[^\r\n]*?)[ \t]*(?:;[ \t]*owner:[^:\r\n]*:[^\r\n]*)?(\r?)$/gim, '$1$2')
+    .replace(/^((?:[^|\r\n]*\|){7})[ \t]*(?:open[ \t]*\|[^|\r\n]*|[^|\r\n]*\|[ \t]*owner:[^|\r\n]*)(\r?)$/gim, '$1 open | -$2');
 }
 /** Writes the owner's word where the readers expect it: in the row, in the line, or under this review in <P>-FINDINGS.md. */
 export const leaveIt = (pd: string, p: string, f: Finding, answer: { id: string; words: string }): string | null => set(pd, p, f, answer);

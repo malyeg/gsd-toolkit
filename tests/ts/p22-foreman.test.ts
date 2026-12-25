@@ -13,6 +13,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { browses, EARLY, LATE, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
 import { findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
+import { findingsAnswers } from '../../src/findings.ts';
+import { uiLookState } from '../../src/ui.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -851,6 +853,91 @@ test('leaveIt and takeBack: the line of this finding and nothing else, once howe
     w.put('UI-LOOK.md', SEEN.replace('was: ok — it stood still', 'was: bad — the list jumps; owner: the owner (x): Leave it'));
     takeBack(w.pd, '01', f('R4 /visits 375'));
     assert.doesNotMatch(w.get('UI-LOOK.md'), /owner:/);
+  } finally {
+    w.end();
+  }
+});
+
+test('a finding of the code review is read whole: a heading in an example is none, and only the known foot is cut', () => {
+  const w = leaves();
+  try {
+    const text = (why: string, more = ''): string => { w.put('REVIEW.md', `# Review\n\n### WR-01: the reader\n\n${why}${more}`); w.save(); const f = findFinding(w.pd, '01', 'WR-01', 'code-review'); return typeof f === 'string' ? f : f.text; };
+    const shown = (after: string): string => `\`\`\`\`md\n### WR-02: Example\n\`\`\`\n# more\n\`\`\`\`\n\n${after}\n`;
+    assert.match(text(shown('Previews only.')), /Previews only\.$/);
+    assert.notEqual(text(shown('Previews only.')), text(shown('Saved documents too.')));
+    assert.match(findFinding(w.pd, '01', 'WR-02', 'code-review') as string, /no finding/);
+    assert.match(text('It loops.\n', '\n---\n\n_Only on phones._\n'), /_Only on phones\._$/);
+    assert.match(text('It loops.\n', '\n---\n\n_Reviewed: today_\n_Reviewer: Claude (gsd-code-reviewer)_\n_Depth: deep_\n'), /It loops\.$/);
+    // a fence that nothing closes hides no finding
+    assert.match(text('```js\nx\n', '\n### WR-02: two\n'), /```js\nx$/);
+    assert.equal(typeof findFinding(w.pd, '01', 'WR-02', 'code-review'), 'object');
+  } finally {
+    w.end();
+  }
+});
+
+test('a question of the check is part of the finding: the same number that asks something else is another one', () => {
+  const w = leaves();
+  try {
+    const asks = (q: string): string => `  asks (C2): clipped: ${q}\n`, his = '; owner: the owner (1-job-2-ab): Leave it';
+    const look = (cap: string, line: string, q: string): string => `---\ncapture: ${cap}\n---\n\n## /cart at 375px\n\n- Q1: ${line}\n${asks(q)}`;
+    const bad = 'bad — confirmed in the picture';
+    w.put('UI-LOOK.md', look('c1', bad, 'the description'));
+    const f = findFinding(w.pd, '01', 'Q1', 'ui-look') as Finding;
+    assert.match(f.text, /clipped: the description/);
+    assert.ok(leaveIt(w.pd, '01', f, HIS));
+    const left = w.get('UI-LOOK.md'), before = ownerFiles(w.top);
+    assert.equal(left, look('c1', bad + his, 'the description'));
+    const caught = (t: string): boolean => { w.put('UI-LOOK.md', t); return ownerFilesChanged(before, ownerFiles(w.top)).length > 0; };
+    assert.equal(caught(look('c2', bad + his, 'the description')), false, 'the same question in new pictures');
+    assert.equal(caught(look('c2', bad + his, 'the total')), true);
+    // the whole old look brought back for the new check
+    w.put('UI-LOOK.md', left);
+    w.put('UI-CHECK.md', '---\nstatus: passed\ncapture: c1\n---\n\n## Shots\n\n- /cart | 375 | a.png\n\n## Questions\n\n- Q1 | /cart | 375 | C2 | clipped: the description\n');
+    assert.notEqual(uiLookState(w.top, w.pd, '01'), 'stale');
+    w.put('UI-CHECK.md', '---\nstatus: passed\ncapture: c1\n---\n\n## Shots\n\n- /cart | 375 | a.png\n\n## Questions\n\n- Q1 | /cart | 375 | C2 | clipped: the total\n');
+    assert.equal(uiLookState(w.top, w.pd, '01'), 'stale');
+  } finally {
+    w.end();
+  }
+});
+
+test('takeBack: no older copy of the same finding at that place keeps the owner\'s word; another finding does', () => {
+  const w = leaves();
+  try {
+    const his = '; owner: the owner (1-job-2-ab): Leave it', place = (w1: string, ...l: string[]): string => `## /visits at ${w1}px\n\n${l.join('\n')}\n\n`;
+    const text = (word: string): string => place('375', `- R4: bad — the list jumps${word}`, `- R5: bad — too small${his}`, '- R4: bad — the list jumps', `  was: bad — the list jumps${word}`, `  was: bad — it was red${his}`) + place('1440', `- R4: bad — the list jumps${his}`);
+    w.put('UI-LOOK.md', text(his));
+    assert.ok(takeBack(w.pd, '01', findFinding(w.pd, '01', 'R4 /visits 375', 'ui-look') as Finding));
+    assert.equal(w.get('UI-LOOK.md'), text(''));
+  } finally {
+    w.end();
+  }
+});
+
+test('the text the owner reads is the text the answer is about, also when the file changes while the question is saved', () => {
+  const w = leaves(), env = { ...process.env, XDG_CONFIG_HOME: `${w.top}/config` };
+  try {
+    w.put('UX-AUDIT.md', `## Findings\n\n${ROW}\n`);
+    const f = findFinding(w.pd, '01', 'UX-1', 'ux-audit') as Finding;
+    w.put('UX-AUDIT.md', `## Findings\n\n${ROW.replace('no date column', 'the total is wrong')}\n`);
+    const set = saveQuestions({ dir: stateDir(w.top, '1', env), project: 'x', top: w.top, pd: w.pd, phase: '1', step: 'job-1', commit: '', over: ['01-UX-AUDIT.md#UX-1'], ask: [{ text: 'q', shows: f.text, recommended: 1, options: [{ label: 'Leave it', effect: 'e', records: 'leave:UX-1' }] }] });
+    assert.deepEqual(waiting(env), []);
+    assert.equal(answerQuestion(set.id, '1', 'chat', env).ok, false);
+  } finally {
+    w.end();
+  }
+});
+
+test('a review commit is named with 7 signs or more, whatever git is set to', () => {
+  const w = leaves();
+  try {
+    spawnSync('git', ['config', 'core.abbrev', '5'], { cwd: w.top });
+    w.put('REVIEW.md', '### WR-01: a slow loop\n');
+    w.save();
+    assert.ok(leaveIt(w.pd, '01', findFinding(w.pd, '01', 'WR-01', 'code-review') as Finding, HIS));
+    const sha = spawnSync('git', ['log', '-1', '--format=%H'], { cwd: w.top, encoding: 'utf8' }).stdout.trim();
+    assert.deepEqual(findingsAnswers('code', sha, w.get('FINDINGS.md')).map((a) => a.id), ['WR-01']);
   } finally {
     w.end();
   }

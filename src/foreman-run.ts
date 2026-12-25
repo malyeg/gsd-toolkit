@@ -12,13 +12,14 @@ import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir } from './common.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
-import { findingsAnswers, savedBy } from './findings.ts';
+import { FINDINGS_SUFFIX, findingsAnswers, savedBy } from './findings.ts';
 import { builtPlans } from './design-review.ts';
 import { reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
-import { findFinding, findingIn, leaveIt, leaveKey, leaveOf, leaveProblem, takeBack } from './foreman-leave.ts';
+import { TMP, findFinding, findingIn, leaveIt, leaveKey, leaveOf, leaveProblem, leftUnder, takeBack } from './foreman-leave.ts';
+import type { Finding } from './foreman-leave.ts';
 import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { boxProblem } from './foreman-check.ts';
@@ -26,7 +27,7 @@ import type { CheckAsk } from './foreman-check.ts';
 import type { Said } from './foreman-limits.ts';
 import { allRefs, cleanEnv, envFiles, envShut, exceptionLines, homeSecrets, jobSettings, managedPlaces, managedProblem, movedRefs, movedRemote, ownEnv, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState } from './foreman-limits.ts';
 import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
-import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, openSet, publish, questionText, readJson, saveQuestions, sets, stateDir, waiting } from './questions.ts';
+import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, openSet, publish, questionText, readJson, saveQuestions, sets, stateDir, textless, textsOf, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
 import { putOffItems } from './ui-loop.ts';
@@ -90,6 +91,9 @@ export async function runForeman(o: RunAsk): Promise<number> {
 
   const givenFile = `${dir}/given.json`;
   let handed: string[] = []; // the sets whose answers the next job gets
+  // the answers that were there when the last round wrote down what the owner said: with one more, nothing is done before that is too
+  const answers = (): string => (existsSync(`${dir}/answers`) ? readdirSync(`${dir}/answers`).filter((x) => x.endsWith('.json')).sort().join() : '');
+  let heard = '';
 
   // ── the lock, or the job of a foreman that died ───────────────────────────
   const jobs = (): string[] => readdirSync(`${dir}/jobs`).sort();
@@ -130,6 +134,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const begun = new Date().toISOString();
     // its folder has another name since they were asked: nothing would ever be written down for them
     for (const s of sets(dir)) if (s.pd !== pd && closedWhy(dir, s.id) === null) closeSet(dir, s.id, `the folder of the phase is ${path.basename(pd)} now, and it was ${path.basename(s.pd)}`);
+    for (const s of sets(dir)) if (textless(s) && closedWhy(dir, s.id) === null) closeSet(dir, s.id, 'it could not be written down: an older gsdt-foreman asked it, and did not keep which finding you read');
     // before anything can refuse: what an earlier foreman left has to end first
     if (openJob !== undefined) {
       say(`• waiting for the job an earlier foreman started: ${openJob}`);
@@ -172,6 +177,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       handed = [];
       settled();
       samePlace();
+      heard = answers();
       recordYes();
       const f = flowNext([n, '--repo', top], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top);
       if (f.rc !== 0) halt(chomp(f.stderr) || 'gsdt-flow-next could not say the next step');
@@ -207,6 +213,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
         if (!(await owner((open ?? set) as QuestionSet))) return 3;
         continue;
       }
+      if (answers() !== heard) continue; // said meanwhile: written down before the next step, or the end. No question of a job is open here
       if (d.do === 'stop') {
         say(`■ ${d.why}`);
         report();
@@ -463,37 +470,50 @@ export async function runForeman(o: RunAsk): Promise<number> {
   /** "Leave it" and "mend it after all", in the order they were said: the last word stands in the file. After every other yes:
       these change a file that a yes may be about. Killed at any place: the next start does what is missing, and nothing twice. */
   function recordLeaves(): void {
-    for (const x of readdirSync(pd)) if (/^\..+-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW|FINDINGS)\.md\.tmp$/.test(x) && isFile(`${pd}/${x}`)) rmSync(`${pd}/${x}`); // killed in the middle of a write (src/foreman-leave.ts)
-    const all = sets(dir), marked = (id: string): string => chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', `--grep=(gsdt-foreman ${id})`]).stdout);
-    const said = all.flatMap((s) => s.questions.flatMap((q) => { const a = answerOf(dir, q.id); return a === null || leaveOf(q) === '' ? [] : [{ s, q, a }]; })).sort((x, y) => x.a.at.localeCompare(y.a.at));
-    const write = ({ s, q, a }: (typeof said)[number]): boolean => {
-      const over = s.over?.[0] ?? '', at = over.indexOf('#'), file = over.slice(0, at), left = leaveKey(q.options[a.choice - 1]?.records) !== '';
-      const says = `that ${leaveOf(q)} (${file}) ${left ? 'stays as it is' : 'is mended after all'}`;
+    for (const x of readdirSync(pd)) if (x.startsWith(TMP)) rmSync(`${pd}/${x}`, { force: true }); // killed in the middle of a write
+    const review = `${pd}/${p}-REVIEW.md`, ledger = `${pd}/${p}${FINDINGS_SUFFIX}`;
+    const said = sets(dir).flatMap((s) => s.questions.flatMap((q) => {
+      const a = answerOf(dir, q.id), over = s.over?.[0] ?? '', at = over.indexOf('#');
+      if (a === null || leaveOf(q) === '' || q.shows === undefined || at < 0) return [];
+      const words = a.words.replace(/\s+/g, ' '), left = leaveKey(q.options[a.choice - 1]?.records) !== '';
+      return [{ s, a, words, left, over, f: { file: over.slice(0, at), key: over.slice(at + 1), text: q.shows } satisfies Finding, says: `that ${leaveOf(q)} (${over.slice(0, at)}) ${left ? 'stays as it is' : 'is mended after all'}` }];
+    })).sort((x, y) => x.a.at.localeCompare(y.a.at));
+    type Word = (typeof said)[number];
+    const ofReview = (x: Word): boolean => x.f.file === path.basename(review);
+    const commitOf = (x: Word, sha = ''): string => chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', '--all-match', `--grep=(gsdt-foreman ${x.a.id})`, ...(sha === '' ? [] : [`--grep=Review: ${sha}`])]).stdout);
+    // under which reviews this answer was dealt with, one file for each: `stands/<answer>@<commit of the review>.json`
+    const dealt = (x: Word): string[] => (existsSync(`${dir}/stands`) ? readdirSync(`${dir}/stands`) : []).filter((y) => y.startsWith(`${x.a.id}@`)).flatMap((y) => readJson<{ review: string; at: string }>(`${dir}/stands/${y}`) ?? []).sort((y, z) => y.at.localeCompare(z.at)).map((y) => y.review);
+    const deal = (x: Word, sha: string): unknown => publish(`${dir}/stands/${x.a.id}@${sha}.json`, { review: sha, at: new Date().toISOString() });
+    const write = (x: Word): boolean => {
       noLinks();
-      const found = at < 0 ? '' : findingIn(`${pd}/${file}`, over.slice(at + 1));
-      const wrote = typeof found === 'string' || aboutSet(s) !== s.about ? null : (left ? leaveIt : takeBack)(pd, p, found, { id: a.id, words: a.words.replace(/\s+/g, ' ') });
-      if (wrote === null) say(`• not written down: ${says}: the finding is another one now, or gone. You are asked again when a job still needs it`);
-      else {
-        if (isFile(wrote)) commitOwn([wrote], `docs(${p}): the owner says ${says} (gsdt-foreman ${a.id})`);
-        say(`✔ written down: ${says}`);
+      const sha = ofReview(x) ? savedBy(top, review) : '', wrote = (x.left ? leaveIt : takeBack)(pd, p, x.f, { id: x.a.id, words: x.words });
+      if (wrote === null) {
+        say(`• not written down: ${x.says}: the finding is another one now, or gone. You are asked again when a job still needs it`);
+        return false;
       }
-      return wrote !== null;
+      if (isFile(wrote)) commitOwn([wrote], `docs(${p}): the owner says ${x.says} (gsdt-foreman ${x.a.id})${sha === '' ? '' : `\n\nReview: ${sha}`}`);
+      if (sha !== '') deal(x, sha); // also when the line stood there already, from an answer before
+      say(`✔ written down: ${x.says}`);
+      return true;
     };
     for (const x of said) {
-      const { s, a } = x, file = s.over?.[0]?.replace(/#.*$/, '') ?? '';
-      if (closedWhy(dir, s.id) !== null) continue;
-      // another question of a job is about this whole file and waits for its answer: that one first, for the owner has read the file as it is
-      if (all.some((y) => y.step.startsWith('job-') && closedWhy(dir, y.id) === null && y.over?.includes(file) === true && aboutSet(y) === y.about && y.questions.some((q) => answerOf(dir, q.id) === null))) continue;
-      closeSet(dir, s.id, marked(a.id) !== '' /* killed after its commit */ || write(x) ? 'used' : `it could not be written down: ${leaveOf(x.q)} is not the finding any more that you read`);
+      if (closedWhy(dir, x.s.id) !== null) continue;
+      closeSet(dir, x.s.id, commitOf(x) !== '' || dealt(x).length > 0 /* killed after it was written */ || write(x) ? 'used' : `it could not be written down: ${x.f.key} is not the finding any more that you read`);
     }
-    // a code review that was saved again with this very finding in it (its mends change it): the answer goes under the new commit too, once
+    // The code review was saved again (its mends change it): the last word on a finding goes along to the new commit when the very
+    // same finding is in it, and only if it still stands, committed, under the review before. Taken out by somebody: it stays out.
+    const sha = savedBy(top, review);
+    if (sha === '' || !clean(review)) return;
+    const text = (f: string): string => lf(isFile(f) ? readFileSync(f, 'utf8') : ''), kept = lf(git(top, ['show', `HEAD:${path.relative(top, ledger)}`]).stdout);
     for (const x of said) {
-      const { s, q, a } = x, review = `${pd}/${p}-REVIEW.md`, key = leaveOf(q);
-      if (s.over?.join() !== `${p}-REVIEW.md#${key}` || closedWhy(dir, s.id) !== 'used' || aboutSet(s) !== s.about || leaveKey(q.options[a.choice - 1]?.records) === '') continue;
-      if (said.some((y) => y.s.over?.join() === s.over?.join() && y.s.about === s.about && y.a.at > a.at)) continue; // not the last word
-      const sha = savedBy(top, review), under = marked(a.id);
-      if (under === '' || !clean(review) || git(top, ['merge-base', '--is-ancestor', sha, under]).status === 0) continue;
-      if (findingsAnswers('code', sha, isFile(`${pd}/${p}-FINDINGS.md`) ? readFileSync(`${pd}/${p}-FINDINGS.md`, 'utf8') : '').every((y) => y.id !== key)) write(x);
+      if (!x.left || !ofReview(x) || closedWhy(dir, x.s.id) !== 'used' || said.some((y) => y.over === x.over && y.f.text === x.f.text && y.a.at > x.a.at)) continue;
+      const before = dealt(x);
+      if (before.includes(sha)) continue;
+      const by = commitOf(x), last = before.at(-1) ?? /^Review: ([0-9a-f]{40,})$/m.exec(by === '' ? '' : git(top, ['log', '-1', '--format=%B', by]).stdout)?.[1] ?? '';
+      const found = findingIn(review, x.f.key), stands = (t: string, at: string): boolean => at !== '' && leftUnder(t, at, x.f.key, x.words);
+      const free = findingsAnswers('code', sha, text(ledger)).every((y) => y.id !== x.f.key) || stands(text(ledger), sha); // no answer there, or this one from before a kill
+      if (last !== sha && typeof found !== 'string' && found.text === x.f.text && stands(text(ledger), last) && stands(kept, last) && free && commitOf(x, sha) === '') write(x);
+      deal(x, sha);
     }
   }
 
@@ -648,7 +668,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const refs = movedRefs(top, own, was.refs, refsNow);
     // the files as the job left them; nobody saw that, or somebody changed them since: then nothing it asked or took holds for them
     const still = end.state !== undefined && end.state === leftAs(pd);
-    if (still) for (const x of was.handed ?? []) { const s = sets(dir).find((y) => y.id === x); if (s !== undefined) publish(`${dir}/taken/${x}@${id}.json`, { about: aboutHash(pd), state: aboutSet(s) }); }
+    // and only a job that ran has had them: one that was held back at the door did not
+    if (still && !['moved', 'no-start', 'no-lock'].includes(end.how)) for (const x of was.handed ?? []) { const s = sets(dir).find((y) => y.id === x); if (s !== undefined) publish(`${dir}/taken/${x}@${id}.json`, { about: aboutHash(pd), state: aboutSet(s) }); }
     const level = studyLevel(), smaller = was.level !== undefined && was.level !== '' && was.step !== 'study' && level !== was.level && (!['light', 'targeted', 'full', 'skip'].includes(level) || was.level === 'full');
     const past = was.past === undefined ? [] : pastOwner().filter((x) => was.past?.includes(x) === false);
     const mine = new Set(chomp(git(top, ['rev-list', own, '--not', ...Object.entries(was.refs).filter(([r]) => r !== own && r !== `refs/remotes/origin/${branch}`).map(([, c]) => c)]).stdout).split('\n').filter((c) => c !== ''));
@@ -700,16 +721,19 @@ export async function runForeman(o: RunAsk): Promise<number> {
   function saveAsks(id: string, kind: string, asks: Ask[], asked: Record<string, string> | null = null): void {
     for (const [step, qs] of groups(id, asks)) {
       if (qs.length === 0 || sets(dir).some((s) => s.step === step)) continue;
-      const over = overAsks(kind, qs);
-      if (asked !== null && asked[step] !== aboutHash(pd, over)) continue; // it speaks of what was there then
-      save(step, qs.map((q) => withFinding(kind, q)), over);
+      // looked at once: this text the owner reads, the answer is about it, and it is asked for again when it is written down
+      const found = qs.filter((q) => leaveOf(q) !== '').map((q) => findFinding(pd, p, leaveOf(q), kind))[0];
+      if (typeof found === 'string') {
+        say(`• its question is not asked: ${found}`);
+        continue;
+      }
+      const over = found === undefined ? overAsks(kind, qs) : [`${found.file}#${found.key}`], ask = found === undefined ? qs : qs.map((q) => withFinding(found, q));
+      if (asked !== null && asked[step] !== aboutHash(pd, over, {}, textsOf(over, ask))) continue; // it speaks of what was there then
+      save(step, ask, over);
     }
   }
   /** the finding itself beside the job's words about it, and its whole key in the choice */
-  function withFinding(kind: string, q: Ask): Ask {
-    const found = leaveOf(q) === '' ? '' : findFinding(pd, p, leaveOf(q), kind);
-    return typeof found === 'string' ? q : { ...q, shows: found.text, options: q.options.map((x) => (x.records === undefined ? x : { ...x, records: `leave:${found.key}` })) };
-  }
+  function withFinding(f: Finding, q: Ask): Ask { return { ...q, shows: f.text, options: q.options.map((x) => (x.records === undefined ? x : { ...x, records: `leave:${f.key}` })) }; }
   // a yes that is written down is asked by itself: it is about its own files, the other questions are not
   function groups(id: string, asks: Ask[]): [string, Ask[]][] {
     const yes = asks.filter((q) => q.options.some((x) => x.records !== undefined)), rest = asks.filter((q) => !yes.includes(q));
