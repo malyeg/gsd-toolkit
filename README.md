@@ -196,7 +196,7 @@ each selected phase in its own worktree. Rerun after prerequisites land.
 | `gsdt-tracker` | A standalone ClickUp tool: reads and updates tickets ([docs/trackers.md](docs/trackers.md)). Works in any repo, GSD or not; GSD never runs it. |
 | `gsdt-screens` | [Screen checks and review records](docs/design-review.md). Use `validate` before planning, `audit` before acceptance and `findings` to inspect progress. |
 | `gsdt-ui` | UI quality steps for phases with screens: design, layout (the user, the jobs, the sketch), browser check and job walk, review, approval. `gsdt-ui walk <file>` walks the jobs of screens you already have. |
-| `gsdt-foreman <N>` | Experimental: runs a planned phase through review, your answer, replan and execute. `questions`, `answer`, `status`. Not on Windows. |
+| `gsdt-foreman <N>` | Experimental: runs a phase from its brief to "ready to finish" and stops for your decisions. Never merges. `questions`, `answer`, `status`. Not on Windows. |
 | `gsdt-planning-repair` | Fixes `ROADMAP.md` / `STATE.md` after a bad merge. `--check` for CI. |
 | `gsdt-bootstrap-repo` | Writes the repo files (config, shims, instruction blocks). Called by `gsdt-init`; safe to re-run. |
 | `gsdt-rules` | Prints the workflow rules of the installed release, which agents load at the start of a session. |
