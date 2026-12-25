@@ -252,7 +252,7 @@ Open, all rare, none of them found in a run:
 ### The look at those mends (2026-12-25): the known faults of 0.45.0
 
 NO-GO: 7 serious, 5 medium, 1 small. The two that every project could meet are mended before the release: a failure
-accepted in the owner test counts only for that failure, also after a retry or an error, and no proof page is saved from
+accepted in the owner test counts only for that failure, and a retry with new steps asks again, and no proof page is saved from
 a link or an ignored file, whatever its name. The rest is only about the foreman and stays open, so 0.45.0 calls it "for
 a fake project only". None was found in a run; the reviewer read them in the code.
 

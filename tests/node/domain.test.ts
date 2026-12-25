@@ -1185,6 +1185,17 @@ describe('gsdt-accept', () => {
     fails('the same one twice', accept(ph, ['overrule', '7', 'A2', '--by', 'Mohamed: again']));
   });
 
+  it('an accepted failure: new steps from a retry round are a new test, and the owner is asked again, also in the same words', () => {
+    const ph = acceptedPhase();
+    newCheck(ph, 'capB');
+    write(path.join(ph.dir, 'judge.md'), '## Results\n\n- A1 | pass | booked | a1-4.png\n- A2 | retry | the button is gone | -\n- A3 | unclear | no text message | -\n\n## Retry\n\n### A2: A date in the past is refused\nreq: R2 "The receptionist is told by text message."\nstart: /visits\n- click: New visit\n- fill: Day = yesterday\n- click: Save\n- see: The date is in the past\n');
+    write(path.join(ph.dir, 'judge2.md'), '## Results\n\n- A2 | fail | the visit was booked for yesterday | a2-4.png\n');
+    const r = accept(ph, ['run', '7'], { WALK_SALT: 'A2' });
+    is('exit 1', r.status, 1, r.out);
+    hasnt('…not said to be accepted', r.stdout, 'accepted by the owner');
+    has('…the step is open', accept(ph, ['status', '7']).stdout, /^state +failed/m);
+  });
+
   for (const old of [false, true]) it(`an accepted failure outlives a test that could not run${old ? ' (a file from before the failure was kept with the word)' : ''}`, () => {
     const ph = acceptedPhase();
     const acc = path.join(ph.pd, '07-ACCEPTANCE.md');

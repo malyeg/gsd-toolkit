@@ -257,8 +257,9 @@ test" lines, or a pass mixed with an unclear), `no test` (nothing names it). A
 `no test` never fails the step by itself; the status rules are unchanged.
 `## Accepted failures` holds the failure each owner line is about, in the words
 the owner was shown. The line counts only while the result still says exactly
-that (`acceptOverruled`); a retry or a test that could not run in between
-changes nothing. Judged with other words, it is asked again. A file from before
+that (`acceptOverruled`); a test that could not run in between changes nothing.
+Judged with other words, or tried with new steps (a retry round), it is asked
+again. A file from before
 the section: the line counts as before, and the next run writes the section.
 `## Walks judged` (§3) comes last.
 

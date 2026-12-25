@@ -1408,7 +1408,7 @@ export function acceptStage(paths: AcceptPaths, spec: AcceptSpec, capture: strin
 
 /**
  * The owner lines of the results file there now, each with the failure it is about: they hold while the
- * scenarios do, whatever comes between (a retry, a test that could not run). A line from before the
+ * scenario does, also over a test that could not run; new steps from a retry round end them. A line from before the
  * failure was kept gets the one that stands beside it now; with none there, nobody can tell, and it goes.
  */
 export function acceptOwnerLines(acc: string): AcceptOwner[] {
@@ -1720,7 +1720,8 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
         // the retried scenarios replace the old ones; they are walked and judged once more
         const scen = s.tests.scenarios.map((x) => j.retries.find((y) => y.id === x.id) ?? x);
         writeFileSync(P.tests, acceptTestsText({ n: r.n, spec: r.spec.hash, reviewer: s.tests.header.get('reviewer') ?? r.who, date: domainToday(), scenarios: scen, cannot: s.tests.cannot, ...by, reqs: s.tests.reqs }));
-        writeFileSync(P.acc, acceptText({ ...base, status: 'retry' }));
+        // new steps are a new test, maybe of something else: a yes to what the old one showed does not go with it
+        writeFileSync(P.acc, acceptText({ ...base, owner: owner.filter((o) => !j.retries.some((y) => y.id === o.id)), status: 'retry' }));
         r.note(`  ${j.retries.length} scenario(s) with new steps (${j.retries.map((y) => y.id).join(', ')}): walked and judged once more`);
       } else {
         writeFileSync(P.acc, acceptText({ ...base, status: acceptStatusOf(results) }));

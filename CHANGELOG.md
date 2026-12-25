@@ -34,9 +34,9 @@ becomes its release notes.
   Several jobs, a brief or any doubt: all the steps as before. `--one` forces it.
 - **A failure you accepted in the owner test counts only for that failure.**
   `<P>-ACCEPTANCE.md` keeps its words (`## Accepted failures`). When a new run says
-  something else about that line, you are asked again; before, your yes held for
-  any later failure with the same number. Old files count as before until the
-  next run.
+  something else about that line, or tries it with new steps, you are asked
+  again; before, your yes held for any later failure with the same number. Old
+  files count as before until the next run.
 - Requirements that change after your yes, before there is a plan, need a new yes
   also when the phase's briefing is missing or broken.
 - `gsdt-reqs approve --check` tells whether it could be approved and writes
