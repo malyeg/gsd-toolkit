@@ -705,8 +705,10 @@ function steps(a: string[], b: string[]): string {
     else if (i < a.length && (k >= b.length || at(i + 1, k) >= at(i, k + 1))) all.push(['-', a[i++] as string]);
     else all.push(['+', b[k++] as string]);
   }
+  // where a change stands, by its number in the new text or list: the words around it may be there twice
+  const no = (i: number): number => all.slice(0, i).filter(([m]) => m !== '-').length + 1;
   const near = (i: number): boolean => [i - 1, i, i + 1].some((x) => all[x] !== undefined && all[x][0] !== ' ');
-  return all.flatMap(([m, t], i) => (!near(i) ? (near(i - 1) || i === 0 ? ['    …'] : []) : [`  ${m} ${m === ' ' && t.length > 160 ? `${t.slice(0, 160)}…` : t}`])).join('\n');
+  return all.flatMap(([m, t], i) => (!near(i) ? (i + 1 < all.length && near(i + 1) ? [`    … from no. ${no(i + 1)}:`] : near(i - 1) || i === 0 ? ['    …'] : []) : [`  ${m} ${m === ' ' && t.length > 160 ? `${t.slice(0, 160)}…` : t}`])).join('\n');
 }
 /** the same for a text: sentence by sentence */
 function sentences(was: string, now: string): string {
@@ -751,8 +753,11 @@ const moved = (a: string[], b: string[]): boolean => {
  */
 export function changeHidden(before: PlanData, after: PlanData, small: boolean): boolean {
   if (!small && changedText(before, after, true) !== changedText(before, after)) return true;
+  // the checks run in their order: a new one is told, but not its place among others that moved
+  const place = (x: string[], y: string[]): boolean => x.some((e, i) => y.includes(e) && y[i] !== e) && y.some((e) => !x.includes(e));
   const lists = (a: object, b: object): boolean => Object.entries(b).some(([k, v]) => {
     const was = (a as Record<string, unknown>)[k];
+    if (k === 'checks' && Array.isArray(v) && Array.isArray(was) && place(was.map((x) => JSON.stringify(x)), v.map((x) => JSON.stringify(x)))) return true;
     return Array.isArray(v) && Array.isArray(was) && k !== 'plans' && k !== 'tasks' && k !== 'answers' && moved(was.map((x) => JSON.stringify(x)), v.map((x) => JSON.stringify(x)));
   });
   const pairs = <T extends { id: string }>(a: T[], b: T[]): boolean => moved(a.map((x) => x.id), b.map((x) => x.id)) || b.some((x) => { const w = a.find((y) => y.id === x.id); return w !== undefined && lists(w, x); }) || a.some((x) => !b.some((y) => y.id === x.id));

@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, syml
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, PLAN_OPEN, planOpen, reviewReplanned, run as sh, testCmd, workflowFlag } from '../common.ts';
+import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, PLAN_OPEN, planOpen, run as sh, testCmd, workflowFlag } from '../common.ts';
 import { layoutPagesOf } from '../accept.ts';
 import { coreVersion } from '../core.ts';
 import { throughLink } from '../local-files.ts';
@@ -124,16 +124,10 @@ function parse(argv: string[]): Args {
  */
 function roundFindings(top: string, pd: string, P: string): { review: Finding[]; open: Finding[] } {
   const left = planOpen(pd, P);
-  const all = reviewFindings(readText(`${pd}/${P}-REVIEWS.md`)), file = `${pd}/${P}-REVIEWS.md`;
-  // folded in: the plan that says what is open was committed after this very review, whatever the clock says
-  const sha = (f: string): string => chomp(git(top, ['log', '-1', '--format=%H', '--', f]).stdout);
-  const saw = sha(file), wrote = sha(`${pd}/${left[0]?.file}`);
-  const past = left.length > 0 && reviewReplanned(top, pd, P) && notInGit(top, path.relative(top, file)) === '' && saw !== wrote && git(top, ['merge-base', '--is-ancestor', saw, wrote]).status === 0;
-  const review = past ? [] : all;
-  // they keep their numbers, and none is one of the review's: an answer to F1 of the review never lands on another fault
-  const taken = new Set(all.map((f) => f.id));
-  const own = (id: string): string => { let k = Number(id.slice(1)); while (taken.has(`F${k}`)) k = Math.max(k, all.length) + 1; taken.add(`F${k}`); return `F${k}`; };
-  return { review, open: left.map((x) => ({ id: own(x.id), severity: 'high', text: `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
+  const file = `${pd}/${P}-REVIEWS.md`, saw = lastCommit(top, file);
+  // folded in: the ledger of a plan names the commit of this very review; a date or a later commit of the plan proves nothing
+  const past = left.length > 0 && saw !== '' && notInGit(top, path.relative(top, file)) === '' && readdirSync(pd).some((f) => PLAN_RE(P).test(f) && ledgerOf(readText(`${pd}/${f}`)).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${saw}`)));
+  return { review: past ? [] : reviewFindings(readText(file)), open: left.map((x) => ({ id: x.id, severity: 'high', text: `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
 }
 
 /** The step gsdt-flow-next names now ('' = it gave none, with its words). */
@@ -409,6 +403,8 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
 // ── the steps ───────────────────────────────────────────────────────────────
 
 const TRIES = 2;
+/** What is left open gets a number that no review has, and keeps it: an answer to F4 of a review never lands on it. */
+const openId = (id: string): string => (Number(id.slice(1)) > 100 ? id : `F${100 + Number(id.slice(1))}`);
 const notReady = (open: Finding[]): string => `NOT ready to build: the last look found what one mend did not close:\n${open.map((f) => `  - ${f.text}`).join('\n')}`;
 
 async function plan(a: Args): Promise<number> {
@@ -434,11 +430,13 @@ async function plan(a: Args): Promise<number> {
   if (f0.step !== want) die(f0.step === '' ? `gsdt-flow-next ${n} gives no step: ${f0.words}` : `gsdt-flow-next ${n} says step=${f0.step}, not step=${want}${f0.step === 'replan' ? ' (add --replan)' : ''}`);
   const names = readdirSync(pd);
   const plansNow = names.filter((f) => PLAN_RE(P).test(f));
-  if (matchingSummaries(plansNow, names).length > 0) die('a plan of this phase already ran (it has a SUMMARY): this command plans only before the build');
+  if (matchingSummaries(plansNow, names.filter((f) => isFile(`${pd}/${f}`))).length > 0) die('a plan of this phase already ran (it has a SUMMARY): this command plans only before the build');
   if (!a.dry) {
     const open = git(top, ['status', '--porcelain', '--untracked-files=no', '--', '.planning/ROADMAP.md', '.planning/STATE.md', '.planning/state.json', ...plansNow.map((f) => `${pl.rel(pd)}/${f}`)]).stdout;
     // untracked and ignored too: what is written by hand there must not be replaced or committed along
     const own = a.replan ? notInGit(top, `${pl.rel(pd)}/${P}${FINDINGS_SUFFIX}`) : '';
+    const review = `${pl.rel(pd)}/${P}-REVIEWS.md`;
+    if (a.replan && planOpen(pd, P).length > 0 && notInGit(top, review) !== '') die(`${review} changed and is not committed: commit it first, else its answers take the place of those to the review before it`);
     if (open + own !== '') die(`uncommitted changes in files this command writes: commit them or put them back first\n${chomp(open + own)}`);
   }
 
@@ -676,7 +674,7 @@ async function plan(a: Args): Promise<number> {
           Object.assign(r.run, { reader: 'last', look: nr, attempt });
           if (data !== null) {
             const bad = !Array.isArray(xs) ? 'the answer has no list of findings' : xs.some((x: Json) => !(LAST_KINDS as readonly unknown[]).includes(x?.kind) || String(x?.what ?? '').trim() === '') ? 'a finding says no kind or no words'
-              : !Array.isArray(data.compared) ? 'the answer does not say what it compared'
+              : !Array.isArray(data.compared) || data.compared.some((x: Json | null) => typeof x?.old !== 'string' || typeof x.now !== 'string') ? 'the answer does not say what it compared'
               : changed !== '' && !data.compared.some((x: Json | null) => `${String(x?.old ?? '')}${String(x?.now ?? '')}`.trim() !== '') ? 'it compared nothing of what changed' : '';
             if (bad !== '') Object.assign(r.run, { result: 'error', reason: bad });
           }
@@ -707,7 +705,7 @@ async function plan(a: Args): Promise<number> {
         await answer(bad);
         record.plan = done.data;
         const mend = bothWays(before, done.data);
-        open = await lastLook(2, mend, s === null ? fresh(bad, mend) : mendPrompt(mine(bad), mend));
+        open = (await lastLook(2, mend, s === null ? fresh(bad, mend) : mendPrompt(mine(bad), mend))).map((f) => ({ ...f, id: openId(f.id) }));
       }
       record.last_look = { looks: bad.length > 0 ? 2 : 1, open };
       if (open.length > 0) {

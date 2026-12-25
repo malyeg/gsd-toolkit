@@ -553,21 +553,19 @@ export const PLAN_OPEN = '## Open: not ready to build';
  */
 export function planOpen(pd: string, p: string): { file: string; id: string; text: string }[] {
   const re = new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
-  let all: string[] = [];
-  try {
-    const names = readdirSync(pd);
-    all = names.filter((n) => re.test(n) && isFile(`${pd}/${n}`)).sort();
-    if (matchingSummaries(all, names).length > 0) return [];
-  } catch {
-    return [];
-  }
+  if (!isDir(pd)) return [];
+  const names = phaseFileNames(pd);
+  const all = names.filter((n) => re.test(n)).sort();
+  if (matchingSummaries(all, names).length > 0) return [];
   return all.flatMap((file) => {
-    const ls = lf(readFileSync(`${pd}/${file}`, 'utf8')).split('\n');
-    // it stands after the tasks: words of the plan that look like the heading are before their end
-    const at = ls.indexOf(PLAN_OPEN, ls.lastIndexOf('</tasks>') + 1);
-    if (at < 0) return [];
-    const end = ls.findIndex((l, i) => i > at && /^(#|<)/.test(l));
-    return ls.slice(at + 1, end < 0 ? undefined : end).flatMap((l) => { const m = /^- (F\d+): (.+)$/.exec(l); return m ? [{ file, id: m[1] as string, text: m[2] as string }] : []; });
+    // every part with this heading counts: words of the plan that look like it cannot hide the real one
+    let on = false;
+    return lf(readFileSync(`${pd}/${file}`, 'utf8')).split('\n').flatMap((l) => {
+      if (l === PLAN_OPEN) on = true;
+      else if (/^(#|<)/.test(l)) on = false;
+      const m = on ? /^- (F\d+): (.+)$/.exec(l) : null;
+      return m ? [{ file, id: m[1] as string, text: m[2] as string }] : [];
+    });
   });
 }
 
