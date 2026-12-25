@@ -1676,7 +1676,10 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
         s.stage === 'judge-retry'
           ? s.prior.map((x) => got.find((y) => y.id === x.id) ?? x)
           : [...s.kept, ...got].sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
-      const owner = r.audit ? [] : acceptOwnerLines(P.acc);
+      // the owner accepted the failure they were shown: judged again with other words, it is asked again
+      const shown = acceptParse(readText(P.acc) ?? '').results;
+      const other = (id: string): boolean => got.some((x) => x.id === id && x.verdict === 'fail' && shown.find((y) => y.id === id)?.saw !== x.saw);
+      const owner = r.audit ? [] : acceptOwnerLines(P.acc).filter((o) => !other(o.id));
       // kept lines: the date of their judging (the file there now) and their ids
       const keptIds = s.stage === 'judge' ? s.kept.map((x) => x.id) : [];
       const prevDoc = keptIds.length > 0 ? acceptParse(readText(P.acc) ?? '') : null;

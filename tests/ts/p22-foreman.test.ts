@@ -722,6 +722,27 @@ test('browses: every step that has to try a page may ask for the browser, before
   for (const k of ['study', 'draft', 'gap-review', 'approve', 'discuss', 'keep', 'ui-decision', 'ui-agree', 'prepare', 'replan', 'plan']) assert.equal(browses(k, false), false, k);
 });
 
+test('ownerFilesChanged: a removed agreement, an old decline under a subheading moved to a new review, and an old line nobody touched', () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-last-')));
+  try {
+    spawnSync('git', ['init', '-q', root]);
+    const pd = `${root}/.planning/phases/01-x`, f = `${pd}/01-FINDINGS.md`;
+    mkdirSync(pd, { recursive: true });
+    writeFileSync(`${pd}/01-UI-AGREED.md`, 'spec: x\nby: the owner\n');
+    const text = (sha: string, more = ''): string => `# Findings\n\n## Code review — ${sha}\n### Deferred\n- code WR-01: declined — owner: "later"\n${more}`;
+    writeFileSync(f, text('aaaaaaa'));
+    const before = ownerFiles(root);
+    assert.deepEqual(ownerFilesChanged(before, ownerFiles(root, [], [])), [], 'nobody touched it');
+    writeFileSync(f, text('bbbbbbb'));
+    assert.equal(ownerFilesChanged(before, ownerFiles(root)).length, 1, 'the same words for another review');
+    writeFileSync(f, text('aaaaaaa'));
+    rmSync(`${pd}/01-UI-AGREED.md`);
+    assert.match(ownerFilesChanged(before, ownerFiles(root)).join(), /01-UI-AGREED/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('leftWords: what is left as it is, one short line each, never a row of a table; the whole of it stays named', () => {
   const off = ['T2 375 E6: The name can be emptied, but a group stays; no way to delete it; outside: older than phase 8; to-do: .planning/todos/pending/a.md', 'T2 1440 E7: No warning; outside: older; to-do: .planning/todos/pending/a.md',
     '/rooms 375 R3: The list jumps; outside: older; to-do: .planning/todos/pending/a.md', 'UX-2 | high | Rooms | open it | seen twice | The guest pays twice | ask once | later | to-do: .planning/todos/pending/b.md'];
@@ -1154,6 +1175,7 @@ test('planWords: the answer goes to gsdt-plan by finding: left out, or how the o
   assert.equal(namedNo(a(1, 'All'), [{ words: 'F2 small' }]), null);
   const none = { ...q, options: [{ label: 'None', effect: 'x', leaves_out: ['F1', 'F2', 'F3'] }] };
   assert.deepEqual(planWords([{ q: none, a: { id: 'q1', choice: 1, words: 'None', at: '', from: 'chat' } }], [{ words: 'be quick' }]), ['F1', 'F2', 'F3'].flatMap((f) => ['--decline', `${f}: None. Also: be quick`]), 'a no stays a no, and nothing is lost');
+  assert.deepEqual(planWords([{ q: { ...q, findings: ['F1'] }, a: { id: 'q1', choice: 2, words: 'Only F1', at: '', from: 'chat' } }, { q: { ...q, options: [{ label: 'Old', effect: 'no move', leaves_out: ['F1'] }], findings: ['F1'] }, a: { id: 'q1', choice: 1, words: 'Old', at: '', from: 'chat' } }, { q: { ...q, text: 'Which table?', findings: undefined, options: [{ label: 'Big', effect: 'more room' }] }, a: { id: 'q2', choice: 1, words: 'Big', at: '', from: 'chat' } }]), ['--decline', 'F1: Old. Also: Big'], 'a decline quotes the owner alone');
   // questions from before `planner = gsdt` name no finding: their answers go with every one that has none
   assert.deepEqual(planWords([{ q: { ...q, findings: undefined }, a: { id: 'q1', choice: 0, words: 'yes', at: '', from: 'chat' } }], [{ words: 'fast' }], ['F1', 'F2']), ['--owner', 'F1: [asked: Fold in?] yes. Also: fast', '--owner', 'F2: [asked: Fold in?] yes. Also: fast']);
   assert.deepEqual(planWords(a(1, 'All'), [], ['F1', 'F2', 'F3', 'F4']).length, 6, 'nothing to say about F4');

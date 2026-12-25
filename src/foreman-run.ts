@@ -35,7 +35,7 @@ import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWri
 export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[] };
 /** the owner's answers in use: for this review and these plans; `about` moves on only with a replan of the foreman's own */
 type Answered = { set: string; review: string; about: string; chain: string[]; answers: Answer[]; folded: boolean };
-type Before = { /** pastOwner before the job */ past?: string[]; /** the sets whose answers it got */ handed?: string[]; level?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan: the findings, id → text */ findings?: Record<string, string> };
+type Before = { /** pastOwner before the job */ past?: string[]; /** what the owner had left out when it started: only that may it write down */ given?: Given[]; said?: Said[]; /** the sets whose answers it got */ handed?: string[]; level?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan: the findings, id → text */ findings?: Record<string, string> };
 export class Halt extends Error {}
 const halt = (why: string): never => {
   throw new Halt(why);
@@ -302,17 +302,29 @@ export async function runForeman(o: RunAsk): Promise<number> {
     }
   }
 
-  /** the findings the owner said may stay as they are, with the answer that says it */
-  function answered(): Given[] {
-    return sets(dir).flatMap((s) => s.questions).flatMap((q) => { const a = answerOf(dir, q.id), key = a === null ? '' : leaveKey(q.options[a.choice - 1]?.records); return key === '' ? [] : [{ id: q.id, key }]; });
+  /** Is this answer about the files as they are now, or as the job that had it left them? */
+  function current(s: QuestionSet): boolean {
+    const now = aboutSet(s);
+    return now === s.about || (existsSync(`${dir}/taken`) && readdirSync(`${dir}/taken`).some((x) => x.startsWith(`${s.id}@`) && readJson<{ state: string }>(`${dir}/taken/${x}`)?.state === now));
   }
+  /** What the owner said last about each finding a choice could leave as it is: a later choice to mend it takes the leave back. */
+  function leaves(): { id: string; key: string; words: string }[] {
+    const last = new Map<string, { id: string; key: string; words: string; at: string; left: boolean }>();
+    for (const s of sets(dir)) if (current(s)) for (const q of s.questions) {
+      const a = answerOf(dir, q.id);
+      if (a === null) continue;
+      for (const key of new Set(q.options.map((o) => leaveKey(o.records)).filter((k) => k !== ''))) {
+        if ((last.get(key)?.at ?? '') <= a.at) last.set(key, { id: q.id, key, words: a.words, at: a.at, left: leaveKey(q.options[a.choice - 1]?.records) === key });
+      }
+    }
+    return [...last.values()].filter((x) => x.left);
+  }
+  /** the findings the owner said may stay as they are, with the answer that says it */
+  function answered(): Given[] { return leaves().map(({ id, key }) => ({ id, key })); }
   /** Commands that write for the owner run outside every sandbox, and a job may have left a link where they write. */
   /** The findings the owner left out, with their words: of the plan as gsdt-plan was told last, of the code by a choice that says so (leave:WR-01). */
   function saidOn(): Said[] {
-    const code = sets(dir).filter((s) => aboutSet(s) === s.about).flatMap((s) => s.questions).flatMap((q): Said[] => {
-      const a = answerOf(dir, q.id), id = a === null ? '' : leaveKey(q.options[a.choice - 1]?.records);
-      return a !== null && /^(CR|BL|WR|IN)-/.test(id) ? [{ kind: 'code', sha: savedBy(top, `${pd}/${p}-REVIEW.md`), id, words: a.words }] : [];
-    });
+    const code = leaves().filter((x) => /^(CR|BL|WR|IN)-/.test(x.key)).map((x): Said => ({ kind: 'code', sha: savedBy(top, `${pd}/${p}-REVIEW.md`), id: x.key, words: x.words }));
     return [...(readJson<Said[]>(`${dir}/said.json`) ?? []), ...code].filter((x) => x.sha !== '');
   }
   /** Does an answer still go to the jobs? While what it was about is as it was; and as the jobs that had it left it: their own work changes those files, nobody else's may. */
@@ -593,7 +605,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     if (only !== '' && aboutHash(pd) !== only) return null; // the plans moved meanwhile: the answers in the prompt are about others
     const id = `${String(jobs().length + 1).padStart(3, '0')}-${kind}`, jd = `${dir}/jobs/${id}`;
     mkdirSync(jd, { mode: 0o700 });
-    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top, answered(), saidOn()), remote: far, run, handed, level: studyLevel(), env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }) } satisfies Before);
+    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), given: answered(), said: saidOn(), remote: far, run, handed, level: studyLevel(), env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }) } satisfies Before);
     say(`▶ ${kind}…`);
     await startJob(jd, { ...x, id, step, top, pd, ...(only === '' ? {} : { about: only }), token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
@@ -609,13 +621,13 @@ export async function runForeman(o: RunAsk): Promise<number> {
     const refsNow = allRefs(top);
     const refs = movedRefs(top, own, was.refs, refsNow);
     // the files as the job left them; nobody saw that, or somebody changed them since: then nothing it asked or took holds for them
-    const still = end.state === undefined || end.state === leftAs(pd);
+    const still = end.state !== undefined && end.state === leftAs(pd);
     if (still) for (const x of was.handed ?? []) { const s = sets(dir).find((y) => y.id === x); if (s !== undefined) publish(`${dir}/taken/${x}@${id}.json`, { about: aboutHash(pd), state: aboutSet(s) }); }
-    const level = studyLevel(), smaller = was.level !== undefined && was.level !== '' && was.step !== 'study' && level !== was.level && (level === '' || was.level === 'full');
+    const level = studyLevel(), smaller = was.level !== undefined && was.level !== '' && was.step !== 'study' && level !== was.level && (!['light', 'targeted', 'full', 'skip'].includes(level) || was.level === 'full');
     const past = was.past === undefined ? [] : pastOwner().filter((x) => was.past?.includes(x) === false);
     const mine = new Set(chomp(git(top, ['rev-list', own, '--not', ...Object.entries(was.refs).filter(([r]) => r !== own && r !== `refs/remotes/origin/${branch}`).map(([, c]) => c)]).stdout).split('\n').filter((c) => c !== ''));
     const far = movedRemote(top, own, B, mine, was.remote, await remote());
-    const caught = [...ownerFilesChanged(was.owner, ownerFiles(top, answered(), saidOn())).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(smaller ? [`${p}-BRIEFING.md said level: ${was.level}, and now ${level === '' ? 'it is gone' : level}: a yes of the owner hangs on it`] : []), ...past.map((f) => `it made ${f}, which comes only after the owner's yes to the requirements`), ...(was.env === undefined ? [] : envFiles(top).filter((f) => was.env?.includes(f) === false).map((f) => `it made the env file ${f}`)), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
+    const caught = [...ownerFilesChanged(was.owner, ownerFiles(top, was.given ?? answered(), was.said ?? saidOn())).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(smaller ? [`${p}-BRIEFING.md said level: ${was.level}, and now ${level === '' ? 'it is gone' : level}: a yes of the owner hangs on it`] : []), ...past.map((f) => `it made ${f}, which comes only after the owner's yes to the requirements`), ...(was.env === undefined ? [] : envFiles(top).filter((f) => was.env?.includes(f) === false).map((f) => `it made the env file ${f}`)), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
     let result = form?.result ?? 'failed', said = form?.said ?? String(last?.result ?? end.why), until = limitOf(ev);
     if ((was.kind === 'review' || was.kind === 'reqs-review') && caught.length === 0) [result, said, until] = reviewEnd(was, end, jd);
     const plan = (was.kind === 'replan' || was.kind === 'plan') && was.run !== '' ? planEnd(end.code, isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : end.why, readJson(was.run)) : null;

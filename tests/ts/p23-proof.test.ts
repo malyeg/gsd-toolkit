@@ -533,6 +533,13 @@ test('an ignored answers file and a private command with a path stay out of the 
   const f = whole(t);
   f.answer();
   assert.equal(unpublished(f.w, path.join(f.w, pd)), '');
+  if (process.platform !== 'win32') {
+    symlinkSync('../../../secret.md', path.join(f.w, pd, '01-NOTE.md'));
+    git(f.w, 'add', '-A');
+    git(f.w, 'commit', '-qm', 'a link');
+    assert.match(unpublished(f.w, path.join(f.w, pd)), /is a link/);
+    git(f.w, 'reset', '-q', '--hard', 'HEAD~1');
+  }
   git(f.w, 'rm', '-q', '--cached', `${pd}/01-FINDINGS.md`);
   git(f.w, 'commit', '-qm', 'out of git');
   write(path.join(f.s.R, '.git/info/exclude'), '*-FINDINGS.md\n.gsd.conf\n');

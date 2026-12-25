@@ -1144,6 +1144,7 @@ describe('gsdt-accept', () => {
     is('rerun: the same screens — no reviewer call', calls(ph).map((c) => c.stage).join(','), 'tests,judge');
     has('rerun: says so', n.stdout, '2 scenario(s) walked again: all screens the same, the verdicts stand — no reviewer call');
     has('rerun: the new capture', accOf(ph), /^capture: capB$/m);
+    has('rerun: the same failure is still accepted', accOf(ph), /^- A2: accepted /m);
     has('rerun: the fail kept', accOf(ph), /^- A2 \| fail \| /m);
     has('rerun: the owner line kept', accOf(ph), /^- A2: accepted .* Mohamed:/m);
     has('rerun: status ok', accept(ph, ['status', '7']).stdout, /^state +ok$/m);

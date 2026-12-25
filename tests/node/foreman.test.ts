@@ -854,7 +854,7 @@ it('planner = gsdt: what the owner says at a stuck replan reaches gsdt-plan', as
   await w.run('answer', id, 'keep', 'the', 'old', 'table');
   await w.run('1', '--no-wait');
   const jobs = readdirSync(`${w.state()}/jobs`).sort().filter((j) => j.endsWith('-replan'));
-  assert.match(readFileSync(`${w.state()}/jobs/${jobs.at(-1)}/ask.json`, 'utf8'), /F1: Yes: the plan gets a test\. Also: keep the old table/);
+  assert.match(readFileSync(`${w.state()}/jobs/${jobs.at(-1)}/ask.json`, 'utf8'), /F1: Yes \[the choice says: the plan gets a test\]\. Also: keep the old table/);
 });
 
 // a test for each way: together they start the foreman too often for one test on a slow machine

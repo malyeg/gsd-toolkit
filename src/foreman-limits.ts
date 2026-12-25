@@ -243,8 +243,8 @@ const FINDINGS = /-FINDINGS\.md$/i;
 /** the lines that say the owner declined a finding, each with the review it stands under: moved to another one, it is a new line */
 function declinedLines(t: string): string[] {
   let head = '';
-  return t.split('\n').flatMap((l) => {
-    if (/^#+\s/.test(l)) head = /^##\s+((?:plan|code) review\b.*?[0-9a-f]{7,40})\s*$/i.exec(l)?.[1] ?? '';
+  return t.replace(/\r?\n[ \t]+(?=\S)(?![-*]\s)/g, ' ').split('\n').flatMap((l) => { // an indented line goes on with the one before it
+    if (/^##?\s/.test(l)) head = /^##\s+((?:plan|code) review\b.*?[0-9a-f]{7,40})\s*$/i.exec(l)?.[1] ?? '';
     return /^\s*[-*]\s+(?:plan|code)\s+[A-Z]{1,3}-?\d+\s*:\s*declined\b/i.test(l) ? [`${head} | ${l.trim()}`] : [];
   });
 }
@@ -300,8 +300,8 @@ export function ownerFilesChanged(before: Record<string, string>, after: Record<
   }
   // rounds are only added: one that is gone or moved would give one more without the owner
   for (const [k, was] of Object.entries(before)) if (k.startsWith('worktree:') && k.endsWith('#rounds') && !(after[k] ?? '').startsWith(was)) out.add(name(k));
-  // without its approval a SPEC counts as written by hand, and nobody asks the owner again
-  for (const k of Object.keys(before)) if (/-SPEC-APPROVAL\.md$/i.test(k) && after[k] === undefined) out.add(name(k));
+  // without its approval a SPEC counts as written by hand, and screens with a plan as agreed long ago: nobody asks the owner again
+  for (const k of Object.keys(before)) if (/-(SPEC-APPROVAL|UI-AGREED)\.md$/i.test(k) && after[k] === undefined) out.add(name(k));
   return [...out].sort();
 }
 

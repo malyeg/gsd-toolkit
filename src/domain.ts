@@ -514,6 +514,8 @@ export function domainGate(checkout: string, pd: string, P: string, env?: NodeJS
   if (briefing && !['light', 'targeted', 'full', 'skip'].includes(bl.level)) badBriefing = `${P}-BRIEFING.md has no level: line (light, targeted, full or skip)`;
   else if (briefing && bl.level === 'skip' && bl.reason === '') badBriefing = `${P}-BRIEFING.md says level: skip without a reason: line`;
   if (!briefing || badBriefing !== '') {
+    // a study taken away does not take the yes away
+    if (discussStarted && isFile(f('SPEC.md')) && isFile(f('SPEC-APPROVAL.md')) && !hasPlan && domainHashFile(f('SPEC.md')) !== fileKey(f('SPEC-APPROVAL.md'), 'spec')) return open(5, 'approve', `${P}-SPEC.md changed after the approval: show the user what changed and ask again`, ['approve']);
     if (discussStarted) {
       g.row = 1; // the phase does not take part; never pulled back
       return g;

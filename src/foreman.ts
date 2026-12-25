@@ -133,6 +133,8 @@ export function decide(f: Facts): Next {
     owner takes in after all. Code cannot tell "keep F2 out" from "do F2 too", so the owner is asked (namedNo). */
 export type Later = { words: string; takes?: string[] };
 type Told = { q: Question; a: Answer | null }[];
+/** the owner's words without the question and the text of the choice: a decline is quoted as theirs */
+const alone = (w: string): string => w.replace(/\[(?:asked: |the choice says: |first left out)[^\]]*\]/g, '').trim();
 type Said = Map<string, { no: boolean; words: string[] }>;
 const namedIn = (w: string): string[] => [...new Set((w.match(/\bF\d+\b/gi) ?? []).map((x) => x.toUpperCase()))];
 
@@ -169,7 +171,7 @@ function saidOf(told: Told, later: Later[], ids: string[], eye: (at: number, no:
     name findings go to those, any other to all that go in. A no stays one until the owner takes the finding in.
     `ids`: all findings, also those no question named. */
 export const planWords = (told: Told, later: Later[] = [], ids: string[] = []): string[] =>
-  [...saidOf(told, later, ids)].flatMap(([id, x]) => [x.no ? '--decline' : '--owner', `${id}: ${x.words.join('. Also: ')}`.replace(/\s+/g, ' ')]);
+  [...saidOf(told, later, ids)].flatMap(([id, x]) => [x.no ? '--decline' : '--owner', `${id}: ${(x.no ? x.words.map(alone) : x.words).join('. Also: ')}`.replace(/\s+/g, ' ')]);
 
 /** The first later words that name a finding left out, with nothing said yet on whether it goes in now; null = none. */
 export function namedNo(told: Told, later: Later[]): { at: number; ids: string[] } | null {
