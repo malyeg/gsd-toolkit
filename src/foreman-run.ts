@@ -243,11 +243,10 @@ export async function runForeman(o: RunAsk): Promise<number> {
       if (d.do === 'mend' && look !== null && looked !== null) {
         // The owner's words name a finding that stands as left on their word. Code cannot tell "mend it" from "it is fine", so they
         // are asked; the answer goes the way of every other one about a finding: recordLeaves, and the next jobs hear only it.
-        const next = leftNamed(pd, p, looked.words).map((f) => ({ f, step: `job-${looked.id}-left-${f.key.replace(/[^\w.]+/g, '_')}` })).find((x) => !sets(dir).some((s) => s.step === x.step));
-        if (next !== undefined) {
-          save(next.step, [{ text: `You said about the screens: "${looked.words}"\nThat names ${next.f.key}, and you left it as it is before. What holds now?`, options: [{ label: 'Mend it after all', effect: 'your "leave it" goes away, and a job does what you said' }, { label: 'Leave it as it is', effect: 'your word stays; the rest of what you said is done', records: `leave:${next.f.key}` }], recommended: 1, shows: next.f.text }], [`${next.f.file}#${next.f.key}`]);
-          continue; // asked above, with the questions of the jobs
-        }
+        // All at once: the first answer may open its finding again, and then the next step is another one.
+        const next = leftNamed(pd, p, looked.words).map((f) => ({ f, step: `job-${looked.id}-left-${f.key.replace(/[^\w.]+/g, '_')}` })).filter((x) => !sets(dir).some((s) => s.step === x.step));
+        for (const { f, step: name } of next) save(name, [{ text: `You said about the screens: "${looked.words}"\nThat names ${f.key}, and you left it as it is before. What holds now?`, options: [{ label: 'Mend it after all', effect: 'your "leave it" goes away, and a job does what you said' }, { label: 'Leave it as it is', effect: 'your word stays; the rest of what you said is done', records: `leave:${f.key}` }], recommended: 1, shows: f.text }], [`${f.file}#${f.key}`]);
+        if (next.length > 0) continue; // asked above, with the questions of the jobs
         const last = recs.at(-1);
         if (last !== undefined && last.kind === 'mend' && last.result === 'moved_on' && !last.moved) {
           closeSet(dir, look.id, 'the job found nothing to change');

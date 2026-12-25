@@ -877,6 +877,27 @@ it('the screens: words that name a finding left before: the owner is asked about
   assert.doesNotMatch(lastAsk(w), /May it stay\?/, 'the older word is not told any more');
 });
 
+it('the screens: two findings that were left are named: the owner is asked about both before any job', async (w) => {
+  const id = await askedScreens(w);
+  await w.run('answer', id, 'UX-1 and UX-2: mend them after all');
+  // the second one, left on the owner's word too, before the foreman reads the words
+  byHand(w, AUDIT, `${has(w, AUDIT)}UX-2 | low | Visits | scroll | seen once | the head goes away | keep it | accepted | owner: the owner (1-job-x): Leave it as it is\n`);
+  const st = `${w.state()}/questions/`, set = JSON.parse(readFileSync(`${st}${readdirSync(st).find((f) => f.startsWith('1-ui-approve'))}`, 'utf8')) as { id: string; pd: string; over: string[]; about: string };
+  mkdirSync(`${w.state()}/edits`, { recursive: true });
+  writeFileSync(`${w.state()}/edits/${set.id}@hand.json`, JSON.stringify({ from: set.about, to: aboutHash(set.pd, set.over) }));
+  const jobs = w.calls().length, one = await w.run('1', '--no-wait');
+  assert.match(one.out, /names UX-1/, one.out + one.err);
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
+  looks(w, {}); // the next step is another one now, as an opened finding does it in a whole audit
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /names UX-2/, two.out + two.err);
+  assert.equal(w.calls().slice(jobs).filter((c) => c.kind !== 'probe').length, 0);
+  await w.run('answer', ID.exec(two.out)?.[1] ?? '', '1');
+  w.ways({ mend: 'nothing!', ux: 'nothing!', ui: 'nothing!' });
+  await w.run('1', '--no-wait');
+  assert.equal(ownersOf(w, AUDIT).length, 0);
+});
+
 it('the screens: a finding that was left is named, and stays left: the line stands, the job gets the words', async (w) => {
   await w.run('answer', await askedScreens(w), 'UX-1 is fine. The title is too small');
   const r = await w.run('1', '--no-wait'), id = ID.exec(r.out)?.[1] ?? '';
