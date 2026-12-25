@@ -214,7 +214,7 @@ The questions were answered by the building session as the owner, not by the own
 - **It ended before the build, on the money guard, and over the limit: $41.00 of $40**, 106 min on the clock. The guard was
   moved so that `replan` could run, on a guess of $3 for it; it cost three times that. The ended foreman left a build job
   behind that had just started; it was stopped by hand after 17 s (its cost was never reported and is not in the $41).
-- **Proven in one real run**: from a brief to a reviewed and mended plan, 18 jobs, 9 product questions, the owner's yes to the
+- **Proven in one real run**: from a brief to a reviewed and mended plan, 18 jobs, 9 questions (8 about the product, 1 about the step that was stuck), the owner's yes to the
   requirements, the screens and "has it screens" written by code only. The foreman was started again twice in the middle.
 - **Not proven here**: the build and the late steps of this phase (the run of 2a did those), the answer buttons of the board with a
   real run, `stack`, `design-system`, a phase only in the roadmap, a full study with a second reader.
