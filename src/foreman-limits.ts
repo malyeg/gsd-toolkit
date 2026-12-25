@@ -1,6 +1,6 @@
 // src/foreman-limits.ts — what a job of gsdt-foreman may do, the test that this really holds, and what is compared
 // after it. docs/plan-foreman-part1.md "Checked before building". Tests: tests/ts/p22-foreman.test.ts.
-import { acceptParse } from './accept.ts';
+import { acceptParse, acceptSeen } from './accept.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -255,7 +255,7 @@ function saidIt(line: string, said: Said[]): boolean {
 }
 const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
   [/-LAYOUT\.md$/i, matches(/^\s*(waive|sketch:\s*skip|tasks:\s*none)\b.*$/gim)],
-  [/-ACCEPTANCE\.md$/i, (t) => acceptParse(t).owner.map((o) => `${o.id}: ${o.text} | ${o.seen ?? ''}`)],
+  [/-ACCEPTANCE\.md$/i, (t) => { const d = acceptParse(t); return d.owner.map((o) => `${o.id}: ${o.text} | ${acceptSeen(d, o)}`); }],
   [/-UI-CHECK\.md$/i, matches(/^(status:\s*skipped|skipped:).*$/gim)],
   [/-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/i, exceptionLines],
   [FINDINGS, declinedLines],

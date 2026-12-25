@@ -1,7 +1,8 @@
 // The proofs of a phase (docs/plan-proof-before-merge.md, part 2): what a review found, the answers of
 // <P>-FINDINGS.md, and phaseProof, the one answer behind `gsdt-list <N>`, the saved page and the finish's words.
 import assert from 'node:assert/strict';
-import { readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { isFile } from '../../src/common.ts';
+import { chmodSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -572,9 +573,28 @@ test('an ignored answers file and a private command with a path stay out of the 
   write(ignore, '*.MD\n/.planning/ROADMAP.md\n');
   assert.equal(git(f.w, 'status', '--porcelain'), '');
   assert.match(unpublished(f.w, whole01), /ignores/);
+  // on a Mac ROADMAP.MD is ROADMAP.md too
+  rmSync(path.join(f.w, '.planning/ROADMAP.md'));
+  write(path.join(f.w, '.planning/ROADMAP.MD'), 'mine\n');
+  write(ignore, '*.MD\n');
+  assert.equal(git(f.w, 'status', '--porcelain'), '');
+  assert.match(unpublished(f.w, whole01), /ignores/);
+  rmSync(path.join(f.w, '.planning/ROADMAP.MD'));
   git(f.w, 'reset', '-q', '--hard', 'HEAD~1');
   write(ignore, '');
   assert.equal(unpublished(f.w, whole01), '');
+  // git gives no answer: nobody can tell, so nothing is saved
+  if (process.platform !== 'win32') {
+    const real = (process.env.PATH ?? '').split(path.delimiter).map((d) => path.join(d, 'git')).find(isFile) ?? 'git', old = process.env.PATH;
+    write(path.join(f.s.R, '../stub/git'), `#!/bin/sh\nfor a in "$@"; do [ "$a" != --ignored ] || exit 127; done\nexec "${real}" "$@"\n`);
+    chmodSync(path.join(f.s.R, '../stub/git'), 0o755);
+    process.env.PATH = `${path.join(f.s.R, '../stub')}${path.delimiter}${old}`;
+    try {
+      assert.match(unpublished(f.w, whole01), /git cannot tell/);
+    } finally {
+      process.env.PATH = old;
+    }
+  }
   git(f.w, 'rm', '-q', '--cached', `${pd}/01-FINDINGS.md`);
   git(f.w, 'commit', '-qm', 'out of git');
   write(path.join(f.s.R, '.git/info/exclude'), '*-FINDINGS.md\n.gsd.conf\n');

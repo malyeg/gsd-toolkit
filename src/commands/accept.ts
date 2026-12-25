@@ -16,7 +16,7 @@ import {
   acceptFailure, acceptOverruled, acceptOwnerLines, acceptRoomRemove, acceptRoomWall, acceptSecretNames, acceptSpec, acceptStage, acceptStep, acceptTestsRead, acceptText, acceptUrlLocal, acceptWidth,
   checkPictures, layoutJobs, layoutPagesOf,
 } from '../accept.ts';
-import type { AcceptFiles, AcceptOwner, AcceptPaths, AcceptResult, AcceptWalker } from '../accept.ts';
+import type { AcceptFiles, AcceptPaths, AcceptResult, AcceptWalker } from '../accept.ts';
 import { DOMAIN_DIR, domainToday } from '../domain.ts';
 import { cli, phasePlace, place, Quit, readFromFile, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
@@ -225,7 +225,7 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
     if (res.kept !== undefined) {
       say(`✔ ${res.kept.walked} scenario(s) walked again: all screens the same, the verdicts stand — no reviewer call (last judged ${res.kept.judged})`);
     }
-    return report(F, rel, n, res.results, res.owner);
+    return report(F, rel, n, res.results);
   } catch (e) {
     if (e instanceof AcceptCannot) {
       if (e.reason === 'ambiguous-provider') usage(e.detail);
@@ -241,15 +241,16 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
 }
 
 /** the result lines, said; exit 1 when a line failed with no owner line */
-function report(F: AcceptFiles, rel: (f: string) => string, n: string, results: AcceptResult[], owner: AcceptOwner[]): number {
+function report(F: AcceptFiles, rel: (f: string) => string, n: string, results: AcceptResult[]): number {
   const count = (v: string): number => results.filter((r) => r.verdict === v).length;
-  const over = acceptOverruled({ results, owner });
+  const doc = acceptParse(readText(F.acc));
+  const over = acceptOverruled(doc); // as the gate reads it
   const open = results.filter((r) => r.verdict === 'fail' && !over.has(r.id));
   say(`${open.length > 0 ? '✖' : '✔'} ${rel(F.acc)}: ${count('pass')} pass, ${count('fail')} fail, ${count('unclear')} unclear — commit it with ${rel(F.tests)}`);
   for (const r of results.filter((x) => x.verdict === 'fail')) say(`  ✖ ${r.id} ${r.name}: ${r.saw}${r.picture !== '' ? ` (${r.picture})` : ''}${over.has(r.id) ? ' — accepted by the owner' : ''}`);
   for (const r of results.filter((x) => x.verdict === 'unclear')) say(`  ? ${r.id} ${r.name}: ${r.saw}`);
   // counted against the requirements when the file records them (since the ids), else the lines
-  const reqs = acceptParse(readText(F.acc)).reqs;
+  const reqs = doc.reqs;
   for (const q of reqs.filter((x) => x.state === 'no test')) say(`  ? ${q.id} ${q.text}: no scenario tested it`);
   const cov = acceptCoverage(results, undefined, reqs);
   say(`  ${cov.line}`);

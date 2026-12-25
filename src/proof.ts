@@ -450,15 +450,21 @@ export function unpublished(checkout: string, pd: string): string {
   const s = git(checkout, ['status', '--porcelain', '--', '.planning']);
   if (s.status !== 0 || s.stdout !== '') return 'the worktree has uncommitted changes in .planning/';
   // a link would put what it leads to on the page: looked for on the disk, for git does not list one it ignores
-  const rel = relUnder(checkout, pd), roadmap = '.planning/ROADMAP.md';
+  const rel = relUnder(checkout, pd);
   const isLink = (f: string): boolean => lstatSync(f, { throwIfNoEntry: false })?.isSymbolicLink() === true;
   const way = rel.split('/').map((_, i, all) => `${checkout}/${all.slice(0, i + 1).join('/')}`).find(isLink);
   if (way !== undefined) return `${relUnder(checkout, way)} is a symbolic link`;
-  if (isLink(`${checkout}/${roadmap}`)) return `${roadmap} is a symbolic link`;
-  if (readdirSync(pd).some((x) => isLink(`${pd}/${x}`)) || /^120000 /m.test(git(checkout, ['ls-files', '-s', '--', rel]).stdout)) return 'a file of the phase folder is a symbolic link';
-  // an ignored file is not in the status above, and the page would tell what it says. On a Mac 01-FINDINGS.MD is 01-FINDINGS.md too
-  const own = [...phaseFileNames(pd).filter((x) => /\.md$/i.test(x)).map((x) => `${rel}/${x}`), ...(isFile(`${checkout}/${roadmap}`) ? [roadmap] : [])];
-  if (own.length > 0 && git(checkout, ['ls-files', '--others', '--ignored', '--exclude-standard', '--', ...own]).stdout !== '') return 'git ignores a file that the page is made from';
+  // by the names on the disk: on a Mac ROADMAP.MD is ROADMAP.md too, and 01-FINDINGS.MD is 01-FINDINGS.md
+  const roadmap = readdirSync(`${checkout}/.planning`).filter((x) => /^roadmap\.md$/i.test(x)).map((x) => `.planning/${x}`);
+  const linked = roadmap.find((x) => isLink(`${checkout}/${x}`));
+  if (linked !== undefined) return `${linked} is a symbolic link`;
+  const known = git(checkout, ['ls-files', '-s', '--', rel]);
+  if (readdirSync(pd).some((x) => isLink(`${pd}/${x}`)) || /^120000 /m.test(known.stdout)) return 'a file of the phase folder is a symbolic link';
+  // an ignored file is not in the status above, and the page would tell what it says. The two folders are asked for, never each file: a long list does not fit on a command line
+  const own = new Set([...phaseFileNames(pd).filter((x) => /\.md$/i.test(x)).map((x) => `${rel}/${x}`), ...roadmap]);
+  const ignored = git(checkout, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', ':(glob).planning/*', `:(glob)${rel}/*`]);
+  if (known.status !== 0 || ignored.status !== 0) return 'git cannot tell what it ignores';
+  if (ignored.stdout.split('\0').some((x) => own.has(x))) return 'git ignores a file that the page is made from';
   return git(checkout, ['ls-tree', '-r', '--name-only', 'HEAD', '--', relUnder(checkout, pd)]).stdout === '' ? 'the phase folder is not in git' : '';
 }
 

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import {
   AcceptCannot, acceptAsk, acceptPersonasFile,
-  ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptAuditInputs, acceptCodeSame, acceptCoverage, acceptPaths, acceptPipeline, acceptStage, acceptFiles, acceptFixesText, acceptMergedFailed, acceptUrlLocal, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
+  ACCEPT_MAX, ACCEPT_SHEET_END, ACCEPT_SHEET_START, acceptAuditInputs, acceptCodeSame, acceptCoverage, acceptPaths, acceptPipeline, acceptStage, acceptFiles, acceptFixesText, acceptMergedFailed, acceptOverruled, acceptUrlLocal, acceptSheetApply, acceptSheetBlock, codexMcpNames, acceptJudgeParse, acceptParse, acceptResultLine, acceptRoomBuild, acceptRoomRemove, acceptScenariosParse,
   acceptSecretNames, acceptSpec, acceptStatusOf, acceptStep, acceptTestsRead, acceptTestsText, acceptText, acceptUnclear,
   acceptJudgedWalks, acceptKeep, acceptReqGaps, acceptReqIdsIn, acceptReqRecord, acceptReqs, acceptWalkFromReport, acceptWalkRead, acceptWalkSig, acceptWalkText, acceptWidth, checkPictures, layoutJobs, layoutPagesOf, roadmapPhaseSection, scenarioHash,
 } from '../../src/accept.ts';
@@ -138,6 +138,12 @@ const RESULTS: AcceptResult[] = [
   { id: 'A3', verdict: 'unclear', name: 'The patient gets a text message', saw: 'not on a screen', picture: '' },
 ];
 const W0: AcceptWrite = { n: '7', p: '07', reviewer: 'codex', status: 'failed', capture: 'cap1', spec: 'spec1', read: '07-SPEC.md', date: '2026-12-08', results: RESULTS, owner: [] };
+
+test('an accepted failure: another file name in the words is another failure', () => {
+  const file = (saw: string): string => acceptText({ ...W0, results: [{ id: 'A1', verdict: 'fail', name: 'Opens the attachment', saw, picture: 'a1-4.png' }], owner: [{ id: 'A1', text: 'accepted 2026-12-25 Mo: a draft is fine', seen: 'Opens the attachment | Wrong attachment displayed (draft.png)' }] });
+  assert.deepEqual([...acceptOverruled(acceptParse(file('Wrong attachment displayed (draft.png)'))).keys()], ['A1']);
+  assert.deepEqual([...acceptOverruled(acceptParse(file('Wrong attachment displayed (contract.png)'))).keys()], []);
+});
 
 test('<P>-ACCEPTANCE.md: the plan\'s result lines, written and read back', () => {
   const text = acceptText(W0);

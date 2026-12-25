@@ -722,6 +722,23 @@ test('browses: every step that has to try a page may ask for the browser, before
   for (const k of ['study', 'draft', 'gap-review', 'approve', 'discuss', 'keep', 'ui-decision', 'ui-agree', 'prepare', 'replan', 'plan']) assert.equal(browses(k, false), false, k);
 });
 
+test('ownerFiles: an accepted failure in a file from before its words were kept: another failure beside it is a change, writing the words down is none', () => {
+  const w = repo();
+  try {
+    const pd = `${w.wt}/.planning/phases/01-x`, acc = `${pd}/01-ACCEPTANCE.md`;
+    mkdirSync(pd, { recursive: true });
+    const file = (saw: string, more = ''): string => `status: failed\nreviewer: codex\ncapture: c1\nspec: s\n\n## Results\n\n- A1 | fail | Books a visit | ${saw} (a1.png)\n\n## Owner\n\n- A1: accepted 2026-12-20 Mo: known\n${more}`;
+    writeFileSync(acc, file('no date is shown'));
+    const before = ownerFiles(w.wt);
+    writeFileSync(acc, file('the visit was booked twice'));
+    assert.deepEqual(ownerFilesChanged(before, ownerFiles(w.wt)), ['.planning/phases/01-x/01-ACCEPTANCE.md']);
+    writeFileSync(acc, file('no date is shown', '\n## Accepted failures\n\n- A1 | Books a visit | no date is shown\n'));
+    assert.deepEqual(ownerFilesChanged(before, ownerFiles(w.wt)), []);
+  } finally {
+    w.end();
+  }
+});
+
 test('ownerFilesChanged: a removed agreement, an old decline under a subheading moved to a new review, and an old line nobody touched', () => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-last-')));
   try {

@@ -182,8 +182,8 @@ export function acceptParse(text: string): AcceptDoc {
   return { header, results, owner, walks, reqs, bad };
 }
 
-/** a failure in words: its scenario and what was seen, without the picture. An owner's yes is for exactly this one. */
-export const acceptFailure = (r: Pick<AcceptResult, 'name' | 'saw'>): string => `${acceptCell(r.name)} | ${acceptCell(r.saw).replace(/[ \t]*\([^()\s]+\.png\)$/i, '')}`.trimEnd();
+/** a failure in words: its scenario and what was seen, of a result as the file gives it (its picture stands apart). An owner's yes is for exactly this one. */
+export const acceptFailure = (r: Pick<AcceptResult, 'name' | 'saw'>): string => `${acceptCell(r.name)} | ${acceptCell(r.saw)}`.trimEnd();
 /** The fail lines the owner accepted, id → their word: THE answer to "does this failure still count". A failure in other words is another one. */
 export function acceptOverruled(d: Pick<AcceptDoc, 'results' | 'owner'>): Map<string, string> {
   return new Map(d.owner.filter((o) => d.results.some((r) => r.id === o.id && r.verdict === 'fail' && (o.seen === undefined || o.seen === acceptFailure(r)))).map((o) => [o.id, o.text]));
@@ -1416,10 +1416,14 @@ export function acceptOwnerLines(acc: string): AcceptOwner[] {
   if (t === null) return [];
   const d = acceptParse(t);
   return d.owner.flatMap((o) => {
-    if (o.seen !== undefined) return [o];
-    const r = d.results.find((x) => x.id === o.id && x.verdict === 'fail');
-    return r === undefined ? [] : [{ ...o, seen: acceptFailure(r) }];
+    const seen = acceptSeen(d, o);
+    return seen === '' ? [] : [{ ...o, seen }];
   });
+}
+/** the failure an owner line is about: kept with it, or, in a file from before that, the one that stands beside it ('' = none) */
+export function acceptSeen(d: AcceptDoc, o: AcceptOwner): string {
+  const r = d.results.find((x) => x.id === o.id && x.verdict === 'fail');
+  return o.seen ?? (r === undefined ? '' : acceptFailure(r));
 }
 
 /** record status: error — never an older pass left in place; the owner lines are kept */
