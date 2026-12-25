@@ -323,6 +323,14 @@ test('gsdt-ui look and approve', () => {
     w(check, kept[0].replace('possible clipped text', 'clipped total'));
     g('gsdt-ui', ['look', '5'], R);
     fileHas('another question under the number → a new template', LOOK, /^- Q1: \n {2}asks \(C2\): clipped total/m);
+    // …and once somebody answered the new question below it, the last answer is the one that counts: nothing is asked again
+    const answered = kept[1].replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture').replace(/^- Q1: \n( {2}was: .*\n)?( {2}asks .*)$/m, (_, _was: string, asks: string) =>
+      `- Q1: bad — cut off; owner: Sam: leave it\n${asks}\n- Q1: fixed — the total wraps now\n${asks.replace('possible clipped text', 'clipped total')}`);
+    w(LOOK, answered);
+    statusR();
+    has('an old answer of the owner above a newer one to the question of now → complete', OUT.v, 'look        complete');
+    has('…and look keeps the file', g('gsdt-ui', ['look', '5'], R).out, 'is for this capture (capB) — state: complete');
+    is('…as it was', read(LOOK), answered);
     w(check, kept[0]);
     w(LOOK, kept[1]);
   }

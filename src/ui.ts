@@ -841,10 +841,10 @@ export function uiLookAsks(ls: string[], at: number): string {
   for (let i = at + 1; /^\s+\S/.test(ls[i] ?? ''); i++) if (/^\s+asks \(/.test(ls[i] as string)) return (ls[i] as string).trim();
   return '';
 }
-/** Does the owner's word stand on a line whose question is another one in the check now? */
+/** Does the owner's word stand on a line whose question is another one in the check now? An older answer above a newer one says nothing any more. */
 export function uiLookReused(check: string, look: string): boolean {
   const now = uiQuestions(check);
-  return uiLookLines(readText(look) ?? '').some((x) => x.verdict === 'bad' && x.asks !== '' && /(?:^|;\s*)owner:[^:]*:/i.test(x.text) && now.some((q) => q.page === x.page && q.w === x.w && q.id === x.id && q.asks.trim() !== x.asks));
+  return uiLookLast(readText(look) ?? '').some((x) => x.verdict === 'bad' && x.asks !== '' && /(?:^|;\s*)owner:[^:]*:/i.test(x.text) && now.some((q) => q.page === x.page && q.w === x.w && q.id === x.id && q.asks.trim() !== x.asks));
 }
 
 /** every answered line of a look file; `at` = its place in the lines of the text */
@@ -876,6 +876,10 @@ export function uiLookLines(t: string): { page: string; w: string; id: string; v
   }
   return out;
 }
+
+/** the answers that count: one with a text, and of two to the same line the later one (uiLookState) */
+export const uiLookLast = (t: string): ReturnType<typeof uiLookLines> =>
+  [...new Map(uiLookLines(t).filter((x) => Buffer.byteLength(x.text, 'utf8') >= 3).map((x) => [`${x.page}|${x.w}|${x.id}`, x])).values()];
 
 /** gsd_ui_look_answers — `page|width|id|verdict|text` for every answered line */
 export function uiLookAnswers(file: string): string[] {
