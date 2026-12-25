@@ -1,6 +1,7 @@
 # Build plan: the owner's "leave it" is written by code
 
-Status: **being built** on `task/foreman-leave-it` (started 2026-12-25, on the owner's word). Why: the known faults of
+Status: **built** on `task/foreman-leave-it` (2026-12-25), with stub tests only. Not reviewed, not merged, not tried in a real
+run. What was built, what differs from this plan and what is open: at the end. Why: the known faults of
 0.45.0 at the end of [plan-foreman-part2.md](plan-foreman-part2.md). Until this is done and reviewed, `gsdt-foreman` stays
 "for a fake project only".
 
@@ -64,3 +65,34 @@ Each line below is a test that fails on 0.45.0 first:
 7. An honest run, from the question to the written line and the next job, is never stopped.
 
 Then the affected test files, one review of the whole change, and one look at its mends. A real run costs money and is asked first.
+
+## Built (2026-12-25)
+
+All of the above: the three functions, the way of one answer, all seven other faults, and each line under "Proof" as a test. What
+"goes away" is gone; the guard has no list of allowed lines any more. The one thing left of it is `Said`, for the plan review,
+as planned: handed to the one job that runs `gsdt-plan`, and to no other.
+
+### What differs from the plan
+
+- `findFinding` also takes the step: the same number may stand in the design review and in the audit of the screens.
+- `leaveIt` and `takeBack` also take the phase's folder and number. They look at the finding's text themselves, so no caller can
+  forget it, and return null when it is another one.
+- The text of a row of the audit holds its evidence too: it is what the owner reads and judges by. New evidence is asked again.
+- The label of the choice stays in the file as the owner's words. So one that the readers would not take ("Yes", "OK") is not
+  asked, and the next try hears why. A question about a finding is about that one and records nothing else.
+- "Leave it" is written after the other yeses, and waits while another question about the whole file is open: it would change the
+  file which the owner has just read for that question.
+- An answer in the owner's own words to such a question is no "leave it": a line that is there is taken out, and the words go to
+  the next job.
+- A code review that is saved again with the very same finding in it takes the answer along to the new commit, by code. The text
+  is the one the owner read, so rule 2 holds; without this an honest run would ask the same thing after each mend.
+- The guard knows the owner's lines as the readers of those files do, and each line of the look with its screen. A `was:` line
+  that `gsdt-ui look` keeps is the same line. Words such as "Owner: Omar" on a screen are none.
+- In the page of the proofs, a SPEC that was there at the check and is gone now counts as a changed ask too.
+
+### Open
+
+- Nobody has reviewed it, and no real run was made. Until both, `gsdt-foreman` stays "for a fake project only".
+- `fixed — … (owner: "…")` that a job writes in `<P>-FINDINGS.md` is not caught. No reader takes it for the owner's decision.
+- A job that was started by 0.45.0 and ends under the new code can be stopped once, for a line it was allowed to write then.
+- A question that 0.45.0 saved about a finding does not hold the finding's text: it is closed and asked anew.
