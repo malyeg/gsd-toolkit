@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, answerPrompt, arrange, changedText, checkPlan, forCritic, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, readersFor, reviewFindings, roadmapWithPlans, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, answerPrompt, arrange, changedText, checkPlan, forCritic, lastCommit, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, readersFor, reviewFindings, roadmapWithPlans, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { cli as gsdCli } from '../../src/common.ts';
@@ -1340,6 +1340,17 @@ test('gsdt-plan --findings: the review findings with their ids, and no Claude', 
   assert.match(r.out, /^F1 \(HIGH\): zero is not tested$/m);
   assert.match(r.out, /^F2 \(LOW\): the total has no currency$/m);
   assert.equal(r.calls.length, 0);
+});
+
+test('lastCommit: at least 7 characters, also where git is set to shorter ids: the findings file takes no less', () => {
+  const dir = tmp();
+  sh(dir, 'git', ['init', '-q']);
+  write(path.join(dir, 'a.md'), 'x\n');
+  sh(dir, 'git', ['add', 'a.md']);
+  sh(dir, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'a']);
+  sh(dir, 'git', ['config', 'core.abbrev', '4']);
+  assert.match(lastCommit(dir, 'a.md'), /^[0-9a-f]{7,40}$/);
+  assert.equal(lastCommit(dir, 'b.md'), '');
 });
 
 test('gsdt-plan --replan: the owner\'s no and the owner\'s way win over the review', () => {

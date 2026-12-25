@@ -1482,7 +1482,7 @@ export function askClaude(o: AiAsk, onChild: (kill: (() => void) | null) => void
 // ── small helpers of the command ────────────────────────────────────────────
 
 /** The commit that last touched a file, short ('' = not committed). */
-export const lastCommit = (top: string, file: string): string => chomp(git(top, ['log', '-1', '--format=%h', '--', file]).stdout);
+export const lastCommit = (top: string, file: string): string => chomp(git(top, ['log', '-1', '--abbrev=7', '--format=%h', '--', file]).stdout);
 
 /** Is `file` a path this repo tracks or would show as new? (inside the checkout, not ignored, not in .git) */
 export function insideRepo(top: string, file: string): boolean {
