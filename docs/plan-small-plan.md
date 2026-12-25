@@ -90,3 +90,30 @@ Single steps on the recorded first draft. One replay each: a hint, not a proof.
   answer. So $4 is out of reach with three fresh readers and the first draft as it is.
 - Point 5 saves next to nothing for now: words like "save", "user" and "price" are in nearly
   every phase. That is the safe side.
+
+## The paid runs (2026-12-25, $13.58 of the $20 with the probe)
+
+| | Before | Now | Target |
+|---|---|---|---|
+| First plan | $8.32, 19.3 min, 13,578 words | $5.97, 13.1 min, 7,205 words | $4, 6,000 words: missed |
+| Replan, the same plan and the same 8 findings | $8.87, 17.4 min | $4.83, 7.4 min, 12,019 words | $3: missed |
+
+- The shared start works in a real run: the second Opus reader cost $0.54 ($1.47 before).
+- All three readers ran and all three looked again, in both runs ("owner").
+- The low-risk phase was not run, so what point 5 saves is not measured.
+
+**The first plan is not good enough yet.** A blind reader (Codex) would hand the old plan to a
+builder. It lists 5 high faults in the new plan and 4 in the old one, and 9 high cases that
+only the old plan covers against 1 that only the new one covers. By the rule above ("nothing
+that the old one covered may be missing") the new way fails here. The answers were judged
+apart: 12 of 16 solved, 1 rightly refused, 3 partly; before 18 of 20 solved, 2 partly.
+
+**The replan holds.** Both replans started from the same plan. The blind reader puts the new
+one ahead, narrowly: no high fault of its own, one in the old. Findings solved: 6 of 8, 2
+partly, in both.
+
+Where the first plan lost care is not proven. A rough word search in the records: of the
+cases missing in the end, about half were missing in the first draft already; the others came
+into the old plan with its answers. The first draft has the new rule "Short"; the answers had
+the low effort and the small changes, which did no harm in the replan. One plan against one
+plan: chance is part of it.
