@@ -203,3 +203,27 @@ The questions were answered by the building session as the owner, not by the own
 - `design-validate`, second try: 26.6 min and $4.54, through. A fresh helper found one real fault (at twice the text size the
   name broke inside a word) and it was mended in the sketch. The review took 8 min; the retest of that one mend 16, with
   sweeps over sizes and languages it was not asked for. To do: a retest looks at the mend and what it touches, no more.
+- `ui-phase` 13.3 min, no question; it made a prototype and measured it, so it needed the browser too. `ui-agree` 0.6 min,
+  question 7: the screens, all changes from the drawing and one exception to a layout rule, named. 1, yes (UI-SPEC read first).
+- `plan` (`gsdt-plan`) 19.3 min and $8.32, one plan of 13,578 words: far too long for renaming a group. `review` by Codex 2.4 min,
+  8 findings (3 high). `prepare` 1.2 min checked each one and asked two questions. Question 8: which of seven fixes go in?
+  2, all but F8: on purpose not the recommended one, to see a real "no" of the owner written down. Question 9 (F4, the plan
+  changed what the screens promise): 1, keep the short wait and change the screen text.
+- The guard of the run was moved once, inside the $40: `replan` may run after $30, the build may not.
+- `replan` 17.5 min and $8.87. `10-FINDINGS.md`: 7 fixed, 1 declined, and the owner's "All but F8" stands there word for word.
+- **It ended before the build, on the money guard, and over the limit: $41.00 of $40**, 106 min on the clock. The guard was
+  moved so that `replan` could run, on a guess of $3 for it; it cost three times that. The ended foreman left a build job
+  behind that had just started; it was stopped by hand after 17 s (its cost was never reported and is not in the $41).
+- **Proven in one real run**: from a brief to a reviewed and mended plan, 18 jobs, 9 product questions, the owner's yes to the
+  requirements, the screens and "has it screens" written by code only. The foreman was started again twice in the middle.
+- **Not proven here**: the build and the late steps of this phase (the run of 2a did those), the answer buttons of the board with a
+  real run, `stack`, `design-system`, a phase only in the roadmap, a full study with a second reader.
+- **Broken, open: a change to the agreed screens reached the build without the owner.** The answer to F4 says the screen text
+  is changed first and shown again. `gsdt-plan --replan` wrote `ui_deviation_from` into the plan's text; `gsdt-flow-next` reads
+  it only at the top of the plan (`src/ui.ts`), so it named `execute`. `10-UI-SPEC.md` was not changed, and F4 counts as "fixed".
+- `gsdt-list 10`, what is not true in it: F4 "fixed" (above); F7 "are now proved there" (nothing is built, so nothing is
+  proved); "7 fixed" means in the plan, not in the app, and does not say so; and the words after `owner:` at the fixed ones are
+  the text of the choice, not what the owner said. The rest was checked against the repository and holds.
+- To do: a money limit in the foreman itself, looked at before each job and counting what the kind of job cost before; and
+  `gsdt-plan` is dear for a small phase: $17.19 of the $41 for one plan, now 17,634 words.
+
