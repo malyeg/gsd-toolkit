@@ -1,6 +1,6 @@
 # Build plan: the foreman, part 2
 
-Status: **being built** on `task/foreman-part2` (started 2026-12-24, night). Part 1:
+Status: **on `main` since 2026-12-25, not released** (built from 2026-12-24, night). Part 1:
 [plan-foreman-part1.md](plan-foreman-part1.md). Why and the owner's decisions:
 [plan-foreman.md](plan-foreman.md).
 
