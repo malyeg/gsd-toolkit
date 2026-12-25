@@ -39,6 +39,7 @@ if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'m
 if(w==='round'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[{text:'One more round?',options:[{label:'Keep editing',effect:'one more try',records:'repair_round'},{label:'No',effect:'it stays'}],recommended:1},{...ANY,text:'Who tries the phone?',findings:['C9 | T1']}]},total_cost_usd:0.1});process.exit(0)}
 if(w==='addplan'){fs.writeFileSync(pd+'01-02-PLAN.md','---\\nphase: 01\\nplan: 02\\ngap_closure: true\\n---\\n# gap\\n');git('add .');git('commit -qm gap')}
 if(w==='askhang'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});fs.writeFileSync(here+'/hangs','1');setInterval(()=>{},1000);return}
+if(w==='newreview'){fs.appendFileSync(pd+'01-REVIEW.md','\\nread again\\n');git('commit -qam review-again')}
 if(w==='except'){fs.writeFileSync(pd+'01-UX-AUDIT.md','| UX-1 | high | a total misleads | owner: the owner: fine ('+ways.leave.replace('!','')+') |\\n')}
 if(w==='toofar'){fs.writeFileSync(pd+'01-UI-AGREED.md','by: me\\n')}
 if(w==='decline'){fs.writeFileSync(pd+'01-FINDINGS.md','# Findings\\n\\n## Plan review \u2014 a986f5c\\n- plan F1: declined \u2014 owner: "leave it"\\n');git('add .planning');git('commit -qm findings')}
@@ -804,6 +805,26 @@ for (const changed of [false, true]) it(`an exception holds for the finding the 
   const r = await w.run('1', '--no-wait');
   assert.ok(kinds(w).includes('ui'), r.out + r.err);
   assert.equal(/owner's yes in .*01-UX-AUDIT\.md/.test(r.err), changed, r.out + r.err);
+});
+
+it('a new code review: the old line about a finding left out stands, and stops no job', async (w) => {
+  await asked(w);
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  uiFixLook(pd, '01', 'cap1', 'bad');
+  writeFileSync(`${pd}/01-REVIEW.md`, '# Code review\n\n### WR-01: a slow loop\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'a code review');
+  const sha = w.git(w.wt, 'rev-parse', '--short=7', 'HEAD').trim();
+  const leave = saveQuestions({ dir: w.state(), project: 'main', top: w.wt, pd, phase: '1', step: 'job-008-code-review', commit: '', over: ['01-REVIEW.md'], ask: [{ text: 'WR-01: a slow loop', options: [{ label: 'Leave it', effect: 'it stays', records: 'leave:WR-01' }], recommended: 1 }] }).questions[0]!.id;
+  assert.equal((await w.run('answer', leave, '1')).rc, 0);
+  const words = (JSON.parse(readFileSync(`${w.state()}/answers/${leave}.json`, 'utf8')) as { words: string }).words;
+  writeFileSync(`${pd}/01-FINDINGS.md`, `# Findings\n\n## Code review \u2014 ${sha}\n\n- code WR-01: declined \u2014 owner: "${words}"\n`);
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'answers');
+  w.ways({ ui: 'newreview' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(w.git(w.wt, 'log', '--format=%s'), /review-again/);
+  assert.doesNotMatch(r.err, /owner's yes in/, r.out + r.err);
 });
 
 it('a question of a job whose watcher died is not asked: nobody saw which files it was about', async (w) => {
