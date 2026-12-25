@@ -1030,6 +1030,65 @@ test('gsdt-plan: with the test audit on, a draft VALIDATION.md goes in with the 
   assert.equal(clean(w), '');
 });
 
+/** a phase with agreed screens; its plan proves every point */
+const AGREED = 'a'.repeat(64);
+const change = (o: Any = {}): Any => ({ task: '1.1', was: 'The keyboard never waits', now: 'Save does nothing for half a second after the message', ...o });
+function agreedScreens(): World {
+  const w = world({ screens: true });
+  sh(w.wt, 'node', [path.join(PKG, 'src/launch.mjs'), 'ui', 'agree', '2', '--by', 'the owner: yes, build these']);
+  sh(w.wt, 'git', ['add', '-A']);
+  sh(w.wt, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'agreed']);
+  return w;
+}
+const agreedPlan = (o: Any = {}): PlanData => good({ plans: [plan({ tasks: [uiTask({ proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })] })] })], ...o });
+
+test('checkPlan: a change of the agreed screens has a place of its own; hidden in the text it is refused', () => {
+  const said = (o: Any, c: Any = {}): string => uiProblems(uiGood(o), { agreed: AGREED, ...c });
+  assert.equal(said({ screen_changes: [change()] }), '');
+  assert.equal(said({}), '');
+  assert.match(said({ assumptions: [`ui_deviation_from: ${AGREED} (the hash of the UI-SPEC)`] }), /ui_deviation[\s\S]*screen_changes/);
+  assert.match(uiProblems(uiGood({}, { action: `${task().action} Note ui_deviation_from in the summary.` }), { agreed: AGREED }), /screen_changes/);
+  assert.match(said({ screen_changes: [change({ task: '9.9' })] }), /screen_changes.*9\.9/);
+  assert.match(said({ screen_changes: [change({ was: '' })] }), /screen_changes/);
+  assert.match(said({ screen_changes: [change()] }, { agreed: '' }), /no agreed screens/);
+});
+
+test('mergePlan: a changed screen stays through a revision, and an entry with nothing in now takes it back', () => {
+  const was = arrange(good({ screen_changes: [change()] })).data;
+  const rev = (o: Any): PlanData => mergePlan(was, good({ plans: [], risks: [], threats: [], ...o }));
+  assert.equal(rev({}).screen_changes?.length, 1);
+  assert.equal(rev({ screen_changes: [change({ now: '' })] }).screen_changes?.length, 0);
+});
+
+test('gsdt-plan: a plan that changes the agreed screens says so at its top, and the owner comes before the review', () => {
+  const w = agreedScreens();
+  const r = w.run(['2'], [{ out: agreedPlan({ screen_changes: [change()] }) }, noFinding]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /screen_changes/);
+  const hash = /^spec: ([0-9a-f]{64})$/m.exec(readFileSync(path.join(w.pd, '02-UI-AGREED.md'), 'utf8'))![1]!;
+  const text = readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8');
+  assert.equal(new RegExp(`^ui_deviation_from: ${hash}$`, 'm').test(text.split('\n---\n')[0]!), true, text.slice(0, 900));
+  assert.match(text, /The keyboard never waits \| Save does nothing for half a second/);
+  assert.match(w.flow(), /^step=ui-agree$/m);
+});
+
+test('gsdt-plan --replan: a review that changes an agreed screen stops at ui-agree, not at the build', () => {
+  const w = agreedScreens();
+  assert.equal(w.run(['2'], [{ out: agreedPlan() }, noFinding]).rc, 0);
+  assert.match(w.flow(), /^step=review$/m);
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **HIGH**: Save waits, the agreed screens say it does not\n\n${'The review reads the code and says what it found there. '.repeat(6)}\n`);
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  assert.match(w.flow(), /^step=replan$/m);
+  const t = uiTask({ proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })], done: ['Save waits half a second'] });
+  const hidden = agreedPlan({ plans: [plan({ tasks: [t] })], assumptions: ['ui_deviation_from: x, Save waits'], answers: [{ finding: 'F1', real: true, how: 'the wait stays, as the owner says', task: '1.1' }] });
+  const fix = { ...good({ plans: [], risks: [], threats: [], assumptions: ['none'], screen_changes: [change()] }), tasks: [], drop_plans: [], drop_tasks: [] };
+  const r = w.run(['2', '--replan'], [{ out: hidden }, { out: fix }, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[1].stdin, /ui_deviation[\s\S]*screen_changes/);
+  assert.match(w.flow(), /^step=ui-agree$/m);
+});
+
 test('gsdt-plan --replan: the review is folded in, a plan that goes away is removed, flow-next moves on', () => {
   const w = world();
   const p2 = plan({ id: '2', title: 'Second', depends_on: ['1'], tasks: [task({ id: '2.1', test_first: 'none: only words change', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], creates: [] })] });

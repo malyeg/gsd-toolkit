@@ -32,9 +32,11 @@ export type Risk = { id: string; kind: string; finding: string; where: string; t
 export type Threat = { boundary: string; category: string; component: string; severity: string; mitigation: string; task: string; accepted: string };
 export type NewPackage = { name: string; manager: string; why: string; task: string };
 export type Answer = { finding: string; real: boolean; how: string; task: string };
+/** what the plan changes in the screens the owner agreed (UI-SPEC): they are asked before anything is built */
+export type ScreenChange = { task: string; was: string; now: string };
 export type PlanData = {
   plans: OnePlan[]; risks: Risk[]; threats: Threat[]; new_packages: NewPackage[]; assumptions: string[]; out_of_scope: string[];
-  answers: Answer[];
+  answers: Answer[]; screen_changes?: ScreenChange[];
   /** only in a revision: changed tasks alone, and what goes away */
   tasks?: PlanTask[]; drop_plans?: string[]; drop_tasks?: string[];
   /** what was not of the right type (set by arrange) */
@@ -111,6 +113,7 @@ const PLAN_PROPS = {
   new_packages: list(obj({ name: S, manager: S, why: S, task: S })),
   assumptions: { ...list(S), description: 'where the spec leaves a choice open: the smallest reading, which this plan takes' },
   out_of_scope: list(S),
+  screen_changes: { ...list(obj({ task: say('the task that builds it'), was: say('what the agreed screens (UI-SPEC) say now, in their words'), now: say('what they must say instead; "" in a revision takes the entry back') })), description: 'every place where this plan departs from the agreed screens: layout, words, what a press or a key does, what passes a screen test; [] when none' },
   answers: { ...list(obj({ finding: say('its id'), real: { type: 'boolean' }, how: say('what changed in the plan, or why the finding is not real'), task: say('the task that handles it, or ""') })), description: 'one per finding you were given; [] when you were given none' },
 };
 /**
@@ -427,6 +430,7 @@ function normal(d0: unknown): PlanData {
     new_packages: arr(d, 'new_packages', '', (v, at) => { const r = rec(v, at); return { name: str(r, 'name').trim(), manager: str(r, 'manager').trim(), why: flat(str(r, 'why')), task: tid(str(r, 'task')) }; }),
     assumptions: arr(d, 'assumptions', '', text).map(flat),
     out_of_scope: arr(d, 'out_of_scope', '', text).map(flat),
+    screen_changes: arr(d, 'screen_changes', '', (v, at) => { const r = rec(v, at); return { task: tid(str(r, 'task')), was: flat(str(r, 'was')), now: flat(str(r, 'now')) }; }),
     answers: arr(d, 'answers', '', (v, at) => { const r = rec(v, at); return { finding: str(r, 'finding').trim(), real: r.real === true, how: flat(str(r, 'how')), task: tid(str(r, 'task')) }; }),
   };
   if (d.tasks !== undefined) out.tasks = arr(d, 'tasks', '', task);
@@ -499,6 +503,7 @@ export function mergePlan(prev: PlanData, rev0: PlanData): PlanData {
     new_packages: whole(prev.new_packages, rev.new_packages),
     assumptions: whole(prev.assumptions, rev.assumptions),
     out_of_scope: whole(prev.out_of_scope, rev.out_of_scope),
+    screen_changes: whole(prev.screen_changes ?? [], rev.screen_changes ?? []).filter((x) => x.now !== ''),
     // every new answer counts: one takes the place of two, and two are seen by the check
     answers: [...prev.answers.flatMap((a, i, all) => {
       const next = rev.answers.filter((r) => r.finding === a.finding);
@@ -563,6 +568,8 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   before?: PlanData;
   /** the findings the owner said no to */
   declined?: string[];
+  /** the hash of the agreed UI-SPEC; '' or not given = no agreed screens */
+  agreed?: string;
   /** the findings that `before` belongs to; not given = all of `ask` (older ones changed the plan earlier) */
   fresh?: string[];
 };
@@ -755,6 +762,14 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     if (t.task !== '' && !known(t.task)) bad(`threat ${i + 1} (${t.component}): task ${t.task} does not exist`);
     if (t.task === '' && t.accepted.length < 10) bad(`threat ${i + 1} (${t.component}): name the task that does it, or say in accepted why none is needed`);
   });
+  const changes = d.screen_changes ?? [];
+  if (changes.length > 0 && (c.agreed ?? '') === '') bad('screen_changes: this phase has no agreed screens (UI-AGREED.md): leave the list empty and say it in assumptions');
+  for (const [i, x] of changes.entries()) {
+    if (!known(x.task)) bad(`screen_changes ${i + 1}: task ${x.task === '' ? '""' : x.task} does not exist`);
+    if (x.was.length < 3 || x.now.length < 3) bad(`screen_changes ${i + 1}: say what the agreed screens say (was) and what they must say instead (now)`);
+  }
+  // in the text nobody reads it: the build would start without the owner's yes
+  if (changes.length === 0 && /ui_deviation/.test(JSON.stringify(d))) bad('ui_deviation_from does not belong in the text: put each change of the agreed screens in screen_changes (the program writes the mark at the top of the plan), or keep to the agreed screens and leave the word out');
   for (const n of d.new_packages) if (!known(n.task)) bad(`new package ${n.name}: name the task that installs it`);
   for (const f of c.ask) {
     const mine = d.answers.filter((x) => x.finding === f);
@@ -782,6 +797,8 @@ export type RenderMeta = {
   context: string[];
   /** the text of what the owner agreed (the stack, the spec): a package named there needs no new yes */
   agreedPackages: string;
+  /** the hash of the agreed UI-SPEC, or '' */
+  agreedScreens?: string;
   /** a replan: the commit of REVIEWS.md and its findings */
   ledger: { sha: string; findings: Finding[]; owner?: OwnerWord[] } | null;
   /** the ledger section each old plan file had */
@@ -839,10 +856,11 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     const kept = [...files.values()].filter((f) => f.change !== 'delete'), deleted = [...files.values()].filter((f) => f.change === 'delete');
     const ask = d.new_packages.filter((n) => planOf(d, n.task) === p.id && !agreed(n.name, meta.agreedPackages));
     const packages = d.new_packages.filter((n) => planOf(d, n.task) === p.id);
+    const changes = (d.screen_changes ?? []).filter((x) => planOf(d, x.task) === p.id);
     const L: string[] = [];
     L.push('---', `phase: ${meta.dir}`, `plan: "${p.id}"`, 'type: execute', `wave: ${p.wave}`, `depends_on: [${p.depends_on.map((x) => `"${meta.P}-${x}"`).join(', ')}]`,
       `files_modified: [${kept.map((f) => yword(f.path)).join(', ')}]`, ...(deleted.length > 0 ? [`files_deleted: [${deleted.map((f) => yword(f.path)).join(', ')}]`] : []),
-      `autonomous: ${ask.length === 0}`, `requirements: [${requirementsOf(p.tasks, items).join(', ')}]`, 'must_haves:', '  truths:');
+      `autonomous: ${ask.length === 0}`, ...(changes.length > 0 ? [`ui_deviation_from: ${meta.agreedScreens ?? ''}`] : []), `requirements: [${requirementsOf(p.tasks, items).join(', ')}]`, 'must_haves:', '  truths:');
     for (const t of p.truths) L.push(`    - ${yq(t)}`);
     for (const i of mine) if (i.kind === 'decision') L.push(`    - ${yq(`${i.id}: ${i.text}`)}`);
     for (const i of mine) if ((i.kind === 'screen' || i.kind === 'edge') && !i.backstop && !i.open) L.push(`    - ${yq(`${i.id}: ${i.text}`)}`);
@@ -879,6 +897,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
       L.push('  </verify>', '  <acceptance_criteria>', ...t.done.map((x) => `    - ${line(x)}`), '  </acceptance_criteria>', '  <done>Every criterion above holds and the checks pass.</done>', '</task>', '');
     });
     L.push('</tasks>', '');
+    if (changes.length > 0) L.push('## Changes to the agreed screens', '', 'Nothing is built before the owner agrees to these and UI-SPEC.md says them.', '', table(['Task', 'Agreed', 'This plan'], changes.map((x) => [x.task.split('.')[1] ?? '', x.was, x.now])), '');
     if (mine.length > 0) {
       L.push('## What this plan proves', '', table(['ID', 'Expected', 'Proved by', 'Task'], mine.map((i) => {
         const x = proofs.filter((y) => y.id === i.id);
@@ -1053,7 +1072,7 @@ function headFindings(ls: string[]): { at: number; end: number; severity: string
 export type PromptInput = {
   n: string; title: string; roadmap: string; read: string[]; reference: string[]; items: Item[]; facts: string[];
   /** the pages of the layout */
-  pages?: string[]; files: string[]; testCmd: string; typecheck: string; proven: string[]; tdd: boolean;
+  pages?: string[]; /** the owner agreed the screens */ agreed?: boolean; files: string[]; testCmd: string; typecheck: string; proven: string[]; tdd: boolean;
   replan: { plans: string[]; reviews: string; findings: Finding[]; owner?: OwnerWord[] } | null;
 };
 
@@ -1104,7 +1123,7 @@ How to plan:
 4. \`action\` leaves no choice open and is as short as that allows: names, signatures, values, exact words of messages, order, edge cases, what must stay as it is. Do not repeat the spec; point at its ids. At most ${MAX.action} characters: a longer one is refused, so split the task or say less.
 5. ${o.tdd ? 'Tests come first: `test_first` names the failing tests of the same task, in a test file that the task lists. The build goes on only when a named test of the project\'s test runner fails on an assertion; a load, import or compile error does not count (reach a missing name inside the test, or start with a stub), and neither does a script or browser check outside the runner. A task that only such a check, words or settings can prove: "none: <why>", with the check in `action` and `checks`. ' : ''}Prove behaviour at the cheapest level that really proves it; a screen or a request path needs one test through the real thing. Every proof says its \`start\` (open the fixture: does it really give that state?) and what it must see (\`expect\`), so that it fails when the thing is broken: choose start values that a wrong build (the rule left out, half done, or as before) would turn into something else. Say of an existing test only what its assertions show.
 6. \`checks\` are commands for this repo that you know to exist. Narrow ones per task; the last task also runs everything.${o.testCmd !== '' ? ` All tests: \`${o.testCmd}\`.` : ' No test command was found: name one, or make it part of the first task.'}${o.typecheck !== '' ? ` Types: \`${o.typecheck}\`.` : ''}${o.proven.length > 0 ? `\n   Commands that ran in earlier phases:\n${o.proven.map((x) => `   ${x}`).join('\n')}` : ''}
-7. \`hard\`: for each screen and each stored thing a task changes, answer every case. Screens: ${HARD.screen.join(', ')}. Writes: ${HARD.write.join(', ')}. Point at a proof by its \`by\`, or say why the case cannot happen here. One test may prove several cases; put cases together in it, and use the proofs you already have for the ids first.${(o.pages ?? []).length > 0 ? ` These pages each need a screen entry with this exact path in \`names\`: ${(o.pages ?? []).join(', ')}.` : ''}
+7. \`hard\`: for each screen and each stored thing a task changes, answer every case. Screens: ${HARD.screen.join(', ')}. Writes: ${HARD.write.join(', ')}. Point at a proof by its \`by\`, or say why the case cannot happen here. One test may prove several cases; put cases together in it, and use the proofs you already have for the ids first.${(o.pages ?? []).length > 0 ? ` These pages each need a screen entry with this exact path in \`names\`: ${(o.pages ?? []).join(', ')}.` : ''}${o.agreed === true ? '\n8. The owner agreed the screens as UI-SPEC.md says them. Keep to them. Where the plan must depart from them, also because a finding or the owner says so, put it in screen_changes, one entry for each change, never only in the text: the owner is asked before anything is built.' : ''}
 
 The files of the repo:
 ${fileList(o.files)}
@@ -1112,7 +1131,7 @@ ${fileList(o.files)}
 }
 
 export function fixPrompt(problems: string[]): string {
-  return `A program checked the plan. Fix these problems, looking at the code again where needed. Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest. A list of threats, assumptions, packages or out_of_scope that is not empty replaces the whole list.
+  return `A program checked the plan. Fix these problems, looking at the code again where needed. Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest. A list of threats, assumptions, packages, out_of_scope or screen_changes that is not empty replaces the whole list; a screen change is taken back by its entry with an empty now.
 
 ${bullets(problems)}
 `;
@@ -1144,7 +1163,7 @@ ${changed}
 }
 
 export function answerPrompt(findings: Finding[]): string {
-  return `Other readers went through the plan and the code. Check each finding in the code yourself. Real: change the plan, in the smallest way that closes all of it, at its source and not event by event, with the safe side when something cannot be known; and keep every rule as wide as the spec and the screen agreement say it. Not real: say why. Two findings with one cause get one change that closes both. Answer every id in \`answers\`; for a real one name the task you changed for it. Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest. A list of threats, assumptions, packages or out_of_scope that is not empty replaces the whole list: return it with what stays. The limits hold: an action of at most ${MAX.action} characters, at most ${MAX.tasks} tasks a plan and ${MAX.files} files a task; say it shorter or split a task that grows past them.
+  return `Other readers went through the plan and the code. Check each finding in the code yourself. Real: change the plan, in the smallest way that closes all of it, at its source and not event by event, with the safe side when something cannot be known; and keep every rule as wide as the spec and the screen agreement say it. Not real: say why. Two findings with one cause get one change that closes both. Answer every id in \`answers\`; for a real one name the task you changed for it. Return only what changes: a changed or new task alone in \`tasks\` (whole, same id), a plan in \`plans\` only when more than its tasks changes, changed or new risks, what goes away in \`drop_tasks\` or \`drop_plans\`, and empty lists for the rest. A list of threats, assumptions, packages, out_of_scope or screen_changes that is not empty replaces the whole list: return it with what stays. The limits hold: an action of at most ${MAX.action} characters, at most ${MAX.tasks} tasks a plan and ${MAX.files} files a task; say it shorter or split a task that grows past them.
 
 ${findingList(findings)}
 `;

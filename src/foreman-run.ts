@@ -362,7 +362,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
   /** what a step before the plan has to know beside its own text */
   function earlyWords(kind: string, browser: boolean): string {
     const own: Record<string, string> = {
-      'ui-agree': ' The yes to the words of the screens is a question with records: screens_agreed; do not run gsdt-ui agree.',
+      'ui-agree': ' The yes to the words of the screens is a question with records: screens_agreed; do not run gsdt-ui agree. When a plan changes the agreed screens, first bring UI-SPEC.md, the plans and their checks together as the step says, and commit; then ask, and say what the screens said before and what they say now.',
       'gap-review': ' A full phase gets its second reader from you: a fresh helper. Never write "second: none" and never "level: skip": those are the owner\'s.',
       study: ' What the skill shows the owner after the study ("what I understood") is one question with its open points; when nothing is open, go on without it.',
       approve: ` Do the first of these that is still open, commit, and end. (1) ${p}-REQS-SHEET.md is not there: write it, then result "question" with every question of the sheet, each with its options. (2) The owner's answers are below and not in the sheet: write them under "## Your answers" (their words, the date), and what they change into ${p}-REQS-DRAFT.md. (3) The owner wants something changed, or gsdt-reqs approve refused: mend exactly that in the draft and the sheet. The yes itself is asked for and written down after you; never ask for it.`,
@@ -638,7 +638,8 @@ export async function runForeman(o: RunAsk): Promise<number> {
     }
     const moved = asked || (mark() !== was.mark && !(plan !== null && result === 'blocked'));
     const given = readJson<Answered>(givenFile);
-    if ((was.kind === 'replan' || was.kind === 'gaps') && given !== null && given.about === was.about && caught.length === 0 && end.about !== '') {
+    // ui-agree brings the plans and the agreed screens together: the answers to the review go on holding
+    if (['replan', 'gaps', 'ui-agree'].includes(was.kind) && given !== null && given.about === was.about && caught.length === 0 && end.about !== '') {
       const { about } = end; // as the job left them, not as somebody changed them since
       write(givenFile, { ...given, about, chain: [...given.chain, about], folded: given.folded || (was.kind === 'replan' && result === 'moved_on' && moved) });
     }

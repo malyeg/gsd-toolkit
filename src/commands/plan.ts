@@ -10,7 +10,7 @@ import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, run a
 import { layoutPagesOf } from '../accept.ts';
 import { coreVersion } from '../core.ts';
 import { throughLink } from '../local-files.ts';
-import { DOMAIN_DIR, domainRead, exampleCoverage } from '../domain.ts';
+import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
 import { MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerPrompt, arrange, askClaude, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, threatIds, typecheckCmd } from '../planner.ts';
@@ -19,6 +19,7 @@ import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
 import { err } from '../stdio.ts';
+import { uiAgreeState } from '../ui.ts';
 import { gsdVersion } from '../version.ts';
 
 export const HELP = `
@@ -172,11 +173,12 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
     ledger = { sha: lastCommit(top, `${rel}/${P}-REVIEWS.md`) || 'not committed', findings, owner: a.owner };
   }
   const tdd = workflowFlag(top, 'tdd_mode') === 'true';
+  const agreed = uiAgreeState(top, pd, P) === 'ok' ? fileKey(`${pd}/${P}-UI-AGREED.md`, 'spec') : '';
   const security = workflowFlag(top, 'security_enforcement') !== 'false';
   const agent = (confProviders(pl.main).split(/[\s,]+/).find((x) => (x === 'claude' || x === 'codex') && coreVersion(x) !== '')) ?? 'claude';
   const context = ['.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/STATE.md'].filter(has).concat(read.filter((f) => f.startsWith('.planning/')));
   const prompt = plannerPrompt({
-    n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd,
+    n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd, agreed: agreed !== '',
     replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, findings, owner: a.owner } : null,
   });
   return {
@@ -184,9 +186,9 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
     meta: {
       P, dir, phaseTitle: title, core: `~/.${agent}/gsd-core`, tdd, security, context,
       agreedPackages: [readText(`${top}/.planning/STACK-CHOICE.md`), text('SPEC.md'), text('CONTEXT.md')].join('\n'),
-      ledger, oldLedgers: Object.fromEntries(planNames.map((f) => [f, ledgerOf(readText(`${pd}/${f}`))])),
+      agreedScreens: agreed, ledger, oldLedgers: Object.fromEntries(planNames.map((f) => [f, ledgerOf(readText(`${pd}/${f}`))])),
     },
-    ctx: { items, tdd, security, ask: findings.map((f) => f.id), declined: a.owner.filter((o) => o.declined).map((o) => o.finding), pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts },
+    ctx: { items, tdd, security, agreed, ask: findings.map((f) => f.id), declined: a.owner.filter((o) => o.declined).map((o) => o.finding), pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts },
   };
 }
 
@@ -332,7 +334,7 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
     must('roadmap.annotate-dependencies', ['query', 'roadmap.annotate-dependencies', P]);
     if (!a.replan) {
       const f = flowStep(top, n, a.ui);
-      if (f.step !== 'review') fail(`the plans are written, but gsdt-flow-next ${n} says ${f.step === '' ? f.words : `step=${f.step}`}, not step=review`);
+      if (f.step !== 'review' && !(f.step === 'ui-agree' && (d.screen_changes ?? []).length > 0)) fail(`the plans are written, but gsdt-flow-next ${n} says ${f.step === '' ? f.words : `step=${f.step}`}, not step=review`);
     }
     const dirty = (f: string): boolean => git(top, ['status', '--porcelain', '--', f]).stdout !== '';
     const add = [...fresh, ...PLANNING, ...(makeValidation ? [validation] : []), ...(lines.length > 0 ? [answers] : [])].filter((f) => isFile(`${top}/${f}`) && dirty(f));
