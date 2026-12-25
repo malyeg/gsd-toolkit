@@ -187,8 +187,8 @@ const answered = async (w: World): Promise<string> => {
   return id;
 };
 const kinds = (w: World): string[] => w.calls().map((c) => c.kind).filter((k) => k !== 'probe');
-const until = async (what: () => boolean): Promise<void> => {
-  for (const end = Date.now() + 20_000; !what(); await new Promise((r) => setTimeout(r, 50))) assert.ok(Date.now() < end, 'waited too long');
+const until = async (what: () => boolean, ms = 20_000): Promise<void> => {
+  for (const end = Date.now() + ms; !what(); await new Promise((r) => setTimeout(r, 50))) assert.ok(Date.now() < end, 'waited too long');
 };
 const it = (name: string, f: (w: World) => Promise<void>): void => {
   test(name, { skip }, async () => {
@@ -594,6 +594,204 @@ function pictures(w: World, cap: string): void {
   w.git(w.wt, 'commit', '-qm', `pictures ${cap}`);
 }
 const APPROVED = '.planning/phases/01-x/01-UI-APPROVAL.md';
+
+/** a phase without screens that did every step: only the finish is open. `script` = the project's tests */
+function ready(w: World, script = 'exit 0'): string {
+  const pd = `${w.wt}/.planning/phases/01-x`, put = (f: string, t: string): void => writeFileSync(`${pd}/${f}`, t), main = `${w.root}/main`;
+  writeFileSync(`${w.root}/step.sh`, `echo ran >> "${w.root}/tests-ran"\n${script}\n`);
+  writeFileSync(`${main}/.gsd.conf`, readFileSync(`${main}/.gsd.conf`, 'utf8').replace('foreman_until = execute\n', `acceptance = off\nfilm = off\ntest = sh ${w.root}/step.sh\n`));
+  w.git(main, 'commit', '-qam', 'conf');
+  w.git(main, 'push', '-q', 'origin', 'main');
+  w.git(w.wt, 'merge', '-q', '--ff-only', 'main');
+  put('01-REVIEWS.md', '# Review\n\n## Codex Review\n\n- HIGH: no test for zero, and that is long enough to be a review of its own\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'review');
+  put('01-01-PLAN.md', `${readFileSync(`${pd}/01-01-PLAN.md`, 'utf8')}\nfolded in\n`);
+  put('01-01-SUMMARY.md', '---\nphase: 01\nplan: 01\n---\ndone\n');
+  put('01-VERIFICATION.md', '---\nstatus: passed\n---\n');
+  put('01-UAT.md', '---\nstatus: complete\n---\n');
+  put('01-REVIEW.md', '---\nstatus: clean\n---\n');
+  put('01-SECURITY.md', '---\nstatus: verified\nthreats_open: 0\n---\n');
+  put('01-VALIDATION.md', '---\nstatus: complete\nnyquist_compliant: true\n---\n');
+  writeFileSync(`${w.wt}/app.js`, 'code\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'built');
+  return w.git(w.wt, 'rev-parse', 'HEAD');
+}
+
+const FIN = /gsdt-foreman answer (1-finish-\S+)/;
+const askedFinish = async (w: World): Promise<string> => { const r = await w.run('1', '--no-wait'); assert.equal(r.rc, 3, r.out + r.err); return FIN.exec(r.out)?.[1] ?? assert.fail(r.out + r.err); };
+const onOrigin = (w: World): string => w.git(w.root, '--git-dir=remote.git', 'rev-parse', 'main');
+/** merges of the phase on the remote: never more than one */
+const merged = (w: World): number => w.git(w.root, '--git-dir=remote.git', 'log', '--merges', '--format=%s', 'main').split('\n').filter((x) => x.startsWith('Merge phase-1-x')).length;
+/** from the main checkout: the worktree may be gone */
+const fromMain = (w: World): { rc: number | null; out: string; err: string } => { const r = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'foreman', '1', '--no-wait'], { cwd: `${w.root}/main`, env: w.env, encoding: 'utf8', timeout: 60_000 }); return { rc: r.status, out: r.stdout, err: r.stderr }; };
+/** starts it, waits until the finish stands at `file`, then kills the foreman; `all` = its watcher and the finish too */
+async function killedAt(w: World, file: string, all: boolean): Promise<void> {
+  const c = w.start('1', '--no-wait');
+  await until(() => existsSync(`${w.root}/${file}`), 90_000);
+  const d = `${w.state()}/finish/1`, read = (f: string): { pid: number }[] => [JSON.parse(readFileSync(`${d}/${f}`, 'utf8'))].flat();
+  if (all) await new Promise((done) => setTimeout(done, 600)); // the watcher has seen them all
+  // all of them with one command: one that outlives the others would still tidy up after itself
+  spawnSync('kill', ['-9', String(c.pid), ...(all ? [...read('who.json'), ...read('seen.json')].map((p) => String(p.pid)) : [])]);
+  await until(() => c.signalCode !== null);
+}
+const HANG = (file: string, when = ':'): string => `if ${when} && [ ! -e "$ROOT/${file}" ]; then : > "$ROOT/${file}"; while [ ! -e "$ROOT/go-on" ]; do sleep 0.1; done; fi`;
+const onMerge = '! git symbolic-ref -q HEAD > /dev/null';
+
+it('the finish: asked with the proof, the branch and the base; after the yes the program merges and pushes, and no job did', async (w) => {
+  const sha = ready(w, `env > "${w.root}/env"`), before = onOrigin(w);
+  w.env.GSD_SKIP_GUARD = '1';
+  const one = await w.run('1', '--no-wait'), id = FIN.exec(one.out)?.[1] ?? '';
+  assert.equal(one.rc, 3, one.out + one.err);
+  assert.match(one.out, /ready to finish/);
+  assert.match(one.out, /Merge phase-1-x into main[\s\S]*pushed[\s\S]*proof of phase 1: [\s\S]*finding plan F1: no answer/);
+  assert.match(one.out, /2\. Not yet \(recommended\)/, 'a proof is open');
+  assert.match(readFileSync(/The whole proof: (\S+)/.exec(one.out)?.[1] ?? '', 'utf8'), /Look at these/);
+  assert.equal(onOrigin(w), before, 'nothing before the yes');
+  assert.equal((await w.run('answer', id, '1')).rc, 0);
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 0, two.out + two.err);
+  assert.match(two.out, /phase 1 is in main/);
+  assert.equal(merged(w), 1);
+  w.git(w.root, '--git-dir=remote.git', 'merge-base', '--is-ancestor', sha, 'main');
+  assert.ok(!existsSync(w.wt));
+  assert.deepEqual(kinds(w).filter((k) => k !== 'probe'), []);
+  assert.doesNotMatch(readFileSync(`${w.root}/env`, 'utf8'), /^(GSD_SKIP_GUARD|GSDT_JOB)=/m);
+  assert.doesNotMatch(readFileSync(`${w.state()}/finish/1/ask.json`, 'utf8'), /must-not-reach-a-job/, 'the environment of the owner is not written to the disk');
+  const three = fromMain(w);
+  assert.equal(three.rc, 0, three.out + three.err);
+  assert.match(three.out, /phase 1 is in main/);
+});
+
+it('the finish: "not yet" and own words merge nothing; the next start asks again', async (w) => {
+  ready(w);
+  const before = onOrigin(w);
+  await w.run('answer', await askedFinish(w), 'yes but first make the title blue');
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 1, two.out + two.err);
+  assert.match(two.err, /make the title blue/);
+  await w.run('answer', await askedFinish(w), '2');
+  await askedFinish(w);
+  assert.equal(onOrigin(w), before);
+});
+
+it('the finish: a yes is for one commit: with a new one the answer is refused, and the owner is asked about that', async (w) => {
+  ready(w);
+  const id = await askedFinish(w), before = onOrigin(w);
+  w.git(w.wt, 'commit', '-q', '--allow-empty', '-m', 'later');
+  assert.equal((await w.run('answer', id, '1')).rc, 1);
+  const next = await askedFinish(w);
+  assert.notEqual(next, id);
+  assert.equal((await w.run('answer', next, '1')).rc, 0);
+  w.git(w.wt, 'commit', '-q', '--allow-empty', '-m', 'after the yes');
+  await askedFinish(w);
+  assert.equal(onOrigin(w), before);
+});
+
+it('the finish: changes that are not committed, or commits that only the local base has: a stop with the reason, no question', async (w) => {
+  ready(w);
+  writeFileSync(`${w.wt}/app.js`, 'changed\n');
+  const a = await w.run('1', '--no-wait');
+  assert.equal(a.rc, 1, a.out);
+  assert.match(a.err, /not committed[\s\S]*app\.js/);
+  w.git(w.wt, 'checkout', '-q', '--', 'app.js');
+  w.git(`${w.root}/main`, 'commit', '-q', '--allow-empty', '-m', 'mine');
+  const b = await w.run('1', '--no-wait');
+  assert.equal(b.rc, 1, b.out);
+  assert.match(b.err, /1 commit[\s\S]*origin does not have/);
+});
+
+it('the finish: it fails: nothing is merged, the reason is said, the yes is used up and the next question says why', async (w) => {
+  ready(w, 'echo "zero is broken"; exit 1');
+  const before = onOrigin(w);
+  await w.run('answer', await askedFinish(w), '1');
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 1, two.out + two.err);
+  assert.match(two.err, /tests failed/);
+  assert.equal(onOrigin(w), before);
+  const three = await w.run('1', '--no-wait');
+  assert.equal(three.rc, 3, three.out + three.err);
+  assert.match(three.out, /The last try did not land[\s\S]*tests failed/);
+  assert.equal(readFileSync(`${w.root}/tests-ran`, 'utf8').trim().split('\n').length, 1, 'no second try without a new yes');
+});
+
+it('the finish: the foreman is killed while the tests run: the finish goes on, and the next start waits for it', async (w) => {
+  ready(w, HANG('in-tests').replaceAll('$ROOT', w.root));
+  await w.run('answer', await askedFinish(w), '1');
+  await killedAt(w, 'in-tests', false);
+  spawn('sh', ['-c', `sleep 1.5; : > '${w.root}/go-on'`], { stdio: 'ignore' }); // fromMain holds this process
+  const r = fromMain(w);
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(r.out, /phase 1 is in main/);
+  assert.equal(merged(w), 1);
+});
+
+for (const [name, when, file] of [['before the merge', ':', 'in-tests'], ['after the merge and before the push', onMerge, 'on-merge']] as const) {
+  it(`the finish: everything is killed ${name}: nothing landed, the worktree is on its branch, the owner is asked again, and it lands once`, async (w) => {
+    const sha = ready(w, HANG(file, when).replaceAll('$ROOT', w.root)), before = onOrigin(w);
+    await w.run('answer', await askedFinish(w), '1');
+    await killedAt(w, file, true);
+    const r = fromMain(w);
+    assert.equal(r.rc, 3, r.out + r.err);
+    assert.match(r.out, /The last try did not land/);
+    assert.equal(onOrigin(w), before);
+    assert.equal(w.git(w.wt, 'branch', '--show-current'), 'phase-1-x');
+    assert.equal(w.git(w.wt, 'rev-parse', 'HEAD'), sha);
+    if (file === 'on-merge') assert.match(w.git(w.wt, 'for-each-ref', '--format=%(refname)', 'refs/gsdt/interrupted'), /interrupted\/phase-1-x-/);
+    await w.run('answer', FIN.exec(r.out)?.[1] ?? '', '1');
+    const two = await w.run('1', '--no-wait');
+    assert.equal(two.rc, 0, two.out + two.err);
+    assert.equal(merged(w), 1);
+  });
+}
+
+it('the finish: everything is killed after the push: the next start sees that it landed, tidies up and merges nothing; a silent remote is not guessed about', async (w) => {
+  ready(w);
+  await w.run('answer', await askedFinish(w), '1');
+  writeFileSync(`${w.root}/remote.git/hooks/post-receive`, `#!/bin/sh\n: > "${w.root}/pushed"\nsleep 30\n`, { mode: 0o755 });
+  await killedAt(w, 'pushed', true);
+  rmSync(`${w.root}/remote.git/hooks/post-receive`);
+  const at = onOrigin(w);
+  renameSync(`${w.root}/remote.git`, `${w.root}/away.git`);
+  const no = fromMain(w);
+  assert.equal(no.rc, 1, no.out + no.err);
+  assert.match(no.err, /origin does not answer/);
+  renameSync(`${w.root}/away.git`, `${w.root}/remote.git`);
+  const r = fromMain(w);
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(r.out, /only the tidying[\s\S]*phase 1 is in main/);
+  assert.equal(merged(w), 1);
+  assert.equal(onOrigin(w), at);
+  assert.ok(!existsSync(w.wt), r.out + r.err);
+});
+
+it('the finish: only the outer program is killed: what it started ends too, before the owner is asked again', async (w) => {
+  ready(w, `echo $$ > "${w.root}/pid"\n${HANG('in-tests').replaceAll('$ROOT', w.root)}`);
+  await w.run('answer', await askedFinish(w), '1');
+  const c = w.run('1', '--no-wait');
+  await until(() => existsSync(`${w.root}/in-tests`));
+  spawnSync('pkill', ['-9', '-f', `launch.mjs finish phase-1-x --repo ${w.root}/main`]);
+  const r = await c;
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.equal(spawnSync('kill', ['-0', readFileSync(`${w.root}/pid`, 'utf8').trim()]).status, 1, 'its tests still run');
+  assert.equal(merged(w), 0);
+  await askedFinish(w);
+});
+
+it('the finish: killed when all was done and only the result was not written: nothing runs again', async (w) => {
+  ready(w);
+  await w.run('answer', await askedFinish(w), '1');
+  assert.equal((await w.run('1', '--no-wait')).rc, 0);
+  const at = onOrigin(w), d = w.state();
+  rmSync(`${d}/finish/1/result.json`);
+  rmSync(`${d}/closed`, { recursive: true, force: true });
+  const r = fromMain(w);
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(r.out, /phase 1 is in main/);
+  assert.equal(onOrigin(w), at);
+  assert.ok(!existsSync(`${d}/finish/2`));
+});
 
 it('the screens: one question with the pictures; after the yes, code writes it down and commits it, and no job did', async (w) => {
   shown(w);

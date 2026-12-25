@@ -11,7 +11,7 @@ import { acceptParse } from './accept.ts';
 import { isFile } from './common.ts';
 import { recordOf } from './foreman.ts';
 import { findingIn, leaveOf } from './foreman-leave.ts';
-import { normalizePath } from './spawn.ts';
+import { normalizePath, spawnSyncX } from './spawn.ts';
 
 export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (recordOf in src/foreman.ts) */ records?: string };
 export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[]; /** what each of them says */ names?: Record<string, string>; /** the finding a choice would leave as it is, word for word from its file: by code, never by a job */ shows?: string };
@@ -114,7 +114,9 @@ export function goesOn(dir: string, s: QuestionSet, was: string = s.about, now: 
   for (const x of seen) for (const e of edits) if (e.from === x) seen.add(e.to); // a set takes in what is added on the way
   return seen.has(now);
 }
-const stands = (dir: string, s: QuestionSet): boolean => !textless(s) && goesOn(dir, s);
+/** the yes to a finish is about one commit */
+const sameCommit = (s: QuestionSet): boolean => s.step !== 'finish' || spawnSyncX('git', ['-C', s.top, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout?.trim() === s.commit;
+export const stands = (dir: string, s: QuestionSet): boolean => !textless(s) && goesOn(dir, s) && sameCommit(s);
 
 /** Written whole, only when nobody was first. */
 export function publish(file: string, data: unknown): boolean {

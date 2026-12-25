@@ -17,6 +17,7 @@ export type JobAsk = {
   id: string; step: string; top: string; /** the phase's folder */ pd?: string; /** it starts only while the plans and the review are still these */ about?: string; /** and what the answers in its prompt are about is still this (aboutHash) */ holds?: { pd: string; over?: string[]; about: string }[]; /** the writer lock's */ token: string;
   cmd: string; args: string[]; input: string; env: Record<string, string>;
   limitMs: number; /** nothing said for this long */ idleMs: number; /** for what still lives after it */ graceMs: number;
+  /** it runs here, not in `top` */ cwd?: string; /** the finish: with the owner's own environment, but for what opens a gate or marks a job; never written down */ own?: true;
   /** the browser checks it may ask for */ check?: CheckAsk;
   /** tests only: how long the program is held back after it is written down */ holdMs?: number;
 };
@@ -25,6 +26,7 @@ export type JobEnd = { how: 'ended' | 'limit' | 'silent' | 'lost' | 'no-lock' | 
   /** perhaps from this job and still there: named, never ended on a guess */ left: Proc[]; /** the plans and the review as the job left them; empty = nobody saw it */ about: string; /** the whole phase folder and the sketches as the job left them (leftAs) */ state?: string; why: string; at: string };
 export const stillHolds = (ask: Pick<JobAsk, 'holds'>): boolean => (ask.holds ?? []).every((x) => aboutHash(x.pd, x.over) === x.about);
 export const leftAs = (pd: string): string => aboutHash(pd, ['dir:.', 'dir:../../sketches', '../../STACK-CHOICE.md']);
+const ownerEnv = (env: NodeJS.ProcessEnv): Record<string, string> => Object.fromEntries(Object.entries(env).filter((x): x is [string, string] => x[1] !== undefined && !/^(GSD_SKIP\w*|GSD_LOCK_HELD|GSDT_JOB)$/.test(x[0])));
 const LOOK_MS = 250;
 const at = (): string => new Date().toISOString();
 
@@ -38,8 +40,8 @@ export async function watchJob(dir: string): Promise<number> {
   // the program itself waits for `go`, and that comes only when its process id is written down: a watcher killed
   // in between leaves nothing that runs
   const checks = ask.check === undefined ? null : new Checks(ask.check, `${dir}/checks`, ask.env);
-  const env = ask.check === undefined ? ask.env : { ...ask.env, [ASKS_ENV]: ask.check.asks, [ANSWERS_ENV]: `${dir}/checks` };
-  const run = startProgram({ cmd: '/bin/sh', args: ['-c', HOLD, `${dir}/go`, ask.cmd, ...ask.args], cwd: ask.top, env, input: ask.input, timeoutMs: ask.limitMs, outFile: `${dir}/out` });
+  const env = ask.own === true ? { ...ownerEnv(process.env), ...ask.env } : ask.check === undefined ? ask.env : { ...ask.env, [ASKS_ENV]: ask.check.asks, [ANSWERS_ENV]: `${dir}/checks` };
+  const run = startProgram({ cmd: '/bin/sh', args: ['-c', HOLD, `${dir}/go`, ask.cmd, ...ask.args], cwd: ask.cwd ?? ask.top, env, input: ask.input, timeoutMs: ask.limitMs, outFile: `${dir}/out` });
   if (run.pid === 0) return over({ how: 'no-start', code: null, ms: 0, helpers: 0, why: (await run.done).startError });
   const track = new Tracker(run.pid);
   const t0 = Date.now();
@@ -103,7 +105,7 @@ export async function startJob(dir: string, ask: JobAsk): Promise<Proc> {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (!publish(`${dir}/ask.json`, ask)) throw new Error(`job ${ask.id} was started before`);
   const [cmd, args] = selfArgv('foreman', ['--watch', dir]);
-  spawn(cmd, args, { detached: true, stdio: 'ignore', cwd: ask.top }).unref();
+  spawn(cmd, args, { detached: true, stdio: 'ignore', cwd: ask.cwd ?? ask.top }).unref();
   for (const until = Date.now() + 15_000; Date.now() < until; await sleep(50)) {
     const w = readJson<Proc>(`${dir}/who.json`);
     if (w !== null && (readJson<Proc[]>(`${dir}/seen.json`) !== null || readJson(`${dir}/end.json`) !== null)) return w;

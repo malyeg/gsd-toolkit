@@ -105,12 +105,12 @@ export type Facts = {
   /** the sheet of the requirements holds the owner's answers, committed: only the yes is open */
   sheetReady?: boolean;
 };
-export type Next = { do: 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop'; why: string };
+export type Next = { do: 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop' | 'finish'; why: string };
 
 export function decide(f: Facts): Next {
-  if (f.step === 'done') return { do: 'stop', why: 'ready to finish: gsdt-finish is yours' };
+  if (f.step === 'done') return f.until === 'execute' ? { do: 'stop', why: 'ready to finish: gsdt-finish is yours' } : { do: 'finish', why: 'ready to finish' };
   // it never holds a phase, and its video belongs outside the worktree, where a job cannot write
-  if (f.step === 'film' && f.until !== 'execute') return { do: 'stop', why: 'ready to finish: gsdt-finish is yours. The video of the phase is not made (step film)' };
+  if (f.step === 'film' && f.until !== 'execute') return { do: 'finish', why: 'ready to finish. The video of the phase is not made (step film)' };
   const late = isLate(f.step, f.built);
   if (late && f.until === 'execute') return { do: 'stop', why: `the next step is ${f.step}, and foreman_until = execute stops after the build` };
   const early = EARLY.includes(f.step) || (!late && TWICE.includes(f.step));
