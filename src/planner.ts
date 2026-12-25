@@ -843,6 +843,20 @@ function renderLedger(d: PlanData, p: OnePlan, meta: RenderMeta, file: string): 
   ].join('\n');
 }
 
+/** Where the text of each kind of id stands: the plan names the id only. */
+function whereIds(items: Item[], meta: RenderMeta): string[] {
+  const has = (...k: Item['kind'][]): boolean => items.some((i) => k.includes(i.kind));
+  const nth = [['AC', 'criterion', 'Acceptance Criteria'], ['EDGE', 'edge', 'Edge Coverage'], ['NOT', 'must-not', 'Prohibitions']].filter(([a, k]) => items.some((i) => i.kind === k && i.id.startsWith(`${a}#`)));
+  const out = [
+    ...(nth.length > 0 ? [`${nth.map(([a, , t]) => `${a}#n is line n of ${t}`).join(', ')} in ${meta.P}-SPEC.md (dismissed lines do not count)`] : []),
+    ...(items.some((i) => i.id.startsWith('SC#')) ? ['SC#n is success criterion n of the phase in ROADMAP.md'] : []),
+    ...(has('screen') ? [`UI#n is a line at the top of this file, from ${meta.P}-UI-SPEC.md`] : []),
+    ...(has('example') ? [`EX-n is in ${meta.P}-SPEC.md, its values are asserted exactly`] : []),
+    ...(has('walk') ? [`T-n is a walk in ${meta.P}-LAYOUT.md`] : []),
+  ];
+  return out.length > 0 ? [`${out.join('. ')}.`, ''] : [];
+}
+
 /** The PLAN.md files, name → text, in the shape gsd-core's executor and this toolkit's flow read. */
 export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<string, string> {
   const out = new Map<string, string>();
@@ -898,17 +912,22 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     });
     L.push('</tasks>', '');
     if (changes.length > 0) L.push('## Changes to the agreed screens', '', 'Nothing is built before the owner agrees to these and UI-SPEC.md says them.', '', table(['Task', 'Agreed', 'This plan'], changes.map((x) => [x.task.split('.')[1] ?? '', x.was, x.now])), '');
-    if (mine.length > 0) {
-      L.push('## What this plan proves', '', table(['ID', 'Expected', 'Proved by', 'Task'], mine.map((i) => {
-        const x = proofs.filter((y) => y.id === i.id);
-        return [i.id, i.text === '' ? 'see the requirement' : i.text, [...new Set(x.map((y) => y.by))].join('; '), [...new Set(x.map((y) => y.task.split('.')[1] as string))].join(', ')];
-      })), '');
-    }
     const no = (id: string): string => id.split('.')[1] ?? '';
+    // each proof gets an id: the hard cases point at it, and nothing about it is said twice
+    const every = p.tasks.flatMap((t) => t.proves.map((q) => ({ q, task: no(t.id) }))).map((x, i) => ({ ...x, id: `P${i + 1}` }));
     // the ids last: what follows an example's id on a line is read as its outcome (exampleCoverage)
-    if (p.tasks.some((t) => t.proves.length > 0)) L.push('## Every proof', '', table(['Task', 'Test or check', 'Starts from', 'Must see', 'IDs'], p.tasks.flatMap((t) => t.proves.map((q) => [no(t.id), q.by, q.start, q.expect, q.ids.join(', ') || '—']))), '');
+    if (every.length > 0) L.push('## Every proof', '', ...whereIds(mine, meta), table(['Proof', 'Task', 'Test or check', 'Starts from', 'Must see', 'IDs'], every.map((x) => [x.id, x.task, x.q.by, x.q.start, x.q.expect, x.q.ids.join(', ') || '—'])), '');
     const hard = p.tasks.flatMap((t) => t.hard);
-    if (hard.length > 0) L.push('## Hard cases', '', table(['Where', 'Case', 'Proved by, or why not'], hard.flatMap((h) => h.cases.map((k) => [h.names.join(', '), k.case, k.by !== '' ? k.by : `no: ${k.why}`]))), '');
+    if (hard.length > 0) L.push('## Hard cases', '', ...hard.map((h) => {
+      const said = new Map<string, string[]>();
+      for (const k of h.cases) {
+        const at = every.filter((x) => x.q.by === k.by).map((x) => x.id).join(', ');
+        // a proof of another plan has no id here: its name
+        const key = k.by !== '' ? `${at || k.by} for ` : `:${k.why}`;
+        said.set(key, [...(said.get(key) ?? []), k.case]);
+      }
+      return `- ${line(h.names.join(', '))}: ${[...said].map(([key, cs]) => (key.startsWith(':') ? `not for ${cs.join(', ')}: ${line(key.slice(1))}` : `${line(key)} ${cs.join(', ')}`)).join('; ')}`;
+    }), '');
     const risks = d.risks.filter((r) => planOf(d, r.task) === p.id);
     if (risks.length > 0) L.push('## Risks found in the code', '', table(['ID', 'Finding', 'Where', 'Handled by'], risks.map((r) => [r.id, r.finding, r.where, r.task !== '' ? `Task ${r.task.split('.')[1]}` : `no task: ${r.dismissed}`])), '');
     const assumed = [...items.filter((i) => i.kind === 'screen' && i.open).map((i) => `${i.id} (not settled in the screen agreement): ${i.text}`), ...d.assumptions];
@@ -927,7 +946,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
         ]), '</threat_model>', '');
     }
     L.push('<verification>', ...[...new Set(p.tasks.flatMap((t) => t.checks.map((k) => k.command)))].map((x) => `- \`${x}\``), ...(handAt < 0 ? hand.map((h) => `- By hand, at the end of the phase: ${line(h)}`) : []), '</verification>', '');
-    L.push('<success_criteria>', ...p.truths.map((t) => `- ${line(t)}`), '</success_criteria>', '', '<output>', `Create \`.planning/phases/${meta.dir}/${meta.P}-${p.id}-SUMMARY.md\` when done.`, '</output>', '');
+    L.push('<success_criteria>', '- Every truth and prohibition at the top of this file holds, and every check passes.', '</success_criteria>', '', '<output>', `Create \`.planning/phases/${meta.dir}/${meta.P}-${p.id}-SUMMARY.md\` when done.`, '</output>', '');
     out.set(file, L.join('\n'));
   });
   return out;

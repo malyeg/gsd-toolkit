@@ -6,7 +6,8 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
@@ -339,7 +340,8 @@ test('renderPlans: the shape gsd-core reads: frontmatter, must_haves, task tags,
   assert.equal(b.match(/<\/action>/g)!.length, 1);
   assert.match(a, /@~\/\.claude\/gsd-core\/workflows\/execute-plan\.md/);
   assert.match(a, /## Artifacts this phase produces\n[\s\S]*discount\(price_cents, percent\)/);
-  assert.match(a, /\| EX-1 \| Ada gives 10% off 50\.00 and sees 45\.00 — not: 40\.00 \|/);
+  assert.doesNotMatch(a, /Ada gives 10% off/, 'the text of an example stands in the SPEC, the plan points at its id');
+  assert.match(a, /^\| P1 \|[^\n]*\| DISC-01, DISC-02, EX-1,/m);
   assert.match(a, /R1[\s\S]*app\/report\.py:1[\s\S]*price\(\) keeps its signature/);
   assert.match(a, /coupons/);
 });
@@ -563,10 +565,34 @@ test('renderPlans: agreed points are truths, unsettled ones assumptions; every p
   assert.doesNotMatch(front, /nobody said how many fit/);
   assert.match(text.split('## Assumptions')[1]!.split('\n## ')[0]!, /UI#4.*nobody said how many fit/);
   const seen = forCritic(files);
-  assert.match(seen, /\| 1 \| test_price_page \| three prices, the clerk is signed in \| the row shows 45\.00 \|[^\n]*UI#2/);
-  assert.match(seen, /\| 1 \| test_empty_list \| a shop with no price \| "No prices yet" \| UI#2 \|/);
-  assert.match(seen, /\| \/prices \| long text \| test_price_page \|/);
-  assert.match(seen, /\| the price of an item \| two at once \| no: only one clerk can reach this value \|/);
+  assert.match(seen, /\| P2 \| 1 \| test_price_page \| three prices, the clerk is signed in \| the row shows 45\.00 \|[^\n]*UI#2/);
+  assert.match(seen, /\| P3 \| 1 \| test_empty_list \| a shop with no price \| "No prices yet" \| UI#2 \|/);
+  assert.match(seen, /- \/prices: P2 for long text, many items, [^\n]*late answer$/m);
+  assert.match(seen, /- the price of an item: not for two at once, same request twice, no right, old data: only one clerk can reach this value$/m);
+});
+
+test('renderPlans: each fact stands once; every proof keeps its start and what it must see', () => {
+  const p = [...task().proves, proof(), proof({ ids: ['UI#2'], by: 'test_empty_list', start: 'a shop with no price', expect: '"No prices yet"' })];
+  const d = arrange(uiGood({}, { proves: p, hard: [screen({ cases: HARD.screen.map((c, i) => (i === 0 ? { case: c, by: '', why: 'names are cut on typing' } : { case: c, by: i % 2 ? 'test_price_page' : 'test_empty_list', why: '' })) }), stored()] })).data;
+  const text = [...renderPlans(d, uiItems(), META).values()][0]!;
+  const times = (x: string): number => text.split(x).length - 1;
+  for (const q of p) for (const x of [q.start, q.expect]) assert.equal(times(x), 1, x);
+  assert.equal(times('test_empty_list'), 1, 'a proof is named once, then by its id');
+  for (const i of uiItems()) if (i.text !== '' && i.kind !== 'criterion') assert.ok(times(i.text) <= 1, i.id);
+  assert.equal(times('A clerk who gives 10% off 50.00 sees 45.00.'), 1, 'a truth stands in the header, the end points at it');
+  assert.equal(times('only one clerk can reach this value'), 1);
+  // every id of the phase is found beside a proof, and the reader is told where the numbered ones come from
+  for (const i of uiItems()) if (!i.open) assert.match(text, new RegExp(`^\\| P\\d+ \\|.*[ ,]${i.id}(,| )`, 'm'), i.id);
+  assert.match(text, /AC#n[^\n]*Acceptance Criteria[^\n]*02-SPEC\.md/);
+  // every hard case is there with its answer
+  const hard = text.split('## Hard cases')[1]!.split('\n## ')[0]!;
+  for (const c of [...HARD.screen, ...HARD.write]) assert.equal(hard.split(c).length - 1, 1, c);
+});
+
+test('renderPlans: two proofs of one name keep an id each, and a hard case that names it points at both', () => {
+  const d = arrange(uiGood({}, { proves: [...task().proves, proof(), proof({ ids: ['UI#2'], start: 'no price at all', expect: 'the empty words' })] })).data;
+  const text = [...renderPlans(d, uiItems(), META).values()][0]!;
+  assert.match(text, /- \/prices: P2, P3 for long text/);
 });
 
 test('the prompts ask for the screen points, the hard cases and an honest start; the critic doubts them', () => {
@@ -928,6 +954,15 @@ test('the plan of a phase with screens is one the real gsd-core can read', { ski
   const m = JSON.stringify(ask('query', 'frontmatter.get', file));
   assert.match(m, /UI#1: Waiting/);
   assert.match(m, /long-text[^"]*(", ?")?[^}]*verification[^}]*backstop/);
+  // the verifier's own queries and the security audit's register find what they read
+  assert.ok(ask('query', 'verify.artifacts', file).artifacts.length > 0);
+  assert.ok(ask('query', 'verify.key-links', file).links.length > 0);
+  const text = readFileSync(file, 'utf8');
+  const { extractThreatRegisterIds } = createRequire(import.meta.url)(path.join(path.dirname(realpathSync(gsdCli() as string)), 'lib/plan-document.cjs'));
+  assert.deepEqual([...extractThreatRegisterIds(text)].map((x: Any) => x.id ?? x), ['T-02-01']);
+  write(path.join(pd, '02-SPEC.md'), SPEC);
+  const ex = exampleCoverage(dir, pd, '02');
+  assert.deepEqual([ex.examples.map((e) => e.plans), ex.noPlan, ex.planMismatches], [[['02-01'], ['02-01']], [], []]);
 });
 
 test('gsdt-plan: gsd-core\'s own structure check counts too', () => {
