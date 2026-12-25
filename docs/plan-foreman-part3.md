@@ -1,6 +1,6 @@
 # Build plan: gsdt-foreman part 3, the finish after the owner's yes
 
-Status: **plan** (2026-12-25), nothing built. Vision: [plan-foreman.md](plan-foreman.md), "How it works" 7. Before it:
+Status: **plan** (2026-12-25), nothing built. Codex read it once: 8 serious, 3 medium, 1 small, all taken in below. Vision: [plan-foreman.md](plan-foreman.md), "How it works" 7. Before it:
 [part 2](plan-foreman-part2.md), ["leave it"](plan-foreman-leave-it.md). Stubs only, no paid run. `gsdt-foreman` stays "for a fake
 project only".
 
@@ -20,63 +20,79 @@ Today the foreman ends with "ready to finish: gsdt-finish is yours". From now on
 
 Asked when `gsdt-flow-next` says `done` (or only `film` is left) and nothing else is open. With `foreman_until = execute` it stays as today.
 
-- It shows: the short form of the proof with each warning (`phaseProof`), the whole page as a file in the foreman's own folder, what is
-  still open by hand (not tested, put off, no video), which branch goes into which base and that it is pushed, commits of the local base
-  that origin does not have yet (they go along), and that the project's tests run with the owner's own rights, as in every `gsdt-finish`.
-- "Yes, merge it" / "Not yet". Yes is recommended only when no proof is missing, old or failed and every finding has its answer.
+- It shows: the short form of the proof with each warning (`proofShort`), the whole view as a file in the foreman's own folder (`proofView`;
+  the page `<P>-PROOF.md` is written by the finish, after its tests), what is still open by hand (not tested, put off, no video), which
+  branch goes into which base and that it is pushed, and that the project's tests run with the owner's own rights, as in every finish.
+- "Yes, merge it" / "Not yet". Yes is recommended only when every proof is good and every finding has its answer.
 - Own words are **not** a yes: nothing is merged, the foreman repeats them and ends.
-- Changes in the worktree that are not committed: no question, it stops and names them.
+- No question, but a stop with the reason: changes that are not committed; commits on the local base that origin does not have (a finish
+  would push them along, and nobody agreed to that); the commit is in the base already.
 
-### What the yes is for
+### One yes = one try, for one commit and one base
 
-- The question carries the full commit of the branch, the branch and the base. The yes holds for exactly these. Another commit, or another
-  base in `.gsd.conf`: that question is closed and a new one asked. An answer to the old one is refused (`gsdt-foreman answer`).
-- `gsdt-finish` takes minutes (tests) before it merges, and merges the branch by its name. So it gets a flag that can only refuse more:
-  `gsdt-finish <branch> --commit <sha>`: another commit at the start, or right before the merge, ends it with nothing merged.
+- The question carries the full commit, the branch and the base. For another commit or base it is closed and asked anew, and an answer to
+  the old one is refused (`gsdt-foreman answer`).
+- A try that did not land uses the yes up, for whatever reason: failed, killed, or nobody knows. The next question says why.
 - Only the foreman's code reads the answer and starts the program. A job cannot answer (`GSDT_JOB`), cannot write the foreman's folder and
   cannot push; no question of a job can have the step `finish`.
 
+### `gsdt-finish <branch> --commit <sha> --into <base>`
+
+Both flags together or none, and not with `--pr`. They only refuse more and delete less; without them a finish is as it was. The gates are the same.
+
+- Another base than `--into`, or another commit on the branch than `--commit`, at the start: nothing happens. Right before the merge the
+  branch is looked at again, and the merge itself takes the commit, not the name of the branch.
+- The local base has commits that origin lacks: nothing happens.
+- A test or check that moves `HEAD` of the merged tree: nothing is pushed.
+- After each fetch, also between two tries of the push: the commit is in the base already? Then this try's own merge is thrown away, and only
+  the tidying is left. So a push that arrived although its sender was killed is never merged a second time.
+- **Landed already at the start: only the tidying**, with no gate, test, merge or push of the phase: the main checkout catches up, the knowledge
+  base is folded, worktree and branch go. A worktree that a killed finish left off its branch is fine here.
+- New files that appeared in the worktree during the finish: it is kept with its branch, and they are named (a plain finish removes them as
+  left by the tests). The branch is deleted only while it is still at that commit.
+
 ### The run
 
-- Command: `gsdt-finish <branch> --repo <main> --commit <sha>`, an argument array, in the main checkout. `GSD_SKIP_*`, `GSD_LOCK_HELD` and
-  `GSDT_JOB` are taken out of its environment. No other flag. Its gates are as they are.
-- It is a program of its own with its own process group and a log file, so Ctrl-C or the death of the foreman never cuts a merge in half.
-  Its process is written down, and in the writer lock, **before** it may start (the `HOLD` of the jobs). The foreman shows its lines.
+- The foreman starts it like a job, with the same watcher (`startJob`), in the main checkout: the watcher outlives the foreman, follows all that the
+  finish starts, holds the writer lock for it and writes down how it ended. If the watcher dies too, the next start ends what is left of it
+  before anything else (`waitJob`). No time limit. It gets the token of the writer lock; `GSD_SKIP_*`, `GSD_LOCK_HELD` and `GSDT_JOB` are taken out.
+- Ctrl-C ends the foreman, not the finish.
 - The end is judged by looking, not by the exit code: `git fetch`, then: is the commit in `origin/<base>` (without an origin: in `<base>`)?
 
 | Landed | Exit | Then |
 |---|---|---|
-| yes | 0 | "phase N is in main", the question is used, exit 0 |
-| yes | other | "it IS merged and pushed, the tidying failed: …", exit 1; never merged again |
-| no | any | stop with its last lines. The yes is used up: the next start asks again and shows why the last try failed |
-| cannot tell (the remote does not answer) | any | stop and say so; the next start looks again before anything else |
+| yes | 0 | "phase N is in main", exit 0 |
+| yes | other | "it IS merged and pushed, the tidying failed: …", exit 1 |
+| no | any | stop with its last lines |
+| the remote does not answer | any | stop and say so; the next start looks again before anything else |
 
 ### Killed in the middle
 
-Each try is a folder `finish/<number>/` in the foreman's folder: `start.json` (question, commit, branch, base, main checkout, worktree),
-`who.json` (the process), `go`, `out`, `end.json`. A start of the foreman looks first for a try without an end. Because a finish removes the
-worktree, this look works from the main checkout too: `gsdt-foreman <N>`.
+Each try is a folder `finish/<number>/` in the foreman's folder: `try.json` (question, commit, branch, base, main checkout, worktree), the files of the
+watcher, and `result.json` once it is judged. A start of the foreman looks first for a try that is not judged. Because a finish removes the
+worktree, this works from the main checkout too: `gsdt-foreman <N>`.
 
-1. The program still runs: wait for it, then judge as above.
-2. It landed. Branch gone: done. Branch still there and still at that commit: `gsdt-finish` runs again for the tidying (knowledge base,
-   worktree, branch). It cannot merge a second time: git has the commit already, and `--commit` refuses another one. Branch at another
-   commit: nothing runs, the owner is told.
-3. It did not land. `gsdt-finish` merges inside the phase's worktree, so a killed one can leave it off its branch. It is put back on the
-   branch only when it has no changes and the branch is at the commit of the yes; the commit it stood on is named. Else the foreman stops and
-   says what is there. Then the same yes still holds, and the finish starts again.
+1. Wait for the watcher (or end what it left), then judge as above.
+2. Landed, and the branch still at that commit: the same command once more, which only tidies. Branch gone: done. Branch at another commit:
+   nothing runs, the owner is told.
+3. Not landed. `gsdt-finish` merges inside the phase's worktree, so a killed one can leave it off its branch. It is put back when it has no
+   changes, no merge is half done and the branch is at that commit; the commit it stood on is kept under `refs/gsdt/interrupted/…`. Else the
+   foreman stops and says what is there. Then the owner is asked again.
 
-Tested with a kill: after the yes and before the program starts; written down but not let go; during the tests before the merge; after the
-merge and before the push; after the push and before the tidying; after the worktree is gone and before the end is written.
+Tested with a kill: after the yes and before the program starts; during the tests before the merge; after the merge and before the push;
+after the push and before the tidying; the `gsdt-finish` process alone, with its child still running; after the worktree is gone and before
+the result is written.
 
 ### Not in it
 
 - `gsdt-finish --pr` stays by hand (a protected base: the push is refused, and the foreman says why).
-- Nobody watches the finish for a time limit: a test that hangs is seen in the window, as by hand.
+- No time limit for the finish: a test that hangs is seen in the window, as by hand.
+- The fold of the knowledge base after the landing pushes what the main checkout has, as in every finish.
 
 ## Files
 
 `src/foreman-finish.ts` (new: the tries, the look, the run), `src/foreman-run.ts` (the question, the look at the start), `src/foreman.ts` (`decide`:
-`finish`), `src/questions.ts` (a question about a commit), `src/commands/finish.ts` and `src/commands/wt-finish.ts` (`--commit`). Tests:
+`finish`), `src/questions.ts` (a question about a commit), `src/foreman-job.ts` (a folder to run in), `src/commands/finish.ts` and `src/commands/wt-finish.ts` (`--commit`, `--into`, the tidying as a part of its own). Tests:
 `tests/node/foreman.test.ts`, `tests/ts/p22-foreman.test.ts`, `tests/ts/p7-*.test.ts`. Docs: help text, `docs/features.md`, CHANGELOG, ROADMAP.
 
 Reviews: Codex reads this plan once; then one look at the whole change and one at its mends, and no more.
