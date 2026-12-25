@@ -103,7 +103,7 @@ Single steps on the recorded first draft. One replay each: a hint, not a proof.
 - The low-risk phase was not run, so what point 5 saves is not measured.
 
 **The first plan is not good enough yet.** A blind reader (Codex) would hand the old plan to a
-builder. It lists 5 high faults in the new plan and 4 in the old one, and 9 high cases that
+builder. It lists 5 high faults in the new plan and 4 in the old one, and 10 high cases that
 only the old plan covers against 1 that only the new one covers. By the rule above ("nothing
 that the old one covered may be missing") the new way fails here. The answers were judged
 apart: 12 of 16 solved, 1 rightly refused, 3 partly; before 18 of 20 solved, 2 partly.
