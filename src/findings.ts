@@ -22,12 +22,13 @@ const TITLE: Record<ReviewKind, string> = { plan: 'Plan review', code: 'Code rev
 export const findingsHead = (kind: ReviewKind, sha: string): string => `## ${TITLE[kind]} — ${sha}`;
 
 const SEVERITY: Record<string, string> = { CR: 'CRITICAL', BL: 'CRITICAL', WR: 'WARNING', IN: 'INFO' };
+const CODE_FINDING = /^#{2,5}[ \t]+\**((CR|BL|WR|IN)-\d+)\**[ \t]*[:—–-]?[ \t]*(.*)$/gm;
 /** gsd-core's <P>-REVIEW.md, read: its findings under their own ids. */
 export function codeReviewRead(text: string): ReviewRead {
   const t = lf(text);
   const front = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(t)?.[1] ?? '';
   const status = (/^status:[ \t]*["']?([a-z_]+)/m.exec(front)?.[1] ?? '').toLowerCase();
-  const findings = [...t.matchAll(/^#{2,5}[ \t]+\**((CR|BL|WR|IN)-\d+)\**[ \t]*[:—–-]?[ \t]*(.*)$/gm)]
+  const findings = [...t.matchAll(CODE_FINDING)]
     .map((m) => ({ id: m[1] as string, severity: SEVERITY[m[2] as string] as string, text: flat(m[3] as string) }))
     .filter((f, i, all) => all.findIndex((x) => x.id === f.id) === i);
   const total = Number(/^[ \t]+total:[ \t]*(\d+)/m.exec(front)?.[1] ?? findings.length);
@@ -36,40 +37,76 @@ export function codeReviewRead(text: string): ReviewRead {
   return status === 'clean' && total === 0 ? { state: 'nothing', findings, unread: [] } : { state: 'unread', findings, unread: ['the review'] };
 }
 
+/** The whole of each finding with this id: its heading and all that stands under it. */
+export function codeFindingTexts(text: string, id: string): string[] {
+  const t = lf(text), all = [...t.matchAll(CODE_FINDING)];
+  return all.flatMap((m, i) => {
+    if (m[1] !== id) return [];
+    const ls = t.slice(m.index, all[i + 1]?.index).split('\n');
+    const deep = (/^#+/.exec(ls[0] as string) as RegExpExecArray)[0].length;
+    let code = false; // a # in a piece of code is no heading
+    const end = ls.findIndex((l, k) => {
+      if (/^\s*(```|~~~)/.test(l)) code = !code;
+      return k > 0 && !code && (/^#+(?=\s)/.exec(l)?.[0].length ?? 9) <= deep;
+    });
+    // the foot of the whole review (who, when) stands under the last one
+    return [ls.slice(0, end < 0 ? undefined : end).join('\n').replace(/\n+---\n+(?:_[^\n]*_\s*)+$/, '').trimEnd()];
+  });
+}
 
+type Block = { kind: ReviewKind | ''; sha: string; lines: string[] };
 /** The blocks of the file: the text before the first one has no kind. */
-function blocks(text: string): { kind: ReviewKind | ''; sha: string; lines: string[] }[] {
-  const out: { kind: ReviewKind | ''; sha: string; lines: string[] }[] = [{ kind: '', sha: '', lines: [] }];
+function blocks(text: string): Block[] {
+  const out: Block[] = [{ kind: '', sha: '', lines: [] }];
   for (const l of lf(text).split('\n')) {
     if (/^##?\s/.test(l)) {
       const m = /^##\s+(plan|code) review\b.*?([0-9a-f]{7,40})?\s*$/i.exec(l);
       out.push({ kind: (m?.[1]?.toLowerCase() ?? '') as ReviewKind | '', sha: m?.[2] ?? '', lines: [l] });
-    } else (out[out.length - 1] as { lines: string[] }).lines.push(l);
+    } else (out[out.length - 1] as Block).lines.push(l);
   }
   return out;
 }
-
-/** The answers to the review that commit `sha` saved. */
-export function findingsAnswers(kind: ReviewKind, sha: string, text: string): FindingAnswer[] {
-  const out: FindingAnswer[] = [];
-  for (const b of blocks(text)) {
-    // `sha` is the whole id when git gave it: a longer made-up one never fits
-    if (b.kind !== kind || b.sha.length < 7 || !sha.startsWith(b.sha)) continue;
-    let on: FindingAnswer | null = null;
-    for (const l of b.lines) {
-      const m = /^\s*[-*]\s+(plan|code)\s+([A-Z]{1,3}-?\d+)\s*:\s*(fixed|wrong|declined)\b\s*[—–:-]*\s*(.*)$/i.exec(l);
-      if (m) {
-        on = (m[1] as string).toLowerCase() === kind ? { id: (m[2] as string).toUpperCase(), verdict: (m[3] as string).toLowerCase() as Verdict, words: flat(m[4] as string) } : null;
-        if (on !== null) out.push(on);
-      } else if (on !== null && /^\s+[^\s*-]/.test(l)) on.words = flat(`${on.words} ${l}`);
-      else on = null;
-    }
+/** The answers in one block, each with its kind and its lines (`from` to before `to`). */
+function answersIn(b: Block): (FindingAnswer & { kind: ReviewKind; from: number; to: number })[] {
+  const out: ReturnType<typeof answersIn> = [];
+  let on: (typeof out)[number] | null = null;
+  for (const [i, l] of b.lines.entries()) {
+    const m = /^\s*[-*]\s+(plan|code)\s+([A-Z]{1,3}-?\d+)\s*:\s*(fixed|wrong|declined)\b\s*[—–:-]*\s*(.*)$/i.exec(l);
+    if (m) out.push(on = { kind: (m[1] as string).toLowerCase() as ReviewKind, id: (m[2] as string).toUpperCase(), verdict: (m[3] as string).toLowerCase() as Verdict, words: flat(m[4] as string), from: i, to: i + 1 });
+    else if (on !== null && /^\s+[^\s*-]/.test(l)) Object.assign(on, { words: flat(`${on.words} ${l}`), to: i + 1 });
+    else on = null;
   }
   return out;
+}
+// `whole` is the whole id when git gave it: a longer made-up one never fits
+const isOf = (b: Block, kind: ReviewKind, whole: string): boolean => b.kind === kind && b.sha.length >= 7 && whole.startsWith(b.sha);
+
+/** The answers to the review that commit `sha` saved. */
+export const findingsAnswers = (kind: ReviewKind, sha: string, text: string): FindingAnswer[] =>
+  blocks(text).filter((b) => isOf(b, kind, sha)).flatMap((b) => answersIn(b).filter((a) => a.kind === kind).map(({ id, verdict, words }) => ({ id, verdict, words })));
+
+/** every "declined" of the file, with the review it stands under: moved to another one, it is another */
+export type Declined = { kind: ReviewKind; id: string; words: string; under: string; sha: string };
+export const findingsDeclined = (text: string): Declined[] =>
+  blocks(text).flatMap((b) => answersIn(b).filter((a) => a.verdict === 'declined').map(({ kind, id, words }) => ({ kind, id, words, under: b.kind, sha: b.sha })));
+
+/** The file with the answer to one finding of this review set to `line`; '' = only a "declined" is taken out. Nothing else moves. */
+export function findingsSet(text: string, P: string, kind: ReviewKind, sha: string, whole: string, id: string, line: string): string {
+  const all = blocks(text).filter((b) => b.lines.length > 0);
+  let put = line === '';
+  for (const b of all.filter((x) => isOf(x, kind, whole))) {
+    const old = answersIn(b).filter((a) => a.kind === kind && a.id === id && (line !== '' || a.verdict === 'declined'));
+    const last = b.lines.findLastIndex((l) => l.trim() !== '') + 1, at = old[0]?.from ?? last, size = b.lines.length;
+    b.lines = b.lines.flatMap((l, i) => [...(i === at && !put ? [line] : []), ...(old.some((a) => i >= a.from && i < a.to) ? [] : [l])]);
+    if (!put && at === size) b.lines.push(line);
+    put = true;
+  }
+  return put ? all.map((b) => b.lines.join('\n')).join('\n') : findingsWith(text, P, kind, sha, [line], whole);
 }
 
 // words in quotes, or words at once: what stands after an empty quote is not the owner's
 const OWNER = /\bowner\s*:\s*(?:["“”'«‘][^"“”»’\p{L}\p{N}]*|)[\p{L}\p{N}]/iu;
+export const ownerSaid = (words: string): boolean => OWNER.test(words);
 /** the commits an answer names; letters only (`defaced`) is a word, unless the branch has that commit */
 export const answerCommits = (a: FindingAnswer, onBranch: (commit: string) => boolean): string[] =>
   [...a.words.matchAll(/(?<![\w./-])[0-9a-f]{7,40}(?![\w/-])/g)].map((m) => m[0]).filter((c) => /\d/.test(c) || onBranch(c));
@@ -86,7 +123,7 @@ export function findingsCheck(kind: ReviewKind, findings: Finding[], sha: string
     const a = mine[0];
     const p = answerProblem(mine.map((x) => ({ real: x.verdict !== 'wrong', how: x.words })));
     if (p !== '') problems.push(`${kind} ${f.id}${p.startsWith('has') ? ' ' : ': '}${p}`);
-    else if (a?.verdict === 'declined' && !OWNER.test(a.words)) problems.push(`${kind} ${f.id}: declined needs the owner's words (owner: "…")`);
+    else if (a?.verdict === 'declined' && !ownerSaid(a.words)) problems.push(`${kind} ${f.id}: declined needs the owner's words (owner: "…")`);
     else if (a?.verdict === 'fixed' && a.words === '') problems.push(`${kind} ${f.id}: fixed does not say how`);
     else if (a?.verdict === 'fixed' && kind === 'code') {
       const named = answerCommits(a, onBranch);
@@ -101,7 +138,7 @@ export function findingsCheck(kind: ReviewKind, findings: Finding[], sha: string
 
 /** The file with this review's block set to `lines`; every other block stays as it is. */
 export function findingsWith(text: string, P: string, kind: ReviewKind, sha: string, lines: string[], whole = sha): string {
-  const mine = (b: { kind: string; sha: string }): boolean => b.kind === kind && b.sha.length >= 7 && whole.startsWith(b.sha);
+  const mine = (b: Block): boolean => isOf(b, kind, whole);
   const fresh = [findingsHead(kind, sha), '', ...lines, ''];
   const all = blocks(text === '' ? `# Phase ${P} — Findings\n\nOne answer for each finding of the reviews: fixed, wrong (and why) or declined (the owner's words).\n` : text);
   const at = all.findIndex(mine);
@@ -111,10 +148,14 @@ export function findingsWith(text: string, P: string, kind: ReviewKind, sha: str
   return `${parts.filter((p) => p !== '').join('\n\n')}\n`;
 }
 
+const LABEL = '\\[(?:asked: |the choice says: |first left out)';
+/** The owner's own words may look like a label of the foreman's: they are marked, so that ownerWords leaves them alone. */
+export const ownLabels = (words: string): string => words.replace(new RegExp(LABEL, 'g'), (x) => `\\${x}`);
 /** The words gsdt-foreman hands over hold more than the owner said, in [ ]: the question, the text of a choice. Each gets its own label. */
 function ownerWords(words: string): string {
-  const said = words.split('. Also: ').map((x) => flat(x.replace(/\[(?:asked: |the choice says: |first left out)[^\]]*\]/g, ' '))).filter((x) => x !== '');
-  const choice = [...words.matchAll(/\[the choice says: ([^\]]*)\]/g)].map((m) => `"${m[1]}"`);
+  const label = new RegExp(`(?<!\\\\)${LABEL}[^\\]]*\\]`, 'g');
+  const said = words.split('. Also: ').map((x) => flat(x.replace(label, ' ')).replace(new RegExp(`\\\\(?=${LABEL})`, 'g'), '')).filter((x) => x !== '');
+  const choice = [...words.matchAll(label)].flatMap((m) => /^\[the choice says: (.*)\]$/s.exec(m[0])?.[1] ?? []).map((x) => `"${x}"`);
   return ` (owner: ${said.map((x) => `"${x}"`).join(', ')}${choice.length === 0 ? '' : `; the choice says: ${choice.join(', ')}`})`;
 }
 

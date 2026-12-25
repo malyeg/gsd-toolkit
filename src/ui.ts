@@ -822,14 +822,12 @@ export function uiLookKeys(checkout: string, pdir: string, p: string): string[] 
   return out;
 }
 
-/** gsd_ui_look_answers — `page|width|id|verdict|text` for every answered line */
-export function uiLookAnswers(file: string): string[] {
-  const t = readText(file);
-  if (t === null || !isFile(file)) return [];
-  const out: string[] = [];
+/** every answered line of a look file; `at` = its place in the lines of the text */
+export function uiLookLines(t: string): { page: string; w: string; id: string; verdict: string; text: string; at: number }[] {
+  const out: ReturnType<typeof uiLookLines> = [];
   let page = '';
   let w = '';
-  for (const l of lines(t)) {
+  for (const [at, l] of lines(t).entries()) {
     if (l.startsWith('## ')) {
       page = '';
       w = '';
@@ -847,10 +845,16 @@ export function uiLookAnswers(file: string): string[] {
       const verdict = rest.replace(/[ \t].*$/, '');
       let text = rest.replace(/^[^ \t]+[ \t]*/, '');
       text = text.replace(/^(—|--|-|:)[ \t]*/, '').replace(/[ \t]+$/, '');
-      if (verdict === 'ok' || verdict === 'fixed' || verdict === 'bad' || verdict === 'n/a') out.push(`${page}|${w}|${id}|${verdict}|${text}`);
+      if (verdict === 'ok' || verdict === 'fixed' || verdict === 'bad' || verdict === 'n/a') out.push({ page, w, id, verdict, text, at });
     }
   }
   return out;
+}
+
+/** gsd_ui_look_answers — `page|width|id|verdict|text` for every answered line */
+export function uiLookAnswers(file: string): string[] {
+  const t = readText(file);
+  return t === null || !isFile(file) ? [] : uiLookLines(t).map((x) => `${x.page}|${x.w}|${x.id}|${x.verdict}|${x.text}`);
 }
 
 export type LookState = 'missing' | 'stale' | 'open' | 'bad' | 'repeated' | 'complete';
