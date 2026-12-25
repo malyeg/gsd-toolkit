@@ -117,3 +117,48 @@ cases missing in the end, about half were missing in the first draft already; th
 into the old plan with its answers. The first draft has the new rule "Short"; the answers had
 the low effort and the small changes, which did no harm in the replan. One plan against one
 plan: chance is part of it.
+
+## Why did the first draft lose cases? (written before the drafts were made)
+
+What told the model to write less, or in another order, compared with 0.45.0:
+
+| Suspect | Where | Now |
+|---|---|---|
+| Rule 0 "Short" with its word limits | the first draft | out for good, and the target of 6,000 words with it |
+| The form asked for the change before the files of a task (by accident) | the first draft | the old order is back |
+| Two more lists in the form (`changes`, `plan_changes`), "only when you revise" | the first draft | stays: another form in the same session would lose the cache |
+| "The plan must not grow with each round" | answers | out |
+| Low effort | answers | only for at most 5 findings with no high one |
+| Small changes in place of whole tasks; "say in at most 30 words how" | answers | stay: the replan held with them |
+| The files up front, "do not open these again", one form for two readers | the first look | stay; the readers found 13 (1 high), 16 (3 high) before |
+
+For a first plan the prompt is again that of 0.45.0, word for word.
+
+**The probe:** two first drafts with what would ship. A blind reader (Codex) counts four
+drafts: the recorded old one, the one with "Short", and the two new ones. It counts twice,
+with the drafts in another order. Covered = 1, partly = a half, not = 0.
+
+**The rule:** each new draft scores at least as much as the old draft, in the mean of both
+counts. If not, the cause is not found yet. The list is every serious case that the blind
+reader named in the first comparison, for or against either plan:
+
+1. The time limit of a request also covers an answer whose body never finishes.
+2. Two renames at once: it is checked that the name in the store is the name of the one that was told "saved".
+3. A refusal without a usable code or saved name (a conflict that names nothing, an empty body) counts as unclear and never puts nothing or a wrong name in the title.
+4. A save whose answer was lost, then a request refused as too large: the title ends up right.
+5. The page is drawn again (language, another page) while the field is open or a save runs: the old field and text leave the screen at once, not when the next answer comes.
+6. Asking who is signed in and reading the group again have a time limit too.
+7. A refusal because another person is signed in arrives while the page is being drawn again: nothing of the former person stays.
+8. A newer page change stops an older "who is signed in" check from acting.
+9. A late answer does not wipe text typed in another field of the page (Add member).
+10. The server saved, but the answer was lost or was a 500, and the person has left the field or page: they learn it, also when the follow-up read fails, and the page recovers.
+11. A real browser check waits for the time limit and proves that the page can be used again.
+12. The check of who is signed in fails: the page does not go on showing a former person's name as if it were known.
+13. Two reads under way at once: the older answer cannot win over the newer one.
+14. The keyboard is not slowed or blocked after a message, as the agreed screens say.
+15. A success answer without a usable name does not count as saved.
+16. A late answer of an earlier save does not put an older name back over a newer one.
+17. A late refusal meant for a former person does not wipe what a new, rightful owner is typing.
+18. A request sent as one person is answered after another signed in: the second one does not see the first one's text or a saved name they may not see.
+19. A too large rename by someone who may not rename is refused as "not allowed", and the page is taken away as for any other name.
+20. A save and a background read end in either order: name, title and typed text are right both ways.
