@@ -11,6 +11,7 @@ import path from 'node:path';
 import { startProgram } from './ai-run.ts';
 import { chomp, eolOf, git, lf, toEol } from './common.ts';
 import { specExamples } from './domain.ts';
+import { throughLink } from './local-files.ts';
 import { normalizePath } from './spawn.ts';
 
 // ── the plan as data ────────────────────────────────────────────────────────
@@ -150,6 +151,17 @@ export const PLAN_SCHEMA = obj({
 export type Reader = 'rules' | 'promises' | 'tests';
 export const READER_ORDER: Reader[] = ['rules', 'promises', 'tests'];
 const FINDINGS = list(obj({ what: say('what breaks, is missed or is wrong, with the case that shows it, step by step with real values'), where: say('path:line in the code, or the id or sentence in the spec, and the task of the plan'), severity: { type: 'string', enum: ['high', 'medium', 'low'] }, fix: say('the smallest change to the plan') }));
+/** One form for the two readers of the planner's model: with another form they could not share their start in the cache (measured). */
+const DEEP = obj({
+      promises: { ...list(obj({
+        promise: say('what must never happen, or always hold'),
+        rests_on: say('what in the code or the plan this depends on being true: a variable, a copy, an order, one check'),
+        wrong_when: say('when that is not true, or no longer: the ways you found'),
+        effects: { ...list(obj({ effect: say('one thing that goes wrong then: something shown, kept, sent, saved, counted, lost'), closed_by: say('the exact instruction of the plan that stops THIS effect, or ""') })), description: 'every place that uses it, each on its own' },
+      })), description: 'one entry per promise, risk and threat; [] when your job is the proofs' },
+      proofs: { ...list(obj({ proof: say('its name'), wrong_build: say('the most likely wrong build it should catch: the new rule left out, half done, or the old behaviour kept'), result: say('what the test sees with that wrong build, worked out with the real values of its start'), caught: { type: 'boolean' } })), description: 'one entry per row of "Every proof"; [] when your job is the promises' },
+  findings: FINDINGS,
+});
 export const READERS: Record<Reader, { model: string; list: string; schema: object; job: string }> = {
   rules: {
     model: 'sonnet',
@@ -168,15 +180,7 @@ Go through the spec and the screen agreement sentence by sentence, the running t
   promises: {
     model: '',
     list: 'promises',
-    schema: obj({
-      promises: { ...list(obj({
-        promise: say('what must never happen, or always hold'),
-        rests_on: say('what in the code or the plan this depends on being true: a variable, a copy, an order, one check'),
-        wrong_when: say('when that is not true, or no longer: the ways you found'),
-        effects: { ...list(obj({ effect: say('one thing that goes wrong then: something shown, kept, sent, saved, counted, lost'), closed_by: say('the exact instruction of the plan that stops THIS effect, or ""') })), description: 'every place that uses it, each on its own' },
-      })), description: 'one entry per promise, risk and threat' },
-      findings: FINDINGS,
-    }),
+    schema: DEEP,
     job: `Your job: break the promises. A plan closes the way it thought of and leaves the others open.
 Take each promise that something never happens, is never lost, shown, doubled or changed, or is only for some people (in the spec, the screen agreement and the facts), and each risk and threat the plan lists, also the dismissed ones. For each:
 1. What does it rest on? Name the thing the code or the plan trusts: a value held in memory, a copy, an order of events, a check in one place.
@@ -188,10 +192,7 @@ Then the plan's "Hard cases": a screen or a write that a task changes and the ta
   tests: {
     model: '',
     list: 'proofs',
-    schema: obj({
-      proofs: { ...list(obj({ proof: say('its name'), wrong_build: say('the most likely wrong build it should catch: the new rule left out, half done, or the old behaviour kept'), result: say('what the test sees with that wrong build, worked out with the real values of its start'), caught: { type: 'boolean' } })), description: 'one entry per row of "Every proof"' },
-      findings: FINDINGS,
-    }),
+    schema: DEEP,
     job: `Your job: find the tests that cannot fail, and the statements that are not true.
 For each row of "Every proof", and for each case of "Hard cases" that points at it:
 1. Open the fixture or helper and write down the real values it starts from. Work out the expected values again from the rules of the spec.
@@ -697,14 +698,14 @@ export function readersFor(o: { texts: string[]; items: Item[]; pages: string[];
   return { kinds: ['rules', 'tests'], why: `low risk: no risk word, ${o.items.length} ids, ${files} file(s), ${ts.length} task(s)` };
 }
 /**
- * Who looks at what the answers changed: the readers whose high or medium findings changed the plan; the
+ * Who looks at what the answers changed: the readers whose findings changed a task, whatever they called them; the
  * reader of rules (the cheap one: answers have made a rule smaller before); and, whoever raised the finding,
  * the reader of promises when a changed task has risk in it (an answer has opened a privacy hole again).
  */
 export function secondLook(found: (Finding & { reader: Reader })[], answers: Answer[], before: PlanData, after: PlanData): Reader[] {
   if (changedText(before, after) === '') return [];
-  const loud = (k: Reader): boolean => found.some((f) => f.reader === k && f.severity !== 'low' && answers.some((a) => a.finding === f.id && a.real));
   const ids = usesChanged(before, after).changed;
+  const loud = (k: Reader): boolean => found.some((f) => f.reader === k && answers.some((a) => a.finding === f.id && a.real && (ids.includes(a.task) || (before.plans.some((p) => p.tasks.some((t) => t.id === a.task)) && !after.plans.some((p) => p.tasks.some((t) => t.id === a.task))))));
   const other = JSON.stringify([before.risks, before.threats]) !== JSON.stringify([after.risks, after.threats]) || before.plans.flatMap((p) => p.tasks).some((t) => !after.plans.flatMap((p) => p.tasks).some((x) => x.id === t.id));
   const risky = other || ids.some((id) => taskRisk(before, id) !== '' || taskRisk(after, id) !== '');
   return READER_ORDER.filter((k) => k === 'rules' || loud(k) || (k === 'promises' && risky));
@@ -1254,6 +1255,31 @@ const REVISE = `Return only what changes. Small changes of a task go in \`change
 /** The plan files as the readers read them: without the parts that only tell the builder which files to load. */
 export const forCritic = (files: Map<string, string>): string => [...files].map(([f, t]) => `===== ${f} =====\n${t.replace(/<(execution_context|context)>\n[\s\S]*?<\/\1>\n+/g, '')}`).join('\n');
 
+const SECRET = /(^|\/)\.env|secret|credential|passw|\.(pem|key|p12|pfx)$|(^|\/)(id_[a-z0-9]+|\.npmrc|\.netrc)$/i;
+/**
+ * The agreement and the code that the plan names, whole and with line numbers, for the start that the readers
+ * share. Only tracked text files of the repo, never a link or a file named like a secret; past the limit
+ * the names alone.
+ */
+export function packFiles(top: string, d: PlanData, docs: string[], max = 220_000): string {
+  const ts = d.plans.flatMap((p) => p.tasks);
+  const named = [...docs, ...ts.flatMap((t) => t.files.filter((f) => f.change !== 'create').map((f) => f.path)), ...ts.flatMap((t) => t.read_first), ...d.risks.flatMap((x) => [...x.where.matchAll(/([^\s`(),;:]+\.\w+):\d/g)].map((m) => m[1] as string))];
+  const tracked = new Set(git(top, ['ls-files', '-z']).stdout.split('\0'));
+  const out: string[] = [], rest: string[] = [];
+  let size = 0;
+  for (const f of new Set(named)) {
+    if (!tracked.has(f) || SECRET.test(f) || throughLink(top, f)) continue;
+    let b: Buffer;
+    try { b = readFileSync(`${top}/${f}`); } catch { continue; }
+    if (b.includes(0)) continue;
+    const text = `===== ${f} =====\n${lf(b.toString('utf8')).trimEnd().split('\n').map((l, i) => `${i + 1}\t${l}`).join('\n')}`;
+    if (size + text.length > max) { rest.push(f); continue; }
+    size += text.length;
+    out.push(text);
+  }
+  return `${out.join('\n\n')}${rest.length > 0 ? `\n\nNot here, open them when needed: ${rest.join(', ')}` : ''}`;
+}
+
 /** The tracked files as a short list: all of them, or (a large repo) the folders with their counts. */
 export function fileList(files: string[], max = 250): string {
   const own = files.filter((f) => !/^\.(planning|git|gsd|claude|codex|agents)\//.test(f));
@@ -1398,7 +1424,7 @@ export type AiRun = {
   /** a reader's run: which one, its first or second look, its first or second try */
   reader?: Reader; look?: 1 | 2; attempt?: 1 | 2;
 };
-export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number };
+export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number; /** a file with the system text */ system?: string; effort?: string; /** called once when the answer begins */ onBegin?: () => void };
 
 /**
  * One headless Claude run: the prompt on stdin, only the reading tools, the answer as data that fits the
@@ -1408,14 +1434,14 @@ export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: 
 export function askClaude(o: AiAsk, onChild: (kill: (() => void) | null) => void = () => {}): Promise<{ run: AiRun; data: unknown; seen: Seen | null }> {
   const args = ['-p', '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--disable-slash-commands', '--permission-prompts', 'none', '--settings', process.env.GSDT_CLAUDE_SETTINGS || '{"disableAllHooks":true}', // the foreman's: hooks off, and the secret files refused
    
-    '--output-format', 'json', '--json-schema', JSON.stringify(o.schema), ...(o.model !== '' ? ['--model', o.model] : []), ...(o.resume !== '' ? ['--resume', o.resume] : [])];
+    ...(o.onBegin ? ['--output-format', 'stream-json', '--verbose', '--include-partial-messages'] : ['--output-format', 'json']), ...(o.system ? ['--system-prompt-file', o.system] : []), ...(o.effort ? ['--effort', o.effort] : []), '--json-schema', JSON.stringify(o.schema), ...(o.model !== '' ? ['--model', o.model] : []), ...(o.resume !== '' ? ['--resume', o.resume] : [])];
   const t0 = Date.now();
   const run: AiRun = { role: o.role, started: new Date(t0).toISOString(), seconds: 0, session: 'unknown', model_asked: o.model === '' ? 'default' : o.model, models: 'unknown', tokens: 'unknown', cost_usd: 'unknown', turns: 'unknown', result: 'error', reason: '', problems: [] };
-  let out = '', errText = '';
+  let out = '', errText = '', begun = false;
   // claude reads a file named "@path" into the prompt; what a run sees is what it was given and what it opens
   const program = startProgram({
     cmd: 'claude', args, cwd: o.cwd, env: { ...process.env, CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, timeoutMs: o.timeoutMs,
-    input: o.prompt.replace(/(^|\s)@(?=[~./])/g, '$1'), onOut: (s) => { out += s; }, onErr: (s) => { errText += s; },
+    input: o.prompt.replace(/(^|\s)@(?=[~./])/g, '$1'), onOut: (s) => { out += s; if (o.onBegin && !begun && out.includes('"message_start"')) { begun = true; o.onBegin(); } }, onErr: (s) => { errText += s; },
   });
   onChild(program.stop);
   return program.done.then((end) => {
@@ -1428,7 +1454,7 @@ export function askClaude(o: AiAsk, onChild: (kill: (() => void) | null) => void
     }
     let r: Record<string, unknown> | null = null;
     try {
-      const j: unknown = JSON.parse(out);
+      const j: unknown = o.onBegin ? JSON.parse(out.trim().split('\n').at(-1) ?? '') : JSON.parse(out);
       const last: unknown = Array.isArray(j) ? j.at(-1) : j;
       if (last !== null && typeof last === 'object') r = last as Record<string, unknown>;
     } catch {

@@ -14,7 +14,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { MAX, PLAN_SCHEMA, READERS, answerPrompt, arrange, askClaude, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, phaseItems, plannerPrompt, readerPrompt, readersFor, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
+import { MAX, PLAN_SCHEMA, READERS, answerPrompt, arrange, askClaude, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, readersFor, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
@@ -375,6 +375,7 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
 // ── the steps ───────────────────────────────────────────────────────────────
 
 const TRIES = 2;
+const ABOVE = 'The agreement, the code that the plan names and the plan itself stand in your instructions, whole.';
 
 async function plan(a: Args): Promise<number> {
   const pl = phasePlace(C, a.repo, a.n, '<N>');
@@ -435,13 +436,14 @@ async function plan(a: Args): Promise<number> {
   const kills = new Set<() => void>();
   const onSignal = (): void => {
     for (const k of kills) k();
+    if (startDir !== '') rmSync(startDir, { recursive: true, force: true });
     close('stopped', 'stopped by a signal; nothing was changed');
     process.exit(130);
   };
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
 
-  const start = (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'model'>): ReturnType<typeof askClaude> => {
+  const start = (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'model' | 'system' | 'effort' | 'onBegin'>): ReturnType<typeof askClaude> => {
     let mine: (() => void) | null = null;
     return askClaude({ ...o, cwd: top, timeoutMs: a.minutes * 60_000 }, (k) => {
       if (mine !== null) kills.delete(mine);
@@ -450,7 +452,7 @@ async function plan(a: Args): Promise<number> {
     });
   };
   const tell = (r: AiRun, who = ''): void => say(`  ${r.result === 'ok' ? '✔' : '✖'} ${who === '' ? '' : `${who}: `}${Math.round(r.seconds)} s, ${r.cost_usd === 'unknown' ? 'cost unknown' : `$${r.cost_usd.toFixed(2)}`}`);
-  const ask = async (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen'>): Promise<{ run: AiRun; data: unknown; seen: Seen | null }> => {
+  const ask = async (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'effort'>): Promise<{ run: AiRun; data: unknown; seen: Seen | null }> => {
     say(`▶ ${{ planner: 'Claude studies the code and plans', fix: 'the problems go back to the planner', critic: '', answer: 'the planner answers the findings' }[o.role]}…`);
     const r = await start({ ...o, model: a.model });
     record.runs.push(r.run);
@@ -460,6 +462,8 @@ async function plan(a: Args): Promise<number> {
     return r;
   };
 
+  /** the file with the start that all readers share */
+  let startFile = '', startDir = '';
   /** each reader's session, to go on in the second look */
   const sessions: Partial<Record<Reader, { id: string; seen: Seen | null }>> = {};
   /**
@@ -470,10 +474,21 @@ async function plan(a: Args): Promise<number> {
   const look = async (nr: 1 | 2, kinds: Reader[], prompt: (k: Reader) => string, from: number): Promise<(Finding & { reader: Reader; look: number })[]> => {
     say(nr === 1 ? '▶ the readers look for what would break…' : `▶ ${kinds.join(', ')}: a look at what the answers changed…`);
     let dead = '';
+    // the reader of tests starts when the one of promises got its first sign: only then can it read the same start from the cache
+    let begin = (): void => {};
+    const begun = new Promise<void>((ok) => { begin = ok; });
+    const share = nr === 1 && kinds.includes('promises') && kinds.includes('tests');
     const one = async (kind: Reader): Promise<Json[]> => {
+      if (share && kind === 'tests') {
+        let t: NodeJS.Timeout | undefined;
+        await Promise.race([begun, new Promise<void>((ok) => { t = setTimeout(ok, Number(process.env.GSDT_PLAN_SIGN_MS) || 60_000); })]);
+        clearTimeout(t);
+        if (dead !== '') return [];
+      }
       for (const attempt of [1, 2] as const) {
         const s = nr === 2 ? sessions[kind] : undefined;
-        const r = await start({ role: 'critic', prompt: prompt(kind), schema: READERS[kind].schema, model: READERS[kind].model || a.model, resume: s?.id ?? '', seen: s?.seen ?? null });
+        const r = await start({ role: 'critic', prompt: prompt(kind), schema: READERS[kind].schema, model: READERS[kind].model || a.model, resume: s?.id ?? '', seen: s?.seen ?? null, system: startFile, ...(share && kind === 'promises' ? { onBegin: begin } : {}) });
+        if (kind === 'promises') begin(); // ended without a sign: nobody waits for it
         const data = r.data as Json | null;
         Object.assign(r.run, { reader: kind, look: nr, attempt });
         if (data !== null && !Array.isArray(data.findings)) Object.assign(r.run, { result: 'error', reason: 'the answer has no list of findings' });
@@ -513,7 +528,7 @@ async function plan(a: Args): Promise<number> {
     let seen: Seen | null = null;
     const named = new Set<string>();
     const turn = async (role: AiRun['role'], prompt: string): Promise<{ data: PlanData; run: AiRun }> => {
-      const r = await ask({ role, prompt, schema: PLAN_SCHEMA, resume: session, seen });
+      const r = await ask({ role, prompt, schema: PLAN_SCHEMA, resume: session, seen, effort: role === 'answer' ? 'low' : '' }); // a failed one goes on as 'fix', at the normal effort
       seen = r.seen;
       if (r.run.session !== 'unknown') session = r.run.session;
       const d = arrange(r.data as PlanData).data;
@@ -563,8 +578,8 @@ async function plan(a: Args): Promise<number> {
       const answered = await turn('answer', answerPrompt(found));
       done = await settle(mergePlan(done.data, answered.data), answered.run);
     };
-    const whole = (k: Reader, files: Map<string, string>): string => readerPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: forCritic(files) });
     const read1 = done;
+    const whole = (k: Reader, files: Map<string, string>): string => readerPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: files === read1.files ? ABOVE : forCritic(files) });
     /** a replan of a kept plan: the readers get what changed, and the tasks that use it */
     const touched = prev === null ? null : usesChanged(prev, read1.data);
     const some = (k: Reader): string => {
@@ -573,6 +588,13 @@ async function plan(a: Args): Promise<number> {
     };
     const idle = prev !== null && changedText(prev, read1.data) === '';
     say(idle ? '  the review changed nothing in the plan: no reader is needed' : `  ${pick.kinds.length} readers (${pick.kinds.join(', ')}): ${pick.why}`);
+    const docs = inp.read.filter((f) => f.startsWith('.planning/'));
+    const part: PlanData = touched === null ? read1.data : { ...read1.data, plans: read1.data.plans.map((p) => ({ ...p, tasks: p.tasks.filter((t) => touched.changed.includes(t.id) || touched.uses.includes(t.id)) })) };
+    if (!idle) {
+      startDir = mkdtempSync(path.join(tmpdir(), 'gsdt-plan-start-'));
+      startFile = path.join(startDir, 'start.md');
+      writeFileSync(startFile, `You check a plan for one phase of a software project. Nobody has built it yet. You only read. Here stand the agreement (binding) and the code that the plan names, with line numbers${prev === null ? ', and the plan' : ''}. Do not open these again; look with Read, Grep and Glob for what is not here.\n\n${packFiles(top, part, docs)}\n${prev === null ? `\n${forCritic(read1.files)}\n` : ''}`, { mode: 0o600 });
+    }
     const found = idle ? [] : await look(1, pick.kinds, (k) => (prev === null ? whole(k, read1.files) : some(k)), inp.findings.length);
     await answer(found);
     const changed = changedText(read1.data, done.data);
@@ -636,6 +658,7 @@ async function plan(a: Args): Promise<number> {
     err(`✖ gsdt-plan: no plan for phase ${n}: ${e.message}\n  record: ${recordFile}\n`);
     return 1;
   } finally {
+    if (startDir !== '') rmSync(startDir, { recursive: true, force: true });
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
   }

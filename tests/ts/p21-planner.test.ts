@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, answerPrompt, arrange, changedText, checkPlan, forCritic, mergePlan, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, readersFor, reviewFindings, roadmapWithPlans, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, answerPrompt, arrange, changedText, checkPlan, forCritic, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, readersFor, reviewFindings, roadmapWithPlans, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { cli as gsdCli } from '../../src/common.ts';
@@ -679,7 +679,8 @@ test('secondLook: who had a high or medium finding that changed the plan; the re
   const f = (reader: string, severity: string, id = 'F1'): Any => ({ id, severity, text: 'x', reader });
   const ans = (o: Any = {}): Any[] => [{ finding: 'F1', real: true, how: 'x', task: '01.1', ...o }];
   assert.deepEqual(secondLook([f('tests', 'medium')], ans(), safe, moved), ['rules', 'tests']);
-  assert.deepEqual(secondLook([f('tests', 'low')], ans(), safe, moved), ['rules']);
+  assert.deepEqual(secondLook([f('tests', 'low')], ans(), safe, moved), ['rules', 'tests'], 'a reader may call a grave thing low: what counts is that the plan changed for it');
+  assert.deepEqual(secondLook([f('tests', 'low')], ans({ task: '01.9' }), safe, moved), ['rules'], 'its task did not change');
   assert.deepEqual(secondLook([f('tests', 'high')], ans({ real: false }), safe, moved), ['rules']);
   assert.deepEqual(secondLook([f('tests', 'high')], ans(), safe, safe), [], 'nothing changed');
   // the privacy hole an answer opened again: a low finding of another reader, in a task that decides who sees what
@@ -721,11 +722,15 @@ const fs = require('fs'), path = require('path');
 const d = process.env.STUB_DIR;
 const argv = process.argv.slice(2);
 const form = Object.keys(JSON.parse(argv[argv.indexOf('--json-schema') + 1]).properties);
-const who = form.includes('rules') ? 'rules' : form.includes('promises') ? 'promises' : form.includes('proofs') ? 'tests' : 'planner';
+const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : '');
+const system = opt('--system-prompt-file') === '' ? '' : fs.readFileSync(opt('--system-prompt-file'), 'utf8');
+const said = fs.readFileSync(0, 'utf8'), stdin = (opt('--resume') === '' ? system : '') + said;
+const who = form.includes('rules') ? 'rules' : !form.includes('findings') ? 'planner' : said.includes('break the promises') || opt('--resume').startsWith('promises') ? 'promises' : 'tests';
 const n = fs.readdirSync(d).filter((f) => f.startsWith('call-' + who + '-')).length + 1;
 fs.writeFileSync(path.join(d, 'pid-' + who), String(process.pid));
-const stdin = fs.readFileSync(0, 'utf8');
-fs.writeFileSync(path.join(d, 'call-' + who + '-' + n + '.json'), JSON.stringify({ argv, stdin, cwd: process.cwd() }));
+const at = Date.now();
+if (argv.includes('stream-json') && !process.env.STUB_NO_SIGN) process.stdout.write(JSON.stringify({ type: 'stream_event', event: { type: 'message_start' } }) + '\\n');
+fs.writeFileSync(path.join(d, 'call-' + who + '-' + n + '.json'), JSON.stringify({ argv, stdin, system, at, cwd: process.cwd() }));
 const all = JSON.parse(fs.readFileSync(path.join(d, 'answers.json'), 'utf8'));
 let a = all[who][n - 1];
 if (a === undefined && who !== 'planner') a = { session: who + '-1', cost: 0.1, out: { findings: [] } };
@@ -850,7 +855,7 @@ test('gsdt-plan: plan, critic, files, ROADMAP, commit; then flow-next says revie
   assert.deepEqual([r.calls[0], ...readers].map((c) => c.argv[c.argv.indexOf('--model') + 1]), ['model-x', 'sonnet', 'model-x', 'model-x']);
   for (const c of [r.calls[0], ...readers]) {
     assert.equal(c.argv[c.argv.indexOf('--tools') + 1], 'Read,Grep,Glob');
-    assert.equal(c.argv[c.argv.indexOf('--output-format') + 1], 'json');
+    assert.equal(c.argv[c.argv.indexOf('--output-format') + 1], c === r.readers.promises[0] ? 'stream-json' : 'json', 'only the reader whose first sign another waits for streams');
     JSON.parse(c.argv[c.argv.indexOf('--json-schema') + 1]);
     assert.equal(c.argv.includes('--resume'), false);
   }
@@ -1238,6 +1243,41 @@ function reviewed(): World {
   return w;
 }
 const LATER = { GIT_COMMITTER_DATE: '2030-01-02T00:00:00Z' };
+
+test('packFiles: the code the plan names, whole and once; no secret, no link, nothing past the limit unsaid', { skip: process.platform === 'win32' }, () => {
+  const dir = tmp();
+  for (const [f, t] of Object.entries({ ...FILES, '.env': 'KEY=hush', 'config/secret.key': 'hush', 'big.py': 'x = 1\n'.repeat(400) })) write(path.join(dir, f), t);
+  symlinkSync('/etc/hosts', path.join(dir, 'link.py'));
+  sh(dir, 'git', ['init', '-q']);
+  sh(dir, 'git', ['add', '-A', '-f']);
+  const d = withTask({ read_first: ['app/report.py', 'app/prices.py', '.env', 'config/secret.key', 'link.py', 'big.py'] });
+  const text = packFiles(dir, d, ['pyproject.toml'], 1200);
+  assert.match(text, /===== pyproject\.toml =====\n1\t\[project\]/);
+  assert.equal(text.split('===== app/prices.py =====').length, 2);
+  assert.doesNotMatch(text, /hush|localhost/);
+  assert.match(text, /Not here, open them when needed: [^\n]*big\.py/);
+});
+
+test('gsdt-plan: the two readers of one model share their start; the second waits for the sign of the first, or for the limit', () => {
+  const w = world(), r = w.run(['2'], [{ out: good() }, { readers: { promises: [{ ...found('promises'), wait: 1500 }] } }]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  const { promises: [p], tests: [t], rules: [u] } = r.readers;
+  assert.ok(p.system !== '' && p.system === t.system && p.system === u.system, 'the same, byte for byte');
+  assert.match(p.system, /EX-1: Ada[\s\S]*def price\(item\)[\s\S]*## Every proof/);
+  const form = (c: Any): string => c.argv[c.argv.indexOf('--json-schema') + 1];
+  assert.equal(form(p), form(t));
+  assert.ok(t.at >= p.at && t.at - p.at < 1500, 'after its first sign, not after its end');
+  const v = world(), q = v.run(['2'], [{ out: good() }, noFinding], { STUB_NO_SIGN: '1', GSDT_PLAN_SIGN_MS: '300' });
+  assert.equal(q.rc, 0, 'no sign: both just run');
+});
+
+test('gsdt-plan: findings are answered at low effort; an answer that fails the checks is tried again at the normal one', () => {
+  const w = world(), effort = (c: Any): string => (c.argv.includes('--effort') ? c.argv[c.argv.indexOf('--effort') + 1] : '');
+  const r = w.run(['2'], [{ out: good() }, { readers: { rules: [found('rules', 'ten is left out')] } }, { out: rev({}) }, answer(['F1'], ['ten counts'], 0.6)]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual(r.calls.map(effort), ['', 'low', '']);
+  assert.match(r.calls[2].stdin, /finding F1 has no answer/);
+});
 
 /** a phase with two tasks, planned and reviewed */
 function reviewedTwo(): World {

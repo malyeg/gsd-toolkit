@@ -33,12 +33,17 @@ replan $8.87 and 17 minutes, the file 13,578 and then 17,634 words.
    hash of its files. Files changed by hand, or none kept: the whole plan is made again. The
    readers get what changed, the tasks that use it, and the paths of the rest. A task that
    nobody named must come out as it went in, or the run fails.
-4. **The second look**: the readers whose high or medium findings changed the plan, always
+4. **The second look**: the readers whose findings changed a task (whatever they called them), always
    the one of the rules, and the one of the promises (privacy, access) whenever a changed task
    has risk in it, whoever raised the finding.
 5. **Code picks the readers.** All three, unless every sign says low risk; then the two
    without the promises. Risk words only add. The output says how many and why.
-6. The prompt asks for short words, and says that a missing case is worse than a long plan.
+6. **A shared start**: the agreement, the named code and the plan stand in a system file, the
+   same for all readers. The reader of tests starts at the first sign of the one of promises,
+   or after a minute. Only tracked files, no links, no names of secrets.
+7. **Findings are answered at low effort**; an answer that fails the checks is tried again at
+   the normal one.
+8. The prompt asks for short words, and says that a missing case is worse than a long plan.
 
 ## Rules for the paid runs, written before the first one
 
