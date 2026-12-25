@@ -562,7 +562,7 @@ test('renderPlans: agreed points are truths, unsettled ones assumptions; every p
   const front = text.split('\n---\n')[0]!;
   assert.match(front, /- "UI#1: Waiting/);
   assert.match(front, /- "EDGE#1: zero price/, 'a settled edge is a truth too');
-  assert.match(front, /- statement: "long-text[^\n]*\n\s+verification: backstop/);
+  assert.match(front, /- statement: "UI#3: long-text[^\n]*\n\s+verification: backstop/);
   assert.doesNotMatch(front, /nobody said how many fit/);
   assert.match(text.split('## Assumptions')[1]!.split('\n## ')[0]!, /UI#4.*nobody said how many fit/);
   const seen = forCritic(files);
