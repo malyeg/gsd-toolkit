@@ -3,6 +3,9 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { isSha } from '../../src/commands/wt-finish.ts';
+import { survivors } from '../../src/foreman-finish.ts';
+import type { PsRow } from '../../src/ai-run.ts';
 import test, { type TestContext } from 'node:test';
 import { fin, git, makeSide, onMain, phase, runStep, tools, write, type Side } from './p7-helpers.ts';
 
@@ -116,6 +119,39 @@ test('landed already, and somebody made a commit on the merge in the worktree: i
   assert.equal(r.rc, 0, r.out + r.err);
   assert.match(git(f.s.R, 'for-each-ref', '--format=%(objectname)', 'refs/gsdt/interrupted'), new RegExp(x));
   assert.match(r.err, /refs\/gsdt\/interrupted/);
+});
+
+test('an empty answer of git never becomes a push', () => {
+  for (const x of ['', 'main', 'abc', '0'.repeat(39)]) assert.ok(!isSha(x));
+  assert.ok(isSha('a'.repeat(40)));
+});
+
+test('what still runs of a finish: its group and what was left, never a program that has the number now', () => {
+  const row = (pid: number, pgid: number, start = 's'): PsRow => ({ pid, pgid, ppid: 1, start });
+  assert.deepEqual(survivors([{ pid: 41, start: 's' }], [], [row(42, 41)]), [42]);
+  assert.deepEqual(survivors([{ pid: 41, start: 's' }], [], [row(41, 41, 'later'), row(42, 41, 'later')]), []);
+  assert.deepEqual(survivors([], [{ pid: 50, start: 's' }], [row(50, 50)]), [50]);
+  assert.equal(survivors([], [], null), null);
+});
+
+test('not landed, and the worktree is gone while another folder has its name: nothing runs there', (t) => {
+  const f = side(t);
+  git(f.s.R, 'worktree', 'remove', '--force', f.w);
+  write(path.join(f.w, 'mine.txt'), 'mine\n');
+  const r = f.run();
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /no worktree that git knows/);
+  assert.ok(!ran(f));
+  assert.equal(f.origin(), f.base);
+});
+
+test('the proof page is changed after its tests: nothing is pushed', (t) => {
+  const f = side(t);
+  write(path.join(f.s.R, '.git/hooks/post-commit'), '#!/bin/sh\n[ -e "$SIDE/once" ] && exit 0\ngit log -1 --format=%s | grep -q "the proof of" || exit 0\n: > "$SIDE/once"\necho x > sneaky.txt; git add -f sneaky.txt; git commit -q --amend --no-edit\n', 0o755);
+  const r = f.run();
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /after its tests/);
+  assert.equal(f.origin(), f.base);
 });
 
 test('--tidy-only merges nothing when the commit is not in the base', (t) => {

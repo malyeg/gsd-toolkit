@@ -93,6 +93,7 @@ async function settle(o: RunAsk): Promise<number | string> {
   const { dir, at, t } = last, tip = tipOf(t.main, t.branch);
   let r = resultOf(at);
   if (r?.landed === true && tip !== t.commit) {
+    if (tip !== '' && landed(t) !== true) halt(`phase ${o.n} landed before, and now its commit is not in ${t.base}, or origin does not answer: look at ${t.base} first`);
     if (chomp(git(o.cwd, ['branch', '--show-current']).stdout).startsWith(`phase-${o.n}-`)) return o.cwd; // new work after the landing
     if (tip !== '') o.say(`• ${t.branch} has newer commits since: it is kept`);
     return isIn(o, t);

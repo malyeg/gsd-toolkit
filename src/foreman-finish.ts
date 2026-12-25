@@ -8,8 +8,8 @@ import { chomp, findMain, git, isDir, isFile } from './common.ts';
 import { keepDetached } from './commands/wt-finish.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobEnd } from './foreman-job.ts';
-import { endProcs, psTable } from './ai-run.ts';
-import type { Proc } from './ai-run.ts';
+import { mayLive, psTable } from './ai-run.ts';
+import type { Proc, PsRow } from './ai-run.ts';
 import { closeSet, foremanRoot, publish, readJson } from './questions.ts';
 import { normalizePath, selfArgv } from './spawn.ts';
 import { WRITER_ENV } from './writer-lock.ts';
@@ -52,6 +52,13 @@ export async function runTry(dir: string, t: Try, token: string, say: Say, tidyO
   return judge(dir, at, t, say);
 }
 
+/** What of a finish still runs: `left`, and the process groups of what was `seen`; a group whose number another program has now is not it. */
+export function survivors(seen: Proc[], left: Proc[], rows: PsRow[] | null): number[] | null {
+  if (rows === null) return null;
+  const groups = seen.filter((p) => !rows.some((r) => r.pid === p.pid && r.start !== p.start)).map((p) => p.pid);
+  return [...new Set([...left.filter((p) => mayLive(p, rows)).map((p) => p.pid), ...rows.filter((r) => groups.includes(r.pgid)).map((r) => r.pid)])];
+}
+
 /** Waits for the end of a try, showing its lines, and looks whether it landed. null = nobody can tell now (origin does not answer, or something of it still runs): look again later. */
 export async function judge(dir: string, at: string, t: Try, say: Say): Promise<Result | null> {
   // killed right after ask.json: its watcher may be about to start
@@ -72,10 +79,14 @@ export async function judge(dir: string, at: string, t: Try, say: Say): Promise<
     }
     show();
     // its watcher may have been killed before it saw all that the finish started: they share its process group
-    const groups = (readJson<Proc[]>(`${at}/seen.json`) ?? []).map((p) => p.pid), live = (): Proc[] | null => psTable()?.filter((p) => groups.includes(p.pgid)).map(({ pid, start }) => ({ pid, start })) ?? null;
-    const left = live();
-    if (left !== null && left.length > 0) await endProcs(left, 3000);
-    if (live()?.length !== 0) return null;
+    // named, never ended on a guess: a number may belong to another program by now
+    for (const until = Date.now() + 5000; ; await sleep(250)) {
+      const left = survivors(readJson<Proc[]>(`${at}/seen.json`) ?? [], end.left, psTable());
+      if (left?.length === 0) break;
+      if (Date.now() < until) continue;
+      say(`• of that finish still runs, or nobody can tell: process ${left?.join(', ') ?? 'unknown'}`);
+      return null;
+    }
   }
   const is = landed(t);
   if (is === null) return null;

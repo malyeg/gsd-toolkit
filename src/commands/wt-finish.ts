@@ -144,6 +144,8 @@ export function main(argv: string[]): number {
   }
 }
 
+/** never an empty name in a push: `:refs/heads/main` would delete it */
+export const isSha = (x: string): boolean => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(x);
 const isIn = (repo: string, commit: string, ref: string): boolean => git(repo, ['merge-base', '--is-ancestor', commit, ref]).status === 0;
 const tipOf = (repo: string, ref: string): string => chomp(git(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).stdout);
 /** A worktree that a killed finish left off its branch may hold a commit that nothing else holds: it gets a name. '' = no need. */
@@ -307,9 +309,15 @@ function run(argv: string[]): number {
       err(`⚠ the main checkout has uncommitted changes in the way — it stays behind origin/${BASE}; the finish goes on without it.\n`);
     }
   }
+  const was = ALREADY;
   if (ONLY !== '' && HAS_ORIGIN) ALREADY = isIn(MAIN, ONLY, `refs/remotes/origin/${BASE}`); // it may have arrived since
   if (argv[3] === 'tidy' && !ALREADY) fail(`error: ${ONLY.slice(0, 12)} is not in '${BASE}' any more, and this was only to tidy up. Nothing was merged.`);
-  const extra = ONLY !== '' && HAS_ORIGIN ? Number(chomp(git(MAIN, ['rev-list', '--count', `refs/remotes/origin/${BASE}..refs/heads/${BASE}`]).stdout)) : 0;
+  // for an agreed commit: what git does not answer clearly is a stop, never a guess
+  if (was && !ALREADY) fail(`error: '${BASE}' was moved back while this finish looked at it. Nothing was merged.`);
+  if (ONLY !== '' && !ALREADY && !there()) fail(`error: '${BRANCH}' has no worktree that git knows. Nothing was merged.`);
+  const count = ONLY !== '' && HAS_ORIGIN ? chomp(git(MAIN, ['rev-list', '--count', `refs/remotes/origin/${BASE}..refs/heads/${BASE}`]).stdout) : '0';
+  if (!/^\d+$/.test(count)) fail(`error: git did not say what the local '${BASE}' has that origin does not. Nothing was merged.`);
+  const extra = Number(count);
   // The commit the merge starts from: the local base, or origin's when the main checkout could not catch up with it.
   const startRef = HAS_ORIGIN && git(MAIN, ['merge-base', '--is-ancestor', `origin/${BASE}`, BASE]).status !== 0 ? `origin/${BASE}` : BASE;
   const START = chomp(git(MAIN, ['rev-parse', '--verify', '--quiet', `${startRef}^{commit}`]).stdout);
@@ -561,7 +569,8 @@ function run(argv: string[]): number {
     saveProof();
     const head = tipOf(W, 'HEAD');
     if (ONLY === '' || head === READY) return true;
-    if (pageOn !== READY || tipOf(W, 'HEAD^') !== READY) {
+    const page = git(W, ['diff', '--name-only', READY, head]).stdout.split('\n').filter((x) => x !== '');
+    if (!isSha(head) || pageOn !== READY || tipOf(W, 'HEAD^') !== READY || page.length !== 1 || !page[0]?.endsWith('-PROOF.md')) {
       err('✗ something moved the merged tree after its tests. Nothing was pushed.\n');
       return false;
     }
@@ -573,7 +582,7 @@ function run(argv: string[]): number {
     const before = tipOf(W, 'HEAD');
     if (!validateCombined(stage)) return false;
     READY = before;
-    if (ONLY === '' || tipOf(W, 'HEAD') === before) return true;
+    if (ONLY === '' || (isSha(before) && tipOf(W, 'HEAD') === before)) return true;
     err(`✗ the tests moved the merged tree to another commit (${stage}). Nothing was pushed.\n`);
     return false;
   };
@@ -615,6 +624,7 @@ function run(argv: string[]): number {
           out(`• '${BRANCH}' is in '${BASE}' already, from an earlier try: nothing is merged again\n`);
           if (inherit('git', ['-C', W, 'checkout', '-q', '--detach', `refs/remotes/origin/${BASE}`]) !== 0) return 1;
           READY = tipOf(W, 'HEAD');
+          if (!isSha(READY)) return 1;
           pushed = true;
           break;
         }
@@ -757,8 +767,8 @@ function run(argv: string[]): number {
     // `branch -d` checks the main checkout's HEAD, which stays behind when its edits were in the way: then check the merge.
     const merged = mainMoved || git(MAIN, ['merge-base', '--is-ancestor', BRANCH, MERGED]).status === 0;
     if (ONLY !== '') {
-      // in one step: only while it is still at that commit
-      if (git(MAIN, ['update-ref', '-d', `refs/heads/${BRANCH}`, ONLY]).status !== 0) fail(`error: '${BRANCH}' has other commits since: it is kept. The phase IS merged.`);
+      // only while no other worktree is on it, and it is still at that commit
+      if (worktreeOf(MAIN, BRANCH) !== '' || git(MAIN, ['update-ref', '-d', `refs/heads/${BRANCH}`, ONLY]).status !== 0) fail(`error: '${BRANCH}' has other commits since, or another worktree is on it: it is kept. The phase IS merged.`);
       git(MAIN, ['config', '--remove-section', `branch.${BRANCH}`]);
       out(`✅ '${BRANCH}' merged into '${BASE}'${HAS_ORIGIN ? ', pushed,' : ''} and cleaned up.\n`);
       if (unverified !== undefined) err(`⚠ phase ${unverified} merged but not marked complete — /gsd-verify-work ${unverified}\n`);

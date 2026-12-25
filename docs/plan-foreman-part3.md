@@ -90,6 +90,10 @@ refuses when the commit is not in the base; of an agreed finish nothing is delet
 lists, and the branch only while it is at that commit; the main checkout is touched only while it is on the base; what is left of a killed finish
 is found by its process group; an answer is refused when branch, commit or base is another one.
 
+The confirm look: NO-GO, 7 of the 12 closed, 5 partly, 5 new (all serious). One cause: the finish went on when git gave no clear answer. Now that is a
+stop. These last mends have tests; nobody has reviewed them. Known and left: between the last look at the main checkout's branch and
+its fast-forward there are some milliseconds in which somebody could switch it; it matters only in a repository without origin.
+
 ### Not in it
 
 - `gsdt-finish --pr` stays by hand (a protected base: the push is refused, and the foreman says why).
