@@ -518,6 +518,28 @@ test('requirements that changed after the verification are not proved by it', (t
   assert.equal(f.json().asked.find((a) => a.id === 'R1')?.state, 'no proof');
 });
 
+test('a phase with no SPEC: a criterion of the roadmap that changed after the verification is not proved by it; a ticked box changes nothing', (t) => {
+  const long = 'the list shows every name of the catalog, also the very long ones that do not fit in one line of the phone, and it is';
+  const roadmap = (last: string, box = ' '): string => `# Roadmap\n\n- [${box}] **Phase 1: Catalog**\n\n### Phase 1: Catalog\n\n**Goal**: a catalog\n**Success Criteria**:\n  1. ${long} ${last}\n\n**Plans**: ${box === 'x' ? '1/1 plans complete' : 'TBD'}\n- [${box}] 01-01-PLAN.md\n`;
+  const f = whole(t, { [`${pd}/01-SPEC.md`]: null, '.planning/ROADMAP.md': roadmap('sorted'), [`${pd}/01-VERIFICATION.md`]: FULL[`${pd}/01-VERIFICATION.md`]!.replace('CAT-01', 'R1') });
+  f.answer();
+  const r1 = (): string | undefined => f.json().asked.find((a) => a.id === 'R1')?.state;
+  assert.equal(r1(), 'proved');
+  write(path.join(f.w, '.planning/ROADMAP.md'), roadmap('sorted', 'x'));
+  commitAll(f.w, 'ticked');
+  assert.equal(r1(), 'proved');
+  write(path.join(f.w, '.planning/ROADMAP.md'), roadmap('not sorted'));
+  assert.equal(r1(), 'no proof', 'not committed yet');
+  commitAll(f.w, 'a new wish');
+  assert.equal(r1(), 'no proof');
+});
+
+test('an example number too big to count is no number: the page is made, and nothing else is proved by it', { timeout: 60_000 }, (t) => {
+  const row = (id: string): string => `| ${id} | SATISFIED |\n`;
+  const f = whole(t, { 'tests/a.test.ts': null, [`${pd}/01-SPEC.md`]: LONG_SPEC, [`${pd}/01-UAT.md`]: uatFile('pass'), [`${pd}/01-VERIFICATION.md`]: `${FULL[`${pd}/01-VERIFICATION.md`]}${row('EX-1')}${row('EX-9007199254740992')}${row('EX-2 to EX-9007199254740993')}` });
+  assert.equal(statesOf(f.json()), '1p 2n 3n 4n 5n 6n 7n 8n 9n');
+});
+
 test('a requirement the owner test failed stays failed, whatever the verification says', (t) => {
   const f = whole(t, { [`${pd}/01-SCREENS.md`]: 'screens: yes\n' });
   f.answer();
