@@ -255,7 +255,7 @@ function saidIt(line: string, said: Said[]): boolean {
 }
 const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
   [/-LAYOUT\.md$/i, matches(/^\s*(waive|sketch:\s*skip|tasks:\s*none)\b.*$/gim)],
-  [/-ACCEPTANCE\.md$/i, (t) => acceptParse(t).owner.map((o) => `${o.id}: ${o.text}`)],
+  [/-ACCEPTANCE\.md$/i, (t) => acceptParse(t).owner.map((o) => `${o.id}: ${o.text} | ${o.seen ?? ''}`)],
   [/-UI-CHECK\.md$/i, matches(/^(status:\s*skipped|skipped:).*$/gim)],
   [/-(UI-LOOK|UX-AUDIT|DESIGN-REVIEW)\.md$/i, exceptionLines],
   [FINDINGS, declinedLines],

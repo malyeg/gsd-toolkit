@@ -540,6 +540,41 @@ test('an ignored answers file and a private command with a path stay out of the 
     assert.match(unpublished(f.w, path.join(f.w, pd)), /is a symbolic link/);
     git(f.w, 'reset', '-q', '--hard', 'HEAD~1');
   }
+  const whole01 = path.join(f.w, pd), ignore = path.join(f.s.R, '.git/info/exclude');
+  if (process.platform !== 'win32') {
+    // a link that git ignores is in no list of git, and on a Mac 01-NOTE.MD is 01-NOTE.md too
+    write(ignore, '*.MD\n/.planning/phases\n');
+    symlinkSync('../../../secret.md', path.join(whole01, '01-NOTE.MD'));
+    assert.equal(git(f.w, 'status', '--porcelain'), '');
+    assert.match(unpublished(f.w, whole01), /is a symbolic link/);
+    rmSync(path.join(whole01, '01-NOTE.MD'));
+    // the way to the folder
+    const phases = path.join(f.w, '.planning/phases'), aside = path.join(f.s.R, '..', 'aside');
+    renameSync(phases, aside);
+    symlinkSync(aside, phases);
+    assert.match(unpublished(f.w, whole01), /symbolic link|uncommitted/);
+    git(f.w, 'update-index', '--assume-unchanged', ...git(f.w, 'ls-files', '.planning/phases').trim().split('\n'));
+    assert.equal(git(f.w, 'status', '--porcelain'), '');
+    assert.match(unpublished(f.w, whole01), /symbolic link/);
+    rmSync(phases);
+    renameSync(aside, phases);
+    git(f.w, 'update-index', '--no-assume-unchanged', ...git(f.w, 'ls-files', '.planning/phases').trim().split('\n'));
+  }
+  write(ignore, '*.MD\n');
+  write(path.join(whole01, '01-OWN.MD'), 'mine\n');
+  assert.equal(git(f.w, 'status', '--porcelain'), '');
+  assert.match(unpublished(f.w, whole01), /ignores/);
+  rmSync(path.join(whole01, '01-OWN.MD'));
+  assert.equal(unpublished(f.w, whole01), '');
+  // the title and the criteria come from the roadmap
+  git(f.w, 'rm', '-q', '--cached', '.planning/ROADMAP.md');
+  git(f.w, 'commit', '-qm', 'a private roadmap');
+  write(ignore, '*.MD\n/.planning/ROADMAP.md\n');
+  assert.equal(git(f.w, 'status', '--porcelain'), '');
+  assert.match(unpublished(f.w, whole01), /ignores/);
+  git(f.w, 'reset', '-q', '--hard', 'HEAD~1');
+  write(ignore, '');
+  assert.equal(unpublished(f.w, whole01), '');
   git(f.w, 'rm', '-q', '--cached', `${pd}/01-FINDINGS.md`);
   git(f.w, 'commit', '-qm', 'out of git');
   write(path.join(f.s.R, '.git/info/exclude'), '*-FINDINGS.md\n.gsd.conf\n');

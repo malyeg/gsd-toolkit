@@ -13,7 +13,7 @@ import { acceptanceProblem, base, chomp, commandOnPath, git, isDir, isFile, phas
 import { ownerOnly } from '../questions.ts';
 import {
   AcceptCannot, AcceptNotTaken, acceptAuditInputs, acceptPersonasFile, acceptCoverage, acceptFiles, acceptFixesText, acceptParse, acceptPaths, acceptPipeline, acceptRecordError,
-  acceptRoomRemove, acceptRoomWall, acceptSecretNames, acceptSpec, acceptStage, acceptStep, acceptTestsRead, acceptText, acceptUrlLocal, acceptWidth,
+  acceptFailure, acceptOverruled, acceptOwnerLines, acceptRoomRemove, acceptRoomWall, acceptSecretNames, acceptSpec, acceptStage, acceptStep, acceptTestsRead, acceptText, acceptUrlLocal, acceptWidth,
   checkPictures, layoutJobs, layoutPagesOf,
 } from '../accept.ts';
 import type { AcceptFiles, AcceptOwner, AcceptPaths, AcceptResult, AcceptWalker } from '../accept.ts';
@@ -243,7 +243,7 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
 /** the result lines, said; exit 1 when a line failed with no owner line */
 function report(F: AcceptFiles, rel: (f: string) => string, n: string, results: AcceptResult[], owner: AcceptOwner[]): number {
   const count = (v: string): number => results.filter((r) => r.verdict === v).length;
-  const over = new Set(owner.map((x) => x.id));
+  const over = acceptOverruled({ results, owner });
   const open = results.filter((r) => r.verdict === 'fail' && !over.has(r.id));
   say(`${open.length > 0 ? '✖' : '✔'} ${rel(F.acc)}: ${count('pass')} pass, ${count('fail')} fail, ${count('unclear')} unclear — commit it with ${rel(F.tests)}`);
   for (const r of results.filter((x) => x.verdict === 'fail')) say(`  ✖ ${r.id} ${r.name}: ${r.saw}${r.picture !== '' ? ` (${r.picture})` : ''}${over.has(r.id) ? ' — accepted by the owner' : ''}`);
@@ -309,8 +309,10 @@ function doOverrule(repo: string, n0: string, id0: string, by0: string): number 
   const r = d.results.find((x) => x.id === id);
   if (r === undefined) die(`${rel(F.acc)} has no line ${id} (${d.results.map((x) => x.id).join(', ')})`);
   if ((r as AcceptResult).verdict !== 'fail') die(`${id} says ${(r as AcceptResult).verdict}: only a fail line is overruled`);
-  if (d.owner.some((x) => x.id === id)) die(`${id} already has the owner's word: ${d.owner.find((x) => x.id === id)?.text}`);
-  const owner = [...d.owner, { id, text: `accepted ${domainToday()} ${by}` }];
+  const word = acceptOverruled(d).get(id);
+  if (word !== undefined) die(`${id} already has the owner's word: ${word}`);
+  // a word on an older failure of this line gives way
+  const owner = [...acceptOwnerLines(F.acc).filter((x) => x.id !== id), { id, text: `accepted ${domainToday()} ${by}`, seen: acceptFailure(r as AcceptResult) }];
   const h = (k: string): string => d.header.get(k) ?? '';
   writeFileSync(F.acc, acceptText({ n, p, reviewer: h('reviewer'), sameAi: h('same-ai') === 'yes', status: h('status') as 'passed' | 'failed', capture: h('capture'), code: h('code'), spec: h('spec'), read: h('read'), date: h('date'), results: d.results, owner,
     walks: d.walks, reqs: d.reqs, kept: h('kept').split(/[ \t]+/).filter((x) => x !== ''), judged: h('judged') }));
@@ -340,7 +342,7 @@ function doStatus(repo: string, n0: string): number {
     if (h('capture') !== '') say(`capture     ${h('capture')} (the check now: ${uiFm(F.check, 'capture') || 'none'})`);
     if (h('code') !== '') say(`code        ${h('code')} (the check now: ${uiFm(F.check, 'code') || 'none'})`);
     if (h('read') !== '') say(`read        ${h('read')}`);
-    const over = new Map(d.owner.map((x) => [x.id, x.text] as [string, string]));
+    const over = acceptOverruled(d);
     for (const r of d.results) say(`  ${r.id} | ${r.verdict} | ${r.name} | ${r.saw}${r.picture !== '' ? ` (${r.picture})` : ''}${over.has(r.id) ? ` — owner: ${over.get(r.id)}` : ''}`);
     if (d.results.length > 0) {
       const cov = acceptCoverage(d.results, undefined, d.reqs);

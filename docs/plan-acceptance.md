@@ -245,6 +245,9 @@ date: 2026-12-09
 
 ## Owner
 - A2: accepted 2026-12-09 Mohamed: past dates are for back-office entry
+
+## Accepted failures
+- A2 | A visit cannot be booked in the past | 2020-01-01 was saved
 ```
 
 `## Requirements` (written since the ids; a file without it is read as
@@ -252,7 +255,12 @@ before): per requirement id, `passed` (every line naming it passed), `failed`
 (a line naming it failed), `needs other evidence` (only `unclear` or "cannot
 test" lines, or a pass mixed with an unclear), `no test` (nothing names it). A
 `no test` never fails the step by itself; the status rules are unchanged.
-`## Walks judged` (§3) follows `## Owner`.
+`## Accepted failures` holds the failure each owner line is about, in the words
+the owner was shown. The line counts only while the result still says exactly
+that (`acceptOverruled`); a retry or a test that could not run in between
+changes nothing. Judged with other words, it is asked again. A file from before
+the section: the line counts as before, and the next run writes the section.
+`## Walks judged` (§3) comes last.
 
 The toolkit writes it from the reviewer's answers; the scenarios are kept next
 to it in `<P>-ACCEPTANCE-TESTS.md`. `acceptanceProblem` (`src/common.ts`, next
@@ -306,7 +314,7 @@ open" (as `stackStep` is for the stack). States: `none` → `missing` → `stale
   those whose walk changed (§3; none changed: no run 2); changed requirements
   re-run everything (`--fresh` forces that). An audit has no
   check and writes no `code:` line.
-- `failed`: a `fail` line with no `## Owner` line, or `status: error`.
+- `failed`: a `fail` line with no `## Owner` line about that failure, or `status: error`.
 - `missing` also when the file does not count (`acceptanceProblem`: a usage
   limit, `status: retry`, a bad line).
 

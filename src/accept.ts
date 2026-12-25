@@ -107,7 +107,12 @@ function sectionLines(ls: string[], title: RegExp): string[] {
 /** One result: `- A1 | pass | <scenario name> | <what the reviewer saw> (<picture>)` */
 export type AcceptResult = { id: string; verdict: AcceptVerdict; name: string; saw: string; picture: string };
 /** One owner line: `- A2: accepted 2026-12-09 Mohamed: past dates are for back-office entry` */
-export type AcceptOwner = { id: string; text: string };
+export type AcceptOwner = {
+  id: string;
+  text: string;
+  /** the failure the owner was shown (acceptFailure), from `## Accepted failures`; unset = a file from before that section */
+  seen?: string;
+};
 /**
  * What a verdict was judged on: `- A1 | <scenario hash> | <walk print>` under `## Walks judged`
  * (acceptWalkSig). A file from before the section has none: its verdicts are judged again once.
@@ -158,6 +163,10 @@ export function acceptParse(text: string): AcceptDoc {
     const m = OWNER_RE.exec(l);
     if (m && (m[2] as string) !== '') owner.push({ id: m[1] as string, text: m[2] as string });
   }
+  for (const l of sectionLines(ls, /^Accepted failures$/i)) {
+    const m = /^-[ \t]+(A[0-9]+)[ \t]*\|[ \t]*(.*?)[ \t]*$/.exec(l);
+    for (const o of owner) if (m && o.id === m[1]) o.seen = m[2] as string;
+  }
   const walks: AcceptJudgedWalk[] = [];
   for (const l of sectionLines(ls, /^Walks judged$/i)) {
     const m = /^-[ \t]+(A[0-9]+)[ \t]*\|[ \t]*([0-9a-f]+)[ \t]*\|[ \t]*([0-9a-f]{64})[ \t]*$/.exec(l);
@@ -171,6 +180,13 @@ export function acceptParse(text: string): AcceptDoc {
     reqs.push({ id: f[1] as string, state: f[2] as AcceptReqState, by, text: f[4] as string });
   }
   return { header, results, owner, walks, reqs, bad };
+}
+
+/** a failure in words: its scenario and what was seen, without the picture. An owner's yes is for exactly this one. */
+export const acceptFailure = (r: Pick<AcceptResult, 'name' | 'saw'>): string => `${acceptCell(r.name)} | ${acceptCell(r.saw).replace(/[ \t]*\([^()\s]+\.png\)$/i, '')}`.trimEnd();
+/** The fail lines the owner accepted, id → their word: THE answer to "does this failure still count". A failure in other words is another one. */
+export function acceptOverruled(d: Pick<AcceptDoc, 'results' | 'owner'>): Map<string, string> {
+  return new Map(d.owner.filter((o) => d.results.some((r) => r.id === o.id && r.verdict === 'fail' && (o.seen === undefined || o.seen === acceptFailure(r)))).map((o) => [o.id, o.text]));
 }
 
 /** the result line, as written */
@@ -270,10 +286,12 @@ export function acceptText(w: AcceptWrite): string {
         (w.status === 'retry' ? `\n\nSome scenarios wait for their retry: \`gsdt-accept run ${w.n}\` walks and judges them.` : '');
   const res = w.results.length > 0 ? w.results.map(acceptResultLine).join('\n') : 'None.';
   const own = w.owner.length > 0 ? w.owner.map((o) => `- ${o.id}: ${acceptCell(o.text)}`).join('\n') : 'None.';
+  const seen = w.owner.filter((o) => o.seen !== undefined);
+  const acc = seen.length > 0 ? `\n## Accepted failures\n\nWhat each line under ## Owner is about. Judged again with other words, it is another failure, and the\nowner is asked again.\n\n${seen.map((o) => `- ${o.id} | ${o.seen}`).join('\n')}\n` : '';
   const wk = w.status !== 'error' && (w.walks ?? []).length > 0
     ? `\n## Walks judged\n\nWhat each verdict was judged on: the scenario and the print of its walk (the steps, where it\nstopped, each picture's content). A later walk with the same print keeps the verdict.\n\n${(w.walks as AcceptJudgedWalk[]).map((x) => `- ${x.id} | ${x.scen} | ${x.sig}`).join('\n')}\n`
     : '';
-  return `${h.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n# Phase ${w.n} owner test\n\n${intro}\n\n## Results\n\n${res}\n${reqSection(w)}\n## Owner\n\n${own}\n${wk}`;
+  return `${h.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n# Phase ${w.n} owner test\n\n${intro}\n\n## Results\n\n${res}\n${reqSection(w)}\n## Owner\n\n${own}\n${acc}${wk}`;
 }
 
 /** `## Requirements` of <P>-ACCEPTANCE.md ('' = none to write) */
@@ -1091,7 +1109,7 @@ export function acceptMergedFailed(checkout: string, pd: string, p: string, main
   if (acceptanceProblem(acceptFiles(pd, p).acc) !== null) return null;
   const d = acceptParse(t);
   if (d.header.get('status') === 'error') return null;
-  const over = new Set(d.owner.map((o) => o.id));
+  const over = acceptOverruled(d);
   const failed = d.results.filter((r) => r.verdict === 'fail' && !over.has(r.id));
   if (failed.length === 0) return null;
   return { ids: failed.map((r) => r.id), why: `failed: ${failed.map((r) => `${r.id} ${r.name}`).join('; ')}` };
@@ -1139,7 +1157,7 @@ export function acceptStep(checkout: string, pd: string, p: string, main: string
   // the same pictures can come from changed code: a file with a code: line is for that code only
   if (!acceptCodeSame(doc.header.get('code') ?? '', uiFm(F.check, 'code'))) return open('stale', `${name} tested older code (the UI check ran again on changed code)`);
   if ((doc.header.get('spec') ?? '') !== spec.hash) return open('stale', 'the requirements changed after the owner test');
-  const over = new Set(doc.owner.map((o) => o.id));
+  const over = acceptOverruled(doc);
   const failed = doc.results.filter((r) => r.verdict === 'fail' && !over.has(r.id));
   if (failed.length > 0) return open('failed', `failed: ${failed.map((r) => `${r.id} ${r.name}`).join('; ')}`);
   return { open: false, state: 'ok', why: '', unclear: acceptUnclear(pd, p), untested: acceptUntested(pd, p), error: false };
@@ -1164,7 +1182,7 @@ export function acceptSheetBlock(pd: string, p: string, walkDir?: string): strin
   const d = acceptParse(readText(F.acc) ?? '');
   const cap = uiFm(F.check, 'capture');
   if (cap === '' || (d.header.get('capture') ?? '') !== cap || !acceptCodeSame(d.header.get('code') ?? '', uiFm(F.check, 'code'))) return '';
-  const over = new Map(d.owner.map((o) => [o.id, o.text] as [string, string]));
+  const over = acceptOverruled(d);
   const n = (v: string): number => d.results.filter((r) => r.verdict === v).length;
   const color: Record<string, string> = { pass: '#15803d', fail: '#b91c1c', unclear: '#a16207' };
   const li = d.results.map((r) => {
@@ -1388,10 +1406,20 @@ export function acceptStage(paths: AcceptPaths, spec: AcceptSpec, capture: strin
   return { stage: 'kept', tests, walk, results: [...k.kept, ...(cannotKept as AcceptResult[])], judged: lastJudged(d) };
 }
 
-/** the owner lines of the results file there now (they hold while the scenarios do) */
+/**
+ * The owner lines of the results file there now, each with the failure it is about: they hold while the
+ * scenarios do, whatever comes between (a retry, a test that could not run). A line from before the
+ * failure was kept gets the one that stands beside it now; with none there, nobody can tell, and it goes.
+ */
 export function acceptOwnerLines(acc: string): AcceptOwner[] {
   const t = readText(acc);
-  return t === null ? [] : acceptParse(t).owner;
+  if (t === null) return [];
+  const d = acceptParse(t);
+  return d.owner.flatMap((o) => {
+    if (o.seen !== undefined) return [o];
+    const r = d.results.find((x) => x.id === o.id && x.verdict === 'fail');
+    return r === undefined ? [] : [{ ...o, seen: acceptFailure(r) }];
+  });
 }
 
 /** record status: error — never an older pass left in place; the owner lines are kept */
@@ -1676,10 +1704,7 @@ export function acceptPipeline(r: AcceptRun): AcceptOutcome {
         s.stage === 'judge-retry'
           ? s.prior.map((x) => got.find((y) => y.id === x.id) ?? x)
           : [...s.kept, ...got].sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
-      // the owner accepted the failure they were shown: judged again with other words, it is asked again
-      const shown = acceptParse(readText(P.acc) ?? '').results;
-      const other = (id: string): boolean => got.some((x) => x.id === id && x.verdict === 'fail' && shown.find((y) => y.id === id)?.saw !== x.saw);
-      const owner = r.audit ? [] : acceptOwnerLines(P.acc).filter((o) => !other(o.id));
+      const owner = r.audit ? [] : acceptOwnerLines(P.acc);
       // kept lines: the date of their judging (the file there now) and their ids
       const keptIds = s.stage === 'judge' ? s.kept.map((x) => x.id) : [];
       const prevDoc = keptIds.length > 0 ? acceptParse(readText(P.acc) ?? '') : null;

@@ -1154,7 +1154,56 @@ describe('gsdt-accept', () => {
     const m = accept(ph, ['run', '7'], { WALK_SALT: 'A2' });
     is('another failure: exit 1', m.status, 1, m.out);
     has('…it is in the file', accOf(ph), /^- A2 \| fail \| .*booked twice/m);
-    is('…and nobody accepted it', /^- A2: accepted /m.test(accOf(ph)), false);
+    has('…and nobody accepted it', accept(ph, ['status', '7']).stdout, /^state +failed/m);
+  });
+
+  // docs/plan-acceptance.md §5: the owner accepted the failure they were shown, whatever comes between
+  const YESTERDAY = JUDGE.replace('- A2 | pass | the form says the date is in the past | a2-4.png', '- A2 | fail | the visit was booked for yesterday | a2-4.png');
+  const acceptedPhase = (): Acc => {
+    const ph = accPhase();
+    write(path.join(ph.dir, 'judge.md'), YESTERDAY);
+    is('a fail', accept(ph, ['run', '7']).status, 1);
+    is('accepted', accept(ph, ['overrule', '7', 'A2', '--by', 'Mohamed: fine for walk-ins']).status, 0);
+    has('ok', accept(ph, ['status', '7']).stdout, /^state +ok$/m);
+    return ph;
+  };
+  const newCheck = (ph: Acc, capture: string): void => write(path.join(ph.pd, '07-UI-CHECK.md'), `---\nstatus: passed\ncapture: ${capture}\n---\n\n## Shots\n\n- /visits | 375 | visits-375-aaaaaa.png\n`);
+
+  it('an accepted failure: another one after a retry round, in the same words as the retry, is not accepted', () => {
+    const ph = acceptedPhase();
+    newCheck(ph, 'capB');
+    write(path.join(ph.dir, 'judge.md'), '## Results\n\n- A1 | pass | booked | a1-4.png\n- A2 | retry | the visit was booked twice | -\n- A3 | unclear | no text message | -\n\n## Retry\n\n### A2: A date in the past is refused\nreq: "A visit can be booked for today or later."\nstart: /visits\n- click: New visit\n- fill: Day = yesterday\n- click: Save\n- see: The date is in the past\n');
+    write(path.join(ph.dir, 'judge2.md'), '## Results\n\n- A2 | fail | the visit was booked twice | a2-4.png\n');
+    const r = accept(ph, ['run', '7'], { WALK_SALT: 'A2' });
+    is('exit 1', r.status, 1, r.out);
+    hasnt('…not said to be accepted', r.stdout, 'accepted by the owner');
+    has('…the step is open', accept(ph, ['status', '7']).stdout, /^state +failed/m);
+    // the owner looks at this one too: their new word takes the place of the old one
+    is('accepted in its turn', accept(ph, ['overrule', '7', 'A2', '--by', 'Mohamed: known, comes later']).status, 0);
+    has('…ok', accept(ph, ['status', '7']).stdout, /^state +ok$/m);
+    is('…one owner line', (accOf(ph).match(/^- A2: accepted /gm) ?? []).length, 1);
+    fails('the same one twice', accept(ph, ['overrule', '7', 'A2', '--by', 'Mohamed: again']));
+  });
+
+  for (const old of [false, true]) it(`an accepted failure outlives a test that could not run${old ? ' (a file from before the failure was kept with the word)' : ''}`, () => {
+    const ph = acceptedPhase();
+    const acc = path.join(ph.pd, '07-ACCEPTANCE.md');
+    if (old) {
+      write(acc, accOf(ph).replace(/\n## Accepted failures\n[\s\S]*?(?=\n## |$)/, ''));
+      hasnt('no such section', accOf(ph), '## Accepted failures');
+      has('it still counts', accept(ph, ['status', '7']).stdout, /^state +ok$/m);
+    }
+    newCheck(ph, 'capB');
+    is('the reviewer is at its limit: exit 3', accept(ph, ['run', '7'], { WALK_SALT: 'A2', ACCEPT_MODE: 'limit' }).status, 3);
+    has('…error', accOf(ph), /^status: error$/m);
+    const r = accept(ph, ['run', '7'], { WALK_SALT: 'A2' });
+    is('the same failure again: exit 0', r.status, 0, r.out);
+    has('…still accepted', accept(ph, ['status', '7']).stdout, /^state +ok$/m);
+    newCheck(ph, 'capC');
+    is('the limit once more', accept(ph, ['run', '7'], { WALK_SALT: 'A1,A2', ACCEPT_MODE: 'limit' }).status, 3);
+    write(path.join(ph.dir, 'judge.md'), YESTERDAY.replace('booked for yesterday', 'booked twice'));
+    is('another failure after it: exit 1', accept(ph, ['run', '7'], { WALK_SALT: 'A1,A2' }).status, 1);
+    has('…open', accept(ph, ['status', '7']).stdout, /^state +failed/m);
   });
 
   it('the retry round: new steps walked and judged once more; a second miss is unclear', () => {

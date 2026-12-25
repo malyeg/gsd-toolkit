@@ -1,7 +1,7 @@
 // The proofs of a phase (docs/plan-proof-before-merge.md, part 2). `phaseProof` is THE answer to "what did this
 // phase prove, and what not": `gsdt-list <N>` (proofView), the saved page <P>-PROOF.md (proofPage) and the finish's
 // short form (proofShort) print it and never look for themselves. It only tells; nothing here stops a finish.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { acceptParse, acceptFiles, acceptReqIdsIn, acceptReqs, acceptSpec, acceptStep } from './accept.ts';
@@ -449,11 +449,16 @@ export function shownCommand(main: string, command: string): string {
 export function unpublished(checkout: string, pd: string): string {
   const s = git(checkout, ['status', '--porcelain', '--', '.planning']);
   if (s.status !== 0 || s.stdout !== '') return 'the worktree has uncommitted changes in .planning/';
-  // a link would put what it leads to on the page, also something git ignores
-  if (/^120000 /m.test(git(checkout, ['ls-files', '-s', '--', relUnder(checkout, pd)]).stdout)) return 'a file of the phase folder is a symbolic link';
-  // an ignored file is not in the status above, and the page would tell what it says
-  const own = phaseFileNames(pd).filter((x) => x.endsWith('.md')).map((x) => `${relUnder(checkout, pd)}/${x}`);
-  if (own.length > 0 && git(checkout, ['ls-files', '--others', '--ignored', '--exclude-standard', '--', ...own]).stdout !== '') return 'git ignores a file of the phase folder';
+  // a link would put what it leads to on the page: looked for on the disk, for git does not list one it ignores
+  const rel = relUnder(checkout, pd), roadmap = '.planning/ROADMAP.md';
+  const isLink = (f: string): boolean => lstatSync(f, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+  const way = rel.split('/').map((_, i, all) => `${checkout}/${all.slice(0, i + 1).join('/')}`).find(isLink);
+  if (way !== undefined) return `${relUnder(checkout, way)} is a symbolic link`;
+  if (isLink(`${checkout}/${roadmap}`)) return `${roadmap} is a symbolic link`;
+  if (readdirSync(pd).some((x) => isLink(`${pd}/${x}`)) || /^120000 /m.test(git(checkout, ['ls-files', '-s', '--', rel]).stdout)) return 'a file of the phase folder is a symbolic link';
+  // an ignored file is not in the status above, and the page would tell what it says. On a Mac 01-FINDINGS.MD is 01-FINDINGS.md too
+  const own = [...phaseFileNames(pd).filter((x) => /\.md$/i.test(x)).map((x) => `${rel}/${x}`), ...(isFile(`${checkout}/${roadmap}`) ? [roadmap] : [])];
+  if (own.length > 0 && git(checkout, ['ls-files', '--others', '--ignored', '--exclude-standard', '--', ...own]).stdout !== '') return 'git ignores a file that the page is made from';
   return git(checkout, ['ls-tree', '-r', '--name-only', 'HEAD', '--', relUnder(checkout, pd)]).stdout === '' ? 'the phase folder is not in git' : '';
 }
 
