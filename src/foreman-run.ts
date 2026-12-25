@@ -18,7 +18,7 @@ import { reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
-import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
+import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
 import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
@@ -198,7 +198,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
       const again = sets(dir).filter((s) => s.step === `stuck-${step}`).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a !== null && a.choice !== 2 ? [a.at] : []; }).sort().at(-1) ?? '';
       const over = overOf(step === 'approve' ? 'reqs_approved' : 'screens_approved');
       const look = step === 'ui-approve' || step === 'approve' ? openSet(dir, step, aboutHash(pd, over)) : null, looked = look === null ? null : (answersOf(look)?.[0] ?? null);
-      const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again);
+      const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again && (looked === null || r.started > looked.at)); // each word of the owner about the screens is new work
       let same = 0;
       for (const r of recs) same = r.moved ? 0 : same + 1;
       // what gsdt-reqs approve would refuse goes to a job, before the owner is asked
@@ -239,6 +239,21 @@ export async function runForeman(o: RunAsk): Promise<number> {
         if (looked !== null) halt(`your yes to the ${step === 'approve' ? 'requirements' : 'screens'} could not be written down`); // recordYes has said why, or took it
         if (!(await owner(look ?? (step === 'approve' ? askReqs(over) : askScreens(over))))) return 3;
         continue;
+      }
+      if (d.do === 'mend' && look !== null && looked !== null) {
+        // The owner's words name a finding that stands as left on their word. Code cannot tell "mend it" from "it is fine", so they
+        // are asked; the answer goes the way of every other one about a finding: recordLeaves, and the next jobs hear only it.
+        const next = leftNamed(pd, p, looked.words).map((f) => ({ f, step: `job-${looked.id}-left-${f.key.replace(/[^\w.]+/g, '_')}` })).find((x) => !sets(dir).some((s) => s.step === x.step));
+        if (next !== undefined) {
+          save(next.step, [{ text: `You said about the screens: "${looked.words}"\nThat names ${next.f.key}, and you left it as it is before. What holds now?`, options: [{ label: 'Mend it after all', effect: 'your "leave it" goes away, and a job does what you said' }, { label: 'Leave it as it is', effect: 'your word stays; the rest of what you said is done', records: `leave:${next.f.key}` }], recommended: 1, shows: next.f.text }], [`${next.f.file}#${next.f.key}`]);
+          continue; // asked above, with the questions of the jobs
+        }
+        const last = recs.at(-1);
+        if (last !== undefined && last.kind === 'mend' && last.result === 'moved_on' && !last.moved) {
+          closeSet(dir, look.id, 'the job found nothing to change');
+          if (!(await owner(askScreens(over, `You said: "${looked.words}". The job changed nothing: ${last.said}`)))) return 3;
+          continue;
+        }
       }
       if (d.do === 'review') {
         await reviewJob(env, secrets, step, f.stdout);
@@ -406,7 +421,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
   }
 
   /** The question about the screens: with the pictures, and what was found and put off. */
-  function askScreens(over: string[]): QuestionSet {
+  function askScreens(over: string[], before = ''): QuestionSet {
     noLinks();
     const [cmd, args] = selfArgv('ui', ['sheet', n]);
     const r = spawnSyncX(cmd, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
@@ -414,7 +429,7 @@ export async function runForeman(o: RunAsk): Promise<number> {
     if (r.status !== 0 || sheet === '') halt(`the pictures of the screens cannot be shown: ${chomp(r.stderr)}`);
     const yours = ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap(leftIn);
     const left = leftWords(putOffItems(pd, p), yours);
-    return save('ui-approve', [{ text: `The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${sheet}${left === '' ? '' : `\n${left}`}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
+    return save('ui-approve', [{ text: `${before === '' ? '' : `${before}\n\n`}The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${sheet}${left === '' ? '' : `\n${left}`}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
   }
   /** the sheet that gsdt-ui sheet showed last, with its reviews */
   function shownNow(): string {

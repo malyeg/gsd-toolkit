@@ -848,6 +848,71 @@ it('leave it: from the question to the written line and the next job, nothing st
   assert.match(r.out, /The screens of phase 1 are built and checked[\s\S]*Left as it is, on your word:\n\s+- UX-1: there is no date column/);
 });
 
+/** the audit's UX-1 left as it is, everything checked: the id of the question about the screens */
+async function askedScreens(w: World): Promise<string> {
+  await w.run('answer', await askedLeave(w), '1');
+  w.ways({ ui: w.does('mends', "fs.writeFileSync(f('UI-LOOK.md'),fs.readFileSync(f('UI-LOOK.md'),'utf8').replace(/bad — too small/,'fixed — it is bigger now'));done()") });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /Left as it is, on your word:\n\s+- UX-1/, r.out + r.err);
+  return ID.exec(r.out)?.[1] ?? '';
+}
+const lastAsk = (w: World): string => w.calls().filter((c) => c.kind !== 'probe').at(-1)?.ask ?? '';
+
+it('the screens: words that name a finding left before: the owner is asked about its line, and "mend it" takes it out', async (w) => {
+  await w.run('answer', await askedScreens(w), 'Not yet. ux-1: mend it after all, and make the title bigger');
+  const jobs = w.calls().length;
+  const r = await w.run('1', '--no-wait'), id = ID.exec(r.out)?.[1] ?? '';
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /make the title bigger[\s\S]*UX-1[\s\S]*Mend it after all[\s\S]*Leave it as it is/);
+  assert.match(r.out, new RegExp(`as it is written:[\\s\\S]*${DATE}`));
+  assert.equal(w.calls().slice(jobs).filter((c) => c.kind !== 'probe').length, 0, 'no job before the owner has settled it');
+  assert.equal(ownersOf(w, AUDIT).length, 1);
+  await w.run('answer', id, '1');
+  w.ways({ mend: 'nothing!', ux: 'nothing!', ui: 'nothing!' });
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /written down: that UX-1 .*is mended after all/, two.out + two.err);
+  assert.equal(has(w, AUDIT), audit(DATE), 'the row is open again');
+  assert.match(lastAsk(w), /make the title bigger/, 'all that the owner said goes to the job');
+  assert.match(lastAsk(w), /Mend it after all/);
+  assert.doesNotMatch(lastAsk(w), /May it stay\?/, 'the older word is not told any more');
+});
+
+it('the screens: a finding that was left is named, and stays left: the line stands, the job gets the words', async (w) => {
+  await w.run('answer', await askedScreens(w), 'UX-1 is fine. The title is too small');
+  const r = await w.run('1', '--no-wait'), id = ID.exec(r.out)?.[1] ?? '';
+  assert.match(r.out, /UX-1 is fine[\s\S]*Leave it as it is/);
+  assert.equal(kinds(w).filter((k) => k === 'mend').length, 0);
+  await w.run('answer', id, '2');
+  w.ways({ mend: w.does('title', "fs.writeFileSync('title.txt','x');git('add .');git('commit -qm title')") });
+  await w.run('1', '--no-wait');
+  assert.equal(ownersOf(w, AUDIT).length, 1);
+  assert.match(w.calls().find((c) => c.kind === 'mend')?.ask ?? '', /What the owner said is wrong with them: UX-1 is fine\. The title is too small/);
+});
+
+it('the screens: the job that mends may ask about a finding that was left', async (w) => {
+  await w.run('answer', await askedScreens(w), 'I am not sure any more about the date');
+  w.ways({ mend: w.does('ask', asks(leave('UX-1', 'Shall the date stay out?'))) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /mend: question/);
+  assert.match(r.out, /Shall the date stay out\?/);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '2');
+  w.ways({ mend: 'nothing!', ux: 'nothing!', ui: 'nothing!' });
+  assert.match((await w.run('1', '--no-wait')).out, /written down: that UX-1 .*is mended after all/);
+});
+
+it('the screens: a mend that finds nothing to change asks the owner again and says so, instead of three tries', async (w) => {
+  shown(w);
+  const id = ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '';
+  await w.run('answer', id, 'is the title big enough?');
+  w.ways({ mend: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(kinds(w).filter((k) => k === 'mend').length, 1);
+  assert.match(r.out, /changed nothing[\s\S]*all good[\s\S]*The screens of phase 1 are built and checked|The screens of phase 1 are built and checked[\s\S]*changed nothing[\s\S]*all good/);
+  assert.notEqual(ID.exec(r.out)?.[1], id);
+});
+
 it('leave it: another finding under the same number, before the line is written: nothing is written, the owner hears it', async (w) => {
   const id = await askedLeave(w);
   await w.run('answer', id, '1');

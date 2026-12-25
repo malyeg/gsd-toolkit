@@ -73,7 +73,7 @@ export function recordOf(records: string | undefined): Rec | null {
   if (id !== undefined) return { steps: ['acceptance', 'verify-work'], cmd: 'accept', args: (n, by) => ['overrule', n, id, '--by', by], files: ['ACCEPTANCE.md'], over: ['ACCEPTANCE-TESTS.md', 'UI-CHECK.md', `ACCEPTANCE.md#${id}`], says: `that you accept the failed line ${id} of the owner test as it is` };
   // the files it is about: overAsks (src/foreman-run.ts), with the finding itself
   const key = leaveKey(records), code = /^(CR|BL|WR|IN)-/.test(key);
-  if (key !== '') return { steps: code ? ['code-review', 'gaps', 'verifier', 'execute', 'verify-work'] : ['ui-look', 'ux-audit', 'design-validate'], cmd: null, args: () => [], files: [], over: [], says: `that ${key} of the ${code ? 'code review' : 'look at the screens'} stays as it is` };
+  if (key !== '') return { steps: code ? ['code-review', 'gaps', 'verifier', 'execute', 'verify-work'] : ['ui-look', 'ux-audit', 'design-validate', 'ui-approve' /* the job that mends what the owner said there */], cmd: null, args: () => [], files: [], over: [], says: `that ${key} of the ${code ? 'code review' : 'look at the screens'} stays as it is` };
   return records === undefined ? null : (RECORDS[records] ?? null);
 }
 /** what a job may ask for: never the yes to the screens, that question is the foreman's own */

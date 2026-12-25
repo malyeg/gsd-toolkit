@@ -156,6 +156,14 @@ export function leftIn(file: string): string[] {
   const t = lf(raw(file)), ls = t.split('\n');
   return /-UI-LOOK\.md$/i.test(file) ? badOf(t).filter((x) => ownersWord(x.text)).map((x) => ls[x.at] as string) : exceptionRows(t);
 }
+/** The findings of the reviews of the screens that stand as left and whose number is in these words. */
+export function leftNamed(pd: string, p: string, words: string): Finding[] {
+  return ['UI-LOOK', 'UX-AUDIT'].flatMap((x) => {
+    const file = `${pd}/${p}-${x}.md`, t = lf(raw(file));
+    const keys = x === 'UI-LOOK' ? badOf(t).filter((y) => ownersWord(y.text)).map(keyOf) : exceptionRows(t).map((l) => cellsOf(l)[0] as string);
+    return keys.filter((k) => new RegExp(`(?<![\\w-])${k.split(' ')[0]}(?![\\w-])`, 'i').test(words)).flatMap((k) => { const f = findingOf(path.basename(file), t, k); return typeof f === 'string' ? [] : [f]; });
+  });
+}
 /** Writes the owner's word where the readers expect it: in the row, in the line, or under this review in <P>-FINDINGS.md. */
 export const leaveIt = (pd: string, p: string, f: Finding, answer: { id: string; words: string }, note?: Note): Written | null => set(pd, p, f, answer, note);
 /** The last word was to mend it: the finding is open again. Older blocks of <P>-FINDINGS.md stay as they are. */
