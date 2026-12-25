@@ -340,6 +340,15 @@ test('gsdt-ui look and approve', () => {
       fileHas('…a new template, without it', LOOK, /^- Q1: \n {2}asks \(C2\): clipped total/m);
       fileHas('…and with the other answers', LOOK, /^- R1: \n {2}was: ok — R1 looks right in the picture$/m);
     }
+    // a space too many after the width of the question: it is still this picture's question, for the state and for the template
+    const spaced = kept[0].replace(/^(- )?(Q1 \| \S+ \| \d+)( \| .*)possible clipped text/m, '$1$2 $3clipped total');
+    ok('the check has a question with a space more', / \d+ {2}\| C2 \| clipped total/.test(spaced));
+    w(check, spaced);
+    w(LOOK, kept[1].replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture').replace(/^- Q1: \n( {2}was: .*\n)?/m, '- Q1: bad — cut off; owner: Sam: leave it\n'));
+    statusR();
+    has('the owner\'s word on another question, a space after its width → stale', OUT.v, 'look        stale');
+    g('gsdt-ui', ['look', '5'], R);
+    fileHas('…and the new template asks that question', LOOK, /^- Q1: \n {2}asks \(C2\): clipped total/m);
     w(check, kept[0]);
     w(LOOK, kept[1]);
   }

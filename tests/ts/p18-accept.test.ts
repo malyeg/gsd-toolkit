@@ -1183,6 +1183,17 @@ test('acceptReqs: ids the text has, else its numbered lines (the Requirements se
   assert.deepEqual(acceptReqIdsIn('"R10 is late"', ['R1']), [], 'whole words only');
 });
 
+test('acceptReqs: an example in code gives no requirement and ends no section', () => {
+  const two = [{ id: 'R1', text: 'Export the invoice.' }, { id: 'R2', text: 'Preserve the payment status.' }];
+  const asks = '1. Export the invoice.\n2. Preserve the payment status.\n';
+  for (const code of ['```text\n# Example invoice\nINV-42: Paid\n```\n', '```text\nINV-42: Paid\n```\n', '        INV-42: Paid\n', '~~~\n1. not asked\n~~~\n']) {
+    assert.deepEqual(acceptReqs(roadmapPhaseSection(`### Phase 1: Invoice export\n\n${asks}\n${code}\n### Phase 2: Next\n\n1. later\n`, '1')), two, code);
+    assert.deepEqual(acceptReqs(`# SPEC\n\n## Requirements\n\n${code}\n${asks}\n## Notes\n\n1. a note\n`), two, `SPEC: ${code}`);
+  }
+  assert.deepEqual(acceptReqs('## Requirements\n\n1. Export the invoice.\n\n```md\n## Example\n```\n\n2. Preserve the payment status.\n'), two, 'a heading in code');
+  assert.deepEqual(acceptReqs('## Requirements\n\n```\nREQ-01: all of them stand in code\n```\n').map((q) => q.id), ['REQ-01'], 'with nothing else, what is in code counts as before');
+});
+
 test('acceptReqGaps and acceptReqRecord: every id named, and the four states', () => {
   const reqs = [{ id: 'R1', text: 'one' }, { id: 'R2', text: 'two' }, { id: 'R3', text: 'three' }, { id: 'R4', text: 'four' }];
   const t = acceptScenariosParse('## Scenarios\n\n### A1: a\nreq: R1 "one"\nstart: /a\n- see: x\n\n### A2: b\nreq: R1, R2 "one and two"\nstart: /a\n- see: y\n\n## Cannot test on a screen\n\n- R3 "three" — an email\n');

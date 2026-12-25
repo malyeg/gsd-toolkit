@@ -45,6 +45,7 @@ import {
   uiLayoutState,
   uiLayoutTemplate,
   uiLookLast,
+  awkEq,
   uiLookReused,
   uiQuestions,
   uiLookKeys,
@@ -811,7 +812,7 @@ function run(argv: string[]): number {
     const asked = (key: string, w: string): string => {
       let o = '';
       for (const q of questions) {
-        if (q.page !== key || q.w !== w) continue;
+        if (!awkEq(q.page, key) || !awkEq(q.w, w)) continue;
         o += `- ${q.id}: \n`;
         const w0 = was(`${key}|${w}|${q.id}`, q.asks);
         if (w0 !== '') o += `  was: ${w0}\n`;

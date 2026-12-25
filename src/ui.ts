@@ -113,7 +113,7 @@ function globDir(dir: string): string[] {
   }
 }
 /** awk's `a == b`: numeric when both look like numbers, else string */
-function awkEq(a: string, b: string): boolean {
+export function awkEq(a: string, b: string): boolean {
   const num = /^[ \t]*[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?[ \t]*$/;
   if (num.test(a) && num.test(b)) return Number(a) === Number(b);
   return a === b;
@@ -822,7 +822,8 @@ export function uiLookKeys(checkout: string, pdir: string, p: string): string[] 
   return out;
 }
 
-/** The questions of a check as `gsdt-ui look` writes them under their line: `asks (C2): …` */
+/** The questions of a check as `gsdt-ui look` writes them under their line: `asks (C2): …`. Which picture one is about: compare
+    page and width with awkEq, as uiLookKeys does, or a line that has to be answered finds no question. */
 export const uiQuestions = (check: string): { page: string; w: string; id: string; asks: string }[] => uiCheckList(check, 'Questions').map((l) => {
   const q = l.split(' | ');
   // `IFS=$'\t' read -r q qc qt`: tabs collapse, the last name keeps the rest
@@ -840,7 +841,7 @@ export const uiQuestions = (check: string): { page: string; w: string; id: strin
     An older answer above a newer one says nothing any more. */
 export function uiLookReused(check: string, look: string): boolean {
   const now = uiQuestions(check);
-  return uiLookLast(readText(look) ?? '').some((x) => x.verdict === 'bad' && ownersWord(x.text) && now.some((q) => q.page === x.page && q.w === x.w && q.id === x.id && q.asks.trim() !== x.asks));
+  return uiLookLast(readText(look) ?? '').some((x) => x.verdict === 'bad' && ownersWord(x.text) && now.some((q) => awkEq(q.page, x.page) && awkEq(q.w, x.w) && q.id === x.id && q.asks.trim() !== x.asks));
 }
 
 /** `page` '' = it stands under no picture; `asks` = the question of the check that stands under it; `at` = its place in the lines of the text; `was` = an answer from before, kept under the line */

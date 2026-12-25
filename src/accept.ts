@@ -475,13 +475,12 @@ const reqText = (t: string): string => {
  *  2. else the numbered lines (`1. …`, at the outer level), numbered R1, R2, … in file order — in a
  *     SPEC those are its numbered requirements, in a roadmap section the success criteria;
  *  3. else the outer bullet lines (`- …`, `- [ ] …`), numbered the same way.
+ * An example in code is no requirement and no heading; only a text with nothing else is read with its code.
  * [] = none found: the owner test then counts result lines, as before the ids.
  */
 export function acceptReqs(text: string): AcceptReq[] {
-  const all = lf(text).split('\n');
-  let scope = all;
+  const whole = lf(text).split('\n'), { code } = codeLines(whole), all = whole.filter((_, i) => code[i] !== true);
   const sec = sectionLines(all, /^requirements\b/i);
-  if (sec.length > 0) scope = sec;
   const pick = (ls: string[]): AcceptReq[] => {
     const ids = ls.map((l) => REQ_ID_LINE.exec(l)).filter((m): m is RegExpExecArray => m !== null).map((m) => ({ id: m[1] as string, text: reqText(m[2] as string) }));
     if (ids.length > 0 && new Set(ids.map((x) => x.id)).size === ids.length) return ids;
@@ -493,8 +492,11 @@ export function acceptReqs(text: string): AcceptReq[] {
     }
     return [];
   };
-  const got = pick(scope);
-  return got.length > 0 || scope === all ? got : pick(all);
+  for (const ls of [sec, all, whole]) {
+    const got = pick(ls);
+    if (got.length > 0) return got;
+  }
+  return [];
 }
 
 /** the requirement ids a `req:` value or a "cannot test" line names (whole words, of the ids given) */
