@@ -1,7 +1,7 @@
 // The proofs of a phase (docs/plan-proof-before-merge.md, part 2): what a review found, the answers of
 // <P>-FINDINGS.md, and phaseProof, the one answer behind `gsdt-list <N>`, the saved page and the finish's words.
 import assert from 'node:assert/strict';
-import { isFile } from '../../src/common.ts';
+import { codeLines, isFile } from '../../src/common.ts';
 import { chmodSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 
 import path from 'node:path';
@@ -548,6 +548,35 @@ test('a phase with no SPEC: a box in the words of a criterion is no tick, and an
   write(path.join(f.w, '.planning/ROADMAP.md'), roadmap('x'));
   commitAll(f.w, 'the other prefix');
   assert.equal(r1(), 'no proof');
+});
+
+test('a phase with no SPEC: nothing inside code is a tick, a heading or a plan line', (t) => {
+  const roadmap = (line: string, pad = '  '): string => `# Roadmap\n\n\`\`\`md\n### Phase 1: only an example\n\`\`\`\n\n- [ ] **Phase 1: Catalog**\n\n### Phase 1: Catalog\n\n**Success Criteria**:\n1. Export exactly this\n\n${pad}\`\`\`md\n${pad}# Open\n# Items\n${pad}${line}\n${pad}\`\`\`\n\n- [ ] 01-01-PLAN.md\n`;
+  const f = whole(t, { [`${pd}/01-SPEC.md`]: null, '.planning/ROADMAP.md': roadmap('- [ ] Invoice', ''), [`${pd}/01-VERIFICATION.md`]: FULL[`${pd}/01-VERIFICATION.md`]!.replace('CAT-01', 'R1') });
+  f.answer();
+  const r1 = (): string | undefined => f.json().asked.find((a) => a.id === 'R1')?.state;
+  const now = (r: string): string | undefined => { write(path.join(f.w, '.planning/ROADMAP.md'), r); return r1(); };
+  assert.equal(r1(), 'proved');
+  assert.equal(now(roadmap('- [ ] Invoice', '').replace('- [ ] 01-01', '- [x] 01-01').replace('- [ ] **Phase', '- [x] **Phase')), 'proved', 'a real tick');
+  assert.equal(now(roadmap('- [x] Invoice', '')), 'no proof');
+  assert.equal(now(roadmap('see 01-01-PLAN.md', '')), 'no proof');
+  assert.equal(now(roadmap('Status: open', '')), 'no proof');
+});
+
+test('a tick in an example of a list, in an indented one, and in one that nothing closes', () => {
+  const ls = (t: string): boolean[] => { const ls = t.split('\n'), r = codeLines(ls); return ls.map((_, i) => r.code[i] === true || (r.open >= 0 && i >= r.open)); };
+  const at = (t: string): boolean => ls(t)[t.split('\n').findIndex((l) => l.includes('[x]'))] === true;
+  for (const [t, code] of [
+    ['- [x] a', false], ['1. a\n   - [x] b', false], ['1. a\n    - [x] b', false], ['- a\n    - [x] b', false], ['- a\n\n  - b\n\n    - [x] c', false],
+    ['10. a\n\n    ```\n    - [x] b\n    ```', true], ['1. a\n\n        - [x] b', true], ['a\n\n    - [x] b', true], ['a\n\n\t- [x] b', true],
+    ['```\n- [x] b\n```', true], ['```\na\n```\n- [x] b', false], ['1. a\n   ```\n   b\n- [x] c', false], ['~~~\n```\n- [x] b\n~~~', true], ['```\n- [x] b', true], ['``` a`b\n- [x] b', false],
+  ] as const) assert.equal(at(t), code, JSON.stringify(t));
+});
+
+test('a code review with a fence\'s signs as text: the example under it is no finding of the page', (t) => {
+  const f = whole(t, { [`${pd}/01-REVIEW.md`]: code({ status: 'issues_found', total: 1, body: '### WR-01: No bound\n\nIt writes\n\n    ```\n\nand then\n\n```md\n### WR-02: Example\n```\n' }) });
+  f.answer();
+  assert.deepEqual(f.json().problems, []);
 });
 
 test('an example number too big to count is no number: the page is made, and nothing else is proved by it', { timeout: 60_000 }, (t) => {

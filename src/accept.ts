@@ -15,7 +15,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { acceptanceProblem, commandOnPath, confGet, findMain, GAP_USAGE_LIMIT_RE, isDir, isFile, lf, phaseDir } from './common.ts';
+import { acceptanceProblem, codeLines, commandOnPath, confGet, findMain, GAP_USAGE_LIMIT_RE, isDir, isFile, lf, phaseDir } from './common.ts';
 import { judgeBrief, sendBack, testsBrief } from './accept-text.ts';
 import { domainToday } from './domain.ts';
 import { PERSONAS_FILE, personasState } from './personas.ts';
@@ -402,13 +402,13 @@ const normN = (s: string): string =>
     .map((x) => String(parseInt(x, 10)))
     .join('.');
 
-/** The phase's section of a roadmap: its heading to the next heading of the same or a higher level, plan lines left out. */
+/** The phase's section of a roadmap: its heading to the next heading of the same or a higher level, plan lines left out. In a piece of code there is none of them. */
 export function roadmapPhaseSection(roadmap: string, n: string): string {
-  const ls = lf(roadmap).split('\n');
+  const ls = lf(roadmap).split('\n'), { code } = codeLines(ls);
   let start = -1;
   let level = 0;
   for (let i = 0; i < ls.length; i++) {
-    const m = /^(#{2,4}) Phase ([0-9]+(?:\.[0-9]+)?):/.exec(ls[i] as string);
+    const m = code[i] === true ? null : /^(#{2,4}) Phase ([0-9]+(?:\.[0-9]+)?):/.exec(ls[i] as string);
     if (m && normN(m[2] as string) === normN(n)) {
       start = i;
       level = (m[1] as string).length;
@@ -419,6 +419,10 @@ export function roadmapPhaseSection(roadmap: string, n: string): string {
   const out: string[] = [ls[start] as string];
   for (let i = start + 1; i < ls.length; i++) {
     const l = ls[i] as string;
+    if (code[i] === true) {
+      out.push(l);
+      continue;
+    }
     const h = /^(#{1,6}) /.exec(l);
     if (h && (h[1] as string).length <= level) break;
     if (/-PLAN\.md\b/.test(l) || /^\*{0,2}Plans?\*{0,2}:/i.test(l)) continue;

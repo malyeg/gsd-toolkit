@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { acceptParse, acceptFiles, acceptReqIdsIn, acceptReqs, acceptSpec, acceptStep, roadmapPhaseSection } from './accept.ts';
 import { cleanLine } from './attention.ts';
-import { base, chomp, finishCheck, git, isFile, lf, phaseCompletionProblem, phaseFileNames, planningOnly, planReviewPast, reviewsProblem, run, uatVerdict, validationPast, validationProblem, verificationReport, workflowFlag, confGet } from './common.ts';
+import { base, chomp, codeLines, finishCheck, git, isFile, lf, phaseCompletionProblem, phaseFileNames, planningOnly, planReviewPast, reviewsProblem, run, uatVerdict, validationPast, validationProblem, verificationReport, workflowFlag, confGet } from './common.ts';
 import type { PhaseDir, Skip } from './common.ts';
 import { exampleCoverage } from './domain.ts';
 import { FINDINGS_SUFFIX, answerCommits, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
@@ -140,9 +140,11 @@ function verified(report: string, ids: string[]): Map<string, Said> {
   return out;
 }
 
-/** What a roadmap asks of the phase, without what only tells how far it is. */
-const criteria = (roadmap: string, p: string): string =>
-  roadmapPhaseSection(roadmap, p).split('\n').slice(1).filter((l) => l.trim() !== '' && !/^\*{0,2}(status|completed)\*{0,2}:/i.test(l)).map((l) => l.trimEnd().replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[xX]\](?=\s)/, '$1[ ]')).join('\n');
+/** What a roadmap asks of the phase, without what only tells how far it is. Code is asked for as it stands. */
+function criteria(roadmap: string, p: string): string {
+  const ls = roadmapPhaseSection(roadmap, p).split('\n').slice(1), { code, open } = codeLines(ls);
+  return ls.flatMap((l, i) => (code[i] === true || (open >= 0 && i >= open) ? [l] : l.trim() === '' || /^\*{0,2}(status|completed)\*{0,2}:/i.test(l) ? [] : [l.trimEnd().replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[xX]\](?=\s)/, '$1[ ]')])).join('\n');
+}
 
 export type ProofInput = {
   main: string;

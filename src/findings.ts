@@ -10,7 +10,7 @@
 // Only the block of the review's last commit counts; older blocks stay as history. Code sees the form, not the
 // truth: that "wrong" is wrong is for a person to judge, so the page shows those first.
 import { readFileSync } from 'node:fs';
-import { chomp, git, lf } from './common.ts';
+import { chomp, codeLines, git, lf } from './common.ts';
 import { answerProblem, flat, reviewRead } from './planner.ts';
 import type { Answer, Finding, OwnerWord, ReviewRead } from './planner.ts';
 
@@ -25,26 +25,14 @@ const SEVERITY: Record<string, string> = { CR: 'CRITICAL', BL: 'CRITICAL', WR: '
 const CODE_FINDING = /^#{2,5}[ \t]+\**((CR|BL|WR|IN)-\d+)\**[ \t]*[:—–-]?[ \t]*(.*)$/;
 /** the last lines of the reviewer's own template: who read what, and when */
 const FOOT = /\n+---\n+_Reviewed: [^\n]*_(?:\n+_(?:Reviewer|Depth): [^\n]*_)*\s*$/;
-/** Which lines stand in a piece of code: a # there is an example, and no heading. A fence that nothing closes is no fence. */
-function inCode(ls: string[]): boolean[] {
-  const out = ls.map(() => false);
-  for (let i = 0; i < ls.length; i++) {
-    const [, pad = '', mark = '', info = ''] = /^([ \t]*)(`{3,}|~{3,})(.*)$/.exec(ls[i] as string) ?? [];
-    if (mark === '' || (mark.startsWith('`') && info.includes('`'))) continue;
-    const end = ls.findIndex((l, k) => { const m = /^([ \t]*)(`{3,}|~{3,})[ \t]*$/.exec(l); return k > i && m !== null && m[2]?.[0] === mark[0] && (m[2] as string).length >= mark.length && (m[1] as string).length <= pad.length + 3; });
-    if (end < 0) continue;
-    out.fill(true, i, end + 1);
-    i = end;
-  }
-  return out;
-}
 /** The findings of a code review, each whole: its heading and all that stands under it. The one reader of them. */
 function codeFindings(text: string): { id: string; severity: string; title: string; whole: string }[] {
-  const ls = lf(text).split('\n'), code = inCode(ls), deep = (i: number): number => (code[i] === true ? 9 : /^#{1,6}(?=\s)/.exec(ls[i] as string)?.[0].length ?? 9);
+  const ls = lf(text).split('\n'), { code, open } = codeLines(ls), deep = (i: number): number => (code[i] === true ? 9 : /^#{1,6}(?=\s)/.exec(ls[i] as string)?.[0].length ?? 9);
   return ls.flatMap((l, i) => {
     const m = code[i] === true ? null : CODE_FINDING.exec(l);
     if (m === null) return [];
-    const end = ls.findIndex((x, k) => k > i && (deep(k) <= deep(i) || (code[k] !== true && CODE_FINDING.test(x))));
+    const next = ls.findIndex((x, k) => k > i && (deep(k) <= deep(i) || (code[k] !== true && CODE_FINDING.test(x))));
+    const end = open > i && open < next ? -1 : next; // a heading after it may be an example: nobody can say where this one ends
     const whole = ls.slice(i, end < 0 ? undefined : end).join('\n');
     return [{ id: m[1] as string, severity: SEVERITY[m[2] as string] as string, title: flat(m[3] as string), whole: (end < 0 ? whole.replace(FOOT, '') : whole).trimEnd() }];
   });
