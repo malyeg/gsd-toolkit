@@ -574,7 +574,7 @@ test('a tick in an example of a list, in an indented one, and in one that nothin
 });
 
 test('a code review with a fence\'s signs as text: the example under it is no finding of the page', (t) => {
-  const f = whole(t, { [`${pd}/01-REVIEW.md`]: code({ status: 'issues_found', total: 1, body: '### WR-01: No bound\n\nIt writes\n\n    ```\n\nand then\n\n```md\n### WR-02: Example\n```\n' }) });
+  const f = whole(t, { [`${pd}/01-REVIEW.md`]: code({ status: 'issues_found', total: 1, body: '### WR-01: No bound\n\nIt writes\n\n    ```\n\nand then\n\n```\n### WR-02: Example\n```\n' }) });
   f.answer();
   assert.deepEqual(f.json().problems, []);
 });

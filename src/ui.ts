@@ -14,7 +14,7 @@
 //    only trailing whitespace is dropped (flow-next's fm() drops all of it);
 //  - uiLookState compares answer text by BYTE length (`LC_ALL=C awk length`);
 //  - awk's `==` on two numeric-looking strings is numeric (lookKeys widths).
-import { inspectReview, reviewRequired, settledText } from './design-review.ts';
+import { inspectReview, ownersWord, reviewRequired, settledText } from './design-review.ts';
 import { putOffDigest } from './ui-loop.ts';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
@@ -836,49 +836,45 @@ export const uiQuestions = (check: string): { page: string; w: string; id: strin
   const id = take(), c = take();
   return { page: q[1] ?? '', w: q[2] ?? '', id, asks: `asks (${c}): ${rest.replace(/\t+$/, '')}` };
 });
-/** The question under the line at `at` ('' = none): the next picture may ask something else under the same number. */
-export function uiLookAsks(ls: string[], at: number): string {
-  for (let i = at + 1; /^\s+\S/.test(ls[i] ?? ''); i++) if (/^\s+asks \(/.test(ls[i] as string)) return (ls[i] as string).trim();
-  return '';
-}
-/** Does the owner's word stand on a line whose question is another one in the check now? An older answer above a newer one says nothing any more. */
+/** Does the owner's word stand on a line whose question is another one in the check now, or on one that does not say what was asked?
+    An older answer above a newer one says nothing any more. */
 export function uiLookReused(check: string, look: string): boolean {
   const now = uiQuestions(check);
-  return uiLookLast(readText(look) ?? '').some((x) => x.verdict === 'bad' && x.asks !== '' && /(?:^|;\s*)owner:[^:]*:/i.test(x.text) && now.some((q) => q.page === x.page && q.w === x.w && q.id === x.id && q.asks.trim() !== x.asks));
+  return uiLookLast(readText(look) ?? '').some((x) => x.verdict === 'bad' && ownersWord(x.text) && now.some((q) => q.page === x.page && q.w === x.w && q.id === x.id && q.asks.trim() !== x.asks));
 }
 
-/** every answered line of a look file; `at` = its place in the lines of the text */
-export function uiLookLines(t: string): { page: string; w: string; id: string; verdict: string; text: string; asks: string; at: number }[] {
-  const out: ReturnType<typeof uiLookLines> = [];
-  let page = '';
-  let w = '';
-  const all = lines(t);
+/** `page` '' = it stands under no picture; `asks` = the question of the check that stands under it; `at` = its place in the lines of the text; `was` = an answer from before, kept under the line */
+export type LookLine = { page: string; w: string; id: string; verdict: string; text: string; asks: string; at: number; was: boolean };
+/** Every answer of a look file, also those kept under a line: the one reader of its headings and lines, for all who count, write or guard them. */
+export function uiLookAll(t: string): LookLine[] {
+  const out: LookLine[] = [];
+  let page = '', w = '', id = '', asks = '';
+  const all = lines(lf(t));
   for (const [at, l] of all.entries()) {
     if (l.startsWith('## ')) {
-      page = '';
-      w = '';
-      const a = l.replace(/^[ \t\n]+/, '').replace(/[ \t\n]+$/, '').split(/[ \t\n]+/);
-      if (a.length === 4 && a[2] === 'at' && /^[0-9]+px$/.test(a[3] as string)) {
-        page = a[1] as string;
-        w = (a[3] as string).replace(/px$/, '');
-      }
+      const a = l.split(/[ \t]+/).filter((x) => x !== '');
+      [page, w, id] = a.length === 4 && a[2] === 'at' && /^[0-9]+px$/.test(a[3] as string) ? [a[1] as string, (a[3] as string).replace(/px$/, ''), ''] : ['', '', ''];
       continue;
     }
-    if (page !== '' && /^- [RQE][0-9]+:/.test(l)) {
-      const f = l.replace(/^[ \t\n]+/, '').replace(/[ \t\n]+$/, '').split(/[ \t\n]+/);
-      const id = (f[1] ?? '').replace(/:$/, '');
-      const rest = l.replace(/^- [RQE][0-9]+:[ \t]*/, '');
-      const verdict = rest.replace(/[ \t].*$/, '');
-      let text = rest.replace(/^[^ \t]+[ \t]*/, '');
-      text = text.replace(/^(—|--|-|:)[ \t]*/, '').replace(/[ \t]+$/, '');
-      if (verdict === 'ok' || verdict === 'fixed' || verdict === 'bad' || verdict === 'n/a') out.push({ page, w, id, verdict, text, asks: uiLookAsks(all, at), at });
+    const own = /^- [RQE][0-9]+:[ \t]*(.*)$/.exec(l), said = own?.[1] ?? (id === '' ? undefined : /^\s+was:[ \t]*(.*)$/.exec(l)?.[1]);
+    if (said === undefined) continue;
+    if (own !== null) {
+      id = (l.split(/[ \t]+/)[1] as string).replace(/:$/, ''); // `- R6:ok` with no space answers no R6
+      // down to the next line of the look or the next picture, whatever stands between
+      const end = all.findIndex((x, k) => k > at && /^(?:- [RQE][0-9]+:|## )/.test(x));
+      asks = all.slice(at + 1, end < 0 ? undefined : end).find((x) => /^\s*asks \(/.test(x))?.trim() ?? '';
     }
+    const verdict = said.replace(/[ \t].*$/, '');
+    const text = said.replace(/^[^ \t]+[ \t]*/, '').replace(/^(—|--|-|:)[ \t]*/, '').replace(/[ \t]+$/, '');
+    if (['ok', 'fixed', 'bad', 'n/a'].includes(verdict)) out.push({ page, w, id, verdict, text, asks, at, was: own === null });
   }
   return out;
 }
+/** every answered line of a look file; one under no picture answers nothing */
+export const uiLookLines = (t: string): LookLine[] => uiLookAll(t).filter((x) => !x.was && x.page !== '');
 
 /** the answers that count: one with a text, and of two to the same line the later one (uiLookState) */
-export const uiLookLast = (t: string): ReturnType<typeof uiLookLines> =>
+export const uiLookLast = (t: string): LookLine[] =>
   [...new Map(uiLookLines(t).filter((x) => Buffer.byteLength(x.text, 'utf8') >= 3).map((x) => [`${x.page}|${x.w}|${x.id}`, x])).values()];
 
 /** gsd_ui_look_answers — `page|width|id|verdict|text` for every answered line */

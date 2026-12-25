@@ -10,7 +10,7 @@ import { sessionsDir } from './sessions.ts';
 import { acceptParse } from './accept.ts';
 import { isFile } from './common.ts';
 import { recordOf } from './foreman.ts';
-import { findingIn, leaveOf, wordless } from './foreman-leave.ts';
+import { findingIn, leaveOf } from './foreman-leave.ts';
 import { normalizePath } from './spawn.ts';
 
 export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (recordOf in src/foreman.ts) */ records?: string };
@@ -88,8 +88,7 @@ export function aboutHash(pd: string, over?: string[], as: Record<string, string
     for (const f of files) h.update(`${f}\0`).update(createHash('sha256').update(readFileSync(path.join(root, f))).digest());
   }
   for (const n of names) {
-    const raw = readFileSync(path.join(pd, as[n] ?? n)), text = raw.toString('utf8'), bare = over === undefined ? text : wordless(n, text);
-    h.update(`${n}\0`).update(createHash('sha256').update(bare === text ? raw : bare).digest());
+    h.update(`${n}\0`).update(createHash('sha256').update(readFileSync(path.join(pd, as[n] ?? n))).digest());
   }
   return h.digest('hex');
 }
@@ -99,7 +98,23 @@ export const aboutSet = (s: Pick<QuestionSet, 'pd' | 'over'>): string => aboutHa
 export const textsOf = (over: string[] | undefined, ask: Ask[]): Record<string, string> => Object.fromEntries(ask.flatMap((q) => (q.shows === undefined || over?.[0] === undefined ? [] : [[over[0], q.shows]])));
 /** "leave it" from before the text was kept with the question: nobody could say which finding was meant */
 export const textless = (s: QuestionSet): boolean => s.questions.some((q) => leaveOf(q) !== '' && q.shows === undefined);
-const stands = (s: QuestionSet): boolean => !textless(s) && aboutSet(s) === s.about;
+/** The foreman is about to write the owner's word into this file (src/foreman-leave.ts); `half` = the new text, beside it. A question
+    about the whole file goes on holding: what it is about before and after is kept, so that nobody has to guess it from the text later. */
+export function ownEdit(dir: string, file: string, half: string): void {
+  for (const s of sets(dir)) {
+    if (s.over?.includes(file) !== true) continue;
+    const from = aboutSet(s), to = aboutHash(s.pd, s.over, { [file]: half });
+    publish(`${dir}/edits/${s.id}@${from.slice(0, 16)}-${to.slice(0, 16)}.json`, { from, to });
+  }
+}
+/** Is what this question is about still as it was at `was`, but for the foreman's own edits since? */
+export function goesOn(dir: string, s: QuestionSet, was: string = s.about, now: string = aboutSet(s)): boolean {
+  if (was === now) return true;
+  const edits = list(`${dir}/edits`).filter((x) => x.startsWith(`${s.id}@`)).flatMap((x) => readJson<{ from: string; to: string }>(`${dir}/edits/${x}`) ?? []), seen = new Set([was]);
+  for (const x of seen) for (const e of edits) if (e.from === x) seen.add(e.to); // a set takes in what is added on the way
+  return seen.has(now);
+}
+const stands = (dir: string, s: QuestionSet): boolean => !textless(s) && goesOn(dir, s);
 
 /** Written whole, only when nobody was first. */
 export function publish(file: string, data: unknown): boolean {
@@ -149,7 +164,7 @@ export const closeSet = (dir: string, id: string, why: string): boolean => publi
 export const answerOf = (dir: string, id: string): Answer | null => readJson<Answer>(`${dir}/answers/${id}.json`);
 
 /** the newest set of this step that is still about the same plans: asked once, never again */
-export const openSet = (dir: string, step: string, about: string): QuestionSet | null => sets(dir).filter((s) => s.step === step && s.about === about && closedWhy(dir, s.id) === null).at(-1) ?? null;
+export const openSet = (dir: string, step: string, about: string): QuestionSet | null => sets(dir).filter((s) => s.step === step && goesOn(dir, s, s.about, about) && closedWhy(dir, s.id) === null).at(-1) ?? null;
 
 function* all(env: NodeJS.ProcessEnv): Generator<{ dir: string; set: QuestionSet }> {
   const root = foremanRoot(env);
@@ -160,7 +175,7 @@ function* all(env: NodeJS.ProcessEnv): Generator<{ dir: string; set: QuestionSet
 export function waiting(env: NodeJS.ProcessEnv = process.env): Waiting[] {
   const out: Waiting[] = [];
   for (const { dir, set } of all(env)) {
-    if (closedWhy(dir, set.id) !== null || !stands(set)) continue;
+    if (closedWhy(dir, set.id) !== null || !stands(dir, set)) continue;
     for (const q of set.questions) if (answerOf(dir, q.id) === null) out.push({ ...q, set });
   }
   return out;
@@ -169,7 +184,7 @@ export function waiting(env: NodeJS.ProcessEnv = process.env): Waiting[] {
 /** The answers of a whole set, in order; null while one is open, or when the plans are no longer those asked about. */
 export function answersOf(set: QuestionSet, env: NodeJS.ProcessEnv = process.env): Answer[] | null {
   const dir = dirOf(set, env);
-  if (closedWhy(dir, set.id) !== null || !stands(set)) return null;
+  if (closedWhy(dir, set.id) !== null || !stands(dir, set)) return null;
   const as = set.questions.map((q) => answerOf(dir, q.id));
   return as.every((a) => a !== null) ? (as as Answer[]) : null;
 }
@@ -184,7 +199,7 @@ export function answerQuestion(id: string, input: string, from: string, env: Nod
   if (words === '') return no('the answer is empty');
   const first = answerOf(dir, id);
   if (first !== null) return no(`already answered ${first.at} (${first.from}): ${first.words}`);
-  if (!stands(set)) closeSet(dir, set.id, set.over === undefined ? 'the plans or the review changed since it was asked' : 'what it showed changed since it was asked');
+  if (!stands(dir, set)) closeSet(dir, set.id, set.over === undefined ? 'the plans or the review changed since it was asked' : 'what it showed changed since it was asked');
   const closed = closedWhy(dir, set.id);
   if (closed !== null) return no(`question ${id} is closed: ${closed}. The foreman asks again when it still needs to know`);
   const plain = (t: string): string => t.toLowerCase().replace(/[.!]+$/, '');

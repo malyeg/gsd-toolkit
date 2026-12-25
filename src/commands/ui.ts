@@ -13,7 +13,7 @@
 //  - `pages:` entries are split on commas and blanks (no globbing);
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
-import { inspectReview, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
+import { inspectReview, ownersWord, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -44,7 +44,7 @@ import {
   uiReviewProblem,
   uiLayoutState,
   uiLayoutTemplate,
-  uiLookLines,
+  uiLookLast,
   uiLookReused,
   uiQuestions,
   uiLookKeys,
@@ -791,11 +791,11 @@ function run(argv: string[]): number {
       echo(`• ${rel(LOOK_MD)} is for this capture (${cap}) — state: ${uiLookState(repoDir, PD, P)}`);
       return 0;
     }
-    const old = uiLookLines(isFile(LOOK_MD) ? readFileSync(LOOK_MD, 'utf8') : '');
-    /** the answer to the line before; under a number that asks something else now it is no answer to this */
+    const old = uiLookLast(isFile(LOOK_MD) ? readFileSync(LOOK_MD, 'utf8') : '');
+    /** the answer to the line before; under a number that asks something else now it is no answer to this, and the owner's word has to say what it was about */
     const was = (k: string, asks = ''): string => {
-      const x = old.findLast((l) => `${l.page}|${l.w}|${l.id}` === k);
-      return x === undefined || (x.asks !== '' && asks !== '' && x.asks !== asks.trim()) ? '' : `${x.verdict} — ${x.text}`;
+      const x = old.find((l) => `${l.page}|${l.w}|${l.id}` === k);
+      return x === undefined || (asks !== '' && x.asks !== asks.trim() && (x.asks !== '' || ownersWord(x.text))) ? '' : `${x.verdict} — ${x.text}`;
     };
     const shotsBase = path.basename(SHOTS_DIR);
     const rules = uiRules(repoDir);

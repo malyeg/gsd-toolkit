@@ -5,11 +5,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { chomp, git, isFile, lf } from './common.ts';
+import { ownersWord } from './design-review.ts';
 import { findingsDeclined } from './findings.ts';
 import type { Declined } from './findings.ts';
 import { ENV_SAFE_PARTS, isEnvName } from './local-files.ts';
 import { shellQuote } from './provider.ts';
-import { uiLookAsks } from './ui.ts';
+import { uiLookAll } from './ui.ts';
 
 const TEMPLATE = /\.(example|sample|template|dist)$/i;
 
@@ -234,27 +235,12 @@ export function movedRemote(top: string, own: string, base: string, mine: Set<st
 const OWNER_FILE = /(^|\/)[^/]*-(SPEC-APPROVAL|UI-AGREED|UI-APPROVAL|SCREENS)\.md$|(^|\/)STACK-CHOICE\.md$/i;
 /** files a job may write, with lines in them that are only the owner's */
 const matches = (re: RegExp) => (t: string): string[] => t.match(re) ?? [];
-/** Does this line leave a finding as it is on the owner's word? As the readers take it (settledText, findingsProblem): a bad line
-    of the look, or a row with it in the last cell. Words like "Owner: Omar" that stand elsewhere are what a screen shows. */
-const excepts = (l: string): boolean => {
-  const said = /^- [RQE]\d+:\s*bad\b\s*(?:—|--|-|:)?\s*(.*)$/.exec(l)?.[1], cells = l.split('|');
-  return said !== undefined ? /(?:^|;\s*)owner:[^:]*:/i.test(said) : cells.length === 9 && /^\s*owner:/i.test(cells[8] as string);
-};
-export const exceptionLines = (t: string): string[] => lf(t).split('\n').filter(excepts);
-/** The same of a look, each with its screen and what is asked there: moved to another one it is another line. gsdt-ui look moves an answer to a `was:`
-    under it for new pictures: that is the same line, and a job may bring it back as it was. */
-function lookLines(t: string): string[] {
-  const out = new Set<string>();
-  let place = '', id = '', asks = '';
-  const ls = lf(t).split('\n');
-  for (const [i, l] of ls.entries()) {
-    if (l.startsWith('## ')) [place, id] = [l.trim().replace(/\s+/g, ' '), ''];
-    const m = /^- ([RQE]\d+):\s*(.*)$/.exec(l), said = m?.[2] ?? /^\s+was:\s*(.*)$/.exec(l)?.[1];
-    if (m !== null) [id, asks] = [m[1] as string, uiLookAsks(ls, i)];
-    if (said !== undefined && excepts(`- ${id}: ${said}`)) out.add(`${place} | ${id} | ${asks} | ${said.trim().replace(/^(\S+)\s+(?:—|--|-|:)\s*/, '$1 ')}`);
-  }
-  return [...out];
-}
+/** The rows of a review of the screens with the owner's word in their last cell, as the readers of those files take it. Words like
+    "Owner: Omar" that stand elsewhere are what a screen shows. */
+export const exceptionRows = (t: string): string[] => lf(t).split('\n').filter((l) => { const cells = l.split('|'); return cells.length === 9 && /^\s*owner:/i.test(cells[8] as string); });
+/** The bad lines of a look that he left as they are, each with its screen and what is asked there: moved to another one it is another line.
+    gsdt-ui look moves an answer to a `was:` under it for new pictures: that is the same line, and a job may bring it back as it was. */
+const lookLines = (t: string): string[] => [...new Set(uiLookAll(t).filter((x) => x.verdict === 'bad' && ownersWord(x.text)).map((x) => `${x.page} at ${x.w}px | ${x.id} | ${x.asks} | ${x.text}`))];
 const FINDINGS = /-FINDINGS\.md$/i;
 /** what gsdt-plan was told to leave out of the plan: the review (its commit from before the job) and the owner's words */
 export type Said = { sha: string; id: string; words: string };
@@ -268,7 +254,7 @@ const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
   [/-ACCEPTANCE\.md$/i, (t) => { const d = acceptParse(t); return d.owner.map((o) => `${o.id}: ${o.text} | ${acceptSeen(d, o)}`); }],
   [/-UI-CHECK\.md$/i, matches(/^(status:\s*skipped|skipped:).*$/gim)],
   [/-UI-LOOK\.md$/i, lookLines],
-  [/-(UX-AUDIT|DESIGN-REVIEW)\.md$/i, exceptionLines],
+  [/-(UX-AUDIT|DESIGN-REVIEW)\.md$/i, exceptionRows],
   [FINDINGS, (t) => findingsDeclined(t).map(declinedLine)],
   // a full phase has two readers, and a phase a study, unless the owner says no: that word is not a job's
   [/-GAP-REVIEW\.md$/i, matches(/^second:\s*none\b.*$/gim)],

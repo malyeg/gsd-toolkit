@@ -984,6 +984,57 @@ it('leave it, killed while the answer goes along to a new review: the next start
   assert.equal(declinedUnder(w).length, 2);
 });
 
+const REVIEW = '.planning/phases/01-x/01-REVIEW.md';
+it('leave it, taken out by hand: it never comes back, also when the same words are said of another finding with that number', async (w) => {
+  await w.run('answer', await askedReview(w), '1');
+  w.ways({ code: 'nothing!' });
+  const stuck = ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '';
+  await w.run('answer', stuck, '1'); // try again
+  const slow = has(w, REVIEW);
+  byHand(w, ANSWERS, has(w, ANSWERS).replace(/^- code WR-01: declined.*\n/m, ''));
+  byHand(w, REVIEW, REVIEWED('the total is wrong'));
+  w.ways({ code: w.does('total', asks(leave('WR-01', 'May the total stay?'))) });
+  const r = await w.run('1', '--no-wait'), b = shaOf(w);
+  assert.match(r.out, /the total is wrong/, r.out + r.err);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  w.ways({ code: 'nothing!' });
+  await w.run('1', '--no-wait');
+  assert.deepEqual(declinedUnder(w), [b]);
+  byHand(w, REVIEW, `${slow}\n`);
+  await w.run('1', '--no-wait');
+  assert.deepEqual(declinedUnder(w), [b], 'the slow loop is asked again');
+});
+
+it('leave it: a review that had another finding under the number ends it, also when no foreman saw that review; one without it does not', async (w) => {
+  await w.run('answer', await askedReview(w), '1');
+  w.ways({ code: 'nothing!' });
+  await w.run('1', '--no-wait');
+  const slow = has(w, REVIEW), a = shaOf(w);
+  byHand(w, REVIEW, REVIEWED('x').replace(/### WR-01[\s\S]*/, 'Nothing.\n'));
+  await w.run('1', '--no-wait');
+  byHand(w, REVIEW, `${slow}\n`);
+  await w.run('1', '--no-wait');
+  const c = shaOf(w);
+  assert.deepEqual(declinedUnder(w).sort(), [a, c].sort(), 'it is the finding he read, and his line stood all the time');
+  byHand(w, REVIEW, REVIEWED('the total is wrong'));
+  byHand(w, REVIEW, slow);
+  await w.run('1', '--no-wait');
+  assert.deepEqual(declinedUnder(w).sort(), [a, c].sort());
+});
+
+it('leave it: a line that is gone stays gone, whatever brings an equal one back', async (w) => {
+  await w.run('answer', await askedReview(w), '1');
+  w.ways({ code: 'nothing!' });
+  await w.run('1', '--no-wait');
+  const his = has(w, ANSWERS), a = shaOf(w);
+  byHand(w, ANSWERS, his.replace(/^- code WR-01: declined.*\n/m, ''));
+  await w.run('1', '--no-wait');
+  byHand(w, ANSWERS, his);
+  readAgain(w, 'read again');
+  await w.run('1', '--no-wait');
+  assert.deepEqual(declinedUnder(w), [a]);
+});
+
 it('leave it, said twice in the same words: it still goes along to the next review', async (w) => {
   await w.run('answer', await askedReview(w), '1');
   w.ways({ code: w.does('again', asks(leave('WR-01', 'Shall it still stay?'))) });
@@ -1030,6 +1081,46 @@ it('a job that was held back at the door has not had the answer: the changed pic
   assert.deepEqual(existsSync(`${state}/taken`) ? readdirSync(`${state}/taken`).filter((x) => x.includes('099-approve')) : [], []);
 });
 
+it('a job that was held back at the door changes nothing about the answers to the review either: they stay with the plans they were given for', async (w) => {
+  const pd = shown(w), dirs = (): string[] => readdirSync(`${w.state()}/jobs`).sort();
+  looks(w, {});
+  w.ways({ ui: 'nothing!' });
+  await w.run('1', '--no-wait');
+  const state = w.state(), old = `${state}/jobs/${dirs().at(-1)}`, before = JSON.parse(readFileSync(`${old}/before.json`, 'utf8')) as object;
+  const about = aboutHash(pd), review = createHash('sha256').update(readFileSync(`${pd}/01-REVIEWS.md`)).digest('hex');
+  const given = { set: 'x', review, about, chain: [about], answers: [], folded: false }, first = { review, about, hand: true };
+  writeFileSync(`${state}/given.json`, JSON.stringify(given));
+  writeFileSync(`${state}/first.json`, JSON.stringify(first));
+  byHand(w, '.planning/phases/01-x/01-01-PLAN.md', `${w.plan()}\nanother plan\n`);
+  for (const [id, kind] of [['098-replan', 'replan'], ['099-gaps', 'gaps']] as const) {
+    const jd = `${state}/jobs/${id}`;
+    mkdirSync(jd);
+    writeFileSync(`${jd}/ask.json`, readFileSync(`${old}/ask.json`));
+    writeFileSync(`${jd}/before.json`, JSON.stringify({ ...before, kind, step: kind, about, refs: JSON.parse(readFileSync(`${old}/before.json`, 'utf8')).refs }));
+    writeFileSync(`${jd}/end.json`, JSON.stringify({ how: 'moved', code: null, ms: 0, helpers: 0, left: [], about: aboutHash(pd), state: leftAs(pd), why: 'changed', at: new Date().toISOString() }));
+    const r = await w.run('1', '--no-wait');
+    assert.ok(existsSync(`${jd}/record.json`), r.out + r.err);
+    assert.deepEqual(JSON.parse(readFileSync(`${state}/given.json`, 'utf8')), given, kind);
+    assert.deepEqual(JSON.parse(readFileSync(`${state}/first.json`, 'utf8')), first, kind);
+  }
+});
+
+it('leave it, on a finding that was put off: the answer about the whole audit still reaches the next job', async (w) => {
+  shown(w);
+  looks(w, {});
+  byHand(w, AUDIT, audit(DATE, 'later', 'outside: the list is of phase 2; to-do: docs/todo.md').replace('| high |', '| critical |'));
+  const round = { text: 'One more round?', options: [{ label: 'Go on', effect: 'one more', records: 'repair_round' }, { label: 'No', effect: 'it stays' }], recommended: 1 };
+  w.ways({ ui: w.does('ask', asks(leave('UX-1'), round)) });
+  const one = await w.run('1', '--no-wait');
+  const [first, all] = [ID.exec(one.out)?.[1] ?? '', allIds((await w.run('questions')).out)];
+  await w.run('answer', all.find((x) => x !== first) ?? '', 'Fix only the checkout button');
+  await w.run('answer', first, '1');
+  w.ways({ ui: 'nothing!' });
+  await w.run('1', '--no-wait');
+  assert.equal(ownersOf(w, AUDIT).length, 1);
+  assert.match(w.calls().filter((c) => c.kind === 'ui').at(-1)?.ask ?? '', /Fix only the checkout button/);
+});
+
 it('leave it, beside an answer in words about the whole look: the words still reach the next job', async (w) => {
   shown(w);
   looks(w, { '/ R4': 'the list jumps' });
@@ -1061,11 +1152,11 @@ it('leave it, asked by a foreman that did not keep the text of the finding: clos
 
 it('a file of somebody else that only looks like one of the foreman\'s own is not taken away', async (w) => {
   shown(w);
-  const f = `${w.wt}/.planning/phases/01-x/.draft-UX-AUDIT.md.tmp`;
-  writeFileSync(f, 'not saved yet');
+  const pd = `${w.wt}/.planning/phases/01-x`, all = ['.draft-UX-AUDIT.md.tmp', '.gsdt-foreman-leave-01-UX-AUDIT.md.tmp.bak', '.gsdt-foreman-leave-02-UX-AUDIT.md.tmp', '.gsdt-foreman-leave-01-NOTES.md.tmp'].map((x) => `${pd}/${x}`);
+  for (const f of all) writeFileSync(f, 'not saved yet');
   w.ways({ ui: 'nothing!' });
   await w.run('1', '--no-wait');
-  assert.equal(readFileSync(f, 'utf8'), 'not saved yet');
+  for (const f of all) assert.equal(existsSync(f) && readFileSync(f, 'utf8'), 'not saved yet', f);
 });
 
 it('leave it, then mend it, in the code review: the line is gone and the page of the proofs says the finding has no answer', async (w) => {

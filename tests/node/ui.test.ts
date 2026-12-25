@@ -331,6 +331,15 @@ test('gsdt-ui look and approve', () => {
     has('an old answer of the owner above a newer one to the question of now → complete', OUT.v, 'look        complete');
     has('…and look keeps the file', g('gsdt-ui', ['look', '5'], R).out, 'is for this capture (capB) — state: complete');
     is('…as it was', read(LOOK), answered);
+    // his word on a line that does not say what was asked: it counts for no question, and is not kept beside one
+    for (const l of ['- Q1: bad — cut off; owner: Sam: leave it', '- Q1: bad — cut off; owner: Sam: leave it\n\n  asks (C2): something from before']) {
+      w(LOOK, kept[1].replace(/^- (R[0-9]+): $/gm, '- $1: ok — $1 looks right in the picture').replace(/^- Q1: \n( {2}was: .*\n)?( {2}asks .*)$/m, l));
+      statusR();
+      has('the owner\'s word with no question → stale', OUT.v, 'look        stale');
+      g('gsdt-ui', ['look', '5'], R);
+      fileHas('…a new template, without it', LOOK, /^- Q1: \n {2}asks \(C2\): clipped total/m);
+      fileHas('…and with the other answers', LOOK, /^- R1: \n {2}was: ok — R1 looks right in the picture$/m);
+    }
     w(check, kept[0]);
     w(LOOK, kept[1]);
   }
