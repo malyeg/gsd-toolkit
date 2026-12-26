@@ -16,8 +16,8 @@ becomes its release notes.
   the session, `foreman_*`, `tracker*`, `flow_since`, `flow_skip`, `planning_*` and `batch_finish` keys of today. The same holds for a phase's video.
 - Everything else opens the checks as before: code, styles, texts, packages, tests, the layout, every other key of `.gsd.conf` (`ui_*`, `acceptance`,
   `flow`, `test`, `premerge`, `install`, …), a key the toolkit does not know, and a comment.
-- A check made with 0.47.0 or older still counts. But it knows only the whole file: the first change in `.gsd.conf` opens it one last time. When such
-  a check runs again, the owner test and the audit of the screens are asked for once more too.
+- A check made with 0.47.0 or older still counts. When the project's `.gsd.conf` already had one of these lines, the next change in that file opens
+  the old check one last time, and with it the owner test and the audit of the screens.
 
 **The foreman (still for a fake project only)**
 

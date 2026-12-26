@@ -570,6 +570,50 @@ test('.gsd.conf: a line that is no setting makes the whole file count', () => {
   assert.equal(check(), 'stale');
 });
 
+test('.gsd.conf: a folder of that name, and a file that git rewrites, count whole', () => {
+  const a = checked(CONF);
+  rmFile(`${a.r}/.gsd.conf`);
+  write(`${a.r}/.gsd.conf/a`, 'planner = gsd\n');
+  write(`${a.r}/.gsd.conf/b.js`, 'one\n');
+  const one = U.uiCodeState(a.r);
+  write(`${a.r}/.gsd.conf/b.js`, 'two\n');
+  const two = U.uiCodeState(a.r);
+  assert.notEqual(two, one, 'code in the folder');
+  write(`${a.r}/.gsd.conf/a`, 'planner = gsdt\n');
+  assert.notEqual(U.uiCodeState(a.r), two, 'its files are no settings');
+  // a filter may store other words than the ones on disk
+  const b = checked(CONF);
+  git(b.r, 'config', 'filter.swap.clean', 'sed s/^ui_url/planner/');
+  git(b.r, 'config', 'filter.swap.smudge', 'sed s/^planner/ui_url/');
+  write(`${b.r}/.gitattributes`, '.gsd.conf filter=swap\n');
+  const was = U.uiCodeState(b.r);
+  write(`${b.r}/.gsd.conf`, CONF.replace('3005', '3006'));
+  assert.notEqual(U.uiCodeState(b.r), was);
+});
+
+test('.gsd.conf in a merge that clashes: open until it is settled', () => {
+  const { r, check } = checked(CONF);
+  git(r, 'add', '-A');
+  git(r, 'commit', '-q', '-m', 'check');
+  git(r, 'checkout', '-q', '-b', 'newer');
+  write(`${r}/.gsd.conf`, `${CONF}planner = gsd\n`);
+  commitAll(r);
+  git(r, 'checkout', '-q', 'develop');
+  write(`${r}/.gsd.conf`, `${CONF}planner = gsdt\n`);
+  commitAll(r);
+  git(r, 'merge', '-q', 'newer');
+  assert.match(git(r, 'ls-files', '-u'), /\.gsd\.conf/);
+  assert.equal(check(), 'stale');
+  write(`${r}/.gsd.conf`, `${CONF}planner = gsdt\n`);
+  assert.equal(check(), 'passed');
+});
+
+test('.gsd.conf with none of these lines: the hash is the one of 0.47.0', () => {
+  const { r, code } = checked(CONF);
+  git(r, 'rm', '-r', '-q', '--cached', '.planning');
+  assert.equal(git(r, 'write-tree').trim(), code.split('+')[0], 'so an older check also holds when a newer base brings the first of them');
+});
+
 test('.gsd.conf with CRLF: the same two sides', () => {
   const crlf = CONF.replace(/\n/g, '\r\n');
   const { r, check } = checked(crlf);
@@ -598,6 +642,10 @@ test('a check from before the short reading of .gsd.conf still counts while noth
   fixCheck(pd, '05', 'passed', 'cap1', `${old}+${lay}`);
   write(`${pd}/05-LAYOUT.md`, 'sketch: skip\npages: /\n');
   assert.equal(check(), 'stale', 'its LAYOUT changed');
+  write(`${pd}/05-LAYOUT.md`, 'sketch: skip\n');
+  assert.equal(check(), 'passed');
+  write(`${r}/.gsd.conf`, `${CONF}planner = gsd\n`);
+  assert.equal(check(), 'stale', 'it knows only the whole .gsd.conf');
 });
 function rmFile(p: string): void {
   sh(path.dirname(p), 'rm', ['-f', p]);

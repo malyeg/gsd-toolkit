@@ -696,7 +696,7 @@ function confScreens(text: string): string | null {
     if (key === undefined && !/^[ \t]*(#.*)?\r?$/.test(l)) return null;
     if (key === undefined || !CONF_APART.has(key)) kept.push(l);
   }
-  return kept.join('\n');
+  return kept.map((l) => `${l}\n`).join('');
 }
 
 /**
@@ -705,8 +705,12 @@ function confScreens(text: string): string | null {
  * stays whole: then every change in it counts. The one place for it: uiCodeState and commitCode share it.
  */
 export function shortConfIn(repo: string, env: NodeJS.ProcessEnv): void {
-  const at = /^(100[0-7]{3}) ([0-9a-f]+) 0\t/.exec(git(repo, ['ls-files', '-s', '-z', '--', ':(top,literal).gsd.conf'], { env }).stdout);
+  // exactly one entry with exactly this name: a folder called .gsd.conf has other ones
+  const at = /^(100[0-7]{3}) ([0-9a-f]+) 0\t\.gsd\.conf\0$/.exec(git(repo, ['ls-files', '-s', '-z', '--full-name', '--', ':(top,literal).gsd.conf'], { env }).stdout);
   if (at === null) return;
+  // a filter or another encoding: git holds other words than the file that is read
+  const attr = git(repo, ['check-attr', '-z', 'filter', 'ident', 'working-tree-encoding', '--', '.gsd.conf'], { env });
+  if (attr.status !== 0 || attr.stdout.split('\0').some((x, i) => i % 3 === 2 && x !== 'unspecified' && x !== 'unset')) return;
   const blob = git(repo, ['cat-file', 'blob', at[2] as string], { env });
   if (blob.status !== 0 || /[\0\uFFFD]/.test(blob.stdout)) return;
   const text = confScreens(blob.stdout);

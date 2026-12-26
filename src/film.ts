@@ -961,7 +961,7 @@ export function filmState(checkout: string, pd: string, p: string, o: { code?: s
   // a result written before the hash left ## Film out (the whole file) counts while the file is the same
   const legacy = v === '' ? filmHash(filmText, personas) : filmVersionHash(filmText, verText, personas);
   if (res.film !== filmCurrentHash(filmText, verText, personas, v) && res.film !== legacy) return 'stale';
-  const same = o.code === undefined ? uiInputsSame(checkout, pd, p, res.code, o.env, filmOwn(checkout, filmText)) : o.code === '' || res.code === o.code;
+  const same = o.code === undefined ? res.code.includes('+') && uiInputsSame(checkout, pd, p, res.code, o.env, filmOwn(checkout, filmText)) : o.code === '' || res.code === o.code;
   return same ? 'ok' : 'stale';
 }
 

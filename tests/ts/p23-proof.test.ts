@@ -776,7 +776,7 @@ test('commitCode is uiCodeState for a commit, with the short .gsd.conf too', () 
     put(conf);
     commitAll(r, 'one');
     const code = commitCode(r, 'HEAD');
-    assert.match(code, /^[0-9a-f]{40}$/);
+    assert.match(code, /^[0-9a-f]{40,64}$/);
     assert.equal(uiCodeState(r), code);
     // not committed yet: the worktree's file counts for one, the commit's for the other
     put(`${conf}planner = gsdt\n`);

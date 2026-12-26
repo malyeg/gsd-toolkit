@@ -521,6 +521,10 @@ test('filmState: a .gsd.conf line that no screen depends on leaves the film as i
   sh(r, 'git', ['add', '-A', '--', '.', ':(exclude).planning']);
   took(`${sh(r, 'git', ['write-tree']).trim()}+none`);
   assert.equal(filmState(r, pd, '03'), 'ok');
+  took(sh(r, 'git', ['write-tree']).trim());
+  assert.equal(filmState(r, pd, '03'), 'stale', 'a film always names the layout too');
+  took(filmCodeState(r, pd, '03', FILM));
+  assert.equal(filmState(r, pd, '03'), 'ok');
   write(path.join(r, 'app.js'), 'two\n');
   assert.equal(filmState(r, pd, '03'), 'stale');
 });
