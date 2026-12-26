@@ -123,9 +123,23 @@ test('a declared material UI deviation blocks execution while the agreed spec st
   assert.match(readFileSync(approval, 'utf8'), /^changes: [0-9a-f]{64}$/m);
   assert.equal(readFileSync(plan, 'utf8'), asPlanned, 'nobody writes in the plan for it');
   allowed('execute is available after the yes', 'gsd-execute-phase', '7');
-  write(plan, `---\nui_deviation_from: ${revision}\n---\n\nAt 320px use three columns.\n`);
-  blocked('the yes was for another change', 'gsd-execute-phase', '7');
+  // a plan by gsd-core has no part of its own for it: work on the plan is no new change of the screens
+  write(plan, `${asPlanned}\n- [x] Task 1\n\nDone, one word changed.\n`);
+  const gap = path.join(PDIR, '07-02-PLAN.md');
+  write(gap, '---\ngap_closure: true\n---\n\nA gap plan.\n');
+  allowed('a ticked task and a gap plan ask nobody again', 'gsd-execute-phase', '7');
+  rm(gap);
+  const now = readFileSync(approval, 'utf8').match(/^spec: ([0-9a-f]{64})$/m)?.[1];
+  write(plan, `---\nui_deviation_from: ${now}\n---\n\nAt 320px use three columns.\n`);
+  blocked('a new change departs from the spec that was agreed last', 'gsd-execute-phase', '7');
   assert.ok(lastErr.includes('07-01-PLAN.md proposes a material change'), lastErr);
+  const words = (what: string, more = '') => `---\nui_deviation_from: ${revision}\n---\n\n## Changes to the agreed screens\n\n${what}\n\n<tasks>\n${more}</tasks>\n`;
+  write(plan, words('Two columns before, one column now.'));
+  assert.equal(agree().status, 0);
+  write(plan, words('Two columns before, one column now.', '- [x] Task 1\n'));
+  allowed('the part in words counts, not what stands after it', 'gsd-execute-phase', '7');
+  write(plan, words('Two columns before, three now.'));
+  blocked('another change in that part asks again', 'gsd-execute-phase', '7');
   // written by gsdt-plan: the change has a part of its own, and only that part counts
   const table = (now: string, more = '') => `---\nui_deviation_from: ${revision}\n---\n\n${more}\n## Changes to the agreed screens\n\n| Task | Agreed | This plan |\n| --- | --- | --- |\n| 1 | two columns | ${now} |\n\n## Every proof\n\n${more}\n`;
   write(plan, table('one column'));
@@ -138,6 +152,11 @@ test('a declared material UI deviation blocks execution while the agreed spec st
   write(plan, `---\nui_deviation_from: ${revision}\nui_deviation_resolved: true\n---\n\nAt 320px use one column.\n`);
   write(approval, readFileSync(approval, 'utf8').replace(/^changes: .*\n/m, ''));
   allowed('a phase under way with the older mark needs no second yes', 'gsd-execute-phase', '7');
+  // no noted change: nothing in a plan ever asks
+  write(plan, '---\nphase: 7\n---\n\nAt 320px use one column.\n');
+  allowed('a plan with no noted change', 'gsd-execute-phase', '7');
+  write(plan, '---\nphase: 7\n---\n\nAt 320px use nine columns.\n- [x] Task 1\n');
+  allowed('whatever is edited in it', 'gsd-execute-phase', '7');
   rm(spec, plan, approval, review);
 });
 

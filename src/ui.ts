@@ -288,16 +288,18 @@ export function uiAgreeState(checkout: string, pdir: string, p: string): AgreeSt
   return h !== '' && h === domainHashFile(spec) && fileKey(rec, 'later') === designPutOffDigest(pdir, p) ? 'ok' : 'changed';
 }
 
-/** the plans that change the agreed screens, and what they change: the part gsdt-plan writes about it (without its task numbers), else the whole plan */
+/** the plans that change the agreed screens, and what they change: the part about it (a table without its task numbers, else its words).
+    A plan without that part (gsd-core): only the revision it departs from; a new change departs from the one agreed last. Never the whole plan: a ticked task is no change of a screen. */
 function uiPlanChanges(pdir: string, p: string): { name: string; from: string; marked: boolean; what: string }[] {
   return uiPlanFiles(pdir, p).flatMap((name) => {
     const text = lf(readText(`${pdir}/${name}`) ?? '');
     const metadata = frontmatterValues(lines(text));
     const from = metadata.get('ui_deviation_from');
     if (from === undefined) return [];
-    const rows = (text.split(`\n${SCREEN_CHANGES}\n`)[1]?.split(/^## /m)[0] ?? '').split('\n').filter((l) => l.startsWith('|')).slice(2);
+    const part = text.split(`\n${SCREEN_CHANGES}\n`)[1]?.split(/^(?:## |<)/m)[0]?.trim() ?? '';
+    const rows = part.split('\n').filter((l) => l.startsWith('|')).slice(2);
     // the mark in the plan itself: phases from before the agreement named the changes
-    return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: rows.length === 0 ? text : rows.map((l) => l.replace(/^\|[^|]*\|/, '')).join('\n') }];
+    return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: rows.length > 0 ? rows.map((l) => l.replace(/^\|[^|]*\|/, '')).join('\n') : part || from }];
   });
 }
 /** What the plans change in the agreed screens, as one hash; '' = nothing. <P>-UI-AGREED.md keeps it: the yes is for these changes, and nobody writes it into a plan. */

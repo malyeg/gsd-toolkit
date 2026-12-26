@@ -110,6 +110,14 @@ test('strict finish and PR refuse a material plan deviation despite approval of 
     assert.equal(result.rc, 1, result.out + result.err);
     assert.match(result.err, /open UI agreement step.*01-UI-SPEC\.md changed after the user agreed it/);
   }
+  // the yes without the mark in the plan, and work on the plan after it: the finish has nothing against the agreement
+  write(plan, `---\nui_deviation_from: ${revision}\n---\n\nUse one column at 320px.\n`);
+  ui(side, worktree, 'agree', '1', '--by', 'Owner: one column');
+  write(plan, `---\nui_deviation_from: ${revision}\n---\n\nUse one column at 320px.\n- [x] Task 1\n`);
+  write(path.join(pd, '01-02-PLAN.md'), '---\ngap_closure: true\n---\n\nA gap plan.\n');
+  commitAll(worktree, 'work on the plan after the yes');
+  const last = runStep(side, fin(['1']));
+  assert.doesNotMatch(last.err, /UI agreement/, last.err);
 });
 
 test('a legacy approval survives an interrupted archive and retries through cleanup', (t) => {
