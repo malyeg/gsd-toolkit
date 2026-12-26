@@ -1,7 +1,7 @@
 # Build plan: the owner's "leave it" is written by code
 
 Status: **built** (2026-12-25), in 0.46.0. Its first real run came after that code was done ("The real run"); the mends of what that run
-found are not in 0.46.0. Codex looked three times at the first build, NO-GO
+found are in 0.47.0. Codex looked three times at the first build, NO-GO
 each time: 15 findings, then 10, then 7. The first two lists are mended but for some edges, two of the last seven are mended
 too, and the owner took it to main with the other five written down. What was built, what differs from this plan and what is
 open: at the end. Why: the known faults of 0.45.0 at the end of [plan-foreman-part2.md](plan-foreman-part2.md). `gsdt-foreman`

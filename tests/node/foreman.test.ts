@@ -11,7 +11,7 @@ import { procOf } from '../../src/ai-run.ts';
 import { reviewPrompt, saveReview } from '../../src/foreman-review.ts';
 import { reviewRunDirectory } from '../../src/review-recovery.ts';
 import { leftAs } from '../../src/foreman-job.ts';
-import { leftText } from '../../src/foreman-open.ts';
+import { leftText, openAsks } from '../../src/foreman-open.ts';
 import { aboutHash, saveQuestions } from '../../src/questions.ts';
 import { readWriter, takeWriter } from '../../src/writer-lock.ts';
 import { handInReview } from '../../src/commands/reqs.ts';
@@ -1851,6 +1851,21 @@ it('planner = gsdt: open faults, and a review that no plan has worked in: leavin
   const a = await w.run('1', '--no-wait');
   assert.match(a.out, /written into the plan: F104, F105/, a.out + a.err);
   assert.ok(!kinds(w).slice(n).includes('execute') && kinds(w).slice(n).includes('prepare'), kinds(w).join(' '));
+});
+
+for (const pick of ['', '2']) it(`planner = gsdt: a question that was saved about another plan than its words say${pick === '' ? '' : ', and answered'}: it goes, and the owner is asked about what is in the plan`, async (w) => {
+  w.conf('planner = gsdt');
+  await answered(w);
+  await w.run('1', '--no-wait');
+  notReady(w, true);
+  const pd = `${w.wt}/.planning/phases/01-x`, plan = w.plan();
+  const s = saveQuestions({ dir: w.state(), project: 'main', top: w.wt, pd, phase: '1', step: 'plan-open', commit: w.git(w.wt, 'rev-parse', 'HEAD').trim(), ask: openAsks('1', [{ file: '01-01-PLAN.md', id: 'F104', text: 'another fault' }, { file: '01-01-PLAN.md', id: 'F105', text: 'The old table is still read' }]) });
+  if (pick !== '') for (const q of s.questions) await w.run('answer', q.id, pick);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /F104: Two people saving at once lose one bill/);
+  assert.ok(!r.out.includes(s.id), 'the old question is not asked again');
+  assert.equal(w.plan(), plan, 'and its answer is written nowhere');
 });
 
 for (const cut of ['', 'before the commit']) it(`planner = gsdt: the owner leaves every open fault${cut === '' ? '' : `, killed ${cut}`}: code writes it into the plan, no planner runs, and the build starts`, async (w) => {

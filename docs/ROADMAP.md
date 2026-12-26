@@ -63,7 +63,7 @@ Not agreed. Each needs a talk first.
 | 25 | A phase that takes in a newer `main` gets its screen checks opened again even when only `.gsd.conf` changed. In the foreman's first real finish that started two jobs (about $3.55) for nothing new. Found 2026-12-26, [plan](plan-foreman-part3.md) |
 | 26 | A pre-merge script that goes to its own folder (`cd "$(dirname "$0")/.."`) tests the old code in the run before the merge, because that run takes the main checkout's script; the run on the joined code, before the push, is right. Say it in the README, or start it in the phase's folder |
 | 22 | A small plan for a small phase. The replan is in 0.46.0: $4.83 and $5.73 in two runs in place of $8.87. Open: a cheaper first plan; the first try ($5.97 in place of $8.32) lost cases and is out: [plan](plan-small-plan.md) |
-| not ranked | `gsdt-plan`: a look at the planner's last answer, in which a real replan got a rare but serious fault. Built, not released; one real look found that fault ($0.66). Open: a whole run with the mend in it. That the foreman shows the open faults is built on a branch ([plan](plan-foreman-part3.md), C). [plan](plan-small-plan.md) |
+| not ranked | `gsdt-plan`: a look at the planner's last answer, in which a real replan got a rare but serious fault. In 0.47.0; one real look found that fault ($0.66). Open: a whole run with the mend in it. That the foreman shows the open faults is built on a branch ([plan](plan-foreman-part3.md), C). [plan](plan-small-plan.md) |
 | 23 | A retest looks only at the mend: one small change in a sketch was tested again for 16 minutes |
 | 24 | The foreman's "leave this finding" is written by code, with the finding's own text, never by a job; and the other known faults of 0.45.0, first of all before a real project. List at the end of [plan-foreman-part2.md](plan-foreman-part2.md); in 0.46.0; what the last review left open is at the end of its [plan](plan-foreman-leave-it.md). A real run then went to "ready to finish" and found more faults; their mends are built after 0.46.0, and nobody has reviewed the last five |
 
@@ -71,6 +71,7 @@ Not agreed. Each needs a talk first.
 
 The last ones; the rest is in the [changelog](../CHANGELOG.md).
 
+- 0.47.0: a look at the last answer of `gsdt-plan` ([plan](plan-small-plan.md)); the foreman's finish after the owner's yes, for a fake project only ([plan](plan-foreman-part3.md))
 - 0.46.0: a cheaper replan by `gsdt-plan` ([plan](plan-small-plan.md)); the owner's "leave it" in the foreman, written by the program ([plan](plan-foreman-leave-it.md)); stricter reading of code examples and of old answers
 - 0.45.0: one small job goes straight in ([plan](plan-small-jobs.md)); what a phase proved, `gsdt-list <N>` ([plan](plan-proof-before-merge.md), part 2); the foreman, for a fake project only ([part 2](plan-foreman-part2.md))
 - 0.44.0: `gsdt-finish` no longer merges with no tests or no phase folder in silence, and `--pr` runs the tests first ([plan](plan-proof-before-merge.md), part 1)

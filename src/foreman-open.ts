@@ -18,6 +18,14 @@ export const openAsks = (n: string, faults: Fault[]): Ask[] => faults.map((f, i)
 
 /** the plans of this phase, as planOpen takes them: a folder may hold another file with that ending */
 export const planFile = (p: string, f: string): boolean => new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`).test(f);
+/** Do the words of each question stand as an open fault in the plans of that commit? Else it is about another plan than the owner reads in it. */
+export function aboutThese(top: string, pd: string, p: string, commit: string, asked: Ask[]): boolean {
+  const rel = path.relative(top, pd), open = git(top, ['ls-tree', '--name-only', '-z', commit, '--', `${rel}/`]).stdout.split('\0').map((x) => path.posix.basename(x)).filter((f) => planFile(p, f)).flatMap((f) => {
+    let on = false;
+    return lf(git(top, ['show', `${commit}:${rel}/${f}`]).stdout).split('\n').filter((l) => { if (/^(#|<)/.test(l)) on = l === PLAN_OPEN; return on; });
+  });
+  return asked.every((q) => open.includes(`- ${q.text.split('\n').at(-1) ?? ''}`));
+}
 /** The planner takes one answer for each number: '' = every fault has its own. */
 export const twice = (faults: Fault[]): string => faults.find((f, i) => faults.findIndex((x) => x.id === f.id) !== i)?.id ?? '';
 /** Did gsdt-plan work the review in, and is that committed? Its plan names the commit of this very review; a later commit of a plan proves nothing. */

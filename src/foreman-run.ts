@@ -20,7 +20,7 @@ import { browses, isLate, leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide,
 import type { Later } from './foreman.ts';
 import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
-import { leftText, openAsks, planFile, reviewIn, sinceAsked, twice } from './foreman-open.ts';
+import { aboutThese, leftText, openAsks, planFile, reviewIn, sinceAsked, twice } from './foreman-open.ts';
 import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { findTry, judge, landed, lastTry, putBack, resultOf, runTry, baseNow, clashes, tipOf, untidy } from './foreman-finish.ts';
@@ -773,6 +773,10 @@ async function runPhase(o: RunAsk): Promise<number> {
       mend it goes there with the rest. Each step can be done twice, so a kill in between loses nothing. */
   function recordOpen(): void {
     for (const s of sets(dir).filter((x) => x.step === 'plan-open' && closedWhy(dir, x.id) === null)) {
+      if (!aboutThese(top, pd, p, s.commit, s.questions)) { // killed right after it was saved, before the look below at "ask"
+        closeSet(dir, s.id, 'the plans or the review are others now');
+        continue;
+      }
       const said = s.questions.map((q) => answerOf(dir, q.id)); // not answersOf: after a kill the plan is changed already, by this very function
       if (said.includes(null) || !s.questions.every((q, i) => (q.options[(said[i]?.choice ?? 0) - 1]?.leaves_out ?? []).length > 0)) continue;
       const words = new Map(s.questions.map((q, i) => [q.findings?.[0] ?? '', (said[i] as Answer).words])), half = `${pd}/.gsdt-foreman-${s.id}.tmp`;

@@ -70,7 +70,7 @@ for "good" were written before the run. **One was missed:** "no new high fault, 
   cheap one won narrowly both times. The old one had one high fault in one count and two in the
   other. Against the cheap one of $4.83 it lost narrowly.
 
-## The look at the planner's last answer (2026-12-25, built, not released)
+## The look at the planner's last answer (2026-12-25, in 0.47.0)
 
 No change gets into the plan files that no reader has seen, in a first plan and in a replan.
 

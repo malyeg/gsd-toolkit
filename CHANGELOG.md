@@ -7,20 +7,58 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
-## Next
+## 0.47.0
 
-**The foreman (still for a fake project only)**
+**What every project will notice**
 
-- At "ready to finish" `gsdt-foreman` shows what the phase proved and asks whether to merge. Only the owner's yes, for that one commit and
-  base, starts `gsdt-finish`; the program does it, never an AI job. Killed in the middle, the next start looks first whether it landed: it
-  never merges twice.
-- "Mend it after all" and other words said at the question about the screens now reach the file and the next jobs.
+- **`gsdt-finish --pr`** no longer warns that the proof page is missing when `gh` took it.
+- Nothing else changes in a normal finish, or for a project that uses neither `gsdt-plan` nor
+  the foreman.
+- Known, not new:
+  - A phase that takes in a newer base gets its screen checks opened again, even when only
+    `.gsd.conf` changed.
+  - `gsdt-finish` runs a pre-merge script twice. The first run, before the merge, starts in the
+    main checkout: a script that does not go to `GSDT_VALIDATION_DIR` tests the old code there.
+    The second run, on the joined code before the push, is right.
 
-**Smaller things**
+**`gsdt-plan` / `planner = gsdt` (still experimental)**
 
-- `gsdt-finish <branch> --commit <sha> --into <base>`: the finish of one agreed commit. It refuses anything else, and only tidies up when the
-  commit is in the base already. Without the two flags a finish is as before.
-- `gsdt-finish --pr` no longer warns that the proof page is missing when `gh` took it.
+- **The planner's last answer is checked too**, in a first plan and in a replan. 0.46.0 left that
+  open. When the last answer changed the plan, one fresh reader looks at that change: is a
+  condition gone, is there a new fault, is the finding really closed? A serious fault goes back
+  once, and the mend is looked at once. Never more than that.
+- **Still a serious fault after that: the plan is written, but not ready to build.** The first plan
+  file then has a part "Open: not ready to build" that says what is wrong.
+  - `gsdt-flow-next` keeps the `replan` step open, and `flow = strict` blocks the build.
+  - `gsdt-plan <N> --replan` takes it up. It ends with exit 3 when something serious is still open.
+    A first plan ends with exit 0, because its review comes next anyway.
+  - What is open has a number above 100 (F104). `gsdt-plan <N> --findings` lists it, and
+    `gsdt-plan <N> --replan --decline "F104: why"` is your no to it.
+- A look that is cut off or cannot be read is asked for once more. Then the run fails and writes
+  nothing.
+- It costs one more look when the last answer changed something: $0.66 and 79 seconds in the one
+  real try. The other questions of a first plan are the same as in 0.45.0.
+- Not proven: that real try was one look alone, on the plan of 0.46.0 with the known fault, and it
+  found the fault. The mend after it and the second look have only run in tests with a stand-in for
+  Claude. Nobody outside has reviewed the last mends of this code. More: `docs/plan-small-plan.md`.
+
+**The foreman, `gsdt-foreman <N>` (still experimental, still for a fake project only)**
+
+- **It can finish the phase after your yes.** At "ready to finish" it shows what the phase proved
+  and asks whether to merge. Your yes counts for that one commit and base, and for one try. The
+  program then runs `gsdt-finish`, never an AI job. Killed in the middle, the next start looks first
+  whether it landed: it never merges twice.
+- Before it asks, it tries the merge in memory. When that clashes, it names the files and does not
+  ask (needs git 2.38; with an older git the finish itself finds out).
+- "Mend it after all" and other words said at the question about the screens now reach the file and
+  the next jobs. That was a known fault of 0.46.0.
+- `gsdt-finish <branch> --commit <sha> --into <base>` is what it runs: the finish of one agreed
+  commit. Another commit or base is refused. Is the commit in the base already, it only tidies up.
+  With `--tidy-only` it never merges: it refuses when the commit is not in the base.
+- Known: it does not show you by itself what `gsdt-plan` left open in a plan.
+- Not proven: one real finish was made, in a made-up project, and the yes came from the session that
+  built it, not from the owner. Nobody outside has reviewed the last mends, of the words about the
+  screens and of the finish. More: `docs/plan-foreman-part3.md`.
 
 ## 0.46.0
 
