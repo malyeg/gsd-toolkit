@@ -308,7 +308,7 @@ test('finding the transcripts of a repo', () => {
     const to = folder(...p), cwd = JSON.stringify(path.join(path.dirname(RP), ...p));
     mkdirSync(to, { recursive: true });
     for (const f of readdirSync(P).filter((x) => x.endsWith('.jsonl'))) {
-      w(path.join(to, f), `{"type":"mode"}\n{"type":"system","cwd":${cwd}}\n${readFileSync(path.join(P, f), 'utf8').replace(/"cwd": ?"[^"]*"/g, `"cwd":${cwd}`)}`);
+      w(path.join(to, f), `{"type":"mode","metadata":{"cwd":"/elsewhere"}}\n{"cwd":"/cut\n{"type":"system","cwd":${cwd}}\n${readFileSync(path.join(P, f), 'utf8').replace(/"cwd": ?"[^"]*"/g, `"cwd":${cwd}`)}`);
     }
   };
   ran('my repo.x-worktrees', 'phase-3-shop');

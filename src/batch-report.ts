@@ -588,10 +588,10 @@ function measure(sess: Session, b: Batch, seenMsg: Set<string>, seenTool: Set<st
 /** two paths of this computer, as they are compared: Windows does not mind the case */
 const plain = (p: string): string => (process.platform === 'win32' ? p.replace(/\\/g, '/').toLowerCase() : p);
 /** Was this session started in a batch-* folder of one of these worktrees folders? A log that does not say it counts. */
-function ranIn(raw: string, worktrees: string[]): boolean {
-  const m = /"cwd": ?("(?:[^"\\]|\\.)*")/.exec(raw);
-  if (m === null) return true;
-  const cwd = plain(JSON.parse(m[1]!) as string);
+function ranIn(sess: Session, worktrees: string[]): boolean {
+  const own = (sess.lines as { cwd?: unknown }[]).map((l) => l?.cwd).find((c): c is string => typeof c === 'string');
+  if (own === undefined) return true;
+  const cwd = plain(own);
   return worktrees.some((r) => cwd.startsWith(plain(`${r}/batch-`)));
 }
 
@@ -613,9 +613,9 @@ function scan(dir: string, worktrees: string[] = []): Measured[] {
       continue;
     }
     if (!BATCH_SKILLS.some((s) => raw.includes(s))) continue;
-    // the folder's name alone does not tell: another repo's can begin the same
-    if (worktrees.length > 0 && !ranIn(raw, worktrees)) continue;
     const sess = new Session(p);
+    // the folder's name alone does not tell: another repo's can begin the same
+    if (worktrees.length > 0 && !ranIn(sess, worktrees)) continue;
     const seenMsg = new Set<string>();
     const seenTool = new Set<string>();
     for (const b of findBatches(sess)) batches.push(measure(sess, b, seenMsg, seenTool));
