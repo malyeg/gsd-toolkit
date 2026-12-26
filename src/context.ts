@@ -105,14 +105,25 @@ function planWords(repo: string): number {
   return at === 0 || !claudeConfigured(repo) ? 0 : Math.max(1000, Math.floor((at - 140000) / 20));
 }
 
+/** The name in a `## Name ##` line, null = no such heading. Plain steps: one pattern for all of it takes minutes on a long run of spaces. */
+function headingName(l: string): string | null {
+  if (!/^##\s/.test(l)) return null;
+  const s = l.slice(2).trim();
+  let end = s.length;
+  while (end > 0 && s[end - 1] === '#') end--;
+  // the closing ones stand alone; the # of "C#" is part of the name
+  const name = end === 0 || /\s/.test(s[end - 1] as string) ? s.slice(0, end) : s;
+  return name.slice(0, 40).replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim();
+}
+
 /** ` ; biggest parts: Words 64, Layout 19`: the two biggest `##` parts, in KiB; '' with none of 1 KiB */
 function biggestParts(text: string): string {
   const parts: { name: string; bytes: number }[] = [];
   let fence = false;
   for (const l of text.split('\n')) {
     if (/^\s*(```|~~~)/.test(l)) fence = !fence;
-    const h = fence ? null : /^##\s+(.*?)\s*#*\s*$/.exec(l);
-    if (h !== null) parts.push({ name: (h[1] as string).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').slice(0, 40), bytes: 0 });
+    const name = fence ? null : headingName(l);
+    if (name !== null) parts.push({ name, bytes: 0 });
     const last = parts[parts.length - 1];
     if (last !== undefined) last.bytes += Buffer.byteLength(l, 'utf8') + 1;
   }

@@ -127,6 +127,17 @@ test('gsd_core_missing_skills with some skills gone, ui_gates off', () => {
 });
 
 const NO_WINDOW = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: undefined, GSD_COMPACT_AT: undefined };
+test('phaseSizes: a heading with thousands of spaces takes no time, and a closing # is not part of its name', () => withEnv(NO_WINDOW, () => {
+  const r = repo(undefined, 'base = develop\n');
+  const pd = `${r}/.planning/phases/03-shop`;
+  const gap = ' '.repeat(20000), body = 'w'.repeat(40 * 1024);
+  write(`${pd}/03-RESEARCH.md`, `## a${gap}b\n${body}\n##  C# and F#  ##  \n${body}\n##${gap}#${gap}x\n### three\n##none\n`);
+  const t0 = Date.now();
+  const [one] = phaseSizes(r, pd);
+  assert.ok(Date.now() - t0 < 1000, `${Date.now() - t0} ms`);
+  assert.match(one!.line, /biggest parts: a +59, C# and F# 40\./);
+}));
+
 test('phaseSizes: a file of the phase over the limit, a plan by its words', () => withEnv(NO_WINDOW, () => {
   const r = repo(undefined, 'base = develop\n');
   const pd = `${r}/.planning/phases/03-shop`;

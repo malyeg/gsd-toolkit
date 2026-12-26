@@ -925,6 +925,19 @@ test('gsdt-plan: plan, critic, files, ROADMAP, commit; then flow-next says revie
   assert.ok(r.record.started && r.record.ended);
 });
 
+test('gsdt-plan asks for the step without using up the line on a big file: the person still sees it', () => {
+  const w = world();
+  write(path.join(w.pd, '02-RESEARCH.md'), 'x'.repeat(70 * 1024));
+  sh(w.wt, 'git', ['add', '-A']);
+  sh(w.wt, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'research']);
+  const r = w.run(['2'], [{ out: good() }, noFinding]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.out, /next: step=review/);
+  const said = (): string => spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'flow-next', '2'], { cwd: w.wt, encoding: 'utf8', env: { ...process.env, GSDT_FLOW_FRESH: '0' } }).stderr;
+  assert.match(said(), /⚠ 02-RESEARCH\.md is 70 KiB/);
+  assert.doesNotMatch(said(), /RESEARCH/, 'and then it was said');
+});
+
 test('gsdt-plan: a check that fails goes back to the same session with only the problems', () => {
   const w = world();
   const bad = good({ plans: [plan({ tasks: [task({ checks: [] })] })] });
