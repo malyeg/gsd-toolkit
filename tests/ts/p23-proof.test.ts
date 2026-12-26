@@ -776,7 +776,7 @@ test('commitCode is uiCodeState for a commit, with the short .gsd.conf too', () 
     put(conf);
     commitAll(r, 'one');
     const code = commitCode(r, 'HEAD');
-    assert.match(code, /^[0-9a-f]{40,64}$/);
+    assert.match(code, /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
     assert.equal(uiCodeState(r), code);
     // not committed yet: the worktree's file counts for one, the commit's for the other
     put(`${conf}planner = gsdt\n`);
@@ -810,6 +810,14 @@ test('commitCode is uiCodeState for a commit, with the short .gsd.conf too', () 
     git(r, 'add', '--renormalize', '.');
     commitAll(r, 'lf inside');
     assert.deepEqual([commitCode(r, 'HEAD'), uiCodeState(r)], [code, code]);
+    // a commit keeps its hash, whatever the worktree says about attributes
+    write(path.join(r, '.gitattributes'), '.gsd.conf ident\n');
+    commitAll(r, 'attributes');
+    const whole = commitCode(r, 'HEAD');
+    assert.equal(uiCodeState(r), whole);
+    write(path.join(r, '.gitattributes'), '# none\n');
+    assert.equal(commitCode(r, 'HEAD'), whole);
+    git(r, 'checkout', '--', '.gitattributes');
     // nothing of it lands in the project
     assert.equal(git(r, 'status', '--porcelain').trim(), '');
     assert.equal(git(r, 'fsck', '--unreachable', '--no-reflogs').trim(), '');

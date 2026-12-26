@@ -708,10 +708,12 @@ export function shortConfIn(repo: string, env: NodeJS.ProcessEnv): void {
   // exactly one entry with exactly this name: a folder called .gsd.conf has other ones
   const at = /^(100[0-7]{3}) ([0-9a-f]+) 0\t\.gsd\.conf\0$/.exec(git(repo, ['ls-files', '-s', '-z', '--full-name', '--', ':(top,literal).gsd.conf'], { env }).stdout);
   if (at === null) return;
-  // a filter or another encoding: git holds other words than the file that is read
-  const attr = git(repo, ['check-attr', '-z', 'filter', 'ident', 'working-tree-encoding', '--', '.gsd.conf'], { env });
-  if (attr.status !== 0 || attr.stdout.split('\0').some((x, i) => i % 3 === 2 && x !== 'unspecified' && x !== 'unset')) return;
-  const blob = git(repo, ['cat-file', 'blob', at[2] as string], { env });
+  // a filter or another encoding: git holds other words than the file that is read. `-a` names only what is set, so a
+  // filter called "unset" is seen too; `--cached`: the attributes of this very index
+  const attr = git(repo, ['check-attr', '--cached', '-z', '-a', '--', '.gsd.conf'], { env });
+  if (attr.status !== 0 || attr.stdout.split('\0').some((x, i) => i % 3 === 1 && ['filter', 'ident', 'working-tree-encoding'].includes(x))) return;
+  // the file itself, not what `git replace` puts in its place
+  const blob = git(repo, ['cat-file', 'blob', at[2] as string], { env: { ...env, GIT_NO_REPLACE_OBJECTS: '1' } });
   if (blob.status !== 0 || /[\0\uFFFD]/.test(blob.stdout)) return;
   const text = confScreens(blob.stdout);
   if (text === null) return;

@@ -581,14 +581,23 @@ test('.gsd.conf: a folder of that name, and a file that git rewrites, count whol
   assert.notEqual(two, one, 'code in the folder');
   write(`${a.r}/.gsd.conf/a`, 'planner = gsdt\n');
   assert.notEqual(U.uiCodeState(a.r), two, 'its files are no settings');
-  // a filter may store other words than the ones on disk
-  const b = checked(CONF);
-  git(b.r, 'config', 'filter.swap.clean', 'sed s/^ui_url/planner/');
-  git(b.r, 'config', 'filter.swap.smudge', 'sed s/^planner/ui_url/');
-  write(`${b.r}/.gitattributes`, '.gsd.conf filter=swap\n');
-  const was = U.uiCodeState(b.r);
-  write(`${b.r}/.gsd.conf`, CONF.replace('3005', '3006'));
-  assert.notEqual(U.uiCodeState(b.r), was);
+  // a filter may store other words than the ones on disk, whatever its name
+  for (const name of ['swap', 'unset', 'unspecified']) {
+    const b = checked(CONF);
+    git(b.r, 'config', `filter.${name}.clean`, 'sed s/^ui_url/planner/');
+    git(b.r, 'config', `filter.${name}.smudge`, 'sed s/^planner/ui_url/');
+    write(`${b.r}/.gitattributes`, `.gsd.conf filter=${name}\n`);
+    const was = U.uiCodeState(b.r);
+    write(`${b.r}/.gsd.conf`, CONF.replace('3005', '3006'));
+    assert.notEqual(U.uiCodeState(b.r), was, name);
+  }
+  // `git replace` shows an older text for the new file
+  const c = checked(CONF);
+  const old = git(c.r, 'rev-parse', 'HEAD:.gsd.conf').trim();
+  write(`${c.r}/.gsd.conf`, CONF.replace('3005', '3006'));
+  commitAll(c.r);
+  git(c.r, 'replace', git(c.r, 'rev-parse', 'HEAD:.gsd.conf').trim(), old);
+  assert.equal(c.check(), 'stale');
 });
 
 test('.gsd.conf in a merge that clashes: open until it is settled', () => {
