@@ -1,6 +1,6 @@
 # Build plan: gsdt-foreman part 3, the finish after the owner's yes
 
-Status: **B is built** (2026-12-25) on `task/foreman-part3`, with stub tests only: never seen in a real run, not merged, not released. Codex read the plan once: 8 serious, 3 medium, 1 small, all taken in below. Vision: [plan-foreman.md](plan-foreman.md), "How it works" 7. Before it:
+Status: **B is built** (2026-12-25) on `task/foreman-part3` and tried for real in the fake project (2026-12-26, below); not merged, not released. Codex read the plan once: 8 serious, 3 medium, 1 small, all taken in below. Vision: [plan-foreman.md](plan-foreman.md), "How it works" 7. Before it:
 [part 2](plan-foreman-part2.md), ["leave it"](plan-foreman-leave-it.md). Stubs only, no paid run. `gsdt-foreman` stays "for a fake
 project only".
 
@@ -93,6 +93,17 @@ is found by its process group; an answer is refused when branch, commit or base 
 The confirm look: NO-GO, 7 of the 12 closed, 5 partly, 5 new (all serious). One cause: the finish went on when git gave no clear answer. Now that is a
 stop. These last mends have tests; nobody has reviewed them. Known and left: between the last look at the main checkout's branch and
 its fast-forward there are some milliseconds in which somebody could switch it; it matters only in a repository without origin.
+
+### The first real finish (fake project, 2026-12-26)
+
+- It landed: one merge, the project's tests on the joined code (92 passed), pushed, worktree and branch gone; a second start merged nothing. No
+  AI job was needed, the yes was given by the session that builds this, not by the owner.
+- Before that, in another copy, the phase clashed with `main` in `.gsd.conf` and `.planning/state.json` (tracked there; `gsdt-migrate
+  --untrack-generated-state`). Nothing was merged, and the reason was said. But the owner had been asked for a yes that could not work: now the merge
+  is tried in memory before the question.
+- After `main` was merged into the phase there, the screens' checks were opened again although no code had changed, only `.gsd.conf` and
+  `.planning/`: two jobs, about $3.55, then stopped by hand. In the ROADMAP.
+- `run4` could not be used: the session had run `gsdt-flow-next` there and so held its lock.
 
 ### Not in it
 

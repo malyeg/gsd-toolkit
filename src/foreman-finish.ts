@@ -4,8 +4,8 @@
 // taken from an exit code. Tests: tests/node/foreman.test.ts ("the finish: ").
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { chomp, findMain, git, isDir, isFile } from './common.ts';
-import { keepDetached } from './commands/wt-finish.ts';
+import { chomp, findMain, git, isDir, isFile, registerMergeDriver } from './common.ts';
+import { isSha, keepDetached } from './commands/wt-finish.ts';
 import { startJob, waitJob } from './foreman-job.ts';
 import type { JobEnd } from './foreman-job.ts';
 import { mayLive, psTable } from './ai-run.ts';
@@ -50,6 +50,18 @@ export async function runTry(dir: string, t: Try, token: string, say: Say, tidyO
   const [cmd, args] = selfArgv('finish', [t.branch, '--repo', t.main, '--commit', t.commit, '--into', t.base, ...(tidyOnly ? ['--tidy-only'] : [])]);
   await startJob(at, { id: 'finish', step: 'finish', top: t.top, cwd: t.main, own: true, token, cmd, args, env: { [WRITER_ENV]: token }, input: '', limitMs: NEVER, idleMs: NEVER, graceMs: 10_000 });
   return judge(dir, at, t, say);
+}
+
+/** The base as a merge should see it: origin's, when there is one. */
+export const baseNow = (t: Pick<Try, 'main' | 'base'>): string => (git(t.main, ['remote', 'get-url', 'origin']).status === 0 ? `origin/${t.base}` : t.base);
+/** The files that clash when the commit is merged into the base, tried in memory (no file, no branch is touched).
+    [] = none, or git cannot tell here (before 2.38): then the finish itself finds out. */
+export function clashes(t: Omit<Try, 'set'>): string[] {
+  registerMergeDriver(t.main); // else ROADMAP.md and STATE.md would clash that do not
+  const m = git(t.top, ['merge-tree', '--write-tree', '--name-only', '--no-messages', baseNow(t), t.commit]);
+  if (m.status !== 1) return [];
+  const lines = m.stdout.split('\n').filter((l) => l !== ''); // what the merge driver says may come before git's own answer
+  return lines.slice(lines.findLastIndex(isSha) + 1);
 }
 
 /** What of a finish still runs: `left`, and the process groups of what was `seen`; a group whose number another program has now is not it. */

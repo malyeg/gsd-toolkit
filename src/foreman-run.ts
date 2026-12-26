@@ -22,7 +22,7 @@ import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, 
 import type { Finding } from './foreman-leave.ts';
 import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
-import { findTry, judge, landed, lastTry, putBack, resultOf, runTry, tipOf, untidy } from './foreman-finish.ts';
+import { findTry, judge, landed, lastTry, putBack, resultOf, runTry, baseNow, clashes, tipOf, untidy } from './foreman-finish.ts';
 import type { Result, Try } from './foreman-finish.ts';
 import { badRows, phaseProof, proofShort, proofView } from './proof.ts';
 import { boxProblem } from './foreman-check.ts';
@@ -416,6 +416,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     for (const s of sets(dir)) if (s.step === 'finish' && closedWhy(dir, s.id) === null && (s.commit !== commit || s.shown !== into)) closeSet(dir, s.id, 'the branch or the base is another one now');
     const set = sets(dir).filter((s) => s.step === 'finish' && closedWhy(dir, s.id) === null).at(-1);
     if (set === undefined) {
+      const files = clashes(t);
+      if (files.length > 0) halt(`ready to finish, but ${branch} cannot be merged into ${B} as it is. Both changed: ${files.join(', ')}\nIn the worktree: git merge ${baseNow(t)}, solve these files, commit, then start again. The new commit may open some checks again`);
       say(`■ ${why}`);
       report();
       const s = askFinish(commit, into);

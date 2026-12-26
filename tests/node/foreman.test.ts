@@ -732,6 +732,21 @@ it('the finish: changes that are not committed, or commits that only the local b
   assert.match(b.err, /1 commit[\s\S]*origin does not have/);
 });
 
+it('the finish: the phase clashes with the base: said with the files, and no yes is asked for that cannot work', async (w) => {
+  ready(w);
+  const R = `${w.root}/main`;
+  writeFileSync(`${R}/app.js`, 'another\n');
+  w.git(R, 'add', 'app.js');
+  w.git(R, 'commit', '-q', '-m', 'theirs');
+  w.git(R, 'push', '-q', 'origin', 'main');
+  const before = onOrigin(w), r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.err, /cannot be merged[\s\S]*app\.js[\s\S]*merge/);
+  assert.doesNotMatch(r.out, /\? Merge/);
+  assert.equal(onOrigin(w), before);
+  assert.equal(w.git(w.wt, 'status', '--porcelain').trim(), '');
+});
+
 it('the finish: it fails: nothing is merged, the reason is said, the yes is used up and the next question says why', async (w) => {
   ready(w, 'echo "zero is broken"; exit 1');
   const before = onOrigin(w);
