@@ -22,7 +22,7 @@ This file is public: no names of other projects.
 | 5 | The foreman shows a plan's open faults | feature | merged (not released) | [part 3](plan-foreman-part3.md), C |
 | 6 | Two serious faults of the foreman | fix | waits for 1 | no plan yet; [note](#notes) |
 | | **Next** | | | |
-| 7 | Big phases, and fewer tokens for each build | feature | designing | no plan yet; [note](#notes) |
+| 7 | Big phases, and fewer tokens for each build | feature | designing | [plan](plan-big-phases.md); [note](#notes) |
 | 8 | Fewer needless questions from the foreman, always with fresh pictures | fix | planned | no plan yet; [what is open](plan-foreman-leave-it.md#open) |
 | 9 | Shorter plans for small phases | feature | waits for 2 | [small plan](plan-small-plan.md); [note](#notes) |
 | 10 | Our own planner on a real phase | test | waits for 7 | [plan](plan-planner-setting.md); [note](#notes) |
