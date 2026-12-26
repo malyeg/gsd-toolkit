@@ -12,9 +12,11 @@ import { aboutHash, answerQuestion, answersOf, closeSet, openSet, ownEdit, saveQ
 import type { Ask } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { browses, EARLY, LATE, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
+import { browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
 import { leftNamed, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
+import { leftText, openAsks } from '../../src/foreman-open.ts';
+import { PLAN_OPEN } from '../../src/common.ts';
 import { findingsAnswers } from '../../src/findings.ts';
 import { uiLookState } from '../../src/ui.ts';
 import type { Facts } from '../../src/foreman.ts';
@@ -1136,6 +1138,13 @@ test('decide: each step of part 1, and stop at every other one', () => {
   for (const step of ['none-of-ours', '']) assert.equal(decide(facts({ step })).do, 'stop', step);
   assert.equal(decide(facts({ step: 'done' })).do, 'finish');
   assert.equal(decide(facts({ step: 'film' })).do, 'finish');
+  // a plan that is not ready: its open faults go to the owner before any other word about this step, also after a try that said "blocked"
+  const not = { step: 'replan', review: 'r', asked: true, answered: true, same: 1, tries: 1, blocked: true };
+  assert.equal(decide(facts({ ...not, faults: 'new' })).do, 'ask');
+  assert.equal(decide(facts({ ...not, faults: 'asked' })).do, 'wait');
+  assert.equal(decide(facts({ ...not, answered: false, faults: 'answered' })).do, 'job', 'it was blocked by the faults, and they are answered');
+  assert.equal(decide(facts({ ...not, tries: LIMITS.tries, faults: 'answered' })).do, 'stuck', 'mended again and again: the limit that every step has');
+  assert.equal(decide(facts(not)).do, 'stuck');
   assert.equal(decide(facts({ step: 'done', until: 'execute' })).do, 'stop');
   for (const step of LATE) assert.equal(decide(facts({ step, until: 'execute' })).do, 'stop', step);
 });
@@ -1636,4 +1645,18 @@ test('the findings that the owner names and has left: by the whole number, by th
   } finally {
     rmSync(pd, { recursive: true, force: true });
   }
+});
+
+test('the open faults of a plan: one question for each; left by the owner they are in the plan, and the plan is open no more', () => {
+  const faults = [{ file: '01-01-PLAN.md', id: 'F104', text: 'two at once' }, { file: '01-01-PLAN.md', id: 'F105', text: 'the old table' }];
+  const asks = openAsks('1', faults);
+  assert.deepEqual(asks.map((q) => q.findings), [['F104'], ['F105']]);
+  assert.match(asks[0]?.text ?? '', /F104: two at once/);
+  assert.deepEqual(asks[0]?.options.map((o) => o.leaves_out), [undefined, ['F104']]);
+  const plan = `# plan\n\n${PLAN_OPEN}\n\nDo not build it.\n\n- F104: two at once\n- F105: the old table\n\n## Every proof\n\n- F9: not one of them\n`;
+  const left = leftText(plan, new Map([['F104', 'Leave "it"'], ['F105', 'fine\nso']]));
+  assert.ok(!left.includes(PLAN_OPEN) && !left.includes('Do not build it.'));
+  assert.match(left, /- F104: two at once — owner: "Leave 'it'"\n- F105: the old table — owner: "fine so"\n\n## Every proof\n\n- F9: not one of them\n$/);
+  assert.equal(leftText(plan, new Map([['F104', 'x']])), plan, 'one has no word: nothing changes');
+  assert.equal(leftText(left, new Map([['F104', 'x']])), left);
 });

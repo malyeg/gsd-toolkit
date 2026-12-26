@@ -11,6 +11,7 @@ import { procOf } from '../../src/ai-run.ts';
 import { reviewPrompt, saveReview } from '../../src/foreman-review.ts';
 import { reviewRunDirectory } from '../../src/review-recovery.ts';
 import { leftAs } from '../../src/foreman-job.ts';
+import { leftText } from '../../src/foreman-open.ts';
 import { aboutHash, saveQuestions } from '../../src/questions.ts';
 import { readWriter, takeWriter } from '../../src/writer-lock.ts';
 import { handInReview } from '../../src/commands/reqs.ts';
@@ -1798,6 +1799,62 @@ for (const [say, pick, flag, line] of [['Keep F1 out', '1', '--decline', /F1 sta
   const a = (JSON.parse(readFileSync(`${w.state()}/jobs/${last}/ask.json`, 'utf8')) as { args: string[] }).args, at = a.findIndex((x) => x.startsWith('F1: '));
   assert.equal(a[at - 1], flag);
   assert.ok(a[at]?.includes(say) && a[at]?.includes('hmm'), a[at]);
+});
+
+/** the plan as gsdt-plan leaves it at exit 3: the review folded in, and a serious fault still in it */
+const notReady = (w: World, own: boolean): void => {
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  writeFileSync(`${pd}/01-01-PLAN.md`, `${w.plan()}\nfolded in\n\n## Open: not ready to build\n\n- F104: Two people saving at once lose one bill\n- F105: The old table is still read\n\n## Review Dispositions Ledger\n\n### Round 1 — ${w.git(w.wt, 'log', '-1', '--format=%H', '--', `${pd}/01-REVIEWS.md`).trim()}\n`);
+  w.git(w.wt, 'commit', '-qam', 'replan');
+  if (!own) return;
+  const f = `${w.state()}/given.json`, given = JSON.parse(readFileSync(f, 'utf8')) as { about: string; chain: string[] }, about = aboutHash(pd);
+  writeFileSync(f, JSON.stringify({ ...given, about, chain: [...given.chain, about] }));
+};
+const replanArgs = (w: World): string[] => {
+  const jobs = readdirSync(`${w.state()}/jobs`).sort().filter((j) => j.endsWith('-replan'));
+  return (JSON.parse(readFileSync(`${w.state()}/jobs/${jobs.at(-1)}/ask.json`, 'utf8')) as { args: string[] }).args;
+};
+
+for (const own of [true, false]) it(`planner = gsdt: a plan that is not ready to build (${own ? 'after a replan of the foreman' : 'made by hand'}): the owner sees each open fault, by code, and the answers go to gsdt-plan by finding`, async (w) => {
+  w.conf('planner = gsdt');
+  if (own) {
+    await answered(w);
+    await w.run('1', '--no-wait');
+  } else await w.run('1', '--no-wait'); // the review is there now
+  notReady(w, own);
+  const jobs = readdirSync(`${w.state()}/jobs`).length, r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /not ready to build[\s\S]*F104[\s\S]*lose one bill[\s\S]*F105[\s\S]*old table/);
+  assert.equal(readdirSync(`${w.state()}/jobs`).length, jobs, 'no job was needed to ask');
+  const ids = [...new Set([...r.out.matchAll(/answer (1-plan-open-\S+)/g)].map((m) => m[1] as string))];
+  assert.equal(ids.length, 2, r.out);
+  await w.run('answer', ids[0] as string, '1');
+  assert.equal((await w.run('1', '--no-wait')).rc, 3);
+  assert.equal(readdirSync(`${w.state()}/jobs`).length, jobs, 'and none starts with half of the answers');
+  await w.run('answer', ids[1] as string, '2');
+  await w.run('1', '--no-wait');
+  const a = replanArgs(w);
+  assert.equal(a[a.findIndex((x) => x.startsWith('F104: ')) - 1], '--owner', a.join(' '));
+  assert.equal(a[a.findIndex((x) => x.startsWith('F105: ')) - 1], '--decline', a.join(' '));
+  assert.ok(!a.some((x) => x.startsWith('F1: ')), 'the review is folded in: its answers do not go twice');
+});
+
+for (const cut of ['', 'before the commit']) it(`planner = gsdt: the owner leaves every open fault${cut === '' ? '' : `, killed ${cut}`}: code writes it into the plan, no planner runs, and the build starts`, async (w) => {
+  w.conf('planner = gsdt');
+  await answered(w);
+  await w.run('1', '--no-wait');
+  notReady(w, true);
+  const jobs = kinds(w).length, r = await w.run('1', '--no-wait');
+  const replans = (): number => readdirSync(`${w.state()}/jobs`).filter((j) => j.endsWith('-replan')).length, before = replans();
+  for (const id of new Set([...r.out.matchAll(/answer (1-plan-open-\S+)/g)].map((m) => m[1] as string))) await w.run('answer', id, '2');
+  if (cut !== '') writeFileSync(`${w.wt}/.planning/phases/01-x/01-01-PLAN.md`, leftText(w.plan(), new Map(['F104', 'F105'].map((x) => [x, 'Leave it as it is']))));
+  const a = await w.run('1', '--no-wait');
+  assert.match(a.out, /written into the plan: F104, F105/, a.out + a.err);
+  assert.equal(replans(), before, 'no planner');
+  assert.match(w.git(w.wt, 'show', ':.planning/phases/01-x/01-01-PLAN.md'), /F104: .* — owner: "Leave it as it is"/);
+  assert.equal(w.git(w.wt, 'log', '--oneline', '--grep=leaves F104, F105').trim().split('\n').length, 1);
+  assert.ok(kinds(w).slice(jobs).includes('execute'), kinds(w).join(' '));
+  assert.ok(!kinds(w).slice(jobs).includes('prepare'), 'the review is not asked about again');
 });
 
 it('the keys of the home folder are shut for a job and tried before it; managed settings that open the sandbox stop the run', async (w) => {

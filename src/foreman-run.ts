@@ -9,7 +9,7 @@ import { acceptRoomWall } from './accept.ts';
 import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
-import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir } from './common.ts';
+import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, planOpen, reviewReplanned } from './common.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, savedBy } from './findings.ts';
@@ -20,6 +20,7 @@ import { browses, isLate, leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide,
 import type { Later } from './foreman.ts';
 import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
+import { leftText, openAsks } from './foreman-open.ts';
 import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { findTry, judge, landed, lastTry, putBack, resultOf, runTry, baseNow, clashes, tipOf, untidy } from './foreman-finish.ts';
@@ -234,6 +235,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       samePlace();
       heard = answers();
       recordYes();
+      recordOpen();
       const f = flowNext([n, '--repo', top], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top);
       if (f.rc !== 0) halt(chomp(f.stderr) || 'gsdt-flow-next could not say the next step');
       const step = /^step=(\S+)/m.exec(f.stdout)?.[1] ?? '';
@@ -242,12 +244,14 @@ async function runPhase(o: RunAsk): Promise<number> {
       if (['replan', 'execute'].includes(step) && program !== null && planner === null) halt(`the step ${step} is the program ${program[1]}, which the foreman does not run yet. Run it by hand, then start again`);
       const review = isFile(`${pd}/${p}-REVIEWS.md`) ? createHash('sha256').update(readFileSync(`${pd}/${p}-REVIEWS.md`)).digest('hex') : '';
       const about = aboutHash(pd);
-      if (!isFile(`${dir}/first.json`)) publish(`${dir}/first.json`, { review, about, hand: step === 'execute' && foldedByHand() });
+      if (!isFile(`${dir}/first.json`)) publish(`${dir}/first.json`, { review, about, hand: (step === 'execute' || (step === 'replan' && planOpen(pd, p).length > 0)) && foldedByHand() });
       const first = readJson<{ review: string; about: string; hand: boolean }>(`${dir}/first.json`);
       const saved = readJson<Answered>(givenFile);
       const given = saved !== null && saved.review === review && saved.about === about ? saved : null;
       const set = openSet(dir, 'replan', about);
       const fresh = set === null ? null : answersOf(set);
+      // written, but not ready to build: what gsdt-plan's last look left open, the owner's to say. Only for these very plans (`about`)
+      const faults = step === 'replan' && reviewReplanned(top, pd, p) ? planOpen(pd, p) : [], faultSet = faults.length === 0 ? null : openSet(dir, 'plan-open', about), faultSaid = faultSet === null ? null : answersOf(faultSet);
       const hand = first !== null && first.hand && first.review === review && first.about === about;
       // the owner said "try again", or what to do differently: the tries before that no longer count
       const again = sets(dir).filter((s) => s.step === `stuck-${step}`).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a !== null && a.choice !== 2 ? [a.at] : []; }).sort().at(-1) ?? '';
@@ -268,17 +272,17 @@ async function runPhase(o: RunAsk): Promise<number> {
       const heardAt = sets(dir).filter((s) => s.step === step && (step === 'ui-approve' || step === 'approve')).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a?.choice === 0 ? [a.at] : []; }).sort().at(-1) ?? '';
       const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again && r.started > heardAt);
       let same = 0;
-      for (const r of recs) same = r.moved ? 0 : same + 1;
+      for (const r of recs) same = r.moved || r.started < (faultSet?.asked ?? '') ? 0 : same + 1; // with new faults in it the plan is another one since
       // what gsdt-reqs approve would refuse goes to a job, before the owner is asked
       const refused = step === 'approve' && sheetReady() ? refusal() : '';
       if (step === 'ui-approve' && look !== null && look.shown !== shownNow()) {
         closeSet(dir, look.id, 'another sheet was made since it was asked');
         continue;
       }
-      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: looked?.choice === 0 || refused !== '', sheetReady: step === 'approve' && sheetReady(), built: built() });
+      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: looked?.choice === 0 || refused !== '', sheetReady: step === 'approve' && sheetReady(), built: built(), ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
       const open = sets(dir).find((s) => s.step.startsWith('job-') && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
       if (open !== undefined || d.do === 'wait') { // before "ready to finish": a late job may close its step and still ask
-        if (!(await owner((open ?? set) as QuestionSet))) return 3;
+        if (!(await owner((open ?? faultSet ?? set) as QuestionSet))) return 3;
         continue;
       }
       if (answers() !== heard) continue; // said meanwhile: written down before the next step, or the end. No question of a job is open here
@@ -286,6 +290,11 @@ async function runPhase(o: RunAsk): Promise<number> {
         say(`■ ${d.why}`);
         report();
         return step === '' ? 1 : 0;
+      }
+      if (d.do === 'ask') {
+        if (!clean(pd)) halt(`the plan of phase ${n} is not ready to build, and there are changes in ${path.relative(top, pd)} that are not committed: commit or undo them, then start again`);
+        if (!(await owner(save('plan-open', openAsks(n, faults))))) return 3;
+        continue;
       }
       if (d.do === 'finish') {
         const r = await finishStep(d.why, begun);
@@ -341,14 +350,16 @@ async function runPhase(o: RunAsk): Promise<number> {
       const extra = asked.filter((x) => leaveOf(x.q) === '' || !asked.some((y) => leaveOf(y.q) !== '' && y.s.over?.join() === x.s.over?.join() && (y.a?.at ?? '') > (x.a?.at ?? ''))).concat(stuck);
       handed = [...new Set(extra.filter(({ a, s }) => a !== null && s.over !== undefined).map(({ s }) => s.id))];
       const hold = sets(dir).filter((s) => handed.includes(s.id) || (looked !== null && s.id === look?.id) || (wrong !== null && s.id === shownTo?.id)).map((s) => ({ pd: s.pd, ...(s.over === undefined ? {} : { over: s.over }), about: state.get(s.id) ?? '' }));
-      const told = [...(now === null ? [] : now.answers.map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) }))), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
+      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
-        const mine = (now?.answers ?? []).flatMap((a) => sets(dir).flatMap((s) => s.questions).filter((q) => q.id === a.id).map((q) => ({ q, a })));
-        const known = Object.keys(findingsOf(env).ids), later: Later[] = [], lines: string[] = [];
+        const known = Object.keys(findingsOf(env).ids), old = faults.length > 0 && known.every((id) => faults.some((f) => f.id === id));
+        // of a review that is folded in already nothing goes to the planner a second time
+        const mine = [...(old ? [] : (now?.answers ?? [])), ...(faultSaid ?? [])].flatMap((a) => sets(dir).flatMap((s) => s.questions).filter((q) => q.id === a.id).map((q) => ({ q, a })));
+        const later: Later[] = [], lines: string[] = [];
         let ask: QuestionSet | null = null;
         for (const { a } of stuck) {
-          if (a === null) continue;
+          if (a === null || (old && a.at < (faultSet?.asked ?? ''))) continue;
           const l: Later = { words: a.words };
           later.push(l);
           for (const id of namedNo(mine, later)?.ids ?? []) {
@@ -753,6 +764,34 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
   // functions, not constants: loop() above has started before a line down here is reached
   function keep(): void { commitReview(recoverReview(top, pd, p, 'codex')); }
+  /** The owner leaves every open fault of the plan: code writes that into the plan, and no planner has to run for it. With one to
+      mend it goes there with the rest. Each step can be done twice, so a kill in between loses nothing. */
+  function recordOpen(): void {
+    rmSync(`${pd}/.gsdt-foreman-plan.tmp`, { force: true }); // killed in the middle of a write
+    for (const s of sets(dir).filter((x) => x.step === 'plan-open' && closedWhy(dir, x.id) === null)) {
+      const said = s.questions.map((q) => answerOf(dir, q.id)); // not answersOf: after a kill the plan is changed already, by this very function
+      if (said.includes(null) || !s.questions.every((q, i) => (q.options[(said[i]?.choice ?? 0) - 1]?.leaves_out ?? []).length > 0)) continue;
+      const words = new Map(s.questions.map((q, i) => [q.findings?.[0] ?? '', (said[i] as Answer).words]));
+      const files = readdirSync(pd).filter((f) => /-PLAN\.md$/.test(f)).map((f) => ({ f, was: git(top, ['show', `${s.commit}:${path.relative(top, pd)}/${f}`]).stdout, is: readFileSync(`${pd}/${f}`, 'utf8') })).map((x) => ({ ...x, now: leftText(x.was, words) }));
+      if (files.some((x) => x.is !== x.was && x.is !== x.now) || (files.every((x) => x.is === x.was) && aboutHash(pd) !== s.about)) {
+        closeSet(dir, s.id, 'the plans are others now');
+        continue;
+      }
+      noLinks();
+      const to = files.filter((x) => x.now !== x.was);
+      for (const x of to) if (x.is !== x.now) {
+        writeFileSync(`${pd}/.gsdt-foreman-plan.tmp`, x.now); // whole or not at all
+        renameSync(`${pd}/.gsdt-foreman-plan.tmp`, `${pd}/${x.f}`);
+      }
+      commitOwn(to.map((x) => `${pd}/${x.f}`), `docs(${p}): the owner leaves ${[...words.keys()].join(', ')} of the plan as it is (gsdt-foreman ${s.id})`);
+      // the owner's answers to the review hold for this plan as they did for the one before it
+      const about = aboutHash(pd), given = readJson<Answered>(givenFile), first = readJson<{ review: string; about: string; hand: boolean }>(`${dir}/first.json`);
+      if (given !== null && given.about === s.about) write(givenFile, { ...given, about, chain: [...given.chain, about], folded: true });
+      if (first?.hand === true && first.about === s.about) write(`${dir}/first.json`, { ...first, about });
+      closeSet(dir, s.id, 'used');
+      say(`✔ written into the plan: ${[...words.keys()].join(', ')} ${words.size === 1 ? 'stays' : 'stay'} as it is, by your word`);
+    }
+  }
   function commitReview(file: string, what = 'plan review'): void { commitOwn([file], `docs(${p}): ${what} (Codex)`); }
   function commitOwn(files: string[], message: string): void {
     const g = ['-c', 'core.hooksPath=/dev/null'], open = files.filter((f) => chomp(git(top, ['status', '--porcelain', '--', f]).stdout) !== '');
@@ -854,7 +893,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     }
     // folded in by hand before the foreman first ran: a gap round's new plan does not undo that
     const first = readJson<{ review: string; about: string; hand: boolean }>(`${dir}/first.json`);
-    if (ran && was.kind === 'gaps' && first?.hand === true && first.about === was.about && caught.length === 0 && end.about !== '') write(`${dir}/first.json`, { ...first, about: end.about });
+    if (ran && ['gaps', 'replan'].includes(was.kind) && first?.hand === true && first.about === was.about && caught.length === 0 && end.about !== '') write(`${dir}/first.json`, { ...first, about: end.about });
     const u = (last?.usage ?? null) as Record<string, unknown> | null;
     const tokens = u === null ? null : ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'].reduce((t, k) => t + (Number(u[k]) || 0), 0);
     const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(refused === '' ? {} : { refused }), limitUntil: until, cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };

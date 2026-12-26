@@ -105,6 +105,19 @@ its fast-forward there are some milliseconds in which somebody could switch it; 
   `.planning/`: two jobs, about $3.55, then stopped by hand. In the ROADMAP.
 - `run4` could not be used: the session had run `gsdt-flow-next` there and so held its lock.
 
+### C as built (2026-12-26, `task/foreman-open-faults`)
+
+`gsdt-foreman` shows the open faults of a plan that is not ready to build: one question for each, asked by code, no job.
+
+1. **All of them left:** code writes the owner's words into the plan (the part becomes "Left as it is: the owner said so") and commits it. No planner
+   runs, it costs nothing, the build opens. The price: a later replan makes the whole plan again, because its file is not the kept one any more.
+   With at least one to mend `gsdt-plan --replan` runs, and gets each answer by finding (`--owner`, `--decline`).
+2. **How often around:** the limit every step has (8 tries of `replan`), then "stuck". Three tries that changed nothing count from the newest faults on.
+3. **The word belongs to the text:** a question holds only for the plan and review files it was asked about. Another plan, another question; so
+   a number that is given anew takes no old answer along. Answers to a review that is folded in already do not go to the planner again.
+
+A kill in the middle: the plan changes whole or not at all, and the next start goes on from the answers. Stub tests only, never in a real run.
+
 ### Not in it
 
 - `gsdt-finish --pr` stays by hand (a protected base: the push is refused, and the foreman says why).

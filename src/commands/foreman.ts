@@ -19,6 +19,7 @@ on through review, build and the late steps, up to "ready to finish". It stops f
 your decisions. At the end it asks whether to merge: only your yes, for that one
 commit, starts gsdt-finish. Run it in the phase's worktree; after a finish that was
 cut off also in the main checkout: it looks first whether the phase landed.
+A plan that is not ready to build: you say for each open fault, mend it or leave it.
 
 FOR A FAKE PROJECT ONLY for now: it has known faults, and your word can be
 counted for something you did not see (docs/plan-foreman-part2.md, the end).

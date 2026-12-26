@@ -100,12 +100,14 @@ export type Facts = {
   until?: string;
   /** the owner looked at these very screens and said what is wrong */
   saidNo?: boolean;
+  /** step replan of a plan that is not ready to build (planOpen): its open faults are not asked yet, asked, or answered */
+  faults?: 'new' | 'asked' | 'answered';
   /** something of the phase is built (a SUMMARY is there) */
   built?: boolean;
   /** the sheet of the requirements holds the owner's answers, committed: only the yes is open */
   sheetReady?: boolean;
 };
-export type Next = { do: 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop' | 'finish'; why: string };
+export type Next = { do: 'ask' | 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop' | 'finish'; why: string };
 
 export function decide(f: Facts): Next {
   if (f.step === 'done') return f.until === 'execute' ? { do: 'stop', why: 'ready to finish: gsdt-finish is yours' } : { do: 'finish', why: 'ready to finish' };
@@ -119,13 +121,16 @@ export function decide(f: Facts): Next {
   if (!late && !early && !['review', 'replan', 'execute'].includes(f.step)) return { do: 'stop', why: `the next step is ${f.step || 'not known'}: not one the foreman does yet` };
   const needsYes = f.step === 'replan' || (f.step === 'execute' && !f.handBefore);
   if (needsYes && f.review === '') return { do: 'stop', why: 'there is no review the owner could have answered' };
-  if (needsYes && !f.answered && f.asked) return { do: 'wait', why: 'the owner has not answered yet' };
-  if (f.blocked === true) return { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' };
+  if (f.faults === 'new') return { do: 'ask', why: 'the plan is written, but not ready to build' };
+  if (f.faults === 'asked') return { do: 'wait', why: 'the owner has not answered yet' };
+  const said = f.answered || f.faults === 'answered';
+  if (needsYes && !said && f.asked) return { do: 'wait', why: 'the owner has not answered yet' };
+  if (f.blocked === true && f.faults === undefined) return { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' };
   if (f.same >= LIMITS.same) return { do: 'stuck', why: `${f.same} tries changed nothing` };
   if (f.tries >= LIMITS.tries) return { do: 'stuck', why: `${f.tries} tries of ${f.step}` };
   if (f.step === 'approve' && f.sheetReady === true && f.saidNo !== true) return { do: 'approve', why: 'the owner reads the requirements' };
   if (f.step === 'ui-approve') return f.saidNo === true ? { do: 'mend', why: 'the owner said what is wrong with the screens' } : { do: 'approve', why: 'the owner looks at the screens' };
-  if (needsYes && !f.answered) return { do: 'prepare', why: 'the findings are checked and the questions written' };
+  if (needsYes && !said) return { do: 'prepare', why: 'the findings are checked and the questions written' };
   return f.step === 'review' ? { do: 'review', why: 'no review of these plans yet' } : { do: 'job', why: '' };
 }
 
