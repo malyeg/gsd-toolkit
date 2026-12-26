@@ -105,8 +105,9 @@ The rule is in `skills/gsdt-flow/steps.md` for every step that fixes a built pha
 the owner's word on 2026-12-22. Low and suggestion findings never blocked it,
 but fixing them changed the sketch and made the review stale, which cost one
 more round. `gsdt-screens validate`, the flow's note and the skill now say to
-stop there and list them for the UI spec and the build. Medium or worse is
-fixed and retested as before. It has no round limit.
+stop there; since 2026-12-26 they stay on the review's list and do not go into
+the UI spec. Medium or worse is fixed and retested: the mend and what it
+touched, two rounds at most.
 
 ## Not changed
 

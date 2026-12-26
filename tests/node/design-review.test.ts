@@ -110,6 +110,8 @@ test('design review: each finding says whether this phase caused it; what it did
     [row('low','typed again','open | on the list'), /D1 needs a mark/],
     [row('medium','asked: ; typed again','fixed | tried again'), /D1 needs a mark/],
     [row('medium','asked:','fixed | tried again'), /D1 needs a mark/],
+    [row('medium','asked: R3','fixed | tried again'), /D1 needs a mark/],
+    [row('medium','asked: R3; TODO','fixed | tried again'), /D1 needs a mark/],
     [row('medium','next door: it was so before; typed again','fixed | tried again'), /D1 is next door.*later.*owner/],
     [row('low','next door: it was so before; typed again','open | for the build'), /D1 is next door/],
     [row('medium','next door: it was so before; typed again','later | not now'), /D1 needs outside:/],
@@ -121,6 +123,13 @@ test('design review: each finding says whether this phase caused it; what it did
     const got = put(base,r);
     assert.equal(got.status,1,r);
     assert.match(got.out,why,r);
+  }
+  // the line itself: once and as it was printed, or not there at all
+  const line = 'marks: asked, side effect, next door';
+  for (const bad of ['marks:', 'marks: TODO', `${line}\n${line}`]) {
+    const got = put(base.replace(line,bad),row('medium','typed again','fixed | tried again'));
+    assert.equal(got.status,1,bad);
+    assert.match(got.out,/one line `marks: /,bad);
   }
   // a review from before the marks: as it was, and no way to put a finding off
   const old = base.replace(/^marks: .*\n/m,'');

@@ -6,7 +6,7 @@ import { gsdt, git, run, tmp, write } from './g1-helpers.ts';
 import { uiFixAll, uiFixCheck, uiFixLook } from './ui-fixture.ts';
 import { inspectReview } from '../../src/design-review.ts';
 import { gapRounds, putOffItems, repairsUsed, uiAgreeLate } from '../../src/ui-loop.ts';
-import { uiApprovalState, uiFinishGate, uiGate, uiLookState } from '../../src/ui.ts';
+import { uiAgree, uiApprovalState, uiFinishGate, uiGate, uiLookState } from '../../src/ui.ts';
 
 const read = (f: string): string => readFileSync(f, 'utf8');
 
@@ -70,6 +70,8 @@ function built(review = true) {
   return { repo, dir, file, ui, next, capture, audit };
 }
 const row = (id: string, severity: string, end: string): string => `${id} | ${severity} | /rooms | edit | shot 2 | lost draft | warn | ${end}`;
+/** a row of a design review: its impact cell begins with a mark */
+const drow = (id: string, severity: string, end: string): string => row(id, severity, end).replace('| lost draft |', '| asked: R1; lost draft |');
 const LATER = 'later | outside: the form is from phase 2; to-do: .planning/todos/draft.md';
 
 test('later: a real finding that is not this phase\'s work does not block, a critical one does', () => {
@@ -243,7 +245,9 @@ test('changed words after the build are agreed once, just before the yes', () =>
 
   const f = p.file('DESIGN-REVIEW');
   const clean = read(f);
-  write(f, clean.replace('findings: none', 'findings: listed') + row('D1', 'high', 'open | pending') + '\n');
+  write(f, clean.replace('findings: none', 'findings: listed') + drow('D1', 'high', 'fixed | retested the row') + '\n');
+  assert.equal(uiAgreeLate(p.repo, p.dir, '05'), true, 'a mended one is no reason');
+  write(f, clean.replace('findings: none', 'findings: listed') + drow('D1', 'high', 'open | pending') + '\n');
   assert.equal(uiAgreeLate(p.repo, p.dir, '05'), false, 'an open finding is never put off');
   assert.match(p.next(), /^step=design-validate$/m);
   write(f, clean);
@@ -254,6 +258,51 @@ test('changed words after the build are agreed once, just before the yes', () =>
     if (was) write(p.file(name), was); else rmSync(p.file(name));
   }
   assert.equal(uiAgreeLate(p.repo, p.dir, '05'), true);
+});
+
+test('an older fault found after the yes to the screens is shown to the owner, once', () => {
+  const p = built();
+  write(p.repo + '/.gsd.conf', 'ui_gates = strict\nreview_provider = codex\nacceptance = off\n');
+  p.audit();
+  write(p.file('UI-REVIEW'), '---\ncapture: cap1\n---\n');
+  write(p.file('UAT'), '---\nstatus: complete\n---\n');
+  write(p.file('REVIEW'), '---\nstatus: clean\n---\n');
+  const f = p.file('DESIGN-REVIEW'), clean = read(f), first = read(p.file('UI-AGREED'));
+  const door = (id: string, severity: string): string => row(id, severity, LATER).replace('| lost draft |', '| next door: the same without this phase; two bills |');
+  const rows = (...r: string[]): void => write(f, clean.replace('findings: none', 'findings: listed') + r.join('\n') + '\n');
+  assert.doesNotMatch(first, /^later:/m, 'nothing put off: the record is as it was');
+  rows(door('D1', 'low'));
+  assert.equal(p.ui('validate').status, 0);
+  assert.equal(uiAgree(p.repo, p.dir, '05').open, false, 'a small one asks nobody');
+  const step = (): string => p.next().match(/^step=.*$/m)![0], usual = step();
+  assert.notEqual(usual, 'step=ui-agree');
+
+  rows(door('D1', 'low'), door('D2', 'high'));
+  assert.equal(p.ui('validate').status, 0);
+  assert.match(uiAgree(p.repo, p.dir, '05').why, /put off.*DESIGN-REVIEW/);
+  let got = p.next();
+  assert.match(got, /^step=ui-agree$/m);
+  assert.match(got, /^note=.*D2, high.*two bills/m, 'the owner is told which');
+  assert.doesNotMatch(got, /D1, low/);
+  assert.match(p.ui('approve', '--waive', 'owner: ok').out, /put off/);
+  assert.equal(p.ui('agree', '--by', 'owner: later').status, 0);
+  assert.match(read(p.file('UI-AGREED')), /^later: [0-9a-f]{64}$/m);
+  assert.equal(step(), usual, 'asked once');
+
+  // after the last yes too, and then not round in a circle
+  assert.equal(p.ui('approve', '--waive', 'owner: ok').status, 0);
+  const done = step();
+  assert.doesNotMatch(done, /ui-agree/);
+  rows(door('D2', 'high'), door('D3', 'medium'));
+  got = p.next();
+  assert.match(got, /^step=ui-agree$/m);
+  assert.equal(p.ui('agree', '--by', 'owner: later too').status, 0);
+  assert.equal(step(), done);
+  // the spec that was agreed is still that spec: before the plan the step is the same
+  rmSync(p.file('01-PLAN')); rmSync(p.file('01-SUMMARY')); rmSync(p.file('VERIFICATION'));
+  assert.equal(uiAgree(p.repo, p.dir, '05').state, 'ok');
+  rows(door('D2', 'high'));
+  assert.match(p.next(), /^step=ui-agree$/m, 'asked before the plan, so gsdt-plan sees an agreed spec');
 });
 
 test('approve refuses while the changed words are not agreed', () => {
@@ -400,23 +449,40 @@ test('confirm round: the words that are kept are the words that are checked', ()
   assert.equal(repairsUsed(p.dir, '05'), 2);
 });
 
+test('two rounds of mends in a design review, also after a new start: then a smaller cure or the owner', () => {
+  const p = built();
+  const f = p.file('DESIGN-REVIEW'), clean = read(f);
+  const say = (state: string, ...rounds: string[]): string => {
+    write(f, clean.replace('findings: none', [...rounds, 'findings: listed'].join('\n')) + drow('D1', 'high', state) + '\n');
+    return p.ui('validate').out;
+  };
+  const one = 'round: 1 | the form is kept | lost on a language change', two = 'round: 2 | kept there too | typed letters are lost';
+  assert.match(say('open | pending', one), /D1 is open \(high\)\. Fix and retest/);
+  assert.match(say('open | pending', one, two), /D1 is open \(high\)\. Two rounds are used: take the mend back for a smaller cure, or ask the owner/);
+  assert.doesNotMatch(p.next(), /Fix and retest medium or worse/);
+  assert.equal(p.ui('validate').status, 1, 'never passed');
+  say('fixed | the link is gone from the form', one, two, 'round: 3 | taken back: no link on the form | nothing lost');
+  assert.equal(p.ui('validate').status, 0);
+  assert.match(inspectReview(p.repo, p.dir, '05', 'validate').template, /round: <n> \| what was mended \| what the retest found/);
+});
+
 test('the design review before the build ends at the small points', () => {
   const p = built();
   const f = p.file('DESIGN-REVIEW');
   const clean = read(f);
   const rows = (...r: string[]): void => write(f, clean.replace('findings: none', 'findings: listed') + r.join('\n') + '\n');
-  rows(row('D1', 'low', 'open | pending'), row('D2', 'suggestion', 'open | pending'), row('D3', 'high', 'fixed | retested the row'));
+  rows(drow('D1', 'low', 'open | pending'), drow('D2', 'suggestion', 'open | pending'), drow('D3', 'high', 'fixed | retested the row'));
   let r = p.ui('validate');
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /Only small findings are open \(D1, D2\)\. Stop changing the sketch/);
-  rows(row('D1', 'low', 'open | pending'), row('D4', 'medium', 'open | pending'));
+  rows(drow('D1', 'low', 'open | pending'), drow('D4', 'medium', 'open | pending'));
   r = p.ui('validate');
   assert.equal(r.status, 1);
   assert.doesNotMatch(r.out, /Stop changing the sketch/);
   assert.match(p.next(), /^note=.*Fix and retest medium or worse.*only low or suggestion findings are open, stop changing the sketch/m);
   write(f, clean);
   assert.doesNotMatch(p.ui('validate').out, /Stop changing the sketch/);
-  assert.match(gsdt('rules', ['skill', 'gsdt-design', '--part', 'validate']).stdout.replace(/\s+/g, ' '), /only low or suggestion findings are open, stop changing the sketch/);
+  assert.match(gsdt('rules', ['skill', 'gsdt-design', '--part', 'validate']).stdout.replace(/\s+/g, ' '), /With only small findings open, stop: every change makes the review stale/);
 });
 
 /** the phase of built(), back in the middle of its build: one plan done, one to go, DESIGN.md changed by the build */
@@ -466,7 +532,9 @@ test('during the build only DESIGN.md can wait: any other change or an open poin
     stops(name);
     write(p.file(name), was);
   }
-  write(f, clean.replace('findings: none', 'findings: listed') + row('D1', 'high', 'open | pending') + '\n');
+  write(f, clean.replace('findings: none', 'findings: listed') + drow('D1', 'high', 'fixed | retested the row') + '\n');
+  assert.match(p.next(), /^step=execute$/m, 'a mended one stops nothing');
+  write(f, clean.replace('findings: none', 'findings: listed') + drow('D1', 'high', 'open | pending') + '\n');
   stops('an open finding');
   write(f, clean.replace(/^source: .*\n/m, ''));
   stops('no valid record: what changed is not known');

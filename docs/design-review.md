@@ -82,15 +82,16 @@ In a design review each impact cell begins with a mark and the reason, then `;`
 and the impact: `asked: R3; …` (it breaks what was agreed), `side effect: …`
 (this phase makes something worse) or `next door: …` (there before, or a wish
 nobody asked for). `next door` is `later` with a to-do, or `accepted` with the
-owner's words; the other two are never `later`. Reviews without the `marks:`
+owner's words; the other two are never `later`. After each retest of a mend add
+`round: <n> | what was mended | what the retest found` above `findings:`. Reviews without the `marks:`
 line are from before this rule and stay valid.
 
 ```text
 findings: listed
 
 ## Findings
-D1 | high | /rooms | Edit row 2 on page 8 | form opened below 30 rows | lost current record | use dialog | fixed | keyboard retest returned focus to row 2 on page 8
-D2 | low | /rooms | Clear search | count remained dim | hard to scan | increase contrast | open | pending
+D1 | high | /rooms | Edit row 2 on page 8 | form opened below 30 rows | side effect: the new form opens below the list; lost current record | use dialog | fixed | keyboard retest returned focus to row 2 on page 8
+D2 | low | /rooms | Clear search | count remained dim | asked: R2; hard to scan | increase contrast | open | pending
 ```
 
 Run `gsdt-ui repair 5` before changing anything for a finding or a bad look

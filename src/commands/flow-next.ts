@@ -24,7 +24,7 @@ import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, reviewerReadiness, sessionProvider } from '../provider.ts';
 import { inspectReview, reviewRequired } from '../design-review.ts';
 import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
-import { designReviewLate, gapStop, putOffItems, repairStop, uiAgreeLate } from '../ui-loop.ts';
+import { designPutOff, designReviewLate, gapStop, putOffItems, repairStop, uiAgreeLate } from '../ui-loop.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
@@ -683,7 +683,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const review = inspectReview(REPO, pd, P, 'validate');
     if (review.problem) emit('design-validate', `gsdt-screens validate ${N}`, `commit ${relPd}/${P}-DESIGN-REVIEW.md`, '',
       review.late === 'design' || review.late === 'both' ? `${review.problem}. Read what changed since the review, not committed lines too: git diff "$(git log -1 -G'^inputs:' --format=%h -- ${relPd}/${P}-DESIGN-REVIEW.md)" -- .planning/design/DESIGN.md. Write the result under comparison: in ${P}-DESIGN-REVIEW.md and a finding for a line that breaks a reviewed choice, then copy the lines gsdt-screens validate ${N} prints` :
-      `${review.problem}. ${partLoadText('gsdt-design', 'validate')}. Fix and retest medium or worse, then rerun validation. When only low or suggestion findings are open, stop changing the sketch: list them for the UI spec and the build, and go on.`);
+      `${review.problem}. ${partLoadText('gsdt-design', 'validate')}. ${review.roundsUsed ? '' : 'Fix and retest medium or worse, then rerun validation. '}When only low or suggestion findings are open, stop changing the sketch: they stay on the review's list, not in the UI spec; go on.`);
   };
   if (!reviewLate) designValidate();
   // 4 ui-phase
@@ -704,7 +704,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       const arel = `${relPd}/${P}-UI-AGREED.md`;
       const stop = PLANS === '' ? `show the user the screens ${P}-UI-SPEC.md describes — per page: what is on it top to bottom, the main button, and what differs from the chosen sketch — and wait for the yes; never take a yes from memory` : 'show what changed and how it affects the planned acceptance checks. Cite existing owner authorization if it explicitly covers the change. Otherwise get the owner’s approval';
       const next = PLANS === '' ? 'The plan comes after the yes' : agreeLate ? `One yes for all changed words, together with the final pictures (gsdt-ui sheet ${N})` : 'Update the agreement before executing the plan';
-      emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>", then commit ${arel}`, stop, UA.open && has('UI-SPEC.md') ? `${UA.why}. ${next}` : 'after the UI-SPEC: the plan comes after the yes');
+      const found = designPutOff(pd, P).map((r) => { const c = r.split('|').map((x) => x.trim()); return `${c[0]}, ${c[1]}, ${c[2]}: ${c[5]}`; });
+      const putOff = found.length === 0 ? '' : `. Not this phase's work, and left out; the owner has to see: ${found.join('; ')}`;
+      emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>", then commit ${arel}`, stop, UA.open && has('UI-SPEC.md') ? `${UA.why}. ${next}${putOff}` : 'after the UI-SPEC: the plan comes after the yes');
     }
   };
   if (!agreeLate) agreeScreens();

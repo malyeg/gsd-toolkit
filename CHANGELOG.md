@@ -26,7 +26,9 @@ becomes its release notes.
 - `gsdt-screens validate` checks the form: a mark with a reason, a to-do for `next door`, never `later` for what the phase caused or for a critical
   finding. A review from before, without the `marks:` line, stays valid.
 - **The question about the screens (`ui-agree`) lists what nobody asked for**, "leave it out" recommended; you name what you want. One question, as before.
-- **A retest looks at the mend and what it touched, two rounds at most.** Then the mend is taken back for a smaller cure, or you are asked.
+  An older serious fault that is found after your yes is shown to you too: `<P>-UI-AGREED.md` keeps a hash of what was put off.
+- **A retest looks at the mend and what it touched, two rounds at most.** Then the mend is taken back for a smaller cure, or you are asked. The review
+  keeps a `round:` line for each retest; after two, `gsdt-screens validate` says so. It is no gate: what is open blocks, as before.
 
 **The foreman (still for a fake project only)**
 

@@ -62,6 +62,18 @@ export function putOffDigest(dir: string, p: string): string {
   return items.length ? createHash('sha256').update(JSON.stringify(items)).digest('hex') : '';
 }
 
+/** what a design review put off (medium or worse): the owner sees it at the yes to the screens */
+export function designPutOff(dir: string, p: string): string[] {
+  const t = text(`${dir}/${p}-DESIGN-REVIEW.md`);
+  // a review from before the marks could put nothing off
+  return /^marks:/m.test(t) ? (t.split(/^## Findings[ \t]*$/m)[1] ?? '').split('\n').map((l) => l.trim()).filter(putOffRow) : [];
+}
+/** the digest of designPutOff; '' = nothing was put off */
+export function designPutOffDigest(dir: string, p: string): string {
+  const items = designPutOff(dir, p);
+  return items.length ? createHash('sha256').update(JSON.stringify(items)).digest('hex') : '';
+}
+
 // ── the record of repairs: <P>-UI-ROUNDS.md ─────────────────────────────────
 // repair: <n> | <date> | <capture> | <code> | <who allowed it, or -> | <what was open>
 // yes: <date> | <capture>          the owner's yes to the screens ends the count

@@ -21,6 +21,8 @@ export interface Review {
   copyable: boolean;
   /** the evidence is complete; what is left is a finding someone has to decide or fix */
   finding: boolean;
+  /** the design review only: two retests of a mend are on record (`round:` lines); no gate, it only changes what to do next */
+  roundsUsed: boolean;
   /** the design review only: what can wait until the build is verified, every other input, answer and finding in order.
    *  spec = the comparison with a changed UI-SPEC; design = DESIGN.md, changed since the build started; both */
   late: '' | 'spec' | 'design' | 'both';
@@ -70,15 +72,15 @@ export const smallOpen = (rows: string[]): string[] => rows.map(cellsOf).filter(
 const MARKS = 'asked, side effect, next door';
 /** what is wrong with the mark of a row ('' = nothing) */
 function markProblem(id: string, impact: string, state: string): string {
-  const m = /^(asked|side effect|next door):([^;]*)/.exec(impact);
-  if (!m || !meaningful(m[2]!.trim(), 2)) return `${id} needs a mark in its impact cell: asked, side effect or next door, a colon and why`;
+  const m = /^(asked|side effect|next door):([^;]*);(.*)$/.exec(impact);
+  if (!m || !meaningful(m[2]!.trim(), 2) || !meaningful(m[3]!.trim())) return `${id} needs a mark in its impact cell: asked, side effect or next door, a colon, why, then ; and the impact`;
   // what nobody asked for gets into the design by the owner's word only
   if (m[1] === 'next door') return ['later', 'accepted'].includes(state) ? '' : `${id} is next door: put it off (state later, with a to-do), or record the owner’s word for it (accepted)`;
   return state === 'later' ? `${id} is ${m[1] === 'asked' ? 'asked for' : 'a side effect of this phase'}: never later, mend it or ask the owner` : '';
 }
 
 /** `others` = pass over the rows that block, to see whether everything else is in order; `marked` = a design review with marks */
-function findingsProblem(rows: string[], declared: string, pre: boolean, others = false, marked = false): string {
+function findingsProblem(rows: string[], declared: string, pre: boolean, others = false, marked = false, used = false): string {
   if (declared === 'none' && !rows.length) return '';
   if (declared !== 'listed' || !rows.length) return 'set findings: none or findings: listed with one row per issue';
   const ids = new Set<string>();
@@ -93,7 +95,7 @@ function findingsProblem(rows: string[], declared: string, pre: boolean, others 
     ids.add(id);
     const mark = marked ? markProblem(id, cells[5] ?? '', state) : '';
     if (mark) return mark;
-    if (state === 'open' && !others && !['low', 'suggestion'].includes(severity)) return `${id} is open (${severity}). Fix and retest or record the owner’s explicit exception`;
+    if (state === 'open' && !others && !['low', 'suggestion'].includes(severity)) return `${id} is open (${severity}). ${used ? 'Two rounds are used: take the mend back for a smaller cure, or ask the owner' : 'Fix and retest or record the owner’s explicit exception'}`;
     if (state === 'later' && !outsideText(evidence)) return `${id} needs outside: why this phase did not cause it; to-do: where it is saved`;
     if (others && openRow(row)) continue;
     if (state === 'later' && severity === 'critical') return `${id} is critical: fix it, or record the owner’s explicit exception`;
@@ -239,12 +241,13 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     'ID | severity | screen | steps | evidence | impact | remedy | state | retest or owner: name: reason',
     'Use critical, high, medium, low or suggestion. State is open, fixed or accepted.',
     ...(pre ? ['Each impact cell begins with a mark and why: `asked:` (it breaks what was agreed), `side effect:` (this phase makes something worse) or `next door:`',
-      '(there before, or a wish nobody asked for), then `;` and the impact. Next door is later; its last cell says outside: why; to-do: where it is saved', 'marks: ' + MARKS] : ['A real finding this phase did not cause, and that is not critical, can be later. Its last cell then says outside: why; to-do: where it is saved']),
+      '(there before, or a wish nobody asked for), then `;` and the impact. Next door is later; its last cell says outside: why; to-do: where it is saved',
+      'After each retest of a mend add a line above findings: `round: <n> | what was mended | what the retest found`. Two at most', 'marks: ' + MARKS] : ['A real finding this phase did not cause, and that is not critical, can be later. Its last cell then says outside: why; to-do: where it is saved']),
     'findings:', '', '## Findings', '',
   ].join('\n');
   const rows: string[] = [];
-  const result = (problem: string, copyable = true, more: { finding?: boolean; late?: Review['late'] } = {}): Review =>
-    ({ file, problem, rows, template, inputs, record, copyable, finding: false, late: '', ...more });
+  const result = (problem: string, copyable = true, more: { finding?: boolean; roundsUsed?: boolean; late?: Review['late'] } = {}): Review =>
+    ({ file, problem, rows, template, inputs, record, copyable, finding: false, roundsUsed: false, late: '', ...more });
   if (!isFile(file)) return result('missing ' + path.basename(file));
   if (gitIgnored(repo, file)) return result(path.basename(file) + ' is ignored by Git');
   const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
@@ -258,8 +261,10 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   const specProblem = field('spec') !== spec ? 'Check the UI specification against the reviewed design before updating spec: ' + spec : '';
   const storedInputs = field('inputs');
   const evidence = Object.keys(prompts).find(key => !meaningful(field(key)));
-  const marked = pre && field('marks') !== '';
-  const finding = findingsProblem(rows, field('findings'), pre, false, marked);
+  const said = sections[0]!.split('\n').filter(l => /^marks:/.test(l));
+  const marked = pre && said.length > 0; // no such line: a review from before the marks
+  const roundsUsed = marked && sections[0]!.split('\n').filter(l => /^round:/.test(l)).length >= 2;
+  const finding = marked && (said.length > 1 || said[0]!.trimEnd() !== `marks: ${MARKS}`) ? `expected one line \`marks: ${MARKS}\`` : findingsProblem(rows, field('findings'), pre, false, marked, roundsUsed);
   const settled = pre && !evidence && !finding && spec !== 'pending' && meaningful(field('comparison'));
   if (!pre && !capture) {
     // the check holds no capture: nothing to retest against or copy; a new screen check comes first
@@ -289,7 +294,7 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     return result('needs comparison of the UI specification with the reviewed design');
   }
   if (!pre && !meaningful(field('exploration'))) return result('needs evidence of unscripted exploration');
-  return result(finding, true, { finding: rows.some(openRow) && findingsProblem(rows, field('findings'), pre, true, marked) === '' });
+  return result(finding, true, { roundsUsed, finding: rows.some(openRow) && findingsProblem(rows, field('findings'), pre, true, marked) === '' });
 }
 
 /** Create only on explicit request. A changed input must never erase prior findings. */

@@ -187,15 +187,19 @@ independent reviewer can run, state the gap and leave the review open.
      move or leave out the new thing where it does harm. New behavior only when
      that fails; the remedy then says `new:` and why nothing smaller works. An
      agreed line in the way is no such reason: ask the owner which one gives.
-   - `next door`: it was there before, or it is a wish nobody asked for. Not into
-     the sketch, the spec or the plan: state `later`, with a to-do.
-   A wrong person, access, or lost or doubled data: caused by this phase, it is
-   always mended; older, the owner sees it at `ui-agree`. Low and suggestion
-   stay on this list. They are not mended and not written into the spec.
+   - `next door`: it was there before and is no worse now, or it is a wish
+     nobody asked for. Not into the sketch, the spec or the plan: state
+     `later`, with a to-do.
+   A wrong person, access, or lost or doubled data is never below medium:
+   caused or made worse by this phase, it is always mended; older, the owner
+   sees it at `ui-agree`. Other low findings and suggestions stay on this list.
+   They are not mended and not written into the spec.
 5. Mend medium or worse. A retest tries the mend and what it touched, nothing
-   else. Two rounds at most. A mend that still makes trouble then is taken back
-   for a smaller cure, or the owner is asked; until then its row stays `open`,
-   never passed. With only small findings open, stop: every change makes the
+   else; a stale note after your own mend asks for this, not for a new review.
+   Write one line for each: `round: <n> | what was mended | what the retest
+   found`. Two rounds at most. A mend that still makes trouble then is taken
+   back for a smaller cure, or the owner is asked; until then its row stays
+   `open`, never passed. With only small findings open, stop: every change makes the
    review stale. After the UI spec is written, check that it preserves the
    validated decisions. Do not approve a new interaction solely because it
    matches a reference.

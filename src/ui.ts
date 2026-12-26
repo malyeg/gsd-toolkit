@@ -15,7 +15,7 @@
 //  - uiLookState compares answer text by BYTE length (`LC_ALL=C awk length`);
 //  - awk's `==` on two numeric-looking strings is numeric (lookKeys widths).
 import { inspectReview, ownersWord, reviewRequired, settledText } from './design-review.ts';
-import { putOffDigest } from './ui-loop.ts';
+import { designPutOffDigest, putOffDigest } from './ui-loop.ts';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -285,7 +285,7 @@ export function uiAgreeState(checkout: string, pdir: string, p: string): AgreeSt
   if (!isFile(rec)) return 'missing';
   if (gitIgnored(checkout, rec)) return 'ignored';
   const h = fileKey(rec, 'spec');
-  return h !== '' && h === domainHashFile(spec) ? 'ok' : 'changed';
+  return h !== '' && h === domainHashFile(spec) && fileKey(rec, 'later') === designPutOffDigest(pdir, p) ? 'ok' : 'changed';
 }
 
 /** A plan can record the agreed revision its proposed material UI change departs from. */
@@ -322,13 +322,14 @@ export function uiAgree(checkout: string, pdir: string, p: string, existingOnly 
   const recRel = `${relUnder(checkout, pdir)}/${p}-UI-AGREED.md`;
   let why = `no ${p}-UI-AGREED.md: the user has not agreed the screens yet`;
   if (state === 'ignored') why = `${p}-UI-AGREED.md is git-ignored: it counts for nothing, it would be lost with the worktree`;
+  else if (state === 'changed' && fileKey(`${pdir}/${p}-UI-AGREED.md`, 'spec') === domainHashFile(`${pdir}/${p}-UI-SPEC.md`)) why = `the findings put off in ${p}-DESIGN-REVIEW.md changed after the user agreed the screens: show them, and record the answer`;
   else if (state === 'changed') why = `${p}-UI-SPEC.md changed after the user agreed it: show what changed (git diff $(git log -1 --format=%h -- ${recRel}) -- ${specRel}) and record authorization for the revision`;
   return { open: true, state, why };
 }
 
 /** the text of <P>-UI-AGREED.md */
-export function uiAgreeText(n: string, p: string, specHash: string, by: string): string {
-  return `spec: ${specHash}\nby: ${by}\ndate: ${domainToday()}\n\n# Phase ${n}: the screens are agreed\n\nThis record covers the screens described in this revision of ${p}-UI-SPEC.md.\n`;
+export function uiAgreeText(n: string, p: string, specHash: string, by: string, later = ''): string {
+  return `spec: ${specHash}\n${later && `later: ${later}\n`}by: ${by}\ndate: ${domainToday()}\n\n# Phase ${n}: the screens are agreed\n\nThis record covers the screens described in this revision of ${p}-UI-SPEC.md.\n`;
 }
 
 // ── does the phase have screens? (<P>-SCREENS.md) ───────────────────────────

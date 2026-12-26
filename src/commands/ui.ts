@@ -62,7 +62,7 @@ import {
   uxRules,
 } from '../ui.ts';
 import type { TaskDef } from '../ui.ts';
-import { openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
+import { designPutOffDigest, openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
 import { preserveApproval, saveGallery } from '../gallery.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
 
@@ -565,7 +565,7 @@ function run(argv: string[]): number {
         echo(`${rel(review.file)} — ${review.problem || 'complete'}`);
         for (const row of review.rows) echo('  ' + row);
         const small = kind === 'validate' && review.problem === '' ? smallOpen(review.rows) : [];
-        if (small.length > 0) echo(`Only small findings are open (${small.join(', ')}). Stop changing the sketch for them: every change makes this review stale. List them for the UI spec and the build, and go on.`);
+        if (small.length > 0) echo(`Only small findings are open (${small.join(', ')}). Stop changing the sketch for them: every change makes this review stale. They stay on the review's list, not in the UI spec; go on.`);
         if (review.problem.startsWith('stale review') && review.copyable) {
           // Copied by hand with inputs: only after the retest. Paths and digests, never file content.
           echo('  After the retest, replace inputs: and every source: line with:');
@@ -609,7 +609,7 @@ function run(argv: string[]): number {
       if (issue) die(`${issue}. Run gsdt-screens validate ${N}`);
       const deviation = uiPlanDeviationProblem(PD, P);
       if (deviation) die(deviation);
-      writeFileSync(AGREED_MD, uiAgreeText(N, P, domainHashFile(SPEC_MD), oneLine(BY)));
+      writeFileSync(AGREED_MD, uiAgreeText(N, P, domainHashFile(SPEC_MD), oneLine(BY), designPutOffDigest(PD, P)));
       echo(`✔ ${rel(AGREED_MD)} records the user's yes to the screens of ${rel(SPEC_MD)} — commit it. Next: gsdt-flow-next ${N}`);
       return 0;
     }
