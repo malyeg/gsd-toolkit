@@ -26,6 +26,7 @@ import {
   UI_WIDTHS,
   uiAgree,
   uiAgreeText,
+  uiPlanChangesDigest,
   uiPlanDeviationProblem,
   uiApprovalState,
   uiCheckList,
@@ -62,7 +63,7 @@ import {
   uxRules,
 } from '../ui.ts';
 import type { TaskDef } from '../ui.ts';
-import { designPutOffDigest, openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
+import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
 import { preserveApproval, saveGallery } from '../gallery.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
 
@@ -604,12 +605,11 @@ function run(argv: string[]): number {
     case 'agree': {
       if (!isFile(SPEC_MD)) die(`no ${rel(SPEC_MD)}: there are no screens to agree yet — run /gsd-ui-phase ${N} first`);
       if (gitIgnored(repoDir, AGREED_MD)) die(`${rel(AGREED_MD)} is git-ignored: it would be lost with the worktree`);
-      // DESIGN.md changed by the build is compared after it: a yes that is due now does not wait for that
-      const issue = reviews && inspectReview(repoDir, PD, P, 'validate').late === 'design' ? '' : designProblem();
+      const issue = agreeWaits(repoDir, PD, P);
       if (issue) die(`${issue}. Run gsdt-screens validate ${N}`);
-      const deviation = uiPlanDeviationProblem(PD, P);
+      const deviation = uiPlanDeviationProblem(PD, P, true);
       if (deviation) die(deviation);
-      writeFileSync(AGREED_MD, uiAgreeText(N, P, domainHashFile(SPEC_MD), oneLine(BY), designPutOffDigest(PD, P)));
+      writeFileSync(AGREED_MD, uiAgreeText(N, P, domainHashFile(SPEC_MD), oneLine(BY), designPutOffDigest(PD, P), uiPlanChangesDigest(PD, P)));
       echo(`✔ ${rel(AGREED_MD)} records the user's yes to the screens of ${rel(SPEC_MD)} — commit it. Next: gsdt-flow-next ${N}`);
       return 0;
     }

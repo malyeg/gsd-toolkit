@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { gsdt, git, run, tmp, write } from './g1-helpers.ts';
 import { uiFixAll, uiFixCheck, uiFixLook } from './ui-fixture.ts';
 import { inspectReview } from '../../src/design-review.ts';
-import { gapRounds, putOffItems, repairsUsed, uiAgreeLate } from '../../src/ui-loop.ts';
+import { agreeWaits, gapRounds, putOffItems, repairsUsed, uiAgreeLate } from '../../src/ui-loop.ts';
 import { uiAgree, uiApprovalState, uiFinishGate, uiGate, uiLookState } from '../../src/ui.ts';
 
 const read = (f: string): string => readFileSync(f, 'utf8');
@@ -227,6 +227,16 @@ test('a full audit twice, then a retest; any other change asks for a full review
   write(p.file('SPEC'), 'Edit rooms\n');
   write(p.file('UX-AUDIT'), read(p.file('UX-AUDIT')).replace(/^source: .*\n/m, ''));
   assert.match(why(), /full review/, 'no valid record');
+});
+
+test('the yes to the screens waits for the design review, not the other way round', () => {
+  const p = built();
+  assert.equal(agreeWaits(p.repo, p.dir, '05'), '');
+  write(p.file('UI-SPEC'), 'Use a dialog. The button says Save.\n');
+  assert.match(agreeWaits(p.repo, p.dir, '05'), /UI specification/, 'a yes now would be thrown away: gsdt-ui agree refuses it');
+  assert.equal(p.ui('agree', '--by', 'owner: yes').status, 1);
+  write(p.repo + '/.gsd.conf', 'ui_gates = off\n');
+  assert.equal(agreeWaits(p.repo, p.dir, '05'), '');
 });
 
 test('changed words after the build are agreed once, just before the yes', () => {

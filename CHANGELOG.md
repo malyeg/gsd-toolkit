@@ -35,8 +35,16 @@ becomes its release notes.
 - The README and `gsdt-finish --help` now say that a pre-merge script has to go to `$GSDT_VALIDATION_DIR`. One that goes to its own folder tests the old
   code in the run before the merge. The run on the merged code, before the push, was and is right.
 
+- **A yes to a screen that the plan changed no longer needs an edit of the plan.** The change goes into the UI-SPEC only, and `gsdt-ui agree` keeps in
+  `<P>-UI-AGREED.md` which changes of the plans the yes was for (`changes:`). Another change in a plan asks again. A plan from before with
+  `ui_deviation_resolved: true` still counts.
+
 **The foreman (still for a fake project only)**
 
+- **Only the planner changes a plan.** Any other job that does is stopped, and its question is held back. In a real run the job at the screens rewrote the
+  plans, and the part "not ready to build" was gone.
+- Only the design steps may renew the stamp of the design review. That such a job really looked, no program can know: its words stand under `comparison:`.
+- The yes to the screens is asked after the design review saw the same text, not before; and it is about the findings that were put off too.
 - A plan that is written but not ready to build: `gsdt-foreman` shows each open fault with its own words and asks, mend it or leave it. When all are
   left, the program writes your words into the plan and the build starts, with no planner run. With one to mend, `gsdt-plan --replan` gets each answer.
 

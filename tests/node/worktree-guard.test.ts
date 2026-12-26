@@ -116,12 +116,28 @@ test('a declared material UI deviation blocks execution while the agreed spec st
   assert.match(next.stdout, /reconcile 07-UI-SPEC\.md with the plan and its acceptance criteria/);
   assert.equal(agree().status, 1, 'the old spec cannot be used to record approval of the deviation');
   write(spec, 'The tip chooser uses one column at 320px with enlarged text.\n');
-  assert.equal(agree().status, 1, 'a spec edit alone does not resolve a plan deviation');
+  blocked('a spec edit alone does not settle the plan\'s change', 'gsd-execute-phase', '7');
+  assert.ok(lastErr.includes('07-01-PLAN.md proposes a material change'), lastErr);
+  const asPlanned = readFileSync(plan, 'utf8');
+  assert.equal(agree().status, 0, 'the yes to the revised spec covers the change the plan names');
+  assert.match(readFileSync(approval, 'utf8'), /^changes: [0-9a-f]{64}$/m);
+  assert.equal(readFileSync(plan, 'utf8'), asPlanned, 'nobody writes in the plan for it');
+  allowed('execute is available after the yes', 'gsd-execute-phase', '7');
+  write(plan, `---\nui_deviation_from: ${revision}\n---\n\nAt 320px use three columns.\n`);
+  blocked('the yes was for another change', 'gsd-execute-phase', '7');
+  assert.ok(lastErr.includes('07-01-PLAN.md proposes a material change'), lastErr);
+  // written by gsdt-plan: the change has a part of its own, and only that part counts
+  const table = (now: string, more = '') => `---\nui_deviation_from: ${revision}\n---\n\n${more}\n## Changes to the agreed screens\n\n| Task | Agreed | This plan |\n| --- | --- | --- |\n| 1 | two columns | ${now} |\n\n## Every proof\n\n${more}\n`;
+  write(plan, table('one column'));
+  assert.equal(agree().status, 0);
+  write(plan, table('one column', 'a test more'));
+  allowed('the same change in a plan mended elsewhere keeps its yes', 'gsd-execute-phase', '7');
+  write(plan, table('no columns'));
+  blocked('another change needs another yes', 'gsd-execute-phase', '7');
+  // a phase from before: the plan's own mark, and a record with no word on changes
   write(plan, `---\nui_deviation_from: ${revision}\nui_deviation_resolved: true\n---\n\nAt 320px use one column.\n`);
-  blocked('reconciling the spec reopens its agreement', 'gsd-execute-phase', '7');
-  assert.ok(lastErr.includes('07-UI-SPEC.md changed after the user agreed it'), lastErr);
-  assert.equal(agree().status, 0, 'record standing authorization against the revised spec');
-  allowed('execute is available after resolving and recording the material change', 'gsd-execute-phase', '7');
+  write(approval, readFileSync(approval, 'utf8').replace(/^changes: .*\n/m, ''));
+  allowed('a phase under way with the older mark needs no second yes', 'gsd-execute-phase', '7');
   rm(spec, plan, approval, review);
 });
 

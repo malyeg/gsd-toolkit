@@ -304,6 +304,23 @@ export function ownerFilesChanged(before: Record<string, string>, after: Record<
   return [...out].sort();
 }
 
+/** the jobs that write plans; and those that compare the screens with the reviewed design */
+export const PLANS_CHANGE = ['plan', 'replan', 'gaps'];
+const STAMPS = ['design-validate', 'ui-phase'];
+/** What only some jobs may change: each plan, and the stamp that says which text the design review saw. Empty for the jobs that may.
+    That a job which may set the stamp really looked, no code can know: its words stand under `comparison:`. */
+export function plansAndStamp(pd: string, p: string, kind: string): Record<string, string> {
+  const out: Record<string, string> = {}, hash = (t: string): string => createHash('sha256').update(t).digest('hex');
+  if (!existsSync(pd)) return out;
+  if (!PLANS_CHANGE.includes(kind)) for (const f of readdirSync(pd)) if (f.startsWith(`${p}-`) && f.endsWith('-PLAN.md') && isFile(`${pd}/${f}`)) out[f] = hash(readFileSync(`${pd}/${f}`, 'utf8'));
+  const review = `${p}-DESIGN-REVIEW.md`;
+  if (!STAMPS.includes(kind) && isFile(`${pd}/${review}`)) out[review] = lf(readFileSync(`${pd}/${review}`, 'utf8')).split('\n').filter((l) => /^(inputs|spec|comparison):/.test(l)).join('\n');
+  return out;
+}
+export function keptChanged(before: Record<string, string>, after: Record<string, string>): string[] {
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((f) => before[f] !== after[f]).sort().map((f) => (f.endsWith('-PLAN.md') ? `it changed ${f}: only the planner changes a plan` : `it renewed the stamp of ${f}, which says that the design review saw this text`));
+}
+
 // ── the test of the limits ──────────────────────────────────────────────────
 
 /** A shell script that tries what must work and what must fail; `want` names every line it has to print. */

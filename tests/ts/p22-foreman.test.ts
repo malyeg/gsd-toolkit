@@ -10,9 +10,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, childrenOf, endProcs, parsePs, parseStat, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
 import { aboutHash, answerQuestion, answersOf, closeSet, openSet, ownEdit, saveQuestions, stateDir, waiting, questionText } from '../../src/questions.ts';
 import type { Ask } from '../../src/questions.ts';
-import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
+import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles, keptChanged, plansAndStamp } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
+import { browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem, recordOf } from '../../src/foreman.ts';
 import { leftNamed, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice } from '../../src/foreman-open.ts';
@@ -1712,4 +1712,28 @@ test('the open faults of a plan: what stands there has to be what the owner saw,
   } finally {
     rmSync(top, { recursive: true, force: true });
   }
+});
+
+test('the yes to the screens is about the findings put off too', () => {
+  assert.deepEqual(recordOf('screens_agreed')?.over, ['UI-SPEC.md', 'DESIGN-REVIEW.md']);
+});
+
+test('only the planner changes a plan, and only a look at the design sets its stamp', () => {
+  const d = mkdtempSync(path.join(tmpdir(), 'kept-')), put = (f: string, t: string): void => writeFileSync(path.join(d, f), t);
+  put('01-01-PLAN.md', 'plan\n');
+  put('02-01-PLAN.md', 'another phase\n');
+  put('01-DESIGN-REVIEW.md', 'inputs: a\nspec: a\ncomparison: looked\n\n## Findings\n\nx\n');
+  const was = plansAndStamp(d, '01', 'ui-agree');
+  assert.deepEqual(keptChanged(was, plansAndStamp(d, '01', 'ui-agree')), []);
+  put('01-DESIGN-REVIEW.md', 'inputs: a\nspec: a\ncomparison: looked\n\n## Findings\n\nx\ny\n');
+  put('02-01-PLAN.md', 'changed\n');
+  assert.deepEqual(keptChanged(was, plansAndStamp(d, '01', 'ui-agree')), [], 'a finding more is no stamp, and the other phase is not looked at');
+  put('01-DESIGN-REVIEW.md', 'inputs: a\nspec: b\ncomparison: looked\n');
+  assert.match(keptChanged(was, plansAndStamp(d, '01', 'ui-agree')).join(), /stamp of 01-DESIGN-REVIEW\.md/);
+  put('01-02-PLAN.md', 'new\n');
+  rmSync(path.join(d, '01-01-PLAN.md'));
+  assert.deepEqual(keptChanged(was, plansAndStamp(d, '01', 'ui-agree')).map((x) => x.split(':')[0]!.slice(0, 27)), ['it changed 01-01-PLAN.md', 'it changed 01-02-PLAN.md', 'it renewed the stamp of 01-']);
+  for (const k of ['plan', 'replan', 'gaps']) assert.deepEqual(Object.keys(plansAndStamp(d, '01', k)), ['01-DESIGN-REVIEW.md'], k);
+  for (const k of ['design-validate', 'ui-phase']) assert.deepEqual(Object.keys(plansAndStamp(d, '01', k)), ['01-02-PLAN.md'], k);
+  rmSync(d, { recursive: true });
 });

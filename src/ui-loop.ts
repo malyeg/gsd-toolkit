@@ -139,6 +139,12 @@ export function uiAgreeLate(repo: string, dir: string, p: string): boolean {
   if (review !== null && review.problem !== '' && review.late === '') return false;
   return agreed.open || (review !== null && review.problem !== '');
 }
+/** Why the owner cannot be asked for the yes to the screens yet: the design review saw another text ('' = nothing). gsdt-ui agree refuses for the same reason, so the review comes first. */
+export function agreeWaits(repo: string, dir: string, p: string): string {
+  if (!reviewRequired(dir, p) || uiGates(repo) === 'off') return '';
+  const review = inspectReview(repo, dir, p, 'validate');
+  return review.late === 'design' ? '' : review.problem; // DESIGN.md changed by the build is compared after it
+}
 /** true when the design review can wait: DESIGN.md changed since the build started, or the words above. It stays open: approval and a strict finish ask for it */
 export function designReviewLate(repo: string, dir: string, p: string): boolean {
   return inspectReview(repo, dir, p, 'validate').late === 'design' || uiAgreeLate(repo, dir, p);

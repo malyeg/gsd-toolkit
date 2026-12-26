@@ -65,7 +65,7 @@ const RECORDS: Record<string, Rec> = {
   screens_no: { steps: ['ui-decision'], cmd: 'ui', args: (n, by) => ['screens', n, 'no', '--by', by], files: ['SCREENS.md'], over: ['SPEC.md', 'BRIEF.md', 'CONTEXT.md'], says: 'that this phase has no screens' },
   // everything that is on the sheet; the sheet itself: QuestionSet.shown
   screens_approved: { steps: ['ui-approve'], cmd: 'ui', args: (n) => ['approve', n], files: ['UI-APPROVAL.md', 'UI-ROUNDS.md'], over: ['UI-CHECK.md', 'UI-LOOK.md', 'UI-REVIEW.md', 'UX-AUDIT.md', 'ACCEPTANCE.md'], says: 'your yes to the screens' },
-  screens_agreed: { steps: ['ui-agree'], cmd: 'ui', args: (n, by) => ['agree', n, '--by', by], files: ['UI-AGREED.md'], over: ['UI-SPEC.md'], says: 'your yes to the changed words of the screens, as UI-SPEC.md says them now' },
+  screens_agreed: { steps: ['ui-agree'], cmd: 'ui', args: (n, by) => ['agree', n, '--by', by], files: ['UI-AGREED.md'], over: ['UI-SPEC.md', 'DESIGN-REVIEW.md'], says: 'your yes to the changed words of the screens, as UI-SPEC.md says them now' },
   repair_round: { steps: ['ui-look', 'ux-audit'], cmd: 'ui', args: (n, by) => ['repair', n, '--by', by], files: ['UI-ROUNDS.md'], over: ['UI-LOOK.md', 'UX-AUDIT.md'], says: 'your word for one more round of repairs' },
 };
 export function recordOf(records: string | undefined): Rec | null {

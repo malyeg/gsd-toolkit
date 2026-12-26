@@ -699,7 +699,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (UI !== 'yes') return;
     const UA = uiAgree(REPO, pd, P);
     if (UA.state === 'deviation') {
-      emit('ui-agree', '', '', '', `${UA.why}. Compare the prototype or research with what was approved. Update the UI-SPEC, affected plans and tests together and set ui_deviation_resolved: true in the affected plans. If keeping the existing design, align the plans with it and remove their deviation fields. Then run gsdt-flow-next again`);
+      emit('ui-agree', '', '', '', `${UA.why}. Compare the prototype or research with what was approved, and change only the UI-SPEC: write into it what the plan changes. Never edit a plan for this; the yes settles the change (gsdt-ui agree keeps what the plans change). When a plan has to change, the user keeps the existing design for example, it goes back to the planner. Then run gsdt-flow-next again`);
     } else if (UA.open || (ALL && PLANS === '' && !has('UI-SPEC.md'))) {
       const arel = `${relPd}/${P}-UI-AGREED.md`;
       const stop = PLANS === '' ? `show the user the screens ${P}-UI-SPEC.md describes — per page: what is on it top to bottom, the main button, and what differs from the chosen sketch — and wait for the yes; never take a yes from memory` : 'show what changed and how it affects the planned acceptance checks. Cite existing owner authorization if it explicitly covers the change. Otherwise get the owner’s approval';

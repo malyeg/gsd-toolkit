@@ -76,7 +76,7 @@ if(full==='ui-decision')q({text:'Does it have screens?',options:[{label:'Yes',ef
 if(full==='plan'){put('01-PLAN.md','---\\nphase: 01\\nplan: 01\\n---\\n# plan\\n');done()}
 if(kind==='replan'){fs.appendFileSync(pd+'01-01-PLAN.md','\\nchanged after the review\\n');git('commit -qam replan')}
 if(kind==='replan'&&w==='deviate'){const h=/^spec: (\\w+)/m.exec(fs.readFileSync(f('UI-AGREED.md'),'utf8'))[1];fs.writeFileSync(pd+'01-01-PLAN.md',fs.readFileSync(pd+'01-01-PLAN.md','utf8').replace(/^---\\n/,'---\\nui_deviation_from: '+h+'\\n'));git('commit -qam deviate')}
-if(full==='ui-agree'){const s=fs.readFileSync(f('UI-SPEC.md'),'utf8');if(!/waits/.test(s)){fs.writeFileSync(f('UI-SPEC.md'),s+'Save waits\\n');fs.writeFileSync(pd+'01-01-PLAN.md',fs.readFileSync(pd+'01-01-PLAN.md','utf8').replace(/^(ui_deviation_from.*)$/m,'$1\\nui_deviation_resolved: true'));git('commit -qam reconcile')}
+if(full==='ui-agree'){const s=fs.readFileSync(f('UI-SPEC.md'),'utf8');if(!/waits/.test(s)){fs.writeFileSync(f('UI-SPEC.md'),s+'Save waits\\n');if(way('screens')==='plans')fs.appendFileSync(pd+'01-01-PLAN.md','\\nmended by hand\\n');git('commit -qam reconcile')}
  q({text:'Do you agree that Save waits?',options:[{label:'Yes',effect:'agreed',records:'screens_agreed'},{label:'No',effect:'say what'}],recommended:1})}
 if(w.startsWith('run:'))eval(fs.readFileSync(here+'/'+w.slice(4)+'.js','utf8'));
 if(kind==='execute'){fs.writeFileSync('built.txt','x');fs.writeFileSync(pd+'01-01-SUMMARY.md','---\\nphase: 01\\nplan: 01\\n---\\ndone\\n');git('add .');git('commit -qm build')}
@@ -540,6 +540,25 @@ it('a plan that changes an agreed screen: the owner is asked, and only their yes
   assert.equal(two.rc, 0, two.out + two.err);
   assert.match(two.out, /written down: your yes to the changed words/);
   assert.equal(kinds(w).filter((k) => k === 'execute').length, 1);
+});
+
+it('a job at the screens that changes a plan went too far: the run stops, its question is held back', async (w) => {
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  writeFileSync(`${pd}/01-SCREENS.md`, 'screens: yes\nby: test\n');
+  writeFileSync(`${pd}/01-UI-SPEC.md`, '# screens\n');
+  writeFileSync(`${pd}/01-UI-AGREED.md`, `spec: ${createHash('sha256').update('# screens\n').digest('hex')}\nby: the owner: yes\ndate: 2026-01-01\n`);
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'agreed screens');
+  await answered(w);
+  w.ways({ replan: 'deviate', screens: 'plans' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.out + r.err, /it changed 01-01-PLAN\.md: only the planner changes a plan/);
+  assert.doesNotMatch(r.out, /Do you agree that Save waits/, 'its question is held back');
+  assert.equal(kinds(w).includes('execute'), false, kinds(w).join(' '));
+  const ask = (k: string): string => w.calls().find((c) => c.kind === k)?.ask ?? '';
+  assert.match(ask('ui'), /job: ui-agree\)[\s\S]*Only the planner changes a plan/);
+  assert.doesNotMatch(ask('replan'), /Only the planner changes a plan/);
 });
 
 it('foreman_check: the job is told of it, asks for it and gets its output; elsewhere than on a Mac the run stops', async (w) => {

@@ -21,7 +21,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WIN, relUnder } from './spawn.ts';
-import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, run, type Gate } from './common.ts';
+import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, run, SCREEN_CHANGES, type Gate } from './common.ts';
 import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
 import { frontmatterValues } from './planning.ts';
 // accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
@@ -288,16 +288,32 @@ export function uiAgreeState(checkout: string, pdir: string, p: string): AgreeSt
   return h !== '' && h === domainHashFile(spec) && fileKey(rec, 'later') === designPutOffDigest(pdir, p) ? 'ok' : 'changed';
 }
 
-/** A plan can record the agreed revision its proposed material UI change departs from. */
-export function uiPlanDeviationProblem(pdir: string, p: string): string {
-  const revision = domainHashFile(`${pdir}/${p}-UI-SPEC.md`);
-  for (const name of uiPlanFiles(pdir, p)) {
-    const metadata = frontmatterValues(lines(readText(`${pdir}/${name}`) ?? ''));
+/** the plans that change the agreed screens, and what they change: the part gsdt-plan writes about it (without its task numbers), else the whole plan */
+function uiPlanChanges(pdir: string, p: string): { name: string; from: string; marked: boolean; what: string }[] {
+  return uiPlanFiles(pdir, p).flatMap((name) => {
+    const text = lf(readText(`${pdir}/${name}`) ?? '');
+    const metadata = frontmatterValues(lines(text));
     const from = metadata.get('ui_deviation_from');
-    if (from === undefined) continue;
-    if (!/^[0-9a-f]{64}$/.test(from)) return `${name} has an invalid ui_deviation_from value — use the spec hash from ${p}-UI-AGREED.md`;
-    if (revision === '' || from === revision || metadata.get('ui_deviation_resolved') !== 'true') {
-      return `${name} proposes a material change to the agreed screens — reconcile ${p}-UI-SPEC.md with the plan and its acceptance criteria`;
+    if (from === undefined) return [];
+    const rows = (text.split(`\n${SCREEN_CHANGES}\n`)[1]?.split(/^## /m)[0] ?? '').split('\n').filter((l) => l.startsWith('|')).slice(2);
+    // the mark in the plan itself: phases from before the agreement named the changes
+    return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: rows.length === 0 ? text : rows.map((l) => l.replace(/^\|[^|]*\|/, '')).join('\n') }];
+  });
+}
+/** What the plans change in the agreed screens, as one hash; '' = nothing. <P>-UI-AGREED.md keeps it: the yes is for these changes, and nobody writes it into a plan. */
+export function uiPlanChangesDigest(pdir: string, p: string): string {
+  const all = uiPlanChanges(pdir, p).filter((x) => !x.marked).map((x) => x.what);
+  return all.length === 0 ? '' : createHash('sha256').update(JSON.stringify(all)).digest('hex');
+}
+/** A plan names the agreed revision that its change of the screens departs from. Settled: the owner agreed to exactly these changes. `agreeing`: that yes is being written now. */
+export function uiPlanDeviationProblem(pdir: string, p: string, agreeing = false): string {
+  const revision = domainHashFile(`${pdir}/${p}-UI-SPEC.md`);
+  const settled = fileKey(`${pdir}/${p}-UI-AGREED.md`, 'changes') === uiPlanChangesDigest(pdir, p);
+  for (const x of uiPlanChanges(pdir, p)) {
+    if (!/^[0-9a-f]{64}$/.test(x.from)) return `${x.name} has an invalid ui_deviation_from value — use the spec hash from ${p}-UI-AGREED.md`;
+    if (settled && !x.marked) continue;
+    if (revision === '' || x.from === revision || (!x.marked && !agreeing)) {
+      return `${x.name} proposes a material change to the agreed screens — reconcile ${p}-UI-SPEC.md with the plan and its acceptance criteria`;
     }
   }
   return '';
@@ -328,8 +344,8 @@ export function uiAgree(checkout: string, pdir: string, p: string, existingOnly 
 }
 
 /** the text of <P>-UI-AGREED.md */
-export function uiAgreeText(n: string, p: string, specHash: string, by: string, later = ''): string {
-  return `spec: ${specHash}\n${later && `later: ${later}\n`}by: ${by}\ndate: ${domainToday()}\n\n# Phase ${n}: the screens are agreed\n\nThis record covers the screens described in this revision of ${p}-UI-SPEC.md.\n`;
+export function uiAgreeText(n: string, p: string, specHash: string, by: string, later = '', changes = ''): string {
+  return `spec: ${specHash}\n${later && `later: ${later}\n`}${changes && `changes: ${changes}\n`}by: ${by}\ndate: ${domainToday()}\n\n# Phase ${n}: the screens are agreed\n\nThis record covers the screens described in this revision of ${p}-UI-SPEC.md.\n`;
 }
 
 // ── does the phase have screens? (<P>-SCREENS.md) ───────────────────────────

@@ -546,6 +546,8 @@ export function reviewReplanned(checkout: string, pd: string, p: string): boolea
 
 /** The heading under which gsdt-plan leaves what its last look still found wrong. */
 export const PLAN_OPEN = '## Open: not ready to build';
+/** the part of a plan that says what it changes in the agreed screens; gsdt-ui agree keeps its hash */
+export const SCREEN_CHANGES = '## Changes to the agreed screens';
 /**
  * THE answer to "is a plan of this phase written, but not ready to build": the serious faults that gsdt-plan's last
  * look left open, as the plan files say them. The `replan` step stays open until they are gone (gsdt-flow-next, the
