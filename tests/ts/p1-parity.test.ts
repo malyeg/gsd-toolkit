@@ -974,7 +974,7 @@ test('compactSettings', () => {
       };
       const a = mk();
       const b = mk();
-      withEnv({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: envWin }, () => {
+      withEnv({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: envWin, CLAUDECODE: undefined }, () => {
         const t = P.compactSettings(b.r, b.wt, tokens);
         const tag = `# compactSettings ${JSON.stringify([conf, existing, tokens, envWin, ignored])}`;
         const f = (x: string): string | null => (existsSync(path.join(x, '.claude', 'settings.local.json')) ? readFileSync(path.join(x, '.claude', 'settings.local.json'), 'utf8') : null);
@@ -1015,7 +1015,7 @@ test('shellQuote / providerRender / providerArgv', () => {
       for (const compact of ['', '300000']) {
         for (const envWin of [undefined, '123456']) {
           for (const prompt of AWKWARD) {
-            withEnv({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: envWin }, () => {
+            withEnv({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: envWin, CLAUDECODE: undefined }, () => {
               const t = P.providerArgv(p, 'agent-cmd', prompt, model, compact);
               const lbl = `# argv ${p}/${JSON.stringify(model)}/${JSON.stringify(compact)}/${envWin}/${JSON.stringify(prompt)}`;
               gold(t.ok ? `${lbl}\nrc=0\n${JSON.stringify(t.value)}` : `${lbl}\nrc=${t.code}\n${t.message}`);

@@ -257,7 +257,7 @@ test('provider and model resolution; the session command that is printed', () =>
   scenario({ conf: 'install = none\nproviders = codex,claude\ncodex_model = o3\ncompact_at = 200000\n' }, null, [
     start(['-p', '1', NL], { rc: 0, out: /codex/ }),
     start(['-p', '1', NL, '--provider', 'claude'], { rc: 0, out: /CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000/ }),
-    start(['-p', '1', NL, '--provider', 'claude'], { rc: 0, env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '123456' } }),
+    start(['-p', '1', NL, '--provider', 'claude'], { rc: 0, env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '123456', CLAUDECODE: '' } }),
   ]);
   scenario({ conf: 'install = none\ncompact_at = 5\n' }, null, [start(['-p', '1', NL], { rc: 64, err: /invalid compact_at/ })]);
   scenario({ conf: 'install = none\nstart_mode = bogus\n' }, null, [start(['-p', '1', NL], { rc: 64, err: /invalid start_mode/ })]);
