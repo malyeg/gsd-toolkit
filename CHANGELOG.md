@@ -7,6 +7,13 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Next
+
+**The foreman (still for a fake project only)**
+
+- A plan that is written but not ready to build: `gsdt-foreman` shows each open fault with its own words and asks, mend it or leave it. When all are
+  left, the program writes your words into the plan and the build starts, with no planner run. With one to mend, `gsdt-plan --replan` gets each answer.
+
 ## 0.47.0
 
 **What every project will notice**
