@@ -1659,6 +1659,7 @@ test('the open faults of a plan: one question for each; left by the owner they a
   assert.match(left, /- F104: two at once — owner: "Leave 'it'"\n- F105: the old table — owner: "fine so"\n\n## Every proof\n\n- F9: not one of them\n$/);
   assert.equal(leftText(plan, new Map([['F104', 'x']])), plan, 'one has no word: nothing changes');
   assert.equal(leftText(left, new Map([['F104', 'x']])), left);
+  assert.equal(leftText('# two\n\n\n', new Map([['F104', 'x']])), '# two\n\n\n', 'a plan with no fault stays as it is, to the byte');
 });
 
 test('the open faults of a plan: what stands there has to be what the owner saw, and only the owner leaves one', () => {
@@ -1685,6 +1686,12 @@ test('the open faults of a plan: what stands there has to be what the owner saw,
     assert.deepEqual(look(), ['01-01-PLAN.md'], 'checked out with the other line ends');
     put('01-01-PLAN.md', plan.replace('F104: a', 'F104: b'));
     assert.equal(look(), null, 'another fault under the same number');
+    put('01-01-PLAN.md', plan);
+    put('01-REVIEWS.md', 'mine\n');
+    g('add', '.');
+    put('01-REVIEWS.md', 'review\n');
+    assert.equal(look(), null, 'somebody staged a change: it is not swept away');
+    g('reset', '-q');
 
     put('01-01-PLAN.md', plan);
     assert.equal(reviewIn(top, pd, '01'), false, 'no plan names the review');

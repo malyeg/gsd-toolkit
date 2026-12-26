@@ -1839,18 +1839,31 @@ for (const own of [true, false]) it(`planner = gsdt: a plan that is not ready to
   assert.ok(!a.some((x) => x.startsWith('F1: ')), 'the review is folded in: its answers do not go twice');
 });
 
-it('planner = gsdt: open faults, and a review that no plan has worked in: leaving the faults does not skip the review', async (w) => {
+it('planner = gsdt: open faults, and a review that no plan has worked in: the owner is asked about both together', async (w) => {
   w.conf('planner = gsdt');
   await w.run('1', '--no-wait');
   rmSync(w.state(), { recursive: true }); // the foreman comes new to this phase
   notReady(w, false);
   writeFileSync(`${w.wt}/.planning/phases/01-x/01-01-PLAN.md`, w.plan().replace(/^### Round.*$/m, ''));
   w.git(w.wt, 'commit', '-qam', 'words');
-  const r = await w.run('1', '--no-wait'), n = kinds(w).length;
-  for (const id of new Set([...r.out.matchAll(/answer (1-plan-open-\S+)/g)].map((m) => m[1] as string))) await w.run('answer', id, '2');
-  const a = await w.run('1', '--no-wait');
-  assert.match(a.out, /written into the plan: F104, F105/, a.out + a.err);
-  assert.ok(!kinds(w).slice(n).includes('execute') && kinds(w).slice(n).includes('prepare'), kinds(w).join(' '));
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.doesNotMatch(r.out, /plan-open/, 'not on their own: the review comes with them');
+  const ask = w.calls().filter((c) => c.kind === 'prepare').at(-1)?.ask ?? '';
+  assert.match(ask, /F1[\s\S]*F104[\s\S]*F105/, 'asked about together');
+  assert.ok(!kinds(w).includes('execute'));
+});
+
+it('planner = gsdt: a planner that was cut off in the middle of its files: a stop with the reason, and nothing is built on it', async (w) => {
+  w.conf('planner = gsdt');
+  await answered(w);
+  await w.run('1', '--no-wait'); // the stub is no planner: replan failed
+  notReady(w, true);
+  writeFileSync(`${w.wt}/.planning/phases/01-x/01-01-PLAN.md`, w.plan().replace(/## Open[\s\S]*$/, ''));
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.err, /planner was cut off/);
+  assert.ok(!kinds(w).includes('execute'));
 });
 
 for (const pick of ['', '2']) it(`planner = gsdt: a question that was saved about another plan than its words say${pick === '' ? '' : ', and answered'}: it goes, and the owner is asked about what is in the plan`, async (w) => {

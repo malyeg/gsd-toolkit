@@ -36,16 +36,18 @@ export function reviewIn(top: string, pd: string, p: string): boolean {
 }
 /** The plans and the review as they were at this commit, beside what stands there now. null = a file came, went, or is neither as it was nor as
     `to` makes it: somebody changed them. */
-export function sinceAsked(top: string, pd: string, commit: string, to: (f: string, was: string) => string): { f: string; is: string; now: string }[] | null {
+export function sinceAsked(top: string, pd: string, commit: string, to: (f: string, was: string) => string): { f: string; was: string; is: string; now: string }[] | null {
   const about = (f: string): boolean => /-PLAN\.md$|-REVIEWS\.md$/.test(f), rel = path.relative(top, pd);
   const then = git(top, ['ls-tree', '--name-only', '-z', commit, '--', `${rel}/`]).stdout.split('\0').map((x) => path.posix.basename(x)).filter(about).sort();
   if (then.length === 0 || then.join('\0') !== readdirSync(pd).filter(about).sort().join('\0')) return null;
   const all = then.map((f) => {
     const is = isFile(`${pd}/${f}`) ? readFileSync(`${pd}/${f}`, 'utf8') : '', raw = lf(git(top, ['show', `${commit}:${rel}/${f}`]).stdout);
     const was = is.includes('\r\n') ? raw.replace(/\n/g, '\r\n') : raw, now = to(f, was);
-    return is === was || is === now ? { f, is, now } : null;
+    // what somebody staged and took back in the worktree is theirs too
+    const staged = lf(git(top, ['show', `:${rel}/${f}`]).stdout);
+    return (is === was || is === now) && (staged === raw || staged === lf(now)) ? { f, was, is, now } : null;
   });
-  return all.includes(null) ? null : (all as { f: string; is: string; now: string }[]);
+  return all.includes(null) ? null : (all as { f: string; was: string; is: string; now: string }[]);
 }
 /** what only the owner can have said in a plan: a job that writes such a line is caught (ownerFiles) */
 export function leftLines(t: string): string[] {
@@ -56,6 +58,7 @@ export function leftLines(t: string): string[] {
 /** The plan file with its open faults left by the owner (`words` by id). A fault that has no word stays open: then the text is as it was. */
 export function leftText(text: string, words: Map<string, string>): string {
   const eol = text.includes('\r\n') ? '\r\n' : '\n', ls = text.split(/\r?\n/), out: string[] = [];
+  if (!ls.includes(PLAN_OPEN)) return text;
   let on = false;
   for (const l of ls) {
     if (l === PLAN_OPEN) {

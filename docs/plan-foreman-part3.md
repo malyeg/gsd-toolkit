@@ -123,6 +123,13 @@ date or a job's end. A review counts as worked in only when a committed plan nam
 the program read; what was changed since is compared with the commit file by file; the lines "Left as it is" are the owner's, and a job that writes
 one is caught; two faults with one number stop the run.
 
+The confirm look: NO-GO, 2 of the 10 closed, the others partly; 4 serious, 2 medium, 1 small left. One cause again: open faults and a review without
+answers were handled as one. Made simpler: the faults get questions of their own only when a committed plan names the review; else the questions about the
+review name them too, as before. A question is saved with the hash and the commit of what the program read. A planner that was cut off in the
+middle of its files is a stop. Nobody has reviewed these last mends. Known and left: when the watcher of a planner job dies right after the planner's
+commit, the review is asked about once more and the planner may run again; between the last comparison and the writing of the plan
+there are some milliseconds in which somebody could change the file.
+
 ### Not in it
 
 - `gsdt-finish --pr` stays by hand (a protected base: the push is refused, and the foreman says why).
