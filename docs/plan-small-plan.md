@@ -1,6 +1,6 @@
 # Plan: a small plan for a small phase
 
-2026-12-25. For `gsdt-plan` ([three readers](plan-planner-readers.md)). Roadmap number 22.
+2026-12-25. For `gsdt-plan` ([three readers](plan-planner-readers.md)). [Roadmap](ROADMAP.md) number 9.
 The replan is done, in 0.46.0. The first plan is open.
 
 ## The cause, from the records
