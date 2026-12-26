@@ -220,7 +220,7 @@ function run(argv: string[]): number {
     if (withClaude) {
       const claude = process.env.CLAUDE_CONFIG_DIR || `${home}/.claude`;
       dir = projdir(claude, repos);
-      o.more = batchDirs(claude, [...beside]);
+      o.more = { dirs: batchDirs(claude, [...beside]), worktrees: [...beside] };
     }
     if (withCodex) {
       const roots = new Set<string>();
@@ -232,7 +232,7 @@ function run(argv: string[]): number {
       o.codex = { home: process.env.CODEX_HOME || path.join(home, '.codex'), roots: [...roots] };
     }
   }
-  if (withClaude && !isDir(dir) && !(o.more ?? []).length) {
+  if (withClaude && !isDir(dir) && !o.more?.dirs.length) {
     const none = (): number => {
       out(`gsdt-batch-report: no Claude Code transcripts for this repo (looked in ${dir}).\n`);
       return 0;

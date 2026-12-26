@@ -585,7 +585,17 @@ function measure(sess: Session, b: Batch, seenMsg: Set<string>, seenTool: Set<st
   };
 }
 
-function scan(dir: string): Measured[] {
+/** two paths of this computer, as they are compared: Windows does not mind the case */
+const plain = (p: string): string => (process.platform === 'win32' ? p.replace(/\\/g, '/').toLowerCase() : p);
+/** Was this session started in a batch-* folder of one of these worktrees folders? A log that does not say it counts. */
+function ranIn(raw: string, worktrees: string[]): boolean {
+  const m = /"cwd": ?("(?:[^"\\]|\\.)*")/.exec(raw);
+  if (m === null) return true;
+  const cwd = plain(JSON.parse(m[1]!) as string);
+  return worktrees.some((r) => cwd.startsWith(plain(`${r}/batch-`)));
+}
+
+function scan(dir: string, worktrees: string[] = []): Measured[] {
   const batches: Measured[] = [];
   let names: string[] = [];
   try {
@@ -603,6 +613,8 @@ function scan(dir: string): Measured[] {
       continue;
     }
     if (!BATCH_SKILLS.some((s) => raw.includes(s))) continue;
+    // the folder's name alone does not tell: another repo's can begin the same
+    if (worktrees.length > 0 && !ranIn(raw, worktrees)) continue;
     const sess = new Session(p);
     const seenMsg = new Set<string>();
     const seenTool = new Set<string>();
@@ -858,8 +870,8 @@ function textReport(d: string, batches: Measured[], combined: Map<string, RoleEn
 export type ReportOpts = {
   /** the Claude Code project folder; '' = no Claude source */
   dir: string;
-  /** more Claude folders: those of the batch-* worktrees */
-  more?: string[];
+  /** more Claude folders: those of the batch-* worktrees, and the worktrees folders they belong to */
+  more?: { dirs: string[]; worktrees: string[] };
   /** Codex's logs: CODEX_HOME and the folders a batch of this repo runs in; unset = no Codex source */
   codex?: { home: string; roots: string[] };
   last?: number;
@@ -875,7 +887,7 @@ export type Result = { rc: number; stdout: string; stderr: string; /** batches f
 /** `report --dir DIR …` of the python */
 export function report(a: ReportOpts): Result {
   let batches = a.dir === '' ? [] : scan(a.dir);
-  const own = (a.more ?? []).filter((d) => d !== a.dir).map((d) => ({ d, got: scan(d) })).filter((x) => x.got.length > 0);
+  const own = [...new Map((a.more?.dirs ?? []).map((d) => [pyRealpath(d), d])).entries()].filter(([real]) => a.dir === '' || real !== pyRealpath(a.dir)).map(([, d]) => ({ d, got: scan(d, a.more?.worktrees) })).filter((x) => x.got.length > 0);
   if (own.length > 0) batches = [...batches, ...own.flatMap((x) => x.got)].map((b, i) => ({ b, i })).sort((x, y) => (x.b.start || 0) - (y.b.start || 0) || x.i - y.i).map((x) => x.b);
   let found = batches.length;
   // the folder named in the report: Claude's, Codex's sessions folder when only Codex is read or
@@ -967,9 +979,9 @@ export function projdir(home: string, repos: string[]): string {
 export function batchDirs(home: string, worktrees: string[]): string[] {
   const baseDir = pyJoin(home, 'projects');
   // a name over 200 characters is cut there and gets a hash
-  const pre = worktrees.map((p) => cpSlice(`${p}/batch-`.replace(/[^A-Za-z0-9]/gu, '-'), 0, 200));
+  const pre = worktrees.map((p) => plain(cpSlice(`${p}/batch-`.replace(/[^A-Za-z0-9]/gu, '-'), 0, 200)));
   try {
-    return readdirSync(baseDir).filter((n) => pre.some((x) => n.startsWith(x))).map((n) => pyJoin(baseDir, n)).filter(isDir).sort(cmpStr);
+    return readdirSync(baseDir).filter((n) => pre.some((x) => plain(n).startsWith(x))).map((n) => pyJoin(baseDir, n)).filter(isDir).sort(cmpStr);
   } catch {
     return [];
   }

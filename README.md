@@ -390,9 +390,9 @@ The hook receives two environment variables on each call.
 Start the script with `cd "$GSDT_VALIDATION_DIR"`. A script that goes to its
 own folder instead (`cd "$(dirname "$0")/.."`), or stays where it was started,
 tests the main checkout in the `before-merge` run: the old code, without the
-phase. That run then passes and proves nothing. Such a script is right only in
+phase. That run can then pass and prove nothing. Such a script is right only in
 the `combined` run, before the push, because the merged code's own copy runs
-there.
+there, when the merged code has one.
 
 Use `git -C "$GSDT_VALIDATION_DIR" rev-parse HEAD` to identify the commit
 under test. The branch argument stays the same even when Git detaches the

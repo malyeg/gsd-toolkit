@@ -6,7 +6,7 @@
 // Run: node --test tests/node/batch.test.ts
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { projdir } from '../../src/batch-report.ts';
@@ -303,11 +303,21 @@ test('finding the transcripts of a repo', () => {
   is('--repo <path>', json(r).batches.length, 3);
   // Claude names the folder after the path it was started in: a batch in its own worktree has a folder of its own
   const folder = (...p: string[]): string => path.join(H, 'projects', path.join(path.dirname(RP), ...p).replace(/[^A-Za-z0-9]/g, '-'));
-  symlinkSync(P, folder('my repo.x-worktrees', 'phase-3-shop'), 'junction');
-  symlinkSync(P, folder('my repo.x-worktrees-old', 'batch-2026-12-24-fix'), 'junction');
+  /** the same sessions, started in this folder beside the repo */
+  const ran = (...p: string[]): void => {
+    const to = folder(...p), cwd = JSON.stringify(path.join(path.dirname(RP), ...p));
+    mkdirSync(to, { recursive: true });
+    for (const f of readdirSync(P).filter((x) => x.endsWith('.jsonl'))) {
+      w(path.join(to, f), `{"type":"mode"}\n{"type":"system","cwd":${cwd}}\n${readFileSync(path.join(P, f), 'utf8').replace(/"cwd": ?"[^"]*"/g, `"cwd":${cwd}`)}`);
+    }
+  };
+  ran('my repo.x-worktrees', 'phase-3-shop');
+  ran('my repo.x-worktrees-old', 'batch-2026-12-24-fix');
+  ran('my repo.x-worktrees-batch-tools-worktrees', 'batch-x');
   r = BR(['--last', '9', '--json'], { CLAUDE_CONFIG_DIR: H }, Rr);
   is('a phase worktree and the worktrees of another repo are not read', json(r).batches.length, 3);
-  symlinkSync(P, folder('my repo.x-worktrees', 'batch-2026-12-24-fix'), 'junction');
+  ran('my repo.x-worktrees', 'batch-2026-12-24-fix');
+  symlinkSync(folder('my repo.x-worktrees', 'batch-2026-12-24-fix'), folder('my repo.x-worktrees', 'batch-2026-12-24-again'), 'junction'); // one folder, two names
   r = BR(['--last', '9', '--json'], { CLAUDE_CONFIG_DIR: H }, Rr);
   is('a batch in its own worktree is found, beside those of the main checkout', json(r).batches.length, 6);
   is('--dir stays that one folder', json(BR(['--dir', P, '--last', '9', '--json'])).batches.length, 3);
