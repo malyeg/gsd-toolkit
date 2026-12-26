@@ -28,7 +28,8 @@ Options:
                     2026-11-09, see docs/plan-gsdt-batch.md)
   --json            machine-readable output
   --repo <path>     the repo whose batches to read (default: the main
-                    checkout of the current directory)
+                    checkout of the current directory, with its batch-*
+                    worktrees)
   --dir <path>      read this Claude Code project folder instead
                     (~/.claude/projects/<the repo path, / → ->); Claude only
   --provider <name> claude or codex: read only that agent's logs (default:
@@ -88,7 +89,8 @@ Options:
                     2026-11-09, see docs/plan-gsdt-batch.md)
   --json            machine-readable output
   --repo <path>     the repo whose batches to read (default: the main
-                    checkout of the current directory)
+                    checkout of the current directory, with its batch-*
+                    worktrees)
   --dir <path>      read this Claude Code project folder instead
                     (~/.claude/projects/<the repo path, / → ->); Claude only
   --provider <name> claude or codex: read only that agent's logs (default:
@@ -308,7 +310,8 @@ Options:
                     2026-11-09, see docs/plan-gsdt-batch.md)
   --json            machine-readable output
   --repo <path>     the repo whose batches to read (default: the main
-                    checkout of the current directory)
+                    checkout of the current directory, with its batch-*
+                    worktrees)
   --dir <path>      read this Claude Code project folder instead
                     (~/.claude/projects/<the repo path, / → ->); Claude only
   --provider <name> claude or codex: read only that agent's logs (default:
