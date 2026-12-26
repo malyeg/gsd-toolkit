@@ -126,7 +126,7 @@ test('design review: each finding says whether this phase caused it; what it did
   }
   // the line itself: once and as it was printed, or not there at all
   const line = 'marks: asked, side effect, next door';
-  for (const bad of ['marks:', 'marks: TODO', `${line}\n${line}`]) {
+  for (const bad of ['marks:', 'marks: TODO', `${line}\n${line}`, ` ${line}`, `- ${line}`, `Marks: asked, side effect, next door`]) {
     const got = put(base.replace(line,bad),row('medium','typed again','fixed | tried again'));
     assert.equal(got.status,1,bad);
     assert.match(got.out,/one line `marks: /,bad);

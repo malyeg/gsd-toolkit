@@ -277,8 +277,8 @@ const dLoad = (part: string): string => partLoadText('gsdt-domain', part);
 const uxLoad = (part: string): string => partLoadText('gsdt-ux', part);
 /** the sentence a step note starts with when the step names a toolkit skill: load it first, whole */
 const skillLoadText = (skill: string): string => `check gsdt-rules skill ${skill} --version. Reuse the whole skill only if that version is still available in your current session context. On first use, a version change, a new session or lost context, read the whole file from gsdt-rules skill ${skill} before working on this step`;
-/** gsdt-flow-next's jstr: only `\` and `"`; `$( )` drops trailing newlines */
-const jstr = (s: string): string => chomp(s.replace(/\\/g, '\\\\').replace(/"/g, '\\"'));
+/** gsdt-flow-next's jstr: the inside of a JSON string (a note can carry a person's text, with a tab in it); trailing newlines dropped */
+const jstr = (s: string): string => JSON.stringify(chomp(s)).slice(1, -1);
 
 /** names in a directory, byte order ('' on error) */
 function names(dir: string): string[] {

@@ -284,6 +284,10 @@ test('an older fault found after the yes to the screens is shown to the owner, o
   assert.match(got, /^step=ui-agree$/m);
   assert.match(got, /^note=.*D2, high.*two bills/m, 'the owner is told which');
   assert.doesNotMatch(got, /D1, low/);
+  rows(door('D2', 'high').replace('two bills', 'two\tbills "Fish"'));
+  const json = JSON.parse(gsdt('flow-next', ['5', '--repo', p.repo, '--json']).stdout) as object;
+  assert.match(JSON.stringify(json), /two\\tbills/, 'a tab in a finding keeps the JSON whole');
+  rows(door('D1', 'low'), door('D2', 'high'));
   assert.match(p.ui('approve', '--waive', 'owner: ok').out, /put off/);
   assert.equal(p.ui('agree', '--by', 'owner: later').status, 0);
   assert.match(read(p.file('UI-AGREED')), /^later: [0-9a-f]{64}$/m);
@@ -461,6 +465,12 @@ test('two rounds of mends in a design review, also after a new start: then a sma
   assert.match(say('open | pending', one, two), /D1 is open \(high\)\. Two rounds are used: take the mend back for a smaller cure, or ask the owner/);
   assert.doesNotMatch(p.next(), /Fix and retest medium or worse/);
   assert.equal(p.ui('validate').status, 1, 'never passed');
+  // the sketch or the layout changed again: the review is stale, and the two rounds are still used
+  const layout = read(p.file('LAYOUT'));
+  write(p.file('LAYOUT'), layout + 'one more line\n');
+  assert.match(p.ui('validate').out, /stale review.*Two rounds are used: take the mend back/);
+  assert.doesNotMatch(p.next(), /Fix and retest medium or worse/);
+  write(p.file('LAYOUT'), layout);
   say('fixed | the link is gone from the form', one, two, 'round: 3 | taken back: no link on the form | nothing lost');
   assert.equal(p.ui('validate').status, 0);
   assert.match(inspectReview(p.repo, p.dir, '05', 'validate').template, /round: <n> \| what was mended \| what the retest found/);

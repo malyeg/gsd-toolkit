@@ -70,6 +70,7 @@ export const smallOpen = (rows: string[]): string[] => rows.map(cellsOf).filter(
 
 /** The marks of a design review: did this phase cause the finding? A review with this line has one, and its reason, at the front of each impact cell. */
 const MARKS = 'asked, side effect, next door';
+const USED = 'Two rounds are used: take the mend back for a smaller cure, or ask the owner';
 /** what is wrong with the mark of a row ('' = nothing) */
 function markProblem(id: string, impact: string, state: string): string {
   const m = /^(asked|side effect|next door):([^;]*);(.*)$/.exec(impact);
@@ -95,7 +96,7 @@ function findingsProblem(rows: string[], declared: string, pre: boolean, others 
     ids.add(id);
     const mark = marked ? markProblem(id, cells[5] ?? '', state) : '';
     if (mark) return mark;
-    if (state === 'open' && !others && !['low', 'suggestion'].includes(severity)) return `${id} is open (${severity}). ${used ? 'Two rounds are used: take the mend back for a smaller cure, or ask the owner' : 'Fix and retest or record the owner’s explicit exception'}`;
+    if (state === 'open' && !others && !['low', 'suggestion'].includes(severity)) return `${id} is open (${severity}). ${used ? USED : 'Fix and retest or record the owner’s explicit exception'}`;
     if (state === 'later' && !outsideText(evidence)) return `${id} needs outside: why this phase did not cause it; to-do: where it is saved`;
     if (others && openRow(row)) continue;
     if (state === 'later' && severity === 'critical') return `${id} is critical: fix it, or record the owner’s explicit exception`;
@@ -261,9 +262,9 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   const specProblem = field('spec') !== spec ? 'Check the UI specification against the reviewed design before updating spec: ' + spec : '';
   const storedInputs = field('inputs');
   const evidence = Object.keys(prompts).find(key => !meaningful(field(key)));
-  const said = sections[0]!.split('\n').filter(l => /^marks:/.test(l));
+  const said = sections[0]!.split('\n').filter(l => /^[^a-z]*marks[^a-z]*:/i.test(l)); // also one that was indented or changed
   const marked = pre && said.length > 0; // no such line: a review from before the marks
-  const roundsUsed = marked && sections[0]!.split('\n').filter(l => /^round:/.test(l)).length >= 2;
+  const roundsUsed = marked && rows.some(openRow) && sections[0]!.split('\n').filter(l => /^round:/.test(l)).length >= 2;
   const finding = marked && (said.length > 1 || said[0]!.trimEnd() !== `marks: ${MARKS}`) ? `expected one line \`marks: ${MARKS}\`` : findingsProblem(rows, field('findings'), pre, false, marked, roundsUsed);
   const settled = pre && !evidence && !finding && spec !== 'pending' && meaningful(field('comparison'));
   if (!pre && !capture) {
@@ -285,8 +286,8 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
       }
       if (stored) names = recordNames(stored, snapshot, fulls.size);
     }
-    const stale = `stale review (${names || 'no per-input record; ' + FULL}). Retest changes before updating inputs: ${inputs}${pre ? '' : ' and capture: ' + capture}`;
-    return result(specProblem ? `${stale}. ${specProblem}` : stale);
+    const stale = `stale review (${names || 'no per-input record; ' + FULL}). Retest changes before updating inputs: ${inputs}${pre ? '' : ' and capture: ' + capture}${roundsUsed ? `. ${USED}` : ''}`;
+    return result(specProblem ? `${stale}. ${specProblem}` : stale, true, { roundsUsed });
   }
   if (specProblem) return result(specProblem, true, { late: settled ? 'spec' : '' });
   if (evidence) return result('needs evidence for ' + evidence);
