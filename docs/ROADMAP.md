@@ -22,7 +22,7 @@ This file is public: no names of other projects.
 | 5 | The foreman shows a plan's open faults | feature | merged (not released) | [part 3](plan-foreman-part3.md), C |
 | 6 | Two serious faults of the foreman | fix | waits for 1 | no plan yet; [note](#notes) |
 | | **Next** | | | |
-| 7 | Big phases, and fewer tokens for each build | feature | designing | [plan](plan-big-phases.md); [note](#notes) |
+| 7 | Big phases, fewer tokens for each build, and guards against files that grow too big | feature | designing | [plan](plan-big-phases.md); [note](#notes) |
 | 8 | Fewer needless questions from the foreman, always with fresh pictures | fix | planned | no plan yet; [what is open](plan-foreman-leave-it.md#open) |
 | 9 | Shorter plans for small phases | feature | waits for 2 | [small plan](plan-small-plan.md); [note](#notes) |
 | 10 | Our own planner on a real phase | test | waits for 7 | [plan](plan-planner-setting.md); [note](#notes) |
@@ -88,8 +88,8 @@ Only for work whose plan does not say it yet.
   `<P>-UI-CHECK.md` as they are.
 - Limits for helpers in a normal session (the foreman's jobs have them). One
   helper took over 45 minutes for 13 review fixes.
-- Checks on the size of instruction files: an agent can lose rules when a file
-  is too long. Branch `task/guard-plan-1219` (local, not pushed).
+- Checks that an agent really gets all of its instruction files: it can lose rules
+  when a file is too long. The size of planning files went to number 7. Branch `task/guard-plan-1219` (local, not pushed).
 - The tech stack step in the foreman.
 - Measure real phases: where time, money and the owner's minutes go. Starts with
   number 1; an earlier try is parked: [faster phases](plan-phase-speed.md),

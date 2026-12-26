@@ -12,6 +12,7 @@ Measured on saved builds of a made-up project and on made-up plans; no paid run.
 5. A big `UI-SPEC.md` that is searched again and again.
 6. An old compact point that stays in a worktree.
 7. What a builder gets again after each squeeze of its memory.
+8. Files that grow too big, and are read again and again.
 
 ## What we know
 
@@ -110,6 +111,104 @@ One read gives about 100 KB at most, so a bigger spec can only be searched.
 - A worktree's compact point is lower than the project's. Only `gsdt-start` writes
   it there today. `--fix` may write the new one.
 
+## Size guards
+
+The owner's requirement of 2026-12-26: big files came up often and cost usage
+for nothing. In three real projects 18 planning files were over 100 KB, the
+biggest 563 KB. This part takes in the older draft `plan-markdown-guards.md`
+(branch `task/guard-plan-1219`, local).
+
+**Why 100 KB is the wall:** one read gives about 25,000 tokens, some 100 KB. A
+bigger file is searched, piece by piece, and again after each squeeze.
+**Our limit: 64 KB** for a phase file, well under the wall and the same as
+today's `planning_max_kib`. In the made-up project only plans (101 KB at most)
+were over it; the next biggest file had 53 KB.
+
+### The files
+
+"Reads" are tokens read in the saved sessions of the made-up project, counting
+only calls that name one file. They show the order, not a bill.
+
+| File | Who writes it | Who reads it (reads) | Limit | Over the limit |
+|---|---|---|---|---|
+| `PLAN` | the planner | each builder, reviewer, checker (5.7M) | words rule of step 1 | **stops** before the build |
+| `UI-SPEC` | AI, gsd-core's ui-phase | planner, builders, checkers (1.3M) | 64 KB | code cuts page files (step 3); no page headings: warns |
+| `SPEC`, `CONTEXT`, `LAYOUT` | AI, with the owner | planner, builders, reviewers (1.3M, 0.3M, 0.4M) | 64 KB | warns |
+| `UI-LOOK` | our code makes the lines, an AI answers them | the look step, the checks (0.1M) | 64 KB | code moves the `ok` lines out |
+| `UI-CHECK`, `PROOF`, `UI-ROUNDS` | our code | the look step, the owner | 64 KB | code moves details out |
+| `DESIGN-REVIEW`, `UX-AUDIT` | our template, an AI fills it | the design steps (0.5M) | 64 KB | code moves closed rounds out |
+| review ledger (today in `PLAN`) | our planner | the next replan | own file | not read by builders |
+| `REVIEWS`, `REVIEW`, `UI-REVIEW`, `VERIFICATION` | AI, gsd-core's steps | the replan or the repair (0.2M each at most) | 64 KB | warns |
+| `ROADMAP`, `STATE`, `REQUIREMENTS`, `PROJECT` | gsd-core, over the project's life | nearly every step | 64 KB, as today; a note from 32 KB | warns: `/gsd-complete-milestone` |
+| `DESIGN.md` | AI, over the project's life | each step with screens (0.7M) | 64 KB; a note from 32 KB | warns: the `gsdt-compact` skill |
+
+### Three kinds of answer
+
+1. **Our code writes the file: it never gets too big.** Lines that are closed go
+   to a file beside it, such as `<P>-UI-LOOK-ok.md`, that nobody reads by
+   default. The main file keeps what is open, bad or fixed, the counts, and the
+   hash of the side file.
+   `UI-LOOK` needs it most. It has one line for each page, each width **and each
+   rule**, so it grows by multiplying. In one saved file 98 of 102 answers were
+   `ok`, 60% of the text. The gates count those answers, so they
+   must read both files.
+2. **An AI writes the file: a check right after the step.** One line says the
+   size and the biggest parts by heading, and where they can go. `REVIEWS` is of
+   this kind, not of the first: gsd-core's review writes it.
+3. **The file grows over the project's life: warn early**, with the one command
+   or skill that shortens it.
+
+### Stop or warn
+
+- Only a plan stops, before the build. All else warns once, at the step that made
+  the file, with the cure. The same file at the same size is not named again.
+  `planning_size = strict` and `off` keep their meaning of today.
+- **Nothing that is needed may be lost.** Code moves whole lines, never rewrites
+  them, and checks that main file plus side file hold each old line. If not,
+  nothing is changed. No message tells an AI to shorten a file: it says what to
+  move and where to.
+- Approval records and hashes: a file that the owner agreed (`UI-SPEC`, `SPEC`)
+  is never changed by a guard. The page files are copies.
+
+### Cheap by itself
+
+Code only, no AI. It asks the disk for sizes, and reads a file only when it is
+over its limit. No output when all is well, one line when not. It runs in
+`gsdt-flow-next`, which each step calls anyway.
+
+### The first small piece
+
+**A size line in `gsdt-flow-next`.** It looks at the files of the phase, as it
+does today for four project files (`planningSize` in `src/context.ts`), and adds
+`DESIGN.md`. Per file: the size, the limit, the two biggest headings, the cure.
+For plans it uses the words rule and only warns in this piece. `gsdt-doctor`
+prints the same list. It changes no file and no gate, so it helps projects that
+plan with gsd-core from the first day.
+
+Proof, on saved files only:
+- made-up files one byte under, at and over the limit;
+- the saved phases of the made-up project: exactly the files that are over get a
+  line, and a phase with none gets no line;
+- a copy of a big project, read only and by its owner: the known files are named,
+  nothing else, and `git status` is the same before and after;
+- the time of `gsdt-flow-next` before and after.
+
+The second piece is `UI-LOOK` with its side file: the gates give the same answer
+for each saved phase before and after the move.
+
+### From the older draft
+
+- **Kept:** exact bytes for limits; the message names the file and the cure; user
+  text is never cut or moved by a guard; warn early for files that grow; strict
+  and `off` as today.
+- **Changed:** 32 KB for each phase document becomes 64 KB. 16 KB for `STATE` and
+  `PROJECT` becomes the note from 32 KB that doctor has today.
+- **Dropped here:** its phases 1 to 4, on how much of `AGENTS.md` Codex really
+  reads and on stopping a setup, a launch or a merge for it. That is about lost
+  rules, not about usage; it stays in the roadmap under number 19. Also its size
+  advice for skills and reference documents, the count on the board, and its
+  four separate follow-ups.
+
 ## Proof
 
 | Cause | Where in the code | How we prove it | Needs our own build step |
@@ -121,6 +220,7 @@ One read gives about 100 KB at most, so a bigger spec can only be searched.
 | 5 | a small new file, the ui-phase step text, the check before the build | parts equal the spec; a missing page stops | no |
 | 6 | `src/commands/doctor.ts` | a worktree at 200,000 in a project at 300,000 | no |
 | 7 | nothing: ours is about 3,000 tokens at most; fewer squeezes is the gain | the trial counts the squeezes | perhaps, not checked |
+| 8 | `src/context.ts`, `src/commands/flow-next.ts`; then `src/ui.ts` | the saved files, see "The first small piece" | no |
 
 **The trial**, when the owner says go: one phase of the made-up project, about 100
 promises, 6 pages, a UI-SPEC over 100 KB, compact point 300,000, Sonnet builds.
