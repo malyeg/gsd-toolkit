@@ -1,6 +1,6 @@
 # Build plan: gsdt-foreman part 3, the finish after the owner's yes
 
-Status: **B is built** (2026-12-25) on `task/foreman-part3` and tried for real in the fake project (2026-12-26, below); not merged, not released. Codex read the plan once: 8 serious, 3 medium, 1 small, all taken in below. Vision: [plan-foreman.md](plan-foreman.md), "How it works" 7. Before it:
+Status: **B is built** (2026-12-25) on `task/foreman-part3` and tried for real in the fake project (2026-12-26, below); in 0.47.0. Codex read the plan once: 8 serious, 3 medium, 1 small, all taken in below. Vision: [plan-foreman.md](plan-foreman.md), "How it works" 7. Before it:
 [part 2](plan-foreman-part2.md), ["leave it"](plan-foreman-leave-it.md). Stubs only, no paid run. `gsdt-foreman` stays "for a fake
 project only".
 
