@@ -749,7 +749,7 @@ class Doctor {
         const r = gsd === null ? null : run(gsd, ['query', 'resolve-model', 'gsd-executor', '--raw'], { cwd: MAIN });
         const said = r !== null && r.status === 0 ? chomp(r.stdout).trim() : '';
         const model = said === 'inherit' && DOCTOR_PROVIDER === 'claude' ? DOCTOR_MODEL : said;
-        if (/^(claude-)?(opus|fable)[-\w.[\]]*$/.test(model)) {
+        if (/^(claude-)?(opus|fable)(-[-\w.]+)?(\[1m\])?$/.test(model)) {
           this.warn(
             `every builder runs on ${model}${said === 'inherit' ? " (the session's model)" : ''}: the usual split is Sonnet builds, Opus reviews`,
             'in .planning/config.json take gsd-executor out of model_overrides, or set model_profile to balanced; one harder plan can ask for more with agent_hint',
@@ -1326,6 +1326,7 @@ class Doctor {
     // worktree keeps the compact point it was made with. Only gsdt-start writes it, so the project's newer one is not there.
     if (IS_GSD_REPO) {
       const want = compactResolve(MAIN);
+      const fileBytes = (f: string): number => statSync(f, { throwIfNoEntry: false })?.size ?? -1;
       const wantAt = want.ok && claudeConfigured(MAIN) ? Number(want.value) : 0; // '' = the CLI's own: 0
       let wt = '';
       for (const line of wtLines) {
@@ -1333,10 +1334,10 @@ class Doctor {
         const pm = /^branch refs\/heads\/(phase-([0-9]+(?:\.[0-9]+)?)-.*)$/.exec(line);
         if (pm === null || !isDir(wt)) continue;
         const br = pm[1] as string;
-        const sizes = phaseSizes(wt, phaseDir(wt, br)?.pd ?? '').filter((s) => !s.rel.endsWith('/design/DESIGN.md')); // named above
+        const sizes = phaseSizes(wt, phaseDir(wt, br)?.pd ?? '').filter((s) => !s.rel.endsWith('/design/DESIGN.md') || fileBytes(`${MAIN}/${s.rel}`) !== s.bytes); // the same one is named above
         for (const l of sizeLines(wt, sizes)) note(`${br}: ${l}`);
         for (const s of sizes) {
-          const bytes = statSync(`${wt}/${s.rel}`).size;
+          const bytes = s.bytes;
           ctxFilesJson += `${ctxFilesJson !== '' ? ',' : ''}{"path":"${jstr(`${br}/${s.rel}`)}","kib":${Math.floor(bytes / 1024)},"tokens":${Math.floor(bytes / 4)},"fix":"${jstr(sizeLines(wt, [s])[0] as string)}"}`;
         }
         if (wt === MAIN || wantAt === 0) continue;

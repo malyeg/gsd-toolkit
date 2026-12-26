@@ -1338,6 +1338,11 @@ describe('sizes, the compact point and the builders\' model (docs/plan-big-phase
     has('"path":"phase-1-one/.planning/phases/01-one/01-RESEARCH.md","kib":70');
     hasnt(/"message":"[^"]*RESEARCH/);
   });
+  it('a DESIGN.md that only the worktree has is named too', () => {
+    write(path.join(SW, '.planning', 'design', 'DESIGN.md'), 'x'.repeat(90 * 1024));
+    doc(S);
+    has('phase-1-one: DESIGN.md is 90 KiB (limit 64)');
+  });
   it("a worktree's compact point under the project's → T037, with the command", () => {
     write(local, '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"200000"}}\n');
     json(S);
@@ -1355,11 +1360,11 @@ describe('sizes, the compact point and the builders\' model (docs/plan-big-phase
   });
   it('every builder on the costly model → T063; gsd-core is asked, not guessed', () => {
     const X = path.join(WORK, 'costly');
-    for (const [model, warns] of [['opus', true], ['claude-fable-5-2', true], ['sonnet', false], ['inherit', false], ['', false]] as const) {
+    for (const [model, warns] of [['opus', true], ['claude-fable-5-2', true], ['sonnet', false], ['opusplan', false], ['claude-opus-5-6[1m]', true], ['inherit', false], ['', false]] as const) {
       stubExe(X, 'gsd_run', `case "$*" in *resolve-model*gsd-executor*) echo '${model}' ;; *) echo '${IDENT}' ;; esac`, `echo %* | findstr resolve-model >nul && (echo ${model}) || echo ${IDENT}`);
       DPATH = joinPath([X, ...BASEDIRS]);
       json(S);
-      if (warns) has(/"warnings":\[[^\]]*"code":"T063","message":"every builder runs on (opus|claude-fable-5-2)/);
+      if (warns) has(/"warnings":\[[^\]]*"code":"T063","message":"every builder runs on (opus|claude-(opus|fable))/);
       else hasnt('"T063"');
     }
     DPATH = null;

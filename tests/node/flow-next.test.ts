@@ -943,7 +943,7 @@ test('a file of the phase that is too big: one line on stderr, once for each siz
   write(path.join(pd, '03-CONTEXT.md'), '# Context\n');
   git(R, 'add', '-A');
   git(R, 'commit', '-qm', 'phase');
-  const run = (...a: string[]): Run => gsdt('flow-next', ['3', '--repo', R, ...a], { env: { GSD_TRACKER: undefined } });
+  const run = (...a: string[]): Run => gsdt('flow-next', ['3', '--repo', R, ...a], { env: { GSD_TRACKER: undefined, CLAUDE_CODE_AUTO_COMPACT_WINDOW: undefined, GSD_COMPACT_AT: undefined } });
   const lines = (r: Run): string[] => r.stderr.split('\n').filter((l) => l.includes('⚠'));
   const small = run();
   assert.deepEqual(lines(small), [], 'all is well: nothing');

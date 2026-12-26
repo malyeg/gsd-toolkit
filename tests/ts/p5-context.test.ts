@@ -2,7 +2,7 @@
 // Regenerate with UPDATE_GOLDEN=1 (from the new code only); review a regenerated golden by diff.
 // Run: node --test tests/ts/p5-context.test.ts
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { golden, test } from './golden.ts';
 import { realpathSync } from 'node:fs';
@@ -17,6 +17,7 @@ import {
   coreSkillDir,
   listingSize,
   phaseSizes,
+  sizeLines,
   tokensFmt,
 } from '../../src/context.ts';
 import { repo, tmp, withEnv, write } from './helpers.ts';
@@ -125,7 +126,8 @@ test('gsd_core_missing_skills with some skills gone, ui_gates off', () => {
   gold(t);
 });
 
-test('phaseSizes: a file of the phase over the limit, a plan by its words', () => {
+const NO_WINDOW = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: undefined, GSD_COMPACT_AT: undefined };
+test('phaseSizes: a file of the phase over the limit, a plan by its words', () => withEnv(NO_WINDOW, () => {
   const r = repo(undefined, 'base = develop\n');
   const pd = `${r}/.planning/phases/03-shop`;
   const names = (): string[] => phaseSizes(r, pd).map((s) => s.rel.split('/').pop() as string);
@@ -161,6 +163,17 @@ test('phaseSizes: a file of the phase over the limit, a plan by its words', () =
   assert.equal(phaseSizes(r, pd)[1]!.limit, 8000);
   write(`${pd}/03-02-SUMMARY.md`, 'built');
   assert.deepEqual(names(), ['03-01-PLAN.md'], 'a plan that is built is not named any more');
+  write(`${pd}/03-01-summary.md`, 'built');
+  assert.deepEqual(names(), [], 'as the flow reads it: the case of the letters does not matter');
+  rmSync(`${pd}/03-01-summary.md`);
+  mkdirSync(`${pd}/03-01-SUMMARY.md`);
+  assert.deepEqual(names(), ['03-01-PLAN.md'], 'a folder of that name is no summary');
+  rmSync(`${pd}/03-01-SUMMARY.md`, { recursive: true });
+  write(`${pd}/03-01-PLAN.md`, words(4000));
+  withEnv({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' }, () => {
+    assert.deepEqual(names(), ['03-01-PLAN.md'], 'the point this session really has goes first');
+    assert.match(sizeLines(r, phaseSizes(r, pd))[0]!, /over 3,000 words.*compact point of 200,000/);
+  });
   write(`${pd}/03-01-PLAN.md`, words(3001));
   write(`${r}/.gsd.conf`, 'compact_at = 200000\n');
   assert.deepEqual(names(), ['03-01-PLAN.md'], 'a lower compact point: 3,000 words');
@@ -171,9 +184,12 @@ test('phaseSizes: a file of the phase over the limit, a plan by its words', () =
     assert.deepEqual(names(), [], conf);
     write(`${pd}/03-01-PLAN.md`, words(40000));
     assert.match(phaseSizes(r, pd)[0]!.line, /^03-01-PLAN\.md is 78 KiB/, conf);
+    write(`${pd}/03-01-SUMMARY.md`, 'built');
+    assert.deepEqual(names(), [], `built: ${conf}`);
+    rmSync(`${pd}/03-01-SUMMARY.md`);
   }
   write(`${r}/.gsd.conf`, 'planning_size = off\n');
   assert.deepEqual(names(), [], 'off is silent');
   write(`${r}/.gsd.conf`, 'planning_max_kib = 100\nproviders = codex\n');
   assert.deepEqual(names(), [], 'planning_max_kib moves the limit');
-});
+}));

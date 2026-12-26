@@ -11,6 +11,7 @@ import { relUnder, spawnSyncX as spawnSync } from './spawn.ts';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { chomp, claudeConfigured, commandOnPath, confGet, git, isDir, isFile } from './common.ts';
 import { compactResolve, providerSkillRoot } from './provider.ts';
+import { matchingSummaries } from './roadmap.ts';
 import { uiGates } from './ui.ts';
 
 /** GSD_CONTEXT_BIG_KIB — a GSD planning file, or AGENTS.md, over this is noted */
@@ -80,20 +81,28 @@ export type SizeLine = {
   size: number;
   limit: number;
   unit: 'KiB' | 'words';
+  bytes: number;
   /** what is said about it; plans are said together (sizeLines) */
   line: string;
 };
 
 const thousands = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
 
+/** Where a builder's memory is squeezed: what this session was started with, else the project's; 0 = the CLI's own */
+function compactPoint(repo: string): number {
+  const own = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW ?? '';
+  if (/^[1-9][0-9]*$/.test(own)) return Number(own);
+  const c = compactResolve(repo);
+  return c.ok ? Number(c.value) : 0;
+}
+
 /**
  * The most words of a plan that one builder can hold, 0 = not known. A builder uses about 140,000 tokens whatever its
  * plan says, and about 15,000 for each 1,000 words of it; 20 leaves room. Measured on Claude builders only.
  */
 function planWords(repo: string): number {
-  const c = compactResolve(repo);
-  if (!c.ok || c.value === '' || !claudeConfigured(repo)) return 0;
-  return Math.max(1000, Math.floor((Number(c.value) - 140000) / 20));
+  const at = compactPoint(repo);
+  return at === 0 || !claudeConfigured(repo) ? 0 : Math.max(1000, Math.floor((at - 140000) / 20));
 }
 
 /** ` ; biggest parts: Words 64, Layout 19`: the two biggest `##` parts, in KiB; '' with none of 1 KiB */
@@ -127,7 +136,7 @@ export function phaseSizes(repo: string, pd: string): SizeLine[] {
   if (mode === 'off') return [];
   let names: string[] = [];
   try {
-    names = pd === '' ? [] : readdirSync(pd).filter((n) => n.endsWith('.md')).sort();
+    names = pd === '' ? [] : readdirSync(pd, { withFileTypes: true }).filter((e) => e.isFile() && /\.md$/i.test(e.name)).map((e) => e.name).sort();
   } catch {
     /* no folder yet */
   }
@@ -140,15 +149,16 @@ export function phaseSizes(repo: string, pd: string): SizeLine[] {
       const st = statSync(file);
       if (!st.isFile()) continue;
       const rel = relUnder(repo, file);
-      if (/PLAN\.md$/.test(name) && most > 0) {
-        if (names.includes(name.replace(/PLAN\.md$/, 'SUMMARY.md'))) continue; // built: nothing to split any more
+      const isPlan = /-PLAN\.md$/i.test(name);
+      if (isPlan && matchingSummaries([name], names).length > 0) continue; // built: nothing to split any more
+      if (isPlan && most > 0) {
         // a word and its space are two bytes at least: a smaller file is not read
         if (st.size < 2 * most) continue;
         const size = readFileSync(file, 'utf8').split(/\s+/).filter((w) => w !== '').length;
-        if (size > most) plans.push({ rel, size, limit: most, unit: 'words', line: `${name.replace(/-?PLAN\.md$/, '')} (${thousands(size)})` });
+        if (size > most) plans.push({ rel, size, limit: most, unit: 'words', bytes: st.size, line: `${name.replace(/-PLAN\.md$/i, '')} (${thousands(size)})` });
       } else if (st.size > limit * 1024) {
         const size = Math.floor(st.size / 1024);
-        files.push({ rel, size, limit, unit: 'KiB', line: `${name} is ${size} KiB (limit ${limit})${biggestParts(readFileSync(file, 'utf8'))}. ${sizeCure(name)}` });
+        files.push({ rel, size, limit, unit: 'KiB', bytes: st.size, line: `${name} is ${size} KiB (limit ${limit})${biggestParts(readFileSync(file, 'utf8'))}. ${sizeCure(name)}` });
       }
     } catch {
       /* gone, or not readable: nothing to say */
@@ -161,8 +171,7 @@ export function phaseSizes(repo: string, pd: string): SizeLine[] {
 /** What is said about them: all plans in one line, each other file in its own. */
 export function sizeLines(repo: string, sizes: SizeLine[]): string[] {
   const plans = sizes.filter((s) => s.unit === 'words');
-  const c = compactResolve(repo);
-  const at = c.ok && c.value !== '' ? ` with a compact point of ${thousands(Number(c.value))}` : '';
+  const at = ` with a compact point of ${thousands(compactPoint(repo))}`;
   const one = plans.length === 1;
   return [
     ...(plans.length > 0 ? [`${plans.length} ${one ? 'plan is' : 'plans are'} over ${thousands(plans[0]!.limit)} words, about the most one builder can hold${at}: ${plans.map((p) => p.line).join(', ')}. Split ${one ? 'it' : 'them'} into smaller plans before the build`] : []),
