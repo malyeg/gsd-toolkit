@@ -35,6 +35,12 @@ becomes its release notes.
 - The README and `gsdt-finish --help` now say that a pre-merge script has to go to `$GSDT_VALIDATION_DIR`. One that goes to its own folder tests the old
   code in the run before the merge. The run on the merged code, before the push, was and is right.
 
+- **`gsdt-flow-next` says when a file of the phase is too big**, one line for each file, once for each size: a file over `planning_max_kib` (64 KiB), and a
+  plan with more words than one builder can hold (8,000 at the default compact point of 300,000). It says the biggest parts and what to do. It only warns: no
+  gate and no file changes. `--json` has them in a new field, `sizes`. `gsdt-doctor` names the same files for each open phase. `planning_size = off` silences it.
+- **`gsdt-doctor` has two new warnings.** T063: every builder runs on the costly model (it asks gsd-core which one they get). T037: a worktree compacts sooner than
+  the project says, because it was made with an older `compact_at`; it names the command that puts it right.
+
 **The foreman (still for a fake project only)**
 
 - A plan that is written but not ready to build: `gsdt-foreman` shows each open fault with its own words and asks, mend it or leave it. When all are

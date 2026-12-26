@@ -22,7 +22,7 @@ This file is public: no names of other projects.
 | 5 | The foreman shows a plan's open faults | feature | merged (not released) | [part 3](plan-foreman-part3.md), C |
 | 6 | Two serious faults of the foreman | fix | waits for 1 | no plan yet; [note](#notes) |
 | | **Next** | | | |
-| 7 | Big phases, fewer tokens for each build, and guards against files that grow too big | feature | designing | [plan](plan-big-phases.md); [note](#notes) |
+| 7 | Big phases, fewer tokens for each build, and guards against files that grow too big | feature | designing; first piece built (not merged) | [plan](plan-big-phases.md); [note](#notes) |
 | 8 | Fewer needless questions from the foreman, always with fresh pictures | fix | planned | no plan yet; [what is open](plan-foreman-leave-it.md#open) |
 | 9 | Shorter plans for small phases | feature | waits for 2 | [small plan](plan-small-plan.md); [note](#notes) |
 | 10 | Our own planner on a real phase | test | waits for 7 | [plan](plan-planner-setting.md); [note](#notes) |
@@ -59,7 +59,9 @@ Only for work whose plan does not say it yet.
   [part 2](plan-foreman-part2.md), at the end, and
   ["leave it"](plan-foreman-leave-it.md#open). Nobody has reviewed the last five
   mends of the first real run.
-- **7.** In one real build the helpers filled their memory about 5 to 13 times
+- **7.** Built: a line for each file or plan that is too big, and two warnings of
+  `gsdt-doctor` (costly model for all builders, old compact point). The rest waits
+  for the owner's go. Why: in one real build the helpers filled their memory about 5 to 13 times
   each. After each squeeze they get the rules again and read files a second
   time; the first call after a squeeze was about 17% of their cost. A higher
   compact point alone saves little (3 to 13% in a rough replay).

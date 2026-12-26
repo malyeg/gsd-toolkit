@@ -2,7 +2,7 @@
 // Regenerate with UPDATE_GOLDEN=1 (from the new code only); review a regenerated golden by diff.
 // Run: node --test tests/ts/p5-context.test.ts
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { golden, test } from './golden.ts';
 import { realpathSync } from 'node:fs';
@@ -16,6 +16,7 @@ import {
   coreRequiredSkills,
   coreSkillDir,
   listingSize,
+  phaseSizes,
   tokensFmt,
 } from '../../src/context.ts';
 import { repo, tmp, withEnv, write } from './helpers.ts';
@@ -122,4 +123,57 @@ test('gsd_core_missing_skills with some skills gone, ui_gates off', () => {
   const dir = `${h}/.claude/skills`;
   const t = `${coreMissingSkills(r, dir).map((s) => `${s}\n`).join('')}---\n${coreMissingSkills(r, '/nonexistent').map((s) => `${s}\n`).join('')}`;
   gold(t);
+});
+
+test('phaseSizes: a file of the phase over the limit, a plan by its words', () => {
+  const r = repo(undefined, 'base = develop\n');
+  const pd = `${r}/.planning/phases/03-shop`;
+  const names = (): string[] => phaseSizes(r, pd).map((s) => s.rel.split('/').pop() as string);
+  const K = 64 * 1024;
+  mkdirSync(pd, { recursive: true });
+  assert.deepEqual(phaseSizes(r, ''), [], 'no phase folder, no DESIGN.md: nothing');
+  write(`${pd}/03-RESEARCH.md`, 'x'.repeat(K - 1));
+  write(`${pd}/03-UI-SPEC.md`, 'x'.repeat(K));
+  assert.deepEqual(names(), [], 'one byte under and at the limit: nothing');
+  write(`${pd}/03-UI-SPEC.md`, `# Spec\n\n## Color\n${'c'.repeat(9000)}\n\n## Words\n\`\`\`\n## not a heading\n${'w'.repeat(K)}\n\`\`\`\n## Layout\n${'l'.repeat(20000)}\n`);
+  let [one] = phaseSizes(r, pd);
+  assert.equal(one!.rel, '.planning/phases/03-shop/03-UI-SPEC.md');
+  assert.equal(one!.size, Math.floor(readFileSync(`${pd}/03-UI-SPEC.md`).length / 1024));
+  assert.match(one!.line, /^03-UI-SPEC\.md is 92 KiB \(limit 64\); biggest parts: Words 64, Layout 19\. Read it by heading/);
+  assert.doesNotMatch(one!.line, /move|shorten|cut/, 'the owner agreed it: nobody is told to change it');
+  write(`${pd}/03-UI-SPEC.md`, 'small');
+  write(`${pd}/03-RESEARCH.md`, 'x'.repeat(K + 1));
+  [one] = phaseSizes(r, pd);
+  assert.match(one!.line, /^03-RESEARCH\.md is 64 KiB \(limit 64\)\. .*word for word/, 'no headings: none named');
+  write(`${pd}/03-RESEARCH.md`, 'small');
+  write(`${r}/.planning/design/DESIGN.md`, 'x'.repeat(K + 1));
+  assert.match(phaseSizes(r, '')[0]!.line, /^DESIGN\.md is 64 KiB.*gsdt-compact/);
+  write(`${r}/.planning/design/DESIGN.md`, 'small');
+
+  // 300,000 - 140,000 = 160,000 / 20
+  const words = (n: number): string => 'a '.repeat(n);
+  write(`${pd}/03-01-PLAN.md`, words(8000));
+  assert.deepEqual(names(), [], 'a plan at the limit');
+  write(`${pd}/03-01-PLAN.md`, words(8001));
+  write(`${pd}/03-02-PLAN.md`, words(9000));
+  assert.deepEqual(names(), ['03-02-PLAN.md', '03-01-PLAN.md'], 'the biggest first');
+  assert.equal(phaseSizes(r, pd)[1]!.size, 8001);
+  assert.equal(phaseSizes(r, pd)[1]!.limit, 8000);
+  write(`${pd}/03-02-SUMMARY.md`, 'built');
+  assert.deepEqual(names(), ['03-01-PLAN.md'], 'a plan that is built is not named any more');
+  write(`${pd}/03-01-PLAN.md`, words(3001));
+  write(`${r}/.gsd.conf`, 'compact_at = 200000\n');
+  assert.deepEqual(names(), ['03-01-PLAN.md'], 'a lower compact point: 3,000 words');
+  // no compact point is known, or no Claude builds here: the words rule was measured on neither
+  for (const conf of ['compact_at = default\n', 'providers = codex\n']) {
+    write(`${r}/.gsd.conf`, conf);
+    write(`${pd}/03-01-PLAN.md`, words(20000));
+    assert.deepEqual(names(), [], conf);
+    write(`${pd}/03-01-PLAN.md`, words(40000));
+    assert.match(phaseSizes(r, pd)[0]!.line, /^03-01-PLAN\.md is 78 KiB/, conf);
+  }
+  write(`${r}/.gsd.conf`, 'planning_size = off\n');
+  assert.deepEqual(names(), [], 'off is silent');
+  write(`${r}/.gsd.conf`, 'planning_max_kib = 100\nproviders = codex\n');
+  assert.deepEqual(names(), [], 'planning_max_kib moves the limit');
 });

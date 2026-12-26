@@ -1,6 +1,7 @@
 # Plan: big phases, and fewer tokens for each build
 
-Status: **a design, nothing built**. 2026-12-26. [Roadmap](ROADMAP.md) number 7.
+Status: **the first small piece of the size guards and step 4 are built, not merged; the rest is a design**.
+2026-12-26. [Roadmap](ROADMAP.md) number 7.
 Measured on saved builds of a made-up project and on made-up plans; no paid run.
 
 ## What it must solve
@@ -195,6 +196,20 @@ Proof, on saved files only:
 
 The second piece is `UI-LOOK` with its side file: the gates give the same answer
 for each saved phase before and after the move.
+
+**As built** (`phaseSizes` in `src/context.ts`):
+- Tried on 918 saved phases of the made-up project and on a copy of one big real
+  project: 24 and 12 files named, each of them over its limit, none missed. At
+  most 3 ms for a phase. Same step as before, `git status` clean.
+- A plan that is built (it has a summary) is not named: nothing to split any more.
+- The words rule holds only where Claude builds and a compact point is known. Else
+  a plan goes by 64 KB like the other files.
+- Files that a gate or the owner's yes rests on are never named for moving a part
+  out; the line says to read them by heading.
+- What was said is kept in git's own folder of the worktree. Only the command that
+  a person or a session types marks it as said; `gsdt-list` or the foreman do not.
+- The builders' model: gsd-core is asked, since the profile name alone does not
+  tell. The compact point of a worktree has no `--fix`: it may be a choice.
 
 ### From the older draft
 
