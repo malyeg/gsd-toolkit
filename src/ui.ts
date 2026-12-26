@@ -672,21 +672,71 @@ export function uiMinFont(checkout: string, env?: NodeJS.ProcessEnv): number {
 }
 
 /**
- * gsd_ui_code_state — a hash of the working tree outside .planning/ ('' = unknown). `exclude`:
- * more paths (relative to the checkout's top) left out, for a caller with its own inputs (the film's
- * seed script); none by default, so every other caller gets the same hash.
+ * The settings of .gsd.conf that no screen, picture, test or build depends on, by their full names.
+ * A phase that takes in a newer base with only such lines keeps its checks. Never a pattern: a new
+ * key counts by itself until somebody has looked at who reads it. In doubt it is not here (who
+ * reviews, which model).
+ */
+const CONF_APART = new Set([
+  'planner', 'study', 'start_mode', 'batch_finish', // how the work is planned and started
+  'session_name', 'session_prefix', 'remote_control', 'compact_at', 'experimental_memory', // the session itself
+  'flow_since', 'flow_skip', 'planning_size', 'planning_max_kib', // reports about .planning/
+  'film', // is there a video at all; a film has its own state for it
+  'foreman_model', 'foreman_files', 'foreman_hosts', 'foreman_check', 'foreman_until', 'foreman_job_minutes', 'foreman_silent_minutes', // read from the main checkout only
+  'tracker', 'tracker_command', 'tracker_profile', 'tracker_status_start', 'tracker_status_finish', 'tracker_list', // gsdt-tracker only
+]);
+
+/** The text of a .gsd.conf without the lines of CONF_APART; null = a line in it is no `key = value`, comment or empty line. */
+function confScreens(text: string): string | null {
+  const kept: string[] = [];
+  const all = text.split('\n');
+  if (all[all.length - 1] === '') all.pop();
+  for (const l of all) {
+    const key = /^[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*=/.exec(l)?.[1];
+    if (key === undefined && !/^[ \t]*(#.*)?\r?$/.test(l)) return null;
+    if (key === undefined || !CONF_APART.has(key)) kept.push(l);
+  }
+  return kept.join('\n');
+}
+
+/**
+ * Puts the short .gsd.conf (confScreens) into the index that `env` names, in place of the whole one.
+ * Only for a throwaway index with a throwaway object folder. Whatever is not a plain readable file
+ * stays whole: then every change in it counts. The one place for it: uiCodeState and commitCode share it.
+ */
+export function shortConfIn(repo: string, env: NodeJS.ProcessEnv): void {
+  const at = /^(100[0-7]{3}) ([0-9a-f]+) 0\t/.exec(git(repo, ['ls-files', '-s', '-z', '--', ':(top,literal).gsd.conf'], { env }).stdout);
+  if (at === null) return;
+  const blob = git(repo, ['cat-file', 'blob', at[2] as string], { env });
+  if (blob.status !== 0 || /[\0\uFFFD]/.test(blob.stdout)) return;
+  const text = confScreens(blob.stdout);
+  if (text === null) return;
+  const w = run('git', ['-C', repo, 'hash-object', '-w', '--stdin'], { env, input: text });
+  if (w.status === 0) run('git', ['-C', repo, 'update-index', '-z', '--index-info'], { env, input: `${at[1]} ${w.stdout.trim()} 0\t.gsd.conf\0` });
+}
+
+/**
+ * gsd_ui_code_state — a hash of the working tree outside .planning/ ('' = unknown), .gsd.conf without
+ * the settings no screen depends on. `exclude`: more paths (relative to the checkout's top) left out,
+ * for a caller with its own inputs (the film's seed script); none by default, so every other caller
+ * gets the same hash.
  */
 export function uiCodeState(checkout: string, env0?: NodeJS.ProcessEnv, exclude: readonly string[] = []): string {
+  return codeTrees(checkout, env0, exclude)[0];
+}
+
+/** uiCodeState, and the hash with the whole .gsd.conf, which checks up to 0.47.0 name */
+function codeTrees(checkout: string, env0?: NodeJS.ProcessEnv, exclude: readonly string[] = []): [code: string, whole: string] {
   // The tree git would write for the files as they are on disk now. Built in a
   // throwaway index and object directory: the checkout, its index and its
   // object store are not touched.
   const topR = git(checkout, ['rev-parse', '--show-toplevel'], { env: env0 });
-  if (topR.status !== 0) return '';
+  if (topR.status !== 0) return ['', ''];
   const top = topR.stdout.replace(/\n+$/, '');
   const idxR = git(top, ['rev-parse', '--git-path', 'index'], { env: env0 });
-  if (idxR.status !== 0) return '';
+  if (idxR.status !== 0) return ['', ''];
   const objR = git(top, ['rev-parse', '--git-path', 'objects'], { env: env0 });
-  if (objR.status !== 0) return '';
+  if (objR.status !== 0) return ['', ''];
   let idx = idxR.stdout.replace(/\n+$/, '');
   let objs = objR.stdout.replace(/\n+$/, '');
   if (!(idx.startsWith('/') || (WIN && /^[A-Za-z]:/.test(idx)))) idx = `${top}/${idx}`;
@@ -696,9 +746,9 @@ export function uiCodeState(checkout: string, env0?: NodeJS.ProcessEnv, exclude:
     tmp = mkdtempSync(path.join(tmpdir(), 'gsd-ui-'));
     mkdirSync(`${tmp}/objects`, { recursive: true });
   } catch {
-    return '';
+    return ['', ''];
   }
-  let h = '';
+  let h = '', whole = '';
   try {
     // Keep the index's own mtime (cp -p): git re-reads a file whose mtime is
     // not older than the index's ("racy git"). A fresh mtime on the copy would
@@ -721,26 +771,41 @@ export function uiCodeState(checkout: string, env0?: NodeJS.ProcessEnv, exclude:
       }
     }
     if (ok) {
-      const w = run('git', ['write-tree'], { cwd: top, env });
-      if (w.status === 0) h = w.stdout.replace(/\n+$/, '');
+      const tree = (): string => {
+        const w = run('git', ['write-tree'], { cwd: top, env });
+        return w.status === 0 ? w.stdout.replace(/\n+$/, '') : '';
+      };
+      whole = tree();
+      shortConfIn(top, env);
+      h = tree();
     }
   } catch {
-    h = '';
+    h = whole = '';
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
-  return h;
+  return [h, whole];
 }
 
 /** gsd_ui_inputs_state — what a UI check is valid for: <code hash>+<LAYOUT hash> ('' = unknown); `exclude` as uiCodeState */
 export function uiInputsState(checkout: string, pdir: string, p: string, env?: NodeJS.ProcessEnv, exclude: readonly string[] = []): string {
-  // The LAYOUT says what is checked, and it lives in .planning/, outside the
-  // code hash: an edit to it must make an older check stale too.
   const code = uiCodeState(checkout, env, exclude);
-  if (code === '') return '';
+  return code === '' ? '' : `${code}+${layoutHash(pdir, p, env)}`;
+}
+// The LAYOUT says what is checked, and it lives in .planning/, outside the
+// code hash: an edit to it must make an older check stale too.
+function layoutHash(pdir: string, p: string, env?: NodeJS.ProcessEnv): string {
   const r = run('git', ['hash-object', `${pdir}/${p}-LAYOUT.md`], { env }); // cwd = the caller's, like bash
-  const lay = r.status === 0 ? r.stdout.replace(/\n+$/, '') : '';
-  return `${code}+${lay !== '' ? lay : 'none'}`;
+  return (r.status === 0 ? r.stdout.replace(/\n+$/, '') : '') || 'none';
+}
+
+/** Is `had` (a check's or a film's `code:` line) about the code and the LAYOUT of now? true also when git cannot tell. */
+export function uiInputsSame(checkout: string, pdir: string, p: string, had: string, env?: NodeJS.ProcessEnv, exclude: readonly string[] = []): boolean {
+  const now = codeTrees(checkout, env, exclude);
+  if (now[0] === '') return true;
+  // a check written before the LAYOUT was part of it holds the code hash only
+  const lay = had.includes('+') ? `+${layoutHash(pdir, p, env)}` : '';
+  return now.some((h) => h !== '' && had === h + lay);
 }
 
 /** gsd_ui_exempt — true when the phase's UI review is already on the base branch */
@@ -767,11 +832,7 @@ export function uiCheckState(checkout: string, pdir: string, p: string, noStale:
   if (st === 'skipped') return 'skipped';
   if (st !== 'passed' && st !== 'failed') return 'error';
   const code = uiFm(f, 'code');
-  if ((noStale === '' || noStale === false) && code !== '') {
-    // a check written before the LAYOUT was part of it holds the code hash only
-    const now = code.includes('+') ? uiInputsState(checkout, pdir, p, env) : uiCodeState(checkout, env);
-    if (now !== '' && now !== code) return 'stale';
-  }
+  if ((noStale === '' || noStale === false) && code !== '' && !uiInputsSame(checkout, pdir, p, code, env)) return 'stale';
   return st;
 }
 

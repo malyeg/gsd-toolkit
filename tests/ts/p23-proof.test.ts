@@ -2,8 +2,8 @@
 // <P>-FINDINGS.md, and phaseProof, the one answer behind `gsdt-list <N>`, the saved page and the finish's words.
 import assert from 'node:assert/strict';
 import { codeLines, isFile } from '../../src/common.ts';
-import { chmodSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
-
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { acceptSpec } from '../../src/accept.ts';
@@ -762,4 +762,58 @@ test('an old report, one with no code and one from before the ask changed prove 
   // a test that names the example does not hide that the verification saw it fail
   const h = whole(t, { ...base, 'tests/a.test.ts': '// EX-7\n', [`${pd}/01-VERIFICATION.md`]: report('gaps_found').replace('| EX-7 | PASS |', '| EX-7 | FAILED |') });
   assert.equal(statesOf(h.json({ VERIFICATION: '{"status":"gaps_found"}' })), '1n 2n 3n 4n 5n 6n 7f 8n 9n');
+});
+
+test('commitCode is uiCodeState for a commit, with the short .gsd.conf too', () => {
+  const r = path.join(mkdtempSync(path.join(tmpdir(), 'gsdt-code-')), 'r');
+  mkdirSync(r);
+  const conf = 'base = main\nui_gates = warn\ntest = true\npremerge = none\ninstall = none\n';
+  const put = (text: string): void => write(path.join(r, '.gsd.conf'), text);
+  try {
+    git(r, 'init', '-q', '-b', 'main');
+    git(r, 'config', 'core.autocrlf', 'false');
+    write(path.join(r, 'a.js'), 'one\n');
+    put(conf);
+    commitAll(r, 'one');
+    const code = commitCode(r, 'HEAD');
+    assert.match(code, /^[0-9a-f]{40}$/);
+    assert.equal(uiCodeState(r), code);
+    // not committed yet: the worktree's file counts for one, the commit's for the other
+    put(`${conf}planner = gsdt\n`);
+    assert.deepEqual([uiCodeState(r), commitCode(r, 'HEAD')], [code, code], 'a line no screen depends on');
+    put(`${conf}ui_min_font = 14\n`);
+    assert.notEqual(uiCodeState(r), code);
+    assert.equal(commitCode(r, 'HEAD'), code);
+    // committed: always the same two
+    for (const [text, same] of [
+      [`${conf}planner = gsdt\nforeman_check = node x.mjs\n`, true],
+      [conf.replace('test = true', 'test = npm test'), false],
+      [conf.replace('premerge = none', 'premerge = check.sh'), false],
+      [conf.replace('install = none', 'install = npm ci'), false],
+      [conf.replace(/\n/g, '\r\n'), false],
+      [`${conf}planner = gsdt\nno setting\n`, false],
+    ] as const) {
+      put(text);
+      commitAll(r, 'conf');
+      assert.equal(uiCodeState(r), commitCode(r, 'HEAD'), text);
+      assert.equal(commitCode(r, 'HEAD') === code, same, text);
+    }
+    put(conf.replace(/\n/g, '\r\n'));
+    commitAll(r, 'crlf');
+    const crlf = commitCode(r, 'HEAD');
+    put(`${conf}planner = gsdt\n`.replace(/\n/g, '\r\n'));
+    commitAll(r, 'crlf and a line');
+    assert.deepEqual([commitCode(r, 'HEAD'), uiCodeState(r)], [crlf, crlf]);
+    // git changes the line endings on the way in: LF in the commit, CRLF on disk
+    git(r, 'config', 'core.autocrlf', 'true');
+    put(`${conf}planner = gsdt\n`.replace(/\n/g, '\r\n'));
+    git(r, 'add', '--renormalize', '.');
+    commitAll(r, 'lf inside');
+    assert.deepEqual([commitCode(r, 'HEAD'), uiCodeState(r)], [code, code]);
+    // nothing of it lands in the project
+    assert.equal(git(r, 'status', '--porcelain').trim(), '');
+    assert.equal(git(r, 'fsck', '--unreachable', '--no-reflogs').trim(), '');
+  } finally {
+    rmSync(path.dirname(r), { recursive: true, force: true });
+  }
 });

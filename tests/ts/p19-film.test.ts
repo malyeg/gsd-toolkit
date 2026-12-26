@@ -13,6 +13,7 @@ import {
   FILM_RESULT_SUFFIX,
   filmDir,
   filmDirClaim,
+  filmCodeState,
   filmHash,
   filmParse,
   filmProblems,
@@ -499,6 +500,29 @@ test('filmState: none, missing, incomplete, stale, ok', () => {
   write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...ALL, status: 'clean', film: hash, code }, []));
   write(path.join(r, PERSONAS_FILE), `${PERSONAS}- one more rule\n`);
   assert.equal(filmState(r, pd, '03', { code }), 'stale');
+});
+
+test('filmState: a .gsd.conf line that no screen depends on leaves the film as it is; one from 0.47.0 still counts', () => {
+  const r = repo();
+  write(path.join(r, PERSONAS_FILE), PERSONAS);
+  write(path.join(r, 'app.js'), 'one\n');
+  write(path.join(r, '.gsd.conf'), 'ui_gates = warn\nplanner = gsd\n');
+  const pd = path.join(r, '.planning/phases/03-rooms');
+  write(path.join(pd, '03-FILM.md'), FILM);
+  const ALL: FilmResult = { ...RESULT, status: 'clean', film: filmHash(FILM, PERSONAS), scenes: RESULT.scenes.map((x) => ({ ...x, filmed: true, seconds: 10, code: '', why: '' })) };
+  const took = (code: string): void => void write(path.join(pd, `03${FILM_RESULT_SUFFIX}`), filmResultText({ ...ALL, code }, []));
+  took(filmCodeState(r, pd, '03', FILM));
+  assert.equal(filmState(r, pd, '03'), 'ok');
+  write(path.join(r, '.gsd.conf'), 'ui_gates = warn\nplanner = gsdt\n');
+  assert.equal(filmState(r, pd, '03'), 'ok');
+  write(path.join(r, '.gsd.conf'), 'ui_gates = strict\nplanner = gsdt\n');
+  assert.equal(filmState(r, pd, '03'), 'stale');
+  // the hash of all files, as 0.47.0 took it
+  sh(r, 'git', ['add', '-A', '--', '.', ':(exclude).planning']);
+  took(`${sh(r, 'git', ['write-tree']).trim()}+none`);
+  assert.equal(filmState(r, pd, '03'), 'ok');
+  write(path.join(r, 'app.js'), 'two\n');
+  assert.equal(filmState(r, pd, '03'), 'stale');
 });
 
 test('filmResultSummary: one answer for the run\'s last line and for status', () => {

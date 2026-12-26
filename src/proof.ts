@@ -16,7 +16,7 @@ import type { ReviewRead } from './planner.ts';
 import { planProgress, roadmapPhaseTitle } from './roadmap.ts';
 import { relUnder } from './spawn.ts';
 import { uatResults } from './uat.ts';
-import { uiAgree, uiApprovalState, uiCheckState, uiCodeState, uiEvidence, uiExempt, uiFm, uiGate, uiGates, uiPhaseScreens, uiStepCmd } from './ui.ts';
+import { shortConfIn, uiAgree, uiApprovalState, uiCheckState, uiCodeState, uiEvidence, uiExempt, uiFm, uiGate, uiGates, uiPhaseScreens, uiStepCmd } from './ui.ts';
 
 export const PROOF_SUFFIX = '-PROOF.md';
 /** `later` = not due yet; `off` = the project switched it off, or the phase does not need it */
@@ -55,6 +55,7 @@ export function commitCode(repo: string, commit: string): string {
     const env = { ...process.env, GIT_INDEX_FILE: `${tmp}/index`, GIT_OBJECT_DIRECTORY: `${tmp}/objects`, GIT_ALTERNATE_OBJECT_DIRECTORIES: objects };
     const g = (a: string[]) => run('git', ['-C', repo, ...a], { env });
     if (g(['read-tree', commit]).status !== 0 || g(['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ':(top).planning']).status !== 0) return '';
+    shortConfIn(repo, env);
     const w = g(['write-tree']);
     return w.status === 0 ? chomp(w.stdout) : '';
   } catch {

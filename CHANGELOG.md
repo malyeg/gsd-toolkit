@@ -9,6 +9,16 @@ becomes its release notes.
 
 ## Next
 
+**What every project will notice**
+
+- **A phase that takes in a newer base keeps its screen checks when only harmless lines of `.gsd.conf` changed.** Before, any change in that file opened
+  the check again, and with new pictures the look too. Now the lines that no screen depends on are left out: `planner`, `study`, `start_mode`, `film`,
+  the session, `foreman_*`, `tracker*`, `flow_since`, `flow_skip`, `planning_*` and `batch_finish` keys of today. The same holds for a phase's video.
+- Everything else opens the checks as before: code, styles, texts, packages, tests, the layout, every other key of `.gsd.conf` (`ui_*`, `acceptance`,
+  `flow`, `test`, `premerge`, `install`, …), a key the toolkit does not know, and a comment.
+- A check made with 0.47.0 or older still counts. But it knows only the whole file: the first change in `.gsd.conf` opens it one last time. When such
+  a check runs again, the owner test and the audit of the screens are asked for once more too.
+
 **The foreman (still for a fake project only)**
 
 - A plan that is written but not ready to build: `gsdt-foreman` shows each open fault with its own words and asks, mend it or leave it. When all are

@@ -455,6 +455,150 @@ test('uiCodeState / uiInputsState — new file, edit, .planning-only, worktree, 
   U.uiCodeState(r);
   assert.equal(sh(r, 'git', ['status', '--porcelain']), before);
 });
+// ── a newer base that brings only .gsd.conf lines no screen depends on ───────
+
+/** phase 05-x with a passed check, look and yes made on `conf`; `check()` is the state of the check */
+function checked(conf: string): { r: string; pd: string; code: string; check: () => string } {
+  const { r, pd } = proj(conf);
+  write(`${r}/app.js`, 'one\n');
+  write(`${pd}/05-LAYOUT.md`, 'sketch: skip\n');
+  commitAll(r);
+  const code = U.uiInputsState(r, pd, '05');
+  fixCheck(pd, '05', 'passed', 'cap1', code);
+  return { r, pd, code, check: () => U.uiCheckState(r, pd, '05') };
+}
+const CONF = '# the project\nbase = develop\nui_gates = warn\nui_url = http://localhost:3005\n';
+
+test('.gsd.conf: lines no screen depends on leave the check as it is', () => {
+  const { r, pd, code, check } = checked(CONF);
+  assert.equal(check(), 'passed');
+  for (const [what, conf] of [
+    ['a planner', `${CONF}planner = gsdt\n`],
+    ['what a real merge brought', `${CONF}foreman_model = m-1\nforeman_check = PW="$(npm root -g)/pw" node scripts/check.mjs\n`],
+    ['more than one, in the middle', CONF.replace('ui_gates', 'study = on\n  start_mode=discuss # why\ntracker_list = 5\nui_gates')],
+    ['no line ending at the end', `${CONF}planner = gsdt`],
+  ] as const) {
+    write(`${r}/.gsd.conf`, conf);
+    assert.equal(check(), 'passed', what);
+    assert.equal(U.uiInputsState(r, pd, '05'), code, what);
+    commitAll(r);
+    assert.equal(check(), 'passed', `${what}, committed`);
+  }
+  // the merge itself, with the look and the yes
+  write(`${r}/.gsd.conf`, CONF);
+  commitAll(r);
+  fixLook(pd, '05');
+  write(`${pd}/05-UI-APPROVAL.md`, '---\nstatus: approved\ncapture: cap1\n---\n');
+  assert.equal(U.uiGate(r, pd, '05'), '');
+  git(r, 'checkout', '-q', '-b', 'newer', 'HEAD~1');
+  write(`${r}/.gsd.conf`, `${CONF}foreman_model = m-1\nforeman_check = node scripts/check.mjs\n`);
+  write(`${r}/.planning/ROADMAP.md`, '# Roadmap\n');
+  git(r, 'add', '.gsd.conf', '.planning/ROADMAP.md');
+  git(r, 'commit', '-q', '-m', 'newer base');
+  git(r, 'checkout', '-q', 'develop');
+  git(r, 'merge', '-q', '--no-edit', '-X', 'theirs', 'newer');
+  assert.match(readFileSync(`${r}/.gsd.conf`, 'utf8'), /foreman_check = node/);
+  assert.equal(U.uiCheckState(r, pd, '05'), 'passed');
+  assert.equal(U.uiLookState(r, pd, '05'), 'complete');
+  assert.equal(U.uiGate(r, pd, '05'), '', 'check, look and yes hold after the merge');
+});
+
+test('.gsd.conf: every other line opens the check again', () => {
+  const { r, check } = checked(`${CONF}planner = gsdt\n`);
+  for (const [what, conf] of [
+    ['ui_gates', CONF.replace('ui_gates = warn', 'ui_gates = strict')],
+    ['ui_url', CONF.replace('3005', '3006')],
+    ['ui_min_font', `${CONF}ui_min_font = 14\n`],
+    ['acceptance', `${CONF}acceptance = off\n`],
+    ['flow', `${CONF}flow = strict\n`],
+    ['test', `${CONF}test = npm test\n`],
+    ['premerge', `${CONF}premerge = none\n`],
+    ['install', `${CONF}install = none\n`],
+    ['copy_files', `${CONF}copy_files = none\n`],
+    ['base', CONF.replace('develop', 'main')],
+    ['wtdir', `${CONF}wtdir = ../w\n`],
+    ['film_dir', `${CONF}film_dir = ~/v\n`],
+    ['a comment', `${CONF}# a word\n`],
+    ['a key that comes some day', `${CONF}foreman_screens = off\n`],
+    ['a tracker key that comes some day', `${CONF}tracker_new = 1\n`],
+    ['review_provider', `${CONF}review_provider = codex\n`],
+    ['a UI key that is gone', CONF.replace('ui_gates = warn\n', '')],
+    ['a second line for a key: the first one counts', CONF.replace('ui_gates', 'ui_gates = off\nui_gates')],
+    ['a key the toolkit does not know', `${CONF}colour = red\n`],
+    ['a known key in other letters', `${CONF}Planner = gsdt\n`],
+    ['a key that only starts like one', `${CONF}planner_x = 1\n`],
+    ['a line that is no setting', `${CONF}planner\n`],
+    ['the marks of a clash', `${CONF}<<<<<<< HEAD\nplanner = gsd\n=======\nplanner = gsdt\n>>>>>>> x\n`],
+  ] as const) {
+    write(`${r}/.gsd.conf`, conf);
+    assert.equal(check(), 'stale', what);
+  }
+  rmFile(`${r}/.gsd.conf`);
+  assert.equal(check(), 'stale', 'the file is gone');
+  write(`${r}/.gsd.conf`, `${CONF}planner = gsd\n`);
+  assert.equal(check(), 'passed');
+  // the short reading is for the project's own file only
+  write(`${r}/sub/.gsd.conf`, 'planner = gsd\n');
+  assert.equal(check(), 'stale', 'a .gsd.conf in a folder below');
+  rmFile(`${r}/sub/.gsd.conf`);
+  for (const f of ['app.js', 'style.css', 'text/en.json', 'package.json', 'package-lock.json', 'tests/a.test.js', 'playwright.config.ts', 'README.md', 'DESIGN.md']) {
+    const had = existsSync(`${r}/${f}`) ? readFileSync(`${r}/${f}`, 'utf8') : null;
+    write(`${r}/${f}`, 'new\n');
+    assert.equal(check(), 'stale', f);
+    if (had === null) rmFile(`${r}/${f}`);
+    else write(`${r}/${f}`, had);
+    assert.equal(check(), 'passed', `${f} back`);
+  }
+});
+
+test('.gsd.conf: a file that cannot be read line by line counts whole', { skip: process.platform === 'win32' }, () => {
+  const a = checked('planner = gsd\n');
+  rmFile(`${a.r}/.gsd.conf`);
+  symlinkSync('planner = gsdt', `${a.r}/.gsd.conf`);
+  assert.equal(a.check(), 'stale', 'a link');
+  const b = checked('');
+  writeFileSync(`${b.r}/.gsd.conf`, Buffer.from([0x70, 0xff, 0x0a]));
+  const one = U.uiCodeState(b.r);
+  writeFileSync(`${b.r}/.gsd.conf`, Buffer.from([0x70, 0xfe, 0x0a]));
+  assert.notEqual(U.uiCodeState(b.r), one, 'two files that are no text are two files');
+});
+
+test('.gsd.conf: a line that is no setting makes the whole file count', () => {
+  const { r, check } = checked(`${CONF}just words\n`);
+  assert.equal(check(), 'passed');
+  write(`${r}/.gsd.conf`, `${CONF}just words\nplanner = gsdt\n`);
+  assert.equal(check(), 'stale');
+});
+
+test('.gsd.conf with CRLF: the same two sides', () => {
+  const crlf = CONF.replace(/\n/g, '\r\n');
+  const { r, check } = checked(crlf);
+  write(`${r}/.gsd.conf`, `${crlf}planner = gsdt\r\n`);
+  assert.equal(check(), 'passed');
+  write(`${r}/.gsd.conf`, `${crlf}ui_min_font = 14\r\n`);
+  assert.equal(check(), 'stale');
+});
+
+test('a check from before the short reading of .gsd.conf still counts while nothing changed', () => {
+  const { r, pd, code, check } = checked(`${CONF}planner = gsdt\n`);
+  // what 0.47.0 wrote: the tree of every file outside .planning/, the whole .gsd.conf in it
+  git(r, 'rm', '-r', '-q', '--cached', '.planning');
+  const old = git(r, 'write-tree').trim();
+  git(r, 'reset', '-q');
+  const lay = code.split('+')[1];
+  assert.notEqual(old, code.split('+')[0]);
+  for (const was of [`${old}+${lay}`, old]) {
+    fixCheck(pd, '05', 'passed', 'cap1', was);
+    write(`${r}/app.js`, 'one\n');
+    assert.equal(check(), 'passed', was);
+    write(`${r}/app.js`, 'two\n');
+    assert.equal(check(), 'stale', was);
+  }
+  write(`${r}/app.js`, 'one\n');
+  fixCheck(pd, '05', 'passed', 'cap1', `${old}+${lay}`);
+  write(`${pd}/05-LAYOUT.md`, 'sketch: skip\npages: /\n');
+  assert.equal(check(), 'stale', 'its LAYOUT changed');
+});
 function rmFile(p: string): void {
   sh(path.dirname(p), 'rm', ['-f', p]);
 }

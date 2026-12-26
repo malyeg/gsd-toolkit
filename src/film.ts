@@ -20,7 +20,7 @@ import { PERSONAS_FILE, neverSayHit, personaFind, personasFilmText, personasProb
 import type { Personas, PersonasState } from './personas.ts';
 import { roadmapPhaseTitles } from './reserved.ts';
 import { relUnder } from './spawn.ts';
-import { TASK_VERBS, uiExempt, uiGates, uiInputsState, uiPhaseScreens } from './ui.ts';
+import { TASK_VERBS, uiExempt, uiGates, uiInputsSame, uiInputsState, uiPhaseScreens } from './ui.ts';
 import { redact } from './ui-check.ts';
 
 /** `<P>` + this = the film file */
@@ -961,9 +961,8 @@ export function filmState(checkout: string, pd: string, p: string, o: { code?: s
   // a result written before the hash left ## Film out (the whole file) counts while the file is the same
   const legacy = v === '' ? filmHash(filmText, personas) : filmVersionHash(filmText, verText, personas);
   if (res.film !== filmCurrentHash(filmText, verText, personas, v) && res.film !== legacy) return 'stale';
-  const code = o.code ?? filmCodeState(checkout, pd, p, filmText, o.env);
-  if (code !== '' && res.code !== code) return 'stale';
-  return 'ok';
+  const same = o.code === undefined ? uiInputsSame(checkout, pd, p, res.code, o.env, filmOwn(checkout, filmText)) : o.code === '' || res.code === o.code;
+  return same ? 'ok' : 'stale';
 }
 
 /**
@@ -973,11 +972,15 @@ export function filmState(checkout: string, pd: string, p: string, o: { code?: s
  * committing them nor fixing the seed makes the film stale, while a change to the app's code does.
  */
 export function filmCodeState(checkout: string, pd: string, p: string, filmText: string, env?: NodeJS.ProcessEnv): string {
+  return uiInputsState(checkout, pd, p, env, filmOwn(checkout, filmText));
+}
+/** the film's own seed scripts */
+function filmOwn(checkout: string, filmText: string): string[] {
   const own = [FILM_SEED_DEFAULT];
   const first = filmParse(filmText).seed.trim().split(/\s+/)[0] ?? '';
   const rel = first === '' ? '' : path.posix.normalize(first.replace(/\\/g, '/')).replace(/^\.\//, '');
   if (rel !== '' && rel !== '.' && !rel.startsWith('/') && !/^[A-Za-z]:/.test(rel) && rel !== '..' && !rel.startsWith('../') && isFile(path.join(checkout, rel)) && !own.includes(rel)) own.push(rel);
-  return uiInputsState(checkout, pd, p, env, own);
+  return own;
 }
 
 /** The state in words: "the film of phase N is <this>". */
