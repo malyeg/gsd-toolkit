@@ -2,7 +2,7 @@
 // Regenerate with UPDATE_GOLDEN=1 (from the new code only); review a regenerated golden by diff.
 // Run: node --test tests/ts/p5-context.test.ts
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { golden, test } from './golden.ts';
 import { realpathSync } from 'node:fs';
@@ -169,6 +169,13 @@ test('phaseSizes: a file of the phase over the limit, a plan by its words', () =
   mkdirSync(`${pd}/03-01-SUMMARY.md`);
   assert.deepEqual(names(), ['03-01-PLAN.md'], 'a folder of that name is no summary');
   rmSync(`${pd}/03-01-SUMMARY.md`, { recursive: true });
+  write(`${pd}/built.txt`, 'built');
+  symlinkSync(`${pd}/built.txt`, `${pd}/03-01-SUMMARY.md`);
+  assert.deepEqual(names(), [], 'a link to a summary is one, as in the flow');
+  rmSync(`${pd}/03-01-SUMMARY.md`);
+  write(`${pd}/notes-plan.md`, words(9000));
+  assert.deepEqual(names(), ['03-01-PLAN.md'], 'a note is no plan of the phase');
+  rmSync(`${pd}/notes-plan.md`);
   write(`${pd}/03-01-PLAN.md`, words(4000));
   withEnv({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' }, () => {
     assert.deepEqual(names(), ['03-01-PLAN.md'], 'the point this session really has goes first');

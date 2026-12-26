@@ -1234,7 +1234,7 @@ class Doctor {
         const rel = `.planning/${f}`;
         bigFile(rel, 'GSD reads it at nearly every step; once the milestone has shipped, /gsd-complete-milestone archives the milestone and keeps this file short', over.has(rel));
       }
-      if (SIZE.mode !== 'off') bigFile('.planning/design/DESIGN.md', 'each step with screens reads it: the gsdt-compact skill shows what can go');
+      if (SIZE.mode !== 'off') bigFile('.planning/design/DESIGN.md', 'each step with screens reads it: the gsdt-compact skill shows what can go', false, Math.min(CONTEXT_BIG_KIB, SIZE.limit)); // so the same file in a worktree need not be named again
     }
     const provSet = `,${RAW_PROVIDERS || DOCTOR_PROVIDER},`;
     if (provSet.includes(',codex,')) {

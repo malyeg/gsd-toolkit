@@ -61,7 +61,8 @@ Only for work whose plan does not say it yet.
   mends of the first real run.
 - **7.** Built: a line for each file or plan that is too big, and two warnings of
   `gsdt-doctor` (costly model for all builders, old compact point). The rest waits
-  for the owner's go. Why: in one real build the helpers filled their memory about 5 to 13 times
+  for the owner's go, also a list of the files a phase may have (117 kinds were
+  counted in three projects). Why: in one real build the helpers filled their memory about 5 to 13 times
   each. After each squeeze they get the rules again and read files a second
   time; the first call after a squeeze was about 17% of their cost. A higher
   compact point alone saves little (3 to 13% in a rough replay).

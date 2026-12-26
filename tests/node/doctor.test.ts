@@ -1343,6 +1343,15 @@ describe('sizes, the compact point and the builders\' model (docs/plan-big-phase
     doc(S);
     has('phase-1-one: DESIGN.md is 90 KiB (limit 64)');
   });
+  it('…the same one in both is named once, also under a low planning_max_kib', () => {
+    for (const r of [S, SW]) {
+      conf(r, 'base = develop\nplanning_max_kib = 16\n');
+      write(path.join(r, '.planning', 'design', 'DESIGN.md'), 'x'.repeat(20 * 1024));
+    }
+    json(S);
+    assert.equal(OUT.split('design/DESIGN.md","kib":20').length - 1, 1, 'once');
+    for (const r of [S, SW]) conf(r, 'base = develop\n');
+  });
   it("a worktree's compact point under the project's → T037, with the command", () => {
     write(local, '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"200000"}}\n');
     json(S);

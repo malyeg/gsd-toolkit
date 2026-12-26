@@ -9,7 +9,7 @@
 // skill-group list (clusters.cjs), never anything that changes state.
 import { relUnder, spawnSyncX as spawnSync } from './spawn.ts';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { chomp, claudeConfigured, commandOnPath, confGet, git, isDir, isFile } from './common.ts';
+import { chomp, claudeConfigured, commandOnPath, confGet, git, isDir, isFile, phaseFileNames } from './common.ts';
 import { compactResolve, providerSkillRoot } from './provider.ts';
 import { matchingSummaries } from './roadmap.ts';
 import { uiGates } from './ui.ts';
@@ -136,7 +136,7 @@ export function phaseSizes(repo: string, pd: string): SizeLine[] {
   if (mode === 'off') return [];
   let names: string[] = [];
   try {
-    names = pd === '' ? [] : readdirSync(pd, { withFileTypes: true }).filter((e) => e.isFile() && /\.md$/i.test(e.name)).map((e) => e.name).sort();
+    names = pd === '' ? [] : phaseFileNames(pd).filter((n) => /\.md$/i.test(n)).sort();
   } catch {
     /* no folder yet */
   }
@@ -149,7 +149,7 @@ export function phaseSizes(repo: string, pd: string): SizeLine[] {
       const st = statSync(file);
       if (!st.isFile()) continue;
       const rel = relUnder(repo, file);
-      const isPlan = /-PLAN\.md$/i.test(name);
+      const isPlan = /^[0-9]+(\.[0-9]+)?-[0-9].*-PLAN\.md$/.test(name); // the flow's pattern
       if (isPlan && matchingSummaries([name], names).length > 0) continue; // built: nothing to split any more
       if (isPlan && most > 0) {
         // a word and its space are two bytes at least: a smaller file is not read
