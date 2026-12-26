@@ -12,10 +12,10 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, answerEffort, answerPrompt, arrange, changedText, checkPlan, forCritic, lastCommit, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
-import { cli as gsdCli } from '../../src/common.ts';
+import { cli as gsdCli, planOpen } from '../../src/common.ts';
 
 // ── a small project in no particular language ───────────────────────────────
 
@@ -767,7 +767,7 @@ const form = Object.keys(JSON.parse(argv[argv.indexOf('--json-schema') + 1]).pro
 const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : '');
 const system = opt('--system-prompt-file') === '' ? '' : fs.readFileSync(opt('--system-prompt-file'), 'utf8');
 const said = fs.readFileSync(0, 'utf8'), stdin = (opt('--resume') === '' ? system : '') + said;
-const who = form.includes('rules') ? 'rules' : !form.includes('findings') ? 'planner' : said.includes('break the promises') || opt('--resume').startsWith('promises') ? 'promises' : 'tests';
+const who = form.includes('compared') ? 'last' : form.includes('rules') ? 'rules' : !form.includes('findings') ? 'planner' : said.includes('break the promises') || opt('--resume').startsWith('promises') ? 'promises' : 'tests';
 const n = fs.readdirSync(d).filter((f) => f.startsWith('call-' + who + '-')).length + 1;
 fs.writeFileSync(path.join(d, 'pid-' + who), String(process.pid));
 const at = Date.now();
@@ -775,6 +775,7 @@ if (argv.includes('stream-json') && !process.env.STUB_NO_SIGN) process.stdout.wr
 fs.writeFileSync(path.join(d, 'call-' + who + '-' + n + '.json'), JSON.stringify({ argv, stdin, system, at, cwd: process.cwd() }));
 const all = JSON.parse(fs.readFileSync(path.join(d, 'answers.json'), 'utf8'));
 let a = all[who][n - 1];
+if (a === undefined && who === 'last') a = { session: 'last-1', cost: 0.1, out: { compared: [{ old: 'x', now: 'x', then: '' }], findings: [] } };
 if (a === undefined && who !== 'planner') a = { session: who + '-1', cost: 0.1, out: { findings: [] } };
 if (a === undefined) { process.stderr.write('stub: no answer ' + n); process.exit(9); }
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -813,7 +814,7 @@ else if (k === 'commit') {
 
 /** the toolkit whose gsdt-plan runs; another one only to save what an older version sends (see SENT) */
 const PLAN_PKG = process.env.GSDT_PLAN_PKG || PKG;
-type World = { wt: string; stub: string; rec: string; start: (args: string[], answers: Any[]) => { child: ChildProcess; code: Promise<number | null> }; run: (args: string[], answers: Any[], env?: Record<string, string>) => { rc: number; out: string; err: string; calls: Any[]; readers: Record<'rules' | 'promises' | 'tests', Any[]>; record: Any }; flow: () => string; pd: string };
+type World = { wt: string; stub: string; rec: string; start: (args: string[], answers: Any[]) => { child: ChildProcess; code: Promise<number | null> }; run: (args: string[], answers: Any[], env?: Record<string, string>) => { rc: number; out: string; err: string; calls: Any[]; readers: Record<'rules' | 'promises' | 'tests', Any[]>; last: Any[]; record: Any }; flow: () => string; pd: string };
 function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}): World {
   const root = tmp();
   const main = path.join(root, 'main'), stub = path.join(root, 'stub'), bin = path.join(root, 'bin');
@@ -849,7 +850,7 @@ function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}
   const prepare = (answers: Any[]): void => {
     for (const f of readdirSync(stub)) spawnSync('rm', ['-f', path.join(stub, f)]);
     const of = (k: string): Any[] => answers.flatMap((x) => x.readers?.[k] ?? []);
-    write(path.join(stub, 'answers.json'), JSON.stringify({ planner: answers.filter((x) => x.readers === undefined), rules: of('rules'), promises: of('promises'), tests: of('tests') }));
+    write(path.join(stub, 'answers.json'), JSON.stringify({ planner: answers.filter((x) => x.readers === undefined), rules: of('rules'), promises: of('promises'), tests: of('tests'), last: of('last') }));
   };
   return {
     wt, stub, rec, pd,
@@ -863,7 +864,7 @@ function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}
       prepare(answers);
       const r = spawnSync('node', [path.join(PLAN_PKG, 'src/launch.mjs'), 'plan', ...args, '--record', rec], { cwd: wt, env: env(e), encoding: 'utf8', timeout: 60_000 });
       const calls = (k: string): Any[] => readdirSync(stub).filter((f) => f.startsWith(`call-${k}-`)).sort().map((f) => JSON.parse(readFileSync(path.join(stub, f), 'utf8')));
-      return { rc: r.status ?? -1, out: r.stdout, err: r.stderr, calls: calls('planner'), readers: { rules: calls('rules'), promises: calls('promises'), tests: calls('tests') }, record: existsSync(rec) ? JSON.parse(readFileSync(rec, 'utf8')) : null };
+      return { rc: r.status ?? -1, out: r.stdout, err: r.stderr, calls: calls('planner'), readers: { rules: calls('rules'), promises: calls('promises'), tests: calls('tests') }, last: calls('last'), record: existsSync(rec) ? JSON.parse(readFileSync(rec, 'utf8')) : null };
     },
   };
 }
@@ -1070,7 +1071,8 @@ test('gsdt-plan in a phase with screens: the agreed points and the pages count, 
 test('the plan of a phase with screens is one the real gsd-core can read', { skip: gsdCli() === null ? 'no gsd-core here' : false }, () => {
   const dir = path.join(tmp(), 'r'), pd = path.join(dir, '.planning/phases/02-discounts');
   for (const [f, t] of Object.entries({ ...FILES, '.planning/ROADMAP.md': ROADMAP, '.planning/STATE.md': '# State\n', '.planning/config.json': '{}' })) write(path.join(dir, f), t);
-  for (const [f, t] of renderPlans(arrange(uiGood()).data, uiItems(), META)) write(path.join(pd, f), t);
+  for (const [f, t] of renderPlans(arrange(uiGood()).data, uiItems(), { ...META, open: [{ id: 'F9', text: 'EX-1 gives 44.00, <task> or | not' }] })) write(path.join(pd, f), t);
+  assert.equal(planOpen(pd, '02').length, 1);
   sh(dir, 'git', ['init', '-q']);
   const ask = (...a: string[]): Any => JSON.parse(spawnSync(gsdCli() as string, a, { cwd: dir, encoding: 'utf8' }).stdout);
   const file = path.join(pd, '02-01-PLAN.md');
@@ -1314,7 +1316,9 @@ test('a plan that is made whole asks Claude as 0.45.0 sent it, word for word: pr
   const ans = ['F1', 'F2', 'F3'].map((finding) => ({ finding, real: finding !== 'F2', how: 'done as said', task: finding === 'F2' ? '' : '1.1' }));
   const c = old.run(['2', '--replan', '--decline', 'F2: later'], [{ out: good({ answers: ans }) }, { readers: { rules: [found('rules', 'late one')] } }, answer(['F4'], ['ten counts'], 0.6)], LATER);
   for (const r of [a, b, c]) assert.equal(r.rc, 0, r.err + r.out);
-  const order = (r: Any): string => r.record.runs.map((x: Any) => `${x.role}${x.look ?? ''}`).join(' ');
+  if (PLAN_PKG === PKG) assert.deepEqual([a, b, c].map((r) => r.record.runs.map((x: Any) => x.reader).indexOf('last')), [a.record.runs.length - 1, -1, -1], 'one more look, the very last, only where the last answer changed something');
+  // the look at the last answer is new since 0.45.0: it and its mend come after all that was there
+  const order = (r: Any): string => r.record.runs.filter((x: Any) => x.reader !== 'last').map((x: Any) => `${x.role}${x.look ?? ''}`).join(' ');
   const now: Any[] = [{ call: 'the order of the calls', argv: '', stdin: [a, b, c].map(order).join('\n') }, ...sent(a, 'screens'), ...sent(b, 'plain'), ...sent(c, 'replan, nothing kept')];
   if (process.env.GSDT_SAVE_SENT === '1') {
     assert.notEqual(PLAN_PKG, PKG, 'only an older version may write this file');
@@ -1629,4 +1633,318 @@ test('gsdt-plan --replan: hand-written answers are not replaced, and two answers
   write(path.join(v.pd, '02-FINDINGS.md'), 'my own words\n');
   assert.match(v.run(['2', '--replan'], []).err, /uncommitted changes[\s\S]*02-FINDINGS\.md/);
   assert.equal(readFileSync(path.join(v.pd, '02-FINDINGS.md'), 'utf8'), 'my own words\n');
+});
+
+// ── the look at the planner's last answer (docs/plan-small-plan.md) ─────────
+
+test('bothWays: every change of a plan stands there with its old and its new words; the same plan gives nothing', () => {
+  const a = arrange(good({ plans: [plan(), plan({ id: '2', tasks: [task({ id: '2.1', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }] })] })] })).data;
+  const copy = (): PlanData => structuredClone(a);
+  assert.equal(bothWays(a, copy()), '');
+  assert.equal(bothWays(a, { ...copy(), answers: [{ finding: 'F1', real: false, how: 'no', task: '' }] }), '', 'answers alone are no change');
+  const b = copy();
+  b.plans[0]!.tasks[0]!.action = 'Add discount(price_cents, percent) to app/prices.py. It takes whole cents and rounds half up. Leave price() as it is.';
+  const t = bothWays(a, b);
+  assert.match(t, /- It takes whole cents, rounds half up and never returns less than 0\.\n\s*\+ It takes whole cents and rounds half up\./);
+  // one sentence before and after a change says where it stands; the rest is not told again
+  const far = copy();
+  far.plans[0]!.tasks[0]!.action = `${a.plans[0]!.tasks[0]!.action} It is in one file. Say what it does.`;
+  assert.doesNotMatch(bothWays(a, far), /Add discount/);
+  // a move is told with its place: the same sentence somewhere else is another plan
+  const act = (x: string): PlanData => { const d = copy(); d.plans[0]!.tasks[0]!.action = x; return d; };
+  const moved = ['Charge. Validate. Send.', 'Charge. Send. Validate.'].map((x) => bothWays(act('Validate. Charge. Send.'), act(x)));
+  assert.notEqual(moved[0], moved[1]);
+  const twice = 'A. Lock. Save. Unlock. B. C. Lock. Save. Unlock. D.', put = (i: number): string => { const x = twice.split(' '); x.splice(i, 0, 'Validate.'); return bothWays(act(twice), act(x.join(' '))); };
+  assert.notEqual(put(2), put(7), 'the same words around it: the number says where');
+  const checks = (...c: string[]): PlanData => { const d = copy(); d.plans[0]!.tasks[0]!.checks = c.map((command) => ({ command, fails_when: 'exit 1' })); return d; };
+  assert.notEqual(bothWays(checks('a', 'b', 'c'), checks('b', 'a', 'c')), bothWays(checks('a', 'b', 'c'), checks('b', 'c', 'a')));
+  // the order of tasks and plans is told also when something else changed
+  const two = copy(), swapped = copy();
+  two.plans[0]!.tasks.push({ ...structuredClone(two.plans[0]!.tasks[0]!), id: '01.2' });
+  swapped.plans = structuredClone(two.plans).reverse();
+  swapped.plans[1]!.tasks.reverse();
+  swapped.risks = [];
+  assert.match(bothWays(two, swapped), /order of the plans: was 01, 02; now 02, 01/);
+  assert.match(bothWays(two, swapped), /order of the tasks: was 01\.1, 01\.2, 02\.1; now 02\.1, 01\.2, 01\.1/);
+  // each kind of change is seen: also an order, a doubled entry, a plan or task that came or went
+  const flips: [string, (d: PlanData) => void][] = [
+    ['a proof', (d) => { d.plans[0]!.tasks[0]!.proves[0]!.expect = 'discount() returns a number'; }],
+    ['a hard case', (d) => { d.plans[0]!.tasks[0]!.hard = [{ kind: 'write', names: ['price'], cases: [{ case: 'late', by: 'x', why: '' }] }]; }],
+    ['one of two equal entries', (d) => { d.plans[0]!.tasks[0]!.done.push(d.plans[0]!.tasks[0]!.done[0]!); }],
+    ['an order', (d) => { d.plans[0]!.tasks[0]!.files.reverse(); }],
+    ['a task gone', (d) => { d.plans[1]!.tasks = []; }],
+    ['a plan gone', (d) => { d.plans.pop(); }],
+    ['a plan more', (d) => { d.plans.push({ ...structuredClone(d.plans[0]!), id: '03', truths: ['a new truth'] }); }],
+    ['who waits', (d) => { d.plans[1]!.depends_on = ['01']; }],
+    ['a wave', (d) => { d.plans[1]!.wave = 7; }],
+    ['a risk', (d) => { d.risks = []; }],
+    ['a threat', (d) => { d.threats[0]!.mitigation = 'nothing'; }],
+    ['what is left out', (d) => { d.out_of_scope = ['coupons', 'refunds']; }],
+    ['a screen change', (d) => { d.screen_changes = [{ task: '01.1', was: 'a', now: 'b' }]; }],
+  ];
+  for (const [what, f] of flips) {
+    const x = copy();
+    f(x);
+    assert.equal(samePlan(a, x), false, what);
+    assert.notEqual(bothWays(a, x), '', what);
+    assert.notEqual(bothWays(x, a), '', `${what}, the other way`);
+  }
+  const gone = copy();
+  gone.plans[1]!.tasks = [];
+  assert.match(bothWays(a, gone), /Task 02\.1[^\n]*went away[\s\S]*rounds half up/, 'what went away is told whole');
+});
+
+/** what the reader of the last answer says; `kind` '' = it found nothing */
+const lastSays = (kind: string, what = 'an old name comes back', o: Any = {}): Any => ({ session: 'last-1', cost: 0.1, out: { compared: [{ old: 'ten counts', now: '', then: 'a wrong price' }], findings: kind === '' ? [] : [{ what, where: 'app/prices.py:1', kind, fix: 'say it again' }] }, ...o });
+/** a first plan whose second look finds one more thing: its answer is the planner's last */
+const toTheLast = (last: Any[], ...after: Any[]): Any[] => [{ out: good(), cost: 0.5 }, { readers: { rules: [found('rules', 'one'), found('rules', 'two')], last } }, answer(['F1'], ['ten counts as well'], 0.6), answer(['F2'], ['ten is a price'], 0.7), ...after];
+
+test('gsdt-plan: a fresh reader looks at the last answer, only at that; a clean one ends the run', () => {
+  const w = world(), r = w.run(['2', '--model', 'model-x'], toTheLast([lastSays('')]));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.last.length, 1);
+  assert.equal(r.calls.length, 3);
+  const c = r.last[0];
+  assert.equal(c.argv.includes('--resume'), false, 'fresh');
+  assert.equal(c.argv[c.argv.indexOf('--model') + 1], 'model-x');
+  assert.match(c.stdin, /- ten counts as well\n\s*\+ ten is a price/, 'the old words beside the new ones');
+  assert.match(c.stdin, /F2: two[^\n]*\n {2}real, task 01\.1: the test names it now/);
+  assert.match(c.stdin, /02-SPEC\.md[\s\S]*02-CONTEXT\.md/);
+  assert.match(c.stdin, /===== 02-01-PLAN\.md =====[\s\S]*## Every proof/);
+  assert.doesNotMatch(c.stdin, /F1: one/, 'an earlier finding was looked at already');
+  assert.deepEqual(r.record.runs.at(-1).reader, 'last');
+  assert.deepEqual(r.record.last_look, { looks: 1, open: [] });
+  assert.deepEqual(planOpen(w.pd, '02'), []);
+});
+
+test('gsdt-plan: the last answer changed nothing, or there was none: no look at it, no cost', () => {
+  const none = world().run(['2'], [{ out: good() }, { readers: { rules: [found('rules', 'one')] } }, answer(['F1'], ['ten counts'], 0.6)]);
+  assert.equal(none.rc, 0, none.err + none.out);
+  assert.equal(none.last.length, 0, 'the readers looked at the only answer');
+  const no = { cost: 0.7, out: { ...good({ plans: [], risks: [], threats: [], answers: [{ finding: 'F2', real: false, how: 'app/prices.py:1 does it already', task: '' }] }), tasks: [], drop_plans: [], drop_tasks: [] } };
+  const same = world().run(['2'], [...toTheLast([]).slice(0, 3), no]);
+  assert.equal(same.rc, 0, same.err + same.out);
+  assert.equal(same.last.length, 0);
+  assert.equal(same.record.last_look, undefined);
+});
+
+for (const [kind, name] of [['fault', 'brings a new fault'], ['dropped', 'drops a condition the plan had']] as const) {
+  test(`gsdt-plan: a last answer that ${name} is mended once, and the mend is looked at in the same session`, () => {
+    const w = world(), r = w.run(['2'], toTheLast([lastSays(kind), lastSays('')], answer(['F3'], ['ten is a price, and an old one never wins'], 0.9)));
+    assert.equal(r.rc, 0, r.err + r.out);
+    assert.match(r.calls[3].stdin, /F3[^\n]*an old name comes back/);
+    assert.equal(r.last.length, 2);
+    assert.equal(r.last[1].argv[r.last[1].argv.indexOf('--resume') + 1], 'last-1');
+    assert.match(r.last[1].stdin, /F3: [^\n]*an old name comes back[\s\S]*\+ ten is a price, and an old one never wins/);
+    assert.doesNotMatch(r.last[1].stdin, /ten counts as well/, 'only the mend');
+    assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /an old one never wins/);
+    assert.deepEqual(r.record.last_look, { looks: 2, open: [] });
+    assert.deepEqual(r.record.critic.at(-1).kind, kind);
+  });
+}
+
+test('gsdt-plan: a serious finding behind three small ones counts', () => {
+  const x = lastSays('small', 's1');
+  x.out.findings.push(...['s2', 's3', 's4'].map((what) => ({ ...x.out.findings[0], what })), { ...x.out.findings[0], kind: 'dropped', what: 'the check is gone' });
+  const r = world().run(['2'], toTheLast([x, lastSays('')], answer(['F3'], ['ten is mended'], 0.9)));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[3].stdin, /F3[^\n]*the check is gone/);
+  assert.doesNotMatch(r.calls[3].stdin, /s1/);
+});
+
+test('changeHidden: an order or a doubled entry that changedText does not tell', () => {
+  const a = arrange(good()).data;
+  const flip = (f: (t: Any) => void): boolean => { const b = structuredClone(a); f(b.plans[0]!.tasks[0]); return changeHidden(a, b, true); };
+  assert.equal(flip((t) => { t.done = ['other words']; }), false);
+  assert.equal(flip((t) => { t.files.push({ path: 'app/report.py', change: 'modify', what: 'x' }); }), false);
+  assert.equal(flip((t) => { t.files.reverse(); t.done = ['other words']; }), true);
+  assert.equal(flip((t) => { t.done.push(t.done[0]); }), true);
+  const k = (...c: string[]): PlanData => { const b = structuredClone(a); b.plans[0]!.tasks[0]!.checks = c.map((command) => ({ command, fails_when: 'exit 1' })); return b; };
+  assert.equal(changeHidden(k('validate', 'charge'), k('charge', 'validate --strict'), true), true, 'the checks run in their order: the place of a new one counts');
+  assert.equal(changeHidden(k('validate', 'charge'), k('validate --strict', 'charge', 'send'), true), false);
+});
+
+test('gsdt-plan: an order that the second look is not told goes to the last reader, also when that look found nothing', () => {
+  const t = task({ checks: [...task().checks, { command: 'python -m pytest', fails_when: 'non-zero exit' }] });
+  const turned = { cost: 0.6, out: { ...good({ plans: [], risks: [], threats: [], answers: [{ finding: 'F1', real: true, how: 'x', task: '1.1' }] }), tasks: [{ ...t, checks: [...t.checks].reverse(), done: ['ten counts'] }], drop_plans: [], drop_tasks: [] } };
+  const r = world().run(['2'], [{ out: good({ plans: [plan({ tasks: [t] })] }), cost: 0.5 }, { readers: { rules: [found('rules', 'one')] } }, turned]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.last.length, 1);
+  assert.match(r.last[0].stdin, /, checks:/);
+});
+
+test('gsdt-plan --findings: a review that is not folded in yet is never dropped for what is open', () => {
+  const w = world(), body = (x: string): string => `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **HIGH**: ${x}\n\n${'The review reads the code and says what it found in it. '.repeat(20)}\n`;
+  const same = { GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' };
+  assert.equal(w.run(['2'], toTheLast([lastSays('fault'), lastSays('fault', 'still an old name')], answer(['F3'], ['ten is mended'], 0.9)), same).rc, 0);
+  const file = path.join(w.pd, '02-REVIEWS.md');
+  write(file, body('zero is not tested'));
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, ...same } });
+  const ask = (): string => w.run(['2', '--findings'], []).out;
+  assert.match(ask(), /^F1 \(high\): zero is not tested[\s\S]*^F104 \(high\): [^\n]*still an old name/mi, 'committed in the same second as the plan');
+  // a word put right in the plan by hand does not fold a review in
+  appendFileSync(path.join(w.pd, '02-01-PLAN.md'), '\nby hand\n');
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'words'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-05T00:00:00Z' } });
+  assert.match(ask(), /zero is not tested[\s\S]*^F104 /m);
+  const v = reviewedTwo();
+  assert.equal(v.run(['2', '--replan'], lastBad(), LATER).rc, 3);
+  write(path.join(v.pd, '02-REVIEWS.md'), body('a new thing'));
+  assert.match(v.run(['2', '--findings'], []).out, /^F1 \(high\): a new thing[\s\S]*^F105 /mi, 'changed since, not committed');
+  const dirty = v.run(['2', '--replan'], []);
+  assert.equal(dirty.rc, 1);
+  assert.match(dirty.err, /02-REVIEWS\.md[\s\S]*commit/, 'its answers would take the place of those to the review before it');
+});
+
+test('gsdt-plan: a small remark on the last answer is written down, not mended', () => {
+  const r = world().run(['2'], toTheLast([lastSays('small', 'a word is odd')]));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.length, 3);
+  assert.match(r.out, /a word is odd/);
+  assert.deepEqual(r.record.last_look, { looks: 1, open: [] });
+});
+
+test('gsdt-plan: still a serious fault after the one mend: written, said to be not ready, and it goes on into the review and the replan', () => {
+  const w = world(), r = w.run(['2'], toTheLast([lastSays('fault'), lastSays('fault', 'EX-1 gives 44.00 now')], answer(['F3'], ['ten is mended'], 0.9)));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.last.length, 2, 'never a third look');
+  assert.equal(r.calls.length, 4, 'never a second mend');
+  assert.match(r.out, /NOT ready to build[\s\S]*44\.00 now/);
+  assert.doesNotMatch(r.out, /✔ 1 plan/);
+  assert.equal(r.record.outcome, 'planned-not-ready');
+  assert.equal(r.record.last_look.open.length, 1);
+  assert.equal(clean(w), '');
+  const open = planOpen(w.pd, '02');
+  assert.equal(open.length, 1);
+  assert.match(open[0]!.text, /44\.00 now/);
+  assert.match(w.flow(), /^step=review$/m);
+  // the review found nothing: the fault goes to the planner all the same
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\nNo findings.\n\n${'The review reads the code and says what it found in it. '.repeat(20)}\n`);
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  const list = w.run(['2', '--findings'], []);
+  assert.match(list.out, /^F104 \(high\): [^\n]*44\.00 now/m, 'a number no review has');
+  const q = w.run(['2', '--replan'], [mend({ answers: [{ finding: 'F104', real: true, how: 'done', task: '1.1' }] })], LATER);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.match(q.calls[0].stdin, /F104 \(high\): [^\n]*44\.00 now/);
+  assert.deepEqual(planOpen(w.pd, '02'), [], 'closed: the mark is gone');
+  assert.doesNotMatch(w.flow(), /^step=(plan|review|replan)$/m);
+  const answers = path.join(w.pd, '02-FINDINGS.md');
+  assert.ok(!existsSync(answers) || !readFileSync(answers, 'utf8').includes('plan F104'), 'FINDINGS.md answers the review, which has no F104');
+});
+
+/** a replan whose last look finds a serious fault twice */
+const lastBad = (): Any[] => [mend(), { readers: { rules: [found('rules', 'one'), found('rules', 'two')], last: [lastSays('fault'), lastSays('fault', 'still an old name')] } },
+  ...[['F2', 'a'], ['F3', 'b'], ['F4', 'c']].map(([f, x]) => ({ out: rev({ answers: [{ finding: f, real: true, how: 'done', task: '1.1' }], changes: [{ task: '1.1', done: [`${x} counts`] }] }) }))];
+
+test('gsdt-plan --replan: a serious fault left is exit 3, and gsdt-flow-next says replan until it is closed', () => {
+  const w = reviewedTwo(), r = w.run(['2', '--replan'], lastBad(), LATER);
+  assert.equal(r.rc, 3, r.err + r.out);
+  assert.match(r.err, /NOT ready to build[\s\S]*still an old name[\s\S]*gsdt-plan 2 --replan/);
+  assert.equal(r.record.outcome, 'planned-not-ready');
+  assert.equal(clean(w), '');
+  const flow = w.flow();
+  assert.match(flow, /^step=replan$/m);
+  assert.match(flow, /still an old name/);
+  const answers = readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8');
+  // the next round is about the open fault alone: the review is folded in already
+  const list = w.run(['2', '--findings'], []);
+  assert.match(list.out, /^F105 \(high\): [^\n]*still an old name/m);
+  // the owner's no to F1 was about the review: it never lands on what is open now
+  assert.equal(w.run(['2', '--replan', '--decline', 'F1: not now'], []).rc, 64);
+  assert.doesNotMatch(list.out, /zero is not tested/);
+  const again = { out: rev({ answers: [{ finding: 'F105', real: true, how: 'done', task: '1.1' }], changes: [{ task: '1.1', done: ['an old name never wins'] }] }) };
+  const q = w.run(['2', '--replan'], [again, noFinding], { GIT_COMMITTER_DATE: '2030-01-03T00:00:00Z' });
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.doesNotMatch(q.calls[0].stdin, /zero is not tested/);
+  assert.equal(readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8'), answers, 'the answers to the review stay');
+  assert.doesNotMatch(w.flow(), /^step=(plan|review|replan)$/m);
+});
+
+test('gsdt-plan --replan: "not real" does not close an open fault by itself: the reader looks at the reason; the owner\'s no does', () => {
+  const w = reviewedTwo();
+  assert.equal(w.run(['2', '--replan'], lastBad(), LATER).rc, 3);
+  const no = (finding: string): Any => ({ out: rev({ answers: [{ finding, real: false, how: 'app/prices.py:1 stops it already', task: '' }] }) });
+  const at = (d: number): Record<string, string> => ({ GIT_COMMITTER_DATE: `2030-01-0${d}T00:00:00Z` });
+  const r = w.run(['2', '--replan'], [no('F105'), { readers: { last: [lastSays('fault', 'it does not stop it'), lastSays('fault', 'it does not stop it')] } }, no('F106')], at(3));
+  assert.equal(r.rc, 3, r.err + r.out);
+  assert.match(r.last[0].stdin, /not real: app\/prices\.py:1 stops it already/);
+  const ok = w.run(['2', '--replan'], [no('F107'), { readers: { last: [{ session: 'last-1', cost: 0.1, out: { compared: [], findings: [] } }] } }], at(4));
+  assert.equal(ok.rc, 0, ok.err + ok.out);
+  assert.equal(ok.last.length, 1);
+  const v = reviewedTwo();
+  assert.equal(v.run(['2', '--replan'], lastBad(), LATER).rc, 3);
+  const said = v.run(['2', '--replan', '--decline', 'F105: we live with it'], [no('F105')], at(3));
+  assert.equal(said.rc, 0, said.err + said.out);
+  assert.equal(said.last.length, 0);
+  assert.match(readFileSync(path.join(v.pd, '02-01-PLAN.md'), 'utf8'), /Owner: we live with it/);
+});
+
+test('gsdt-plan: a look at the last answer that is cut, unreadable or compared nothing is asked once more; twice is a failed run', () => {
+  const bad: [string, Any][] = [['no JSON', { raw: 'cut' }], ['no findings', { session: 'last-1', out: { compared: [{ old: 'a', now: 'a', then: '' }] } }], ['compared nothing', { session: 'last-1', out: { compared: [], findings: [] } }], ['a kind that does not exist', lastSays('odd')],
+    ['compared empty words', { session: 'last-1', out: { compared: [{ old: ' ', now: '', then: 'x' }], findings: [] } }], ['compared no thing', { session: 'last-1', out: { compared: [null], findings: [] } }], ['compared things that are no words', { session: 'last-1', out: { compared: [{ old: 'a', now: 'a', then: '' }, { old: {}, now: '', then: '' }], findings: [] } }], ['no list of what it compared', { session: 'last-1', out: { findings: [] } }]];
+  for (const [what, x] of bad) {
+    const w = world(), h = head(w), r = w.run(['2'], toTheLast([x, x, lastSays('')]));
+    assert.equal(r.rc, 1, `${what}: ${r.err}${r.out}`);
+    assert.match(r.err, /last answer/, what);
+    assert.equal(r.last.length, 2, what);
+    assert.equal(head(w), h, what);
+    assert.equal(clean(w), '', what);
+    assert.notEqual(r.record.plan, undefined, 'the plan as it was is in the record');
+  }
+  const once = world().run(['2'], toTheLast([{ raw: 'cut' }, lastSays('')]));
+  assert.equal(once.rc, 0, once.err + once.out);
+  const late = world(), t = late.run(['2', '--timeout', '0.05'], toTheLast([{ sleep: 60_000 }]));
+  assert.equal(t.rc, 1);
+  assert.equal(t.last.length, 1, 'past its time it is not asked again');
+});
+
+test('gsdt-plan: stopped from outside during the last look (as a money stop does): nothing is written, no plan is called ready', { skip: process.platform === 'win32' }, async () => {
+  const w = world(), h = head(w), p = w.start(['2'], toTheLast([{ sleep: 60_000 }]));
+  const t0 = Date.now();
+  while (!existsSync(path.join(w.stub, 'call-last-1.json'))) {
+    assert.ok(Date.now() - t0 < 30_000, 'the last look began');
+    await new Promise((ok) => setTimeout(ok, 30));
+  }
+  p.child.kill('SIGTERM');
+  assert.equal(await p.code, 130);
+  assert.equal(JSON.parse(readFileSync(w.rec, 'utf8')).outcome, 'stopped');
+  assert.equal(head(w), h);
+  assert.equal(clean(w), '');
+});
+
+test('gsdt-plan: a mend of the last answer that fails the checks goes back as every answer does', () => {
+  const r = world().run(['2'], toTheLast([lastSays('fault'), lastSays('')], answer(['F3'], ['ten is a price'], 0.9), answer(['F3'], ['ten is mended'], 1)));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[4].stdin, /F3 is real, but task 01\.1 is as it was/);
+});
+
+test('gsdt-plan: a new plan that a first plan\'s answer brought is told whole to the last reader: the second look gets only its title', () => {
+  const p2 = plan({ id: '2', title: 'Second', truths: ['a truth nobody read'], depends_on: ['1'], tasks: [task({ id: '2.1', test_first: 'none: only words change', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], creates: [] })] });
+  const more = { cost: 0.6, out: { ...good({ plans: [p2], risks: [], threats: [], answers: [{ finding: 'F1', real: true, how: 'a second plan', task: '2.1' }] }), tasks: [], drop_plans: [], drop_tasks: [] } };
+  const r = world().run(['2'], [{ out: good(), cost: 0.5 }, { readers: { rules: [found('rules', 'one')] } }, more]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.last.length, 1);
+  assert.match(r.last[0].stdin, /a truth nobody read/);
+});
+
+test('planOpen: the marks of the plans of this phase, and only those; once a plan ran nothing is open', () => {
+  const d = tmp(), body = '# x\n\n## Open: not ready to build\n\nWords.\n\n- F3: one | two\n- F4: three\n\n## Other\n\n- F9: no\n';
+  write(path.join(d, '02-01-PLAN.md'), body);
+  write(path.join(d, '12-01-PLAN.md'), body);
+  assert.deepEqual(planOpen(d, '02').map((x) => x.text), ['one | two', 'three']);
+  write(path.join(d, '02-01-PLAN.md'), body.replace(/\n/g, '\r\n'));
+  assert.equal(planOpen(d, '02').length, 2);
+  write(path.join(d, '02-99-SUMMARY.md'), 'x');
+  assert.equal(planOpen(d, '02').length, 2, 'a summary of no plan says nothing');
+  write(path.join(d, '02-01-PLAN.md'), `<objective>\n## Open: not ready to build\n- none here\n</objective>\n\n<tasks>\n</tasks>\n\n${body}`);
+  assert.deepEqual(planOpen(d, '02').map((x) => x.id), ['F3', 'F4'], 'words of the plan that look like it do not hide it');
+  write(path.join(d, '02-01-PLAN.md'), `${body}\n<verification>\nx\n</tasks>\n</verification>\n`);
+  assert.equal(planOpen(d, '02').length, 2, 'a tag after it does not hide it');
+  mkdirSync(path.join(d, '02-01-SUMMARY.md'));
+  assert.equal(planOpen(d, '02').length, 2, 'a folder is no summary');
+  rmSync(path.join(d, '02-01-SUMMARY.md'), { recursive: true });
+  write(path.join(d, '02-01-summary.md'), 'x');
+  assert.deepEqual(planOpen(d, '02'), []);
+  assert.deepEqual(planOpen(path.join(d, 'none'), '02'), []);
 });

@@ -21,7 +21,8 @@
 #   plan         a <P>-NN-PLAN.md                           /gsd-plan-phase
 #   review       <P>-REVIEWS.md                             configured independent reviewer
 #                                                           + /gsd-plan-phase --reviews
-#   replan       a PLAN committed after REVIEWS.md            /gsd-plan-phase --reviews
+#   replan       a PLAN committed after REVIEWS.md, with      /gsd-plan-phase --reviews
+#                no "Open: not ready to build" in it
 #   execute      a SUMMARY for every PLAN                   /gsd-execute-phase
 #   verifier     <P>-VERIFICATION.md exists                  (execute-phase re-run)
 #   gaps         <P>-VERIFICATION.md status gaps_found      --gaps / --gaps-only

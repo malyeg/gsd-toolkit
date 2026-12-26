@@ -42,7 +42,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { baserefState } from './claude-settings.ts';
 import { WIN, relUnder, resolveWin, spawnSyncX as spawnSync } from './spawn.ts';
-import { allPlansRan, rowUnticked } from './roadmap.ts'; // import cycle too: call-time only
+import { allPlansRan, matchingSummaries, rowUnticked } from './roadmap.ts'; // import cycle too: call-time only
 import { uiFinishGate } from './ui.ts'; // import cycle: ui.ts uses common.ts too; both only call at run time
 import { frontmatterValues } from './planning.ts'; // import cycle too: call-time only
 import { domainGate } from './domain.ts'; // import cycle too: call-time only
@@ -542,6 +542,31 @@ export function reviewReplanned(checkout: string, pd: string, p: string): boolea
     return false;
   }
   return names.some((n) => commitTime(checkout, `${pd}/${n}`) >= rt);
+}
+
+/** The heading under which gsdt-plan leaves what its last look still found wrong. */
+export const PLAN_OPEN = '## Open: not ready to build';
+/**
+ * THE answer to "is a plan of this phase written, but not ready to build": the serious faults that gsdt-plan's last
+ * look left open, as the plan files say them. The `replan` step stays open until they are gone (gsdt-flow-next, the
+ * guard's flow = strict, gsdt-plan --replan). Once a plan ran nothing here counts.
+ */
+export function planOpen(pd: string, p: string): { file: string; id: string; text: string }[] {
+  const re = new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
+  if (!isDir(pd)) return [];
+  const names = phaseFileNames(pd);
+  const all = names.filter((n) => re.test(n)).sort();
+  if (matchingSummaries(all, names).length > 0) return [];
+  return all.flatMap((file) => {
+    // every part with this heading counts: words of the plan that look like it cannot hide the real one
+    let on = false;
+    return lf(readFileSync(`${pd}/${file}`, 'utf8')).split('\n').flatMap((l) => {
+      if (l === PLAN_OPEN) on = true;
+      else if (/^(#|<)/.test(l)) on = false;
+      const m = on ? /^- (F\d+): (.+)$/.exec(l) : null;
+      return m ? [{ file, id: m[1] as string, text: m[2] as string }] : [];
+    });
+  });
 }
 
 /**

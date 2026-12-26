@@ -7,14 +7,14 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, syml
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, run as sh, testCmd, workflowFlag } from '../common.ts';
+import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, PLAN_OPEN, planOpen, run as sh, testCmd, workflowFlag } from '../common.ts';
 import { layoutPagesOf } from '../accept.ts';
 import { coreVersion } from '../core.ts';
 import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CHANGE_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, changeForm, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, ledgerOf, lookPrompt, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
+import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, ledgerOf, lookPrompt, mendPrompt, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
@@ -37,8 +37,13 @@ Code runs the steps; the AI does small bounded jobs with short prompts:
      same session, at most twice
   4. three fresh readers look for what would break; their findings go back once,
      and they look once more at what the answers changed
-  5. code writes the PLAN.md files, ROADMAP.md and STATE.md and commits them
-     as gsd-core does. All of it or nothing.
+  5. when the planner's last answer changed the plan, one fresh reader looks at
+     that change: did it bring a serious fault, or drop a condition? One mend,
+     one look at the mend, no more
+  6. code writes the PLAN.md files, ROADMAP.md and STATE.md and commits them
+     as gsd-core does. All of it or nothing. A serious fault that is left is
+     written into the plan ("${PLAN_OPEN.slice(3)}"): the replan step stays
+     open, and gsdt-plan <N> --replan takes it up
 
 Usage:
   gsdt-plan <N> [options]
@@ -63,7 +68,8 @@ Usage:
   --repo <dir>      the worktree (default: the current one)
 
 Exit: 0 planned; 1 not planned (nothing was changed, the reason is said);
-3 the plans are written, but gsdt-flow-next still names the same step;
+3 the plans are written, but gsdt-flow-next still names the same step, or
+--replan left a serious fault open: not ready to build;
 64 usage.
 `;
 
@@ -112,6 +118,18 @@ function parse(argv: string[]): Args {
   return a;
 }
 
+/**
+ * What this round is about: the findings of the review, and after them what the last look at the plan left open.
+ * A review that is folded in already does not come back: then only what is open.
+ */
+function roundFindings(top: string, pd: string, P: string): { review: Finding[]; open: Finding[] } {
+  const left = planOpen(pd, P);
+  const file = `${pd}/${P}-REVIEWS.md`, saw = lastCommit(top, file);
+  // folded in: the ledger of a plan names the commit of this very review; a date or a later commit of the plan proves nothing
+  const past = left.length > 0 && saw !== '' && notInGit(top, path.relative(top, file)) === '' && readdirSync(pd).some((f) => PLAN_RE(P).test(f) && ledgerOf(readText(`${pd}/${f}`)).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${saw}`)));
+  return { review: past ? [] : reviewFindings(readText(file)), open: left.map((x) => ({ id: x.id, severity: 'high', text: `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
+}
+
 /** The step gsdt-flow-next names now ('' = it gave none, with its words). */
 function flowStep(top: string, n: string, ui: string[]): { step: string; words: string } {
   const [cmd, args] = selfArgv('flow-next', [n, ...ui]);
@@ -143,6 +161,8 @@ type Inputs = {
   prev: PlanData | null;
   /** what the plan rests on, as a hash: the ids with their texts, the phase's documents */
   basis: string;
+  /** a replan: those of the findings that the last look at the plan left open, not the review */
+  leftOpen: Finding[];
 };
 const PLAN_RE = (P: string): RegExp => new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
 
@@ -193,10 +213,12 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
   const prior = Array.isArray(init?.prior_verify_commands) ? (init.prior_verify_commands as Json[]).map((x) => (typeof x.command === 'string' ? x.command : '')) : [];
   const proven = [...new Set(prior.filter((x) => x !== '' && !/^missing\b/i.test(x)))].slice(-6);
   const planNames = readdirSync(pd).filter((f) => PLAN_RE(P).test(f)).sort();
-  let findings: Finding[] = [];
+  let findings: Finding[] = [], leftOpen: Finding[] = [];
   let ledger: RenderMeta['ledger'] = null;
   if (a.replan) {
-    findings = reviewFindings(text('REVIEWS.md'));
+    const now = roundFindings(top, pd, P);
+    leftOpen = now.open;
+    findings = [...now.review, ...now.open];
     ledger = { sha: lastCommit(top, `${rel}/${P}-REVIEWS.md`) || 'not committed', findings, owner: a.owner };
   }
   const basis = hashOf(JSON.stringify([items, lf(readText(`${top}/.planning/REQUIREMENTS.md`)), read.filter((f) => f.startsWith('.planning/')).map((f) => [f, lf(readText(`${top}/${f}`))])]));
@@ -211,7 +233,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
     replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, findings, owner: a.owner, data: prev } : null,
   });
   return {
-    prev, basis,
+    prev, basis, leftOpen,
     place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
     meta: {
       P, dir, phaseTitle: title, core: `~/.${agent}/gsd-core`, tdd, security, context,
@@ -330,7 +352,7 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
   // the review's findings with their answers, for the proof of the phase (src/proof.ts)
   const ledger = inp.meta.ledger;
   const answers = `${rel}/${P}${FINDINGS_SUFFIX}`;
-  const lines = ledger === null ? [] : planAnswerLines(inp.findings, d.answers, ledger.owner ?? []);
+  const lines = ledger === null ? [] : planAnswerLines(inp.findings.filter((f) => !inp.leftOpen.includes(f)), d.answers, ledger.owner ?? []);
   const old = inp.planNames.map((f) => `${rel}/${f}`);
   const fresh = [...files.keys()].map((f) => `${rel}/${f}`);
   const gone = old.filter((f) => !fresh.includes(f));
@@ -381,6 +403,9 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
 // ── the steps ───────────────────────────────────────────────────────────────
 
 const TRIES = 2;
+/** What is left open gets a number that no review has, and keeps it: an answer to F4 of a review never lands on it. */
+const openId = (id: string): string => (Number(id.slice(1)) > 100 ? id : `F${100 + Number(id.slice(1))}`);
+const notReady = (open: Finding[]): string => `NOT ready to build: the last look found what one mend did not close:\n${open.map((f) => `  - ${f.text}`).join('\n')}`;
 
 async function plan(a: Args): Promise<number> {
   const pl = phasePlace(C, a.repo, a.n, '<N>');
@@ -388,7 +413,7 @@ async function plan(a: Args): Promise<number> {
   if (a.list || a.owner.length > 0) {
     const review = readText(`${pd}/${P}-REVIEWS.md`);
     if (review === '') die(`there is no ${P}-REVIEWS.md`);
-    const found = reviewFindings(review);
+    const now = roundFindings(top, pd, P), found = [...now.review, ...now.open];
     if (a.list) {
       say(findingList(found));
       return 0;
@@ -405,11 +430,13 @@ async function plan(a: Args): Promise<number> {
   if (f0.step !== want) die(f0.step === '' ? `gsdt-flow-next ${n} gives no step: ${f0.words}` : `gsdt-flow-next ${n} says step=${f0.step}, not step=${want}${f0.step === 'replan' ? ' (add --replan)' : ''}`);
   const names = readdirSync(pd);
   const plansNow = names.filter((f) => PLAN_RE(P).test(f));
-  if (matchingSummaries(plansNow, names).length > 0) die('a plan of this phase already ran (it has a SUMMARY): this command plans only before the build');
+  if (matchingSummaries(plansNow, names.filter((f) => isFile(`${pd}/${f}`))).length > 0) die('a plan of this phase already ran (it has a SUMMARY): this command plans only before the build');
   if (!a.dry) {
     const open = git(top, ['status', '--porcelain', '--untracked-files=no', '--', '.planning/ROADMAP.md', '.planning/STATE.md', '.planning/state.json', ...plansNow.map((f) => `${pl.rel(pd)}/${f}`)]).stdout;
     // untracked and ignored too: what is written by hand there must not be replaced or committed along
     const own = a.replan ? notInGit(top, `${pl.rel(pd)}/${P}${FINDINGS_SUFFIX}`) : '';
+    const review = `${pl.rel(pd)}/${P}-REVIEWS.md`;
+    if (a.replan && planOpen(pd, P).length > 0 && notInGit(top, review) !== '') die(`${review} changed and is not committed: commit it first, else its answers take the place of those to the review before it`);
     if (open + own !== '') die(`uncommitted changes in files this command writes: commit them or put them back first\n${chomp(open + own)}`);
   }
 
@@ -583,8 +610,11 @@ async function plan(a: Args): Promise<number> {
     let done = await settle(prev === null ? first.data : mergePlan(prev, first.data, true), first.run, prev);
 
     /** the findings of one look go to the planner in one turn; the plan before it says whether a real one changed it */
+    /** the findings of the last answer: the last look reads them beside what it changed */
+    let asked: Finding[] = [];
     const answer = async (found: Finding[]): Promise<void> => {
       if (found.length === 0) return;
+      asked = found;
       const ids = found.map((f) => f.id);
       inp.ctx.ask.push(...ids);
       Object.assign(inp.ctx, { before: done.data, fresh: ids });
@@ -608,8 +638,12 @@ async function plan(a: Args): Promise<number> {
       startFile = path.join(startDir, 'start.md');
       writeFileSync(startFile, `You check a plan for one phase of a software project. Nobody has built it yet. You only read. Here stand the agreement (binding) and the code that the plan names, with line numbers. Do not open these again; look with Read, Grep and Glob for what is not here.\n\n${packFiles(top, part, docs)}\n`, { mode: 0o600 });
     }
-    const found = idle ? [] : await look(1, READER_ORDER, (k) => (prev === null ? whole(k, read1.files) : some(k)), inp.findings.length);
+    let count = Math.max(0, ...inp.findings.map((f) => Number(f.id.slice(1))));
+    const found = idle ? [] : await look(1, READER_ORDER, (k) => (prev === null ? whole(k, read1.files) : some(k)), count);
     await answer(found);
+    // the last plan that the readers know whole; what comes after it nobody has looked at
+    let known = prev !== null && changeHidden(prev, read1.data, true) ? prev : read1.data;
+    count += found.length;
     const changed = changedText(read1.data, done.data, prev !== null);
     if (changed !== '') {
       const answers = done.data.answers;
@@ -618,7 +652,67 @@ async function plan(a: Args): Promise<number> {
       // a reader whose session Claude did not name reads the whole plan again
       const kinds = prev === null ? READER_ORDER : secondLook(found, answers, read1.data, done.data);
       if (prev !== null) record.second_look = kinds;
-      await answer(await look(2, kinds, (k) => (sessions[k] === undefined ? `${whole(k, read2.files)}\n${again(k)}` : again(k)), inp.findings.length + found.length));
+      const more = await look(2, kinds, (k) => (sessions[k] === undefined ? `${whole(k, read2.files)}\n${again(k)}` : again(k)), count);
+      count += more.length;
+      // a first plan's second look has the words of 0.45.0, which leave out a new plan's frame and one of two entries with one name
+      if (known === read1.data && !changeHidden(read1.data, read2.data, prev !== null)) known = read2.data;
+      await answer(more);
+    }
+    // what an earlier run left open is not closed by the planner's own "not real"; only by the owner's no, or by a reader
+    const doubt = inp.leftOpen.filter((f) => done.data.answers.some((x) => x.finding === f.id && !x.real) && !a.owner.some((o) => o.declined && o.finding === f.id));
+    const mine = (fs: Finding[]): { finding: Finding; answer: PlanData['answers'][number] | undefined }[] => fs.map((f) => ({ finding: f, answer: done.data.answers.find((x) => x.finding === f.id) }));
+    let open: Finding[] = [];
+    if (!samePlan(known, done.data) || doubt.length > 0) {
+      record.plan = done.data;
+      let s: { id: string; seen: Seen | null } | null = null;
+      /** one look; an answer that is cut, unreadable or compared nothing is asked for once more, then the run fails: never "nothing found" */
+      const lastLook = async (nr: 1 | 2, changed: string, prompt: string): Promise<Finding[]> => {
+        say(nr === 1 ? "▶ a fresh reader looks at what the planner's last answer changed…" : '▶ the same reader looks at the mend…');
+        for (const attempt of [1, 2] as const) {
+          const r = await start({ role: 'critic', prompt, schema: LAST_SCHEMA, model: a.model, resume: s?.id ?? '', seen: s?.seen ?? null });
+          const data = r.data as Json | null, xs = data?.findings;
+          Object.assign(r.run, { reader: 'last', look: nr, attempt });
+          if (data !== null) {
+            const bad = !Array.isArray(xs) ? 'the answer has no list of findings' : xs.some((x: Json) => !(LAST_KINDS as readonly unknown[]).includes(x?.kind) || String(x?.what ?? '').trim() === '') ? 'a finding says no kind or no words'
+              : !Array.isArray(data.compared) || data.compared.some((x: Json | null) => typeof x?.old !== 'string' || typeof x.now !== 'string') ? 'the answer does not say what it compared'
+              : changed !== '' && !data.compared.some((x: Json | null) => `${String(x?.old ?? '')}${String(x?.now ?? '')}`.trim() !== '') ? 'it compared nothing of what changed' : '';
+            if (bad !== '') Object.assign(r.run, { result: 'error', reason: bad });
+          }
+          record.runs.push(r.run);
+          save();
+          tell(r.run);
+          if (r.run.result === 'ok') {
+            s = r.run.session !== 'unknown' ? { id: r.run.session, seen: r.seen } : null;
+            const small = (xs as Json[]).filter((x) => x.kind === 'small').slice(0, MAX.again); // of the serious ones none is cut
+            const all = [...(xs as Json[]).filter((x) => x.kind !== 'small'), ...small].map((x, i) => ({ id: `F${count + i + 1}`, severity: x.kind === 'small' ? 'low' : 'high', text: `${String(x.what)} [${String(x.where ?? '')}]${x.fix ? ` Proposed: ${String(x.fix)}` : ''}`, reader: 'last', look: nr, kind: String(x.kind) }));
+            count += all.length;
+            record.critic.push(...all);
+            const bad = all.filter((x) => x.kind !== 'small');
+            say(`  ${bad.length === 0 ? 'nothing serious' : `${bad.length} serious finding(s)`}`);
+            for (const x of all) if (x.kind === 'small') say(`  small, not changed: ${x.text}`);
+            return bad;
+          }
+          if (s !== null) s.seen = r.seen;
+          if (attempt === 2 || r.run.result === 'timeout') fail(`nobody could look at the planner's last answer, so it is not known whether the plan holds: ${r.run.reason}`);
+        }
+        return [];
+      };
+      const text = bothWays(known, done.data);
+      const fresh = (fs: Finding[], t: string): string => lastPrompt({ n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, mine: mine(fs), changed: t, plans: forCritic(done.files) });
+      const bad = await lastLook(1, text, fresh([...new Set([...doubt, ...asked])], text));
+      if (bad.length > 0) {
+        const before = done.data;
+        await answer(bad);
+        record.plan = done.data;
+        const mend = bothWays(before, done.data);
+        open = (await lastLook(2, mend, s === null ? fresh(bad, mend) : mendPrompt(mine(bad), mend))).map((f) => ({ ...f, id: openId(f.id) }));
+      }
+      record.last_look = { looks: bad.length > 0 ? 2 : 1, open };
+      if (open.length > 0) {
+        done = { ...done, files: renderPlans(done.data, inp.items, { ...inp.meta, open }) };
+        const wrong = fileProblems(inp, done.files, gsd);
+        if (wrong.length > 0) fail(`the plan does not pass the checks with what is left open written into it:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
+      }
     }
     record.answers = done.data.answers;
     record.plan = done.data;
@@ -639,7 +733,8 @@ async function plan(a: Args): Promise<number> {
       for (const [f, t] of done.files) writeFileSync(`${out}/${f}`, t);
       record.plans_dir = out;
       close('dry-run');
-      say(`✔ dry run: ${done.files.size} plan(s) in ${out}; the repo is as it was`);
+      say(`${open.length > 0 ? '⚠' : '✔'} dry run: ${done.files.size} plan(s) in ${out}; the repo is as it was`);
+      if (open.length > 0) say(notReady(open));
       say(`  record: ${recordFile}`);
       return 0;
     }
@@ -653,6 +748,17 @@ const kept = { files: Object.fromEntries([...done.files].map(([f, t]) => [f, has
       // not kept: the next replan makes the whole plan again
     }
     const next = flowStep(top, n, a.ui);
+    if (open.length > 0) {
+      const left = `${done.files.size} plan(s) ${String(record.commit)}, but ${notReady(open)}`;
+      close('planned-not-ready', left);
+      if (a.replan) {
+        err(`✖ gsdt-plan: ${left}\n  ${next.step === 'replan' ? 'next:' : `gsdt-flow-next ${n} says step=${next.step || '? '} first; then`} gsdt-plan ${n} --replan takes them up, the build waits for that (--findings lists them; --decline "${open[0]?.id}: <the owner's words>" when the owner says it may stay)\n  record: ${recordFile}\n`);
+        return 3;
+      }
+      say(`⚠ ${left}\n  they stand in the plan; the review comes next, and the replan after it takes them up\n  record: ${recordFile}`);
+      say(next.step === '' ? `  gsdt-flow-next ${n} gives no step: ${next.words}` : `  next: step=${next.step} (gsdt-flow-next ${n})`);
+      return 0;
+    }
     if (next.step === want) {
       const why = `the plans are written (${String(record.commit)}), but gsdt-flow-next ${n} still says step=${next.step}`;
       close('planned-but-open', why);
