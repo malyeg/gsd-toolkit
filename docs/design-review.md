@@ -25,8 +25,8 @@ load `style`, `layout`, `validate`, `review` or `audit`.
    `gsdt-screens validate 5` for Phase 5. A missing record creates
    `05-DESIGN-REVIEW.md` in the phase directory. The command returns 1 until
    the review passes. Fix and retest medium or worse. Once only low or
-   suggestion findings are open, stop changing the sketch and list them for
-   the UI specification and the build. Give a fresh reviewer the job, constraints, realistic
+   suggestion findings are open, stop changing the sketch; they stay on
+   the review's list, not in the UI specification. Give a fresh reviewer the job, constraints, realistic
    data and prototype. Withhold the rationale and known problems until the
    first attempt. Record the evidence, address findings and rerun validation.
 2. **After specification**, compare the UI specification with the validated
@@ -77,6 +77,13 @@ Keep the generated keys. Write one concrete observation per prompt, explaining
 any inapplicable check. Use `findings: none` with an empty Findings section
 when no issues were found. Otherwise use `findings: listed` and put one row
 per issue after the heading. Avoid extra pipes and table separators.
+
+In a design review each impact cell begins with a mark and the reason, then `;`
+and the impact: `asked: R3; …` (it breaks what was agreed), `side effect: …`
+(this phase makes something worse) or `next door: …` (there before, or a wish
+nobody asked for). `next door` is `later` with a to-do, or `accepted` with the
+owner's words; the other two are never `later`. Reviews without the `marks:`
+line are from before this rule and stay valid.
 
 ```text
 findings: listed

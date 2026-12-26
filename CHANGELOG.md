@@ -19,6 +19,15 @@ becomes its release notes.
 - A check made with 0.47.0 or older still counts. When the project's `.gsd.conf` already had one of these lines, the next change in that file opens
   the old check one last time, and with it the owner test and the audit of the screens.
 
+- **The design steps no longer build what nobody asked for.** In a design review (`gsdt-screens validate`) each finding now says whether this phase
+  caused it: `asked`, `side effect` or `next door`, with the reason. What was there before, or is only a wish, goes to a to-do, not into the sketch,
+  the UI spec or the plan. For a side effect the cause is taken away first; new behavior comes only when that fails. A wrong person, access, or lost or
+  doubled data that the phase causes is always mended.
+- `gsdt-screens validate` checks the form: a mark with a reason, a to-do for `next door`, never `later` for what the phase caused or for a critical
+  finding. A review from before, without the `marks:` line, stays valid.
+- **The question about the screens (`ui-agree`) lists what nobody asked for**, "leave it out" recommended; you name what you want. One question, as before.
+- **A retest looks at the mend and what it touched, two rounds at most.** Then the mend is taken back for a smaller cure, or you are asked.
+
 **The foreman (still for a fake project only)**
 
 - A plan that is written but not ready to build: `gsdt-foreman` shows each open fault with its own words and asks, mend it or leave it. When all are

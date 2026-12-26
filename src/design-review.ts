@@ -66,8 +66,19 @@ export const putOffRow = (row: string): boolean => cellsOf(row)[7] === 'later' &
 /** the ids of the open findings that do not block */
 export const smallOpen = (rows: string[]): string[] => rows.map(cellsOf).filter(c => c[7] === 'open' && minor(c[1] ?? '')).map(c => c[0] ?? '');
 
-/** `others` = pass over the rows that block, to see whether everything else is in order */
-function findingsProblem(rows: string[], declared: string, pre: boolean, others = false): string {
+/** The marks of a design review: did this phase cause the finding? A review with this line has one, and its reason, at the front of each impact cell. */
+const MARKS = 'asked, side effect, next door';
+/** what is wrong with the mark of a row ('' = nothing) */
+function markProblem(id: string, impact: string, state: string): string {
+  const m = /^(asked|side effect|next door):([^;]*)/.exec(impact);
+  if (!m || !meaningful(m[2]!.trim(), 2)) return `${id} needs a mark in its impact cell: asked, side effect or next door, a colon and why`;
+  // what nobody asked for gets into the design by the owner's word only
+  if (m[1] === 'next door') return ['later', 'accepted'].includes(state) ? '' : `${id} is next door: put it off (state later, with a to-do), or record the owner’s word for it (accepted)`;
+  return state === 'later' ? `${id} is ${m[1] === 'asked' ? 'asked for' : 'a side effect of this phase'}: never later, mend it or ask the owner` : '';
+}
+
+/** `others` = pass over the rows that block, to see whether everything else is in order; `marked` = a design review with marks */
+function findingsProblem(rows: string[], declared: string, pre: boolean, others = false, marked = false): string {
   if (declared === 'none' && !rows.length) return '';
   if (declared !== 'listed' || !rows.length) return 'set findings: none or findings: listed with one row per issue';
   const ids = new Set<string>();
@@ -76,10 +87,12 @@ function findingsProblem(rows: string[], declared: string, pre: boolean, others 
     const [id = '', severity = '', , , , , , state = '', evidence = ''] = cells;
     if (cells.length !== 9 || !/^[A-Z]+-?\d+$/.test(id) || ids.has(id)
         || !['critical', 'high', 'medium', 'low', 'suggestion'].includes(severity)
-        || !['open', 'fixed', 'accepted', ...(pre ? [] : ['later'])].includes(state) || cells.slice(2, 7).some(s => !meaningful(s, 1))) {
+        || !['open', 'fixed', 'accepted', ...(pre && !marked ? [] : ['later'])].includes(state) || cells.slice(2, 7).some(s => !meaningful(s, 1))) {
       return 'malformed or duplicate finding in row ' + (ids.size + 1);
     }
     ids.add(id);
+    const mark = marked ? markProblem(id, cells[5] ?? '', state) : '';
+    if (mark) return mark;
     if (state === 'open' && !others && !['low', 'suggestion'].includes(severity)) return `${id} is open (${severity}). Fix and retest or record the owner’s explicit exception`;
     if (state === 'later' && !outsideText(evidence)) return `${id} needs outside: why this phase did not cause it; to-do: where it is saved`;
     if (others && openRow(row)) continue;
@@ -225,7 +238,8 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     'Set findings to none or listed. Put one unbulleted row per issue below the heading.',
     'ID | severity | screen | steps | evidence | impact | remedy | state | retest or owner: name: reason',
     'Use critical, high, medium, low or suggestion. State is open, fixed or accepted.',
-    ...(pre ? [] : ['A real finding this phase did not cause, and that is not critical, can be later. Its last cell then says outside: why; to-do: where it is saved']),
+    ...(pre ? ['Each impact cell begins with a mark and why: `asked:` (it breaks what was agreed), `side effect:` (this phase makes something worse) or `next door:`',
+      '(there before, or a wish nobody asked for), then `;` and the impact. Next door is later; its last cell says outside: why; to-do: where it is saved', 'marks: ' + MARKS] : ['A real finding this phase did not cause, and that is not critical, can be later. Its last cell then says outside: why; to-do: where it is saved']),
     'findings:', '', '## Findings', '',
   ].join('\n');
   const rows: string[] = [];
@@ -244,7 +258,8 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   const specProblem = field('spec') !== spec ? 'Check the UI specification against the reviewed design before updating spec: ' + spec : '';
   const storedInputs = field('inputs');
   const evidence = Object.keys(prompts).find(key => !meaningful(field(key)));
-  const finding = findingsProblem(rows, field('findings'), pre);
+  const marked = pre && field('marks') !== '';
+  const finding = findingsProblem(rows, field('findings'), pre, false, marked);
   const settled = pre && !evidence && !finding && spec !== 'pending' && meaningful(field('comparison'));
   if (!pre && !capture) {
     // the check holds no capture: nothing to retest against or copy; a new screen check comes first
@@ -274,7 +289,7 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     return result('needs comparison of the UI specification with the reviewed design');
   }
   if (!pre && !meaningful(field('exploration'))) return result('needs evidence of unscripted exploration');
-  return result(finding, true, { finding: rows.some(openRow) && findingsProblem(rows, field('findings'), pre, true) === '' });
+  return result(finding, true, { finding: rows.some(openRow) && findingsProblem(rows, field('findings'), pre, true, marked) === '' });
 }
 
 /** Create only on explicit request. A changed input must never erase prior findings. */

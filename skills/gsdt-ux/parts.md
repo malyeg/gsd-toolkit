@@ -180,15 +180,29 @@ independent reviewer can run, state the gap and leave the review open.
    simpler alternative with evidence. Resolve routine choices autonomously.
    Ask only about unresolved business rules, brand direction or material
    trade-offs. Record observations and findings in the generated review.
-4. Fix medium or worse and repeat affected checks. When only low or suggestion
-   findings are open, stop changing the sketch: every change makes the review
-   stale. List them for the UI spec and the build, and go on. After the UI spec is written,
-   check that it preserves the validated decisions before planning. Do not
-   approve a new interaction solely because it matches a reference.
+4. The reviewer marks each finding, with the reason. First question: **did this
+   phase cause it or make it worse?**
+   - `asked`: it breaks an agreed requirement, job or limit. Mend it.
+   - `side effect`: something that worked is worse now. Take the cause away first:
+     move or leave out the new thing where it does harm. New behavior only when
+     that fails; the remedy then says `new:` and why nothing smaller works. An
+     agreed line in the way is no such reason: ask the owner which one gives.
+   - `next door`: it was there before, or it is a wish nobody asked for. Not into
+     the sketch, the spec or the plan: state `later`, with a to-do.
+   A wrong person, access, or lost or doubled data: caused by this phase, it is
+   always mended; older, the owner sees it at `ui-agree`. Low and suggestion
+   stay on this list. They are not mended and not written into the spec.
+5. Mend medium or worse. A retest tries the mend and what it touched, nothing
+   else. Two rounds at most. A mend that still makes trouble then is taken back
+   for a smaller cure, or the owner is asked; until then its row stays `open`,
+   never passed. With only small findings open, stop: every change makes the
+   review stale. After the UI spec is written, check that it preserves the
+   validated decisions. Do not approve a new interaction solely because it
+   matches a reference.
 
 A stale review may name what changed (layout, requirements, design system,
 sketch, capture, code, probes). The names show where to look first. They never
-prove a change is editorial and never narrow the review: the full scope and all
+prove a change is editorial and never narrow a new review: the full scope and all
 recorded evidence stay. "No per-input record" means look at everything. After
 the retest, copy `inputs:` and the `source:` lines the command prints by hand.
 

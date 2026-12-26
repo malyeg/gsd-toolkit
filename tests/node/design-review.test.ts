@@ -73,7 +73,7 @@ test('findings are read-only, reject placeholder evidence, malformed findings an
   call('validate');
   complete(review);
   const base = readFileSync(review,'utf8');
-  const finding = 'D1 | high | /rooms | Edit row 1 | editor at end | lost place | use dialog | ';
+  const finding = 'D1 | high | /rooms | Edit row 1 | editor at end | asked: R1; lost place | use dialog | ';
   for (const row of [finding+'open | waiting', finding+'fixed | TODO', finding+'accepted | yes', 'D2 | misspelled', finding+'fixed | checked focus\ninvalid']) {
     write(review,base.replace('findings: none','findings: listed')+row+'\n');
     assert.equal(call('validate').status,1,row);
@@ -83,6 +83,49 @@ test('findings are read-only, reject placeholder evidence, malformed findings an
   assert.match(call('findings').out,/D1 .*high.*lost place/);
   write(review,base.replace('independent tester','TODO'));
   assert.equal(call('validate').status,1);
+});
+test('design review: each finding says whether this phase caused it; what it did not cause goes to a list, not into the design', () => {
+  const { file, call } = setup();
+  const review = file('DESIGN-REVIEW');
+  call('validate');
+  complete(review);
+  const base = readFileSync(review,'utf8');
+  assert.match(base, /^marks: asked, side effect, next door$/m);
+  const later = 'later | outside: the form lost its text before; to-do: .planning/todos/pending/form.md';
+  const row = (severity: string, impact: string, end: string): string => `D1 | ${severity} | /rooms | leave the form | empty again | ${impact} | keep it | ${end}`;
+  const put = (text: string, r: string) => {
+    write(review,text.replace('findings: none','findings: listed')+r+'\n');
+    return call('validate');
+  };
+  for (const r of [
+    row('medium','asked: R3, the name must stay; typed again','fixed | tried again, it stays'),
+    row('medium','side effect: the new link stands on the form; typed again','fixed | link taken off, tried again'),
+    row('medium','next door: every link did this before; typed again',later),
+    row('low','next door: a wish; nicer',later),
+    row('low','asked: R3; hard to see','open | on the list'),
+    row('medium','next door: every link did this before; typed again','accepted | owner: Mona: put it in, we need it'),
+  ]) assert.equal(put(base,r).status,0,r);
+  for (const [r, why] of [
+    [row('medium','typed again','fixed | tried again'), /D1 needs a mark in its impact cell/],
+    [row('low','typed again','open | on the list'), /D1 needs a mark/],
+    [row('medium','asked: ; typed again','fixed | tried again'), /D1 needs a mark/],
+    [row('medium','asked:','fixed | tried again'), /D1 needs a mark/],
+    [row('medium','next door: it was so before; typed again','fixed | tried again'), /D1 is next door.*later.*owner/],
+    [row('low','next door: it was so before; typed again','open | for the build'), /D1 is next door/],
+    [row('medium','next door: it was so before; typed again','later | not now'), /D1 needs outside:/],
+    [row('medium','asked: R3; typed again',later), /D1 is asked.*never later/],
+    [row('medium','side effect: the new link; typed again',later), /D1 is a side effect.*never later/],
+    [row('critical','next door: it was so before; anybody can read it',later), /D1 is critical/],
+    [row('medium','asked: R3; typed again','open | two rounds, still lost'), /D1 is open/],
+  ] as const) {
+    const got = put(base,r);
+    assert.equal(got.status,1,r);
+    assert.match(got.out,why,r);
+  }
+  // a review from before the marks: as it was, and no way to put a finding off
+  const old = base.replace(/^marks: .*\n/m,'');
+  assert.equal(put(old,row('medium','typed again','fixed | tried again')).status,0);
+  assert.equal(put(old,row('medium','typed again',later)).status,1);
 });
 test('live audit follows the look, binds to capture, and approval cannot dismiss an open high finding', () => {
   const { repo, dir, file, call } = setup();
@@ -184,7 +227,7 @@ test('a finding requires substantive detail and an attributed decision for an ex
   const review = file('DESIGN-REVIEW');
   complete(review);
   const base = readFileSync(review, 'utf8').replace('findings: none', 'findings: listed');
-  const row = 'D1 | medium | /rooms | Edit room | focus lost | keyboard navigation requires restart | restore focus | accepted | owner: Hana: defer until keyboard rollout\n';
+  const row = 'D1 | medium | /rooms | Edit room | focus lost | asked: R1; keyboard navigation requires restart | restore focus | accepted | owner: Hana: defer until keyboard rollout\n';
   for (const bad of [row.replace('Hana', 'TODO'), row.replace('defer until keyboard rollout', 'TBD'), row.replace('focus lost', 'TODO')]) {
     write(review, base + bad);
     assert.equal(call('validate').status, 1, bad);
