@@ -1234,7 +1234,10 @@ test('recordsProblem: a yes can be asked for only by the step it belongs to', ()
 });
 
 test('untested: the report names every check that nobody passed', () => {
-  assert.deepEqual(untested('---\nstatus: complete\n---\n### 1. Excel\nexpected: x\nresult: skipped\n\n### 2. Login\nresult: pass\n\n### 3. Phone\nresult: [pending]\n\n### 4. Reader\nexpected: y\n'), ['Excel (skipped)', 'Phone (pending)', 'Reader (no result)']);
+  const d = mkdtempSync(path.join(tmpdir(), 'uat-'));
+  writeFileSync(path.join(d, '01-UAT.md'), '---\nstatus: complete\n---\n\n## Runs\n\n### First round, on commit abc1234\n\n- npm test: 12 passed\n\n## Tests\n\n### 1. Excel\nexpected: x\nresult: skipped\n\n### 2. Login\nresult: pass\n\n### 3. Phone\nresult: [pending]\n\n### 4. Reader\nexpected: y\n\n## Summary\n\n### Closing run\n\ntotal: 4\n');
+  assert.deepEqual(untested(d, '01'), ['Excel (skipped)', 'Phone (pending)', 'Reader (no result)'], 'the headings of the runs are no tests');
+  rmSync(d, { recursive: true });
 });
 
 test('decide: no building without the owner answer to this review, whatever the commit times say', () => {

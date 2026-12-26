@@ -1026,7 +1026,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
   function report(): void {
     if (readJson<{ hand: boolean }>(`${dir}/first.json`)?.hand === true) say('• the review was folded in by hand before the foreman first ran: it asked you nothing about it');
-    const open = [...readdirSync(pd).filter((x) => x.startsWith(`${p}-`) && x.endsWith('UAT.md')).flatMap((x) => untested(lf(readFileSync(`${pd}/${x}`, 'utf8')))), ...putOffItems(pd, p).map((x) => `${leftItem(x)}, found and left for later`)];
+    const open = [...untested(pd, p), ...putOffItems(pd, p).map((x) => `${leftItem(x)}, found and left for later`)];
     if (open.length > 0) say(`\nNot tested, or left for later:\n${open.map((x) => `- ${x}`).join('\n')}`);
     const last = jobs().map((j) => readJson<Before>(`${dir}/jobs/${j}/before.json`)?.started ?? '').sort().at(-1) ?? '';
     const free = sets(dir).filter((s) => s.step.startsWith('job-')).flatMap((s) => s.questions.map((q) => ({ q, a: answerOf(dir, q.id) }))).filter(({ q, a }) => a !== null && a.at > last && q.options[a.choice - 1]?.records === undefined);

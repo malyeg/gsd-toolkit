@@ -3,6 +3,7 @@
 // Tests: tests/ts/p22-foreman.test.ts.
 
 /** a try that left step, note and phase files as they were, and all tries of one step */
+import { uatResults } from './uat.ts';
 import { ownLabels } from './findings.ts';
 import { leaveKey } from './foreman-leave.ts';
 import type { Answer, Ask, Question } from './questions.ts';
@@ -209,10 +210,7 @@ export function planEnd(code: number | null, text: string, record: unknown, now 
   };
 }
 
-/** The checks of a UAT file that nobody passed: skipped, pending, blocked, or with no result. */
-export function untested(uat: string): string[] {
-  return uat.split(/^### /m).slice(1).flatMap((part) => {
-    const name = (part.split('\n')[0] ?? '').replace(/^\d+\.\s*/, '').trim(), result = /^result:\s*\[?(\w+)/m.exec(part)?.[1] ?? 'no result';
-    return /^(pass|passed|issue)$/i.test(result) ? [] : [`${name} (${result})`];
-  });
+/** The checks of the phase's UAT files that nobody passed: skipped, pending, blocked, or with no result. */
+export function untested(pd: string, p: string): string[] {
+  return uatResults(pd, p).filter((x) => !['pass', 'passed', 'issue'].includes(x.result)).map((x) => `${x.title} (${x.result || 'no result'})`);
 }
