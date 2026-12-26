@@ -41,7 +41,7 @@ becomes its release notes.
 - **`gsdt-doctor` has two new warnings.** T063: every builder runs on the costly model (it asks gsd-core which one they get). T037: a worktree compacts sooner than
   the project says, because it was made with an older `compact_at`; it names the command that puts it right.
 - **`gsdt-start`, run inside a Claude session, no longer takes the compact point out of the worktree.** It took the session's own window for one you had
-  exported. Now it writes the project's. One you export in your own terminal still wins.
+  exported. Now it writes the project's. Run in your own terminal, a window you exported there still wins, as before.
 
 **The foreman (still for a fake project only)**
 
