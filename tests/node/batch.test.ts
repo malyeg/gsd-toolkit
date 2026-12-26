@@ -6,7 +6,7 @@
 // Run: node --test tests/node/batch.test.ts
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { projdir } from '../../src/batch-report.ts';
@@ -301,6 +301,19 @@ test('finding the transcripts of a repo', () => {
   is('from inside the repo, CLAUDE_CONFIG_DIR honored', json(r).batches.length, 3);
   r = BR(['--repo', Rr, '--last', '9', '--json'], { CLAUDE_CONFIG_DIR: H });
   is('--repo <path>', json(r).batches.length, 3);
+  // Claude names the folder after the path it was started in: a batch in its own worktree has a folder of its own
+  const folder = (...p: string[]): string => path.join(H, 'projects', path.join(path.dirname(RP), ...p).replace(/[^A-Za-z0-9]/g, '-'));
+  symlinkSync(P, folder('my repo.x-worktrees', 'phase-3-shop'), 'junction');
+  symlinkSync(P, folder('my repo.x-worktrees-old', 'batch-2026-12-24-fix'), 'junction');
+  r = BR(['--last', '9', '--json'], { CLAUDE_CONFIG_DIR: H }, Rr);
+  is('a phase worktree and the worktrees of another repo are not read', json(r).batches.length, 3);
+  symlinkSync(P, folder('my repo.x-worktrees', 'batch-2026-12-24-fix'), 'junction');
+  r = BR(['--last', '9', '--json'], { CLAUDE_CONFIG_DIR: H }, Rr);
+  is('a batch in its own worktree is found, beside those of the main checkout', json(r).batches.length, 6);
+  is('--dir stays that one folder', json(BR(['--dir', P, '--last', '9', '--json'])).batches.length, 3);
+  rmSync(path.join(H, 'projects', name));
+  r = BR(['--last', '9', '--json'], { CLAUDE_CONFIG_DIR: H }, Rr);
+  is('found also when nobody ever ran Claude in the main checkout', json(r).batches.length, 3);
   const long = `/${'x'.repeat(230)}`;
   const lname = long.replace(/[^A-Za-z0-9]/g, '-');
   mkdirSync(path.join(H, 'projects', `${lname.slice(0, 200)}-abc123`), { recursive: true });

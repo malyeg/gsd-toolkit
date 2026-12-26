@@ -5,7 +5,7 @@ import path from 'node:path';
 import { findMain, wtdir } from '../common.ts';
 import { GSD_GEMINI_GONE, providerGone, providerKnown } from '../provider.ts';
 import { err, out } from '../stdio.ts';
-import { projdir, report, type ReportOpts } from '../batch-report.ts';
+import { batchDirs, projdir, report, type ReportOpts } from '../batch-report.ts';
 
 /** the --help text: the old bin's header comment, as its usage() printed it */
 export const HELP = `
@@ -34,7 +34,8 @@ Options:
                     2026-11-09, see docs/plan-gsdt-batch.md)
   --json            machine-readable output
   --repo <path>     the repo whose batches to read (default: the main
-                    checkout of the current directory)
+                    checkout of the current directory, with its batch-*
+                    worktrees)
   --dir <path>      read this Claude Code project folder instead
                     (~/.claude/projects/<the repo path, / → ->); Claude only
   --provider <name> claude or codex: read only that agent's logs (default:
@@ -213,21 +214,25 @@ function run(argv: string[]): number {
     // current directory's own spelling too when it is the same folder.
     const repos = [repo];
     if (phys(process.cwd()) === phys(repo) && pwd !== repo) repos.push(pwd);
-    if (withClaude) dir = projdir(process.env.CLAUDE_CONFIG_DIR || `${home}/.claude`, repos);
+    // a batch runs in a batch-* worktree: the repo's worktrees folder counts too. It may be gone by now, so its
+    // place is also taken from the real path of the repo
+    const beside = new Set([...repos, ...repos.map(phys).filter((r) => r !== '')].map((r) => path.join(path.dirname(r), wtdir(r))));
+    if (withClaude) {
+      const claude = process.env.CLAUDE_CONFIG_DIR || `${home}/.claude`;
+      dir = projdir(claude, repos);
+      o.more = batchDirs(claude, [...beside]);
+    }
     if (withCodex) {
-      // a Codex batch runs in a batch-* worktree: the repo's worktrees folder counts too
       const roots = new Set<string>();
-      for (const r of repos) {
-        for (const p of [r, path.join(path.dirname(r), wtdir(r))]) {
-          roots.add(p);
-          const real = phys(p);
-          if (real !== '') roots.add(real);
-        }
+      for (const r of [...repos, ...beside]) {
+        roots.add(r);
+        const real = phys(r);
+        if (real !== '') roots.add(real);
       }
       o.codex = { home: process.env.CODEX_HOME || path.join(home, '.codex'), roots: [...roots] };
     }
   }
-  if (withClaude && !isDir(dir)) {
+  if (withClaude && !isDir(dir) && !(o.more ?? []).length) {
     const none = (): number => {
       out(`gsdt-batch-report: no Claude Code transcripts for this repo (looked in ${dir}).\n`);
       return 0;

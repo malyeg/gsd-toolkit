@@ -387,6 +387,13 @@ The hook receives two environment variables on each call.
 | `before-merge` | Checkout of the phase or batch branch at its tip | Main checkout |
 | `combined` | Detached checkout of the merge result, including any remote changes merged on a push retry | Same as `GSDT_VALIDATION_DIR` |
 
+Start the script with `cd "$GSDT_VALIDATION_DIR"`. A script that goes to its
+own folder instead (`cd "$(dirname "$0")/.."`), or stays where it was started,
+tests the main checkout in the `before-merge` run: the old code, without the
+phase. That run then passes and proves nothing. Such a script is right only in
+the `combined` run, before the push, because the merged code's own copy runs
+there.
+
 Use `git -C "$GSDT_VALIDATION_DIR" rev-parse HEAD` to identify the commit
 under test. The branch argument stays the same even when Git detaches the
 worktree, so looking up the branch in `git worktree list` can miss the merge.

@@ -30,6 +30,11 @@ becomes its release notes.
 - **A retest looks at the mend and what it touched, two rounds at most.** Then the mend is taken back for a smaller cure, or you are asked. The review
   keeps a `round:` line for each retest; after two, `gsdt-screens validate` says so. It is no gate: what is open blocks, as before.
 
+- **`gsdt-batch-report` finds the Claude batches that ran in their own `batch-*` worktree**, also when the worktree is gone. Claude keeps the log of a
+  session under the path it was started in, and the report read the main checkout's folder only. `--dir` still reads that one folder.
+- The README and `gsdt-finish --help` now say that a pre-merge script has to go to `$GSDT_VALIDATION_DIR`. One that goes to its own folder tests the old
+  code in the run before the merge. The run on the merged code, before the push, was and is right.
+
 **The foreman (still for a fake project only)**
 
 - A plan that is written but not ready to build: `gsdt-foreman` shows each open fault with its own words and asks, mend it or leave it. When all are

@@ -858,6 +858,8 @@ function textReport(d: string, batches: Measured[], combined: Map<string, RoleEn
 export type ReportOpts = {
   /** the Claude Code project folder; '' = no Claude source */
   dir: string;
+  /** more Claude folders: those of the batch-* worktrees */
+  more?: string[];
   /** Codex's logs: CODEX_HOME and the folders a batch of this repo runs in; unset = no Codex source */
   codex?: { home: string; roots: string[] };
   last?: number;
@@ -873,15 +875,18 @@ export type Result = { rc: number; stdout: string; stderr: string; /** batches f
 /** `report --dir DIR …` of the python */
 export function report(a: ReportOpts): Result {
   let batches = a.dir === '' ? [] : scan(a.dir);
+  const own = (a.more ?? []).filter((d) => d !== a.dir).map((d) => ({ d, got: scan(d) })).filter((x) => x.got.length > 0);
+  if (own.length > 0) batches = [...batches, ...own.flatMap((x) => x.got)].map((b, i) => ({ b, i })).sort((x, y) => (x.b.start || 0) - (y.b.start || 0) || x.i - y.i).map((x) => x.b);
   let found = batches.length;
   // the folder named in the report: Claude's, Codex's sessions folder when only Codex is read or
   // only Codex batches were found, both when both sources gave batches
-  let where = a.dir;
+  const claude = own.length === 0 ? a.dir : `${a.dir} + ${own.length === 1 ? own[0]!.d : `${own.length} folders of batch worktrees`}`;
+  let where = claude;
   if (a.codex) {
     const cx = codexScan(a.codex.home, a.codex.roots);
     const cdir = path.join(a.codex.home, 'sessions');
     if (a.dir === '' || (cx.length && !batches.length)) where = cdir;
-    else if (cx.length) where = `${a.dir} + ${cdir}`;
+    else if (cx.length) where = `${claude} + ${cdir}`;
     if (cx.length) {
       batches = [...batches, ...cx]
         .map((b, i) => ({ b, i }))
@@ -955,6 +960,19 @@ export function projdir(home: string, repos: string[]): string {
     }
   }
   return first as string;
+}
+
+/** The Claude folders of the batch-* worktrees in these worktrees folders: Claude names a folder after the path it was
+ *  started in, and a batch is started in its own worktree. A folder stays when its worktree is gone. */
+export function batchDirs(home: string, worktrees: string[]): string[] {
+  const baseDir = pyJoin(home, 'projects');
+  // a name over 200 characters is cut there and gets a hash
+  const pre = worktrees.map((p) => cpSlice(`${p}/batch-`.replace(/[^A-Za-z0-9]/gu, '-'), 0, 200));
+  try {
+    return readdirSync(baseDir).filter((n) => pre.some((x) => n.startsWith(x))).map((n) => pyJoin(baseDir, n)).filter(isDir).sort(cmpStr);
+  } catch {
+    return [];
+  }
 }
 
 // ── Codex ───────────────────────────────────────────────────────────────────

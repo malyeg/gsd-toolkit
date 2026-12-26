@@ -30,7 +30,8 @@
 // Pre-merge check hook: an executable scripts/gsdt-premerge-check.sh (`premerge = <path>`
 // in .gsd.conf; 'none' disables) runs from the main checkout AFTER the origin sync and
 // BEFORE the merge, as `<script> <branch> <base>`; nonzero aborts with nothing merged.
-// GSDT_VALIDATION_DIR points at the tree to inspect. GSDT_VALIDATION_STAGE is
+// GSDT_VALIDATION_DIR points at the tree to inspect: a script that goes to its own folder
+// instead tests the old code before the merge. GSDT_VALIDATION_STAGE is
 // before-merge for the branch and combined for the merge and every push retry.
 // Without that script the project's tests run (`test = <cmd>`, 'none' disables, else
 // detected) in the checkout being validated. Neither there, and no `test = none`, or a

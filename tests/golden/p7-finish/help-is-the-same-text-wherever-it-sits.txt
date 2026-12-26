@@ -70,6 +70,9 @@ BEHAVIOR
     tests (it then says so each time). Only a finish whose push
     brings nothing outside .planning/ lands without one, and says so. A
     'premerge' that names no file is refused too. Holds for phases and batches.
+    The script must go to "$GSDT_VALIDATION_DIR", the code to test. One that
+    goes to its own folder tests the old code in the run before the merge;
+    only the run on the merged code, before the push, is right then.
   - Refuses a phase branch that has no folder in .planning/phases/.
   - Each gate opened with GSD_SKIP_GUARD=1 is a line in .git/gsdt-finish.log.
     It never skips the tests.
@@ -200,6 +203,9 @@ BEHAVIOR
     tests (it then says so each time). Only a finish whose push
     brings nothing outside .planning/ lands without one, and says so. A
     'premerge' that names no file is refused too. Holds for phases and batches.
+    The script must go to "$GSDT_VALIDATION_DIR", the code to test. One that
+    goes to its own folder tests the old code in the run before the merge;
+    only the run on the merged code, before the push, is right then.
   - Refuses a phase branch that has no folder in .planning/phases/.
   - Each gate opened with GSD_SKIP_GUARD=1 is a line in .git/gsdt-finish.log.
     It never skips the tests.
@@ -330,6 +336,9 @@ BEHAVIOR
     tests (it then says so each time). Only a finish whose push
     brings nothing outside .planning/ lands without one, and says so. A
     'premerge' that names no file is refused too. Holds for phases and batches.
+    The script must go to "$GSDT_VALIDATION_DIR", the code to test. One that
+    goes to its own folder tests the old code in the run before the merge;
+    only the run on the merged code, before the push, is right then.
   - Refuses a phase branch that has no folder in .planning/phases/.
   - Each gate opened with GSD_SKIP_GUARD=1 is a line in .git/gsdt-finish.log.
     It never skips the tests.
