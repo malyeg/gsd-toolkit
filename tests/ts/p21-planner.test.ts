@@ -1223,7 +1223,7 @@ test('mergePlan: a changed screen stays through a revision, and an entry with no
   assert.equal(rev({ screen_changes: [change({ now: '' })] }).screen_changes?.length, 0);
 });
 
-test('gsdt-plan: a plan that changes the agreed screens says so at its top, and the owner comes before the review', () => {
+test('gsdt-plan: a plan that changes the agreed screens says so at its top, the owner is asked once, after the review and a cheap replan', () => {
   const w = agreedScreens();
   const r = w.run(['2'], [{ out: agreedPlan({ screen_changes: [change()] }) }, noFinding]);
   assert.equal(r.rc, 0, r.err + r.out);
@@ -1232,7 +1232,18 @@ test('gsdt-plan: a plan that changes the agreed screens says so at its top, and 
   const text = readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8');
   assert.equal(new RegExp(`^ui_deviation_from: ${hash}$`, 'm').test(text.split('\n---\n')[0]!), true, text.slice(0, 900));
   assert.match(text, /The keyboard never waits \| Save does nothing for half a second/);
-  assert.match(w.flow(), /^step=ui-agree$/m);
+  assert.match(w.flow(), /^step=review$/m, 'the reviewer sees the change in the plan first');
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **HIGH**: nothing tests the wait\n\n${'The review reads the code and says what it found there. '.repeat(6)}\n`);
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  assert.match(w.flow(), /^step=replan$/m);
+  const small = { ...good({ plans: [], risks: [], threats: [], assumptions: ['none'], screen_changes: [change()], answers: [{ finding: 'F1', real: false, how: 'the test is there', task: '' }] }), tasks: [], drop_plans: [], drop_tasks: [] };
+  const again = w.run(['2', '--replan'], [{ out: small }, noFinding, noFinding, noFinding], LATER);
+  assert.equal(again.rc, 0, again.err + again.out);
+  assert.match(again.out, /only what the review changes is written again/, 'the agreement is still the one the plan was made for');
+  assert.doesNotMatch(again.out, /the whole plan is made again/);
+  assert.match(w.flow(), /^step=ui-agree$/m, 'now, and before the build');
+  assert.match(w.flow(), /^note=.*The keyboard never waits.*Save does nothing for half a second/m, 'each change is named');
 });
 
 test('gsdt-plan --replan: a review that changes an agreed screen stops at ui-agree, not at the build', () => {

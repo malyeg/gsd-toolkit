@@ -111,8 +111,9 @@ test('a declared material UI deviation blocks execution while the agreed spec st
   write(review, '## Codex Review\n\n## 07-01\nCheck the approved layout.\n');
   blocked('execute waits while the approved spec and plan disagree', 'gsd-execute-phase', '7');
   assert.ok(lastErr.includes('07-01-PLAN.md proposes a material change'), lastErr);
-  const next = gsdt('flow-next', ['7', '--repo', REPO]);
-  assert.match(next.stdout, /^step=ui-agree$/m);
+  allowed('the planner may still work on the plan', 'gsd-plan-phase', '7 --reviews');
+  const next = gsdt('flow-next', ['7', '--repo', REPO, '--all']);
+  assert.match(next.stdout, /^step=replan$[\s\S]*^step=ui-agree$[\s\S]*^step=execute$/m);
   assert.match(next.stdout, /reconcile 07-UI-SPEC\.md with the plan and its acceptance criteria/);
   assert.equal(agree().status, 1, 'the old spec cannot be used to record approval of the deviation');
   write(spec, 'The tip chooser uses one column at 320px with enlarged text.\n');

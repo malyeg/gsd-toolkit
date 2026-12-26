@@ -23,7 +23,7 @@ import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, reviewerReadiness, sessionProvider } from '../provider.ts';
 import { inspectReview, reviewRequired } from '../design-review.ts';
-import { uiAgree, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
+import { uiAgree, uiAgreeState, uiPlanChangeWords, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { designPutOff, designReviewLate, gapStop, putOffItems, repairStop, uiAgreeLate } from '../ui-loop.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
@@ -699,7 +699,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (UI !== 'yes') return;
     const UA = uiAgree(REPO, pd, P);
     if (UA.state === 'deviation') {
-      emit('ui-agree', '', '', '', `${UA.why}. Compare the prototype or research with what was approved, and change only the UI-SPEC: write into it what the plan changes. Never edit a plan for this; the yes settles the change (gsdt-ui agree keeps what the plans change). When a plan has to change, the user keeps the existing design for example, it goes back to the planner. Then run gsdt-flow-next again`);
+      emit('ui-agree', '', '', '', `${UA.why}. ${uiPlanChangeWords(pd, P)}Compare the prototype or research with what was approved, and change only the UI-SPEC: write into it what the plan changes. Never edit a plan for this; the yes settles the change (gsdt-ui agree keeps what the plans change). When a plan has to change, the user keeps the existing design for example, it goes back to the planner. Then run gsdt-flow-next again`);
     } else if (UA.open || (ALL && PLANS === '' && !has('UI-SPEC.md'))) {
       const arel = `${relPd}/${P}-UI-AGREED.md`;
       const stop = PLANS === '' ? `show the user the screens ${P}-UI-SPEC.md describes — per page: what is on it top to bottom, the main button, and what differs from the chosen sketch — and wait for the yes; never take a yes from memory` : 'show what changed and how it affects the planned acceptance checks. Cite existing owner authorization if it explicitly covers the change. Otherwise get the owner’s approval';
@@ -709,7 +709,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>", then commit ${arel}`, stop, UA.open && has('UI-SPEC.md') ? `${UA.why}. ${next}${putOff}` : 'after the UI-SPEC: the plan comes after the yes');
     }
   };
-  if (!agreeLate) agreeScreens();
+  // What a plan itself changes in the agreed screens is asked once: after its review and replan, right before the build (below). Until then
+  // the UI-SPEC stays what the plan was made from. A UI-SPEC that somebody changed is asked about here, at once.
+  const planChanges = UI === 'yes' && uiAgreeState(REPO, pd, P) === 'ok' && uiAgree(REPO, pd, P).state === 'deviation';
+  if (!agreeLate && !planChanges) agreeScreens();
   // who plans before the build: `.gsd.conf` planner (gaps stay with gsd-core: gsdt-plan plans only before it)
   const OURS = flowPlanner(REPO, main || REPO) === 'gsdt';
   const oursRun = `gsdt-plan ${N}${uiOverride === 'yes' ? ' --ui' : uiOverride === 'no' ? ' --no-ui' : ''}`;
@@ -800,6 +803,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}${exMismatches()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans${OURS ? `. gsdt-plan does not see this chat: gsdt-plan ${N} --findings lists the findings with their ids; add --decline "F2: <the user's words>" for each one the user said no to, and --owner "F3: <the user's words>" where they said how. Only what the user really said. ${oursNote(`/gsd-plan-phase ${N} --reviews`)}` : ''}`);
     }
   }
+  if (planChanges) agreeScreens();
   if (PLANS !== '' && !names(pd).some((name) => name.startsWith(P + '-') && name.endsWith('UAT.md'))) {
     const problems = summaryCoverageProblems(REPO, summaries);
     if (problems.length > 0) {

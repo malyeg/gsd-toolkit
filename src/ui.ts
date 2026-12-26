@@ -302,6 +302,12 @@ function uiPlanChanges(pdir: string, p: string): { name: string; from: string; m
     return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: rows.length > 0 ? rows.map((l) => l.replace(/^\|[^|]*\|/, '')).join('\n') : part || from }];
   });
 }
+/** each change a plan names, for the question: what was agreed, and what the plan does; '' = none is named in a part of its own */
+export function uiPlanChangeWords(pdir: string, p: string): string {
+  const flat = (t: string): string => t.replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
+  const all = uiPlanChanges(pdir, p).filter((x) => !x.marked && x.what !== x.from).flatMap((x) => x.what.split('\n')).map((l) => flat(l.replace(/\s*\|\s*$/, ''))).filter((l) => l !== '');
+  return all.length === 0 ? '' : `Ask about each change (agreed | this plan): ${all.map((l, i) => `(${i + 1}) ${l}`).join('; ')}. Say which of them nobody asked for, and recommend to leave those out. `;
+}
 /** What the plans change in the agreed screens, as one hash; '' = nothing. <P>-UI-AGREED.md keeps it: the yes is for these changes, and nobody writes it into a plan. */
 export function uiPlanChangesDigest(pdir: string, p: string): string {
   const all = uiPlanChanges(pdir, p).filter((x) => !x.marked).map((x) => x.what);
