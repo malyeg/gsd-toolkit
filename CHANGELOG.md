@@ -42,6 +42,11 @@ becomes its release notes.
   the project says, because it was made with an older `compact_at`; it names the command that puts it right.
 - **`gsdt-start`, run inside a Claude session, no longer takes the compact point out of the worktree.** It took the session's own window for one you had
   exported. Now it writes the project's. Run in your own terminal, a window you exported there still wins, as before.
+- **The proof page of a phase (`gsdt-list <N>`, `<P>-PROOF.md`) says three things right.** SQL in the code that makes, changes or drops a table, with no
+  migration file, is named with its file. When nothing is found it says "not checked", no longer "no change seen". The line always says how it
+  looked: for SQL and migration files, others are possible. The findings of earlier reviews are counted and shown with their answers, not only those of the newest one, and an earlier review that cannot be read is named. A line the owner test
+  could not see leaves "not tested" only when every UAT check that names it passed, none is about a part, and the code is still the same; else it stays, with
+  what the UAT says beside it.
 
 **The foreman (still for a fake project only)**
 

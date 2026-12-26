@@ -27,7 +27,7 @@ This file is public: no names of other projects.
 | 9 | Shorter plans for small phases | feature | waits for 2 | [small plan](plan-small-plan.md); [note](#notes) |
 | 10 | Our own planner on a real phase | test | waits for 7 | [plan](plan-planner-setting.md); [note](#notes) |
 | 11 | The foreman on a real project | test | waits for 6, 8 and the owner's yes | [plan](plan-foreman.md) |
-| 12 | No proof, no merge: the last parts | feature | planned | [plan](plan-proof-before-merge.md) |
+| 12 | No proof, no merge: the last parts | feature | planned; three wrong lines of the proof page mended (not merged) | [plan](plan-proof-before-merge.md) |
 | | **Later** | | | |
 | 13 | Several phases at once, one list of questions | feature | idea | [the foreman's plan](plan-foreman.md), part 5 |
 | 14 | Learn from the owner's answers | feature | idea | [the foreman's plan](plan-foreman.md), part 4 |
@@ -87,6 +87,8 @@ Only for work whose plan does not say it yet.
 - Three old gaps in when a screen check counts as old: a `.gsd.conf` that git
   ignores is not looked at; when git cannot compute the hash, an old pass stays;
   a very old check without the layout's hash does not see a changed layout.
+- The proof page asks when `<P>-UAT.md` was last changed: an edit of it, even a
+  typo, makes old passes count as new.
 - Control characters in the older finish-gate messages: they print words from
   `<P>-UI-CHECK.md` as they are.
 - Limits for helpers in a normal session (the foreman's jobs have them). One
