@@ -20,7 +20,7 @@ import { browses, isLate, leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide,
 import type { Later } from './foreman.ts';
 import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
-import { leftText, openAsks } from './foreman-open.ts';
+import { leftText, openAsks, planFile, reviewIn, sinceAsked, twice } from './foreman-open.ts';
 import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { findTry, judge, landed, lastTry, putBack, resultOf, runTry, baseNow, clashes, tipOf, untidy } from './foreman-finish.ts';
@@ -244,7 +244,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       if (['replan', 'execute'].includes(step) && program !== null && planner === null) halt(`the step ${step} is the program ${program[1]}, which the foreman does not run yet. Run it by hand, then start again`);
       const review = isFile(`${pd}/${p}-REVIEWS.md`) ? createHash('sha256').update(readFileSync(`${pd}/${p}-REVIEWS.md`)).digest('hex') : '';
       const about = aboutHash(pd);
-      if (!isFile(`${dir}/first.json`)) publish(`${dir}/first.json`, { review, about, hand: (step === 'execute' || (step === 'replan' && planOpen(pd, p).length > 0)) && foldedByHand() });
+      if (!isFile(`${dir}/first.json`)) publish(`${dir}/first.json`, { review, about, hand: step === 'execute' ? foldedByHand() : step === 'replan' && planOpen(pd, p).length > 0 && reviewIn(top, pd, p) });
       const first = readJson<{ review: string; about: string; hand: boolean }>(`${dir}/first.json`);
       const saved = readJson<Answered>(givenFile);
       const given = saved !== null && saved.review === review && saved.about === about ? saved : null;
@@ -293,7 +293,12 @@ async function runPhase(o: RunAsk): Promise<number> {
       }
       if (d.do === 'ask') {
         if (!clean(pd)) halt(`the plan of phase ${n} is not ready to build, and there are changes in ${path.relative(top, pd)} that are not committed: commit or undo them, then start again`);
-        if (!(await owner(save('plan-open', openAsks(n, faults))))) return 3;
+        const two = twice(faults);
+        if (two !== '') halt(`two open faults of the plan have the number ${two}, and the planner takes one answer for each: give one another number in the plan, commit it, then start again`);
+        const s = save('plan-open', openAsks(n, faults));
+        // the question is about the plan that was read above, not about one that came while it was written
+        if (s.about !== about || !clean(pd)) closeSet(dir, s.id, 'the plans or the review are others now');
+        else if (!(await owner(s))) return 3;
         continue;
       }
       if (d.do === 'finish') {
@@ -767,26 +772,25 @@ async function runPhase(o: RunAsk): Promise<number> {
   /** The owner leaves every open fault of the plan: code writes that into the plan, and no planner has to run for it. With one to
       mend it goes there with the rest. Each step can be done twice, so a kill in between loses nothing. */
   function recordOpen(): void {
-    rmSync(`${pd}/.gsdt-foreman-plan.tmp`, { force: true }); // killed in the middle of a write
     for (const s of sets(dir).filter((x) => x.step === 'plan-open' && closedWhy(dir, x.id) === null)) {
       const said = s.questions.map((q) => answerOf(dir, q.id)); // not answersOf: after a kill the plan is changed already, by this very function
       if (said.includes(null) || !s.questions.every((q, i) => (q.options[(said[i]?.choice ?? 0) - 1]?.leaves_out ?? []).length > 0)) continue;
-      const words = new Map(s.questions.map((q, i) => [q.findings?.[0] ?? '', (said[i] as Answer).words]));
-      const files = readdirSync(pd).filter((f) => /-PLAN\.md$/.test(f)).map((f) => ({ f, was: git(top, ['show', `${s.commit}:${path.relative(top, pd)}/${f}`]).stdout, is: readFileSync(`${pd}/${f}`, 'utf8') })).map((x) => ({ ...x, now: leftText(x.was, words) }));
-      if (files.some((x) => x.is !== x.was && x.is !== x.now) || (files.every((x) => x.is === x.was) && aboutHash(pd) !== s.about)) {
-        closeSet(dir, s.id, 'the plans are others now');
+      const words = new Map(s.questions.map((q, i) => [q.findings?.[0] ?? '', (said[i] as Answer).words])), half = `${pd}/.gsdt-foreman-${s.id}.tmp`;
+      noLinks();
+      rmSync(half, { force: true }); // killed in the middle of a write
+      const files = sinceAsked(top, pd, s.commit, (f, was) => (planFile(p, f) ? leftText(was, words) : was));
+      if (files === null) {
+        closeSet(dir, s.id, 'the plans or the review are others now');
         continue;
       }
-      noLinks();
-      const to = files.filter((x) => x.now !== x.was);
-      for (const x of to) if (x.is !== x.now) {
-        writeFileSync(`${pd}/.gsdt-foreman-plan.tmp`, x.now); // whole or not at all
-        renameSync(`${pd}/.gsdt-foreman-plan.tmp`, `${pd}/${x.f}`);
+      for (const x of files) if (x.is !== x.now) {
+        writeFileSync(half, x.now); // whole or not at all
+        renameSync(half, `${pd}/${x.f}`);
       }
-      commitOwn(to.map((x) => `${pd}/${x.f}`), `docs(${p}): the owner leaves ${[...words.keys()].join(', ')} of the plan as it is (gsdt-foreman ${s.id})`);
+      commitOwn(files.map((x) => `${pd}/${x.f}`), `docs(${p}): the owner leaves ${[...words.keys()].join(', ')} of the plan as it is (gsdt-foreman ${s.id})`);
       // the owner's answers to the review hold for this plan as they did for the one before it
       const about = aboutHash(pd), given = readJson<Answered>(givenFile), first = readJson<{ review: string; about: string; hand: boolean }>(`${dir}/first.json`);
-      if (given !== null && given.about === s.about) write(givenFile, { ...given, about, chain: [...given.chain, about], folded: true });
+      if (given !== null && given.about === s.about) write(givenFile, { ...given, about, chain: [...given.chain, about], folded: given.folded || reviewIn(top, pd, p) });
       if (first?.hand === true && first.about === s.about) write(`${dir}/first.json`, { ...first, about });
       closeSet(dir, s.id, 'used');
       say(`✔ written into the plan: ${[...words.keys()].join(', ')} ${words.size === 1 ? 'stays' : 'stay'} as it is, by your word`);
@@ -886,14 +890,16 @@ async function runPhase(o: RunAsk): Promise<number> {
     }
     const moved = asked || (mark() !== was.mark && !(plan !== null && result === 'blocked'));
     const given = readJson<Answered>(givenFile);
+    // gsdt-plan commits all of a plan or nothing: what stands there counts, also when it was killed before it could say so
+    const replanned = was.kind === 'replan' && ((result === 'moved_on' && moved) || (plan !== null && reviewIn(top, pd, p)));
     // ui-agree brings the plans and the agreed screens together: the answers to the review go on holding
     if (ran && ['replan', 'gaps', 'ui-agree'].includes(was.kind) && given !== null && given.about === was.about && caught.length === 0 && end.about !== '') {
       const { about } = end; // as the job left them, not as somebody changed them since
-      write(givenFile, { ...given, about, chain: [...given.chain, about], folded: given.folded || (was.kind === 'replan' && result === 'moved_on' && moved) });
+      write(givenFile, { ...given, about, chain: [...given.chain, about], folded: given.folded || replanned });
     }
     // folded in by hand before the foreman first ran: a gap round's new plan does not undo that
     const first = readJson<{ review: string; about: string; hand: boolean }>(`${dir}/first.json`);
-    if (ran && ['gaps', 'replan'].includes(was.kind) && first?.hand === true && first.about === was.about && caught.length === 0 && end.about !== '') write(`${dir}/first.json`, { ...first, about: end.about });
+    if (ran && (was.kind === 'gaps' || replanned) && first?.hand === true && first.about === was.about && caught.length === 0 && end.about !== '') write(`${dir}/first.json`, { ...first, about: end.about });
     const u = (last?.usage ?? null) as Record<string, unknown> | null;
     const tokens = u === null ? null : ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'].reduce((t, k) => t + (Number(u[k]) || 0), 0);
     const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(refused === '' ? {} : { refused }), limitUntil: until, cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };

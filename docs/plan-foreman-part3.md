@@ -118,6 +118,11 @@ its fast-forward there are some milliseconds in which somebody could switch it; 
 
 A kill in the middle: the plan changes whole or not at all, and the next start goes on from the answers. Stub tests only, never in a real run.
 
+Codex's look at the code: NO-GO, 7 serious, 2 medium, 1 small, all real, all mended. The common cure: nothing is taken for granted from a file's
+date or a job's end. A review counts as worked in only when a committed plan names it; the question is dropped when the plan is another one than
+the program read; what was changed since is compared with the commit file by file; the lines "Left as it is" are the owner's, and a job that writes
+one is caught; two faults with one number stop the run.
+
 ### Not in it
 
 - `gsdt-finish --pr` stays by hand (a protected base: the push is refused, and the foreman says why).

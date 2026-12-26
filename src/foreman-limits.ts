@@ -1,5 +1,6 @@
 // src/foreman-limits.ts — what a job of gsdt-foreman may do, the test that this really holds, and what is compared
 // after it. docs/plan-foreman-part1.md "Checked before building". Tests: tests/ts/p22-foreman.test.ts.
+import { leftLines } from './foreman-open.ts';
 import { acceptParse, acceptSeen } from './accept.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -256,6 +257,7 @@ const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
   [/-UI-LOOK\.md$/i, lookLines],
   [/-(UX-AUDIT|DESIGN-REVIEW)\.md$/i, exceptionRows],
   [FINDINGS, (t) => findingsDeclined(t).map(declinedLine)],
+  [/-PLAN\.md$/i, leftLines],
   // a full phase has two readers, and a phase a study, unless the owner says no: that word is not a job's
   [/-GAP-REVIEW\.md$/i, matches(/^second:\s*none\b.*$/gim)],
   [/-BRIEFING\.md$/i, matches(/^level:\s*skip\b.*$/gim)],

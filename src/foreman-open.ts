@@ -1,8 +1,10 @@
 // src/foreman-open.ts — a plan that is written but not ready to build (planOpen, src/common.ts): its open faults as
 // questions to the owner, and the owner's "leave it" written into the plan by code, so that no paid run is needed for
 // that. docs/plan-foreman-part3.md, C. Tests: tests/ts/p22-foreman.test.ts, tests/node/foreman.test.ts.
-import { PLAN_OPEN } from './common.ts';
-import { flat } from './planner.ts';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { PLAN_OPEN, git, isFile, lf } from './common.ts';
+import { flat, lastCommit, ledgerOf } from './planner.ts';
 import type { Ask } from './questions.ts';
 
 export type Fault = { file: string; id: string; text: string };
@@ -13,6 +15,35 @@ export const openAsks = (n: string, faults: Fault[]): Ask[] => faults.map((f, i)
   findings: [f.id], recommended: 1,
   options: [{ label: 'Mend it', effect: 'the planner changes the plan for this before anything is built' }, { label: 'Leave it as it is', effect: 'the phase is built with this fault, and the plan says that you chose it', leaves_out: [f.id] }],
 }));
+
+/** the plans of this phase, as planOpen takes them: a folder may hold another file with that ending */
+export const planFile = (p: string, f: string): boolean => new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`).test(f);
+/** The planner takes one answer for each number: '' = every fault has its own. */
+export const twice = (faults: Fault[]): string => faults.find((f, i) => faults.findIndex((x) => x.id === f.id) !== i)?.id ?? '';
+/** Did gsdt-plan work the review in, and is that committed? Its plan names the commit of this very review; a later commit of a plan proves nothing. */
+export function reviewIn(top: string, pd: string, p: string): boolean {
+  const rel = path.relative(top, pd), sha = lastCommit(top, `${rel}/${p}-REVIEWS.md`); // short, as the planner writes it
+  if (sha === '' || git(top, ['status', '--porcelain', '--', rel]).stdout.split('\n').some((l) => /-(PLAN|REVIEWS)\.md"?$/.test(l))) return false;
+  return readdirSync(pd).some((f) => planFile(p, f) && ledgerOf(lf(readFileSync(`${pd}/${f}`, 'utf8'))).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${sha}`)));
+}
+/** The plans and the review as they were at this commit, beside what stands there now. null = a file came, went, or is neither as it was nor as
+    `to` makes it: somebody changed them. */
+export function sinceAsked(top: string, pd: string, commit: string, to: (f: string, was: string) => string): { f: string; is: string; now: string }[] | null {
+  const about = (f: string): boolean => /-PLAN\.md$|-REVIEWS\.md$/.test(f), rel = path.relative(top, pd);
+  const then = git(top, ['ls-tree', '--name-only', '-z', commit, '--', `${rel}/`]).stdout.split('\0').map((x) => path.posix.basename(x)).filter(about).sort();
+  if (then.length === 0 || then.join('\0') !== readdirSync(pd).filter(about).sort().join('\0')) return null;
+  const all = then.map((f) => {
+    const is = isFile(`${pd}/${f}`) ? readFileSync(`${pd}/${f}`, 'utf8') : '', raw = lf(git(top, ['show', `${commit}:${rel}/${f}`]).stdout);
+    const was = is.includes('\r\n') ? raw.replace(/\n/g, '\r\n') : raw, now = to(f, was);
+    return is === was || is === now ? { f, is, now } : null;
+  });
+  return all.includes(null) ? null : (all as { f: string; is: string; now: string }[]);
+}
+/** what only the owner can have said in a plan: a job that writes such a line is caught (ownerFiles) */
+export function leftLines(t: string): string[] {
+  let on = false;
+  return lf(t).split('\n').filter((l) => { if (/^(#|<)/.test(l)) on = l === LEFT; return on && l.trim() !== ''; });
+}
 
 /** The plan file with its open faults left by the owner (`words` by id). A fault that has no word stays open: then the text is as it was. */
 export function leftText(text: string, words: Map<string, string>): string {

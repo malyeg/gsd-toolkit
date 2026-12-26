@@ -15,7 +15,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
 import { leftNamed, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
-import { leftText, openAsks } from '../../src/foreman-open.ts';
+import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice } from '../../src/foreman-open.ts';
 import { PLAN_OPEN } from '../../src/common.ts';
 import { findingsAnswers } from '../../src/findings.ts';
 import { uiLookState } from '../../src/ui.ts';
@@ -1659,4 +1659,50 @@ test('the open faults of a plan: one question for each; left by the owner they a
   assert.match(left, /- F104: two at once — owner: "Leave 'it'"\n- F105: the old table — owner: "fine so"\n\n## Every proof\n\n- F9: not one of them\n$/);
   assert.equal(leftText(plan, new Map([['F104', 'x']])), plan, 'one has no word: nothing changes');
   assert.equal(leftText(left, new Map([['F104', 'x']])), left);
+});
+
+test('the open faults of a plan: what stands there has to be what the owner saw, and only the owner leaves one', () => {
+  const top = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-open-'))), rel = '.planning/phases/01-x', pd = `${top}/${rel}`;
+  const g = (...a: string[]): string => String(spawnSync('git', ['-C', top, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' }).stdout).trim();
+  try {
+    mkdirSync(pd, { recursive: true });
+    g('init', '-q');
+    const plan = `# plan\n\n${PLAN_OPEN}\n\n- F104: a\n`, put = (f: string, t: string): void => writeFileSync(`${pd}/${f}`, t);
+    put('01-REVIEWS.md', 'review\n');
+    put('01-01-PLAN.md', plan);
+    put('01-02-PLAN.md', '# two\n');
+    g('add', '.');
+    g('commit', '-qm', 'one');
+    const at = g('rev-parse', 'HEAD'), words = new Map([['F104', 'fine']]), to = (_: string, t: string): string => leftText(t, words);
+    const look = (): string[] | null => sinceAsked(top, pd, at, to)?.filter((x) => x.is !== x.now).map((x) => x.f) ?? null;
+    assert.deepEqual(look(), ['01-01-PLAN.md']);
+    put('01-01-PLAN.md', leftText(plan, words));
+    assert.deepEqual(look(), [], 'killed after it was written');
+    rmSync(`${pd}/01-02-PLAN.md`);
+    assert.equal(look(), null, 'a plan went meanwhile');
+    put('01-02-PLAN.md', '# two\n');
+    put('01-01-PLAN.md', plan.replace(/\n/g, '\r\n'));
+    assert.deepEqual(look(), ['01-01-PLAN.md'], 'checked out with the other line ends');
+    put('01-01-PLAN.md', plan.replace('F104: a', 'F104: b'));
+    assert.equal(look(), null, 'another fault under the same number');
+
+    put('01-01-PLAN.md', plan);
+    assert.equal(reviewIn(top, pd, '01'), false, 'no plan names the review');
+    const named = `${plan}\n## Review Dispositions Ledger\n\n### Round 1 — ${g('log', '-1', '--abbrev=7', '--format=%h')}\n`;
+    put('01-01-PLAN.md', named);
+    assert.equal(reviewIn(top, pd, '01'), false, 'not committed: a planner that was killed');
+    g('commit', '-qam', 'two');
+    assert.equal(reviewIn(top, pd, '01'), true);
+
+    const before = ownerFiles(top);
+    put('01-01-PLAN.md', leftText(named, words));
+    assert.equal(ownerFilesChanged(before, ownerFiles(top)).length, 1, 'a job says it for the owner');
+    const said = ownerFiles(top);
+    put('01-01-PLAN.md', named);
+    assert.deepEqual(ownerFilesChanged(said, ownerFiles(top)), [], 'a new plan may drop it');
+    assert.ok(leftText(named, words).includes(LEFT));
+    assert.equal(twice([{ file: 'a', id: 'F104', text: 'x' }, { file: 'b', id: 'F104', text: 'y' }]), 'F104');
+  } finally {
+    rmSync(top, { recursive: true, force: true });
+  }
 });

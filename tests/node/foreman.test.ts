@@ -1804,7 +1804,7 @@ for (const [say, pick, flag, line] of [['Keep F1 out', '1', '--decline', /F1 sta
 /** the plan as gsdt-plan leaves it at exit 3: the review folded in, and a serious fault still in it */
 const notReady = (w: World, own: boolean): void => {
   const pd = `${w.wt}/.planning/phases/01-x`;
-  writeFileSync(`${pd}/01-01-PLAN.md`, `${w.plan()}\nfolded in\n\n## Open: not ready to build\n\n- F104: Two people saving at once lose one bill\n- F105: The old table is still read\n\n## Review Dispositions Ledger\n\n### Round 1 — ${w.git(w.wt, 'log', '-1', '--format=%H', '--', `${pd}/01-REVIEWS.md`).trim()}\n`);
+  writeFileSync(`${pd}/01-01-PLAN.md`, `${w.plan()}\nfolded in\n\n## Open: not ready to build\n\n- F104: Two people saving at once lose one bill\n- F105: The old table is still read\n\n## Review Dispositions Ledger\n\n### Round 1 — ${w.git(w.wt, 'log', '-1', '--abbrev=7', '--format=%h', '--', '.planning/phases/01-x/01-REVIEWS.md').trim()}\n`);
   w.git(w.wt, 'commit', '-qam', 'replan');
   if (!own) return;
   const f = `${w.state()}/given.json`, given = JSON.parse(readFileSync(f, 'utf8')) as { about: string; chain: string[] }, about = aboutHash(pd);
@@ -1837,6 +1837,20 @@ for (const own of [true, false]) it(`planner = gsdt: a plan that is not ready to
   assert.equal(a[a.findIndex((x) => x.startsWith('F104: ')) - 1], '--owner', a.join(' '));
   assert.equal(a[a.findIndex((x) => x.startsWith('F105: ')) - 1], '--decline', a.join(' '));
   assert.ok(!a.some((x) => x.startsWith('F1: ')), 'the review is folded in: its answers do not go twice');
+});
+
+it('planner = gsdt: open faults, and a review that no plan has worked in: leaving the faults does not skip the review', async (w) => {
+  w.conf('planner = gsdt');
+  await w.run('1', '--no-wait');
+  rmSync(w.state(), { recursive: true }); // the foreman comes new to this phase
+  notReady(w, false);
+  writeFileSync(`${w.wt}/.planning/phases/01-x/01-01-PLAN.md`, w.plan().replace(/^### Round.*$/m, ''));
+  w.git(w.wt, 'commit', '-qam', 'words');
+  const r = await w.run('1', '--no-wait'), n = kinds(w).length;
+  for (const id of new Set([...r.out.matchAll(/answer (1-plan-open-\S+)/g)].map((m) => m[1] as string))) await w.run('answer', id, '2');
+  const a = await w.run('1', '--no-wait');
+  assert.match(a.out, /written into the plan: F104, F105/, a.out + a.err);
+  assert.ok(!kinds(w).slice(n).includes('execute') && kinds(w).slice(n).includes('prepare'), kinds(w).join(' '));
 });
 
 for (const cut of ['', 'before the commit']) it(`planner = gsdt: the owner leaves every open fault${cut === '' ? '' : `, killed ${cut}`}: code writes it into the plan, no planner runs, and the build starts`, async (w) => {
