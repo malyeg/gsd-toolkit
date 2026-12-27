@@ -47,9 +47,12 @@ import {
   uiReviewProblem,
   uiLayoutState,
   uiLayoutTemplate,
-  uiLookLast,
   uiLookLines,
   uiLookSeen,
+  uiLookNewest,
+  uiLookRead,
+  uiLookRepeat,
+  okFileOf,
   awkEq,
   uiLookReused,
   uiQuestions,
@@ -67,7 +70,8 @@ import {
   uxRules,
   DESIGN_NO, DESIGN_NO_LIMIT, designNoHalf, designNoRounds, uiNoText,
 } from '../ui.ts';
-import type { TaskDef } from '../ui.ts';
+import type { LookState, TaskDef } from '../ui.ts';
+import { held, splitLook } from '../look-split.ts';
 import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, sheetListed, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
 import { preserveApproval, saveGallery } from '../gallery.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
@@ -840,14 +844,22 @@ function run(argv: string[]): number {
     }
     const cap = uiFm(CHECK_MD, 'capture');
     const probes = uiProbeDigest(CHECK_MD);
-    if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap && uiFm(LOOK_MD, 'probes') === probes && !uiLookReused(CHECK_MD, LOOK_MD)) {
-      echo(`• ${rel(LOOK_MD)} is for this capture (${cap}) — state: ${uiLookState(repoDir, PD, P)}`);
+    if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap && uiFm(LOOK_MD, 'probes') === probes && !uiLookReused(CHECK_MD, LOOK_MD) && !uiLookRead(LOOK_MD).lost) {
+      const state = uiLookState(repoDir, PD, P);
+      echo(`• ${rel(LOOK_MD)} is for this capture (${cap}) — state: ${state}`);
+      moveOkLines(state);
       return 0;
     }
+    // without its side file a look is made new, though its pictures are the same: what was written since would be gone
+    if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap && uiLookRead(LOOK_MD).lost && !held(LOOK_MD)) {
+      die(`${rel(okFileOf(LOOK_MD))} is missing or was changed, and ${rel(LOOK_MD)} has text that is not committed: commit it first, or bring the side file back`);
+    }
     const oldText = isFile(LOOK_MD) ? readFileSync(LOOK_MD, 'utf8') : '';
-    const old = uiLookLast(oldText);
-    // what each part of the old look was judged on (its `seen:` line): the same again = its answers stay on their lines
-    const judged = uiLookSeen(oldText);
+    const read = uiLookRead(LOOK_MD);
+    const old = uiLookNewest(read.answers);
+    // what each part of the old look was judged on (its `seen:` line): the same again = its answers stay on their lines.
+    // Not when the side file is lost: nobody knows then what was judged
+    const judged = read.lost ? new Map<string, string>() : uiLookSeen(oldText);
     const hashes = new Map(uiCheckList(CHECK_MD, 'Picture hashes').map((l) => l.split(' | ') as [string, string]));
     const seenOf = (parts: (string | undefined)[]): string => (parts.includes(undefined) ? '' : createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 16));
     /** one line of the new look. Kept: the answer as it stood, a bad one too. Else it is open, with the old answer under it. */
@@ -934,6 +946,15 @@ function run(argv: string[]): number {
     echo(`✔ ${rel(LOOK_MD)} created for capture ${cap}: ${all - kept} line(s) to answer${kept > 0 ? `; ${kept} kept, their pictures did not change` : ''}`);
     echo(`  Open each picture in ${rel(SHOTS_DIR)}/ and answer every line; then commit the file.`);
     return 0;
+  }
+
+  // A look that is all answered and over the size limit: its ok lines go to the side file. One with the same words on
+  // many lines stays whole: those lines may have to be written again.
+  function moveOkLines(state: LookState): void {
+    if ((state !== 'complete' && state !== 'bad') || uiLookRepeat(LOOK_MD) !== null) return;
+    const { moved, why, limit } = splitLook(repoDir, LOOK_MD);
+    if (why !== '') echo(`  ${rel(LOOK_MD)} is over ${limit} KiB: ${why}`);
+    if (moved > 0) echo(`  ✔ it was over ${limit} KiB: ${moved} ok line(s) moved, word for word, to ${rel(okFileOf(LOOK_MD))} — commit both files`);
   }
 
   function visualReviewProblem(): string {

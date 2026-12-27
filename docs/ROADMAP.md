@@ -66,9 +66,9 @@ This file is public: no names of other projects.
   building. [Plan](plan-big-phases.md), steps 1 and 2.
 - **2c. One file for each page of the UI-SPEC** (feature): building.
   [Plan](plan-big-phases.md), step 3.
-- **2d. Side files: closed lines leave `UI-LOOK` and the closed rounds** (feature):
-  building. [Plan](plan-big-phases.md), "Three kinds of answer".
-- **2e. A list of the files a phase may have** (feature): built (not merged).
+- **2d. A side file: the ok lines leave a big `UI-LOOK`** (feature): built (not
+  merged). [Plan](plan-big-phases.md), "Three kinds of answer".
+- **2e. A list of the files a phase may have** (feature): merged (not released).
   [Plan](plan-big-phases.md), "A list of files for a phase". 117 kinds were counted in
   three projects.
 - **2f. A thin brief for gsd-core's builder** (test): planned, no plan of its own yet. Each builder reads

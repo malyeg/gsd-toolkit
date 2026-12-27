@@ -814,6 +814,32 @@ test('the look after a change judges only the pictures that changed; a bad or op
   assert.doesNotMatch(read(p.file('UI-LOOK')), /^- (R\d+|Q1): \S/m);
 });
 
+test('a look whose ok lines are in the side file keeps them for a picture that did not change; a side file that was changed keeps nothing', () => {
+  const p = built(false), side = p.file('UI-LOOK-ok'), conf = `${p.repo}/.gsd.conf`;
+  write(conf, `${read(conf)}planning_max_kib = 16\n`);
+  rmSync(p.file('UI-LOOK'));
+  hashed(p, 'cap1', 'h1', 'c1');
+  assert.equal(p.ui('look').status, 0);
+  write(p.file('UI-LOOK'), read(p.file('UI-LOOK')).replace(/^- (R\d+|Q1): $/gm, `- $1: ok — $1 seen in the picture ${'and so on '.repeat(200)}end`)
+    .replace(/- R1: ok .*/, '- R1: bad — the title is cut off'));
+  assert.match(p.ui('look').out, /ok line\(s\) moved/);
+  assert.match(part(p, '/'), /^seen: [0-9a-f]{16}$/m, 'what it was judged on stays in the look');
+  assert.doesNotMatch(read(p.file('UI-LOOK')), /^- R3: /m);
+  assert.doesNotMatch(read(side), /^seen: /m);
+  const [look, ok] = [read(p.file('UI-LOOK')), read(side)];
+
+  hashed(p, 'cap2', 'h1', 'c2');
+  assert.equal(p.ui('look').status, 0);
+  assert.match(part(p, '/'), /^- R1: bad — the title is cut off$/m);
+  assert.match(part(p, '/'), /^- R3: ok — R3 seen in the picture .*end$/m);
+  assert.doesNotMatch(part(p, '/cart'), /^- (R\d+|Q1): \S/m, 'its picture changed');
+
+  write(p.file('UI-LOOK'), look);
+  write(side, ok.replace('R3 seen', 'R3 made up'));
+  assert.equal(p.ui('look').status, 0);
+  assert.doesNotMatch(read(p.file('UI-LOOK')), /^- (R\d+|Q1): \S/m, 'every line is judged again');
+});
+
 test('a walked job keeps its ease answers only while every one of its pictures is the same', () => {
   const p = built(false);
   rmSync(p.file('UI-LOOK'));
