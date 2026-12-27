@@ -876,8 +876,13 @@ function namesPage(name: string, page: string): boolean {
   const p = page.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(^|[\\s"'\`(])${p === '' ? '/' : `${p}/?`}($|[\\s"'\`),;:]|\\.(\\s|$))`).test(name);
 }
-/** Does this text speak of the page? A lone "/" is one only in quotes or after "page". */
-const speaksOf = (text: string, page: string): boolean => (page === '/' ? /(\bpage |["'`(])\/(["'`),.;:\s]|$)/i.test(text) : namesPage(text, page));
+/** Does this text speak of the page, also with a query or a fragment (`/stock?tab=sale`)? A lone "/" is one only by itself, in quotes, or after "page" or a colon. */
+function speaksOf(text: string, page: string): boolean {
+  const t = text.replace(/(\/[^\s"'`(),;?#]*)[?#][^\s"'`),;]*/g, '$1');
+  return page === '/' ? /(\bpage |:\s*|^\s*|["'`(])\/(["'`),.;:\s]|$)/im.test(t) : namesPage(t, page);
+}
+/** every text in it, however deep */
+const textsIn = (x: unknown): string[] => (typeof x === 'string' ? [x] : x !== null && typeof x === 'object' ? Object.values(x).flatMap(textsIn) : []);
 
 /**
  * A UI-SPEC with page headings, cut into page files (src/ui-pages.ts), for who says what a builder reads.
@@ -900,8 +905,8 @@ export function uiCutOf(o: { text: string; P: string; /** the phase folder, as t
 const LOOKS = /\.(tsx|jsx|vue|svelte|astro|html?|css|s[ac]ss|less|ejs|hbs|erb|twig|jinja2?|j2|cshtml|razor|blade\.php|dart|swift|xaml|storyboard)$/i;
 /**
  * What the builder of this plan reads of a UI-SPEC that is cut into pages: the shared part and its pages; null = the whole.
- * Its pages are the ones its screen entries in `hard` name, with those of the points and walks it proves and those its words
- * speak of. A screen it changes and no page can be told for it: the whole, for too much text is better than a rule nobody saw.
+ * Its pages are the ones its screen entries in `hard` name, with those of the points and walks it proves and those that any text
+ * of it speaks of, its screen changes, risks and threats too. A screen it changes and no page can be told for it: the whole, for too much text is better than a rule nobody saw.
  */
 function uiReads(d: PlanData, p: OnePlan, items: Item[], ui: UiCut): string[] | null {
   const names = p.tasks.flatMap((t) => t.hard.filter((h) => h.kind === 'screen').flatMap((h) => h.names));
@@ -909,8 +914,9 @@ function uiReads(d: PlanData, p: OnePlan, items: Item[], ui: UiCut): string[] | 
   const proven = items.filter((i) => p.tasks.some((t) => t.proves.some((q) => q.ids.includes(i.id))));
   const shows = proven.some((i) => i.kind === 'screen' || i.kind === 'walk') || (d.screen_changes ?? []).some((x) => planOf(d, x.task) === p.id) || p.tasks.some((t) => t.files.some((f) => LOOKS.test(f.path) && !TESTS.test(f.path)));
   if (names.length === 0 && shows) return null;
-  const words = [p.title, p.objective, ...p.truths, ...proven.map((i) => i.text), ...p.tasks.flatMap((t) => [t.name, t.action, t.test_first, ...t.done, ...t.creates, ...t.files.map((f) => f.what), ...t.proves.flatMap((q) => [q.start, q.expect]), ...t.hard.flatMap((h) => h.names)])];
-  return ui.files(ui.pages.filter((g) => proven.some((i) => ui.of.get(i.id)?.includes(g)) || words.some((x) => speaksOf(x, g))));
+  const own = <T extends { task: string }>(xs: T[]): T[] => xs.filter((x) => x.task !== '' && planOf(d, x.task) === p.id);
+  const words = textsIn([p, own(d.screen_changes ?? []), own(d.risks), own(d.threats), proven.map((i) => i.text)]);
+  return ui.files(ui.pages.filter((g) => names.some((x) => namesPage(x, g)) || proven.some((i) => ui.of.get(i.id)?.includes(g)) || words.some((x) => speaksOf(x, g))));
 }
 /** All that a finding about this task could change. */
 const print = (d: PlanData, id: string): string => JSON.stringify([d.plans.flatMap((p) => p.tasks).find((t) => t.id === id) ?? null, d.risks.filter((r) => r.task === id), d.threats.filter((t) => t.task === id)]);

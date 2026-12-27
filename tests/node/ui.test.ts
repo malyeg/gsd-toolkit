@@ -787,6 +787,50 @@ test('gsdt-bootstrap-repo: --no-ui and the instructions', () => {
 
 test.after(() => { server?.stop(); });
 
+test('gsdt-ui pages: a merge resolved by hand is kept, and a folder in the way stops it before anything is written', () => {
+  const D = path.join(W, 'pages-merge');
+  initRepo(ENV, D);
+  const pd = path.join(D, '.planning', 'phases', '05-shop'), dir = path.join(pd, '05-ui'), spec = path.join(pd, '05-UI-SPEC.md'), b = path.join(dir, 'page-b.md');
+  mkdirSync(pd, { recursive: true });
+  const pages = () => g('gsdt-ui', ['pages', '5'], D);
+  const commit = (m: string): void => { git(D, 'add', '-A'); git(D, 'commit', '-qm', m); };
+  const say = (x: string): void => { w(spec, `# s\n## Page: /a\none\n## Page: /b\n${x}\n`); is(`cut ${x}`, pages().status, 0); commit(x); };
+  say('two');
+  git(D, 'branch', 'mine');
+  git(D, 'checkout', '-qb', 'other');
+  say('theirs');
+  git(D, 'checkout', '-q', 'mine');
+  say('ours');
+  run(ENV, 'git', ['merge', 'other'], { cwd: D });
+  fileHas('a conflict in the copy', b, '<<<<<<<');
+  w(spec, '# s\n## Page: /a\none\n## Page: /b\nboth\n');
+  const conflict = read(b);
+  w(b, conflict.replace(/<<<<<<<[\s\S]*>>>>>>> .*\n/, 'my own resolution\n'));
+  let r = pages();
+  is('resolved by hand, not staged → exit 1', r.status, 1);
+  fileHas('…kept', b, 'my own resolution');
+  w(b, `${conflict}my note\n`);
+  is('a note beside the marks → exit 1', pages().status, 1);
+  fileHas('…kept too', b, 'my note');
+  w(b, conflict);
+  is('as git left it → cut again', pages().status, 0);
+  fileHas('…from the spec', b, 'both');
+  commit('merged');
+
+  const a = path.join(dir, 'page-a.md');
+  w(a, `${read(a)}my note\n`);
+  commit('note');
+  rmSync(b);
+  mkdirSync(b);
+  w(spec, read(spec).replace('one', 'ONE'));
+  const before = read(path.join(dir, 'shared.md'));
+  r = pages();
+  is('a folder where a page file goes → exit 1', r.status, 1);
+  has('…named', r.out + r.err, '05-ui/page-b.md');
+  fileHas('…and nothing is written', a, 'my note');
+  is('…at all', read(path.join(dir, 'shared.md')), before);
+});
+
 test('gsdt-ui pages: one file for each page of the UI-SPEC', () => {
   const D = path.join(W, 'pages');
   initRepo(ENV, D);

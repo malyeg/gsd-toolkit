@@ -1402,6 +1402,34 @@ test('ui pages: no heading, and names that collide', () => {
   assert.equal(new Set(names('## Page: /\n## Page: /home\n## Page: /Home\n')).size, 4);
 });
 
+test('ui pages: a mark that is itself the name of another page', () => {
+  const s = '## Page: /a/b\none\n## Page: /a-b\ntwo\n## Page: /a-b-662b7b\nthree\n', cut = cutSpec(s, '05')!;
+  assert.equal(new Set(cut.files.map((f) => f.name)).size, 4, cut.files.map((f) => f.name).join(' '));
+  assert.equal(joinCut(cut.files), s);
+});
+
+test('ui pages: a heading in a comment is text; one with spaces before it is a heading', () => {
+  assert.equal(cutSpec('# s\n<!-- an example:\n## Page: /demo\n-->\n## Color\n', '05'), null);
+  const s = '<!-- one line -->\n## Page: /a\none <!-- not a block\n   ## Accessibility\nbig buttons\n  ## Page: /b\ntwo\n<!--\n## Not a heading\n-->\nstill two\n    ## code\n', [shared, a, b] = cutSpec(s, '05')!.files.map((f) => f.text) as [string, string, string];
+  assert.match(shared, /big buttons/, 'a rule for all pages');
+  assert.doesNotMatch(a, /big buttons/);
+  assert.match(b, /still two\n {4}## code/);
+  assert.equal(joinCut(cutSpec(s, '05')!.files), s);
+});
+
+test('ui pages: only the summary of a plan of this phase says that the build has begun; a plan names the files of its own phase', () => {
+  const { pd } = proj(), here = path.basename(pd);
+  write(`${pd}/05-UI-SPEC.md`, SPEC_PAGES);
+  write(`${pd}/05-01-PLAN.md`, 'x\n');
+  write(`${pd}/05-99-SUMMARY.md`, '');
+  assert.equal(uiPagesProblem(pd, '05')?.kind, 'cut', 'a summary of no plan');
+  for (const f of cutSpec(SPEC_PAGES, '05')!.files) write(`${pd}/05-ui/${f.name}`, f.text);
+  write(`${pd}/05-01-PLAN.md`, '@.planning/phases/05-typo/05-ui/page-groups.md\n');
+  assert.match(uiPagesProblem(pd, '05')?.why ?? '', /05-01-PLAN\.md names \.planning\/phases\/05-typo\/05-ui\/page-groups\.md/);
+  write(`${pd}/05-01-PLAN.md`, `@.planning/phases/${here}/05-ui/page-groups.md, 05-ui/shared.md and ./05-ui/page-rooms-id.md\n`);
+  assert.equal(uiPagesProblem(pd, '05'), null);
+});
+
 test('ui pages: a part that a person changed is told from a cut', () => {
   const text = cutSpec(SPEC_PAGES, '05')!.files[1]!.text;
   assert.equal(isCut(text), true);

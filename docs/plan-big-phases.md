@@ -226,22 +226,26 @@ One read gives about 100 KB at most, so a bigger spec can only be searched.
   it there today. `--fix` may write the new one.
 
 **As built** (`src/ui-pages.ts`, `gsdt-ui pages <N>`, the `ui-pages` step):
-- `## Page: /path` (a title may follow the path) starts a page; the next `#` or `##` heading of another kind ends it. Headings in code fences are text.
+- `## Page: /path` (a title may follow the path) starts a page; the next `#` or `##` heading of another kind ends it. Up to three spaces
+  may stand before a heading, as in Markdown. Headings in code fences and in comments are text.
   `/a` and `/a/` are one page; two headings of one page go into one file. File names: `page-<path>.md`, `/` is `page-home.md`; two paths with one name
   get a short mark of their own each.
 - Line 1 of a file holds the hash of the spec and of the file's own text, so a cut is told from a file that a person changed. Changed and committed:
-  written over, with a ⚠ line. Changed and not committed: nothing at all is written. An untouched copy of a page that is gone is removed.
+  written over, with a ⚠ line before the first write. Changed and not committed, or a folder in the place of a file: nothing at all is written. An untouched copy of a page that is gone is removed.
 - The step `ui-pages` stands after `ui-phase`, so the files are there before the yes and before the planner. A plan that names a missing page file
   is held later, after the review and the replan, so that they can mend it. `uiPagesProblem` is the one answer; the guard
-  asks it only with `flow = strict`. After a SUMMARY nothing stops; `execute` says when the files are older than the spec.
+  asks it only with `flow = strict`. A plan that names the file in the folder of another phase names a missing one. After the SUMMARY of one
+  of the phase's plans nothing stops (a summary of no plan does not count); `execute` says when the files are older than the spec.
 - `gsdt-doctor`, the finish and the merge driver need nothing: they read files of the phase folder, not folders. After a merge conflict in a page file,
-  `gsdt-ui pages` writes it again.
+  `gsdt-ui pages` writes it again, as long as it holds only git's marks and lines of the two sides. Resolved by hand and not committed, it is kept.
+- Line ends are no change: a spec that git gives CRLF needs no new cut.
 - Tried on 12 different saved UI-SPECs of the made-up project (22 to 37 KB): as they are, no output changes. With page headings put in by a script on
   copies, the parts add up to the spec each time. None has two real pages, so shared plus one page is nearly the whole spec there: the gain was not measured.
 
 **The planner** (`gsdt-plan`; `uiCutOf` and `uiReads` in `src/planner.ts`):
 - Each plan names in its `<context>`, and in `read_first`, `<P>-ui/shared.md` and the files of its pages, in place of the whole spec.
-- Its pages are the ones its screen entries in `hard` name; with those of each `UI#n` and walk it proves, and those its words speak of. A page too
+- Its pages are the ones its screen entries in `hard` name; with those of each `UI#n` and walk it proves, and those that any text of the plan
+  speaks of (`/stock?tab=sale` is `/stock`): its tasks, the agreed screens it changes, its risks and threats. A page too
   many costs some words, a page too few costs a rule.
 - **Not sure: the whole spec.** So it is when a name of a screen entry has no page in it (a popup), when the plan proves a point of the screens, changes
   an agreed screen or a file such as `.css` or `.tsx` and names no screen, and when a page has no heading. The planner is told to write the page into each name.

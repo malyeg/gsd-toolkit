@@ -3,9 +3,11 @@
 // `## Page: /path` starts a page, the next `#` or `##` heading of another kind ends it; all else is shared. A spec
 // with no such heading is left as it is. gsdt-ui pages writes the files; flow-next and the guard ask uiPagesProblem.
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { layoutPagesOf } from './accept.ts';
 import { isDir, isFile, lf, phaseFileNames } from './common.ts';
 import { domainHash } from './domain.ts';
+import { planProgress } from './roadmap.ts';
 
 export type CutFile = { name: string; text: string };
 export type PageCut = { /** shared.md first */ files: CutFile[]; pages: { path: string; name: string }[] };
@@ -13,19 +15,20 @@ export type PageCut = { /** shared.md first */ files: CutFile[]; pages: { path: 
 /** `/groups/` and `/groups` are one page */
 const key = (page: string): string => (page.length > 1 ? page.replace(/\/+$/, '') || '/' : page);
 
-/** The page each line of the spec belongs to ('' = shared). A heading inside a code fence is text. */
+/** The page each line of the spec belongs to ('' = shared). A heading inside a code fence or a comment is text. */
 function owners(lines: string[]): { of: string[]; titles: Map<string, string> } {
   const of: string[] = [], titles = new Map<string, string>();
-  let fence = '', page = '';
+  let fence = '', page = '', comment = false;
   for (const line of lines) {
     const l = line.replace(/^\uFEFF/, '').replace(/\r?\n$/, '');
     const f = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
-    if (fence !== '') {
+    if (comment || (fence === '' && /^ {0,3}<!--/.test(l))) comment = !l.includes('-->');
+    else if (fence !== '') {
       if (f && f[1]![0] === fence[0] && f[1]!.length >= fence.length && f[2]!.trim() === '') fence = '';
     } else if (f && !(f[1]![0] === '`' && f[2]!.includes('`'))) fence = f[1]!;
-    else if (/^##?(\s|$)/.test(l)) {
+    else if (/^ {0,3}##?(\s|$)/.test(l)) {
       // the first word is the path; a title may follow it
-      const path = /^## +Page: *`?(\/[^\s`]*?)[,;:]?`?(\s|$)/.exec(l)?.[1];
+      const path = /^ {0,3}## +Page: *`?(\/[^\s`]*?)[,;:]?`?(\s|$)/.exec(l)?.[1];
       page = path === undefined ? '' : key(path);
       if (path !== undefined && !titles.has(page)) titles.set(page, path);
     }
@@ -34,12 +37,15 @@ function owners(lines: string[]): { of: string[]; titles: Map<string, string> } 
   return { of, titles };
 }
 
-/** `page-<path>.md`; paths that would share a name get a mark of their own path each */
+/** `page-<path>.md`; paths that would share a name get a mark of their own path each. A mark that is itself the name of another page: then all get one. */
 function names(pages: string[]): Map<string, string> {
   const slug = (p: string): string => p === '/' ? 'home' : p.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'path';
   const times = new Map<string, number>();
   for (const p of pages) times.set(slug(p), (times.get(slug(p)) ?? 0) + 1);
-  return new Map(pages.map((p) => [p, `page-${slug(p)}${times.get(slug(p))! > 1 ? `-${domainHash(p).slice(0, 6)}` : ''}.md`]));
+  for (let n = 6, all = false; ; n += all ? 2 : 0, all = true) {
+    const got = new Map(pages.map((p) => [p, `page-${slug(p)}${all || times.get(slug(p))! > 1 ? `-${domainHash(p).slice(0, n)}` : ''}.md`]));
+    if (new Set(got.values()).size === pages.length) return got;
+  }
 }
 
 const HEAD = /^<!-- gsdt-ui pages: spec [0-9a-f]{64} part ([0-9a-f]{64}) -->\n/;
@@ -147,7 +153,8 @@ export function uiPagesProblem(pd: string, p: string): PagesProblem | null {
   const cut = spec === null ? null : cutSpec(spec, p);
   if (cut === null) return null;
   const phase = phaseFileNames(pd);
-  if (phase.some((n) => /-SUMMARY\.md$/i.test(n))) return null;
+  const plans = phase.filter((n) => n.startsWith(`${p}-`) && n.endsWith('-PLAN.md')).sort();
+  if (planProgress(phase).done > 0) return null;
   const layout = `${pd}/${p}-LAYOUT.md`;
   const missing = isFile(layout) ? uiPageRefs(spec!, p, layoutPagesOf(layout))!.missing : [];
   if (missing.length > 0) {
@@ -159,9 +166,10 @@ export function uiPagesProblem(pd: string, p: string): PagesProblem | null {
     return { kind: 'cut', why: `the files of ${p}-ui/ are missing or older than ${p}-UI-SPEC.md (${cut.files.map((f) => f.name).join(', ')})` };
   }
   const have = new Set(cut.files.map((f) => f.name));
-  const named = new RegExp(`(?<![\\w.-])${p.replace(/\./g, '\\.')}-ui/([\\w.-]*\\.md)`, 'g');
-  for (const plan of phase.filter((n) => n.startsWith(`${p}-`) && n.endsWith('-PLAN.md')).sort()) {
-    const gone = [...(read(`${pd}/${plan}`) ?? '').matchAll(named)].filter((m) => !have.has(m[1]!)).map((m) => `${p}-ui/${m[1]}`);
+  // a file of that name in the folder of another phase is not this one
+  const named = new RegExp(`(?:([\\w./-]*phases/([\\w.-]+)/)|(?<![\\w.-]))${p.replace(/\./g, '\\.')}-ui/([\\w.-]*\\.md)`, 'g'), here = path.basename(pd);
+  for (const plan of plans) {
+    const gone = [...(read(`${pd}/${plan}`) ?? '').matchAll(named)].filter((m) => !have.has(m[3]!) || (m[2] ?? here) !== here).map((m) => `${(m[2] ?? here) === here ? '' : m[1]}${p}-ui/${m[3]}`);
     if (gone.length > 0) return { kind: 'plan', why: `${plan} names ${[...new Set(gone)].join(', ')}, which is not a file of the spec's pages (${[...have].join(', ')})` };
   }
   return null;

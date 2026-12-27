@@ -1477,6 +1477,9 @@ test('renderPlans: which page files a plan names, and when only the whole UI-SPE
     ['it proves a point of another page', { hard: [screen()], proves: [...task().proves, proof({ ids: ['UI#2'] })] }, ['shared', 'prices', 'stock']],
     ['it proves a walk over another page', { hard: [screen()], proves: [...task().proves, proof({ ids: ['T2'] })] }, ['shared', 'prices', 'stock']],
     ['its words speak of another page', { hard: [screen()], action: `${task().action} The link goes to /sales.` }, ['shared', 'prices', 'sales']],
+    ['a query and a fragment', { hard: [screen()], action: `${task().action} It opens /stock?tab=sale and /sales#new.` }, ['shared', 'prices', 'stock', 'sales']],
+    ['a change of the agreed screens on another page', { hard: [screen()] }, ['shared', 'prices', 'stock'], { screen_changes: [change({ was: 'The badge on /stock is grey' })] }],
+    ['a risk it handles on another page', { hard: [screen()] }, ['shared', 'prices', 'stock'], { risks: [{ ...(good().risks as Any)[0], finding: 'the list on /stock shows it too', task: '1.1', dismissed: '' }] }],
     ['a screen with no page', { hard: [screen({ names: ['the export popup'] })] }, null],
     ['one of two names has no page', { hard: [screen({ names: ['/prices', 'the export popup'] })] }, null],
     ['a name that only looks like a page', { hard: [screen({ names: ['/prices-old'] })] }, null],
@@ -1488,6 +1491,12 @@ test('renderPlans: which page files a plan names, and when only the whole UI-SPE
     const got = uiGiven(text(t, o));
     assert.deepEqual(got, want === null ? ['02-UI-SPEC.md'] : want.map((x) => `02-ui/${x === 'shared' ? x : `page-${x}`}.md`), why);
   }
+  // the first page of all, and a walk that starts at a query
+  const homeSpec = '# s\n## Page: /\nhome\n## Page: /stock\nstock\n', walks = '### T1: Open it\nstart: /\n\n### T2: Count\nstart: /stock?tab=sale\n';
+  const home = uiCutOf({ text: homeSpec, P: '02', dir: '.planning/phases/02-discounts', pages: ['/', '/stock'], layout: walks, items: all });
+  assert.deepEqual([home!.of.get('T1'), home!.of.get('T2')], [['/'], ['/stock']]);
+  for (const x of ['/', 'the popup on /']) assert.deepEqual(uiGiven(text({ hard: [screen({ names: [x] })] }, {}, home)), ['02-ui/shared.md', '02-ui/page-home.md'], x);
+  assert.deepEqual(uiGiven(text({ hard: [screen({ names: ['/stock'] })], action: `${task().action} A row shows yes / no.` }, {}, home)), ['02-ui/shared.md', '02-ui/page-stock.md'], 'a slash between two words is no page');
   // the same in read_first, and nothing at all for a spec with no page heading
   const spec = '.planning/phases/02-discounts/02-UI-SPEC.md', first = (x: string): string => /<read_first>(.*)<\/read_first>/.exec(x)![1]!;
   assert.doesNotMatch(first(text({ hard: [screen()], read_first: [spec] })), /UI-SPEC/);
