@@ -22,6 +22,7 @@
 //    owned blocks) are returned byte for byte, trailing newline included.
 //  - Everything that runs a program uses argv arrays (spawnSync), never a
 //    shell string.
+import { createHash } from 'node:crypto';
 import {
   accessSync,
   appendFileSync,
@@ -546,9 +547,37 @@ export function reviewReplanned(checkout: string, pd: string, p: string): boolea
 
 /** The heading under which gsdt-plan leaves what its last look still found wrong. */
 export const PLAN_OPEN = '## Open: not ready to build';
+/** the part of a plan that says what it changes in the agreed screens; gsdt-ui agree keeps its hash */
+export const SCREEN_CHANGES = '## Changes to the agreed screens';
+/** <P>-UI-NO.md: each no to what the plans change in the agreed screens, for the planner. `plans` = the texts of the plans it is about,
+    `changes` = what was refused in them (uiPlanChangesDigest). Written by `gsdt-ui agree --no` and `--review-no` only. */
+export const SCREENS_NO = 'UI-NO.md';
+export type ScreensNo = { by: string; plans: string; changes: string; items: { id: string; text: string }[] };
+export function screensNo(pd: string, p: string): ScreensNo[] {
+  const file = `${pd}/${p}-${SCREENS_NO}`;
+  if (!isFile(file)) return [];
+  return lf(readFileSync(file, 'utf8')).split(/^## /m).slice(1).map((part) => {
+    const key = (k: string): string => new RegExp(`^${k}: *(.*)$`, 'm').exec(part)?.[1]?.trim() ?? '';
+    return { by: key('by'), plans: key('plans'), changes: key('changes'), items: [...part.matchAll(/^- (F\d+): (.+)$/gm)].map((m) => ({ id: m[1] as string, text: m[2] as string })) };
+  });
+}
+export const isPlan = (p: string, name: string): boolean => new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`).test(name);
+/** the texts of all plans of the phase as one hash */
+export function plansHash(pd: string, p: string): string {
+  return createHash('sha256').update(JSON.stringify(phaseFileNames(pd).filter((n) => isPlan(p, n)).sort().map((n) => [n, lf(readFileSync(`${pd}/${n}`, 'utf8'))]))).digest('hex');
+}
+/** The newest no, as long as the plans are the ones it is about and nobody said yes to the same change since. Any other plan settles it:
+    what that one still changes is asked about anew (uiAgree), so nothing is built on it and no replan goes round in a circle. */
+export function openNo(pd: string, p: string): { file: string; id: string; text: string }[] {
+  const last = screensNo(pd, p).at(-1), agreed = `${pd}/${p}-UI-AGREED.md`;
+  if (last === undefined || last.plans !== plansHash(pd, p)) return [];
+  if (last.changes !== '' && isFile(agreed) && lf(readFileSync(agreed, 'utf8')).split('\n').includes(`changes: ${last.changes}`)) return [];
+  return last.items.map((x) => ({ file: `${p}-${SCREENS_NO}`, ...x }));
+}
+
 /**
  * THE answer to "is a plan of this phase written, but not ready to build": the serious faults that gsdt-plan's last
- * look left open, as the plan files say them. The `replan` step stays open until they are gone (gsdt-flow-next, the
+ * look left open, as the plan files say them, and a no to the screens that the plan changes (openNo). The `replan` step stays open until they are gone (gsdt-flow-next, the
  * guard's flow = strict, gsdt-plan --replan). Once a plan ran nothing here counts.
  */
 export function planOpen(pd: string, p: string): { file: string; id: string; text: string }[] {
@@ -566,7 +595,7 @@ export function planOpen(pd: string, p: string): { file: string; id: string; tex
       const m = on ? /^- (F\d+): (.+)$/.exec(l) : null;
       return m ? [{ file, id: m[1] as string, text: m[2] as string }] : [];
     });
-  });
+  }).concat(all.length === 0 ? [] : openNo(pd, p));
 }
 
 /**

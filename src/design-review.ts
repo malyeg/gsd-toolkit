@@ -56,7 +56,7 @@ export const settledText = (s: string): boolean => {
   return outsideText(s) || (m !== null && meaningful(m[1]!.trim(), 1) && meaningful(m[2]!.trim()));
 };
 const minor = (severity: string): boolean => severity === 'low' || severity === 'suggestion';
-const cellsOf = (row: string): string[] => row.split('|').map(s => s.trim());
+export const cellsOf = (row: string): string[] => row.split('|').map(s => s.trim());
 /** a finding that still blocks: open at medium or worse, or a critical one put off */
 export const openRow = (row: string): boolean => {
   const c = cellsOf(row);
@@ -163,6 +163,8 @@ function storedRecord(lines: string[], pre: boolean, inputs: string): Entry[] | 
 const entryKey = (e: Entry): string => e.label === 'sketch' && isPair(e.value) ? 'sketch\0' + e.value[0] : e.label;
 
 /** the phase's plans and how many of them are built. From the first one on, DESIGN.md changes because the plans say so */
+/** a plan of the phase waits for its build: what it changes in the screens can still be refused, also when others are built */
+export const plansWait = (dir: string, p: string): boolean => { const b = builtPlans(dir, p); return b.done < b.total; };
 export function builtPlans(dir: string, p: string): { done: number; total: number } {
   let names: string[] = [];
   try {

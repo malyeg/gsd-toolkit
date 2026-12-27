@@ -82,6 +82,7 @@ export const PHASE_FILES: PhaseFile[] = [
   file('FILM-RESULT', 'what the film run did', 'film'),
   file('PROOF', 'the proofs of the phase', ''),
   file('LEARNINGS', 'lessons for later phases', ''),
+  file('MEMORY', 'facts worth keeping, for gsdt-memory (docs/memory.md)', ''),
   file('deferred-items', 'what was left out', 'verify-work'),
 ];
 

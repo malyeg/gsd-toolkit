@@ -3,7 +3,7 @@
 // Run: node --test tests/ts/p4-ui.test.ts
 // Regenerate with UPDATE_GOLDEN=1 (from the new code only); review a regenerated golden by diff.
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { golden, test } from './golden.ts';
@@ -1301,4 +1301,33 @@ test('a big look: what stays in it', () => {
   assert.equal(got.moved, 0);
   assert.match(got.why, /commit/);
   assert.equal(readFileSync(mine.side, 'utf8'), 'my note\n');
+});
+
+test('a big look: written again after the split (new pictures), it counts only its own lines, and splits again', () => {
+  const { r, pd, look, side } = bigLook();
+  const first = readFileSync(look, 'utf8');
+  assert.equal(splitLook(r, look).moved, 20);
+  commitAll(r, 'split');
+  // the next round: a whole new look, one line of it bad; the old side file still lies there
+  const next = first.replaceAll('stand clear of each other', 'are easy to read now').replace('- R7: ok — R7 of /cart:', '- R7: bad — R7 of /cart:');
+  write(look, next);
+  const before = said(r, pd) as { state: string; answers: string[] };
+  assert.equal(before.state, 'bad');
+  assert.equal(before.answers.length, 21, 'nothing is taken from the old side file');
+  assert.equal(splitLook(r, look).moved, 19);
+  assert.deepEqual(said(r, pd), before);
+  assert.match(readFileSync(look, 'utf8'), /^ok-lines: 19$/m);
+  assert.equal(/stand clear of each other/.test(readFileSync(side, 'utf8')), false, 'the side file holds this round only');
+  // a line still open is not complete, with the side file of the round before or without
+  write(look, first.replace(/^- R1: ok — R1 of \/:.*$/m, '- R1:'));
+  assert.equal(U.uiLookState(r, pd, '05'), 'open');
+});
+
+test('what a plan changes in the agreed screens: the screen counts, only the number of the task does not', () => {
+  const d = mkdtempSync(path.join(tmpdir(), 'changes-'));
+  const of = (table: string): string => { writeFileSync(path.join(d, '01-01-PLAN.md'), `---\nui_deviation_from: ${'a'.repeat(64)}\n---\n\n## Changes to the agreed screens\n\n${table}\n`); return U.uiPlanChangesDigest(d, '01'); };
+  assert.notEqual(of('| Screen | Agreed | This plan |\n|---|---|---|\n| Profile | at once | asks |'), of('| Screen | Agreed | This plan |\n|---|---|---|\n| Billing | at once | asks |'));
+  assert.equal(of('| Task | Agreed | This plan |\n|---|---|---|\n| 1 | at once | asks |'), of('| Task | Agreed | This plan |\n|---|---|---|\n| 2 | at once | asks |'));
+  assert.notEqual(of('| Task | Agreed | This plan |\n|---|---|---|\n| Edit Profile | at once | asks |'), of('| Task | Agreed | This plan |\n|---|---|---|\n| Edit Billing | at once | asks |'), 'words there are no number');
+  rmSync(d, { recursive: true });
 });
