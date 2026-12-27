@@ -15,7 +15,7 @@ export function levelOf(sheet: string): Leveled {
   const known: Class[] = [], why: string[] = [];
   for (const name of CLASSES) {
     // any other word about the class counts as a second line: numbered, bold, in a table, in the middle of a sentence
-    const said = new RegExp(`${name}[\\s*_\`)"']*[:|][\\s*_\`"']*(yes|no)\\b`, 'i');
+    const said = new RegExp(`${name}[^\\p{L}\\p{N}\\n]*(yes|no)\\b`, 'iu');
     const lines = above.split('\n').filter((l) => l.replace(/^[\s>*_-]+/, '').toLowerCase().startsWith(name.toLowerCase()) || said.test(l));
     const read = lines.map((l) => new RegExp(`^${name}: (yes|no) — (\\S.*?)\\s*$`).exec(l));
     if (read.some((m) => m?.[1] === 'yes')) known.push(name);

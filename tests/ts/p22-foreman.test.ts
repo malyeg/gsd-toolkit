@@ -1818,6 +1818,8 @@ test('the level: all five lines "no" with a reason are brave, and nothing else i
     assert.equal(levelOf(sheetWith([other, ...NO])).level, 'careful', other);
   }
   assert.equal(levelOf(sheetWith([...NO, 'The brief names nothing about Payments.'])).level, 'brave', 'no verdict, no line');
+  for (const other of ['1. Payments — yes — a card is charged', '1. Payments yes — a card is charged', 'Payments - no, never']) assert.equal(levelOf(sheetWith([...NO, other])).level, 'careful', other);
+  assert.equal(levelOf(sheetWith([...NO, 'The Payments page: Payments have no page yet.'])).level, 'brave', 'words between: prose');
   assert.equal(levelOf(sheetWith([], '1a')).level, 'careful', 'no lines at all');
   assert.equal(levelOf(`# x\n\n## Your answers\n\n${NO.join('\n')}\n`).level, 'careful', 'below the answers it is not the sheet of the job');
   const said = levelOf(sheetWith(NO, '1a — and this one is important to me'));
