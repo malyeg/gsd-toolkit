@@ -54,8 +54,7 @@ A phase that is too big for one run is planned in groups: Claude first splits it
 into <P>${GROUPS_SUFFIX} (2 to 8 groups, each id in exactly one), then steps 1 to 5
 run once for each group. The plans are written when all groups are planned. After a
 stop, the same command goes on with the first group that is not planned.
-Code decides by the number of ids, before any AI runs: from ${groupsFrom(8000, MAX.plans, MAX.tasks)} on at a compact
-point of 300,000. You may change <P>${GROUPS_SUFFIX} by hand and commit it.
+Code decides by the number of ids, before any AI runs: from ${groupsFrom(0, MAX.plans, MAX.tasks)} on. You may change <P>${GROUPS_SUFFIX} by hand and commit it.
 
 Usage:
   gsdt-plan <N> [options]
@@ -602,7 +601,7 @@ async function plan(a: Args): Promise<number> {
     return r;
   };
 
-  /** what to say when the first turn of a phase with many ids runs out of time */
+  /** what to say when the planner runs out of time */
   let tooLong = '';
   /** a replan of a kept plan: the file with the start that all readers share */
   let startFile = '', startDir = '', over = false;
@@ -965,6 +964,7 @@ async function plan(a: Args): Promise<number> {
         else {
           say(`${head} — ${g.ids.length} ids${a.replan ? `, ${findings.length} finding(s)` : ''}`);
           nowGroup = g.nr;
+          tooLong = `${a.replan ? '' : `split group ${g.nr} in ${P}${GROUPS_SUFFIX}, or `}--timeout <min> gives it longer`;
           const m = await make(collect(pl, a, gsd, { groups, at: i, parts, findings, leftOpen: open, apart: [...open, ...dark, ...asks] }, parts[i] ?? null));
           parts = m.parts;
           record.groups = [...((record.groups as Json[] | undefined) ?? []), { nr: g.nr, title: g.title, ids: g.ids, plans: [...m.files.keys()], answers: m.data.answers, open: m.open, ...(record.last_look === undefined ? {} : { last_look: record.last_look }), ...(record.tasks === undefined ? {} : { tasks: record.tasks }) }];
@@ -1005,10 +1005,8 @@ async function plan(a: Args): Promise<number> {
     let made: Made;
     if (groups === null) {
       const ids = whole.items.length, most = idsIn(a.minutes);
-      if (!a.replan && ids > most) {
-        tooLong = `${ids} ids are much for one run: gsdt-plan ${n} --groups plans them in parts, or --timeout <min> gives it longer`;
-        say(`  ${ids} ids: the first turn may take longer than its ${a.minutes} minutes (about ${most} ids); --groups plans them in parts`);
-      }
+      if (!a.replan && ids > 1) tooLong = `gsdt-plan ${n} --groups plans it in parts, or --timeout <min> gives it longer`;
+      if (!a.replan && ids > most) say(`  ${ids} ids: the first turn may take longer than its ${a.minutes} minutes (about ${most} ids)`);
       const m = await make(whole);
       made = { data: m.data, files: m.files, open: m.open, rounds: whole.meta.ledger === null ? '' : renderLedgerFile(m.data, whole.meta), threats: threatIds(m.data, P), groups: '' };
     } else made = await inGroups(groups);

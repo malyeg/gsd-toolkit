@@ -14,7 +14,7 @@ import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
 import { HARD, MAX, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
-import { checkGroups, groupOfFinding, groupsFrom, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
+import { checkGroups, groupLimits, groupOfFinding, groupsFrom, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { cli as gsdCli, planOpen, wordCount } from '../../src/common.ts';
 
@@ -2157,8 +2157,10 @@ test('checkGroups: each id in exactly one group, only earlier ones used, every p
 });
 
 test('groupsFrom: when a phase needs groups, from the saved plans', () => {
-  assert.equal(groupsFrom(8000, MAX.plans, MAX.tasks), 427);
-  assert.equal(groupsFrom(0, MAX.plans, MAX.tasks), 540, 'no limit of words known: the tasks count');
+  assert.deepEqual(groupLimits(8000, MAX.plans, MAX.tasks), { words: 427, time: 150, tasks: 540 });
+  assert.equal(groupsFrom(8000, MAX.plans, MAX.tasks), 150, 'the lowest one decides: time');
+  assert.equal(groupsFrom(0, MAX.plans, MAX.tasks), 150, 'no limit of words known');
+  assert.equal(groupsFrom(2000, MAX.plans, MAX.tasks), 107, 'plans that must be small: words');
   assert.equal(idsIn(20), 180);
 });
 
@@ -2327,17 +2329,31 @@ test('checkPlan: a group answers the hard cases of its own pages itself, also wh
   assert.match(uiProblems(two, group(['/prices'])), /page \/prices of the layout is in no screen entry of hard in this group/);
 });
 
-test('gsdt-plan: code decides on groups by the number of ids; below it the ask is the same as ever', () => {
-  const many = (n: number): string[] => Array.from({ length: n - 9 }, (_x, i) => `EX-${i + 3}`);
-  const w = wide(many(427)), r = w.run(['2'], [{ out: { groups: [] } }], AT());
-  assert.match(r.out, /splits the phase into groups/);
-  assert.equal(r.calls.length > 0 && r.calls[0].stdin.includes('too big to be planned in one go'), true);
-  const x = wide(many(200)), q = x.run(['2', '--timeout', '0.05'], [{ sleep: 60_000 }], AT());
-  assert.doesNotMatch(q.out, /splits the phase/);
+const many = (n: number): string[] => Array.from({ length: n - 9 }, (_x, i) => `EX-${i + 3}`);
+test('gsdt-plan: 149 ids are one run with the same ask as ever, 150 are groups; a flag goes the other way', () => {
+  const one = wide(many(149)), a = one.run(['2'], [{ out: good() }], AT());
+  assert.match(a.out, /149 ids to prove/);
+  assert.doesNotMatch(a.out, /groups/, 'nothing new is said');
+  assert.match(a.calls[0].stdin, /^Plan phase 2/m);
+  assert.equal(one.run(['2', '--no-groups'], [{ out: good() }], AT()).calls[0].stdin, a.calls[0].stdin, 'byte for byte');
+  assert.doesNotMatch(a.calls[0].stdin, /in groups|other groups/);
+  assert.match(one.run(['2', '--groups'], [{ out: { groups: [] } }], AT()).calls[0].stdin, /too big to be planned in one go/);
+  const two = wide(many(150)), b = two.run(['2'], [{ out: { groups: [] } }], AT());
+  assert.match(b.out, /splits the phase into groups/);
+  assert.match(b.calls[0].stdin, /too big to be planned in one go/);
+  // more time for one run does not move the start: who asks beforehand (the foreman) knows no --timeout
+  assert.match(two.run(['2', '--timeout', '60'], [{ out: { groups: [] } }], AT()).out, /splits the phase into groups/);
+  assert.doesNotMatch(two.run(['2', '--no-groups', '--timeout', '60'], [{ out: good() }], AT()).out, /splits the phase/);
+});
+
+test('gsdt-plan: a first plan that runs out of time names --groups; a group that does names its own way on', () => {
+  const w = world(), r = w.run(['2', '--timeout', '0.05'], [{ sleep: 60_000 }]);
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /no plan for phase 2[^\n]*gsdt-plan 2 --groups plans it in parts, or --timeout <min>/);
+  const x = wide(), q = x.run(['2', '--groups', '--timeout', '0.1'], [split4(), { sleep: 60_000 }]);
   assert.equal(q.rc, 1);
-  assert.match(q.err, /200 ids are much for one run: gsdt-plan 2 --groups/);
-  const y = wide(many(427)), z = y.run(['2', '--no-groups'], [{ out: good() }, { out: good() }, { out: good() }], AT());
-  assert.doesNotMatch(z.out, /splits the phase/);
+  assert.doesNotMatch(q.err, /--groups/);
+  assert.match(q.err, /split group 1 in 02-GROUPS\.md, or --timeout <min>/);
 });
 
 /** four groups planned, and a review by group */

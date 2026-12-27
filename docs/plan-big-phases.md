@@ -139,17 +139,23 @@ the 37 saved plans (22 to 58 ids each):
 | Words of plan for each id | 104 | **169** | 314 |
 | Ids that one task proves | 7.5 | **15** | 28.5 |
 
-- One run holds 9 plans of 8,000 words, 72,000 words. By the middle that is **427 ids**. The 36 tasks of a run are full
-  at 540. So: **from 427 ids on, groups** at a compact point of 300,000; from 540 where no limit of words is known.
-- By the worst saved plan a run can be full from 230 ids on. From there to 426 it is not sure: the phase goes the way of
-  today, and a plan refused for its number of plans names `gsdt-plan <N> --groups`.
+**From 150 ids on, groups.** Three things can fill one run, and the lowest limit decides:
+
+| Limit | From | How it is counted |
+|---|---|---|
+| **Time** | **150 ids** | The first turn took about 134 seconds and 5.9 more for each id, so the 20 minutes of one AI run are over at about 180. That line is drawn from phases of 58 ids at most, so some room is left. |
+| Words | 427 ids | 9 plans of 8,000 words (compact point 300,000), 169 words for each id. At 260,000 it is 320. |
+| Tasks | 540 ids | 36 tasks, 15 ids each. By the worst saved plan 270. |
+
+- **Time decides today, always.** Words would decide only with a limit under 2,817 words for a plan, and under 6,000 there is no limit
+  (see step 1). The code compares all three all the same.
+- **No grey zone is left.** By the worst saved plan the words are full at 230 ids and the tasks at 270, both over 150. A phase below 150
+  whose plan still has more than 9 plans is refused, and the message names `gsdt-plan <N> --groups`.
 - Below, nothing is different: the same ask, the same runs, the same files.
 - `--groups` and `--no-groups` force it. A `<P>-GROUPS.md` that is there always means groups. No ids to count: one run.
-- **Open: time is the nearer wall.** The first turn took about 134 seconds and 5.9 more for each id, so the 20 minutes
-  of one AI run are over at about **180 ids**. That is a line drawn from phases of 58 ids at most, not a measurement. Such
-  a phase gets one line before the run, and a run that runs out of time names `--groups` and `--timeout`. A start of
-  groups at 180 would be nearer to what one run really does. The owner's choice.
-- The trial's phase of about 100 promises fits one run by these numbers (3 to 4 plans). To try groups there, use `--groups`.
+- **`--timeout` does not move the start.** Who asks before the plan, such as the foreman, does not know the flag. More time and one run:
+  `--no-groups --timeout 60`. Such a run says first that the time may not be enough.
+- A first plan that runs out of time names `--groups` and `--timeout`, whatever its size.
 
 **The groups file.** `<P>-GROUPS.md` has for each group what it delivers, what it uses, its pages, its ids, what it
 creates, and its plan files. It is written and committed right after the first turn. A person may change it: the same

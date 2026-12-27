@@ -24,13 +24,16 @@ export const GROUP_MAX = { least: 2, most: 8 };
 /**
  * From the 37 saved plans of gsdt-plan (22 to 58 ids each): the middle words of plan for one id (they go from 104 to
  * 314), the middle number of ids that one task proves (7.5 to 28.5), and what the first turn took (134 s and 5.9 s for
- * each id), so that 20 minutes are over at about 180 ids.
+ * each id), so that the 20 minutes of one AI run are over at about 180 ids.
  */
 const SEEN = { words: 169, ids: 15, start: 134, each: 5.9 };
-/** From this many ids on the phase does not fit one run, by the middle of the saved plans: more words than `plans` full plans hold (`words` each, 0 = no limit known), or more tasks. */
-export function groupsFrom(words: number, plans: number, tasks: number): number {
-  return Math.ceil(Math.min(words > 0 ? (plans * words) / SEEN.words : Infinity, plans * tasks * SEEN.ids));
-}
+/** The 180 is a line drawn far past what was measured: some room is left. It stays, whatever --timeout says. */
+const IN_TIME = 150;
+/** What fills one run, each in ids: the words of `plans` full plans (`words` each, 0 = no limit known), its time, its tasks. */
+export const groupLimits = (words: number, plans: number, tasks: number): { words: number; time: number; tasks: number } =>
+  ({ words: words > 0 ? Math.ceil((plans * words) / SEEN.words) : Infinity, time: IN_TIME, tasks: plans * tasks * SEEN.ids });
+/** From this many ids on a phase is planned in groups: the lowest limit decides. */
+export const groupsFrom = (words: number, plans: number, tasks: number): number => Math.min(...Object.values(groupLimits(words, plans, tasks)));
 /** the ids whose first turn takes about this long */
 export const idsIn = (minutes: number): number => Math.max(0, Math.floor((minutes * 60 - SEEN.start) / SEEN.each));
 
