@@ -227,17 +227,21 @@ One read gives about 100 KB at most, so a bigger spec can only be searched.
 
 **As built** (`src/ui-pages.ts`, `gsdt-ui pages <N>`, the `ui-pages` step):
 - `## Page: /path` (a title may follow the path) starts a page; the next `#` or `##` heading of another kind ends it. Up to three spaces
-  may stand before a heading, as in Markdown. Headings in code fences and in comments are text.
-  `/a` and `/a/` are one page; two headings of one page go into one file. File names: `page-<path>.md`, `/` is `page-home.md`; two paths with one name
-  get a short mark of their own each.
-- Line 1 of a file holds the hash of the spec and of the file's own text, so a cut is told from a file that a person changed. Changed and committed:
-  written over, with a ⚠ line before the first write. Changed and not committed, or a folder in the place of a file: nothing at all is written. An untouched copy of a page that is gone is removed.
+  may stand before a heading, as in Markdown. A heading in a code fence, a comment, a list item or a quote is text. What is open in a list item or
+  a quote ends with it, also as in Markdown.
+- `/a` and `/a/` are one page; two headings of one page go into one file. The file name comes from the path of its page alone, so another page never
+  renames it: `/a/b` is `page-a-b.md`, `/` is `page-home.md`. A path with anything but a-z, 0-9 and `/`, one over 60 letters, and `/home` get a dot and
+  a part of their hash: `/a-b` is `page-a-b.590bb8.md`. Two that meet all the same: the command stops and names both.
+- Line 1 of a file holds the hash of the spec and of the file's own text, so a cut is told from a file that a person changed. A file is written over
+  only when it is exactly as a cut wrote it, or committed as it stands (then with a ⚠ line before the first write). All else, a merge conflict and a
+  folder in the place of a file too: nothing at all is written. An untouched copy of a page that is gone is removed.
 - The step `ui-pages` stands after `ui-phase`, so the files are there before the yes and before the planner. A plan that names a missing page file
   is held later, after the review and the replan, so that they can mend it. `uiPagesProblem` is the one answer; the guard
-  asks it only with `flow = strict`. A plan that names the file in the folder of another phase names a missing one. After the SUMMARY of one
-  of the phase's plans nothing stops (a summary of no plan does not count); `execute` says when the files are older than the spec.
-- `gsdt-doctor`, the finish and the merge driver need nothing: they read files of the phase folder, not folders. After a merge conflict in a page file,
-  `gsdt-ui pages` writes it again, as long as it holds only git's marks and lines of the two sides. Resolved by hand and not committed, it is kept.
+  asks it only with `flow = strict`. A path in a plan is made plain first (`./`, `../`, `//`), and
+  the folder before `<P>-ui/`, if it names one, is the one of this phase. After the SUMMARY of a plan of this phase nothing stops; `execute` says when the files are older than the spec.
+- `gsdt-doctor`, the finish and the merge driver need nothing: they read files of the phase folder, not folders. When two sides cut the files
+  again, each file is in conflict (line 1 differs). `gsdt-ui pages` guesses nothing about it. It says the way out: solve the spec, then
+  `git checkout --ours -- <files>`, then `gsdt-ui pages <N>`.
 - Line ends are no change: a spec that git gives CRLF needs no new cut.
 - Tried on 12 different saved UI-SPECs of the made-up project (22 to 37 KB): as they are, no output changes. With page headings put in by a script on
   copies, the parts add up to the spec each time. None has two real pages, so shared plus one page is nearly the whole spec there: the gain was not measured.
@@ -245,7 +249,8 @@ One read gives about 100 KB at most, so a bigger spec can only be searched.
 **The planner** (`gsdt-plan`; `uiCutOf` and `uiReads` in `src/planner.ts`):
 - Each plan names in its `<context>`, and in `read_first`, `<P>-ui/shared.md` and the files of its pages, in place of the whole spec.
 - Its pages are the ones its screen entries in `hard` name; with those of each `UI#n` and walk it proves, and those that any text of the plan
-  speaks of (`/stock?tab=sale` is `/stock`): its tasks, the agreed screens it changes, its risks and threats. A page too
+  speaks of: its tasks, the agreed screens it changes, its risks and threats. The longest address wins: `/stock?tab=sale` is the page of that very
+  address, or else `/stock`. A `/` that stands alone is the first page. A page too
   many costs some words, a page too few costs a rule.
 - **Not sure: the whole spec.** So it is when a name of a screen entry has no page in it (a popup), when the plan proves a point of the screens, changes
   an agreed screen or a file such as `.css` or `.tsx` and names no screen, and when a page has no heading. The planner is told to write the page into each name.

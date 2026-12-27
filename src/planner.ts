@@ -876,10 +876,12 @@ function namesPage(name: string, page: string): boolean {
   const p = page.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(^|[\\s"'\`(])${p === '' ? '/' : `${p}/?`}($|[\\s"'\`),;:]|\\.(\\s|$))`).test(name);
 }
-/** Does this text speak of the page, also with a query or a fragment (`/stock?tab=sale`)? A lone "/" is one only by itself, in quotes, or after "page" or a colon. */
-function speaksOf(text: string, page: string): boolean {
-  const t = text.replace(/(\/[^\s"'`(),;?#]*)[?#][^\s"'`),;]*/g, '$1');
-  return page === '/' ? /(\bpage |:\s*|^\s*|["'`(])\/(["'`),.;:\s]|$)/im.test(t) : namesPage(t, page);
+/** The pages this text speaks of. The longest address wins: `/stock?tab=sale` is the page of that very address, or else `/stock`.
+ *  A "/" that stands alone is the first page: a page too many costs some words, a page too few costs a rule. */
+function pagesIn(text: string, pages: string[]): string[] {
+  const key = (x: string): string => x.replace(/(?<=.)\/+$/, ''), one = pages.map(key).sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + (x === '/' ? '' : '\\/?'));
+  const said = new Set([...text.replace(/https?:\/\/[^/\s"'`)]+/g, ' ').matchAll(new RegExp(`(?<![\\p{L}\\p{N}_./<-])(${one.join('|')})(?![\\p{L}\\p{N}_/%~@$=+-]|[.:[{*][\\p{L}\\p{N}_])`, 'gu'))].map((m) => key(m[1]!)));
+  return pages.filter((g) => said.has(key(g)));
 }
 /** every text in it, however deep */
 const textsIn = (x: unknown): string[] => (typeof x === 'string' ? [x] : x !== null && typeof x === 'object' ? Object.values(x).flatMap(textsIn) : []);
@@ -897,7 +899,7 @@ export function uiCutOf(o: { text: string; P: string; /** the phase folder, as t
   const walks = new Map(lf(o.layout).split(/^(?=#{1,3}\s)/m).map((t) => [/^###\s+(T\d+)\s*:/.exec(t)?.[1] ?? '', t] as const));
   return {
     spec: `${o.dir}/${o.P}-UI-SPEC.md`, pages,
-    of: new Map(o.items.map((i) => [i.id, i.kind === 'screen' ? points.filter((x) => x.texts.includes(i.text)).map((x) => x.path) : i.kind === 'walk' ? pages.filter((g) => speaksOf(walks.get(i.id) ?? '', g)) : []])),
+    of: new Map(o.items.map((i) => [i.id, i.kind === 'screen' ? points.filter((x) => x.texts.includes(i.text)).map((x) => x.path) : i.kind === 'walk' ? pagesIn(walks.get(i.id) ?? '', pages) : []])),
     files: (ps) => { const r = uiPageRefs(o.text, o.P, ps); return r === null || r.missing.length > 0 ? null : r.files.map((f) => `${o.dir}/${f}`); },
   };
 }
@@ -910,13 +912,14 @@ const LOOKS = /\.(tsx|jsx|vue|svelte|astro|html?|css|s[ac]ss|less|ejs|hbs|erb|tw
  */
 function uiReads(d: PlanData, p: OnePlan, items: Item[], ui: UiCut): string[] | null {
   const names = p.tasks.flatMap((t) => t.hard.filter((h) => h.kind === 'screen').flatMap((h) => h.names));
-  if (names.some((x) => !ui.pages.some((g) => namesPage(x, g)))) return null;
+  if (names.some((x) => pagesIn(x, ui.pages).length === 0)) return null;
   const proven = items.filter((i) => p.tasks.some((t) => t.proves.some((q) => q.ids.includes(i.id))));
   const shows = proven.some((i) => i.kind === 'screen' || i.kind === 'walk') || (d.screen_changes ?? []).some((x) => planOf(d, x.task) === p.id) || p.tasks.some((t) => t.files.some((f) => LOOKS.test(f.path) && !TESTS.test(f.path)));
   if (names.length === 0 && shows) return null;
-  const own = <T extends { task: string }>(xs: T[]): T[] => xs.filter((x) => x.task !== '' && planOf(d, x.task) === p.id);
-  const words = textsIn([p, own(d.screen_changes ?? []), own(d.risks), own(d.threats), proven.map((i) => i.text)]);
-  return ui.files(ui.pages.filter((g) => names.some((x) => namesPage(x, g)) || proven.some((i) => ui.of.get(i.id)?.includes(g)) || words.some((x) => speaksOf(x, g))));
+  const its = <T extends { task: string }>(xs: T[]): T[] => xs.filter((x) => x.task !== '' && planOf(d, x.task) === p.id);
+  const words = textsIn([p, its(d.screen_changes ?? []), its(d.risks), its(d.threats), proven.map((i) => i.text)]);
+  const own = new Set([...pagesIn(words.join('\n'), ui.pages), ...proven.flatMap((i) => ui.of.get(i.id) ?? [])]);
+  return ui.files(ui.pages.filter((g) => own.has(g)));
 }
 /** All that a finding about this task could change. */
 const print = (d: PlanData, id: string): string => JSON.stringify([d.plans.flatMap((p) => p.tasks).find((t) => t.id === id) ?? null, d.risks.filter((r) => r.task === id), d.threats.filter((t) => t.task === id)]);

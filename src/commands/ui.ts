@@ -993,27 +993,25 @@ function run(argv: string[]): number {
       return 0;
     }
     if (!Buffer.from(joinCut(cut.files) ?? '', 'utf8').equals(readFileSync(SPEC_MD))) die(`the parts of ${rel(SPEC_MD)} do not add up to it (is it UTF-8 text?): nothing is written`);
+    const twins = cut.pages.filter((x) => cut.pages.some((y) => y !== x && y.name === x.name)).map((x) => x.path);
+    if (twins.length > 0) die(`the pages ${twins.join(' and ')} would have one file name: nothing is written. Write the path of one of them another way`);
     for (const x of [dir, ...cut.files.map((f) => `${dir}/${f.name}`)]) {
       const at = lstatSync(x, { throwIfNoEntry: false });
       if (at?.isSymbolicLink()) die(`${rel(x)} is a symbolic link: nothing is written`);
       if (at !== undefined && !(x === dir ? at.isDirectory() : at.isFile())) die(`${rel(x)} is in the way, it is no ${x === dir ? 'folder' : 'file'}: nothing is written`);
       if (gitIgnored(repoDir, x)) die(`${rel(x)} is git-ignored: it would be lost with the worktree`);
     }
-    /** a conflict as git left it: only its marks and lines of the sides, which stand in commits. Resolved by hand it may hold new words. */
-    const asGitLeft = (file: string, text: string): boolean => {
-      const sides = new Set([1, 2, 3].flatMap((n) => lf(git(repoDir, ['show', `:${n}:${rel(file)}`]).stdout).split('\n')));
-      return /^<{7} /m.test(text) && lf(text).split('\n').every((l) => /^(<{7}|\|{7}|={7}|>{7})( |$)/.test(l) || sides.has(l));
-    };
-    const write: CutFile[] = [], mine: string[] = [], over: string[] = [];
+    const write: CutFile[] = [], mine: string[] = [], open: string[] = [], over: string[] = [];
     for (const f of cut.files) {
       const file = `${dir}/${f.name}`;
       const old = isFile(file) ? readFileSync(file, 'utf8') : null;
       if (old !== null && lf(old) === lf(f.text)) continue;
       write.push(f);
       // not as any cut wrote it: a person, or a merge
-      if (old === null || isCut(old) || asGitLeft(file, old)) continue;
-      (held(file) ? over : mine).push(rel(file));
+      if (old === null || isCut(old)) continue;
+      (held(file) ? over : chomp(git(repoDir, ['ls-files', '-u', '--', file]).stdout) !== '' ? open : mine).push(rel(file));
     }
+    if (open.length > 0) die(`${open.join(', ')}: open in a git merge, so nothing is written. Solve ${rel(SPEC_MD)} first, with all that is new in it. Then: git checkout --ours -- ${open.join(' ')}   and gsdt-ui pages ${N} again`);
     if (mine.length > 0) die(`${mine.join(', ')}: changed by hand and not committed, so nothing is written. Put what is new into ${rel(SPEC_MD)}, then delete the file (or commit it) and run this again`);
     const gone = oldCuts(dir, cut);
     if (write.length === 0 && gone.length === 0) {

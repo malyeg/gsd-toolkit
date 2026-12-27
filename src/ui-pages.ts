@@ -5,9 +5,9 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { layoutPagesOf } from './accept.ts';
-import { isDir, isFile, lf, phaseFileNames } from './common.ts';
+import { isDir, isFile, isPlan, lf, phaseFileNames } from './common.ts';
 import { domainHash } from './domain.ts';
-import { planProgress } from './roadmap.ts';
+import { matchingSummaries } from './roadmap.ts';
 
 export type CutFile = { name: string; text: string };
 export type PageCut = { /** shared.md first */ files: CutFile[]; pages: { path: string; name: string }[] };
@@ -15,37 +15,40 @@ export type PageCut = { /** shared.md first */ files: CutFile[]; pages: { path: 
 /** `/groups/` and `/groups` are one page */
 const key = (page: string): string => (page.length > 1 ? page.replace(/\/+$/, '') || '/' : page);
 
-/** The page each line of the spec belongs to ('' = shared). A heading inside a code fence or a comment is text. */
+/** The page each line of the spec belongs to ('' = shared). A heading inside a code fence, a comment, a list item or a quote is
+ *  text. As in Markdown, what is open inside a list item or a quote ends with it, so only what stands outside of them is read. */
 function owners(lines: string[]): { of: string[]; titles: Map<string, string> } {
   const of: string[] = [], titles = new Map<string, string>();
-  let fence = '', page = '', comment = false;
+  let fence = '', page = '', comment = false, /** the column where the text of the open list item starts; 0 = none */ item = 0;
   for (const line of lines) {
-    const l = line.replace(/^\uFEFF/, '').replace(/\r?\n$/, '');
+    const l = line.replace(/^\uFEFF/, '').replace(/\r?\n$/, '').replace(/\t/g, '    ');
     const f = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
-    if (comment || (fence === '' && /^ {0,3}<!--/.test(l))) comment = !l.includes('-->');
+    if (comment) comment = !l.includes('-->');
     else if (fence !== '') {
       if (f && f[1]![0] === fence[0] && f[1]!.length >= fence.length && f[2]!.trim() === '') fence = '';
-    } else if (f && !(f[1]![0] === '`' && f[2]!.includes('`'))) fence = f[1]!;
-    else if (/^ {0,3}##?(\s|$)/.test(l)) {
-      // the first word is the path; a title may follow it
-      const path = /^ {0,3}## +Page: *`?(\/[^\s`]*?)[,;:]?`?(\s|$)/.exec(l)?.[1];
-      page = path === undefined ? '' : key(path);
-      if (path !== undefined && !titles.has(page)) titles.set(page, path);
+    } else if (l.trim() !== '' && l.search(/\S/) >= (item || Infinity)) { /* in the list item */ }
+    else if (l.trim() !== '') {
+      item = /^ {0,3}([-+*]|\d{1,9}[.)])( {1,4}(?=\S)| (?= )|$)/.exec(l)?.[0].length ?? 0;
+      if (/^ {0,3}<!--/.test(l)) comment = !l.includes('-->');
+      else if (f && !(f[1]![0] === '`' && f[2]!.includes('`'))) fence = f[1]!;
+      else if (/^ {0,3}##?( |$)/.test(l)) {
+        // the first word is the path; a title may follow it
+        const path = /^ {0,3}## +Page: *`?(\/[^\s`]*?)[,;:]?`?(\s|$)/.exec(l)?.[1];
+        page = path === undefined ? '' : key(path);
+        if (path !== undefined && !titles.has(page)) titles.set(page, path);
+      }
     }
     of.push(page);
   }
   return { of, titles };
 }
 
-/** `page-<path>.md`; paths that would share a name get a mark of their own path each. A mark that is itself the name of another page: then all get one. */
-function names(pages: string[]): Map<string, string> {
-  const slug = (p: string): string => p === '/' ? 'home' : p.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'path';
-  const times = new Map<string, number>();
-  for (const p of pages) times.set(slug(p), (times.get(slug(p)) ?? 0) + 1);
-  for (let n = 6, all = false; ; n += all ? 2 : 0, all = true) {
-    const got = new Map(pages.map((p) => [p, `page-${slug(p)}${all || times.get(slug(p))! > 1 ? `-${domainHash(p).slice(0, n)}` : ''}.md`]));
-    if (new Set(got.values()).size === pages.length) return got;
-  }
+/** `page-<path>.md`, from the path of the page alone, so another page never renames it. A path that this does not say letter for
+ *  letter gets a dot and a mark of its own (`page-a-b.3fa9c1.md`). Two that meet all the same: `gsdt-ui pages` stops. */
+function nameOf(page: string): string {
+  const slug = page === '/' ? 'home' : page.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'path';
+  const exact = page === '/' || (page !== '/home' && /^(\/[a-z0-9]+)+$/.test(page) && page.length <= 61);
+  return `page-${slug}${exact ? '' : `.${domainHash(page).slice(0, 6)}`}.md`;
 }
 
 const HEAD = /^<!-- gsdt-ui pages: spec [0-9a-f]{64} part ([0-9a-f]{64}) -->\n/;
@@ -74,14 +77,13 @@ export function cutSpec(spec: string, p: string): PageCut | null {
   const lines = spec === '' ? [] : spec.split(/(?<=\n)/);
   const { of, titles } = owners(lines);
   if (titles.size === 0) return null;
-  const name = names([...titles.keys()]);
   const file = (n: string, body: string): CutFile => {
     const rest = `<!-- A copy of lines of ${p}-UI-SPEC.md, word for word. Do not edit: change the spec, then run gsdt-ui pages. -->\n${body}`;
     return { name: n, text: `<!-- gsdt-ui pages: spec ${domainHash(spec)} part ${domainHash(rest)} -->\n${rest}` };
   };
-  const pages = [...titles].map(([k, path]) => ({ path, name: name.get(k)! }));
+  const pages = [...titles].map(([k, path]) => ({ path, name: nameOf(k) }));
   const others = `<!-- the other pages -->\n## The other pages\n\nEach has its own file in this folder; a rule that stands under one of them is not here.\n\n${pages.map((x) => `- ${x.name}: ${x.path}\n`).join('')}`;
-  return { files: [file('shared.md', blocks(lines, of, '') + others), ...[...titles.keys()].map((k) => file(name.get(k)!, blocks(lines, of, k)))], pages };
+  return { files: [file('shared.md', blocks(lines, of, '') + others), ...[...titles.keys()].map((k) => file(nameOf(k), blocks(lines, of, k)))], pages };
 }
 
 /** The spec again, from the files; null = they do not hold each of its lines once. */
@@ -153,8 +155,8 @@ export function uiPagesProblem(pd: string, p: string): PagesProblem | null {
   const cut = spec === null ? null : cutSpec(spec, p);
   if (cut === null) return null;
   const phase = phaseFileNames(pd);
-  const plans = phase.filter((n) => n.startsWith(`${p}-`) && n.endsWith('-PLAN.md')).sort();
-  if (planProgress(phase).done > 0) return null;
+  const plans = phase.filter((n) => isPlan(p, n)).sort();
+  if (matchingSummaries(plans, phase).length > 0) return null;
   const layout = `${pd}/${p}-LAYOUT.md`;
   const missing = isFile(layout) ? uiPageRefs(spec!, p, layoutPagesOf(layout))!.missing : [];
   if (missing.length > 0) {
@@ -166,10 +168,13 @@ export function uiPagesProblem(pd: string, p: string): PagesProblem | null {
     return { kind: 'cut', why: `the files of ${p}-ui/ are missing or older than ${p}-UI-SPEC.md (${cut.files.map((f) => f.name).join(', ')})` };
   }
   const have = new Set(cut.files.map((f) => f.name));
-  // a file of that name in the folder of another phase is not this one
-  const named = new RegExp(`(?:([\\w./-]*phases/([\\w.-]+)/)|(?<![\\w.-]))${p.replace(/\./g, '\\.')}-ui/([\\w.-]*\\.md)`, 'g'), here = path.basename(pd);
+  // <P>-ui/ stands in the folder of this phase: a file of the same name in another folder is not one of its files
+  const ui = `${p}-ui`;
   for (const plan of plans) {
-    const gone = [...(read(`${pd}/${plan}`) ?? '').matchAll(named)].filter((m) => !have.has(m[3]!) || (m[2] ?? here) !== here).map((m) => `${(m[2] ?? here) === here ? '' : m[1]}${p}-ui/${m[3]}`);
+    const gone = [...(read(`${pd}/${plan}`) ?? '').matchAll(/[\w./-]+\.md/g)].map((m) => m[0]).filter((x) => {
+      const dirs = path.posix.normalize(x).split('/'), at = dirs.lastIndexOf(ui);
+      return at >= 0 && !((dirs[at - 1] || path.basename(pd)) === path.basename(pd) && have.has(dirs.slice(at + 1).join('/')));
+    });
     if (gone.length > 0) return { kind: 'plan', why: `${plan} names ${[...new Set(gone)].join(', ')}, which is not a file of the spec's pages (${[...have].join(', ')})` };
   }
   return null;

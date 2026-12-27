@@ -13,6 +13,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
 import { HARD, MAX, uiCutOf, groupsAhead, phaseItemsOn, reviewParts, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { cutSpec } from '../../src/ui-pages.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { checkGroups, groupLimits, groupOfFinding, groupsFrom, groupsOfNo, openId, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { exampleCoverage } from '../../src/domain.ts';
@@ -1496,7 +1497,16 @@ test('renderPlans: which page files a plan names, and when only the whole UI-SPE
   const home = uiCutOf({ text: homeSpec, P: '02', dir: '.planning/phases/02-discounts', pages: ['/', '/stock'], layout: walks, items: all });
   assert.deepEqual([home!.of.get('T1'), home!.of.get('T2')], [['/'], ['/stock']]);
   for (const x of ['/', 'the popup on /']) assert.deepEqual(uiGiven(text({ hard: [screen({ names: [x] })] }, {}, home)), ['02-ui/shared.md', '02-ui/page-home.md'], x);
-  assert.deepEqual(uiGiven(text({ hard: [screen({ names: ['/stock'] })], action: `${task().action} A row shows yes / no.` }, {}, home)), ['02-ui/shared.md', '02-ui/page-stock.md'], 'a slash between two words is no page');
+  assert.deepEqual(uiGiven(text({ hard: [screen({ names: ['/stock'] })], action: `${task().action} A row shows yes/no, <b>x</b>, app/stock.` }, {}, home)), ['02-ui/shared.md', '02-ui/page-stock.md'], 'a slash in a word is no page');
+  for (const was of ['The badge on / is grey', 'The badge on /.', 'http://localhost:3000/?x=1 shows it', '**/** has no badge']) assert.deepEqual(uiGiven(text({ hard: [screen({ names: ['/stock'] })] }, { screen_changes: [change({ was })] }, home)), ['02-ui/shared.md', '02-ui/page-home.md', '02-ui/page-stock.md'], was);
+  // a page whose own address has a query or a fragment: that one, and the address without it only when there is none
+  const tabs = ['/prices', '/stock', '/stock?tab=sale', '/stock#sale'], tabSpec = tabs.map((x) => `## Page: ${x}\nx\n`).join('');
+  const tab = uiCutOf({ text: tabSpec, P: '02', dir: '.planning/phases/02-discounts', pages: tabs, layout: '### T1: Open it\nstart: /stock?tab=sale\n\n### T2: Count\nstart: /stock?tab=new\n', items: all })!;
+  assert.deepEqual([tab.of.get('T1'), tab.of.get('T2')], [['/stock?tab=sale'], ['/stock']]);
+  const file = (x: string): string => `02-ui/${cutSpec(tabSpec, '02')!.pages.find((g) => g.path === x)!.name}`;
+  for (const [says, want] of [['/stock?tab=sale', '/stock?tab=sale'], ['/stock#sale.', '/stock#sale'], ['/stock?tab=new', '/stock'], ['(/stock)', '/stock'], ['/prices→/stock', '/stock'], ['Is it /stock?', '/stock'], ['[/stock]', '/stock'], ['**/stock/**', '/stock'], ['`/stock`:', '/stock']] as const)
+    assert.deepEqual(uiGiven(text({ hard: [screen()], action: `${task().action} It opens ${says} now.` }, {}, tab)), ['02-ui/shared.md', '02-ui/page-prices.md', file(want)], says);
+  for (const says of ['/stock/12', '/stock-old', '/stock.json', '/stocké', '/stock/:id', 'app/stock', './stock', '</stock>']) assert.deepEqual(uiGiven(text({ hard: [screen()], action: `${task().action} It opens ${says} now.` })), ['02-ui/shared.md', '02-ui/page-prices.md'], says);
   // the same in read_first, and nothing at all for a spec with no page heading
   const spec = '.planning/phases/02-discounts/02-UI-SPEC.md', first = (x: string): string => /<read_first>(.*)<\/read_first>/.exec(x)![1]!;
   assert.doesNotMatch(first(text({ hard: [screen()], read_first: [spec] })), /UI-SPEC/);
@@ -1545,7 +1555,7 @@ test('gsdt-plan --replan: a plan that names a page file that is gone is mended b
   for (const x of [['pages', '2'], ['agree', '2', '--by', 'the owner: yes']]) sh(w.wt, 'node', [path.join(PKG, 'src/launch.mjs'), 'ui', ...x]);
   save('2030-01-03T00:00:00Z');
   assert.match(w.flow(), /^step=ui-pages$/m);
-  assert.match(w.flow(), /02-03-PLAN\.md names 02-ui\/page-sales\.md/);
+  assert.match(w.flow(), /02-03-PLAN\.md names \.planning\/phases\/02-discounts\/02-ui\/page-sales\.md,/);
   const r = w.run(['2', '--replan'], [{ out: good({ plans: [pagePlan(1), pagePlan(2), pagePlan(3, ['/sold'])], answers }) }], { GIT_COMMITTER_DATE: '2030-01-04T00:00:00Z' });
   assert.equal(r.rc, 0, r.err + r.out);
   assert.deepEqual(uiGiven(readFileSync(path.join(w.pd, '02-03-PLAN.md'), 'utf8')), ['02-ui/shared.md', '02-ui/page-sold.md']);
