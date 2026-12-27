@@ -23,7 +23,7 @@ import { CLASSES, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, 
 import type { Decided, Level } from './foreman-level.ts';
 import { findingList, groupsAhead, reviewFindings, reviewRead } from './planner.ts';
 import { groupReview, roundsRead } from './group-review.ts';
-import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
+import { findFinding, findingIn, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
 import { aboutThese, leftText, openAsks, planFile, reviewIn, sinceAsked, twice } from './foreman-open.ts';
 import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
@@ -300,9 +300,9 @@ async function runPhase(o: RunAsk): Promise<number> {
         closeSet(dir, newest.id, 'another sheet was made since it was asked');
         continue;
       }
-      const shownTo = open1 !== null && open1.shown === shownNow() ? open1 : null, said = shownTo === null ? null : (answersOf(shownTo)?.[0] ?? null), wrong = shownTo !== null && said?.choice === 0 ? { text: shownTo.questions[0]?.text ?? '', words: said.words, at: said.at, id: said.id } : null;
+      const shownTo = open1 !== null && open1.shown === shownNow() ? open1 : null, said = shownTo === null ? null : (answersOf(shownTo)?.[0] ?? null), wrong = shownTo !== null && said !== null && isNo(shownTo, said) ? { text: shownTo.questions[0]?.text ?? '', words: said.words, at: said.at, id: said.id } : null;
       const both = shownTo?.of !== undefined;
-      if (both && said !== null && said.choice > 0 && shownTo?.questions[0]?.options[said.choice - 1]?.records === undefined) {
+      if (both && said !== null && said.choice > 0 && wrong === null && shownTo?.questions[0]?.options[said.choice - 1]?.records === undefined) {
         closeSet(dir, shownTo.id, 'stopped by the owner');
         if (said.at < begun) continue;
         halt('stopped by the owner before the screens were agreed: start again when you want to look');
@@ -310,13 +310,34 @@ async function runPhase(o: RunAsk): Promise<number> {
       // Their words may name a finding that stands as left on their word. Code cannot tell "mend it" from "it is fine", so they are
       // asked; the answer goes the way of every other one about a finding (recordLeaves). Before each step, so that a kill between two
       // of these questions, or a first answer that makes another step the next one, loses none. A finding asked about since is settled.
-      const name = wrong === null ? undefined : leftNamed(pd, p, wrong.words).find((f) => !sets(dir).some((s) => s.asked > wrong.at && s.over?.[0] === `${f.file}#${f.key}`));
+      // Nor is one with a newer answer. "Mend it after all" is a choice too (mendChoices): then nothing is read out of words.
+      const more = shownTo === null ? [] : sets(dir).filter((s) => s.step.startsWith(moreOf(shownTo))), noes = (wrong === null ? [] : [shownTo as QuestionSet, ...more]).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a === null || !isNo(s, a) ? [] : [{ s, a, pick: s.questions[0]?.options[a.choice - 1]?.mends }]; });
+      const newer = (f: Finding, at: string): boolean => wordsSaid().some((x) => aboutOne(x.f, f) && x.a.at > at);
+      const [name, from] = noes.filter((x) => x.pick === undefined).flatMap(({ a }) => leftNamed(pd, p, a.words).filter((f) => !newer(f, a.at) && !sets(dir).some((s) => s.asked > a.at && s.over?.[0] === `${f.file}#${f.key}`)).map((f): [Finding, string] => [f, a.id]))[0] ?? [];
       if (name !== undefined) {
-        save(`job-left-${createHash('sha256').update(`${wrong?.id}#${name.file}#${name.key}`).digest('hex').slice(0, 12)}`, [{ text: `Your words about the screens name ${name.key}, and you left it as it is before. What holds now?`, options: [{ label: 'Mend it after all', effect: 'your "leave it" goes away, and a job does what you said' }, { label: 'Leave it as it is', effect: 'your word stays; the rest of what you said is done', records: `leave:${name.key}` }], recommended: 1, shows: name.text }], overFinding(name));
+        save(`job-left-${createHash('sha256').update(`${from}#${name.file}#${name.key}`).digest('hex').slice(0, 12)}`, [{ text: `Your words about the screens name ${name.key}, and you left it as it is before. What holds now?`, options: [{ label: 'Mend it after all', effect: 'your "leave it" goes away, and a job does what you said' }, { label: 'Leave it as it is', effect: 'your word stays; the rest of what you said is done', records: `leave:${name.key}` }], recommended: 1, shows: name.text }], overFinding(name));
         continue; // the next one, or asked below with the questions of the jobs
       }
+      if (answers() !== heard) continue; // an answer that is not written down yet: what is left is looked at after that
+      // one answer picks one finding: the others that are left are offered once more, so that one mend can take them all
+      const asked1 = more.at(-1), stale = asked1 !== undefined && answerOf(dir, asked1.questions[0]?.id ?? '') === null && (closedWhy(dir, asked1.id) !== null || !goesOn(dir, asked1)), pick = noes.at(-1);
+      if (pick?.pick !== undefined && (pick.s.id === (asked1 ?? shownTo)?.id || stale)) {
+        const rest = leftNamed(pd, p).filter((f) => !newer(f, pick.a.at));
+        if (stale) closeSet(dir, asked1.id, 'what it showed changed since it was asked');
+        if (rest.length > 0) {
+          const over = rest.map((f) => `${f.file}#${f.key}`);
+          save(`${moreOf(shownTo as QuestionSet)}${more.length + 1}`, [{ text: `You said: "${pick.a.words}". Before the work starts: is another one to be mended too? All of them go into one round.\n${leftWords([], leftLines())}`, options: [{ label: 'No, that is all', effect: 'the work starts; these stay as they are' }, ...mendChoices(rest)], recommended: 1 }], over, undefined, undefined, aboutHash(pd, over, {}, Object.fromEntries(rest.map((f, i) => [over[i] as string, f.text]))));
+          continue;
+        }
+      }
+      // every finding they picked is left again by a newer answer: nothing is to be mended. That is no yes: they are asked anew
+      if (wrong !== null && noes.every((x) => x.pick !== undefined && wordsSaid().some((y) => y.left && aboutOne(y.f, x.pick as Finding) && y.a.at > x.a.at))) {
+        if (both && step === 'ui-agree') bothAgain(''); // first the new one, as below
+        closeSet(dir, (shownTo as QuestionSet).id, 'your newer answer leaves it as it is');
+        continue;
+      }
       // the owner's last words about this step are new work: the tries before them count no more, also when they are asked again since
-      const heardAt = sets(dir).filter((s) => (s.step === step && (step === 'ui-approve' || step === 'approve')) || (step === 'ui-agree' && s.of !== undefined)).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a?.choice === 0 ? [a.at] : []; }).concat(step === 'replan' || step === 'gaps' ? nos().map((x) => x.at) : []).sort().at(-1) ?? '';
+      const heardAt = sets(dir).filter((s) => (s.step === step && (step === 'ui-approve' || step === 'approve')) || (step === 'ui-agree' && s.of !== undefined)).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a !== null && isNo(s, a) ? [a.at] : []; }).concat(step === 'replan' || step === 'gaps' ? nos().map((x) => x.at) : []).sort().at(-1) ?? '';
       const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again && r.started > heardAt);
       let same = 0;
       for (const r of recs) same = r.moved || r.started < (faultSet?.asked ?? '') ? 0 : same + 1; // with new faults in it the plan is another one since
@@ -326,7 +347,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         closeSet(dir, look.id, 'another sheet was made since it was asked');
         continue;
       }
-      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: looked?.choice === 0 || refused !== '' || (both && wrong !== null), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
+      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: (look !== null && looked !== null && isNo(look, looked)) || refused !== '' || (both && wrong !== null), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
       const open = sets(dir).find((s) => (s.step.startsWith('job-') || s.of !== undefined) && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
       if (open !== undefined || d.do === 'wait') { // before "ready to finish": a late job may close its step and still ask
         if (!(await owner((open ?? faultSet ?? set) as QuestionSet))) return 3;
@@ -417,9 +438,8 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       if (d.do === 'mend' && both && wrong !== null && last?.kind === 'mend' && last.result === 'moved_on' && !last.moved) {
-        const j = shownTo as QuestionSet, asked = (j.questions[0]?.text ?? '').split('\n\nTwo things are ready').at(-1) ?? '';
-        saveBoth(j.of as string, `You said: "${wrong.words}". The job changed nothing: ${last.said}\n\nTwo things are ready${asked.replace(/^Two things are ready/, '')}`); // first the new one: killed in between, it is the newest
-        closeSet(dir, j.id, 'the job found nothing to change');
+        bothAgain(`You said: "${wrong.words}". The job changed nothing: ${last.said}\n\n`); // first the new one: killed in between, it is the newest
+        closeSet(dir, (shownTo as QuestionSet).id, 'the job found nothing to change');
         continue;
       }
       if (d.do === 'review') {
@@ -438,12 +458,13 @@ async function runPhase(o: RunAsk): Promise<number> {
       // the owner's own words when this step was stuck
       const stuck = sets(dir).filter((s) => s.step === `stuck-${step}` && chain.includes(s.about)).flatMap((s) => s.questions.map((q) => ({ s, q, a: answerOf(dir, q.id) }))).filter(({ a }) => a?.choice === 0);
       const state = new Map(sets(dir).map((s) => [s.id, aboutSet(s)])); // looked at once: the job starts only while it is still so
-      const asked = sets(dir).filter((s) => s.step.startsWith('job-') && holds(s, chain, state.get(s.id) ?? '')).flatMap((s) => s.questions.map((q) => ({ s, q, a: answerOf(dir, q.id) })));
-      // of two answers about one finding only the last word goes to a job
-      const extra = asked.filter((x) => leaveOf(x.q) === '' || !asked.some((y) => leaveOf(y.q) !== '' && y.s.over?.join() === x.s.over?.join() && (y.a?.at ?? '') > (x.a?.at ?? ''))).concat(stuck);
+      const asked = sets(dir).filter((s) => s.step.startsWith('job-') && !s.step.startsWith('job-more-') && holds(s, chain, state.get(s.id) ?? '')).flatMap((s) => s.questions.map((q) => ({ s, q, a: answerOf(dir, q.id) })));
+      // of two answers about one finding only the last word goes to a job; one picked at the screens goes while the finding stands there as it was read
+      const words = wordsSaid(), picked = words.filter((x) => x.pick && standsOpen(x.f) && !words.some((y) => aboutOne(y.f, x.f) && y.a.at > x.a.at));
+      const extra = asked.filter((x) => leaveOf(x.q) === '' || !asked.some((y) => leaveOf(y.q) !== '' && y.s.over?.join() === x.s.over?.join() && (y.a?.at ?? '') > (x.a?.at ?? '')) && !picked.some((y) => y.over === x.s.over?.[0] && y.a.at > (x.a?.at ?? ''))).concat(stuck);
       handed = [...new Set(extra.filter(({ a, s }) => a !== null && s.over !== undefined).map(({ s }) => s.id))];
-      const hold = sets(dir).filter((s) => handed.includes(s.id) || (looked !== null && s.id === look?.id) || (wrong !== null && s.id === shownTo?.id)).map((s) => ({ pd: s.pd, ...(s.over === undefined ? {} : { over: s.over }), about: state.get(s.id) ?? '' }));
-      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${aboutWords(q, a)}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${both ? `\n  That was the answer to this:\n${wrong.text}\n  Their words may be about the changed words of the screens: then mend ${p}-UI-SPEC.md too.` : wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(!['replan', 'gaps'].includes(kind) ? [] : refusals.map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
+      const hold = sets(dir).filter((s) => handed.includes(s.id) || (looked !== null && s.id === look?.id) || (wrong !== null && s.id === shownTo?.id)).map((s) => ({ pd: s.pd, ...(s.over === undefined ? {} : { over: s.over }), about: state.get(s.id) ?? '' })).concat(picked.map((x) => ({ pd, over: [x.over], about: aboutHash(pd, [x.over], {}, { [x.over]: x.f.text }) })));
+      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${aboutWords(q, a)}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) && (said?.choice === 0 || picked.some((x) => x.a.id === wrong.id)) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${both ? `\n  That was the answer to this:\n${wrong.text}\n  Their words may be about the changed words of the screens: then mend ${p}-UI-SPEC.md too.` : wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(picked.map((x) => `- ${x.a.id}: ${x.f.file}, left as it is before. The owner's answer now: ${x.words}\n  The finding: ${x.f.text.replace(/\n/g, '\n  ')}`)).concat(!isLate(step, built()) ? [] : noes.filter((x) => x.a.choice === 0 && x.a.id !== wrong?.id).map((x) => `- ${x.a.id}: the screens. What the owner said too: ${x.a.words}`)).concat(!['replan', 'gaps'].includes(kind) ? [] : refusals.map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const known = Object.keys(findingsOf(env).ids), old = faults.length > 0 || refusedNow;
@@ -691,7 +712,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       : back ? `The foreman had settled some points of phase ${n} by itself, and the owner, looking at the list before the merge, wants other than what was done: their answers are below. Change the code so that it does what they say (also take out what was added, when they say so), test first, run the tests, and commit. Where ${p}-FINDINGS.md says something else about one of these findings, bring the line up to date without giving anyone's word.`
       : kind === 'mend' ? `The owner looked at the finished screens of phase ${n} and is not content: their words are below. Mend exactly that in the code, test first, run the tests, and commit. Do not check or approve the screens: they are checked again after you.` : `/gsdt-flow ${n}`;
     const late = isLate(kind, built()) || kind === 'mend';
-    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, and never write, change or move a line that gives the owner's word ("owner: …", "declined"): code writes it after the answer, before the next job starts, and a job that does is stopped.${PLANS_CHANGE.includes(kind) ? '' : ` Only the planner changes a plan: never write, change or remove a ${p}-NN-PLAN.md, also not to bring it in line with another file; say in "said" what it would need. A job that does is stopped.${ADDS_GAPS.includes(kind) ? ' One exception: for what the test found you may add new plans that say gap_closure: true, as the workflow says.' : ''}`} Never push, merge or finish. The Read tool is for this worktree only; the texts of the installed tools (the workflows and skills under ~/.claude) you read with cat in Bash, which your sandbox allows. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. The check can only write in this worktree, not in your $TMPDIR: name a folder in here for pictures, look at them and delete them again. Each helper you start has to be told this.`}${!late ? '' : lateWords(kind, check !== '')}${!late && kind !== 'execute' ? '' : `\n\nA finding that may stay as it is: a question by itself, about that one finding, with leave:<its number> on the option that leaves it and no other "records" in it. leave:UX-1 (${p}-UX-AUDIT.md), leave:WR-01 (${p}-REVIEW.md), and a bad line of ${p}-UI-LOOK.md with its page and width, leave:R4 /visits 375. Write the finding into its file first, and commit a code review: the owner reads it as it stands there. The label of that option stays in the file as the owner's words, so it says what it does ("Leave it as it is"). An answer in their own words writes nothing down: do what they say, or ask once more. A "was:" line with the owner's word is about older pictures: answer from the new ones.`}${EARLY.includes(kind) || (LATE.includes(kind) && !late) ? earlyWords(kind, check !== '') : ''}${kind === 'ui-agree' ? pictureWords(check !== '') : ''}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase (where a file wants what the owner said, as the sheet of the requirements does, quote the answer word for word, and only for what it is about. That a finding stays as it is, or is mended after all, is written down already: in ${p}-FINDINGS.md you write only what is fixed or wrong, and leave out the line of any other):\n${told.join('\n')}`}${settled.length === 0 ? '' : `\n\nPoints settled by the foreman, a program, not by the owner. Never write one of them as the owner's word and give none the verdict "declined"; for one not mended now write no line in ${p}-FINDINGS.md:\n${settled.join('\n')}`}\n`;
+    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, and never write, change or move a line that gives the owner's word ("owner: …", "declined"): code writes it after the answer, before the next job starts, and a job that does is stopped.${PLANS_CHANGE.includes(kind) ? '' : ` Only the planner changes a plan: never write, change or remove a ${p}-NN-PLAN.md, also not to bring it in line with another file; say in "said" what it would need. A job that does is stopped.${ADDS_GAPS.includes(kind) ? ' One exception: for what the test found you may add new plans that say gap_closure: true, as the workflow says.' : ''}`} Never push, merge or finish. The Read tool is for this worktree only; the texts of the installed tools (the workflows and skills under ~/.claude) you read with cat in Bash, which your sandbox allows. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. The check can only write in this worktree, not in your $TMPDIR: name a folder in here for pictures, look at them and delete them again. Each helper you start has to be told this.`}${!late ? '' : lateWords(kind, check !== '')}${!late && kind !== 'execute' ? '' : `\n\nA finding that may stay as it is: a question by itself, about that one finding, with leave:<its number> on the option that leaves it and no other "records" in it. leave:UX-1 (${p}-UX-AUDIT.md), leave:WR-01 (${p}-REVIEW.md), and a bad line of ${p}-UI-LOOK.md with its page and width, leave:R4 /visits 375. Write the finding into its file first, and commit a code review: the owner reads it as it stands there. The label of that option stays in the file as the owner's words, so it says what it does ("Leave it as it is"). An answer in their own words writes nothing down: do what they say, or ask once more. Asking again about one the owner left before goes the same way: the newest answer takes the older word off. A "was:" line with the owner's word is about older pictures: answer from the new ones.`}${EARLY.includes(kind) || (LATE.includes(kind) && !late) ? earlyWords(kind, check !== '') : ''}${kind === 'ui-agree' ? pictureWords(check !== '') : ''}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase (where a file wants what the owner said, as the sheet of the requirements does, quote the answer word for word, and only for what it is about. That a finding stays as it is, or is mended after all, is written down already: in ${p}-FINDINGS.md you write only what is fixed or wrong, and leave out the line of any other):\n${told.join('\n')}`}${settled.length === 0 ? '' : `\n\nPoints settled by the foreman, a program, not by the owner. Never write one of them as the owner's word and give none the verdict "declined"; for one not mended now write no line in ${p}-FINDINGS.md:\n${settled.join('\n')}`}\n`;
   }
 
   /** what a late step has to know beside its own text (docs/plan-foreman-part2.md) */
@@ -777,16 +798,24 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
 
   /** the sheet of the pictures, made now, and what is left as it is; sheet '' = it cannot be made, and `why` */
-  function sheetNow(): { sheet: string; left: string; why: string } {
+  function sheetNow(): { sheet: string; left: string; why: string; mends: Ask['options'] } {
     noLinks();
     const [cmd, args] = selfArgv('ui', ['sheet', n]);
     const r = spawnSyncX(cmd, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
-    const yours = ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap(leftIn);
     const serious = seriousInReview(pd, p).map((x) => `\n  - ${x.replace(/[\x00-\x1f\x7f]+/g, ' ').slice(0, 300)}`).join('');
-    const left = `${leftWords(putOffItems(pd, p), yours)}${serious === '' ? '' : `\nThe visual review calls serious:${serious}`}`.trim();
-    return { sheet: r.status === 0 ? (chomp(r.stdout).split('\n').at(-1) ?? '') : '', left, why: chomp(r.stderr) };
+    const left = `${leftWords(putOffItems(pd, p), leftLines())}${serious === '' ? '' : `\nThe visual review calls serious:${serious}`}`.trim();
+    return { sheet: r.status === 0 ? (chomp(r.stdout).split('\n').at(-1) ?? '') : '', left, why: chomp(r.stderr), mends: mendChoices(leftNamed(pd, p)) };
   }
-  function builtPart(s: { sheet: string; left: string }): string { return `The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${s.sheet}${s.left === '' ? '' : `\n${s.left}`}`; }
+  /** the lines of the reviews of the screens with the owner's word on them */
+  function leftLines(): string[] { return ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap(leftIn); }
+  /** Not a yes to the screens and no "stop": own words, or "mend it after all". */
+  function isNo(s: QuestionSet, a: Answer): boolean { return a.choice === 0 || s.questions[0]?.options[a.choice - 1]?.mends !== undefined; }
+  /** the steps of the questions "another one too?" after an answer to this one */
+  function moreOf(s: QuestionSet): string { return `job-more-${createHash('sha256').update(s.id).digest('hex').slice(0, 12)}-`; }
+  function aboutOne(a: Finding, b: Finding): boolean { return a.file === b.file && a.key === b.key && a.text === b.text; }
+  /** Is this very finding there, and not fixed? */
+  function standsOpen(f: Finding): boolean { const now = findingIn(`${pd}/${f.file}`, f.key); return typeof now !== 'string' && now.text === f.text; }
+  function builtPart(s: { sheet: string; left: string; mends: Ask['options'] }): string { return `The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${s.sheet}${s.left === '' ? '' : `\n${s.left}`}${s.mends.length === 0 ? '' : '\nTo mend something after all that you left, take its own choice below: then nobody has to ask what you mean.'}`; }
 
   /** One stop at the end (joinsScreens): the job's question about the changed words, whole, and the pictures. false = ask it as it is. */
   function askedBoth(of: string, ask: Ask[], count: number): boolean {
@@ -797,28 +826,35 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (now.sheet === '') return false; // askScreens will say why, after the words
     const yes = q.options.find((o) => o.records === 'screens_agreed') as Ask['options'][number];
     const others = q.options.filter((o) => o !== yes).map((o) => `\n  - ${o.label}: ${o.effect}`).join('');
-    const text = `Two things are ready for your yes: the changed words of the screens, and the built screens.\n\n1. The changed words. ${q.text}${q.shows === undefined ? '' : `\n${q.shows}`}\nA yes to it means: ${yes.label}: ${yes.effect}${others === '' ? '' : `\nOther answers that were offered for it (say them in your words):${others}`}\n\n2. ${builtPart(now)}\n\nAre both right? If something is wrong, answer in your words: nothing is written down, it is mended, and you are asked again.`;
-    saveBoth(of, text);
+    const text = `Two things are ready for your yes: the changed words of the screens, and the built screens.\n\n1. The changed words. ${q.text}${q.shows === undefined ? '' : `\n${q.shows}`}\nA yes to it means: ${yes.label}: ${yes.effect}${others === '' ? '' : `\nOther answers that were offered for it (say them in your words):${others}`}`;
+    saveBoth(of, text, now);
     return true;
+  }
+  /** The joined question once more, with what is left as it is now. */
+  function bothAgain(before: string): void {
+    const now = sheetNow(), asked = (sets(dir).filter((s) => s.step === 'ui-approve').at(-1) as QuestionSet), text = (asked.questions[0]?.text ?? '').split('\n\nTwo things are ready').at(-1) as string;
+    if (now.sheet === '') halt(`the pictures of the screens cannot be shown: ${now.why}`);
+    saveBoth(asked.of as string, `${before}Two things are ready${text.slice(0, text.lastIndexOf(PART2)).replace(/^Two things are ready/, '')}`, now);
   }
   /** flow-next's own preview: ui-agree now and ui-approve right after it, so no other step stands between the two yeses */
   function approveIsNext(): boolean {
     const steps = [...flowNext([n, '--repo', top, '--all'], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top).stdout.matchAll(/^step=(\S+)/gm)].map((m) => m[1]);
     return steps[0] === 'ui-agree' && steps[1] === 'ui-approve';
   }
-  function saveBoth(of: string, text: string): void {
+  function saveBoth(of: string, first: string, now: ReturnType<typeof sheetNow>): void {
+    const text = `${first}${PART2}${builtPart(now)}\n\nAre both right? If something is wrong, answer in your words: nothing is written down, it is mended, and you are asked again.`;
     const over = [...new Set([...overOf('screens_agreed'), ...overOf('screens_approved')])];
-    save('ui-approve', [{ text, options: [{ label: 'Yes to both', effect: 'the phase goes on', records: 'screens_agreed', also: ['screens_approved'] }, { label: 'Yes to the words only', effect: 'the pictures are asked about by themselves next', records: 'screens_agreed' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow(), undefined, undefined, of);
+    save('ui-approve', [{ text, options: [{ label: 'Yes to both', effect: 'the phase goes on', records: 'screens_agreed', also: ['screens_approved'] }, { label: 'Yes to the words only', effect: 'the pictures are asked about by themselves next', records: 'screens_agreed' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }, ...now.mends], recommended: 1 }], over, shownNow(), undefined, undefined, of);
   }
 
   /** The question about the screens: with the pictures, and what was found and put off. */
   function askScreens(over: string[], before = ''): QuestionSet {
-    const now = sheetNow(), { sheet, left } = now;
+    const now = sheetNow(), { sheet } = now;
     if (sheet === '') halt(`the pictures of the screens cannot be shown: ${now.why}`);
     // the owner said yes to these very pictures: only what is new on the sheet since is asked, by itself
     const fresh = before === '' ? uiNewSinceYes(pd, p) : [];
-    if (fresh.length > 0) return save('ui-approve', [{ text: `The pictures of phase ${n} are the same as at your yes to the screens. New on the sheet since then:\n${fresh.map((x) => `  - ${leftItem(x)}`).join('\n')}\nThe sheet: ${sheet}\nCan that stay so? If not, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
-    return save('ui-approve', [{ text: `${before === '' ? '' : `${before}\n\n`}${builtPart({ sheet, left })}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
+    if (fresh.length > 0) return save('ui-approve', [{ text: `The pictures of phase ${n} are the same as at your yes to the screens. New on the sheet since then:\n${fresh.map((x) => `  - ${leftItem(x)}`).join('\n')}\nThe sheet: ${sheet}\nCan that stay so? If not, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }, ...now.mends], recommended: 1 }], over, shownNow());
+    return save('ui-approve', [{ text: `${before === '' ? '' : `${before}\n\n`}${builtPart(now)}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }, ...now.mends], recommended: 1 }], over, shownNow());
   }
   /** the sheet that gsdt-ui sheet showed last, with its reviews */
   function shownNow(): string {
@@ -938,19 +974,25 @@ async function runPhase(o: RunAsk): Promise<number> {
     for (const id of x.sets) closeSet(dir, id, 'used');
   }
 
+  /** Each answer about a finding that was or is left as it is, in the order they were said: to a question about that one, or picked at the
+      screens (`pick`; only the foreman's own questions have such a choice). */
+  type Word = { s: QuestionSet; a: Answer; words: string; left: boolean; pick: boolean; over: string; f: Finding; says: string };
+  function wordsSaid(): Word[] {
+    return sets(dir).flatMap((s) => s.questions.flatMap((q): Word[] => {
+      const a = answerOf(dir, q.id), over = s.over?.[0] ?? '', at = over.indexOf('#');
+      if (a === null || held.includes(s.id)) return []; // held: recordNo takes it, together with the answers still to come
+      const words = a.words.replace(/\s+/g, ' '), left = leaveKey(q.options[a.choice - 1]?.records) !== '', f = s.step === 'ui-approve' || s.step.startsWith('job-more-') ? q.options[a.choice - 1]?.mends : undefined;
+      if (f !== undefined) return [{ s, a, words, left: false, pick: true, over: `${f.file}#${f.key}`, f, says: `that ${f.key} (${f.file}) is mended after all` }];
+      if (leaveOf(q) === '' || q.shows === undefined || at < 0) return [];
+      return [{ s, a, words, left, pick: false, over, f: { file: over.slice(0, at), key: over.slice(at + 1), text: q.shows }, says: `that ${leaveOf(q)} (${over.slice(0, at)}) ${left ? 'stays as it is' : 'is mended after all'}` }];
+    })).sort((x, y) => x.a.at.localeCompare(y.a.at));
+  }
   /** "Leave it" and "mend it after all", in the order they were said: the last word stands in the file. After every other yes:
       these change a file that a yes may be about. Killed at any place: the next start does what is missing, and nothing twice. */
   function recordLeaves(): void {
     for (const x of halves(p)) if (isFile(`${pd}/${x}`)) rmSync(`${pd}/${x}`); // killed in the middle of a write
     const review = `${pd}/${p}-REVIEW.md`, ledger = `${pd}/${p}${FINDINGS_SUFFIX}`;
-    const said = sets(dir).flatMap((s) => s.questions.flatMap((q) => {
-      const a = answerOf(dir, q.id), over = s.over?.[0] ?? '', at = over.indexOf('#');
-      if (a === null || leaveOf(q) === '' || q.shows === undefined || at < 0) return [];
-      if (held.includes(s.id)) return []; // recordNo takes it, together with the answers still to come
-      const words = a.words.replace(/\s+/g, ' '), left = leaveKey(q.options[a.choice - 1]?.records) !== '';
-      return [{ s, a, words, left, over, f: { file: over.slice(0, at), key: over.slice(at + 1), text: q.shows } satisfies Finding, says: `that ${leaveOf(q)} (${over.slice(0, at)}) ${left ? 'stays as it is' : 'is mended after all'}` }];
-    })).sort((x, y) => x.a.at.localeCompare(y.a.at));
-    type Word = (typeof said)[number];
+    const said = wordsSaid();
     const ofReview = (x: Word): boolean => x.f.file === path.basename(review);
     const commitOf = (x: Word, sha = ''): string => chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', '--all-match', `--grep=(gsdt-foreman ${x.a.id})`, ...(sha === '' ? [] : [`--grep=Review: ${sha}`])]).stdout);
     // under which reviews this answer was written, one file for each: `stands/<answer>@<commit of the review>.json`; and `@over`: never again
@@ -970,6 +1012,13 @@ async function runPhase(o: RunAsk): Promise<number> {
       return true;
     };
     for (const x of said) {
+      // its question stays open, as after any "not yet", or closes for another reason: so the answer has its own mark
+      if (x.pick) {
+        if (isFile(`${dir}/stands/${x.a.id}@over.json`)) continue;
+        if (commitOf(x) === '' /* else killed after it was written */) write(x);
+        over(x, 'taken off the list');
+        continue;
+      }
       if (closedWhy(dir, x.s.id) !== null) continue;
       closeSet(dir, x.s.id, commitOf(x) !== '' || wrote(x).length > 0 /* killed after it was written */ || write(x) ? 'used' : `it could not be written down: ${x.f.key} is not the finding any more that you read`);
     }
@@ -1260,7 +1309,12 @@ async function runPhase(o: RunAsk): Promise<number> {
     return rec;
   }
 
-  function asksProblem(asks: Ask[], step: string): string { return recordsProblem(asks, step) || leaveProblem(asks, pd, p, step); }
+  function asksProblem(asks: Ask[], step: string): string { return recordsProblem(asks, step) || leaveProblem(asks, pd, p, step) || unsaid(asks, step); }
+  /** A question that names a finding the owner left, and says of no choice that it leaves it: the answer could not take the old word off. */
+  function unsaid(asks: Ask[], step: string): string {
+    const said = asks.map(leaveOf), odd = asks.filter((q) => q.options.every((x) => x.records === undefined)).flatMap((q) => leftNamed(pd, p, q.text)).filter((f) => !said.some((k) => k !== '' && `${f.key} `.startsWith(`${k} `)) && recordOf(`leave:${f.key}`)?.steps.includes(step) === true);
+    return [...new Set(odd.map((f) => `${f.key} stands as left on the owner's word (${f.file}). A question about it needs leave:${f.key} on the option that leaves it; a question about something else does not name it`))].join('; ');
+  }
   /** The questions of a job. Its end may be read a second time, after a crash: nothing is asked twice. */
   function saveAsks(id: string, kind: string, asks: Ask[], asked: Record<string, string> | null = null): void {
     for (const [step, qs] of groups(id, asks)) {
@@ -1381,13 +1435,15 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
 }
 
+/** where the second part of the joined question starts */
+const PART2 = '\n\n2. ';
 const LEVEL_WORDS: Record<Level, string> = {
   brave: 'Brave: routine findings of the plan review are mended without asking, and each is listed before the merge.',
   careful: 'Careful: you are asked about every finding of the plan review.',
 };
 const BRAVE_WORDS = '\n\nThis phase is brave: the foreman settles routine findings by itself and asks the owner only about the rest. So make one question for each id, never one for several, the recommended option being what you would do, and return in "verdicts" one entry for each id: finding; verdict (real, partly or wrong); reason (one plain line); adds (true when the mend adds something that nobody asked for); changes (true when it changes what was agreed, a screen or words on one, costs money, deletes data, or is about law or privacy beyond keeping what was agreed); sure (false whenever you are not sure of any of these).';
 /** only the questions about the review sort findings into the plan */
-const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, shows: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined, also: undefined })) });
+const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, shows: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined, also: undefined, mends: undefined })) });
 type Event = Record<string, unknown> & { type?: string };
 function events(text: string): Event[] {
   return text.split('\n').flatMap((l) => {

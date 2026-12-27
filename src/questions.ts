@@ -11,11 +11,12 @@ import { acceptParse } from './accept.ts';
 import { isFile } from './common.ts';
 import { recordOf } from './foreman.ts';
 import { findingIn, leaveOf } from './foreman-leave.ts';
+import type { Finding } from './foreman-leave.ts';
 import { base, findMain, git } from './common.ts';
 import { normalizePath } from './spawn.ts';
 import { uiPlanChangesDigest } from './ui.ts';
 
-export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (recordOf in src/foreman.ts) */ records?: string; /** the same choice says these too, written after `records` in this order; only the foreman's own questions have it */ also?: string[] };
+export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (recordOf in src/foreman.ts) */ records?: string; /** the same choice says these too, written after `records` in this order; only the foreman's own questions have it */ also?: string[]; /** choosing it is "mend this one after all": the owner's "leave it" goes off this very finding, and it is no yes to anything; only the foreman's own questions have it */ mends?: Finding };
 export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[]; /** what each of them says */ names?: Record<string, string>; /** the finding a choice would leave as it is, word for word from its file: by code, never by a job */ shows?: string };
 export type Question = Ask & { id: string };
 /** the questions of one step, saved together: never half of them */

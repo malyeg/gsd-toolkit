@@ -2248,6 +2248,185 @@ it('the screens: the job that mends may ask about a finding that was left', asyn
   assert.match((await w.run('1', '--no-wait')).out, /written down: that UX-1 .*is mended after all/);
 });
 
+// ── "mend it after all" as a choice of the question about the screens (docs/plan-fewer-questions.md, section 5)
+const FIXES = "fs.writeFileSync(f('UX-AUDIT.md'),fs.readFileSync(f('UX-AUDIT.md'),'utf8').replace(/open \\| -/g,'fixed | seen'));done()";
+const TWO = 'UX-2 | low | Visits | scroll | seen once | the head goes away | keep it | accepted | owner: the owner (1-job-x): Leave it as it is\n';
+/** the question about the screens with UX-1 and UX-2 left on the owner's word; its output and its id */
+async function askedTwo(w: World): Promise<{ out: string; id: string }> {
+  await askedScreens(w);
+  byHand(w, AUDIT, `${has(w, AUDIT)}${TWO}`);
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /3\. Mend UX-1 after all[\s\S]*4\. Mend UX-2 after all/, r.out + r.err);
+  return { out: r.out, id: ID.exec(r.out)?.[1] ?? '' };
+}
+const realCalls = (w: World): number => w.calls().filter((c) => c.kind !== 'probe').length;
+
+for (const level of ['careful', 'brave']) it(`the screens: "mend it after all" is a choice: the word goes off the list at once, it is no yes, and nobody asks which one holds (${level})`, async (w) => {
+  if (level === 'brave') {
+    writeFileSync(`${w.wt}/.planning/phases/01-x/01-SPEC-APPROVAL.md`, 'level: brave — all five lines of the sheet say no\nknown: -\n');
+    w.git(w.wt, 'add', '.');
+    w.git(w.wt, 'commit', '-qm', 'brave');
+  }
+  const id = await askedScreens(w), text = (await w.run('questions')).out;
+  assert.match(text, /1\. Yes \(recommended\)[\s\S]*2\. Stop here[\s\S]*3\. Mend UX-1 after all: [^\n]*no yes[^\n]*01-UX-AUDIT\.md[^\n]*there is no date column/, text);
+  assert.equal((await w.run('answer', id, '3')).rc, 0);
+  w.ways({ mend: w.does('fixes', FIXES) });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /written down: that UX-1 .*is mended after all/, r.out + r.err);
+  assert.doesNotMatch(r.out, /What holds now|written down: your yes/);
+  const job = w.calls().filter((c) => c.kind === 'ux' || c.kind === 'mend')[0]?.ask ?? '';
+  assert.match(job, /Mend UX-1 after all[\s\S]*there is no date column/);
+  assert.doesNotMatch(job, /May it stay\?/, 'the older word is told to nobody');
+  assert.equal(r.rc, 3);
+  assert.match(r.out, /The screens of phase 1 are built and checked/);
+  assert.doesNotMatch(r.out, /Left as it is, on your word|\d\. Mend UX-1/);
+  assert.equal(ownersOf(w, AUDIT).length, 0);
+  assert.ok(!existsSync(`${w.wt}/${APPROVED}`));
+  assert.equal(setsOf(w).filter((x) => /^job-(left|more)-/.test(x.step)).length, 0, 'no question between');
+});
+
+it('the screens: more than one may be mended: the others are offered once more before any job', async (w) => {
+  const { id } = await askedTwo(w), jobs = realCalls(w);
+  await w.run('answer', id, '4');
+  const one = await w.run('1', '--no-wait'), more = ID.exec(one.out)?.[1] ?? '';
+  assert.equal(one.rc, 3, one.out + one.err);
+  assert.match(one.out, /Left as it is, on your word:\n\s+- UX-1[\s\S]*1\. No, that is all \(recommended\)[\s\S]*2\. Mend UX-1 after all/);
+  assert.equal(realCalls(w), jobs);
+  assert.equal(ownersOf(w, AUDIT).length, 1);
+  await w.run('answer', more, '2');
+  w.ways({ mend: 'nothing!', ux: 'nothing!', ui: 'nothing!' });
+  await w.run('1', '--no-wait');
+  assert.equal(ownersOf(w, AUDIT).length, 0);
+  assert.equal(setsOf(w).filter((x) => x.step.startsWith('job-more-')).length, 1, 'nothing is left to ask about');
+  const job = w.calls().filter((c) => c.kind !== 'probe')[jobs]?.ask ?? '';
+  assert.match(job, /the head goes away/);
+  assert.match(job, /there is no date column/);
+});
+
+it('the screens: "No, that is all": the others stay as they are, and it is not asked twice', async (w) => {
+  const { id } = await askedTwo(w), jobs = realCalls(w);
+  await w.run('answer', id, '3');
+  const one = await w.run('1', '--no-wait');
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
+  w.ways({ mend: w.does('fixes', FIXES) });
+  const r = await w.run('1', '--no-wait');
+  assert.ok(realCalls(w) > jobs, r.out + r.err);
+  assert.equal(ownersOf(w, AUDIT).length, 1);
+  assert.match(r.out, /Left as it is, on your word:\n\s+- UX-2/);
+  assert.equal(setsOf(w).filter((x) => x.step.startsWith('job-more-')).length, 1);
+});
+
+it('the screens: own words at "one more?" that name a left finding are asked about, and go to the job', async (w) => {
+  const { id } = await askedTwo(w);
+  await w.run('answer', id, '3');
+  await w.run('answer', ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '', 'UX-2 too, and make the title bigger');
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /name UX-2[\s\S]*What holds now/, r.out + r.err);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  w.ways({ mend: 'nothing!', ux: 'nothing!', ui: 'nothing!' });
+  await w.run('1', '--no-wait');
+  assert.equal(ownersOf(w, AUDIT).length, 0);
+  assert.match(lastAsk(w), /make the title bigger/);
+});
+
+it('the screens: "mend it after all", killed at each place: written once, asked once, nothing lost', async (w) => {
+  const { id } = await askedTwo(w), jobs = realCalls(w);
+  await w.run('answer', id, '3');
+  await w.run('1', '--no-wait');
+  const mark = `${w.state()}/stands/${id}@over.json`, more = (): string[] => setsOf(w).filter((x) => x.step.startsWith('job-more-')).map((x) => x.id), n = commitsOf(w, AUDIT);
+  assert.ok(existsSync(mark));
+  // after the commit, before its mark and before the next question
+  rmSync(mark);
+  for (const x of more()) rmSync(`${w.state()}/questions/${x}.json`);
+  const two = await w.run('1', '--no-wait');
+  assert.equal(commitsOf(w, AUDIT), n, two.out + two.err);
+  assert.equal(more().length, 1);
+  // after the file, before the commit
+  w.git(w.wt, 'reset', '-q', '--soft', 'HEAD~1'); // the throwaway worktree of this test
+  rmSync(mark);
+  const three = await w.run('1', '--no-wait');
+  assert.equal(commitsOf(w, AUDIT), n, three.out + three.err);
+  assert.equal(w.git(w.wt, 'status', '--porcelain', '--', AUDIT), '');
+  assert.deepEqual([more().length, ownersOf(w, AUDIT).length, realCalls(w) - jobs], [1, 1, 0]);
+});
+
+it('the screens: "leave it" said after "mend it after all" is the newest word: it stands, no job mends, and the screens are asked about again', async (w) => {
+  await w.run('answer', await askedScreens(w), '3');
+  w.ways({ ux: w.does('ask', asks(leave('UX-1', 'It costs a week. Really?'))), mend: w.does('ask', asks(leave('UX-1', 'It costs a week. Really?'))) });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /It costs a week/, r.out + r.err);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  const jobs = realCalls(w), two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.equal(ownersOf(w, AUDIT).length, 1);
+  assert.equal(realCalls(w), jobs, 'nothing is to be mended any more');
+  assert.match(two.out, /The screens of phase 1 are built and checked[\s\S]*UX-1[\s\S]*Mend UX-1 after all/);
+  assert.ok(!existsSync(`${w.wt}/${APPROVED}`));
+});
+
+it('the screens: "mend it after all" counts only for the finding that was read: another text under the number keeps its word', async (w) => {
+  await w.run('answer', await askedScreens(w), '3');
+  const other = audit(TOTAL, 'accepted', 'owner: the owner (1-job-y): Leave it');
+  byHand(w, AUDIT, other);
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /not written down: that UX-1 .*is mended after all/, r.out + r.err);
+  assert.equal(has(w, AUDIT), other);
+  assert.match(r.out, new RegExp(`Mend UX-1 after all: [^\\n]*${TOTAL}`));
+});
+
+it('the screens: words that name a finding are not asked about when a newer answer has settled it', async (w) => {
+  const id = await askedScreens(w), pd = `${w.wt}/.planning/phases/01-x`;
+  const shows = (setsOf(w).find((x) => x.over?.[0]?.endsWith('#UX-1'))?.questions[0]?.shows ?? '');
+  const late = saveQuestions({ dir: w.state(), project: 'main', top: w.wt, pd, phase: '1', step: 'job-090-ux-audit-yes1', commit: '', over: ['01-UX-AUDIT.md#UX-1'], ask: [{ text: 'Still?', shows, options: [{ label: 'Leave it', effect: 'e', records: 'leave:UX-1' }, { label: 'Mend it', effect: 'e' }], recommended: 1 }] }).id;
+  await w.run('answer', id, 'UX-1 is fine. The title is too small');
+  await w.run('answer', late, '1');
+  w.ways({ mend: w.does('title', TITLE) });
+  const r = await w.run('1', '--no-wait');
+  assert.doesNotMatch(r.out, /What holds now/, r.out + r.err);
+  assert.equal(ownersOf(w, AUDIT).length, 1);
+});
+
+it('a job that asks about a left finding and does not say which choice leaves it is told so, and the owner is not asked twice', async (w) => {
+  await w.run('answer', await askedScreens(w), 'I am not sure any more about the date');
+  const next = w.does('says', `if(!/UX-1 stands as left/.test(ask))throw new Error('nobody said why');${asks(leave('UX-1', 'UX-1: shall the date stay out?'))}`);
+  w.does('bare', `${asks({ text: 'UX-1: shall the date stay out?', options: [{ label: 'Add it', effect: 'a date' }, { label: 'Keep it out', effect: 'none' }], recommended: 1 })};ways.mend='${next}';fs.writeFileSync(wf,JSON.stringify(ways))`);
+  w.ways({ mend: 'run:bare' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /shall the date stay out\?/, r.out + r.err);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '2');
+  w.ways({ mend: w.does('fixes', FIXES) });
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /written down: that UX-1 .*is mended after all/, two.out + two.err);
+  assert.match(two.out, /The screens of phase 1 are built and checked/);
+  assert.doesNotMatch(two.out, /on your word|What holds now/, 'its answer took the old word off the list');
+});
+
+it('one stop at the end: "mend it after all" is a choice there too: neither yes is written, and it is asked again without the old line', async (w) => {
+  const { pd, out, id } = await askedBoth(w, () => byHand(w, AUDIT, audit(DATE, 'accepted', 'owner: the owner (1-job-y): Leave it')));
+  assert.match(out, /1\. Yes to both[\s\S]*3\. Stop here[\s\S]*4\. Mend UX-1 after all/);
+  await w.run('answer', id, '4');
+  w.ways({ mend: w.does('fixes', FIXES) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /written down: that UX-1 .*is mended after all/);
+  assert.ok(!existsSync(`${pd}/01-UI-APPROVAL.md`));
+  assert.match(readFileSync(`${pd}/01-UI-AGREED.md`, 'utf8'), /2026-01-01/);
+  assert.match(r.out, /Do you agree that Save waits\?[\s\S]*1\. Yes to both/);
+  assert.doesNotMatch(r.out, /on your word|\d\. Mend UX-1/);
+});
+
+it('one stop at the end: the job that mends may ask about that finding there too; "leave it" is the newest word then, and both are asked again without a job', async (w) => {
+  const { id } = await askedBoth(w, () => byHand(w, AUDIT, audit(DATE, 'accepted', 'owner: the owner (1-job-y): Leave it')));
+  await w.run('answer', id, '4');
+  w.ways({ mend: w.does('ask', asks(leave('UX-1', 'Shall the date stay out?'))) });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /mend: question[\s\S]*Shall the date stay out\?/, r.out + r.err);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  const jobs = realCalls(w), two = await w.run('1', '--no-wait');
+  assert.equal(realCalls(w), jobs, two.out + two.err);
+  assert.match(two.out, /Do you agree that Save waits\?[\s\S]*on your word:\n\s+- UX-1[\s\S]*1\. Yes to both[\s\S]*4\. Mend UX-1 after all/);
+});
+
 it('the screens: a mend that finds nothing to change asks the owner again and says so, instead of three tries', async (w) => {
   shown(w);
   const id = ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '';

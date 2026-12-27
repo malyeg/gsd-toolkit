@@ -244,11 +244,12 @@ describe('gsdt-board server', () => {
   it('an answer from the page: only with the secret of this start, from this page, and the first one counts', async () => {
     const u = await url, port = new URL(u).port, pd = path.join(SHOP, '.planning', 'phases', '02-cart');
     const stateHome = { ...process.env, XDG_CONFIG_HOME: CONF };
-    const ask = (step: string) => saveQuestions({ dir: stateDir(SHOP, '2', stateHome), project: 'shop', top: SHOP, pd, phase: '2', step, commit: '', ask: [{ text: 'Which <colour>?', options: [{ label: 'Red', effect: 'red' }, { label: 'Fine', effect: 'z', records: 'screens_agreed' }], recommended: 1 }] }).id;
-    const one = ask('job-1'), two = ask('job-2');
+    const ask = (step: string) => saveQuestions({ dir: stateDir(SHOP, '2', stateHome), project: 'shop', top: SHOP, pd, phase: '2', step, commit: '', ask: [{ text: 'Which <colour>?', options: [{ label: 'Red', effect: 'red' }, { label: 'Fine', effect: 'z', records: 'screens_agreed' }, { label: 'Mend UX-1 after all', effect: '01-UX-AUDIT.md: no date', mends: { file: '01-UX-AUDIT.md', key: 'UX-1', text: 'UX-1' } }], recommended: 1 }] }).id;
+    const one = ask('job-1'), two = ask('job-2'), three = ask('job-3');
     const list = async (): Promise<{ id: string; options: { label: string; writes: string }[] }[]> => ((await (await fetch(`${u}/api/overview`)).json()) as { questions: { id: string; options: { label: string; writes: string }[] }[] }).questions;
-    assert.deepEqual((await list()).map((q) => q.id).sort(), [one, two].sort());
+    assert.deepEqual((await list()).map((q) => q.id).sort(), [one, two, three].sort());
     assert.match((await list())[0]?.options[1]?.writes ?? '', /your yes to the changed words/);
+    assert.deepEqual([(await list())[0]?.options[2]?.label, (await list())[0]?.options[2]?.writes], ['Mend UX-1 after all', ''], 'a choice like any other, and it is no yes');
     // the secret is in nothing the server gives out: an AI job on this computer can read all of that
     for (const p of ['/', '/api/overview', '/api/status']) assert.ok(!(await (await fetch(u + p)).text()).includes(key), p);
     const http = await import('node:http');
@@ -259,11 +260,12 @@ describe('gsdt-board server', () => {
     for (const [why, h] of [['no key', noKey], ['wrong key', { ...good, 'x-gsdt-key': 'a'.repeat(64) }], ['a key that is no hex', { ...good, 'x-gsdt-key': '\u00e9'.repeat(64) }], ['nearly JSON', { ...good, 'content-type': 'application/json-patch+json' }], ['no origin', noOrigin], ['another page', { ...good, origin: 'http://evil.example' }], ['another port', { ...good, origin: 'http://127.0.0.1:1' }], ['a form', { ...good, 'content-type': 'text/plain' }], ['another name', { ...good, host: `evil.example:${port}` }]] as [string, Record<string, string>][]) assert.equal((await post(h)).code, 403, why);
     assert.equal((await post(good, 'x'.repeat(40_000))).code, 413);
     assert.equal((await post(good, '{"id":3}')).code, 400);
-    assert.equal((await list()).length, 2, 'nothing was answered by any of these');
+    assert.equal((await list()).length, 3, 'nothing was answered by any of these');
     assert.deepEqual(await post(good), { code: 200, text: '{"words":"Red"}' });
     const again = await post(good, JSON.stringify({ id: one, answer: '2' }));
     assert.equal(again.code, 409);
     assert.match(again.text, /already answered .*board.*Red/);
+    assert.deepEqual(await post(good, JSON.stringify({ id: three, answer: '3' })), { code: 200, text: '{"words":"Mend UX-1 after all"}' });
     assert.equal((await post(good, JSON.stringify({ id: two, answer: 'something of my own' }))).code, 200);
     assert.deepEqual(await list(), []);
   });

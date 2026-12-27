@@ -13,7 +13,7 @@ import type { Ask } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles, keptChanged, plansAndStamp } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
 import { sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem, recordOf } from '../../src/foreman.ts';
-import { leftNamed, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
+import { leftNamed, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice } from '../../src/foreman-open.ts';
 import { PLAN_OPEN } from '../../src/common.ts';
@@ -1073,6 +1073,28 @@ test('a review commit is named with 7 signs or more, whatever git is set to', ()
   } finally {
     w.end();
   }
+});
+
+test('mendChoices: a choice for each finding that stands as left, by report, number and text; only that one is taken back, Windows line ends stay', () => {
+  const w = leaves();
+  try {
+    const word = 'accepted | owner: the owner (1-job-2-ab): Leave it', his = '; owner: the owner (1-job-2-ab): Leave it';
+    const rows = (last: string): string => ['## Findings', '', ROW.replace('open | -', last), ROW.replace('UX-1', 'R4').replace('no date column', 'the total is wrong').replace('open | -', word), ROW.replace('UX-1', 'UX-9'), ''].join('\r\n');
+    w.put('UX-AUDIT.md', rows(word));
+    w.put('UI-LOOK.md', SEEN.replace(/the list jumps\n$/, `the list jumps${his}\n`).replace(/\n/g, '\r\n'));
+    const c = mendChoices(leftNamed(w.pd, '01'));
+    assert.deepEqual(c.map((x) => x.label), ['Mend R4 /visits 1440 after all', 'Mend UX-1 after all', 'Mend R4 after all'], 'not the open one');
+    assert.deepEqual(c.map((x) => [x.records, x.mends?.file]), [[undefined, '01-UI-LOOK.md'], [undefined, '01-UX-AUDIT.md'], [undefined, '01-UX-AUDIT.md']]);
+    assert.match(c[1]?.effect ?? '', /01-UX-AUDIT\.md: UX-1 \(high\), Visits: no date column/);
+    assert.ok(c.every((x) => !x.effect.includes('\n')));
+    assert.ok(takeBack(w.pd, '01', c[1]?.mends as Finding));
+    assert.equal(w.get('UX-AUDIT.md'), rows('open | -'));
+    assert.equal(leftNamed(w.pd, '01').length, 2);
+  } finally {
+    w.end();
+  }
+  const same = (file: string): Finding => ({ file, key: 'UX-5', text: 'UX-5 (low), Visits: no date' });
+  assert.deepEqual(mendChoices([same('01-UI-LOOK.md'), same('01-UX-AUDIT.md')]).map((x) => x.label), ['Mend UX-5 after all (01-UI-LOOK.md)', 'Mend UX-5 after all (01-UX-AUDIT.md)'], 'the number alone would not say which');
 });
 
 test('leaveProblem: one finding in a question, nothing else in it, and words that the readers take for the owner\'s', () => {

@@ -7,7 +7,7 @@ import { git, isFile, lf } from './common.ts';
 import { exceptionRows } from './foreman-limits.ts';
 import { ownersWord, settledText } from './design-review.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, findingsSet, ownerSaid, savedBy, shortSha } from './findings.ts';
-import type { Ask } from './questions.ts';
+import type { Ask, Option } from './questions.ts';
 import { flat } from './planner.ts';
 import { uiLookAll, uiLookLast, type LookLine } from './ui.ts';
 
@@ -162,10 +162,10 @@ export function leftIn(file: string): string[] {
   const t = lf(raw(file)), ls = t.split('\n');
   return /-UI-LOOK\.md$/i.test(file) ? badOf(t).filter((x) => ownersWord(x.text)).map((x) => ls[x.at] as string) : exceptionRows(t);
 }
-/** The findings of the reviews of the screens that stand as left and that these words name; with a place, only the one there.
+/** The findings of the reviews of the screens that stand as left and that these words name (no words: all of them); with a place, only the one there.
     A row with a number of the code review is none: the answer to it would be written into the code review (set). */
-export function leftNamed(pd: string, p: string, words: string): Finding[] {
-  const says = (x: string): boolean => new RegExp(`(?<![\\w-])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(words);
+export function leftNamed(pd: string, p: string, words?: string): Finding[] {
+  const says = (x: string): boolean => words === undefined || new RegExp(`(?<![\\w-])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(words);
   const look = `${pd}/${p}-UI-LOOK.md`, audit = `${pd}/${p}-UX-AUDIT.md`, t = lf(raw(look)), rows = lf(raw(audit));
   // a place counts for its own rule only, also when the line there is not left any more
   const here = (x: LookLine): boolean => says(`${x.id} ${x.page} ${x.w}`), placed = uiLookLast(t).filter(here).map((x) => x.id);
@@ -173,6 +173,11 @@ export function leftNamed(pd: string, p: string, words: string): Finding[] {
   return [...lines.map((x) => findingOf(path.basename(look), t, keyOf(x))),
     ...exceptionRows(rows).map((l) => cellsOf(l)[0] as string).filter((k) => !CODE.test(k) && says(k)).map((k) => findingOf(path.basename(audit), rows, k))].filter((f) => typeof f !== 'string');
 }
+/** "Mend it after all" as a choice of its own for each of these: report, number and text go with it, so nobody reads them out of words. */
+export const mendChoices = (left: Finding[]): Option[] => left.map((f) => {
+  const what = f.text.split('\n')[0] as string;
+  return { label: `Mend ${f.key} after all${left.some((x) => x !== f && x.key === f.key) ? ` (${f.file})` : ''}`, effect: `your "leave it" goes away and a job mends it; this is no yes. ${f.file}: ${what.length > 200 ? `${what.slice(0, 199)}…` : what}`, mends: f };
+});
 /** Writes the owner's word where the readers expect it: in the row, in the line, or under this review in <P>-FINDINGS.md. */
 export const leaveIt = (pd: string, p: string, f: Finding, answer: { id: string; words: string }, note?: Note): Written | null => set(pd, p, f, answer, note);
 /** The last word was to mend it: the finding is open again. Older blocks of <P>-FINDINGS.md stay as they are. */
