@@ -2357,6 +2357,15 @@ function reviewIt(w: World, by: Record<string, string>): void {
 }
 const none = 'No findings.';
 
+test('a review of a phase in groups counts only when every group and the seams are in it', () => {
+  const w = reviewedGroups({ 'group 1': '- **HIGH**: zero is not tested', 'group 2': none, 'group 4': none });
+  const flow = w.flow();
+  assert.match(flow, /^step=review$/m);
+  assert.match(flow, /group 3.*seams|seams.*group 3/);
+  reviewIt(w, { 'group 1': '- **HIGH**: zero is not tested', 'group 2': none, 'group 3': none, 'group 4': none, seams: none });
+  assert.match(w.flow(), /^step=replan$/m);
+});
+
 test('gsdt-plan --replan in groups: only the group with a finding is asked; one that uses what changed is asked too, the others are not', () => {
   const all = { 'group 1': none, 'group 3': none, 'group 4': none, seams: none };
   const w = reviewedGroups({ ...all, 'group 2': '- **HIGH**: zero is not tested' });

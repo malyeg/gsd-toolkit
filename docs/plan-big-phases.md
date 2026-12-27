@@ -129,6 +129,55 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
 - A replan touches the group with the finding, and a group that uses something
   whose shape changed.
 
+**As built** (`src/plan-groups.ts`, `src/commands/plan.ts`):
+
+**When a phase is planned in groups.** Code decides, before any AI runs, by the number of promise ids. Counted again on
+the 37 saved plans (22 to 58 ids each):
+
+| | least | middle | most |
+|---|---|---|---|
+| Words of plan for each id | 104 | **169** | 314 |
+| Ids that one task proves | 7.5 | **15** | 28.5 |
+
+- One run holds 9 plans of 8,000 words, 72,000 words. By the middle that is **427 ids**. The 36 tasks of a run are full
+  at 540. So: **from 427 ids on, groups** at a compact point of 300,000; from 540 where no limit of words is known.
+- By the worst saved plan a run can be full from 230 ids on. From there to 426 it is not sure: the phase goes the way of
+  today, and a plan refused for its number of plans names `gsdt-plan <N> --groups`.
+- Below, nothing is different: the same ask, the same runs, the same files.
+- `--groups` and `--no-groups` force it. A `<P>-GROUPS.md` that is there always means groups. No ids to count: one run.
+- **Open: time is the nearer wall.** The first turn took about 134 seconds and 5.9 more for each id, so the 20 minutes
+  of one AI run are over at about **180 ids**. That is a line drawn from phases of 58 ids at most, not a measurement. Such
+  a phase gets one line before the run, and a run that runs out of time names `--groups` and `--timeout`. A start of
+  groups at 180 would be nearer to what one run really does. The owner's choice.
+- The trial's phase of about 100 promises fits one run by these numbers (3 to 4 plans). To try groups there, use `--groups`.
+
+**The groups file.** `<P>-GROUPS.md` has for each group what it delivers, what it uses, its pages, its ids, what it
+creates, and its plan files. It is written and committed right after the first turn. A person may change it: the same
+checks run on it before any AI does.
+
+**One group after the other.**
+- The checks see the plans of all groups so far as one plan. So a file that an earlier group creates counts as there, but
+  only for a plan that surely runs later. An id, a plan number or a new file of another group is refused.
+- The plan files are written only when all groups are planned, in one commit. Until then nothing in the repo looks like
+  a plan, so the flow, the guard and the build needed no change. Finished groups wait in `.git/gsdt-plan/<P>-groups.json`.
+- After a stop the same command goes on with the first open group. A group whose entry was changed, and all after it,
+  is planned again. The message then is not "no plan for phase N", for that one hands the phase to gsd-core.
+- The rule "each plan proves a requirement" does not hold in groups: a group can have only examples and edges.
+- At the end all plans are checked together once more.
+
+**The review.** `## <Reviewer> Review (group 1)` and so on, then `## <Reviewer> Review (seams)`. `reviewsProblem` wants a good
+section for each. A replan does not make up for a missing one; once a plan ran nobody is sent back. Only a phase whose
+`<P>-GROUPS.md` names plans is held to it: 192 saved reviews get the same answer as before. gsd-core's review has no
+switch for one group: the step text tells the session how. Not tried with a real reviewer.
+
+**The replan.**
+- A finding goes to the group of its section. In the look at the seams it goes to the last group it names, since a later
+  group can still change; one that names none goes to the last group.
+- A later group is asked as well when one of its tasks uses something of a task whose files, names or action changed. A
+  changed test alone is no reason. That question is the program's own: it does not go into `<P>-FINDINGS.md`.
+- A part of the review that code cannot read goes to its group whole, never as "found nothing".
+- A group whose plans were changed by hand is made again whole, as a phase without groups is today.
+
 ### 3. One file for each page of the UI-SPEC
 
 One read gives about 100 KB at most, so a bigger spec can only be searched.
@@ -396,6 +445,10 @@ Then one phase of the made-up project with screens makes no extra file.
 - Its own review prompt (`reviewPrompt`) holds the plan files only. It should add `<P>-PLAN-LEDGER.md`, so that a second
   review sees how the findings of the first were answered. Until then the plan names the file, and the reviewer can open it.
 - `reviewIn` reads the round lines in the plan. They stay there, so nothing has to change.
+- **A phase in groups cannot pass its review yet.** The foreman makes one round over all plans and saves one section. It
+  must make one round for each group and one for the seams, each under its own heading (step 2). Until then the review
+  step stays open: it never counts as done by mistake.
+- A job may take 150 minutes. Eight groups can take longer. The finished groups stay, so the job can be started again.
 
 ## Proof
 

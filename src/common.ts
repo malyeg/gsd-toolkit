@@ -49,6 +49,7 @@ import { domainGate } from './domain.ts'; // import cycle too: call-time only
 import { STACK_FILE, stackStep, stackWhat } from './stack.ts'; // import cycle too: call-time only
 import { acceptParse, acceptStatusOf, acceptStep } from './accept.ts'; // import cycle too: call-time only
 import { filmStep } from './film.ts'; // import cycle too: call-time only
+import { GROUPS_SUFFIX, plannedGroups } from './plan-groups.ts';
 
 /** A bash `exit N` inside a library function. */
 export class GsdExit extends Error {
@@ -459,6 +460,7 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
   let own = '';
   let fm = false;
   let rule = false;
+  const good: string[] = [];
   const doneSec = (end: number): void => {
     if (sec === '') return;
     total++;
@@ -469,7 +471,7 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
       const what = sec + (lines === 0 ? ' is empty' : ` — ${mark}`);
       if (first === '') first = what;
       if (asciiLower(base_) === want) own = what;
-    }
+    } else good.push(asciiLower(sec));
     sec = '';
   };
   const recs = fileLines(text);
@@ -519,7 +521,20 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
   if (own !== '') return own;
   if (total > 0 && failed === total && first !== '') return first;
   if (total === 0 && !executed) return REVIEWS_NO_SECTION;
-  return null;
+  return reviewGroupsMissing(file, good);
+}
+
+/**
+ * A phase planned in groups (<P>-GROUPS.md names their plans) is reviewed one group at a time, then where they meet: the
+ * review counts only with a good section for each, `## Codex Review (group 2)` and `## Codex Review (seams)`. A replan
+ * does not make up for a missing one; once a plan ran nobody is sent back.
+ */
+function reviewGroupsMissing(file: string, good: string[]): string | null {
+  const pd = path.dirname(file);
+  const groups = plannedGroups(readUtf8(`${pd}/${path.basename(file).replace(/-REVIEWS\.md$/, GROUPS_SUFFIX)}`) ?? '');
+  if (groups.length === 0 || readdirSync(pd).some((n) => n.endsWith('-SUMMARY.md'))) return null;
+  const not = [...groups.map((g) => `group ${g.nr}`), 'seams'].filter((x) => !good.some((h) => h.endsWith(`(${x})`)));
+  return not.length === 0 ? null : `${not.join(', ')}: not reviewed yet`;
 }
 
 /** the newest commit time (seconds) of a file in the checkout; 0n = never committed */

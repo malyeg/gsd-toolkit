@@ -54,6 +54,10 @@ becomes its release notes.
 - **The answers to a plan review no longer stand in the plan** but in `<P>-PLAN-LEDGER.md`: each builder read them for nothing (up to 1,100 words in the
   saved plans). The plan names the file and the reviews that are folded in. The flow tells you to give the file to the next reviewer. An older plan with
   the answers inside is read as before; the next replan moves them, word for word.
+- **A phase that is too big for one plan run is planned in groups.** From 427 promises on (at the default compact point), or with `--groups`, Claude first
+  splits it into `<P>-GROUPS.md`: 2 to 8 groups, each promise in exactly one. You may change that file. Then one group is planned after the other, and
+  the plans are written when all are planned. A stop keeps the finished groups: the same command goes on. The plan review has a part for each group and
+  one for where they meet, and counts only with all of them. A replan asks only the groups it concerns. A smaller phase is planned as before.
 - **A plan with far more words than one builder can hold goes back to be split.** The limit is 8,000 at the default compact point of 300,000. Up to a
   quarter over it the plan is saved with a warning, and also when it is still too long after two tries: a paid plan is never thrown away for its size.
   No limit with a compact point under 260,000 (one task alone is often bigger there), with none known, or where Claude does not build. A plan that was
