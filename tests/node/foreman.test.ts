@@ -424,7 +424,7 @@ it('planner = gsdt, brave: where the planner says a finding that the foreman men
   rmSync(`${jobs}/${readdirSync(jobs).filter((j) => j.endsWith('-replan')).sort().at(-1)}/record.json`); // its end is read again
   await w.run('1', '--no-wait');
   const [note] = appliedNow(w);
-  assert.deepEqual(JSON.parse(readFileSync(`${w.state()}/applied/${note}`, 'utf8')), { no: { F1: 'the server does it already' } });
+  assert.deepEqual(JSON.parse(readFileSync(`${w.state()}/applied/${note}`, 'utf8')), { ids: ['F1', 'F2', 'F3'], no: { F1: 'the server does it already' } });
 });
 
 it('a replan that only asked a question applied nothing', async (w) => {
@@ -447,6 +447,22 @@ it('planner = gsdt, brave: words that name no finding go by themselves also when
   const a = replanArgs(w);
   assert.equal(a[a.findIndex((x) => x.startsWith('F1: ')) - 1], '--owner', a.join(' '));
   assert.equal(a[a.indexOf('--said') + 1], 'retry with a shorter plan', a.join(' '));
+});
+
+it('planner = gsdt, brave: a point that the owner\'s words name before the replan did not go along as the foreman\'s', async (w) => {
+  w.conf('planner = gsdt');
+  judged(w, ROUTINE);
+  const one = await w.run('1', '--no-wait');
+  await w.run('answer', /gsdt-foreman answer (1-stuck\S+)/.exec(one.out)?.[1] ?? '', 'F2 is to be mended after all');
+  await w.run('1', '--no-wait');
+  const jobs = `${w.state()}/jobs`;
+  writeFileSync(`${w.wt}/.planning/phases/01-x/01-PLAN-LEDGER.md`, '# answered\n');
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'the planner answered');
+  rmSync(`${jobs}/${readdirSync(jobs).filter((j) => j.endsWith('-replan')).sort().at(-1)}/record.json`); // its end is read again
+  await w.run('1', '--no-wait');
+  const [note] = appliedNow(w);
+  assert.deepEqual((JSON.parse(readFileSync(`${w.state()}/applied/${note}`, 'utf8')) as { ids: string[] }).ids, ['F1', 'F3']);
 });
 
 /** a brave phase that the foreman planned and built with its three settled findings, then did every late step: only the finish is open */
@@ -523,6 +539,15 @@ it('the list says what the plan says where the planner found a mend wrong, and k
   w.ways({ mend: w.does('fix', CODE_MEND) });
   await w.run('1', '--no-wait');
   assert.match(askOf(w, 'mend'), /What about F1\?/);
+});
+
+it('the list names only the points that went to the planner as the foreman\'s', async (w) => {
+  await settledAndBuilt(w);
+  const [note] = appliedNow(w);
+  writeFileSync(`${w.state()}/applied/${note}`, JSON.stringify({ ids: ['F1', 'F3'], no: {} }));
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /- F1 [\s\S]*- F3 /, r.out + r.err);
+  assert.doesNotMatch(r.out, /- F2 /);
 });
 
 it('the way back: answers that agree take the points off the list, and no job runs', async (w) => {

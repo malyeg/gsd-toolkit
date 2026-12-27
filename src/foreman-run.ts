@@ -46,7 +46,7 @@ import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWri
 export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[]; /** why its questions were not taken: the next try hears it */ refused?: string; back?: string; /** it left a commit or a change */ wrote?: boolean };
 /** the owner's answers in use: for this review and these plans; `about` moves on only with a replan of the foreman's own */
 type Answered = { set: string; review: string; about: string; chain: string[]; answers: Answer[]; folded: boolean; /** what the foreman settled of the same review */ decided?: Item[] };
-type Before = { /** the jobs whose settled points this replan got */ decided?: string[]; /** plansAndStamp before the job */ kept?: Record<string, string>; /** pastOwner before the job */ past?: string[]; /** gsdt-plan only: what it was told to leave out, which it writes down itself */ said?: Said[]; /** there was no plan, and the requirements were as the owner approved them */ agreed?: boolean; /** the sets whose answers it got */ handed?: string[]; level?: string; /** a mend of what the owner overruled: the set of those questions */ back?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan, and brave: the findings, id → text */ findings?: Record<string, string>; /** prepare in a brave phase */ brave?: { review: string; severity: Record<string, string> } };
+type Before = { /** the settled points this replan got as the foreman's, by job: the ids */ decided?: Record<string, string[]>; /** plansAndStamp before the job */ kept?: Record<string, string>; /** pastOwner before the job */ past?: string[]; /** gsdt-plan only: what it was told to leave out, which it writes down itself */ said?: Said[]; /** there was no plan, and the requirements were as the owner approved them */ agreed?: boolean; /** the sets whose answers it got */ handed?: string[]; level?: string; /** a mend of what the owner overruled: the set of those questions */ back?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan, and brave: the findings, id → text */ findings?: Record<string, string>; /** prepare in a brave phase */ brave?: { review: string; severity: Record<string, string> } };
 export class Halt extends Error {}
 const halt = (why: string): never => {
   throw new Halt(why);
@@ -483,7 +483,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         // what gsdt-plan writes down itself: the review by its commit from before the job
         const sha = savedBy(top, `${pd}/${p}-REVIEWS.md`), said = spoken.flatMap((x, i): Said[] => { const m = /^(F\d+): (.*)$/s.exec(x); return m === null || spoken[i - 1] !== '--decline' || sha === '' ? [] : [{ sha, id: m[1]!, words: m[2]! }]; });
         const [cmd, args] = selfArgv('plan', [...planner, ...spoken, ...its, ...loose, ...(model === '' ? [] : ['--model', model]), '--record', record]);
-        await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '', decided: [...new Set(foremans.map((d) => d.job))] }, record, about, undefined, said);
+        await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '', decided: along(foremans, foremans.filter((d) => its.includes(`${d.id}: ${didWords(d)}`))) }, record, about, undefined, said);
         continue;
       }
       if (kind === 'plan' && planner !== null) {
@@ -507,7 +507,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const no = recs.at(-1)?.refused ?? '';
       if (no !== '') ids += `\n\nThe questions of the last try were not taken, and the owner did not see them: ${no}`;
       const points = kind !== 'replan' ? [] : (now?.decided ?? []).map((d) => `- ${d.id}: ${didWords(d)} (the finding: ${notOwner(d.name)})`);
-      await job(kind, step, { holds: hold, decided: kind === 'replan' ? [...new Set((now?.decided ?? []).map((d) => d.job))] : [], cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(brave ? BRAVE_FORM : FORM)], env, input: prompt(kind, told, check !== undefined && builds ? check.cmd : '', points) + ids, ...(check !== undefined && builds ? { check } : {}) }, '', about, findings, undefined, brave ? { review, severity } : undefined);
+      await job(kind, step, { holds: hold, decided: kind === 'replan' ? along(now?.decided ?? [], now?.decided ?? []) : {}, cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(brave ? BRAVE_FORM : FORM)], env, input: prompt(kind, told, check !== undefined && builds ? check.cmd : '', points) + ids, ...(check !== undefined && builds ? { check } : {}) }, '', about, findings, undefined, brave ? { review, severity } : undefined);
     }
   }
 
@@ -516,9 +516,10 @@ async function runPhase(o: RunAsk): Promise<number> {
   function applied(): Item[] {
     const all = existsSync(`${dir}/decided`) ? readdirSync(`${dir}/decided`).filter((x) => x.endsWith('.json')).sort().flatMap((x) => readJson<Settled>(`${dir}/decided/${x}`) ?? []) : [];
     return all.flatMap((x) => {
-      const note = readJson<{ no?: Record<string, string> }>(`${dir}/applied/${x.job}.json`);
+      const note = readJson<{ ids?: string[]; no?: Record<string, string> }>(`${dir}/applied/${x.job}.json`);
       // as it was really done: what the planner refused changed nothing
-      return note === null ? [] : x.items.map((d): Item => (note.no?.[d.id] === undefined ? d : { ...d, route: 'skip', planner: note.no[d.id] as string }));
+      // a point the owner decided themselves before the replan did not go as the foreman's: it is not the foreman's to list
+      return note === null ? [] : x.items.filter((d) => note.ids?.includes(d.id) !== false).map((d): Item => (note.no?.[d.id] === undefined ? d : { ...d, route: 'skip', planner: note.no[d.id] as string }));
     });
   }
   /** what a job changed after the owner's answer: it wrote something, only the owner can say whether it is the right thing */
@@ -668,6 +669,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     return { text: findingList(all), ids: Object.fromEntries(all.map((f) => [f.id, short(f.text)])), severity: Object.fromEntries(all.map((f) => [f.id, f.severity])) };
   }
   function short(t: string): string { return t.length > 160 ? `${t.slice(0, 159)}…` : t; }
+  /** every job of these points, with the ids of those that went along: none is an entry too, it replaces an earlier one */
+  function along(all: Item[], went: Item[]): Record<string, string[]> { return Object.fromEntries(all.map((d) => [d.job, went.filter((x) => x.job === d.job).map((x) => x.id)])); }
   function settledFor(review: string, about: string): Settled | null {
     const all = existsSync(`${dir}/decided`) ? readdirSync(`${dir}/decided`).filter((x) => x.endsWith('.json')).sort().flatMap((x) => readJson<Settled>(`${dir}/decided/${x}`) ?? []) : [];
     return all.filter((x) => x.review === review && x.about === about && !isFile(`${dir}/decided/${x.job}.dropped`)).at(-1) ?? null;
@@ -1151,12 +1154,12 @@ async function runPhase(o: RunAsk): Promise<number> {
     }
   }
 
-  async function job(kind: string, step: string, x: Pick<JobAsk, 'cmd' | 'args' | 'input' | 'env' | 'check' | 'holds'> & { /** the jobs whose settled points this one carries into the plan */ decided?: string[] }, run = '', only = '', findings?: Record<string, string>, said?: Said[], brave?: Before['brave'], back?: string): Promise<JobRecord | null> {
+  async function job(kind: string, step: string, x: Pick<JobAsk, 'cmd' | 'args' | 'input' | 'env' | 'check' | 'holds'> & { /** the settled points this one carries into the plan as the foreman's, by job */ decided?: Record<string, string[]> }, run = '', only = '', findings?: Record<string, string>, said?: Said[], brave?: Before['brave'], back?: string): Promise<JobRecord | null> {
     const far = await remote(); // this can take a while
     if ((only !== '' && aboutHash(pd) !== only) || !stillHolds(x)) return null; // the plans, or what an answer is about, moved meanwhile: the answers in the prompt are about others
     const id = `${String(jobs().length + 1).padStart(3, '0')}-${kind}`, jd = `${dir}/jobs/${id}`;
     mkdirSync(jd, { mode: 0o700 });
-    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), kept: plansAndStamp(pd, p, kind), ...(said === undefined ? {} : { said }), remote: far, run, handed, level: studyLevel(), agreed: builtPlans(pd, p).total === 0 && approvedSpec(), env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }), ...(brave === undefined ? {} : { brave }), ...(back === undefined ? {} : { back }), ...((x.decided?.length ?? 0) === 0 ? {} : { decided: x.decided }) } satisfies Before);
+    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), kept: plansAndStamp(pd, p, kind), ...(said === undefined ? {} : { said }), remote: far, run, handed, level: studyLevel(), agreed: builtPlans(pd, p).total === 0 && approvedSpec(), env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }), ...(brave === undefined ? {} : { brave }), ...(back === undefined ? {} : { back }), ...(Object.keys(x.decided ?? {}).length === 0 ? {} : { decided: x.decided }) } satisfies Before);
     say(`▶ ${kind}…`);
     await startJob(jd, { ...x, id, step, top, pd, ...(only === '' ? {} : { about: only }), token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
@@ -1227,11 +1230,11 @@ async function runPhase(o: RunAsk): Promise<number> {
     const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(refused === '' ? {} : { refused }), limitUntil: until, ...(was.back === undefined ? {} : { back: was.back, wrote: treeState(top) !== was.tree }), cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
     // applied = a replan ran with them and changed or finished something: from here they are listed before the merge. Before the
     // record: cut off in between, the end of the job is read again
-    if (ran && (went || replanned || treeState(top) !== was.tree)) for (const j of was.decided ?? []) {
+    if (ran && (went || replanned || treeState(top) !== was.tree)) for (const [j, ids] of Object.entries(was.decided ?? {})) {
       // only gsdt-plan's answers can be read by code (`plan`): with gsd-core the words of the foreman stay
       const answers = plan === null || !isFile(`${pd}/${p}-FINDINGS.md`) ? [] : findingsAnswers('plan', savedBy(top, `${pd}/${p}-REVIEWS.md`), readFileSync(`${pd}/${p}-FINDINGS.md`, 'utf8'));
       mkdirSync(`${dir}/applied`, { recursive: true, mode: 0o700 });
-      write(`${dir}/applied/${j}.json`, { no: plannerNo(readJson<Settled>(`${dir}/decided/${j}.json`)?.items ?? [], answers) });
+      write(`${dir}/applied/${j}.json`, { ids, no: plannerNo(readJson<Settled>(`${dir}/decided/${j}.json`)?.items ?? [], answers) });
     }
     publish(`${jd}/record.json`, rec);
     for (const x of [...refs.note, ...far.note]) say(`• ${x}`);
