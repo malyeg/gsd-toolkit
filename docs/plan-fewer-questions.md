@@ -61,6 +61,14 @@ Not taken in:
   another question. Hiding the number could hide that it got worse: it stays. The others need a kill or an edit by hand, or ask nothing.
 - The audit that ran again after 4 changed lines (22 min, $5.33): it tries what the page does, and code had changed. It stays.
 
+Known and left, from building A, B, C and F:
+
+- Pictures are compared byte for byte. A screen that shows a time, and an owner test whose words changed, bring the whole question back.
+- The visual review has no fixed form. A line that names a blocker or something critical counts as serious; a serious thing said in other words does not reopen the yes.
+- A check for a person that got another name is said to be gone: one line too many before the merge, never one too few.
+- A `gsdt-finish` run by hand says only how many things are not tested. The names stand on the proof page (`gsdt-list <N>`).
+- What a job is told (B, C, F) was tried with stand-ins only.
+
 ## 3. The three that give the most
 
 1. **A**, the only one that also saves much time, and it ends "the same yes twice".

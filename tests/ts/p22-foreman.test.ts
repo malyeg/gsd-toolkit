@@ -19,6 +19,7 @@ import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice } from '../../src
 import { PLAN_OPEN } from '../../src/common.ts';
 import { findingsAnswers } from '../../src/findings.ts';
 import { uiLookState } from '../../src/ui.ts';
+import { handChecksChanged } from '../../src/uat.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -1791,4 +1792,18 @@ test('the screens line of the sheet: only the one fixed form counts, and never t
   assert.deepEqual(sheetScreens('# Sheet\nScreens: yes — the brief: "a page"\n\n## Your answers\n\nScreens: no — just kidding\n'), { has: 'yes', from: 'the brief: "a page"' });
   assert.equal(sheetScreens('Screens: no — the brief: "a report by mail"\n')?.has, 'no');
   for (const t of ['', 'screens: yes\n', 'Screens: maybe — x\n', 'Screens: yes\n', 'Screens: yes — a\nScreens: yes — a\n', 'Screens: yes — a\n  screens: no\n', '## Your answers\nScreens: yes — a\n']) assert.equal(sheetScreens(t), null, t);
+});
+
+test('checks by hand: what was listed for a person is compared with what the walk left of it', () => {
+  const verified = '---\nstatus: human_needed\nhuman_verification:\n  - test: "A screen reader reads the name (does not hold)"\n    expected: "It is read once"\n    why_human: "speech"\n  - test: \'A look in Safari\'\n    expected: Nothing is cut off\nscore: 1/1\n---\n';
+  const uat = (...rows: [string, string][]): string => `## Tests\n\n${rows.map(([t, r], i) => `### ${i + 1}. ${t}\nexpected: do ${t}\nresult: ${r}\n`).join('\n')}`;
+  const later = `${uat(['On a phone', 'skipped'])}deferred_until: external\n`;
+  const of = (now: string): string[] => handChecksChanged([verified], [later], now);
+  assert.deepEqual(of(uat(['A screen reader reads the name (does not hold)', 'skipped'], ['a look in  safari', '[pending]'], ['On a phone', 'blocked'])), []);
+  const got = of(uat(['A screen reader reads the name (does not hold)', 'pass'], ['On a phone', 'issue']));
+  assert.equal(got.length, 2);
+  assert.match(got[0]!, /^A screen reader reads the name.*now says passed.*It is read once/);
+  assert.match(got[1]!, /^A look in Safari.*is gone.*Nothing is cut off/);
+  assert.match(of(uat())[2]!, /^On a phone.*is gone.*do On a phone/);
+  assert.deepEqual(handChecksChanged(['---\nstatus: passed\n---\n'], [uat(['Pay', '[pending]'])], uat(['Pay', 'pass'])), [], 'an ordinary check that passed later is none');
 });

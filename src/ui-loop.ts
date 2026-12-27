@@ -75,15 +75,21 @@ export function designPutOffDigest(dir: string, p: string): string {
 }
 
 // ── what was on the sheet at the yes ────────────────────────────────────────
+/** The lines of the visual review that call something serious. It has no fixed form, so a line counts unless all it says is that there is none. */
+export function seriousInReview(dir: string, p: string): string[] {
+  const none = /\b(?:no|not a|without|zero|0)\s+(?:\w+\s+)?(?:blocker|critical)s?\b|\b(?:blocker|critical)s?\b[*\s]*[:|=]\s*(?:0|none|no)\b/gi;
+  return [...new Set(text(`${dir}/${p}-UI-REVIEW.md`).split('\n').map((l) => l.trim()).filter((l) => /\bblocker|\bcritical\b/i.test(l.replace(none, ''))))];
+}
 /** Every point the sheet shows the owner beside the pictures, with a key that stays the same from run to run. */
 function sheetPoints(dir: string, p: string): { key: string; text: string }[] {
   const check = `${dir}/${p}-UI-CHECK.md`;
   return [
     ...putOffItems(dir, p).map((x) => {
       const c = x.split('|').map((y) => y.trim());
-      // a row of the audit: its number, severity, screen, impact and state; a retest told anew is the same point
-      return { key: c.length >= 9 ? [c[0], c[1], c[2], c[5], c[7]].join('|') : x.trim(), text: x };
+      // a row of the audit without its evidence: a retest told anew is the same point
+      return { key: c.length >= 9 ? c.filter((_, i) => i !== 4).join('|') : x.trim(), text: x };
     }),
+    ...seriousInReview(dir, p).map((x) => ({ key: `review|${x}`, text: `the visual review: ${x}` })),
     ...['Waived', 'Not checked'].flatMap((s) => uiCheckList(check, s).map((x) => ({ key: `${s}|${x}`, text: `${s.toLowerCase()}: ${x}` }))),
   ];
 }

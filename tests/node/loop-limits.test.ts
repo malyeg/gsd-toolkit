@@ -840,6 +840,24 @@ test('a look whose ok lines are in the side file keeps them for a picture that d
   assert.doesNotMatch(read(p.file('UI-LOOK')), /^- (R\d+|Q1): \S/m, 'every line is judged again');
 });
 
+test('another chosen sketch, or another user, in the layout: every line of a page is judged again', () => {
+  const p = built(false), layout = p.file('LAYOUT'), was = read(layout);
+  assert.match(was, /^sketch: /m);
+  rmSync(p.file('UI-LOOK'));
+  hashed(p, 'cap1', 'h1', 'c1');
+  assert.equal(p.ui('look').status, 0);
+  const answered = read(p.file('UI-LOOK')).replace(/^- (R\d+|Q1): $/gm, '- $1: ok — $1 seen in the picture');
+  for (const [now, kept] of [[was, true], [was.replace(/^sketch: .*$/m, 'sketch: skip another one was chosen'), false], [`user: somebody else, once a year\n${was.replace(/^user: .*\n/m, '')}`, false]] as const) {
+    write(layout, was);
+    hashed(p, 'cap1', 'h1', 'c1');
+    write(p.file('UI-LOOK'), answered);
+    write(layout, now);
+    hashed(p, 'cap2', 'h1', 'c1');
+    assert.equal(p.ui('look').status, 0);
+    assert.equal(/^- R\d+: ok/m.test(part(p, '/')), kept, now);
+  }
+});
+
 test('a walked job keeps its ease answers only while every one of its pictures is the same', () => {
   const p = built(false);
   rmSync(p.file('UI-LOOK'));
@@ -882,6 +900,39 @@ test('the same pictures keep the yes to the screens, also with another sheet and
   assert.equal(uiApprovalState(p.dir, '05'), 'ok');
   assert.equal(uiGate(p.repo, p.dir, '05'), '');
   assert.deepEqual(uiNewSinceYes(p.dir, '05'), []);
+});
+
+test('a serious finding that a new visual review brings is a new point; a review with nothing new and nothing serious is none', () => {
+  const p = approved(), review = (words: string): void => write(p.file('UI-REVIEW'), `---\ncapture: cap1\n---\n${words}\n`);
+  for (const words of ['There are no BLOCKER findings.', 'No BLOCKER. Three WARNINGs, below.\n1. **WARNING: the label is faint**', '- BLOCKER: 0', '| BLOCKER | 0 |']) {
+    review(words);
+    assert.deepEqual(uiNewSinceYes(p.dir, '05'), [], words);
+    assert.equal(uiApprovalState(p.dir, '05'), 'ok', words);
+  }
+  for (const words of ['1. **BLOCKER: "Save" cannot be reached by keyboard**', '- **W-V1 (BLOCKER, new):** the box hides "Sign out"', '| V-2 | critical | The total is cut off |', 'No other BLOCKER, but this BLOCKER: the text is gone']) {
+    review(words);
+    assert.equal(uiNewSinceYes(p.dir, '05').length, 1, words);
+    assert.equal(uiApprovalState(p.dir, '05'), 'stale', words);
+    assert.match(uiGate(p.repo, p.dir, '05'), /^ui-approve\|stale\|something is on the sheet/, words);
+  }
+  // seen by the owner with a new yes: it is known, also under other words around it
+  assert.equal(p.ui('sheet').status, 0);
+  assert.equal(p.ui('approve').status, 0);
+  p.sheet('wednesday');
+  assert.equal(uiApprovalState(p.dir, '05'), 'ok');
+});
+
+test('an audit row with the same number, screen and impact but another problem is a new point', () => {
+  const p = approved(), was = row('U1', 'high', LATER);
+  p.auditRows(was);
+  assert.equal(p.ui('sheet').status, 0);
+  assert.equal(p.ui('approve').status, 0);
+  p.sheet('tuesday');
+  const c = was.split('|');
+  p.auditRows(c.map((x, i) => (i === 4 ? ' told in other words ' : x)).join('|'));
+  assert.deepEqual(uiNewSinceYes(p.dir, '05'), [], 'only the evidence was written anew');
+  p.auditRows(c.map((x, i) => (i === 3 ? ' quite another thing to do ' : x)).join('|'));
+  assert.equal(uiNewSinceYes(p.dir, '05').length, 1);
 });
 
 test('the yes to the screens never covers a new point, a changed picture or another capture', () => {

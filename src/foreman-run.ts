@@ -35,8 +35,9 @@ import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, finishInto, goesOn, openSet, ownEdit, publish, questionText, readJson, saveQuestions, sets, stands, stateDir, textless, textsOf, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
-import { agreeWaits, putOffItems } from './ui-loop.ts';
-import { selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
+import { agreeWaits, putOffItems, seriousInReview } from './ui-loop.ts';
+import { handChecksChanged, uatHow } from './uat.ts';
+import { relUnder, selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
 import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter, writerLives, writerWords } from './writer-lock.ts';
 
 export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[]; /** why its questions were not taken: the next try hears it */ refused?: string };
@@ -473,8 +474,13 @@ async function runPhase(o: RunAsk): Promise<number> {
       proof = `⚠ the proofs of this phase could not be read: ${(e as Error).message}`;
     }
     // by name, also those no question was asked about: a title is a job's text, so one clean line each
-    const open = untested(pd, p).map((x) => `  - ${x.replace(/[\x00-\x1f\x7f]+/g, ' ').slice(0, 200)}`);
+    const line = (x: string): string => `  - ${x.replace(/[\x00-\x1f\x7f]+/g, ' ').slice(0, 400)}`;
+    const uat = `${pd}/${p}-UAT.md`, now = isFile(uat) ? readFileSync(uat, 'utf8') : '', how = new Map(uatHow(now).map((x) => [x.title, x.how]));
+    const open = untested(pd, p).map((x) => line([x, how.get(x.replace(/ \([^()]*\)$/, '')) ?? ''].filter((y) => y !== '').join(': ')));
     if (open.length > 0) proof += `\nNot checked, so not passed (what only a person can check is written down as open, to check by hand):\n${open.join('\n')}`;
+    const were = (f: string): string[] => chomp(git(top, ['log', '--format=%H', `${baseNow({ main, base: B })}..HEAD`, '--', f]).stdout).split('\n').filter((c) => c !== '').map((c) => git(top, ['show', `${c}:${relUnder(top, f)}`]).stdout);
+    const moved = handChecksChanged(were(`${pd}/${p}-VERIFICATION.md`), were(uat), now).map(line);
+    if (moved.length > 0) proof += `\nListed for a person before, and no longer open:\n${moved.join('\n')}`;
     if (uiYesKept(pd, p)) proof += '\nYour yes to the screens still holds, you were not asked again: not one picture changed since, and nothing new is on the sheet (code, reviews or audits changed after it).';
     const text = `${was !== null && !was.landed ? `The last try did not land: ${was.why}\n\n` : ''}Merge ${branch} into ${B}? It is merged and pushed, then its worktree and branch are removed.\n${proof}\nBefore the merge your project's tests run on this computer with your own rights, as in every gsdt-finish. The yes is for the commit ${commit.slice(0, 12)} only.`;
     return save('finish', [{ text, options: [{ label: 'Yes, merge it', effect: `gsdt-finish runs; when a test or a check fails, nothing is merged` }, { label: 'Not yet', effect: 'the foreman ends, everything stays as it is' }], recommended: good ? 1 : 2 }], [], into, commit);
@@ -590,7 +596,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     const sheet = chomp(r.stdout).split('\n').at(-1) ?? '';
     if (r.status !== 0 || sheet === '') halt(`the pictures of the screens cannot be shown: ${chomp(r.stderr)}`);
     const yours = ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap(leftIn);
-    const left = leftWords(putOffItems(pd, p), yours);
+    const serious = seriousInReview(pd, p).map((x) => `\n  - ${x.replace(/[\x00-\x1f\x7f]+/g, ' ').slice(0, 300)}`).join('');
+    const left = `${leftWords(putOffItems(pd, p), yours)}${serious === '' ? '' : `\nThe visual review calls serious:${serious}`}`.trim();
     // the owner said yes to these very pictures: only what is new on the sheet since is asked, by itself
     const fresh = before === '' ? uiNewSinceYes(pd, p) : [];
     if (fresh.length > 0) return save('ui-approve', [{ text: `The pictures of phase ${n} are the same as at your yes to the screens. New on the sheet since then:\n${fresh.map((x) => `  - ${leftItem(x)}`).join('\n')}\nThe sheet: ${sheet}\nCan that stay so? If not, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());

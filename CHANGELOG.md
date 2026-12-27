@@ -13,7 +13,7 @@ becomes its release notes.
 
 - **The same pictures keep your yes to the screens.** After a change of code, a review or an audit that changed no picture, you are not asked again,
   while the owner test on the sheet says what it said at your yes. A
-  point that is new on the sheet since your yes is never covered by it: it opens the yes again, and `gsdt-foreman` asks about that point alone, in a
+  point that is new on the sheet since your yes, also something serious in a new visual review, is never covered by it: it opens the yes again, and `gsdt-foreman` asks about that point alone, in a
   short question. A yes given before this release is judged as before.
 - **`gsdt-ui look` after a change judges only the pictures that changed.** The answers of the others stay on their lines, a bad or open one as it was.
   `<P>-UI-CHECK.md` keeps a hash for each picture; with a check from before, every line is judged again. The machine check, the owner test, the walk
@@ -104,7 +104,8 @@ becomes its release notes.
 - **"Has this phase screens?" comes with your yes to the requirements**, when the requirements sheet says it plainly: the question names it and where
   it is written, and your one yes writes both down. When it is not plain, you are asked on its own, as before.
 - **A check that only a person can make is no question any more.** The walk (`verify-work`) writes it down as open, to check by hand, and saves a
-  to-do. It is never written as passed, and the question before the merge names each one. When GSD Core still holds the phase for it, you are asked.
+  to-do. It is never written as passed, and the question before the merge names each one and what to do for it. A check that was listed for
+  a person and is gone, or suddenly says passed, is named there too. When GSD Core still holds the phase for it, you are asked.
 - **The yes to changed screens comes with fresh pictures.** The job at `ui-agree` may use the browser checks, and shows each changed screen before
   and after, with the path of each picture; the words of the UI spec are what counts. When no picture can be made, the question says so.
 
