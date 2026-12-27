@@ -10,7 +10,7 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, openNo, planOpen, plansHash, SCREENS_NO } from './common.ts';
-import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiGate, uiNewSinceYes, uiReviewProblem, uiPlanChangesDigest, uiScreensAnswer, uiYesKept } from './ui.ts';
+import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiFm, uiGate, uiNewSinceYes, uiReviewProblem, uiPlanChangesDigest, uiScreensAnswer, uiYesKept } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, savedBy } from './findings.ts';
@@ -297,6 +297,11 @@ async function runPhase(o: RunAsk): Promise<number> {
       const look = step === 'ui-approve' || step === 'approve' ? openSet(dir, step, aboutHash(pd, over)) : null, looked = look === null ? null : (answersOf(look)?.[0] ?? null);
       // What the owner said is wrong with these very screens, whatever the next step is: it holds until the pictures are others.
       const newest = sets(dir).filter((s) => s.step === 'ui-approve').at(-1), open1 = newest !== undefined && closedWhy(dir, newest.id) === null && goesOn(dir, newest) ? newest : null;
+      const heard1 = newest === undefined ? null : answerOf(dir, newest.questions[0]?.id ?? '');
+      if (newest !== undefined && heard1?.choice === 0 && closedWhy(dir, newest.id) === null && yesSince(heard1.at)) {
+        closeSet(dir, newest.id, 'you said yes to the screens by hand since');
+        continue;
+      }
       // the joined question is asked at the step ui-agree: its pictures and "stop" are looked at here, not below
       if (newest?.of !== undefined && closedWhy(dir, newest.id) === null && newest.shown !== shownNow()) {
         closeSet(dir, newest.id, 'another sheet was made since it was asked');
@@ -817,13 +822,15 @@ async function runPhase(o: RunAsk): Promise<number> {
   /** the last mending job for the screens that was done with what was said at `at` */
   function mendedAfter(at: string): JobRecord | undefined { return records().findLast((r) => r.kind === 'mend' && r.back === undefined && r.started > at && r.result === 'moved_on'); }
   /** The owner's own words at the newest question about the screens, and at "another one too?" after it; `by` as in toMend. Whether the question
-      still holds does not matter. Not what went to the planner as a no to its changes (recordNo). */
+      still holds does not matter. Not what went to the planner as a no to its changes (recordNo), nor what a yes by hand came after. */
   function ownWords(): { s: QuestionSet; words: string[]; by: JobRecord | undefined } | null {
     const s = sets(dir).filter((x) => x.step === 'ui-approve').at(-1), first = s === undefined ? null : answerOf(dir, s.questions[0]?.id ?? '');
     if (s === undefined || first === null || !isNo(s, first)) return null;
-    const own = [s, ...sets(dir).filter((x) => x.step.startsWith(moreOf(s)))].flatMap((x) => answerOf(dir, x.questions[0]?.id ?? '') ?? []).filter((a) => a.choice === 0 && !nos().some((x) => x.ids.includes(a.id)));
+    const own = [s, ...sets(dir).filter((x) => x.step.startsWith(moreOf(s)))].flatMap((x) => answerOf(dir, x.questions[0]?.id ?? '') ?? []).filter((a) => a.choice === 0 && !yesSince(a.at) && !nos().some((x) => x.ids.includes(a.id)));
     return own.length === 0 ? null : { s, words: own.map((a) => a.words), by: mendedAfter(own.map((a) => a.at).sort().at(-1) as string) };
   }
+  /** Is the yes to the screens in the file newer than this? By the time it says itself, in whole seconds: in the same second the words count. */
+  function yesSince(at: string): boolean { const f = `${pd}/${p}-UI-APPROVAL.md`; return uiFm(f, 'status') === 'approved' && uiFm(f, 'approved').slice(0, 19) > at.slice(0, 19); }
   function ownUnmended(): string { const own = ownWords(); return own?.by === undefined || own.by.moved ? '' : `${saidBefore(own.s)}${own.words.map((x) => `You said: "${x}". The job changed nothing: ${own.by?.said}`).join('\n')}`; }
   /** what a question about the screens alone said of the mends before it */
   function saidBefore(s: QuestionSet): string { const text = s.questions[0]?.text ?? ''; return s.of === undefined && text.startsWith('You said') ? `${text.split('\n\nThe screens of phase')[0]}\n` : ''; }

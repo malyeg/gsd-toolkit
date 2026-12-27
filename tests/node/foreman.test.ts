@@ -2671,6 +2671,24 @@ it('own words about a left finding, then a report changed: a newer "leave it" wi
   assert.doesNotMatch(r.out, /You said about UX-1/);
 });
 
+for (const last of ['yes', 'words']) it(`own words about the screens and a yes by hand (gsdt-ui approve), ${last === 'yes' ? 'the yes last: when the screens are asked about again, no job gets the old words' : 'the words last: they still go to the mend'}`, async (w) => {
+  const id = await firstAsk(w), say = (): Promise<unknown> => w.run('answer', id, 'make the title bigger');
+  if (last === 'yes') await say();
+  await new Promise((r) => setTimeout(r, 1100)); // the approval says its time in whole seconds
+  const yes = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', 'approve', '1'], { cwd: w.wt, env: w.env, encoding: 'utf8' });
+  assert.equal(yes.status, 0, yes.stderr);
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'yes by hand');
+  if (last === 'words') await say();
+  pictures(w, 'cap2');
+  w.ways({ mend: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /Are they right\?/, r.out + r.err);
+  assert.equal(mends(w).length, last === 'yes' ? 0 : 1, r.out + r.err);
+  assert.equal(w.calls().some((c) => c.ask.includes('make the title bigger')), last === 'words');
+  if (last === 'yes') assert.doesNotMatch(r.out, /You said/);
+});
+
 it('own words at a job\'s own question about a left finding, then "leave it" at a newer one: no job mends', async (w) => {
   await w.run('answer', await askedLeave(w), 'show the date in the head');
   w.ways({ ui: w.does('again', asks(leave('UX-1', 'It costs a week. Really?'))) });
