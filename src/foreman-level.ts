@@ -126,3 +126,15 @@ export function keptAsIs(d: Pick<Decided, 'id' | 'route' | 'question'>, choice: 
   if (o === undefined) return false;
   return d.route === 'mend' ? choice === d.question.recommended && !leaves(o, d.id) : leaves(o, d.id);
 }
+
+/** What `gsdt-plan --findings` prints, read by line. A finding's own words may hold a line that looks like another: an id read
+    twice keeps its first name, and nobody knows its severity (it counts as serious). */
+export function listedFindings(out: string): { names: Record<string, string>; severity: Record<string, string> } {
+  const all = [...out.matchAll(/^(F\d+)(?: \((\w+)\))?: (.*)$/gm)];
+  const names: Record<string, string> = {}, severity: Record<string, string> = {};
+  for (const [, id = '', said = '', name = ''] of all) {
+    severity[id] = id in names ? '' : said;
+    names[id] ??= name;
+  }
+  return { names, severity };
+}

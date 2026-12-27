@@ -31,7 +31,7 @@ import { acceptBoxed } from '../../src/foreman-accept.ts';
 import { toolOf } from '../../src/foreman-tools.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
-import { approvalLevel, dangerIn, findingRoute, joinsScreens, keptAsIs, levelOf, plannedFiles, serious, sortFindings } from '../../src/foreman-level.ts';
+import { approvalLevel, dangerIn, findingRoute, joinsScreens, keptAsIs, levelOf, listedFindings, plannedFiles, serious, sortFindings } from '../../src/foreman-level.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
 import { adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
@@ -1929,4 +1929,8 @@ test('checks by hand: what was listed for a person is compared with what the wal
   assert.match(got[1]!, /^A look in Safari.*is gone.*Nothing is cut off/);
   assert.match(of(uat())[2]!, /^On a phone.*is gone.*do On a phone/);
   assert.deepEqual(handChecksChanged(['---\nstatus: passed\n---\n'], [uat(['Pay', '[pending]'])], uat(['Pay', 'pass'])), [], 'an ordinary check that passed later is none');
+});
+
+test('the printed findings: an id read twice keeps its first name, and its severity is not trusted', () => {
+  assert.deepEqual(listedFindings('F1 (HIGH): import lacks validation\nF2: a passage that says\nF1 (LOW): simplify the caption\nF3 (LOW): a name'), { names: { F1: 'import lacks validation', F2: 'a passage that says', F3: 'a name' }, severity: { F1: '', F2: '', F3: 'LOW' } });
 });

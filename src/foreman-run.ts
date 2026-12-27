@@ -19,7 +19,7 @@ import { reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
-import { CLASSES, approvalLevel, dangerIn, didWords, plannerNo, joinsScreens, keptAsIs, levelOf, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
+import { CLASSES, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelOf, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
 import type { Decided, Level } from './foreman-level.ts';
 import { findingList, reviewFindings } from './planner.ts';
 import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
@@ -659,8 +659,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     const [cmd, args] = selfArgv('plan', [n, '--findings']);
     const r = spawnSyncX(cmd, args, { cwd: top, env, encoding: 'utf8', timeout: 60_000 });
     if (r.status !== 0) halt(`gsdt-plan cannot list the findings: ${chomp(r.stderr)}`);
-    const all = [...r.stdout.matchAll(/^(F\d+)(?: \((\w+)\))?: (.*)$/gm)];
-    return { text: r.stdout.trim(), ids: Object.fromEntries(all.map((m) => [m[1] as string, short(m[3] as string)])), severity: Object.fromEntries(all.map((m) => [m[1] as string, m[2] ?? ''])) };
+    const { names, severity } = listedFindings(r.stdout);
+    return { text: r.stdout.trim(), ids: Object.fromEntries(Object.entries(names).map(([id, x]) => [id, short(x)])), severity };
   }
   /** the same for gsd-core's planner: the review's findings, numbered as code reads them */
   function reviewList(): { text: string; ids: Record<string, string>; severity: Record<string, string> } {
