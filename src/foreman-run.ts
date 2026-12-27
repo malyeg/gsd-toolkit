@@ -331,8 +331,8 @@ async function runPhase(o: RunAsk): Promise<number> {
       // before any end, and so before any merge: what the owner said is wrong with a point the foreman settled
       const back = openBack();
       if (back !== null) {
-        const asked = sets(dir).find((s) => s.step === `back-${back.id}`) ?? save(`back-${back.id}`, [...new Map(back.items.map((x) => [x.question.text, x.question])).values()], []);
-        const said = (x: Item): Answer | null => { const q = asked.questions.find((y) => y.text === x.question.text); return q === undefined ? null : answerOf(dir, q.id); };
+        const asked = sets(dir).find((s) => s.step === `back-${back.id}`) ?? save(`back-${back.id}`, [...new Map(back.items.map((x) => [backText(x), { ...x.question, text: backText(x) }])).values()], []);
+        const said = (x: Item): Answer | null => { const q = asked.questions.find((y) => y.text === backText(x)); return q === undefined ? null : answerOf(dir, q.id); };
         if (closedWhy(dir, asked.id) !== null) {
           closeBack(back.id);
           continue;
@@ -514,6 +514,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     const said = (existsSync(`${dir}/unchanged`) ? readdirSync(`${dir}/unchanged`) : []).filter((f) => f.startsWith(`${keyOf(x)}@`)).flatMap((f) => readJson<{ words: string }>(`${dir}/unchanged/${f}`) ?? []).at(-1);
     return `  - ${x.id} (${notOwner(x.name)}): ${didWords(x)}${said === undefined ? '' : `\n    since then you said "${said.words}", and the job changed nothing`}`;
   }
+  /** the question as it would have been asked, and that it is settled and built by now */
+  function backText(x: Item): string { return `${x.question.text}\n(Done without asking you: ${didWords(x)}. The phase is built now.)`; }
   function settle(x: Item, how: object): void { publish(`${dir}/settled/${keyOf(x)}.json`, { by: 'owner', ...how }); }
   /** the oldest "something here is wrong" that is not carried out to its end (<state>/back/<finish question>.json) */
   function openBack(): { id: string; items: Item[] } | null {

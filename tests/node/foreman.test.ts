@@ -387,6 +387,7 @@ it('the list before the merge: what the foreman settled, and a way back that nev
   assert.match(r.out, /1\. Yes, merge it[\s\S]*2\. Not yet[\s\S]*3\. Something here is wrong/);
   const { q } = await wrong(w);
   assert.equal(onOrigin(w), before);
+  assert.match((await w.run('questions')).out, /What about F3\?\n[^\n]*Done without asking you: not mended now[^\n]*The phase is built now/);
   await answerAll(w, q, ['1', '2', '1']); // F1 and F2 as it was done; F3: mend it after all
   w.ways({ mend: w.does('fix', CODE_MEND) });
   const two = await w.run('1', '--no-wait');
