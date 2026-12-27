@@ -95,7 +95,8 @@ agreed text said the opposite. Code can check where words stand, not what they m
 
 **The level.** The job of `approve` writes five lines into the requirements sheet, above `## Your answers`, each once, each exactly `<name>: no — <why>` or
 `<name>: yes — <the words that say so>`. The names: `Payments`, `Sign-in or rights`, `Private data`, `Deleting or moving stored data`, `Messages to real people`.
-Code reads them (`src/foreman-level.ts`): all five there, once, `no` with a reason is **brave**. A `yes`, a missing, double or other line, or the words
+Code reads them (`src/foreman-level.ts`): all five there, once, `no` with a reason is **brave**. A `yes`, a missing, double or other line (any other line there that
+names a class followed by `yes` or `no`), or the words
 "important", "careful" or "critical" in your answers on the sheet is **careful**. A list of words in code instead of the five lines does not work: tried on the
 five phases of the fake project with a sheet, it calls all five careful, the tip calculator too ("payment").
 
@@ -116,7 +117,7 @@ The list, short on purpose:
 A word ends at `/ . _ -` or at a capital (`LoginForm` is login). Private data and messages to real people have no path: only the sheet says them.
 
 **One yes at the end** (both levels). When the job of `ui-agree` after the build asks one question, advises a choice that is a plain "Yes" (or "Agreed") to it,
-nothing else is open, and `ui-approve` would be next with all pictures, both are one question: the job's words whole (its other choices named) and the pictures with
+nothing else is open, and `ui-approve` is the very next step (`gsdt-flow-next --all`) with all pictures, both are one question: the job's words whole (its other choices named) and the pictures with
 what was put off. 1 "Yes to both" writes `screens_agreed`, then `screens_approved`, each with its commit; 2 "Yes to the words only"; 3 Stop here. Own words write
 neither: a `mend` job gets them with both parts, and both are asked again. Else both are asked as before.
 
@@ -134,7 +135,8 @@ neither: a `mend` job gets them with both parts, and both are asked again. Else 
 
 Also asked: a finding whose question does not offer what the foreman would do (the recommended choice mends; for skip and put off, a choice leaves it out), and
 all of them when only a question about no finding would be left. The planner gets the settled ones as the foreman's (`gsdt-plan --foreman…`, or a part of its own
-in the job's prompt). In `<P>-FINDINGS.md` they read `(foreman, brave: …)` or `wrong — foreman, brave: …`, never `owner:`. One put to the end gets no line: it
+in the job's prompt). Your words about no finding take back none of it: they reach the planner by themselves (`--said`). A settled point counts as applied only
+when a replan ran with it and changed something; a phase that turns careful before that asks about all findings, also answered ones. In `<P>-FINDINGS.md` they read `(foreman, brave: …)` or `wrong — foreman, brave: …`, never `owner:`. One put to the end gets no line: it
 is not answered, so the proof and the finish question name it.
 
 Why a mend that adds waits: the two findings that owners declined in the older runs were both "partly real", and both mends added something extra.
@@ -145,9 +147,9 @@ A finding about sign-in does not make a phase careful by itself. Each of the thr
 is in or out.
 
 **The list and the way back.** What the foreman settled is in its state folder (`decided/`: what, the rule, why, the question as it would have been asked). The
-finish question lists each, with a third choice "Something here is wrong". It merges nothing: each point is asked as a question of its own. An answer that is what was
+finish question lists each (where `gsdt-plan` answered a mend with "wrong", in the plan's words), with a third choice "Something here is wrong". It merges nothing: each point is asked as a question of its own. An answer that is what was
 done takes the point off the list; any other goes to a `mend` job, the code changes, the checks that depend on it run again, and the finish is asked for the new
-commit. A job that changes nothing leaves the point on the list with your words. Own words at the finish mean what they meant.
+commit. No review runs again here: the question names the files that changed after the code review and after the security check. A job that changes nothing leaves the point on the list with your words. Own words at the finish mean what they meant.
 
 **What it gives.** Measured: the 52 saved questions through the real functions, the verdicts "real" and "partly real" taken from the saved questions.
 
@@ -174,4 +176,6 @@ One made-up phase for each line (card payment, a second owner, phone numbers, jo
 
 - Whether a real job writes the five lines and the verdicts honestly: tried with stand-ins only. No whole run had a level yet.
 - The count takes for the joined question that the pictures were ready at that moment, as they were asked for a minute later.
+- The code a `mend` wrote after "Something here is wrong" is seen by no code review and no security check; you only read which files those are. That a job changed
+  something is no proof that it did what you said.
 - The paths are only the second net under the five lines. They miss stored data, payments or sign-in kept in files with other names; they are not made longer for that.

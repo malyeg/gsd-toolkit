@@ -366,7 +366,7 @@ const migration = (w: World): void => {
   w.git(w.wt, 'commit', '-qm', 'a migration by hand');
 };
 
-it('careful after a decision, the answers already there: no plan has them, so all findings are asked and no planner hears them', async (w) => {
+for (const cut of [false, true]) it(`careful after a decision, the answers already there${cut ? ', killed before the note that drops them' : ''}: no plan has them, so all findings are asked`, async (w) => {
   const pd = judged(w, ROUTINE, brave, { replan: 'nothing!' });
   const one = await w.run('1', '--no-wait');
   assert.match(one.out, /stuck at replan/, one.out + one.err);
@@ -374,6 +374,12 @@ it('careful after a decision, the answers already there: no plan has them, so al
   await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
   migration(w);
   judged(w, ROUTINE, () => pd);
+  if (cut) {
+    chmodSync(`${w.state()}/decided`, 0o500);
+    const dead = await w.run('1', '--no-wait');
+    chmodSync(`${w.state()}/decided`, 0o700);
+    assert.notEqual(dead.rc, 0, dead.out);
+  }
   const two = await w.run('1', '--no-wait');
   assert.equal(two.rc, 3, two.out + two.err);
   assert.equal(allIds(two.out).length, 3, two.out);
@@ -1309,8 +1315,9 @@ function pictures(w: World, cap: string): void {
 const APPROVED = '.planning/phases/01-x/01-UI-APPROVAL.md';
 const AGREED = '.planning/phases/01-x/01-UI-AGREED.md';
 /** built and checked, and the words of the screens changed after the yes to them: both yeses are open. The job's question and the screens' */
-async function askedBoth(w: World): Promise<{ pd: string; out: string; id: string }> {
+async function askedBoth(w: World, open: (pd: string) => void = () => {}): Promise<{ pd: string; out: string; id: string }> {
   const pd = shown(w);
+  open(pd);
   writeFileSync(`${pd}/01-UI-AGREED.md`, `spec: ${createHash('sha256').update('# screens\n').digest('hex')}\nby: the owner: yes\ndate: 2026-01-01\n`);
   writeFileSync(`${pd}/01-UI-SPEC.md`, '# screens\nSave waits\n');
   w.git(w.wt, 'add', '.planning');
@@ -1339,6 +1346,12 @@ it('one stop at the end: one question with both parts, and one answer writes bot
   assert.match(again.out, /written down: your yes to the screens/, again.out + again.err);
   assert.doesNotMatch(again.out, /written down: your yes to the changed words/);
   assert.deepEqual([yesCommits(w, AGREED), yesCommits(w, APPROVED)], [1, 1]);
+});
+
+for (const [what, open] of [['the verifier has not run', (pd: string) => rmSync(`${pd}/01-VERIFICATION.md`)], ['a second plan is not built', (pd: string) => writeFileSync(`${pd}/01-02-PLAN.md`, '---\nphase: 01\nplan: 02\n---\n# more\n')]] as const) it(`one stop at the end: not while ${what}; the words are asked by themselves`, async (w) => {
+  const { out } = await askedBoth(w, open);
+  assert.match(out, /Do you agree that Save waits\?/);
+  assert.doesNotMatch(out, /Yes to both/);
 });
 
 it('one stop at the end: yes to the words only; the pictures are asked alone', async (w) => {
