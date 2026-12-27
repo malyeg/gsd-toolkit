@@ -277,7 +277,12 @@ function after(p: Obj, id: string, command: string, cwd: string): HookAnswer {
   const said = obj(p.tool_response), error = str(p.error), task = str(said.backgroundTaskId);
   const ms = typeof p.duration_ms === 'number' ? p.duration_ms : Date.now() - r.at;
   const text = `${str(said.stdout)}\n${str(said.stderr)}\n${error}`.replace(/\x1b\[[\d;]*m/g, '');
-  const found = [/\b\d+ fail(ed|ing)\b/g, /\b\d+ pass(ed|ing)\b/g].flatMap((re) => text.match(re)?.at(-1) ?? []).join(', ') || (/^Exit code \d+/.exec(error)?.[0].toLowerCase() ?? '');
+  // `12 passed`, and `ℹ pass 12` or `# pass 12` of node --test
+  const number = (word: string): string | [] => {
+    const node = [...text.matchAll(new RegExp(`^[ℹ#] ${word} (\\d+)\\s*$`, 'gm'))].at(-1)?.[1] ?? '0';
+    return text.match(new RegExp(`\\b\\d+ ${word}(ed|ing)\\b`, 'g'))?.at(-1) ?? (node === '0' ? [] : `${node} ${word}ed`);
+  };
+  const found = ['fail', 'pass'].flatMap(number).join(', ') || (/^Exit code \d+/.exec(error)?.[0].toLowerCase() ?? '');
   if (task !== '') write(at.log, { id, task, bg: true });
   else if (r.shell !== true || ms >= LONG) write(at.log, { id, ms, found });
   else write(at.log, { id, started: true }); // with `&`: it goes on

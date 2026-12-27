@@ -87,7 +87,7 @@ This file is public: no names of other projects.
   [Plan](plan-planner-setting.md). `gsdt-plan` allows 36 tasks at most, and real
   phases had more. Also to see there: the late-fix rule at a real late fix, and a
   whole run with the mend after the look at the planner's last answer.
-- **2h. Full test runs are counted** (feature): built (not merged). [Plan](plan-full-runs.md).
+- **2h. Full test runs are counted** (feature): merged (not released). [Plan](plan-full-runs.md).
   One gate had 7 full browser runs, 120 minutes; 58 of them on unchanged code, only to
   see a failure again. Now a second full run on the same code needs a reason, and a
   third the owner's typed yes.

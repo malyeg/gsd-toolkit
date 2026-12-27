@@ -73,8 +73,7 @@ and a new hook has to be approved by hand.
 
 - No full reader of shell text: `src/full-cmd.ts` cuts the command at newlines, `&&`, `||`, `;`, `|` and `&` and looks at
   the parts. What it misses is not held.
-- Three hook events, not two: Claude reports a command that fails with `PostToolUseFailure` (from its docs, not tried
-  live). Without it no red run would have a time. The hook has a limit of 10 seconds.
+- Three hook events, not two: Claude reports a command that fails with `PostToolUseFailure` (from its docs, and seen live). Without it no red run would have a time. The hook has a limit of 10 seconds.
 - `full_run` holds several commands with `;` between them. One yes opens one run, also when two reach for it at the
   same moment: it is taken with a file that can be made only once (`gsdt-full-run-yes/` in the common git folder). A run
   that is known to have ended before 3 minutes gives it back; one that never says how it ended keeps it, and the owner
@@ -95,6 +94,17 @@ Tried on saved commands that speak of tests (2026-12-27). "Missed" is an estimat
 - Worktrees that are gone were read as their main checkout. Where that is gone too, the command cannot be judged.
 - Measured on a busy Mac: 8 ms for a command that is no test (4 to 5 ms are the shell itself). Node, as installed:
   95 to 145 ms, Node alone is 30 of them.
+
+Tried once in a live Claude session (2026-12-27, version 2.1.358, a made-up project with one test of 190 seconds):
+
+- Ordinary commands went through unnoticed: 7 ms each for the hook; a focused test 156 ms.
+- The first full run was counted, the second refused, and it went on with `FULL_RUN_WHY`. On new code a failing run was counted
+  too. A start beside a background run was refused, its end was seen, and then the third got the sentence for the owner.
+- A run that Claude moved to the background by itself, because a line was typed, was still seen to its end.
+- A typed line stands in the record as `origin: human` and `promptSource: typed`; one typed while the agent works as an
+  attachment `queued_command` with `origin: human`. These are the two shapes that count. A program that types into the terminal
+  looks the same. A yes itself was not tried: only the owner can give it. From the phone: not tried.
+- In front of the refusal Claude prints the whole command of the hook, about 700 letters. The words after it are read all the same.
 
 ## Known limits
 
