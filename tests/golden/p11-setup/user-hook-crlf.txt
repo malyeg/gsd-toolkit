@@ -20,6 +20,16 @@
             "command": "[ ! -x '<TMP>/bin/gsdt-notify' ] || exec '<TMP>/bin/gsdt-notify' --hook"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x '<TMP>/bin/gsdt-worktree-guard' ] || { p=$(cat); c=${p#*'\"tool_input\"'}; c=${c%%'\"tool_response\"'*}; case \"${c%%'\"error\":'*}\" in *test*|*e2e*|*jest*|*cypress*|*verify*|*npm*|*yarn*|*bun*|*make*|*just*|*check*|*spec*|*gradle*|*mvn*|*tox*|*.sh*|*bash*|*zsh*|*'\"sh '*|*' sh '*) printf %s \"$p\" | '<TMP>/bin/gsdt-worktree-guard' --full-run --global ;; esac; }",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "UserPromptExpansion": [
@@ -92,6 +102,30 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x '<TMP>/bin/gsdt-worktree-guard' ] || { p=$(cat); c=${p#*'\"tool_input\"'}; c=${c%%'\"tool_response\"'*}; case \"${c%%'\"error\":'*}\" in *test*|*e2e*|*jest*|*cypress*|*verify*|*npm*|*yarn*|*bun*|*make*|*just*|*check*|*spec*|*gradle*|*mvn*|*tox*|*.sh*|*bash*|*zsh*|*'\"sh '*|*' sh '*) printf %s \"$p\" | '<TMP>/bin/gsdt-worktree-guard' --full-run --global ;; esac; }",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x '<TMP>/bin/gsdt-worktree-guard' ] || { p=$(cat); c=${p#*'\"tool_input\"'}; c=${c%%'\"tool_response\"'*}; case \"${c%%'\"error\":'*}\" in *test*|*e2e*|*jest*|*cypress*|*verify*|*npm*|*yarn*|*bun*|*make*|*just*|*check*|*spec*|*gradle*|*mvn*|*tox*|*.sh*|*bash*|*zsh*|*'\"sh '*|*' sh '*) printf %s \"$p\" | '<TMP>/bin/gsdt-worktree-guard' --full-run --global ;; esac; }",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "env": {
@@ -103,3 +137,4 @@
 ✔ claude user hook: /gsd-new-project only after gsdt-init → <H>/.claude/settings.json
 ✔ claude user hook: sessions in a set-up repo load gsdt-rules → <H>/.claude/settings.json
 ✔ claude user hook: a session waiting for you in a set-up repo shows a notification (gsdt-notify) → <H>/.claude/settings.json
+✔ claude user hook: a full test run on unchanged code needs a reason the second time and your yes the third (full_run_limit) → <H>/.claude/settings.json

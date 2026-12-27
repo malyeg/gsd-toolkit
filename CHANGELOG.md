@@ -11,6 +11,14 @@ becomes its release notes.
 
 **What every project will notice**
 
+- **Full test runs are counted.** One gate had seven full browser runs in two hours, three of them on unchanged code only to see a failure again. Now,
+  in a Claude session, a second full run on the same code is refused with "test only what failed first"; it goes on when the command says why
+  (`FULL_RUN_WHY="the port was taken"`). A third needs you: the refusal gives the sentence, you type `full run ok`, and that is good for one run. Only
+  what you typed yourself counts, never the same words from another session or a program. Never held: a run with a file or a filter, a run under 3
+  minutes, new code, another worktree, `gsdt-finish`. When the count breaks, the command runs.
+- What counts: the finish's test command and the `test` / `e2e` scripts of `package.json`, or what you name in `full_run`, also inside a longer line, a loop or a script. `full_run_limit = off` turns
+  it off. `gsdt-doctor` has a line that says it. The hooks come with `gsdt-setup` (`gsdt-update` runs it). In Codex it is a rule in words only.
+
 - **The same pictures keep your yes to the screens.** After a change of code, a review or an audit that changed no picture, you are not asked again,
   while the owner test on the sheet says what it said at your yes. A
   point that is new on the sheet since your yes, also something serious in a new visual review, is never covered by it: it opens the yes again, and `gsdt-foreman` asks about that point alone, in a

@@ -381,13 +381,10 @@ function writeHookFile(settings: string, text: string | null, next: string): voi
 /** the command a hook runs: the program from the bin dir and fixed flags; a program that is gone is a no-op */
 const hookCmd = (prog: string, flag: string): string => `[ ! -x '${prog}' ] || exec '${prog}' ${flag}`;
 
-/**
- * The hook on every Bash call that counts full test runs (src/full-run.ts). The shell looks at the command first (not at
- * the folder or the output): Node starts only when it may be a test or calls a script. In pure sh, Git's on Windows.
- */
-const fullRunCmd = (guard: string): string =>
+/** Counts full test runs (src/full-run.ts). Pure sh looks at the command first: Node only for a possible test or script. */
+export const fullRunCmd = (guard: string): string =>
   `[ ! -x '${guard}' ] || { p=$(cat); c=\${p#*'"tool_input"'}; c=\${c%%'"tool_response"'*}; case "\${c%%'"error":'*}" in ` +
-  `*test*|*e2e*|*npm*|*yarn*|*bun*|*make*|*just*|*.sh*|*bash*|*zsh*|*'"sh '*|*' sh '*) printf %s "$p" | '${guard}' --full-run --global ;; esac; }`;
+  `*test*|*e2e*|*jest*|*cypress*|*verify*|*npm*|*yarn*|*bun*|*make*|*just*|*check*|*spec*|*gradle*|*mvn*|*tox*|*.sh*|*bash*|*zsh*|*'"sh '*|*' sh '*) printf %s "$p" | '${guard}' --full-run --global ;; esac; }`;
 
 /**
  * The Codex user hooks in ~/.codex/hooks.json (Codex's format: the same nesting as Claude's

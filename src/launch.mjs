@@ -38,8 +38,9 @@ if (!name || !/^[a-z][a-z0-9-]*$/.test(name)) {
   process.exit(2);
 }
 try {
-  const ts = new URL(`./commands/${counting ? 'full-run' : name}.ts`, import.meta.url);
-  const mod = await import((existsSync(ts) ? ts : new URL(`../dist/commands/${counting ? 'full-run' : name}.js`, import.meta.url)).href);
+  const file = counting ? 'full-run' : `commands/${name}`;
+  const ts = new URL(`./${file}.ts`, import.meta.url);
+  const mod = await import((existsSync(ts) ? ts : new URL(`../dist/${file}.js`, import.meta.url)).href);
   process.exitCode = await mod.main(args);
 } catch (e) {
   if (guarding) guardFail(String(e instanceof Error ? e.message : e).split('\n')[0]);

@@ -28,6 +28,10 @@ hold), the fixes looked up in Codex itself, and 9 more gaps found (14–22).
 | 12 | Doctor skill's context checks | `/skill-doctor`, `/context`, `/doctor` | skipped | `skills/gsdt-doctor` (section 6) |
 | 13 | The user's own Claude mods (e.g. the cache-compact mod) | run | do not run (not part of the toolkit) | outside this repo |
 
+Later (2026-12-27): full test runs are counted by a hook in Claude only ([plan](plan-full-runs.md)). In Codex the rule is
+words, in `gsdt-quality`: its record does not say who wrote a message, its hook on shell commands was never tried here,
+and a new hook waits for an approval by hand.
+
 ## Can each gap be fixed for Codex?
 
 Checked on codex-cli 0.177.3 (2026-12-12). Sources: the local binary

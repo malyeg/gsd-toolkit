@@ -904,13 +904,9 @@ class Doctor {
         }
       }
 
-      // Full test runs are counted (src/full-run.ts): on or off, and which commands count.
+      // Which full test runs are counted (src/full-run.ts).
       if (claudeConfigured(MAIN)) {
-        const counted = confGet(MAIN, 'full_run_limit') === 'off' ? null : fullRunNames(MAIN, fullRules(MAIN));
-        note(
-          counted === null ? 'full test runs are not counted (full_run_limit = off)'
-            : `full test runs are counted: ${counted.join(', ') || 'no test command found, name it with full_run in .gsd.conf'}`,
-        );
+        note(`full test runs counted: ${confGet(MAIN, 'full_run_limit') === 'off' ? 'none (full_run_limit = off)' : fullRunNames(MAIN, fullRules(MAIN)).join(', ') || 'none found, name them with full_run in .gsd.conf'}`);
       }
 
       // The 0.10.0 rename.

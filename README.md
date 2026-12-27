@@ -441,9 +441,11 @@ gsdt-setup --agent claude --agent codex     # skills for more than one agent
 | `--agent <name>` | Set up this agent (repeatable). Default: the agents recorded by the last run, else `claude`. |
 | `--all-agents` | Set up every supported agent. |
 | `--no-core` | Do not install gsd-core. |
-| `--no-user-hook` | Leave out the two Claude user-level hooks (below), and remove ours. |
+| `--no-user-hook` | Leave out the Claude user-level hooks (below), and remove ours. |
 
-For Claude, `gsdt-setup` adds three user-level hooks. One refuses
+For Claude, `gsdt-setup` adds four user-level hooks. One counts full test runs
+in a set-up repo ([how](docs/plan-full-runs.md); `full_run_limit = off` in
+`.gsd.conf` turns it off). One refuses
 `/gsd-new-project` and `/gsd-ingest-docs` in a repo that `gsdt-init` has not
 set up. One loads the workflow rules (`gsdt-rules`) when a session
 starts in a set-up repo. One shows a desktop notification when a session in a

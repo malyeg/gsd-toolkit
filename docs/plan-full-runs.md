@@ -1,6 +1,6 @@
 # Plan: full test runs are counted
 
-Status: **being built** (2026-12-27). [Roadmap](ROADMAP.md) 2h.
+Status: **built, not merged** (2026-12-27). [Roadmap](ROADMAP.md) 2h.
 
 ## Why
 
@@ -15,14 +15,21 @@ A rule in words was already there and did not stop it. So code counts now.
 | first | runs, as today |
 | second | refused: "test only what failed first". Goes on when the command carries a reason: `FULL_RUN_WHY="…"` |
 | third and later | refused, a reason does not help. The owner types `full run ok`; that is good for one run |
-| the same one while the first still runs | refused: it is already running |
+| the same one while a background run has no known end | refused: wait for it. For 2 hours at most, and a reason opens it: a crash locks nobody out |
 
 - **Full** = a command of `full_run` in `.gsd.conf`. Without that key: the finish's test command, and the `test` / `e2e`
   scripts of `package.json`, with no file, filter, shard or group. `pnpm --filter portal run test:e2e` is a full run of
-  that package. Each package and script has its own count. A called script is read one level deep.
+  that package. Each package and script has its own count, in every command that starts it.
+- **It is seen inside a longer line too**: `cd x && pnpm test 2>&1 | tail -50`, `FOO=1 npm test > log.txt`,
+  `timeout 1800 pnpm test &`, `(cd x && npm test)`, `$D/all.sh` with `D=/some/folder` before it, and a script that the
+  same command writes. The line is cut into its parts; only a quote, a `$` nobody knows or a here-document **in that
+  part** makes it not full.
 - **Any doubt = not full.** A focused run is never held.
+- **The same suite twice in one command** (also a loop) counts twice, once the suite is known to be long.
 - **Under 3 minutes never counts.** A background start counts as long, unless the session's record shows that it ended
-  or was stopped before 3 minutes.
+  or was stopped before 3 minutes. With another check in the same command nobody knows whose time it was: it counts, but
+  only a reason is asked for, and not even that once the suite alone was green in under 3 minutes. The same command with
+  the same checks a third time is the owner's matter.
 - **The same code** = a hash of the tracked and new files, without `.planning/`, `docs/` and `*.md`. A commit alone
   changes nothing. A change of code starts the count again.
 - **The count** is `gsdt-full-runs.jsonl` in the worktree's own git folder: helpers share it, another worktree has its
@@ -52,24 +59,39 @@ Never held: `gsdt-finish` and its own runs, a gate's run on new code, another wo
 **Codex:** words only. Its record does not say who wrote a message, its hooks for shell commands were never tried here,
 and a new hook has to be approved by hand.
 
-## Known limits
-
-- Deeper than one script, `$(…)`, a loop that runs the suite three times: not seen, or seen as one. `full_run` helps.
-- An AI that edits a code file to start the count again, or that writes into the record or the count, is not stopped.
-- Test output that git does not ignore changes the code's hash.
-
 ## As built
 
+- No full reader of shell text: `src/full-cmd.ts` cuts the command at newlines, `&&`, `||`, `;`, `|` and `&` and looks at
+  the parts. What it misses is not held.
 - Three hook events, not two: Claude reports a command that fails with `PostToolUseFailure` (from its docs, not tried
-  live). Without it no red run would have a time.
-- "Still running" = the run's shell is a child of the same Claude process in the list of processes. No list: not running.
-- A command that also runs another check (`npm test; node scripts/check-pages.mjs`) has a count of its own. Nobody knows
-  whose time it was, and a quick suite must not be held for it.
-- A yes that was used is noted in the shared git folder, so it does not open a second worktree. A run cut short before
-  3 minutes gives it back.
-- `full_run` holds several commands with `;` between them.
-- Measured on a busy Mac: 8 ms for a command that is no test (4 to 5 ms are the shell itself), 95 ms for a focused test,
-  about 160 ms for a full one (Node alone: 30 ms).
+  live). Without it no red run would have a time. The hook has a limit of 10 seconds.
+- `full_run` holds several commands with `;` between them. The used yes stands in the count's own file, and the counts of
+  all worktrees are read for it: one yes opens one run. A run cut short before 3 minutes gives it back.
+- The replay of the seven launches uses the shapes they really had (the words are made up): a script written and started
+  in one command, a script through a variable, two starts in one command, a loop, the background. 3, 4 and 7 are refused.
+
+Tried on saved commands that speak of tests (2026-12-27). "Missed" is an estimate from the samples:
+
+| Commands | Different ones | Called full | Really full, missed |
+|---|---|---|---|
+| made-up projects | 4,382 | 292 | about 35 (7 of 40 near misses) |
+| other saved sessions, read only | 56,356 | 1,471 | about 70 (3 of 60 near misses) |
+
+- Looked at by hand: 140 that are called full (100 at random, 40 browser suites), **none wrong**; 100 near misses (the
+  words of a whole suite stand somewhere in the text), and 160 of the rest (1 real full run, its folder is gone).
+- Worktrees that are gone were read as their main checkout. Where that is gone too, the command cannot be judged.
+- Measured on a busy Mac: 8 ms for a command that is no test (4 to 5 ms are the shell itself). Node, as installed:
+  95 to 145 ms, Node alone is 30 of them.
+
+## Known limits
+
+- The most common shape still missed: a function or an own wrapper in front (`run unit npm test`), and a folder or a
+  script in quotes (`cd "$DIR" && npm test`). The second needs a reader of quotes; left out on purpose.
+- Also not seen: `bash -c "…"`, `$(…)`, a script that calls a script, half of a suite that is two programs
+  (`vitest run && jest`). `full_run` names a script of your own: `full_run = bash scripts/all.sh`. The hook's `sh` filter
+  has to let it through: a name with test, check, spec, verify, make or `.sh` in it, or a package manager.
+- An AI that edits a code file to start the count again, or that writes into the record or the count, is not stopped.
+- Test output that git does not ignore changes the code's hash.
 
 ## Later: the foreman
 
