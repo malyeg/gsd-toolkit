@@ -19,6 +19,8 @@ import { reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
+import { CLASSES, approvalLevel, dangerIn, levelOf, plannedFiles } from './foreman-level.ts';
+import type { Level } from './foreman-level.ts';
 import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
 import { aboutThese, leftText, openAsks, planFile, reviewIn, sinceAsked, twice } from './foreman-open.ts';
@@ -54,6 +56,8 @@ const FORM = {
     questions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'options', 'recommended'], properties: { findings: { type: 'array', items: { type: 'string' } }, text: { type: 'string' }, recommended: { type: 'integer' }, options: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'effect'], properties: { label: { type: 'string' }, effect: { type: 'string' }, leaves_out: { type: 'array', items: { type: 'string' } }, records: { type: 'string', pattern: JOB_RECORDS } } } } } } },
   },
 };
+/** a choice that is the yes to the requirements, with the level as it stands or with the other one */
+const isReqs = (k: string): boolean => k.startsWith('reqs_approved');
 const minutes = (key: string, main: string, d: number): number => { const n = Number(confGet(main, key)); return (Number.isFinite(n) && n > 0 ? n : d) * 60_000; };
 const words = (v: string): string[] => v.split(',').map((x) => x.trim()).filter((x) => x !== '');
 
@@ -240,6 +244,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       recordNo();
       recordYes();
       recordOpen();
+      levelNow(); // said as soon as a file makes the phase careful, not only when a finding is asked
       const f = flowNext([n, '--repo', top], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top);
       if (f.rc !== 0) halt(chomp(f.stderr) || 'gsdt-flow-next could not say the next step');
       const step = /^step=(\S+)/m.exec(f.stdout)?.[1] ?? '';
@@ -325,7 +330,8 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       if (d.do === 'approve') {
-        if (look !== null && looked?.choice === 2) {
+        // "stop" is the choice that writes nothing down
+        if (look !== null && looked !== null && looked.choice > 0 && look.questions[0]?.options[looked.choice - 1]?.records === undefined) {
           closeSet(dir, look.id, 'stopped by the owner'); // the next start asks again; and this one, when "stop" was said to the one before
           if (looked.at < begun) continue;
           halt(`stopped by the owner before the ${step === 'approve' ? 'requirements' : 'screens'} were agreed: start again when you want to look`);
@@ -541,13 +547,28 @@ async function runPhase(o: RunAsk): Promise<number> {
       'design-validate': ' When gsdt-flow-next says that the user decides about a finding: ask one question for each open finding, its number and what it is, with the option "Leave it as it is" (records: leave:<its id>) and the option "Back to the planner". Never run gsdt-ui agree --no: an answer goes to the planner by itself.',
       'gap-review': ' A full phase gets its second reader from you: a fresh helper. Never write "second: none" and never "level: skip": those are the owner\'s.',
       study: ' What the skill shows the owner after the study ("what I understood") is one question with its open points; when nothing is open, go on without it.',
-      approve: ` Do the first of these that is still open, commit, and end. (1) ${p}-REQS-SHEET.md is not there: write it, then result "question" with every question of the sheet, each with its options. (2) The owner's answers are below and not in the sheet: write them under "## Your answers" (their words, the date), and what they change into ${p}-REQS-DRAFT.md. (3) The owner wants something changed, or gsdt-reqs approve refused: mend exactly that in the draft and the sheet. The yes itself is asked for and written down after you; never ask for it. Whether the phase has screens goes into that yes: when the brief or the requirements say it plainly, the sheet has one line for it above "## Your answers", exactly \`Screens: yes — <where it is written, its words>\` or \`Screens: no — <the same>\`, and you write or bring it up to date. When it is not plain, leave the line out: the owner is asked later. Never guess it.`,
+      approve: ` Do the first of these that is still open, commit, and end. (1) ${p}-REQS-SHEET.md is not there: write it, then result "question" with every question of the sheet, each with its options. (2) The owner's answers are below and not in the sheet: write them under "## Your answers" (their words, the date), and what they change into ${p}-REQS-DRAFT.md. (3) The owner wants something changed, or gsdt-reqs approve refused: mend exactly that in the draft and the sheet. The yes itself is asked for and written down after you; never ask for it. Above "## Your answers" the sheet also has these five lines, each once and each exactly \`<name>: no — <a few words why>\` or \`<name>: yes — <the words of the brief or the requirements that say so>\`, the names ${CLASSES.map((c) => `\`${c}\``).join(', ')}: write them or bring them up to date. They say whether the phase takes or moves money, changes who may sign in or do what, holds private data, deletes or moves stored data, or sends messages to real people. When you are not sure, it is yes. Whether the phase has screens goes into that yes: when the brief or the requirements say it plainly, the sheet has one line for it above "## Your answers", exactly \`Screens: yes — <where it is written, its words>\` or \`Screens: no — <the same>\`, and you write or bring it up to date. When it is not plain, leave the line out: the owner is asked later. Never guess it.`,
       discuss: ` Do not talk it through one by one: when something only the owner knows is open, and no answer below settles it, change nothing and return all of it as questions. With the answers, or with nothing open, write ${p}-CONTEXT.md and commit.`,
       'ui-decision': ` Do not run gsdt-ui screens. Always result "question", one question: does this phase have screens? Say where it is written, if it is. One option records screens_yes, the other screens_no. When the owner answered in words below, say how you read them and recommend that option.`,
       layout: ` The sketches are made first and committed, with a picture of each option. Then one result "question" with all that the owner picks: the sketch (give the full path of each picture), the jobs, their budgets. With the answers below, write ${p}-LAYOUT.md.`,
       'design-system': ' The sketches are made first and committed, with a picture of each option; then the pick is a question, with the full path of each picture.',
     };
     return `\n\nThis step comes before the plan. Nobody answers while you run: gather every open question of this step and return them together, the ones that hang on each other as one. Ask only what the owner alone can know or decide; what the brief, the knowledge base or the code says is no question.${own[kind] ?? ''}${browser ? ' To try or photograph a page, a sketch too, write a Playwright script in this worktree (PLAYWRIGHT_MODULE is set in it) and run it with `gsdt-foreman tool browser <script.mjs> [arguments]`, timeout 600000; delete it afterwards.' : ''}`;
+  }
+
+  /** Brave only while the yes to the requirements says so, and no file of the phase is of a class the owner did not know. Once careful it stays
+      (<state>/careful.json), whatever the files say later: never down by itself. */
+  function levelNow(): Level {
+    const file = `${pd}/${p}-SPEC-APPROVAL.md`, yes = approvalLevel(isFile(file) ? readFileSync(file, 'utf8') : ''), kept = `${dir}/careful.json`;
+    if (yes.level !== 'brave' || isFile(kept)) return 'careful';
+    const planned = readdirSync(pd).filter((f) => planFile(p, f)).flatMap((f) => plannedFiles(readFileSync(`${pd}/${f}`, 'utf8')));
+    const from = chomp(git(top, ['merge-base', `refs/heads/${B}`, 'HEAD']).stdout);
+    const changed = git(top, ['diff', '--name-only', '-z', '--no-renames', from, '--']), fresh = git(top, ['ls-files', '-z', '--others', '--exclude-standard']);
+    if (from === '' || changed.status !== 0 || fresh.status !== 0) return 'careful'; // nobody can tell what changed
+    const hit = dangerIn([...planned, ...`${changed.stdout}${fresh.stdout}`.split('\0').filter((f) => f !== '')], yes.known);
+    if (hit === null) return 'brave';
+    if (publish(kept, hit)) say(`• the phase is careful from here on: ${hit.file} — ${hit.cls.toLowerCase()}, and your yes to the requirements did not name it`);
+    return 'careful';
   }
 
   /** a plan of the phase is built */
@@ -578,8 +599,14 @@ async function runPhase(o: RunAsk): Promise<number> {
     // the screens go with this yes when the sheet says it plainly, and nothing has settled it yet
     const open = isFile(draft) && isFile(sheet) && uiScreensAnswer(pd, p) === '' && !['UI-SPEC.md', 'LAYOUT.md', 'UI-AGREED.md'].some((x) => isFile(`${pd}/${p}-${x}`)) && builtPlans(pd, p).total === 0;
     const screens = open ? sheetScreens(readFileSync(sheet, 'utf8')) : null;
+    // the level is code's, read from the five lines the job filled; the owner may take the other one with their yes
+    const yesFile = `${pd}/${p}-SPEC-APPROVAL.md`, said = levelOf(isFile(sheet) ? readFileSync(sheet, 'utf8') : '');
+    const before = isFile(draft) ? null : approvalLevel(isFile(yesFile) ? readFileSync(yesFile, 'utf8') : '');
+    const now = before === null || (before.level === 'brave' && said.level === 'careful') ? said : before, other: Level = now.level === 'brave' ? 'careful' : 'brave';
     if (screens !== null) what = `${what.replace(/\nIs this what you want built\?$/, '')}\nThis phase has screens: ${screens.has}. From: ${screens.from}\nIs this what you want built, ${screens.has === 'yes' ? 'with' : 'without'} screens?`;
-    return save('approve', [{ text: `${what} If not, answer in your words: it is changed, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'reqs_approved', ...(screens === null ? {} : { also: [`screens_${screens.has}`] }) }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to read' }], recommended: 1 }], over);
+    what = `${what}\nHow careful: ${now.level} — ${now.why}. ${LEVEL_WORDS[now.level]}`;
+    const yes = (label: string, effect: string, records: string): Ask['options'][number] => ({ label, effect, records, ...(screens === null ? {} : { also: [`screens_${screens.has}`] }) });
+    return save('approve', [{ text: `${what} If not, answer in your words: it is changed, and you are asked again.`, options: [yes('Yes', 'the phase goes on', 'reqs_approved'), yes(`Yes, but ${other}`, `the phase goes on. ${LEVEL_WORDS[other]}`, `reqs_approved_${other}`), { label: 'Stop here', effect: 'the foreman ends; start it again when you want to read' }], recommended: 1 }], over);
   }
 
   /** The question about the screens: with the pictures, and what was found and put off. */
@@ -617,7 +644,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const picks = s.questions.flatMap((q) => { const a = answerOf(dir, q.id), o = a === null ? undefined : q.options[a.choice - 1]; return a === null || o?.records === undefined ? [] : [o.records, ...(o.also ?? [])].map((k, i) => ({ a, k, more: i > 0 })); });
       if (picks.length === 0 || s.questions.some((q) => answerOf(dir, q.id) === null)) continue;
       // killed between the rename of the draft and the commit: the same words now stand in the SPEC
-      const half = picks.some(({ k }) => k === 'reqs_approved') && !isFile(`${pd}/${p}-REQS-DRAFT.md`) && isFile(`${pd}/${p}-SPEC.md`) && aboutHash(pd, s.over, { [`${p}-REQS-DRAFT.md`]: `${p}-SPEC.md` }) === s.about;
+      const half = picks.some(({ k }) => isReqs(k)) && !isFile(`${pd}/${p}-REQS-DRAFT.md`) && isFile(`${pd}/${p}-SPEC.md`) && aboutHash(pd, s.over, { [`${p}-REQS-DRAFT.md`]: `${p}-SPEC.md` }) === s.about;
       if (!half && (!goesOn(dir, s) || (s.step === 'ui-approve' && s.shown !== shownNow()))) continue;
       for (const { a, k, more } of picks) {
         const what = recordOf(k);
@@ -626,8 +653,8 @@ async function runPhase(o: RunAsk): Promise<number> {
         const files = what.files.map((x) => `${pd}/${p}-${x}`), mark = `(gsdt-foreman ${a.id}${more ? ` ${k}` : ''})`;
         if (chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', `--grep=${mark}`]).stdout) !== '') continue; // killed after its commit
         // answered on another way since the question was asked (by hand): that stands
-        if (more && uiScreensAnswer(pd, p) !== '' && !files.some((f) => readFileSync(f, 'utf8').includes(`(${a.id})`))) continue;
-        const cut = k === 'reqs_approved' && isFile(`${pd}/${p}-REQS-DRAFT.md`); // its last step renames the draft
+        if (more && /^screens_(yes|no)$/.test(k) && uiScreensAnswer(pd, p) !== '' && !files.some((f) => readFileSync(f, 'utf8').includes(`(${a.id})`))) continue;
+        const cut = isReqs(k) && isFile(`${pd}/${p}-REQS-DRAFT.md`); // its last step renames the draft
         if (cut || !files.some((f) => isFile(f) && readFileSync(f, 'utf8').includes(`(${a.id})`))) { // else killed before its commit
           const [cmd, args] = selfArgv(what.cmd, what.args(n, `the owner, through gsdt-foreman (${a.id}): ${a.words.replace(/\s+/g, ' ')}`));
           const r = spawnSyncX(cmd, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
@@ -637,7 +664,7 @@ async function runPhase(o: RunAsk): Promise<number> {
             if (k === 'screens_approved' && !/changed since it was shown/.test(why)) halt(`${what.says} could not be written down: ${why}`);
             closeSet(dir, s.id, `it could not be written down: ${why}`);
             // the check before the question sees nothing wrong: asking again would go round in a circle
-            if (k === 'reqs_approved' && sheetReady() && refusal() === '') halt(`${what.says} could not be written down, and nothing says why before you are asked: ${why}`);
+            if (isReqs(k) && sheetReady() && refusal() === '') halt(`${what.says} could not be written down, and nothing says why before you are asked: ${why}`);
             say(`• not written down: ${what.says}: ${why}`);
             continue next;
           }
@@ -1124,6 +1151,10 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
 }
 
+const LEVEL_WORDS: Record<Level, string> = {
+  brave: 'Brave: routine findings of the plan review are mended without asking, and each is listed before the merge.',
+  careful: 'Careful: you are asked about every finding of the plan review.',
+};
 /** only the questions about the review sort findings into the plan */
 const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, shows: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined, also: undefined })) });
 type Event = Record<string, unknown> & { type?: string };

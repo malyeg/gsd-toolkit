@@ -30,6 +30,7 @@ import { acceptBoxed } from '../../src/foreman-accept.ts';
 import { toolOf } from '../../src/foreman-tools.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
+import { approvalLevel, dangerIn, levelOf, plannedFiles } from '../../src/foreman-level.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
 import { adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
@@ -1791,4 +1792,51 @@ test('the screens line of the sheet: only the one fixed form counts, and never t
   assert.deepEqual(sheetScreens('# Sheet\nScreens: yes — the brief: "a page"\n\n## Your answers\n\nScreens: no — just kidding\n'), { has: 'yes', from: 'the brief: "a page"' });
   assert.equal(sheetScreens('Screens: no — the brief: "a report by mail"\n')?.has, 'no');
   for (const t of ['', 'screens: yes\n', 'Screens: maybe — x\n', 'Screens: yes\n', 'Screens: yes — a\nScreens: yes — a\n', 'Screens: yes — a\n  screens: no\n', '## Your answers\nScreens: yes — a\n']) assert.equal(sheetScreens(t), null, t);
+});
+
+// ── brave or careful (docs/plan-fewer-questions.md §4) ──────────────────────
+const FIVE = ['Payments', 'Sign-in or rights', 'Private data', 'Deleting or moving stored data', 'Messages to real people'];
+const sheetWith = (lines: string[], answers = '1a'): string => `# What you agree to\n\n${lines.join('\n')}\n\n## Your answers\n\n${answers}\n`;
+const NO = FIVE.map((k) => `${k}: no — the brief names nothing of it`);
+
+test('the level: all five lines "no" with a reason are brave, and nothing else is', () => {
+  assert.deepEqual(levelOf(sheetWith(NO)), { level: 'brave', why: 'all five lines of the sheet say no', known: [] });
+  for (const [i, name] of FIVE.entries()) {
+    const change = (line: string | null): ReturnType<typeof levelOf> => levelOf(sheetWith(NO.flatMap((l, j) => (j !== i ? [l] : line === null ? [] : [line]))));
+    const yes = change(`${name}: yes — "a card is charged"`);
+    assert.equal(yes.level, 'careful', name);
+    assert.deepEqual(yes.known, [name]);
+    assert.match(yes.why, new RegExp(`${name}: yes — "a card is charged"`, 'i'));
+    assert.match(change(null).why, new RegExp(`no line for ${name}`, 'i'), 'missing');
+    assert.match(levelOf(sheetWith([...NO, NO[i] as string])).why, new RegExp(`2 lines for ${name}`, 'i'), 'double');
+    for (const bad of [`${name}: no`, `${name}: no —  `, `${name}: maybe — who knows`, `${name}: yes`, `${name} - no - x`, `- ${name}: no — x`]) assert.equal(change(bad).level, 'careful', bad);
+  }
+  assert.equal(levelOf(sheetWith([], '1a')).level, 'careful', 'no lines at all');
+  assert.equal(levelOf(`# x\n\n## Your answers\n\n${NO.join('\n')}\n`).level, 'careful', 'below the answers it is not the sheet of the job');
+  const said = levelOf(sheetWith(NO, '1a — and this one is important to me'));
+  assert.equal(said.level, 'careful');
+  assert.match(said.why, /your answers/);
+  assert.equal(levelOf(sheetWith(NO).replace(/\n/g, '\r\n')).level, 'brave');
+});
+
+test('the level of an approval file: no line, or one that is not clear, is careful', () => {
+  assert.equal(approvalLevel('spec: x\nlevel: brave — all five lines of the sheet say no\n').level, 'brave');
+  assert.deepEqual(approvalLevel('spec: x\nlevel: careful — you chose it\nknown: Payments, Private data\n'), { level: 'careful', why: 'you chose it', known: ['Payments', 'Private data'] });
+  for (const t of ['spec: x\n', '', 'level: bold — x\n', 'level: brave — x\nlevel: careful — y\n']) assert.equal(approvalLevel(t).level, 'careful', t);
+});
+
+test('up later: a short list of paths makes a phase careful, each with a near miss', () => {
+  const hit = (f: string): string => dangerIn([f], [])?.cls ?? '';
+  for (const [cls, yes, no] of [
+    ['Deleting or moving stored data', ['db/migrations/001.js', 'migrate/a.ts', 'prisma/schema.prisma', 'drizzle/0.ts', 'alembic/v.py', 'a/b.sql', 'db/schema.rb', 'src/schema.ts'], ['src/migrations.md', 'docs/emigrate/a.ts', 'src/schemas-view.ts', 'sql/readme.md']],
+    ['Payments', ['src/payment.ts', 'api/payments/x.ts', 'billing/a.py', 'src/checkout.tsx', 'lib/stripe-hook.js', 'src/PaymentForm.tsx', 'app/paypal.ts'], ['src/payload.ts', 'src/prepayment.ts', 'src/strip.ts']],
+    ['Sign-in or rights', ['src/auth.ts', 'server/auth/x.js', 'login.html', 'src/signIn.tsx', 'sign-in.ts', 'app/sessions.py', 'password-reset.ts', 'src/permissions.ts', 'rbac.go', 'src/LoginForm.tsx'], ['src/author.ts', 'design/signal.ts', 'src/logger.ts']],
+  ] as const) {
+    for (const f of yes) assert.equal(hit(f), cls, f);
+    for (const f of no) assert.equal(hit(f), '', f);
+  }
+  assert.equal(dangerIn(['.planning/phases/01-auth/01-01-PLAN.md'], []), null, 'the planning files are no code');
+  assert.equal(dangerIn(['src/auth.ts'], ['Sign-in or rights']), null, 'known at the yes');
+  assert.deepEqual(dangerIn(['src/auth.ts', 'src/payment.ts'], ['Sign-in or rights']), { cls: 'Payments', file: 'src/payment.ts' });
+  assert.deepEqual(plannedFiles('---\nphase: 01\nfiles_modified: [src/a.ts, "src/b.ts"]\nfiles_deleted:\n  - db/old.sql\nwave: 1\n---\nfiles_modified: [no.ts]\n'), ['src/a.ts', 'src/b.ts', 'db/old.sql']);
 });

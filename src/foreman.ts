@@ -73,6 +73,8 @@ export type Rec = { steps: string[]; /** null = no command: src/foreman-leave.ts
 const RECORDS: Record<string, Rec> = {
   // asked by code only; the owner reads the draft itself, so it counts as it is written
   reqs_approved: { steps: [], cmd: 'reqs', args: (n, by) => ['approve', n, '--as-written', 'the owner read the requirements themselves, with their answers in them', '--by', by], files: ['SPEC-APPROVAL.md', 'SPEC.md', 'REQS-DRAFT.md'], over: ['REQS-DRAFT.md', 'REQS-SHEET.md', 'SPEC.md'], says: 'your yes to the requirements' },
+  // the same yes with the other level of the foreman (src/foreman-level.ts): a choice only its own question has
+  ...Object.fromEntries((['brave', 'careful'] as const).map((level) => [`reqs_approved_${level}`, { steps: [], cmd: 'reqs', args: (n: string, by: string) => ['approve', n, '--as-written', 'the owner read the requirements themselves, with their answers in them', '--by', by, '--level', level], files: ['SPEC-APPROVAL.md', 'SPEC.md', 'REQS-DRAFT.md'], over: ['REQS-DRAFT.md', 'REQS-SHEET.md', 'SPEC.md'], says: 'your yes to the requirements' } satisfies Rec])),
   screens_yes: { steps: ['ui-decision'], cmd: 'ui', args: (n, by) => ['screens', n, 'yes', '--by', by], files: ['SCREENS.md'], over: ['SPEC.md', 'BRIEF.md', 'CONTEXT.md'], says: 'that this phase has screens' },
   screens_no: { steps: ['ui-decision'], cmd: 'ui', args: (n, by) => ['screens', n, 'no', '--by', by], files: ['SCREENS.md'], over: ['SPEC.md', 'BRIEF.md', 'CONTEXT.md'], says: 'that this phase has no screens' },
   // everything that is on the sheet; the sheet itself: QuestionSet.shown

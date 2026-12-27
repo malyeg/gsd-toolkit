@@ -17,6 +17,8 @@ import { reviewBrief } from '../domain-text.ts';
 import { REVIEW_PROVIDER_AMBIGUOUS, reviewerFor, reviewerRun, sessionProvider } from '../provider.ts';
 import { spawnSyncX as spawnSync } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
+import { approvalLevel, levelOf } from '../foreman-level.ts';
+import type { Level, Leveled } from '../foreman-level.ts';
 
 export const HELP = `
 gsdt-reqs — a phase's requirements: the gap review of the draft the agent wrote
@@ -45,6 +47,9 @@ Usage:
   gsdt-reqs approve [<N>]
                      after the owner's yes: write <P>-SPEC-APPROVAL.md and
                      rename the draft to <P>-SPEC.md (or record a changed SPEC)
+  gsdt-reqs approve [<N>] --level brave|careful
+                     how careful gsdt-foreman is in this phase, when the owner
+                     chose it; without it the five lines of the sheet say it
   gsdt-reqs approve [<N>] --as-written "<why>" [--by "<who: their words>"]
   gsdt-reqs approve [<N>] --check     would it be taken? Writes nothing
                      the owner's answers change nothing in the draft (e.g.
@@ -427,7 +432,10 @@ function doSheetReview(repo: string, n0: string, check: boolean): number {
 
 // ── approve ─────────────────────────────────────────────────────────────────
 
-function doApprove(repo: string, n0: string, asWritten: string | null, by = '', check = false): number {
+/** `level:` and `known:` of the approval (src/foreman-level.ts): how freely gsdt-foreman may go on without a question */
+const levelLines = (l: Leveled, chosen: Level | ''): [string, string][] => [['level', chosen !== '' ? `${chosen} — the owner chose it` : `${l.level} — ${l.why}`], ['known', l.known.join(', ') || '-']];
+
+function doApprove(repo: string, n0: string, asWritten: string | null, by = '', check = false, level: Level | '' = ''): number {
   const ph = phasePlace(repo, n0, 'approve');
   const { top, n, pd, p, rel } = ph;
   const f = (s: string): string => `${pd}/${p}-${s}`;
@@ -441,7 +449,7 @@ function doApprove(repo: string, n0: string, asWritten: string | null, by = '', 
     if (isFile(spec) && isFile(approval)) {
       // a later change: the SPEC itself was changed (discuss changed a rule)
       const now = domainHashFile(spec);
-      if (now === fileKey(approval, 'spec')) {
+      if (now === fileKey(approval, 'spec') && level === '') {
         say(`✔ ${rel(spec)} is approved as it is — nothing to do`);
         return 0;
       }
@@ -450,6 +458,9 @@ function doApprove(repo: string, n0: string, asWritten: string | null, by = '', 
       t = setKey(t, 'spec', now);
       t = setKey(t, 'changed', domainToday());
       if (by !== '') t = setKey(t, 'by', by);
+      // without the owner's word the level never goes up to brave, and an approval with no level stays without one: careful
+      const next = levelOf(isFile(sheet) ? readText(sheet) : '');
+      if (level !== '' || (approvalLevel(t).level === 'brave' && next.level === 'careful')) for (const [k, v] of levelLines(next, level)) t = setKey(t, k, v);
       writeFileSync(approval, t);
       say(`✔ ${rel(approval)} records the change to ${rel(spec)} (spec ${now.slice(0, 12)}…, changed ${domainToday()}) — commit it`);
       return 0;
@@ -497,7 +508,7 @@ function doApprove(repo: string, n0: string, asWritten: string | null, by = '', 
     return 0;
   }
   // 1. the approval, 2. the rename (the last write, one atomic rename)
-  writeFileSync(approval, `spec: ${domainHashFile(draft)}\nsheet: ${domainHashFile(sheet)}\nreview: ${domainHashFile(review)}\n${draftLine !== '' ? `draft: ${draftLine}\n` : ''}${by !== '' ? `by: ${by}\n` : ''}date: ${domainToday()}\n`);
+  writeFileSync(approval, `spec: ${domainHashFile(draft)}\nsheet: ${domainHashFile(sheet)}\nreview: ${domainHashFile(review)}\n${draftLine !== '' ? `draft: ${draftLine}\n` : ''}${by !== '' ? `by: ${by}\n` : ''}${levelLines(levelOf(sheetText), level).map(([k, v]) => `${k}: ${v}\n`).join('')}date: ${domainToday()}\n`);
   renameSync(draft, spec);
   say(`✔ approved: ${rel(spec)} (the draft, renamed) and ${rel(approval)} — commit both. Discuss reads the SPEC as the locked requirements: /gsd-discuss-phase ${n}`);
   return 0;
@@ -593,6 +604,7 @@ function run(argv: string[]): number {
   let n = '';
   const ro: ReviewOpts = { from: '', second: false, reviewer: '', noSecond: '', noSecondSet: false, printBrief: false };
   let asWritten: string | null = null;
+  let level: Level | '' = '';
   let by = '';
   let checkSheet = false;
   const need = (i: number, what: string): string => {
@@ -625,6 +637,12 @@ function run(argv: string[]): number {
       case '--check':
         checkSheet = true;
         break;
+      case '--level': {
+        const v = need(i++, 'brave or careful');
+        if (v !== 'brave' && v !== 'careful') usage(`--level is brave or careful, not ${v}`);
+        level = v as Level;
+        break;
+      }
       case '--by':
         by = need(i++, 'who said it').replace(/\s+/g, ' ').trim();
         if (by === '') usage('--by needs who said it');
@@ -646,6 +664,7 @@ function run(argv: string[]): number {
   }
   if (checkSheet && sub !== 'sheet-review' && sub !== 'approve') usage('--check goes with sheet-review and approve');
   if (by !== '' && sub !== 'approve') usage('--by goes with approve');
+  if (level !== '' && sub !== 'approve') usage('--level goes with approve');
   switch (sub) {
     case 'review': {
       const modes = [ro.printBrief, ro.noSecondSet, ro.from !== ''].filter(Boolean).length;
@@ -655,7 +674,7 @@ function run(argv: string[]): number {
     }
     case 'approve': {
       const no = checkSheet ? '' : ownerOnly('gsdt-reqs approve');
-      return no === '' ? doApprove(repo, n, asWritten, by, checkSheet) : (err(`✖ ${no}\n`), 1);
+      return no === '' ? doApprove(repo, n, asWritten, by, checkSheet, level) : (err(`✖ ${no}\n`), 1);
     }
     case 'sheet-review':
     case 'examples':

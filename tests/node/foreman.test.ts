@@ -227,6 +227,69 @@ async function askedReqs(w: World, line: string): Promise<{ pd: string; out: str
   return { pd, out: r.out, id: allIds(r.out)[0] as string };
 }
 const YES_SCREENS = 'Screens: yes — the brief: "a page where a person changes their name"\n\n';
+/** the five lines of the sheet, each "no", but those given here */
+const five = (yes: Record<string, string> = {}): string => `${['Payments', 'Sign-in or rights', 'Private data', 'Deleting or moving stored data', 'Messages to real people'].map((k) => `${k}: ${yes[k] === undefined ? 'no — the brief names nothing of it' : `yes — ${yes[k]}`}`).join('\n')}\n\n`;
+const approval = (pd: string): string => readFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'utf8');
+
+it('the level: the question of the requirements says it, and a yes writes it into the approval', async (w) => {
+  const { pd, out, id } = await askedReqs(w, five());
+  assert.match(out, /How careful: brave — all five lines of the sheet say no\./);
+  assert.match(out, /1\. Yes \(recommended\)[^\n]*\n[^\n]*\n\s+2\. Yes, but careful: [\s\S]*3\. Stop here/);
+  await w.run('answer', id, '1');
+  w.ways({ discuss: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(approval(pd), /^level: brave — all five lines of the sheet say no$/m, r.out + r.err);
+});
+
+it('the level: "Yes, but careful" writes careful; a sheet with a yes offers brave', async (w) => {
+  const { pd, out, id } = await askedReqs(w, five({ Payments: '"a card is charged"' }));
+  assert.match(out, /How careful: careful — Payments: yes — "a card is charged"\./);
+  assert.match(out, /2\. Yes, but brave: /);
+  await w.run('answer', id, '2');
+  w.ways({ discuss: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(approval(pd), /^level: brave — the owner chose it\nknown: Payments$/m, r.out + r.err);
+});
+
+/** a phase whose yes to the requirements said brave; `files` = what its plan names */
+const brave = (w: World, files = 'app.js', known = '-'): string => {
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  writeFileSync(`${pd}/01-SPEC-APPROVAL.md`, `level: brave — all five lines of the sheet say no\nknown: ${known}\n`);
+  writeFileSync(`${pd}/01-01-PLAN.md`, `---\nphase: 01\nplan: 01\nfiles_modified: [${files}]\n---\n# plan\n`);
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'brave');
+  return pd;
+};
+
+it('up later: a plan that names a sign-in file makes the phase careful, said once, and it stays', async (w) => {
+  brave(w, 'src/auth.ts');
+  const one = await w.run('1', '--no-wait');
+  assert.equal(one.rc, 3, one.out + one.err);
+  assert.match(one.out, /careful from here on: src\/auth\.ts — sign-in or rights/);
+  brave(w, 'app.js'); // the path is gone: still careful
+  const two = await w.run('1', '--no-wait');
+  assert.doesNotMatch(two.out, /careful from here on/);
+  assert.match(readFileSync(`${w.state()}/careful.json`, 'utf8'), /src\/auth\.ts/);
+});
+
+it('up later: a changed file counts too, and a class known at the yes does not', async (w) => {
+  brave(w, 'app.js', 'Sign-in or rights');
+  mkdirSync(`${w.wt}/db/migrations`, { recursive: true });
+  writeFileSync(`${w.wt}/auth.js`, 'x');
+  writeFileSync(`${w.wt}/db/migrations/1.js`, 'x');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'code');
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /careful from here on: db\/migrations\/1\.js — deleting or moving stored data/, r.out + r.err);
+});
+
+it('the level: "Stop here" is the third choice, and nothing is written', async (w) => {
+  const { pd, id } = await askedReqs(w, five());
+  assert.equal((await w.run('answer', id, '3')).rc, 0);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err); // said to an earlier start: asked again
+  assert.ok(!existsSync(`${pd}/01-SPEC-APPROVAL.md`));
+});
 
 it('screens come with the yes to the requirements: the question says it, one yes writes both, a kill writes nothing twice', async (w) => {
   const { pd, out, id } = await askedReqs(w, YES_SCREENS);

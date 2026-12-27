@@ -379,6 +379,31 @@ describe('gsdt-reqs approve', () => {
     is('again: nothing to do', reqs(ph, ['approve', '7']).status, 0);
   });
 
+  it('writes the level from the five lines of the sheet; --level takes the other one', () => {
+    const lines = ['Payments', 'Sign-in or rights', 'Private data', 'Deleting or moving stored data', 'Messages to real people'].map((k) => `${k}: no — the brief names nothing of it`);
+    const approved = (sheetLines: string[], ...flags: string[]): string => {
+      const ph = phase();
+      is('review', reqs(ph, ['review', '7']).status, 0);
+      answerAll(ph, 2);
+      write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET().replace('## Your answers', `${sheetLines.join('\n')}\n\n## Your answers`));
+      const r = reqs(ph, ['approve', '7', '--as-written', 'unchanged', ...flags]);
+      is(`approve: ${r.stderr}`, r.status, 0);
+      return readLf(path.join(ph.pd, '07-SPEC-APPROVAL.md'));
+    };
+    const brave = approved(lines);
+    has('brave', brave, /^level: brave — all five lines of the sheet say no$/m);
+    has('nothing known as yes', brave, /^known: -$/m);
+    const paying = approved(['Payments: yes — "a card is charged"', ...lines.slice(1)]);
+    has('careful, with the words', paying, /^level: careful — Payments: yes — "a card is charged"$/m);
+    has('known', paying, /^known: Payments$/m);
+    has('no lines: careful', approved([]), /^level: careful — no line for Payments/m);
+    has('the owner takes the other one', approved(lines, '--level', 'careful'), /^level: careful — the owner chose it$/m);
+    has('also the braver one', approved(['Payments: yes — "a card is charged"', ...lines.slice(1)], '--level', 'brave'), /^level: brave — the owner chose it\nknown: Payments$/m);
+    const ph = phase();
+    is('a level that is none', reqs(ph, ['approve', '7', '--level', 'bold']).status, 64);
+    is('--level goes with approve only', reqs(ph, ['review', '7', '--level', 'careful']).status, 64);
+  });
+
   it('refuses beside an own SPEC or a second plain SPEC; a full phase without the second: line', () => {
     const ph = phase();
     is('review', reqs(ph, ['review', '7']).status, 0);
