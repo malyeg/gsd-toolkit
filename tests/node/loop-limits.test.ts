@@ -361,7 +361,10 @@ for (const note of ['', '     # Flag for tracking']) test(`gap rounds are counte
   // the owner's way on is in the words, also for a phase that is past the limit already when the toolkit is updated
   const stop = (): void => assert.match(p.next(), /^stop=.*One more round: \/gsd-plan-phase 5 --gaps, then \/gsd-execute-phase 5 --gaps-only\. Leave it out of this phase: .*to-do/m);
   stop();
-  plan('06'); report('gaps_found', 4); plan('07'); report('gaps_found', 5);
+  plan('06'); report('gaps_found', 4);
+  assert.equal(gapRounds(p.repo, p.dir, '05'), 3);
+  stop();
+  plan('07'); report('gaps_found', 5);
   assert.equal(gapRounds(p.repo, p.dir, '05'), 4);
   stop();
   // one more round: planned, built, checked; nothing holds it
