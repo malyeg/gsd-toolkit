@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { acceptParse, acceptFiles, acceptReqIdsIn, acceptReqs, acceptSpec, acceptStep, roadmapPhaseSection } from './accept.ts';
 import { cleanLine } from './attention.ts';
-import { base, chomp, codeLines, finishCheck, git, isFile, lf, phaseCompletionProblem, phaseFileNames, planningOnly, planReviewPast, reviewGroups, reviewsProblem, run, uatVerdict, validationPast, validationProblem, verificationReport, workflowFlag, confGet } from './common.ts';
+import { base, chomp, codeLines, finishCheck, git, isFile, lf, phaseCompletionProblem, phaseFileNames, planningOnly, planReviewPast, reviewsProblem, run, uatVerdict, validationPast, validationProblem, verificationReport, workflowFlag, confGet } from './common.ts';
 import type { PhaseDir, Skip } from './common.ts';
+import { groupReview, roundsProblem } from './group-review.ts';
 import { exampleCoverage } from './domain.ts';
 import { FINDINGS_SUFFIX, answerCommits, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
 import type { ReviewKind, Verdict } from './findings.ts';
@@ -373,10 +374,11 @@ export function phaseProof(o: ProofInput): PhaseProof {
     last.why += before(kind, full, r, whole);
     return { sha: whole, fixes: findingsAnswers(kind, whole, text).flatMap((a) => answerCommits(a, onBranch)) };
   };
-  const again = reviewGroups(f('REVIEWS.md')).length > 0 ? `gsdt-flow-next ${n}` : `/gsd-review --phase ${n}`;
-  const unusable = reviewsProblem(f('REVIEWS.md'), confGet(main, 'review_provider'), planReviewPast(checkout, pd, p));
+  // of a phase in groups each round has to be there, also when a plan ran since: then nobody is sent back, but it is said
+  const byGroup = groupReview(pd, p), again = byGroup === null ? `/gsd-review --phase ${n}` : byGroup.begun ? '' : `gsdt-flow-next ${n}`;
+  const unusable = byGroup !== null ? roundsProblem(byGroup) : reviewsProblem(f('REVIEWS.md'), confGet(main, 'review_provider'), planReviewPast(checkout, pd, p));
   if (!isFile(f('REVIEWS.md'))) row('plan review', 'missing', `no ${p}-REVIEWS.md`, '', again);
-  else if (unusable !== null) row('plan review', 'missing', `${p}-REVIEWS.md is no usable review: ${unusable}`, '', again);
+  else if (unusable !== null) row('plan review', byGroup?.rounds.every((x) => x.state === 'good' || x.state === 'old') && byGroup.odd.length === 0 ? 'old' : 'missing', `${p}-REVIEWS.md is no usable review: ${unusable}`, '', again);
   else reviewed('plan', 'REVIEWS.md', reviewRead(read(f('REVIEWS.md'))), 'plan review', again);
   if (!isFile(f('REVIEW.md'))) row('code review', 'missing', `no ${p}-REVIEW.md`, '', `/gsd-code-review ${n}`);
   else {

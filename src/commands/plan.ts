@@ -15,7 +15,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, reviewParts, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
+import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, groupOfFinding, groupsOfNo, openId, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
 import type { Group } from '../plan-groups.ts';
@@ -23,6 +23,7 @@ import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
 import { err } from '../stdio.ts';
+import { groupReview } from '../group-review.ts';
 import { DESIGN_NO, uiAgreeState, uiChangingPlans } from '../ui.ts';
 import { gsdVersion } from '../version.ts';
 
@@ -146,12 +147,13 @@ function roundFindings(top: string, pd: string, P: string): { review: Finding[];
   // folded in: the ledger of a plan names the commit of this very review; a date or a later commit of the plan proves nothing
   const past = left.length > 0 && saw !== '' && notInGit(top, path.relative(top, file)) === '' && readdirSync(pd).some((f) => PLAN_RE(P).test(f) && ledgerOf(readText(`${pd}/${f}`)).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${saw}`)));
   const gs = plannedGroups(readText(`${pd}/${P}${GROUPS_SUFFIX}`)), groups = new Map<string, number[]>();
-  const parts = gs.length > 0 && !past ? reviewParts(readText(file)) : null;
-  const dark = (parts?.dark ?? []).map((x, i) => ({ id: `F${(parts?.read.findings.length ?? 0) + i + 1}`, severity: '', text: `(the reviewer's words, nothing in them can be told apart) ${x.text}` }));
-  parts?.read.findings.forEach((f, i) => groups.set(f.id, [groupOfFinding(f, parts.under[i] ?? '', gs)]));
-  dark.forEach((f, i) => groups.set(f.id, [groupOfFinding(f, parts?.dark[i]?.head ?? '', gs)]));
+  const by = gs.length > 0 && !past ? groupReview(pd, P) : null, parts = by === null ? [] : [...by.rounds, { part: '', ...by.outside }];
+  // in the order of their numbers, which is the order of the text
+  const inOrder = (fs: Finding[]): Finding[] => fs.sort((x, y) => Number(x.id.slice(1)) - Number(y.id.slice(1)));
+  const review = by === null ? null : inOrder(parts.flatMap((x) => x.findings)), dark = inOrder(parts.flatMap((x) => x.dark));
+  for (const x of parts) for (const f of [...x.findings, ...x.dark]) groups.set(f.id, [groupOfFinding(f, x.part, gs)]);
   if (gs.length > 0) for (const x of left) groups.set(x.id, x.file === `${P}-${SCREENS_NO}` ? groupsOfNo({ ...x, severity: '' }, gs, uiChangingPlans(pd, P)) : [gs.find((g) => g.plans.includes(x.file))?.nr ?? 1]);
-  return { groups, dark, review: past ? [] : parts !== null ? parts.read.findings : reviewFindings(readText(file)), open: left.map((x) => ({ id: x.id, severity: 'high', text: x.file === `${P}-${SCREENS_NO}` ? `${REFUSED} ${x.text}` : `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
+  return { groups, dark, review: past ? [] : review ?? reviewFindings(readText(file)), open: left.map((x) => ({ id: x.id, severity: 'high', text: x.file === `${P}-${SCREENS_NO}` ? `${REFUSED} ${x.text}` : `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
 }
 
 /** The step gsdt-flow-next names now ('' = it gave none, with its words). With --json: the plain form says a line about

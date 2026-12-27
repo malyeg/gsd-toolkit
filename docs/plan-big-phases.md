@@ -179,6 +179,18 @@ switch for one group, and a second run writes a new file over the first. So:
   steps of gsd-core's review to follow and which two to leave out.
 - A round that failed still says `"ok": true`, and one that never started says `"stubbed": false`. A review needs both.
 - Only the headings of the rounds are parts. A reviewer's own "## Overall Review", or a table inside its report, belongs to its round.
+- **One reader** (`groupReview` in `src/group-review.ts`). For each group and the seams it says good, failed, missing or old, with what was found and what
+  nobody can read. Before, four places read the text by themselves: `reviewsProblem` (for the flow and the guard), `reviewRead` (for the proof and the
+  count of answers), the replan, and `reviewGroups`. Now all of them ask it. What it does not know for sure is missing.
+- **Failed:** the words of a failure anywhere in the round, however long it is. A reviewer that only quotes such words has to say it in other words.
+- **Nobody is sent back once a plan ran**, and only the summary of a plan of this phase says that. The proof still names a round that is missing.
+- **Old:** the plans of the round, or its entry in `<P>-GROUPS.md`, changed after it. Git tells, by content, not by dates: the round was made in the oldest
+  commit from which on its text is the same. **A replan is told apart by its line** `### Round <n> — <commit>`, which `gsdt-plan` adds to
+  `<P>-PLAN-LEDGER.md` in the commit that changes the plans. A change without such a line is somebody's hand, committed or not. It holds after a rebase too.
+- A replan by gsd-core leaves no such line. So for a phase in groups the flow and the guard name `gsdt-plan --replan` in every project.
+- A new round that says word for word what the old one said looks like the old one. The step text asks for a line with the date then.
+- **A table of checked findings** hides nothing: one inside a round adds its rows to that round; one after the last round only repeats findings, or adds some.
+  A row that repeats a finding word for word goes to it.
 - Walked by these words with gsd-core's real lane and a fake codex: five rounds, one that failed and one that never
   started, both run again. Still not
   tried: a real session and a real reviewer.
@@ -188,7 +200,8 @@ switch for one group, and a second run writes a new file over the first. So:
   group can still change; one that names none goes to the last group.
 - A later group is asked as well when one of its tasks uses something of a task whose files, names or action changed. A
   changed test alone is no reason. That question is the program's own: it does not go into `<P>-FINDINGS.md`.
-- A part of the review that code cannot read goes to its group whole, never as "found nothing".
+- A part of the review that code cannot read goes to its group whole and not cut, never as "found nothing". It is looked for in each section of a round: a
+  finding or a "none" for one plan does not hide the words about the next one.
 - A group whose plans were changed by hand is made again whole, as a phase without groups is today.
 - **A no to what the plans change in the agreed screens** goes to every group that changes a screen, for the no is to all of these changes. When its words
   name a plan, a task or a group that does, only that one gets it. No group can answer it with "not real".
@@ -500,6 +513,8 @@ Then one phase of the made-up project with screens makes no extra file.
   review it yourself: gsdt-plan <N>, then follow gsdt-flow-next <N>. Start me again when it says step=execute. Or make the phase
   smaller first: move a part into a phase of its own with gsdt-start --insert <N>." With a `<P>-GROUPS.md` on disk the first two
   sentences are: "This phase is planned in groups (<P>-GROUPS.md), and the foreman cannot review one yet."
+- **"Leave it" writes the owner's word into the plan.** For a phase in groups that is a change by hand after the review: the round would be old. The one who
+  builds this has to add a round line to `<P>-PLAN-LEDGER.md` in the same commit, or to ask `groupReview` for another mark.
 - A job may take 150 minutes. Eight groups can take longer. The finished groups stay, so the job can be started again.
 
 ## Proof

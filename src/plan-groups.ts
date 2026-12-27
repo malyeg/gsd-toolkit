@@ -209,12 +209,12 @@ function around(parts: (PlanData | null)[], at: number): { before: string; after
 // ── a review of a phase in groups ───────────────────────────────────────────
 
 /**
- * The group that answers a finding: the one whose review it stands in, `## <Reviewer> Review (group 2)`; else, in the look
+ * The group that answers a finding: the one whose round it stands in (`part`, `group 2`: src/group-review.ts); else, in the look
  * at the seams or a table for all, the last group it names (by a plan, a task or its number), since a later group can
  * still change what an earlier one makes; named none: the last group.
  */
-export function groupOfFinding(f: Finding, under: string, gs: Group[]): number {
-  const nr = Number(/\(group (\d+)\)\s*$/i.exec(under)?.[1] ?? 0);
+export function groupOfFinding(f: Finding, part: string, gs: Group[]): number {
+  const nr = Number(/^group (\d+)$/.exec(part)?.[1] ?? 0);
   if (gs.some((g) => g.nr === nr)) return nr;
   return (namedIn(f.text, gs).at(-1) ?? gs.at(-1) as Group).nr;
 }

@@ -13,6 +13,7 @@ import { chomp, eolOf, git, lf, PLAN_OPEN, SCREEN_CHANGES, toEol, wordCount } fr
 import { planWordsMost } from './context.ts';
 import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
+import { byGroup, roundsRead } from './group-review.ts'; // import cycle: call-time only
 import { GROUPS_SUFFIX, groupsFrom, plannedGroups } from './plan-groups.ts';
 import { normalizePath } from './spawn.ts';
 
@@ -1385,7 +1386,7 @@ export type ReviewRead = {
 
 const NOTHING = /^(?:there (?:are|were) )?no (?:(?:new|open|further|remaining|other) )?(?:findings?|concerns?|issues?|problems?)(?: (?:(?:was|were) )?(?:found|identified|raised|remain|remaining))?$/i;
 /** Does a review say, in a line of its own, that it found nothing? A bare "None" counts under a heading of findings. */
-function saysNothing(body: string): boolean {
+export function saysNothing(body: string): boolean {
   let under = false;
   for (const l of body.split('\n')) {
     if (/^#+\s/.test(l)) under = /\b(findings?|concerns?|issues?|problems?)\b/i.test(l);
@@ -1397,10 +1398,7 @@ function saysNothing(body: string): boolean {
 
 /** A REVIEWS.md, read: its findings, numbered here (`F1` …), and each reviewer whose part cannot be read. */
 export function reviewRead(text: string): ReviewRead {
-  return reviewParts(text).read;
-}
-/** The same with the heading that each finding stands under ('' = in a table that speaks for all), and the parts that cannot be read. */
-export function reviewParts(text: string): { read: ReviewRead; under: string[]; dark: { head: string; text: string }[] } {
+  if (byGroup(text)) return roundsRead(text);
   const body = lf(text).replace(/^---\n[\s\S]*?\n---\n/, '');
   const sections = body.split(/^(?=## )/m).map((s) => ({ who: /^## ((?!plan\b)\S.*? Review)\b/i.exec(s)?.[1] ?? '', s }));
   const every = sections.reduce<{ who: string; s: string }[]>((out, p) => {
@@ -1411,25 +1409,16 @@ export function reviewParts(text: string): { read: ReviewRead; under: string[]; 
   }, []);
   const parts = every.filter((p) => p.who !== '');
   // a table of checked findings under a heading of its own speaks for all reviewers; one inside a review only for that one
-  // a round of a phase in groups holds a section for each plan, and goes on under the reviewer's own "## Overall Review"
-  const ROUND = /review \((group \d+|seams)\)$/i, rounds = sections.some((p) => ROUND.test((p.s.split('\n')[0] as string).trim()));
-  const shared = sections.filter((p) => p.who === '' && (!rounds || /^## .*\bchecked\b/i.test(p.s)) && checkedTables(p.s).length > 0); // one with no rows is no table
-  const all = shared.length > 0;
-  let round = '';
-  const heads = new Map(every.map((p) => { const h = (/^## (.*)/.exec(p.s)?.[1] ?? '').trim(); if (ROUND.test(h)) round = h; return [p, round || h]; }));
-  const headOf = (p: (typeof every)[number]): string => heads.get(p) ?? '';
-  const each = all ? readable(rounds ? shared.map((p) => p.s).join('') : body).map((f) => ({ f, head: '' })) : every.flatMap((p) => readable(p.s).map((f) => ({ f, head: headOf(p) })));
-  const findings = each.map(({ f }, i) => ({ ...f, id: `F${i + 1}` })), under = each.map((x) => x.head);
-  const dark = all ? [] : parts.filter((p) => readable(p.s).length === 0 && !saysNothing(p.s)).map((p) => ({ head: headOf(p), text: flat(p.s).slice(0, 3000) }));
+  const all = sections.some((p) => p.who === '' && checkedTables(p.s).length > 0); // one with no rows is no table
+  const findings = (all ? readable(body) : every.flatMap((p) => readable(p.s))).map((f, i) => ({ ...f, id: `F${i + 1}` }));
   // it may join what two reviewers said, but it cannot be shorter than what one of them said
   const most = Math.max(0, ...parts.map((p) => severities(p.s).length));
   const unread = all
     ? (findings.length < most ? [`the table of checked findings has ${findings.length} rows, one reviewer names ${most} findings`] : [])
     : parts.filter((p) => readable(p.s).length === 0 && !saysNothing(p.s)).map((p) => p.who);
-  const as = (state: ReviewRead['state'], un = unread): ReturnType<typeof reviewParts> => ({ read: { state, findings, unread: un }, under, dark });
-  if (findings.length > 0) return as('findings');
-  if (parts.length === 0) return saysNothing(body) ? as('nothing') : as('unread', ['the review']);
-  return as(unread.length > 0 ? 'unread' : 'nothing');
+  if (findings.length > 0) return { state: 'findings', findings, unread };
+  if (parts.length === 0) return saysNothing(body) ? { state: 'nothing', findings, unread } : { state: 'unread', findings, unread: ['the review'] };
+  return { state: unread.length > 0 ? 'unread' : 'nothing', findings, unread };
 }
 
 /** The findings the planner answers: one that cannot be read is one finding, the whole text. */
@@ -1438,7 +1427,7 @@ export function reviewFindings(text: string): Finding[] {
   return r.state === 'unread' ? [{ id: 'F1', severity: '', text: flat(lf(text).replace(/^---\n[\s\S]*?\n---\n/, '')).slice(0, 3000) }] : r.findings;
 }
 
-const checkedTables = (body: string): ReturnType<typeof tables> =>
+export const checkedTables = (body: string): ReturnType<typeof tables> =>
   tables(body).filter((t) => t.rows.length > 0 && t.head.some((h) => /^(finding|concern)s?$/i.test(h)) && t.head.some((h) => /assess|verdict|checked|response|severity/i.test(h)));
 
 /**
@@ -1456,7 +1445,7 @@ function readable(body: string): Finding[] {
 
 /** The bullets and the headings that start with a severity, in the order of the text. A heading holds its own text; the
  *  bullets inside it count instead when there are two or more. */
-function severities(body: string): Finding[] {
+export function severities(body: string): Finding[] {
   const ls = body.split('\n');
   const bullets: { at: number; severity: string; text: string }[] = [];
   let on = false;

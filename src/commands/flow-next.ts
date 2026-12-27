@@ -780,13 +780,14 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // 6 cross-AI review — a REVIEWS.md whose reviewer failed (e.g. hit the Codex
   // usage limit) is no review: same test as the guard (gsd_reviews_problem).
   const reviewsFile = `${pd}/${P}-REVIEWS.md`;
+  // a phase planned in groups: gsdt-plan made them, and only its replan leaves the word that the plans changed for the review
+  const groups = plannedGroups(has('GROUPS.md') ? readFileSync(`${pd}/${P}${GROUPS_SUFFIX}`, 'utf8') : ''), oursAgain = OURS || groups.length > 0;
   let revBad = '';
   // a phase past the review (a plan ran, or the replan happened: planReviewPast, src/common.ts) keeps
   // the old answer for a file with no reviewer section (never pulled back)
   if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP || confGet(REPO, 'review_provider'), planReviewPast(REPO, pd, P)) ?? '');
   if (!has('REVIEWS.md') || revBad !== '') {
     const flag = providerReviewFlag(RP);
-    const groups = plannedGroups(has('GROUPS.md') ? readFileSync(`${pd}/${P}${GROUPS_SUFFIX}`, 'utf8') : '');
     // a saved run holds one round over all plans: nothing to recover for a phase that is reviewed by group
     const saved = has('REVIEWS.md') ? 'none' : reviewRecoveryState(REPO, pd, P, RP), recovery = groups.length > 0 && saved === 'ready' ? 'none' : saved;
     // /gsd-review as it is reads all plans, and writes a new file over the rounds that are done
@@ -797,7 +798,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (recovery === 'signed-out' || revBad.endsWith(REVIEW_SIGNED_OUT)) {
       reviewNote = (revBad || 'Claude returned a login prompt') + '. ' + REVIEW_LOGIN_HELP;
     } else if (revBad !== '' && groups.length > 0) {
-      reviewNote = `${P}-REVIEWS.md is not complete (${revBad}): keep the good parts in it, run only the rounds that are missing or failed, and add them. ${reviewNote}`;
+      reviewNote = `${P}-REVIEWS.md is not complete (${revBad}): keep the good parts in it, run only the rounds that are missing, failed or older than their plans, and add them. ${reviewNote}`;
     } else if (revBad !== '') {
       const revLines = (readFileSync(reviewsFile, 'latin1').match(/\n/g) ?? []).length; // wc -l
       if (revLines > 40) {
@@ -819,7 +820,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       reviewRun = `gsdt-flow-next ${N} --recover-review`;
       reviewNote = `A completed ${RP} review matches the current phase inputs. Recover it locally, read and verify the findings, and commit ${P}-REVIEWS.md before presenting the findings to the user.`;
     }
-    emit('review', reviewRun, OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, 'show the user the independent findings before the replan; verify each against the plans, never accept on trust', `${exMismatches()}${RP === '' ? '' : reviewNote}`.trim());
+    emit('review', reviewRun, oursAgain ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, 'show the user the independent findings before the replan; verify each against the plans, never accept on trust', `${exMismatches()}${RP === '' ? '' : reviewNote}`.trim());
   }
   // the replan is over once a plan is built: then the job that plans the gaps takes a no up, also when the review is newer than the plans
   const no = builtPlans(pd, P).done > 0 && plansWait(pd, P) ? openNo(pd, P) : [];
@@ -835,13 +836,13 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     // the last look of gsdt-plan left a serious fault open (planOpen): written, but not ready to build
     const left = planOpen(pd, P);
     if (left.length > 0 && left.every((x) => x.file === `${P}-${SCREENS_NO}`) && reviewReplanned(REPO, pd, P)) {
-      emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', '', `what the plan changes in the agreed screens was refused (${P}-${SCREENS_NO}): ${left.map((x) => `${x.id}: ${x.text}`).join(' | ')}. The planner takes it up${OURS ? '' : ': give it these words, they are not in the review'}; what the plan still changes after that is asked once more. A replan that leaves every plan as it was: stop and tell the user, never run it again`);
+      emit('replan', oursAgain ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', '', `what the plan changes in the agreed screens was refused (${P}-${SCREENS_NO}): ${left.map((x) => `${x.id}: ${x.text}`).join(' | ')}. The planner takes it up${oursAgain ? '' : ': give it these words, they are not in the review'}; what the plan still changes after that is asked once more. A replan that leaves every plan as it was: stop and tell the user, never run it again`);
     } else if (reviewReplanned(REPO, pd, P) && left.length > 0) {
-      emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', 'before this replan the user sees what is still open in the plan: if this session has not shown it, show it now and wait', `the plan is written but NOT ready to build; its part "${PLAN_OPEN.slice(3)}" says: ${left.map((x) => x.text).join(' | ')}. ${OURS ? `gsdt-plan ${N} --findings lists these with their ids; --decline "${left[0]?.id}: <the user's words>" only when the user says one may stay. ${oursNote(`/gsd-plan-phase ${N} --reviews`)} ` : ''}A plan that is changed by hand or by gsd-core loses that part only when each line of it is closed.`);
+      emit('replan', oursAgain ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', 'before this replan the user sees what is still open in the plan: if this session has not shown it, show it now and wait', `the plan is written but NOT ready to build; its part "${PLAN_OPEN.slice(3)}" says: ${left.map((x) => x.text).join(' | ')}. ${oursAgain ? `gsdt-plan ${N} --findings lists these with their ids; --decline "${left[0]?.id}: <the user's words>" only when the user says one may stay. ${oursNote(`/gsd-plan-phase ${N} --reviews`)} ` : ''}A plan that is changed by hand or by gsd-core loses that part only when each line of it is closed.`);
     }
-    if (sentBack && left.length === 0 && reviewReplanned(REPO, pd, P)) emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', '', 'the finding of the design review is the planner\'s');
+    if (sentBack && left.length === 0 && reviewReplanned(REPO, pd, P)) emit('replan', oursAgain ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', '', 'the finding of the design review is the planner\'s');
     if (!reviewReplanned(REPO, pd, P)) {
-      emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}${exMismatches()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans${OURS ? `. gsdt-plan does not see this chat: gsdt-plan ${N} --findings lists the findings with their ids; add --decline "F2: <the user's words>" for each one the user said no to, and --owner "F3: <the user's words>" where they said how. Only what the user really said. ${oursNote(`/gsd-plan-phase ${N} --reviews`)}` : ''}`);
+      emit('replan', oursAgain ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}${exMismatches()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans${oursAgain ? `. gsdt-plan does not see this chat: gsdt-plan ${N} --findings lists the findings with their ids; add --decline "F2: <the user's words>" for each one the user said no to, and --owner "F3: <the user's words>" where they said how. Only what the user really said. ${oursNote(`/gsd-plan-phase ${N} --reviews`)}` : ''}`);
     }
   }
   if ((planChanges || sentBack) && (no.length === 0 || ALL)) agreeScreens();

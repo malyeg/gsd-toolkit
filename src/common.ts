@@ -50,8 +50,7 @@ import { domainGate } from './domain.ts'; // import cycle too: call-time only
 import { STACK_FILE, stackStep, stackWhat } from './stack.ts'; // import cycle too: call-time only
 import { acceptParse, acceptStatusOf, acceptStep } from './accept.ts'; // import cycle too: call-time only
 import { filmStep } from './film.ts'; // import cycle too: call-time only
-import { GROUPS_SUFFIX, plannedGroups } from './plan-groups.ts';
-import type { Group } from './plan-groups.ts';
+import { groupReview, roundsProblem } from './group-review.ts'; // import cycle too: call-time only
 
 /** A bash `exit N` inside a library function. */
 export class GsdExit extends Error {
@@ -447,6 +446,9 @@ export function reviewHasLoginPrompt(text: string): boolean {
  */
 export function reviewsProblem(file: string, reviewProvider = '', executed = false): string | null {
   if (!isFile(file)) return null;
+  // a phase planned in groups is reviewed one group at a time, then where they meet; once a plan ran nobody is sent back
+  const rounds = groupReview(path.dirname(file), path.basename(file).replace(/-REVIEWS\.md$/, ''));
+  if (rounds !== null && !rounds.begun) return roundsProblem(rounds);
   const text = readUtf8(file);
   if (text === null) return null;
   // gsd-core names each section after its lane: `agy` writes `## Antigravity Review`
@@ -462,9 +464,6 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
   let own = '';
   let fm = false;
   let rule = false;
-  // of a phase in groups only the rounds are parts: a reviewer's own "## Overall Review" belongs to its round
-  const groups = reviewGroups(file), heading = groups.length > 0 ? /review \((group \d+|seams)\)$/ : /review( \([^)]*\))?$/;
-  const good: string[] = [];
   const doneSec = (end: number): void => {
     if (sec === '') return;
     total++;
@@ -475,7 +474,7 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
       const what = sec + (lines === 0 ? ' is empty' : ` — ${mark}`);
       if (first === '') first = what;
       if (asciiLower(base_) === want) own = what;
-    } else good.push(asciiLower(sec));
+    }
     sec = '';
   };
   const recs = fileLines(text);
@@ -498,7 +497,7 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
       const h = line.slice(3).replace(new RegExp(`${SP}+$`), '');
       const lh = asciiLower(h);
       const plan = /^(plan )?[0-9]/.test(lh);
-      if (!plan && heading.test(lh)) {
+      if (!plan && /review( \([^)]*\))?$/.test(lh)) {
         doneSec(i);
         sec = h;
         base_ = h.replace(/ \([^)]*\)$/, '');
@@ -524,23 +523,8 @@ export function reviewsProblem(file: string, reviewProvider = '', executed = fal
   doneSec(recs.length);
   if (own !== '') return own;
   if (total > 0 && failed === total && first !== '') return first;
-  if (groups.length > 0) {
-    const not = [...groups.map((g) => `group ${g.nr}`), 'seams'].filter((x) => !good.some((h) => h.endsWith(`(${x})`)));
-    return not.length === 0 ? null : `${not.join(', ')}: not reviewed yet`;
-  }
   if (total === 0 && !executed) return REVIEWS_NO_SECTION;
   return null;
-}
-
-/**
- * A phase planned in groups (<P>-GROUPS.md names their plans) is reviewed one group at a time, then where they meet: the
- * review counts only with a good section for each, `## Codex Review (group 2)` and `## Codex Review (seams)`. A replan
- * does not make up for a missing one; once a plan ran nobody is sent back.
- */
-export function reviewGroups(file: string): Group[] {
-  const pd = path.dirname(file);
-  const groups = plannedGroups(readUtf8(`${pd}/${path.basename(file).replace(/-REVIEWS\.md$/, GROUPS_SUFFIX)}`) ?? '');
-  return groups.length > 0 && !readdirSync(pd).some((n) => n.endsWith('-SUMMARY.md')) ? groups : [];
 }
 
 /** the newest commit time (seconds) of a file in the checkout; 0n = never committed */

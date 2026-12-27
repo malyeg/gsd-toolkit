@@ -75,7 +75,9 @@ becomes its release notes.
 - **A phase that is too big for one plan run is planned in groups.** From 150 promises on, or with `--groups`, Claude first
   splits it into `<P>-GROUPS.md`: 2 to 8 groups, each promise in exactly one. You may change that file. Then one group is planned after the other, and
   the plans are written when all are planned. A stop keeps the finished groups: the same command goes on. The plan review has a part for each group and
-  one for where they meet, and counts only with all of them. A replan asks only the groups it concerns; your no to a changed screen goes to each group
+  one for where they meet, and counts only with all of them. A part that failed, or whose plans somebody changed by hand after it, does not count: the
+  flow names it, and only that part is reviewed again. A replan by `gsdt-plan --replan` is no such change; the flow names it for such a phase in every
+  project. A replan asks only the groups it concerns; your no to a changed screen goes to each group
   that changes one. A smaller phase is planned as before.
 - **A plan with far more words than one builder can hold goes back to be split.** The limit is 8,000 at the default compact point of 300,000. Up to a
   quarter over it the plan is saved with a warning, and also when it is still too long after two tries: a paid plan is never thrown away for its size.
