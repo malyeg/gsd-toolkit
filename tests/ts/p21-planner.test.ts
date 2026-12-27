@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { ChildProcess } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -1745,9 +1745,21 @@ test('gsdt-plan --replan: a plan from before, with the ledger inside, gives it t
   assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /### Round 1 — aaaaaaa[\s\S]*\| old \| HIGH \| x \|[\s\S]*### Round 2 — [\s\S]*EX-2 tests zero/);
   assert.match(readFileSync(file, 'utf8'), /^### Round 1 — aaaaaaa\n### Round 2 — /m);
   for (const k of KINDS) assert.match(r.readers[k][0].stdin, /\| old \| HIGH \| x \|/, 'the readers still see the answers');
-  // the answers are in their file before the plan lets go of them: a stop between the two loses nothing
-  const at = (f: string): bigint => statSync(f, { bigint: true }).mtimeNs;
-  assert.ok(at(path.join(w.pd, '02-PLAN-LEDGER.md')) < at(file));
+});
+
+test('gsdt-plan --replan: killed when the first plan is written: the answers that stood in it are in the ledger', { skip: process.platform === 'win32' }, () => {
+  const w = reviewedTwo(), file = path.join(w.pd, '02-01-PLAN.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('<threat_model>', () => `${LEDGER}\n\n${ROUND1}\n\n<threat_model>`));
+  commitAll(w, 'an older round', '2029-12-31T00:00:00Z');
+  const kill = path.join(path.dirname(w.wt), 'kill.cjs');
+  writeFileSync(kill, `const fs = require('node:fs'), write = fs.writeFileSync;
+fs.writeFileSync = (f, ...a) => { write(f, ...a); if (String(f).startsWith(process.cwd()) && /-PLAN\\.md$/.test(String(f))) process.kill(process.pid, 'SIGKILL'); };
+require('node:module').syncBuiltinESMExports();
+`);
+  const r = w.run(['2', '--replan'], [{ out: good({ answers: [{ finding: 'F1', real: true, how: 'EX-2 tests zero', task: '1.1' }] }) }, noFinding], { ...LATER, NODE_OPTIONS: `--require ${kill}` });
+  assert.notEqual(r.rc, 0);
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /\| old \| HIGH \| x \|/, 'the old plan is gone');
+  assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /\| old \| HIGH \| x \|/);
 });
 
 test('gsdt-plan --replan: a ledger that git ignores or nobody can read stops it before Claude is asked', () => {
