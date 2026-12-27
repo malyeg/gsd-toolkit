@@ -958,7 +958,7 @@ export const uiQuestions = (check: string): { page: string; w: string; id: strin
     An older answer above a newer one says nothing any more. */
 export function uiLookReused(check: string, look: string): boolean {
   const now = uiQuestions(check);
-  return uiLookLast(readText(look) ?? '').some((x) => x.verdict === 'bad' && ownersWord(x.text) && now.some((q) => awkEq(q.page, x.page) && awkEq(q.w, x.w) && q.id === x.id && q.asks.trim() !== x.asks));
+  return uiLookNewest(uiLookRead(look).answers).some((x) => x.verdict === 'bad' && ownersWord(x.text) && now.some((q) => awkEq(q.page, x.page) && awkEq(q.w, x.w) && q.id === x.id && q.asks.trim() !== x.asks));
 }
 
 /** `page` '' = it stands under no picture; `asks` = the question of the check that stands under it; `at` = its place in the lines of the text; `was` = an answer from before, kept under the line */
@@ -992,16 +992,26 @@ export function uiLookAll(t: string): LookLine[] {
 export const uiLookLines = (t: string): LookLine[] => uiLookAll(t).filter((x) => !x.was && x.page !== '');
 
 /** the answers that count: one with a text, and of two to the same line the later one (uiLookState) */
-export const uiLookLast = (t: string): LookLine[] =>
-  [...new Map(uiLookLines(t).filter((x) => Buffer.byteLength(x.text, 'utf8') >= 3).map((x) => [`${x.page}|${x.w}|${x.id}`, x])).values()];
+export const uiLookNewest = (lines: LookLine[]): LookLine[] =>
+  [...new Map(lines.filter((x) => Buffer.byteLength(x.text, 'utf8') >= 3).map((x) => [`${x.page}|${x.w}|${x.id}`, x])).values()];
+export const uiLookLast = (t: string): LookLine[] => uiLookNewest(uiLookLines(t));
+
+/** <P>-UI-LOOK-ok.md of a look: where src/look-split.ts moves the ok lines of a big one */
+export const okFileOf = (look: string): string => look.replace(/\.md$/, '-ok.md');
+/** THE answers of a look, for every reader: those moved to its side file first, so a line in the look itself counts over
+ *  them. `lost` = the look names a side file that is not there as it was written. */
+export function uiLookRead(look: string): { answers: LookLine[]; lost: boolean } {
+  const want = uiFm(look, 'ok-file');
+  const side = want === '' ? '' : readText(okFileOf(look)) ?? '';
+  return { answers: [...uiLookAll(side), ...uiLookAll(readText(look) ?? '')].filter((x) => !x.was && x.page !== ''), lost: want !== '' && domainHashFile(okFileOf(look)) !== want };
+}
 
 /** gsd_ui_look_answers — `page|width|id|verdict|text` for every answered line */
 export function uiLookAnswers(file: string): string[] {
-  const t = readText(file);
-  return t === null || !isFile(file) ? [] : uiLookLines(t).map((x) => `${x.page}|${x.w}|${x.id}|${x.verdict}|${x.text}`);
+  return isFile(file) ? uiLookRead(file).answers.map((x) => `${x.page}|${x.w}|${x.id}|${x.verdict}|${x.text}`) : [];
 }
 
-export type LookState = 'missing' | 'stale' | 'open' | 'bad' | 'repeated' | 'complete';
+export type LookState = 'missing' | 'stale' | 'lost' | 'open' | 'bad' | 'repeated' | 'complete';
 
 /**
  * The boilerplate test of a look file: one and the same answer text (trimmed, lower case) on more
@@ -1050,6 +1060,7 @@ export function uiLookState(checkout: string, pdir: string, p: string): LookStat
   if (!isFile(f)) return 'missing';
   const cap = uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture');
   if (cap === '' || uiFm(f, 'capture') !== cap) return 'stale';
+  if (uiLookRead(f).lost) return 'lost'; // before the questions are compared: a changed answer can look like an old one
   if (uiFm(f, 'probes') !== uiProbeDigest(`${pdir}/${p}-UI-CHECK.md`) || uiLookReused(`${pdir}/${p}-UI-CHECK.md`, f)) return 'stale';
   const want = new Set<string>();
   let n = 0;
@@ -1131,6 +1142,8 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
         return `ui-look|missing|nobody wrote down what the pictures show (no ${p}-UI-LOOK.md)`;
       case 'stale':
         return `ui-look|stale|${p}-UI-LOOK.md describes older pictures`;
+      case 'lost':
+        return `ui-look|lost|${p}-UI-LOOK-ok.md is missing or was changed, and the ok lines of ${p}-UI-LOOK.md are in it — bring it back as it was committed (git log -- ${relUnder(checkout, `${pdir}/${p}-UI-LOOK-ok.md`)}), or run gsdt-ui look ${p.replace(/^0+(?=\d)/, '')} to answer them again`;
       case 'bad':
         return `ui-look|bad|${p}-UI-LOOK.md has a line marked bad — fix the page, then check again`;
       case 'repeated': {

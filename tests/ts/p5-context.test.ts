@@ -308,3 +308,12 @@ test('phaseStrays: the folder\'s own files, phase_files from .gsd.conf, and each
     assert.equal(straysNotSaid(r, phaseStrays(r, pd)).length, 0, 'said once, also with a line break in its name');
   }
 });
+
+test('phaseSizes: a big look names the command that moves its ok lines; the side file is never named', () => withEnv(NO_WINDOW, () => {
+  const r = repo(undefined, 'base = develop\n');
+  const pd = `${r}/.planning/phases/03-shop`;
+  const big = 'x'.repeat(65 * 1024);
+  write(`${pd}/03-UI-LOOK.md`, big);
+  write(`${pd}/03-UI-LOOK-ok.md`, big);
+  assert.deepEqual(phaseSizes(r, pd).map((s) => s.line), ['03-UI-LOOK.md is 65 KiB (limit 64). Once every line has its answer, gsdt-ui look 3 moves the ok lines into a file beside it']);
+}));

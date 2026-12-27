@@ -3,11 +3,12 @@
 // Run: node --test tests/ts/p4-ui.test.ts
 // Regenerate with UPDATE_GOLDEN=1 (from the new code only); review a regenerated golden by diff.
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { golden, test } from './golden.ts';
 import * as U from '../../src/ui.ts';
+import { splitLook } from '../../src/look-split.ts';
 import { finishGates } from '../../src/common.ts';
 import { repo, sh, tmp, withEnv, write } from './helpers.ts';
 
@@ -1212,6 +1213,142 @@ test('uiTasks — the jobs in a LAYOUT: sign in, tasks, problems', () => {
 test('constants', () => {
   gold(`${U.UI_STUB}\n${U.UI_WIDTHS}\n${U.UI_RULES}`);
   gold(`${U.UX_RULES}\n${U.TASK_VERBS.join(' ')}\n${U.TASK_WIDTHS.join(' ')}`);
+});
+
+// ── a big look: its ok lines go to <P>-UI-LOOK-ok.md (docs/plan-big-phases.md, "Size guards") ─────────
+const RULES10 = 'R1 R2 R3 R4 R5 R6 R7 R8 R9 R10'.split(' ');
+/** a complete look of the fixture check, over 1 KiB; `edit` changes it before it is written */
+function bigLook(conf = 'planning_max_kib = 1\n', edit: (t: string) => string = (t) => t): { r: string; pd: string; look: string; side: string } {
+  const { r, pd } = proj(conf);
+  fixCheck(pd, '05');
+  let t = '---\ncapture: cap1\n---\n\n# Phase 5 UI look\n';
+  for (const [page, shot] of [['/', 'home'], ['/cart', 'cart']]) {
+    t += `\n## ${page} at 375px\n\npicture: 05-SHOTS/${shot}.png\n\n`;
+    for (const id of RULES10) t += `- ${id}: ok — ${id} of ${page}: the words in the picture stand clear of each other\n`;
+  }
+  t += '- Q1: n/a — the box scrolls\n  asks (C2): possible clipped text in 1 element(s): div.box "long"\n';
+  const look = `${pd}/05-UI-LOOK.md`;
+  write(look, edit(t));
+  commitAll(r, 'look');
+  return { r, pd, look, side: `${pd}/05-UI-LOOK-ok.md` };
+}
+const said = (r: string, pd: string): unknown => ({
+  state: U.uiLookState(r, pd, '05'), gate: U.uiGate(r, pd, '05'), answers: U.uiLookAnswers(`${pd}/05-UI-LOOK.md`).sort(), repeat: U.uiLookRepeat(`${pd}/05-UI-LOOK.md`),
+});
+const count = (t: string): Map<string, number> => t.split('\n').reduce((m, l) => m.set(l, (m.get(l) ?? 0) + 1), new Map<string, number>());
+
+test('a big look: the ok lines move word for word, and every reader answers as before', () => {
+  const { r, pd, look, side } = bigLook(undefined, (t) => t.replace('- R2: ok — R2 of /:', '- R2: bad — R2 of /:').replace('- R3: ok — R3 of /:', '- R3: fixed — R3 of /:'));
+  const old = readFileSync(look, 'utf8');
+  const before = said(r, pd);
+  assert.equal(splitLook(r, look).moved, 18);
+  assert.deepEqual(said(r, pd), before);
+  const main = readFileSync(look, 'utf8'), moved = readFileSync(side, 'utf8');
+  assert.match(main, /^ok-file: [0-9a-f]{64}$/m);
+  assert.match(main, /^ok-lines: 18$/m);
+  assert.match(main, /05-UI-LOOK-ok\.md/);
+  assert.equal(/^- [RQE]\d+: ok /m.test(main), false);
+  for (const l of [/^- R2: bad /m, /^- R3: fixed /m, /^- Q1: n\/a /m, /^## \/cart at 375px$/m]) assert.match(main, l);
+  const now = count(`${main}\n${moved}`);
+  for (const [l, n] of count(old)) assert.ok((now.get(l) ?? 0) >= n, `the line is kept: ${l}`);
+  // once: a split look is left as it is
+  assert.equal(splitLook(r, look).moved, 0);
+  assert.equal(readFileSync(look, 'utf8'), main);
+  // a line written in the look counts over the moved one
+  write(look, main.replace('## /cart at 375px\n', '## /cart at 375px\n\n- R1: bad — the title is cut off\n'));
+  assert.equal(U.uiLookState(r, pd, '05'), 'bad');
+});
+
+test('a big look: a missing or changed side file is never a pass', () => {
+  const { r, pd, look, side } = bigLook();
+  splitLook(r, look);
+  assert.equal(U.uiLookState(r, pd, '05'), 'complete');
+  const kept = readFileSync(side, 'utf8');
+  for (const t of [kept.replace('- R1: ok', '- R1: fixed'), null]) {
+    if (t === null) rmSync(side);
+    else write(side, t);
+    assert.equal(U.uiLookState(r, pd, '05'), 'lost');
+    const gate = U.uiGate(r, pd, '05');
+    assert.match(gate, /^ui-look\|lost\|05-UI-LOOK-ok\.md is missing or was changed/);
+    assert.match(gate, /git log -- |gsdt-ui look 5/);
+  }
+  write(side, kept.replace(/\n/g, '\r\n')); // a checkout on Windows: the same file
+  assert.equal(U.uiLookState(r, pd, '05'), 'complete');
+});
+
+test('a big look: what stays in it', () => {
+  // under the limit, or with size guards off: the file is as it was
+  for (const conf of ['', 'planning_max_kib = 1\nplanning_size = off\n']) {
+    const { r, look, side } = bigLook(conf);
+    const old = readFileSync(look, 'utf8');
+    assert.equal(splitLook(r, look).moved, 0);
+    assert.equal(readFileSync(look, 'utf8'), old);
+    assert.equal(existsSync(side), false);
+  }
+  // the owner's word on a rule, also as an older answer: no line of that rule moves (the foreman reads the look alone)
+  const owned = bigLook(undefined, (t) => t.replace('- R2: ok — R2 of /:', '- R2: bad — R2 of /: cut; owner: Sam: leave it, was:').replace('- R4: ok — R4 of /cart: the words in the picture stand clear of each other\n', '$&  was: bad — cut; owner: Sam: leave it\n'));
+  assert.equal(splitLook(owned.r, owned.look).moved, 16);
+  assert.equal([...readFileSync(owned.look, 'utf8').matchAll(/^- R[24]: ok /gm)].length, 3);
+  // two answers to one line: neither moves, the later one must go on counting
+  const twice = bigLook(undefined, (t) => t.replace('- R5: ok — R5 of /:', '- R5: bad — R5 of /: cut\n- R5: ok — R5 of /:'));
+  splitLook(twice.r, twice.look);
+  assert.match(readFileSync(twice.look, 'utf8'), /^- R5: bad — R5 of \/: cut\n- R5: ok — R5 of \/:/m);
+  assert.equal(U.uiLookState(twice.r, twice.pd, '05'), 'complete');
+  // a side file that git does not hold as it is: nothing is written over it
+  const mine = bigLook();
+  write(mine.side, 'my note\n');
+  const got = splitLook(mine.r, mine.look);
+  assert.equal(got.moved, 0);
+  assert.match(got.why, /commit/);
+  assert.equal(readFileSync(mine.side, 'utf8'), 'my note\n');
+});
+
+test('a big look: nothing is lost when a write, a read or an old field goes wrong', () => {
+  // each file is put in place whole: a write that stops half way leaves the old one (a second name of the file shows it)
+  const a = bigLook();
+  const old = readFileSync(a.look, 'utf8');
+  linkSync(a.look, `${a.look}.same`);
+  assert.equal(splitLook(a.r, a.look).moved, 20);
+  assert.equal(readFileSync(`${a.look}.same`, 'utf8'), old);
+  // a side file that is there and cannot be read (here: a folder) is not "none yet"
+  const b = bigLook();
+  mkdirSync(b.side);
+  assert.match(splitLook(b.r, b.look).why, /cannot be read/);
+  // a field of the split that is there already, empty: two of them would answer for each other
+  const c = bigLook(undefined, (t) => t.replace('capture: cap1\n', 'capture: cap1\nok-file:\n'));
+  assert.equal(splitLook(c.r, c.look).moved, 0);
+  assert.equal(U.uiLookState(c.r, c.pd, '05'), 'complete');
+  // …nor one in a second block of fields, which the reader finds as well
+  const e = bigLook(undefined, (t) => t.replace('---\n\n# Phase', '---\n---\nok-file: x\n---\n\n# Phase'));
+  const was = said(e.r, e.pd);
+  assert.equal(splitLook(e.r, e.look).moved, 0);
+  assert.deepEqual(said(e.r, e.pd), was);
+  // a changed side file is said first, whatever else its change means
+  const d = bigLook(undefined, (t) => t.replace('- Q1: n/a — the box scrolls', '- Q1: ok — the box scrolls'));
+  splitLook(d.r, d.look);
+  assert.match(readFileSync(d.side, 'utf8'), /^- Q1: ok /m);
+  write(d.side, readFileSync(d.side, 'utf8').replace('- Q1: ok — the box scrolls', '- Q1: bad — clipped; owner: Sam: accepted').replace(/^ {2}asks \(C2\).*\n/m, ''));
+  assert.equal(U.uiLookState(d.r, d.pd, '05'), 'lost');
+});
+
+test('a big look: written again after the split (new pictures), it counts only its own lines, and splits again', () => {
+  const { r, pd, look, side } = bigLook();
+  const first = readFileSync(look, 'utf8');
+  assert.equal(splitLook(r, look).moved, 20);
+  commitAll(r, 'split');
+  // the next round: a whole new look, one line of it bad; the old side file still lies there
+  const next = first.replaceAll('stand clear of each other', 'are easy to read now').replace('- R7: ok — R7 of /cart:', '- R7: bad — R7 of /cart:');
+  write(look, next);
+  const before = said(r, pd) as { state: string; answers: string[] };
+  assert.equal(before.state, 'bad');
+  assert.equal(before.answers.length, 21, 'nothing is taken from the old side file');
+  assert.equal(splitLook(r, look).moved, 19);
+  assert.deepEqual(said(r, pd), before);
+  assert.match(readFileSync(look, 'utf8'), /^ok-lines: 19$/m);
+  assert.equal(/stand clear of each other/.test(readFileSync(side, 'utf8')), false, 'the side file holds this round only');
+  // a line still open is not complete, with the side file of the round before or without
+  write(look, first.replace(/^- R1: ok — R1 of \/:.*$/m, '- R1:'));
+  assert.equal(U.uiLookState(r, pd, '05'), 'open');
 });
 
 test('what a plan changes in the agreed screens: the screen counts, only the number of the task does not', () => {

@@ -144,6 +144,8 @@ function biggestParts(text: string): string {
 const MOVABLE = /-(RESEARCH|PATTERNS|DISCUSSION-LOG)\.md$/;
 
 function sizeCure(name: string): string {
+  const look = /^0*([0-9]+(?:\.[0-9]+)?)-UI-LOOK\.md$/.exec(name);
+  if (look) return `Once every line has its answer, gsdt-ui look ${look[1]} moves the ok lines into a file beside it`;
   if (name === 'DESIGN.md') return 'Each step with screens reads it: the gsdt-compact skill shows what can go';
   if (MOVABLE.test(name)) return 'Put the parts that few steps need, word for word, into a file beside it and name that file here';
   return 'Read it by heading, only the parts this step needs: one read gives about 100 KiB';
@@ -167,7 +169,7 @@ export function phaseSizes(repo: string, pd: string): SizeLine[] {
     const name = file.slice(file.lastIndexOf('/') + 1);
     try {
       const st = statSync(file);
-      if (!st.isFile()) continue;
+      if (!st.isFile() || name.endsWith('-UI-LOOK-ok.md')) continue; // the side file: no step reads it
       const rel = relUnder(repo, file);
       const isPlan = /^[0-9]+(\.[0-9]+)?-[0-9].*-PLAN\.md$/.test(name); // the flow's pattern
       if (isPlan && matchingSummaries([name], names).length > 0) continue; // built: nothing to split any more

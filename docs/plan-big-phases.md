@@ -271,6 +271,21 @@ for each saved phase before and after the move.
   advice for skills and reference documents, the count on the board, and its
   four separate follow-ups.
 
+**As built, the side files** (`src/look-split.ts`; `uiLookRead` in `src/ui.ts` is the one reader):
+- The move runs in `gsdt-ui look <N>` when the look is for this capture, every line has its answer (`complete` or `bad`) and no sentence stands on too
+  many lines. That is the one moment our code has the answered file. The step text says to run it again. Once for each look.
+- An `ok` line stays when its line has a second answer, or when its rule has the owner's word on any line (the foreman reads the look alone).
+- `planning_size = off`: nothing moves. A side file that git does not hold as it is, is not written over.
+- A lost side file is its own state (`lost`). `gsdt-ui look` then writes a new look; the old answers stand under `was:`.
+- **`DESIGN-REVIEW` and `UX-AUDIT`: nothing built.** The design says "code moves closed rounds out", but no code of ours writes these files after it
+  makes the empty one, and our template has no round to move: one table of findings (the gates read every row) and at most two one-line `round:` rows.
+  Biggest saved: `UX-AUDIT` 54,781 bytes (11 files), `DESIGN-REVIEW` 23,909 (133). None over 65,536.
+  By size only, in real projects: of 13 looks one is over the limit (71 KB); two `DESIGN-REVIEW`s are (97 and 79 KB), both from before the scope rule and the limit of two retests. The size line warns. Look again after the next real phase with screens.
+- **`UI-CHECK`, `PROOF`, `UI-ROUNDS`: nothing built.** Biggest saved: 3,234 bytes (293 files), 16,716 (3), 1,055 (8).
+- `UI-LOOK`: 292 saved files, the biggest 27,386 bytes, none over the limit.
+  Forced (limit 1 KiB) on copies of all 292: 15,588 `ok` lines moved, and for each phase the look's state and answers, `ui status`, the UI gate,
+  the finish gates, the guard (`verify-work`, `ui-review`, `execute-phase`) and `gsdt-flow-next` (text and `--json`) answered as before. 0 differences.
+
 ## A list of files for a phase
 
 The owner's requirement of 2026-12-26: many projects had several files with the
@@ -438,3 +453,10 @@ from $8.32 for a small phase), plus reviews. The build is not priced yet.
 - Cause 7 rests on one saved squeeze.
 - What a real planner does with today's dead-end advice was not tried.
 - If a Sonnet builder is cheaper on a big phase. The 140,000 of the size rule comes from Sonnet builders.
+
+## Later: the foreman
+
+- `leftNamed` (`src/foreman-leave.ts`) reads `<P>-UI-LOOK.md` alone. A rule with the owner's word keeps all its lines there, so it sees what it saw
+  before. One case is left: the owner's word comes after the move, and their later words name a moved `ok` line of that rule. The foreman then asks
+  about the left line of another picture. It only asks. Reading through `uiLookRead` would end it.
+
