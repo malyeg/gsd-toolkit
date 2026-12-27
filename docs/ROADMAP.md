@@ -33,8 +33,8 @@ This file is public: no names of other projects.
 
 ### 1. The foreman ready for a real project
 
-- **1a. Three serious faults of the foreman** (fix): building. Faults 7, 8 and 9 of
-  [the list](plan-foreman-part3.md#faults-serious). Older faults:
+- **1a. Three serious faults of the foreman** (fix): merged (not released). Faults
+  7, 8 and 9 of [the list](plan-foreman-part3.md#faults-serious). Older faults:
   [part 2](plan-foreman-part2.md), at the end, and
   ["leave it"](plan-foreman-leave-it.md#open). Nobody has reviewed the last five
   mends of the first real run.
