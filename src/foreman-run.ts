@@ -630,6 +630,8 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
 
   /** What a plan changes in the agreed screens is still open, and nothing is built: a no is for the planner. */
+  /** a finding of the design review waits for its answer */
+  function designOpen(): boolean { return sets(dir).some((s) => ofDesign(s) && closedWhy(dir, s.id) === null && goesOn(dir, s) && s.questions.some((q) => answerOf(dir, q.id) === null)); }
   function planWaits(): boolean {
     const changes = uiPlanChangesDigest(pd, p);
     return plansWait(pd, p) && changes !== '' && fileKey(`${pd}/${p}-UI-AGREED.md`, 'changes') !== changes;
@@ -648,8 +650,10 @@ async function runPhase(o: RunAsk): Promise<number> {
     const no = `${pd}/${p}-${SCREENS_NO}`, files = [no, `${pd}/${p}-UI-SPEC.md`, `${pd}/${p}-DESIGN-REVIEW.md`];
     const had = isFile(no) ? readFileSync(no, 'utf8') : '';
     const all = noes().filter((x) => closedWhy(dir, x.s.id) === null), found = all.filter((x) => ofDesign(x.s) && (had.includes(`(${x.a.id})`) || goesOn(dir, x.s)));
+    // the review they stand in goes back to the older one: what the owner lets be goes along in the same words, else it is lost
+    const kept = sets(dir).filter((s) => ofDesign(s) && closedWhy(dir, s.id) === null && (goesOn(dir, s) || found.some((x) => had.includes(`(${x.a.id})`)))).flatMap((s) => s.questions.flatMap((q) => { const o = q.options[(answerOf(dir, q.id)?.choice ?? 0) - 1]; return o === undefined || leaveKey(o.records) === '' ? [] : [{ s, words: `${leaveKey(o.records)}, ${o.label} [asked: ${q.text.slice(0, 800)}]` }]; }));
     // the findings of the design review are one no, once each has its answer; before its last round a job sends them back (--review-no)
-    const late = found.length > 0 && !sets(dir).some((s) => ofDesign(s) && closedWhy(dir, s.id) === null && goesOn(dir, s) && s.questions.some((q) => answerOf(dir, q.id) === null)) ? [{ ...found[0]!, words: found.map((x) => x.words).join('; '), ids: found.map((x) => x.a.id) }] : [];
+    const late = found.length > 0 && !designOpen() ? [{ ...found[0]!, words: [...found.map((x) => x.words), ...kept.map((x) => `the owner lets this one be, keep it so: ${x.words}`)].join('; '), ids: found.map((x) => x.a.id) }] : [];
     for (const { s, a, words, ids } of [...all.filter((x) => !ofDesign(x.s)).map((x) => ({ ...x, ids: [x.a.id] })), ...late]) {
       const mark = `(gsdt-foreman ${a.id})`;
       if (chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', `--grep=${mark}`]).stdout) === '') { // else killed after its commit
@@ -663,7 +667,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         commitOwn(files.filter((x) => isFile(x)), `docs(${p}): the owner's no to what the plan changes in the screens ${mark}`);
         say('✔ written down: your no to what the plan changes in the screens; it goes to the planner');
       }
-      for (const x of ofDesign(s) ? found : [{ s }]) closeSet(dir, x.s.id, 'used');
+      for (const x of ofDesign(s) ? [...found, ...kept] : [{ s }]) closeSet(dir, x.s.id, 'used');
     }
   }
 
@@ -676,7 +680,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const a = answerOf(dir, q.id), over = s.over?.[0] ?? '', at = over.indexOf('#');
       if (a === null || leaveOf(q) === '' || q.shows === undefined || at < 0) return [];
       // a no about what the plan changes: recordNo takes it, together with the answers still to come
-      if (ofDesign(s) && leaveKey(q.options[a.choice - 1]?.records) === '' && closedWhy(dir, s.id) === null && planWaits() && designNoRounds(pd, p) >= DESIGN_NO_LIMIT) return [];
+      if (ofDesign(s) && (leaveKey(q.options[a.choice - 1]?.records) === '' || designOpen()) && closedWhy(dir, s.id) === null && planWaits() && designNoRounds(pd, p) >= DESIGN_NO_LIMIT) return [];
       const words = a.words.replace(/\s+/g, ' '), left = leaveKey(q.options[a.choice - 1]?.records) !== '';
       return [{ s, a, words, left, over, f: { file: over.slice(0, at), key: over.slice(at + 1), text: q.shows } satisfies Finding, says: `that ${leaveOf(q)} (${over.slice(0, at)}) ${left ? 'stays as it is' : 'is mended after all'}` }];
     })).sort((x, y) => x.a.at.localeCompare(y.a.at));

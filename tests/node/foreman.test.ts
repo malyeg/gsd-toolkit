@@ -586,6 +586,23 @@ it('a no while another plan is built already goes to the job that plans the gaps
   assert.match(w.calls().find((c) => c.kind === 'gaps')?.ask ?? '', /refused[\s\S]*Save must never wait/, kinds(w).join(' '));
 });
 
+it('kill -9 right after the no is committed: the next start goes on from there, nothing twice', async (w) => {
+  const { pd, q } = await askedScreen(w), mark = `(gsdt-foreman ${q})`;
+  await w.run('answer', q, 'no, thanks');
+  const c = w.start('1', '--no-wait'), gone = new Promise((done) => { c.on('close', done); });
+  const log = (): string => spawnSync('git', ['log', '--format=%s', '--fixed-strings', `--grep=${mark}`], { cwd: w.wt, encoding: 'utf8' }).stdout.trim();
+  for (const end = Date.now() + 40_000; log() === '' && Date.now() < end;) await new Promise((d) => { setTimeout(d, 5); });
+  c.kill('SIGKILL');
+  await gone;
+  assert.notEqual(log(), '', 'the no was committed before the kill');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.equal(log().split('\n').length, 1);
+  assert.equal((readFileSync(`${pd}/01-UI-NO.md`, 'utf8').match(/^## No/gm) ?? []).length, 1);
+  assert.equal(kinds(w).filter((k) => k === 'ui').length, 1, 'not asked again');
+  assert.equal(kinds(w).filter((k) => k === 'execute').length, 1);
+});
+
 it('a no, killed before its commit: the next start finishes it, once', async (w) => {
   const { pd, q } = await askedScreen(w);
   await w.run('answer', q, 'no, thanks');
@@ -650,7 +667,7 @@ it('a no to a UI-SPEC that somebody changed after the yes goes to the job of tha
   assert.match(w.calls().filter((c) => c.kind === 'ui').at(-1)?.ask ?? '', /take the last line out/);
 });
 
-it('the design review sent a plan back twice: the owner\'s answer to its finding goes to the planner too, by code', async (w) => {
+for (const first of ['keep the dialog as it was', '1']) it(`the design review sent a plan back twice: the owner's answers to its findings go to the planner too, by code (${first === '1' ? 'one is "leave it"' : 'both no'})`, async (w) => {
   const { pd } = await askedScreen(w);
   const ui = (...a: string[]): void => { const u = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', ...a], { cwd: w.wt, env: w.env, encoding: 'utf8' }); if (a[0] === 'agree') assert.equal(u.status, 0, u.stderr); };
   writeFileSync(`${pd}/01-LAYOUT.md`, 'design-review: required\nuser: staff\nsketch: skip owner agreed\npages: /\ntasks: none owner agreed\n');
@@ -671,15 +688,15 @@ it('the design review sent a plan back twice: the owner\'s answer to its finding
   assert.match(two.out, /D3: the draft is lost/);
   assert.match(w.calls().filter((c) => c.kind === 'design').at(-1)?.ask ?? '', /records: leave:<its id>/);
   const ids = [...new Set([...two.out.matchAll(/answer (\S*design\S*)/g)].map((m) => m[1] as string))];
-  await w.run('answer', ids[0] ?? '', 'keep the dialog as it was');
+  await w.run('answer', ids[0] ?? '', first);
   const half = await w.run('1', '--no-wait'); // the second one is still open
   assert.equal(half.rc, 3, half.out + half.err);
   const next = ids[1] ?? [...half.out.matchAll(/answer (\S*design\S*)/g)].map((m) => m[1] as string).find((x) => x !== ids[0]) ?? '';
   await w.run('answer', next, 'and a way back');
   await w.run('1', '--no-wait');
   assert.match(readFileSync(`${pd}/01-UI-NO.md`, 'utf8'), /^- F203: .*and a way back/m, 'both answers are in it');
-  assert.match(readFileSync(`${pd}/01-UI-NO.md`, 'utf8'), /^- F203: .*keep the dialog as it was/m);
-  assert.match(w.calls().filter((c) => c.kind === 'replan').at(-1)?.ask ?? '', /keep the dialog as it was/);
+  assert.match(readFileSync(`${pd}/01-UI-NO.md`, 'utf8'), first === '1' ? /^- F203: .*D3.*Leave it as it is/m : /^- F203: .*keep the dialog as it was/m);
+  assert.match(w.calls().filter((c) => c.kind === 'replan').at(-1)?.ask ?? '', first === '1' ? /D3.*Leave it as it is/ : /keep the dialog as it was/);
 });
 
 it('a job at the screens that changes a plan went too far: the run stops, its question is held back', async (w) => {

@@ -36,7 +36,8 @@ becomes its release notes.
   code in the run before the merge. The run on the merged code, before the push, was and is right.
 
 - **A yes to a screen that the plan changed no longer needs an edit of the plan.** The change goes into the UI-SPEC only, and `gsdt-ui agree` keeps in
-  `<P>-UI-AGREED.md` which changes of the plans the yes was for (`changes:`). Another change in a plan asks again. A plan from before with
+  `<P>-UI-AGREED.md` which changes of the plans the yes was for (`changes:`). Another change asks again, when the plan says it in its part "Changes to the agreed screens".
+  A plan without that part (gsd-core may write one) counts by the spec it departs from: a new change there is seen only when it names the spec agreed last. A plan from before with
   `ui_deviation_resolved: true` still counts.
 - **What a plan changes in the agreed screens is asked about once: after the review and the replan, right before the build.** It came before the review, and
   that made the replan a whole new plan. The question names each change. A no (`gsdt-ui agree <N> --no "<who: their words>"`) goes to the planner as one
