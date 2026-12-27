@@ -315,11 +315,22 @@ function readHookFile(settings: string, provider: string): HookFile | null {
   return { text, data };
 }
 
-/** one of the toolkit's own hooks (the program name + its flag) — gsd-worktree-guard / gsd-rules: the names before 0.10.0, replaced too */
+/** the programs our hooks run, each with its flag; gsd-worktree-guard / gsd-rules: the names before 0.10.0, replaced too */
+const OUR_HOOKS: Record<string, string> = { 'gsdt-worktree-guard': '--global', 'gsd-worktree-guard': '--global', 'gsdt-rules': '--hook', 'gsd-rules': '--hook', 'gsdt-notify': '--hook' };
+/** the forms they were ever written in: guarded (`hookCmd`), a plain call, the count of full runs (`fullRunCmd`) */
+const HOOK_FORMS = [
+  /^\[ ! -x '([^']+)' \] \|\| exec '\1' (--\w+)$/,
+  /^(?:'([^']+)'|"([^"]+)"|([^\s'"]+)) (--\w+)$/,
+  /^\[ ! -x '([^']+)' \] \|\| \{ p=\$\(cat\); .* \| '\1' --full-run (--global) ;; esac; \}$/,
+];
+/** one of the toolkit's own hooks: the exact name, in one of our own forms; a user's `gsdt-notify-slack --hook` is not */
 const ourHook = (h: JVal): boolean => {
   const c = h instanceof Map ? h.get('command') : undefined;
-  const s = typeof c === 'string' ? c : '';
-  return (/gsdt?-worktree-guard/.test(s) && s.includes('--global')) || (/gsdt?-rules/.test(s) && s.includes('--hook')) || (/gsdt-notify/.test(s) && s.includes('--hook'));
+  if (typeof c !== 'string') return false;
+  return HOOK_FORMS.some((re) => {
+    const m = (re.exec(c.trim()) ?? []).slice(1).filter((x) => x !== undefined), flag = m.pop();
+    return flag !== undefined && OUR_HOOKS[(m[0] as string).split(/[\\/]/).pop() as string] === flag;
+  });
 };
 
 /**

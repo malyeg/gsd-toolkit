@@ -2,11 +2,12 @@
 // (docs/plan-full-runs.md). Made-up session records and throwaway repos; the real ~/.claude is never read.
 // Run: node --test tests/ts/p24-full-run.test.ts
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { fullRunCmd } from '../../src/commands/setup.ts';
 import { fullRun, fullRunNames, pieces } from '../../src/full-cmd.ts';
 import { fullRunHook, ownerYes } from '../../src/full-run.ts';
@@ -99,18 +100,18 @@ test('full: the test and e2e scripts and the finish\'s test command, in plain wo
     ['npx playwright test --reporter=list', 'test:e2e (shop)'],
     ['pnpm exec playwright test', 'test:e2e (shop)'],
     ['npx vitest run', 'test (shop)'],
-    ['pnpm --filter portal run test:e2e', 'test:e2e (portal)'],
-    ['pnpm --filter=@shop/portal test:e2e', 'test:e2e (portal)'],
-    ['cd apps/portal && pnpm test:e2e', 'test:e2e (portal)'],
-    ['npm -w @shop/portal run test:e2e', 'test:e2e (portal)'],
-    ['pnpm --filter @shop/portal exec playwright test 2>&1 | tail -5', 'test:e2e (portal)'],
-    ['pnpm -F portal exec playwright test --reporter=line', 'test:e2e (portal)'],
-    ['cd apps/api && npx vitest run', 'test (api)'],
-    ['cd apps/portal && ../../node_modules/.bin/playwright test', 'test:e2e (portal)'],
-    ['cd apps/api && npx vitest run --passWithNoTests', 'test (api)'],
+    ['pnpm --filter portal run test:e2e', 'test:e2e (@shop/portal)'],
+    ['pnpm --filter=@shop/portal test:e2e', 'test:e2e (@shop/portal)'],
+    ['cd apps/portal && pnpm test:e2e', 'test:e2e (@shop/portal)'],
+    ['npm -w @shop/portal run test:e2e', 'test:e2e (@shop/portal)'],
+    ['pnpm --filter @shop/portal exec playwright test 2>&1 | tail -5', 'test:e2e (@shop/portal)'],
+    ['pnpm -F portal exec playwright test --reporter=line', 'test:e2e (@shop/portal)'],
+    ['cd apps/api && npx vitest run', 'test (@shop/api)'],
+    ['cd apps/portal && ../../node_modules/.bin/playwright test', 'test:e2e (@shop/portal)'],
+    ['cd apps/api && npx vitest run --passWithNoTests', 'test (@shop/api)'],
     ['pnpm -s test:e2e', 'test:e2e (shop)'],
     ['npm run --silent test 2>&1 | tail', 'test (shop)'],
-    ['cd apps/two && npm test', 'test (two)'],
+    ['cd apps/two && npm test', 'test (@shop/two)'],
     ['time nice -n 10 timeout 900 pnpm test', 'test (shop)'],
   ] as [string, string][]) assert.deepEqual(fulls(cmd, d), [name], cmd);
   assert.deepEqual(fulls('cargo test', d, { fullRun: '', test: 'cargo test' }), ['cargo test']);
@@ -151,8 +152,8 @@ test('full: what stands elsewhere in the line changes nothing', () => {
     ['pnpm lint && pnpm test:e2e tests/a.spec.ts; npm test; for i in 1 2; do echo $i; done', one],
     ['(npm run typecheck && npm test) 2>&1 | tail -20', one],
     ['(npm test > /tmp/t.txt 2>&1; echo "unit $?") & (npm run build; echo $?) & wait', one],
-    ['(cd apps/portal && timeout 280 pnpm test:e2e 2>&1 | tail -5); npm test', ['test:e2e (portal)', ...one]],
-    ['(cd apps/portal && echo $(date) && pnpm test:e2e)', ['test:e2e (portal)']],
+    ['(cd apps/portal && timeout 280 pnpm test:e2e 2>&1 | tail -5); npm test', ['test:e2e (@shop/portal)', ...one]],
+    ['(cd apps/portal && echo $(date) && pnpm test:e2e)', ['test:e2e (@shop/portal)']],
     ['{ time npm test > /tmp/t.txt 2>&1; echo "unit $?"; } 2>&1', one],
     ['time (npm test > /tmp/t.txt 2>&1; echo "test $?")', one],
     ['for i in 1 2 3; do npm test; done; if ! pnpm test:e2e; then echo red; fi', [...one, ...e2e]],
@@ -161,7 +162,7 @@ test('full: what stands elsewhere in the line changes nothing', () => {
   const sh = `cd ${d}\nnpx playwright test "$@"\n`;
   assert.deepEqual(fulls(`S=/tmp/none; cat > $S/x.sh <<'E'\n${sh}E\nbash $S/x.sh > $S/x.log`, d), e2e);
   assert.deepEqual(fulls(`S=/tmp/none; cat > $S/x.sh <<'E'\n${sh}E\nbash $S/x.sh login`, d), []);
-  assert.deepEqual(fulls(`A=${d}; B=$A/apps; cd $B/portal && pnpm test:e2e; A=$(mktemp -d); cd $A && npm test`, d), ['test:e2e (portal)']);
+  assert.deepEqual(fulls(`A=${d}; B=$A/apps; cd $B/portal && pnpm test:e2e; A=$(mktemp -d); cd $A && npm test`, d), ['test:e2e (@shop/portal)']);
   assert.deepEqual(pieces(`A=${d}; B=$A/apps; cd \${B}/portal && pnpm test:e2e`, '/').find((p) => p.words[1] === 'test:e2e')?.dir, path.join(d, 'apps/portal'));
   for (const cmd of ['cat <<A <<B\nx\nA\nnpm test\nB', 'cat <<EOF\nnpm test\n', 'npm test <<EOF\nx\nEOF']) assert.deepEqual(fulls(cmd, d), [], cmd);
   assert.equal(pieces('cd ~/shop && pnpm test', d)[0]?.dir, path.join(homedir(), 'shop'));
@@ -169,6 +170,38 @@ test('full: what stands elsewhere in the line changes nothing', () => {
   const rules = { fullRun: 'make check; bash scripts/all.sh --slow', test: '' };
   assert.deepEqual(fulls(`cd ${d} && CI=1 timeout 1800 make check > /tmp/x.log 2>&1; echo "rc=$?"`, d, rules), ['make check']);
   assert.deepEqual(fulls("cat > n.txt <<'EOF'\nit's\nEOF\nnohup bash scripts/all.sh --slow &> all.log &", d, rules), ['bash scripts/all.sh --slow']);
+});
+
+test('an argument is harmless by its place only', () => {
+  const d = work(), cargo = { fullRun: 'cargo test', test: '' };
+  for (const cmd of ['cargo test 123', 'cargo test test', 'cargo test cargo', 'cargo test -- 4', 'cargo test --workers test']) assert.deepEqual(fulls(cmd, d, cargo), [], cmd);
+  for (const cmd of ['npm test 2', 'npm test -- test', 'pnpm test:e2e --reporter=line 3', 'npx playwright test test', 'pnpm test:e2e --workers=4 4', 'pnpm test:e2e --trace login']) assert.deepEqual(fulls(cmd, d), [], cmd);
+  for (const cmd of ['pnpm test:e2e --workers 4 --reporter line --retries=2', 'pnpm test:e2e --trace on --timeout 5000', 'npx playwright test --reporter list']) assert.deepEqual(fulls(cmd, d), ['test:e2e (shop)'], cmd);
+  const dir = { fullRun: 'vitest run --dir tests', test: '' };
+  assert.deepEqual(fulls('npx vitest run --dir tests --silent', d, dir), ['vitest run --dir tests']);
+  for (const cmd of ['npx vitest run', 'npx vitest run --dir', 'npx vitest run tests --dir', 'npx vitest run --dir tests tests']) assert.deepEqual(fulls(cmd, d, dir), [], cmd);
+});
+
+test('a function that is only written down, and a branch that may not be taken, are no run', () => {
+  const d = work(), s = tmp();
+  const helpers = 'run_all() {\n  npm test\n}\nfunction browser {\n  if [ -n "$X" ]; then echo "}"; fi\n  pnpm test:e2e "${A:-}"\n}\none() ( npm test )\n';
+  write(path.join(s, 'helpers.sh'), helpers);
+  for (const c of [`source ${s}/helpers.sh`, `. ${s}/helpers.sh && ls`, helpers, 'f() { npm test; }; ls', 'f() { npm test']) assert.deepEqual(fulls(c, d), [], c);
+  assert.deepEqual(fulls(`source ${s}/helpers.sh\npnpm test:e2e`, d), ['test:e2e (shop)']);
+  write(path.join(s, 'pick.sh'), `cd ${d}\ncase "$1" in\n  all)\n    npm test\n    ;;\n  *) npm run build ;;\nesac\nif [ "$1" = all ]; then\n  npm test\nelse\n  pnpm test:e2e\nfi\n`);
+  assert.deepEqual(fulls(`bash ${s}/pick.sh build`, d), []);
+  assert.deepEqual(fulls('if npm test; then echo ok; fi; if [ -f x ]; then echo y; fi; pnpm test:e2e', d), ['test (shop)', 'test:e2e (shop)']);
+});
+
+test('two packages with one short name are two packages', () => {
+  const d = work();
+  for (const n of ['web', 'mobile']) write(path.join(d, `${n}/api/package.json`), JSON.stringify({ name: `@${n}/api`, scripts: { test: 'vitest run' } }));
+  const rules = { fullRun: 'pnpm --filter @web/api test', test: '' };
+  assert.deepEqual(fulls('pnpm --filter @web/api test', d, rules), ['test (@web/api)']);
+  assert.deepEqual(fulls('cd web/api && pnpm test', d, rules), ['test (@web/api)']);
+  for (const c of ['pnpm --filter @mobile/api test', 'pnpm --filter @shop/api test', 'pnpm --filter api test', 'cd mobile/api && pnpm test', 'pnpm --filter @mobile/api exec vitest run']) assert.deepEqual(fulls(c, d, rules), [], c);
+  assert.deepEqual(fulls('pnpm --filter api test; pnpm --filter api exec vitest run', d), [], 'three have this short name: nobody knows which');
+  assert.deepEqual(fulls('pnpm --filter @mobile/api exec vitest run', d), ['test (@mobile/api)']);
 });
 
 test('ordinary commands, by the shapes of saved sessions: none is a full run', () => {
@@ -203,10 +236,16 @@ test('ordinary commands, by the shapes of saved sessions: none is a full run', (
 });
 
 test('a very long command is read quickly', () => {
-  for (const [part, end] of [['x', ''], ['1', ''], [')', 'x'], ['(', ''], ['"\\', ''], ["'a", ''], ['A=b ', '"'], ['> ', ''], ['<<', ''], ['time -p 1 ', '!'], ['npm test;', '']] as [string, string][]) {
-    const t = performance.now();
-    pieces(part.repeat(100000 / part.length) + end, '/x');
-    assert.ok(performance.now() - t < 2000, part);
+  const d = work();
+  for (const [part, end, front] of [
+    ['x', ''], ['1', ''], [')', 'x'], ['(', ''], ['"', ''], ['"\\', ''], ["'a", ''], ['$', ''], ['$A', '', 'A=/some/long/word/of/this/command; '], ['A=b ', '"'], ['A=', ''], ['A=$A$A;', '$A', 'A=ab;'],
+    ['> ', ''], ['<', ''], ['<<', ''], ['<<A ', ''], ['<<A\n', ''], ['<<A\nA\n', ''], ["<<'a", ''], ['A', '"', 'printf %s "test <<'], [' ', 'x'], ['\n', ''], ['time -p 1 ', '!'], ['npm test;', ''],
+    ['f() {', ''], ['f() { a; }\n', ''], ['a ', '('], ['case ', ''], ['for a in b;', ''], ['node_modules/', ''], ['sh a.sh;', ''], ['wait;', ''], ['done;', ''], ['fi;', ''], ['# ', ''], ['-', ''], ['pnpm --filter ', ''],
+  ] as [string, string, string?][]) {
+    write(path.join(d, 'a.sh'), 'npm run build\n'.repeat(5000));
+    const command = (front ?? '') + part.repeat(100000 / part.length) + end, t = performance.now();
+    for (const p of pieces(command, d).slice(0, 50)) fullRun(p, d, RULES);
+    assert.ok(performance.now() - t < 500, `${JSON.stringify(part)}: ${Math.round(performance.now() - t)} ms`);
   }
 });
 
@@ -215,7 +254,7 @@ test('one script that is called plainly is looked into, not deeper', () => {
   write(path.join(s, 'one.sh'), `#!/usr/bin/env bash\nset -euo pipefail\ncd ${d}\nLOG=/tmp/x.log\n# again\npnpm --filter portal run test:e2e \\\n  --reporter=line > "$LOG" 2>&1\n`);
   write(path.join(s, 'two.sh'), `bash ${s}/one.sh\n`);
   write(path.join(s, 'args.sh'), `cd ${d}\npnpm test "$@"\n`);
-  for (const c of [`bash ${s}/one.sh`, `${s}/one.sh`, `nohup sh ${s}/one.sh &`]) assert.deepEqual(fulls(c, d), ['test:e2e (portal)'], c);
+  for (const c of [`bash ${s}/one.sh`, `${s}/one.sh`, `nohup sh ${s}/one.sh &`]) assert.deepEqual(fulls(c, d), ['test:e2e (@shop/portal)'], c);
   for (const c of [`bash ${s}/two.sh`, `bash ${s}/args.sh tests/a.spec.ts`, `bash ${s}/none.sh`, `cat ${s}/one.sh`]) assert.deepEqual(fulls(c, d), [], c);
 });
 
@@ -223,13 +262,13 @@ test('full_run names the commands itself; a background start is seen', () => {
   const d = work();
   const rules = { fullRun: 'make check; pnpm --filter portal run test:e2e; bash scripts/all.sh', test: 'npm test' };
   assert.deepEqual(fulls('make check', d, rules), ['make check']);
-  assert.deepEqual(fulls('cd apps/portal && npm run test:e2e', d, rules), ['test:e2e (portal)']);
+  assert.deepEqual(fulls('cd apps/portal && npm run test:e2e', d, rules), ['test:e2e (@shop/portal)']);
   assert.deepEqual(fulls('bash scripts/all.sh', d, rules), ['bash scripts/all.sh']);
   assert.deepEqual(fulls('npm test', d, rules), [], 'only what full_run names');
   assert.deepEqual(fulls('make check-one', d, rules), []);
   assert.deepEqual(['pnpm test > x 2>&1 &', 'pnpm test 2>&1', 'pnpm dev & pnpm test'].map((c) => pieces(c, d).find((r) => r.words[1] === 'test')?.bg), [true, false, false]);
   assert.deepEqual(fullRunNames(d, RULES), ['test (shop)', 'test:e2e (shop)']);
-  assert.deepEqual(fullRunNames(d, rules), ['make check', 'test:e2e (portal)', 'bash scripts/all.sh']);
+  assert.deepEqual(fullRunNames(d, rules), ['make check', 'test:e2e (@shop/portal)', 'bash scripts/all.sh']);
 });
 
 // ── the count, through the hook ──────────────────────────────────────────────
@@ -272,7 +311,7 @@ test('first: as today. second: a reason. third: the owner\'s typed yes, good for
   goes(s.run(`FULL_RUN_WHY="the port was taken by a crashed server" ${E2E}`, 21));
   const third = s.run(`FULL_RUN_WHY="to see it again" ${E2E}`, 20);
   held(third, /ran 2 times on exactly this code\. Only the owner/);
-  assert.match(third.stderr, /The full test run test:e2e \(portal\) ran twice on the same code \(19 min, 3 failed, 120 passed; 21 min\)\. I want to start it once more, because: to see it again\. The narrow way .* type: full run ok\n.*in the terminal/);
+  assert.match(third.stderr, /The full test run test:e2e \(@shop\/portal\) ran twice on the same code \(19 min, 3 failed, 120 passed; 21 min\)\. I want to start it once more, because: to see it again\. The narrow way .* type: full run ok\n.*in the terminal/);
   s.type('full run ok', { origin: { kind: 'peer' }, promptSource: 'system' });
   held(s.run(E2E, 20), /Only the owner/);
   s.type();
@@ -377,6 +416,66 @@ test('the sh in front of it: Node starts for whatever may be a full run, not for
   assert.ok(!asks('git status', { tool_response: { stdout: 'npm test' } }), 'the output is not looked at');
 });
 
+test('one yes, one run: two that start at the same moment, here and in another worktree', () => {
+  const s = session(), wt = path.join(tmp(), 'wt');
+  s.git('worktree', 'add', '-q', wt);
+  const twice = (cwd: string): void => (goes(s.run(E2E, 9, { cwd })), goes(s.run(`FULL_RUN_WHY=crash ${E2E}`, 9, { cwd })), held(s.run(E2E, 9, { cwd }), /Only the owner/));
+  twice(s.dir), twice(wt);
+  s.type();
+  goes(s.call('PreToolUse', 'one', E2E), 'takes the yes, and is not over');
+  held(s.call('PreToolUse', 'two', E2E), /Only the owner/);
+  held(s.call('PreToolUse', 'three', E2E, { cwd: wt }), /Only the owner/);
+  goes(s.call('PostToolUse', 'one', E2E, { duration_ms: 60000, tool_response: {} }));
+  goes(s.call('PreToolUse', 'four', E2E, { cwd: wt }), 'cut short after a minute: the yes is free again');
+  held(s.call('PreToolUse', 'five', E2E), /Only the owner/);
+  // the one that holds it never says how it ended: the owner types again
+  s.type();
+  goes(s.call('PreToolUse', 'six', E2E));
+});
+
+test('many processes reach for one yes: one gets it', async () => {
+  const s = session();
+  goes(s.run(E2E, 9)), goes(s.run(`FULL_RUN_WHY=crash ${E2E}`, 9)), held(s.run(E2E, 9), /Only the owner/);
+  s.type();
+  const input = (id: string): string => JSON.stringify({ transcript_path: s.rec, cwd: s.dir, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: id, tool_input: { command: E2E } });
+  const code = `import { main } from ${JSON.stringify(pathToFileURL(path.resolve('src/full-run.ts')).href)}; process.exit(main());`;
+  const codes = await Promise.all([1, 2, 3, 4, 5].map((n) => new Promise<number | null>((done) => {
+    const c = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['pipe', 'ignore', 'ignore'] });
+    c.on('close', done), c.stdin.end(input(`p${n}`));
+  })));
+  assert.deepEqual(codes.sort(), [0, 2, 2, 2, 2]);
+});
+
+test('every suite in a command has to pass by itself', () => {
+  const s = session(), both = `npm test; ${E2E}`;
+  goes(s.run(both, 20)), goes(s.run(`FULL_RUN_WHY=crash ${both}`, 20));
+  held(s.run(both, 20), /The full test run test \(shop\) ran twice[^]*The full test run test:e2e \(@shop\/portal\) ran twice/);
+  s.type();
+  held(s.run(`${both}; ${E2E}`, 30), /starts the full run test:e2e \(@shop\/portal\) 2 times on the same code\. Start it once/);
+  goes(s.run(both, 20), 'the yes is still there');
+  const t = session();
+  for (const c of [E2E, 'npm test']) goes(t.run(c, 9)), goes(t.run(`FULL_RUN_WHY=crash ${c}`, 9));
+  held(t.run(E2E, 9), /Only the owner/), t.type();
+  held(t.run(both, 20), /Only the owner/); // nobody was asked about the other one yet
+  goes(t.run(E2E, 9));
+  const u = session();
+  goes(u.run(E2E, 9)), goes(u.run(`FULL_RUN_WHY=crash ${E2E}`, 9)), goes(u.run('npm test', 9));
+  held(u.run(E2E, 9), /Only the owner/), u.type();
+  held(u.run(both, 20), /test \(shop\) already ran[^]*FULL_RUN_WHY=/);
+});
+
+test('a background start that fails at once is over; only a shell `&` stays open, and not after `wait`', () => {
+  const s = session(), bg = { tool_input: { run_in_background: true } };
+  for (let i = 0; i < 4; i++) {
+    goes(s.call('PreToolUse', `f${i}`, E2E, bg));
+    goes(s.call('PostToolUseFailure', `f${i}`, E2E, { ...bg, duration_ms: 500, error: 'could not start' }));
+  }
+  goes(s.run('(npm test > /tmp/u.log 2>&1) & (npm run build) & wait; tail -3 /tmp/u.log', 1));
+  goes(s.run('npm test', 1), 'the command waited for it');
+  goes(s.run('npm test > /tmp/u.log 2>&1 &', 0));
+  held(s.run('npm test', 1), /still running/);
+});
+
 test('off, a repo that is not set up, and whatever goes wrong: the command runs', () => {
   const off = session('base = main\nfull_run_limit = off\n'), bare = session('');
   rmSync(path.join(bare.dir, '.gsd.conf'));
@@ -402,8 +501,8 @@ test('the same suite several times in one command: each start counts, once the s
   const s = session();
   for (let i = 0; i < 2; i++) goes(s.run('for i in 1 2 3 4 5; do npm test; done', 4), 'under 3 minutes each');
   goes(s.run(E2E, 9)), s.edit('export const a = 2;\n');
-  held(s.run(`${E2E}; ${E2E}`, 18), /starts the full run test:e2e \(portal\) 2 times on the same code[^]*FULL_RUN_WHY=/);
-  held(s.run(`for i in 1 2; do ${E2E} > /tmp/$i.log; done`, 18), /starts the full run test:e2e \(portal\) 2 times/);
+  held(s.run(`${E2E}; ${E2E}`, 18), /starts the full run test:e2e \(@shop\/portal\) 2 times on the same code[^]*FULL_RUN_WHY=/);
+  held(s.run(`for i in 1 2; do ${E2E} > /tmp/$i.log; done`, 18), /starts the full run test:e2e \(@shop\/portal\) 2 times/);
   held(s.run(`FULL_RUN_WHY="flaky" ; for i in $(seq 5); do ${E2E}; done; ${E2E}`, 18), /3 times on the same code\. Start it once/);
   goes(s.run(E2E, 9));
   goes(s.run(`FULL_RUN_WHY="crash" ${E2E}`, 9));
@@ -414,7 +513,7 @@ test('a suite counts in every command that starts it; a quick one beside it is n
   const s = session();
   const both = `npm test; ${E2E}`;
   goes(s.run(both, 19));
-  held(s.run(E2E, 19), /the full run test:e2e \(portal\) already ran/);
+  held(s.run(E2E, 19), /the full run test:e2e \(@shop\/portal\) already ran/);
   held(s.run(both, 19), /already ran/);
   goes(s.run(`FULL_RUN_WHY=crash ${both}`, 19));
   held(s.run(`FULL_RUN_WHY=crash ${both}`, 19), /Only the owner/);

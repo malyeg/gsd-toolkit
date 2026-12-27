@@ -24,7 +24,11 @@ A rule in words was already there and did not stop it. So code counts now.
   `timeout 1800 pnpm test &`, `(cd x && npm test)`, `$D/all.sh` with `D=/some/folder` before it, and a script that the
   same command writes. The line is cut into its parts; only a quote, a `$` nobody knows or a here-document **in that
   part** makes it not full.
-- **Any doubt = not full.** A focused run is never held.
+- **Any doubt = not full.** A focused run is never held. An argument is harmless only as a known option, or as the value
+  right after one that takes a value: `cargo test 123` chooses tests. A function that is only written down, and a part
+  after `then`, `else` or in a `case`, is no run.
+- **A package keeps its scope**: `@web/api` is not `@mobile/api`. The short name `api` stands for a scoped one only when a
+  single package has it.
 - **The same suite twice in one command** (also a loop) counts twice, once the suite is known to be long.
 - **Under 3 minutes never counts.** A background start counts as long, unless the session's record shows that it ended
   or was stopped before 3 minutes. With another check in the same command nobody knows whose time it was: it counts, but
@@ -65,8 +69,10 @@ and a new hook has to be approved by hand.
   the parts. What it misses is not held.
 - Three hook events, not two: Claude reports a command that fails with `PostToolUseFailure` (from its docs, not tried
   live). Without it no red run would have a time. The hook has a limit of 10 seconds.
-- `full_run` holds several commands with `;` between them. The used yes stands in the count's own file, and the counts of
-  all worktrees are read for it: one yes opens one run. A run cut short before 3 minutes gives it back.
+- `full_run` holds several commands with `;` between them. One yes opens one run, also when two reach for it at the
+  same moment: it is taken with a file that can be made only once (`gsdt-full-run-yes/` in the common git folder). A run
+  that is known to have ended before 3 minutes gives it back; one that never says how it ended keeps it, and the owner
+  types again. A command with several suites: each has to pass by itself, and the refusal names all that wait.
 - The replay of the seven launches uses the shapes they really had (the words are made up): a script written and started
   in one command, a script through a variable, two starts in one command, a loop, the background. 3, 4 and 7 are refused.
 
@@ -75,9 +81,9 @@ Tried on saved commands that speak of tests (2026-12-27). "Missed" is an estimat
 | Commands | Different ones | Called full | Really full, missed |
 |---|---|---|---|
 | made-up projects | 4,382 | 292 | about 35 (7 of 40 near misses) |
-| other saved sessions, read only | 56,356 | 1,471 | about 70 (3 of 60 near misses) |
+| other saved sessions, read only | 56,369 | 1,476 | about 70 (3 of 60 near misses) |
 
-- Looked at by hand: 140 that are called full (100 at random, 40 browser suites), **none wrong**; 100 near misses (the
+- Looked at by hand: 180 that are called full (140 at random, 40 browser suites), **none wrong**; 100 near misses (the
   words of a whole suite stand somewhere in the text), and 160 of the rest (1 real full run, its folder is gone).
 - Worktrees that are gone were read as their main checkout. Where that is gone too, the command cannot be judged.
 - Measured on a busy Mac: 8 ms for a command that is no test (4 to 5 ms are the shell itself). Node, as installed:
@@ -85,7 +91,7 @@ Tried on saved commands that speak of tests (2026-12-27). "Missed" is an estimat
 
 ## Known limits
 
-- The most common shape still missed: a function or an own wrapper in front (`run unit npm test`), and a folder or a
+- The most common shape still missed: an own function (`run unit npm test`) or wrapper in front, and a folder or a
   script in quotes (`cd "$DIR" && npm test`). The second needs a reader of quotes; left out on purpose.
 - Also not seen: `bash -c "…"`, `$(…)`, a script that calls a script, half of a suite that is two programs
   (`vitest run && jest`). `full_run` names a script of your own: `full_run = bash scripts/all.sh`. The hook's `sh` filter

@@ -22,45 +22,87 @@ const FRONT = /^((\w+=\S*|export|env|nohup|nice|(\/usr\/bin\/)?time|timeout|caff
 const CHECK = /(^|[\s/:-])(test|e2e|spec|check|verify|audit|playwright|vitest|jest)/i;
 const TALK = /^(echo|printf|cat|head|tail|grep|sed|awk|git|ls|wc|tee|cp|mv|rm|mkdir|touch|diff|kill|pkill|curl|export)\b/;
 
+/** Puts a `""` in the place of each here-document; the files they write go to `drafts`. One without an end cuts the rest off. */
+function withoutHere(command: string, drafts: [string, string][]): string {
+  const opener = /(?<!<)<<(?!<)(-?)[ \t]*(?:'([\w.-]+)'|"([\w.-]+)"|\\?([\w.-]+))?/g;
+  let out = '', from = 0;
+  for (let m = opener.exec(command); m !== null; m = opener.exec(command)) {
+    const name = m[2] ?? m[3] ?? m[4], first = command.indexOf('\n', opener.lastIndex), rest = first < 0 ? '' : command.slice(opener.lastIndex, first);
+    let at = first + 1, end = -1; // `end`: where the line that closes it ends
+    while (name !== undefined && first >= 0 && !rest.includes('<<') && end < 0) {
+      const eol = command.indexOf('\n', at), line = command.slice(at, eol < 0 ? undefined : eol).replace(/\r$/, '');
+      if ((m[1] === '' ? line : line.replace(/^\t+/, '')) === name) end = eol < 0 ? command.length : eol;
+      else if (eol < 0) break;
+      else at = eol + 1;
+    }
+    out += `${command.slice(from, m.index)}""`;
+    if (end < 0) return out;
+    const front = command.slice(Math.max(from, command.lastIndexOf('\n', m.index) + 1), m.index);
+    const file = /(?<!>)>\s*"?([^\s"';|&>]+)/.exec(front.slice(-500) + rest.slice(0, 500))?.[1];
+    if (file !== undefined) drafts.push([file, command.slice(first + 1, at)]);
+    out += rest;
+    from = opener.lastIndex = end;
+  }
+  return out + command.slice(from);
+}
+
+/** Puts a `"` in the place of each function that is written down: that is no start of it. One without an end cuts the rest off. */
+function withoutFunctions(text: string): string {
+  const head = /(?:\bfunction\s+[\w:.-]+\s*(?:\(\s*\))?|(?<![\w:.$-])[\w:.-]+\s*\(\s*\))\s*([{(])/g;
+  let out = '', from = 0;
+  for (let m = head.exec(text); m !== null; m = head.exec(text)) {
+    const open = m[1] as string, close = open === '{' ? '}' : ')';
+    let i = head.lastIndex;
+    for (let depth = 1; depth > 0 && i < text.length; i++) depth += text[i] === open ? 1 : text[i] === close ? -1 : 0;
+    out += `${text.slice(from, m.index)}"`;
+    from = head.lastIndex = i;
+  }
+  return out + text.slice(from);
+}
+
 /** `times`: how often the command starts it, a loop counted (at least twice when its length is not known). */
 export type Piece = { dir: string; words: string[]; bg: boolean; check: boolean; times: number };
 /**
- * The plain pieces of a command: no quote, `$` or backtick in them, brackets only around them, and the folder is known.
- * A `$NAME` that this command set to a plain word is that word. Of the others only a check, with no words.
+ * The plain pieces of a command: no quote, `$` or backtick in them, brackets only around them, the folder is known, and
+ * they stand in no function and no branch that may not be taken. A `$NAME` that this command set to a plain word is that
+ * word. Of the others only a check, with no words.
  */
 export function pieces(command: string, cwd: string, deep = 1): Piece[] {
   const found: Piece[] = [], drafts: [string, string][] = []; // a file this command writes itself, and its text
   const around: (string | null)[] = [], loops: number[] = []; // the folder outside of each open `(`
+  const branches: boolean[] = []; // each open `if` and `case`: are we in a part that may not be taken?
   const vars = new Map([['HOME', homedir()]]);
   const known = (t: string): string => t.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, a?: string, b?: string) => vars.get((a ?? b) as string) ?? all);
-  let dir: string | null = cwd, chosen = false;
+  let dir: string | null = cwd, chosen = false, scripts = 0, waited = 0;
   // what is quoted or stands in a here-document is never a piece, but a `"` shows its place
-  const text = (command
-    .replace(/(?<!<)<<-?[ \t]*(['"]?)([\w.-]+)\1([^\n]*)\n((?:[^]*?\n)??)[ \t]*\2[ \t]*(?=\n|$)/g, (_, _q, _end, rest: string, body: string, at: number) => {
-      const front = command.slice(command.lastIndexOf('\n', at) + 1, at), file = /(?<!>)>\s*"?([^\s"';|&>]+)/.exec(front.slice(-500) + rest)?.[1];
-      if (file !== undefined) drafts.push([file, body]);
-      return `""${rest}`;
-    })
-    .split('<<')[0] as string)
-    .replace(/\\\r?\n/g, ' ')
-    .replace(/'[^']*(?:'|$)|"(?:\\[^]|[^"\\])*(?:"|\\?$)|(^|\s)#[^\n]*/g, (_, before?: string) => before ?? '"')
-    .replace(/(?:&>>?|(?:(?<!\d)\d+)?(?:>>?|<))(?:&[\d-]|\s*[^\s;&|<(]+)/g, ' ');
+  const text = withoutFunctions(
+    withoutHere(command, drafts)
+      .replace(/\\\r?\n/g, ' ')
+      .replace(/'[^']*(?:'|$)|"(?:\\[^]|[^"\\])*(?:"|\\?$)|(^|\s)#[^\n]*/g, (_, before?: string) => before ?? '"'),
+  ).replace(/(?:&>>?|(?:(?<!\d)\d+)?(?:>>?|<))(?:&[\d-]|\s*[^\s;&|<(]+)/g, ' ');
   for (const [, whole = '', op] of text.matchAll(/([^\n&|;]*)(\n|&&|\|\|?|;|&|$)/g)) {
     const loop = /^[\s({]*(?:for\s+\w+\s+in\s+([\w./\s-]+)$|for\s|while\s|until\s)/.exec(whole);
     if (loop !== null) loops.push(loop[1]?.trim().split(/\s+/).length ?? 2);
     if (/^\s*done\b/.test(whole)) loops.pop();
-    const raw = known(whole.replace(/^([\s({!]|time\s+(?=[({])|(do|then|else|if|while|until)\s)+|(?<![\s)}])[\s)}]+$/g, ''));
+    for (const [k] of (/^[\s({!]*((?:(?:if|then|else|elif|fi|case|esac|do)\b[\s({!]*)*)/.exec(whole)?.[1] ?? '').matchAll(/\w+/g)) {
+      if (k === 'if' || k === 'case') branches.push(k === 'case');
+      else if (k === 'fi' || k === 'esac') branches.pop();
+      else if (k !== 'do' && branches.length > 0) branches[branches.length - 1] = true;
+    }
+    // a very long piece is not looked at
+    const raw = whole.length > 2000 ? (/\b(cd|pushd|popd)\b/.test(whole) ? 'cd "' : '"') : known(whole.replace(/^([\s({!]|time\s+(?=[({])|(do|then|else|if|while|until)\s)+|(?<![\s)}])[\s)}]+$/g, ''));
     for (const _ of whole.matchAll(/\(/g)) around.push(dir);
     const plain = /^[\w@%+=:,./~\s-]*$/.test(raw), names = [...raw.matchAll(/(?:^|\s)(\w+)=(\S*)/g)];
     const sets = names.some((m) => CHOOSES.test(m[1] as string)), only = plain && /^(export\s+)?(\w+=\S+(\s+|$))+$/.test(raw);
-    for (const [, name = '', value = ''] of names) only ? vars.set(name, value) : vars.delete(name);
+    for (const [, name = '', value = ''] of names) only && value.length < 300 ? vars.set(name, value) : vars.delete(name);
     chosen ||= sets && /^export\s/.test(raw);
-    const words = raw.replace(FRONT, '').replace(/^\S*node_modules\/\.bin\//, '').split(/\s+/), times = loops.reduce((a, b) => a * b, 1);
+    const words = raw.replace(FRONT, '').replace(/^\S*node_modules\/\.bin\//, '').split(/\s+/), times = Math.min(99, loops.reduce((a, b) => a * b, 1));
     const [prog = '', arg = ''] = words, to = arg.replace(/^~(?=\/|$)/, homedir()), check = CHECK.test(raw.replace(FRONT, '')) && !TALK.test(raw);
+    if (/^wait\b/.test(raw)) for (; waited < found.length; waited++) (found[waited] as Piece).bg = false;
     if (/\b(cd|pushd|popd)\b/.test(raw)) dir = plain && prog === 'cd' && words.length === 2 && !to.startsWith('-') && (dir !== null || path.isAbsolute(to)) ? path.resolve(dir ?? '', to) : null;
-    else if (plain && !sets && !chosen && dir !== null && prog !== '') {
+    else if (plain && !sets && !chosen && !branches.includes(true) && dir !== null && prog !== '') {
       const bg = op === '&', at = /^(bash|sh|zsh|source|\.)$/.test(prog) ? 1 : prog.endsWith('.sh') ? 0 : -1, here = dir;
-      const file = at < 0 || deep === 0 || !words[at] ? '' : path.resolve(here, at === 1 ? to : prog);
+      const file = at < 0 || deep === 0 || !words[at] || scripts++ >= 20 ? '' : path.resolve(here, at === 1 ? to : prog);
       const script = file === '' ? '' : (drafts.findLast(([f]) => path.resolve(here, known(f)) === file)?.[1] ?? read(file));
       const inside = pieces(script.replace(/"\$@"|\$[@*]/g, words.slice(at + 1).join(' ')), dir, 0);
       found.push({ dir, words, bg, check: check && inside.length === 0, times }, ...inside.map((p) => ({ ...p, bg: bg || p.bg, times: times * p.times })));
@@ -70,17 +112,26 @@ export function pieces(command: string, cwd: string, deep = 1): Piece[] {
   return found;
 }
 
-/** Arguments that choose no test. */
-const HARMLESS = /^(--|\d+|--(reporter|workers|retries|trace|timeout)(=\S+)?|--(headed|ci|silent|verbose|quiet|bail|coverage|passWithNoTests|runInBand|run|no-color)|-[svqi])$/;
-const harmless = (args: string[]): boolean => args.every((a, i) => HARMLESS.test(a) || args[i - 1] === '--reporter');
+/** Options that choose no test: with a value of their own, and alone. */
+const VALUES: Record<string, RegExp> = { reporter: /^[^-]/, trace: /^(on|off|retain-\S+|on-\S+)$/, workers: /^\d+%?$/, retries: /^\d+$/, timeout: /^\d+$/ };
+const ALONE = /^(--|--(headed|ci|silent|verbose|quiet|bail|coverage|passWithNoTests|runInBand|run|no-color)|-[svqi])$/;
+/** The arguments that are left without them, in their order: two starts are the same only when these are. */
+function choosing(args: string[]): string[] {
+  const left: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const [, name = '', value] = /^--(\w+)(=\S+)?$/.exec(args[i] as string) ?? [], takes = VALUES[name];
+    if (takes === undefined && !ALONE.test(args[i] as string)) left.push(args[i] as string);
+    else if (takes !== undefined && value === undefined && takes.test(args[i + 1] ?? '')) i++;
+  }
+  return left;
+}
 /** A script of package.json that is a whole suite by its name: test, e2e, test:e2e, test:ci … */
 const suite = (name: string): boolean => /(^|[:_-])(test|e2e)($|[:_-])/.test(name) && name.split(/[:_-]/).every((p) => /^(test|e2e|all|full|ci|unit|integration)$/.test(p));
-const bare = (name: string): string => name.replace(/^@[^/]*\//, '');
 
 /** One spelling for the ways to start the same thing: `run <script>` of a package, or a program in a folder. */
 type Form = { where: string; head: string; rest: string[] };
 const label = (f: Form): string => [f.head.replace(/^run /, ''), ...f.rest].join(' ') + (f.where === '.' ? '' : ` (${f.where})`);
-const same = (f: Form, k: Form): boolean => f.where === k.where && f.head === k.head && harmless(k.rest.filter((a) => !f.rest.includes(a))) && harmless(f.rest.filter((a) => !k.rest.includes(a)));
+const same = (f: Form, k: Form): boolean => f.where === k.where && f.head === k.head && choosing(f.rest).join(' ') === choosing(k.rest).join(' ');
 
 function packageOf(dir: string, top: string): { name: string; suites: [string, string][] } {
   let j: { name?: string; scripts?: Record<string, string> } = {};
@@ -89,7 +140,19 @@ function packageOf(dir: string, top: string): { name: string; suites: [string, s
   } catch {
     // none here, or npm cannot read it either
   }
-  return { name: bare(j.name ?? '') || path.relative(top, dir) || '.', suites: Object.entries(j.scripts ?? {}).filter(([n]) => suite(n)) };
+  return { name: j.name || path.relative(top, dir) || '.', suites: Object.entries(j.scripts ?? {}).filter(([n]) => suite(n)) };
+}
+
+const packages = new Map<string, { dir: string; name: string }[]>();
+/** The package that a filter names. A name without its scope only when one package alone has it; '' = nobody knows which. */
+function named(filter: string, top: string): { dir?: string; name: string } {
+  if (!packages.has(top)) {
+    const dirs = globSync('{*,*/*,*/*/*}/package.json', { cwd: top, exclude: (f) => f === 'node_modules' }).map((f) => path.dirname(path.join(top, f)));
+    packages.set(top, [top, ...dirs].map((dir) => ({ dir, name: packageOf(dir, top).name })));
+  }
+  const all = packages.get(top) as { dir: string; name: string }[], exact = all.find((p) => p.name === filter);
+  const short = all.filter((p) => p.name.startsWith('@') && p.name.replace(/^@[^/]*\//, '') === filter);
+  return exact ?? (short.length > 1 ? { name: '' } : (short[0] ?? { name: filter }));
 }
 
 function form({ dir, words }: Piece, top: string): Form {
@@ -97,7 +160,7 @@ function form({ dir, words }: Piece, top: string): Form {
   // a PACKAGE filter is no test filter
   const m = /^(?:npm|pnpm|yarn|bun) (?:(?:--filter|-F|-w|--workspace)[ =](\S+) )?(?:run )?([\w:.-]+)(?: (.*))?$/.exec(line.replace(/ (-s|--silent)(?= )/g, ''));
   if (m === null) return { where: path.relative(top, dir) || '.', head: words[0] as string, rest: words.slice(1) };
-  return { where: m[1] === undefined ? packageOf(dir, top).name : bare(m[1]), head: `run ${m[2]}`, rest: m[3]?.split(' ') ?? [] };
+  return { where: m[1] === undefined ? packageOf(dir, top).name : named(m[1], top).name, head: `run ${m[2]}`, rest: m[3]?.split(' ') ?? [] };
 }
 
 /** `full_run` of .gsd.conf (`;` between commands), and the finish's test command, used when it is not set. */
@@ -107,7 +170,7 @@ function known(rules: FullRules, top: string, dir: string): (Form & { name: stri
   // a build in front of the one check is no part of it
   const one = (c: string, from: string): Form[] => {
     const all = pieces(c, from, 0), own = all.length === 1 ? all : all.filter((p) => p.check);
-    return own.length === 1 ? own.map((p) => form(p, top)) : [];
+    return own.length === 1 ? own.map((p) => form(p, top)).filter((f) => f.where !== '') : [];
   };
   if (rules.fullRun !== '') return rules.fullRun.split(';').flatMap((c) => one(c, top)).map((f) => ({ ...f, name: label(f) }));
   const p = packageOf(dir, top), run = (n: string): Form => ({ where: p.name, head: `run ${n}`, rest: [] });
@@ -120,14 +183,15 @@ export function fullRun(p: Piece, top: string, rules: FullRules): string {
   // a program started in a package that is named, not entered
   const m = /^pnpm (?:--filter|-F)[ =](\S+) exec (.+)$/.exec(p.words.join(' '));
   if (m !== null) {
-    const at = globSync('{*,*/*}/package.json', { cwd: top, exclude: (f) => f === 'node_modules' }).map((f) => path.dirname(path.join(top, f)));
-    const dir = at.find((d) => packageOf(d, top).name === bare(m[1] as string));
+    const { dir } = named(m[1] as string, top);
     return dir === undefined ? '' : fullRun({ ...p, dir, words: (m[2] as string).split(' ') }, top, rules);
   }
   if (p.words.length === 0) return '';
-  const f = form(p, top), hit = known(rules, top, p.dir).find((k) => same(f, k));
+  const f = form(p, top);
+  if (f.where === '') return '';
+  const hit = known(rules, top, p.dir).find((k) => same(f, k));
   if (hit !== undefined) return hit.name;
-  return rules.fullRun === '' && f.head.startsWith('run ') && suite(f.head.slice(4)) && harmless(f.rest) ? label({ ...f, rest: [] }) : '';
+  return rules.fullRun === '' && f.head.startsWith('run ') && suite(f.head.slice(4)) && choosing(f.rest).length === 0 ? label({ ...f, rest: [] }) : '';
 }
 /** For gsdt-doctor: what counts in this repo. */
 export const fullRunNames = (top: string, rules: FullRules): string[] => [...new Set(known(rules, top, top).map((k) => k.name))];

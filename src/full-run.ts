@@ -1,7 +1,7 @@
 // full-run.ts — full test runs are counted (docs/plan-full-runs.md): on the same code the second needs a reason,
 // the third the owner's typed yes. Behind the user hook `gsdt-worktree-guard --global --full-run`.
 import { createHash } from 'node:crypto';
-import { appendFileSync, globSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
+import { appendFileSync, globSync, lstatSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { confGet, testCmd, toolkitRepo } from './common.ts';
 import { fullRun, pieces, read } from './full-cmd.ts';
@@ -55,7 +55,7 @@ const LIMIT = 6000;
 /** `suites`: the full runs in it and how often it starts each. `key`: of a refusal, the suite that has to wait. */
 type Line = Partial<Run> & { refused?: true; key?: string };
 /** One run, put together from its lines: the start, the task it became, its end. A refusal has no id. */
-type Run = { id: string; suites: Record<string, number>; state: string; at: number; bg: boolean; record: string; mixed?: boolean; why?: string; yes?: string; task?: string; ms?: number; found?: string };
+type Run = { id: string; suites: Record<string, number>; state: string; at: number; bg: boolean; shell?: boolean; record: string; mixed?: boolean; why?: string; yes?: string; task?: string; ms?: number; found?: string };
 const LOG = 'gsdt-full-runs.jsonl';
 type Place = { top: string; common: string; log: string; rules: FullRules };
 
@@ -127,6 +127,29 @@ const counts = (r: Run, key: string, all: Run[]): boolean =>
   r.suites[key] !== undefined && (r.ms === undefined ? r.bg : each(r, key) >= LONG) && !(r.mixed === true && all.some((x) => quick(x, key)));
 const starts = (runs: Run[], key: string): number => runs.reduce((n, r) => n + (r.suites[key] as number), 0);
 
+/**
+ * One yes, one run, also when two reach for it at the same moment, in all worktrees together: the file with the yes's
+ * time as its name can be made only once. The run in it holds the yes until it is known to have ended in under 3
+ * minutes; then the next file (`.1`, `.2` …) can be made. A run that never says how it ended keeps it: the owner types again.
+ */
+function take(yes: string, id: string, common: string): boolean {
+  const dir = path.join(common, 'gsdt-full-run-yes');
+  mkdirSync(dir, { recursive: true });
+  for (let n = 0; n < 100; n++) {
+    const file = path.join(dir, `${yes.replace(/\W/g, '-')}.${n}`);
+    try {
+      writeFileSync(file, id, { flag: 'wx' });
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+    }
+    const holder = read(file), r = globSync([LOG, `worktrees/*/${LOG}`], { cwd: common }).flatMap((l) => runsIn(readLog(path.join(common, l)))).find((x) => x.id === holder);
+    const ms = r === undefined ? undefined : (r.ms ?? (r.task === undefined ? undefined : ended(r, [r.record])?.ms));
+    if (ms === undefined || ms >= LONG) return false;
+  }
+  return false;
+}
+
 // ── the hook ─────────────────────────────────────────────────────────────────
 
 export type HookAnswer = { rc: number; stdout: string; stderr: string };
@@ -135,19 +158,20 @@ const stop = (...lines: string[]): HookAnswer => ({ rc: 2, stdout: '', stderr: `
 const told = (r: Run): string => [r.ms === undefined ? 'time not known' : `${Math.round(r.ms / 60000)} min`, r.found].filter(Boolean).join(', ');
 
 /** The full runs in a command, their worktree and the reason it carries. */
-type Found = { at: Place; suites: Record<string, number>; bg: boolean; mixed: boolean; why: string };
+type Found = { at: Place; suites: Record<string, number>; shell: boolean; mixed: boolean; why: string };
 function find(command: string, cwd: string): Found | null {
   const why = /\bFULL_RUN_WHY=(?:"((?:\\[^]|[^"\\])*)"|'([^']*)'|(\S*))\s*/.exec(command);
-  const places = new Map<string, Place | null>(), suites: Record<string, number> = {};
-  let at: Place | null = null, bg = false, mixed = false;
+  const places = new Map<string, Place | null>(), seen = new Map<string, string>(), suites: Record<string, number> = {};
+  let at: Place | null = null, shell = false, mixed = false;
   for (const x of pieces(why === null ? command : command.replace(why[0], ''), cwd)) {
     if (!places.has(x.dir)) places.set(x.dir, place(x.dir));
     const p = places.get(x.dir) ?? null;
-    const key = p === null || (at !== null && at.top !== p.top) ? '' : fullRun(x, p.top, p.rules);
-    if (key !== '') at = p, bg ||= x.bg, suites[key] = (suites[key] ?? 0) + x.times;
+    const key = p === null || (at !== null && at.top !== p.top) ? '' : (seen.get(`${x.dir}\n${x.words.join(' ')}`) ?? fullRun(x, p.top, p.rules));
+    if (p !== null) seen.set(`${x.dir}\n${x.words.join(' ')}`, key);
+    if (key !== '') at = p, shell ||= x.bg, suites[key] = (suites[key] ?? 0) + x.times;
     else mixed ||= x.check;
   }
-  return at === null ? null : { at, suites, bg, mixed: mixed || Object.keys(suites).length > 1, why: (why?.[1] ?? why?.[2] ?? why?.[3] ?? '').trim() };
+  return at === null ? null : { at, suites, shell, mixed: mixed || Object.keys(suites).length > 1, why: (why?.[1] ?? why?.[2] ?? why?.[3] ?? '').trim() };
 }
 
 function before(p: Obj, id: string, command: string, cwd: string): HookAnswer {
@@ -166,36 +190,41 @@ function before(p: Obj, id: string, command: string, cwd: string): HookAnswer {
   if (open !== undefined) {
     return stop(`BLOCKED: the full run ${open} on this code is still running, or its end is not known: wait for it and read its result. If it is gone, start with the reason:  FULL_RUN_WHY="<reason>" <the same command>`);
   }
-  // each suite by itself; the one that needs most decides
-  const { key, done, last, need } = names.map((key) => {
+  // each suite by itself
+  const judged = names.map((key) => {
     const done = same.filter((r) => counts(r, key, all)), now = suites[key] as number;
     // the time of a run with other checks is surely this suite's only when the same checks are asked for again
     const sure = done.filter((r) => r.mixed !== true || (f.mixed && Object.keys(r.suites).sort().join() === names.toSorted().join()));
     const long = done.length > 0 || all.some((r) => counts(r, key, all));
-    return { key, done, last: done.at(-1), need: !long ? 1 : starts(sure, key) + now > 2 ? 3 : starts(done, key) + now > 1 ? 2 : 1 };
-  }).reduce((a, b) => (b.need > a.need ? b : a));
-  const start: Line = { id, suites, state, at: Date.now(), bg: f.bg || obj(p.tool_input).run_in_background === true, record, ...(f.mixed ? { mixed: true } : {}), ...(why === '' ? {} : { why }) };
-  const now = suites[key] as number, many = `starts the full run ${key} ${now} times on the same code`;
-  if (need === 2 && why === '') {
+    return { key, now, done, last: done.at(-1), need: !long ? 1 : starts(sure, key) + now > 2 ? 3 : starts(done, key) + now > 1 ? 2 : 1 };
+  });
+  const start: Line = {
+    id, suites, state, at: Date.now(), bg: f.shell || obj(p.tool_input).run_in_background === true, record,
+    ...(f.shell ? { shell: true } : {}), ...(f.mixed ? { mixed: true } : {}), ...(why === '' ? {} : { why }),
+  };
+  const many = (j: { key: string; now: number }): string => `BLOCKED: this command starts the full run ${j.key} ${j.now} times on the same code.`;
+  const wait = judged.filter((j) => j.need === 3), twice = wait.length === 0 ? undefined : judged.find((j) => j.now > 1);
+  if (twice !== undefined) return stop(`${many(twice)} Start it once, read its result, then test only what failed.`);
+  const second = why === '' ? judged.find((j) => j.need === 2) : undefined;
+  if (second !== undefined) {
     return stop(
-      last === undefined ? `BLOCKED: this command ${many}.` : `BLOCKED: the full run ${key} already ran on exactly this code (${told(last)}).`,
+      second.last === undefined ? many(second) : `BLOCKED: the full run ${second.key} already ran on exactly this code (${told(second.last)}).`,
       'Test only what failed first: that file or that test, several times, under made load if it fails only under load. Then ONE full run to confirm.',
       'If a second full run is really needed, put the reason in the command:  FULL_RUN_WHY="<reason>" <the same command>',
       'Good reasons: the machine, a port or a container crashed; a gate still owes a clean pass after a flaky one. To see a failure again is not a reason.',
     );
   }
-  if (need === 3 && now > 1) return stop(`BLOCKED: this command ${many}. Start it once, read its result, then test only what failed.`);
-  if (need === 3) {
-    const ran = starts(done, key), asked = log.find((l) => l.refused && l.key === key && l.state === state && (l.at as number) > (last?.at ?? 0))?.at;
-    // one yes is good for one run, in all worktrees together; a run that was cut short gives it back
-    const everywhere = globSync([LOG, `worktrees/*/${LOG}`], { cwd: at.common }).flatMap((l) => runsIn(readLog(path.join(at.common, l))));
-    const yes = asked === undefined ? undefined : ownerYes(main, asked).find((y) => !everywhere.some((r) => r.yes === y && (r.suites[key] === undefined || counts(r, key, everywhere))));
+  if (wait.length > 0) {
+    // the yes has to be later than the refusal of every suite that waits: the owner was told about each
+    const asked = wait.map(({ key, last }) => log.find((l) => l.refused && l.key === key && l.state === state && (l.at as number) > (last?.at ?? 0))?.at);
+    const yes = asked.includes(undefined) ? undefined : ownerYes(main, Math.max(...(asked as number[]))).find((y) => take(y, id, at.common));
     if (yes === undefined) {
-      if (asked === undefined) write(at.log, { refused: true, key, state, at: Date.now() });
+      wait.forEach(({ key }, i) => asked[i] ?? write(at.log, { refused: true, key, state, at: Date.now() }));
+      const ran = wait.map(({ key, done }) => ({ key, n: starts(done, key), told: done.map(told).join('; ') })), them = wait.length > 1 ? 'them' : 'it';
       return stop(
-        `BLOCKED: the full run ${key} ran ${ran} times on exactly this code. Only the owner can allow one more; FULL_RUN_WHY does not help, and no other script or spelling either.`,
+        `BLOCKED: the full run ${ran.map((r) => `${r.key} ran ${r.n} times`).join(', ')} on exactly this code. Only the owner can allow one more; FULL_RUN_WHY does not help, and no other script or spelling either.`,
         'Go on with other work. Tell the owner exactly this (a helper: give it to the session that started you):',
-        `  The full test run ${key} ran ${ran === 2 ? 'twice' : `${ran} times`} on the same code (${done.map(told).join('; ')}). I want to start it once more${why === '' ? '' : `, because: ${why}`}. The narrow way is to test only what failed. To allow one more full run, type: ${YES}`,
+        `  ${ran.map((r) => `The full test run ${r.key} ran ${r.n === 2 ? 'twice' : `${r.n} times`} on the same code (${r.told}).`).join(' ')} I want to start ${them} once more${why === '' ? '' : `, because: ${why}`}. The narrow way is to test only what failed. To allow one more full run, type: ${YES}`,
         `The owner has to type it in the terminal of this session, as the whole message; it is good for one run. Or they start the run with "!", or set full_run_limit = off in .gsd.conf.`,
       );
     }
@@ -215,7 +244,7 @@ function after(p: Obj, id: string, command: string, cwd: string): HookAnswer {
   const text = `${str(said.stdout)}\n${str(said.stderr)}\n${error}`.replace(/\x1b\[[\d;]*m/g, '');
   const found = [/\b\d+ fail(ed|ing)\b/g, /\b\d+ pass(ed|ing)\b/g].flatMap((re) => text.match(re)?.at(-1) ?? []).join(', ') || (/^Exit code \d+/.exec(error)?.[0].toLowerCase() ?? '');
   if (task !== '') write(at.log, { id, task, bg: true });
-  else if (!r.bg || ms >= LONG) write(at.log, { id, ms, found }); // else started with `&`: it goes on
+  else if (r.shell !== true || ms >= LONG) write(at.log, { id, ms, found }); // else started with `&`: it goes on
   return GO;
 }
 

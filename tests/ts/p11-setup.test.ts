@@ -21,6 +21,7 @@ import { test, golden, skipFileOnWindows } from './golden.ts';
 
 skipFileOnWindows('POSIX installer parity (symlinked skills and settings, 0.10.x links, colon-separated PATH, exec bits); Windows is covered by tests/node/npm.test.ts and tests/os');
 import assert from 'node:assert/strict';
+import { fullRunCmd } from '../../src/commands/setup.ts';
 import { PKG, tmp, write, subst } from './helpers.ts';
 
 const NODE_DIR = path.dirname(process.execPath);
@@ -144,6 +145,23 @@ test('user hook: a symlinked settings file keeps its link and mode', () => {
   assert.equal(results[1]?.link, 'link');
   assert.equal(results[1]?.mode, 0o640);
   assert.match(results[1]?.dot ?? '', /"keep": 1.0/);
+});
+
+test('user hooks: only our own commands are taken out, by their exact names and forms', () => {
+  const theirs = ['~/bin/gsdt-notify-slack --hook', "'/x/bin/my-gsdt-rules' --hook", 'gsdt-notify --hook | tee /tmp/log', "[ ! -x '/x/gsdt-rules-extra' ] || exec '/x/gsdt-rules-extra' --hook", 'echo gsdt-worktree-guard --global', '/x/gsdt-worktree-guard/run --global', "[ ! -x '/x/gsdt-notify' ] || exec '/x/other' --hook", 'gsdt-notify --hook --quiet', 'gsdt-rules --global'];
+  const ours = ["[ ! -x '/old/gsdt-notify' ] || exec '/old/gsdt-notify' --hook", "'/old/gsd-rules' --hook", '/old/gsdt-worktree-guard --global', '"C:/old bin/gsdt-notify" --hook', fullRunCmd('/old/bin/gsdt-worktree-guard')];
+  for (const [agent, fileOf, event] of [['claude', settingsOf, 'PostToolUse'], ['claude', settingsOf, 'Stop'], ['codex', codexHooksOf, 'Stop']] as const) {
+    const w = world(), group = (c: string): object => ({ hooks: [{ type: 'command', command: c }] });
+    write(fileOf(w), JSON.stringify({ hooks: { [event]: [...theirs, ...ours].map(group) } }));
+    const left = (): string[] => commandsOf(JSON.parse(read(fileOf(w)) ?? '') as CodexFile, event);
+    for (let i = 0; i < 2; i++) {
+      assert.equal(setup(w, ['--agent', agent], { GSD_BIN_DIR: w.bin }).rc, 0);
+      assert.deepEqual(left().slice(0, theirs.length), theirs, `${agent} ${event}`);
+      assert.equal(left().length, theirs.length + 1, 'ours once');
+    }
+    assert.equal(setup(w, ['--agent', agent, '--no-user-hook'], { GSD_BIN_DIR: w.bin }).rc, 0);
+    assert.deepEqual(left(), theirs, `${agent} ${event}, taken out`);
+  }
 });
 
 test('user hook: the bin path with a quote is skipped', () => {
