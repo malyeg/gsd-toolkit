@@ -55,6 +55,8 @@ export const PHASE_FILES: PhaseFile[] = [
   file('UI-APPROVAL', "the owner's yes to the built screens", 'ui-approve'),
   // the build and its checks
   file('PLAN', 'tasks, order, proofs', 'review execute verifier', false),
+  file('TDD-DEVIATIONS', 'why a test did not come first', 'review verifier', false),
+  file('MEMORY-RECALL', 'what an earlier phase knew (MemPalace)', 'plan', false),
   file('PLAN-OUTLINE', 'the list of plans while they are written', 'plan'),
   file('REVIEWS', 'what the other AI found in the plans', 'replan execute'),
   file('PLAN-LEDGER', 'how the findings of the plan reviews were answered', 'review replan'),
@@ -88,8 +90,8 @@ export const PHASE_FILES: PhaseFile[] = [
 
 /** `03-`, `02.1-`, `12A-`, with a project code before it on some projects */
 const NUMBER = /^(?:[A-Z][A-Z0-9]*-)?(\d+[A-Z]?(?:\.\d+)*)-/;
-/** a file of one plan: its number, and a short name of it between or not */
-const NUMBERED = /^\d[^/]*-(PLAN|SUMMARY|USER-SETUP)$/i;
+/** a file of one plan: its number, and a short name of it between or not; gsd-core keeps a copy of a plan while it tries it out */
+const NUMBERED = /^\d[^/]*-(PLAN(\.pre-bounce)?|SUMMARY|USER-SETUP)$/i;
 /** the number of one plan before a kind: `01-` of `03-01-REVIEW.md` */
 const PLAN_NUMBER = /^\d+[a-z]?-/;
 /** tails that code itself gives: the film's versions, and the copies gsd-core keeps of each round of its code fix */
@@ -108,7 +110,7 @@ export function strayFiles(names: readonly string[], own = ''): Stray[] {
   const mine = ownKinds(own).map((k) => k.toUpperCase());
   const known = new Set(PHASE_FILES.map((f) => f.kind.toUpperCase()));
   // the longest first: REVIEW-FIX-R3 belongs in REVIEW-FIX, not in REVIEW
-  const homes = PHASE_FILES.filter((f) => f.home).map((f) => f.kind).sort((a, b) => b.length - a.length);
+  const kinds = [...PHASE_FILES].sort((a, b) => b.kind.length - a.kind.length);
   const out: Stray[] = [];
   for (const name of [...names].sort()) {
     if (name.startsWith('.') || !/\.md$/i.test(name)) continue;
@@ -117,10 +119,10 @@ export function strayFiles(names: readonly string[], own = ''): Stray[] {
     const rest = num ? stem.slice(num[0].length) : stem;
     const up = rest.toUpperCase();
     // gsdt-flow-next reads every <P>-*UAT.md
-    if (known.has(up) || OWN_TAIL.test(rest) || (num && (NUMBERED.test(rest) || rest.endsWith('UAT'))) || mine.some((k) => startsAs(up, k))) continue;
+    if (known.has(up) || OWN_TAIL.test(rest) || (num && (NUMBERED.test(rest) || rest.endsWith('UAT'))) || mine.some((k) => startsAs(up, k) || startsAs(stem.toUpperCase(), k))) continue;
     const of = num ? up.replace(PLAN_NUMBER, '') : up;
-    const home = homes.find((k) => startsAs(of, k.toUpperCase()));
-    out.push({ name, home: home === undefined ? '' : `${num ? `${num[1]}-` : ''}${home}.md` });
+    const like = kinds.find((f) => startsAs(of, f.kind.toUpperCase()));
+    out.push({ name, home: like?.home ? `${num ? `${num[1]}-` : ''}${like.kind}.md` : '' });
   }
   return out;
 }
