@@ -2401,6 +2401,61 @@ it('a job that asks about a left finding and does not say which choice leaves it
   assert.doesNotMatch(two.out, /on your word|What holds now/, 'its answer took the old word off the list');
 });
 
+/** a report of the screens changes: the question that showed it holds no more */
+const reportMoves = (w: World): void => { const f = '.planning/phases/01-x/01-UI-REVIEW.md'; byHand(w, f, `${has(w, f)}\none line more\n`); };
+const mends = (w: World): string[] => w.calls().filter((c) => c.kind === 'mend').map((c) => c.ask);
+
+it('the screens: a report changed after "mend it after all": the mend runs all the same, once, also when the foreman was killed before it; the next question says what came of it', async (w) => {
+  const id = await askedScreens(w);
+  await w.run('answer', id, '3');
+  reportMoves(w);
+  w.ways({ mend: 'nothing!' });
+  const c = w.start('1', '--no-wait');
+  await until(() => existsSync(`${w.state()}/stands/${id}@over.json`));
+  c.kill('SIGKILL');
+  const n = commitsOf(w, AUDIT), r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(mends(w).length, 1, 'one mend');
+  assert.match(mends(w)[0] ?? '', /Mend UX-1 after all[\s\S]*there is no date column/);
+  assert.equal(commitsOf(w, AUDIT), n);
+  assert.match(r.out, /You said: "Mend UX-1 after all"\. The job changed nothing: all good[\s\S]*The screens of phase 1 are built and checked/);
+  assert.ok(!existsSync(`${w.wt}/${APPROVED}`));
+});
+
+it('the screens: a report changed after "mend it after all", and the mend fails: tried again up to the limit of today, then the owner is asked, and never for a yes', async (w) => {
+  await w.run('answer', await askedScreens(w), '3');
+  reportMoves(w);
+  w.ways({ mend: `${w.does('dies', 'process.exit(1)')}!` });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(mends(w).length, 3, r.out + r.err);
+  assert.match(r.out, /is stuck at ui-approve/);
+  assert.doesNotMatch(r.out, /Are they right\?/);
+});
+
+it('the screens: a report changed after "mend it after all": a newer "leave it" still wins, and no job mends', async (w) => {
+  await w.run('answer', await askedScreens(w), '3');
+  reportMoves(w);
+  w.ways({ mend: w.does('ask', asks(leave('UX-1', 'It costs a week. Really?'))) });
+  const r = await w.run('1', '--no-wait');
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  const two = await w.run('1', '--no-wait');
+  assert.equal(mends(w).length, 1, two.out + two.err);
+  assert.equal(ownersOf(w, AUDIT).length, 1);
+  assert.match(two.out, /Are they right\?[\s\S]*\d\. Mend UX-1 after all/);
+});
+
+it('one stop at the end: a report changed after "mend it after all": the mend comes first there too', async (w) => {
+  const { id } = await askedBoth(w, () => byHand(w, AUDIT, audit(DATE, 'accepted', 'owner: the owner (1-job-y): Leave it'))), jobs = realCalls(w);
+  await w.run('answer', id, '4');
+  reportMoves(w);
+  w.ways({ mend: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(w.calls().filter((c) => c.kind !== 'probe')[jobs]?.kind, 'mend');
+  assert.equal(mends(w).length, 1);
+  assert.match(r.out, /You said: "Mend UX-1 after all"\. The job changed nothing: all good[\s\S]*1\. Yes to both/);
+});
+
 it('one stop at the end: "mend it after all" is a choice there too: neither yes is written, and it is asked again without the old line', async (w) => {
   const { pd, out, id } = await askedBoth(w, () => byHand(w, AUDIT, audit(DATE, 'accepted', 'owner: the owner (1-job-y): Leave it')));
   assert.match(out, /1\. Yes to both[\s\S]*3\. Stop here[\s\S]*4\. Mend UX-1 after all/);

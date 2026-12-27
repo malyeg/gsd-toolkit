@@ -347,7 +347,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         closeSet(dir, look.id, 'another sheet was made since it was asked');
         continue;
       }
-      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: (look !== null && looked !== null && isNo(look, looked)) || refused !== '' || (both && wrong !== null), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
+      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: (look !== null && looked !== null && isNo(look, looked)) || refused !== '' || (both && wrong !== null) || (step === 'ui-approve' || (step === 'ui-agree' && built()) ? toMend().some((x) => x.by === undefined) : false), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
       const open = sets(dir).find((s) => (s.step.startsWith('job-') || s.of !== undefined) && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
       if (open !== undefined || d.do === 'wait') { // before "ready to finish": a late job may close its step and still ask
         if (!(await owner((open ?? faultSet ?? set) as QuestionSet))) return 3;
@@ -427,7 +427,7 @@ async function runPhase(o: RunAsk): Promise<number> {
           halt(`stopped by the owner before the ${step === 'approve' ? 'requirements' : 'screens'} were agreed: start again when you want to look`);
         }
         if (looked !== null) halt(`your yes to the ${step === 'approve' ? 'requirements' : 'screens'} could not be written down`); // recordYes has said why, or took it
-        if (!(await owner(look ?? (step === 'approve' ? askReqs(over) : askScreens(over))))) return 3;
+        if (!(await owner(look ?? (step === 'approve' ? askReqs(over) : askScreens(over, uiNewSinceYes(pd, p).length > 0 ? '' : unmended()))))) return 3;
         continue;
       }
       const last = recs.at(-1);
@@ -810,6 +810,14 @@ async function runPhase(o: RunAsk): Promise<number> {
   function leftLines(): string[] { return ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap(leftIn); }
   /** Not a yes to the screens and no "stop": own words, or "mend it after all". */
   function isNo(s: QuestionSet, a: Answer): boolean { return a.choice === 0 || s.questions[0]?.options[a.choice - 1]?.mends !== undefined; }
+  /** What the owner picked to be mended after all, still open, with no newer "leave it"; `by` = the last mending job that was done with it. The
+      question it was picked at may hold no more: another report changed. The pick holds. */
+  function toMend(): { x: Word; by: JobRecord | undefined }[] {
+    const words = wordsSaid();
+    return words.filter((x) => x.pick && standsOpen(x.f) && !words.some((y) => y.left && aboutOne(y.f, x.f) && y.a.at > x.a.at)).map((x) => ({ x, by: records().findLast((r) => r.kind === 'mend' && r.started > x.a.at && r.result === 'moved_on') }));
+  }
+  /** said with the next question about the screens: a mend of such a one that changed nothing */
+  function unmended(): string { return toMend().flatMap(({ x, by }) => (by === undefined || by.moved ? [] : [`You said: "${x.words}". The job changed nothing: ${by.said}`])).join('\n'); }
   /** the steps of the questions "another one too?" after an answer to this one */
   function moreOf(s: QuestionSet): string { return `job-more-${createHash('sha256').update(s.id).digest('hex').slice(0, 12)}-`; }
   function aboutOne(a: Finding, b: Finding): boolean { return a.file === b.file && a.key === b.key && a.text === b.text; }
@@ -826,7 +834,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (now.sheet === '') return false; // askScreens will say why, after the words
     const yes = q.options.find((o) => o.records === 'screens_agreed') as Ask['options'][number];
     const others = q.options.filter((o) => o !== yes).map((o) => `\n  - ${o.label}: ${o.effect}`).join('');
-    const text = `Two things are ready for your yes: the changed words of the screens, and the built screens.\n\n1. The changed words. ${q.text}${q.shows === undefined ? '' : `\n${q.shows}`}\nA yes to it means: ${yes.label}: ${yes.effect}${others === '' ? '' : `\nOther answers that were offered for it (say them in your words):${others}`}`;
+    const first = unmended(), text = `${first === '' ? '' : `${first}\n\n`}Two things are ready for your yes: the changed words of the screens, and the built screens.\n\n1. The changed words. ${q.text}${q.shows === undefined ? '' : `\n${q.shows}`}\nA yes to it means: ${yes.label}: ${yes.effect}${others === '' ? '' : `\nOther answers that were offered for it (say them in your words):${others}`}`;
     saveBoth(of, text, now);
     return true;
   }
