@@ -1,7 +1,7 @@
 # Roadmap
 
 What we want to do with the toolkit, in one place. This is the one plan with
-the state of every piece. Last checked: 2026-12-26.
+the state of every piece. Last checked: 2026-12-27.
 
 **Status** is one of: idea, designing, planned, running (a trial), building,
 built (not merged), merged (not released), released, waits for <number>.
@@ -16,18 +16,18 @@ This file is public: no names of other projects.
 |---|---|---|---|---|
 | | **Now** | | | |
 | 1 | The foreman runs one whole made-up phase, from the brief to the merge | test | running | [part 3](plan-foreman-part3.md) |
-| 2 | Scope rule for the design steps, and short retests | feature | built (not merged) | none needed; [note](#notes) |
-| 3 | Fewer screen checks opened again for nothing, and small settings | fix | built (not merged) | [part 3](plan-foreman-part3.md); [note](#notes) |
-| 4 | `gsdt-batch-report` finds batches in their own worktree | fix | built (not merged) | none needed; [note](#notes) |
+| 2 | Scope rule for the design steps, and short retests | feature | merged (not released) | none needed; [note](#notes) |
+| 3 | Fewer screen checks opened again for nothing, and small settings | fix | merged (not released) | [part 3](plan-foreman-part3.md); [note](#notes) |
+| 4 | `gsdt-batch-report` finds batches in their own worktree | fix | merged (not released) | none needed; [note](#notes) |
 | 5 | The foreman shows a plan's open faults | feature | merged (not released) | [part 3](plan-foreman-part3.md), C |
 | 6 | Two serious faults of the foreman | fix | waits for 1 | no plan yet; [note](#notes) |
 | | **Next** | | | |
-| 7 | Big phases, fewer tokens for each build, and guards against files that grow too big | feature | designing; first piece built (not merged) | [plan](plan-big-phases.md); [note](#notes) |
+| 7 | Big phases, fewer tokens for each build, and guards against files that grow too big | feature | designing; first piece merged (not released) | [plan](plan-big-phases.md); [note](#notes) |
 | 8 | Fewer needless questions from the foreman, always with fresh pictures | fix | planned | no plan yet; [what is open](plan-foreman-leave-it.md#open) |
 | 9 | Shorter plans for small phases | feature | waits for 2 | [small plan](plan-small-plan.md); [note](#notes) |
 | 10 | Our own planner on a real phase | test | waits for 7 | [plan](plan-planner-setting.md); [note](#notes) |
 | 11 | The foreman on a real project | test | waits for 6, 8 and the owner's yes | [plan](plan-foreman.md) |
-| 12 | No proof, no merge: the last parts | feature | planned; three wrong lines of the proof page mended (not merged) | [plan](plan-proof-before-merge.md) |
+| 12 | No proof, no merge: the last parts | feature | planned; three wrong lines of the proof page mended, merged (not released) | [plan](plan-proof-before-merge.md) |
 | | **Later** | | | |
 | 13 | Several phases at once, one list of questions | feature | idea | [the foreman's plan](plan-foreman.md), part 5 |
 | 14 | Learn from the owner's answers | feature | idea | [the foreman's plan](plan-foreman.md), part 4 |
