@@ -47,7 +47,9 @@ This file is public: no names of other projects.
   plan yet. One wish at the look at the screens (a date in a file's name) cost about
   $9 and 25 minutes of checks done again.
 - **1d. The foreman on a real project** (test): the last step. Waits for 1a, 1b and
-  the owner's yes. [Plan](plan-foreman.md).
+  the owner's yes. [Plan](plan-foreman.md). Open, for the owner: the
+  [plan of number 4](plan-proof-before-merge.md) says that the foreman may merge only
+  once number 4 is in. Does this step wait for it?
 
 ### 2. Big phases, fewer tokens, guards against big files
 
