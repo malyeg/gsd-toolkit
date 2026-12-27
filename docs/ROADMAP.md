@@ -15,15 +15,14 @@ This file is public: no names of other projects.
 | Nr | Work | Type | Status | Plan |
 |---|---|---|---|---|
 | | **Now** | | | |
-| 1 | The foreman runs one whole made-up phase, from the brief to the merge | test | running | [part 3](plan-foreman-part3.md) |
 | 2 | Scope rule for the design steps, and short retests | feature | built (not merged) | none needed; [note](#notes) |
 | 3 | Fewer screen checks opened again for nothing, and small settings | fix | built (not merged) | [part 3](plan-foreman-part3.md); [note](#notes) |
 | 4 | `gsdt-batch-report` finds batches in their own worktree | fix | built (not merged) | none needed; [note](#notes) |
 | 5 | The foreman shows a plan's open faults | feature | merged (not released) | [part 3](plan-foreman-part3.md), C |
-| 6 | Two serious faults of the foreman | fix | waits for 1 | no plan yet; [note](#notes) |
+| 6 | Three serious faults of the foreman | fix | building | [the list](plan-foreman-part3.md#faults-serious): 7, 8, 9; [note](#notes) |
 | | **Next** | | | |
 | 7 | Big phases, fewer tokens for each build, and guards against files that grow too big | feature | designing; first piece built (not merged) | [plan](plan-big-phases.md); [note](#notes) |
-| 8 | Fewer needless questions from the foreman, always with fresh pictures | fix | planned | no plan yet; [what is open](plan-foreman-leave-it.md#open) |
+| 8 | Fewer needless questions from the foreman, always with fresh pictures | fix | planned | [the list](plan-foreman-part3.md#faults-fewer-needless-questions-fresh-pictures); [what is open](plan-foreman-leave-it.md#open) |
 | 9 | Shorter plans for small phases | feature | waits for 2 | [small plan](plan-small-plan.md); [note](#notes) |
 | 10 | Our own planner on a real phase | test | waits for 7 | [plan](plan-planner-setting.md); [note](#notes) |
 | 11 | The foreman on a real project | test | waits for 6, 8 and the owner's yes | [plan](plan-foreman.md) |
@@ -41,6 +40,9 @@ This file is public: no names of other projects.
 
 Only for work whose plan does not say it yet.
 
+- **1, done.** Run 7, 2026-12-26: landed. One made-up phase from the brief to the
+  merge in 7 h 38 min, about $150, 18 questions:
+  [numbers and faults](plan-foreman-part3.md#the-first-whole-run-from-the-brief-to-the-landing-fake-project-2026-12-26).
 - **2.** A phase of 40 words got a kept bill form and a message box that nobody
   asked for, and most of the late serious findings were about them. Now each
   finding says whether the phase caused it; what it did not cause becomes a
@@ -55,7 +57,9 @@ Only for work whose plan does not say it yet.
   folder tests the old code in the run before the merge; the run on the joined
   code, before the push, is right. Not changed in code: that would break scripts
   that are right today.
-- **6.** Written after the run of number 1. Older faults:
+- **5.** Not seen in the whole run: a job took the mark "not ready to build" away
+  before the foreman could ask. Number 6 mends that.
+- **6.** Older faults:
   [part 2](plan-foreman-part2.md), at the end, and
   ["leave it"](plan-foreman-leave-it.md#open). Nobody has reviewed the last five
   mends of the first real run.
@@ -96,8 +100,8 @@ Only for work whose plan does not say it yet.
 - Checks that an agent really gets all of its instruction files: it can lose rules
   when a file is too long. The size of planning files went to number 7. Branch `task/guard-plan-1219` (local, not pushed).
 - The tech stack step in the foreman.
-- Measure real phases: where time, money and the owner's minutes go. Starts with
-  number 1; an earlier try is parked: [faster phases](plan-phase-speed.md),
+- Measure real phases: where time, money and the owner's minutes go. The first
+  numbers are those of number 1; an earlier try is parked: [faster phases](plan-phase-speed.md),
   change 5.
 
 ## Ideas
