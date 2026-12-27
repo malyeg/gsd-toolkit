@@ -229,26 +229,63 @@ switch for one group, and a second run writes a new file over the first. So:
 - What the last look leaves open in group 2 counts from F2001 on, in group 3 from F3001 on: a no of the owner has F201 and up.
 - The warning for a plan over the word limit comes once, at the end, for all groups, counted in the saved files.
 
-### 3. One file for each page of the UI-SPEC
+### 3. A long UI-SPEC, read by page heading
 
-One read gives about 100 KB at most, so a bigger spec can only be searched.
+One read gives about 100 KB at most, so a bigger spec can only be searched. 105
+different saved specs of real projects were counted (2026-12-27): 4,752 words in the
+middle, 25 of them over 8,000, the longest 26,344. **None has a page heading**:
+gsd-core writes a spec by topic (layout, color, words).
 
-| Way | Verdict |
-|---|---|
-| a. Really split files | breaks what reads the one file: gsd-core's ui-phase, plan, execute and ui-review steps, and our agreement hash, design review, guard, doctor and foreman |
-| **b. The spec stays the source; code cuts the page files** | **the pick**: gets old only when the spec changes, and any plan can name a page file |
-| c. Code cuts one sheet for each plan | also gets old when a plan changes, and code must guess the pages of a gsd-core plan |
+**What we do: words only.** No file is cut, no gate looks at it, nothing stops.
 
-- gsd-core writes the spec by topic (layout, color, words). So each page of the
-  layout first needs its own heading, `## Page: /path`. All else is shared.
-- Code writes `<P>-ui/shared.md` and one file for each page, word for word, with
-  the line numbers of the spec. No page headings: no cut, as today.
-- All parts together must equal the spec. A page of the layout with no heading,
-  or a plan that names a missing page file, stops before the build.
-- Line 1 holds the hash of the spec. Another hash: cut again, no AI.
-- A builder reads `shared.md` and its pages, and only those after a squeeze.
-- What it can miss: a rule for all pages that sits under one page. `shared.md`
-  ends with the list of the other pages, and the design review reads the whole.
+- The `ui-phase` step asks for one `## Page: /path` for each page of the layout, and
+  above them `## Shared` with all that holds for every page. `## UI Considerations`
+  keeps its own heading: gsd-core and our planner look for it by that name.
+- A spec over 8,000 words gets one size line. With page headings it says: read
+  Shared and your page by heading. Without: write them at the next `ui-phase`. An
+  agreed spec is never rewritten for this.
+- `gsdt-plan` asks the planner which pages each plan changes, only when the spec has page
+  headings. The plan then gets one line that names these headings. The whole spec stays
+  in the `<context>` of the plan.
+- With gsd-core's planner the `execute` step tells the builders to read by heading.
+
+**As built** (`specPages`, `phaseSizes` in `src/context.ts`; `withPages`, `renderPlans` in `src/planner.ts`):
+- The line in a plan names "`## Shared` and every other part that is no page", not Shared alone. So
+  a rule that stands under a heading of its own is not missed. It also says: before you change
+  something on another page, read its heading too.
+- The pages are a reading list, no rule. No check looks at them: a page with no heading is left out, and an
+  empty answer means no line. A finding about this list alone is answered as not real, for the check of the
+  answers looks at tasks. The form tells the planner so.
+- A spec with no page heading: the question, the form and the plans are the same as before, byte for byte.
+
+**Measured** on copies of two saved specs, with the headings put in by hand. Only whole parts were moved; a part
+that speaks of more than one page stayed in the shared part.
+
+| Words | Spec A (3 pages) | Spec B (9 pages) |
+|---|---|---|
+| whole | 19,521 | 16,635 |
+| shared | 8,290 | 7,725 |
+| shared + one page | 14,457, 13,145 and 8,490 (74%, 67%, 43%) | 8,138 to 9,589 (49% to 58%) |
+
+So a builder of one page saves a quarter to a little over half of it. The shared part alone is about 8,000 words. In spec A
+most of that is tables for all pages and records (decisions, what the design review changed, what differs
+from the sketch), which no builder of one page needs whole.
+
+**Parked: code that cuts the spec into page files.** It stands on the branch `task/big-phases-files` (c753405): a file for the
+shared part and one for each page, and each plan names its files. Four looks from outside each found new faults; in three of
+the last eight a builder reads old or missing rules without a word. Still open there:
+
+1. In a phase whose name ends in `-ui`, plain references to its own files count as missing page files.
+2. After a changed spec, a new gap plan with old page files passes the guard with `--gaps-only`.
+3. A merge conflict that is not solved under a page heading is cut as if it were text.
+4. A `## Page:` line in an HTML `<pre>` example is taken for a real heading.
+5. A page edit that was staged and then replaced by another draft is lost from git's index.
+6. A formatter that adds a blank line before headings makes the step come back for ever.
+7. A replan that only changes the pages of a plan is refused as "nothing changed".
+8. A project that ignores `*-ui/` gets the same step again for ever.
+
+Look at it again after the next real phase, if its spec comes with page headings: then we know whether the
+builders read by heading, and what is left to gain.
 
 ### 4. Two warnings of `gsdt-doctor`
 
@@ -280,7 +317,7 @@ only calls that name one file. They show the order, not a bill.
 | File | Who writes it | Who reads it (reads) | Limit | Over the limit |
 |---|---|---|---|---|
 | `PLAN` | the planner | each builder, reviewer, checker (5.7M) | words rule of step 1 | **stops** before the build |
-| `UI-SPEC` | AI, gsd-core's ui-phase | planner, builders, checkers (1.3M) | 64 KB | code cuts page files (step 3); no page headings: warns |
+| `UI-SPEC` | AI, gsd-core's ui-phase | planner, builders, checkers (1.3M) | 8,000 words, or 64 KB | warns: read it by page heading (step 3) |
 | `SPEC`, `CONTEXT`, `LAYOUT` | AI, with the owner | planner, builders, reviewers (1.3M, 0.3M, 0.4M) | 64 KB | warns |
 | `UI-LOOK` | our code makes the lines, an AI answers them | the look step, the checks (0.1M) | 64 KB | code moves the `ok` lines out |
 | `UI-CHECK`, `PROOF`, `UI-ROUNDS` | our code | the look step, the owner | 64 KB | code moves details out |
@@ -316,7 +353,7 @@ only calls that name one file. They show the order, not a bill.
   nothing is changed. No message tells an AI to shorten a file: it says what to
   move and where to.
 - Approval records and hashes: a file that the owner agreed (`UI-SPEC`, `SPEC`)
-  is never changed by a guard. The page files are copies.
+  is never changed by a guard.
 
 ### Cheap by itself
 
@@ -553,7 +590,7 @@ Then one phase of the made-up project with screens makes no extra file.
 | 2 | `checkPlan`, `src/commands/flow-next.ts` | the made-up plans above, and the 14 builds | no |
 | 3 | `src/commands/plan.ts`, `src/planner.ts`, `reviewsProblem` | the trial | no |
 | 4 | `renderPlans` | words of the same plan before and after | only for gsd-core's texts |
-| 5 | a small new file, the ui-phase step text, the check before the build | parts equal the spec; a missing page stops | no |
+| 5 | two step texts, `src/context.ts`, `renderPlans` | the words a builder reads, whole and by page (step 3) | no |
 | 6 | `src/commands/doctor.ts` | a worktree at 200,000 in a project at 300,000 | no |
 | 7 | nothing: ours is about 3,000 tokens at most; fewer squeezes is the gain | the trial counts the squeezes | perhaps, not checked |
 | 8 | `src/context.ts`, `src/commands/flow-next.ts`; then `src/ui.ts` | the saved files, see "The first small piece" | no |
@@ -563,8 +600,8 @@ Then one phase of the made-up project with screens makes no extra file.
 promises, 6 pages, a UI-SPEC over 100 KB, compact point 300,000. **100 promises are one run by themselves: start it with
 `gsdt-plan <N> --groups`, or give the phase 150 ids and more.** Some plans built by Sonnet and some by Opus, to compare.
 Five rules in the spec that are easy to miss. Good when every id is proven, no
-builder is squeezed, none of the five rules is missed, and a wrong id and a
-missing page file each stop it. Planning costs about $25 to $35 (3 to 4 groups,
+builder is squeezed, none of the five rules is missed, and a wrong id
+stops it. Planning costs about $25 to $35 (3 to 4 groups,
 from $8.32 for a small phase), plus reviews. The build is not priced yet.
 
 ## Not sure

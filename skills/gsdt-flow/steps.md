@@ -60,6 +60,8 @@ Run `gsdt-screens validate <N>`. Exit 1 keeps the review open. Ask a fresh revie
 
 Invoke/follow `gsd-ui-phase <N>`, following `note=` (DESIGN.md and the chosen sketch). Start it at once — never ask whether to run it. Before asking for agreement on a narrow-screen promise the sketch has not demonstrated, use the smallest browser prototype that tests it. Check the narrowest required viewport, the required enlarged text, and the longest realistic content. Record the measurements and any resulting spec change. Reconcile the specification with any design review before `ui-agree`. The spec holds what was asked: small and `next door` findings, and what you find yourself, follow points 4 and 5 of `gsdt-rules skill gsdt-design --part validate`.
 
+Have the spec written by page, and tell the helper that writes it so: one `## Page: /path` for each page of `pages:` in `<P>-LAYOUT.md`, with all that this page needs. Above them, under `## Shared`, all that holds for every page (style, sizes, colors, common words and parts); nothing of one page stands there. `## UI Considerations` keeps a heading of its own, for the planner looks for it by that name. Why: a long spec fills the memory of each helper, and a helper then reads only the shared parts and its page. Never rewrite a spec the user agreed only to give it these headings.
+
 ## `ui-agree`
 
 Resolve any plan deviation named in `note=` using the guidance below. Show the user the screens `<P>-UI-SPEC.md` describes, including what is on each page from top to bottom, the main button, and changes to the agreed design or chosen sketch. The spec you show already leaves out what nobody asked for. Name it in the same question, as one short list: each `next door` finding of medium or worse (older faults in access, data or the wrong person first) and each idea of your own. Say also what is new only because nothing smaller works (`new:`), and why. Recommend: leave it out, the screens as shown; the owner names the ones they want. None: no list. Only a yes to the screens as shown is recorded at once. For a wanted addition, first put it into the spec, set its finding to `accepted` with the owner's words, compare with the design review again and show the result. For a revised spec, show the changed behavior and evidence. If the owner already authorized that specific scope, cite their words. Otherwise **stop** and ask for agreement. Record the authorization with `gsdt-ui agree <N> --by "<who: their words>"`, then commit `<P>-UI-AGREED.md`.
@@ -88,6 +90,8 @@ Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked a
 ## `verifier` / `execute`
 
 Invoke `gsd-execute-phase <N>` in the phase worktree. With all plans complete, resume verification or the pending roadmap update. If a later fix invalidated the report, regenerate it against the current code. As each SUMMARY is written, run `gsd_run query uat.classify-coverage --summary <file>` and repair schema errors while the verification details are at hand.
+
+When `<P>-UI-SPEC.md` has `## Page:` headings, tell each builder to read it by heading: `## Shared`, every other part that is no page, and the pages its plan changes; before it changes something on another page, that heading first. A spec without them is read as before.
 
 ## `summary-coverage`
 

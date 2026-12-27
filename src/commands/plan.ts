@@ -9,13 +9,13 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, PLAN_OPEN, planOpen, run as sh, SCREENS_NO, screensNo, testCmd, wordCount, workflowFlag } from '../common.ts';
 import { layoutPagesOf } from '../accept.ts';
-import { planWordsMost } from '../context.ts';
+import { planWordsMost, specPages } from '../context.ts';
 import { coreVersion } from '../core.ts';
 import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, planProblems, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
+import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
 import type { Group, InGroups, Problem } from '../plan-groups.ts';
@@ -318,8 +318,9 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
     n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages, ...(job === null ? {} : { group: groupText(job.groups, job.at, job.parts) + (a.replan ? ALL_ANSWER : '') }), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd, agreed: agreed !== '',
     replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, ledger: has(`${rel}/${P}${LEDGER_SUFFIX}`) ? `${rel}/${P}${LEDGER_SUFFIX}` : '', findings, owner, said: a.said, data: prev } : null,
   });
+  const uiPages = specPages(text('UI-SPEC.md'));
   const meta: RenderMeta = {
-    P, dir, phaseTitle: title, core: `~/.${agent}/gsd-core`, tdd, security, context,
+    ...(uiPages.length > 0 ? { uiPages } : {}), P, dir, phaseTitle: title, core: `~/.${agent}/gsd-core`, tdd, security, context,
     agreedPackages: [readText(`${top}/.planning/STACK-CHOICE.md`), text('SPEC.md'), text('CONTEXT.md')].join('\n'),
     agreedScreens: agreed, ledger, ...(g === undefined ? {} : { group: g.nr }), ...oldLedger(g === undefined ? plansNow : Object.fromEntries(readdirSync(pd).filter((f) => PLAN_RE(P).test(f)).map((f) => [f, readText(`${pd}/${f}`)])), ledgerNow(`${pd}/${P}${LEDGER_SUFFIX}`)),
   };
@@ -726,7 +727,8 @@ async function plan(a: Args): Promise<number> {
       let seen: Seen | null = null;
       const named = new Set<string>();
       const turn = async (role: AiRun['role'], prompt: string, effort = ''): Promise<{ data: PlanData; run: AiRun }> => {
-        const r = await ask({ role, prompt, schema: prev === null ? PLAN_SCHEMA : CHANGE_SCHEMA, resume: session, seen, effort }); // a failed one goes on as 'fix', at the normal effort
+        const form = prev === null ? PLAN_SCHEMA : CHANGE_SCHEMA;
+        const r = await ask({ role, prompt, schema: inp.meta.uiPages === undefined ? form : withPages(form), resume: session, seen, effort }); // a failed one goes on as 'fix', at the normal effort
         seen = r.seen;
         if (r.run.session !== 'unknown') session = r.run.session;
         const d = arrange(r.data as PlanData).data;
