@@ -843,6 +843,7 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   must?: string[];
   /** the hash of the agreed UI-SPEC; '' or not given = no agreed screens */
   agreed?: string;
+  replan?: boolean;
   /** the findings that `before` belongs to; not given = all of `ask` (older ones changed the plan earlier) */
   fresh?: string[];
   /** the most words of a plan file (planWordsMost); `over`: the files that had more before this replan */
@@ -871,6 +872,8 @@ export function groupsAhead(top: string, pd: string, P: string, n: string): { gr
 }
 /** What to do when the phase does not fit one run. */
 export const PHASE_TOO_BIG = 'this phase is too big for one plan run: it has to be planned in groups (gsdt-plan <N> --groups)';
+/** At a replan, which cannot change to groups any more. */
+const PHASE_GREW = 'this phase is too big for one plan run: the owner moves a part of its requirements to a phase of its own (gsdt-start --insert <N> "<that part>") and plans each by itself';
 const HOLLOW = /^(tbd|todo|n\/?a|none|unknown|manual(ly)?|missing\b.*|\?|-)?\.?$/i;
 
 /** an `expect` that says nothing an assertion could look at */
@@ -932,7 +935,7 @@ export function planProblems(d: PlanData, c: PlanCtx): Problem[] {
   for (const s of d.shape ?? []) bad(s, nr);
   const own = d.plans.filter((p) => g === undefined || nr === 0 || home.plan(p.id) === nr);
   if (own.length === 0 && g?.nr !== 0) bad('there is no plan', nr);
-  if (own.length > MAX.plans && g?.nr !== 0) bad(`${own.length} plans: the most is ${MAX.plans}. Join small plans where the joined one keeps the other limits, and leave no id out. If that is not enough, ${g === undefined ? PHASE_TOO_BIG : `group ${g.nr} is too big for one run: it has to be split in GROUPS.md`}`, nr);
+  if (own.length > MAX.plans && g?.nr !== 0) bad(`${own.length} plans: the most is ${MAX.plans}. Join small plans where the joined one keeps the other limits, and leave no id out. If that is not enough, ${g === undefined ? (c.replan ? PHASE_GREW : PHASE_TOO_BIG) : `group ${g.nr} is too big for one run: it has to be split in GROUPS.md`}`, nr);
   const all = d.plans.flatMap((p) => p.tasks.map((t) => ({ p, t })));
   const taskIds = new Set<string>();
   const known = (id: string): boolean => all.some((x) => x.t.id === id);
@@ -1394,6 +1397,8 @@ export type ReviewRead = {
   findings: Finding[];
   /** the reviewers whose part cannot be read, or what else is missing */
   unread: string[];
+  /** in groups: the numbers of whole parts. The owner may have answered one; nobody has to */
+  parts?: string[];
 };
 
 const NOTHING = /^(?:there (?:are|were) )?no (?:(?:new|open|further|remaining|other) )?(?:findings?|concerns?|issues?|problems?)(?: (?:(?:was|were) )?(?:found|identified|raised|remain|remaining))?$/i;

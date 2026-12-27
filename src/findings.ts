@@ -116,8 +116,9 @@ export const shortSha = (top: string, whole: string): string => chomp(git(top, [
 /** The whole id of the commit that last touched a file ('' = none). */
 export const savedBy = (top: string, file: string): string => chomp(git(top, ['log', '-1', '--format=%H', '--', file]).stdout);
 
-/** Each finding with its answer, and what is wrong with the answers. `onBranch` = is this commit in the phase's history? */
-export function findingsCheck(kind: ReviewKind, findings: Finding[], sha: string, text: string, onBranch: (commit: string) => boolean): { answers: FindingAnswer[]; problems: string[] } {
+/** Each finding with its answer, and what is wrong with the answers. `onBranch` = is this commit in the phase's history?
+ *  `parts` = what else of the review may have an answer. */
+export function findingsCheck(kind: ReviewKind, findings: Finding[], sha: string, text: string, onBranch: (commit: string) => boolean, parts: string[] = []): { answers: FindingAnswer[]; problems: string[] } {
   const answers = findingsAnswers(kind, sha, text);
   const problems: string[] = [];
   for (const f of findings) {
@@ -134,7 +135,7 @@ export function findingsCheck(kind: ReviewKind, findings: Finding[], sha: string
       else if (off.length > 0) problems.push(`${kind} ${f.id}: commit ${off.join(', ')} is not on this branch`);
     }
   }
-  for (const id of new Set(answers.map((a) => a.id))) if (!findings.some((f) => f.id === id)) problems.push(`${kind} ${id} is answered, but the review has no such finding`);
+  for (const id of new Set(answers.map((a) => a.id))) if (!findings.some((f) => f.id === id) && !parts.includes(id)) problems.push(`${kind} ${id} is answered, but the review has no such finding`);
   return { answers, problems };
 }
 
@@ -188,6 +189,6 @@ export function unanswered(checkout: string, pd: string, P: string): string {
     const body = read(`${pd}/${P}-${file}`);
     if (body === '') return [];
     const r = kind === 'code' ? codeReviewRead(body) : groupReview(pd, P) === null ? reviewRead(body) : roundsRead(body);
-    return findingsCheck(kind, r.findings, savedBy(checkout, `${pd}/${P}-${file}`), text, onBranch).problems.map((x) => /^\S+ \S+/.exec(x)?.[0].replace(/:$/, '') ?? x);
+    return findingsCheck(kind, r.findings, savedBy(checkout, `${pd}/${P}-${file}`), text, onBranch, r.parts).problems.map((x) => /^\S+ \S+/.exec(x)?.[0].replace(/:$/, '') ?? x);
   }).filter((x, i, all) => all.indexOf(x) === i).join(', ');
 }

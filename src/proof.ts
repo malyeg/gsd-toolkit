@@ -329,7 +329,7 @@ export function phaseProof(o: ProofInput): PhaseProof {
       const one = file.status === 0 ? (kind === 'plan' ? planRead : codeReviewRead)(was) : null;
       if (one === null || one.unread.length > 0 || one.state === 'unread') unread.push(`${shortSha(checkout, c)}${one !== null && one.state === 'findings' ? ' (only partly)' : ''}`);
       // held to what the newest review is held to: "fixed" with no commit is no answer
-      if (one?.state === 'findings') old.push({ sha: c, findings: one.findings, check: findingsCheck(kind, one.findings, c, text, onBranch) });
+      if (one?.state === 'findings') old.push({ sha: c, findings: one.findings, check: findingsCheck(kind, one.findings, c, text, onBranch, one.parts) });
     }
     if (shas.length > 100) unread.push(`${shas.length - 100} older versions`);
     const answered = (v: (typeof old)[number], id: string): boolean => !v.check.problems.some((x) => x.startsWith(`${kind} ${id}:`) || x.startsWith(`${kind} ${id} `));
@@ -357,7 +357,7 @@ export function phaseProof(o: ProofInput): PhaseProof {
     const dirty = state.status !== 0 || state.stdout !== '';
     const whole = dirty ? '' : savedBy(checkout, full);
     const sha = whole === '' ? '' : shortSha(checkout, whole);
-    const c = findingsCheck(kind, r.findings, whole, text, onBranch);
+    const c = findingsCheck(kind, r.findings, whole, text, onBranch, r.parts);
     for (const x of r.findings) {
       const a = c.answers.find((y) => y.id === x.id);
       found.push({ kind, ...x, verdict: a?.verdict ?? 'no answer', words: a?.words ?? '' });
