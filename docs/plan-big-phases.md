@@ -184,19 +184,25 @@ switch for one group, and a second run writes a new file over the first. So:
 - **One reader** (`groupReview` in `src/group-review.ts`). For each group and the seams it says good, failed, missing or old, with what was found and what
   nobody can read. Before, four places read the text by themselves: `reviewsProblem` (for the flow and the guard), `reviewRead` (for the proof and the
   count of answers), the replan, and `reviewGroups`. Now all of them ask it. What it does not know for sure is missing.
-- **Failed:** the words of a failure anywhere in the round, however long it is. **A quote is none** ("nobody says what happens after `usage limit reached`").
-  It is a quote only when both are sure: the words stand inside a sentence of the review, and the reviewer did not end there (more of the review comes after
-  it, or the words are in quotes in a finding). A line that begins with such words, or has a program's words around it, is the failure. Not sure: failed.
+- **Only a phase whose `<P>-GROUPS.md` names plans has rounds.** Without it every review is read as before, whatever its headings say.
+- **Failed:** the words of a failure anywhere in the round, its consensus and the table after it too, however long it is. **A quote is none:** the words
+  stand in backticks or quotation marks inside a sentence. All else is failed: one round more costs little, a failed one that counts costs much.
 - **Nobody is sent back once a plan ran**, and only the summary of a plan of this phase says that. The proof still names a round that is missing.
 - **Old:** the plans of the round, or its entry in `<P>-GROUPS.md`, changed after it. Two things tell what it read. Its first line, `Plans read: <mark>`: the
   flow prints it for each round before the review, and the session copies it. The mark is a hash of the plans and the entry. When it is the mark of the plans as
   they are now, the round counts, also when it says word for word what the old one said. When it is the mark of an older state, each change since then is
   looked at. A round with no such line, or a wrong one: git tells, by content, not by dates. The round was made in the oldest commit from which on its text is the
   same. A wrong mark in a round that nobody committed yet is old, for nobody can tell. **A replan is told apart by its line** `### Round <n> — <commit>`, which `gsdt-plan` adds to
-  `<P>-PLAN-LEDGER.md` in the commit that changes the plans. A change without such a line is somebody's hand, committed or not. It holds after a rebase too.
+  `<P>-PLAN-LEDGER.md` in the commit that changes the plans. The line counts only when that commit holds the very review that stood there before the replan.
+  Any other change is somebody's hand, and so is what is not committed. So `gsdt-plan --replan` in groups wants the review in git first. It holds
+  after a rebase too, as long as git still has the old commit; in a new clone it has not, and the round is reviewed again.
 - A replan by gsd-core leaves no such line. So for a phase in groups the flow and the guard name `gsdt-plan --replan` in every project.
-- **A table of checked findings** hides nothing: one inside a round adds its rows to that round; one after the last round only repeats findings, or adds some.
-  A row that repeats a finding word for word goes to it.
+- **Nothing of a round is thrown away.** Code knows few things: a finding (a bullet or a heading with a severity, a row of a table with verdicts), a clear
+  "No findings.", a low risk, and a summary or strengths by their heading. When anything else stands there, the planner gets the whole round beside the findings, the
+  other words first. Nobody sorts them. A round is "nothing found" only when all of it is known. Nearly every round with findings says more than them, so
+  its planner reads all of it. A clean one (Summary, Strengths, "Concerns: none", Risk: LOW) stays clean.
+- **A table of checked findings** inside a round is a part of it. One before the first or after the last round: each row is a finding of its own,
+  placed by what it names. The same finding twice does no harm: the planner answers both.
 - Walked by these words with gsd-core's real lane and a fake codex: five rounds, one that failed and one that never
   started, both run again. Still not
   tried: a real session and a real reviewer.
@@ -210,11 +216,12 @@ switch for one group, and a second run writes a new file over the first. So:
   before what the program finds. What the owner turns down needs no group.
 - `named` (`src/plan-groups.ts`) reads which groups a text names. The number of the phase is no plan: "plan 02-01" of phase 02 is plan 01. "Task 2" alone
   names nothing, nor does a plan of another phase ("plan 05-02"). What can be read in two ways ("plans 02-03"), or is not there ("plan 9"), makes it unsure, and the owner is asked.
+  So does a number that cannot be read whole ("plan 2-03x"): it is never cut to one that can.
 - A later group is asked as well when one of its tasks uses something of a task whose files, names or action changed. A
   changed test alone is no reason. A name of one or two letters counts where it stands as code (`g2(…)`, or in code marks); in a plan that waits for the
   changed one two letters are enough as a word, and its links count too. That question is the program's own: it does not go into `<P>-FINDINGS.md`.
-- A part of the review that code cannot read goes to its group whole and not cut, never as "found nothing". It is looked for in each section of a round: a
-  finding or a "none" for one plan does not hide the words about the next one.
+- The whole text of a round goes to its group. That of the seams, or from outside the rounds, goes to the groups it names; it names none, or can be read in
+  two ways: the owner is asked, and sees the words that code does not know first.
 - **What a group breaks in a later one is mended by the later one, in its turn** (a renamed file). The checks of a group leave out what they find in the plans
   of a later one; that one is asked with these very words. The last check looks at all plans together, as before.
 - **Each problem has its group as data** (`planProblems`, `fileProblems`; `homesOf` in `src/plan-groups.ts` knows the group of a plan, a file, a promise, a page, a

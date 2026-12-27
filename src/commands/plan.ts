@@ -595,11 +595,11 @@ async function plan(a: Args): Promise<number> {
     const open = git(top, ['status', '--porcelain', '--untracked-files=no', '--', '.planning/ROADMAP.md', '.planning/STATE.md', '.planning/state.json', ...plansNow.map((f) => `${pl.rel(pd)}/${f}`)]).stdout;
     // untracked and ignored too: what is written by hand there must not be replaced or committed along
     const own = [GROUPS_SUFFIX, ...(a.replan ? [FINDINGS_SUFFIX, LEDGER_SUFFIX] : [])].map((x) => notInGit(top, `${pl.rel(pd)}/${P}${x}`)).join('');
-    const review = `${pl.rel(pd)}/${P}-REVIEWS.md`;
-    if (a.replan && planOpen(pd, P).length > 0 && notInGit(top, review) !== '') die(`${review} changed and is not committed: commit it first, else its answers take the place of those to the review before it`);
-    // the plans go into git without the answers, and the next replan cannot start; where git ignores the plans too, nothing is committed at all
-    const rounds = `${pl.rel(pd)}/${P}${LEDGER_SUFFIX}`, ignored = (f: string): boolean => git(top, ['check-ignore', '-q', '--', f]).status === 0;
-    if (a.replan && ignored(rounds) && plansNow.some((f) => !ignored(`${pl.rel(pd)}/${f}`))) die(`git ignores ${rounds}, and the answers to the review are written there: take the rule out of .gitignore, then run this again`);
+    const review = `${pl.rel(pd)}/${P}-REVIEWS.md`, ignored = (f: string): boolean => git(top, ['check-ignore', '-q', '--', f]).status === 0;
+    if (a.replan && (planOpen(pd, P).length > 0 || (inParts.length > 0 && !ignored(review))) && notInGit(top, review) !== '') die(`${review} changed and is not committed: commit it first, else its answers take the place of those to the review before it`);
+    // the plans go into git without the answers (or, in groups, without the review they answer), and the next replan cannot start; where git ignores the plans too, nothing is committed at all
+    const lost = [`${pl.rel(pd)}/${P}${LEDGER_SUFFIX}`, ...(inParts.length > 0 ? [review] : [])].find(ignored);
+    if (a.replan && lost !== undefined && plansNow.some((f) => !ignored(`${pl.rel(pd)}/${f}`))) die(`git ignores ${lost}, and the answers to the review are written ${lost === review ? 'for it' : 'there'}: take the rule out of .gitignore, then run this again`);
     if (open + own !== '') die(`uncommitted changes in files this command writes: commit them or put them back first\n${chomp(open + own)}`);
   }
 

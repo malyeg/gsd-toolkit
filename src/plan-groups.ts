@@ -210,7 +210,7 @@ function around(parts: (PlanData | null)[], at: number): { before: string; after
 
 /** the number of a phase, however it is written: 02.1 = 2.1, 12A = 12a */
 const bare = (x: string): string => x.toLowerCase().replace(/^0+(?=\d)/, '');
-const NR = String.raw`\d+[A-Za-z]?(?:[.-]\d+)*(?:-PLAN(?:\.md)?)?(?![\w])`, AND = String.raw`(?:\s*[,&/+]\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)`, TO = String.raw`(?:\s*(?:–|—|\.\.+)\s*|\s+(?:-|to|through|until)\s+)`;
+const NR = String.raw`\d+[A-Za-z]?(?:[.-]\d+)*(?:-PLAN(?:\.md)?)?(?!\w|[.-]\d)`, AND = String.raw`(?:\s*[,&/+]\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)`, TO = String.raw`(?:\s*(?:–|—|\.\.+)\s*|\s+(?:-|to|through|until)\s+)`;
 /**
  * The groups that a text names, by a group, a plan or a task. `sure` is false when a name in it is none of this phase, or
  * can be read in two ways ("plans 02-03"). The number of the phase itself names nothing: "plan 02-01" of phase 02 is plan 01.
@@ -218,7 +218,7 @@ const NR = String.raw`\d+[A-Za-z]?(?:[.-]\d+)*(?:-PLAN(?:\.md)?)?(?![\w])`, AND 
  */
 export function named(text: string, gs: Group[]): { nrs: number[]; sure: boolean } {
   const plans = gs.flatMap((g) => g.plans.map((f) => { const m = /^(.+?)-(\d+)(?:-.*)?-PLAN\.md$/.exec(f); return { nr: g.nr, phase: m?.[1] ?? '', plan: Number(m?.[2] ?? -1) }; }));
-  const mine = (x: string): boolean => plans.some((p) => bare(p.phase) === bare(x)), t = text.replace(/[`*"'“”]/g, ''), nrs = new Set<number>();
+  const mine = (x: string): boolean => plans.some((p) => bare(p.phase) === bare(x)), t = text.replace(/[`*"“”]/g, '').replace(/(?<=\w)['’]s\b/g, '').replace(/'/g, ''), nrs = new Set<number>();
   let sure = true;
   const add = (nr: number | undefined): void => { if (nr === undefined) sure = false; else nrs.add(nr); };
   const plan = (n: string): void => add(plans.find((p) => p.plan === Number(n))?.nr);
@@ -238,6 +238,8 @@ export function named(text: string, gs: Group[]): { nrs: number[]; sure: boolean
       else sure = false;
     }
   }
+  // a number that cannot be read whole ("plan 2-03x") is never cut to one that can
+  if (new RegExp(`\\b(?:group|plan|task)s?[\\s:#]*(?:${NR}(?:${AND}|${TO}))*(?!${NR})\\d`, 'i').test(t)) sure = false;
   // the name of a plan without the word before it: as the files have it, so that lines 2-3 of a file are none
   for (const m of t.matchAll(/(?<![\w.:-])(?<!\blines?\s+)(\d+[A-Za-z]?(?:\.\d+)*)-(\d{2,})(?!\d|-\d{4})/g)) if (plans.some((p) => p.phase.toLowerCase() === (m[1] as string).toLowerCase())) plan(m[2] as string);
   return { nrs: gs.map((g) => g.nr).filter((n) => nrs.has(n)), sure };

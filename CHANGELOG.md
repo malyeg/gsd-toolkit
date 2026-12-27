@@ -84,7 +84,7 @@ becomes its release notes.
   the plans are written when all are planned. A stop keeps the finished groups: the same command goes on. The plan review has a part for each group and
   one for where they meet, and counts only with all of them. A part that failed, or whose plans somebody changed by hand after it, does not count: the
   flow names it, and only that part is reviewed again. A replan by `gsdt-plan --replan` is no such change; the flow names it for such a phase in every
-  project. A replan asks only the groups it concerns; your no to a changed screen goes to each group
+  project. What a reviewer writes beside its findings goes to the planner too, whole. A replan asks only the groups it concerns; your no to a changed screen goes to each group
   that changes one. A finding about where the groups meet goes to every group whose plan, page or promise it names, and each of them answers it. Only where
   nobody can tell, `gsdt-plan` stops before Claude is asked and asks you in plain words; the answer is `--group F3=2`, or `--group F3=2,3`. A group that is not planned yet can still be split in the file. A smaller phase is planned as before.
 - **A plan with far more words than one builder can hold goes back to be split.** The limit is 8,000 at the default compact point of 300,000. Up to a

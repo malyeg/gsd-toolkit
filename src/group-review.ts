@@ -7,15 +7,13 @@ import { readFileSync } from 'node:fs';
 import { GAP_USAGE_LIMIT_RE, git, isPlan, lf, phaseFileNames, REVIEW_SIGNED_OUT, reviewHasLoginPrompt } from './common.ts'; // import cycle: call-time only
 import { GROUPS_SUFFIX, readGroups } from './plan-groups.ts';
 import type { Group } from './plan-groups.ts';
-import { checkedTables, flat, LEDGER_SUFFIX, saysNothing, severities } from './planner.ts'; // import cycle too: call-time only
+import { checkedTables, flat, LEDGER_SUFFIX, readable, reviewRead, saysNothing, severityLines } from './planner.ts'; // import cycle too: call-time only
 import type { Finding, ReviewRead } from './planner.ts';
 import { matchingSummaries } from './roadmap.ts';
 
-const ROUND = /^## (\S.*? Review \((group \d+|seams)\))[ \t]*$/i;
+const ROUND = /^## (\S.*? Review \((group \d+|seams)\))[ \t]*(?:\n|$)/i, ROUNDS = /^(?=## \S.*? Review \((?:group \d+|seams)\)[ \t]*$)/im;
 /** the first line under the heading of a round */
-const MARK = /^(## [^\n]*\n)\s*Plans read:[ \t]*`?([^\n`]*?)`?[ \t]*(?:\n|$)/i;
-/** Does this text hold a review by group? */
-export const byGroup = (text: string): boolean => lf(text).split('\n').some((l) => ROUND.test(l));
+const MARK = /^\s*Plans read:[ \t]*`?([^\n`]*?)`?[ \t]*(?:\n|$)/i;
 
 // ── the text ────────────────────────────────────────────────────────────────
 
@@ -25,97 +23,96 @@ export type RoundText = {
   part: string; head: string; text: string;
   /** which plans it read, as `gsdt-flow-next` printed it for its first line (`Plans read: …`); '' = it does not say */
   mark: string;
+  /** the text with the table of checked findings after it: what a failure is looked for in */
+  whole: string;
   findings: Finding[];
-  /** what was found, but not in a form that can be told apart: the reviewer's words, whole */
+  /** all of it once more, when it says more than its findings */
   dark: Finding[];
 };
 
 /** The parts of a review by group, in the order of the text. The findings are numbered through it, after them what is dark. */
 export function readRounds(text: string): RoundText[] {
-  const body = lf(text).replace(/^---\n[\s\S]*?\n---\n/, ''), parts: (Pick<RoundText, 'part' | 'head' | 'mark'> & { secs: string[] })[] = [{ part: '', head: '', mark: '', secs: [] }];
-  for (const s of body.split(/^(?=## )/m)) {
-    const m = ROUND.exec(s.split('\n')[0] as string);
-    if (m !== null) {
-      // our own line, no word of the reviewer: it is no part of the text
-      const own = MARK.exec(s);
-      parts.push({ part: (m[2] as string).toLowerCase(), head: m[1] as string, mark: /^[0-9a-f]{12}$/.exec(own?.[2] ?? '')?.[0] ?? '', secs: [own === null ? s : `${own[1]}\n${s.slice(own[0].length)}`] });
-    }
-    else parts.at(-1)?.secs.push(s);
-  }
-  // the table a session makes at the end when it checked the findings. It may be about all rounds, or about the last one only:
-  // so it takes the place of nothing, and a finding it repeats is not there twice
-  const last = parts.at(-1) as (typeof parts)[number], from = last.part === '' ? -1 : last.secs.findIndex((s, i) => i > 0 && /^## .*\bchecked\b/i.test(s) && checkedTables(s).length > 0);
-  const after = from < 0 ? '' : last.secs.splice(from).join('');
-  const out = parts.map((p) => ({ part: p.part, head: p.head, mark: p.mark, text: p.secs.join('').trimEnd(), ...(p.part === '' && !p.secs.some((s) => /^## .* Review\b/i.test(s)) ? { findings: severities(p.secs.join('')), dark: [] } : readRound(p.secs, p.head)) }));
-  if (after !== '') out.push({ part: '', head: 'the table of checked findings', mark: '', text: after, findings: addRows(out.flatMap((p) => p.findings), rowsOf(after)), dark: [] });
+  const out: RoundText[] = lf(text).replace(/^---\n[\s\S]*?\n---\n/, '').split(ROUNDS).map((s) => {
+    const [first, head, part] = ROUND.exec(s) ?? ['', 'the part before the first round', ''], said = s.slice(first.length), own = part === '' ? null : MARK.exec(said);
+    // the mark is our own line, no word of the reviewer
+    const words = said.slice(own?.[0].length ?? 0).trimEnd();
+    return { part: (part as string).toLowerCase(), head: head as string, text: words, mark: /^[0-9a-f]{12}$/.exec(own?.[1] ?? '')?.[0] ?? '', whole: words, findings: [], dark: [] };
+  });
+  // the table a session makes at the end when it checked the findings may be about all rounds, or about the last one only
+  const last = out.at(-1) as RoundText;
+  if (last.part !== '') last.text = last.text.replace(/^## [^\n]*\bchecked\b[^\n]*\n(?:(?!## )[^\n]*(?:\n|$))*/gim, (s) => {
+    if (rowsOf(s).length === 0) return s;
+    out.push({ part: '', head: 'the table of checked findings', text: s, mark: '', whole: s, findings: [], dark: [] });
+    return '';
+  }).trimEnd();
   let n = 0;
-  for (const p of out) for (const f of p.findings) f.id = `F${++n}`;
-  for (const p of out) for (const f of p.dark) f.id = `F${++n}`;
+  for (const p of out) Object.assign(p, told(p));
+  for (const f of [...out.flatMap((p) => p.findings), ...out.flatMap((p) => p.dark)]) f.id = `F${++n}`;
   return out;
 }
 
-const CONCERNS = /^(?:#{2,6}[ \t]+[^\n]*\b(?:findings?|concerns?|issues?|problems?)\b[^\n]*|\*\*[^*\n]{0,30}\b(?:findings?|concerns?|issues?|problems?)\b[^*\n]{0,15}\*\*:?[ \t]*)$/im;
-/** One round. It has a section for each plan: what cannot be read in one of them is not hidden by what can be read in another. */
-function readRound(secs: string[], head: string): { findings: Finding[]; dark: Finding[] } {
-  const found = secs.map((s) => ({ s, own: severities(s), rows: rowsOf(s), nothing: saysNothing(s) }));
-  const findings = found.flatMap((x) => x.own);
-  findings.push(...addRows(findings, found.flatMap((x) => x.rows)));
-  // a consensus is a summary of what stands above it
-  const quiet = (x: (typeof found)[number]): boolean => x.own.length === 0 && x.rows.length === 0 && !x.nothing, said = found.filter((x) => !/^## consensus/i.test(x.s));
-  // a heading of findings with words under it, and no finding among them
-  const odd = said.filter((x) => quiet(x) && x.s.split(new RegExp(CONCERNS.source, 'gim')).slice(1).some((t) => (t.split(/^#/m)[0] as string).trim() !== ''));
-  const dark = odd.length > 0 ? odd.map((x) => x.s) : said.every(quiet) && findings.length === 0 ? [secs.join('')] : [];
-  return { findings, dark: dark.map((t) => ({ id: '', severity: '', text: `(the reviewer's words in ${head}, nothing in them can be told apart) ${flat(t)}` })) };
-}
-type Row = { finding: string; text: string; severity: string };
-const rowsOf = (s: string): Row[] => checkedTables(s).flatMap((t) => t.rows.map((r) => ({
-  finding: r[t.head.findIndex((h) => /^(finding|concern)s?$/i.test(h))] ?? '', text: r.filter((x) => x !== '').join(' — '),
-  severity: /\b(BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)\b/i.exec(r[t.head.findIndex((h) => /severity/i.test(h))] ?? '')?.[1]?.toUpperCase() ?? '',
-})));
-/** A row that repeats a finding word for word goes to it; the others are findings of their own, given back. One row speaks for one finding. */
-function addRows(findings: Finding[], rows: Row[]): Finding[] {
-  const plain = (s: string): string => flat(s.replace(/[*_`]/g, '')).toLowerCase(), taken = new Set<Finding>();
-  return rows.flatMap((r) => {
-    const a = plain(r.finding), f = findings.find((x) => !taken.has(x) && [[a, plain(x.text)], [plain(x.text), a]].some(([p, q]) => (p as string).length >= 12 && (q as string).includes(p as string)));
-    if (f === undefined) return [{ id: '', severity: r.severity, text: r.text }];
-    taken.add(f);
-    f.text = `${f.text} (checked: ${r.text})`;
-    return [];
+/** the words of a heading that only names a part of a report. Any other heading says something */
+const NAMES = new Set('cross ai plan plans phase group groups where the meet review reviews overall agreed consensus summary strengths findings concerns issues problems suggestions risk risks assessment recommendation recommendations verdict low none checked against before replanning code revision conflicts and of for md'.split(' '));
+const names = (head: string): boolean => /^\S+ review$/i.test(head) || head.toLowerCase().split(/\W+/).every((w) => w === '' || /\d/.test(w) || NAMES.has(w));
+const LABEL = /^(?:[-+] )?((?:overall |agreed )?(?:summary|strengths?|findings?|concerns?|issues?|problems?|suggestions?|risks?(?: level| assessment)?))(?:\s*[:.—–]\s*|\s+-\s+|\s*$)(.*)$/i;
+/** lines of a program, not of the reviewer: gsd-core asks for the first, and puts in the second */
+const OURS = /^(?:-{3,}|READ-CHECK \S+: requirements=.*|> \[reviewed-without-[\w-]+\].*)$/;
+/**
+ * What a part says: its findings (the rows of a table with verdicts, the bullets and headings with a severity), and whether
+ * more stands there. Nobody sorts these other words: what is not a finding, a "none", a low risk, or a summary or the strengths
+ * by its heading is `more`, and then the planner gets the whole part (`dark`), these words first. So it does when a round never says "none".
+ */
+function told({ part, head: title, text: all }: RoundText): Pick<RoundText, 'findings' | 'dark'> {
+  const rows: Finding[] = [];
+  const text = all.replace(/<!-- gsd:[^\n]*?-->/g, '').replace(/(?:^[ \t]*\|[^\n]*(?:\n|$))+/gm, (t) => {
+    const its = rowsOf(t);
+    if (its.length === 0 || its.length !== t.trim().split('\n').length - 2) return t;
+    rows.push(...its);
+    return '\n';
   });
+  const ls = text.split('\n'), found = severityLines(ls), more: string[] = [];
+  let under = '', clear = false;
+  for (const [i, raw] of ls.entries()) {
+    const l = raw.replace(/[*_`]/g, '').trim();
+    if (l === '' || OURS.test(l) || found.some((f) => i >= f.at && i < f.end && f.text.length < 3000)) continue;
+    const head = /^#{1,6}\s+(.*)$/.exec(l)?.[1], [, name, after] = LABEL.exec(head ?? l) ?? [], said = after ?? head ?? l;
+    // a bold line, or a bold word with a colon, begins something new too
+    if (head !== undefined || name !== undefined || /^\s*\*\*[^*]+(?::\*\*|\*\*:|\*\*\s*$)/.test(raw)) under = (head ?? name ?? '').toLowerCase();
+    if (/^# /.test(l) && ls.slice(0, i).every((x) => x.trim() === '')) continue; // the title of the report
+    if (said === '' || (after === undefined && head !== undefined && names(head))) continue;
+    if (saysNothing(`# Findings\n${said}`)) {
+      clear ||= saysNothing(said) || /finding|concern|issue|problem/.test(under);
+      under = '';
+      continue;
+    }
+    const summary = /^(?:overall |agreed )?(?:summary|strengths?)$/.test(under), low = /risk/.test(under) && (/\blow$/.test(under) || /^low\b(?!\s*(?:to|or|[-–—/])\s*(?:medium|high))/i.test(said));
+    if ((head !== undefined && after === undefined) || !(summary || low)) more.push(l);
+  }
+  const findings = [...found.map((f) => ({ id: '', severity: f.severity, text: f.text })), ...rows];
+  return { findings, dark: more.length > 0 || (part !== '' && findings.length === 0 && !clear) ? [{ id: '', severity: '', text: flat(`${more.join('\n')} (this stands in ${title} and has no number of its own; the whole part: ${all})`) }] : [] };
 }
+const rowsOf = (s: string): Finding[] => (checkedTables(s).length > 0 ? readable(s) : []);
 
-/** The same as reviewRead gives it for any review: for who counts the findings and their answers. */
+/** reviewRead for a phase in groups: for who counts the findings and their answers. */
 export function roundsRead(text: string): ReviewRead {
-  const all = readRounds(text), findings = all.flatMap((p) => p.findings), unread = all.filter((p) => p.dark.length > 0).map((p) => p.head);
+  const all = readRounds(text), findings = all.flatMap((p) => p.findings), unread = all.filter((p) => p.dark.length > 0 && p.findings.length === 0).map((p) => p.head);
+  if (all.length === 1 && all[0]?.part === '') return reviewRead(text); // from before the groups
   return { state: findings.length > 0 ? 'findings' : unread.length > 0 ? 'unread' : 'nothing', findings, unread };
 }
 
-const BROKE = /failed or returned empty|returned empty content/i;
-const FINDING = /^\s*(?:(?:[-*]|\d+[.)])\s+|#{2,6}\s+(?:\d+[.)]\s*)?)[*_[(]*(?:BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)\b[\])*_]*\s*[:—–-]*\s*|^\s*\|(?=.*\b(?:BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)\b)/i;
-/**
- * Does the reviewer only speak of a failure here, in the words of one ("the page never says `usage limit reached`")? Only when
- * both are sure: the words stand inside a sentence of the review, and the reviewer did not end there. That is: something
- * that can be read as a review comes after them, or they stand in quotes in a finding. A line that begins with them, or that
- * has the words of a program around it, is the failure itself, wherever it stands.
- */
-function quotes(ls: string[], at: number, words: RegExp): boolean {
-  const l = ls[at] as string, finding = FINDING.exec(l), said = l.slice(finding?.[0].length ?? 0).replace(/^[\s>*+-]+/, ''), hits = [...said.matchAll(new RegExp(words.source, 'gi'))];
-  const rest = ls.slice(at + 1), more = rest.join('\n');
-  const goesOn = severities(more).length > 0 || saysNothing(more) || rest.some((x, i) => /^#{2,6} .*\b(?:summary|strengths?|concerns?|findings?|issues?|suggestions?|risks?|assessment|verdict|overall|review)\b/i.test(x) && rest.slice(i + 1).some((y) => y.trim() !== '' && !/^#/.test(y)));
-  return hits.length > 0 && hits.every((h) => {
-    const before = said.slice(0, h.index), after = said.slice(h.index + h[0].length);
-    if (finding !== null) return goesOn || (/(?:[`"“«]|(?:^|[\s(])['‘])[^`"“”«»]*$/.test(before) && /^[^`"“”«»]*?[`"”»'’]/.test(after));
-    return goesOn && (before.match(/[\p{L}\d]+/gu) ?? []).length >= 3 && !/\b(?:errors?|stderr|stdout|exit(?:ed)?|status|retry(?:ing)?|diagnosis|exception|traceback|failed|codex|claude|you.ve)\b|[{}]/i.test(before);
-  });
+const BROKE = /failed or returned empty|returned empty content/i, QUOTED = /`[^`]*`|"[^"]*"|“[^”]*”|«[^»]*»|(?<!\w)'[^']*'(?!\w)/g;
+/** The line without what it quotes. Only a sentence quotes: three words of its own, and no line of a program. */
+function unquoted(l: string): string {
+  const own = l.replace(QUOTED, ' ');
+  return (own.match(/[\p{L}\d]+/gu) ?? []).length < 3 || /[{}]|\berror:|\bstderr\b/i.test(own) ? l : own;
 }
-/** Why this round is no review ('' = it is one). The reviewer's words of a failure count wherever they stand, however long it is; only a quote of them is none. */
+/** Why this round is no review ('' = it is one). The words of a failure count wherever they stand, however long it is. */
 function failure(r: RoundText): string {
-  const [, ...ls] = (r.text.split(/^## consensus/im)[0] as string).split('\n');
-  // what stands under a line and a heading of its own is no longer the answer to this round
-  const lead = ls.join('\n').split(/^---[ \t]*\n\s*(?=## (?!(?:plan )?\d))/im)[0] as string;
+  // what stands under a line and a heading of its own, or in a consensus, is no longer the answer to this round
+  const lead = r.whole.split(/^(?:---[ \t]*\n\s*(?=## (?!(?:plan )?\d))|## consensus)/im)[0] as string;
   if (!lead.split('\n').some((l) => l.trim() !== '' && !/^#+ /.test(l) && !/^---\s*$/.test(l))) return 'is empty';
-  if (reviewHasLoginPrompt(ls.join('\n'))) return `— ${REVIEW_SIGNED_OUT}`;
-  const broke = (words: RegExp): boolean => ls.some((l, i) => words.test(l) && !quotes(ls, i, words));
+  if (reviewHasLoginPrompt(r.whole)) return `— ${REVIEW_SIGNED_OUT}`;
+  const broke = (words: RegExp): boolean => r.whole.split('\n').some((l) => words.test(unquoted(l)));
   return broke(GAP_USAGE_LIMIT_RE) ? '— usage limit hit' : broke(BROKE) ? '— reviewer failed' : '';
 }
 
@@ -195,7 +192,8 @@ export const roundMark = (pd: string, P: string, part: string): string => `Plans
  * of the plans with that mark is the one it read. Else git, by content: the round was made in the oldest commit from which on
  * its text is the same. From there on each change is looked at. A replan changes the plans too, and must not send anybody
  * back: gsdt-plan writes a line for each review it folds in (`### Round 1 — <commit>`) into <P>-PLAN-LEDGER.md, in the same
- * commit as the plans. A commit that changes plans and adds no such line is somebody's hand. So is what is not committed.
+ * commit as the plans. A commit that changes plans and adds no line with the commit of the review that stood there is
+ * somebody's hand. So is what is not committed.
  */
 function changedSince(pd: string, P: string): (r: RoundText) => boolean {
   const at = filesAt(pd), log = (...a: string[]): string[] => git(pd, ['log', '--topo-order', '--format=%H', ...a]).stdout.split('\n').filter(Boolean);
@@ -211,7 +209,11 @@ function changedSince(pd: string, P: string): (r: RoundText) => boolean {
     }
     return made;
   };
-  const rounds = (rev: string): number => at(rev, `${P}${LEDGER_SUFFIX}`).match(/^### Round \d+ — /gm)?.length ?? 0;
+  const folded = (rev: string): boolean => {
+    const its = `${P}-REVIEWS.md`, review = at(`${rev}^`, its);
+    const lines = (r: string): number => [...at(r, `${P}${LEDGER_SUFFIX}`).matchAll(/^### Round \d+ — ([0-9a-f]{7,40})$/gm)].filter((m) => at(m[1] as string, its) === review).length;
+    return review !== '' && lines(rev) > lines(`${rev}^`);
+  };
   return (r) => {
     const print = whatItReads(at, P, r.part);
     if (r.mark !== '' && markOf(print('')) === r.mark) return false;
@@ -220,9 +222,9 @@ function changedSince(pd: string, P: string): (r: RoundText) => boolean {
     if (made === '') return r.mark !== '' && (states ?? []).length > 0;
     if (!after.has(made)) after.set(made, plansIn(`${made}..HEAD`).reverse());
     let was = print(made);
-    for (const [rev, before] of [...(after.get(made) as string[]).map((c) => [c, `${c}^`] as const), ['', 'HEAD'] as const]) {
+    for (const rev of [...after.get(made) as string[], '']) {
       const now = print(rev);
-      if (now !== was && rounds(rev) <= rounds(before)) return true;
+      if (now !== was && (rev === '' || !folded(rev))) return true;
       was = now;
     }
     return false;

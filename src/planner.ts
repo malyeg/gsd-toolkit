@@ -13,7 +13,6 @@ import { chomp, eolOf, git, lf, PLAN_OPEN, SCREEN_CHANGES, toEol, wordCount } fr
 import { planWordsMost } from './context.ts';
 import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
-import { byGroup, roundsRead } from './group-review.ts'; // import cycle: call-time only
 import { GROUPS_SUFFIX, groupsFrom, homesOf, plannedGroups } from './plan-groups.ts';
 import type { InGroups, Problem } from './plan-groups.ts';
 import { normalizePath } from './spawn.ts';
@@ -1411,7 +1410,6 @@ export function saysNothing(body: string): boolean {
 
 /** A REVIEWS.md, read: its findings, numbered here (`F1` …), and each reviewer whose part cannot be read. */
 export function reviewRead(text: string): ReviewRead {
-  if (byGroup(text)) return roundsRead(text);
   const body = lf(text).replace(/^---\n[\s\S]*?\n---\n/, '');
   const sections = body.split(/^(?=## )/m).map((s) => ({ who: /^## ((?!plan\b)\S.*? Review)\b/i.exec(s)?.[1] ?? '', s }));
   const every = sections.reduce<{ who: string; s: string }[]>((out, p) => {
@@ -1447,7 +1445,7 @@ export const checkedTables = (body: string): ReturnType<typeof tables> =>
  * The findings of a review, numbered here (`F1` …) so that code can see each one answered: the rows of
  * the table where they were checked against the plans; else the bullets or headings that start with a severity.
  */
-function readable(body: string): Finding[] {
+export function readable(body: string): Finding[] {
   const sev = (s: string): string => /\b(BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)\b/i.exec(s)?.[1]?.toUpperCase() ?? '';
   const checked = checkedTables(body);
   if (checked.length > 0) {
@@ -1458,25 +1456,26 @@ function readable(body: string): Finding[] {
 
 /** The bullets and the headings that start with a severity, in the order of the text. A heading holds its own text; the
  *  bullets inside it count instead when there are two or more. */
-export function severities(body: string): Finding[] {
-  const ls = body.split('\n');
-  const bullets: { at: number; severity: string; text: string }[] = [];
+export const severities = (body: string): Finding[] => severityLines(body.split('\n')).map((f, i) => ({ id: `F${i + 1}`, severity: f.severity, text: f.text }));
+/** The same, with the lines each of them takes: from `at` up to `end`. */
+export function severityLines(ls: string[]): { at: number; end: number; severity: string; text: string }[] {
+  const bullets: ReturnType<typeof severityLines> = [];
   let on = false;
   for (const [at, l] of ls.entries()) {
     const m = /^\s*(?:[-*]|\d+\.)\s+[*_[(]*(BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)\b[\])*_]*\s*[:—–-]*\s*(.*)$/i.exec(l);
     const last = bullets[bullets.length - 1];
-    if (m) bullets.push({ at, severity: (m[1] as string).toUpperCase(), text: flat((m[2] as string).replace(/\*\*/g, '')) });
-    else if (on && last && /^\s+\S/.test(l)) last.text = flat(`${last.text} ${l}`);
+    if (m) bullets.push({ at, end: at + 1, severity: (m[1] as string).toUpperCase(), text: flat((m[2] as string).replace(/\*\*/g, '')) });
+    else if (on && last && /^\s+\S/.test(l)) Object.assign(last, { end: at + 1, text: flat(`${last.text} ${l}`) });
     on = m !== null || (on && /^\s+\S/.test(l));
   }
   const heads = headFindings(ls);
   const inside = (h: { at: number; end: number }) => bullets.filter((b) => b.at > h.at && b.at < h.end);
   const kept = heads.filter((h) => inside(h).length < 2);
   return [...kept, ...bullets.filter((b) => !kept.some((h) => b.at > h.at && b.at < h.end))]
-    .sort((x, y) => x.at - y.at).map((f, i) => ({ id: `F${i + 1}`, severity: f.severity, text: f.text }));
+    .sort((x, y) => x.at - y.at);
 }
 
-function headFindings(ls: string[]): { at: number; end: number; severity: string; text: string }[] {
+function headFindings(ls: string[]): ReturnType<typeof severityLines> {
   const out: { at: number; end: number; severity: string; depth: number; lines: string[] }[] = [];
   let on: (typeof out)[number] | null = null;
   for (const [at, l] of ls.entries()) {
