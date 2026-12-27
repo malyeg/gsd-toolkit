@@ -267,11 +267,11 @@ const THREE = '## 01-01\n\n- HIGH: no test for zero\n- LOW: a retry is missing\n
 type V = Record<string, unknown>;
 const verdict = (finding: string, more: V = {}): V => ({ finding, verdict: 'real', reason: `looked at ${finding}`, adds: false, changes: false, sure: true, ...more });
 /** a brave phase whose review has three findings, and a job that judges them as given: one question for each */
-function judged(w: World, verdicts: V[], level = brave): string {
+function judged(w: World, verdicts: V[], level = brave, more: Record<string, string> = {}): string {
   const pd = level(w);
   writeFileSync(`${w.root}/bin/review.md`, THREE);
   const qs = ['F1', 'F2', 'F3'].map((id, i) => ({ text: `What about ${id}?`, findings: [id], recommended: ((verdicts[i]?.verdict === 'wrong' || verdicts[i]?.adds === true) ? 2 : 1), options: [{ label: 'Mend it', effect: `the plan handles ${id}` }, { label: 'Leave it', effect: `${id} stays`, leaves_out: [id] }] }));
-  w.ways({ prepare: w.does('judge', `out={result:'question',said:'judged',questions:${JSON.stringify(qs)},verdicts:${JSON.stringify(verdicts)}}`) });
+  w.ways({ prepare: w.does('judge', `out={result:'question',said:'judged',questions:${JSON.stringify(qs)},verdicts:${JSON.stringify(verdicts)}}`), ...more });
   return pd;
 }
 const askOf = (w: World, kind: string): string => w.calls().find((c) => c.kind === kind)?.ask ?? '';
@@ -356,6 +356,55 @@ it('planner = gsdt, brave: words of the owner that name no finding take no flag 
   assert.deepEqual([flag('F1'), flag('F2'), flag('F3')], ['--foreman', '--foreman-wrong', '--foreman-later'], a.join(' '));
   assert.ok(!a.includes('--owner') && !a.includes('--decline'), a.join(' '));
   assert.equal(a[a.indexOf('--said') + 1], 'retry with a shorter plan', a.join(' '));
+});
+
+const appliedNow = (w: World): string[] => (existsSync(`${w.state()}/applied`) ? readdirSync(`${w.state()}/applied`) : []);
+const migration = (w: World): void => {
+  mkdirSync(`${w.wt}/db/migrations`, { recursive: true });
+  writeFileSync(`${w.wt}/db/migrations/1.js`, 'x');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'a migration by hand');
+};
+
+it('careful after a decision, the answers already there: no plan has them, so all findings are asked and no planner hears them', async (w) => {
+  const pd = judged(w, ROUTINE, brave, { replan: 'nothing!' });
+  const one = await w.run('1', '--no-wait');
+  assert.match(one.out, /stuck at replan/, one.out + one.err);
+  assert.deepEqual(appliedNow(w), [], 'a replan that changed nothing applied nothing');
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
+  migration(w);
+  judged(w, ROUTINE, () => pd);
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.equal(allIds(two.out).length, 3, two.out);
+});
+
+for (const shut of ['closed', 'decided']) it(`careful between the questions and the replan, killed where ${shut}/ is written: the next start still asks about every finding`, async (w) => {
+  const pd = judged(w, [verdict('F1', { sure: false }), verdict('F2'), verdict('F3')]);
+  const one = await w.run('1', '--no-wait');
+  assert.equal(allIds(one.out).length, 1, one.out + one.err);
+  migration(w);
+  judged(w, [verdict('F1'), verdict('F2'), verdict('F3')], () => pd);
+  mkdirSync(`${w.state()}/${shut}`, { recursive: true });
+  chmodSync(`${w.state()}/${shut}`, 0o500);
+  const cut = await w.run('1', '--no-wait');
+  chmodSync(`${w.state()}/${shut}`, 0o700);
+  assert.notEqual(cut.rc, 0, cut.out);
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.equal(allIds(two.out).length, 3, two.out);
+});
+
+it('the points count as applied only once a replan ran with them, also when the foreman is cut off at either side of that note', async (w) => {
+  judged(w, ROUTINE);
+  assert.equal((await w.run('1', '--no-wait')).rc, 0);
+  const [note] = appliedNow(w), jobs = `${w.state()}/jobs`, record = `${jobs}/${readdirSync(jobs).find((j) => j.endsWith('-replan'))}/record.json`;
+  assert.ok(note);
+  for (const gone of [[record], [record, `${w.state()}/applied/${note}`]]) {
+    for (const f of gone) rmSync(f);
+    await w.run('1', '--no-wait');
+    assert.deepEqual(appliedNow(w), [note]);
+  }
 });
 
 /** a brave phase that the foreman planned and built with its three settled findings, then did every late step: only the finish is open */
