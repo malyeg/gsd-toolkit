@@ -976,7 +976,7 @@ async function plan(a: Args): Promise<number> {
       const kept = a.replan ? keptParts(top, pd, P, groups, whole.basis) : groups.map(() => ({ part: null, was: null }));
       const given = a.replan ? roundFindings(top, pd, P) : null;
       const forGroup = (fs: Finding[] | undefined, i: number): Finding[] => (fs ?? []).filter((f) => given?.to.get(f.id)?.includes(i + 1));
-      const now = hashOf(JSON.stringify([whole.basis, a.replan ? [was, a.owner, given?.open] : 'plan']));
+      const now = hashOf(JSON.stringify([whole.basis, a.replan ? [was, a.owner, given?.open, ...(a.said.length > 0 ? [a.said] : [])] : 'plan']));
       const key = (i: number): string => hashOf(JSON.stringify([now, groups.slice(0, i + 1)]));
       let parts: (PlanData | null)[] = kept.map((k) => k.part), done: Done[] = [];
       const said = (): string => (a.dry ? '' : `${P}${GROUPS_SUFFIX} stays; ${done.length === 0 ? 'no group is planned yet' : `kept: group ${done.map((_d, i) => i + 1).join(', ')} of ${of}`}`);

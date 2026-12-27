@@ -3202,6 +3202,15 @@ test('gsdt-plan --replan in groups: a stop in the middle keeps the group that is
   assert.match(now('02-PLAN-LEDGER.md'), /## 02-02-PLAN\.md[\s\S]*zero is tested[\s\S]*## 02-03-PLAN\.md[\s\S]*ten is tested/);
 });
 
+test('gsdt-plan --replan in groups: a run resumed with new --said plans the finished groups again, so that they hear it', () => {
+  const w = reviewedGroups({ ...allGood, 'group 2': '- **HIGH**: zero is not tested', 'group 3': '- **HIGH**: ten is not tested' });
+  const fix = (finding: string, k: number, x: string): Any => ({ out: rev({ answers: [{ finding, real: true, how: `${x} is tested`, task: `${k}.1` }], changes: [{ task: `${k}.1`, edits: [], done: [`${x} stays ${x}`] }] }) });
+  assert.equal(w.run(['2', '--replan'], [fix('F1', 2, 'zero')], LATER).rc, 1);
+  const q = w.run(['2', '--replan', '--said', 'keep it short'], [fix('F1', 2, 'zero'), fix('F2', 3, 'ten')], LATER);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.match(q.calls[0].stdin, /You plan group 2 only[\s\S]*"keep it short"/);
+});
+
 test('a plan of a group that proves no requirement is one the real gsd-core can read', { skip: gsdCli() === null ? 'no gsd-core here' : false }, () => {
   const dir = path.join(tmp(), 'r'), pd = path.join(dir, '.planning/phases/02-discounts');
   for (const [f, t] of Object.entries({ ...FILES, '.planning/ROADMAP.md': ROADMAP, '.planning/STATE.md': '# State\n', '.planning/config.json': '{}' })) write(path.join(dir, f), t);

@@ -434,6 +434,21 @@ it('a replan that only asked a question applied nothing', async (w) => {
   assert.deepEqual(appliedNow(w), []);
 });
 
+it('planner = gsdt, brave: words that name no finding go by themselves also when a finding was asked', async (w) => {
+  w.conf('planner = gsdt');
+  judged(w, [verdict('F1', { sure: false }), verdict('F2'), verdict('F3')]);
+  await w.run('1', '--no-wait');
+  const [asked] = [...(await w.run('questions')).out.matchAll(/gsdt-foreman answer (\S+)/g)].map((m) => m[1] as string);
+  await w.run('answer', asked as string, '1');
+  const one = await w.run('1', '--no-wait');
+  assert.match(one.out, /stuck at replan/, one.out + one.err);
+  await w.run('answer', /gsdt-foreman answer (1-stuck\S+)/.exec(one.out)?.[1] ?? '', 'retry with a shorter plan');
+  await w.run('1', '--no-wait');
+  const a = replanArgs(w);
+  assert.equal(a[a.findIndex((x) => x.startsWith('F1: ')) - 1], '--owner', a.join(' '));
+  assert.equal(a[a.indexOf('--said') + 1], 'retry with a shorter plan', a.join(' '));
+});
+
 /** a brave phase that the foreman planned and built with its three settled findings, then did every late step: only the finish is open */
 async function settledAndBuilt(w: World): Promise<string> {
   const pd = judged(w, ROUTINE), main = `${w.root}/main`, put = (f: string, t: string): void => writeFileSync(`${pd}/${f}`, t);
