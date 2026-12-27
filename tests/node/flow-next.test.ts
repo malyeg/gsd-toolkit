@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { uiCodeState } from '../../src/ui.ts';
+import { domainHash } from '../../src/domain.ts';
 import {
   PKG, count, env, git, gitAt, gsdt, lf, lines, read, run, tmp, touch, vals, write,
 } from './g1-helpers.ts';
@@ -990,4 +991,79 @@ test('a file of the phase that is too big: one line on stderr, once for each siz
   assert.equal(plans.length, 1, plans.join('\n'));
   assert.match(plans[0]!, /2 plans are over 8,000 words.*300,000.*: 03-01 \(9,000\), 03-02 \(9,000\)/);
   assert.deepEqual(lines(run()), []);
+});
+
+test('ui-pages: a UI-SPEC with page headings has its page files before the build; one with none changes nothing', () => {
+  const D = tmp('pages');
+  const pd = path.join(D, '.planning', 'phases', '05-shop'), spec = path.join(pd, '05-UI-SPEC.md');
+  mkdirSync(pd, { recursive: true });
+  git(D, 'init', '-q', '-b', 'develop');
+  write(path.join(D, '.gsd.conf'), 'ui_gates = off\nflow = strict\n');
+  write(path.join(pd, '05-CONTEXT.md'), 'c\n');
+  write(path.join(D, '.planning', 'config.json'), '{"workflow":{"tdd_mode":true}}\n');
+  write(path.join(pd, '05-LAYOUT.md'), 'pages: /a, /b\n');
+  write(spec, '# s\n## Color\nred\n');
+  gcommitIn(D, '2026-01-01T00:00:00Z');
+  git(D, 'checkout', '-q', '-b', 'phase-5-shop');
+
+  const next = (): string => { const r = nx('5', D); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+  const guard = (): Run => gsdt('worktree-guard', ['--command', 'gsd-execute-phase', '--args', '5', '--repo', D]);
+  const agree = (): void => write(path.join(pd, '05-UI-AGREED.md'), `spec: ${domainHash(readFileSync(spec, 'utf8'))}\nby: o\n`);
+  assert.match(next(), /^step=ui-agree$/m);
+  agree();
+  const plain = next();
+  assert.match(plain, /^step=plan$/m);
+
+  write(spec, '# s\n## Page: /a\none\n## Color\nred\n');
+  rm(path.join(pd, '05-UI-AGREED.md'));
+  let o = next();
+  assert.match(o, /^step=ui-pages$/m);
+  assert.match(o, /^note=05-LAYOUT\.md names \/b under pages:.*"## Page: \/b" heading/m);
+  assert.doesNotMatch(o, /^(run|stop)=/m);
+  agree();
+  assert.match(next(), /^stop=.*the user agreed these words.*gsdt-ui agree 5/m, 'an agreed spec: the owner is asked');
+  rm(path.join(pd, '05-UI-AGREED.md'));
+
+  write(spec, '# s\n## Page: /a\none\n## Page: /b\ntwo\n## Color\nred\n');
+  o = next();
+  assert.match(o, /^step=ui-pages$/m, 'the files before the yes');
+  agree();
+  o = next();
+  assert.match(o, /^run=gsdt-ui pages 5$/m);
+  assert.match(o, /^then=commit \.planning\/phases\/05-shop\/05-ui$/m);
+  assert.equal(gsdt('ui', ['pages', '5', '--repo', D]).status, 0);
+  assert.equal(next(), plain, 'the files are there: as a spec with no heading');
+
+  write(path.join(pd, '05-01-PLAN.md'), 'read 05-ui/page-c.md\n');
+  assert.match(next(), /^step=review$/m, 'a plan is not stopped before the review and the replan, which can mend it');
+  gcommitIn(D, '2026-01-02T00:00:00Z');
+  let g = guard();
+  assert.equal(g.status, 2, g.stderr);
+  write(path.join(pd, '05-REVIEWS.md'), '## Codex Review\nfine\n');
+  gcommitIn(D, '2026-01-03T00:00:00Z');
+  write(path.join(pd, '05-01-PLAN.md'), 'read 05-ui/page-c.md again\n');
+  gcommitIn(D, '2026-01-04T00:00:00Z');
+  g = guard();
+  assert.equal(g.status, 2);
+  assert.match(g.stderr, /05-ui\/page-c\.md/, 'the guard holds the same rule');
+  o = next();
+  assert.match(o, /^step=ui-pages$/m, 'before the build');
+  assert.match(o, /^note=05-01-PLAN\.md names 05-ui\/page-c\.md, which is not a file/m);
+
+  write(path.join(pd, '05-01-PLAN.md'), 'read 05-ui/page-b.md\n');
+  gcommitIn(D, '2026-01-05T00:00:00Z');
+  g = guard();
+  assert.equal(g.status, 0, g.stderr);
+  write(spec, `${readFileSync(spec, 'utf8')}more\n`);
+  agree();
+  assert.match(next(), /^step=ui-pages$/m);
+  assert.equal(guard().status, 2);
+
+  // the build has begun: never stopped, and old copies are named
+  write(path.join(pd, '05-02-PLAN.md'), 'read 05-ui/page-c.md\n');
+  write(path.join(pd, '05-01-SUMMARY.md'), 's\n');
+  o = next();
+  assert.match(o, /^step=execute$/m);
+  assert.match(o, /^note=.*05-ui\/ are older than 05-UI-SPEC\.md: run gsdt-ui pages 5 and commit/m);
+  assert.equal(guard().status, 0);
 });

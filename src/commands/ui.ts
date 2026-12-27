@@ -2,7 +2,7 @@
 // (port of the bash bin/gsdt-ui; the help text is the header comment of
 // bin/gsdt-ui, read at run time like the bash `usage` did).
 //
-// Subcommands: design, layout, screens, agree, check, look, approve, sheet, shots, status, walk.
+// Subcommands: design, layout, screens, agree, pages, check, look, approve, sheet, shots, status, walk.
 // `check` runs the browser runner as a child process (GSD_UI_RUNNER, else
 // `node src/launch.mjs ui-check job.tsv`) and publishes its run folder only
 // when the run finished — see the invariant in AGENTS.md: a check that could
@@ -16,7 +16,7 @@
 import { cellsOf, inspectReview, openRow, ownersWord, plansWait, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
-import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
 import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, isPlan, lf, SCREENS_NO } from '../common.ts';
@@ -68,7 +68,9 @@ import {
   DESIGN_NO, DESIGN_NO_LIMIT, designNoHalf, designNoRounds, uiNoText,
 } from '../ui.ts';
 import type { LookState, TaskDef } from '../ui.ts';
-import { splitLook } from '../look-split.ts';
+import { held, splitLook } from '../look-split.ts';
+import { cutSpec, isCut, joinCut, oldCuts } from '../ui-pages.ts';
+import type { CutFile } from '../ui-pages.ts';
 import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
 import { preserveApproval, saveGallery } from '../gallery.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
@@ -81,7 +83,7 @@ class Quit extends Error {
   }
 }
 
-const SUBS = 'design, layout, screens, agree, check, look, repair, approve, sheet, shots, status, walk';
+const SUBS = 'design, layout, screens, agree, pages, check, look, repair, approve, sheet, shots, status, walk';
 const out = (s: string): void => void process.stdout.write(s);
 const err = (s: string): void => void process.stderr.write(s);
 const echo = (s: string): void => out(`${s}\n`);
@@ -300,6 +302,7 @@ function run(argv: string[]): number {
     case 'layout':
     case 'screens':
     case 'agree':
+    case 'pages':
     case 'check':
     case 'look':
     case 'repair':
@@ -667,6 +670,9 @@ function run(argv: string[]): number {
       return 0;
     }
 
+    case 'pages':
+      return doPages();
+
     case 'status': {
       const UA = uiAgree(repoDir, PD, P);
       out(`ui_gates    ${uiGates(repoDir)}\n`);
@@ -968,6 +974,46 @@ function run(argv: string[]): number {
     if (!agreed.includes(`${P}-SPEC.md`)) agreed.push('the phase in ROADMAP.md');
     echo(`  Keep what was agreed in ${agreed.join(', ')}: read its lines about what you touch first, and try them again after the fix; a test that has to change to pass is a warning (gsdt-rules step ui-look).`);
     echo('  No new behavior, message or paragraph beyond the finding. Then: gsdt-ui check, look, and retest each fix.');
+    return 0;
+  }
+
+  /** <P>-ui/: the copies of the spec's lines, one file for each page (src/ui-pages.ts). All of them or nothing. */
+  function doPages(): number {
+    if (!isFile(SPEC_MD)) die(`no ${rel(SPEC_MD)}: run /gsd-ui-phase ${N} first`);
+    const spec = readFileSync(SPEC_MD, 'utf8');
+    const cut = cutSpec(spec, P);
+    const dir = `${PD}/${P}-ui`;
+    if (cut === null) {
+      echo(`• ${rel(SPEC_MD)} has no "## Page: /path" heading: nothing to cut, it is read whole`);
+      if (isDir(dir)) echo(`  ${rel(dir)}/ is from an older version of it: nothing reads it now`);
+      return 0;
+    }
+    if (!Buffer.from(joinCut(cut.files) ?? '', 'utf8').equals(readFileSync(SPEC_MD))) die(`the parts of ${rel(SPEC_MD)} do not add up to it (is it UTF-8 text?): nothing is written`);
+    for (const x of [dir, ...cut.files.map((f) => `${dir}/${f.name}`)]) {
+      if (lstatSync(x, { throwIfNoEntry: false })?.isSymbolicLink()) die(`${rel(x)} is a symbolic link: nothing is written`);
+      if (gitIgnored(repoDir, x)) die(`${rel(x)} is git-ignored: it would be lost with the worktree`);
+    }
+    const write: CutFile[] = [], mine: string[] = [], over: string[] = [];
+    for (const f of cut.files) {
+      const file = `${dir}/${f.name}`;
+      const old = isFile(file) ? readFileSync(file, 'utf8') : null;
+      if (old !== null && lf(old) === lf(f.text)) continue;
+      write.push(f);
+      // not as any cut wrote it: a person, or a merge. In a conflict both sides stand in a commit.
+      if (old === null || isCut(old) || chomp(git(repoDir, ['ls-files', '-u', '--', file]).stdout) !== '') continue;
+      (held(file) ? over : mine).push(rel(file));
+    }
+    if (mine.length > 0) die(`${mine.join(', ')}: changed by hand and not committed, so nothing is written. Put what is new into ${rel(SPEC_MD)}, then delete the file (or commit it) and run this again`);
+    const gone = oldCuts(dir, cut);
+    if (write.length === 0 && gone.length === 0) {
+      echo(`• ${rel(dir)}/ is as the spec says`);
+      return 0;
+    }
+    mkdirSync(dir, { recursive: true });
+    for (const f of write) putWhole(`${dir}/${f.name}`, f.text);
+    for (const n of gone) rmSync(`${dir}/${n}`);
+    for (const x of over) err(`⚠ ${x} had been changed: it is cut from the spec again. The committed version stays in git (git log -p -- ${x})\n`);
+    echo(`✔ ${rel(dir)}/${cut.files.map((f) => f.name).join(', ')} — cut from ${rel(SPEC_MD)}, word for word${gone.length > 0 ? `; removed ${gone.join(', ')} (no such page now)` : ''}. Commit them`);
     return 0;
   }
 

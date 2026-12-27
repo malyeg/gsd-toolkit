@@ -1447,6 +1447,16 @@ describe('the layout step takes its user from the personas: one wording in the r
   });
 });
 
+describe('one file for each page of the UI-SPEC: the flow skill asks a new spec for page headings', () => {
+  it('ui-phase names the heading and the command, never for an agreed spec; ui-pages has its row', () => {
+    const steps = read(path.join(PKG, 'skills/gsdt-flow/steps.md')).replace(/\s+/g, ' ');
+    has('the heading', steps, '`## Page: /path` for each path of `pages:` in `<P>-LAYOUT.md`');
+    has('the command', steps, 'then run `gsdt-ui pages <N>` and commit `<P>-ui/`');
+    has('only a new spec', steps, 'Never add headings to a spec the user agreed');
+    has('the row', steps, '## `ui-pages`');
+  });
+});
+
 describe('the layout step takes its user from the personas (docs/plan-film.md §5): the skill matches gsdt-personas --help', () => {
   it('the design part runs gsdt-personas status and show; --help has both forms; the jobs are still agreed', () => {
     const design = gsdt('gsdt-rules', ['skill', 'gsdt-ux', '--part', 'design']).stdout;

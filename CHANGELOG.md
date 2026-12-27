@@ -11,6 +11,12 @@ becomes its release notes.
 
 **What every project will notice**
 
+- **One file for each page of a big UI-SPEC.** A new UI-SPEC gets a heading `## Page: /path` for each page. `gsdt-ui pages <N>` then copies its lines,
+  word for word and with their line numbers, into `<P>-ui/shared.md` and one file for each page. The spec stays the one to read and change; a file of
+  `<P>-ui/` is a copy. `gsdt-flow-next` has a step `ui-pages` for it: the files are missing or old, a page of the layout has no heading, or a plan names a
+  file that is not there. It comes only before the build. With `flow = strict` the guard holds `/gsd-execute-phase` for the same. A spec without such
+  headings, so every phase under way: nothing changes. The planner does not name these files in its plans yet. `gsdt-foreman` does not know the step yet
+  and stops there.
 - **A big screen look gets smaller.** `<P>-UI-LOOK.md` has one line for each picture, width and rule. When it is over `planning_max_kib` (64 KB),
   `gsdt-ui look <N>`, run again after all lines have their answer, moves the `ok` lines word for word to `<P>-UI-LOOK-ok.md`. The open, bad and fixed
   lines stay, with the number and the hash of the moved ones. Every gate reads both files. If the second file is missing or was changed, the look is not

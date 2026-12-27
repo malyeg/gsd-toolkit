@@ -62,8 +62,8 @@ function nothingLost(raw: string, main: string, side: string): boolean {
   return said(uiLookAll(raw)) === said([...uiLookAll(side), ...uiLookAll(main)]);
 }
 
-/** an older side file is written over only when git holds it as it is */
-function held(file: string): boolean {
+/** a copy that code made (this side file, a page file of the UI-SPEC) is written over only when git holds it as it is */
+export function held(file: string): boolean {
   const dir = path.dirname(file), name = path.basename(file);
   if (git(dir, ['ls-files', '--error-unmatch', '--', name]).status !== 0) return false;
   return git(dir, ['diff', '--quiet', 'HEAD', '--', name]).status === 0;

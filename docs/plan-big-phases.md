@@ -125,6 +125,26 @@ One read gives about 100 KB at most, so a bigger spec can only be searched.
 - A worktree's compact point is lower than the project's. Only `gsdt-start` writes
   it there today. `--fix` may write the new one.
 
+**As built** (`src/ui-pages.ts`, `gsdt-ui pages <N>`, the `ui-pages` step):
+- `## Page: /path` (a title may follow the path) starts a page; the next `#` or `##` heading of another kind ends it. Headings in code fences are text.
+  `/a` and `/a/` are one page; two headings of one page go into one file. File names: `page-<path>.md`, `/` is `page-home.md`; two paths with one name
+  get a short mark of their own each.
+- Line 1 of a file holds the hash of the spec and of the file's own text, so a cut is told from a file that a person changed. Changed and committed:
+  written over, with a ⚠ line. Changed and not committed: nothing at all is written. An untouched copy of a page that is gone is removed.
+- The step `ui-pages` stands after `ui-phase`, so the files are there before the yes and before the planner. A plan that names a missing page file
+  is held later, after the review and the replan, so that they can mend it. `uiPagesProblem` is the one answer; the guard
+  asks it only with `flow = strict`. After a SUMMARY nothing stops; `execute` says when the files are older than the spec.
+- `gsdt-doctor`, the finish and the merge driver need nothing: they read files of the phase folder, not folders. After a merge conflict in a page file,
+  `gsdt-ui pages` writes it again.
+- Tried on 12 different saved UI-SPECs of the made-up project (22 to 37 KB): as they are, no output changes. With page headings put in by a script on
+  copies, the parts add up to the spec each time. None has two real pages, so shared plus one page is nearly the whole spec there: the gain was not measured.
+
+**For the planner** (not built: `src/planner.ts` was another branch's). After the plans' pages are known, call
+`uiPageRefs(specText, P, pages)` from `src/ui-pages.ts`, with `pages` = the LAYOUT paths that this plan builds:
+- `null`: the spec has no page heading; name `<P>-UI-SPEC.md`, as today.
+- else `files` (`05-ui/shared.md`, `05-ui/page-groups.md`, under the phase folder): name these **in place of** the spec, in the plan and in `read_first`.
+  `missing` lists paths with no heading. The planner's promise ids from the spec (`UI#n`) still come from the whole spec.
+
 ## Size guards
 
 The owner's requirement of 2026-12-26: big files came up often and cost usage
@@ -414,6 +434,11 @@ from $8.32 for a small phase), plus reviews. The build is not priced yet.
 - If a Sonnet builder is cheaper on a big phase. The 140,000 of the size rule comes from Sonnet builders.
 
 ## Later: the foreman
+
+- **The step `ui-pages` (needed before this is released).** `decide` in `src/foreman.ts` does not know it and stops the run ("not one the foreman does
+  yet"). It comes before the build: add it to `EARLY`, or let the foreman run `gsdt-ui pages <N>` and commit `<P>-ui/` itself (code only, no AI). A new
+  spec of a foreman phase has page headings, and its `ui-phase` job should make the files; a later change of the spec (a `ui-agree` job writes into it)
+  makes them old.
 
 - `leftNamed` (`src/foreman-leave.ts`) reads `<P>-UI-LOOK.md` alone. A rule with the owner's word keeps all its lines there, so it sees what it saw
   before. One case is left: the owner's word comes after the move, and their later words name a moved `ok` line of that rule. The foreman then asks

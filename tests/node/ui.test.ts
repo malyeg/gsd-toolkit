@@ -781,3 +781,50 @@ test('gsdt-bootstrap-repo: --no-ui and the instructions', () => {
 });
 
 test.after(() => { server?.stop(); });
+
+test('gsdt-ui pages: one file for each page of the UI-SPEC', () => {
+  const D = path.join(W, 'pages');
+  initRepo(ENV, D);
+  const pd = path.join(D, '.planning', 'phases', '05-shop'), dir = path.join(pd, '05-ui'), spec = path.join(pd, '05-UI-SPEC.md');
+  mkdirSync(pd, { recursive: true });
+  const pages = () => g('gsdt-ui', ['pages', '5'], D);
+  const commit = (m: string): void => { git(D, 'add', '-A'); git(D, 'commit', '-qm', m); };
+  is('no UI-SPEC → exit 1', pages().status, 1);
+  w(spec, '# s\n\n## Color\nred\n');
+  let r = pages();
+  is('no page heading → exit 0', r.status, 0);
+  has('…says so', r.out, 'no "## Page: /path" heading');
+  ok('…writes nothing', !existsSync(dir));
+  w(spec, '# s\n## Page: /a\none\n## Page: /b\ntwo\n## Color\nred\n');
+  r = pages();
+  is('page headings → exit 0', r.status, 0);
+  has('…names the files', r.out, '05-ui/shared.md, page-a.md, page-b.md');
+  fileHas('a page file holds its lines', path.join(dir, 'page-a.md'), '<!-- spec lines 2-3 -->\n## Page: /a\none\n');
+  commit('cut');
+  has('again: nothing to do', pages().out, 'as the spec says');
+  w(spec, read(spec).replace('one', 'ONE'));
+  has('another spec: cut again', pages().out, '✔');
+  fileHas('…the new words', path.join(dir, 'page-a.md'), 'ONE');
+  commit('recut');
+
+  w(path.join(dir, 'page-b.md'), `${read(path.join(dir, 'page-b.md'))}my note\n`);
+  w(spec, read(spec).replace('ONE', 'once more'));
+  r = pages();
+  is('a change by hand that is not committed → exit 1', r.status, 1);
+  has('…named', r.out + r.err, '05-ui/page-b.md');
+  fileHas('…kept', path.join(dir, 'page-b.md'), 'my note');
+  fileHas('…and nothing else is written', path.join(dir, 'page-a.md'), 'ONE');
+  commit('note');
+  r = pages();
+  is('the same, committed → exit 0', r.status, 0);
+  has('…with a word', r.out + r.err, '⚠');
+  has('…that names the file', r.out + r.err, '05-ui/page-b.md');
+  fileHasnt('…written over', path.join(dir, 'page-b.md'), 'my note');
+  commit('over');
+
+  w(path.join(dir, 'notes.md'), 'mine\n');
+  w(spec, '# s\n## Page: /a\none\n## Color\nred\n');
+  is('a page gone → exit 0', pages().status, 0);
+  ok('…its untouched copy goes', !existsSync(path.join(dir, 'page-b.md')));
+  ok('…a file of a person stays', existsSync(path.join(dir, 'notes.md')));
+});

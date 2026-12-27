@@ -29,6 +29,7 @@ import { DESIGN_NO_LIMIT, designNoHalf, designNoRounds, uiPlanDeviationProblem, 
 import { designPutOff, designReviewLate, gapStop, putOffItems, repairStop, uiAgreeLate } from '../ui-loop.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
+import { uiPagesOld, uiPagesProblem } from '../ui-pages.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
 import { acceptCoverageOf, acceptStep } from '../accept.ts';
 import { FILM_RESULT_SUFFIX, FILM_SUFFIX, filmStep } from '../film.ts';
@@ -76,6 +77,10 @@ Order:
   design-validate independent prototype review            gsdt-screens validate
                and comparison after the UI-SPEC
   ui-phase     <P>-UI-SPEC.md (screens only)              /gsd-ui-phase
+  ui-pages     a UI-SPEC with "## Page: /path" headings:  gsdt-ui pages
+               <P>-ui/ as the spec says now, a heading for
+               each LAYOUT page, plans name files that are
+               there (only before the build)
   ui-agree     <P>-UI-AGREED.md: the user's yes to the    the user's yes, then
                screens of that UI-SPEC (before the plan;  gsdt-ui agree
                a recorded screens yes needs the UI-SPEC
@@ -709,6 +714,17 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       : 'run it now, without asking first; the next step (ui-agree) asks the user to agree the screens';
     emit('ui-phase', `/gsd-ui-phase ${N}`, '', afterSpec, uiNote);
   }
+  // 4a ui-pages — a UI-SPEC with page headings is read page by page (src/ui-pages.ts): its files are there and new before
+  // the build. A spec with no such heading, and a phase whose build has begun, say nothing here.
+  const PG = uiPagesProblem(pd, P);
+  if (PG !== null) {
+    if (PG.kind === 'cut') emit('ui-pages', `gsdt-ui pages ${N}`, `commit ${relPd}/${P}-ui`, '', `${PG.why}: a builder reads these files, not the whole spec`);
+    else if (PG.kind === 'heading') {
+      const move = 'give each such page its own "## Page: /path" heading, move under it what only concerns that page (a rule for all pages stays outside), commit, and run gsdt-flow-next again';
+      const agreed = uiAgreeState(REPO, pd, P) === 'ok';
+      emit('ui-pages', '', '', agreed ? `the user agreed these words of the screens: ${move}; show the user the change (lines moved, none reworded) and record their yes again (gsdt-ui agree ${N})` : '', agreed ? PG.why : `${PG.why}: ${move}`);
+    }
+  }
   // 4b ui-agree — the agreed screen spec stays current through planning and execution.
   const agreeScreens = (): void => {
     if (UI !== 'yes') return;
@@ -839,9 +855,12 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('summary-coverage', '', '', '', `repair coverage in ${problems.join(', ')}. Check each corrected summary with gsd_run query uat.classify-coverage --summary <file> before UAT`);
     }
   }
+  // 6c a plan that names a page file which is not there: after the review and the replan, which can mend it, before the build
+  if (PG?.kind === 'plan') emit('ui-pages', '', '', '', `${PG.why}. A builder would look for a file that is not there. Only the planner changes a plan: give it these words (${OURS ? `gsdt-plan ${N} --replan` : `/gsd-plan-phase ${N} --reviews`}), then run gsdt-flow-next again`);
   // 7 execute
   const missing = plans.length - summaries.length;
-  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}`, '', '', `${exNoPlan()}${exMismatches()}${missing} plan(s) without a SUMMARY; execute-phase runs code review and the verifier itself`);
+  const oldPages = summaries.length > 0 && uiPagesOld(pd, P) ? `the files of ${P}-ui/ are older than ${P}-UI-SPEC.md: run gsdt-ui pages ${N} and commit them before the build goes on. ` : '';
+  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}`, '', '', `${oldPages}${exNoPlan()}${exMismatches()}${missing} plan(s) without a SUMMARY; execute-phase runs code review and the verifier itself`);
   // 7b verifier — all plans done but the verifier never wrote its report
   if (PLANS !== '' && missing === 0 && !has('VERIFICATION.md')) {
     emit('verifier', `/gsd-execute-phase ${N}`, '', '', `${exMismatches()}every plan has a SUMMARY but there is no VERIFICATION.md; with all plans complete, execute-phase only runs the verifier`);
