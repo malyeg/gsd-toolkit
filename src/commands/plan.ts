@@ -15,7 +15,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
+import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
@@ -250,7 +250,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
   const meta: RenderMeta = {
     P, dir, phaseTitle: title, core: `~/.${agent}/gsd-core`, tdd, security, context,
     agreedPackages: [readText(`${top}/.planning/STACK-CHOICE.md`), text('SPEC.md'), text('CONTEXT.md')].join('\n'),
-    agreedScreens: agreed, ledger, ...oldLedger(plansNow, text(LEDGER_SUFFIX.slice(1))),
+    agreedScreens: agreed, ledger, ...oldLedger(plansNow, ledgerNow(`${pd}/${P}${LEDGER_SUFFIX}`)),
   };
   // a plan that was too big before this replan is no reason to stop a phase that is under way: the flow warns of it
   const most = planWordsMost(top), over = planNames.filter((f) => wordCount(plansNow[f] ?? '') - wordCount(ledgerOf(plansNow[f] ?? '')) > most);
@@ -355,6 +355,16 @@ ${hand.length > 0 ? hand.map((h) => `- ${h.replace(/\s+/g, ' ')}`).join('\n') : 
 // ── 6. into the repo: all of it or nothing ──────────────────────────────────
 
 /** A file with words that no commit has, as `git status` lists it ('' = none, or no such file). */
+/** The answers to earlier reviews ('' = none yet). A file that cannot be read is never "none": it would be written over. */
+function ledgerNow(file: string): string {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    return die(`${file} is there and cannot be read (${(e as Error).message}): it holds the answers to earlier reviews, and this command writes it again`);
+  }
+}
+
 function notInGit(top: string, file: string): string {
   if (isFile(`${top}/${file}`) && git(top, ['ls-files', '--error-unmatch', '--', file]).status !== 0) return `?? ${file}\n`;
   return git(top, ['status', '--porcelain', '--', file]).stdout;
@@ -390,12 +400,13 @@ function land(inp: Inputs, d: PlanData, files: Map<string, string>, a: Args, gsd
   try {
     const roadmap = roadmapWithPlans(readFileSync(`${top}/.planning/ROADMAP.md`, 'utf8'), n, d.plans.map((p) => ({ file: `${P}-${p.id}-PLAN.md`, title: p.title })));
     if (roadmap === null) return fail(`phase ${n} has no section in .planning/ROADMAP.md`);
+    // first of all: the old plans may hold these answers, and nobody else does
+    if (roundsText !== '') writeFileSync(`${top}/${rounds}`, roundsText);
     for (const f of gone) rmSync(`${top}/${f}`, { force: true });
     for (const [f, t] of files) writeFileSync(`${pd}/${f}`, t);
     writeFileSync(`${top}/.planning/ROADMAP.md`, roadmap);
     if (makeValidation) writeFileSync(`${top}/${validation}`, validationDraft(inp, d));
     if (lines.length > 0) writeFileSync(`${top}/${answers}`, findingsWith(readText(`${top}/${answers}`), P, 'plan', ledger?.sha ?? '', lines, chomp(git(top, ['rev-parse', '--verify', '--quiet', `${ledger?.sha}^{commit}`]).stdout) || undefined));
-    if (roundsText !== '') writeFileSync(`${top}/${rounds}`, roundsText);
     const must = (what: string, args: string[]): Json => {
       const r = gsd(args);
       if (!r.ok) fail(`gsd-core: ${what} failed: ${r.words}`);
@@ -456,6 +467,9 @@ async function plan(a: Args): Promise<number> {
     const own = a.replan ? [FINDINGS_SUFFIX, LEDGER_SUFFIX].map((x) => notInGit(top, `${pl.rel(pd)}/${P}${x}`)).join('') : '';
     const review = `${pl.rel(pd)}/${P}-REVIEWS.md`;
     if (a.replan && planOpen(pd, P).length > 0 && notInGit(top, review) !== '') die(`${review} changed and is not committed: commit it first, else its answers take the place of those to the review before it`);
+    // the plans go into git without the answers, and the next replan cannot start; where git ignores the plans too, nothing is committed at all
+    const rounds = `${pl.rel(pd)}/${P}${LEDGER_SUFFIX}`, ignored = (f: string): boolean => git(top, ['check-ignore', '-q', '--', f]).status === 0;
+    if (a.replan && ignored(rounds) && !ignored(review)) die(`git ignores ${rounds}, and the answers to the review are written there: take the rule out of .gitignore, then run this again`);
     if (open + own !== '') die(`uncommitted changes in files this command writes: commit them or put them back first\n${chomp(open + own)}`);
   }
 
@@ -750,7 +764,8 @@ async function plan(a: Args): Promise<number> {
       say(`  tasks: ${u.changed.length} changed${u.uses.length + u.same.length > 0 ? `, as before: ${[...u.uses, ...u.same].sort().join(', ')}` : ''}`);
     }
     record.plans = [...done.files.keys()];
-    const long = overWords(done.data, inp.ctx, 1);
+    // of the files as they are saved: what was left open stands in them too
+    const long = inp.ctx.size === undefined ? [] : longFiles(done.files, inp.ctx.size.most);
     record.too_long = long;
     for (const x of long) say(`  ⚠ ${x.file} has ${x.words} words, ${inp.ctx.size?.most} is the most that fits in a builder's memory beside the code: it is saved, but its build may be squeezed`);
 

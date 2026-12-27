@@ -880,8 +880,9 @@ const SPARE = 1.25;
 export function overWords(d: PlanData, c: Pick<PlanCtx, 'items' | 'size'>, by = SPARE): { file: string; words: number }[] {
   const s = c.size;
   if (s === undefined) return [];
-  return [...renderPlans(d, c.items, s.meta)].map(([file, text]) => ({ file, words: wordCount(text) })).filter((x) => x.words > s.most * by);
+  return longFiles(renderPlans(d, c.items, s.meta), s.most * by);
 }
+export const longFiles = (files: Map<string, string>, most: number): { file: string; words: number }[] => [...files].map(([file, text]) => ({ file, words: wordCount(text) })).filter((x) => x.words > most);
 /** the plans that are too long, as the checks say it: the limit, never the spare part */
 export function sizeProblems(d: PlanData, c: PlanCtx): string[] {
   return overWords(d, c).filter((x) => !c.size?.over.includes(x.file)).map((x) => `plan ${x.file.slice((c.size?.meta.P.length ?? 0) + 1, -'-PLAN.md'.length)}: ${x.words} words in the file its builder reads, the most is ${c.size?.most}: more does not fit in its memory beside the code. Move tasks to another plan or split a task; leave no id, proof or hard case out`);
@@ -1111,7 +1112,7 @@ const agreed = (name: string, text: string): boolean => name !== '' && new RegEx
 /** The ledger section of an older plan file ('' = none). */
 export function ledgerOf(planText: string): string {
   const s = section(planText, /^##\s+Review Dispositions Ledger/);
-  return s.trim() === '' ? '' : `## Review Dispositions Ledger\n${s.replace(/\n*(<threat_model>[\s\S]*)?$/, '')}`;
+  return s.trim() === '' ? '' : `## Review Dispositions Ledger\n${s.replace(/\n*(^<(?:threat_model|verification|success_criteria|output)>[\s\S]*)?$(?![\s\S])/m, '')}`;
 }
 
 // The answers to the reviews stand in a file of their own: a builder does not need them, and they grow with each round.
@@ -1124,7 +1125,7 @@ const NOTE = /^How each finding of the plan reviews was answered: \S+-PLAN-LEDGE
 
 /** The rounds so far, by plan file: those of the ledger file (`text`), and what a plan holds itself: one from before, or one that gsd-core folded a review into. */
 export function oldLedger(plans: Record<string, string>, text: string): { oldLedgers: Record<string, string>; ledgerHead: string } {
-  const [head = '', ...parts] = lf(text).split(/^(?=## \S+-PLAN\.md$)/m);
+  const [head = '', ...parts] = `\n${lf(text)}`.split(/^(?=## \S+-PLAN\.md$)/m); // the line break: a file with nothing above its first plan is split there too
   const out: Record<string, string> = {};
   for (const p of parts) {
     const file = (p.split('\n')[0] as string).slice(3), rounds = p.slice(p.indexOf('\n') + 1).trim();
@@ -1134,7 +1135,7 @@ export function oldLedger(plans: Record<string, string>, text: string): { oldLed
     const inside = ledgerOf(plan).slice(LEDGER.length).replace(NOTE, '');
     for (const r of inside.split(/^(?=### Round \d+ — )/m).map((x) => x.trim()).filter((x) => x !== '')) {
       const kept = out[file] ?? '', title = /^### Round \d+ — .*/.exec(r)?.[0] ?? '', body = r.slice(title.length).trim();
-      if (kept.split('\n').includes(title) && kept.includes(body)) continue;
+      if (kept.split(/^(?=### Round \d+ — )/m).some((x) => x.split('\n').includes(title) && x.includes(body))) continue;
       out[file] = kept === '' ? r : `${kept}\n\n${r}`;
     }
   }

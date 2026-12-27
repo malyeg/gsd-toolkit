@@ -7,12 +7,12 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { ChildProcess } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { cli as gsdCli, planOpen, wordCount } from '../../src/common.ts';
@@ -269,6 +269,13 @@ test('checkPlan: a plan has no more words than its builder can hold, counted in 
   for (const d of [{}, { plans: 'x' }, { plans: [{}] }, { plans: [{ tasks: [{}] }] }]) checkPlan(arrange(d as Any).data, ctx(size(1)));
 });
 
+test('longFiles: the words of the files as they are saved, with what the last look left open in them', () => {
+  const d = arrange(good()).data, without = renderPlans(d, items(), META), left = renderPlans(d, items(), { ...META, open: [{ id: 'F9', text: 'ten is left out '.repeat(20) }] });
+  const words = wordCount(without.get('02-01-PLAN.md')!);
+  assert.deepEqual(longFiles(without, words), []);
+  assert.deepEqual(longFiles(left, words).map((x) => x.file), ['02-01-PLAN.md']);
+});
+
 test('checkPlan: more plans than one run may have: the message names the way out, and no dead end', () => {
   const many = good({ plans: Array.from({ length: MAX.plans + 1 }, (_x, i) => plan({ id: String(i + 1), tasks: [task({ id: `${i + 1}.1` })] })) });
   const p = problems(many).find((x) => /^10 plans/.test(x))!;
@@ -445,6 +452,15 @@ test('the older rounds: from the ledger file, from an old plan that holds them i
   assert.equal(renderLedgerFile(d, { ...META, ...read({ '02-01-PLAN.md': plan1 }, own) }), own);
   // the file is lost: the plan still says which reviews were folded in
   assert.match(read({ '02-01-PLAN.md': plan1 }).oldLedgers['02-01-PLAN.md'], /^### Round 1 — aaaaaaa\n+### Round 2 — bbbbbbb$/);
+  // no threat model (security is off): the parts below the ledger are no part of it
+  const off = { ...meta, security: false }, bare = renderPlans(d, items(), off).get('02-01-PLAN.md')!;
+  assert.doesNotMatch(ledgerOf(bare), /<verification>|<output>/);
+  assert.equal(renderLedgerFile(d, { ...off, ledger: null, ...read({ '02-01-PLAN.md': bare }, renderLedgerFile(d, off)) }), renderLedgerFile(d, off), 'no round twice');
+  assert.match(forCritic(new Map([['02-01-PLAN.md', bare]]), { '02-01-PLAN.md': ROUND1 }), /<verification>/, 'the reader sees the whole plan');
+  // the same words under two rounds are two answers
+  const twoRounds = '## 02-01-PLAN.md\n\n### Round 1 — aaaaaaa\n\nsaid so\n\n### Round 2 — bbbbbbb\n\nsomething else\n';
+  const same = read({ '02-01-PLAN.md': inside('### Round 2 — bbbbbbb\n\nsaid so') }, twoRounds).oldLedgers['02-01-PLAN.md'];
+  assert.equal(same.match(/said so/g).length, 2);
 });
 
 test('roadmapWithPlans: only the Plans of that phase change, and a second run replaces the list', () => {
@@ -1723,6 +1739,29 @@ test('gsdt-plan --replan: a plan from before, with the ledger inside, gives it t
   assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /### Round 1 — aaaaaaa[\s\S]*\| old \| HIGH \| x \|[\s\S]*### Round 2 — [\s\S]*EX-2 tests zero/);
   assert.match(readFileSync(file, 'utf8'), /^### Round 1 — aaaaaaa\n### Round 2 — /m);
   for (const k of KINDS) assert.match(r.readers[k][0].stdin, /\| old \| HIGH \| x \|/, 'the readers still see the answers');
+  // the answers are in their file before the plan lets go of them: a stop between the two loses nothing
+  const at = (f: string): bigint => statSync(f, { bigint: true }).mtimeNs;
+  assert.ok(at(path.join(w.pd, '02-PLAN-LEDGER.md')) < at(file));
+});
+
+test('gsdt-plan --replan: a ledger that git ignores or nobody can read stops it before Claude is asked', () => {
+  const w = reviewedTwo();
+  appendFileSync(path.join(w.wt, '.gitignore'), '\n*-LEDGER.md\n');
+  commitAll(w, 'ignore', '2030-01-01T12:00:00Z');
+  const r = w.run(['2', '--replan'], [mend(), noFinding], LATER);
+  assert.equal(r.rc, 1);
+  assert.equal(r.calls.length, 0);
+  assert.match(r.err, /02-PLAN-LEDGER\.md[\s\S]*ignore/);
+  if (process.platform === 'win32' || process.getuid?.() === 0) return;
+  const x = reviewedTwo(), ledger = path.join(x.pd, '02-PLAN-LEDGER.md');
+  write(ledger, `## 02-01-PLAN.md\n\n${ROUND1}\n`);
+  commitAll(x, 'a ledger', '2029-12-31T00:00:00Z');
+  chmodSync(ledger, 0o000);
+  const q = x.run(['2', '--replan', '--dry-run'], [mend(), noFinding], LATER); // without it git's own check stops it first
+  chmodSync(ledger, 0o644);
+  assert.equal(q.rc, 1);
+  assert.equal(q.calls.length, 0);
+  assert.match(q.err, /02-PLAN-LEDGER\.md[\s\S]*cannot be read/);
 });
 
 /** a plan of four tasks whose file has about this many words */
