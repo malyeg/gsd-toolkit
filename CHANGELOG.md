@@ -38,6 +38,18 @@ becomes its release notes.
 - **A yes to a screen that the plan changed no longer needs an edit of the plan.** The change goes into the UI-SPEC only, and `gsdt-ui agree` keeps in
   `<P>-UI-AGREED.md` which changes of the plans the yes was for (`changes:`). Another change in a plan asks again. A plan from before with
   `ui_deviation_resolved: true` still counts.
+- **`gsdt-flow-next` says when a file of the phase is too big**, one line for each file, once for each size: a file over `planning_max_kib` (64 KiB), and a
+  plan with more words than one builder can hold (8,000 at the default compact point of 300,000). It says the biggest parts and what to do. It only warns: no
+  gate and no file changes. `--json` has them in a new field, `sizes`. `gsdt-doctor` names the same files for each open phase. `planning_size = off` silences it.
+- **`gsdt-doctor` has two new warnings.** T063: every builder runs on the costly model (it asks gsd-core which one they get). T037: a worktree compacts sooner than
+  the project says, because it was made with an older `compact_at`; it names the command that puts it right.
+- **`gsdt-start`, run inside a Claude session, no longer takes the compact point out of the worktree.** It took the session's own window for one you had
+  exported. Now it writes the project's. Run in your own terminal, a window you exported there still wins, as before.
+- **The proof page of a phase (`gsdt-list <N>`, `<P>-PROOF.md`) says three things right.** SQL in the code that makes, changes or drops a table, with no
+  migration file, is named with its file. When nothing is found it says "not checked", no longer "no change seen". The line always says how it
+  looked: for SQL and migration files, others are possible. The findings of earlier reviews are counted and shown with their answers, not only those of the newest one, and an earlier review that cannot be read is named. A line the owner test
+  could not see leaves "not tested" only when every UAT check that names it passed, none is about a part, and the code is still the same; else it stays, with
+  what the UAT says beside it.
 
 **The foreman (still for a fake project only)**
 

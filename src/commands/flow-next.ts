@@ -17,7 +17,8 @@ import { FINDINGS_SUFFIX, unanswered } from '../findings.ts';
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries, roadmapPhaseTitle, titleSlug } from '../roadmap.ts';
-import { planningSize, planningSizeNotice } from '../context.ts';
+import { phaseSizes, planningSize, planningSizeNotice, sizeLines, sizesNotSaid } from '../context.ts';
+import type { SizeLine } from '../context.ts';
 import { legacyInstructionProblem } from '../instruction-files.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
@@ -198,7 +199,7 @@ gsdt-start closes the window and opens a new one on this step (src/flow-fresh.ts
 
 const SPACE = /[ \t\n\v\f\r]/g;
 
-type Out = { rc: number; stdout: string; stderr: string };
+type Out = { rc: number; stdout: string; stderr: string; /** files over the limit, for the command itself to say */ big?: { repo: string; sizes: SizeLine[] } };
 /** a bash `exit N` inside emit() / the main body */
 class Stop extends Error {
   rc: number;
@@ -293,10 +294,11 @@ function names(dir: string): string[] {
 export function flowNext(argv: string[], env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd(), makeFolder = false): Out {
   const so: string[] = [];
   const se: string[] = [];
+  const big = { repo: '', sizes: [] as SizeLine[] };
   try {
-    return flowNextRun(argv, env, cwd, so, se, makeFolder);
+    return { ...flowNextRun(argv, env, cwd, so, se, makeFolder, big), big };
   } catch (e) {
-    if (e instanceof Stop) return { rc: e.rc, stdout: so.join(''), stderr: se.join('') };
+    if (e instanceof Stop) return { rc: e.rc, stdout: so.join(''), stderr: se.join(''), big };
     if (e instanceof GsdExit) {
       se.push(e.message);
       return { rc: e.code, stdout: so.join(''), stderr: se.join('') };
@@ -305,7 +307,7 @@ export function flowNext(argv: string[], env: NodeJS.ProcessEnv = process.env, c
   }
 }
 
-function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: string[], se: string[], makeFolder: boolean): Out {
+function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: string[], se: string[], makeFolder: boolean, big: NonNullable<Out['big']>): Out {
   const fail = (rc: number, msg: string): never => {
     se.push(`${msg}\n`);
     throw new Stop(rc);
@@ -467,6 +469,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const plans = artifacts.filter(name => phasePlanPattern.test(name));
   const summaries = matchingSummaries(plans, artifacts).map(name => `${pd}/${name}`);
   let emitted = 0;
+  if (!reviewAction) Object.assign(big, { repo: REPO, sizes: phaseSizes(REPO, pd) });
   const emit = (step: string, run: string, then: string, stop: string, note0: string): void => {
     // the steps a reviewer does: a reviewer that is the builder's own AI is said first (words, never a gate)
     const needsReviewer = run !== '' && RP === '' && (step === 'gap-review' || step === 'review');
@@ -507,7 +510,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       const ui = uiOverride !== '' ? `,"fresh_ui":"${uiOverride}"` : '';
       const fj = fresh !== null ? `,"fresh":"${step}","fresh_model":"${jstr(fresh.model)}"${ui}` : '';
       const details = progress ? `,"checkpoint":${JSON.stringify(progress)}` : '';
-      so.push(`{"phase":"${N}","step":"${step}","run":"${jstr(run)}","then":"${jstr(then)}","stop":"${jstr(stopOut)}","note":"${jstr(note)}"${fj}${details}}\n`);
+      const sizesJson = big.sizes.length > 0 && emitted === 1 ? `,"sizes":${JSON.stringify(big.sizes.map(({ rel, size, limit, unit }) => ({ file: rel, size, limit, unit })))}` : '';
+      so.push(`{"phase":"${N}","step":"${step}","run":"${jstr(run)}","then":"${jstr(then)}","stop":"${jstr(stopOut)}","note":"${jstr(note)}"${fj}${details}${sizesJson}}\n`);
     } else {
       if (progress) {
         so.push(`checkpoint=phase ${N}, ${progress.summaries}/${progress.plans} plans have summaries; next: ${step}\n`);
@@ -1030,5 +1034,10 @@ export function main(argv: string[]): number {
   const r = flowNext(argv, process.env, process.cwd(), true);
   if (r.stdout !== '') process.stdout.write(r.stdout);
   if (r.stderr !== '') process.stderr.write(r.stderr);
+  // Said here and not in flowNext: what gsdt-list, gsdt-start or the foreman ask must not use up a line nobody sees.
+  // --json has it as a field each time.
+  if (r.rc === 0 && r.big !== undefined && !argv.includes('--json') && !argv.includes('--all')) {
+    for (const l of sizeLines(r.big.repo, sizesNotSaid(r.big.repo, r.big.sizes))) process.stderr.write(`⚠ ${l}\n`);
+  }
   return r.rc;
 }

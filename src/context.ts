@@ -7,10 +7,11 @@
 // when it runs, so only the listing is counted. Tokens are estimated as
 // characters / 4. Reads files only; node runs only to read gsd-core's own
 // skill-group list (clusters.cjs), never anything that changes state.
-import { spawnSyncX as spawnSync } from './spawn.ts';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { commandOnPath, confGet, isDir, isFile } from './common.ts';
-import { providerSkillRoot } from './provider.ts';
+import { relUnder, spawnSyncX as spawnSync } from './spawn.ts';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chomp, claudeConfigured, commandOnPath, confGet, git, isDir, isFile, phaseFileNames } from './common.ts';
+import { compactResolve, providerSkillRoot } from './provider.ts';
+import { matchingSummaries } from './roadmap.ts';
 import { uiGates } from './ui.ts';
 
 /** GSD_CONTEXT_BIG_KIB — a GSD planning file, or AGENTS.md, over this is noted */
@@ -69,6 +70,149 @@ export function planningSize(main: string): PlanningSize {
     big.sort((a, b) => b.bytes - a.bytes);
   }
   return { mode, limit, big };
+}
+
+// ── files of a phase that are too big (docs/plan-big-phases.md, "The first small piece") ──
+// Words only: no gate looks at this, and no file is changed.
+
+export type SizeLine = {
+  /** the path in the checkout */
+  rel: string;
+  size: number;
+  limit: number;
+  unit: 'KiB' | 'words';
+  bytes: number;
+  /** what is said about it; plans are said together (sizeLines) */
+  line: string;
+};
+
+const thousands = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+
+/** Where a builder's memory is squeezed: what this session was started with, else the project's; 0 = the CLI's own */
+function compactPoint(repo: string): number {
+  const own = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW ?? '';
+  if (/^[1-9][0-9]*$/.test(own)) return Number(own);
+  const c = compactResolve(repo);
+  return c.ok ? Number(c.value) : 0;
+}
+
+/**
+ * The most words of a plan that one builder can hold, 0 = not known. A builder uses about 140,000 tokens whatever its
+ * plan says, and about 15,000 for each 1,000 words of it; 20 leaves room. Measured on Claude builders only.
+ */
+function planWords(repo: string): number {
+  const at = compactPoint(repo);
+  return at === 0 || !claudeConfigured(repo) ? 0 : Math.max(1000, Math.floor((at - 140000) / 20));
+}
+
+/** The name in a `## Name ##` line, null = no such heading. Plain steps: one pattern for all of it takes minutes on a long run of spaces. */
+function headingName(l: string): string | null {
+  if (!/^##\s/.test(l)) return null;
+  const s = l.slice(2).trim();
+  let end = s.length;
+  while (end > 0 && s[end - 1] === '#') end--;
+  // the closing ones stand alone; the # of "C#" is part of the name
+  const name = end === 0 || /\s/.test(s[end - 1] as string) ? s.slice(0, end) : s;
+  return name.slice(0, 40).replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim();
+}
+
+/** ` ; biggest parts: Words 64, Layout 19`: the two biggest `##` parts, in KiB; '' with none of 1 KiB */
+function biggestParts(text: string): string {
+  const parts: { name: string; bytes: number }[] = [];
+  let fence = false;
+  for (const l of text.split('\n')) {
+    if (/^\s*(```|~~~)/.test(l)) fence = !fence;
+    const name = fence ? null : headingName(l);
+    if (name !== null) parts.push({ name, bytes: 0 });
+    const last = parts[parts.length - 1];
+    if (last !== undefined) last.bytes += Buffer.byteLength(l, 'utf8') + 1;
+  }
+  const top = parts.sort((a, b) => b.bytes - a.bytes).slice(0, 2).filter((p) => p.bytes >= 1024);
+  return top.length === 0 ? '' : `; biggest parts: ${top.map((p) => `${p.name} ${Math.floor(p.bytes / 1024)}`).join(', ')}`;
+}
+
+/** Files no gate, hash or yes of the owner rests on: a part of them may go to another file. */
+const MOVABLE = /-(RESEARCH|PATTERNS|DISCUSSION-LOG)\.md$/;
+
+function sizeCure(name: string): string {
+  if (name === 'DESIGN.md') return 'Each step with screens reads it: the gsdt-compact skill shows what can go';
+  if (MOVABLE.test(name)) return 'Put the parts that few steps need, word for word, into a file beside it and name that file here';
+  return 'Read it by heading, only the parts this step needs: one read gives about 100 KiB';
+}
+
+/** The files of the phase folder `pd` ('' = none) and DESIGN.md that are over the limit, biggest first; a plan that is
+ *  not built yet goes by its words. `planning_size = off`: nothing. */
+export function phaseSizes(repo: string, pd: string): SizeLine[] {
+  const { mode, limit } = planningSize(repo);
+  if (mode === 'off') return [];
+  let names: string[] = [];
+  try {
+    names = pd === '' ? [] : phaseFileNames(pd).filter((n) => /\.md$/i.test(n)).sort();
+  } catch {
+    /* no folder yet */
+  }
+  const most = planWords(repo);
+  const files: SizeLine[] = [];
+  const plans: SizeLine[] = [];
+  for (const file of [...names.map((n) => `${pd}/${n}`), `${repo}/.planning/design/DESIGN.md`]) {
+    const name = file.slice(file.lastIndexOf('/') + 1);
+    try {
+      const st = statSync(file);
+      if (!st.isFile()) continue;
+      const rel = relUnder(repo, file);
+      const isPlan = /^[0-9]+(\.[0-9]+)?-[0-9].*-PLAN\.md$/.test(name); // the flow's pattern
+      if (isPlan && matchingSummaries([name], names).length > 0) continue; // built: nothing to split any more
+      if (isPlan && most > 0) {
+        // a word and its space are two bytes at least: a smaller file is not read
+        if (st.size < 2 * most) continue;
+        const size = readFileSync(file, 'utf8').split(/\s+/).filter((w) => w !== '').length;
+        if (size > most) plans.push({ rel, size, limit: most, unit: 'words', bytes: st.size, line: `${name.replace(/-PLAN\.md$/i, '')} (${thousands(size)})` });
+      } else if (st.size > limit * 1024) {
+        const size = Math.floor(st.size / 1024);
+        files.push({ rel, size, limit, unit: 'KiB', bytes: st.size, line: `${name} is ${size} KiB (limit ${limit})${biggestParts(readFileSync(file, 'utf8'))}. ${sizeCure(name)}` });
+      }
+    } catch {
+      /* gone, or not readable: nothing to say */
+    }
+  }
+  const down = (a: SizeLine, b: SizeLine): number => b.size - a.size;
+  return [...plans.sort(down), ...files.sort(down)];
+}
+
+/** What is said about them: all plans in one line, each other file in its own. */
+export function sizeLines(repo: string, sizes: SizeLine[]): string[] {
+  const plans = sizes.filter((s) => s.unit === 'words');
+  const at = ` with a compact point of ${thousands(compactPoint(repo))}`;
+  const one = plans.length === 1;
+  return [
+    ...(plans.length > 0 ? [`${plans.length} ${one ? 'plan is' : 'plans are'} over ${thousands(plans[0]!.limit)} words, about the most one builder can hold${at}: ${plans.map((p) => p.line).join(', ')}. Split ${one ? 'it' : 'them'} into smaller plans before the build`] : []),
+    ...sizes.filter((s) => s.unit !== 'words').map((s) => s.line),
+  ];
+}
+
+/** Those not said yet in this worktree, and remembers them: each file once for each size. The list is in git's own
+ *  folder, so it is never a change of the project. */
+export function sizesNotSaid(repo: string, sizes: SizeLine[]): SizeLine[] {
+  if (sizes.length === 0) return [];
+  const dir = git(repo, ['rev-parse', '--absolute-git-dir']);
+  if (dir.status !== 0) return sizes;
+  const file = `${chomp(dir.stdout)}/gsdt-sizes-said`;
+  let said: string[] = [];
+  try {
+    said = readFileSync(file, 'utf8').split('\n').filter((l) => l !== '');
+  } catch {
+    /* the first time */
+  }
+  const key = (s: SizeLine): string => `${s.size}\t${s.rel}`;
+  const fresh = sizes.filter((s) => !said.includes(key(s)));
+  if (fresh.length > 0) {
+    try {
+      writeFileSync(file, [...said, ...fresh.map(key)].map((l) => `${l}\n`).join(''));
+    } catch {
+      /* not writable: said again the next time */
+    }
+  }
+  return fresh;
 }
 
 /** "~32.6k tokens" from a byte count (characters / 4) */

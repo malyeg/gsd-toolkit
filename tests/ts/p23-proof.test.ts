@@ -9,7 +9,7 @@ import test, { type TestContext } from 'node:test';
 import { acceptSpec } from '../../src/accept.ts';
 import { codeReviewRead, findingsCheck, findingsWith, planAnswerLines, unanswered } from '../../src/findings.ts';
 import { reviewFindings, reviewRead } from '../../src/planner.ts';
-import { badRows, commitCode, shownCommand, unpublished, type PhaseProof } from '../../src/proof.ts';
+import { badRows, commitCode, notTried, shownCommand, unpublished, type PhaseProof } from '../../src/proof.ts';
 import { uiCodeState } from '../../src/ui.ts';
 import { planWords } from '../../src/foreman.ts';
 import { E, commitAll, fin, git, makeSide, phase, racer, runStep, tools, write, RACE_CONF } from './p7-helpers.ts';
@@ -824,4 +824,217 @@ test('commitCode is uiCodeState for a commit, with the short .gsd.conf too', () 
   } finally {
     rmSync(path.dirname(r), { recursive: true, force: true });
   }
+});
+
+test('the database: a table made in code is seen; when nothing is found the page says "not checked", never that nothing changed', (t) => {
+  const f = whole(t, { 'db/migrations/1.sql': null, 'server/db.ts': 'export const steps = [\n  `CREATE TABLE IF NOT EXISTS old_bill_people (\n    id INTEGER)`,\n];\n' });
+  f.answer();
+  assert.deepEqual(f.json().changed?.database, ['server/db.ts (CREATE TABLE old_bill_people)']);
+  assert.match(f.list().out, /database: server\/db\.ts \(CREATE TABLE old_bill_people\); found by looking for SQL and migration files, others are possible\n/);
+  write(path.join(f.w, 'server/db.ts'), "export const up = (k) => k.schema.createTable('people', () => {});\nexport const down = 'alter table \"people\" drop column x; drop table people';\n");
+  commitAll(f.w, 'another way');
+  assert.deepEqual(f.json().changed?.database, ['server/db.ts (createTable people, ALTER TABLE people, DROP TABLE people)']);
+  // the same words in ordinary code are none: a button, a comment, a grid, a key of a list
+  write(path.join(f.w, 'server/db.ts'), 'export const a = 1;\n');
+  write(path.join(f.w, 'src/grid.ts'), "grid.addColumn('price'); grid.removeColumn('x'); createTable('seats');\nconst t = { \"createTable\": 'Create table', b: 'Drop table rows' };\n// drop table rows that are empty\n// CREATE TABLE x (id int)\n * alter table x add y\n");
+  write(path.join(f.w, 'src/page.tsx'), '<button>Create table</button>; <p>Alter table for party size</p>; <b>DROP TABLE</b>; <i>Drop table four</i>\n');
+  commitAll(f.w, 'no table of a database');
+  assert.deepEqual(f.json().changed?.database, []);
+  // a test, a plain text and a line that only stands near it are no change of the database
+  git(f.w, 'rm', '-q', 'server/db.ts');
+  write(path.join(f.w, 'tests/db.test.ts'), "run('CREATE TABLE x (id int)');\n");
+  write(path.join(f.w, 'docs/db.md'), 'CREATE TABLE x\n');
+  commitAll(f.w, 'no database');
+  assert.deepEqual(f.json().changed?.database, []);
+  const out = f.list().out;
+  assert.match(out, /database: not checked: looking for SQL and migration files found none, others are possible\n/);
+  assert.doesNotMatch(out, /no change seen/);
+});
+
+test('a line that is taken away counts for the database too', (t) => {
+  const f = whole(t, { 'db/migrations/1.sql': null, 'server/db.ts': 'export const a = 1;\n' });
+  f.answer();
+  assert.deepEqual(f.json().changed?.database, [], 'a file called db.ts alone shows nothing');
+  const s = whole(t, { 'db/migrations/1.sql': null });
+  write(path.join(s.s.R, 'server/db.ts'), "sql`CREATE TABLE gone (id int)`;\n");
+  commitAll(s.s.R, 'the base had it');
+  git(s.s.R, 'push', '-q', 'origin', 'main');
+  git(s.w, 'merge', '-q', '--no-edit', 'main');
+  assert.deepEqual(s.json().changed?.database, [], 'the table of the base is not this phase\'s');
+  git(s.w, 'rm', '-q', 'server/db.ts');
+  commitAll(s.w, 'and the phase takes it away');
+  assert.deepEqual(s.json().changed?.database, ['server/db.ts (CREATE TABLE gone, taken out)']);
+});
+
+test('an earlier code review is not forgotten: its findings and answers are on the page', (t) => {
+  const seven = [1, 2].map((i) => `### WR-0${i}: Old fault ${i}`).join('\n\n');
+  const f = whole(t, { [`${pd}/01-REVIEW.md`]: code({ status: 'issues_found', total: 2, body: seven }) });
+  f.answer(`## Plan review — ${f.sha}\n\n- plan F1: fixed — task 1.1 tests zero\n- plan F2: wrong — the word is the agreed one\n\n## Code review — ${f.sha}\n\n- code WR-01: fixed — ${f.sha}, a bound\n- code WR-02: wrong — the caller checks it\n`);
+  assert.equal(f.json().findings.length, 4);
+  const old = readFileSync(path.join(f.w, `${pd}/01-FINDINGS.md`), 'utf8');
+  write(path.join(f.w, `${pd}/01-REVIEW.md`), code({ status: 'issues_found', total: 1, body: '### WR-03: New fault' }));
+  commitAll(f.w, 'the second review');
+  const second = git(f.w, 'rev-parse', '--short', 'HEAD').trim();
+  write(path.join(f.w, `${pd}/01-FINDINGS.md`), `${old}\n## Code review — ${second}\n\n- code WR-03: wrong — it cannot happen\n`);
+  commitAll(f.w, 'its answer');
+  const p = f.json();
+  assert.deepEqual(p.findings.filter((x) => x.kind === 'code').map((x) => [x.id, x.verdict]), [['WR-03', 'wrong'], ['WR-01', 'fixed'], ['WR-02', 'wrong']]);
+  const row = p.rows.find((x) => x.name === 'code review');
+  assert.equal(row?.state, 'good');
+  assert.equal(row?.why, `1 finding, all answered; before it 2 in ${f.sha}, all answered`);
+  assert.deepEqual(p.problems, []);
+});
+
+test('an earlier review with findings nobody answered by name is said, and changes no state', (t) => {
+  const f = whole(t, { [`${pd}/01-REVIEW.md`]: code({ status: 'issues_found', total: 2, body: '### WR-01: Old fault\n\n### WR-02: Stays' }) });
+  write(path.join(f.w, `${pd}/01-REVIEW.md`), code({ status: 'issues_found', total: 1, body: '### WR-02: Stays' }));
+  commitAll(f.w, 'the second review');
+  const second = git(f.w, 'rev-parse', '--short', 'HEAD').trim();
+  write(path.join(f.w, `${pd}/01-FINDINGS.md`), `## Plan review — ${f.sha}\n\n- plan F1: fixed — task 1.1 tests zero\n- plan F2: wrong — the word is the agreed one\n\n## Code review — ${second}\n\n- code WR-02: wrong — it cannot happen\n`);
+  commitAll(f.w, 'the answers');
+  const p = f.json();
+  const row = p.rows.find((x) => x.name === 'code review');
+  assert.equal(row?.state, 'good');
+  assert.equal(row?.why, `1 finding, all answered; before it 1 in ${f.sha}, 1 with no proper answer: WR-01`);
+  assert.deepEqual(p.findings.filter((x) => x.kind === 'code').map((x) => x.id), ['WR-02', 'WR-01'], 'the one that stayed is counted once');
+  assert.deepEqual(p.problems, []);
+});
+
+test('a line the owner test could not see goes only when every UAT check that names it passed, and none is about a part', () => {
+  const uat = (...x: [string, string][]): { title: string; result: string }[] => x.map(([title, result]) => ({ title, result }));
+  const none = (line: string, ...x: [string, string][]): void => assert.deepEqual(notTried([line], uat(...x), true), []);
+  const stays = (line: string, beside: string, ...x: [string, string][]): void => assert.deepEqual(notTried([line], uat(...x), true), [`${line}${beside}`]);
+  none('A6 — x: not in the pictures', ['A6: Omar cannot take the name', 'pass']);
+  none('A16 — y', ['A16 (R1): your own name', 'passed']);
+  none('A18 — z', ['A17, A18: two at once', 'pass']);
+  none('A6 — refund', ['A6. Refund', 'pass']);
+  none('A7 — p', ['A7: a partial refund for the partner of a party', 'pass']);
+  stays('A7 — p', ' [UAT: "A7: the parts on paper" pass]', ['A7: the parts on paper', 'pass']);
+  stays('A9 — text', ' [UAT: "A9 (R3), the part a program can check" pass]', ['A9 (R3), the part a program can check', 'pass'], ['Open the file in Excel', 'skipped']);
+  stays('A6 — x', ' [UAT: "A6: on a computer" pass, "A6: on a phone" skipped]', ['A6: on a computer', 'pass'], ['A6: on a phone', 'skipped']);
+  stays('A6 — x', ' [UAT: "A6: on a computer" pass, "On a phone, as A6" no result]', ['A6: on a computer', 'pass'], ['On a phone, as A6', '']);
+  stays('A3 — v', ' [UAT: "About A3" pass]', ['About A3', 'pass']);
+  stays('A6 — refund', '', ['A6.1: show balance', 'pass']);
+  stays('A1 — u', '', ['A16: y', 'pass']);
+  stays('R4 — no line names it', '', ['R4: z', 'pass']);
+  assert.deepEqual(notTried(['A6 — x'], uat(['A6: y', 'pass']), false), ['A6 — x [UAT, maybe on older code: "A6: y" pass]']);
+});
+
+test('a review that was only edited is one review: its old words are not counted beside the new ones', (t) => {
+  const at = (when: string, body: string): string => code({ status: 'issues_found', total: 1, body }).replace('phase: 01\n', `phase: 01\nreviewed: ${when}\n`);
+  const f = whole(t, { [`${pd}/01-REVIEW.md`]: at('2026-12-24T10:15:00Z', '### WR-01: Old words') });
+  write(path.join(f.w, `${pd}/01-REVIEW.md`), at('2026-12-24T10:15:00Z', '### WR-01: Better words'));
+  commitAll(f.w, 'the same review, edited');
+  const ids = (): string[] => f.json().findings.filter((x) => x.kind === 'code').map((x) => x.text);
+  assert.deepEqual(ids(), ['Better words']);
+  // a day with no time tells nothing: two reviews of one day stay two
+  write(path.join(f.w, `${pd}/01-REVIEW.md`), at('2026-12-25', '### WR-01: In the morning'));
+  commitAll(f.w, 'another');
+  write(path.join(f.w, `${pd}/01-REVIEW.md`), at('2026-12-25', '### WR-02: In the evening'));
+  commitAll(f.w, 'and another');
+  assert.deepEqual(ids(), ['In the evening', 'In the morning', 'Better words']);
+  for (const id of ['WR-03', 'WR-04']) {
+    write(path.join(f.w, `${pd}/01-REVIEW.md`), at('2026-12-26 00:00:00', `### ${id}: At ${id}`));
+    commitAll(f.w, id);
+  }
+  assert.deepEqual(ids(), ['At WR-04', 'At WR-03', 'In the evening', 'In the morning', 'Better words'], 'midnight is a day with no time');
+});
+
+test('the database: the words go to the right file, also beside a link that became a file', { skip: process.platform === 'win32' }, (t) => {
+  const f = whole(t, { 'db/migrations/1.sql': null });
+  symlinkSync('b.ts', path.join(f.s.R, 'a.ts'));
+  commitAll(f.s.R, 'a link in the base');
+  git(f.s.R, 'push', '-q', 'origin', 'main');
+  git(f.w, 'merge', '-q', '--no-edit', 'main');
+  rmSync(path.join(f.w, 'a.ts'));
+  write(path.join(f.w, 'a.ts'), 'export const x = 1;\n');
+  write(path.join(f.w, 'odd "name.ts'), "const note = 'x\rdiff --git a/y b/y'; // CREATE TABLE odd (id int)\n");
+  write(path.join(f.w, 'z.ts'), "run('DROP TABLE last_one');\n");
+  commitAll(f.w, 'files');
+  assert.deepEqual(f.json().changed?.database, ['odd "name.ts (CREATE TABLE odd)', 'z.ts (DROP TABLE last_one)']);
+});
+
+test('an answer that would not do today does not do for an earlier review either', (t) => {
+  const f = whole(t, { [`${pd}/01-REVIEW.md`]: code({ status: 'issues_found', total: 2, body: '### WR-01: Old fault\n\n### WR-02: Another' }) });
+  write(path.join(f.w, `${pd}/01-REVIEW.md`), code({}));
+  commitAll(f.w, 'the second review');
+  write(path.join(f.w, `${pd}/01-FINDINGS.md`), `## Code review — ${f.sha}\n\n- code WR-01: fixed\n- code WR-02: wrong — the caller checks it\n`);
+  commitAll(f.w, 'the answers');
+  const row = f.json().rows.find((x) => x.name === 'code review');
+  assert.equal(row?.state, 'good');
+  assert.match(row?.why ?? '', /^it found nothing; before it 2 in \S+, 1 with no proper answer: WR-01$/);
+});
+
+test('the database: a table with its schema, and a file name with a tab in it', { skip: process.platform === 'win32' }, (t) => {
+  const f = whole(t, { 'db/migrations/1.sql': null, 'src/db.ts': 'export const b = 1;\n', 'src/db.ts\tbackup.ts': "run('DROP TABLE users'.trim());\n",
+    'src/z.ts': 'const a = `CREATE TABLE "public"."invoices" (id int)`, b = "ALTER TABLE \\"x\\" ADD y int", c = "DROP TABLE shop.old";\n', 'src/zz.ts': 'run(`DROP TABLE "audit.log"`);\n' });
+  assert.deepEqual(f.json().changed?.database, ['src/db.ts\tbackup.ts (DROP TABLE users)', 'src/z.ts (CREATE TABLE public.invoices, ALTER TABLE x, DROP TABLE shop.old)', 'src/zz.ts (DROP TABLE audit.log)']);
+});
+
+test('a very long time line in an old review takes no time', { timeout: 60_000 }, (t) => {
+  const f = whole(t, { [`${pd}/01-REVIEW.md`]: code({}).replace('phase: 01\n', `phase: 01\nreviewed: ${'12:34'.repeat(60_000)} x\n`) });
+  const t0 = Date.now();
+  f.json();
+  assert.ok(Date.now() - t0 < 10_000, `${Date.now() - t0} ms`);
+});
+
+test('the database: a migration and a schema file come first, and an index has its shape', (t) => {
+  const f = whole(t, { 'db/migrations/1.sql': null, 'a/one.ts': 'q(`create table one (`);\n', 'a/two.ts': 'q("CREATE UNIQUE INDEX IF NOT EXISTS two_name ON two (name)");\n', 'a/three.ts': 'q("DROP TABLE IF EXISTS three CASCADE");\nq(`CREATE TABLE four\n(id int)`);\n',
+    'z/migrations/9.sql': 'select 1;\n' });
+  assert.deepEqual(f.json().changed?.database, ['z/migrations/9.sql', 'a/one.ts (CREATE TABLE one)', 'a/three.ts (DROP TABLE three, CREATE TABLE four)', 'a/two.ts (CREATE INDEX two_name)']);
+});
+
+test('an earlier review that cannot be read, or only partly, is said', (t) => {
+  const f = whole(t, { [`${pd}/01-REVIEW.md`]: code({ status: 'issues_found', total: 3, body: 'three things are wrong' }) });
+  const first = f.sha;
+  write(path.join(f.w, `${pd}/01-REVIEW.md`), code({ status: 'issues_found', total: 5, body: '### WR-01: One\n\n### WR-02: Two' }));
+  commitAll(f.w, 'the second review');
+  const second = git(f.w, 'rev-parse', '--short', 'HEAD').trim();
+  write(path.join(f.w, `${pd}/01-REVIEW.md`), code({}));
+  commitAll(f.w, 'the third');
+  const p = f.json(), row = p.rows.find((x) => x.name === 'code review');
+  assert.equal(row?.state, 'good', 'the newest one decides');
+  assert.equal(row?.why, `it found nothing; before it 2 in ${second}, 2 with no proper answer: WR-01, WR-02; an earlier review could not be read: ${second} (only partly), ${first}`);
+  assert.ok(p.notTested.includes(`an earlier code review could not be read: ${second} (only partly), ${first}`), p.notTested.join('\n'));
+  assert.ok(!p.problems.some((x) => x.startsWith('code')), 'no gate of the foreman hangs on it');
+});
+
+test('an answered review of a day with no time, edited later, stays answered; one title in two reviews is two findings', (t) => {
+  const on = (body: string, total = 1): string => code({ status: 'issues_found', total, body }).replace('phase: 01\n', 'phase: 01\nreviewed: 2026-12-25\n');
+  const f = whole(t, { [`${pd}/01-REVIEW.md`]: on('### WR-01: No bound') });
+  write(path.join(f.w, `${pd}/01-REVIEW.md`), `${on('### WR-01: No bound')}\na word more\n`);
+  commitAll(f.w, 'edited');
+  write(path.join(f.w, `${pd}/01-REVIEW.md`), on('### WR-02: No bound'));
+  commitAll(f.w, 'the second review');
+  const second = git(f.w, 'rev-parse', '--short', 'HEAD').trim();
+  write(path.join(f.w, `${pd}/01-FINDINGS.md`), `## Code review — ${f.sha}\n\n- code WR-01: wrong — the caller checks it\n\n## Code review — ${second}\n\n- code WR-02: wrong — the caller checks this one too\n`);
+  commitAll(f.w, 'the answers');
+  const p = f.json(), found = p.findings.filter((x) => x.kind === 'code').map((x) => [x.id, x.verdict]);
+  assert.deepEqual(found, [['WR-02', 'wrong'], ['WR-01', 'wrong']]);
+  assert.match(p.rows.find((x) => x.name === 'code review')?.why ?? '', /^1 finding, all answered; before it 1 in \S+, all answered$/);
+});
+
+test('a UAT from before the newest code or the newest owner test clears no line of it', (t) => {
+  const f = whole(t, { [`${pd}/01-SCREENS.md`]: 'screens: yes\n' });
+  f.answer();
+  const dir = path.join(f.w, pd);
+  const test1 = (): void => {
+    const at = uiCodeState(f.w);
+    write(path.join(dir, '01-UI-CHECK.md'), `---\nstatus: passed\ncapture: c1\ncode: ${at}\nfailures: 0\n---\n`);
+    write(path.join(dir, '01-ACCEPTANCE.md'), `status: passed\nreviewer: codex\ncapture: c1\ncode: ${at}\nspec: ${acceptSpec(f.w, dir, '01').hash}\n\n## Results\n\n- A1 | pass | Zero | shown\n- A2 | unclear | Names | not in the pictures\n\n## Requirements\n\n- R1 | passed | A1 | zero\n- R2 | needs other evidence | A2 | names\n`);
+    commitAll(f.w, 'the owner test');
+  };
+  const uat = (n: number): void => {
+    write(path.join(dir, '01-UAT.md'), `---\nstatus: complete\n---\n\n## Tests\n\n### 1. A2: the names\nresult: pass\nnote: ${n}\n`);
+    commitAll(f.w, 'UAT');
+  };
+  const left = (): string[] => f.json().notTested.filter((x) => x.startsWith('owner test: A2'));
+  uat(1);
+  test1();
+  assert.match(left()[0] ?? '', /\[UAT, maybe on older code: "A2: the names" pass\]$/, 'the owner test is newer');
+  uat(2);
+  assert.deepEqual(left(), []);
+  write(path.join(f.w, 'src/a.ts'), 'export const a = 3;\n');
+  commitAll(f.w, 'newer code');
+  assert.match(left()[0] ?? '', /maybe on older code/);
 });

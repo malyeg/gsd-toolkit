@@ -55,7 +55,9 @@ import {
   CONTEXT_BIG_KIB,
   gsdStackBlockBytes,
   PLANNING_READ_FILES,
+  phaseSizes,
   planningSize,
+  sizeLines,
   agentHome,
   coreGroupsFor,
   coreHideable,
@@ -65,6 +67,7 @@ import {
   tokensFmt,
 } from '../context.ts';
 import {
+  compactResolve,
   GSD_GEMINI_GONE,
   REVIEWER_CHOICES,
   canonicalBlock,
@@ -739,6 +742,21 @@ class Doctor {
           'T059',
         );
       }
+      // T063 (a warning): every builder on the costly model. gsd-core answers it, with its profiles, overrides and the
+      // user's own defaults; "inherit" is the session's model.
+      if (claudeConfigured(MAIN) && isFile(`${MAIN}/.planning/config.json`)) {
+        const gsd = cli();
+        const r = gsd === null ? null : run(gsd, ['query', 'resolve-model', 'gsd-executor', '--raw'], { cwd: MAIN });
+        const said = r !== null && r.status === 0 ? chomp(r.stdout).trim() : '';
+        const model = said === 'inherit' && DOCTOR_PROVIDER === 'claude' ? DOCTOR_MODEL : said;
+        if (/^(claude-)?(opus|fable)(-[-\w.]+)?(\[1m\])?$/.test(model)) {
+          this.warn(
+            `every builder runs on ${model}${said === 'inherit' ? " (the session's model)" : ''}: the usual split is Sonnet builds, Opus reviews`,
+            'in .planning/config.json take gsd-executor out of model_overrides, or set model_profile to balanced; one harder plan can ask for more with agent_hint',
+            'T063',
+          );
+        }
+      }
       // T099 (a warning): the flow then plans with gsd-core (flowPlanner, src/common.ts)
       const planner = confGet(MAIN, 'planner');
       if (planner !== '' && planner !== 'gsd' && planner !== 'gsdt') {
@@ -1216,6 +1234,7 @@ class Doctor {
         const rel = `.planning/${f}`;
         bigFile(rel, 'GSD reads it at nearly every step; once the milestone has shipped, /gsd-complete-milestone archives the milestone and keeps this file short', over.has(rel));
       }
+      if (SIZE.mode !== 'off') bigFile('.planning/design/DESIGN.md', 'each step with screens reads it: the gsdt-compact skill shows what can go', false, Math.min(CONTEXT_BIG_KIB, SIZE.limit)); // so the same file in a worktree need not be named again
     }
     const provSet = `,${RAW_PROVIDERS || DOCTOR_PROVIDER},`;
     if (provSet.includes(',codex,')) {
@@ -1300,6 +1319,39 @@ class Doctor {
         if (miss.length === 0) continue;
         const fix = pm !== null ? `gsdt-start -p ${pm[1]} --no-launch (copies only what is missing, never overwrites)` : `gsdt-wt-new --batch ${br} (copies only what is missing)`;
         this.warn(`${br} lacks local files the main checkout has: ${miss.join(', ')} — migrations and tests there may fail`, fix, 'T035');
+      }
+    }
+
+    // Files of an open phase that are too big, as gsdt-flow-next says them (words only), and T037 (a warning): a
+    // worktree keeps the compact point it was made with. Only gsdt-start writes it, so the project's newer one is not there.
+    if (IS_GSD_REPO) {
+      const want = compactResolve(MAIN);
+      const fileBytes = (f: string): number => statSync(f, { throwIfNoEntry: false })?.size ?? -1;
+      const wantAt = want.ok && claudeConfigured(MAIN) ? Number(want.value) : 0; // '' = the CLI's own: 0
+      let wt = '';
+      for (const line of wtLines) {
+        if (line.startsWith('worktree ')) wt = line.slice(9);
+        const pm = /^branch refs\/heads\/(phase-([0-9]+(?:\.[0-9]+)?)-.*)$/.exec(line);
+        if (pm === null || !isDir(wt)) continue;
+        const br = pm[1] as string;
+        const sizes = phaseSizes(wt, phaseDir(wt, br)?.pd ?? '').filter((s) => !s.rel.endsWith('/design/DESIGN.md') || fileBytes(`${MAIN}/${s.rel}`) !== s.bytes); // the same one is named above
+        for (const l of sizeLines(wt, sizes)) note(`${br}: ${l}`);
+        for (const s of sizes) {
+          const bytes = s.bytes;
+          ctxFilesJson += `${ctxFilesJson !== '' ? ',' : ''}{"path":"${jstr(`${br}/${s.rel}`)}","kib":${Math.floor(bytes / 1024)},"tokens":${Math.floor(bytes / 4)},"fix":"${jstr(sizeLines(wt, [s])[0] as string)}"}`;
+        }
+        if (wt === MAIN || wantAt === 0) continue;
+        let at = NaN;
+        try {
+          const env = (JSON.parse(readFileText(`${wt}/.claude/settings.local.json`) ?? '{}') as { env?: Record<string, unknown> } | null)?.env;
+          at = Number(env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW ?? NaN);
+        } catch {
+          /* T034 says that this file is not plain JSON */
+        }
+        if (at > 0 && at < wantAt) {
+          const n = (x: number): string => String(x).replace(/\B(?=(\d{3})+$)/g, ',');
+          this.warn(`${br} compacts at ${n(at)} tokens, the project at ${n(wantAt)}: its helpers forget and read again sooner`, `gsdt-start -p ${pm[2]} --no-launch   (writes the project's compact point there; then open a new session)`, 'T037');
+        }
       }
     }
 

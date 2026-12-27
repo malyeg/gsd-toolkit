@@ -1,6 +1,7 @@
 # Plan: big phases, and fewer tokens for each build
 
-Status: **a design, nothing built**. 2026-12-26. [Roadmap](ROADMAP.md) number 7.
+Status: **the first small piece of the size guards and step 4 are built, not merged; the rest is a design**.
+2026-12-26. [Roadmap](ROADMAP.md) number 7.
 Measured on saved builds of a made-up project and on made-up plans; no paid run.
 
 ## What it must solve
@@ -13,6 +14,7 @@ Measured on saved builds of a made-up project and on made-up plans; no paid run.
 6. An old compact point that stays in a worktree.
 7. What a builder gets again after each squeeze of its memory.
 8. Files that grow too big, and are read again and again.
+9. Several files in a phase with the same content.
 
 ## What we know
 
@@ -196,6 +198,20 @@ Proof, on saved files only:
 The second piece is `UI-LOOK` with its side file: the gates give the same answer
 for each saved phase before and after the move.
 
+**As built** (`phaseSizes` in `src/context.ts`):
+- Tried on 918 saved phases of the made-up project and on a copy of one big real
+  project: 24 and 12 files named, each of them over its limit, none missed. At
+  most 3 ms for a phase. Same step as before, `git status` clean.
+- A plan that is built (it has a summary) is not named: nothing to split any more.
+- The words rule holds only where Claude builds and a compact point is known. Else
+  a plan goes by 64 KB like the other files.
+- Files that a gate or the owner's yes rests on are never named for moving a part
+  out; the line says to read them by heading.
+- What was said is kept in git's own folder of the worktree. Only the command that
+  a person or a session types marks it as said; `gsdt-list` or the foreman do not.
+- The builders' model: gsd-core is asked, since the profile name alone does not
+  tell. The compact point of a worktree has no `--fix`: it may be a choice.
+
 ### From the older draft
 
 - **Kept:** exact bytes for limits; the message names the file and the cure; user
@@ -209,6 +225,125 @@ for each saved phase before and after the move.
   advice for skills and reference documents, the count on the board, and its
   four separate follow-ups.
 
+## A list of files for a phase
+
+The owner's requirement of 2026-12-26: many projects had several files with the
+same content. Paper only.
+
+**Counted** in three real projects, 113 phases: 3,404 `.md` files of 117 kinds, 76
+kinds in one phase only; half of the phases in the biggest project have over 41
+files, one phase has 180.
+
+**Said again:** 420 statements of three phases, read by a helper, not compared as
+text. 59% stood in full in another file as well, under 1% only pointed there. The
+five contradictions were nearly all an old copy that nobody brought up to date.
+That is the real harm: a builder can read the wrong one. It does not mean that 59%
+of the text can go, and each figure below may be off by 2 of 15.
+
+### 1. The list
+
+One fact has one home; another file holds its id. "Until": how long a step needs it.
+
+| Kind | Who writes it | Home of | Until |
+|---|---|---|---|
+| `BRIEFING`, `REQS-DRAFT`, `GAP-REVIEW`, `REQS-SHEET`, `SPEC-APPROVAL` | our business steps | the way to the requirements, the owner's yes | `SPEC` is approved |
+| `SPEC` | our draft, or gsd-core | what the phase must do: requirements, examples, edges, must-nots | the end, and later phases |
+| `DOMAIN` | our keep step | new facts of the field | folded in at the finish |
+| `CONTEXT` | discuss | decisions that are not in `SPEC` | the build; later discussions |
+| `DISCUSSION-LOG` | discuss | the talk itself; gsd-core says no agent reads it | nobody needs it |
+| `RESEARCH`, `PATTERNS` | gsd-core, before the plan | how to build it, what is like it in the code | the plan |
+| `LAYOUT`, `SCREENS` | our layout step | pages and jobs, for all themes and languages | the screen checks |
+| `DESIGN-REVIEW`, `UX-AUDIT` | our design steps | findings on the screens and their retests | the owner's yes |
+| `UI-SPEC`, `UI-AGREED` | ui-phase; the owner's yes | how each page looks and what it says | the screen checks, later phases |
+| `PLAN` | the planner | tasks, order, proofs | the verification |
+| `REVIEWS` | the other AI | what it found in the plans, and the answer to it | the build |
+| `SUMMARY` | each builder | what was built, what went another way | the verification, later phases |
+| `REVIEW`, `REVIEW-FIX`, `FINDINGS` | review and repair | what was found in the code; the commit of each fix; the answers | the finish |
+| `VERIFICATION`, `VALIDATION`, `SECURITY` | gsd-core's checks | the result; the map of tests; the threats | the finish, the milestone's audit |
+| `UAT`, `ACCEPTANCE`, `ACCEPTANCE-TESTS` | the walks | what a person or a walk saw | the finish; our audit |
+| `UI-CHECK`, `UI-LOOK`, `UI-ROUNDS`, `UI-REVIEW`, `UI-APPROVAL` | our screen checks | pictures, answers, rounds, the owner's yes | the finish |
+| `FILM`, `FILM-RESULT`, `PROOF`, `deferred-items` | film, finish, builders | the video; the proofs; what was left out | the finish |
+
+In code it is one small file, `src/phase-files.ts`: kind, home of, steps that read
+it. `gsdt-flow-next` and `gsdt-doctor` use it for the line below. The guard does
+not: nothing is blocked. The gates keep their own checks; moving those into the
+list would be a big change for no gain.
+
+### 2. A file that is not on the list
+
+One line, once, as for sizes: "`03-LAYOUT-DARK.md` is not a file the flow reads;
+its content belongs in `03-LAYOUT.md`". Never deleted, moved or blocked. No known
+home: only "no step reads it". `phase_files = NOTES, RUNBOOK` in `.gsd.conf` adds a
+project's own kinds.
+
+### 3. Where the extra files come from
+
+From the commits that added a sample of them:
+
+| Extra files | Made in | Cause | Mend first |
+|---|---|---|---|
+| a design review in 12 pieces (retests, stages), 252 KB | **our** design steps | an AI by itself; our text says "retest", not where the result goes | say it: rounds go into the one `DESIGN-REVIEW` |
+| five copies of `LAYOUT` for themes, languages, phone | **our** layout step | an AI by itself, copies the jobs | say it: one `LAYOUT`, with a line for each variant |
+| `REVIEW-FIX-R1` to `R8`, `REVIEW-iter2`, `-VERIFY` | gsd-core's review and fix | an AI by itself, one file for each round | our `code-review` step text: one file, a heading for each round |
+| hand-off notes, follow-ups | sessions that ended | no agreed place | `SUMMARY` or `deferred-items` |
+| tickets, stories, scope notes | older releases and habits | history | leave them |
+
+### 4. What each step reads
+
+Mean tokens of one run in the made-up project, only calls that name one file:
+
+| Helper (runs) | `PLAN` | Next | Does not need |
+|---|---|---|---|
+| plan checker (71) | 30.0k | `SPEC` 2.5k, `UI-SPEC` 2.1k | the ledger of older rounds |
+| planner (62) | 19.1k | `SPEC` 0.9k | in a replan: plans with no finding |
+| builder (18) | 17.1k | `SUMMARY` 2.0k | ledger, risks that are handled, other pages |
+| verifier (17) | 16.6k | `VERIFICATION` 3.6k, `SUMMARY` 3.2k | steps of the tasks, ledger |
+| code reviewer (15) | 10.7k | `SUMMARY` 1.7k | all but promises and files |
+| screen auditor (6) | 15.1k | `SUMMARY` 7.2k, `DESIGN` 3.5k | nearly all of the plan |
+
+So the plan is the biggest read of **every** helper. A plan without its ledger and
+its copies of the spec saves at each step, not only in the build. Which file a
+gsd-core step reads is gsd-core's choice; we can change what stands in our plan,
+and the steps whose text is ours.
+
+### 5. The same in other words
+
+| Second file, after the first | Said again | Home | The other keeps |
+|---|---|---|---|
+| ledger in `PLAN`, after `REVIEWS` | 83% | `REVIEWS` | nothing: ids of the findings |
+| head of `PLAN`, after `SPEC`, `CONTEXT`, `UI-SPEC` | 78% | `SPEC`, `UI-SPEC` | ids, and what is new |
+| `VERIFICATION`, after `SUMMARY` | 71% | `SUMMARY` | its own checks: they must not be copied |
+| `CONTEXT`, after `SPEC` | 70% | `SPEC` | new decisions |
+| fix files, after `REVIEW` | 64% | `REVIEW` | id, commit |
+| `UAT`, after `VERIFICATION` | 64% | `UAT` | `VERIFICATION` points there |
+| `UI-SPEC`, after `SPEC` | 53% | `SPEC` | look and words |
+| `VALIDATION`, after `VERIFICATION` | 53% | tests: `VALIDATION`; results: `VERIFICATION` | |
+
+One limit: a builder that sees only an id must open the other file. So a plan keeps
+the **short text of the promises it proves**, copied by code from their home with
+the id (our planner does this for `UI#n` today). Code can then also tell when the
+copy is old. All else in the head becomes an id.
+
+### 6. After the merge
+
+Later phases read `SPEC`, `CONTEXT`, `UI-SPEC`, `SUMMARY`; audits read `VERIFICATION`
+and `ACCEPTANCE`. Nobody needs the rest again. It stays where it is: doctor's T040
+looks for some of it, and `/gsd-complete-milestone` and `/gsd-cleanup` already
+archive a milestone. From the texts of the steps, not measured.
+
+### Two proposals
+
+1. **The pick: the list with its one line, and mend the causes that are ours.** The
+   list in code, the texts of our design, layout and code-review steps, and our plan
+   without ledger and with ids in its head.
+2. **A reading list that is enforced**: each helper gets only the files of its step.
+   Needs our own build step and our own checks. Later, if 1 is not enough.
+
+**The first small piece:** the three sentences in our own step texts, and the line
+for a file that is not on the list. Proof on saved phases: each extra file of the
+three projects is named, no file on the list is, and a project's own kinds are quiet.
+Then one phase of the made-up project with screens makes no extra file.
+
 ## Proof
 
 | Cause | Where in the code | How we prove it | Needs our own build step |
@@ -221,6 +356,7 @@ for each saved phase before and after the move.
 | 6 | `src/commands/doctor.ts` | a worktree at 200,000 in a project at 300,000 | no |
 | 7 | nothing: ours is about 3,000 tokens at most; fewer squeezes is the gain | the trial counts the squeezes | perhaps, not checked |
 | 8 | `src/context.ts`, `src/commands/flow-next.ts`; then `src/ui.ts` | the saved files, see "The first small piece" | no |
+| 9 | a small `src/phase-files.ts`, `src/commands/flow-next.ts`, three step texts, `renderPlans` | the saved phases, see "The first small piece" there | only to enforce a reading list |
 
 **The trial**, when the owner says go: one phase of the made-up project, about 100
 promises, 6 pages, a UI-SPEC over 100 KB, compact point 300,000, Sonnet builds.

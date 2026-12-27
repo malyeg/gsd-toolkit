@@ -130,11 +130,18 @@ function roundFindings(top: string, pd: string, P: string): { review: Finding[];
   return { review: past ? [] : reviewFindings(readText(file)), open: left.map((x) => ({ id: x.id, severity: 'high', text: `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
 }
 
-/** The step gsdt-flow-next names now ('' = it gave none, with its words). */
+/** The step gsdt-flow-next names now ('' = it gave none, with its words). With --json: the plain form says a line about
+ *  a big file once, for a person to see, and nobody reads it here. */
 function flowStep(top: string, n: string, ui: string[]): { step: string; words: string } {
-  const [cmd, args] = selfArgv('flow-next', [n, ...ui]);
+  const [cmd, args] = selfArgv('flow-next', [n, '--json', ...ui]);
   const r = sh(cmd, args, { cwd: top, env: { ...process.env, GSDT_FLOW_FRESH: '0' } });
-  return { step: /^step=(.*)$/m.exec(r.stdout)?.[1] ?? '', words: chomp(r.stderr || r.stdout) };
+  let step = '';
+  try {
+    step = (JSON.parse(r.stdout.split('\n')[0] ?? '') as { step?: string }).step ?? '';
+  } catch {
+    /* no step: its words say why */
+  }
+  return { step, words: chomp(r.stderr || r.stdout) };
 }
 
 type Json = Record<string, unknown>;
