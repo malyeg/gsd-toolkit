@@ -782,7 +782,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   function askedBoth(of: string, ask: Ask[], count: number): boolean {
     const q = ask[0] as Ask, gate = (): string => uiGate(top, pd, p).split('|')[0] as string;
     const facts = { built: built() && isLate('ui-agree', built()), asks: count === 1 ? ask : [], open: waiting().filter((w) => w.set.top === top).length, review: uiReviewProblem(pd, p, uiCheckState(top, pd, p, 'nostale')), fresh: uiNewSinceYes(pd, p).length };
-    if (!q.options.some((o) => o.records === 'screens_agreed') || !joinsScreens({ ...facts, gate: gate() })) return false;
+    if (!q.options.some((o) => o.records === 'screens_agreed') || !joinsScreens({ ...facts, gate: gate() }) || !approveIsNext()) return false;
     const now = sheetNow();
     if (now.sheet === '') return false; // askScreens will say why, after the words
     const yes = q.options.find((o) => o.records === 'screens_agreed') as Ask['options'][number];
@@ -790,6 +790,11 @@ async function runPhase(o: RunAsk): Promise<number> {
     const text = `Two things are ready for your yes: the changed words of the screens, and the built screens.\n\n1. The changed words. ${q.text}${q.shows === undefined ? '' : `\n${q.shows}`}\nA yes to it means: ${yes.label}: ${yes.effect}${others === '' ? '' : `\nOther answers that were offered for it (say them in your words):${others}`}\n\n2. ${builtPart(now)}\n\nAre both right? If something is wrong, answer in your words: nothing is written down, it is mended, and you are asked again.`;
     saveBoth(of, text);
     return true;
+  }
+  /** flow-next's own preview: ui-agree now and ui-approve right after it, so no other step stands between the two yeses */
+  function approveIsNext(): boolean {
+    const steps = [...flowNext([n, '--repo', top, '--all'], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top).stdout.matchAll(/^step=(\S+)/gm)].map((m) => m[1]);
+    return steps[0] === 'ui-agree' && steps[1] === 'ui-approve';
   }
   function saveBoth(of: string, text: string): void {
     const over = [...new Set([...overOf('screens_agreed'), ...overOf('screens_approved')])];
