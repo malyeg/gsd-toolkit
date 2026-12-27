@@ -178,4 +178,7 @@ One made-up phase for each line (card payment, a second owner, phone numbers, jo
 - The count takes for the joined question that the pictures were ready at that moment, as they were asked for a minute later.
 - The code a `mend` wrote after "Something here is wrong" is seen by no code review and no security check; you only read which files those are. That a job changed
   something is no proof that it did what you said.
+- Known and left: a yes to both screens questions, given after somebody took a report away by hand, is still written down; the missing step runs after it.
+- Known and left: a fault that the planner itself had left open, which the foreman wants mended and the planner then calls wrong, is still listed as mended.
+- Known and left: a replan that was killed before it started, and whose plans were then replaced by hand, can stand on the finish list as done.
 - The paths are only the second net under the five lines. They miss stored data, payments or sign-in kept in files with other names; they are not made longer for that.
