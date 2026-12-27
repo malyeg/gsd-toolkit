@@ -98,6 +98,8 @@ Tried on saved commands that speak of tests (2026-12-27). "Missed" is an estimat
   has to let it through: a name with test, check, spec, verify, make or `.sh` in it, or a package manager.
 - An AI that edits a code file to start the count again, or that writes into the record or the count, is not stopped.
 - Test output that git does not ignore changes the code's hash.
+- `npm test & wait $!`: only a plain `wait` is known to wait for all. A short run started this way counts as open for up
+  to 2 hours; the next start needs a reason.
 
 ## Later: the foreman
 

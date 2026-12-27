@@ -46,14 +46,17 @@ function withoutHere(command: string, drafts: [string, string][]): string {
   return out + command.slice(from);
 }
 
-/** Puts a `"` in the place of each function that is written down: that is no start of it. One without an end cuts the rest off. */
+/**
+ * Puts a `"` in the place of each function that is written down: that is no start of it. One without an end, or in
+ * round brackets (a `case` in it closes them too early), cuts the rest off.
+ */
 function withoutFunctions(text: string): string {
-  const head = /(?:\bfunction\s+[\w:.-]+\s*(?:\(\s*\))?|(?<![\w:.$-])[\w:.-]+\s*\(\s*\))\s*([{(])/g;
+  const head = /(?:\bfunction\s+[\w:.-]+(?:\s*\(\s*\))?|(?<![\w:.$-])[\w:.-]+\s*\(\s*\))\s*([{(])/g;
   let out = '', from = 0;
   for (let m = head.exec(text); m !== null; m = head.exec(text)) {
-    const open = m[1] as string, close = open === '{' ? '}' : ')';
+    if (m[1] === '(') return `${out}${text.slice(from, m.index)}"`;
     let i = head.lastIndex;
-    for (let depth = 1; depth > 0 && i < text.length; i++) depth += text[i] === open ? 1 : text[i] === close ? -1 : 0;
+    for (let depth = 1; depth > 0 && i < text.length; i++) depth += text[i] === '{' ? 1 : text[i] === '}' ? -1 : 0;
     out += `${text.slice(from, m.index)}"`;
     from = head.lastIndex = i;
   }
@@ -95,10 +98,10 @@ export function pieces(command: string, cwd: string, deep = 1): Piece[] {
     const plain = /^[\w@%+=:,./~\s-]*$/.test(raw), names = [...raw.matchAll(/(?:^|\s)(\w+)=(\S*)/g)];
     const sets = names.some((m) => CHOOSES.test(m[1] as string)), only = plain && /^(export\s+)?(\w+=\S+(\s+|$))+$/.test(raw);
     for (const [, name = '', value = ''] of names) only && value.length < 300 ? vars.set(name, value) : vars.delete(name);
-    chosen ||= sets && /^export\s/.test(raw);
+    chosen ||= whole.length > 2000 ? /\bexport\s/.test(whole) : sets && /^export\s/.test(raw);
     const words = raw.replace(FRONT, '').replace(/^\S*node_modules\/\.bin\//, '').split(/\s+/), times = Math.min(99, loops.reduce((a, b) => a * b, 1));
     const [prog = '', arg = ''] = words, to = arg.replace(/^~(?=\/|$)/, homedir()), check = CHECK.test(raw.replace(FRONT, '')) && !TALK.test(raw);
-    if (/^wait\b/.test(raw)) for (; waited < found.length; waited++) (found[waited] as Piece).bg = false;
+    if (raw.trim() === 'wait') for (; waited < found.length; waited++) (found[waited] as Piece).bg = false;
     if (/\b(cd|pushd|popd)\b/.test(raw)) dir = plain && prog === 'cd' && words.length === 2 && !to.startsWith('-') && (dir !== null || path.isAbsolute(to)) ? path.resolve(dir ?? '', to) : null;
     else if (plain && !sets && !chosen && !branches.includes(true) && dir !== null && prog !== '') {
       const bg = op === '&', at = /^(bash|sh|zsh|source|\.)$/.test(prog) ? 1 : prog.endsWith('.sh') ? 0 : -1, here = dir;
@@ -113,7 +116,7 @@ export function pieces(command: string, cwd: string, deep = 1): Piece[] {
 }
 
 /** Options that choose no test: with a value of their own, and alone. */
-const VALUES: Record<string, RegExp> = { reporter: /^[^-]/, trace: /^(on|off|retain-\S+|on-\S+)$/, workers: /^\d+%?$/, retries: /^\d+$/, timeout: /^\d+$/ };
+const VALUES: Record<string, RegExp> = { reporter: /^[^-]/, trace: /^(on|off|on-first-retry|on-all-retries|retain-on-failure|retain-on-first-failure)$/, workers: /^\d+%?$/, retries: /^\d+$/, timeout: /^\d+$/ };
 const ALONE = /^(--|--(headed|ci|silent|verbose|quiet|bail|coverage|passWithNoTests|runInBand|run|no-color)|-[svqi])$/;
 /** The arguments that are left without them, in their order: two starts are the same only when these are. */
 function choosing(args: string[]): string[] {

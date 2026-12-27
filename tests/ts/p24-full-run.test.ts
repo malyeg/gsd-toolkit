@@ -193,6 +193,21 @@ test('a function that is only written down, and a branch that may not be taken, 
   assert.deepEqual(fulls('if npm test; then echo ok; fi; if [ -f x ]; then echo y; fi; pnpm test:e2e', d), ['test (shop)', 'test:e2e (shop)']);
 });
 
+test('a rare shape is in doubt, so it is no full run', () => {
+  const d = work();
+  write(path.join(d, 'round.sh'), 'run_all() (\n  case "$1" in\n    all)\n      npm test\n      ;;\n  esac\n)\n');
+  assert.deepEqual(fulls('source round.sh', d), [], 'a function in round brackets with a case in it');
+  assert.deepEqual(fulls('pytest --trace on-login.py', d, { fullRun: 'pytest', test: '' }), [], 'a file that looks like a value of --trace');
+  assert.deepEqual(fulls('pytest --trace on-first-retry', d, { fullRun: 'pytest', test: '' }), ['pytest'], 'a real value of it');
+  assert.deepEqual(fulls(`export TEST_FILES=${'a/b.test.ts,'.repeat(300)}; npm test`, d), [], 'a very long choice of files');
+  const open = (c: string): boolean[] => pieces(c, d).filter((x) => fullRun(x, d, RULES) !== '').map((x) => x.bg);
+  assert.deepEqual(open('npm test > run.log 2>&1 & sleep 1 & wait $!'), [true], 'it waits for another program');
+  assert.deepEqual(open('npm test > run.log 2>&1 & sleep 1 & wait 2>/dev/null; echo ok'), [false], 'it waits for all');
+  const t = performance.now();
+  pieces(`echo function test${' '.repeat(150000)}x`, d);
+  assert.ok(performance.now() - t < 500, `${Math.round(performance.now() - t)} ms`);
+});
+
 test('two packages with one short name are two packages', () => {
   const d = work();
   for (const n of ['web', 'mobile']) write(path.join(d, `${n}/api/package.json`), JSON.stringify({ name: `@${n}/api`, scripts: { test: 'vitest run' } }));
