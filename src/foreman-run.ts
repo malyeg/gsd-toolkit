@@ -1210,7 +1210,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       saveAsks(id, was.kind, asks);
       asked = true;
     }
-    const moved = asked || (mark() !== was.mark && !(plan !== null && result === 'blocked'));
+    const went = mark() !== was.mark && !(plan !== null && result === 'blocked'), moved = asked || went;
     const given = readJson<Answered>(givenFile);
     // gsdt-plan commits all of a plan or nothing: what stands there counts, also when it was killed before it could say so
     const replanned = was.kind === 'replan' && ((result === 'moved_on' && moved) || (plan !== null && reviewIn(top, pd, p)));
@@ -1227,7 +1227,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(refused === '' ? {} : { refused }), limitUntil: until, ...(was.back === undefined ? {} : { back: was.back, wrote: treeState(top) !== was.tree }), cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
     // applied = a replan ran with them and changed or finished something: from here they are listed before the merge. Before the
     // record: cut off in between, the end of the job is read again
-    if (ran && (moved || replanned || treeState(top) !== was.tree)) for (const j of was.decided ?? []) {
+    if (ran && (went || replanned || treeState(top) !== was.tree)) for (const j of was.decided ?? []) {
       // only gsdt-plan's answers can be read by code (`plan`): with gsd-core the words of the foreman stay
       const answers = plan === null || !isFile(`${pd}/${p}-FINDINGS.md`) ? [] : findingsAnswers('plan', savedBy(top, `${pd}/${p}-REVIEWS.md`), readFileSync(`${pd}/${p}-FINDINGS.md`, 'utf8'));
       mkdirSync(`${dir}/applied`, { recursive: true, mode: 0o700 });

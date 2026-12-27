@@ -427,6 +427,13 @@ it('planner = gsdt, brave: where the planner says a finding that the foreman men
   assert.deepEqual(JSON.parse(readFileSync(`${w.state()}/applied/${note}`, 'utf8')), { no: { F1: 'the server does it already' } });
 });
 
+it('a replan that only asked a question applied nothing', async (w) => {
+  judged(w, ROUTINE, brave, { replan: 'question' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /Which colour\?/, r.out + r.err);
+  assert.deepEqual(appliedNow(w), []);
+});
+
 /** a brave phase that the foreman planned and built with its three settled findings, then did every late step: only the finish is open */
 async function settledAndBuilt(w: World): Promise<string> {
   const pd = judged(w, ROUTINE), main = `${w.root}/main`, put = (f: string, t: string): void => writeFileSync(`${pd}/${f}`, t);
