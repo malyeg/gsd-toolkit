@@ -2269,3 +2269,21 @@ test('planOpen: the marks of the plans of this phase, and only those; once a pla
   assert.deepEqual(planOpen(d, '02'), []);
   assert.deepEqual(planOpen(path.join(d, 'none'), '02'), []);
 });
+
+test('gsdt-plan --replan: what the foreman settled by itself is never written as the owner\'s word', () => {
+  const w = reviewed();
+  const a1 = { finding: 'F1', real: true, how: 'EX-2 tests zero', task: '1.1' }, no = (finding: string): object => ({ finding, real: false, how: 'left out, as decided', task: '' });
+  const args = ['2', '--replan', '--foreman', 'F1: mend it: add the test', '--foreman-later', 'F2: nobody asked for a currency', '--foreman-wrong', 'F3: the name is right'];
+  // the planner folds the one put to the end in: it goes back
+  const r = w.run(args, [{ out: good({ answers: [a1, { finding: 'F2', real: true, how: 'added', task: '1.1' }, no('F3')] }) }, { out: good({ answers: [a1, no('F2'), no('F3')] }) }, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /The foreman, a program, settled these[^\n]*\nF1: mend it: add the test\nF2: leave it out of this plan[^\n]*nobody asked for a currency[^\n]*\nF3: [^\n]*the name is right/);
+  assert.doesNotMatch(r.calls[0].stdin, /The owner decided/);
+  assert.doesNotMatch(r.calls[1].stdin, /owner declined/);
+  const answers = readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8'), ledger = readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8');
+  assert.match(answers, /^- plan F1: fixed — task 01\.1: EX-2 tests zero \(foreman, brave: mended without asking\)$/m);
+  assert.match(answers, /^- plan F3: wrong — foreman, brave: the name is right$/m);
+  assert.doesNotMatch(answers, /plan F2|owner:/i);
+  assert.match(ledger, /F2: [^\n]*Foreman, brave: nobody asked for a currency/);
+  assert.doesNotMatch(ledger, /Owner:/);
+});

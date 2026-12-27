@@ -49,7 +49,8 @@ export type PlanData = {
 };
 export type Finding = { id: string; severity: string; text: string };
 /** what the owner said to a finding of the review: leave it out, or how to do it */
-export type OwnerWord = { finding: string; declined: boolean; words: string };
+/** `by`: gsdt-foreman settled it itself (brave). Never written as the owner's word; `declined` then means left out, `later` put to the end and not judged wrong. */
+export type OwnerWord = { finding: string; declined: boolean; words: string; by?: 'foreman'; later?: boolean };
 
 const S = { type: 'string' } as const;
 const list = (items: unknown): object => ({ type: 'array', items });
@@ -826,6 +827,8 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   before?: PlanData;
   /** the findings the owner said no to */
   declined?: string[];
+  /** those of them that the foreman left out, not the owner */
+  foreman?: string[];
   /** a no to what the plan changes in the agreed screens: no answer can wave it away */
   must?: string[];
   /** the hash of the agreed UI-SPEC; '' or not given = no agreed screens */
@@ -1061,7 +1064,7 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     const before = c.before !== undefined && (c.fresh ?? c.ask).includes(f) ? c.before : null;
     const wrong = answerProblem(mine);
     if (a === undefined || mine.length > 1) bad(`finding ${f} ${wrong}`);
-    else if (a.real && c.declined?.includes(f)) bad(`finding ${f}: the owner declined it: real is false, and the plan changes nothing for it`);
+    else if (a.real && c.declined?.includes(f)) bad(`finding ${f}: ${c.foreman?.includes(f) === true ? 'it is left out of this plan' : 'the owner declined it'}: real is false, and the plan changes nothing for it`);
     else if (!a.real && c.must?.includes(f)) bad(`finding ${f}: what the plan changes in the agreed screens was refused, so real is true: take that change back, or do it the way they said`);
     else if (a.real && !known(a.task)) {
       if (before === null ? c.before === undefined : !before.plans.some((p) => p.tasks.some((t) => t.id === a.task))) bad(`finding ${f} is real: name the task that handles it`);
@@ -1160,13 +1163,13 @@ function roundsOf(d: PlanData, p: OnePlan, meta: RenderMeta, file: string): stri
   if (mine.length === 0 && !none) return old;
   const round = 1 + Math.max(0, ...[...old.matchAll(/^### Round (\d+)/gm)].map((m) => Number(m[1])));
   const short = (f: Finding): string => `${f.id}: ${f.text.length > 220 ? `${f.text.slice(0, 220)}…` : f.text}`;
-  const no = (f: Finding): string => meta.ledger?.owner?.find((o) => o.declined && o.finding === f.id)?.words ?? '';
+  const no = (f: Finding): string => { const o = meta.ledger?.owner?.find((x) => x.declined && x.finding === f.id); return o === undefined ? '' : `${o.by === 'foreman' ? 'Foreman, brave' : 'Owner'}: ${o.words}`; };
   const yes = mine.filter((x) => x.a.real), noes = mine.filter((x) => !x.a.real);
   return [
     ...(old === '' ? [] : [old, '']), `### Round ${round} — ${meta.ledger.sha}`,
     ...(none ? ['', 'The review found nothing to change.'] : []),
     ...(yes.length > 0 ? ['', '### Review Feedback Addressed', table(['Concern', 'Severity', 'How Addressed'], yes.map((x) => [short(x.f), x.f.severity || 'not rated', `${taskWords(x.a.task)}: ${x.a.how}`]))] : []),
-    ...(noes.length > 0 ? ['', '### Review Feedback Deferred', table(['Concern', 'Reason'], noes.map((x) => [short(x.f), no(x.f) !== '' ? `Owner: ${no(x.f)}` : x.a.how]))] : []),
+    ...(noes.length > 0 ? ['', '### Review Feedback Deferred', table(['Concern', 'Reason'], noes.map((x) => [short(x.f), no(x.f) !== '' ? no(x.f) : x.a.how]))] : []),
   ].join('\n');
 }
 
@@ -1504,7 +1507,11 @@ export function fileList(files: string[], max = 250): string {
 }
 
 const bullets = (xs: string[]): string => xs.map((x) => `- ${x}`).join('\n');
-const ownerPart = (ws: OwnerWord[]): string => (ws.length === 0 ? '' : `\nThe owner decided these. That wins over the review, over the rule above and over your own view:\n${ws.map((w) => (w.declined ? `${w.finding}: no, leave it out. "${w.words}" Answer it with real false and change nothing for it.` : `${w.finding}: "${w.words}"`)).join('\n')}\n`);
+const ownerPart = (all: OwnerWord[]): string => {
+  const ws = all.filter((w) => w.by === undefined), its = all.filter((w) => w.by !== undefined);
+  return (ws.length === 0 ? '' : `\nThe owner decided these. That wins over the review, over the rule above and over your own view:\n${ws.map((w) => (w.declined ? `${w.finding}: no, leave it out. "${w.words}" Answer it with real false and change nothing for it.` : `${w.finding}: "${w.words}"`)).join('\n')}\n`)
+    + (its.length === 0 ? '' : `\nThe foreman, a program, settled these without asking the owner; none of it is the owner's word, never write it as theirs:\n${its.map((w) => (w.declined ? `${w.finding}: leave it out of this plan, answer it with real false and change nothing for it. ${w.words}` : `${w.finding}: ${w.words}`)).join('\n')}\n`);
+};
 export const findingList = (fs: Finding[]): string => fs.map((f) => `${f.id}${f.severity !== '' ? ` (${f.severity})` : ''}: ${f.text}`).join('\n');
 
 export function plannerPrompt(o: PromptInput): string {

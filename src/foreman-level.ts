@@ -65,3 +65,56 @@ export function joinsScreens(f: { built: boolean; asks: Ask[]; open: number; gat
   return f.built && f.asks.length === 1 && f.open === 0 && f.gate === 'ui-approve' && f.review === '' && f.fresh === 0 && yes.length === 1
     && yes[0]?.also === undefined && PLAIN_YES.test(yes[0]?.label.trim() ?? '') && q !== undefined && q.options[q.recommended - 1] === yes[0] && q.options.every((o) => o === yes[0] || o.records === undefined);
 }
+
+// ── routine findings (brave) ────────────────────────────────────────────────
+/** what the job of `prepare` says about one finding of the plan review */
+export type Verdict = { finding: string; verdict: 'real' | 'partly' | 'wrong'; reason: string; /** the mend adds something nobody asked for */ adds: boolean; /** what was agreed, a screen or its words, money, stored data, law or privacy */ changes: boolean; sure: boolean };
+export type Route = 'ask' | 'mend' | 'later' | 'skip';
+/** by the finding's own severity, never by the job's word; one that cannot be read counts as serious */
+export const serious = (severity: string): boolean => !/^(medium|low)$/i.test(severity);
+/** ask = the owner, as ever. Whatever is missing or odd in a verdict asks. */
+export function findingRoute(v: unknown, bad: boolean): Route {
+  const x = (typeof v === 'object' && v !== null ? v : {}) as Partial<Verdict>;
+  if (!['real', 'partly', 'wrong'].includes(x.verdict ?? '') || typeof x.reason !== 'string' || x.reason.trim() === '' || x.sure !== true || x.changes !== false || typeof x.adds !== 'boolean') return 'ask';
+  if (x.verdict === 'wrong') return 'skip';
+  if (!x.adds) return 'mend';
+  // a mend that adds scope waits for the end, but not one of a serious finding: after the build it costs far more
+  return x.verdict === 'partly' && !bad ? 'later' : 'ask';
+}
+/** one finding the foreman settled: what, by which rule, why, and the question as it would have been asked */
+export type Decided = { id: string; route: Exclude<Route, 'ask'>; reason: string; question: Ask };
+/** a job's words must never read as the owner's where code looks for those (`owner: …`) */
+export const notOwner = (t: string): string => t.replace(/\s+/g, ' ').replace(/\b(owner\s*):/gi, '$1 -').trim();
+const leaves = (o: Ask['options'][number] | undefined, id: string): boolean => o?.leaves_out?.includes(id) === true;
+/** the job's own question has to offer what the foreman would do, else nobody could undo it */
+const offers = (q: Ask, id: string, route: Route): boolean => (route === 'mend' ? q.options[q.recommended - 1] !== undefined && !leaves(q.options[q.recommended - 1], id) : q.options.some((o) => leaves(o, id)));
+/** Each question is asked whole, or settled whole: one of its findings that needs the owner keeps all of them with it. */
+export function sortFindings(asks: Ask[], verdicts: unknown[], severities: Record<string, string>): { ask: Ask[]; decided: Decided[] } {
+  const ask: Ask[] = [], decided: Decided[] = [];
+  for (const q of asks) {
+    const all = (q.findings ?? []).map((id): Decided | null => {
+      const v = verdicts.filter((x) => (x as Partial<Verdict> | null)?.finding === id);
+      const route = v.length === 1 && q.options.every((o) => o.records === undefined) ? findingRoute(v[0], serious(severities[id] ?? '')) : 'ask';
+      return route === 'ask' || !offers(q, id, route) ? null : { id, route, reason: notOwner((v[0] as Verdict).reason), question: q };
+    });
+    if (all.length === 0 || all.includes(null)) ask.push(q);
+    else decided.push(...(all as Decided[]));
+  }
+  // only questions about no finding are left: the owner's words to them would have no finding to go to the planner with
+  if (ask.length > 0 && ask.every((q) => (q.findings ?? []).length === 0)) return { ask: asks, decided: [] };
+  return { ask, decided };
+}
+/** what the foreman did, in words for the planner, the job and the owner */
+export function didWords(d: Decided): string {
+  const o = d.question.options[d.question.recommended - 1];
+  if (d.route === 'mend') return `mend it: ${notOwner(`${o?.label} (${o?.effect})`)}; ${d.reason}`;
+  return d.route === 'later' ? `not mended now, it adds what nobody asked for; ${d.reason}` : `wrong, nothing changes; ${d.reason}`;
+}
+
+// ── the way back ────────────────────────────────────────────────────────────
+/** Is this choice what was done already? Own words (0) never are. */
+export function keptAsIs(d: Pick<Decided, 'id' | 'route' | 'question'>, choice: number): boolean {
+  const o = d.question.options[choice - 1];
+  if (o === undefined) return false;
+  return d.route === 'mend' ? choice === d.question.recommended && !leaves(o, d.id) : leaves(o, d.id);
+}

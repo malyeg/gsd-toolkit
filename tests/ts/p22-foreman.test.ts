@@ -30,7 +30,7 @@ import { acceptBoxed } from '../../src/foreman-accept.ts';
 import { toolOf } from '../../src/foreman-tools.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
-import { approvalLevel, dangerIn, joinsScreens, levelOf, plannedFiles } from '../../src/foreman-level.ts';
+import { approvalLevel, dangerIn, findingRoute, joinsScreens, keptAsIs, levelOf, plannedFiles, serious, sortFindings } from '../../src/foreman-level.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
 import { adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
@@ -1841,7 +1841,56 @@ test('up later: a short list of paths makes a phase careful, each with a near mi
   assert.deepEqual(plannedFiles('---\nphase: 01\nfiles_modified: [src/a.ts, "src/b.ts"]\nfiles_deleted:\n  - db/old.sql\nwave: 1\n---\nfiles_modified: [no.ts]\n'), ['src/a.ts', 'src/b.ts', 'db/old.sql']);
 });
 
-const FQ = (id: string): Ask => ({ text: `about ${id}`, findings: [id], recommended: 1, options: [{ label: 'Mend it', effect: 'a test' }, { label: 'Leave it', effect: 'it stays', leaves_out: [id] }] });
+const V = { finding: 'F1', verdict: 'real', reason: 'no test for zero', adds: false, changes: false, sure: true };
+test('routine findings: each condition of the rule flipped alone', () => {
+  assert.equal(findingRoute(V, false), 'mend');
+  assert.equal(findingRoute(V, true), 'mend', 'a serious one that adds nothing is mended');
+  assert.equal(findingRoute({ ...V, verdict: 'partly' }, true), 'mend');
+  assert.equal(findingRoute({ ...V, verdict: 'wrong' }, false), 'skip');
+  assert.equal(findingRoute({ ...V, sure: false }, false), 'ask');
+  assert.equal(findingRoute({ ...V, verdict: 'wrong', sure: false }, false), 'ask');
+  assert.equal(findingRoute({ ...V, changes: true }, false), 'ask');
+  assert.equal(findingRoute({ ...V, verdict: 'wrong', changes: true }, false), 'ask');
+  assert.equal(findingRoute({ ...V, adds: true }, false), 'ask', 'real, and it adds scope');
+  assert.equal(findingRoute({ ...V, verdict: 'partly', adds: true }, false), 'later');
+  assert.equal(findingRoute({ ...V, verdict: 'partly', adds: true }, true), 'ask', 'a serious one is not put to the end');
+  for (const k of Object.keys(V).filter((x) => x !== 'finding')) assert.equal(findingRoute({ ...V, [k]: undefined }, false), 'ask', `no ${k}`);
+  for (const bad of [undefined, null, 'real', { ...V, verdict: 'maybe' }, { ...V, sure: 'true' }, { ...V, adds: 'no' }, { ...V, changes: 0 }, { ...V, reason: '  ' }]) assert.equal(findingRoute(bad, false), 'ask', JSON.stringify(bad));
+  for (const s of ['BLOCKER', 'CRITICAL', 'HIGH', 'high', '', 'odd']) assert.equal(serious(s), true, s);
+  for (const s of ['MEDIUM', 'LOW', 'low']) assert.equal(serious(s), false, s);
+});
+
+const FQ = (id: string, rec = 1): Ask => ({ text: `about ${id}`, findings: [id], recommended: rec, options: [{ label: 'Mend it', effect: 'a test' }, { label: 'Leave it', effect: 'it stays', leaves_out: [id] }] });
+test('routine findings: what is left to ask, and what the foreman decides, with the question as it would have been asked', () => {
+  const extra: Ask = { text: 'and one more thing?', options: [], recommended: 1 };
+  const vs = [V, { ...V, finding: 'F2', verdict: 'wrong', reason: 'the server does it' }, { ...V, finding: 'F3', verdict: 'partly', adds: true }];
+  const sort = sortFindings([FQ('F1'), FQ('F2', 2), FQ('F3', 2), FQ('F4'), extra], vs, { F1: 'HIGH', F2: 'LOW', F3: 'LOW' });
+  assert.deepEqual(sort.ask.map((q) => q.text), ['about F4', 'and one more thing?'], 'a question about no finding is asked');
+  assert.equal(sortFindings([FQ('F1'), extra], vs, { F1: 'HIGH' }).decided.length, 0, 'the answer to it would reach no planner');
+  assert.equal(sortFindings([FQ('F1')], [{ ...V, reason: 'the Owner: said so' }], { F1: 'LOW' }).decided[0]?.reason, 'the Owner - said so', 'a job cannot make the owner say it');
+  assert.deepEqual(sort.decided.map((d) => [d.id, d.route, d.reason, d.question.text]), [['F1', 'mend', 'no test for zero', 'about F1'], ['F2', 'skip', 'the server does it', 'about F2'], ['F3', 'later', 'no test for zero', 'about F3']]);
+  const one = (q: Ask, v: unknown[], sev = 'LOW'): number => sortFindings([q], v, { F1: sev, F2: sev }).decided.length;
+  assert.equal(one(FQ('F1'), [V]), 1);
+  assert.equal(one(FQ('F1'), []), 0, 'no verdict');
+  assert.equal(one(FQ('F1'), [V, V]), 0, 'two verdicts');
+  assert.equal(one(FQ('F1', 2), [V]), 0, 'mend, but the job recommends to leave it');
+  assert.equal(one({ ...FQ('F1'), options: [{ label: 'Mend it', effect: 'x' }, { label: 'No', effect: 'y' }] }, [{ ...V, verdict: 'wrong' }]), 0, 'nothing says how it is left out');
+  assert.equal(one({ ...FQ('F1'), options: [{ label: 'Yes', effect: 'x', records: 'screens_agreed' }] }, [V]), 0, 'a yes is never the foreman’s');
+  assert.equal(one({ ...FQ('F1'), findings: ['F1', 'F2'] }, [V]), 0, 'one of two is open: the whole question is asked');
+  assert.equal(one(FQ('F1'), [{ ...V, verdict: 'partly', adds: true }], ''), 0, 'no severity counts as serious');
+});
+
+test('the way back: an answer agrees with what was done, or goes to a mend', () => {
+  const mended = { id: 'F1', route: 'mend' as const, question: FQ('F1') }, left = { id: 'F1', route: 'skip' as const, question: FQ('F1', 2) };
+  assert.equal(keptAsIs(mended, 1), true);
+  assert.equal(keptAsIs(mended, 2), false);
+  assert.equal(keptAsIs(mended, 0), false, 'own words are never a yes');
+  assert.equal(keptAsIs(left, 2), true);
+  assert.equal(keptAsIs(left, 1), false);
+  const two = { ...mended, question: { ...FQ('F1'), options: [{ label: 'A', effect: '' }, { label: 'B', effect: '' }] } };
+  assert.equal(keptAsIs(two, 2), false, 'the other way to mend it is not what was done');
+});
+
 const YESQ: Ask = { text: 'Do you agree that Save waits?', recommended: 1, options: [{ label: 'Yes', effect: 'agreed', records: 'screens_agreed' }, { label: 'No', effect: 'say what' }] };
 test('one stop at the end: joined only when those two yeses are all that is open', () => {
   const f = { built: true, asks: [YESQ], open: 0, gate: 'ui-approve', review: '', fresh: 0 };

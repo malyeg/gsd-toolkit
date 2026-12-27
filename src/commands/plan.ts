@@ -99,12 +99,14 @@ function parse(argv: string[]): Args {
     else if (x === '--replan') a.replan = true;
     else if (x === '--findings') a.list = true;
     else if (x === '--ui' || x === '--no-ui') a.ui = [x];
-    else if (x === '--decline' || x === '--owner') {
+    else if (['--decline', '--owner', '--foreman', '--foreman-wrong', '--foreman-later'].includes(x)) {
       const v = val();
       const m = /^\s*(F\d+)\s*:\s*(\S[\s\S]*)$/i.exec(v) ?? usage(`${x} ${v}: write it as "${/^\s*F\d+/i.exec(v)?.[0].trim() ?? 'F1'}: <their words>" (gsdt-plan <N> --findings lists the ids)`);
       const finding = (m[1] as string).toUpperCase();
       if (a.owner.some((o) => o.finding === finding)) usage(`${finding} is answered twice (--owner, --decline)`);
-      a.owner.push({ finding, declined: x === '--decline', words: (m[2] as string).trim().replace(/\s+/g, ' ') });
+      // --foreman*: what gsdt-foreman settled itself; never written as the owner's word
+      const by = x.startsWith('--foreman') ? { by: 'foreman' as const, ...(x === '--foreman-later' ? { later: true } : {}) } : {};
+      a.owner.push({ finding, declined: ['--decline', '--foreman-wrong', '--foreman-later'].includes(x), words: (m[2] as string).trim().replace(/\s+/g, ' '), ...by });
     }
     else if (x === '--dry-run') a.dry = true;
     else if (x === '--record') a.record = path.resolve(val());
@@ -257,7 +259,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
   return {
     prev, basis, leftOpen, meta,
     place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
-    ctx: { items, tdd, security, agreed, ask: findings.map((f) => f.id), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), declined: a.owner.filter((o) => o.declined).map((o) => o.finding), pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
+    ctx: { items, tdd, security, agreed, ask: findings.map((f) => f.id), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), declined: a.owner.filter((o) => o.declined).map((o) => o.finding), foreman: a.owner.filter((o) => o.declined && o.by !== undefined).map((o) => o.finding), pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
   };
 }
 

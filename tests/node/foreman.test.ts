@@ -91,6 +91,7 @@ if(a[2]==='sandbox'){const f=a.at(-1);if(/secret|\\.env/.test(f))process.exit(1)
 const ask=fs.readFileSync(0,'utf8');fs.appendFileSync(here+'/calls',JSON.stringify({kind:'codex',ask})+'\\n');
 const wf=here+'/codex-limit';if(fs.existsSync(wf)){const how=fs.readFileSync(wf,'utf8');fs.rmSync(wf);const t="You've hit your usage limit. Try again in 2 seconds.";if(how!=='quiet')console.log(t);if(how!=='exit')fs.writeFileSync(a[a.indexOf('-o')+1],t);process.exit(how==='exit'?1:0)}
 if(/## B\\. Findings|A\\. Checklist/.test(ask)){let t='## A. Checklist\\n\\n';for(let n=1;n<=10;n++)t+=n+'. checked \u2014 '+(n===4?'found: G1':'nothing missing')+'\\n';fs.writeFileSync(a[a.indexOf('-o')+1],t+'\\n## B. Findings\\n\\n### G1 \u2014 high \u2014 nothing says when it ends\\n\\nAn example.\\n');process.exit(0)}
+if(fs.existsSync(here+'/review.md')){fs.writeFileSync(a[a.indexOf('-o')+1],fs.readFileSync(here+'/review.md','utf8'));process.exit(0)}
 fs.writeFileSync(a[a.indexOf('-o')+1],[...ask.matchAll(/^- (\\d\\S*-\\d+)$/gm)].map(m=>'## '+m[1]+'\\n\\nHIGH: no test\\n').join('\\n'));
 `;
 
@@ -260,6 +261,71 @@ const brave = (w: World, files = 'app.js', known = '-'): string => {
   w.git(w.wt, 'commit', '-qm', 'brave');
   return pd;
 };
+
+// ── brave: routine findings ─────────────────────────────────────────────────
+const THREE = '## 01-01\n\n- HIGH: no test for zero\n- LOW: a retry is missing\n- LOW: a name is odd\n';
+type V = Record<string, unknown>;
+const verdict = (finding: string, more: V = {}): V => ({ finding, verdict: 'real', reason: `looked at ${finding}`, adds: false, changes: false, sure: true, ...more });
+/** a brave phase whose review has three findings, and a job that judges them as given: one question for each */
+function judged(w: World, verdicts: V[], level = brave): string {
+  const pd = level(w);
+  writeFileSync(`${w.root}/bin/review.md`, THREE);
+  const qs = ['F1', 'F2', 'F3'].map((id, i) => ({ text: `What about ${id}?`, findings: [id], recommended: ((verdicts[i]?.verdict === 'wrong' || verdicts[i]?.adds === true) ? 2 : 1), options: [{ label: 'Mend it', effect: `the plan handles ${id}` }, { label: 'Leave it', effect: `${id} stays`, leaves_out: [id] }] }));
+  w.ways({ prepare: w.does('judge', `out={result:'question',said:'judged',questions:${JSON.stringify(qs)},verdicts:${JSON.stringify(verdicts)}}`) });
+  return pd;
+}
+const askOf = (w: World, kind: string): string => w.calls().find((c) => c.kind === kind)?.ask ?? '';
+const ROUTINE = [verdict('F1'), verdict('F2', { verdict: 'wrong' }), verdict('F3', { verdict: 'partly', adds: true })];
+
+it('brave with nothing left to ask goes on to the build, and nothing is written as the owner\'s word', async (w) => {
+  judged(w, ROUTINE);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.doesNotMatch(r.out, /gsdt-foreman answer/);
+  assert.deepEqual(kinds(w), ['codex', 'prepare', 'replan', 'execute']);
+  assert.match(askOf(w, 'prepare'), /F1[^\n]*no test for zero[\s\S]*"verdicts"/);
+  const replan = askOf(w, 'replan');
+  assert.match(replan, /settled by the foreman[\s\S]*F1: mend it[\s\S]*F2: [^\n]*wrong[\s\S]*F3: not mended now/);
+  assert.doesNotMatch(replan, /The owner's answer|\(owner: |has seen the checked findings/);
+});
+
+it('brave: what needs the owner is asked, and only that; the answer and what the foreman settled both reach the replan', async (w) => {
+  judged(w, [verdict('F1', { verdict: 'partly', adds: true }), verdict('F2'), verdict('F3', { sure: false })]);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err); // F1 is HIGH: a serious one is not put to the end
+  assert.match(r.out, /What about F1\?[\s\S]*What about F3\?/);
+  assert.doesNotMatch(r.out, /What about F2|F2:/);
+  for (const id of allIds(r.out)) await w.run('answer', id, '1');
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 0, two.out + two.err);
+  assert.match(askOf(w, 'replan'), /The owner's answer: Mend it[\s\S]*settled by the foreman[\s\S]*F2: mend it/);
+});
+
+it('brave: a finding that the job gives no verdict for is asked', async (w) => {
+  judged(w, [verdict('F1'), verdict('F3')]);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(allIds(r.out).length, 1);
+  assert.match(r.out, /What about F2\?/);
+});
+
+it('careful, and a phase with no level, ask as before: the job is asked for no verdicts and its verdicts count for nothing', async (w) => {
+  const careful = (x: World): string => { const pd = brave(x); writeFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'level: careful — payments\n'); x.git(x.wt, 'commit', '-qam', 'careful'); return pd; };
+  judged(w, ROUTINE, careful);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(allIds(r.out).length, 3);
+  assert.doesNotMatch(askOf(w, 'prepare'), /verdicts/);
+});
+
+it('planner = gsdt, brave: what the foreman settled reaches gsdt-plan by finding, never as --owner or --decline', async (w) => {
+  w.conf('planner = gsdt');
+  judged(w, ROUTINE);
+  await w.run('1', '--no-wait');
+  const a = replanArgs(w), flag = (id: string): string => a[a.findIndex((x) => x.startsWith(`${id}: `)) - 1] ?? '';
+  assert.deepEqual([flag('F1'), flag('F2'), flag('F3')], ['--foreman', '--foreman-wrong', '--foreman-later'], a.join(' '));
+  assert.ok(!a.includes('--owner') && !a.includes('--decline'), a.join(' '));
+});
 
 it('up later: a plan that names a sign-in file makes the phase careful, said once, and it stays', async (w) => {
   brave(w, 'src/auth.ts');
