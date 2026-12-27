@@ -539,6 +539,28 @@ test('a serious finding about what a plan changes in the agreed screens goes to 
   assert.match(p.next(), /keep the dialog/);
 });
 
+test('a gap plan changes the agreed screens while a plan is built: the yes and the no both have a way', () => {
+  const p = built(), spec = p.file('UI-SPEC'), agreed = read(spec), hash = read(p.file('UI-AGREED')).match(/^spec: (.*)$/m)![1], f = p.file('DESIGN-REVIEW');
+  write(p.file('REVIEWS'), `---\nphase: 5\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **LOW**: a word\n\n${'The review reads the code and says what it found there. '.repeat(6)}\n`);
+  write(p.file('02-PLAN'), `---\nphase: 5\ngap_closure: true\nui_deviation_from: ${hash}\n---\n\n## Changes to the agreed screens\n\nA dialog before, now a page.\n`);
+  const save = (): void => { git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-q', '--allow-empty', '-m', 'x', '--date', '2030-02-01T00:00:00Z'); };
+  save();
+  assert.match(p.next(), /^step=ui-agree$/m);
+  write(spec, agreed + 'Now a page\n');
+  write(f, read(f).replace(/^spec: .*$/m, inspectReview(p.repo, p.dir, '05', 'validate').template.match(/^spec: .*$/m)![0]));
+  save();
+  assert.match(p.next(), /^then=gsdt-ui agree 5 --by .*--no "/m, 'both answers are named');
+  assert.equal(p.ui('agree', '--no', 'owner: keep the dialog').status, 0, p.ui('agree', '--no', 'owner: keep the dialog').out);
+  save();
+  assert.equal(read(spec), agreed);
+  assert.match(p.next(), /^step=gaps\nrun=\/gsd-plan-phase 5 --gaps$/m, 'the job that plans the gaps hears it');
+  assert.match(p.next(), /^note=.*keep the dialog.*05-02-PLAN\.md/m);
+  assert.doesNotMatch(p.next(), /^note=.*05-01-PLAN\.md/m, 'a built plan stays as it is');
+  assert.doesNotMatch(p.next('--all'), /^step=replan$/m);
+  write(p.file('02-SUMMARY'), '# done\n');
+  assert.match(p.ui('agree', '--no', 'owner: no').out, /every plan of this phase is built/);
+});
+
 test('a finding of the design review with no plan that changes the screens stays what it was: mend and retest', () => {
   const p = built(), f = p.file('DESIGN-REVIEW');
   rmSync(p.file('01-SUMMARY')); rmSync(p.file('VERIFICATION'));

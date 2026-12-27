@@ -13,7 +13,7 @@
 //  - `pages:` entries are split on commas and blanks (no globbing);
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
-import { builtPlans, cellsOf, inspectReview, openRow, ownersWord, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
+import { cellsOf, inspectReview, openRow, ownersWord, plansWait, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -568,7 +568,7 @@ function run(argv: string[]): number {
     if (changes === '') die('no plan changes the agreed screens: there is nothing to say no to. A yes to the screens themselves: gsdt-ui agree --by');
     if (was === '') die(`no ${rel(AGREED_MD)}: nothing was agreed that could come back`);
     if (fileKey(AGREED_MD, 'changes') === changes) die('the user agreed to this change already. Tell the planner what has to be different');
-    if (builtPlans(PD, P).done > 0) die('a plan of this phase is built already: a no is work for a gap plan now');
+    if (!plansWait(PD, P)) die('every plan of this phase is built: say it as a problem of the test, a gap plan mends it');
     // taken back or committed later, the plans would not be the ones this no is about
     const loose = git(repoDir, ['status', '--porcelain', '--no-renames', '--', PD]).stdout.split('\n').map((l) => l.slice(3)).filter((f) => isPlan(P, path.basename(f.replace(/"$/, ''))));
     if (loose.length > 0) die(`${loose.join(', ')}: changes that are not committed. Commit or undo them first`);

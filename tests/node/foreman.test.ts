@@ -572,6 +572,20 @@ it('the owner says no to a changed screen: code writes it down, the planner gets
   assert.match(w.calls().find((c) => c.kind === 'ui')?.ask ?? '', /nobody asked for[\s\S]*Leave it out/);
 });
 
+it('a no while another plan is built already goes to the job that plans the gaps', async (w) => {
+  const { pd, q } = await askedScreen(w), conf = `${w.root}/main/.gsd.conf`;
+  writeFileSync(conf, readFileSync(conf, 'utf8').replace('foreman_until = execute\n', 'acceptance = off\nfilm = off\n'));
+  writeFileSync(`${pd}/01-02-PLAN.md`, '---\nphase: 01\nplan: 02\n---\n# built\n');
+  writeFileSync(`${pd}/01-02-SUMMARY.md`, '---\nphase: 01\nplan: 02\n---\ndone\n');
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'built');
+  await w.run('answer', q, 'no, Save must never wait');
+  w.ways({ gaps: w.does('stop', "q(ANY)") });
+  const r = await w.run('1', '--no-wait');
+  assert.match(readFileSync(`${pd}/01-UI-NO.md`, 'utf8'), /Save must never wait/, r.out + r.err);
+  assert.match(w.calls().find((c) => c.kind === 'gaps')?.ask ?? '', /refused[\s\S]*Save must never wait/, kinds(w).join(' '));
+});
+
 it('a no, killed before its commit: the next start finishes it, once', async (w) => {
   const { pd, q } = await askedScreen(w);
   await w.run('answer', q, 'no, thanks');

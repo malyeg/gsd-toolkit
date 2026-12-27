@@ -9,12 +9,12 @@ import { acceptRoomWall } from './accept.ts';
 import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
-import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, planOpen, SCREENS_NO } from './common.ts';
+import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, openNo, planOpen, SCREENS_NO } from './common.ts';
 import { DESIGN_NO_LIMIT, designNoRounds, uiPlanChangesDigest } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, savedBy } from './findings.ts';
-import { builtPlans } from './design-review.ts';
+import { builtPlans, plansWait } from './design-review.ts';
 import { reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
@@ -257,7 +257,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const fresh = set === null ? null : answersOf(set);
       // written, but not ready to build: what gsdt-plan's last look left open, the owner's to say. Only for these very plans (`about`), and only
       // when the review is worked in: before that `prepare` asks about its findings and these together, for gsdt-plan --findings lists both
-      const at = chomp(git(top, ['rev-parse', 'HEAD']).stdout), openNow = step === 'replan' ? planOpen(pd, p) : [], refusedNow = openNow.some((x) => x.file === `${p}-${SCREENS_NO}`), faults = reviewIn(top, pd, p) ? openNow.filter((x) => x.file !== `${p}-${SCREENS_NO}`) : [], faultSet = faults.length === 0 ? null : openSet(dir, 'plan-open', about), faultSaid = faultSet === null ? null : answersOf(faultSet);
+      const at = chomp(git(top, ['rev-parse', 'HEAD']).stdout), openNow = step === 'replan' ? planOpen(pd, p) : [], refusals = step === 'gaps' && plansWait(pd, p) ? openNo(pd, p) : openNow.filter((x) => x.file === `${p}-${SCREENS_NO}`), refusedNow = refusals.length > 0, faults = reviewIn(top, pd, p) ? openNow.filter((x) => x.file !== `${p}-${SCREENS_NO}`) : [], faultSet = faults.length === 0 ? null : openSet(dir, 'plan-open', about), faultSaid = faultSet === null ? null : answersOf(faultSet);
       const hand = first !== null && first.hand && first.review === review && first.about === about;
       // the owner said "try again", or what to do differently: the tries before that no longer count
       const again = sets(dir).filter((s) => s.step === `stuck-${step}`).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a !== null && a.choice !== 2 ? [a.at] : []; }).sort().at(-1) ?? '';
@@ -275,7 +275,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue; // the next one, or asked below with the questions of the jobs
       }
       // the owner's last words about this step are new work: the tries before them count no more, also when they are asked again since
-      const heardAt = sets(dir).filter((s) => s.step === step && (step === 'ui-approve' || step === 'approve')).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a?.choice === 0 ? [a.at] : []; }).concat(step === 'replan' ? noes().map((x) => x.a.at) : []).sort().at(-1) ?? '';
+      const heardAt = sets(dir).filter((s) => s.step === step && (step === 'ui-approve' || step === 'approve')).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a?.choice === 0 ? [a.at] : []; }).concat(step === 'replan' || step === 'gaps' ? noes().map((x) => x.a.at) : []).sort().at(-1) ?? '';
       const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again && r.started > heardAt);
       let same = 0;
       for (const r of recs) same = r.moved || r.started < (faultSet?.asked ?? '') ? 0 : same + 1; // with new faults in it the plan is another one since
@@ -360,7 +360,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const extra = asked.filter((x) => leaveOf(x.q) === '' || !asked.some((y) => leaveOf(y.q) !== '' && y.s.over?.join() === x.s.over?.join() && (y.a?.at ?? '') > (x.a?.at ?? ''))).concat(stuck);
       handed = [...new Set(extra.filter(({ a, s }) => a !== null && s.over !== undefined).map(({ s }) => s.id))];
       const hold = sets(dir).filter((s) => handed.includes(s.id) || (looked !== null && s.id === look?.id) || (wrong !== null && s.id === shownTo?.id)).map((s) => ({ pd: s.pd, ...(s.over === undefined ? {} : { over: s.over }), about: state.get(s.id) ?? '' }));
-      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(kind !== 'replan' || !refusedNow ? [] : openNow.filter((x) => x.file === `${p}-${SCREENS_NO}`).map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
+      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(!['replan', 'gaps'].includes(kind) ? [] : refusals.map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const known = Object.keys(findingsOf(env).ids), old = faults.length > 0 || refusedNow;
@@ -632,7 +632,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   /** What a plan changes in the agreed screens is still open, and nothing is built: a no is for the planner. */
   function planWaits(): boolean {
     const changes = uiPlanChangesDigest(pd, p);
-    return !built() && changes !== '' && fileKey(`${pd}/${p}-UI-AGREED.md`, 'changes') !== changes;
+    return plansWait(pd, p) && changes !== '' && fileKey(`${pd}/${p}-UI-AGREED.md`, 'changes') !== changes;
   }
   function ofDesign(s: QuestionSet): boolean { return s.over?.[0]?.startsWith(`${p}-DESIGN-REVIEW.md#`) === true; }
   /** Every answer that is not the yes to the changed screens; and not "leave it" to a finding of the design review. */

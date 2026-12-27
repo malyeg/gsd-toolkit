@@ -568,7 +568,7 @@ export function plansHash(pd: string, p: string): string {
 }
 /** The newest no, as long as the plans are the ones it is about and nobody said yes to the same change since. Any other plan settles it:
     what that one still changes is asked about anew (uiAgree), so nothing is built on it and no replan goes round in a circle. */
-function openNo(pd: string, p: string): { file: string; id: string; text: string }[] {
+export function openNo(pd: string, p: string): { file: string; id: string; text: string }[] {
   const last = screensNo(pd, p).at(-1), agreed = `${pd}/${p}-UI-AGREED.md`;
   if (last === undefined || last.plans !== plansHash(pd, p)) return [];
   if (last.changes !== '' && isFile(agreed) && lf(readFileSync(agreed, 'utf8')).split('\n').includes(`changes: ${last.changes}`)) return [];

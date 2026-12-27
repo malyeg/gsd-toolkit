@@ -163,6 +163,8 @@ function storedRecord(lines: string[], pre: boolean, inputs: string): Entry[] | 
 const entryKey = (e: Entry): string => e.label === 'sketch' && isPair(e.value) ? 'sketch\0' + e.value[0] : e.label;
 
 /** the phase's plans and how many of them are built. From the first one on, DESIGN.md changes because the plans say so */
+/** a plan of the phase waits for its build: what it changes in the screens can still be refused, also when others are built */
+export const plansWait = (dir: string, p: string): boolean => { const b = builtPlans(dir, p); return b.done < b.total; };
 export function builtPlans(dir: string, p: string): { done: number; total: number } {
   let names: string[] = [];
   try {

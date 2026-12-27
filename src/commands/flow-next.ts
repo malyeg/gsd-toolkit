@@ -15,7 +15,7 @@
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { FINDINGS_SUFFIX, unanswered } from '../findings.ts';
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, validationPast, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, openNo, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries, roadmapPhaseTitle, titleSlug } from '../roadmap.ts';
 import { phaseSizes, planningSize, planningSizeNotice, sizeLines, sizesNotSaid } from '../context.ts';
 import type { SizeLine } from '../context.ts';
@@ -23,7 +23,7 @@ import { legacyInstructionProblem } from '../instruction-files.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, reviewerReadiness, sessionProvider } from '../provider.ts';
-import { builtPlans, inspectReview, reviewRequired } from '../design-review.ts';
+import { builtPlans, inspectReview, plansWait, reviewRequired } from '../design-review.ts';
 import { DESIGN_NO_LIMIT, designNoHalf, designNoRounds, uiPlanDeviationProblem, uiSaidNo, uiAgree, uiAgreeState, uiPlanChangeWords, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { designPutOff, designReviewLate, gapStop, putOffItems, repairStop, uiAgreeLate } from '../ui-loop.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
@@ -687,7 +687,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (!independent) return;
     const review = inspectReview(REPO, pd, P, 'validate');
     // what a plan changes in the agreed screens stands in the UI-SPEC and waits for the yes: a finding about it is the planner's, else the plan builds something else than the UI-SPEC says
-    const ofPlan = PLANS !== '' && builtPlans(pd, P).done === 0 && uiAgreeState(REPO, pd, P) === 'changed' && uiAgree(REPO, pd, P).state === 'deviation';
+    const ofPlan = plansWait(pd, P) && uiAgreeState(REPO, pd, P) === 'changed' && uiAgree(REPO, pd, P).state === 'deviation';
     if (ofPlan && review.finding) {
       sentBack = true;
       const again = designNoRounds(pd, P) < DESIGN_NO_LIMIT || designNoHalf(pd, P);
@@ -714,7 +714,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (UA.state === 'deviation') {
       const said = uiSaidNo(pd, P), words = `${uiPlanChangeWords(pd, P)}${said === '' ? '' : `The user said no to this very change before: ${said}. `}`;
       // the UI-SPEC says it already: only the answer is open
-      if (uiPlanDeviationProblem(pd, P, true) === '' && builtPlans(pd, P).done === 0) {
+      if (uiPlanDeviationProblem(pd, P, true) === '' && plansWait(pd, P)) {
         emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>" for a yes to all of it, else gsdt-ui agree ${N} --no "<who: their words>"; then commit ${relPd}`, 'show the user each change and wait: a yes is never taken from memory',
           `${P}-UI-SPEC.md says what the plan changes in the agreed screens, and nobody agreed to it yet. ${words}A no goes to the planner in the user's words, and ${P}-UI-SPEC.md says again what was agreed; what the plan still changes after that is asked once more`);
       } else emit('ui-agree', '', '', '', `${UA.why}. ${words}Compare the prototype or research with what was approved, and change only the UI-SPEC: write into it what the plan changes. Never edit a plan for this; the yes settles the change (gsdt-ui agree keeps what the plans change). A no of the user goes to the planner: gsdt-ui agree ${N} --no "<who: their words>". Then run gsdt-flow-next again`);
@@ -824,7 +824,13 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}${exMismatches()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans${OURS ? `. gsdt-plan does not see this chat: gsdt-plan ${N} --findings lists the findings with their ids; add --decline "F2: <the user's words>" for each one the user said no to, and --owner "F3: <the user's words>" where they said how. Only what the user really said. ${oursNote(`/gsd-plan-phase ${N} --reviews`)}` : ''}`);
     }
   }
-  if (planChanges || sentBack) agreeScreens();
+  // the replan is over once a plan is built: then the job that plans the gaps takes a no up
+  const no = builtPlans(pd, P).done > 0 && plansWait(pd, P) ? openNo(pd, P) : [];
+  if (no.length > 0) {
+    const open = plans.filter((x) => matchingSummaries([x], names(pd)).length === 0);
+    emit('gaps', `/gsd-plan-phase ${N} --gaps`, '', '', `what a plan changes in the agreed screens was refused (${P}-${SCREENS_NO}): ${no.map((x) => `${x.id}: ${x.text}`).join(' | ')}. Give the planner these words. It changes only what is not built yet: ${open.join(', ')}. What that still changes in the screens is asked once more. When no plan changed: stop and tell the user, never run it again`);
+  }
+  if ((planChanges || sentBack) && (no.length === 0 || ALL)) agreeScreens();
   if (PLANS !== '' && !names(pd).some((name) => name.startsWith(P + '-') && name.endsWith('UAT.md'))) {
     const problems = summaryCoverageProblems(REPO, summaries);
     if (problems.length > 0) {
