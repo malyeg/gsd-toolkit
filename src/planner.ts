@@ -480,7 +480,7 @@ function normal(d0: unknown): PlanData {
   };
   // only a reading list: what is no list of texts counts as not given, and nothing goes back for it
   const pages = (o: Record<string, unknown>): { pages?: string[] } => {
-    const p = [...new Set((Array.isArray(o.pages) ? o.pages : []).filter((x): x is string => typeof x === 'string').map(flat).filter((x) => x !== ''))];
+    const p = [...new Set((Array.isArray(o.pages) ? o.pages : []).filter((x): x is string => typeof x === 'string').map(flat).filter((x) => x !== ''))].sort();
     return p.length > 0 ? { pages: p } : {};
   };
   const d = rec(d0, 'the answer');
@@ -929,7 +929,8 @@ const SPARE = 1.25;
 export function overWords(d: PlanData, c: Pick<PlanCtx, 'items' | 'size'>, by = SPARE): { file: string; words: number }[] {
   const s = c.size;
   if (s === undefined) return [];
-  return longFiles(renderPlans(d, c.items, s.meta), s.most * by);
+  // without the line of the pages to read: it stops nothing
+  return longFiles(renderPlans(d, c.items, { ...s.meta, uiPages: [] }), s.most * by);
 }
 export const longFiles = (files: Map<string, string>, most: number): { file: string; words: number }[] => [...files].map(([file, text]) => ({ file, words: wordCount(text) })).filter((x) => x.words > most);
 /** the plans that are too long, as the checks say it: the limit, never the spare part */

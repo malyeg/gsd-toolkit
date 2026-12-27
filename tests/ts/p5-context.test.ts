@@ -236,6 +236,14 @@ test('phaseSizes: a UI-SPEC over 8,000 words says how to read it: by its page he
   assert.match(said(), /^03-UI-SPEC\.md has 12,00\d words \(limit 8,000\); biggest parts: Shared 17, Page: \/cart 5\. Read it by heading: "## Shared" and your page/);
   write(spec, `# Spec\n\n\`\`\`\n## Page: /cart\n\`\`\`\n${words(9000)}\n`);
   assert.match(said(), /no page headings/, 'an example in a code block is no heading');
+  for (const [from, to] of [['<!-- as in', '-->'], ['<pre>', '</pre>']]) {
+    write(spec, `# Spec\n\n${from}\n## Page: /cart\n${to}\n${words(9000)}\n`);
+    assert.match(said(), /no page headings/, `nor one in ${from}`);
+  }
+  write(spec, 'x');
+  write(`${pd}/03-RESEARCH.md`, 'x'.repeat(67_000));
+  write(`${pd}/03-UI-LOOK.md`, 'x'.repeat(67_500));
+  assert.deepEqual(phaseSizes(r, pd).map((x) => path.basename(x.rel)), ['03-RESEARCH.md', '03-UI-LOOK.md'], 'the same size in words: by name, as before');
   write(`${r}/.gsd.conf`, 'planning_size = off\n');
   assert.equal(said(), '');
 }));

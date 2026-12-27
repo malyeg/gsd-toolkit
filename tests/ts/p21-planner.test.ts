@@ -745,6 +745,7 @@ test('the pages of a plan are asked only of a spec with page headings, in both f
   assert.deepEqual(d(['/prices', ' /prices ', 7, '/x']).plans[0]!.pages, ['/prices', '/x']);
   for (const none of [[], undefined, 'all of them']) assert.deepEqual(d(none), arrange(good()).data, 'none, or not a list: as if it was not asked');
   assert.deepEqual(problems(d(['/no-such-page'])), problems(good()), 'no check looks at it');
+  assert.equal(samePlan(d(['/a', '/b']), d(['/b', '/a'])), true, 'another order is no change: no reader is asked for it');
   const change = (pages: string[]): Any => arrange(mergePlan(d(['/prices']), rev({ plan_changes: [{ id: '1', title: '', objective: '', truths: [], links: [], pages }] }), true)).data.plans[0]!.pages;
   assert.deepEqual([change([]), change(['/stock'])], [['/prices'], ['/stock']]);
 });
@@ -755,6 +756,9 @@ test('renderPlans: a plan with pages says which headings of the UI-SPEC to read;
   const line = 'Of 02-UI-SPEC.md read by heading: "## Shared" and every other part that is no page, and "## Page: /prices". Before you change something on another page, read its heading too.';
   assert.equal(one, whole.replace(`@${spec}\n`, `@${spec}\n${line}\n`), 'an unknown page is left out');
   for (const same of [of([], ['/prices']), of(['/gone'], ['/prices']), of(['/prices'])]) assert.equal(same, whole);
+  const long = arrange(good({ plans: [plan({ pages: ['/prices'] })] })).data, meta = { ...META, context: [spec], uiPages: ['/prices'] };
+  const most = wordCount(renderPlans(long, items(), { ...META, context: [spec] }).get('02-01-PLAN.md')!);
+  assert.deepEqual(overWords(long, { items: items(), size: { most, over: [], meta } }, 1), [], 'the line never makes a plan too long');
 });
 
 const three = (o: Any = {}): PlanData => arrange(good({ plans: [plan({ tasks: [task(), task({ id: '1.2', name: 'Show it', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], read_first: [], creates: ['show()'], action: 'Print what discount gives, in whole words, for every line of the report page.' }), task({ id: '1.3', name: 'Words', files: [{ path: 'README.md', change: 'modify', what: 'x' }], read_first: [], creates: [], action: 'Write down in the readme what the clerk can do now and what stays as it was before.', proves: [{ ids: ['DISC-01'], by: 'test_readme', start: 'the file', expect: 'the words' }], checks: [], test_first: '', done: ['the words are there'] })] })], ...o })).data;

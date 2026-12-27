@@ -140,10 +140,10 @@ function biggestParts(text: string): string {
   return top.length === 0 ? '' : `; biggest parts: ${top.map((p) => `${p.name} ${Math.floor(p.bytes / 1024)}`).join(', ')}`;
 }
 
-/** The pages a UI-SPEC has a `## Page: /path` heading for, [] = none; one inside a code block is an example */
+/** The pages a UI-SPEC has a `## Page: /path` heading for, [] = none; one inside a code block or a comment is an example */
 export function specPages(text: string): string[] {
   let fence = false;
-  return [...new Set(text.split('\n').flatMap((l) => {
+  return [...new Set(text.replace(/<!--[\s\S]*?-->|<pre\b[\s\S]*?<\/pre>/gi, '').split('\n').flatMap((l) => {
     if (/^\s*(```|~~~)/.test(l)) fence = !fence;
     const page = fence ? null : /^##[ \t]+Page:[ \t]*`?([^\s`]+)/i.exec(l);
     return page === null ? [] : [page[1] as string];
@@ -206,7 +206,7 @@ export function phaseSizes(repo: string, pd: string): SizeLine[] {
       /* gone, or not readable: nothing to say */
     }
   }
-  return [...plans.sort((a, b) => b.size - a.size), ...files.sort((a, b) => b.bytes - a.bytes)];
+  return [...plans.sort((a, b) => b.size - a.size), ...files.sort((a, b) => Math.floor(b.bytes / 1024) - Math.floor(a.bytes / 1024))];
 }
 
 /** What is said about them: all plans in one line, each other file in its own. */
