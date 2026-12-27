@@ -31,6 +31,8 @@ export type PlanTask = {
 export type OnePlan = {
   id: string; title: string; objective: string; depends_on: string[]; truths: string[];
   links: { from: string; to: string; via: string }[]; tasks: PlanTask[]; wave: number;
+  /** the pages of the UI-SPEC it changes: a reading list for its builder, not there = none given */
+  pages?: string[];
 };
 export type Risk = { id: string; kind: string; finding: string; where: string; task: string; dismissed: string };
 export type Threat = { boundary: string; category: string; component: string; severity: string; mitigation: string; task: string; accepted: string };
@@ -41,7 +43,7 @@ export type ScreenChange = { task: string; was: string; now: string };
 /** a small change of one task: words of its long texts, entries of its lists (by their name), what goes away */
 export type TaskChange = Omit<PlanTask, 'id' | 'name' | 'test_first' | 'action'> & { task: string; edits: { field: string; old: string; new: string }[]; drop: { field: string; name: string }[] };
 /** a change of the frame of a plan; '' or [] = as it was */
-export type FrameChange = Pick<OnePlan, 'id' | 'title' | 'objective' | 'truths' | 'links'>;
+export type FrameChange = Pick<OnePlan, 'id' | 'title' | 'objective' | 'truths' | 'links' | 'pages'>;
 export type PlanData = {
   plans: OnePlan[]; risks: Risk[]; threats: Threat[]; new_packages: NewPackage[]; assumptions: string[]; out_of_scope: string[];
   answers: Answer[]; screen_changes?: ScreenChange[];
@@ -154,6 +156,16 @@ export const CHANGE_SCHEMA = obj({
   drop_plans: { ...list(S), description: 'only when you revise: ids of plans that go away; else []' },
   drop_tasks: { ...list(S), description: 'only when you revise: ids of tasks that go away; else []' },
 });
+
+/** The same form for a phase whose UI-SPEC has a heading for each page (specPages): each plan says which it changes. */
+export function withPages(schema: object): object {
+  const s = structuredClone(schema) as { properties: Record<string, { items: { properties: Record<string, unknown>; required: string[] } }> };
+  for (const x of [s.properties.plans, s.properties.plan_changes]) if (x !== undefined) {
+    x.items.properties.pages = { ...list(S), description: 'the pages of the UI-SPEC this plan changes, each path as its "## Page:" heading says it; [] = no page (in plan_changes: as it was). Only a reading list for the builder: a finding about nothing else is not real' };
+    x.items.required.push('pages');
+  }
+  return s;
+}
 
 /**
  * The readers of a finished plan, one job each, in their own fresh sessions. The form makes each write its
@@ -466,6 +478,11 @@ function normal(d0: unknown): PlanData {
       done: arr(t, 'done', `${a}.`, text).map(flat), by_hand: arr(t, 'by_hand', `${a}.`, text).map(flat),
     };
   };
+  // only a reading list: what is no list of texts counts as not given, and nothing goes back for it
+  const pages = (o: Record<string, unknown>): { pages?: string[] } => {
+    const p = [...new Set((Array.isArray(o.pages) ? o.pages : []).filter((x): x is string => typeof x === 'string').map(flat).filter((x) => x !== ''))];
+    return p.length > 0 ? { pages: p } : {};
+  };
   const d = rec(d0, 'the answer');
   const out: PlanData = {
     plans: arr(d, 'plans', '', (v, at) => {
@@ -475,7 +492,7 @@ function normal(d0: unknown): PlanData {
         depends_on: [...new Set(arr(p, 'depends_on', `${at}.`, text).map(pid))], truths: arr(p, 'truths', `${at}.`, text).map(flat),
         links: arr(p, 'links', `${at}.`, (x, a) => { const l = rec(x, a); return { from: str(l, 'from').trim(), to: str(l, 'to').trim(), via: flat(str(l, 'via')) }; }),
         wave: 0,
-        tasks: arr(p, 'tasks', `${at}.`, task),
+        tasks: arr(p, 'tasks', `${at}.`, task), ...pages(p),
       };
     }),
     risks: arr(d, 'risks', '', (v, at) => { const r = rec(v, at); return { id: str(r, 'id').trim(), kind: str(r, 'kind'), finding: flat(str(r, 'finding')), where: flat(str(r, 'where')), task: tid(str(r, 'task')), dismissed: flat(str(r, 'dismissed')) }; }),
@@ -494,7 +511,7 @@ function normal(d0: unknown): PlanData {
   });
   if (d.plan_changes !== undefined) out.plan_changes = arr(d, 'plan_changes', '', (v, at) => {
     const c = rec(v, at);
-    return { id: pid(str(c, 'id')), title: flat(str(c, 'title')), objective: str(c, 'objective').trim(), truths: arr(c, 'truths', `${at}.`, text).map(flat), links: arr(c, 'links', `${at}.`, (x, a) => { const l = rec(x, a); return { from: str(l, 'from').trim(), to: str(l, 'to').trim(), via: flat(str(l, 'via')) }; }) };
+    return { ...pages(c), id: pid(str(c, 'id')), title: flat(str(c, 'title')), objective: str(c, 'objective').trim(), truths: arr(c, 'truths', `${at}.`, text).map(flat), links: arr(c, 'links', `${at}.`, (x, a) => { const l = rec(x, a); return { from: str(l, 'from').trim(), to: str(l, 'to').trim(), via: flat(str(l, 'via')) }; }) };
   });
   if (d.drop_plans !== undefined) out.drop_plans = arr(d, 'drop_plans', '', text).map(pid);
   if (d.drop_tasks !== undefined) out.drop_tasks = arr(d, 'drop_tasks', '', text).map(tid);
@@ -632,7 +649,7 @@ export function mergePlan(prev: PlanData, rev0: PlanData, small = false): PlanDa
   for (const c of rev.plan_changes ?? []) {
     const i = plans.findIndex((p) => p.id === c.id), p = plans[i];
     if (p === undefined) shape.push(`plan_changes: there is no plan ${c.id}`);
-    else plans[i] = { ...p, title: c.title || p.title, objective: c.objective || p.objective, truths: whole(p.truths, c.truths), links: whole(p.links, c.links) };
+    else plans[i] = { ...p, title: c.title || p.title, objective: c.objective || p.objective, truths: whole(p.truths, c.truths), links: whole(p.links, c.links), ...(c.pages === undefined ? {} : { pages: c.pages }) };
   }
   const out: PlanData = {
     plans,
@@ -1128,6 +1145,8 @@ export type RenderMeta = {
   agreedPackages: string;
   /** the hash of the agreed UI-SPEC, or '' */
   agreedScreens?: string;
+  /** the pages the UI-SPEC has a heading for; not given = none */
+  uiPages?: string[];
   /** what the last look left open: the plans are written, but not ready to build */
   open?: { id: string; text: string }[];
   /** a replan: the commit of REVIEWS.md and its findings */
@@ -1280,7 +1299,9 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     for (const i of nots) L.push(`    - statement: ${yq(i.text)}`, `      status: ${i.open ? 'unresolved' : 'resolved'}`, `      verification: ${i.verification ?? 'test'}`);
     L.push('---', '', '<objective>', prose(p.objective), '</objective>', '');
     L.push('<execution_context>', `@${meta.core}/workflows/execute-plan.md`, `@${meta.core}/templates/summary.md`, ...(ask.length > 0 ? [`@${meta.core}/references/checkpoints.md`] : []), '</execution_context>', '');
-    L.push('<context>', ...meta.context.map((f) => `@${f}`), ...p.depends_on.map((x) => `@.planning/phases/${meta.dir}/${meta.P}-${x}-SUMMARY.md`), '</context>', '', '<tasks>', '');
+    // a page without a heading is left out, for nobody can read it by one
+    const reads = (p.pages ?? []).filter((x) => meta.uiPages?.includes(x)).map((x) => `"## Page: ${line(x)}"`);
+    L.push('<context>', ...meta.context.map((f) => `@${f}`), ...(reads.length > 0 ? [`Of ${meta.P}-UI-SPEC.md read by heading: "## Shared" and every other part that is no page, and ${reads.join(', ')}. Before you change something on another page, read its heading too.`] : []), ...p.depends_on.map((x) => `@.planning/phases/${meta.dir}/${meta.P}-${x}-SUMMARY.md`), '</context>', '', '<tasks>', '');
 
     const isTracer = (i: number): boolean => pi === 0 && i === 0 && (meta.group ?? 1) === 1;
     const hand = p.tasks.flatMap((t) => t.by_hand);

@@ -64,8 +64,12 @@ This file is public: no names of other projects.
   about 10% in real life.
 - **2b. A phase planned in groups, and a limit for the words of a plan** (feature):
   built (not merged). [Plan](plan-big-phases.md), steps 1 and 2.
-- **2c. One file for each page of the UI-SPEC** (feature): building.
-  [Plan](plan-big-phases.md), step 3.
+- **2c. A long UI-SPEC, read by page heading** (feature): built (not merged).
+  [Plan](plan-big-phases.md), step 3. Words only: a heading for each page, a size line over
+  8,000 words, and each plan names the headings its builder reads.
+- **2c-2. Code that cuts the UI-SPEC into a file for each page** (feature): parked on the branch
+  `task/big-phases-files`, with eight open faults. [Plan](plan-big-phases.md), step 3. Look again
+  after the next real phase, if its spec comes with page headings.
 - **2d. A side file: the ok lines leave a big `UI-LOOK`** (feature): built (not
   merged). [Plan](plan-big-phases.md), "Three kinds of answer".
 - **2e. A list of the files a phase may have** (feature): merged (not released).

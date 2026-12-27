@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { checkGroups, groupLimits, groupOfFinding, groupsFrom, groupsOfNo, named, oneAnswer, openId, partOfProblem, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { groupReview, readRounds } from '../../src/group-review.ts';
@@ -733,6 +733,30 @@ test('mergePlan: the frame of a plan changes without its tasks', () => {
   assert.deepEqual(b, { ...a, plans: [{ ...a.plans[0]!, objective: 'New words.', truths: ['A new truth.'] }] });
 });
 
+const PAGESPEC = `${UISPEC}\n## Page: /prices\n\nThe price stands beside its name.\n\n## Page: /stock\n\nThe number of pieces.\n`;
+test('the pages of a plan are asked only of a spec with page headings, in both forms, and nothing about them goes back', () => {
+  for (const [schema, key] of [[PLAN_SCHEMA, 'plans'], [CHANGE_SCHEMA, 'plan_changes']] as const) {
+    const was = JSON.stringify(schema), item = (withPages(schema) as Any).properties[key].items;
+    assert.equal(item.properties.pages.type, 'array');
+    assert.ok(item.required.includes('pages'));
+    assert.equal(JSON.stringify(schema), was, 'the form of every other phase stays');
+  }
+  const d = (pages: unknown): PlanData => arrange(good({ plans: [plan({ pages })] })).data;
+  assert.deepEqual(d(['/prices', ' /prices ', 7, '/x']).plans[0]!.pages, ['/prices', '/x']);
+  for (const none of [[], undefined, 'all of them']) assert.deepEqual(d(none), arrange(good()).data, 'none, or not a list: as if it was not asked');
+  assert.deepEqual(problems(d(['/no-such-page'])), problems(good()), 'no check looks at it');
+  const change = (pages: string[]): Any => arrange(mergePlan(d(['/prices']), rev({ plan_changes: [{ id: '1', title: '', objective: '', truths: [], links: [], pages }] }), true)).data.plans[0]!.pages;
+  assert.deepEqual([change([]), change(['/stock'])], [['/prices'], ['/stock']]);
+});
+test('renderPlans: a plan with pages says which headings of the UI-SPEC to read; the whole spec stays named', () => {
+  const spec = '.planning/phases/02-discounts/02-UI-SPEC.md';
+  const of = (pages: string[], uiPages?: string[]): string => renderPlans(arrange(good({ plans: [plan({ pages })] })).data, items(), { ...META, context: [spec], ...(uiPages ? { uiPages } : {}) }).get('02-01-PLAN.md')!;
+  const whole = of([]), one = of(['/prices', '/gone'], ['/prices', '/stock']);
+  const line = 'Of 02-UI-SPEC.md read by heading: "## Shared" and every other part that is no page, and "## Page: /prices". Before you change something on another page, read its heading too.';
+  assert.equal(one, whole.replace(`@${spec}\n`, `@${spec}\n${line}\n`), 'an unknown page is left out');
+  for (const same of [of([], ['/prices']), of(['/gone'], ['/prices']), of(['/prices'])]) assert.equal(same, whole);
+});
+
 const three = (o: Any = {}): PlanData => arrange(good({ plans: [plan({ tasks: [task(), task({ id: '1.2', name: 'Show it', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], read_first: [], creates: ['show()'], action: 'Print what discount gives, in whole words, for every line of the report page.' }), task({ id: '1.3', name: 'Words', files: [{ path: 'README.md', change: 'modify', what: 'x' }], read_first: [], creates: [], action: 'Write down in the readme what the clerk can do now and what stays as it was before.', proves: [{ ids: ['DISC-01'], by: 'test_readme', start: 'the file', expect: 'the words' }], checks: [], test_first: '', done: ['the words are there'] })] })], ...o })).data;
 test('usesChanged: a task that reads, changes or names what a changed task makes counts as touched', () => {
   const a = three(), b = arrange(mergePlan(a, rev({ changes: [{ task: '1.1', done: ['more'] }] }))).data;
@@ -1309,14 +1333,26 @@ test('gsdt-plan: with the test audit on, a draft VALIDATION.md goes in with the 
 /** a phase with agreed screens; its plan proves every point */
 const AGREED = 'a'.repeat(64);
 const change = (o: Any = {}): Any => ({ task: '1.1', was: 'The keyboard never waits', now: 'Save does nothing for half a second after the message', ...o });
-function agreedScreens(): World {
+function agreedScreens(spec = UISPEC): World {
   const w = world({ screens: true });
+  write(path.join(w.pd, '02-UI-SPEC.md'), spec);
   sh(w.wt, 'node', [path.join(PKG, 'src/launch.mjs'), 'ui', 'agree', '2', '--by', 'the owner: yes, build these']);
   sh(w.wt, 'git', ['add', '-A']);
   sh(w.wt, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'agreed']);
   return w;
 }
 const agreedPlan = (o: Any = {}): PlanData => good({ plans: [plan({ tasks: [uiTask({ proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })] })] })], ...o });
+test('gsdt-plan: the planner of a spec with page headings says the pages; another spec is asked as before', () => {
+  const w = agreedScreens(PAGESPEC), form = (r: Any): string => r.calls[0].argv[r.calls[0].argv.indexOf('--json-schema') + 1];
+  const r = w.run(['2'], [{ out: agreedPlan({ plans: [{ ...agreedPlan().plans[0]!, pages: ['/prices'] }] }) }, noFinding]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(form(r), JSON.stringify(withPages(PLAN_SCHEMA)));
+  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /@\S+02-UI-SPEC\.md\n(@.*\n)*Of 02-UI-SPEC\.md read by heading: .*"## Page: \/prices"\./);
+  const v = agreedScreens(), q = v.run(['2'], [{ out: agreedPlan() }, noFinding]);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.equal(form(q), JSON.stringify(PLAN_SCHEMA));
+  assert.doesNotMatch(readFileSync(path.join(v.pd, '02-01-PLAN.md'), 'utf8'), /by heading/);
+});
 
 test('checkPlan: a change of the agreed screens has a place of its own; hidden in the text it is refused', () => {
   const said = (o: Any, c: Any = {}): string => uiProblems(uiGood(o), { agreed: AGREED, ...c });

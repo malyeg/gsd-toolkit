@@ -223,6 +223,23 @@ test('phaseSizes: a file of the phase over the limit, a plan by its words', () =
   assert.deepEqual(names(), [], 'planning_max_kib moves the limit');
 }));
 
+test('phaseSizes: a UI-SPEC over 8,000 words says how to read it: by its page headings, or that it has none', () => withEnv(NO_WINDOW, () => {
+  const r = repo(undefined, 'base = develop\nproviders = codex\n'), pd = `${r}/.planning/phases/03-shop`, spec = `${pd}/03-UI-SPEC.md`;
+  const said = (): string => sizeLines(r, phaseSizes(r, pd)).join('\n'), words = (n: number): string => 'a '.repeat(n);
+  write(spec, words(8000));
+  assert.equal(said(), '', 'at the limit');
+  write(spec, words(8001));
+  assert.match(said(), /^03-UI-SPEC\.md has 8,001 words \(limit 8,000\)\. It has no page headings: .*at the next ui-phase.*"## Shared".*"## Page: \/path"/);
+  assert.match(said(), /An agreed spec stays as it is/);
+  assert.doesNotMatch(said(), /Split|builder can hold/, 'it is no plan');
+  write(spec, `# Spec\n\n## Shared\n${words(9000)}\n\n## Page: /cart\n${words(3000)}\n`);
+  assert.match(said(), /^03-UI-SPEC\.md has 12,00\d words \(limit 8,000\); biggest parts: Shared 17, Page: \/cart 5\. Read it by heading: "## Shared" and your page/);
+  write(spec, `# Spec\n\n\`\`\`\n## Page: /cart\n\`\`\`\n${words(9000)}\n`);
+  assert.match(said(), /no page headings/, 'an example in a code block is no heading');
+  write(`${r}/.gsd.conf`, 'planning_size = off\n');
+  assert.equal(said(), '');
+}));
+
 // ── files of a phase that are not on the list (docs/plan-big-phases.md, "A list of files for a phase") ──
 
 const strays = (names: string[], own = ''): string[] => strayFiles(names, own).map((s) => `${s.name}>${s.home}`);

@@ -63,6 +63,10 @@ becomes its release notes.
 - **`gsdt-flow-next` says when a file of the phase is too big**, one line for each file, once for each size: a file over `planning_max_kib` (64 KiB), and a
   plan with more words than one builder can hold (8,000 at the default compact point of 300,000). It says the biggest parts and what to do. It only warns: no
   gate and no file changes. `--json` has them in a new field, `sizes`. `gsdt-doctor` names the same files for each open phase. `planning_size = off` silences it.
+- **A new `UI-SPEC.md` is written by page, so a builder reads only its own.** The `ui-phase` step asks for `## Shared` (all that holds for every page) and one
+  `## Page: /path` for each page. `gsdt-plan` then says in each plan which of these headings to read, and the `execute` step tells gsd-core's builders the same.
+  A spec over 8,000 words gets a size line that says how to read it. Nothing stops, the whole spec stays named in each plan, and a spec you agreed is never
+  rewritten for this. In a spec with no page headings nothing changes but that line.
 - **`gsdt-doctor` has two new warnings.** T063: every builder runs on Fable, twice Opus's price for each token (it asks gsd-core which one they get). For Opus
   `--verbose` only notes that a cheaper builder is not proven on a big phase: in the one counted, Sonnet cost about the same for each task. T037: a worktree compacts sooner than
   the project says, because it was made with an older `compact_at`; it names the command that puts it right.
