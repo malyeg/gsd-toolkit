@@ -38,8 +38,9 @@ import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, finishInto, goesOn, openSet, ownEdit, publish, questionText, readJson, saveQuestions, sets, stands, stateDir, textless, textsOf, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
-import { agreeWaits, putOffItems } from './ui-loop.ts';
-import { selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
+import { agreeWaits, putOffItems, seriousInReview } from './ui-loop.ts';
+import { handChecksChanged, uatHow } from './uat.ts';
+import { relUnder, selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
 import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter, writerLives, writerWords } from './writer-lock.ts';
 
 export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[]; /** why its questions were not taken: the next try hears it */ refused?: string; back?: string; /** it left a commit or a change */ wrote?: boolean };
@@ -506,9 +507,17 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
 
   /** what the foreman settled and put into a plan, and the owner has not decided since */
-  function listed(): Item[] {
+  function listed(): Item[] { return applied().filter((x) => !isFile(`${dir}/settled/${keyOf(x)}.json`)); }
+  function applied(): Item[] {
     const all = existsSync(`${dir}/decided`) ? readdirSync(`${dir}/decided`).filter((x) => x.endsWith('.json')).sort().flatMap((x) => readJson<Settled>(`${dir}/decided/${x}`) ?? []) : [];
-    return all.filter((x) => isFile(`${dir}/applied/${x.job}.json`)).flatMap((x) => x.items).filter((x) => !isFile(`${dir}/settled/${keyOf(x)}.json`));
+    return all.filter((x) => isFile(`${dir}/applied/${x.job}.json`)).flatMap((x) => x.items);
+  }
+  /** what a job changed after the owner's answer: it wrote something, only the owner can say whether it is the right thing */
+  function changedAfter(): string[] {
+    return applied().flatMap((x) => {
+      const s = readJson<{ words?: string; job?: string }>(`${dir}/settled/${keyOf(x)}.json`);
+      return s?.job === undefined ? [] : [`  - ${x.id} (${notOwner(x.name)}): you said "${s.words ?? ''}"`];
+    });
   }
   function listLine(x: Item): string {
     const said = (existsSync(`${dir}/unchanged`) ? readdirSync(`${dir}/unchanged`) : []).filter((f) => f.startsWith(`${keyOf(x)}@`)).flatMap((f) => readJson<{ words: string }>(`${dir}/unchanged/${f}`) ?? []).at(-1);
@@ -586,10 +595,17 @@ async function runPhase(o: RunAsk): Promise<number> {
       proof = `⚠ the proofs of this phase could not be read: ${(e as Error).message}`;
     }
     // by name, also those no question was asked about: a title is a job's text, so one clean line each
-    const open = untested(pd, p).map((x) => `  - ${x.replace(/[\x00-\x1f\x7f]+/g, ' ').slice(0, 200)}`);
+    const line = (x: string): string => `  - ${x.replace(/[\x00-\x1f\x7f]+/g, ' ').slice(0, 400)}`;
+    const uat = `${pd}/${p}-UAT.md`, now = isFile(uat) ? readFileSync(uat, 'utf8') : '', how = new Map(uatHow(now).map((x) => [x.title, x.how]));
+    const open = untested(pd, p).map((x) => line([x, how.get(x.replace(/ \([^()]*\)$/, '')) ?? ''].filter((y) => y !== '').join(': ')));
     if (open.length > 0) proof += `\nNot checked, so not passed (what only a person can check is written down as open, to check by hand):\n${open.join('\n')}`;
+    const were = (f: string): string[] => chomp(git(top, ['log', '--format=%H', `${baseNow({ main, base: B })}..HEAD`, '--', f]).stdout).split('\n').filter((c) => c !== '').map((c) => git(top, ['show', `${c}:${relUnder(top, f)}`]).stdout);
+    const moved = handChecksChanged(were(`${pd}/${p}-VERIFICATION.md`), were(uat), now).map(line);
+    if (moved.length > 0) proof += `\nListed for a person before, and no longer open:\n${moved.join('\n')}`;
     if (uiYesKept(pd, p)) proof += '\nYour yes to the screens still holds, you were not asked again: not one picture changed since, and nothing new is on the sheet (code, reviews or audits changed after it).';
     const settledHere = listed();
+    const after = changedAfter();
+    if (after.length > 0) proof += `\nChanged after your answer (look whether it is what you meant; if not, answer "Not yet"):\n${after.join('\n')}`;
     if (settledHere.length > 0) proof += `\nSettled by the foreman, not by you (brave). To undo one, answer "${WRONG}":\n${settledHere.map(listLine).join('\n')}`;
     const text = `${was !== null && !was.landed ? `The last try did not land: ${was.why}\n\n` : ''}Merge ${branch} into ${B}? It is merged and pushed, then its worktree and branch are removed.\n${proof}\nBefore the merge your project's tests run on this computer with your own rights, as in every gsdt-finish. The yes is for the commit ${commit.slice(0, 12)} only.`;
     return save('finish', [{ text, options: [{ label: 'Yes, merge it', effect: `gsdt-finish runs; when a test or a check fails, nothing is merged` }, { label: 'Not yet', effect: 'the foreman ends, everything stays as it is' }, ...(settledHere.length === 0 ? [] : [{ label: WRONG, effect: 'nothing is merged: you are asked about each point of that list as a question of its own' }])], recommended: good ? 1 : 2 }], [], into, commit);
@@ -736,7 +752,9 @@ async function runPhase(o: RunAsk): Promise<number> {
     const [cmd, args] = selfArgv('ui', ['sheet', n]);
     const r = spawnSyncX(cmd, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
     const yours = ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap(leftIn);
-    return { sheet: r.status === 0 ? (chomp(r.stdout).split('\n').at(-1) ?? '') : '', left: leftWords(putOffItems(pd, p), yours), why: chomp(r.stderr) };
+    const serious = seriousInReview(pd, p).map((x) => `\n  - ${x.replace(/[\x00-\x1f\x7f]+/g, ' ').slice(0, 300)}`).join('');
+    const left = `${leftWords(putOffItems(pd, p), yours)}${serious === '' ? '' : `\nThe visual review calls serious:${serious}`}`.trim();
+    return { sheet: r.status === 0 ? (chomp(r.stdout).split('\n').at(-1) ?? '') : '', left, why: chomp(r.stderr) };
   }
   function builtPart(s: { sheet: string; left: string }): string { return `The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${s.sheet}${s.left === '' ? '' : `\n${s.left}`}`; }
 
@@ -749,7 +767,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (now.sheet === '') return false; // askScreens will say why, after the words
     const yes = q.options.find((o) => o.records === 'screens_agreed') as Ask['options'][number];
     const others = q.options.filter((o) => o !== yes).map((o) => `\n  - ${o.label}: ${o.effect}`).join('');
-    const text = `Two things are ready for your yes: the changed words of the screens, and the built screens.\n\n1. The changed words. ${q.text}${q.shows === undefined ? '' : `\n${q.shows}`}\nA yes to it means: ${yes.effect}${others === '' ? '' : `\nOther answers that were offered for it (say them in your words):${others}`}\n\n2. ${builtPart(now)}\n\nAre both right? If something is wrong, answer in your words: nothing is written down, it is mended, and you are asked again.`;
+    const text = `Two things are ready for your yes: the changed words of the screens, and the built screens.\n\n1. The changed words. ${q.text}${q.shows === undefined ? '' : `\n${q.shows}`}\nA yes to it means: ${yes.label}: ${yes.effect}${others === '' ? '' : `\nOther answers that were offered for it (say them in your words):${others}`}\n\n2. ${builtPart(now)}\n\nAre both right? If something is wrong, answer in your words: nothing is written down, it is mended, and you are asked again.`;
     saveBoth(of, text);
     return true;
   }

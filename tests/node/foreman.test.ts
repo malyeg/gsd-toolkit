@@ -397,6 +397,8 @@ it('the list before the merge: what the foreman settled, and a way back that nev
   assert.doesNotMatch(mend, /What about F1\?|What about F2\?/);
   assert.match(two.out, /Merge phase-1-x into main/);
   assert.doesNotMatch(two.out, /Settled by the foreman|Something here is wrong/);
+  assert.match(two.out, /Changed after your answer[^\n]*\n\s+- F3 [^\n]*you said "Mend it"/, 'that a job changed something does not say it is the right thing');
+  assert.doesNotMatch(two.out, /- F[12] [^\n]*you said/);
   assert.equal(merged(w), 0);
   assert.equal((await w.run('answer', FIN.exec(two.out)?.[1] ?? '', '1')).rc, 0);
   assert.equal((await w.run('1', '--no-wait')).rc, 0);
@@ -1332,7 +1334,7 @@ const a=process.argv.slice(2),say=o=>console.log(JSON.stringify(o));
 if(a[0]==='runtime-identity')say({packageName:'@opengsd/gsd-core'});
 else if(a[1]==='verification.resolve-file')console.log('01-VERIFICATION.md');
 else if(a[1]==='verification.status')say({status:'passed'});
-else if(a[1]==='uat-passed'){const ok=/^reason: ["']?deferred follow-up\\b/im.test(require('node:fs').readFileSync('.planning/phases/01-x/01-UAT.md','utf8'));say({passed:ok,blockers:ok?[]:['01-UAT.md: test 1 (skipped)']});if(!ok)process.exit(1)}
+else if(a[1]==='uat-passed'){const ok=/^reason: ["']?deferred follow-up\\b/im.test(require('node:fs').readFileSync('.planning/phases/01-x/01-UAT.md','utf8'));if(!/result: skipped/.test(require('node:fs').readFileSync('.planning/phases/01-x/01-UAT.md','utf8'))){say({passed:true,blockers:[]});process.exit(0)}say({passed:ok,blockers:ok?[]:['01-UAT.md: test 1 (skipped)']});if(!ok)process.exit(1)}
 else process.exit(1);
 `);
   chmodSync(`${w.root}/bin/gsd_run`, 0o755);
@@ -1359,7 +1361,20 @@ it('checks by hand are later by themselves: the job is told not to ask, and the 
   assert.match(told, /deferred_until: external/);
   assert.doesNotMatch(told, /they check now/);
   assert.match(r.out, /Merge [\s\S]*Not checked, so not passed[^\n]*\n\s+- A screen reader reads the new name \(skipped\)/);
+  assert.match(r.out, /A screen reader reads the new name \(skipped\): .*no screen reader here/, 'and what to do for it');
   assert.equal(allIds(r.out).length, 1, 'the finish is the only question');
+});
+
+it('a check for a person that the job drops or calls passed is named before the merge', async (w) => {
+  byHandLater(w, 'Deferred follow-up: by hand, later: no screen reader here');
+  core(w);
+  writeFileSync(`${w.wt}/.planning/phases/01-x/01-VERIFICATION.md`, '---\nstatus: human_needed\nhuman_verification:\n  - test: "A screen reader reads the new name"\n    expected: "Listen to it"\n  - test: "A look in Safari"\n    expected: "Open the page there"\n---\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'two checks for a person');
+  w.ways({ verify: w.does('passes', `put('UAT.md','---\\nstatus: complete\\n---\\n\\n## Tests\\n\\n### 1. A screen reader reads the new name\\nresult: pass\\n');done()`) });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /Merge [\s\S]*A screen reader reads the new name[^\n]*now says passed[^\n]*Listen to it/, r.out + r.err);
+  assert.match(r.out, /A look in Safari[^\n]*is gone[^\n]*Open the page there/);
 });
 
 it('a check by hand that GSD Core still holds the phase for opens nothing: no finish question', async (w) => {

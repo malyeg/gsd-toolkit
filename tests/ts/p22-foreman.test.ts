@@ -19,6 +19,7 @@ import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice } from '../../src
 import { PLAN_OPEN } from '../../src/common.ts';
 import { findingsAnswers } from '../../src/findings.ts';
 import { uiLookState } from '../../src/ui.ts';
+import { handChecksChanged } from '../../src/uat.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -1902,9 +1903,24 @@ test('one stop at the end: joined only when those two yeses are all that is open
   assert.equal(joinsScreens({ ...f, fresh: 1 }), false, 'only what is new on the sheet is asked');
   assert.equal(joinsScreens({ ...f, asks: [YESQ, FQ('F1')] }), false, 'the job asks more than that');
   const yes = (label: string, more: object = {}): Ask => ({ ...YESQ, ...more, options: [{ label, effect: 'x', records: 'screens_agreed' }, { label: 'No', effect: 'y' }] });
-  for (const ok of ['Yes', 'yes.', 'Agreed', 'Yes, agreed']) assert.equal(joinsScreens({ ...f, asks: [yes(ok)] }), true, ok);
-  for (const no of ['Yes, but leave the colour out', 'Agree to some', 'Leave it out']) assert.equal(joinsScreens({ ...f, asks: [yes(no)] }), false, no);
+  for (const ok of ['Yes', 'yes.', 'Agreed', 'Yes, agreed', 'Yes, keep it: the list updates to match the file', 'Yes, I agree to the screen and the new file name', 'I agree to these screens']) assert.equal(joinsScreens({ ...f, asks: [yes(ok)] }), true, ok);
+  for (const no of ['Yes, but leave the colour out', 'Yes, all except the colour', 'Yes to 1 to 3 only', 'Yes, without the colour', 'Yes, leave out 4 and 5', 'Agree to some', 'Leave it out', 'Yesterday\'s screens']) assert.equal(joinsScreens({ ...f, asks: [yes(no)] }), false, no);
   assert.equal(joinsScreens({ ...f, asks: [yes('Yes', { recommended: 2 })] }), false, 'the job advises against it');
+  assert.equal(joinsScreens({ ...f, asks: [yes('Yes', { recommended: 0 })] }), true, 'most jobs advise nothing here');
   assert.equal(joinsScreens({ ...f, asks: [{ ...YESQ, options: [...YESQ.options, { label: 'Yes', effect: 'also', records: 'screens_agreed' }] }] }), false, 'two yes choices');
   assert.equal(joinsScreens({ ...f, asks: [{ ...YESQ, options: [{ label: 'No', effect: 'y' }] }] }), false);
+});
+
+test('checks by hand: what was listed for a person is compared with what the walk left of it', () => {
+  const verified = '---\nstatus: human_needed\nhuman_verification:\n  - test: "A screen reader reads the name (does not hold)"\n    expected: "It is read once"\n    why_human: "speech"\n  - test: \'A look in Safari\'\n    expected: Nothing is cut off\nscore: 1/1\n---\n';
+  const uat = (...rows: [string, string][]): string => `## Tests\n\n${rows.map(([t, r], i) => `### ${i + 1}. ${t}\nexpected: do ${t}\nresult: ${r}\n`).join('\n')}`;
+  const later = `${uat(['On a phone', 'skipped'])}deferred_until: external\n`;
+  const of = (now: string): string[] => handChecksChanged([verified], [later], now);
+  assert.deepEqual(of(uat(['A screen reader reads the name (does not hold)', 'skipped'], ['a look in  safari', '[pending]'], ['On a phone', 'blocked'])), []);
+  const got = of(uat(['A screen reader reads the name (does not hold)', 'pass'], ['On a phone', 'issue']));
+  assert.equal(got.length, 2);
+  assert.match(got[0]!, /^A screen reader reads the name.*now says passed.*It is read once/);
+  assert.match(got[1]!, /^A look in Safari.*is gone.*Nothing is cut off/);
+  assert.match(of(uat())[2]!, /^On a phone.*is gone.*do On a phone/);
+  assert.deepEqual(handChecksChanged(['---\nstatus: passed\n---\n'], [uat(['Pay', '[pending]'])], uat(['Pay', 'pass'])), [], 'an ordinary check that passed later is none');
 });

@@ -910,17 +910,19 @@ function run(argv: string[]): number {
       t += '(the gsdt-ux skill, "review"). How to start one: `gsdt-rules helper`. If no helper\n';
       t += 'can run, tell the user and stop: never answer E1 yourself.\n';
     }
+    const user = uiField(LAYOUT, 'user');
+    // R10 is about the chosen sketch: another one, or the same one drawn anew, is another question to the same picture
+    const chosen = uiField(LAYOUT, 'sketch'), sketch = `${chosen}\n${/^skip\b/.test(chosen) || chosen === '' ? '' : git(repoDir, ['--literal-pathspecs', 'ls-files', '-s', '--', chosen]).stdout}`;
     for (const line of uiCheckList(CHECK_MD, 'Shots')) {
       const f = line.split(' | ');
       const page = f[0] ?? '';
       const w = f[1] ?? '';
       const file = f[2] ?? '';
-      const seen = seenOf([hashes.get(file), ...rules]), same = seen !== '' && judged.get(`${page}|${w}`) === seen;
+      const seen = seenOf([hashes.get(file), ...rules, user, sketch]), same = seen !== '' && judged.get(`${page}|${w}`) === seen;
       t += `\n## ${page} at ${w}px\n\npicture: ${shotsBase}/${file}\n${seen === '' ? '' : `seen: ${seen}\n`}\n`;
       for (const r of rules.map((x) => x.split('|')[0] as string)) t += answerLine(`${page}|${w}|${r}`, r, same);
       t += asked(page, w, same);
     }
-    const user = uiField(LAYOUT, 'user');
     for (const wk of walks) {
       const id = wk[0] ?? '';
       const w = wk[1] ?? '';

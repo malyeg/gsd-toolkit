@@ -56,14 +56,15 @@ export function plannedFiles(plan: string): string[] {
 }
 
 // ── one stop at the end ─────────────────────────────────────────────────────
-const PLAIN_YES = /^(yes|agreed|yes, agreed)[.!]?$/i;
+// jobs write "Yes, keep it: the list updates to match the file"; a yes to a part of it is no plain one
+const plainYes = (label: string): boolean => /^(yes|agreed|i agree)\b/i.test(label.trim()) && !/\b(but|except|without|only|leave|not|some|part(ly)?)\b/i.test(label);
 /** After the build, the yes to the changed words and the yes to the screens are one question when nothing else stands between: the job asks
-    that one thing, advises a plain yes to it, and the pictures are ready to be asked about (`gate`, `review`: as for ui-approve). `open` =
+    that one thing, does not advise against a plain yes to it, and the pictures are ready to be asked about (`gate`, `review`: as for ui-approve). `open` =
     questions the owner has not answered; `fresh` = only new points of the sheet are to be asked. */
 export function joinsScreens(f: { built: boolean; asks: Ask[]; open: number; gate: string; review: string; fresh: number }): boolean {
   const q = f.asks[0], yes = q?.options.filter((o) => o.records === 'screens_agreed') ?? [];
   return f.built && f.asks.length === 1 && f.open === 0 && f.gate === 'ui-approve' && f.review === '' && f.fresh === 0 && yes.length === 1
-    && yes[0]?.also === undefined && PLAIN_YES.test(yes[0]?.label.trim() ?? '') && q !== undefined && q.options[q.recommended - 1] === yes[0] && q.options.every((o) => o === yes[0] || o.records === undefined);
+    && yes[0]?.also === undefined && plainYes(yes[0]?.label ?? '') && q !== undefined && (q.recommended === 0 || q.options[q.recommended - 1] === yes[0]) && q.options.every((o) => o === yes[0] || o.records === undefined);
 }
 
 // ── routine findings (brave) ────────────────────────────────────────────────

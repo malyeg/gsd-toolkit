@@ -61,6 +61,14 @@ Not taken in:
   another question. Hiding the number could hide that it got worse: it stays. The others need a kill or an edit by hand, or ask nothing.
 - The audit that ran again after 4 changed lines (22 min, $5.33): it tries what the page does, and code had changed. It stays.
 
+Known and left, from building A, B, C and F:
+
+- Pictures are compared byte for byte. A screen that shows a time, and an owner test whose words changed, bring the whole question back.
+- The visual review has no fixed form. A line that names a blocker or something critical counts as serious; a serious thing said in other words does not reopen the yes.
+- A check for a person that got another name is said to be gone: one line too many before the merge, never one too few.
+- A `gsdt-finish` run by hand says only how many things are not tested. The names stand on the proof page (`gsdt-list <N>`).
+- What a job is told (B, C, F) was tried with stand-ins only.
+
 ## 3. Part 1: what is built
 
 A, B, C and F. Of the 8 needless questions 3 go (5, 15, 2), 17 becomes a short one, and 6, 9, 15 and 16 of the run before stay. Counted on paper; for 17 also
