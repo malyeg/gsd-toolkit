@@ -301,6 +301,24 @@ it('brave: what needs the owner is asked, and only that; the answer and what the
   assert.match(askOf(w, 'replan'), /The owner's answer: Mend it[\s\S]*settled by the foreman[\s\S]*F2: mend it/);
 });
 
+it('a phase that turns careful between the questions and the replan asks about every finding, once', async (w) => {
+  judged(w, [verdict('F1', { sure: false }), verdict('F2'), verdict('F3')]);
+  const one = await w.run('1', '--no-wait');
+  assert.equal(allIds(one.out).length, 1, one.out + one.err);
+  mkdirSync(`${w.wt}/db/migrations`, { recursive: true });
+  writeFileSync(`${w.wt}/db/migrations/1.js`, 'x');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'a migration by hand');
+  judged(w, [verdict('F1'), verdict('F2'), verdict('F3')], () => `${w.wt}/.planning/phases/01-x`); // the job asks its three again
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.equal(allIds(two.out).length, 3, two.out);
+  assert.equal(kinds(w).filter((k) => k === 'prepare').length, 2);
+  for (const id of allIds(two.out)) await w.run('answer', id, '1');
+  assert.equal((await w.run('1', '--no-wait')).rc, 0);
+  assert.doesNotMatch(askOf(w, 'replan'), /settled by the foreman/);
+});
+
 it('brave: a finding that the job gives no verdict for is asked', async (w) => {
   judged(w, [verdict('F1'), verdict('F3')]);
   const r = await w.run('1', '--no-wait');

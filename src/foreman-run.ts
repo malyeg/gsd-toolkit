@@ -276,9 +276,11 @@ async function runPhase(o: RunAsk): Promise<number> {
       // when the review is worked in: before that `prepare` asks about its findings and these together, for gsdt-plan --findings lists both
       const at = chomp(git(top, ['rev-parse', 'HEAD']).stdout), openNow = step === 'replan' ? planOpen(pd, p) : [], refusals = step === 'gaps' && plansWait(pd, p) ? openNo(pd, p) : openNow.filter((x) => x.file === `${p}-${SCREENS_NO}`), refusedNow = refusals.length > 0, faults = reviewIn(top, pd, p) ? openNow.filter((x) => x.file !== `${p}-${SCREENS_NO}`) : [], faultSet = faults.length === 0 ? null : openSet(dir, 'plan-open', about), faultSaid = faultSet === null ? null : answersOf(faultSet);
       // only while the phase is brave: what was settled for one that turned careful since is asked with the rest
-      const mine = levelNow() === 'brave' ? settledFor(review, about) : null;
-      if (mine === null && given === null && set !== null && settledFor(review, about) !== null) {
-        closeSet(dir, set.id, 'the phase is careful now: all of the findings are asked');
+      const careful = levelNow() === 'careful', kept = settledFor(review, about), mine = careful ? null : kept;
+      // nothing of it is in a plan yet: it is dropped, for good, and everything is asked
+      if (careful && given === null && kept !== null) {
+        publish(`${dir}/decided/${kept.job}.dropped`, {});
+        if (set !== null && kept.open > 0) closeSet(dir, set.id, 'the phase is careful now: all of the findings are asked');
         continue;
       }
       const hand = first !== null && first.hand && first.review === review && first.about === about;
@@ -630,7 +632,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   function short(t: string): string { return t.length > 160 ? `${t.slice(0, 159)}…` : t; }
   function settledFor(review: string, about: string): Settled | null {
     const all = existsSync(`${dir}/decided`) ? readdirSync(`${dir}/decided`).filter((x) => x.endsWith('.json')).sort().flatMap((x) => readJson<Settled>(`${dir}/decided/${x}`) ?? []) : [];
-    return all.filter((x) => x.review === review && x.about === about).at(-1) ?? null;
+    return all.filter((x) => x.review === review && x.about === about && !isFile(`${dir}/decided/${x.job}.dropped`)).at(-1) ?? null;
   }
 
   function prompt(kind: string, told: string[], check: string, settled: string[] = [], back = false): string {
