@@ -39,8 +39,8 @@ This file is public: no names of other projects.
   ["leave it"](plan-foreman-leave-it.md#open). Nobody has reviewed the last five
   mends of the first real run.
 - **1b. Fewer needless questions from the foreman, always with fresh pictures**
-  (fix): planned.
-  [The list](plan-foreman-part3.md#faults-fewer-needless-questions-fresh-pictures);
+  (fix): building. [Plan](plan-fewer-questions.md);
+  [the list](plan-foreman-part3.md#faults-fewer-needless-questions-fresh-pictures);
   [what is open](plan-foreman-leave-it.md#open). Its faults 21 and 22, on the proof
   page, are mended: see number 4.
 - **1c. Gather the owner's late wishes first, then check once** (feature): idea, no
