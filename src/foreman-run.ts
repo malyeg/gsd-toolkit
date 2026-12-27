@@ -19,7 +19,7 @@ import { reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
-import { CLASSES, approvalLevel, dangerIn, didWords, joinsScreens, keptAsIs, levelOf, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
+import { CLASSES, approvalLevel, dangerIn, didWords, plannerNo, joinsScreens, keptAsIs, levelOf, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
 import type { Decided, Level } from './foreman-level.ts';
 import { findingList, reviewFindings } from './planner.ts';
 import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
@@ -514,7 +514,11 @@ async function runPhase(o: RunAsk): Promise<number> {
   function listed(): Item[] { return applied().filter((x) => !isFile(`${dir}/settled/${keyOf(x)}.json`)); }
   function applied(): Item[] {
     const all = existsSync(`${dir}/decided`) ? readdirSync(`${dir}/decided`).filter((x) => x.endsWith('.json')).sort().flatMap((x) => readJson<Settled>(`${dir}/decided/${x}`) ?? []) : [];
-    return all.filter((x) => isFile(`${dir}/applied/${x.job}.json`)).flatMap((x) => x.items);
+    return all.flatMap((x) => {
+      const note = readJson<{ no?: Record<string, string> }>(`${dir}/applied/${x.job}.json`);
+      // as it was really done: what the planner refused changed nothing
+      return note === null ? [] : x.items.map((d): Item => (note.no?.[d.id] === undefined ? d : { ...d, route: 'skip', planner: note.no[d.id] as string }));
+    });
   }
   /** what a job changed after the owner's answer: it wrote something, only the owner can say whether it is the right thing */
   function changedAfter(): string[] {
@@ -535,8 +539,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     for (const f of existsSync(`${dir}/back`) ? readdirSync(`${dir}/back`).filter((x) => x.endsWith('.json')).sort() : []) {
       const x = readJson<{ id: string; keys: string[]; done?: boolean }>(`${dir}/back/${f}`);
       if (x === null || isFile(`${dir}/back/${x.id}.done`)) continue;
-      const all = existsSync(`${dir}/decided`) ? readdirSync(`${dir}/decided`).flatMap((y) => readJson<Settled>(`${dir}/decided/${y}`)?.items ?? []) : [];
-      return { id: x.id, items: all.filter((y) => x.keys.includes(keyOf(y))) };
+      return { id: x.id, items: applied().filter((y) => x.keys.includes(keyOf(y))) };
     }
     return null;
   }
@@ -1200,7 +1203,12 @@ async function runPhase(o: RunAsk): Promise<number> {
     const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(refused === '' ? {} : { refused }), limitUntil: until, ...(was.back === undefined ? {} : { back: was.back, wrote: treeState(top) !== was.tree }), cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
     // applied = a replan ran with them and changed or finished something: from here they are listed before the merge. Before the
     // record: cut off in between, the end of the job is read again
-    if (ran && (moved || replanned || treeState(top) !== was.tree)) for (const j of was.decided ?? []) publish(`${dir}/applied/${j}.json`, {});
+    if (ran && (moved || replanned || treeState(top) !== was.tree)) for (const j of was.decided ?? []) {
+      // only gsdt-plan's answers can be read by code (`plan`): with gsd-core the words of the foreman stay
+      const answers = plan === null || !isFile(`${pd}/${p}-FINDINGS.md`) ? [] : findingsAnswers('plan', savedBy(top, `${pd}/${p}-REVIEWS.md`), readFileSync(`${pd}/${p}-FINDINGS.md`, 'utf8'));
+      mkdirSync(`${dir}/applied`, { recursive: true, mode: 0o700 });
+      write(`${dir}/applied/${j}.json`, { no: plannerNo(readJson<Settled>(`${dir}/decided/${j}.json`)?.items ?? [], answers) });
+    }
     publish(`${jd}/record.json`, rec);
     for (const x of [...refs.note, ...far.note]) say(`• ${x}`);
     say(`  ${was.kind}: ${result}, ${mins(rec.ms)}${end.how === 'ended' ? '' : ` (${end.how})`}${end.helpers > 0 ? `, ${end.helpers} helper(s) had to be ended` : ''}`);

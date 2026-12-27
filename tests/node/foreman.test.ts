@@ -407,6 +407,20 @@ it('the points count as applied only once a replan ran with them, also when the 
   }
 });
 
+it('planner = gsdt, brave: where the planner says a finding that the foreman mends is wrong, that is noted with the points', async (w) => {
+  w.conf('planner = gsdt');
+  judged(w, ROUTINE);
+  await w.run('1', '--no-wait');
+  const pd = `${w.wt}/.planning/phases/01-x`, sha = w.git(w.wt, 'log', '-1', '--format=%h', '--', '.planning/phases/01-x/01-REVIEWS.md'), jobs = `${w.state()}/jobs`;
+  writeFileSync(`${pd}/01-FINDINGS.md`, `## Plan review — ${sha}\n\n- plan F1: wrong — the server does it already\n- plan F2: wrong — foreman, brave: looked at F2\n`);
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'the planner answered');
+  rmSync(`${jobs}/${readdirSync(jobs).filter((j) => j.endsWith('-replan')).sort().at(-1)}/record.json`); // its end is read again
+  await w.run('1', '--no-wait');
+  const [note] = appliedNow(w);
+  assert.deepEqual(JSON.parse(readFileSync(`${w.state()}/applied/${note}`, 'utf8')), { no: { F1: 'the server does it already' } });
+});
+
 /** a brave phase that the foreman planned and built with its three settled findings, then did every late step: only the finish is open */
 async function settledAndBuilt(w: World): Promise<string> {
   const pd = judged(w, ROUTINE), main = `${w.root}/main`, put = (f: string, t: string): void => writeFileSync(`${pd}/${f}`, t);
@@ -465,6 +479,20 @@ it('the list before the merge: what the foreman settled, and a way back that nev
   assert.equal((await w.run('answer', FIN.exec(two.out)?.[1] ?? '', '1')).rc, 0);
   assert.equal((await w.run('1', '--no-wait')).rc, 0);
   assert.equal(merged(w), 1);
+});
+
+it('the list says what the plan says where the planner found a mend wrong, and keeping it mended is no agreement with that', async (w) => {
+  await settledAndBuilt(w);
+  const [note] = appliedNow(w);
+  writeFileSync(`${w.state()}/applied/${note}`, JSON.stringify({ no: { F1: 'the server does it already' } }));
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /- F1 [^\n]*the plan says it is wrong[^\n]*the server does it already/);
+  assert.doesNotMatch(r.out, /F1[^\n]*: mend it: /);
+  const { q } = await wrong(w);
+  await answerAll(w, q, ['1', '2', '2']); // F1: "Mend it" is not what was done
+  w.ways({ mend: w.does('fix', CODE_MEND) });
+  await w.run('1', '--no-wait');
+  assert.match(askOf(w, 'mend'), /What about F1\?/);
 });
 
 it('the way back: answers that agree take the points off the list, and no job runs', async (w) => {

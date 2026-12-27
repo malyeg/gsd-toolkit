@@ -85,7 +85,7 @@ export function findingRoute(v: unknown, bad: boolean): Route {
   return x.verdict === 'partly' && !bad ? 'later' : 'ask';
 }
 /** one finding the foreman settled: what, by which rule, why, and the question as it would have been asked */
-export type Decided = { id: string; route: Exclude<Route, 'ask'>; reason: string; question: Ask };
+export type Decided = { id: string; route: Exclude<Route, 'ask'>; reason: string; question: Ask; /** the planner said the finding the foreman mends is wrong: nothing was done */ planner?: string };
 /** a job's words must never read as the owner's where code looks for those (`owner: …`) */
 export const notOwner = (t: string): string => t.replace(/\s+/g, ' ').replace(/\b(owner\s*):/gi, '$1 -').trim();
 const leaves = (o: Ask['options'][number] | undefined, id: string): boolean => o?.leaves_out?.includes(id) === true;
@@ -109,10 +109,15 @@ export function sortFindings(asks: Ask[], verdicts: unknown[], severities: Recor
 }
 /** what the foreman did, in words for the planner, the job and the owner */
 export function didWords(d: Decided): string {
+  if (d.planner !== undefined) return `the foreman said to mend it, but the plan says it is wrong and changes nothing for it: ${notOwner(d.planner)}`;
   const o = d.question.options[d.question.recommended - 1];
   if (d.route === 'mend') return `mend it: ${notOwner(`${o?.label} (${o?.effect})`)}; ${d.reason}`;
   return d.route === 'later' ? `not mended now, it adds what nobody asked for; ${d.reason}` : `wrong, nothing changes; ${d.reason}`;
 }
+
+/** The points to be mended that the planner's own answers in the findings file call wrong: id → its words. */
+export const plannerNo = (items: Pick<Decided, 'id' | 'route'>[], answers: { id: string; verdict: string; words: string }[]): Record<string, string> =>
+  Object.fromEntries(items.flatMap((d) => answers.filter((a) => d.route === 'mend' && a.id === d.id && a.verdict === 'wrong').map((a) => [d.id, a.words])));
 
 // ── the way back ────────────────────────────────────────────────────────────
 /** Is this choice what was done already? Own words (0) never are. */
