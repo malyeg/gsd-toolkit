@@ -15,7 +15,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, reviewParts, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
+import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, reviewParts, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, groupOfFinding, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
 import type { Group } from '../plan-groups.ts';
@@ -202,7 +202,6 @@ type Inputs = {
 };
 /** One group's run: `parts` = the plans of every group so far, null = not planned */
 type Job = { groups: Group[]; at: number; parts: (PlanData | null)[]; findings: Finding[]; leftOpen: Finding[]; apart: Finding[] };
-const PLAN_RE = (P: string): RegExp => new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
 
 /** where the last plan is kept as data: a replan changes that, and does not write the whole plan again */
 const keptFile = (top: string, P: string): string => path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-plan.json`);
@@ -250,7 +249,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   const sectionText = roadmapSection(roadmap, n);
   if (sectionText === '') fail(`phase ${n} has no section in .planning/ROADMAP.md`);
   const title = roadmapPhaseTitle(lf(roadmap), n) ?? dir;
-  const allItems = phaseItems({ n, roadmap, requirements: readText(`${top}/.planning/REQUIREMENTS.md`), spec: text('SPEC.md'), context: text('CONTEXT.md'), layout: text('LAYOUT.md'), ui: text('UI-SPEC.md') });
+  const allItems = phaseItemsOn(top, pd, P, n);
   const allPages = layoutPagesOf(`${pd}/${P}-LAYOUT.md`);
   const g = job?.groups[job.at];
   const items = g === undefined ? allItems : allItems.filter((i) => g.ids.includes(i.id));
@@ -896,7 +895,7 @@ async function plan(a: Args): Promise<number> {
         if (wrong.length > 0) fail(`${name} does not fit the phase; put it right and commit it:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
         return { groups: a.replan ? groups : groups.map((g) => ({ ...g, plans: [] })), tail };
       }
-      if (a.replan || a.groups === 'no' || (a.groups === '' && (items.length === 0 || items.length < groupsFrom(planWordsMost(top), MAX.plans, MAX.tasks)))) return null;
+      if (a.replan || a.groups === 'no' || (a.groups === '' && (items.length === 0 || items.length < groupsStart(top)))) return null;
       if (items.length < 2) fail('--groups: this phase has fewer than two ids to share out');
       let prompt = groupsPrompt({ n, title: whole.title, read: whole.read, roadmap: roadmapSection(readText(`${top}/.planning/ROADMAP.md`), n), items, pages, files: fileList(whole.files) });
       let last: { id: string; seen: Seen | null } = { id: '', seen: null };

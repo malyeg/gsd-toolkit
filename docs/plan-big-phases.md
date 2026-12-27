@@ -461,6 +461,14 @@ Then one phase of the made-up project with screens makes no extra file.
 - **A phase in groups cannot pass its review yet.** The foreman makes one round over all plans and saves one section. It
   must make one round for each group and one for the seams, each under its own heading (step 2). Until then the review
   step stays open: it never counts as done by mistake.
+  The review step has two more traps for it: gsd-core's review writes its file new each time, and a failed round says `"ok": true`.
+- **It has to say so before planning is paid.** `groupsAhead(top, pd, P, n)` in `src/planner.ts` answers "will gsdt-plan plan this
+  phase in groups?" from what is on disk. Ask it in two places of `src/foreman-run.ts`, and halt on a yes: where the plan job starts
+  (`kind === 'plan' && planner !== null`), and first in `reviewJob`, for a phase that was planned in groups by hand. The words:
+  "This phase has <ids> promises. From <from> on gsdt-plan plans a phase in groups, and the foreman cannot review one yet. Plan and
+  review it yourself: gsdt-plan <N>, then follow gsdt-flow-next <N>. Start me again when it says step=execute. Or make the phase
+  smaller first: move a part into a phase of its own with gsdt-start --insert <N>." With a `<P>-GROUPS.md` on disk the first two
+  sentences are: "This phase is planned in groups (<P>-GROUPS.md), and the foreman cannot review one yet."
 - A job may take 150 minutes. Eight groups can take longer. The finished groups stay, so the job can be started again.
 
 ## Proof

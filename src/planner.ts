@@ -6,12 +6,14 @@
 //   answers changed (changedText, lookPrompt) → the PLAN.md files (renderPlans, roadmapWithPlans).
 // Nothing here knows a language, a framework or a project. src/commands/plan.ts holds the order of the
 // steps, git, gsd-core and what is written where. Tests: tests/ts/p21-planner.test.ts.
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { startProgram } from './ai-run.ts';
 import { chomp, eolOf, git, lf, PLAN_OPEN, toEol, wordCount } from './common.ts';
+import { planWordsMost } from './context.ts';
 import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
+import { GROUPS_SUFFIX, groupsFrom, plannedGroups } from './plan-groups.ts';
 import { normalizePath } from './spawn.ts';
 
 // ── the plan as data ────────────────────────────────────────────────────────
@@ -842,6 +844,23 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
 };
 /** findings, again: of one reader, in the first and the second look */
 export const MAX = { plans: 9, tasks: 4, files: 12, action: 6000, findings: 6, again: 3 };
+const textOf = (f: string): string => (existsSync(f) ? lf(readFileSync(f, 'utf8')) : '');
+/** every id of the phase, from its files as they are now */
+export function phaseItemsOn(top: string, pd: string, P: string, n: string): Item[] {
+  const own = (s: string): string => textOf(`${pd}/${P}-${s}`);
+  return phaseItems({ n, roadmap: textOf(`${top}/.planning/ROADMAP.md`), requirements: textOf(`${top}/.planning/REQUIREMENTS.md`), spec: own('SPEC.md'), context: own('CONTEXT.md'), layout: own('LAYOUT.md'), ui: own('UI-SPEC.md') });
+}
+/** from this many ids on this repo plans a phase in groups */
+export const groupsStart = (top: string): number => groupsFrom(planWordsMost(top), MAX.plans, MAX.tasks);
+/** the plan files of the phase, `02-01-PLAN.md` */
+export const PLAN_RE = (P: string): RegExp => new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
+/** Will gsdt-plan plan this phase in groups, or are its plans made so? From what is on disk, for who has to know it before a run is paid (the foreman). */
+export function groupsAhead(top: string, pd: string, P: string, n: string): { groups: boolean; ids: number; from: number } {
+  const text = textOf(`${pd}/${P}${GROUPS_SUFFIX}`);
+  const planned = existsSync(pd) && readdirSync(pd).some((f) => PLAN_RE(P).test(f));
+  const ids = phaseItemsOn(top, pd, P, n).length, from = groupsStart(top);
+  return { groups: planned ? plannedGroups(text).length > 0 : text !== '' || ids >= from, ids, from };
+}
 /** What to do when the phase does not fit one run. */
 export const PHASE_TOO_BIG = 'this phase is too big for one plan run: it has to be planned in groups (gsdt-plan <N> --groups)';
 const HOLLOW = /^(tbd|todo|n\/?a|none|unknown|manual(ly)?|missing\b.*|\?|-)?\.?$/i;

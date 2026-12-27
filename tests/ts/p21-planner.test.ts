@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, reviewParts, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, groupsAhead, phaseItemsOn, reviewParts, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { checkGroups, groupLimits, groupOfFinding, groupsFrom, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { exampleCoverage } from '../../src/domain.ts';
@@ -2355,6 +2355,28 @@ test('gsdt-plan: a first plan that runs out of time names --groups; a group that
   assert.equal(q.rc, 1);
   assert.doesNotMatch(q.err, /--groups/);
   assert.match(q.err, /split group 1 in 02-GROUPS\.md, or --timeout <min>/);
+});
+
+test('groupsAhead: from what is on disk, will gsdt-plan plan this phase in groups? The same answer as gsdt-plan gives', () => {
+  const ask = (w: World): Any => groupsAhead(w.wt, w.pd, '02', '2');
+  const small = wide(many(149)), big = wide(many(150));
+  assert.deepEqual(ask(small), { groups: false, ids: 149, from: 150 });
+  assert.deepEqual(ask(big), { groups: true, ids: 150, from: 150 });
+  // files as Windows saves them give the same ids
+  const spec = path.join(big.pd, '02-SPEC.md'), was = readFileSync(spec, 'utf8'), ids = (): string[] => phaseItemsOn(big.wt, big.pd, '02', '2').map((i) => `${i.id} ${i.text}`), lines = ids();
+  writeFileSync(spec, was.replace(/\n/g, '\r\n'));
+  assert.deepEqual(ids(), lines);
+  writeFileSync(spec, was);
+  // a phase that has its plans is what they are
+  const made = (w: World, f: string, t: string): World => (write(path.join(w.pd, f), t), w);
+  assert.equal(ask(made(big, '02-01-PLAN.md', '# a plan of gsd-core\n')).groups, false, 'planned in one run');
+  // a groups file means groups, whatever the number; one that names no plan beside plans is not what they came from
+  const file = (plans: string[]): string => renderGroups('02', 'Discounts', [grp(1, ['DISC-01'], { plans }), grp(2, ['EX-1'])], '');
+  assert.equal(ask(made(small, '02-GROUPS.md', file([]))).groups, true, 'split, not planned yet');
+  assert.equal(ask(made(small, '02-01-PLAN.md', '# a plan\n')).groups, false);
+  assert.equal(ask(made(small, '02-GROUPS.md', file(['02-01-PLAN.md']))).groups, true);
+  // nothing to read: no guess, and no crash
+  assert.deepEqual(groupsAhead(small.wt, path.join(small.pd, 'none'), '02', '2').groups, false);
 });
 
 /** four groups planned, and a review by group */
