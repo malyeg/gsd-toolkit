@@ -1280,7 +1280,7 @@ const AFTER_NO = { GIT_COMMITTER_DATE: '2030-01-05T00:00:00Z' };
 test('the owner says no to a changed screen: the agreed words come back, the no is one finding for a cheap replan, and then the build is next', () => {
   const w = changedScreen(), spec = path.join(w.pd, '02-UI-SPEC.md');
   assert.match(w.flow(), /^then=gsdt-ui agree 2 --by .*--no "/m, 'both answers are named');
-  const no = w.ui('agree', '2', '--no', `the owner: no, Save must never wait${' and so on'.repeat(60)}, but only on a phone`);
+  const no = w.ui('agree', '2', '--no', `the owner: no, Save must never wait${' and so on'.repeat(600)}\u2028, but only on a phone`);
   assert.equal(no.rc, 0, no.words);
   assert.equal(readFileSync(spec, 'utf8'), w.spec, 'the UI-SPEC says again what was agreed');
   w.commit();
@@ -1321,8 +1321,13 @@ test('gsdt-ui agree --no: nothing to refuse, or words nobody saved in Git, is re
   write(plan, `${readFileSync(plan, 'utf8')}by hand\n`);
   assert.match(w.ui('agree', '2', '--no', 'the owner: no').words, /02-01-PLAN\.md.*not committed/, 'taken back later, the no would be about no plan');
   sh(w.wt, 'git', ['checkout', '--', '.']);
-  assert.match(w.ui('agree', '2', '--no', `the owner: ${'long '.repeat(2000)}`).words, /too long/);
+  write(path.join(w.pd, '02-02-PLAN.md'), 'another plan\n');
+  w.commit();
+  sh(w.wt, 'git', ['mv', path.join(w.pd, '02-02-PLAN.md'), path.join(w.pd, 'notes.md')]);
+  assert.match(w.ui('agree', '2', '--no', 'the owner: no').words, /02-02-PLAN\.md.*not committed/, 'renamed and staged');
   assert.equal(existsSync(file), false);
+  sh(w.wt, 'git', ['mv', path.join(w.pd, 'notes.md'), path.join(w.pd, '02-02-PLAN.md')]);
+  write(path.join(w.pd, 'TEST-PLAN.md'), 'no plan of this phase\n');
   assert.equal(w.ui('agree', '2', '--no', 'the owner: no').rc, 0);
   const one = readFileSync(file, 'utf8');
   assert.equal(w.ui('agree', '2', '--no', 'the owner: no').rc, 0);

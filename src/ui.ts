@@ -299,7 +299,7 @@ function uiPlanChanges(pdir: string, p: string): { name: string; from: string; m
     const part = text.split(`\n${SCREEN_CHANGES}\n`)[1]?.split(/^(?:## |<)/m)[0]?.trim() ?? '';
     const table = part.split('\n').filter((l) => l.startsWith('|')), rows = table.slice(2), task = /^\|\s*Task\s*\|/i.test(table[0] ?? '');
     // the mark in the plan itself: phases from before the agreement named the changes
-    return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: rows.length > 0 ? rows.map((l) => (task ? l.replace(/^\|[^|]*\|/, '') : l)).join('\n') : part || from }];
+    return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: rows.length > 0 ? rows.map((l) => (task ? l.replace(/^\|\s*[\d.]*\s*\|/, '') : l)).join('\n') : part || from }];
   });
 }
 /** each change a plan names, for the question: what was agreed, and what the plan does; '' = none is named in a part of its own */
@@ -319,6 +319,11 @@ export const DESIGN_NO_LIMIT = 2;
 export function designNoRounds(pdir: string, p: string): number {
   const all = screensNo(pdir, p), own = all.map((x) => x.by !== DESIGN_NO).lastIndexOf(true);
   return all.length - own - 1;
+}
+/** the design review's no to these very plans stands already: killed between its writes, it is finished, and is no new round */
+export function designNoHalf(pdir: string, p: string): boolean {
+  const last = screensNo(pdir, p).at(-1);
+  return last !== undefined && last.by === DESIGN_NO && last.plans === plansHash(pdir, p);
 }
 /** <P>-UI-NO.md with one no more; the same no about the same plans is one */
 export function uiNoText(pdir: string, n: string, p: string, by: string, items: string[]): string {

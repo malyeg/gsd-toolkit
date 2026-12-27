@@ -24,7 +24,7 @@ import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, reviewerReadiness, sessionProvider } from '../provider.ts';
 import { builtPlans, inspectReview, reviewRequired } from '../design-review.ts';
-import { DESIGN_NO_LIMIT, designNoRounds, uiPlanDeviationProblem, uiSaidNo, uiAgree, uiAgreeState, uiPlanChangeWords, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
+import { DESIGN_NO_LIMIT, designNoHalf, designNoRounds, uiPlanDeviationProblem, uiSaidNo, uiAgree, uiAgreeState, uiPlanChangeWords, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { designPutOff, designReviewLate, gapStop, putOffItems, repairStop, uiAgreeLate } from '../ui-loop.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
@@ -690,7 +690,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const ofPlan = PLANS !== '' && builtPlans(pd, P).done === 0 && uiAgreeState(REPO, pd, P) === 'changed' && uiAgree(REPO, pd, P).state === 'deviation';
     if (ofPlan && review.finding) {
       sentBack = true;
-      const again = designNoRounds(pd, P) < DESIGN_NO_LIMIT;
+      const again = designNoRounds(pd, P) < DESIGN_NO_LIMIT || designNoHalf(pd, P);
       emit('design-validate', '', again ? `commit ${relPd}/${P}-DESIGN-REVIEW.md, then gsdt-ui agree ${N} --review-no, then commit ${relPd}` : `gsdt-ui agree ${N} --no "<who: their words>", then commit ${relPd}`,
         again ? '' : `the design review sent this plan back ${DESIGN_NO_LIMIT} times and still finds something: show the user the open findings of ${P}-DESIGN-REVIEW.md and wait. Their no goes to the planner; when they want it as it is, their word goes into the finding's last cell (owner: name: reason)`,
         `${review.problem}. It is about what the plan changes in the agreed screens: do not mend ${P}-UI-SPEC.md for it, ${again ? 'the planner takes it up' : 'the user decides'}`);

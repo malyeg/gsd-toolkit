@@ -604,8 +604,13 @@ for (const [name, js] of [['changes the words of', "const x=pd+'01-UI-NO.md';fs.
   assert.match(r.out + r.err, /01-UI-NO\.md/);
 });
 
-it('a yes to a changed screen covers what was shown: a plan that changes another screen meanwhile asks again', async (w) => {
+for (const old of [false, true]) it(`a yes to a changed screen covers what was shown: a plan that changes another screen meanwhile asks again${old ? ', also when an older version asked' : ''}`, async (w) => {
   const { pd, q } = await askedScreen(w);
+  if (old) for (const f of readdirSync(w.state(), { recursive: true }).map((x) => `${w.state()}/${String(x)}`).filter((x) => x.endsWith('.json') && readFileSync(x, 'utf8').includes('01-plan-changes'))) {
+    const s = JSON.parse(readFileSync(f, 'utf8')) as { over: string[]; about: string };
+    s.over = s.over.filter((x) => x !== '01-plan-changes');
+    writeFileSync(f, JSON.stringify({ ...s, about: aboutHash(pd, s.over) }));
+  }
   writeFileSync(`${pd}/01-02-PLAN.md`, readFileSync(`${pd}/01-01-PLAN.md`, 'utf8').replace('plan: 01', 'plan: 02'));
   w.git(w.wt, 'add', '.planning');
   w.git(w.wt, 'commit', '-qm', 'another plan');
@@ -641,18 +646,24 @@ it('the design review sent a plan back twice: the owner\'s answer to its finding
   looked(hash('# screens\n'), 'none'); // the one from before the plan
   w.git(w.wt, 'add', '.');
   w.git(w.wt, 'commit', '-qm', 'first design review');
-  looked(hash(readFileSync(`${pd}/01-UI-SPEC.md`, 'utf8')), 'listed', 'D3 | high | /rooms | edit | shot 2 | asked: R1; lost draft | warn | open | pending\n');
+  looked(hash(readFileSync(`${pd}/01-UI-SPEC.md`, 'utf8')), 'listed', 'D3 | high | /rooms | edit | shot 2 | asked: R1; lost draft | warn | open | pending\nD4 | high | /rooms | edit | shot 3 | asked: R1; no way back | link | open | pending\n');
   const plans = '0'.repeat(64);
   writeFileSync(`${pd}/01-UI-NO.md`, `# x\n\n## No 1\n\nby: the design review\nplans: ${plans}\nchanges: x\n\n- F201: D1\n\n## No 2\n\nby: the design review\nplans: ${plans}\nchanges: x\n\n- F202: D2\n`);
   w.git(w.wt, 'add', '.');
   w.git(w.wt, 'commit', '-qm', 'design review');
-  w.ways({ design: w.does('owner', "q({text:'D3: the draft is lost. Leave it?',options:[{label:'Leave it as it is',effect:'built so',records:'leave:D3'},{label:'Back to the planner',effect:'the plan changes'}],recommended:2})"), replan: w.does('back', "const x=pd+'01-01-PLAN.md';fs.writeFileSync(x,fs.readFileSync(x,'utf8').replace(/ui_deviation_from.*\\n/,''));git('commit -qam back')") });
+  w.ways({ design: w.does('owner', "q(...['D3','D4'].map(k=>({text:k+': the draft is lost. Leave it?',options:[{label:'Leave it as it is',effect:'built so',records:'leave:'+k},{label:'Back to the planner',effect:'the plan changes'}],recommended:2})))"), replan: w.does('back', "const x=pd+'01-01-PLAN.md';fs.writeFileSync(x,fs.readFileSync(x,'utf8').replace(/ui_deviation_from.*\\n/,''));git('commit -qam back')") });
   const two = await w.run('1', '--no-wait');
   assert.equal(two.rc, 3, two.out + two.err);
   assert.match(two.out, /D3: the draft is lost/);
   assert.match(w.calls().filter((c) => c.kind === 'design').at(-1)?.ask ?? '', /records: leave:<its id>/);
-  await w.run('answer', /answer (\S*design\S*)/.exec(two.out)?.[1] ?? '', 'keep the dialog as it was');
+  const ids = [...new Set([...two.out.matchAll(/answer (\S*design\S*)/g)].map((m) => m[1] as string))];
+  await w.run('answer', ids[0] ?? '', 'keep the dialog as it was');
+  const half = await w.run('1', '--no-wait'); // the second one is still open
+  assert.equal(half.rc, 3, half.out + half.err);
+  const next = ids[1] ?? [...half.out.matchAll(/answer (\S*design\S*)/g)].map((m) => m[1] as string).find((x) => x !== ids[0]) ?? '';
+  await w.run('answer', next, 'and a way back');
   await w.run('1', '--no-wait');
+  assert.match(readFileSync(`${pd}/01-UI-NO.md`, 'utf8'), /^- F203: .*and a way back/m, 'both answers are in it');
   assert.match(readFileSync(`${pd}/01-UI-NO.md`, 'utf8'), /^- F203: .*keep the dialog as it was/m);
   assert.match(w.calls().filter((c) => c.kind === 'replan').at(-1)?.ask ?? '', /keep the dialog as it was/);
 });

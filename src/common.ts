@@ -561,10 +561,10 @@ export function screensNo(pd: string, p: string): ScreensNo[] {
     return { by: key('by'), plans: key('plans'), changes: key('changes'), items: [...part.matchAll(/^- (F\d+): (.+)$/gm)].map((m) => ({ id: m[1] as string, text: m[2] as string })) };
   });
 }
+export const isPlan = (p: string, name: string): boolean => new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`).test(name);
 /** the texts of all plans of the phase as one hash */
 export function plansHash(pd: string, p: string): string {
-  const re = new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
-  return createHash('sha256').update(JSON.stringify(phaseFileNames(pd).filter((n) => re.test(n)).sort().map((n) => [n, lf(readFileSync(`${pd}/${n}`, 'utf8'))]))).digest('hex');
+  return createHash('sha256').update(JSON.stringify(phaseFileNames(pd).filter((n) => isPlan(p, n)).sort().map((n) => [n, lf(readFileSync(`${pd}/${n}`, 'utf8'))]))).digest('hex');
 }
 /** The newest no, as long as the plans are the ones it is about and nobody said yes to the same change since. Any other plan settles it:
     what that one still changes is asked about anew (uiAgree), so nothing is built on it and no replan goes round in a circle. */

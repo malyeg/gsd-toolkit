@@ -522,7 +522,11 @@ test('a serious finding about what a plan changes in the agreed screens goes to 
   // killed between its writes: the second time it finishes, and is no third round
   const kept = read(no);
   git(p.repo, 'checkout', 'HEAD', '--', spec, f);
+  assert.match(p.next(), /^then=.*--review-no/m, 'the flow names the same command again, not the owner');
   assert.equal(p.ui('agree', '--review-no').status, 0);
+  git(p.repo, 'checkout', 'HEAD', '--', f);
+  assert.equal(p.ui('agree', '--review-no').status, 0, 'also when only the review is missing');
+  assert.equal(read(f), clean);
   assert.equal(read(no), kept);
   assert.equal(read(spec), agreed);
   round(3);

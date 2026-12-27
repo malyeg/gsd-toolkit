@@ -19,7 +19,7 @@ import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
-import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, lf, plansHash, SCREENS_NO, screensNo } from '../common.ts';
+import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, isPlan, lf, SCREENS_NO } from '../common.ts';
 import { ownerOnly } from '../questions.ts';
 import { domainHash, domainHashFile, fileKey, gitIgnored } from '../domain.ts';
 import {
@@ -61,7 +61,7 @@ import {
   uiShotsState,
   uiTasks,
   uxRules,
-  DESIGN_NO, DESIGN_NO_LIMIT, designNoRounds, uiNoText,
+  DESIGN_NO, DESIGN_NO_LIMIT, designNoHalf, designNoRounds, uiNoText,
 } from '../ui.ts';
 import type { TaskDef } from '../ui.ts';
 import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
@@ -115,6 +115,8 @@ export function now(): string {
   return `${new Date().toISOString().replace(/\.\d+Z$/, 'Z')}`;
 }
 
+/** all of the words, on one line for every reader */
+const flat = (s: string): string => s.replace(/[\s\x00-\x1f\x7f\x85]+/g, ' ').trim();
 /** one_line — newlines, returns and tabs → blanks, first 300 characters */
 export function oneLine(s: string): string {
   return Array.from(s.replace(/[\n\r\t]/g, ' ')).slice(0, 300).join('');
@@ -352,8 +354,7 @@ function run(argv: string[]): number {
         break;
       case '--no':
         if (args.length - i < 2 || !/[\p{L}\p{N}]/u.test(args[i + 1] as string)) usageDie('--no needs who said it, in their words: --no "<who: their words>"');
-        NO = (args[++i] as string).replace(/[\x00-\x1f\x7f]+/g, ' ').trim(); // whole: the planner gets no other words
-        if (NO.length > 4000) die(`--no is too long (${NO.length} characters, 4000 at most): say it shorter`);
+        NO = flat(args[++i] as string); // whole: the planner gets no other words
         break;
       case '--review-no':
         reviewNo = true;
@@ -569,15 +570,17 @@ function run(argv: string[]): number {
     if (fileKey(AGREED_MD, 'changes') === changes) die('the user agreed to this change already. Tell the planner what has to be different');
     if (builtPlans(PD, P).done > 0) die('a plan of this phase is built already: a no is work for a gap plan now');
     // taken back or committed later, the plans would not be the ones this no is about
-    const loose = git(repoDir, ['status', '--porcelain', '--', PD]).stdout.split('\n').filter((l) => /-PLAN\.md"?$/.test(l)).map((l) => l.slice(3));
+    const loose = git(repoDir, ['status', '--porcelain', '--no-renames', '--', PD]).stdout.split('\n').map((l) => l.slice(3)).filter((f) => isPlan(P, path.basename(f.replace(/"$/, ''))));
     if (loose.length > 0) die(`${loose.join(', ')}: changes that are not committed. Commit or undo them first`);
     let by = NO, items = [NO];
     if (reviewNo) {
-      if (!review.finding) die(`the design review has no open finding of medium or worse about these screens${review.problem ? ` (${review.problem})` : ''}`);
-      const last = screensNo(PD, P).at(-1); // the same plans again: it was killed in between, and is no new round
-      if (designNoRounds(PD, P) >= DESIGN_NO_LIMIT && !(last?.by === DESIGN_NO && last.plans === plansHash(PD, P))) die(`${DESIGN_NO_LIMIT} rounds with the planner did not settle it: the user decides now, gsdt-ui agree ${N} --no "<who: their words>", or their word in the finding's last cell`);
       by = DESIGN_NO;
-      items = review.rows.filter(openRow).map((r) => { const c = cellsOf(r); return `${c[0]}, ${c[1]}, ${c[2]}: ${c[4]}; ${c[5]}. Remedy: ${c[6]}`.replace(/\s+/g, ' '); });
+      items = [];
+      if (!designNoHalf(PD, P)) {
+        if (!review.finding) die(`the design review has no open finding of medium or worse about these screens${review.problem ? ` (${review.problem})` : ''}`);
+        if (designNoRounds(PD, P) >= DESIGN_NO_LIMIT) die(`${DESIGN_NO_LIMIT} rounds with the planner did not settle it: the user decides now, gsdt-ui agree ${N} --no "<who: their words>", or their word in the finding's last cell`);
+        items = review.rows.filter(openRow).map((r) => { const c = cellsOf(r); return flat(`${c[0]}, ${c[1]}, ${c[2]}: ${c[4]}; ${c[5]}. Remedy: ${c[6]}`); });
+      }
     }
     const back = [SPEC_MD, review.file].flatMap((file, i) => {
       const right = (t: string): boolean => (i === 0 ? domainHash(t) === was : lf(t).split('\n').includes(`spec: ${was}`));

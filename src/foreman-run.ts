@@ -599,6 +599,10 @@ async function runPhase(o: RunAsk): Promise<number> {
       for (const { a, k } of picks) {
         const what = recordOf(k);
         if (what === null || what.cmd === null) continue;
+        if (k === 'screens_agreed' && !half && s.over?.includes(`${p}-plan-changes`) !== true) { // from an older version: it does not say which changes the owner saw
+          closeSet(dir, s.id, 'asked before the foreman kept which changes it was about: asked again');
+          continue next;
+        }
         noLinks();
         const files = what.files.map((x) => `${pd}/${p}-${x}`), mark = `(gsdt-foreman ${a.id})`;
         if (chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', `--grep=${mark}`]).stdout) !== '') continue; // killed after its commit
@@ -642,17 +646,18 @@ async function runPhase(o: RunAsk): Promise<number> {
       the agreed words of the screens come back. Killed at any place: the next start does what is missing, and nothing twice. */
   function recordNo(): void {
     const no = `${pd}/${p}-${SCREENS_NO}`, files = [no, `${pd}/${p}-UI-SPEC.md`, `${pd}/${p}-DESIGN-REVIEW.md`];
-    const all = noes().filter((x) => closedWhy(dir, x.s.id) === null), found = all.filter((x) => ofDesign(x.s));
+    const had = isFile(no) ? readFileSync(no, 'utf8') : '';
+    const all = noes().filter((x) => closedWhy(dir, x.s.id) === null), found = all.filter((x) => ofDesign(x.s) && (had.includes(`(${x.a.id})`) || goesOn(dir, x.s)));
     // the findings of the design review are one no, once each has its answer; before its last round a job sends them back (--review-no)
-    const late = found.length > 0 && !sets(dir).some((s) => ofDesign(s) && closedWhy(dir, s.id) === null && goesOn(dir, s) && s.questions.some((q) => answerOf(dir, q.id) === null)) ? [{ ...found[0]!, words: found.map((x) => x.words).join('; ') }] : [];
-    for (const { s, a, words } of [...all.filter((x) => !ofDesign(x.s)), ...late]) {
+    const late = found.length > 0 && !sets(dir).some((s) => ofDesign(s) && closedWhy(dir, s.id) === null && goesOn(dir, s) && s.questions.some((q) => answerOf(dir, q.id) === null)) ? [{ ...found[0]!, words: found.map((x) => x.words).join('; '), ids: found.map((x) => x.a.id) }] : [];
+    for (const { s, a, words, ids } of [...all.filter((x) => !ofDesign(x.s)).map((x) => ({ ...x, ids: [x.a.id] })), ...late]) {
       const mark = `(gsdt-foreman ${a.id})`;
       if (chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', `--grep=${mark}`]).stdout) === '') { // else killed after its commit
         const half = isFile(no) && readFileSync(no, 'utf8').includes(`(${a.id})`); // else killed before its commit
         // the words of the screens changed after the build, or by hand: no plan is behind them, and the answer goes to the next job of the step as before
         if (!half && (!goesOn(dir, s) || !planWaits() || (ofDesign(s) && designNoRounds(pd, p) < DESIGN_NO_LIMIT))) continue;
         noLinks();
-        const [cmd, args] = selfArgv('ui', ['agree', n, '--no', `the owner, through gsdt-foreman (${a.id}): ${words.replace(/\s+/g, ' ')}`]);
+        const [cmd, args] = selfArgv('ui', ['agree', n, '--no', `the owner, through gsdt-foreman ${ids.map((x) => `(${x})`).join(' ')}: ${words.replace(/\s+/g, ' ')}`]);
         const r = spawnSyncX(cmd, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
         if (r.status !== 0) halt(`your no to what the plan changes in the screens could not be written down: ${chomp(r.stderr) || `exit ${r.status}`}`);
         commitOwn(files.filter((x) => isFile(x)), `docs(${p}): the owner's no to what the plan changes in the screens ${mark}`);
@@ -670,6 +675,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     const said = sets(dir).flatMap((s) => s.questions.flatMap((q) => {
       const a = answerOf(dir, q.id), over = s.over?.[0] ?? '', at = over.indexOf('#');
       if (a === null || leaveOf(q) === '' || q.shows === undefined || at < 0) return [];
+      // a no about what the plan changes: recordNo takes it, together with the answers still to come
+      if (ofDesign(s) && leaveKey(q.options[a.choice - 1]?.records) === '' && closedWhy(dir, s.id) === null && planWaits() && designNoRounds(pd, p) >= DESIGN_NO_LIMIT) return [];
       const words = a.words.replace(/\s+/g, ' '), left = leaveKey(q.options[a.choice - 1]?.records) !== '';
       return [{ s, a, words, left, over, f: { file: over.slice(0, at), key: over.slice(at + 1), text: q.shows } satisfies Finding, says: `that ${leaveOf(q)} (${over.slice(0, at)}) ${left ? 'stays as it is' : 'is mended after all'}` }];
     })).sort((x, y) => x.a.at.localeCompare(y.a.at));

@@ -1218,5 +1218,6 @@ test('what a plan changes in the agreed screens: the screen counts, only the num
   const of = (table: string): string => { writeFileSync(path.join(d, '01-01-PLAN.md'), `---\nui_deviation_from: ${'a'.repeat(64)}\n---\n\n## Changes to the agreed screens\n\n${table}\n`); return U.uiPlanChangesDigest(d, '01'); };
   assert.notEqual(of('| Screen | Agreed | This plan |\n|---|---|---|\n| Profile | at once | asks |'), of('| Screen | Agreed | This plan |\n|---|---|---|\n| Billing | at once | asks |'));
   assert.equal(of('| Task | Agreed | This plan |\n|---|---|---|\n| 1 | at once | asks |'), of('| Task | Agreed | This plan |\n|---|---|---|\n| 2 | at once | asks |'));
+  assert.notEqual(of('| Task | Agreed | This plan |\n|---|---|---|\n| Edit Profile | at once | asks |'), of('| Task | Agreed | This plan |\n|---|---|---|\n| Edit Billing | at once | asks |'), 'words there are no number');
   rmSync(d, { recursive: true });
 });

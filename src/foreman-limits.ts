@@ -283,6 +283,8 @@ export function ownerFiles(top: string, said: Said[] = []): Record<string, strin
       nth.set(h, i + 1);
       out[`${where}:${file}#${h}${i === 0 ? '' : `x${i}`}`] = 'line';
     }
+    // only added to: the last no is the one that counts
+    if (NO_FILE.test(file)) out[`${where}:${file}#rounds`] = lf(text).trimEnd();
     if (ROUNDS.test(file)) out[`${where}:${file}#rounds`] = text.split('\n').filter((l) => /^(yes|repair):/.test(l)).join('\n');
   };
   const wanted = (f: string): boolean => OWNER_FILE.test(f) || OWNER_LINES.some(([re]) => re.test(f));
@@ -299,12 +301,10 @@ export function ownerFilesChanged(before: Record<string, string>, after: Record<
     const what = k.slice(k.indexOf(':') + 1);
     if (!what.endsWith('#rounds') && before[k] !== h && before[`worktree:${what}`] !== h && before[`commit:${what}`] !== h) out.add(name(k));
   }
-  // rounds are only added: one that is gone or moved would give one more without the owner
+  // rounds are only added: one that is gone or moved would give one more without the owner (and the planner would not hear a no that is gone)
   for (const [k, was] of Object.entries(before)) if (k.startsWith('worktree:') && k.endsWith('#rounds') && !(after[k] ?? '').startsWith(was)) out.add(name(k));
   // without its approval a SPEC counts as written by hand, and screens with a plan as agreed long ago: nobody asks the owner again
   for (const k of Object.keys(before)) if (/-(SPEC-APPROVAL|UI-AGREED)\.md$/i.test(k) && after[k] === undefined) out.add(name(k));
-  // the planner would never hear a no that is gone
-  for (const k of Object.keys(before)) if (NO_FILE.test(k.replace(/#\w+$/, '')) && k.includes('#') && after[k] === undefined) out.add(name(k));
   return [...out].sort();
 }
 

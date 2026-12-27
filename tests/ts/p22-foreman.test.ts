@@ -1746,3 +1746,15 @@ test('the yes to the changed screens is one question: a yes to one change and a 
   assert.equal(recordsProblem([ask('one')], 'ui-agree'), '');
   assert.match(recordsProblem([ask('one'), ask('two')], 'ui-agree'), /one question/);
 });
+
+test('the noes to changed screens are only added to: in another order the planner would hear an older one', () => {
+  const file = '.planning/phases/01-x/01-UI-NO.md', a = '## No 1\n\nby: the design review\n- F201: x\n\n', b = '## No 2\n\nby: the owner: no\n- F202: y\n\n';
+  const d = mkdtempSync(path.join(tmpdir(), 'no-'));
+  spawnSync('git', ['init', '-q', d]);
+  mkdirSync(path.join(d, path.dirname(file)), { recursive: true });
+  const at = (s: string): Record<string, string> => { writeFileSync(path.join(d, file), '# x\n\n' + s); return ownerFiles(d); };
+  const was = at(a + b);
+  assert.deepEqual(ownerFilesChanged(was, at(a + b + '## No 3\n\nby: the design review\n- F203: z\n')), []);
+  assert.deepEqual(ownerFilesChanged(was, at(b + a)), [file]);
+  rmSync(d, { recursive: true });
+});
