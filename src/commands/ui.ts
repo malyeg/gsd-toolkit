@@ -68,7 +68,7 @@ import {
   DESIGN_NO, DESIGN_NO_LIMIT, designNoHalf, designNoRounds, uiNoText,
 } from '../ui.ts';
 import type { LookState, TaskDef } from '../ui.ts';
-import { splitLook } from '../look-split.ts';
+import { held, splitLook } from '../look-split.ts';
 import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
 import { preserveApproval, saveGallery } from '../gallery.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
@@ -846,6 +846,10 @@ function run(argv: string[]): number {
       echo(`• ${rel(LOOK_MD)} is for this capture (${cap}) — state: ${state}`);
       moveOkLines(state);
       return 0;
+    }
+    // without its side file a look is made new, though its pictures are the same: what was written since would be gone
+    if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap && uiLookRead(LOOK_MD).lost && !held(LOOK_MD)) {
+      die(`${rel(okFileOf(LOOK_MD))} is missing or was changed, and ${rel(LOOK_MD)} has text that is not committed: commit it first, or bring the side file back`);
     }
     const old = uiLookNewest(uiLookRead(LOOK_MD).answers);
     /** the answer to the line before; under a number that asks something else now it is no answer to this, and the owner's word has to say what it was about */

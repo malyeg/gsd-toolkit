@@ -1,12 +1,13 @@
 // A big <P>-UI-LOOK.md (docs/plan-big-phases.md, "Size guards"): one line for each picture, width and rule, most of them
 // `ok`. Over planning_max_kib the `ok` lines move, word for word, to <P>-UI-LOOK-ok.md; uiLookRead (src/ui.ts) reads both.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { git } from './common.ts';
 import { planningSize } from './context.ts';
 import { ownersWord } from './design-review.ts';
 import { domainHash } from './domain.ts';
-import { okFileOf, uiFm, uiLookAll, type LookLine } from './ui.ts';
+import { putWhole } from './foreman-leave.ts';
+import { okFileOf, uiLookAll, type LookLine } from './ui.ts';
 
 export type Split = { /** ok lines moved, 0 = nothing was written */ moved: number; /** why a big look was left as it is, '' = no need to say */ why: string; /** the limit in KiB */ limit: number };
 
@@ -62,8 +63,8 @@ function nothingLost(raw: string, main: string, side: string): boolean {
   return said(uiLookAll(raw)) === said([...uiLookAll(side), ...uiLookAll(main)]);
 }
 
-/** an older side file is written over only when git holds it as it is */
-function held(file: string): boolean {
+/** git holds the file as it is: only then may a text take its place */
+export function held(file: string): boolean {
   const dir = path.dirname(file), name = path.basename(file);
   if (git(dir, ['ls-files', '--error-unmatch', '--', name]).status !== 0) return false;
   return git(dir, ['diff', '--quiet', 'HEAD', '--', name]).status === 0;
@@ -74,7 +75,9 @@ export function splitLook(repo: string, look: string): Split {
   const { mode, limit } = planningSize(repo);
   const no = (why = ''): Split => ({ moved: 0, why, limit });
   const raw = readFileSync(look, 'utf8');
-  if (mode === 'off' || Buffer.byteLength(raw, 'utf8') <= limit * 1024 || !/^---\r?\n[\s\S]*?\n---\r?\n/.test(raw) || uiFm(look, 'ok-file') !== '') return no();
+  if (mode === 'off' || Buffer.byteLength(raw, 'utf8') <= limit * 1024 || !/^---\r?\n[\s\S]*?\n---\r?\n/.test(raw)) return no();
+  // split already; also with an empty field: a second one would never be read
+  if (/^ok-(?:file|lines):/m.test(raw.slice(0, raw.search(/\n---\r?\n/)))) return no();
   const go = movable(uiLookAll(raw));
   if (go.length === 0) return no();
   const side = okFileOf(look), name = path.basename(look);
@@ -83,12 +86,12 @@ export function splitLook(repo: string, look: string): Split {
   let old: string | null = null;
   try {
     old = readFileSync(side, 'utf8');
-  } catch {
-    /* none yet */
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return no(`${path.basename(side)} is there and cannot be read: look at it, then run this again to move the ok lines`);
   }
   if (old !== null && old !== next.side && !held(side)) return no(`${path.basename(side)} holds text that is not committed: commit it, then run this again to move the ok lines`);
   // the side file first: a stop between the two leaves the look whole
-  writeFileSync(side, next.side);
-  writeFileSync(look, next.main);
+  putWhole(side, next.side);
+  putWhole(look, next.main);
   return { moved: go.length, why: '', limit };
 }

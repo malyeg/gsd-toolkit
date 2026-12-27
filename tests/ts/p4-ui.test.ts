@@ -3,7 +3,7 @@
 // Run: node --test tests/ts/p4-ui.test.ts
 // Regenerate with UPDATE_GOLDEN=1 (from the new code only); review a regenerated golden by diff.
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { golden, test } from './golden.ts';
@@ -1301,6 +1301,29 @@ test('a big look: what stays in it', () => {
   assert.equal(got.moved, 0);
   assert.match(got.why, /commit/);
   assert.equal(readFileSync(mine.side, 'utf8'), 'my note\n');
+});
+
+test('a big look: nothing is lost when a write, a read or an old field goes wrong', () => {
+  // each file is put in place whole: a write that stops half way leaves the old one (a second name of the file shows it)
+  const a = bigLook();
+  const old = readFileSync(a.look, 'utf8');
+  linkSync(a.look, `${a.look}.same`);
+  assert.equal(splitLook(a.r, a.look).moved, 20);
+  assert.equal(readFileSync(`${a.look}.same`, 'utf8'), old);
+  // a side file that is there and cannot be read (here: a folder) is not "none yet"
+  const b = bigLook();
+  mkdirSync(b.side);
+  assert.match(splitLook(b.r, b.look).why, /cannot be read/);
+  // a field of the split that is there already, empty: two of them would answer for each other
+  const c = bigLook(undefined, (t) => t.replace('capture: cap1\n', 'capture: cap1\nok-file:\n'));
+  assert.equal(splitLook(c.r, c.look).moved, 0);
+  assert.equal(U.uiLookState(c.r, c.pd, '05'), 'complete');
+  // a changed side file is said first, whatever else its change means
+  const d = bigLook(undefined, (t) => t.replace('- Q1: n/a — the box scrolls', '- Q1: ok — the box scrolls'));
+  splitLook(d.r, d.look);
+  assert.match(readFileSync(d.side, 'utf8'), /^- Q1: ok /m);
+  write(d.side, readFileSync(d.side, 'utf8').replace('- Q1: ok — the box scrolls', '- Q1: bad — clipped; owner: Sam: accepted').replace(/^ {2}asks \(C2\).*\n/m, ''));
+  assert.equal(U.uiLookState(d.r, d.pd, '05'), 'lost');
 });
 
 test('a big look: written again after the split (new pictures), it counts only its own lines, and splits again', () => {
