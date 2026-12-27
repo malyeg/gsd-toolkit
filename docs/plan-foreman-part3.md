@@ -178,7 +178,7 @@ Where the time and money went:
 
 #### The mend of 7, 8 and 9: known and left (2026-12-27)
 
-From a last look by a fresh reader; the last point was found beside it. None of them is known to stop a normal run. "Read only" = seen in the code, not
+From a last look by a fresh reader. None of them is known to stop a normal run. "Read only" = seen in the code, not
 shown by a run.
 
 - Killed after `gsdt-ui agree --no` wrote its files and before the commit, and then a plan changes: the owner is asked again, but the old no stays
@@ -189,8 +189,6 @@ shown by a run.
   to keep the two from being open together (read only; `recordNo`).
 - The test "two noes in one, killed after the first question was closed" is also green without the part that finishes a saved no after a restart: it
   does not guard that part.
-- `gapRounds` (`src/ui-loop.ts`, older than this mend) does not know a gap plan with gsd-core's note behind `gap_closure: true`: such a round is not
-  counted, so the stop after two gap rounds comes too late or not at all (read only).
 
 #### Faults: fewer needless questions, fresh pictures
 

@@ -331,12 +331,12 @@ test('approve refuses while the changed words are not agreed', () => {
   assert.equal(p.ui('approve', '--waive', 'owner: ok').status, 0);
 });
 
-test('gap rounds are counted by the reports they answer, and the third is the owner\'s', () => {
+for (const note of ['', '     # Flag for tracking']) test(`gap rounds are counted by the reports they answer, and the third is the owner's${note === '' ? '' : ', also with the note of gsd-core\'s template behind the mark'}`, () => {
   const p = built(false);
   const commit = (m: string): void => { git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-q', '-m', m); };
   const report = (status: string, k: number): void => { write(p.file('VERIFICATION'), `---\nstatus: ${status}\n---\nrun ${k}\n`); commit(`report ${k}`); };
   const plan = (id: string, one = true): void => {
-    write(p.file(`${id}-PLAN`), '---\nphase: 5\ngap_closure: true\n---\n');
+    write(p.file(`${id}-PLAN`), `---\nphase: 5\ngap_closure: true${note}\n---\n`);
     if (one) commit(`plan ${id}`);
     write(p.file(`${id}-SUMMARY`), '# done\n');
   };
@@ -358,6 +358,20 @@ test('gap rounds are counted by the reports they answer, and the third is the ow
   assert.match(o, /^step=gaps$/m);
   assert.doesNotMatch(o, /^run=.+$/m);
   assert.match(o, /^stop=.*2 gap rounds/m);
+  // the owner's way on is in the words, also for a phase that is past the limit already when the toolkit is updated
+  const stop = (): void => assert.match(p.next(), /^stop=.*One more round: \/gsd-plan-phase 5 --gaps, then \/gsd-execute-phase 5 --gaps-only\. Leave it out of this phase: .*to-do/m);
+  stop();
+  plan('06'); report('gaps_found', 4);
+  assert.equal(gapRounds(p.repo, p.dir, '05'), 3);
+  stop();
+  plan('07'); report('gaps_found', 5);
+  assert.equal(gapRounds(p.repo, p.dir, '05'), 4);
+  stop();
+  // one more round: planned, built, checked; nothing holds it
+  write(p.file('08-PLAN'), `---\nphase: 5\ngap_closure: true${note}\n---\n`); commit('plan 08');
+  assert.match(p.next(), /^step=execute$/m);
+  write(p.file('08-SUMMARY'), '# done\n'); report('passed', 6);
+  assert.doesNotMatch(p.next(), /^step=gaps$/m);
 });
 
 test('code review: the sheet shown before a finding was put off does not cover it', () => {
