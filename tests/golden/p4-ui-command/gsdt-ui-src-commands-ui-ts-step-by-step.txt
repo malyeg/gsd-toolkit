@@ -17029,6 +17029,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -17359,6 +17360,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -17684,6 +17686,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -18014,6 +18017,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -18345,6 +18349,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -18668,6 +18673,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -18992,6 +18998,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -19322,6 +19329,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -19652,6 +19660,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -19982,6 +19991,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -20310,6 +20320,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -20643,6 +20654,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -20976,6 +20988,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval
@@ -21302,6 +21315,7 @@ capture: capB
 gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
 by: Tester
 approved: <TS>
+listed: none
 ---
 
 # Phase 5 UI approval

@@ -11,6 +11,14 @@ becomes its release notes.
 
 **What every project will notice**
 
+- **The same pictures keep your yes to the screens.** After a change of code, a review or an audit that changed no picture, you are not asked again,
+  while the owner test on the sheet says what it said at your yes. A
+  point that is new on the sheet since your yes is never covered by it: it opens the yes again, and `gsdt-foreman` asks about that point alone, in a
+  short question. A yes given before this release is judged as before.
+- **`gsdt-ui look` after a change judges only the pictures that changed.** The answers of the others stay on their lines, a bad or open one as it was.
+  `<P>-UI-CHECK.md` keeps a hash for each picture; with a check from before, every line is judged again. The machine check, the owner test, the walk
+  and the audit run as before.
+
 - **A phase that takes in a newer base keeps its screen checks when only harmless lines of `.gsd.conf` changed.** Before, any change in that file opened
   the check again, and with new pictures the look too. Now the lines that no screen depends on are left out: `planner`, `study`, `start_mode`, `film`,
   the session, `foreman_*`, `tracker*`, `flow_since`, `flow_skip`, `planning_*` and `batch_finish` keys of today. The same holds for a phase's video.

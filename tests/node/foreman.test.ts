@@ -1046,6 +1046,32 @@ it('a check by hand that GSD Core still holds the phase for opens nothing: no fi
   assert.equal(merged(w), 0);
 });
 
+it('the screens: the same pictures keep the yes, the finish says so, and a new point is asked by itself', async (w) => {
+  const pd = shown(w);
+  writeFileSync(`${pd}/01-SECURITY.md`, '---\nstatus: verified\nthreats_open: 0\n---\n');
+  writeFileSync(`${pd}/01-VALIDATION.md`, '---\nstatus: complete\nnyquist_compliant: true\n---\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'checked');
+  const one = await w.run('1', '--no-wait');
+  assert.match(one.out, /The screens of phase 1 are built and checked/, one.out + one.err);
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /Merge /, two.out + two.err);
+  assert.doesNotMatch(two.out, /yes to the screens still holds/);
+  // a new sheet of the same pictures, as a new check makes it
+  writeFileSync(`${pd}/01-SHOTS/index.html`, '<p>later</p><img src="home-375-aaaaaa.png"><img src="cart-375-bbbbbb.png">\n');
+  w.git(w.wt, 'commit', '-q', '--allow-empty', '-m', 'a mend that changed no picture');
+  const three = await w.run('1', '--no-wait');
+  assert.match(three.out, /Merge [\s\S]*Your yes to the screens still holds/, three.out + three.err);
+  assert.doesNotMatch(three.out, /The screens of phase/);
+  byHand(w, AUDIT, audit('no date is shown', 'later', 'outside: from before; to-do: .planning/todos/date.md'));
+  const four = await w.run('1', '--no-wait');
+  assert.equal(four.rc, 3, four.out + four.err);
+  assert.match(four.out, /pictures of phase 1 are the same as at your yes[\s\S]*New on the sheet since then:\n\s+- no date is shown \(UX-1, high\)/);
+  assert.doesNotMatch(four.out, /are built and checked|Merge /);
+  assert.equal(allIds(four.out).length, 1);
+});
+
 it('the finish: "not yet" and own words merge nothing; the next start asks again', async (w) => {
   ready(w);
   const before = onOrigin(w);

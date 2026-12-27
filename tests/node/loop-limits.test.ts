@@ -5,10 +5,10 @@ import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { gsdt, git, run, tmp, write } from './g1-helpers.ts';
-import { uiFixAll, uiFixCheck, uiFixLook } from './ui-fixture.ts';
+import { uiFixAccept, uiFixAll, uiFixCheck, uiFixLook } from './ui-fixture.ts';
 import { inspectReview } from '../../src/design-review.ts';
 import { agreeWaits, gapRounds, putOffItems, repairsUsed, uiAgreeLate } from '../../src/ui-loop.ts';
-import { uiAgree, uiApprovalState, uiFinishGate, uiGate, uiLookState } from '../../src/ui.ts';
+import { uiAgree, uiApprovalState, uiFinishGate, uiGate, uiLookState, uiNewSinceYes } from '../../src/ui.ts';
 
 const read = (f: string): string => readFileSync(f, 'utf8');
 
@@ -780,4 +780,128 @@ test('confirm round: the late step counts the same built plans, and needs a UI s
   write(f, read(f).replace(/^spec: .*$/m, 'spec: pending'));
   assert.match(q.next(), /^step=design-validate$/m, 'no specification yet: the review comes first');
   assert.match(q.ui('validate').out, /full review/);
+});
+
+/** a check that keeps a hash for each picture, as gsdt-ui check writes it */
+function hashed(p: ReturnType<typeof built>, cap: string, home: string, cart: string): void {
+  uiFixCheck(p.dir, '05', 'passed', cap);
+  write(p.file('UI-CHECK'), `${read(p.file('UI-CHECK'))}\n## Picture hashes\n\n- home-375-aaaaaa.png | ${home}\n- cart-375-bbbbbb.png | ${cart}\n`);
+}
+/** the lines of one picture of the look */
+const part = (p: ReturnType<typeof built>, page: string): string => read(p.file('UI-LOOK')).split(/^## /m).find((x) => x.startsWith(`${page} at `)) ?? '';
+
+test('the look after a change judges only the pictures that changed; a bad or open line is never made good', () => {
+  const p = built(false);
+  rmSync(p.file('UI-LOOK'));
+  hashed(p, 'cap1', 'h1', 'c1');
+  assert.equal(p.ui('look').status, 0);
+  write(p.file('UI-LOOK'), read(p.file('UI-LOOK')).replace(/^- (R\d+|Q1): $/gm, '- $1: ok — $1 seen in the picture')
+    .replace('- R1: ok — R1 seen in the picture', '- R1: bad — the title is cut off').replace('- R2: ok — R2 seen in the picture', '- R2: '));
+  hashed(p, 'cap2', 'h1', 'c2');
+  const r = p.ui('look');
+  assert.equal(r.status, 0, r.out);
+  assert.match(part(p, '/'), /^- R1: bad — the title is cut off$/m);
+  assert.match(part(p, '/'), /^- R2: $/m);
+  assert.match(part(p, '/'), /^- R3: ok — R3 seen in the picture$/m);
+  assert.doesNotMatch(part(p, '/cart'), /^- (R\d+|Q1): \S/m, 'its picture changed');
+  assert.match(part(p, '/cart'), /^ {2}was: ok — R3 seen in the picture$/m);
+  assert.equal(uiLookState(p.repo, p.dir, '05'), 'open');
+  write(p.file('UI-LOOK'), read(p.file('UI-LOOK')).replace(/^- (R\d+|Q1): $/gm, '- $1: ok — $1 seen again in the picture'));
+  assert.equal(uiLookState(p.repo, p.dir, '05'), 'bad');
+  // a check from before the hashes: every line is judged again, as ever
+  uiFixCheck(p.dir, '05', 'passed', 'cap3');
+  assert.equal(p.ui('look').status, 0);
+  assert.doesNotMatch(read(p.file('UI-LOOK')), /^- (R\d+|Q1): \S/m);
+});
+
+test('a walked job keeps its ease answers only while every one of its pictures is the same', () => {
+  const p = built(false);
+  rmSync(p.file('UI-LOOK'));
+  const walked = (cap: string, second: string): void => {
+    hashed(p, cap, 'h1', 'c1');
+    write(p.file('UI-CHECK'), `${read(p.file('UI-CHECK'))}- task-0.png | s0\n- task-1.png | ${second}\n\n## Walks\n\n- T1 | 375 | Change the name | 1 | 3 | done\n\n## Walk shots\n\n- T1 | 375 | 0 | start / | task-0.png\n- T1 | 375 | 1 | click Save | task-1.png\n`);
+  };
+  walked('cap1', 'w1');
+  assert.equal(p.ui('look').status, 0);
+  write(p.file('UI-LOOK'), read(p.file('UI-LOOK')).replace(/^- (E\d+): $/gm, '- $1: ok — $1 seen in the walk'));
+  walked('cap2', 'w1');
+  assert.equal(p.ui('look').status, 0);
+  assert.match(part(p, 'T1'), /^- E1: ok — E1 seen in the walk$/m);
+  walked('cap3', 'w2');
+  assert.equal(p.ui('look').status, 0);
+  assert.doesNotMatch(part(p, 'T1'), /^- E\d+: \S/m);
+});
+
+/** the screens with their local pictures, shown to the owner and approved */
+function approved() {
+  const p = built(false);
+  const shots = `${p.dir}/05-SHOTS`;
+  write(`${shots}/.gitignore`, '*\n');
+  const sheet = (taken: string): void => write(`${shots}/index.html`, `<p>${taken}</p><img src="home-375-aaaaaa.png"><img src="cart-375-bbbbbb.png">\n`);
+  sheet('monday');
+  write(`${shots}/home-375-aaaaaa.png`, 'home\n');
+  write(`${shots}/cart-375-bbbbbb.png`, 'cart\n');
+  write(p.file('UI-REVIEW'), '---\ncapture: cap1\n---\n');
+  assert.equal(p.ui('sheet').status, 0);
+  const r = p.ui('approve');
+  assert.equal(r.status, 0, r.out);
+  const audit = (...rows: string[]): void => write(p.file('UX-AUDIT'), `# Audit\n\n## Findings\n\n${rows.join('\n')}\n`);
+  return { ...p, shots, sheet, auditRows: audit };
+}
+
+test('the same pictures keep the yes to the screens, also with another sheet and another review', () => {
+  const p = approved();
+  p.sheet('tuesday');
+  write(p.file('UI-REVIEW'), '---\ncapture: cap1\n---\nnew words\n');
+  assert.equal(uiApprovalState(p.dir, '05'), 'ok');
+  assert.equal(uiGate(p.repo, p.dir, '05'), '');
+  assert.deepEqual(uiNewSinceYes(p.dir, '05'), []);
+});
+
+test('the yes to the screens never covers a new point, a changed picture or another capture', () => {
+  const p = approved();
+  p.sheet('tuesday');
+  p.auditRows(row('U1', 'high', LATER));
+  assert.equal(uiApprovalState(p.dir, '05'), 'stale');
+  assert.match(uiGate(p.repo, p.dir, '05'), /^ui-approve\|stale\|.*put off/);
+  assert.equal(uiNewSinceYes(p.dir, '05').length, 1);
+  assert.match(uiNewSinceYes(p.dir, '05')[0]!, /U1/);
+  assert.equal(p.ui('sheet').status, 0);
+  assert.equal(p.ui('approve').status, 0);
+  assert.equal(uiApprovalState(p.dir, '05'), 'ok');
+  // the same point once more, only its retest is told anew: nothing new
+  p.auditRows(row('U1', 'high', LATER.replace('to-do: .planning/todos/draft.md', 'to-do: .planning/todos/draft.md ')));
+  assert.equal(uiApprovalState(p.dir, '05'), 'ok');
+  // something that could not be checked any more is new too
+  write(p.file('UI-CHECK'), `${read(p.file('UI-CHECK'))}\n## Not checked\n\n- C7 | / | * | no main button named\n`);
+  assert.equal(uiApprovalState(p.dir, '05'), 'stale');
+  uiFixCheck(p.dir, '05', 'passed', 'cap1');
+  assert.equal(uiApprovalState(p.dir, '05'), 'ok');
+  write(`${p.shots}/cart-375-bbbbbb.png`, 'another cart\n');
+  assert.equal(uiApprovalState(p.dir, '05'), 'stale', 'a changed picture');
+  assert.deepEqual(uiNewSinceYes(p.dir, '05'), [], 'then the whole screens are asked, not one point');
+  write(`${p.shots}/cart-375-bbbbbb.png`, 'cart\n');
+  write(`${p.shots}/more-375.png`, 'one more\n');
+  assert.equal(uiApprovalState(p.dir, '05'), 'stale', 'a picture more');
+  rmSync(`${p.shots}/more-375.png`);
+  uiFixCheck(p.dir, '05', 'passed', 'cap2');
+  assert.equal(uiApprovalState(p.dir, '05'), 'stale', 'another capture');
+});
+
+test('the owner test on the sheet says something else: the yes does not stay', () => {
+  const p = built(false);
+  const shots = `${p.dir}/05-SHOTS`;
+  write(`${shots}/.gitignore`, '*\n');
+  write(`${shots}/index.html`, '<body>\n<img src="home-375-aaaaaa.png"><img src="cart-375-bbbbbb.png">\n</body>\n');
+  write(`${shots}/home-375-aaaaaa.png`, 'home\n');
+  write(`${shots}/cart-375-bbbbbb.png`, 'cart\n');
+  write(p.file('UI-REVIEW'), '---\ncapture: cap1\n---\n');
+  const result = { id: 'A1', verdict: 'pass' as const, name: 'Rename', saw: 'The new name', picture: '' };
+  uiFixAccept(p.repo, p.dir, '05', { results: [result] });
+  assert.equal(p.ui('sheet').status, 0);
+  assert.equal(p.ui('approve').status, 0);
+  write(`${shots}/index.html`, read(`${shots}/index.html`).replace('<body>', '<body>\n<p>later</p>'));
+  assert.equal(uiApprovalState(p.dir, '05'), 'ok');
+  uiFixAccept(p.repo, p.dir, '05', { results: [{ ...result, verdict: 'unclear' as const }] });
+  assert.equal(uiApprovalState(p.dir, '05'), 'stale');
 });

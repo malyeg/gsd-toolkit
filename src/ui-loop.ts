@@ -8,7 +8,7 @@ import { builtPlans, inspectReview, openRow, putOffRow, reviewRequired, settledT
 import { domainToday } from './domain.ts';
 import { frontmatterValues, isGapPlan } from './planning.ts';
 import { relUnder } from './spawn.ts';
-import { uiAgree, uiCheckState, uiFm, uiGates, uiLookAnswers, uiLookState } from './ui.ts';
+import { uiAgree, uiCheckList, uiCheckState, uiFm, uiGates, uiLookAnswers, uiLookState } from './ui.ts';
 
 /** repair rounds, and gap rounds, before the owner chooses */
 export const ROUND_LIMIT = 2;
@@ -72,6 +72,28 @@ export function designPutOff(dir: string, p: string): string[] {
 export function designPutOffDigest(dir: string, p: string): string {
   const items = designPutOff(dir, p);
   return items.length ? createHash('sha256').update(JSON.stringify(items)).digest('hex') : '';
+}
+
+// ── what was on the sheet at the yes ────────────────────────────────────────
+/** Every point the sheet shows the owner beside the pictures, with a key that stays the same from run to run. */
+function sheetPoints(dir: string, p: string): { key: string; text: string }[] {
+  const check = `${dir}/${p}-UI-CHECK.md`;
+  return [
+    ...putOffItems(dir, p).map((x) => {
+      const c = x.split('|').map((y) => y.trim());
+      // a row of the audit: its number, severity, screen, impact and state; a retest told anew is the same point
+      return { key: c.length >= 9 ? [c[0], c[1], c[2], c[5], c[7]].join('|') : x.trim(), text: x };
+    }),
+    ...['Waived', 'Not checked'].flatMap((s) => uiCheckList(check, s).map((x) => ({ key: `${s}|${x}`, text: `${s.toLowerCase()}: ${x}` }))),
+  ];
+}
+const pointHash = (key: string): string => createHash('sha256').update(key).digest('hex').slice(0, 16);
+/** the `listed:` line of the approval */
+export const sheetListed = (dir: string, p: string): string => sheetPoints(dir, p).map((x) => pointHash(x.key)).join(' ') || 'none';
+/** the points that are not in that line */
+export function newOnSheet(dir: string, p: string, listed: string): string[] {
+  const known = new Set(listed.split(' '));
+  return sheetPoints(dir, p).filter((x) => !known.has(pointHash(x.key))).map((x) => x.text);
 }
 
 // ── the record of repairs: <P>-UI-ROUNDS.md ─────────────────────────────────

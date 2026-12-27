@@ -13,6 +13,7 @@
 //  - `pages:` entries are split on commas and blanks (no globbing);
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
+import { createHash } from 'node:crypto';
 import { cellsOf, inspectReview, openRow, ownersWord, plansWait, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
@@ -47,6 +48,8 @@ import {
   uiLayoutState,
   uiLayoutTemplate,
   uiLookLast,
+  uiLookLines,
+  uiLookSeen,
   awkEq,
   uiLookReused,
   uiQuestions,
@@ -65,7 +68,7 @@ import {
   DESIGN_NO, DESIGN_NO_LIMIT, designNoHalf, designNoRounds, uiNoText,
 } from '../ui.ts';
 import type { TaskDef } from '../ui.ts';
-import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
+import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, sheetListed, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
 import { preserveApproval, saveGallery } from '../gallery.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
 
@@ -841,7 +844,19 @@ function run(argv: string[]): number {
       echo(`• ${rel(LOOK_MD)} is for this capture (${cap}) — state: ${uiLookState(repoDir, PD, P)}`);
       return 0;
     }
-    const old = uiLookLast(isFile(LOOK_MD) ? readFileSync(LOOK_MD, 'utf8') : '');
+    const oldText = isFile(LOOK_MD) ? readFileSync(LOOK_MD, 'utf8') : '';
+    const old = uiLookLast(oldText);
+    // what each part of the old look was judged on (its `seen:` line): the same again = its answers stay on their lines
+    const judged = uiLookSeen(oldText);
+    const hashes = new Map(uiCheckList(CHECK_MD, 'Picture hashes').map((l) => l.split(' | ') as [string, string]));
+    const seenOf = (parts: (string | undefined)[]): string => (parts.includes(undefined) ? '' : createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 16));
+    /** one line of the new look. Kept: the answer as it stood, a bad one too. Else it is open, with the old answer under it. */
+    const answerLine = (k: string, id: string, same: boolean, asks = ''): string => {
+      const x = same ? old.find((l) => `${l.page}|${l.w}|${l.id}` === k && l.asks === asks.trim()) : undefined;
+      if (x !== undefined) return `- ${id}: ${x.verdict} — ${x.text}\n`;
+      const w0 = was(k, asks);
+      return `- ${id}: \n${w0 === '' ? '' : `  was: ${w0}\n`}`;
+    };
     /** the answer to the line before; under a number that asks something else now it is no answer to this, and the owner's word has to say what it was about */
     const was = (k: string, asks = ''): string => {
       const x = old.find((l) => `${l.page}|${l.w}|${l.id}` === k);
@@ -854,18 +869,16 @@ function run(argv: string[]): number {
     t += '    ok — <what you saw>          fixed — <what was wrong, what changed>\n';
     t += '    bad — <what is wrong>        n/a — <why the rule does not apply>\n\n';
     t += `An answer needs its text. \`bad\` keeps the step open. Run \`gsdt-ui repair ${N}\`\nbefore changing anything, then fix the page, \`gsdt-ui check ${N}\` and \`gsdt-ui look ${N}\`.\nA bad line this phase did not cause can end with \`; outside: <why>; to-do: <where>\`. Keep the \`## \` and \`- R1:\` parts as they are.\n\n`;
+    if (judged.size > 0) t += 'A line that is answered already is about a picture that did not change: judge the empty ones, and change\nanother only when what you changed should show there and does not.\n\n';
     t += '## Rules\n\n';
     for (const r of rules) t += `${r.replace(/^(R[0-9]+)\|/, '$1 — ')}\n`;
     const questions = uiQuestions(CHECK_MD);
     /** the question lines of one picture or walk (`key` = a page or a job id) */
-    const asked = (key: string, w: string): string => {
+    const asked = (key: string, w: string, same: boolean): string => {
       let o = '';
       for (const q of questions) {
         if (!awkEq(q.page, key) || !awkEq(q.w, w)) continue;
-        o += `- ${q.id}: \n`;
-        const w0 = was(`${key}|${w}|${q.id}`, q.asks);
-        if (w0 !== '') o += `  was: ${w0}\n`;
-        o += `  ${q.asks}\n`;
+        o += `${answerLine(`${key}|${w}|${q.id}`, q.id, same, q.asks)}  ${q.asks}\n`;
       }
       return o;
     };
@@ -890,13 +903,10 @@ function run(argv: string[]): number {
       const page = f[0] ?? '';
       const w = f[1] ?? '';
       const file = f[2] ?? '';
-      t += `\n## ${page} at ${w}px\n\npicture: ${shotsBase}/${file}\n\n`;
-      for (const r of rules.map((x) => x.split('|')[0] as string)) {
-        t += `- ${r}: \n`;
-        const w0 = was(`${page}|${w}|${r}`);
-        if (w0 !== '') t += `  was: ${w0}\n`;
-      }
-      t += asked(page, w);
+      const seen = seenOf([hashes.get(file), ...rules]), same = seen !== '' && judged.get(`${page}|${w}`) === seen;
+      t += `\n## ${page} at ${w}px\n\npicture: ${shotsBase}/${file}\n${seen === '' ? '' : `seen: ${seen}\n`}\n`;
+      for (const r of rules.map((x) => x.split('|')[0] as string)) t += answerLine(`${page}|${w}|${r}`, r, same);
+      t += asked(page, w, same);
     }
     const user = uiField(LAYOUT, 'user');
     for (const wk of walks) {
@@ -906,21 +916,22 @@ function run(argv: string[]): number {
       const budget = wk[4] ?? '-';
       t += `\n## ${id} at ${w}px\n\njob: ${wk[2] ?? ''} — ${actions} action(s)${budget !== '-' && budget !== '' ? `, agreed ${budget}` : ''}\n`;
       if (user !== '') t += `user: ${user}\n`;
+      // a walk is judged as a whole: every picture, in order, with its step, the job and who does it
+      const seen = seenOf([wk[2], actions, budget, user, ...ease, ...walkShots.filter((ws) => ws[0] === id && ws[1] === w).flatMap((ws) => [ws.slice(2, -1).join(' | '), hashes.get(ws[ws.length - 1] ?? '')])]);
+      const same = seen !== '' && judged.get(`${id}|${w}`) === seen;
+      if (seen !== '') t += `seen: ${seen}\n`;
       t += 'pictures, in order:\n';
       for (const ws of walkShots) {
         if (ws[0] !== id || ws[1] !== w) continue;
         t += `  ${ws[2] ?? ''}. ${ws.slice(3, -1).join(' | ')} — ${shotsBase}/${ws[ws.length - 1] ?? ''}\n`;
       }
       t += '\n';
-      for (const r of ease.map((x) => x.split('|')[0] as string)) {
-        t += `- ${r}: \n`;
-        const w0 = was(`${id}|${w}|${r}`);
-        if (w0 !== '') t += `  was: ${w0}\n`;
-      }
-      t += asked(id, w);
+      for (const r of ease.map((x) => x.split('|')[0] as string)) t += answerLine(`${id}|${w}|${r}`, r, same);
+      t += asked(id, w, same);
     }
     writeFileSync(LOOK_MD, t);
-    echo(`✔ ${rel(LOOK_MD)} created for capture ${cap}: ${uiLookKeys(repoDir, PD, P).length} line(s) to answer`);
+    const all = uiLookKeys(repoDir, PD, P).length, kept = uiLookLines(t).length;
+    echo(`✔ ${rel(LOOK_MD)} created for capture ${cap}: ${all - kept} line(s) to answer${kept > 0 ? `; ${kept} kept, their pictures did not change` : ''}`);
     echo(`  Open each picture in ${rel(SHOTS_DIR)}/ and answer every line; then commit the file.`);
     return 0;
   }
@@ -995,7 +1006,8 @@ function run(argv: string[]): number {
     }
     writeFileSync(
       APPROVAL_MD,
-      `---\nstatus: approved\ncapture: ${cap}\ngallery: ${gallery.record}\nby: ${who}\napproved: ${now()}\n${laterLine}---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
+      // listed: every point that was on the sheet, so that a later one is known as new (uiApprovalState)
+      `---\nstatus: approved\ncapture: ${cap}\ngallery: ${gallery.record}\nby: ${who}\napproved: ${now()}\n${laterLine}listed: ${sheetListed(PD, P)}\n---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
     );
     recordYes(PD, P);
     echo(`✔ ${rel(APPROVAL_MD)} records the approval of capture ${cap}\n  sheet: ${gallery.sheet}`);
