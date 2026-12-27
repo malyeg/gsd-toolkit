@@ -563,11 +563,9 @@ export function guard(opts: GuardOpts): GuardResult {
           `Run: ${flowPlanner(dir, main) === 'gsdt' ? `gsdt-plan ${N} --replan` : `/gsd-plan-phase ${N} --reviews`}   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`,
         );
       }
-      // a UI-SPEC with page headings: the page files the plans and builders read are there (flow-next's ui-pages step)
+      // a builder must not read an old page file of the UI-SPEC (flow-next's ui-pages step)
       const pages = pdir === '' ? null : uiPagesProblem(pdir, P);
-      if (pages !== null) {
-        return block(`BLOCKED (flow = strict): /${shown} ${N} comes after the page files of ${P}-UI-SPEC.md — ${pages.why}.`, `Run: gsdt-flow-next ${N} and do the ui-pages step first   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`);
-      }
+      if (pages?.kind === 'cut') return block(`BLOCKED (flow = strict): /${shown} ${N}: ${pages.why}.`, `Run: gsdt-ui pages ${N}, then commit ${P}-ui/   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`);
       // Before the build, each worked example is named in a plan and explicit plan outcomes
       // agree with the SPEC. Once a plan has a SUMMARY, report contradictions without blocking.
       if (pdir !== '') {

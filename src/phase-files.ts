@@ -43,6 +43,7 @@ export const PHASE_FILES: PhaseFile[] = [
   file('LAYOUT', 'pages and jobs', 'layout design-validate ui-phase ui-check acceptance'),
   file('DESIGN-REVIEW', 'findings on the proposed screens, and their retests', 'design-validate ui-agree'),
   file('UI-SPEC', 'how each page looks and what it says', 'ui-agree plan execute ui-review'),
+  file('ui/shared', 'the rules of the UI-SPEC for all pages, a copy; the pages stand beside it', 'execute', false),
   file('UI-AGREED', "the owner's yes to the screens", 'ui-agree plan'),
   file('UI-NO', "the owner's no to a changed screen", 'replan ui-agree'),
   file('SHOTS', 'the pictures of an older screen check', 'ui-check'),
@@ -94,8 +95,8 @@ const NUMBER = /^(?:[A-Z][A-Z0-9]*-)?(\d+[A-Z]?(?:\.\d+)*)-/;
 const NUMBERED = /^\d[^/]*-(PLAN(\.pre-bounce)?|SUMMARY|USER-SETUP)$/i;
 /** the number of one plan before a kind: `01-` of `03-01-REVIEW.md` */
 const PLAN_NUMBER = /^\d+[a-z]?-/;
-/** tails that code itself gives: the film's versions, and the copies gsd-core keeps of each round of its code fix */
-const OWN_TAIL = /^(FILM(-RESULT)?\.[^.]+|REVIEW(-FIX)?\.iter\d+)$/i;
+/** tails that code itself gives: the film's versions, the copies gsd-core keeps of each round of its code fix, the page files of a UI-SPEC and the words of a person beside them */
+const OWN_TAIL = /^(FILM(-RESULT)?\.[^.]+|REVIEW(-FIX)?\.iter\d+|ui\/page-.+)$/i;
 
 /** `name` is `kind`, or starts with it and then a `-`, `.` or `_` */
 const startsAs = (name: string, kind: string): boolean => name === kind || (name.startsWith(kind) && '-._'.includes(name[kind.length]!));

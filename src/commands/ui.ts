@@ -16,7 +16,7 @@
 import { cellsOf, inspectReview, openRow, ownersWord, plansWait, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
-import { closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
 import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, isPlan, lf, SCREENS_NO } from '../common.ts';
@@ -69,8 +69,7 @@ import {
 } from '../ui.ts';
 import type { LookState, TaskDef } from '../ui.ts';
 import { held, splitLook } from '../look-split.ts';
-import { cutSpec, isCut, joinCut, oldCuts } from '../ui-pages.ts';
-import type { CutFile } from '../ui-pages.ts';
+import { cutSpec, isCut, toCut } from '../ui-pages.ts';
 import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
 import { preserveApproval, saveGallery } from '../gallery.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
@@ -981,49 +980,33 @@ function run(argv: string[]): number {
     return 0;
   }
 
-  /** <P>-ui/: the copies of the spec's lines, one file for each page (src/ui-pages.ts). All of them or nothing. */
+  /** <P>-ui/: the copies of the spec's lines, one file for each page (src/ui-pages.ts). */
   function doPages(): number {
     if (!isFile(SPEC_MD)) die(`no ${rel(SPEC_MD)}: run /gsd-ui-phase ${N} first`);
-    const spec = readFileSync(SPEC_MD, 'utf8');
-    const cut = cutSpec(spec, P);
-    const dir = `${PD}/${P}-ui`;
-    if (cut === null) {
-      echo(`• ${rel(SPEC_MD)} has no "## Page: /path" heading: nothing to cut, it is read whole`);
-      if (isDir(dir)) echo(`  ${rel(dir)}/ is from an older version of it: nothing reads it now`);
-      return 0;
-    }
-    if (!Buffer.from(joinCut(cut.files) ?? '', 'utf8').equals(readFileSync(SPEC_MD))) die(`the parts of ${rel(SPEC_MD)} do not add up to it (is it UTF-8 text?): nothing is written`);
-    const twins = cut.pages.filter((x) => cut.pages.some((y) => y !== x && y.name === x.name)).map((x) => x.path);
-    if (twins.length > 0) die(`the pages ${twins.join(' and ')} would have one file name: nothing is written. Write the path of one of them another way`);
-    for (const x of [dir, ...cut.files.map((f) => `${dir}/${f.name}`)]) {
+    const cut = cutSpec(readFileSync(SPEC_MD, 'utf8'), P), dir = `${PD}/${P}-ui`, { write, gone } = toCut(dir, cut);
+    if (typeof cut === 'string') echo(`• ${rel(SPEC_MD)} is not cut into pages, it is read whole: ${cut}`);
+    else if (write.length + gone.length === 0) echo(`• ${rel(dir)}/ is as the spec says`);
+    if (write.length + gone.length === 0) return 0;
+    for (const x of [dir, ...write.map((f) => `${dir}/${f.name}`)]) {
       const at = lstatSync(x, { throwIfNoEntry: false });
-      if (at?.isSymbolicLink()) die(`${rel(x)} is a symbolic link: nothing is written`);
       if (at !== undefined && !(x === dir ? at.isDirectory() : at.isFile())) die(`${rel(x)} is in the way, it is no ${x === dir ? 'folder' : 'file'}: nothing is written`);
       if (gitIgnored(repoDir, x)) die(`${rel(x)} is git-ignored: it would be lost with the worktree`);
     }
-    const write: CutFile[] = [], mine: string[] = [], open: string[] = [], over: string[] = [];
-    for (const f of cut.files) {
-      const file = `${dir}/${f.name}`;
-      const old = isFile(file) ? readFileSync(file, 'utf8') : null;
-      if (old !== null && lf(old) === lf(f.text)) continue;
-      write.push(f);
-      // not as any cut wrote it: a person, or a merge
-      if (old === null || isCut(old)) continue;
-      (held(file) ? over : chomp(git(repoDir, ['ls-files', '-u', '--', file]).stdout) !== '' ? open : mine).push(rel(file));
-    }
-    if (open.length > 0) die(`${open.join(', ')}: open in a git merge, so nothing is written. Solve ${rel(SPEC_MD)} first, with all that is new in it. Then: git checkout --ours -- ${open.join(' ')}   and gsdt-ui pages ${N} again`);
-    if (mine.length > 0) die(`${mine.join(', ')}: changed by hand and not committed, so nothing is written. Put what is new into ${rel(SPEC_MD)}, then delete the file (or commit it) and run this again`);
-    const gone = oldCuts(dir, cut);
-    if (write.length === 0 && gone.length === 0) {
-      echo(`• ${rel(dir)}/ is as the spec says`);
-      return 0;
-    }
-    for (const x of over) err(`⚠ ${x} had been changed: it is cut from the spec again. The committed version stays in git (git log -p -- ${x})\n`);
     mkdirSync(dir, { recursive: true });
+    for (const name of [...write.map((f) => f.name), ...gone]) keepMine(`${dir}/${name}`);
     for (const f of write) putWhole(`${dir}/${f.name}`, f.text);
     for (const n of gone) rmSync(`${dir}/${n}`);
-    echo(`✔ ${rel(dir)}/${cut.files.map((f) => f.name).join(', ')} — cut from ${rel(SPEC_MD)}, word for word${gone.length > 0 ? `; removed ${gone.join(', ')} (no such page now)` : ''}. Commit them`);
+    echo(`✔ ${rel(dir)}/${write.length > 0 ? `${write.map((f) => f.name).join(', ')} — cut from ${rel(SPEC_MD)}, word for word` : ''}${gone.length > 0 ? `; removed ${gone.join(', ')} (no such page now)` : ''}. Commit them`);
     return 0;
+  }
+  /** Not as a cut wrote it, so a person or a merge did: these words stay beside the new cut, under a free name, each text once. */
+  function keepMine(file: string): void {
+    if (!isFile(file) || isCut(readFileSync(file, 'utf8'))) return;
+    const name = (i: number): string => file.replace(/\.md$/, `.mine${i > 1 ? `-${i}` : ''}.md`);
+    let i = 1;
+    while (existsSync(name(i)) && !(isFile(name(i)) && readFileSync(name(i)).equals(readFileSync(file)))) i++;
+    if (!existsSync(name(i))) copyFileSync(file, name(i));
+    err(`⚠ ${rel(file)} held words that are not in the spec: they are kept in ${rel(name(i))}, which no step reads. What must stay goes into ${rel(SPEC_MD)}\n`);
   }
 
   function doApprove(): number {

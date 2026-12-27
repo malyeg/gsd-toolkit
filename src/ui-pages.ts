@@ -1,11 +1,11 @@
 // One file for each page of a big <P>-UI-SPEC.md (docs/plan-big-phases.md, step 3): the spec stays the source, and
 // <P>-ui/shared.md and <P>-ui/page-*.md are copies of its lines, so that a builder reads only what it builds.
-// `## Page: /path` starts a page, the next `#` or `##` heading of another kind ends it; all else is shared. A spec
-// with no such heading is left as it is. gsdt-ui pages writes the files; flow-next and the guard ask uiPagesProblem.
+// `## Page: /path` starts a page, the next `#` or `##` heading of another kind ends it; all else is shared. This is no
+// Markdown parser: a spec with something in it that could be read in two ways is not cut, and is read whole.
+// gsdt-ui pages writes the files; flow-next and the guard ask uiPagesProblem.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { layoutPagesOf } from './accept.ts';
-import { isDir, isFile, isPlan, lf, phaseFileNames } from './common.ts';
+import { isFile, isPlan, lf, phaseFileNames } from './common.ts';
 import { domainHash } from './domain.ts';
 import { matchingSummaries } from './roadmap.ts';
 
@@ -13,43 +13,53 @@ export type CutFile = { name: string; text: string };
 export type PageCut = { /** shared.md first */ files: CutFile[]; pages: { path: string; name: string }[] };
 
 /** `/groups/` and `/groups` are one page */
-const key = (page: string): string => (page.length > 1 ? page.replace(/\/+$/, '') || '/' : page);
+export const pageKey = (page: string): string => page.trim().replace(/(?<=.)\/+$/, '');
 
-/** The page each line of the spec belongs to ('' = shared). A heading inside a code fence, a comment, a list item or a quote is
- *  text. As in Markdown, what is open inside a list item or a quote ends with it, so only what stands outside of them is read. */
-function owners(lines: string[]): { of: string[]; titles: Map<string, string> } {
+/** The page each line of the spec belongs to ('' = shared); or, in words, the doubt. */
+function owners(lines: string[]): { of: string[]; titles: Map<string, string> } | string {
   const of: string[] = [], titles = new Map<string, string>();
-  let fence = '', page = '', comment = false, /** the column where the text of the open list item starts; 0 = none */ item = 0;
-  for (const line of lines) {
-    const l = line.replace(/^\uFEFF/, '').replace(/\r?\n$/, '').replace(/\t/g, '    ');
-    const f = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
-    if (comment) comment = !l.includes('-->');
-    else if (fence !== '') {
-      if (f && f[1]![0] === fence[0] && f[1]!.length >= fence.length && f[2]!.trim() === '') fence = '';
-    } else if (l.trim() !== '' && l.search(/\S/) >= (item || Infinity)) { /* in the list item */ }
-    else if (l.trim() !== '') {
-      item = /^ {0,3}([-+*]|\d{1,9}[.)])( {1,4}(?=\S)| (?= )|$)/.exec(l)?.[0].length ?? 0;
-      if (/^ {0,3}<!--/.test(l)) comment = !l.includes('-->');
-      else if (f && !(f[1]![0] === '`' && f[2]!.includes('`'))) fence = f[1]!;
-      else if (/^ {0,3}##?( |$)/.test(l)) {
-        // the first word is the path; a title may follow it
-        const path = /^ {0,3}## +Page: *`?(\/[^\s`]*?)[,;:]?`?(\s|$)/.exec(l)?.[1];
-        page = path === undefined ? '' : key(path);
-        if (path !== undefined && !titles.has(page)) titles.set(page, path);
+  let fence: { in: string; mark: string } | null = null, comment = false, page = '', last = '';
+  const front = /^---\s*$/.test(lines[0] ?? '') ? lines.findIndex((l, i) => i > 0 && /^---\s*$/.test(l)) : -1;
+  for (const [i, line] of lines.entries()) {
+    const l = line.replace(/\r?\n$/, ''), doubt = (why: string): string => `line ${i + 1}: ${why}`;
+    const free = fence === null && !comment, f = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(l), head = /^(\s*)##?(\s|$)/.exec(l);
+    // the first word is the path; a title may follow it
+    const starts = /^## Page: *`?(\/[^\s`]*?)[,;:]?`?(\s|$)/.exec(l)?.[1];
+    if (i > front) {
+      if (/(?<!#)##\s*Page:/i.test(l) && (starts === undefined || !free)) return doubt('"## Page:" stands where it starts no page');
+      if (fence !== null) {
+        if (head?.[1] === '' && fence.in !== '') return doubt('a heading in a code block that has spaces before it');
+        if (f !== null && f[2]!.startsWith(fence.mark) && f[3]!.trim() === '') {
+          if (f[1] !== fence.in) return doubt('a code block that ends with other spaces than it began with');
+          fence = null;
+        }
+      } else {
+        if (head !== null && (comment || head[1] !== '')) return doubt(comment ? 'a heading in a comment' : 'a heading with spaces before it');
+        if (f !== null && !f[3]!.includes('`') && !comment) fence = { in: f[1]!, mark: f[2]! };
+        else if (/```|~~~/.test(l)) return doubt('``` or ~~~ after other words');
+        if (/^ {0,3}(=+|-+)\s*$/.test(l) && /^[^#]/.test(last)) return doubt('a line of = or - right under a text makes a heading of it');
+        if (head !== null) page = starts === undefined ? '' : pageKey(starts);
+        if (starts !== undefined && !titles.has(page)) titles.set(page, starts);
+        const opens = l.lastIndexOf('<!--'), ends = l.lastIndexOf('-->');
+        if (opens !== ends) comment = opens > ends;
       }
+      last = free && fence === null ? l.trim() : '';
     }
     of.push(page);
   }
-  return { of, titles };
+  if (titles.size === 0) return 'it has no "## Page: /path" heading';
+  return fence !== null || comment ? `a ${comment ? 'comment' : 'code block'} is never closed` : { of, titles };
 }
 
 /** `page-<path>.md`, from the path of the page alone, so another page never renames it. A path that this does not say letter for
- *  letter gets a dot and a mark of its own (`page-a-b.3fa9c1.md`). Two that meet all the same: `gsdt-ui pages` stops. */
+ *  letter gets a dot and a mark of its own (`page-a-b.3fa9c1.md`). */
 function nameOf(page: string): string {
   const slug = page === '/' ? 'home' : page.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'path';
   const exact = page === '/' || (page !== '/home' && /^(\/[a-z0-9]+)+$/.test(page) && page.length <= 61);
   return `page-${slug}${exact ? '' : `.${domainHash(page).slice(0, 6)}`}.md`;
 }
+/** a name that only a cut gives: `notes.md` and the words of a person beside a cut (`page-a.mine.md`) are none */
+const OURS = /^(shared|page-[a-z0-9-]+(\.[0-9a-f]{6})?)\.md$/;
 
 const HEAD = /^<!-- gsdt-ui pages: spec [0-9a-f]{64} part ([0-9a-f]{64}) -->\n/;
 /** a file of the folder that is still as a cut wrote it: nobody's own words are in it */
@@ -72,18 +82,21 @@ function blocks(lines: string[], of: string[], page: string): string {
   return t;
 }
 
-/** The files of a spec with page headings; null = it has none. */
-export function cutSpec(spec: string, p: string): PageCut | null {
-  const lines = spec === '' ? [] : spec.split(/(?<=\n)/);
-  const { of, titles } = owners(lines);
-  if (titles.size === 0) return null;
+/** The files of a spec with page headings; or, in one line, why it is not cut. */
+export function cutSpec(spec: string, p: string): PageCut | string {
+  const lines = spec === '' ? [] : spec.split(/(?<=\n)/), read = owners(lines);
+  if (typeof read === 'string') return read;
+  const { of, titles } = read;
   const file = (n: string, body: string): CutFile => {
     const rest = `<!-- A copy of lines of ${p}-UI-SPEC.md, word for word. Do not edit: change the spec, then run gsdt-ui pages. -->\n${body}`;
     return { name: n, text: `<!-- gsdt-ui pages: spec ${domainHash(spec)} part ${domainHash(rest)} -->\n${rest}` };
   };
   const pages = [...titles].map(([k, path]) => ({ path, name: nameOf(k) }));
-  const others = `<!-- the other pages -->\n## The other pages\n\nEach has its own file in this folder; a rule that stands under one of them is not here.\n\n${pages.map((x) => `- ${x.name}: ${x.path}\n`).join('')}`;
-  return { files: [file('shared.md', blocks(lines, of, '') + others), ...[...titles.keys()].map((k) => file(nameOf(k), blocks(lines, of, k)))], pages };
+  const twin = pages.find((x, i) => pages.findIndex((y) => y.name === x.name) !== i);
+  if (twin !== undefined) return `the pages ${pages.filter((x) => x.name === twin.name).map((x) => x.path).join(' and ')} would have one file name`;
+  const others = `<!-- all pages -->\n## The pages\n\nEach has its own file in this folder; a rule that stands under one of them is not here.\n\n${pages.map((x) => `- ${x.name}: ${x.path}\n`).join('')}`;
+  const files = [file('shared.md', blocks(lines, of, '') + others), ...[...titles.keys()].map((k) => file(nameOf(k), blocks(lines, of, k)))];
+  return joinCut(files) === spec && !spec.includes('\uFFFD') ? { files, pages } : 'its parts do not add up to it (is it UTF-8 text?)';
 }
 
 /** The spec again, from the files; null = they do not hold each of its lines once. */
@@ -104,78 +117,41 @@ export function joinCut(files: CutFile[]): string | null {
   return got.every((x, i) => x.from === (i === 0 ? 1 : got[i - 1]!.to + 1)) ? got.map((x) => x.text).join('') : null;
 }
 
-/** For whoever names what a builder of these pages reads: the files, under the phase folder, and the pages with no
- *  heading. null = the spec has no page heading, so it is read whole, as before. */
-export function uiPageRefs(spec: string, p: string, pages: string[]): { files: string[]; missing: string[] } | null {
-  const cut = cutSpec(spec, p);
-  if (cut === null) return null;
-  const by = new Map(cut.pages.map((x) => [key(x.path), x.name]));
-  const found = pages.map((x) => by.get(key(x)));
-  return {
-    files: ['shared.md', ...new Set(found.filter((x) => x !== undefined))].map((x) => `${p}-ui/${x}`),
-    missing: pages.filter((_, i) => found[i] === undefined),
-  };
+/** What a builder of these pages reads: shared.md and their files; null = one of them has no heading, so only the whole spec will do. */
+export function pageFiles(cut: PageCut, pages: string[]): string[] | null {
+  const got = pages.map((x) => cut.pages.find((y) => pageKey(y.path) === pageKey(x))?.name);
+  return got.includes(undefined) ? null : ['shared.md', ...new Set(got as string[])];
 }
 
-const read = (file: string): string | null => {
-  try {
-    return readFileSync(file, 'utf8');
-  } catch {
-    return null;
-  }
-};
+const read = (f: string): string | null => (isFile(f) ? readFileSync(f, 'utf8') : null);
 
-export type PagesProblem = { /** heading: the spec; cut: run gsdt-ui pages; plan: the plan */ kind: 'heading' | 'cut' | 'plan'; why: string };
-
-/** The files of the folder that no page of the spec has now, and that are still as a cut wrote them. */
-export function oldCuts(dir: string, cut: PageCut): string[] {
+/** What the folder needs to be as the spec says: the files to write, and the page files that no spec asks for now. */
+export function toCut(dir: string, cut: PageCut | string): { write: CutFile[]; gone: string[] } {
+  const files = typeof cut === 'string' ? [] : cut.files;
   let there: string[] = [];
   try {
-    there = phaseFileNames(dir).filter((n) => n.endsWith('.md')).sort();
+    there = phaseFileNames(dir);
   } catch {
     /* no folder yet */
   }
-  return there.filter((n) => !cut.files.some((f) => f.name === n) && isCut(read(`${dir}/${n}`) ?? ''));
+  return { write: files.filter((f) => lf(read(`${dir}/${f.name}`) ?? '') !== lf(f.text)), gone: there.filter((n) => OURS.test(n) && !files.some((f) => f.name === n)).sort() };
 }
 
-/** a page file that is missing or says something else, or a copy of a page that is gone */
-const notAsCut = (dir: string, cut: PageCut): boolean => cut.files.some((f) => lf(read(`${dir}/${f.name}`) ?? '') !== lf(f.text)) || oldCuts(dir, cut).length > 0;
-
-/** Page files were cut here, and the spec says something else now. For a build that has begun: words, never a stop. */
-export function uiPagesOld(pd: string, p: string): boolean {
-  const spec = read(`${pd}/${p}-UI-SPEC.md`), dir = `${pd}/${p}-ui`;
-  const cut = spec === null || !isDir(dir) ? null : cutSpec(spec, p);
-  return cut !== null && notAsCut(dir, cut);
-}
-
-/** What the page files still need before the build; null = nothing. A spec with no page heading and a phase whose
- *  build has begun are never held. */
-export function uiPagesProblem(pd: string, p: string): PagesProblem | null {
+/** What the page files still need; null = nothing. A phase whose plans read none of them, and a plan that ran, need none.
+ *  `cut`: gsdt-ui pages does it. `plan`: a plan reads a file that is not there, and only the planner changes a plan. */
+export function uiPagesProblem(pd: string, p: string): { kind: 'cut' | 'plan'; why: string } | null {
   const spec = read(`${pd}/${p}-UI-SPEC.md`);
-  const cut = spec === null ? null : cutSpec(spec, p);
-  if (cut === null) return null;
-  const phase = phaseFileNames(pd);
-  const plans = phase.filter((n) => isPlan(p, n)).sort();
-  if (matchingSummaries(plans, phase).length > 0) return null;
-  const layout = `${pd}/${p}-LAYOUT.md`;
-  const missing = isFile(layout) ? uiPageRefs(spec!, p, layoutPagesOf(layout))!.missing : [];
-  if (missing.length > 0) {
-    const has = cut.pages.map((x) => x.path).join(', ');
-    return { kind: 'heading', why: `${p}-LAYOUT.md names ${missing.join(', ')} under pages:, and ${p}-UI-SPEC.md has no ${missing.map((x) => `"## Page: ${x}"`).join(', ')} heading (it has: ${has})` };
-  }
-  const dir = `${pd}/${p}-ui`;
-  if (notAsCut(dir, cut)) {
-    return { kind: 'cut', why: `the files of ${p}-ui/ are missing or older than ${p}-UI-SPEC.md (${cut.files.map((f) => f.name).join(', ')})` };
-  }
-  const have = new Set(cut.files.map((f) => f.name));
-  // <P>-ui/ stands in the folder of this phase: a file of the same name in another folder is not one of its files
-  const ui = `${p}-ui`;
-  for (const plan of plans) {
-    const gone = [...(read(`${pd}/${plan}`) ?? '').matchAll(/[\w./-]+\.md/g)].map((m) => m[0]).filter((x) => {
-      const dirs = path.posix.normalize(x).split('/'), at = dirs.lastIndexOf(ui);
-      return at >= 0 && !((dirs[at - 1] || path.basename(pd)) === path.basename(pd) && have.has(dirs.slice(at + 1).join('/')));
-    });
-    if (gone.length > 0) return { kind: 'plan', why: `${plan} names ${[...new Set(gone)].join(', ')}, which is not a file of the spec's pages (${[...have].join(', ')})` };
+  if (spec === null) return null;
+  const names = phaseFileNames(pd), plans = names.filter((n) => isPlan(p, n)).sort(), cut = cutSpec(spec, p);
+  const left = plans.filter((n) => matchingSummaries([n], names).length === 0).map((n) => ({ n, text: lf(read(`${pd}/${n}`) ?? '') })).filter((x) => x.text.includes(`${p}-ui/`));
+  if (plans.length > 0 && left.length === 0) return null;
+  const { write, gone } = toCut(`${pd}/${p}-ui`, cut);
+  if (write.length + gone.length > 0) return { kind: 'cut', why: `the files of ${p}-ui/ are not as ${p}-UI-SPEC.md says now (${[...write.map((f) => f.name), ...gone].join(', ')})` };
+  // the lines that gsdt-plan writes, and no other words
+  const have = typeof cut === 'string' ? [] : cut.files.map((f) => `.planning/phases/${path.basename(pd)}/${p}-ui/${f.name}`);
+  for (const { n, text } of left) {
+    const bad = [...text.matchAll(/^@(.*)$/gm)].map((m) => m[1]!).filter((x) => x.includes(`/${p}-ui/`) && !have.includes(x));
+    if (bad.length > 0) return { kind: 'plan', why: `${n} reads ${bad.join(', ')}, which is no page file of ${p}-UI-SPEC.md${typeof cut === 'string' ? ` (${cut})` : ''}` };
   }
   return null;
 }

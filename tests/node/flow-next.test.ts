@@ -1014,56 +1014,52 @@ test('ui-pages: a UI-SPEC with page headings has its page files before the build
   const plain = next();
   assert.match(plain, /^step=plan$/m);
 
+  write(spec, '# s\n## Page: /a\none\n  ## Color\nred\n');
+  agree();
+  assert.equal(next(), plain, 'a spec that is not cut: read whole, as before');
+
   write(spec, '# s\n## Page: /a\none\n## Color\nred\n');
   rm(path.join(pd, '05-UI-AGREED.md'));
   let o = next();
-  assert.match(o, /^step=ui-pages$/m);
-  assert.match(o, /^note=05-LAYOUT\.md names \/b under pages:.*"## Page: \/b" heading/m);
-  assert.doesNotMatch(o, /^(run|stop)=/m);
-  agree();
-  assert.match(next(), /^stop=.*the user agreed these words.*gsdt-ui agree 5/m, 'an agreed spec: the owner is asked');
-  rm(path.join(pd, '05-UI-AGREED.md'));
-
-  write(spec, '# s\n## Page: /a\none\n## Page: /b\ntwo\n## Color\nred\n');
-  o = next();
   assert.match(o, /^step=ui-pages$/m, 'the files before the yes');
   agree();
   o = next();
   assert.match(o, /^run=gsdt-ui pages 5$/m);
   assert.match(o, /^then=commit \.planning\/phases\/05-shop\/05-ui$/m);
+  assert.doesNotMatch(o, /^stop=/m, 'never a stop');
   assert.equal(gsdt('ui', ['pages', '5', '--repo', D]).status, 0);
-  assert.equal(next(), plain, 'the files are there: as a spec with no heading');
+  assert.equal(next(), plain, 'the files are there: as a spec with no heading, also when a page of the layout has none');
 
-  write(path.join(pd, '05-01-PLAN.md'), 'read 05-ui/page-c.md\n');
+  const at = '@.planning/phases/05-shop/05-ui';
+  write(path.join(pd, '05-01-PLAN.md'), `${at}/page-c.md\n`);
   assert.match(next(), /^step=review$/m, 'a plan is not stopped before the review and the replan, which can mend it');
-  gcommitIn(D, '2026-01-02T00:00:00Z');
-  let g = guard();
-  assert.equal(g.status, 2, g.stderr);
   write(path.join(pd, '05-REVIEWS.md'), '## Codex Review\nfine\n');
   gcommitIn(D, '2026-01-03T00:00:00Z');
-  write(path.join(pd, '05-01-PLAN.md'), 'read 05-ui/page-c.md again\n');
+  write(path.join(pd, '05-01-PLAN.md'), `${at}/page-c.md\nagain\n`);
   gcommitIn(D, '2026-01-04T00:00:00Z');
-  g = guard();
-  assert.equal(g.status, 2);
-  assert.match(g.stderr, /05-ui\/page-c\.md/, 'the guard holds the same rule');
   o = next();
-  assert.match(o, /^step=ui-pages$/m, 'before the build');
-  assert.match(o, /^note=05-01-PLAN\.md names 05-ui\/page-c\.md, which is not a file/m);
+  assert.match(o, /^step=replan$/m, 'back to the planner before the build');
+  assert.match(o, /^run=\/gsd-plan-phase 5 --reviews$/m);
+  assert.match(o, /^note=05-01-PLAN\.md reads \.planning\/phases\/05-shop\/05-ui\/page-c\.md, which is no page file/m);
 
-  write(path.join(pd, '05-01-PLAN.md'), 'read 05-ui/page-b.md\n');
+  write(path.join(pd, '05-01-PLAN.md'), `${at}/page-a.md\n`);
   gcommitIn(D, '2026-01-05T00:00:00Z');
-  g = guard();
+  let g = guard();
   assert.equal(g.status, 0, g.stderr);
   write(spec, `${readFileSync(spec, 'utf8')}more\n`);
   agree();
   assert.match(next(), /^step=ui-pages$/m);
-  assert.equal(guard().status, 2);
+  g = guard();
+  assert.equal(g.status, 2);
+  assert.match(g.stderr, /gsdt-ui pages 5/, 'the guard says the command');
 
-  // the build has begun: never stopped, and old copies are named
-  write(path.join(pd, '05-02-PLAN.md'), 'read 05-ui/page-c.md\n');
+  // the build has begun: the files are cut again for the next plan, and a page file that is gone is told, never a stop
   write(path.join(pd, '05-01-SUMMARY.md'), 's\n');
+  write(path.join(pd, '05-02-PLAN.md'), `${at}/page-c.md\n`);
+  assert.match(next(), /^run=gsdt-ui pages 5$/m);
+  assert.equal(gsdt('ui', ['pages', '5', '--repo', D]).status, 0);
   o = next();
   assert.match(o, /^step=execute$/m);
-  assert.match(o, /^note=.*05-ui\/ are older than 05-UI-SPEC\.md: run gsdt-ui pages 5 and commit/m);
+  assert.match(o, /^note=.*05-02-PLAN\.md reads .*page-c\.md, which is no page file.*whole 05-UI-SPEC\.md/m);
   assert.equal(guard().status, 0);
 });

@@ -15,7 +15,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, reviewParts, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, groupsStart, phaseItemsOn, PLAN_RE, uiCutOf } from '../planner.ts';
+import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, reviewParts, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, groupsStart, phaseItemsOn, PLAN_RE, uiCutOf, withPages } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, groupOfFinding, groupsOfNo, openId, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
 import type { Group } from '../plan-groups.ts';
@@ -24,7 +24,6 @@ import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
 import { err } from '../stdio.ts';
 import { DESIGN_NO, uiAgreeState, uiChangingPlans } from '../ui.ts';
-import { uiPagesProblem } from '../ui-pages.ts';
 import { gsdVersion } from '../version.ts';
 
 export const HELP = `
@@ -256,7 +255,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   const g = job?.groups[job.at];
   const items = g === undefined ? allItems : allItems.filter((i) => g.ids.includes(i.id));
   const pages = g === undefined ? allPages : allPages.filter((p) => g.pages.includes(p));
-  const cut = uiCutOf({ text: text('UI-SPEC.md'), P, dir: rel, pages: allPages, layout: text('LAYOUT.md'), items: allItems });
+  const cut = uiCutOf({ text: text('UI-SPEC.md'), P, dir: rel, pages: allPages, items: allItems });
   const mine = (suffixes: string[]): string[] => suffixes.map((s) => `${rel}/${P}-${s}`).filter(has);
   // what binds the plan; without a SPEC the drafts it would have come from
   const read = mine(['SPEC.md', 'CONTEXT.md', 'UI-SPEC.md', 'LAYOUT.md', 'AI-SPEC.md', 'DOMAIN.md']);
@@ -295,11 +294,11 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   const security = workflowFlag(top, 'security_enforcement') !== 'false';
   const agent = (confProviders(pl.main).split(/[\s,]+/).find((x) => (x === 'claude' || x === 'codex') && coreVersion(x) !== '')) ?? 'claude';
   const context = ['.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/STATE.md'].filter(has).concat(read.filter((f) => f.startsWith('.planning/')));
-  // the planner of a group reads its own pages; one of its pages with no heading: the whole. All others (who splits the phase, who
-  // plans it in one run, every reader) see the whole: a rule that stands under the wrong page is found only there
-  const own = g === undefined || cut === null ? null : cut.files([...new Set([...g.pages, ...items.flatMap((i) => cut.of.get(i.id) ?? [])])]);
+  // the planner of a group reads the pages of its group. All others (who splits the phase, who plans it in one run, every
+  // reader) see the whole: a rule that stands under the wrong page is found only there
+  const own = cut === null || g === undefined || g.pages.length === 0 ? null : cut.files(g.pages);
   const prompt = plannerPrompt({
-    n, title, roadmap: sectionText, read: own === null ? read : read.flatMap((f) => (f === cut?.spec ? own : [f])), reference: own === null ? reference : [...(cut === null ? [] : [cut.spec]), ...reference], ...(cut === null ? {} : { cut: true }), items, facts, files: repo.files, pages, ...(job === null ? {} : { group: groupText(job.groups, job.at, job.parts) }), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd, agreed: agreed !== '',
+    n, title, roadmap: sectionText, read: own === null ? read : read.flatMap((f) => (f === cut?.spec ? own : [f])), reference: own === null || cut === null ? reference : [cut.spec, ...reference], ...(cut === null ? {} : { cut: cut.pages }), items, facts, files: repo.files, pages, ...(job === null ? {} : { group: groupText(job.groups, job.at, job.parts) }), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd, agreed: agreed !== '',
     replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, ledger: has(`${rel}/${P}${LEDGER_SUFFIX}`) ? `${rel}/${P}${LEDGER_SUFFIX}` : '', findings, owner, data: prev } : null,
   });
   const meta: RenderMeta = {
@@ -312,7 +311,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   return {
     prev, basis, leftOpen, apart, meta, job, phase: { items: allItems, pages: allPages },
     place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
-    ctx: { items, tdd, security, agreed, ask: findings.map((f) => f.id), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), declined: owner.filter((o) => o.declined).map((o) => o.finding), pages, exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
+    ctx: { items, tdd, security, agreed, ask: findings.map((f) => f.id), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), declined: owner.filter((o) => o.declined).map((o) => o.finding), pages, ...(cut === null ? {} : { cut: cut.pages }), exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
   };
 }
 
@@ -539,10 +538,7 @@ async function plan(a: Args): Promise<number> {
   const gsd = gsdRunner(program, top);
   const want = a.replan ? 'replan' : 'plan';
   const f0 = flowStep(top, n, a.ui);
-  // the page files of the UI-SPEC, that the plans will name. A plan that names one that is gone is mended by a replan
-  const cut = uiPagesProblem(pd, P), mends = cut?.kind === 'plan' && a.replan && f0.step === 'ui-pages';
-  if (cut !== null && cut.kind !== 'plan' && [want, 'ui-pages'].includes(f0.step)) die(`${cut.why}: ${cut.kind === 'cut' ? `run gsdt-ui pages ${n} and commit ${pl.rel(pd)}/${P}-ui, then this again` : `gsdt-flow-next ${n} says what to do`}`);
-  if (f0.step !== want && !mends) die(f0.step === '' ? `gsdt-flow-next ${n} gives no step: ${f0.words}` : `gsdt-flow-next ${n} says step=${f0.step}, not step=${want}${f0.step === 'replan' ? ' (add --replan)' : ''}`);
+  if (f0.step !== want) die(f0.step === '' ? `gsdt-flow-next ${n} gives no step: ${f0.words}` : `gsdt-flow-next ${n} says step=${f0.step}, not step=${want}${f0.step === 'replan' ? ' (add --replan)' : ''}`);
   const names = readdirSync(pd);
   const plansNow = names.filter((f) => PLAN_RE(P).test(f));
   if (matchingSummaries(plansNow, names.filter((f) => isFile(`${pd}/${f}`))).length > 0) die('a plan of this phase already ran (it has a SUMMARY): this command plans only before the build');
@@ -706,8 +702,9 @@ async function plan(a: Args): Promise<number> {
       let session = '';
       let seen: Seen | null = null;
       const named = new Set<string>();
+      const form = prev === null ? PLAN_SCHEMA : CHANGE_SCHEMA, schema = inp.ctx.cut === undefined ? form : withPages(form);
       const turn = async (role: AiRun['role'], prompt: string, effort = ''): Promise<{ data: PlanData; run: AiRun }> => {
-        const r = await ask({ role, prompt, schema: prev === null ? PLAN_SCHEMA : CHANGE_SCHEMA, resume: session, seen, effort }); // a failed one goes on as 'fix', at the normal effort
+        const r = await ask({ role, prompt, schema, resume: session, seen, effort }); // a failed one goes on as 'fix', at the normal effort
         seen = r.seen;
         if (r.run.session !== 'unknown') session = r.run.session;
         const d = arrange(r.data as PlanData).data;

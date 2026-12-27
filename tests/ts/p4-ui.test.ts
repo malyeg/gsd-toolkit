@@ -9,7 +9,8 @@ import path from 'node:path';
 import { golden, test } from './golden.ts';
 import * as U from '../../src/ui.ts';
 import { splitLook } from '../../src/look-split.ts';
-import { cutSpec, isCut, joinCut, uiPageRefs, uiPagesProblem } from '../../src/ui-pages.ts';
+import { cutSpec, isCut, joinCut, pageFiles, uiPagesProblem } from '../../src/ui-pages.ts';
+import type { PageCut } from '../../src/ui-pages.ts';
 import { domainHash } from '../../src/domain.ts';
 import { finishGates } from '../../src/common.ts';
 import { repo, sh, tmp, withEnv, write } from './helpers.ts';
@@ -1365,15 +1366,16 @@ test('what a plan changes in the agreed screens: the screen counts, only the num
 // ── one file for each page of the UI-SPEC (src/ui-pages.ts) ─────────────────
 const SPEC_PAGES = [
   '---', 'phase: 5', '---', '# UI spec', '', '## Color', '- one accent', '',
-  '## Page: /groups/', '### Top to bottom', '```md', '## Page: /not-a-page', '## Not a heading', '```', 'the list', '',
+  '## Page: /groups/', '### Top to bottom', '```md', '## Not a page', '## Not a heading', '```', 'the list', '',
   '## Spacing', '- 8px', '',
   '## Page: `/rooms/:id` — one room', 'the room', '',
   '# Appendix', 'for all', '## Page: /groups', 'and the empty state',
 ].join('\n'); // no line end at the end
+const cutOf = (s: string): PageCut => { const c = cutSpec(s, '05'); assert.ok(typeof c !== 'string', `${c}`); return c; };
 const ROOMS = `page-rooms-id.${domainHash('/rooms/:id').slice(0, 6)}.md`;
 
 test('ui pages: cut and join', () => {
-  const cut = cutSpec(SPEC_PAGES, '05')!;
+  const cut = cutOf(SPEC_PAGES);
   assert.deepEqual(cut.files.map((f) => f.name), ['shared.md', 'page-groups.md', ROOMS]);
   assert.deepEqual(cut.pages.map((x) => [x.path, x.name]), [['/groups/', 'page-groups.md'], ['/rooms/:id', ROOMS]]);
   const [shared, groups, rooms] = cut.files.map((f) => f.text) as [string, string, string];
@@ -1382,108 +1384,134 @@ test('ui pages: cut and join', () => {
   assert.match(shared, /<!-- spec lines 1-8 -->\n---\nphase: 5/);
   assert.match(shared, /<!-- spec lines 17-19 -->\n## Spacing/);
   assert.match(shared, /- page-groups\.md: \/groups\/\n- page-rooms-id\.[0-9a-f]{6}\.md: \/rooms\/:id\n$/, 'shared ends with the other pages');
-  assert.ok(groups.includes('<!-- spec lines 9-16 -->\n## Page: /groups/\n### Top to bottom\n```md\n## Page: /not-a-page'), 'a heading in a code fence is text');
+  assert.ok(groups.includes('<!-- spec lines 9-16 -->\n## Page: /groups/\n### Top to bottom\n```md\n## Not a page'), 'a heading in a code fence is text');
   assert.match(groups, /<!-- spec lines 25-26, the last without a line end -->\n## Page: \/groups\nand the empty state\n$/, 'two headings of one page: one file');
   assert.match(rooms, /the room/);
   assert.ok(!rooms.includes('Appendix'), '# ends a page');
   assert.equal(joinCut(cut.files), SPEC_PAGES);
   const crlf = SPEC_PAGES.replace(/\n/g, '\r\n') + '\r\n';
-  assert.equal(joinCut(cutSpec(crlf, '05')!.files), crlf, 'CRLF');
-  assert.ok(cutSpec(crlf, '05')!.files[1]!.text.includes('## Page: /groups/\r\n'));
+  assert.equal(joinCut(cutOf(crlf).files), crlf, 'CRLF');
+  assert.ok(cutOf(crlf).files[1]!.text.includes('## Page: /groups/\r\n'));
 });
 
 test('ui pages: a file name comes from the path of its page alone', () => {
-  for (const s of ['', '# s\n## Color\n', '## Page: settings\n', '```\n## Page: /a\n```\n', '### Page: /a\n']) assert.equal(cutSpec(s, '05'), null, s);
+  for (const s of ['', '# s\n## Color\n', '### Page: /a\n']) assert.match(cutSpec(s, '05') as string, /no "## Page: \/path" heading/, s);
   const long = `/${'a'.repeat(70)}`;
   const paths = ['/', '/a', '/a/b', '/ab', '/a-b', '/a.b', '/a//b', '/A/b', '/a-b-662b7b', '/home', '/Home', '/path', '/...', '/é', '/ü', long, `${long}b`, `${long}/`.slice(0, 62), '/stock', '/stock?tab=sale', '/stock#sale'];
-  const name = (p: string): string => cutSpec(`## Page: ${p}\n`, '05')!.files[1]!.name;
+  const name = (p: string): string => cutOf(`## Page: ${p}\n`).files[1]!.name;
   const all = paths.map(name);
   assert.equal(new Set(all.map((n) => n.toLowerCase())).size, paths.length, all.join(' '));
   assert.deepEqual(['/', '/a', '/a/b', '/path'].map(name), ['page-home.md', 'page-a.md', 'page-a-b.md', 'page-path.md']);
   for (const p of ['/a-b', '/A/b', '/home', '/a-b-662b7b', long]) assert.match(name(p), /^page-[a-z0-9-]{1,60}\.[0-9a-f]{6}\.md$/, p);
   // another page never renames one
   const some = '## Page: /a/b\none\n## Page: /a-b\ntwo\n## Page: /stock\nthree\n', more = `${some}## Page: /a-b-662b7b\nfour\n`;
-  assert.deepEqual(cutSpec(more, '05')!.pages.slice(0, 3), cutSpec(some, '05')!.pages);
-  assert.equal(joinCut(cutSpec(more, '05')!.files), more);
+  assert.deepEqual(cutOf(more).pages.slice(0, 3), cutOf(some).pages);
+  assert.equal(joinCut(cutOf(more).files), more);
 });
 
-test('ui pages: a heading in a fence, a comment or a list item is text; one with spaces before it is a heading', () => {
-  for (const s of [
-    '# s\n<!-- an example:\n## Page: /demo\n-->\n## Color\n',
-    '- ```md\n  ## Page: /demo\n  ```\n## Color\n',
-    '1. An example:\n\n   ```md\n   ## Page: /demo\n   ```\n',
-    '-\t~~~\n\t## Page: /demo\n\t~~~\n',
-    '- one\n\n  ## Page: /demo\n',
-    '* a\n  - ```\n    ## Page: /demo\n',
-    '- <!--\n  ## Page: /demo\n  -->\n',
-    '> ```md\n> ## Page: /demo\n> ```\n',
-    '> - ```\n>   ## Page: /demo\n',
-    '> ## Page: /demo\n',
-    '- > ## Page: /demo\n',
-    '````md\n```\n## Page: /demo\n```\n````\n',
-  ]) assert.equal(cutSpec(s, '05'), null, s);
-  // what is open in a list item or a quote ends with it
-  for (const s of ['- ```md\n  x\n\n## Page: /a\none\n', '> ```\n## Page: /a\none\n', '- <!-- x\n## Page: /a\none\n', '- - -\n## Page: /a\none\n', 'x - y\n  ## Page: /a\none\n'])
-    assert.deepEqual(cutSpec(s, '05')?.pages.map((x) => x.path), ['/a'], s);
-  const s = '<!-- one line -->\n## Page: /a\none <!-- not a block\n   ## Accessibility\nbig buttons\n  ## Page: /b\ntwo\n<!--\n## Not a heading\n-->\nstill two\n    ## code\n', [shared, a, b] = cutSpec(s, '05')!.files.map((f) => f.text) as [string, string, string];
-  assert.match(shared, /big buttons/, 'a rule for all pages');
-  assert.doesNotMatch(a, /big buttons/);
-  assert.match(b, /still two\n {4}## code/);
-  assert.equal(joinCut(cutSpec(s, '05')!.files), s);
-});
-
-test('ui pages: only the summary of a plan of this phase says that the build has begun; a plan names the files of its own phase', () => {
-  const { pd } = proj(), here = path.basename(pd);
-  write(`${pd}/05-UI-SPEC.md`, SPEC_PAGES);
-  write(`${pd}/05-01-PLAN.md`, 'x\n');
-  write(`${pd}/05-99-SUMMARY.md`, '');
-  assert.equal(uiPagesProblem(pd, '05')?.kind, 'cut', 'a summary of no plan');
-  write(`${pd}/04-01-PLAN.md`, 'x\n');
-  write(`${pd}/04-01-SUMMARY.md`, '');
-  assert.equal(uiPagesProblem(pd, '05')?.kind, 'cut', 'a plan of another phase');
-  for (const f of cutSpec(SPEC_PAGES, '05')!.files) write(`${pd}/05-ui/${f.name}`, f.text);
-  for (const x of ['.planning/phases/05-typo/05-ui/page-groups.md', '.planning/phases/05-typo/./05-ui/page-groups.md', '.planning/phases/05-typo//05-ui/page-groups.md', `.planning/phases/${here}/../05-typo/05-ui/page-groups.md`, '05-ui/x/../page-gone.md', '05-ui/sub/page-groups.md']) {
-    write(`${pd}/05-01-PLAN.md`, `@${x}\n`);
-    const p = uiPagesProblem(pd, '05');
-    assert.equal(p?.kind, 'plan', x);
-    assert.ok(p.why.includes(`05-01-PLAN.md names ${x}`), p.why);
+test('ui pages: a spec with something doubtful in it is not cut, and the reason is one line with its place', () => {
+  const page = '## Page: /a\none\n';
+  for (const [why, s, line] of [
+    ['a page in a comment', `<!-- an example:\n## Page: /demo\n-->\n${page}`, 2],
+    ['a page in a fence', `${page}\`\`\`md\n## Page: /demo\n\`\`\`\n`, 4],
+    ['a page in a list', `${page}- ## Page: /demo\n`, 3],
+    ['a page in a list, under it', `${page}- one\n\n  ## Page: /demo\n`, 5],
+    ['a page in a quote', `${page}> ## Page: /demo\n`, 3],
+    ['a page in the words of a line', `${page}write \`## Page: /demo\` there\n`, 3],
+    ['a page with no path', `${page}## Page: settings\n`, 3],
+    ['a fence that a list item opens', `${page}- \`\`\`md\n  x\n  \`\`\`\n`, 3],
+    ['a fence of a list that ends with it', `${page}  \`\`\`\n# Appendix\n  \`\`\`\n`, 4],
+    ['a fence that ends with other spaces', `${page}\`\`\`\n    \`\`\`\n\`\`\`\n`, 4],
+    ['a heading with spaces before it', `${page}   ## Accessibility\nbig buttons\n`, 3],
+    ['the same after a line of stars', `## Page: /stock\nx\n\n* * *\n\n  ## Accessibility\nAlways trap focus.\n\n${page}`, 6],
+    ['a heading in a comment', `${page}one <!-- x\n## Accessibility\n-->\n`, 4],
+    ['a heading that is a line under a text', `${page}Accessibility\n---\nbig buttons\n`, 4],
+    ['git\'s marks', `${page}<<<<<<< a\none\n=======\ntwo\n>>>>>>> b\n`, 5],
+    ['a fence that is never closed', `${page}\`\`\`\nx\n`, 0],
+    ['a comment that is never closed', `${page}<!-- x\n`, 0],
+    ['no UTF-8', `${page}\uFFFD\n`, 0],
+  ] as [string, string, number][]) {
+    const said = cutSpec(s, '05');
+    assert.ok(typeof said === 'string', why);
+    assert.doesNotMatch(said, /no "## Page: \/path" heading|\n/, why);
+    if (line > 0) assert.match(said, new RegExp(`^line ${line}:`), why);
   }
-  write(`${pd}/05-01-PLAN.md`, `@.planning/phases/${here}/05-ui/page-groups.md, 05-ui/shared.md and ./05-ui/${ROOMS}. @.planning/phases/${here}/.//05-ui/../05-ui/shared.md, 05-ui/page-*.md\n`);
-  assert.equal(uiPagesProblem(pd, '05'), null);
+  // no doubt: the front matter, a fence at any depth that ends as it began, one-line comments, arrows, rules between two parts
+  const s = `---\nphase: 5\n---\n<!-- one line -->\n${page}- do:\n    \`\`\`sh\n    # a comment\n    \`\`\`\na --> b\n\n---\n\n| a |\n|---|\n\n## Page: /b\ntwo\n<!-- some\nmore -->\n#5 is no heading\n`;
+  assert.deepEqual(cutOf(s).pages.map((x) => x.path), ['/a', '/b']);
+  assert.equal(joinCut(cutOf(s).files), s);
+});
+
+test('ui pages: two pages that would have one file name: no cut', () => {
+  // the names hold a part of a hash: look for two paths that meet
+  const seen = new Map<string, string>();
+  for (let i = 0; ; i++) {
+    const p = `/${[...i.toString(2).padStart(17, '0')].map((x) => (x === '0' ? 'a-' : 'a_')).join('')}a`, n = cutOf(`## Page: ${p}\n`).files[1]!.name, was = seen.get(n);
+    seen.set(n, p);
+    if (was === undefined) continue;
+    const said = cutSpec(`## Page: ${was}\n## Page: ${p}\n`, '05');
+    assert.ok(typeof said === 'string' && said.includes(was) && said.includes(p));
+    break;
+  }
 });
 
 test('ui pages: a part that a person changed is told from a cut', () => {
-  const text = cutSpec(SPEC_PAGES, '05')!.files[1]!.text;
+  const text = cutOf(SPEC_PAGES).files[1]!.text;
   assert.equal(isCut(text), true);
   assert.equal(isCut(text.replace(/\n/g, '\r\n')), true, 'a CRLF checkout is no change');
   assert.equal(isCut(text + 'mine\n'), false);
   assert.equal(isCut('# mine\n'), false);
 });
 
-test('ui pages: which files a plan names, and what stops the build', () => {
-  const { pd } = proj();
-  assert.equal(uiPageRefs('## Color\n', '05', ['/a']), null, 'no heading: the whole spec, as before');
-  assert.deepEqual(uiPageRefs(SPEC_PAGES, '05', ['/rooms/:id', '/new']), { files: ['05-ui/shared.md', `05-ui/${ROOMS}`], missing: ['/new'] });
-  assert.equal(uiPagesProblem(pd, '05'), null, 'no spec');
+test('ui pages: when the files are cut again, and which lines of a plan name one that is not there', () => {
+  const { pd } = proj(), here = path.basename(pd), at = `@.planning/phases/${here}/05-ui`, kind = (): string => uiPagesProblem(pd, '05')?.kind ?? '';
+  const cut = (s: string): void => { for (const f of cutOf(s).files) write(`${pd}/05-ui/${f.name}`, f.text); };
+  assert.deepEqual(pageFiles(cutOf(SPEC_PAGES), []), ['shared.md']);
+  assert.deepEqual(pageFiles(cutOf(SPEC_PAGES), ['/rooms/:id/', '/groups']), ['shared.md', ROOMS, 'page-groups.md']);
+  assert.equal(pageFiles(cutOf(SPEC_PAGES), ['/groups', '/new']), null, 'a page with no heading: only the whole will do');
+  assert.equal(kind(), '', 'no spec');
   write(`${pd}/05-UI-SPEC.md`, '## Color\n');
+  assert.equal(kind(), '', 'no page heading: nothing changes');
   write(`${pd}/05-LAYOUT.md`, 'pages: /groups, /new\n');
-  write(`${pd}/05-01-PLAN.md`, 'read 05-ui/page-gone.md\n');
-  assert.equal(uiPagesProblem(pd, '05'), null, 'no page heading: nothing changes');
   write(`${pd}/05-UI-SPEC.md`, SPEC_PAGES);
-  let x = uiPagesProblem(pd, '05')!;
-  assert.equal(x.kind, 'heading');
-  assert.match(x.why, /05-LAYOUT\.md names \/new .*no "## Page: \/new" heading/);
-  write(`${pd}/05-LAYOUT.md`, 'pages: /groups, /rooms/:id/\n');
-  x = uiPagesProblem(pd, '05')!;
-  assert.equal(x.kind, 'cut');
-  assert.match(x.why, /shared\.md, page-groups\.md, page-rooms-id\.[0-9a-f]{6}\.md/);
-  for (const f of cutSpec(SPEC_PAGES, '05')!.files) write(`${pd}/05-ui/${f.name}`, f.text);
-  x = uiPagesProblem(pd, '05')!;
-  assert.equal(x.kind, 'plan');
-  assert.match(x.why, /05-01-PLAN\.md names 05-ui\/page-gone\.md/);
-  write(`${pd}/05-01-PLAN.md`, '@.planning/phases/05-x/05-ui/shared.md and 05-ui/page-groups.md.\n');
-  assert.equal(uiPagesProblem(pd, '05'), null);
+  assert.equal(kind(), 'cut', 'before the plan: they are there for it');
+  assert.match(uiPagesProblem(pd, '05')!.why, /shared\.md, page-groups\.md, page-rooms-id/);
+  cut(SPEC_PAGES);
+  write(`${pd}/05-ui/page-groups.mine.md`, 'words\n');
+  assert.equal(kind(), '', 'a page of the layout with no heading stops nothing; the kept words are no page file');
+  rmSync(`${pd}/05-ui`, { recursive: true });
+  write(`${pd}/05-01-PLAN.md`, `@.planning/phases/${here}/05-UI-SPEC.md\n`);
+  assert.equal(kind(), '', 'a plan that reads the whole spec, as one from before this');
+  write(`${pd}/05-01-PLAN.md`, 'look at 05-ui/page-groups.md\n');
+  assert.equal(kind(), 'cut', 'who reads them gets new ones, however the plan says it');
+  cut(SPEC_PAGES);
+  write(`${pd}/05-01-PLAN.md`, `${at}/shared.md\n${at}/page-groups.md\nnot 05-ui/page-gone.md, nor /x/05-ui/page-old.md\n`);
+  assert.equal(kind(), '', 'words are no line of code');
+  for (const x of [`${at}/page-gone.md`, '@.planning/phases/05-typo/05-ui/page-groups.md', `${at}/../05-ui/page-groups.md`]) {
+    write(`${pd}/05-01-PLAN.md`, `${at}/shared.md\n${x}\n`);
+    assert.equal(kind(), 'plan', x);
+    assert.ok(uiPagesProblem(pd, '05')!.why.includes(x.slice(1)));
+  }
+  // the build: a plan that ran reads nothing any more, one that is left does
+  write(`${pd}/05-99-SUMMARY.md`, '');
+  write(`${pd}/04-01-PLAN.md`, 'x\n');
+  write(`${pd}/04-01-SUMMARY.md`, '');
+  assert.equal(kind(), 'plan', 'a summary of no plan, a plan of another phase');
+  write(`${pd}/05-UI-SPEC.md`, `${SPEC_PAGES}\nmore`);
+  assert.equal(kind(), 'cut');
   write(`${pd}/05-01-SUMMARY.md`, '');
-  write(`${pd}/05-UI-SPEC.md`, SPEC_PAGES + '\nmore');
-  assert.equal(uiPagesProblem(pd, '05'), null, 'the build has begun');
+  assert.equal(kind(), '');
+  write(`${pd}/05-02-PLAN.md`, `${at}/shared.md\n`);
+  assert.equal(kind(), 'cut', 'old files before the next plan is built');
+  // the spec is not cut any more: its files go, and the plan that reads them is told
+  write(`${pd}/05-UI-SPEC.md`, `${SPEC_PAGES}\n  ## x\n`);
+  assert.equal(kind(), 'cut');
+  rmSync(`${pd}/05-ui`, { recursive: true });
+  assert.equal(kind(), 'plan');
+  // a folder with letters of its own
+  const pd2 = path.join(path.dirname(pd), '05-überblick');
+  write(`${pd2}/05-UI-SPEC.md`, SPEC_PAGES);
+  for (const f of cutOf(SPEC_PAGES).files) write(`${pd2}/05-ui/${f.name}`, f.text);
+  write(`${pd2}/05-01-PLAN.md`, '@.planning/phases/05-überblick/05-ui/page-groups.md\n');
+  assert.equal(uiPagesProblem(pd2, '05'), null);
 });

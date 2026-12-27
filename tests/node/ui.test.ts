@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import path from 'node:path';
 import { test } from 'node:test';
 import { uiCodeState } from '../../src/ui.ts';
-import { cutSpec, uiPagesProblem } from '../../src/ui-pages.ts';
+import { cutSpec } from '../../src/ui-pages.ts';
 import {
   PKG, WIN, add, baseEnv, fileHas, fileHasnt, files, fmv, freePort, gitHashObject, gitHashText, gitOk, gitOut, gsdt,
   has, hasnt, initRepo, is, linkProgram, lf, mkWork, mkexec, ok, pathWith, read, run, startServer, w,
@@ -788,7 +788,7 @@ test('gsdt-bootstrap-repo: --no-ui and the instructions', () => {
 
 test.after(() => { server?.stop(); });
 
-test('gsdt-ui pages: writes over a file only as a cut or a commit holds it; a merge conflict has a way out', () => {
+test('gsdt-ui pages: the words of a person, or of a merge, are kept beside the new cut', () => {
   const D = path.join(W, 'pages-merge');
   initRepo(ENV, D);
   const pd = path.join(D, '.planning', 'phases', '05-shop'), dir = path.join(pd, '05-ui'), spec = path.join(pd, '05-UI-SPEC.md'), a = path.join(dir, 'page-a.md'), b = path.join(dir, 'page-b.md');
@@ -797,19 +797,29 @@ test('gsdt-ui pages: writes over a file only as a cut or a commit holds it; a me
   const commit = (m: string): void => { git(D, 'add', '-A'); git(D, 'commit', '-qm', m); };
   const text = (x: string): string => `# s\n## Page: /a\none\n## Page: /b\n${x}\n`;
   const say = (x: string): void => { w(spec, text(x)); is(`cut ${x}`, pages().status, 0); commit(x); };
-  /** nothing is written; the words name the file */
-  const kept = (why: string, file: string, put: string): string => {
-    w(file, put);
-    const before = [a, b, path.join(dir, 'shared.md')].map(read), r = pages();
-    is(`${why} → exit 1`, r.status, 1);
-    has(`${why}: named`, r.out + r.err, `05-ui/${path.basename(file)}`);
-    is(`${why}: nothing written`, [a, b, path.join(dir, 'shared.md')].map(read).join('\0'), before.join('\0'));
-    return r.out + r.err;
-  };
+  const mine = (): string[] => readdirSync(dir).filter((f) => f.includes('.mine')).sort();
   say('two');
-  const whole = read(b);
-  hasnt('marks that no merge made', kept('marks that no merge made', b, `${whole}<<<<<<< Keep the red badge\n=======\n>>>>>>> Hide it for refunds\n`), 'checkout');
-  w(b, whole);
+  const whole = read(b), put = (x: string): string => { w(b, x); return x; };
+  const marks = put(`${whole}<<<<<<< Keep the red badge\n=======\n>>>>>>> Hide it for refunds\n`);
+  let r = pages();
+  is('changed by hand, not committed → exit 0', r.status, 0);
+  has('…one warning', r.out, '⚠');
+  has('…that names both', r.out, '05-ui/page-b.mine.md');
+  is('…the page is the spec again', read(b), whole);
+  is('…and the words are kept', read(path.join(dir, 'page-b.mine.md')), marks);
+  put(marks);
+  has('the same words again: named', pages().out, '05-ui/page-b.mine.md');
+  is('…kept once', mine().join(), 'page-b.mine.md');
+  const other = put(`${whole}other words\n`);
+  commit('by hand');
+  has('other words, also committed ones, never take the place of the first', pages().out, '05-ui/page-b.mine-2.md');
+  is('…the first', read(path.join(dir, 'page-b.mine.md')), marks);
+  is('…the second', read(path.join(dir, 'page-b.mine-2.md')), other);
+  has('they are no page files: nothing more to do', pages().out, 'as the spec says');
+  fileHasnt('…and shared.md does not list them', path.join(dir, 'shared.md'), 'mine');
+  is('…nor does the flow name them', gsdt(ENV, 'gsdt-flow-next', ['5', '--json'], { cwd: D }).out.includes('.mine'), false);
+  for (const f of mine()) rmSync(path.join(dir, f));
+  commit('clean');
 
   git(D, 'branch', 'mine');
   git(D, 'checkout', '-qb', 'other');
@@ -819,68 +829,36 @@ test('gsdt-ui pages: writes over a file only as a cut or a commit holds it; a me
   say('ours');
   run(ENV, 'git', ['merge', 'other'], { cwd: D });
   fileHas('a conflict in the copy', b, '<<<<<<<<<<');
-  const conflict = read(b);
+  const half = put(read(b).replace(/={10}\n/, 'my own resolution\n==========\n'));
+  is('the spec in conflict is not cut', cutSpec(read(spec), '05') instanceof Object, false);
   w(spec, text('both'));
-  for (const [why, put] of [
-    ['as git left it', conflict],
-    ['resolved by hand', conflict.replace(/<{10}[\s\S]*>{10} .*\n/, 'my own resolution\n')],
-    ['half resolved, from words that are there', conflict.replace(/={10}\n/, 'ours\ntheirs\n==========\n')],
-  ] as const) {
-    const said = kept(why, b, put);
-    ok(`${why}: the way out`, /git checkout --ours -- [^\n]*\.planning\/phases\/05-shop\/05-ui\/page-b\.md {3}and gsdt-ui pages 5 again/.test(said));
-    has(`${why}: the spec first`, said, '05-UI-SPEC.md');
-  }
-  for (const f of files(dir)) if (/^<{7}/m.test(read(path.join(dir, f)))) git(D, 'checkout', '--ours', '--', `.planning/phases/05-shop/05-ui/${f}`);
-  is('the way out works', pages().status, 0);
-  fileHas('…the page says what the spec says', b, 'both');
+  r = pages();
+  is('a conflict → exit 0', r.status, 0);
+  fileHas('…cut from the spec', b, 'both');
+  is('…what stood there is kept', read(path.join(dir, 'page-b.mine.md')), half);
+  for (const f of mine()) rmSync(path.join(dir, f));
   commit('merged');
   has('…and it is done', pages().out, 'as the spec says');
 
-  // a file changed by hand and committed on this side, in a conflict: the same way
-  git(D, 'checkout', '-qb', 'third');
-  say('third');
-  git(D, 'checkout', '-q', 'mine');
-  w(b, `${read(b)}my note\n`);
-  commit('note');
-  run(ENV, 'git', ['merge', 'third'], { cwd: D });
-  w(spec, text('all'));
-  for (const f of files(dir)) if (/^<{7}/m.test(read(path.join(dir, f)))) git(D, 'checkout', '--ours', '--', `.planning/phases/05-shop/05-ui/${f}`);
-  fileHas('ours holds a note', b, 'my note');
-  const r1 = pages();
-  is('…committed as it stands → exit 0', r1.status, 0);
-  has('…with a word', r1.out + r1.err, '⚠');
-  commit('merged again');
-
+  // a page that goes away with the words of a person in it, and a spec that is not cut any more
   w(a, `${read(a)}my note\n`);
-  commit('note');
-  rmSync(b);
-  mkdirSync(b);
-  w(spec, read(spec).replace('one', 'ONE'));
-  const before = read(path.join(dir, 'shared.md')), r = pages();
-  is('a folder where a page file goes → exit 1', r.status, 1);
-  has('…named', r.out + r.err, '05-ui/page-b.md');
-  fileHas('…and nothing is written', a, 'my note');
-  is('…at all', read(path.join(dir, 'shared.md')), before);
-});
+  w(path.join(dir, 'notes.md'), 'mine\n');
+  w(spec, '# s\n## Page: /b\nboth\n');
+  is('a page gone → exit 0', pages().status, 0);
+  ok('…its file goes', !existsSync(a));
+  fileHas('…the note stays', path.join(dir, 'page-a.mine.md'), 'my note');
+  w(spec, '# s\n## Page: /b\nboth\n  ## Color\n');
+  r = pages();
+  is('not cut any more → exit 0', r.status, 0);
+  has('…with the reason', r.out, 'line 4');
+  is('…no page file is left to be read', readdirSync(dir).sort().join(), 'notes.md,page-a.mine.md');
 
-test('gsdt-ui pages: two pages that would have one file name stop it', () => {
-  // the names hold a part of a hash: look for two paths that meet
-  const seen = new Map<string, string>();
-  let two: string[] = [];
-  for (let i = 0; two.length === 0; i++) {
-    const p = `/${[...i.toString(2).padStart(17, '0')].map((x) => (x === '0' ? 'a-' : 'a_')).join('')}a`, n = cutSpec(`## Page: ${p}\n`, '05')!.files[1]!.name;
-    if (seen.has(n)) two = [seen.get(n)!, p];
-    seen.set(n, p);
-  }
-  const D = path.join(W, 'pages-twins');
-  initRepo(ENV, D);
-  const pd = path.join(D, '.planning', 'phases', '05-shop');
-  w(path.join(pd, '05-UI-SPEC.md'), two.map((p) => `## Page: ${p}\nx\n`).join(''));
-  const r = g('gsdt-ui', ['pages', '5'], D);
-  is('exit 1', r.status, 1);
-  for (const p of two) has('names both', r.out + r.err, p);
-  ok('nothing written', !existsSync(path.join(pd, '05-ui')));
-  is('the build waits', uiPagesProblem(pd, '05')?.kind, 'cut');
+  w(spec, text('two'));
+  mkdirSync(b);
+  r = pages();
+  is('a folder where a page file goes → exit 1', r.status, 1);
+  has('…named', r.out, '05-ui/page-b.md');
+  ok('…and nothing is written', !existsSync(a));
 });
 
 test('gsdt-ui pages: one file for each page of the UI-SPEC', () => {
@@ -907,21 +885,6 @@ test('gsdt-ui pages: one file for each page of the UI-SPEC', () => {
   has('another spec: cut again', pages().out, '✔');
   fileHas('…the new words', path.join(dir, 'page-a.md'), 'ONE');
   commit('recut');
-
-  w(path.join(dir, 'page-b.md'), `${read(path.join(dir, 'page-b.md'))}my note\n`);
-  w(spec, read(spec).replace('ONE', 'once more'));
-  r = pages();
-  is('a change by hand that is not committed → exit 1', r.status, 1);
-  has('…named', r.out + r.err, '05-ui/page-b.md');
-  fileHas('…kept', path.join(dir, 'page-b.md'), 'my note');
-  fileHas('…and nothing else is written', path.join(dir, 'page-a.md'), 'ONE');
-  commit('note');
-  r = pages();
-  is('the same, committed → exit 0', r.status, 0);
-  has('…with a word', r.out + r.err, '⚠');
-  has('…that names the file', r.out + r.err, '05-ui/page-b.md');
-  fileHasnt('…written over', path.join(dir, 'page-b.md'), 'my note');
-  commit('over');
 
   w(path.join(dir, 'notes.md'), 'mine\n');
   w(spec, '# s\n## Page: /a\none\n## Color\nred\n');

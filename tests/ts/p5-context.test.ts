@@ -230,6 +230,9 @@ const strays = (names: string[], own = ''): string[] => strayFiles(names, own).m
 test('the files a big phase and a no to a screen bring are on the list', () => {
   assert.deepEqual(strayFiles(['09-PLAN-LEDGER.md', '09-UI-NO.md', '09-GROUPS.md', '09-UI-LOOK-ok.md']), []);
 });
+test('the page files of a UI-SPEC, and the words of a person that are kept beside them, are on the list', () => {
+  assert.deepEqual(strayFiles(['09-ui/shared.md', '09-ui/page-a.md', '02.1-ui/page-a-b.3fa9c1.md', '09-ui/page-a.mine.md', '09-ui/page-a.mine-2.md']), []);
+});
 test('strayFiles: every file the steps write is on the list, padded, decimal and plan numbers too', () => {
   const kinds = PHASE_FILES.map((f) => f.kind);
   assert.equal(new Set(kinds).size, kinds.length, 'each kind once');

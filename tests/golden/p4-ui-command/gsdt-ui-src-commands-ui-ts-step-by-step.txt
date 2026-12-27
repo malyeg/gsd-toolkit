@@ -26,7 +26,8 @@ Usage:
                                 changed UI-SPEC asks again)
   gsdt-ui pages [<N>]            a <P>-UI-SPEC.md with "## Page: /path" headings: cut
                                 it, word for word, into <P>-ui/shared.md and one file
-                                for each page (again after each change of the spec)
+                                for each page (again after each change of the spec);
+                                with a doubt in the spec: no cut, and the reason
   gsdt-ui check [<N>]            open every LAYOUT pages: entry at 375, 768 and
                                 1440 px, measure it, take the pictures, then
                                 walk every job under ## Tasks step by step;
@@ -161,7 +162,8 @@ Usage:
                                 changed UI-SPEC asks again)
   gsdt-ui pages [<N>]            a <P>-UI-SPEC.md with "## Page: /path" headings: cut
                                 it, word for word, into <P>-ui/shared.md and one file
-                                for each page (again after each change of the spec)
+                                for each page (again after each change of the spec);
+                                with a doubt in the spec: no cut, and the reason
   gsdt-ui check [<N>]            open every LAYOUT pages: entry at 375, 768 and
                                 1440 px, measure it, take the pictures, then
                                 walk every job under ## Tasks step by step;
@@ -298,7 +300,8 @@ Usage:
                                 changed UI-SPEC asks again)
   gsdt-ui pages [<N>]            a <P>-UI-SPEC.md with "## Page: /path" headings: cut
                                 it, word for word, into <P>-ui/shared.md and one file
-                                for each page (again after each change of the spec)
+                                for each page (again after each change of the spec);
+                                with a doubt in the spec: no cut, and the reason
   gsdt-ui check [<N>]            open every LAYOUT pages: entry at 375, 768 and
                                 1440 px, measure it, take the pictures, then
                                 walk every job under ## Tasks step by step;
@@ -435,7 +438,8 @@ Usage:
                                 changed UI-SPEC asks again)
   gsdt-ui pages [<N>]            a <P>-UI-SPEC.md with "## Page: /path" headings: cut
                                 it, word for word, into <P>-ui/shared.md and one file
-                                for each page (again after each change of the spec)
+                                for each page (again after each change of the spec);
+                                with a doubt in the spec: no cut, and the reason
   gsdt-ui check [<N>]            open every LAYOUT pages: entry at 375, 768 and
                                 1440 px, measure it, take the pictures, then
                                 walk every job under ## Tasks step by step;
@@ -602,7 +606,8 @@ Usage:
                                 changed UI-SPEC asks again)
   gsdt-ui pages [<N>]            a <P>-UI-SPEC.md with "## Page: /path" headings: cut
                                 it, word for word, into <P>-ui/shared.md and one file
-                                for each page (again after each change of the spec)
+                                for each page (again after each change of the spec);
+                                with a doubt in the spec: no cut, and the reason
   gsdt-ui check [<N>]            open every LAYOUT pages: entry at 375, 768 and
                                 1440 px, measure it, take the pictures, then
                                 walk every job under ## Tasks step by step;

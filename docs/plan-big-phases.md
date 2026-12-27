@@ -209,8 +209,8 @@ One read gives about 100 KB at most, so a bigger spec can only be searched.
   layout first needs its own heading, `## Page: /path`. All else is shared.
 - Code writes `<P>-ui/shared.md` and one file for each page, word for word, with
   the line numbers of the spec. No page headings: no cut, as today.
-- All parts together must equal the spec. A page of the layout with no heading,
-  or a plan that names a missing page file, stops before the build.
+- All parts together must equal the spec. Something in it that can be read in two
+  ways: no cut. A plan that names a missing page file goes back to the planner.
 - Line 1 holds the hash of the spec. Another hash: cut again, no AI.
 - A builder reads `shared.md` and its pages, and only those after a squeeze.
 - What it can miss: a rule for all pages that sits under one page. `shared.md`
@@ -225,45 +225,43 @@ One read gives about 100 KB at most, so a bigger spec can only be searched.
 - A worktree's compact point is lower than the project's. Only `gsdt-start` writes
   it there today. `--fix` may write the new one.
 
-**As built** (`src/ui-pages.ts`, `gsdt-ui pages <N>`, the `ui-pages` step):
-- `## Page: /path` (a title may follow the path) starts a page; the next `#` or `##` heading of another kind ends it. Up to three spaces
-  may stand before a heading, as in Markdown. A heading in a code fence, a comment, a list item or a quote is text. What is open in a list item or
-  a quote ends with it, also as in Markdown.
+**As built** (`src/ui-pages.ts`, `gsdt-ui pages <N>`, the `ui-pages` step). Three rounds of review found new faults wherever code told a page from
+free text, or read Markdown. So code does neither now: in doubt the whole spec is read.
+- `## Page: /path` at the very start of a line (a title may follow the path) starts a page; the next `#` or `##` heading of another kind ends it.
+- **A doubt: no cut.** `gsdt-ui pages` says the line and the reason, and the spec is read whole. A doubt is: `## Page:` anywhere else (a list, a quote,
+  a code block, a comment, the words of a line); a `#` or `##` heading with spaces before it, or in a comment; a line of `=` or `-` right under a text
+  (Markdown makes a heading of it); a code block that starts after other words, ends with other spaces than it began with, or holds a heading
+  at the start of a line when its own marks have spaces before them; a code block or a comment that is never closed; two pages with one file name.
 - `/a` and `/a/` are one page; two headings of one page go into one file. The file name comes from the path of its page alone, so another page never
   renames it: `/a/b` is `page-a-b.md`, `/` is `page-home.md`. A path with anything but a-z, 0-9 and `/`, one over 60 letters, and `/home` get a dot and
-  a part of their hash: `/a-b` is `page-a-b.590bb8.md`. Two that meet all the same: the command stops and names both.
-- Line 1 of a file holds the hash of the spec and of the file's own text, so a cut is told from a file that a person changed. A file is written over
-  only when it is exactly as a cut wrote it, or committed as it stands (then with a ⚠ line before the first write). All else, a merge conflict and a
-  folder in the place of a file too: nothing at all is written. An untouched copy of a page that is gone is removed.
-- The step `ui-pages` stands after `ui-phase`, so the files are there before the yes and before the planner. A plan that names a missing page file
-  is held later, after the review and the replan, so that they can mend it. `uiPagesProblem` is the one answer; the guard
-  asks it only with `flow = strict`. A path in a plan is made plain first (`./`, `../`, `//`), and
-  the folder before `<P>-ui/`, if it names one, is the one of this phase. After the SUMMARY of a plan of this phase nothing stops; `execute` says when the files are older than the spec.
-- `gsdt-doctor`, the finish and the merge driver need nothing: they read files of the phase folder, not folders. When two sides cut the files
-  again, each file is in conflict (line 1 differs). `gsdt-ui pages` guesses nothing about it. It says the way out: solve the spec, then
-  `git checkout --ours -- <files>`, then `gsdt-ui pages <N>`.
+  a part of their hash: `/a-b` is `page-a-b.590bb8.md`.
+- `shared.md` ends with the list of all pages and their files. The parts without that list are the spec, byte for byte, else there is no cut.
+- Line 1 of a file holds the hash of the spec and of the file's own text, so a cut is told from a file that a person or a merge changed. **A cut never
+  refuses for that.** The new file takes its place, and what stood there is kept beside it: `page-a.mine.md`, then `page-a.mine-2.md`, each text once,
+  with one ⚠ line. After a merge of two sides that both cut, each page file is in conflict (line 1 differs), so each leaves such a file. A page that
+  is gone, and all page files of a spec that is not cut any more, go away; changed ones are kept the same way.
+- **Page files alone never stop a phase.** The step `ui-pages` is a command that `--auto` runs and goes on from: before the yes to the screens, and
+  whenever a plan that is not built yet reads page files that are not as the spec says, also between two plans of a build. With `flow = strict` the
+  guard holds the build only then, with the command in its words. A phase whose plans read no page file is never asked.
+- A plan that reads a page file which is not there goes back to the planner (`step=replan`) before the build. Only whole lines
+  `@.planning/phases/<folder>/<P>-ui/…` count, the ones `gsdt-plan` writes. After the first summary it is a note of `execute`: read the whole spec.
+- A page of the layout with no heading stops nothing: a plan that changes it names the whole spec.
 - Line ends are no change: a spec that git gives CRLF needs no new cut.
-- Tried on 12 different saved UI-SPECs of the made-up project (22 to 37 KB): as they are, no output changes. With page headings put in by a script on
-  copies, the parts add up to the spec each time. None has two real pages, so shared plus one page is nearly the whole spec there: the gain was not measured.
+- 12 saved UI-SPECs of the made-up project (22 to 37 KB) have nothing doubtful in them, and no page heading, so nothing changes there.
 
-**The planner** (`gsdt-plan`; `uiCutOf` and `uiReads` in `src/planner.ts`):
-- Each plan names in its `<context>`, and in `read_first`, `<P>-ui/shared.md` and the files of its pages, in place of the whole spec.
-- Its pages are the ones its screen entries in `hard` name; with those of each `UI#n` and walk it proves, and those that any text of the plan
-  speaks of: its tasks, the agreed screens it changes, its risks and threats. The longest address wins: `/stock?tab=sale` is the page of that very
-  address, or else `/stock`. A `/` that stands alone is the first page. A page too
-  many costs some words, a page too few costs a rule.
-- **Not sure: the whole spec.** So it is when a name of a screen entry has no page in it (a popup), when the plan proves a point of the screens, changes
-  an agreed screen or a file such as `.css` or `.tsx` and names no screen, and when a page has no heading. The planner is told to write the page into each name.
-- **A plan that changes no page names `shared.md`.** Until now every plan named the whole spec, also one with no screen. The rules for all
-  pages stay, and the file ends with the list of the pages.
+**The planner** (`gsdt-plan`; `withPages`, `uiCutOf` and `uiReads` in `src/planner.ts`):
+- Only when the spec is cut, the form has a field `pages` for each plan: the pages it changes. The form of a small replan (`plan_changes`) and the
+  groups have it too. A spec that is not cut: every ask, form, plan and hash is the same, byte for byte.
+- Code checks two things, and sends the planner back: a page that does not exist, and a page of the layout that no plan names (in groups: no
+  plan of its group).
+- Code writes the lines: `shared.md`, the files of these pages, and "a page that is not listed here: read its file first".
+- **An empty field.** The plan gets `shared.md` alone when its data say that it touches no screen: it proves no point and no walk of the screens, has
+  no hard cases of a screen and changes no agreed one. Else, and when no point of the screens has an id, it names the whole spec.
 - In groups the planner of a group reads `shared.md` and the pages of its group; the whole spec stands under "look up when needed".
 - **The whole spec is still read** by the planner of a phase in one run, the one who splits a phase, and all readers, also at a replan. They
   look for what the plan misses, and a rule for all pages that stands under one page can only be found there.
-- Page files missing or old: `gsdt-plan` stops before Claude is asked and names `gsdt-ui pages <N>`. A plan that names a page file that is gone (the page got
-  another path): `gsdt-plan <N> --replan` takes it up at the step `ui-pages`; before, it would have refused.
-- What it cannot see: a plan that names one page and quietly changes a part that another page uses too. `shared.md` lists the other pages.
-- A spec with no page heading: every ask, every file and the hash that keeps a plan are the same, byte for byte (compared with the version before).
-- In a made-up phase of three pages (a spec of 1,804 words) a builder reads 769 words of it, 1,035 fewer. With a real spec: not measured.
+- What it cannot see: a plan that leaves a page out of `pages` and changes it all the same. The builder then has the line above and the list.
+- In a made-up phase of three pages (a spec of 1,804 words) a builder reads less than 60 % of it. With a real spec: not measured.
 
 ## Size guards
 
@@ -576,7 +574,7 @@ from $8.32 for a small phase), plus reviews. The build is not priced yet.
 ## Later: the foreman
 
 - **The step `ui-pages` (needed before this is released).** `decide` in `src/foreman.ts` does not know it and stops the run ("not one the foreman does
-  yet"). It comes before the build: add it to `EARLY`, or let the foreman run `gsdt-ui pages <N>` and commit `<P>-ui/` itself (code only, no AI). A new
+  yet"). It comes before the build: it is only a command, also between two plans of a build: add it to `EARLY`, or let the foreman run `gsdt-ui pages <N>` and commit `<P>-ui/` itself (code only, no AI). A new
   spec of a foreman phase has page headings, and its `ui-phase` job should make the files; a later change of the spec (a `ui-agree` job writes into it)
   makes them old.
 

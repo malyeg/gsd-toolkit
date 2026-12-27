@@ -63,7 +63,7 @@ function nothingLost(raw: string, main: string, side: string): boolean {
   return said(uiLookAll(raw)) === said([...uiLookAll(side), ...uiLookAll(main)]);
 }
 
-/** a copy that code made (this side file, a page file of the UI-SPEC) is written over only when git holds it as it is */
+/** git holds the file as it is: only then may a text take its place */
 export function held(file: string): boolean {
   const dir = path.dirname(file), name = path.basename(file);
   if (git(dir, ['ls-files', '--error-unmatch', '--', name]).status !== 0) return false;

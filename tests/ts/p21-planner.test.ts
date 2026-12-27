@@ -12,8 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, uiCutOf, groupsAhead, phaseItemsOn, reviewParts, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
-import { cutSpec } from '../../src/ui-pages.ts';
+import { CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, uiCutOf, withPages, groupsAhead, phaseItemsOn, reviewParts, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { checkGroups, groupLimits, groupOfFinding, groupsFrom, groupsOfNo, openId, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { exampleCoverage } from '../../src/domain.ts';
@@ -1437,10 +1436,10 @@ function threePages(o: { cut?: boolean } = {}): World {
   sh(w.wt, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'three pages']);
   return w;
 }
-/** the plan of page k; `names` = its screen entry */
+/** the plan of page k; `names` = its screen entry, and its pages when they are paths */
 const pagePlan = (k: number, names: string[] = [PAGES3[k - 1]!], o: Any = {}): Any => {
   const x = `page${k}`, by = k === 1 ? 'test_price_page' : `test_${x}`;
-  return plan({ id: String(k), title: `Page ${k}`, depends_on: [], ...(k === 1 ? {} : { links: [{ from: `app/${x}.py`, to: 'app/prices.py', via: 'price()' }] }), tasks: [k === 1
+  return plan({ id: String(k), title: `Page ${k}`, pages: names.filter((x) => x.startsWith('/')), depends_on: [], ...(k === 1 ? {} : { links: [{ from: `app/${x}.py`, to: 'app/prices.py', via: 'price()' }] }), tasks: [k === 1
     ? uiTask({ proves: [...task().proves, proof({ ids: ['UI#1', 'T1'] })], hard: [screen({ names }), stored()], ...o })
     : task({ id: `${k}.1`, name: `Build ${x}`, files: [{ path: `app/${x}.py`, change: 'create', what: x }, { path: `tests/test_${x}.py`, change: 'create', what: 'its states' }], test_first: `${by} fails: ${x}() does not exist yet`, action: `Add ${x}() to app/${x}.py. It shows the rows of the list and the words of the agreement when there are none.`, creates: [`${x}()`],
       proves: [{ ids: ['DISC-01', ...(k < 4 ? [`UI#${k}`] : [])], by, start: 'no row yet, the clerk is signed in', expect: `"Nothing on ${x} yet" shows` }], hard: names.length > 0 ? [screen({ names, cases: HARD.screen.map((c) => ({ case: c, by, why: '' })) })] : [], checks: [{ command: `python -m pytest tests/test_${x}.py`, fails_when: 'non-zero exit' }], done: [`${x}() shows its rows`], ...o })] });
@@ -1456,63 +1455,70 @@ test('gsdt-plan: each builder gets the shared part of the UI-SPEC and its own pa
   const text = (k: number): string => readFileSync(path.join(w.pd, `02-0${k}-PLAN.md`), 'utf8');
   assert.deepEqual([1, 2, 3, 4].map((k) => uiGiven(text(k))), [['02-ui/shared.md', '02-ui/page-prices.md'], ['02-ui/shared.md', '02-ui/page-stock.md'], ['02-ui/shared.md', '02-ui/page-sales.md'], ['02-UI-SPEC.md']]);
   for (const f of given(text(2)).filter((x) => x.startsWith('02-ui/'))) assert.equal(existsSync(path.join(w.pd, f)), true, f);
-  assert.match(text(2), /UI#n is a line at the top of this file, from the 02-ui\/ files above/);
+  assert.match(text(2), /<context>[\s\S]*A page that is not listed here: read its file first[\s\S]*<\/context>/);
+  assert.doesNotMatch(text(4), /not listed here/);
   assert.match(text(4), /@\.planning\/phases\/02-discounts\/02-UI-SPEC\.md/);
   const n = (f: string): number => wordCount(readFileSync(path.join(w.pd, f), 'utf8')), whole = n('02-UI-SPEC.md'), part = n('02-ui/shared.md') + n('02-ui/page-stock.md');
   assert.ok(part < whole * 0.6, `${part} of ${whole} words`);
   // who looks for what is missing sees all of it, and the planner of the whole phase too
   for (const c of r.calls) { assert.match(c.stdin, /02-UI-SPEC\.md/); assert.doesNotMatch(c.stdin, /02-ui\/shared/); }
-  assert.match(r.calls[0].stdin, /names the path of its page/);
+  assert.match(r.calls[0].stdin, /`pages` of each plan: the pages it changes, by these exact paths: \/prices, \/stock, \/sales/);
+  assert.ok('pages' in JSON.parse(r.calls[0].argv[r.calls[0].argv.indexOf('--json-schema') + 1]).properties.plans.items.properties);
 });
 
-test('renderPlans: which page files a plan names, and when only the whole UI-SPEC is sure', () => {
-  const layout = `pages: ${PAGES3.join(' ')} /new\n\n## Tasks\n\n### T1: See the new price\nstart: /prices\n\n### T2: Count the stock\nstart: /stock\n`;
-  const all = phaseItems({ n: '2', roadmap: ROADMAP, requirements: REQS, spec: SPEC, context: CONTEXT, layout, ui: `${SPEC3}\n## All pages\n\n| State | What the clerk sees |\n|---|---|\n| Offline | A grey bar |\n` });
-  const cut = uiCutOf({ text: `${SPEC3}\n## All pages\n\n| State | What the clerk sees |\n|---|---|\n| Offline | A grey bar |\n`, P: '02', dir: '.planning/phases/02-discounts', pages: [...PAGES3, '/new'], layout, items: all });
-  assert.deepEqual([...cut!.of].filter(([, x]) => x.length > 0), [['UI#1', ['/prices']], ['UI#2', ['/stock']], ['UI#3', ['/sales']], ['T1', ['/prices']], ['T2', ['/stock']]]);
-  const text = (t: Any, o: Any = {}, ui: Any = cut): string => renderPlans(arrange(good({ plans: [plan({ tasks: [task(t)] })], ...o })).data, all, { ...META, context: [...META.context, '.planning/phases/02-discounts/02-UI-SPEC.md'], ui }).get('02-01-PLAN.md')!;
-  for (const [why, t, want, o] of [
-    ['no screen at all: the rules for all pages', {}, ['shared']],
-    ['its page', { hard: [screen()] }, ['shared', 'prices']],
-    ['a popup that says its pages', { hard: [screen({ names: ['the export popup on /prices and /stock'] })] }, ['shared', 'prices', 'stock']],
-    ['it proves a point of another page', { hard: [screen()], proves: [...task().proves, proof({ ids: ['UI#2'] })] }, ['shared', 'prices', 'stock']],
-    ['it proves a walk over another page', { hard: [screen()], proves: [...task().proves, proof({ ids: ['T2'] })] }, ['shared', 'prices', 'stock']],
-    ['its words speak of another page', { hard: [screen()], action: `${task().action} The link goes to /sales.` }, ['shared', 'prices', 'sales']],
-    ['a query and a fragment', { hard: [screen()], action: `${task().action} It opens /stock?tab=sale and /sales#new.` }, ['shared', 'prices', 'stock', 'sales']],
-    ['a change of the agreed screens on another page', { hard: [screen()] }, ['shared', 'prices', 'stock'], { screen_changes: [change({ was: 'The badge on /stock is grey' })] }],
-    ['a risk it handles on another page', { hard: [screen()] }, ['shared', 'prices', 'stock'], { risks: [{ ...(good().risks as Any)[0], finding: 'the list on /stock shows it too', task: '1.1', dismissed: '' }] }],
-    ['a screen with no page', { hard: [screen({ names: ['the export popup'] })] }, null],
-    ['one of two names has no page', { hard: [screen({ names: ['/prices', 'the export popup'] })] }, null],
-    ['a name that only looks like a page', { hard: [screen({ names: ['/prices-old'] })] }, null],
-    ['a page of the layout with no heading', { hard: [screen({ names: ['/new'] })] }, null],
-    ['it proves a point of the screens and names no screen', { proves: [...task().proves, proof({ ids: ['UI#4'] })] }, null],
-    ['it changes a style and names no screen', { files: [{ path: 'app/table.css', change: 'create', what: 'x' }] }, null],
-    ['it departs from the agreed screens and names no screen', {}, null, { screen_changes: [change()] }],
+test('renderPlans: the pages a plan gives are the files it names; in doubt the whole UI-SPEC', () => {
+  const layout = `pages: ${PAGES3.join(' ')} /new\n\n## Tasks\n\n### T1: See the new price\nstart: /prices\n`;
+  const all = phaseItems({ n: '2', roadmap: ROADMAP, requirements: REQS, spec: SPEC, context: CONTEXT, layout, ui: SPEC3 }), spec = '.planning/phases/02-discounts/02-UI-SPEC.md';
+  const uiOf = (items: Item[]): Any => uiCutOf({ text: SPEC3, P: '02', dir: '.planning/phases/02-discounts', pages: [...PAGES3, '/new'], items });
+  const ui = uiOf(all), text = (p: Any, o: Any = {}, u: Any = ui): string => renderPlans(arrange(good({ plans: [plan(p)], ...o })).data, all, { ...META, context: [...META.context, spec], ui: u }).get('02-01-PLAN.md')!;
+  const does = (t: Any, pages: string[] = []): Any => ({ pages, tasks: [task(t)] });
+  for (const [why, p, want, o] of [
+    ['no page and no point of a screen: the rules for all pages', does({}), ['shared']],
+    ['its page', does({ hard: [screen()] }, ['/prices']), ['shared', 'prices']],
+    ['only the field counts, not the words', does({ hard: [screen({ names: ['<ExportDialog /> on /stock', 'Search popup (Ctrl+/)'] })], action: `${task().action} The link goes to /sales.` }, ['/prices']), ['shared', 'prices']],
+    ['two pages, one written with a slash at its end', does({}, ['/stock/', '/prices']), ['shared', 'stock', 'prices']],
+    ['a page of the layout with no heading', does({}, ['/prices', '/new']), null],
+    ['no page, and it proves a point of the screens', does({ proves: [...task().proves, proof({ ids: ['UI#2'] })] }), null],
+    ['no page, and it proves a walk', does({ proves: [...task().proves, proof({ ids: ['T1'] })] }), null],
+    ['no page, and it has the hard cases of a screen', does({ hard: [screen({ names: ['the export popup'] })] }), null],
+    ['no page, and it departs from the agreed screens', does({}), null, { screen_changes: [change()] }],
+    ['the field is not there', { tasks: [task()] }, null],
   ] as [string, Any, string[] | null, Any?][]) {
-    const got = uiGiven(text(t, o));
-    assert.deepEqual(got, want === null ? ['02-UI-SPEC.md'] : want.map((x) => `02-ui/${x === 'shared' ? x : `page-${x}`}.md`), why);
+    assert.deepEqual(uiGiven(text(p, o)), want === null ? ['02-UI-SPEC.md'] : want.map((x) => `02-ui/${x === 'shared' ? x : `page-${x}`}.md`), why);
   }
-  // the first page of all, and a walk that starts at a query
-  const homeSpec = '# s\n## Page: /\nhome\n## Page: /stock\nstock\n', walks = '### T1: Open it\nstart: /\n\n### T2: Count\nstart: /stock?tab=sale\n';
-  const home = uiCutOf({ text: homeSpec, P: '02', dir: '.planning/phases/02-discounts', pages: ['/', '/stock'], layout: walks, items: all });
-  assert.deepEqual([home!.of.get('T1'), home!.of.get('T2')], [['/'], ['/stock']]);
-  for (const x of ['/', 'the popup on /']) assert.deepEqual(uiGiven(text({ hard: [screen({ names: [x] })] }, {}, home)), ['02-ui/shared.md', '02-ui/page-home.md'], x);
-  assert.deepEqual(uiGiven(text({ hard: [screen({ names: ['/stock'] })], action: `${task().action} A row shows yes/no, <b>x</b>, app/stock.` }, {}, home)), ['02-ui/shared.md', '02-ui/page-stock.md'], 'a slash in a word is no page');
-  for (const was of ['The badge on / is grey', 'The badge on /.', 'http://localhost:3000/?x=1 shows it', '**/** has no badge']) assert.deepEqual(uiGiven(text({ hard: [screen({ names: ['/stock'] })] }, { screen_changes: [change({ was })] }, home)), ['02-ui/shared.md', '02-ui/page-home.md', '02-ui/page-stock.md'], was);
-  // a page whose own address has a query or a fragment: that one, and the address without it only when there is none
-  const tabs = ['/prices', '/stock', '/stock?tab=sale', '/stock#sale'], tabSpec = tabs.map((x) => `## Page: ${x}\nx\n`).join('');
-  const tab = uiCutOf({ text: tabSpec, P: '02', dir: '.planning/phases/02-discounts', pages: tabs, layout: '### T1: Open it\nstart: /stock?tab=sale\n\n### T2: Count\nstart: /stock?tab=new\n', items: all })!;
-  assert.deepEqual([tab.of.get('T1'), tab.of.get('T2')], [['/stock?tab=sale'], ['/stock']]);
-  const file = (x: string): string => `02-ui/${cutSpec(tabSpec, '02')!.pages.find((g) => g.path === x)!.name}`;
-  for (const [says, want] of [['/stock?tab=sale', '/stock?tab=sale'], ['/stock#sale.', '/stock#sale'], ['/stock?tab=new', '/stock'], ['(/stock)', '/stock'], ['/prices→/stock', '/stock'], ['Is it /stock?', '/stock'], ['[/stock]', '/stock'], ['**/stock/**', '/stock'], ['`/stock`:', '/stock']] as const)
-    assert.deepEqual(uiGiven(text({ hard: [screen()], action: `${task().action} It opens ${says} now.` }, {}, tab)), ['02-ui/shared.md', '02-ui/page-prices.md', file(want)], says);
-  for (const says of ['/stock/12', '/stock-old', '/stock.json', '/stocké', '/stock/:id', 'app/stock', './stock', '</stock>']) assert.deepEqual(uiGiven(text({ hard: [screen()], action: `${task().action} It opens ${says} now.` })), ['02-ui/shared.md', '02-ui/page-prices.md'], says);
-  // the same in read_first, and nothing at all for a spec with no page heading
-  const spec = '.planning/phases/02-discounts/02-UI-SPEC.md', first = (x: string): string => /<read_first>(.*)<\/read_first>/.exec(x)![1]!;
-  assert.doesNotMatch(first(text({ hard: [screen()], read_first: [spec] })), /UI-SPEC/);
-  assert.match(first(text({ hard: [screen()], read_first: [spec] })), /02-ui\/shared\.md, [^,]*02-ui\/page-prices\.md/);
-  assert.match(first(text({ hard: [screen({ names: ['the popup'] })], read_first: [spec] })), /02-UI-SPEC\.md/);
-  assert.equal(uiCutOf({ text: UISPEC, P: '02', dir: 'x', pages: ['/prices'], layout: '', items: all }), null);
+  assert.deepEqual(uiGiven(text(does({}), {}, uiOf(all.filter((i) => i.kind !== 'screen')))), ['02-UI-SPEC.md'], 'no point of a screen has an id: nothing can tell');
+  // the same in read_first, and nothing at all for a spec that is not cut
+  const first = (x: string): string => /<read_first>(.*)<\/read_first>/.exec(x)![1]!;
+  assert.match(first(text(does({ read_first: [spec] }, ['/prices']))), /02-ui\/shared\.md, [^,]*02-ui\/page-prices\.md/);
+  assert.doesNotMatch(first(text(does({ read_first: [spec] }, ['/prices']))), /UI-SPEC/);
+  for (const t of [UISPEC, `${SPEC3}\n  ## Color\n`]) assert.equal(uiCutOf({ text: t, P: '02', dir: 'x', pages: ['/prices'], items: all }), null);
+});
+
+test('checkPlan: a page that is not there, and a page of the layout that no plan names, go back to the planner; only when the spec is cut', () => {
+  const said = (pages: string[] | undefined, o: Any = {}): string => checkPlan(arrange(uiGood({ plans: [plan({ tasks: [uiTask()], ...(pages === undefined ? {} : { pages }) })] })).data, uiCtx({ cut: ['/prices', '/stock'], ...o })).filter((x) => /pages/.test(x)).join('\n');
+  assert.equal(said(['/prices']), '');
+  assert.equal(said(['/prices/', '/stock']), '');
+  assert.match(said(['/prices', '/price']), /plan 01: pages names \/price, .*\/prices, \/stock/);
+  assert.match(said([]), /page \/prices of the layout is in the `pages` of no plan/);
+  assert.match(said(undefined), /page \/prices of the layout is in the `pages` of no plan/);
+  assert.equal(said(['/price'], { cut: undefined }), '');
+  // a group changes the page too: another group's plan does not stand for it
+  assert.match(said([], { group: { nr: 2, others: new Set(['02']), owner: new Map(), pages: ['/prices'] } }), /of no plan of this group/);
+});
+
+test('the pages of a plan are asked only when the spec is cut, in the form of a small replan too', () => {
+  const o = pagePlan(1);
+  assert.equal(JSON.stringify(PLAN_SCHEMA).includes('"pages"') || JSON.stringify(CHANGE_SCHEMA).includes('"pages"'), false);
+  for (const s of [PLAN_SCHEMA, CHANGE_SCHEMA]) {
+    const p = withPages(s) as Any;
+    for (const k of ['plans', ...(s === CHANGE_SCHEMA ? ['plan_changes'] : [])]) assert.ok(p.properties[k].items.required.includes('pages'), k);
+  }
+  const a = arrange(good({ plans: [o] })).data, b = arrange(mergePlan(a, rev({ plan_changes: [{ id: '1', title: '', objective: '', truths: [], links: [], pages: ['/stock', '/prices'] }] }))).data;
+  assert.deepEqual(b.plans[0]!.pages, ['/stock', '/prices']);
+  assert.match(changedText(a, b), /pages/);
+  assert.equal(samePlan(a, b), false);
+  assert.deepEqual(arrange(mergePlan(a, rev({ plan_changes: [{ id: '1', title: 'New', objective: '', truths: [], links: [], pages: [] }] }))).data.plans[0]!.pages, ['/prices'], '[] = as it was');
+  assert.equal('pages' in arrange(good()).data.plans[0]!, false);
 });
 
 test('gsdt-plan in groups: the planner of a group reads the shared part and its pages, its readers the whole spec', () => {
@@ -1535,12 +1541,12 @@ test('gsdt-plan: page files that are missing or old stop it before Claude is ask
   const no = w.run(['2'], []);
   assert.notEqual(no.rc, 0);
   assert.equal(no.calls.length, 0);
-  assert.match(no.err, /02-ui\/ are missing or older than 02-UI-SPEC\.md[\s\S]*gsdt-ui pages 2/);
+  assert.match(no.err, /step=ui-pages/);
   const v = threePages();
   write(path.join(v.pd, '02-UI-SPEC.md'), SPEC3.replace('Eight pixels', 'Four pixels'));
   const old = v.run(['2'], []);
   assert.equal(old.calls.length, 0);
-  assert.match(old.err, /gsdt-ui pages 2/);
+  assert.match(old.err, /step=ui-pages/);
 });
 
 test('gsdt-plan --replan: a plan that names a page file that is gone is mended by it, also when no review asks', () => {
@@ -1554,8 +1560,8 @@ test('gsdt-plan --replan: a plan that names a page file that is gone is mended b
   for (const f of ['02-UI-SPEC.md', '02-LAYOUT.md']) write(path.join(w.pd, f), readFileSync(path.join(w.pd, f), 'utf8').replaceAll('/sales', '/sold'));
   for (const x of [['pages', '2'], ['agree', '2', '--by', 'the owner: yes']]) sh(w.wt, 'node', [path.join(PKG, 'src/launch.mjs'), 'ui', ...x]);
   save('2030-01-03T00:00:00Z');
-  assert.match(w.flow(), /^step=ui-pages$/m);
-  assert.match(w.flow(), /02-03-PLAN\.md names \.planning\/phases\/02-discounts\/02-ui\/page-sales\.md,/);
+  assert.match(w.flow(), /^step=replan$/m);
+  assert.match(w.flow(), /02-03-PLAN\.md reads \.planning\/phases\/02-discounts\/02-ui\/page-sales\.md,/);
   const r = w.run(['2', '--replan'], [{ out: good({ plans: [pagePlan(1), pagePlan(2), pagePlan(3, ['/sold'])], answers }) }], { GIT_COMMITTER_DATE: '2030-01-04T00:00:00Z' });
   assert.equal(r.rc, 0, r.err + r.out);
   assert.deepEqual(uiGiven(readFileSync(path.join(w.pd, '02-03-PLAN.md'), 'utf8')), ['02-ui/shared.md', '02-ui/page-sold.md']);

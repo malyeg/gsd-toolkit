@@ -15,7 +15,7 @@ import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
 import { GROUPS_SUFFIX, groupsFrom, plannedGroups } from './plan-groups.ts';
 import { normalizePath } from './spawn.ts';
-import { cutSpec, uiPageRefs } from './ui-pages.ts';
+import { cutSpec, pageFiles, pageKey } from './ui-pages.ts';
 
 // ── the plan as data ────────────────────────────────────────────────────────
 
@@ -31,6 +31,8 @@ export type PlanTask = {
 export type OnePlan = {
   id: string; title: string; objective: string; depends_on: string[]; truths: string[];
   links: { from: string; to: string; via: string }[]; tasks: PlanTask[]; wave: number;
+  /** the pages it changes: asked only when the UI-SPEC is cut into page files */
+  pages?: string[];
 };
 export type Risk = { id: string; kind: string; finding: string; where: string; task: string; dismissed: string };
 export type Threat = { boundary: string; category: string; component: string; severity: string; mitigation: string; task: string; accepted: string };
@@ -41,7 +43,7 @@ export type ScreenChange = { task: string; was: string; now: string };
 /** a small change of one task: words of its long texts, entries of its lists (by their name), what goes away */
 export type TaskChange = Omit<PlanTask, 'id' | 'name' | 'test_first' | 'action'> & { task: string; edits: { field: string; old: string; new: string }[]; drop: { field: string; name: string }[] };
 /** a change of the frame of a plan; '' or [] = as it was */
-export type FrameChange = Pick<OnePlan, 'id' | 'title' | 'objective' | 'truths' | 'links'>;
+export type FrameChange = Pick<OnePlan, 'id' | 'title' | 'objective' | 'truths' | 'links' | 'pages'>;
 export type PlanData = {
   plans: OnePlan[]; risks: Risk[]; threats: Threat[]; new_packages: NewPackage[]; assumptions: string[]; out_of_scope: string[];
   answers: Answer[]; screen_changes?: ScreenChange[];
@@ -154,6 +156,16 @@ export const CHANGE_SCHEMA = obj({
   drop_plans: { ...list(S), description: 'only when you revise: ids of plans that go away; else []' },
   drop_tasks: { ...list(S), description: 'only when you revise: ids of tasks that go away; else []' },
 });
+
+/** The same form for a phase whose UI-SPEC is cut into page files: each plan says its pages. */
+export function withPages(schema: object): object {
+  const s = structuredClone(schema) as { properties: Record<string, { items: { properties: Record<string, unknown>; required: string[] } }> };
+  for (const x of [s.properties.plans, s.properties.plan_changes]) if (x !== undefined) {
+    x.items.properties.pages = { ...list(S), description: 'the pages of the UI-SPEC this plan changes, by their exact paths; its builder gets the rules for all pages and only these; [] = it changes no screen (in plan_changes: as it was)' };
+    x.items.required.push('pages');
+  }
+  return s;
+}
 
 /**
  * The readers of a finished plan, one job each, in their own fresh sessions. The form makes each write its
@@ -466,6 +478,7 @@ function normal(d0: unknown): PlanData {
       done: arr(t, 'done', `${a}.`, text).map(flat), by_hand: arr(t, 'by_hand', `${a}.`, text).map(flat),
     };
   };
+  const pages = (o: Record<string, unknown>, at: string): { pages?: string[] } => (o.pages === undefined ? {} : { pages: [...new Set(arr(o, 'pages', at, text).map(pageKey))] });
   const d = rec(d0, 'the answer');
   const out: PlanData = {
     plans: arr(d, 'plans', '', (v, at) => {
@@ -476,6 +489,7 @@ function normal(d0: unknown): PlanData {
         links: arr(p, 'links', `${at}.`, (x, a) => { const l = rec(x, a); return { from: str(l, 'from').trim(), to: str(l, 'to').trim(), via: flat(str(l, 'via')) }; }),
         wave: 0,
         tasks: arr(p, 'tasks', `${at}.`, task),
+        ...pages(p, `${at}.`),
       };
     }),
     risks: arr(d, 'risks', '', (v, at) => { const r = rec(v, at); return { id: str(r, 'id').trim(), kind: str(r, 'kind'), finding: flat(str(r, 'finding')), where: flat(str(r, 'where')), task: tid(str(r, 'task')), dismissed: flat(str(r, 'dismissed')) }; }),
@@ -494,7 +508,7 @@ function normal(d0: unknown): PlanData {
   });
   if (d.plan_changes !== undefined) out.plan_changes = arr(d, 'plan_changes', '', (v, at) => {
     const c = rec(v, at);
-    return { id: pid(str(c, 'id')), title: flat(str(c, 'title')), objective: str(c, 'objective').trim(), truths: arr(c, 'truths', `${at}.`, text).map(flat), links: arr(c, 'links', `${at}.`, (x, a) => { const l = rec(x, a); return { from: str(l, 'from').trim(), to: str(l, 'to').trim(), via: flat(str(l, 'via')) }; }) };
+    return { ...pages(c, `${at}.`), id: pid(str(c, 'id')), title: flat(str(c, 'title')), objective: str(c, 'objective').trim(), truths: arr(c, 'truths', `${at}.`, text).map(flat), links: arr(c, 'links', `${at}.`, (x, a) => { const l = rec(x, a); return { from: str(l, 'from').trim(), to: str(l, 'to').trim(), via: flat(str(l, 'via')) }; }) };
   });
   if (d.drop_plans !== undefined) out.drop_plans = arr(d, 'drop_plans', '', text).map(pid);
   if (d.drop_tasks !== undefined) out.drop_tasks = arr(d, 'drop_tasks', '', text).map(tid);
@@ -632,7 +646,7 @@ export function mergePlan(prev: PlanData, rev0: PlanData, small = false): PlanDa
   for (const c of rev.plan_changes ?? []) {
     const i = plans.findIndex((p) => p.id === c.id), p = plans[i];
     if (p === undefined) shape.push(`plan_changes: there is no plan ${c.id}`);
-    else plans[i] = { ...p, title: c.title || p.title, objective: c.objective || p.objective, truths: whole(p.truths, c.truths), links: whole(p.links, c.links) };
+    else plans[i] = { ...p, title: c.title || p.title, objective: c.objective || p.objective, truths: whole(p.truths, c.truths), links: whole(p.links, c.links), ...((c.pages ?? []).length > 0 ? { pages: c.pages } : {}) };
   }
   const out: PlanData = {
     plans,
@@ -828,6 +842,8 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   items: Item[]; tdd: boolean; security: boolean;
   /** the pages of the LAYOUT: each needs its hard cases */
   pages: string[];
+  /** the UI-SPEC is cut into page files: the pages a plan may name */
+  cut?: string[];
   /** the ids of the findings this answer must answer */
   ask: string[];
   /** the plan the findings were about: a finding that is real must change it */
@@ -876,50 +892,25 @@ function namesPage(name: string, page: string): boolean {
   const p = page.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(^|[\\s"'\`(])${p === '' ? '/' : `${p}/?`}($|[\\s"'\`),;:]|\\.(\\s|$))`).test(name);
 }
-/** The pages this text speaks of. The longest address wins: `/stock?tab=sale` is the page of that very address, or else `/stock`.
- *  A "/" that stands alone is the first page: a page too many costs some words, a page too few costs a rule. */
-function pagesIn(text: string, pages: string[]): string[] {
-  const key = (x: string): string => x.replace(/(?<=.)\/+$/, ''), one = pages.map(key).sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + (x === '/' ? '' : '\\/?'));
-  const said = new Set([...text.replace(/https?:\/\/[^/\s"'`)]+/g, ' ').matchAll(new RegExp(`(?<![\\p{L}\\p{N}_./<-])(${one.join('|')})(?![\\p{L}\\p{N}_/%~@$=+-]|[.:[{*][\\p{L}\\p{N}_])`, 'gu'))].map((m) => key(m[1]!)));
-  return pages.filter((g) => said.has(key(g)));
-}
-/** every text in it, however deep */
-const textsIn = (x: unknown): string[] => (typeof x === 'string' ? [x] : x !== null && typeof x === 'object' ? Object.values(x).flatMap(textsIn) : []);
 
-/**
- * A UI-SPEC with page headings, cut into page files (src/ui-pages.ts), for who says what a builder reads.
- * `spec` = the path of the whole; `of` = the pages that a point or a walk of the agreement (`UI#2`, `T1`) belongs to.
- */
-export type UiCut = { spec: string; pages: string[]; of: Map<string, string[]>; /** the shared file and those of the pages; null = one has no heading, so only the whole will do */ files: (pages: string[]) => string[] | null };
-export function uiCutOf(o: { text: string; P: string; /** the phase folder, as the plans name it */ dir: string; /** the pages: of the LAYOUT */ pages: string[]; layout: string; items: Item[] }): UiCut | null {
+/** A UI-SPEC that is cut into page files (src/ui-pages.ts). `spec` = the path of the whole; `ids` = the points and walks of the screens, [] = no point has an id. */
+export type UiCut = { spec: string; pages: string[]; ids: string[]; /** null = one of them has no file, so only the whole will do */ files: (pages: string[]) => string[] | null };
+export function uiCutOf(o: { text: string; P: string; /** the phase folder, as the plans name it */ dir: string; /** the pages of the LAYOUT */ pages: string[]; items: Item[] }): UiCut | null {
   const cut = cutSpec(o.text, o.P);
-  if (cut === null) return null;
-  const pages = [...new Set([...o.pages, ...cut.pages.map((x) => x.path)])];
-  const points = cut.pages.map((x) => ({ path: x.path, texts: phaseItems({ n: '', roadmap: '', requirements: '', spec: '', context: '', layout: '', ui: cut.files.find((f) => f.name === x.name)?.text ?? '' }).map((i) => i.text) }));
-  const walks = new Map(lf(o.layout).split(/^(?=#{1,3}\s)/m).map((t) => [/^###\s+(T\d+)\s*:/.exec(t)?.[1] ?? '', t] as const));
+  if (typeof cut === 'string') return null;
   return {
-    spec: `${o.dir}/${o.P}-UI-SPEC.md`, pages,
-    of: new Map(o.items.map((i) => [i.id, i.kind === 'screen' ? points.filter((x) => x.texts.includes(i.text)).map((x) => x.path) : i.kind === 'walk' ? pagesIn(walks.get(i.id) ?? '', pages) : []])),
-    files: (ps) => { const r = uiPageRefs(o.text, o.P, ps); return r === null || r.missing.length > 0 ? null : r.files.map((f) => `${o.dir}/${f}`); },
+    spec: `${o.dir}/${o.P}-UI-SPEC.md`, pages: [...new Set([...o.pages, ...cut.pages.map((x) => x.path)].map(pageKey))],
+    ids: o.items.some((i) => i.kind === 'screen') ? o.items.filter((i) => i.kind === 'screen' || i.kind === 'walk').map((i) => i.id) : [],
+    files: (ps) => pageFiles(cut, ps)?.map((f) => `${o.dir}/${o.P}-ui/${f}`) ?? null,
   };
 }
-/** files that are a screen, or the look of one */
-const LOOKS = /\.(tsx|jsx|vue|svelte|astro|html?|css|s[ac]ss|less|ejs|hbs|erb|twig|jinja2?|j2|cshtml|razor|blade\.php|dart|swift|xaml|storyboard)$/i;
-/**
- * What the builder of this plan reads of a UI-SPEC that is cut into pages: the shared part and its pages; null = the whole.
- * Its pages are the ones its screen entries in `hard` name, with those of the points and walks it proves and those that any text
- * of it speaks of, its screen changes, risks and threats too. A screen it changes and no page can be told for it: the whole, for too much text is better than a rule nobody saw.
- */
-function uiReads(d: PlanData, p: OnePlan, items: Item[], ui: UiCut): string[] | null {
-  const names = p.tasks.flatMap((t) => t.hard.filter((h) => h.kind === 'screen').flatMap((h) => h.names));
-  if (names.some((x) => pagesIn(x, ui.pages).length === 0)) return null;
-  const proven = items.filter((i) => p.tasks.some((t) => t.proves.some((q) => q.ids.includes(i.id))));
-  const shows = proven.some((i) => i.kind === 'screen' || i.kind === 'walk') || (d.screen_changes ?? []).some((x) => planOf(d, x.task) === p.id) || p.tasks.some((t) => t.files.some((f) => LOOKS.test(f.path) && !TESTS.test(f.path)));
-  if (names.length === 0 && shows) return null;
-  const its = <T extends { task: string }>(xs: T[]): T[] => xs.filter((x) => x.task !== '' && planOf(d, x.task) === p.id);
-  const words = textsIn([p, its(d.screen_changes ?? []), its(d.risks), its(d.threats), proven.map((i) => i.text)]);
-  const own = new Set([...pagesIn(words.join('\n'), ui.pages), ...proven.flatMap((i) => ui.of.get(i.id) ?? [])]);
-  return ui.files(ui.pages.filter((g) => own.has(g)));
+/** What the builder of this plan reads of it: the shared part and the pages the planner gave; null = the whole. A plan with no page gets
+ *  the shared part alone only when its data say that it touches no screen. */
+function uiReads(d: PlanData, p: OnePlan, ui: UiCut): string[] | null {
+  if (p.pages === undefined) return null;
+  if (p.pages.length > 0) return ui.files(p.pages);
+  const screen = p.tasks.some((t) => t.hard.some((h) => h.kind === 'screen') || t.proves.some((q) => q.ids.some((id) => ui.ids.includes(id)))) || (d.screen_changes ?? []).some((x) => planOf(d, x.task) === p.id);
+  return screen || ui.ids.length === 0 ? null : ui.files([]);
 }
 /** All that a finding about this task could change. */
 const print = (d: PlanData, id: string): string => JSON.stringify([d.plans.flatMap((p) => p.tasks).find((t) => t.id === id) ?? null, d.risks.filter((r) => r.task === id), d.threats.filter((t) => t.task === id)]);
@@ -1000,6 +991,7 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     if (p.objective === '') bad(`${at}: no objective`);
     if (p.truths.filter((t) => t !== '').length === 0) bad(`${at}: no truth: say what anyone can observe when it is done`);
     if (p.tasks.length === 0) bad(`${at}: no task`);
+    if (c.cut !== undefined) for (const x of p.pages ?? []) if (!c.cut.includes(x)) bad(`${at}: pages names ${x}, which is no page. The pages are ${c.cut.join(', ')}`);
     if (p.tasks.length > MAX.tasks) bad(`${at}: ${p.tasks.length} tasks: the most is ${MAX.tasks}; split the plan or join tasks`);
     for (const id of p.depends_on) if (!byId.has(id) || id === p.id) bad(`${at}: depends_on names ${id}, which is ${id === p.id ? 'itself' : 'no plan here'}`);
     if (needs(p).has(p.id)) bad(`${at}: depends_on goes round in a circle`);
@@ -1097,6 +1089,10 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
   for (const g of c.pages) if (!screens.some((s) => namesPage(s, g))) bad(`page ${g} of the layout is in no screen entry of hard: add it to the task that changes it (its path in names)`);
   const mine = own.flatMap((p) => p.tasks).flatMap((t) => t.hard.filter((h) => h.kind === 'screen').flatMap((h) => h.names));
   for (const x of g?.pages ?? []) if (screens.some((s) => namesPage(s, x)) && !mine.some((s) => namesPage(s, x))) bad(`page ${x} of the layout is in no screen entry of hard in this group: another group has one, but this group changes the page too`);
+  if (c.cut !== undefined) for (const x of c.pages) {
+    const here = g?.pages?.includes(x) === true;
+    if (!(here ? own : d.plans).some((p) => p.pages?.includes(pageKey(x)))) bad(`page ${x} of the layout is in the \`pages\` of no plan${here ? ' of this group' : ''}: add it to each plan that changes it`);
+  }
   if (screens.length === 0 && c.pages.length === 0 && c.items.some((i) => i.kind === 'screen')) bad('this phase has agreed screens, but no task has a screen entry in hard');
   for (const i of c.items) {
     if (i.kind === 'screen' && i.open) continue; // nobody agreed what is right: an assumption, not a promise
@@ -1277,13 +1273,13 @@ export function renderLedgerFile(d: PlanData, meta: RenderMeta, all = ledgerRoun
 }
 
 /** Where the text of each kind of id stands: the plan names the id only. */
-function whereIds(items: Item[], meta: RenderMeta, parts: boolean): string[] {
+function whereIds(items: Item[], meta: RenderMeta): string[] {
   const has = (...k: Item['kind'][]): boolean => items.some((i) => k.includes(i.kind));
   const nth = [['AC', 'criterion', 'Acceptance Criteria'], ['EDGE', 'edge', 'Edge Coverage'], ['NOT', 'must-not', 'Prohibitions']].filter(([a, k]) => items.some((i) => i.kind === k && i.id.startsWith(`${a}#`)));
   const out = [
     ...(nth.length > 0 ? [`${nth.map(([a, , t]) => `${a}#n is line n of ${t}`).join(', ')} in ${meta.P}-SPEC.md (dismissed lines do not count)`] : []),
     ...(items.some((i) => i.id.startsWith('SC#')) ? ['SC#n is success criterion n of the phase in ROADMAP.md'] : []),
-    ...(has('screen') ? [`UI#n is a line at the top of this file, from ${parts ? `the ${meta.P}-ui/ files above` : `${meta.P}-UI-SPEC.md`}`] : []),
+    ...(has('screen') ? [`UI#n is a line at the top of this file, from ${meta.P}-UI-SPEC.md`] : []),
     ...(has('requirement') ? ['a requirement by its name is in .planning/REQUIREMENTS.md'] : []),
     ...(has('example') ? [`EX-n is in ${meta.P}-SPEC.md, its values are asserted exactly`] : []),
     ...(has('walk') ? [`T1, T2, … are walks in ${meta.P}-LAYOUT.md`] : []),
@@ -1305,7 +1301,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     const ask = d.new_packages.filter((n) => planOf(d, n.task) === p.id && !agreed(n.name, meta.agreedPackages));
     const packages = d.new_packages.filter((n) => planOf(d, n.task) === p.id);
     const changes = (d.screen_changes ?? []).filter((x) => planOf(d, x.task) === p.id);
-    const ui = meta.ui ? uiReads(d, p, items, meta.ui) : null, reads = (f: string): string[] => (ui !== null && f === meta.ui?.spec ? ui : [f]);
+    const ui = meta.ui ? uiReads(d, p, meta.ui) : null, reads = (f: string): string[] => (ui !== null && f === meta.ui?.spec ? ui : [f]);
     const L: string[] = [];
     L.push('---', `phase: ${meta.dir}`, `plan: "${p.id}"`, 'type: execute', `wave: ${p.wave}`, `depends_on: [${p.depends_on.map((x) => `"${meta.P}-${x}"`).join(', ')}]`,
       `files_modified: [${kept.map((f) => yword(f.path)).join(', ')}]`, ...(deleted.length > 0 ? [`files_deleted: [${deleted.map((f) => yword(f.path)).join(', ')}]`] : []),
@@ -1323,7 +1319,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     for (const i of nots) L.push(`    - statement: ${yq(i.text)}`, `      status: ${i.open ? 'unresolved' : 'resolved'}`, `      verification: ${i.verification ?? 'test'}`);
     L.push('---', '', '<objective>', prose(p.objective), '</objective>', '');
     L.push('<execution_context>', `@${meta.core}/workflows/execute-plan.md`, `@${meta.core}/templates/summary.md`, ...(ask.length > 0 ? [`@${meta.core}/references/checkpoints.md`] : []), '</execution_context>', '');
-    L.push('<context>', ...meta.context.flatMap(reads).map((f) => `@${f}`), ...p.depends_on.map((x) => `@.planning/phases/${meta.dir}/${meta.P}-${x}-SUMMARY.md`), '</context>', '', '<tasks>', '');
+    L.push('<context>', ...meta.context.flatMap(reads).map((f) => `@${f}`), ...(ui === null ? [] : [`(${meta.P}-UI-SPEC.md is cut into pages: above are its rules for all pages and the pages of this plan. A page that is not listed here: read its file first; the end of shared.md names them all.)`]), ...p.depends_on.map((x) => `@.planning/phases/${meta.dir}/${meta.P}-${x}-SUMMARY.md`), '</context>', '', '<tasks>', '');
 
     const isTracer = (i: number): boolean => pi === 0 && i === 0 && (meta.group ?? 1) === 1;
     const hand = p.tasks.flatMap((t) => t.by_hand);
@@ -1353,7 +1349,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     // each proof gets an id: the hard cases point at it, and nothing about it is said twice
     const every = p.tasks.flatMap((t) => t.proves.map((q) => ({ q, task: no(t.id) }))).map((x, i) => ({ ...x, id: `P${i + 1}` }));
     // the ids last: what follows an example's id on a line is read as its outcome (exampleCoverage)
-    if (every.length > 0) L.push('## Every proof', '', ...whereIds(mine, meta, ui !== null), table(['Proof', 'Task', 'Test or check', 'Starts from', 'Must see', 'IDs'], every.map((x) => [x.id, x.task, x.q.by, x.q.start, x.q.expect, x.q.ids.join(', ') || '—'])), '');
+    if (every.length > 0) L.push('## Every proof', '', ...whereIds(mine, meta), table(['Proof', 'Task', 'Test or check', 'Starts from', 'Must see', 'IDs'], every.map((x) => [x.id, x.task, x.q.by, x.q.start, x.q.expect, x.q.ids.join(', ') || '—'])), '');
     const hard = p.tasks.flatMap((t) => t.hard);
     if (hard.length > 0) L.push('## Hard cases', '', ...hard.map((h) => {
       const said = new Map<string, string[]>();
@@ -1546,7 +1542,7 @@ export type PromptInput = {
   group?: string;
   n: string; title: string; roadmap: string; read: string[]; reference: string[]; items: Item[]; facts: string[];
   /** the pages of the layout */
-  pages?: string[]; /** the UI-SPEC is cut into page files */ cut?: boolean; /** the owner agreed the screens */ agreed?: boolean; files: string[]; testCmd: string; typecheck: string; proven: string[]; tdd: boolean;
+  pages?: string[]; /** the UI-SPEC is cut into page files: its pages */ cut?: string[]; /** the owner agreed the screens */ agreed?: boolean; files: string[]; testCmd: string; typecheck: string; proven: string[]; tdd: boolean;
   replan: { plans: string[]; reviews: string; /** the answers to earlier reviews, '' = none */ ledger?: string; findings: Finding[]; owner?: OwnerWord[]; /** the plan as data: only its changes are asked for; none: the whole plan is made again */ data?: PlanData | null } | null;
 };
 /**
@@ -1635,7 +1631,7 @@ How to plan:
 4. \`action\` leaves no choice open and is as short as that allows: names, signatures, values, exact words of messages, order, edge cases, what must stay as it is. Do not repeat the spec; point at its ids. At most ${MAX.action} characters: a longer one is refused, so split the task or say less.
 5. ${o.tdd ? 'Tests come first: `test_first` names the failing tests of the same task, in a test file that the task lists. The build goes on only when a named test of the project\'s test runner fails on an assertion; a load, import or compile error does not count (reach a missing name inside the test, or start with a stub), and neither does a script or browser check outside the runner. A task that only such a check, words or settings can prove: "none: <why>", with the check in `action` and `checks`. ' : ''}Prove behaviour at the cheapest level that really proves it; a screen or a request path needs one test through the real thing. Every proof says its \`start\` (open the fixture: does it really give that state?) and what it must see (\`expect\`), so that it fails when the thing is broken: choose start values that a wrong build (the rule left out, half done, or as before) would turn into something else. Say of an existing test only what its assertions show.
 6. \`checks\` are commands for this repo that you know to exist. Narrow ones per task; the last task also runs everything.${o.testCmd !== '' ? ` All tests: \`${o.testCmd}\`.` : ' No test command was found: name one, or make it part of the first task.'}${o.typecheck !== '' ? ` Types: \`${o.typecheck}\`.` : ''}${o.proven.length > 0 ? `\n   Commands that ran in earlier phases:\n${o.proven.map((x) => `   ${x}`).join('\n')}` : ''}
-7. \`hard\`: for each screen and each stored thing a task changes, answer every case. Screens: ${HARD.screen.join(', ')}. Writes: ${HARD.write.join(', ')}. Point at a proof by its \`by\`, or say why the case cannot happen here. One test may prove several cases; put cases together in it, and use the proofs you already have for the ids first.${(o.pages ?? []).length > 0 ? ` These pages each need a screen entry with this exact path in \`names\`: ${(o.pages ?? []).join(', ')}.` : ''}${o.cut === true ? ' The builder of a plan gets the shared part of the UI-SPEC and only the pages its plan names there. So each name of a screen entry names the path of its page, also for a popup or a shared part ("the delete popup on /prices"), and a part that stands on two pages names both. A name with no page: that builder has to read the whole UI-SPEC.' : ''}${o.agreed === true ? '\n8. The owner agreed the screens as UI-SPEC.md says them. Keep to them. Where the plan must depart from them, also because a finding or the owner says so, put it in screen_changes, one entry for each change, never only in the text: the owner is asked before anything is built.' : ''}
+7. \`hard\`: for each screen and each stored thing a task changes, answer every case. Screens: ${HARD.screen.join(', ')}. Writes: ${HARD.write.join(', ')}. Point at a proof by its \`by\`, or say why the case cannot happen here. One test may prove several cases; put cases together in it, and use the proofs you already have for the ids first.${(o.pages ?? []).length > 0 ? ` These pages each need a screen entry with this exact path in \`names\`: ${(o.pages ?? []).join(', ')}.` : ''}${o.cut !== undefined ? ` \`pages\` of each plan: the pages it changes, by these exact paths: ${o.cut.join(', ')}. The builder of a plan gets the rules of the UI-SPEC for all pages, and of the rest only these pages: name each page the plan changes a part of, also for a popup or a shared part.` : ''}${o.agreed === true ? '\n8. The owner agreed the screens as UI-SPEC.md says them. Keep to them. Where the plan must depart from them, also because a finding or the owner says so, put it in screen_changes, one entry for each change, never only in the text: the owner is asked before anything is built.' : ''}
 
 The files of the repo:
 ${fileList(o.files)}

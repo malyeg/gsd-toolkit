@@ -13,10 +13,10 @@ becomes its release notes.
 
 - **One file for each page of a big UI-SPEC.** A new UI-SPEC gets a heading `## Page: /path` for each page. `gsdt-ui pages <N>` then copies its lines,
   word for word and with their line numbers, into `<P>-ui/shared.md` and one file for each page. The spec stays the one to read and change; a file of
-  `<P>-ui/` is a copy. `gsdt-flow-next` has a step `ui-pages` for it: the files are missing or old, a page of the layout has no heading, or a plan names a
-  file that is not there. It comes only before the build. With `flow = strict` the guard holds `/gsd-execute-phase` for the same. A spec without such
-  headings, so every phase under way: nothing changes. `gsdt-foreman` does not know the step yet
-  and stops there.
+  `<P>-ui/` is a copy. A spec with something in it that can be read in two ways is not cut: the command says the line, and the spec is read whole.
+  `gsdt-flow-next` has a step `ui-pages` that cuts missing or old files again, no stop. Words that a person or a merge put into a page file are kept
+  beside the new one (`page-a.mine.md`). With `flow = strict` the guard holds `/gsd-execute-phase` while a plan would read old files. A spec without
+  such headings, so every phase under way: nothing changes. `gsdt-foreman` does not know the step yet and stops there.
 - **A big screen look gets smaller.** `<P>-UI-LOOK.md` has one line for each picture, width and rule. When it is over `planning_max_kib` (64 KB),
   `gsdt-ui look <N>`, run again after all lines have their answer, moves the `ok` lines word for word to `<P>-UI-LOOK-ok.md`. The open, bad and fixed
   lines stay, with the number and the hash of the moved ones. Every gate reads both files. If the second file is missing or was changed, the look is not
@@ -84,9 +84,9 @@ becomes its release notes.
   one for where they meet, and counts only with all of them. A replan asks only the groups it concerns; your no to a changed screen goes to each group
   that changes one. A smaller phase is planned as before.
 - **A plan names only the pages of the UI-SPEC that its builder needs**, when the spec has a heading for each page: `<P>-ui/shared.md` and the files of its
-  pages, in place of the whole spec. When a screen has no page that code can tell, the plan names the whole spec, as before. A plan that changes no
-  screen names the shared part. In groups, the planner of a group reads only its pages too; all who check the plan read the whole. Page files that are
-  missing or old stop `gsdt-plan` before Claude is asked. A spec without such headings: nothing changes.
+  pages, in place of the whole spec. The planner says for each plan which pages it changes; a page that is not there, or one of the layout in no plan, goes
+  back to it. A plan that touches a screen and says no page names the whole spec, as before. In groups, the planner of a group reads only its pages too; all
+  who check the plan read the whole. A spec without such headings: nothing changes.
 - **A plan with far more words than one builder can hold goes back to be split.** The limit is 8,000 at the default compact point of 300,000. Up to a
   quarter over it the plan is saved with a warning, and also when it is still too long after two tries: a paid plan is never thrown away for its size.
   No limit with a compact point under 260,000 (one task alone is often bigger there), with none known, or where Claude does not build. A plan that was
