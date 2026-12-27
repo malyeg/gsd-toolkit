@@ -46,7 +46,7 @@ Whole run: 11 R, 3 H, 4 N. Run before it: 9 R, 3 H, 5 N. Together 9 of 35 needle
 
 | Mend | A real question could be lost when … | So | Saves |
 |---|---|---|---|
-| **A. Same picture, same yes** (faults 14, 18). Keep a hash for each picture, not only one for all. The look judges only pictures that changed; the yes to the screens stays when no picture changed | the page does something else and looks the same; a finding is new on the list | the machine check, the owner test and the audit run as today. A new finding is never covered by the old yes: it is asked by itself | 1 question. After one line of CSS up to 30 min and $10 (look 19 min, review 10 min); less when many pictures change |
+| **A. Same picture, same yes** (faults 14, 18). Keep a hash for each picture, not only one for all. The look judges only pictures that changed; the yes to the screens stays when no picture changed | the page does something else and looks the same; a finding is new on the list | the machine check, the owner test and the audit run as today. A new finding is never covered by the old yes: it is asked by itself | the second look at all screens; of question 17 only a short one about the new line stays. After one line of CSS up to 30 min and $10 (look 19 min, review 10 min); less when many pictures change |
 | **B. Checks by hand: later, by itself.** Written as open in the UAT and as a to-do | the owner would have checked now, and a fault is merged | "not checked", never "passed"; each one named in the finish question | 2 questions, one in each run; a wait in the middle of the night |
 | **C. The screens come with the requirements.** The question of the requirements says "this phase has screens: yes"; one yes writes both down | the requirements are read wrongly | the line is in the question itself; not clear in the brief or the requirements: asked as today | 1 question, one job ($0.33) |
 | **D. No question that an agreed file or a newer answer settles.** A job must name what it looked in; the foreman hands it all earlier answers about that finding, the newest first | a job reads "settled" where it is not | only for the same finding or the same requirement, quoted word for word in the finish question. In doubt: ask | 2 questions (13, 6); parts of 14 |
@@ -68,4 +68,4 @@ Not taken in:
 3. **D**, two questions, and it stops a job from taking an older answer for the newest. It has the highest risk of the three, so it comes last.
 
 C is next: small, one question. F saves nothing, but the owner says yes to what they see; it fits with A, which touches the same pictures.
-With A, B, C and D the 9 needless ones become 3 (9, 15, 16), asked together with E. This is counted on paper from two runs, not tried.
+With A, B, C and D, 5 of the 9 needless ones go, 17 becomes a short one, and 9, 15 and 16 stay, asked together with E. This is counted on paper from two runs, not tried.
