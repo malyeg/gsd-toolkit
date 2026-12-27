@@ -469,7 +469,7 @@ async function plan(a: Args): Promise<number> {
     if (a.replan && planOpen(pd, P).length > 0 && notInGit(top, review) !== '') die(`${review} changed and is not committed: commit it first, else its answers take the place of those to the review before it`);
     // the plans go into git without the answers, and the next replan cannot start; where git ignores the plans too, nothing is committed at all
     const rounds = `${pl.rel(pd)}/${P}${LEDGER_SUFFIX}`, ignored = (f: string): boolean => git(top, ['check-ignore', '-q', '--', f]).status === 0;
-    if (a.replan && ignored(rounds) && !ignored(review)) die(`git ignores ${rounds}, and the answers to the review are written there: take the rule out of .gitignore, then run this again`);
+    if (a.replan && ignored(rounds) && plansNow.some((f) => !ignored(`${pl.rel(pd)}/${f}`))) die(`git ignores ${rounds}, and the answers to the review are written there: take the rule out of .gitignore, then run this again`);
     if (open + own !== '') die(`uncommitted changes in files this command writes: commit them or put them back first\n${chomp(open + own)}`);
   }
 

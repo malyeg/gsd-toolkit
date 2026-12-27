@@ -457,6 +457,10 @@ test('the older rounds: from the ledger file, from an old plan that holds them i
   assert.doesNotMatch(ledgerOf(bare), /<verification>|<output>/);
   assert.equal(renderLedgerFile(d, { ...off, ledger: null, ...read({ '02-01-PLAN.md': bare }, renderLedgerFile(d, off)) }), renderLedgerFile(d, off), 'no round twice');
   assert.match(forCritic(new Map([['02-01-PLAN.md', bare]]), { '02-01-PLAN.md': ROUND1 }), /<verification>/, 'the reader sees the whole plan');
+  // a tag in an example is a word of the answer; a tag set in by hand is still the end
+  const fenced = `${ROUND1}\n\n\`\`\`xml\n<verification>\nnpm test\n</verification>\n\`\`\`\n\n### Round 2 — bbbbbbb\n\nlater`;
+  assert.deepEqual(read({ 'a-PLAN.md': inside(fenced) }).oldLedgers, { 'a-PLAN.md': fenced });
+  assert.deepEqual(read({ 'a-PLAN.md': inside(ROUND1).replace('<threat_model>', '  <threat_model>') }).oldLedgers, { 'a-PLAN.md': ROUND1 });
   // the same words under two rounds are two answers
   const twoRounds = '## 02-01-PLAN.md\n\n### Round 1 — aaaaaaa\n\nsaid so\n\n### Round 2 — bbbbbbb\n\nsomething else\n';
   const same = read({ '02-01-PLAN.md': inside('### Round 2 — bbbbbbb\n\nsaid so') }, twoRounds).oldLedgers['02-01-PLAN.md'];
@@ -1746,7 +1750,7 @@ test('gsdt-plan --replan: a plan from before, with the ledger inside, gives it t
 
 test('gsdt-plan --replan: a ledger that git ignores or nobody can read stops it before Claude is asked', () => {
   const w = reviewedTwo();
-  appendFileSync(path.join(w.wt, '.gitignore'), '\n*-LEDGER.md\n');
+  appendFileSync(path.join(w.wt, '.gitignore'), '\n*-LEDGER.md\n*-REVIEWS.md\n');
   commitAll(w, 'ignore', '2030-01-01T12:00:00Z');
   const r = w.run(['2', '--replan'], [mend(), noFinding], LATER);
   assert.equal(r.rc, 1);

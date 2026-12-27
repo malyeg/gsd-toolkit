@@ -1112,7 +1112,15 @@ const agreed = (name: string, text: string): boolean => name !== '' && new RegEx
 /** The ledger section of an older plan file ('' = none). */
 export function ledgerOf(planText: string): string {
   const s = section(planText, /^##\s+Review Dispositions Ledger/);
-  return s.trim() === '' ? '' : `## Review Dispositions Ledger\n${s.replace(/\n*(^<(?:threat_model|verification|success_criteria|output)>[\s\S]*)?$(?![\s\S])/m, '')}`;
+  if (s.trim() === '') return '';
+  // down to the next part of the plan; the same tag in a code block is an example in an answer
+  const ls = s.split('\n');
+  let fence = false;
+  const end = ls.findIndex((l) => {
+    if (/^\s*(```|~~~)/.test(l)) fence = !fence;
+    return !fence && /^\s*<(?:threat_model|verification|success_criteria|output)>/.test(l);
+  });
+  return `## Review Dispositions Ledger\n${(end < 0 ? ls : ls.slice(0, end)).join('\n').replace(/\n+$/, '')}`;
 }
 
 // The answers to the reviews stand in a file of their own: a builder does not need them, and they grow with each round.
