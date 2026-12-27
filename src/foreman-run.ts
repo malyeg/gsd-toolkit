@@ -472,12 +472,14 @@ async function runPhase(o: RunAsk): Promise<number> {
         for (const x of lines) say(x);
         if (known.length === 0 && later.length > 0) halt('gsdt-plan takes your words only by finding, and this review has none: change the plan by hand, commit it, then start again');
         const foremans = old ? [] : (now?.decided ?? []).filter((d) => known.includes(d.id)), named = (id: string): boolean => later.some((l) => new RegExp(`\\b${id}\\b`, 'i').test(l.words));
-        // words that name no finding go to those the owner was asked about; with none of those, to all, so that they are not lost
-        const theirs = known.filter((id) => named(id) || !foremans.some((d) => d.id === id)), spoken = planWords(mineAsked, later, theirs.length > 0 || later.length === 0 ? theirs : known);
+        // words that name no finding go to those the owner was asked about; with none of those they go by themselves (--said):
+        // what the foreman settled is taken back only by words that name the finding
+        const theirs = known.filter((id) => named(id) || !foremans.some((d) => d.id === id)), spoken = planWords(mineAsked, later, theirs);
+        const loose = theirs.length > 0 ? [] : later.flatMap((l) => ['--said', l.words.replace(/\s+/g, ' ')]);
         const its = foremans.filter((d) => !spoken.some((x) => x.startsWith(`${d.id}: `))).flatMap((d) => [FLAG[d.route], `${d.id}: ${didWords(d)}`]);
         // what gsdt-plan writes down itself: the review by its commit from before the job
         const sha = savedBy(top, `${pd}/${p}-REVIEWS.md`), said = spoken.flatMap((x, i): Said[] => { const m = /^(F\d+): (.*)$/s.exec(x); return m === null || spoken[i - 1] !== '--decline' || sha === '' ? [] : [{ sha, id: m[1]!, words: m[2]! }]; });
-        const [cmd, args] = selfArgv('plan', [...planner, ...spoken, ...its, ...(model === '' ? [] : ['--model', model]), '--record', record]);
+        const [cmd, args] = selfArgv('plan', [...planner, ...spoken, ...its, ...loose, ...(model === '' ? [] : ['--model', model]), '--record', record]);
         await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '' }, record, about, undefined, said);
         continue;
       }

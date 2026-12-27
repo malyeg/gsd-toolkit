@@ -1446,7 +1446,7 @@ export type PromptInput = {
   n: string; title: string; roadmap: string; read: string[]; reference: string[]; items: Item[]; facts: string[];
   /** the pages of the layout */
   pages?: string[]; /** the owner agreed the screens */ agreed?: boolean; files: string[]; testCmd: string; typecheck: string; proven: string[]; tdd: boolean;
-  replan: { plans: string[]; reviews: string; /** the answers to earlier reviews, '' = none */ ledger?: string; findings: Finding[]; owner?: OwnerWord[]; /** the plan as data: only its changes are asked for; none: the whole plan is made again */ data?: PlanData | null } | null;
+  replan: { plans: string[]; reviews: string; /** the answers to earlier reviews, '' = none */ ledger?: string; findings: Finding[]; owner?: OwnerWord[]; /** the owner's words about no finding in particular */ said?: string[]; /** the plan as data: only its changes are asked for; none: the whole plan is made again */ data?: PlanData | null } | null;
 };
 /**
  * How hard the planner thinks about the findings at a replan: less only when they are few and none is high. In the first
@@ -1507,9 +1507,10 @@ export function fileList(files: string[], max = 250): string {
 }
 
 const bullets = (xs: string[]): string => xs.map((x) => `- ${x}`).join('\n');
-const ownerPart = (all: OwnerWord[]): string => {
+const ownerPart = (all: OwnerWord[], said: string[] = []): string => {
+  const loose = said.length === 0 ? '' : `\nThe owner said this about no finding in particular. It holds for how you plan, and takes back nothing above or below:\n${said.map((x) => `"${x}"`).join('\n')}\n`;
   const ws = all.filter((w) => w.by === undefined), its = all.filter((w) => w.by !== undefined);
-  return (ws.length === 0 ? '' : `\nThe owner decided these. That wins over the review, over the rule above and over your own view:\n${ws.map((w) => (w.declined ? `${w.finding}: no, leave it out. "${w.words}" Answer it with real false and change nothing for it.` : `${w.finding}: "${w.words}"`)).join('\n')}\n`)
+  return loose + (ws.length === 0 ? '' : `\nThe owner decided these. That wins over the review, over the rule above and over your own view:\n${ws.map((w) => (w.declined ? `${w.finding}: no, leave it out. "${w.words}" Answer it with real false and change nothing for it.` : `${w.finding}: "${w.words}"`)).join('\n')}\n`)
     + (its.length === 0 ? '' : `\nThe foreman, a program, settled these without asking the owner; none of it is the owner's word, never write it as theirs:\n${its.map((w) => (w.declined ? `${w.finding}: leave it out of this plan, answer it with real false and change nothing for it. ${w.words}` : `${w.finding}: ${w.words}`)).join('\n')}\n`);
 };
 export const findingList = (fs: Finding[]): string => fs.map((f) => `${f.id}${f.severity !== '' ? ` (${f.severity})` : ''}: ${f.text}`).join('\n');
@@ -1530,7 +1531,7 @@ ${itemLines.length > 0 ? itemLines.join('\n') : 'none: the phase has no ids; pro
 ${o.replan === null ? '' : `
 This is a second round. The current plans: ${o.replan.plans.join(', ')}. An independent review is in ${o.replan.reviews}.${(o.replan.ledger ?? '') === '' ? '' : ` How the findings of earlier reviews were answered: ${o.replan.ledger}.`} Check each finding in the code and against the spec, never take it on trust. Real or partly real: change the plan. Wrong: say why. Answer every one in \`answers\`${o.replan.data ? `. The plan as it is now stands at the end, as data; it was checked against the code before, so open only the code that the findings touch. A task that no finding touches stays as it is. ${REVISE}` : '; keep what was good, and return the whole new plan.'} The findings:
 ${o.replan.findings.length > 0 ? findingList(o.replan.findings) : 'none: the review found nothing to change'}
-${ownerPart(o.replan.owner ?? [])}`}
+${ownerPart(o.replan.owner ?? [], o.replan.said)}`}
 How to plan:
 1. The simplest plan that fully meets the spec. Reuse what the code has. No layer, option, file or package the spec does not need. One plan with 1 to 3 tasks is right for most phases; a second plan only for more work than that, or for parts that can be built side by side. At most ${MAX.tasks} tasks a plan and ${MAX.files} files a task. Join steps that touch the same files. The workflow itself keeps .planning/phases/, ROADMAP.md, STATE.md and REQUIREMENTS.md: never in \`files\`.
 2. Facts, not guesses: open every file you name; check each function, signature, field, script, message and path in the code. The first task goes end to end through a thin slice when the change crosses layers.

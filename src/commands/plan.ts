@@ -65,6 +65,8 @@ Usage:
   --foreman, --foreman-wrong, --foreman-later "F4: <why>"
                     (--replan) what gsdt-foreman settled itself; never written
                     as the owner's word
+  --said "<words>"  (--replan) what the owner said about no finding in
+                    particular
   --ui, --no-ui     has the phase screens? as for gsdt-flow-next
   --dry-run         do everything, but write the plans to a folder outside the
                     repo and change nothing in it
@@ -88,9 +90,9 @@ const fail = (why: string): never => {
   throw new Failed(why);
 };
 
-type Args = { n: string; model: string; replan: boolean; dry: boolean; record: string; minutes: number; allowKey: boolean; repo: string; list: boolean; ui: string[]; owner: OwnerWord[] };
+type Args = { n: string; model: string; replan: boolean; dry: boolean; record: string; minutes: number; allowKey: boolean; repo: string; list: boolean; ui: string[]; owner: OwnerWord[]; said: string[] };
 function parse(argv: string[]): Args {
-  const a: Args = { n: '', model: '', replan: false, dry: false, record: '', minutes: 20, allowKey: false, repo: '', list: false, ui: [], owner: [] };
+  const a: Args = { n: '', model: '', replan: false, dry: false, record: '', minutes: 20, allowKey: false, repo: '', list: false, ui: [], owner: [], said: [] };
   for (let i = 0; i < argv.length; i++) {
     const x = argv[i] as string;
     const val = (): string => {
@@ -111,6 +113,7 @@ function parse(argv: string[]): Args {
       const by = x.startsWith('--foreman') ? { by: 'foreman' as const, ...(x === '--foreman-later' ? { later: true } : {}) } : {};
       a.owner.push({ finding, declined: ['--decline', '--foreman-wrong', '--foreman-later'].includes(x), words: (m[2] as string).trim().replace(/\s+/g, ' '), ...by });
     }
+    else if (x === '--said') a.said.push(val().trim().replace(/\s+/g, ' '));
     else if (x === '--dry-run') a.dry = true;
     else if (x === '--record') a.record = path.resolve(val());
     else if (x === '--timeout') {
@@ -122,6 +125,7 @@ function parse(argv: string[]): Args {
     else if (a.n === '') a.n = x;
     else usage(`one phase at a time: ${x}`);
   }
+  if (a.said.length > 0 && !a.replan) usage('--said answers the review: it needs --replan');
   if (a.owner.length > 0 && !a.replan) usage('--owner and --decline answer the review: they need --replan');
   if (a.model.startsWith('-')) usage(`--model: not a model name: ${a.model}`);
   return a;
@@ -250,7 +254,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
   const context = ['.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/STATE.md'].filter(has).concat(read.filter((f) => f.startsWith('.planning/')));
   const prompt = plannerPrompt({
     n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd, agreed: agreed !== '',
-    replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, ledger: has(`${rel}/${P}${LEDGER_SUFFIX}`) ? `${rel}/${P}${LEDGER_SUFFIX}` : '', findings, owner: a.owner, data: prev } : null,
+    replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, ledger: has(`${rel}/${P}${LEDGER_SUFFIX}`) ? `${rel}/${P}${LEDGER_SUFFIX}` : '', findings, owner: a.owner, said: a.said, data: prev } : null,
   });
   const meta: RenderMeta = {
     P, dir, phaseTitle: title, core: `~/.${agent}/gsd-core`, tdd, security, context,

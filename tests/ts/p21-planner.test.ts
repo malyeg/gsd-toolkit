@@ -1872,6 +1872,14 @@ test('gsdt-plan --replan: the owner\'s no and the owner\'s way win over the revi
   assert.doesNotMatch(w.flow(), /^step=(plan|review|replan)$/m);
 });
 
+test('gsdt-plan --replan --said: words of the owner about no finding reach the planner beside what the foreman settled', () => {
+  const w = reviewed(), no = (finding: string): object => ({ finding, real: false, how: 'left out, as decided', task: '' });
+  const r = w.run(['2', '--replan', '--foreman-wrong', 'F1: no', '--foreman-wrong', 'F2: no', '--foreman-wrong', 'F3: no', '--said', 'keep it short'], [{ out: good({ answers: [no('F1'), no('F2'), no('F3')] }) }, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /The owner said this about no finding in particular[^\n]*\n"keep it short"/);
+  assert.equal(world().run(['2', '--said', 'x'], []).rc, 64);
+});
+
 test('gsdt-plan: --owner and --decline need --replan, a finding that exists and words; without them the prompt has no owner part', () => {
   const w = reviewed();
   for (const [args, why] of [[['--decline', 'F9: no'], /F9/], [['--decline', 'F2'], /F2: <their words>/], [['--owner', 'F1: a', '--decline', 'F1: b'], /F1.*twice/]] as const) {

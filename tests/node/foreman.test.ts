@@ -345,6 +345,19 @@ it('planner = gsdt, brave: what the foreman settled reaches gsdt-plan by finding
   assert.ok(!a.includes('--owner') && !a.includes('--decline'), a.join(' '));
 });
 
+it('planner = gsdt, brave: words of the owner that name no finding take no flag of the foreman, and still reach the planner', async (w) => {
+  w.conf('planner = gsdt');
+  judged(w, ROUTINE);
+  const one = await w.run('1', '--no-wait');
+  assert.match(one.out, /stuck at replan/, one.out + one.err);
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', 'retry with a shorter plan');
+  await w.run('1', '--no-wait');
+  const a = replanArgs(w), flag = (id: string): string => a[a.findIndex((x) => x.startsWith(`${id}: `)) - 1] ?? '';
+  assert.deepEqual([flag('F1'), flag('F2'), flag('F3')], ['--foreman', '--foreman-wrong', '--foreman-later'], a.join(' '));
+  assert.ok(!a.includes('--owner') && !a.includes('--decline'), a.join(' '));
+  assert.equal(a[a.indexOf('--said') + 1], 'retry with a shorter plan', a.join(' '));
+});
+
 /** a brave phase that the foreman planned and built with its three settled findings, then did every late step: only the finish is open */
 async function settledAndBuilt(w: World): Promise<string> {
   const pd = judged(w, ROUTINE), main = `${w.root}/main`, put = (f: string, t: string): void => writeFileSync(`${pd}/${f}`, t);
