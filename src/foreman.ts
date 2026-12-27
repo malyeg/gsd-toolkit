@@ -145,6 +145,8 @@ export function decide(f: Facts): Next {
   if (f.same >= LIMITS.same) return { do: 'stuck', why: `${f.same} tries changed nothing` };
   if (f.tries >= LIMITS.tries) return { do: 'stuck', why: `${f.tries} tries of ${f.step}` };
   if (f.step === 'approve' && f.sheetReady === true && f.saidNo !== true) return { do: 'approve', why: 'the owner reads the requirements' };
+  // ui-agree: only after a no to the joined question, which is about the built screens too
+  if (f.step === 'ui-agree' && f.saidNo === true) return { do: 'mend', why: 'the owner said what is wrong with the screens or their words' };
   if (f.step === 'ui-approve') return f.saidNo === true ? { do: 'mend', why: 'the owner said what is wrong with the screens' } : { do: 'approve', why: 'the owner looks at the screens' };
   if (needsYes && !said) return { do: 'prepare', why: 'the findings are checked and the questions written' };
   return f.step === 'review' ? { do: 'review', why: 'no review of these plans yet' } : { do: 'job', why: '' };

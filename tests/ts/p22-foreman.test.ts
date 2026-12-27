@@ -30,7 +30,7 @@ import { acceptBoxed } from '../../src/foreman-accept.ts';
 import { toolOf } from '../../src/foreman-tools.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
-import { approvalLevel, dangerIn, levelOf, plannedFiles } from '../../src/foreman-level.ts';
+import { approvalLevel, dangerIn, joinsScreens, levelOf, plannedFiles } from '../../src/foreman-level.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
 import { adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
@@ -1839,4 +1839,23 @@ test('up later: a short list of paths makes a phase careful, each with a near mi
   assert.equal(dangerIn(['src/auth.ts'], ['Sign-in or rights']), null, 'known at the yes');
   assert.deepEqual(dangerIn(['src/auth.ts', 'src/payment.ts'], ['Sign-in or rights']), { cls: 'Payments', file: 'src/payment.ts' });
   assert.deepEqual(plannedFiles('---\nphase: 01\nfiles_modified: [src/a.ts, "src/b.ts"]\nfiles_deleted:\n  - db/old.sql\nwave: 1\n---\nfiles_modified: [no.ts]\n'), ['src/a.ts', 'src/b.ts', 'db/old.sql']);
+});
+
+const FQ = (id: string): Ask => ({ text: `about ${id}`, findings: [id], recommended: 1, options: [{ label: 'Mend it', effect: 'a test' }, { label: 'Leave it', effect: 'it stays', leaves_out: [id] }] });
+const YESQ: Ask = { text: 'Do you agree that Save waits?', recommended: 1, options: [{ label: 'Yes', effect: 'agreed', records: 'screens_agreed' }, { label: 'No', effect: 'say what' }] };
+test('one stop at the end: joined only when those two yeses are all that is open', () => {
+  const f = { built: true, asks: [YESQ], open: 0, gate: 'ui-approve', review: '', fresh: 0 };
+  assert.equal(joinsScreens(f), true);
+  assert.equal(joinsScreens({ ...f, built: false }), false);
+  assert.equal(joinsScreens({ ...f, open: 1 }), false);
+  assert.equal(joinsScreens({ ...f, gate: 'ui-look' }), false);
+  assert.equal(joinsScreens({ ...f, review: 'the review is old' }), false);
+  assert.equal(joinsScreens({ ...f, fresh: 1 }), false, 'only what is new on the sheet is asked');
+  assert.equal(joinsScreens({ ...f, asks: [YESQ, FQ('F1')] }), false, 'the job asks more than that');
+  const yes = (label: string, more: object = {}): Ask => ({ ...YESQ, ...more, options: [{ label, effect: 'x', records: 'screens_agreed' }, { label: 'No', effect: 'y' }] });
+  for (const ok of ['Yes', 'yes.', 'Agreed', 'Yes, agreed']) assert.equal(joinsScreens({ ...f, asks: [yes(ok)] }), true, ok);
+  for (const no of ['Yes, but leave the colour out', 'Agree to some', 'Leave it out']) assert.equal(joinsScreens({ ...f, asks: [yes(no)] }), false, no);
+  assert.equal(joinsScreens({ ...f, asks: [yes('Yes', { recommended: 2 })] }), false, 'the job advises against it');
+  assert.equal(joinsScreens({ ...f, asks: [{ ...YESQ, options: [...YESQ.options, { label: 'Yes', effect: 'also', records: 'screens_agreed' }] }] }), false, 'two yes choices');
+  assert.equal(joinsScreens({ ...f, asks: [{ ...YESQ, options: [{ label: 'No', effect: 'y' }] }] }), false);
 });

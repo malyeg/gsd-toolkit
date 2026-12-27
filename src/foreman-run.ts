@@ -10,7 +10,7 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, openNo, planOpen, plansHash, SCREENS_NO } from './common.ts';
-import { DESIGN_NO_LIMIT, designNoRounds, uiNewSinceYes, uiPlanChangesDigest, uiScreensAnswer, uiYesKept } from './ui.ts';
+import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiGate, uiNewSinceYes, uiReviewProblem, uiPlanChangesDigest, uiScreensAnswer, uiYesKept } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, savedBy } from './findings.ts';
@@ -19,7 +19,7 @@ import { reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
-import { CLASSES, approvalLevel, dangerIn, levelOf, plannedFiles } from './foreman-level.ts';
+import { CLASSES, approvalLevel, dangerIn, joinsScreens, levelOf, plannedFiles } from './foreman-level.ts';
 import type { Level } from './foreman-level.ts';
 import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
@@ -271,8 +271,19 @@ async function runPhase(o: RunAsk): Promise<number> {
       const over = overOf(step === 'approve' ? 'reqs_approved' : 'screens_approved');
       const look = step === 'ui-approve' || step === 'approve' ? openSet(dir, step, aboutHash(pd, over)) : null, looked = look === null ? null : (answersOf(look)?.[0] ?? null);
       // What the owner said is wrong with these very screens, whatever the next step is: it holds until the pictures are others.
-      const newest = sets(dir).filter((s) => s.step === 'ui-approve').at(-1), open1 = openSet(dir, 'ui-approve', aboutHash(pd, overOf('screens_approved')));
-      const shownTo = open1 !== null && open1.id === newest?.id && open1.shown === shownNow() ? open1 : null, said = shownTo === null ? null : (answersOf(shownTo)?.[0] ?? null), wrong = shownTo !== null && said?.choice === 0 ? { text: shownTo.questions[0]?.text ?? '', words: said.words, at: said.at, id: said.id } : null;
+      const newest = sets(dir).filter((s) => s.step === 'ui-approve').at(-1), open1 = newest !== undefined && closedWhy(dir, newest.id) === null && goesOn(dir, newest) ? newest : null;
+      // the joined question is asked at the step ui-agree: its pictures and "stop" are looked at here, not below
+      if (newest?.of !== undefined && closedWhy(dir, newest.id) === null && newest.shown !== shownNow()) {
+        closeSet(dir, newest.id, 'another sheet was made since it was asked');
+        continue;
+      }
+      const shownTo = open1 !== null && open1.shown === shownNow() ? open1 : null, said = shownTo === null ? null : (answersOf(shownTo)?.[0] ?? null), wrong = shownTo !== null && said?.choice === 0 ? { text: shownTo.questions[0]?.text ?? '', words: said.words, at: said.at, id: said.id } : null;
+      const both = shownTo?.of !== undefined;
+      if (both && said !== null && said.choice > 0 && shownTo?.questions[0]?.options[said.choice - 1]?.records === undefined) {
+        closeSet(dir, shownTo.id, 'stopped by the owner');
+        if (said.at < begun) continue;
+        halt('stopped by the owner before the screens were agreed: start again when you want to look');
+      }
       // Their words may name a finding that stands as left on their word. Code cannot tell "mend it" from "it is fine", so they are
       // asked; the answer goes the way of every other one about a finding (recordLeaves). Before each step, so that a kill between two
       // of these questions, or a first answer that makes another step the next one, loses none. A finding asked about since is settled.
@@ -282,7 +293,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue; // the next one, or asked below with the questions of the jobs
       }
       // the owner's last words about this step are new work: the tries before them count no more, also when they are asked again since
-      const heardAt = sets(dir).filter((s) => s.step === step && (step === 'ui-approve' || step === 'approve')).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a?.choice === 0 ? [a.at] : []; }).concat(step === 'replan' || step === 'gaps' ? nos().map((x) => x.at) : []).sort().at(-1) ?? '';
+      const heardAt = sets(dir).filter((s) => (s.step === step && (step === 'ui-approve' || step === 'approve')) || (step === 'ui-agree' && s.of !== undefined)).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a?.choice === 0 ? [a.at] : []; }).concat(step === 'replan' || step === 'gaps' ? nos().map((x) => x.at) : []).sort().at(-1) ?? '';
       const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again && r.started > heardAt);
       let same = 0;
       for (const r of recs) same = r.moved || r.started < (faultSet?.asked ?? '') ? 0 : same + 1; // with new faults in it the plan is another one since
@@ -292,8 +303,8 @@ async function runPhase(o: RunAsk): Promise<number> {
         closeSet(dir, look.id, 'another sheet was made since it was asked');
         continue;
       }
-      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: looked?.choice === 0 || refused !== '', sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
-      const open = sets(dir).find((s) => s.step.startsWith('job-') && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
+      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: looked?.choice === 0 || refused !== '' || (both && wrong !== null), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
+      const open = sets(dir).find((s) => (s.step.startsWith('job-') || s.of !== undefined) && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
       if (open !== undefined || d.do === 'wait') { // before "ready to finish": a late job may close its step and still ask
         if (!(await owner((open ?? faultSet ?? set) as QuestionSet))) return 3;
         continue;
@@ -347,6 +358,12 @@ async function runPhase(o: RunAsk): Promise<number> {
         if (!(await owner(next))) return 3;
         continue;
       }
+      if (d.do === 'mend' && both && wrong !== null && last?.kind === 'mend' && last.result === 'moved_on' && !last.moved) {
+        const j = shownTo as QuestionSet, asked = (j.questions[0]?.text ?? '').split('\n\nTwo things are ready').at(-1) ?? '';
+        saveBoth(j.of as string, `You said: "${wrong.words}". The job changed nothing: ${last.said}\n\nTwo things are ready${asked.replace(/^Two things are ready/, '')}`); // first the new one: killed in between, it is the newest
+        closeSet(dir, j.id, 'the job found nothing to change');
+        continue;
+      }
       if (d.do === 'review') {
         await reviewJob(env, secrets, step, f.stdout);
         continue;
@@ -368,7 +385,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const extra = asked.filter((x) => leaveOf(x.q) === '' || !asked.some((y) => leaveOf(y.q) !== '' && y.s.over?.join() === x.s.over?.join() && (y.a?.at ?? '') > (x.a?.at ?? ''))).concat(stuck);
       handed = [...new Set(extra.filter(({ a, s }) => a !== null && s.over !== undefined).map(({ s }) => s.id))];
       const hold = sets(dir).filter((s) => handed.includes(s.id) || (looked !== null && s.id === look?.id) || (wrong !== null && s.id === shownTo?.id)).map((s) => ({ pd: s.pd, ...(s.over === undefined ? {} : { over: s.over }), about: state.get(s.id) ?? '' }));
-      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(!['replan', 'gaps'].includes(kind) ? [] : refusals.map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
+      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${both ? `\n  That was the answer to this:\n${wrong.text}\n  Their words may be about the changed words of the screens: then mend ${p}-UI-SPEC.md too.` : wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(!['replan', 'gaps'].includes(kind) ? [] : refusals.map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const known = Object.keys(findingsOf(env).ids), old = faults.length > 0 || refusedNow;
@@ -537,7 +554,7 @@ async function runPhase(o: RunAsk): Promise<number> {
 
   /** the yes of ui-agree, before the build or after it: with pictures of the screens as they are now */
   function pictureWords(browser: boolean): string {
-    return `\n\nWhen the yes is about changed screens, show each changed screen before and after: under each change, the full path of both pictures. The words of ${p}-UI-SPEC.md are what is agreed; a picture stands beside them. ${browser ? `Take the pictures now, never show an older one as the new screen, save them where the sketches are, in a folder of their own (.planning/sketches/agree-${p}/, not in the chosen sketch's folder: that makes the design review old), and commit them.` : `No browser can run for you: where a picture of a screen as it is now does not exist already, say in the question that there is none.`} If no picture can be made, say so in the question.`;
+    return `\n\nWhen the yes is about changed screens, show each changed screen before and after: under each change, the full path of both pictures. Label the choice that is the plain yes to all of it exactly "Yes". The words of ${p}-UI-SPEC.md are what is agreed; a picture stands beside them. ${browser ? `Take the pictures now, never show an older one as the new screen, save them where the sketches are, in a folder of their own (.planning/sketches/agree-${p}/, not in the chosen sketch's folder: that makes the design review old), and commit them.` : `No browser can run for you: where a picture of a screen as it is now does not exist already, say in the question that there is none.`} If no picture can be made, say so in the question.`;
   }
 
   /** what a step before the plan has to know beside its own text */
@@ -609,19 +626,42 @@ async function runPhase(o: RunAsk): Promise<number> {
     return save('approve', [{ text: `${what} If not, answer in your words: it is changed, and you are asked again.`, options: [yes('Yes', 'the phase goes on', 'reqs_approved'), yes(`Yes, but ${other}`, `the phase goes on. ${LEVEL_WORDS[other]}`, `reqs_approved_${other}`), { label: 'Stop here', effect: 'the foreman ends; start it again when you want to read' }], recommended: 1 }], over);
   }
 
-  /** The question about the screens: with the pictures, and what was found and put off. */
-  function askScreens(over: string[], before = ''): QuestionSet {
+  /** the sheet of the pictures, made now, and what is left as it is; sheet '' = it cannot be made, and `why` */
+  function sheetNow(): { sheet: string; left: string; why: string } {
     noLinks();
     const [cmd, args] = selfArgv('ui', ['sheet', n]);
     const r = spawnSyncX(cmd, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
-    const sheet = chomp(r.stdout).split('\n').at(-1) ?? '';
-    if (r.status !== 0 || sheet === '') halt(`the pictures of the screens cannot be shown: ${chomp(r.stderr)}`);
     const yours = ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap(leftIn);
-    const left = leftWords(putOffItems(pd, p), yours);
+    return { sheet: r.status === 0 ? (chomp(r.stdout).split('\n').at(-1) ?? '') : '', left: leftWords(putOffItems(pd, p), yours), why: chomp(r.stderr) };
+  }
+  function builtPart(s: { sheet: string; left: string }): string { return `The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${s.sheet}${s.left === '' ? '' : `\n${s.left}`}`; }
+
+  /** One stop at the end (joinsScreens): the job's question about the changed words, whole, and the pictures. false = ask it as it is. */
+  function askedBoth(of: string, ask: Ask[], count: number): boolean {
+    const q = ask[0] as Ask, gate = (): string => uiGate(top, pd, p).split('|')[0] as string;
+    const facts = { built: built() && isLate('ui-agree', built()), asks: count === 1 ? ask : [], open: waiting().filter((w) => w.set.top === top).length, review: uiReviewProblem(pd, p, uiCheckState(top, pd, p, 'nostale')), fresh: uiNewSinceYes(pd, p).length };
+    if (!q.options.some((o) => o.records === 'screens_agreed') || !joinsScreens({ ...facts, gate: gate() })) return false;
+    const now = sheetNow();
+    if (now.sheet === '') return false; // askScreens will say why, after the words
+    const yes = q.options.find((o) => o.records === 'screens_agreed') as Ask['options'][number];
+    const others = q.options.filter((o) => o !== yes).map((o) => `\n  - ${o.label}: ${o.effect}`).join('');
+    const text = `Two things are ready for your yes: the changed words of the screens, and the built screens.\n\n1. The changed words. ${q.text}${q.shows === undefined ? '' : `\n${q.shows}`}\nA yes to it means: ${yes.effect}${others === '' ? '' : `\nOther answers that were offered for it (say them in your words):${others}`}\n\n2. ${builtPart(now)}\n\nAre both right? If something is wrong, answer in your words: nothing is written down, it is mended, and you are asked again.`;
+    saveBoth(of, text);
+    return true;
+  }
+  function saveBoth(of: string, text: string): void {
+    const over = [...new Set([...overOf('screens_agreed'), ...overOf('screens_approved')])];
+    save('ui-approve', [{ text, options: [{ label: 'Yes to both', effect: 'the phase goes on', records: 'screens_agreed', also: ['screens_approved'] }, { label: 'Yes to the words only', effect: 'the pictures are asked about by themselves next', records: 'screens_agreed' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow(), undefined, undefined, of);
+  }
+
+  /** The question about the screens: with the pictures, and what was found and put off. */
+  function askScreens(over: string[], before = ''): QuestionSet {
+    const now = sheetNow(), { sheet, left } = now;
+    if (sheet === '') halt(`the pictures of the screens cannot be shown: ${now.why}`);
     // the owner said yes to these very pictures: only what is new on the sheet since is asked, by itself
     const fresh = before === '' ? uiNewSinceYes(pd, p) : [];
     if (fresh.length > 0) return save('ui-approve', [{ text: `The pictures of phase ${n} are the same as at your yes to the screens. New on the sheet since then:\n${fresh.map((x) => `  - ${leftItem(x)}`).join('\n')}\nThe sheet: ${sheet}\nCan that stay so? If not, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
-    return save('ui-approve', [{ text: `${before === '' ? '' : `${before}\n\n`}The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${sheet}${left === '' ? '' : `\n${left}`}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
+    return save('ui-approve', [{ text: `${before === '' ? '' : `${before}\n\n`}${builtPart({ sheet, left })}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
   }
   /** the sheet that gsdt-ui sheet showed last, with its reviews */
   function shownNow(): string {
@@ -798,8 +838,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     }
   }
 
-  function save(step: string, ask: Ask[], over?: string[], shown?: string, commit = chomp(git(top, ['rev-parse', 'HEAD']).stdout), about?: string): QuestionSet {
-    const s = saveQuestions({ dir, project: path.basename(main), top, pd, phase: n, step, commit, ...(over === undefined ? {} : { over }), ...(shown === undefined ? {} : { shown }), ...(about === undefined ? {} : { about }), ask });
+  function save(step: string, ask: Ask[], over?: string[], shown?: string, commit = chomp(git(top, ['rev-parse', 'HEAD']).stdout), about?: string, of?: string): QuestionSet {
+    const s = saveQuestions({ dir, project: path.basename(main), top, pd, phase: n, step, commit, ...(over === undefined ? {} : { over }), ...(shown === undefined ? {} : { shown }), ...(about === undefined ? {} : { about }), ...(of === undefined ? {} : { of }), ask });
     o.popup(`Phase ${n}: ${ask.length === 1 ? 'a question' : `${ask.length} questions`} for you`);
     return s;
   }
@@ -1035,7 +1075,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   /** The questions of a job. Its end may be read a second time, after a crash: nothing is asked twice. */
   function saveAsks(id: string, kind: string, asks: Ask[], asked: Record<string, string> | null = null): void {
     for (const [step, qs] of groups(id, asks)) {
-      if (qs.length === 0 || sets(dir).some((s) => s.step === step)) continue;
+      if (qs.length === 0 || sets(dir).some((s) => s.step === step || s.of === step)) continue;
       const waits = qs.some((q) => q.options.some((x) => x.records === 'screens_agreed')) ? agreeWaits(top, pd, p) : '';
       if (waits !== '') {
         say(`• the yes to the screens is not asked yet, the design review comes first: ${waits.split('. ')[0]}`);
@@ -1049,6 +1089,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       }
       const over = found === undefined ? overAsks(kind, qs) : overFinding(found), ask = found === undefined ? qs : qs.map((q) => withFinding(found, q));
       if (asked !== null && asked[step] !== aboutHash(pd, over, {}, textsOf(over, ask))) continue; // it speaks of what was there then
+      if (step !== `job-${id}` && askedBoth(step, ask, asks.length)) continue;
       save(step, ask, over);
     }
   }

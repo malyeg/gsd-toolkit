@@ -1,6 +1,7 @@
 // src/foreman-level.ts — brave or careful: how many questions gsdt-foreman may answer itself. Pure functions, so that each rule can be
 // tried alone and replayed on saved questions. docs/plan-fewer-questions.md §4. Tests: tests/ts/p22-foreman.test.ts.
 import { lf } from './common.ts';
+import type { Ask } from './questions.ts';
 
 export type Level = 'brave' | 'careful';
 /** the five fixed lines of the requirements sheet, as the job of `approve` writes them */
@@ -52,4 +53,15 @@ export function plannedFiles(plan: string): string[] {
   return [...front.matchAll(/^files_(?:modified|deleted):[ \t]*(\[.*\]|(?:\n[ \t]*-.*)*)/gm)]
     .flatMap((m) => (m[1] as string).replace(/^\[|\]$/g, '').split(/,|\n/))
     .map((x) => x.replace(/^[ \t]*-/, '').trim().replace(/^["']|["']$/g, '')).filter((x) => x !== '');
+}
+
+// ── one stop at the end ─────────────────────────────────────────────────────
+const PLAIN_YES = /^(yes|agreed|yes, agreed)[.!]?$/i;
+/** After the build, the yes to the changed words and the yes to the screens are one question when nothing else stands between: the job asks
+    that one thing, advises a plain yes to it, and the pictures are ready to be asked about (`gate`, `review`: as for ui-approve). `open` =
+    questions the owner has not answered; `fresh` = only new points of the sheet are to be asked. */
+export function joinsScreens(f: { built: boolean; asks: Ask[]; open: number; gate: string; review: string; fresh: number }): boolean {
+  const q = f.asks[0], yes = q?.options.filter((o) => o.records === 'screens_agreed') ?? [];
+  return f.built && f.asks.length === 1 && f.open === 0 && f.gate === 'ui-approve' && f.review === '' && f.fresh === 0 && yes.length === 1
+    && yes[0]?.also === undefined && PLAIN_YES.test(yes[0]?.label.trim() ?? '') && q !== undefined && q.options[q.recommended - 1] === yes[0] && q.options.every((o) => o === yes[0] || o.records === undefined);
 }

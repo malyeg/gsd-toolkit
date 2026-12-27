@@ -995,6 +995,77 @@ function pictures(w: World, cap: string): void {
   w.git(w.wt, 'commit', '-qm', `pictures ${cap}`);
 }
 const APPROVED = '.planning/phases/01-x/01-UI-APPROVAL.md';
+const AGREED = '.planning/phases/01-x/01-UI-AGREED.md';
+/** built and checked, and the words of the screens changed after the yes to them: both yeses are open. The job's question and the screens' */
+async function askedBoth(w: World): Promise<{ pd: string; out: string; id: string }> {
+  const pd = shown(w);
+  writeFileSync(`${pd}/01-UI-AGREED.md`, `spec: ${createHash('sha256').update('# screens\n').digest('hex')}\nby: the owner: yes\ndate: 2026-01-01\n`);
+  writeFileSync(`${pd}/01-UI-SPEC.md`, '# screens\nSave waits\n');
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'the words changed');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  return { pd, out: r.out, id: ID.exec(r.out)?.[1] ?? '' };
+}
+const yesCommits = (w: World, f: string): number => w.git(w.wt, 'log', '--format=%s', '--grep=(gsdt-foreman ', '--', f).split('\n').filter((l) => l !== '').length;
+
+it('one stop at the end: one question with both parts, and one answer writes both, each with its commit', async (w) => {
+  const { out, id } = await askedBoth(w);
+  assert.match(out, /Do you agree that Save waits\?[\s\S]*Look at the pictures[^\n]*index\.html/);
+  assert.match(out, /1\. Yes to both \(recommended\)[^\n]*\n[^\n]*your yes to the changed words[^\n]*your yes to the screens[\s\S]*2\. Yes to the words only[\s\S]*3\. Stop here/);
+  assert.equal(out.match(/gsdt-foreman answer/g)?.length, 1);
+  await w.run('answer', id, '1');
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /written down: your yes to the changed words[\s\S]*written down: your yes to the screens/, r.out + r.err);
+  assert.deepEqual([yesCommits(w, AGREED), yesCommits(w, APPROVED)], [1, 1]);
+  assert.equal(w.git(w.wt, 'status', '--porcelain', '--', AGREED, APPROVED), '');
+  assert.doesNotMatch(r.out, /Are they right\?/);
+  // killed between the two commits: the next start writes the second, and nothing twice
+  w.git(w.wt, 'reset', '-q', '--hard', `${w.git(w.wt, 'log', '-1', '--format=%H', '--', APPROVED)}~1`); // the throwaway worktree of this test
+  rmSync(`${w.state()}/closed/${id}.json`);
+  const again = await w.run('1', '--no-wait');
+  assert.match(again.out, /written down: your yes to the screens/, again.out + again.err);
+  assert.doesNotMatch(again.out, /written down: your yes to the changed words/);
+  assert.deepEqual([yesCommits(w, AGREED), yesCommits(w, APPROVED)], [1, 1]);
+});
+
+it('one stop at the end: yes to the words only; the pictures are asked alone', async (w) => {
+  const { pd, id } = await askedBoth(w);
+  await w.run('answer', id, '2');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /written down: your yes to the changed words[\s\S]*Are they right\?/);
+  assert.ok(existsSync(AGREED.replace('.planning/phases/01-x', pd)) && !existsSync(`${pd}/01-UI-APPROVAL.md`));
+});
+
+it('one stop at the end: own words write neither, the mend job gets them with both parts, and both are asked again', async (w) => {
+  const { pd, id } = await askedBoth(w);
+  await w.run('answer', id, 'the button is too small');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.ok(!existsSync(`${pd}/01-UI-APPROVAL.md`));
+  assert.match(readFileSync(`${pd}/01-UI-AGREED.md`, 'utf8'), /2026-01-01/);
+  const mend = w.calls().filter((c) => c.kind === 'mend')[0]?.ask ?? '';
+  assert.match(mend, /the button is too small[\s\S]*Do you agree that Save waits\?[\s\S]*Look at the pictures/);
+  assert.match(r.out, /You said: "the button is too small"\. The job changed nothing[\s\S]*Do you agree that Save waits\?[\s\S]*1\. Yes to both/);
+});
+
+it('one stop at the end: "Stop here" writes nothing and ends', async (w) => {
+  const { pd, id } = await askedBoth(w);
+  await w.run('answer', id, '3');
+  const r = await w.run('1', '--no-wait');
+  assert.ok(!existsSync(`${pd}/01-UI-APPROVAL.md`), r.out + r.err);
+  assert.match(readFileSync(`${pd}/01-UI-AGREED.md`, 'utf8'), /2026-01-01/);
+});
+
+it('one stop at the end: other pictures or words since the question: the yes is thrown away, both', async (w) => {
+  const { pd, id } = await askedBoth(w);
+  pictures(w, 'cap2');
+  await w.run('answer', id, '1');
+  const r = await w.run('1', '--no-wait');
+  assert.ok(!existsSync(`${pd}/01-UI-APPROVAL.md`), r.out + r.err);
+  assert.match(readFileSync(`${pd}/01-UI-AGREED.md`, 'utf8'), /2026-01-01/);
+});
 
 /** a phase without screens that did every step: only the finish is open. `script` = the project's tests */
 function ready(w: World, script = 'exit 0'): string {

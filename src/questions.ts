@@ -19,7 +19,7 @@ export type Option = { label: string; effect: string; /** the findings (F1, …)
 export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[]; /** what each of them says */ names?: Record<string, string>; /** the finding a choice would leave as it is, word for word from its file: by code, never by a job */ shows?: string };
 export type Question = Ask & { id: string };
 /** the questions of one step, saved together: never half of them */
-export type QuestionSet = { id: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; /** what it is about when it is not the plans: these files of the phase folder */ over?: string[]; /** the sheet of the screens that was shown with it (its hash) */ shown?: string; /** aboutSet when asked */ about: string; asked: string; questions: Question[] };
+export type QuestionSet = { id: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; /** what it is about when it is not the plans: these files of the phase folder */ over?: string[]; /** the sheet of the screens that was shown with it (its hash) */ shown?: string; /** aboutSet when asked */ about: string; /** the set of a job that was asked together with the screens: src/foreman-run.ts */ of?: string; asked: string; questions: Question[] };
 /** choice 0 = in the owner's own words */
 export type Answer = { id: string; choice: number; words: string; at: string; from: string };
 export type Waiting = Question & { set: QuestionSet };
@@ -156,7 +156,7 @@ const list = (dir: string): string[] => {
   }
 };
 
-export function saveQuestions(o: { dir: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; over?: string[]; shown?: string; ask: Ask[]; /** the hash of what the asker read, when it was taken before */ about?: string }): QuestionSet {
+export function saveQuestions(o: { dir: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; over?: string[]; shown?: string; of?: string; ask: Ask[]; /** the hash of what the asker read, when it was taken before */ about?: string }): QuestionSet {
   const id = `${o.phase}-${o.step}-${randomBytes(3).toString('hex')}`;
   const { dir, ask, ...rest } = o;
   const set: QuestionSet = { id, ...rest, about: o.about ?? aboutHash(o.pd, o.over, {}, textsOf(o.over, ask)), asked: now(), questions: ask.map((a, i) => ({ ...a, id: ask.length === 1 ? id : `${id}-${i + 1}` })) };
