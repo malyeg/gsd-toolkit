@@ -122,6 +122,10 @@ This file is public: no names of other projects.
 - **5b. Learn from the owner's answers** (feature): idea.
   [The foreman's plan](plan-foreman.md), part 4.
 
+- **5c. Full test runs in the foreman's jobs are counted** (feature): idea. They run with
+  every hook off, so the count of 2h does not see them.
+  [Where it comes from](plan-full-runs.md#later-the-foreman).
+
 ### 6. Replace more of gsd-core
 
 - **6a. Replace more of gsd-core, the builder first** (feature): idea; waits for the

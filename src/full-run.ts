@@ -1,7 +1,7 @@
 // full-run.ts — full test runs are counted (docs/plan-full-runs.md): on the same code the second needs a reason,
 // the third the owner's typed yes. Behind the user hook `gsdt-worktree-guard --global --full-run`.
 import { createHash } from 'node:crypto';
-import { appendFileSync, globSync, lstatSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, fstatSync, globSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, readSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { confGet, testCmd, toolkitRepo } from './common.ts';
 import { fullRun, pieces, read } from './full-cmd.ts';
@@ -12,9 +12,23 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** The lines of a JSON-lines file (a session's record, our count) that hold one of `marks`; none when it cannot be read. */
-const recordLines = (file: string, ...marks: string[]): Obj[] =>
-  read(file).split('\n').filter((l) => marks.some((m) => l.includes(m))).flatMap((l) => {
+/** So much of a session's record is read, from its end: a very long one is no text that Node can hold. */
+const TAIL = 64 * 1024 * 1024;
+/** The end of a file, from a whole line on. Throws when it cannot be read. */
+function tail(file: string, max: number): string {
+  const fd = openSync(file, 'r');
+  try {
+    const size = fstatSync(fd).size, buf = Buffer.alloc(Math.min(size, max));
+    const text = buf.toString('utf8', 0, readSync(fd, buf, 0, buf.length, size - buf.length));
+    return size > max ? text.slice(text.indexOf('\n') + 1 || text.length) : text;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** The lines of a JSON-lines text (a session's record, our count) that hold one of `marks`. */
+const linesOf = (text: string, ...marks: string[]): Obj[] =>
+  text.split('\n').filter((l) => marks.some((m) => l.includes(m))).flatMap((l) => {
     try {
       return [obj(JSON.parse(l))];
     } catch {
@@ -27,11 +41,17 @@ export const YES = 'full run ok';
 /**
  * The owner's yeses in Claude's record, later than `after` (ms), by their times. Told by its source, never by the
  * words alone: another session, a helper, a task's news or a program can write the same words. `human` with no
- * promptSource is a first prompt that a program gave.
+ * promptSource is a first prompt that a program gave. Throws when the record cannot be read: then nobody could say yes.
  */
-export function ownerYes(file: string, after: number): string[] {
+export function ownerYes(file: string, after: number, max = TAIL): string[] {
   const found: string[] = [];
-  for (const l of recordLines(file, YES)) {
+  let text: string;
+  try {
+    text = tail(file, max);
+  } catch {
+    throw new Error("the session's record cannot be read, so no yes can be seen");
+  }
+  for (const l of linesOf(text, YES)) {
     const time = str(l.timestamp);
     if (l.isSidechain === true || !(Date.parse(time) > after)) continue;
     const a = obj(l.attachment);
@@ -55,7 +75,7 @@ const LIMIT = 6000;
 /** `suites`: the full runs in it and how often it starts each. `key`: of a refusal, the suite that has to wait. */
 type Line = Partial<Run> & { refused?: true; key?: string };
 /** One run, put together from its lines: the start, the task it became, its end. A refusal has no id. */
-type Run = { id: string; suites: Record<string, number>; state: string; at: number; bg: boolean; shell?: boolean; record: string; mixed?: boolean; why?: string; yes?: string; task?: string; ms?: number; found?: string };
+type Run = { id: string; suites: Record<string, number>; state: string; at: number; bg: boolean; shell?: boolean; started?: boolean; record: string; mixed?: boolean; why?: string; yes?: string; task?: string; ms?: number; found?: string };
 const LOG = 'gsdt-full-runs.jsonl';
 type Place = { top: string; common: string; log: string; rules: FullRules };
 
@@ -97,7 +117,7 @@ function codeState(top: string): string {
   return createHash('sha256').update(JSON.stringify(code)).digest('hex');
 }
 
-const readLog = (file: string): Line[] => recordLines(file, '') as Line[];
+const readLog = (file: string): Line[] => linesOf(read(file), '') as Line[];
 const write = (file: string, l: Line): void => appendFileSync(file, `${JSON.stringify(l)}\n`);
 function runsIn(log: Line[]): Run[] {
   const runs = new Map<string, Run>();
@@ -105,10 +125,16 @@ function runsIn(log: Line[]): Run[] {
   return [...runs.values()];
 }
 
-/** How a background run ended, from Claude's record: its news, or the stop. */
+/** How a background run ended, from Claude's record: its news, or the stop. A record that cannot be read says nothing. */
 function ended(r: Run, records: string[]): Line | undefined {
   const news = `<task-id>${r.task}</task-id>`, stopped = `Successfully stopped task: ${r.task}`;
-  for (const l of [...new Set(records)].flatMap((f) => recordLines(f, news, stopped))) {
+  for (const l of [...new Set(records)].flatMap((f) => {
+    try {
+      return linesOf(tail(f, TAIL), news, stopped);
+    } catch {
+      return [];
+    }
+  })) {
     const text = JSON.stringify(l), ms = Date.parse(str(l.timestamp)) - r.at;
     if (l.type !== 'assistant' && ms > 0 && (text.includes(stopped) || /<status>(completed|failed|killed|stopped)</.test(text))) return { id: r.id, ms, found: /exit code \d+/.exec(text)?.[0] ?? '' };
   }
@@ -119,12 +145,16 @@ function ended(r: Run, records: string[]): Line | undefined {
 const each = (r: Run, key: string): number => (r.ms as number) / (r.mixed === true ? 1 : (r.suites[key] as number));
 /** The suite alone, green in under 3 minutes. */
 const quick = (r: Run, key: string): boolean => r.mixed !== true && r.suites[key] !== undefined && r.ms !== undefined && each(r, key) < LONG && /^\d+ pass/.test(r.found ?? '');
+/** The suite with no other work beside it, and as long. Only this proves that the suite takes the time, on any code. */
+const long = (r: Run, key: string): boolean => r.mixed !== true && r.suites[key] !== undefined && r.ms !== undefined && each(r, key) >= LONG;
+/** In the background, and really there: PostToolUse wrote its task, or that a shell `&` started it. One that was refused never ran. */
+const inBack = (r: Run): boolean => r.bg && r.ms === undefined && (r.task !== undefined || r.started === true);
 /**
- * No time known: a background run counts as long; a run in front was cancelled or never started. With another check in
- * the command nobody knows whose time it was: it counts, unless this count knows the suite alone as a quick one.
+ * No time known: a background run counts as long; a run in front was cancelled or never started. With other work in the
+ * command nobody knows whose time it was: it counts, unless this count knows the suite alone as a quick one.
  */
 const counts = (r: Run, key: string, all: Run[]): boolean =>
-  r.suites[key] !== undefined && (r.ms === undefined ? r.bg : each(r, key) >= LONG) && !(r.mixed === true && all.some((x) => quick(x, key)));
+  r.suites[key] !== undefined && (r.ms === undefined ? inBack(r) : each(r, key) >= LONG) && !(r.mixed === true && all.some((x) => quick(x, key)));
 const starts = (runs: Run[], key: string): number => runs.reduce((n, r) => n + (r.suites[key] as number), 0);
 
 /**
@@ -155,7 +185,7 @@ function take(yes: string, id: string, common: string): boolean {
 export type HookAnswer = { rc: number; stdout: string; stderr: string };
 const GO: HookAnswer = { rc: 0, stdout: '', stderr: '' };
 const stop = (...lines: string[]): HookAnswer => ({ rc: 2, stdout: '', stderr: `${lines.join('\n')}\n` });
-const told = (r: Run): string => [r.ms === undefined ? 'time not known' : `${Math.round(r.ms / 60000)} min`, r.found].filter(Boolean).join(', ');
+const told = (r: Run): string => [r.ms === undefined ? 'time not known' : `${Math.round(r.ms / 60000)} min${r.mixed === true ? ' for the tests together with other work' : ''}`, r.found].filter(Boolean).join(', ');
 
 /** The full runs in a command, their worktree and the reason it carries. */
 type Found = { at: Place; suites: Record<string, number>; shell: boolean; mixed: boolean; why: string };
@@ -163,13 +193,19 @@ function find(command: string, cwd: string): Found | null {
   const why = /\bFULL_RUN_WHY=(?:"((?:\\[^]|[^"\\])*)"|'([^']*)'|(\S*))\s*/.exec(command);
   const places = new Map<string, Place | null>(), seen = new Map<string, string>(), suites: Record<string, number> = {};
   let at: Place | null = null, shell = false, mixed = false;
+  let skip = 0; // what a script does that is a full run itself is part of it
   for (const x of pieces(why === null ? command : command.replace(why[0], ''), cwd)) {
+    if (skip-- > 0) continue;
+    if (x.words.length === 0) {
+      mixed ||= x.other;
+      continue;
+    }
     if (!places.has(x.dir)) places.set(x.dir, place(x.dir));
     const p = places.get(x.dir) ?? null;
     const key = p === null || (at !== null && at.top !== p.top) ? '' : (seen.get(`${x.dir}\n${x.words.join(' ')}`) ?? fullRun(x, p.top, p.rules));
     if (p !== null) seen.set(`${x.dir}\n${x.words.join(' ')}`, key);
-    if (key !== '') at = p, shell ||= x.bg, suites[key] = (suites[key] ?? 0) + x.times;
-    else mixed ||= x.check;
+    if (key !== '') at = p, shell ||= x.bg, skip = x.inside ?? 0, suites[key] = (suites[key] ?? 0) + x.times;
+    else mixed ||= x.other;
   }
   return at === null ? null : { at, suites, shell, mixed: mixed || Object.keys(suites).length > 1, why: (why?.[1] ?? why?.[2] ?? why?.[3] ?? '').trim() };
 }
@@ -186,17 +222,16 @@ function before(p: Obj, id: string, command: string, cwd: string): HookAnswer {
     if (e) write(at.log, e), log.push(e);
   }
   const all = runsIn(log), same = all.filter((r) => r.state === state);
-  const open = why !== '' ? undefined : names.find((k) => same.some((r) => r.suites[k] && r.bg && r.ms === undefined && Date.now() - r.at < OPEN));
+  const open = why !== '' ? undefined : names.find((k) => same.some((r) => r.suites[k] && inBack(r) && Date.now() - r.at < OPEN));
   if (open !== undefined) {
     return stop(`BLOCKED: the full run ${open} on this code is still running, or its end is not known: wait for it and read its result. If it is gone, start with the reason:  FULL_RUN_WHY="<reason>" <the same command>`);
   }
   // each suite by itself
   const judged = names.map((key) => {
     const done = same.filter((r) => counts(r, key, all)), now = suites[key] as number;
-    // the time of a run with other checks is surely this suite's only when the same checks are asked for again
-    const sure = done.filter((r) => r.mixed !== true || (f.mixed && Object.keys(r.suites).sort().join() === names.toSorted().join()));
-    const long = done.length > 0 || all.some((r) => counts(r, key, all));
-    return { key, now, done, last: done.at(-1), need: !long ? 1 : starts(sure, key) + now > 2 ? 3 : starts(done, key) + now > 1 ? 2 : 1 };
+    // the time of other work never leads to the owner: only when the suite alone is known to be long
+    const sure = all.some((r) => long(r, key)), n = done.length > 0 || all.some((r) => counts(r, key, all)) ? starts(done, key) + now : 1;
+    return { key, now, done, last: done.at(-1), need: n > 2 && sure ? 3 : n > 1 ? 2 : 1 };
   });
   const start: Line = {
     id, suites, state, at: Date.now(), bg: f.shell || obj(p.tool_input).run_in_background === true, record,
@@ -208,7 +243,7 @@ function before(p: Obj, id: string, command: string, cwd: string): HookAnswer {
   const second = why === '' ? judged.find((j) => j.need === 2) : undefined;
   if (second !== undefined) {
     return stop(
-      second.last === undefined ? many(second) : `BLOCKED: the full run ${second.key} already ran on exactly this code (${told(second.last)}).`,
+      second.last === undefined ? many(second) : `BLOCKED: the full run ${second.key} already ran on the same code (tracked and new files): ${told(second.last)}.`,
       'Test only what failed first: that file or that test, several times, under made load if it fails only under load. Then ONE full run to confirm.',
       'If a second full run is really needed, put the reason in the command:  FULL_RUN_WHY="<reason>" <the same command>',
       'Good reasons: the machine, a port or a container crashed; a gate still owes a clean pass after a flaky one. To see a failure again is not a reason.',
@@ -217,12 +252,12 @@ function before(p: Obj, id: string, command: string, cwd: string): HookAnswer {
   if (wait.length > 0) {
     // the yes has to be later than the refusal of every suite that waits: the owner was told about each
     const asked = wait.map(({ key, last }) => log.find((l) => l.refused && l.key === key && l.state === state && (l.at as number) > (last?.at ?? 0))?.at);
-    const yes = asked.includes(undefined) ? undefined : ownerYes(main, Math.max(...(asked as number[]))).find((y) => take(y, id, at.common));
+    const yes = ownerYes(main, asked.includes(undefined) ? Infinity : Math.max(...(asked as number[]))).find((y) => take(y, id, at.common));
     if (yes === undefined) {
       wait.forEach(({ key }, i) => asked[i] ?? write(at.log, { refused: true, key, state, at: Date.now() }));
       const ran = wait.map(({ key, done }) => ({ key, n: starts(done, key), told: done.map(told).join('; ') })), them = wait.length > 1 ? 'them' : 'it';
       return stop(
-        `BLOCKED: the full run ${ran.map((r) => `${r.key} ran ${r.n} times`).join(', ')} on exactly this code. Only the owner can allow one more; FULL_RUN_WHY does not help, and no other script or spelling either.`,
+        `BLOCKED: the full run ${ran.map((r) => `${r.key} ran ${r.n} times`).join(', ')} on the same code (tracked and new files). Only the owner can allow one more; FULL_RUN_WHY does not help, and no other script or spelling either.`,
         'Go on with other work. Tell the owner exactly this (a helper: give it to the session that started you):',
         `  ${ran.map((r) => `The full test run ${r.key} ran ${r.n === 2 ? 'twice' : `${r.n} times`} on the same code (${r.told}).`).join(' ')} I want to start ${them} once more${why === '' ? '' : `, because: ${why}`}. The narrow way is to test only what failed. To allow one more full run, type: ${YES}`,
         `The owner has to type it in the terminal of this session, as the whole message; it is good for one run. Or they start the run with "!", or set full_run_limit = off in .gsd.conf.`,
@@ -244,7 +279,8 @@ function after(p: Obj, id: string, command: string, cwd: string): HookAnswer {
   const text = `${str(said.stdout)}\n${str(said.stderr)}\n${error}`.replace(/\x1b\[[\d;]*m/g, '');
   const found = [/\b\d+ fail(ed|ing)\b/g, /\b\d+ pass(ed|ing)\b/g].flatMap((re) => text.match(re)?.at(-1) ?? []).join(', ') || (/^Exit code \d+/.exec(error)?.[0].toLowerCase() ?? '');
   if (task !== '') write(at.log, { id, task, bg: true });
-  else if (r.shell !== true || ms >= LONG) write(at.log, { id, ms, found }); // else started with `&`: it goes on
+  else if (r.shell !== true || ms >= LONG) write(at.log, { id, ms, found });
+  else write(at.log, { id, started: true }); // with `&`: it goes on
   return GO;
 }
 

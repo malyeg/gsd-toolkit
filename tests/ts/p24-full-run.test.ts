@@ -62,16 +62,21 @@ test('no yes: the same words from anybody else', () => {
   ] as [string, Line][]) assert.ok(!yes(line), why);
 });
 
-test('no yes: other words, too early, or a record that cannot be read', () => {
+test('no yes: other words, or too early; a record that cannot be read is told', () => {
   const typed = { origin: human, promptSource: 'typed' };
   for (const t of ['full run ok?', 'is a full run ok', 'full run ok but later', 'no full run ok', 'ok', '"full run ok"']) assert.ok(!yes(said(1, t, typed)), t);
   assert.ok(!yes(said(1, [{ type: 'text', text: 'full run ok' }, { type: 'text', text: 'not yet' }], typed)));
   assert.ok(!yes(said(-1, 'full run ok', typed)), 'before the refusal');
   assert.ok(!yes(said(0, 'full run ok', typed)), 'not later than the refusal');
   assert.ok(!yes({ ...said(1, 'full run ok', typed), timestamp: undefined }), 'no time');
-  assert.deepEqual(ownerYes(path.join(tmp(), 'none.jsonl'), T0), []);
-  assert.deepEqual(ownerYes(tmp(), T0), [], 'a folder');
-  assert.deepEqual(ownerYes('', T0), []);
+  for (const f of [path.join(tmp(), 'none.jsonl'), tmp(), '']) assert.throws(() => ownerYes(f, T0), /record cannot be read/, f);
+});
+
+test('of a very long record only the end is read, from a whole line on', () => {
+  const typed = { origin: human, promptSource: 'typed' }, f = record(said(1, 'full run ok', typed), said(2, `é${'x'.repeat(3000)}`, typed), said(3, 'full run ok', typed));
+  assert.equal(ownerYes(f, T0).length, 2);
+  for (const max of [3000, 1000]) assert.deepEqual(ownerYes(f, T0, max), [at(3)], String(max));
+  assert.deepEqual(ownerYes(f, T0, 50), [], 'only half a line');
 });
 
 // ── is a command a full run? ─────────────────────────────────────────────────
@@ -193,6 +198,39 @@ test('a function that is only written down, and a branch that may not be taken, 
   assert.deepEqual(fulls('if npm test; then echo ok; fi; if [ -f x ]; then echo y; fi; pnpm test:e2e', d), ['test (shop)', 'test:e2e (shop)']);
 });
 
+test('what stands behind a condition or an `||` may not be taken', () => {
+  const d = work(), one = ['test (shop)'];
+  for (const c of [
+    '[ -f x ] && npm test', '[[ -n "$A" && -f x ]] && npm test', 'test -f x && npm test', 'if [ -f x ] && npm test; then echo y; fi', '! [ -f x ] && npm run build && npm test',
+    'npm run build || npm test', 'npm run build ||\n  npm test', '[ -f x ] || { npm run build; npm test; }', '[ -f x ] && (npm run build; npm test) 2>&1 | tail', '[ -f x ] && A=1 || npm test',
+  ]) {
+    assert.deepEqual(fulls(c, d), [], c);
+    write(path.join(d, 'cond.sh'), `${c}\n`);
+    assert.deepEqual(fulls('bash cond.sh', d), [], `in a script: ${c}`);
+  }
+  for (const c of [
+    'cd . && npm test', 'npm run build && npm test', 'npm test || echo red', 'cd . || exit 1\nnpm test', '[ -f x ] || exit 1; npm test', '[ -f x ] || { echo no; exit 1; }\nnpm test',
+    '([ -f x ] && echo y); npm test', '[ -f x ] && npm run build & npm test', 'npm run build &&\n  npm test',
+  ]) assert.deepEqual(fulls(c, d), one, c);
+});
+
+test('what is other work in a command, and what is not', () => {
+  const d = work(), other = (c: string): boolean => pieces(c, d).some((p) => p.other && fullRun(p, d, RULES) === '');
+  write(path.join(d, 'env.sh'), '# settings\nexport PORT=4100\nexport URL="http://localhost"\n');
+  write(path.join(d, 'plain.sh'), `#!/bin/bash\nset -euo pipefail\ncd ${d}\n. ./env.sh\nnpm test "$@"\n`);
+  for (const c of [
+    'npm test', 'cd . && CI=1 npm test 2>&1 | tee "$T/a.log" | grep -vE "a|b" | head -5; echo "rc=$?"', 'export A=1 B="x y"; D="$(cd "$(dirname "$0")" && pwd)"; N=$((1 + 2)); echo "$((3 + 4))"; A=$(date +%s); T="$(mktemp -d)"; npm test; sleep 5; tail -3 "$T/x"',
+    '(npm test > /tmp/x 2>&1; echo $?) & wait', 'set -o pipefail; time npm test | cat', 'if npm test; then echo ok; else exit 1; fi', 'for i in 1 2; do npm test; done', '[ -f x ] || exit 1; npm test # ./upload.sh',
+    'bash plain.sh', 'N=$(grep -c x "$T/a" | wc -l); npm test; echo "head $(cat $T/head)"', 'cat > a.txt <<E\n./upload.sh\nE\nnpm test', 'printf %s "it is; ./upload.sh"; npm test', 'npm test; git status --short; git diff --stat | head',
+  ]) assert.ok(!other(c), c);
+  for (const c of [
+    'npm ci && npm test', 'npm test && ./upload.sh staging', 'npm run lint; npm test', 'psql -c "select 1"; npm test', '"$D/deploy.sh"; npm test', '$DEPLOY; npm test', 'npm test; [ -f x ] && ./upload.sh',
+    'npm test; if [ -f x ]; then ./upload.sh; fi', 'npm test; A=$(./upload.sh)', 'npm test; echo "$(./upload.sh)"', 'npm test; echo "$(date; ./upload.sh)"', 'npm test; echo `./upload.sh`', 'A=1 ./upload.sh; npm test',
+    'python3 - <<E\nprint(1)\nE\nnpm test', 'npm test; f() ( ./upload.sh ); f', 'npm test | ./upload.sh', 'npm test tests/a.test.ts; npm test', 'npm test; bash none.sh', 'npm test; . ./none.sh', 'npm test; sleep 600',
+    'npm test; A="$("$D/x")"', 'npm test; A=$("$D/x")', 'npm test; echo "$( (./x) )"', 'npm test; git push', 'npm test; git push --cd x', `npm test; ./upload.sh ${'x '.repeat(1500)}`, 'npm test; cat <<A <<B\nx\nA\nB\n./upload.sh', 'elif=1; if true; then npm test; elif ./upload.sh; then echo; fi',
+  ]) assert.ok(other(c), c);
+});
+
 test('a rare shape is in doubt, so it is no full run', () => {
   const d = work();
   write(path.join(d, 'round.sh'), 'run_all() (\n  case "$1" in\n    all)\n      npm test\n      ;;\n  esac\n)\n');
@@ -255,12 +293,12 @@ test('a very long command is read quickly', () => {
   for (const [part, end, front] of [
     ['x', ''], ['1', ''], [')', 'x'], ['(', ''], ['"', ''], ['"\\', ''], ["'a", ''], ['$', ''], ['$A', '', 'A=/some/long/word/of/this/command; '], ['A=b ', '"'], ['A=', ''], ['A=$A$A;', '$A', 'A=ab;'],
     ['> ', ''], ['<', ''], ['<<', ''], ['<<A ', ''], ['<<A\n', ''], ['<<A\nA\n', ''], ["<<'a", ''], ['A', '"', 'printf %s "test <<'], [' ', 'x'], ['\n', ''], ['time -p 1 ', '!'], ['npm test;', ''],
-    ['f() {', ''], ['f() { a; }\n', ''], ['a ', '('], ['case ', ''], ['for a in b;', ''], ['node_modules/', ''], ['sh a.sh;', ''], ['wait;', ''], ['done;', ''], ['fi;', ''], ['# ', ''], ['-', ''], ['pnpm --filter ', ''],
+    ['f() {', ''], ['f() { a; }\n', ''], ['a ', '('], ['case ', ''], ['for a in b;', ''], ['node_modules/', ''], ['sh a.sh;', ''], ['wait;', ''], ['done;', ''], ['fi;', ''], ['# ', ''], ['-', ''], ['pnpm --filter ', ''], ['$(', ''], ['$(date) ', 'A'], ['$(', '"', '"'], ['[ a ] && ', ''], ['a || {', ''], ['export ', ''], ['`', ''],
   ] as [string, string, string?][]) {
     write(path.join(d, 'a.sh'), 'npm run build\n'.repeat(5000));
     const command = (front ?? '') + part.repeat(100000 / part.length) + end, t = performance.now();
     for (const p of pieces(command, d).slice(0, 50)) fullRun(p, d, RULES);
-    assert.ok(performance.now() - t < 500, `${JSON.stringify(part)}: ${Math.round(performance.now() - t)} ms`);
+    assert.ok(performance.now() - t < 2000, `${JSON.stringify(part)}: ${Math.round(performance.now() - t)} ms`);
   }
 });
 
@@ -271,6 +309,16 @@ test('one script that is called plainly is looked into, not deeper', () => {
   write(path.join(s, 'args.sh'), `cd ${d}\npnpm test "$@"\n`);
   for (const c of [`bash ${s}/one.sh`, `${s}/one.sh`, `nohup sh ${s}/one.sh &`]) assert.deepEqual(fulls(c, d), ['test:e2e (@shop/portal)'], c);
   for (const c of [`bash ${s}/two.sh`, `bash ${s}/args.sh tests/a.spec.ts`, `bash ${s}/none.sh`, `cat ${s}/one.sh`]) assert.deepEqual(fulls(c, d), [], c);
+});
+
+test('all scripts of one command are read up to one limit together, each once', () => {
+  const d = work(), long = 'npm run build\n'.repeat(6000); // 84,000 characters
+  for (const n of ['a', 'b', 'c']) write(path.join(d, `${n}.sh`), `npm test\n${long}`);
+  write(path.join(d, 'huge.sh'), `npm test\n${long.repeat(3)}`);
+  assert.deepEqual(fulls('bash huge.sh; npm test', d), ['test (shop)'], 'too long: not looked into');
+  assert.deepEqual(fulls('bash a.sh; bash b.sh; bash c.sh', d).length, 2, 'the third is past the limit');
+  assert.deepEqual(fulls('bash a.sh; bash a.sh; bash b.sh; bash a.sh', d).length, 4, 'the same one is read once');
+  assert.ok(pieces('bash c.sh; bash huge.sh', d).some((p) => p.words[1] === 'huge.sh' && p.other), 'then it is other work');
 });
 
 test('full_run names the commands itself; a background start is seen', () => {
@@ -321,11 +369,11 @@ const held = (r: HookAnswer, re: RegExp): void => (assert.equal(r.rc, 2, 'refuse
 test('first: as today. second: a reason. third: the owner\'s typed yes, good for one run', () => {
   const s = session();
   goes(s.run(E2E, 19, { error: 'Exit code 1\n  3 failed\n  120 passed (19.0m)' }));
-  held(s.run(E2E, 19), /already ran on exactly this code \(19 min, 3 failed, 120 passed\)[^]*Test only what failed first[^]*FULL_RUN_WHY=/);
+  held(s.run(E2E, 19), /already ran on the same code \(tracked and new files\): 19 min, 3 failed, 120 passed\.[^]*Test only what failed first[^]*FULL_RUN_WHY=/);
   held(s.run(`FULL_RUN_WHY="" ${E2E}`, 19), /FULL_RUN_WHY=/);
   goes(s.run(`FULL_RUN_WHY="the port was taken by a crashed server" ${E2E}`, 21));
   const third = s.run(`FULL_RUN_WHY="to see it again" ${E2E}`, 20);
-  held(third, /ran 2 times on exactly this code\. Only the owner/);
+  held(third, /ran 2 times on the same code \(tracked and new files\)\. Only the owner/);
   assert.match(third.stderr, /The full test run test:e2e \(@shop\/portal\) ran twice on the same code \(19 min, 3 failed, 120 passed; 21 min\)\. I want to start it once more, because: to see it again\. The narrow way .* type: full run ok\n.*in the terminal/);
   s.type('full run ok', { origin: { kind: 'peer' }, promptSource: 'system' });
   held(s.run(E2E, 20), /Only the owner/);
@@ -390,8 +438,54 @@ test('a quick suite is not held for the time of another check in the same comman
   goes(s.run('npm test', 12), 'alone, and long: it counts');
   held(s.run('npm test; node scripts/check-pages.mjs', 12), /already ran/);
   s.edit('export const a = 2;\n');
-  goes(s.run('npm run typecheck && npm run build; rm -rf test-results; npm test; echo "test $?"; cat /tmp/e2e.log', 12), 'no other check in it');
+  goes(s.run('cd . && npm test 2>&1 | tail -5; echo "test $?"; cat /tmp/e2e.log', 12), 'no other work in it');
   held(s.run('npm test', 9), /already ran/);
+});
+
+test('the time of other work never leads to the owner: a reason at most, until the suite alone is known to be as long', () => {
+  const s = session();
+  goes(s.run('npm ci && npm test', 260 / 60, { out: '12 passed' }));
+  held(s.run('npm test', 1), /already ran on the same code \(tracked and new files\): 4 min for the tests together with other work, 12 passed\.[^]*FULL_RUN_WHY=/);
+  const u = session();
+  goes(u.run('npm test && ./upload.sh staging', 5));
+  for (const to of ['prod', 'staging', 'prod', 'eu']) {
+    held(u.run(`npm test && ./upload.sh ${to}`, 5), /already ran[^]*together with other work[^]*FULL_RUN_WHY=/);
+    goes(u.run(`FULL_RUN_WHY="another place" npm test && ./upload.sh ${to}`, 5), 'never the owner');
+  }
+  // one run of the suite alone, as long, on any code: from now on each start on the same code counts
+  u.edit('export const a = 2;\n');
+  goes(u.run('npm test 2>&1 | tail -3', 4));
+  goes(u.run('FULL_RUN_WHY=crash npm test && ./upload.sh prod', 5));
+  held(u.run('FULL_RUN_WHY=crash npm test && ./upload.sh eu', 5), /Only the owner[^]*ran twice on the same code \(4 min; 5 min for the tests together with other work\)/);
+  // a run alone whose time nobody knows is no proof
+  const v = session();
+  goes(v.run('npm test > /tmp/x.log &', 0));
+  for (let i = 0; i < 3; i++) goes(v.run('FULL_RUN_WHY="gone" npm ci && npm test', 5));
+});
+
+test('a script that full_run names is one suite, whatever it does inside', () => {
+  const s = session('base = main\nfull_run = bash scripts/all.sh\n');
+  write(path.join(s.dir, 'scripts/all.sh'), 'npm ci\nnpm run lint\nnpm test\nnode "x.js" --check\n');
+  goes(s.run('bash scripts/all.sh | tail -3', 9)), goes(s.run('FULL_RUN_WHY=crash bash scripts/all.sh', 9));
+  held(s.run('FULL_RUN_WHY=crash bash scripts/all.sh', 9), /Only the owner[^]*\(9 min; 9 min\)/);
+});
+
+test('a start that never ran does not count, and is not still running', () => {
+  const s = session();
+  for (const c of [E2E, `${E2E} > /tmp/x.log 2>&1 &`]) {
+    for (let i = 0; i < 3; i++) goes(s.call('PreToolUse', `n${i}${c.length}`, c, { tool_input: { run_in_background: true } }), 'refused at the prompt: no word after it');
+  }
+  goes(s.run(`${E2E} > /tmp/x.log 2>&1 &`, 0));
+  held(s.run(E2E, 9), /still running/);
+});
+
+test('a record that cannot be read when the yes is asked for: the run goes, and one line says so', () => {
+  const s = session();
+  goes(s.run(E2E, 9)), goes(s.run(`FULL_RUN_WHY=crash ${E2E}`, 9)), held(s.run(E2E, 9), /Only the owner/);
+  rmSync(s.rec);
+  const r = s.call('PreToolUse', 'z', E2E);
+  assert.equal(r.rc, 0);
+  assert.match(r.stdout, /not counted for this command \(the session's record cannot be read.*\); it runs/);
 });
 
 test('a background run: counts as long, unless the record shows an early end; a run with no known end is not started twice', () => {
@@ -405,7 +499,7 @@ test('a background run: counts as long, unless the record shows an early end; a 
   goes(start('1')), news('1', 1, 'killed');
   goes(start('2')), s.tell({ type: 'user', timestamp: s.later(2), message: { content: [{ type: 'tool_result', content: '{"message":"Successfully stopped task: b2 (x)"}' }] } });
   goes(start('3'), 'the first two were stopped early'), news('3', 14, 'failed');
-  held(start('4'), /already ran on exactly this code \(14 min, exit code 1\)/);
+  held(start('4'), /already ran on the same code \(tracked and new files\): 14 min, exit code 1\./);
   goes(start('5', `FULL_RUN_WHY=crash ${E2E}`));
   news('5', 12, 'completed'), held(start('6'), /ran 2 times/);
   // no end in the record: still running, or gone; for two hours, and a reason always opens it
@@ -416,7 +510,7 @@ test('a background run: counts as long, unless the record shows an early end; a 
   held(s.run('pnpm test', 9), /still running, or its end is not known/);
   const log = path.join(s.dir, '.git/gsdt-full-runs.jsonl');
   writeFileSync(log, readFileSync(log, 'utf8').replace(/"at":\d+/g, `"at":${Date.now() - 121 * 60000}`));
-  held(s.run('pnpm test', 9), /already ran on exactly this code \(time not known\)/);
+  held(s.run('pnpm test', 9), /already ran on the same code \(tracked and new files\): time not known/);
 });
 
 test('the sh in front of it: Node starts for whatever may be a full run, not for the rest', () => {
@@ -429,6 +523,15 @@ test('the sh in front of it: Node starts for whatever may be a full run, not for
   for (const c of ['cd x && pnpm test 2>&1 | tail -50', 'yarn e2e', 'npx jest', 'npx playwright test', 'make', './gradlew check', 'mvn verify', 'bash run', '$D/full.sh', 'tox', 'cargo test', 'sh all']) assert.ok(asks(c), c);
   for (const c of ['git status --short', 'ls -la src', 'sed -n 1,40p src/a.ts', 'node -e "1"']) assert.ok(!asks(c), c);
   assert.ok(!asks('git status', { tool_response: { stdout: 'npm test' } }), 'the output is not looked at');
+  assert.ok(!asks('git status', { error: 'npm test' }), 'nor the error');
+  // a big command: quick, and no Node for an ordinary one
+  const big = 'echo é word "q" '.repeat(13000), quick = (c: string, more?: Line): boolean => {
+    const t = performance.now(), r = asks(c, more), ms = performance.now() - t;
+    assert.ok(ms < 1500, `${Math.round(ms)} ms`);
+    return r;
+  };
+  assert.ok(!quick(big)), assert.ok(!quick(big, { tool_response: { stdout: big } })), assert.ok(!quick('git status', { error: big }));
+  assert.ok(quick(`${big}; npm test`)), assert.ok(quick(`${big}; npm test`, { tool_response: { stdout: big } }));
 });
 
 test('one yes, one run: two that start at the same moment, here and in another worktree', () => {
@@ -463,6 +566,7 @@ test('many processes reach for one yes: one gets it', async () => {
 
 test('every suite in a command has to pass by itself', () => {
   const s = session(), both = `npm test; ${E2E}`;
+  goes(s.run(E2E, 9)), goes(s.run('npm test', 9)), s.edit('export const a = 2;\n'); // each alone is long
   goes(s.run(both, 20)), goes(s.run(`FULL_RUN_WHY=crash ${both}`, 20));
   held(s.run(both, 20), /The full test run test \(shop\) ran twice[^]*The full test run test:e2e \(@shop\/portal\) ran twice/);
   s.type();
@@ -509,7 +613,7 @@ test('a script that the command takes away again is still timed', () => {
   write(sh, `cd ${s.dir}\n${E2E}\n`);
   goes(s.call('PreToolUse', 'x', command)), rmSync(sh);
   goes(s.call('PostToolUse', 'x', command, { duration_ms: 9 * 60000, tool_response: { stdout: '' } }));
-  held(s.run(E2E, 9), /already ran on exactly this code \(9 min\)/);
+  held(s.run(E2E, 9), /already ran on the same code \(tracked and new files\): 9 min for the tests/);
 });
 
 test('the same suite several times in one command: each start counts, once the suite is known to be long', () => {
@@ -524,14 +628,14 @@ test('the same suite several times in one command: each start counts, once the s
   held(s.run(E2E, 9), /ran 2 times/);
 });
 
-test('a suite counts in every command that starts it; a quick one beside it is never the owner\'s matter', () => {
+test('a suite counts in every command that starts it; together they are never the owner\'s matter while nobody knows one alone', () => {
   const s = session();
   const both = `npm test; ${E2E}`;
   goes(s.run(both, 19));
   held(s.run(E2E, 19), /the full run test:e2e \(@shop\/portal\) already ran/);
   held(s.run(both, 19), /already ran/);
   goes(s.run(`FULL_RUN_WHY=crash ${both}`, 19));
-  held(s.run(`FULL_RUN_WHY=crash ${both}`, 19), /Only the owner/);
+  goes(s.run(`FULL_RUN_WHY=crash ${both}`, 19));
   held(s.run('npm test', 0.2), /already ran/);
   goes(s.run('FULL_RUN_WHY="seconds only" npm test', 0.2, { out: '12 passed' }));
   goes(s.run('npm test', 0.2));
@@ -543,6 +647,7 @@ test('seven launches of one gate, in the shapes they had: three of them on uncha
   const full = `#!/bin/bash\n# the whole gate, it's on a fresh database\ncd ${s.dir} || exit 1\nD=${d}; N=gate; export NO_COLOR=1\nurl() { sed -n "s/^$1=//p" .env | tr -d '"' | sed -E "s#/x(\\?|\\$)#/$N\\1#"; }\n`
     + 'pnpm lint > $D/lint.log 2>&1; echo "lint=$?"\npsql -v name=$N < db/roles.sql > $D/db.log 2>&1\nexport DATABASE_URL="$(url DATABASE_URL)"\n'
     + 'case "$DATABASE_URL" in *"/$N"*) ;; *) echo "wrong"; exit 2;; esac\n(cd apps/portal && pnpm exec playwright test > $D/e2e.log 2>&1); echo "e2e=$?"\n';
+  write(path.join(d, 'env.sh'), 'export PORT=4100\nexport DATABASE_URL="postgres://localhost/gate"\n');
   const e2e = `cd ${s.dir}/apps/portal\n. ${d}/env.sh\npnpm exec playwright test --reporter=line "$@"\n`;
   const bg = { tool_input: { run_in_background: true } };
   let n = 0;

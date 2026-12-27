@@ -710,14 +710,17 @@ describe('user-level hook (/gsd-new-project only after gsdt-init)', () => {
     const h = settingsOf(f).hooks ?? {};
     return Object.entries(h).flatMap(([ev, arr]) => (event === undefined || ev === event ? (arr ?? []).flatMap((e) => (e.hooks ?? []).map((x) => x.command ?? '')) : []));
   };
-  const ours = (f: string): number => hookCmds(f).filter((c) => /gsdt-worktree-guard.*--global/.test(c)).length;
+  /** where our guard stands, each time it stands there: the refusal of /gsd-new-project, and the count of full test runs */
+  const guards = (f: string): string[] =>
+    Object.entries(settingsOf(f).hooks ?? {}).flatMap(([ev, arr]) => arr.flatMap((e) => (e.hooks ?? []).filter((x) => x.command?.includes('gsdt-worktree-guard')).map((x) => `${ev} ${e.matcher}: ${x.command?.includes('--full-run --global') ? 'count' : 'refuse'}`))).sort();
+  const GUARDS = ['PostToolUse Bash: count', 'PostToolUseFailure Bash: count', 'PreToolUse Bash: count', 'PreToolUse Skill: refuse', 'UserPromptExpansion gsd.*: refuse'];
   const rulesHooks = (f: string): number => hookCmds(f, 'SessionStart').filter((c) => /gsdt-rules.*--hook/.test(c)).length;
   let rcmd = '';
   let cmd = '';
-  it('claude settings get the Skill + UserPromptExpansion hooks', () => {
+  it('claude settings get the guard, once in each place: the refusal, and the count of full test runs', () => {
     write(SETTINGS, '{"model":"opus","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo mine"}]}]}}\n');
     const r = uinstall(['--all-agents']);
-    assert.equal(ours(SETTINGS), 2, r.out);
+    assert.deepEqual(guards(SETTINGS), GUARDS, r.out);
   });
   it("…next to the user's own hook and keys", () => {
     const s = settingsOf(SETTINGS);
@@ -728,7 +731,7 @@ describe('user-level hook (/gsd-new-project only after gsdt-init)', () => {
   it('codex gets no settings file', () => assert.ok(!existsSync(path.join(UH, 'codex', 'settings.json'))));
   it('reinstall does not duplicate it', () => {
     uinstall([]);
-    assert.equal(ours(SETTINGS), 2);
+    assert.deepEqual(guards(SETTINGS), GUARDS);
   });
   it('claude settings get the gsdt-rules SessionStart hook, once', () => assert.equal(rulesHooks(SETTINGS), 1));
   it('…for every session source (no matcher)', () => assert.ok((settingsOf(SETTINGS).hooks?.SessionStart ?? []).every((e) => !('matcher' in e))));
@@ -766,14 +769,14 @@ describe('user-level hook (/gsd-new-project only after gsdt-init)', () => {
   });
   it('--no-user-hook removes it', () => {
     uinstall(['--no-user-hook']);
-    assert.equal(ours(SETTINGS), 0);
+    assert.deepEqual(guards(SETTINGS), []);
   });
   it('--no-user-hook removes the gsdt-rules hook too', () => assert.ok(rulesHooks(SETTINGS) === 0 && !('SessionStart' in (settingsOf(SETTINGS).hooks ?? {}))));
   it("…keeping the user's own hook", () => assert.ok((settingsOf(SETTINGS).hooks?.PreToolUse ?? []).some((e) => e.matcher === 'Bash')));
   it('…and the opt-out is remembered', () => assert.ok(lines(path.join(UH, 'xdg', 'gsd', 'setup-manifest')).includes('user_hook\toff')));
   it('a later reinstall keeps it off', () => {
     uinstall([]);
-    assert.equal(ours(SETTINGS), 0);
+    assert.deepEqual(guards(SETTINGS), []);
   });
   it('hooks turned off by the user → left unchanged', () => {
     writeFileSync(SETTINGS, '{"disableAllHooks":true}\n');
@@ -789,7 +792,7 @@ describe('user-level hook (/gsd-new-project only after gsdt-init)', () => {
     uinstall(['--agent', 'claude'], 'xdg3');
     assert.ok(lstatSync(SETTINGS).isSymbolicLink());
   });
-  it('…and the hook is written to its target', { skip: winSkip('symlinks need developer mode on Windows') }, () => assert.equal(ours(real), 2));
+  it('…and the hook is written to its target', { skip: winSkip('symlinks need developer mode on Windows') }, () => assert.deepEqual(guards(real), GUARDS));
   it('…the gsdt-rules hook too', { skip: winSkip('symlinks need developer mode on Windows') }, () => assert.equal(rulesHooks(real), 1));
   it('…keeping its 0600 mode', { skip: winSkip('POSIX file modes') }, () => assert.equal(statSync(real).mode & 0o777, 0o600));
   it('broken settings JSON → left unchanged', () => {

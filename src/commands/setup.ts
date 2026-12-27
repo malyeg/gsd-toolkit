@@ -321,7 +321,7 @@ const OUR_HOOKS: Record<string, string> = { 'gsdt-worktree-guard': '--global', '
 const HOOK_FORMS = [
   /^\[ ! -x '([^']+)' \] \|\| exec '\1' (--\w+)$/,
   /^(?:'([^']+)'|"([^"]+)"|([^\s'"]+)) (--\w+)$/,
-  /^\[ ! -x '([^']+)' \] \|\| \{ p=\$\(cat\); .* \| '\1' --full-run (--global) ;; esac; \}$/,
+  /^\[ ! -x '([^']+)' \] \|\| \{ (?:LC_ALL=C; )?p=\$\(cat\); .* \| '\1' --full-run (--global) ;; esac; \}$/,
 ];
 /** one of the toolkit's own hooks: the exact name, in one of our own forms; a user's `gsdt-notify-slack --hook` is not */
 const ourHook = (h: JVal): boolean => {
@@ -392,9 +392,13 @@ function writeHookFile(settings: string, text: string | null, next: string): voi
 /** the command a hook runs: the program from the bin dir and fixed flags; a program that is gone is a no-op */
 const hookCmd = (prog: string, flag: string): string => `[ ! -x '${prog}' ] || exec '${prog}' ${flag}`;
 
-/** Counts full test runs (src/full-run.ts). Pure sh looks at the command first: Node only for a possible test or script. */
+/**
+ * Counts full test runs (src/full-run.ts). Pure sh looks at the command first: Node only for a possible test or script.
+ * It runs on every command, so it has to be quick on a big one: the output is cut off only where there is one and the
+ * text is short (bash 3.2 needs the square of its length), and in plain bytes.
+ */
 export const fullRunCmd = (guard: string): string =>
-  `[ ! -x '${guard}' ] || { p=$(cat); c=\${p#*'"tool_input"'}; c=\${c%%'"tool_response"'*}; case "\${c%%'"error":'*}" in ` +
+  `[ ! -x '${guard}' ] || { LC_ALL=C; p=$(cat); c=\${p#*'"tool_input"'}; [ \${#c} -gt 60000 ] || for m in '"tool_response"' '"error":'; do case "$c" in *"$m"*) c=\${c%%"$m"*} ;; esac; done; case "$c" in ` +
   `*test*|*e2e*|*jest*|*cypress*|*verify*|*npm*|*yarn*|*bun*|*make*|*just*|*check*|*spec*|*gradle*|*mvn*|*tox*|*.sh*|*bash*|*zsh*|*'"sh '*|*' sh '*) printf %s "$p" | '${guard}' --full-run --global ;; esac; }`;
 
 /**

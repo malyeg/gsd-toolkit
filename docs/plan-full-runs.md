@@ -14,7 +14,7 @@ A rule in words was already there and did not stop it. So code counts now.
 |---|---|
 | first | runs, as today |
 | second | refused: "test only what failed first". Goes on when the command carries a reason: `FULL_RUN_WHY="…"` |
-| third and later | refused, a reason does not help. The owner types `full run ok`; that is good for one run |
+| third and later, when the suite alone is known to be long | refused, a reason does not help. The owner types `full run ok`; that is good for one run |
 | the same one while a background run has no known end | refused: wait for it. For 2 hours at most, and a reason opens it: a crash locks nobody out |
 
 - **Full** = a command of `full_run` in `.gsd.conf`. Without that key: the finish's test command, and the `test` / `e2e`
@@ -26,14 +26,19 @@ A rule in words was already there and did not stop it. So code counts now.
   part** makes it not full.
 - **Any doubt = not full.** A focused run is never held. An argument is harmless only as a known option, or as the value
   right after one that takes a value: `cargo test 123` chooses tests. A function that is only written down, and a part
-  after `then`, `else` or in a `case`, is no run.
+  after `then` or `else`, in a `case`, after `[ … ] &&` or after any `||`, is no run: it may not be taken.
+  `npm run build && npm test` is one.
 - **A package keeps its scope**: `@web/api` is not `@mobile/api`. The short name `api` stands for a scoped one only when a
   single package has it.
 - **The same suite twice in one command** (also a loop) counts twice, once the suite is known to be long.
 - **Under 3 minutes never counts.** A background start counts as long, unless the session's record shows that it ended
-  or was stopped before 3 minutes. With another check in the same command nobody knows whose time it was: it counts, but
-  only a reason is asked for, and not even that once the suite alone was green in under 3 minutes. The same command with
-  the same checks a third time is the owner's matter.
+  or was stopped before 3 minutes. A start that never ran (refused at the prompt, or by another hook) does not count.
+- **The time of other work never leads to the owner.** With `npm ci`, a build, an upload, another suite or anything that
+  is not surely light in the same command, nobody knows whose time it was. Such a run of 3 minutes or more counts, but
+  only a reason is asked for, and the refusal says that the time was for the tests together with other work. The owner is
+  asked only when one run of the suite alone took 3 minutes or more, on any code: then every counted start on this code
+  counts. Once the suite alone was green in under 3 minutes, a run with other work does not count. Light: `cd`, setting a
+  name, `echo`, `tail`, `grep` and the like, `wait`, a `sleep` under 100 seconds, reading git (`git status`).
 - **The same code** = a hash of the tracked and new files, without `.planning/`, `docs/` and `*.md`. A commit alone
   changes nothing. A change of code starts the count again.
 - **The count** is `gsdt-full-runs.jsonl` in the worktree's own git folder: helpers share it, another worktree has its
@@ -48,14 +53,15 @@ the session. The line has to be later than the refusal, its text exactly `full r
 - a queued message (`queued_command`) with `origin.kind = human`.
 
 Not from another session (`peer`), a task's news, a program (`sdk`), and not `human` without a `promptSource`: that is a
-first prompt that a program gave. No such line, or a record that cannot be read = no yes. The owner can also start the
-run with `!`, or set `full_run_limit = off`.
+first prompt that a program gave. No such line = no yes. Only the last 64 MB of a record are read. When it
+cannot be read at all, nobody could say yes: the run goes, and one line says so. The owner can also start the run with
+`!`, or set `full_run_limit = off`.
 
 ## The hook
 
 `gsdt-setup` adds it for the user, for the Bash tool: before a command, after it, and after a failed one. It speaks only
 in a set-up repo. A small `sh` filter looks at the command first; Node starts only for a command that may be a test or
-that calls a script. **It fails open:** when it breaks, is slow or cannot read something, the command runs and one line
+that calls a script. The filter is quick on a big command too (100,000 characters: about 15 ms). **It fails open:** when it breaks, is slow or cannot read something, the command runs and one line
 says so.
 
 Never held: `gsdt-finish` and its own runs, a gate's run on new code, another worktree.
@@ -74,16 +80,17 @@ and a new hook has to be approved by hand.
   that is known to have ended before 3 minutes gives it back; one that never says how it ended keeps it, and the owner
   types again. A command with several suites: each has to pass by itself, and the refusal names all that wait.
 - The replay of the seven launches uses the shapes they really had (the words are made up): a script written and started
-  in one command, a script through a variable, two starts in one command, a loop, the background. 3, 4 and 7 are refused.
+  in one command, a script through a variable, two starts in one command, a loop, the background. 3, 4 and 7 go to the
+  owner, 2 and 6 need a reason.
 
 Tried on saved commands that speak of tests (2026-12-27). "Missed" is an estimate from the samples:
 
 | Commands | Different ones | Called full | Really full, missed |
 |---|---|---|---|
-| made-up projects | 4,382 | 292 | about 35 (7 of 40 near misses) |
-| other saved sessions, read only | 56,369 | 1,476 | about 70 (3 of 60 near misses) |
+| made-up projects | 4,382 | 290 | about 40 (4 of 20 near misses) |
+| other saved sessions, read only | 56,453 | 1,476 | about 70 (1 of 20 near misses; 3 more start half of a suite) |
 
-- Looked at by hand: 180 that are called full (140 at random, 40 browser suites), **none wrong**; 100 near misses (the
+- Looked at by hand: 220 that are called full (180 at random, 40 browser suites), **none wrong**; 140 near misses (the
   words of a whole suite stand somewhere in the text), and 160 of the rest (1 real full run, its folder is gone).
 - Worktrees that are gone were read as their main checkout. Where that is gone too, the command cannot be judged.
 - Measured on a busy Mac: 8 ms for a command that is no test (4 to 5 ms are the shell itself). Node, as installed:
@@ -91,6 +98,8 @@ Tried on saved commands that speak of tests (2026-12-27). "Missed" is an estimat
 
 ## Known limits
 
+- **A job of `gsdt-foreman` is not counted at all**: it runs with every hook off (`disableAllHooks`, `src/foreman-limits.ts`).
+- "The same code" is the tracked and new files. A changed submodule or an ignored `.env` changes nothing in it.
 - The most common shape still missed: an own function (`run unit npm test`) or wrapper in front, and a folder or a
   script in quotes (`cd "$DIR" && npm test`). The second needs a reader of quotes; left out on purpose.
 - Also not seen: `bash -c "…"`, `$(…)`, a script that calls a script, half of a suite that is two programs
@@ -103,5 +112,6 @@ Tried on saved commands that speak of tests (2026-12-27). "Missed" is an estimat
 
 ## Later: the foreman
 
-The foreman's jobs have no person at the terminal. Its third run has to become a question of the foreman to the owner,
-with the sentence of the refusal, and the answer has to reach the hook. Until then a job is refused and says so.
+The foreman's jobs run with every hook off, so today nothing is counted or refused there. The count has to come another
+way: the foreman sees what a job starts, or a wrapper does. A job has no person at the terminal either: its third run has
+to become a question of the foreman to the owner, with the sentence of the refusal.

@@ -15,9 +15,11 @@ becomes its release notes.
   in a Claude session, a second full run on the same code is refused with "test only what failed first"; it goes on when the command says why
   (`FULL_RUN_WHY="the port was taken"`). A third needs you: the refusal gives the sentence, you type `full run ok`, and that is good for one run. Only
   what you typed yourself counts, never the same words from another session or a program. Never held: a run with a file or a filter, a run under 3
-  minutes, new code, another worktree, `gsdt-finish`. When the count breaks, the command runs.
+  minutes, new code, another worktree, `gsdt-finish`. When other work stands in the same command (`npm ci`, an upload), a reason is the most it asks for,
+  until the suite alone is known to take 3 minutes. When the count breaks, the command runs.
 - What counts: the finish's test command and the `test` / `e2e` scripts of `package.json`, or what you name in `full_run`, also inside a longer line, a loop or a script. `full_run_limit = off` turns
   it off. `gsdt-doctor` has a line that says it. The hooks come with `gsdt-setup` (`gsdt-update` runs it). In Codex it is a rule in words only.
+- Known limit: the jobs of `gsdt-foreman` run with every hook off, so their full runs are not counted yet.
 
 - **The same pictures keep your yes to the screens.** After a change of code, a review or an audit that changed no picture, you are not asked again,
   while the owner test on the sheet says what it said at your yes. A

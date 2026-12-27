@@ -149,7 +149,9 @@ test('user hook: a symlinked settings file keeps its link and mode', () => {
 
 test('user hooks: only our own commands are taken out, by their exact names and forms', () => {
   const theirs = ['~/bin/gsdt-notify-slack --hook', "'/x/bin/my-gsdt-rules' --hook", 'gsdt-notify --hook | tee /tmp/log', "[ ! -x '/x/gsdt-rules-extra' ] || exec '/x/gsdt-rules-extra' --hook", 'echo gsdt-worktree-guard --global', '/x/gsdt-worktree-guard/run --global', "[ ! -x '/x/gsdt-notify' ] || exec '/x/other' --hook", 'gsdt-notify --hook --quiet', 'gsdt-rules --global'];
-  const ours = ["[ ! -x '/old/gsdt-notify' ] || exec '/old/gsdt-notify' --hook", "'/old/gsd-rules' --hook", '/old/gsdt-worktree-guard --global', '"C:/old bin/gsdt-notify" --hook', fullRunCmd('/old/bin/gsdt-worktree-guard')];
+  const ours = ["[ ! -x '/old/gsdt-notify' ] || exec '/old/gsdt-notify' --hook", "'/old/gsd-rules' --hook", '/old/gsdt-worktree-guard --global', '"C:/old bin/gsdt-notify" --hook', fullRunCmd('/old/bin/gsdt-worktree-guard'),
+    // the first form of the count's hook
+    `[ ! -x '/old/gsdt-worktree-guard' ] || { p=$(cat); c=\${p#*'"tool_input"'}; c=\${c%%'"tool_response"'*}; case "\${c%%'"error":'*}" in *test*|*' sh '*) printf %s "$p" | '/old/gsdt-worktree-guard' --full-run --global ;; esac; }`];
   for (const [agent, fileOf, event] of [['claude', settingsOf, 'PostToolUse'], ['claude', settingsOf, 'Stop'], ['codex', codexHooksOf, 'Stop']] as const) {
     const w = world(), group = (c: string): object => ({ hooks: [{ type: 'command', command: c }] });
     write(fileOf(w), JSON.stringify({ hooks: { [event]: [...theirs, ...ours].map(group) } }));

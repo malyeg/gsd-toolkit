@@ -22,6 +22,19 @@ const FRONT = /^((\w+=\S*|export|env|nohup|nice|(\/usr\/bin\/)?time|timeout|caff
 const CHECK = /(^|[\s/:-])(test|e2e|spec|check|verify|audit|playwright|vitest|jest)/i;
 const TALK = /^(echo|printf|cat|head|tail|grep|sed|awk|git|ls|wc|tee|cp|mv|rm|mkdir|touch|diff|kill|pkill|curl|export)\b/;
 
+/** Shell words and small programs that are no work of their own, by their first word. */
+const LIGHT = /^(?:(?:cd|pushd|popd|export|unset|set|shopt|echo|printf|tail|head|e?grep|fgrep|rg|cat|tee|sed|awk|sort|uniq|cut|tr|wc|wait|exit|return|true|false|:|\[\[?|test|read|shift|break|continue|for|done|do|then|else|fi|esac|ls|mkdir|touch|date|mktemp|pwd|seq|basename|dirname|git (?:status|log|diff|show|rev-parse|branch))(?=[\s)\]]|$)|sleep\s+\d{1,2}(?=[\s)]|$)|case\s.*\sin$)|^[^.\/]*\]\]$/;
+/** Does a `$( … )` or a backtick in it start more than such a small program? `$((` is a sum. */
+const startsWork = (t: string): boolean =>
+  t.includes('`') || t.split('$(').slice(1).some((x) => !x.startsWith('(') && (x.trim() === '' || x.split(/[;&|\n]+/).map((y) => y.trim()).some((y) => y !== '' && !y.startsWith(')') && !LIGHT.test(y))));
+/** Whatever is not surely light is other work: its time is not the time of the tests. */
+function otherWork(raw: string): boolean {
+  const own = raw.replace(/\$\(\(?[^()]*(?:\)\)?|$)/g, '"').trim(), rest = own.replace(FRONT, '');
+  return startsWork(raw) || (rest !== '' && !LIGHT.test(own) && !LIGHT.test(rest) && !/^\w+=\S*$/.test(rest));
+}
+/** A quoted text becomes a `"`, with a backtick when it starts work. One that never ends hides the rest: that is a piece of its own. */
+const quoted = (t: string): string => (t.length < 2 || !t.endsWith(t[0] as string) ? '"\n"' : t[0] === '"' && startsWork(t.slice(1, -1)) ? '"`' : '"');
+
 /** Puts a `""` in the place of each here-document; the files they write go to `drafts`. One without an end cuts the rest off. */
 function withoutHere(command: string, drafts: [string, string][]): string {
   const opener = /(?<!<)<<(?!<)(-?)[ \t]*(?:'([\w.-]+)'|"([\w.-]+)"|\\?([\w.-]+))?/g;
@@ -36,7 +49,7 @@ function withoutHere(command: string, drafts: [string, string][]): string {
       else at = eol + 1;
     }
     out += `${command.slice(from, m.index)}""`;
-    if (end < 0) return out;
+    if (end < 0) return `${out}\n"`; // a piece that nobody knows
     const front = command.slice(Math.max(from, command.lastIndexOf('\n', m.index) + 1), m.index);
     const file = /(?<!>)>\s*"?([^\s"';|&>]+)/.exec(front.slice(-500) + rest.slice(0, 500))?.[1];
     if (file !== undefined) drafts.push([file, command.slice(first + 1, at)]);
@@ -63,25 +76,29 @@ function withoutFunctions(text: string): string {
   return out + text.slice(from);
 }
 
-/** `times`: how often the command starts it, a loop counted (at least twice when its length is not known). */
-export type Piece = { dir: string; words: string[]; bg: boolean; check: boolean; times: number };
+/** `times`: how often the command starts it, a loop counted (at least twice when its length is not known). `other`: real work.
+ * `inside`: so many of the next pieces are what the script does that this one calls. */
+export type Piece = { dir: string; words: string[]; bg: boolean; check: boolean; other: boolean; times: number; inside?: number };
+/** The scripts of one command: so many characters and calls are looked into, all together; each script is read and cut once. */
+type Scripts = { left: number; calls: number; read: Map<string, Piece[]> };
 /**
  * The plain pieces of a command: no quote, `$` or backtick in them, brackets only around them, the folder is known, and
  * they stand in no function and no branch that may not be taken. A `$NAME` that this command set to a plain word is that
- * word. Of the others only a check, with no words.
+ * word. Of the others only a check or other work, with no words.
  */
-export function pieces(command: string, cwd: string, deep = 1): Piece[] {
+export function pieces(command: string, cwd: string, deep = 1, scripts: Scripts = { left: 200000, calls: 20, read: new Map() }): Piece[] {
   const found: Piece[] = [], drafts: [string, string][] = []; // a file this command writes itself, and its text
   const around: (string | null)[] = [], loops: number[] = []; // the folder outside of each open `(`
   const branches: boolean[] = []; // each open `if` and `case`: are we in a part that may not be taken?
   const vars = new Map([['HOME', homedir()]]);
   const known = (t: string): string => t.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, a?: string, b?: string) => vars.get((a ?? b) as string) ?? all);
-  let dir: string | null = cwd, chosen = false, scripts = 0, waited = 0;
+  let dir: string | null = cwd, chosen = false, waited = 0;
+  let depth = 0, doubt: number | null = null; // open brackets; how many when a `[ … ] &&` or a `||` began: until that list ends nothing is sure
   // what is quoted or stands in a here-document is never a piece, but a `"` shows its place
   const text = withoutFunctions(
     withoutHere(command, drafts)
       .replace(/\\\r?\n/g, ' ')
-      .replace(/'[^']*(?:'|$)|"(?:\\[^]|[^"\\])*(?:"|\\?$)|(^|\s)#[^\n]*/g, (_, before?: string) => before ?? '"'),
+      .replace(/'[^']*(?:'|$)|"(?:\\[^]|[^"\\])*(?:"|\\?$)|(^|\s)#[^\n]*/g, (all: string, before?: string) => before ?? quoted(all)),
   ).replace(/(?:&>>?|(?:(?<!\d)\d+)?(?:>>?|<))(?:&[\d-]|\s*[^\s;&|<(]+)/g, ' ');
   for (const [, whole = '', op] of text.matchAll(/([^\n&|;]*)(\n|&&|\|\|?|;|&|$)/g)) {
     const loop = /^[\s({]*(?:for\s+\w+\s+in\s+([\w./\s-]+)$|for\s|while\s|until\s)/.exec(whole);
@@ -93,7 +110,7 @@ export function pieces(command: string, cwd: string, deep = 1): Piece[] {
       else if (k !== 'do' && branches.length > 0) branches[branches.length - 1] = true;
     }
     // a very long piece is not looked at
-    const raw = whole.length > 2000 ? (/\b(cd|pushd|popd)\b/.test(whole) ? 'cd "' : '"') : known(whole.replace(/^([\s({!]|time\s+(?=[({])|(do|then|else|if|while|until)\s)+|(?<![\s)}])[\s)}]+$/g, ''));
+    const raw = whole.length > 2000 ? (/\b(cd|pushd|popd)\b/.test(whole) ? 'cd "' : '"') : known(whole.replace(/^([\s({!]|time\s+(?=[({])|(do|then|else|elif|if|while|until)\s)+|(?<![\s)}])[\s)}]+$/g, ''));
     for (const _ of whole.matchAll(/\(/g)) around.push(dir);
     const plain = /^[\w@%+=:,./~\s-]*$/.test(raw), names = [...raw.matchAll(/(?:^|\s)(\w+)=(\S*)/g)];
     const sets = names.some((m) => CHOOSES.test(m[1] as string)), only = plain && /^(export\s+)?(\w+=\S+(\s+|$))+$/.test(raw);
@@ -101,15 +118,27 @@ export function pieces(command: string, cwd: string, deep = 1): Piece[] {
     chosen ||= whole.length > 2000 ? /\bexport\s/.test(whole) : sets && /^export\s/.test(raw);
     const words = raw.replace(FRONT, '').replace(/^\S*node_modules\/\.bin\//, '').split(/\s+/), times = Math.min(99, loops.reduce((a, b) => a * b, 1));
     const [prog = '', arg = ''] = words, to = arg.replace(/^~(?=\/|$)/, homedir()), check = CHECK.test(raw.replace(FRONT, '')) && !TALK.test(raw);
+    const other = whole.length > 2000 || otherWork(raw), unknown = { words: [], bg: false, check, other, times };
+    depth += (whole.match(/[({]/g)?.length ?? 0) - (whole.match(/[)}]/g)?.length ?? 0);
     if (raw.trim() === 'wait') for (; waited < found.length; waited++) (found[waited] as Piece).bg = false;
-    if (/\b(cd|pushd|popd)\b/.test(raw)) dir = plain && prog === 'cd' && words.length === 2 && !to.startsWith('-') && (dir !== null || path.isAbsolute(to)) ? path.resolve(dir ?? '', to) : null;
-    else if (plain && !sets && !chosen && !branches.includes(true) && dir !== null && prog !== '') {
+    if (/\b(cd|pushd|popd)\b/.test(raw)) {
+      if (other) found.push({ ...unknown, dir: dir ?? cwd });
+      dir = plain && prog === 'cd' && words.length === 2 && !to.startsWith('-') && (dir !== null || path.isAbsolute(to)) ? path.resolve(dir ?? '', to) : null;
+    } else if (plain && !sets && !chosen && !branches.includes(true) && doubt === null && dir !== null && prog !== '') {
       const bg = op === '&', at = /^(bash|sh|zsh|source|\.)$/.test(prog) ? 1 : prog.endsWith('.sh') ? 0 : -1, here = dir;
-      const file = at < 0 || deep === 0 || !words[at] || scripts++ >= 20 ? '' : path.resolve(here, at === 1 ? to : prog);
-      const script = file === '' ? '' : (drafts.findLast(([f]) => path.resolve(here, known(f)) === file)?.[1] ?? read(file));
-      const inside = pieces(script.replace(/"\$@"|\$[@*]/g, words.slice(at + 1).join(' ')), dir, 0);
-      found.push({ dir, words, bg, check: check && inside.length === 0, times }, ...inside.map((p) => ({ ...p, bg: bg || p.bg, times: times * p.times })));
-    } else if (check) found.push({ dir: dir ?? cwd, words: [], bg: false, check, times });
+      // the settings that a script loads are read too
+      const file = at < 0 || deep < (/^(source|\.)$/.test(prog) ? 0 : 1) || !words[at] || scripts.calls-- <= 0 ? '' : path.resolve(here, at === 1 ? to : prog);
+      const args = words.slice(at + 1).join(' '), key = [file, dir, args, deep].join('\n');
+      let inside = file === '' ? [] : scripts.read.get(key);
+      if (inside === undefined) {
+        const script = (drafts.findLast(([f]) => path.resolve(here, known(f)) === file)?.[1] ?? read(file)).replace(/"\$@"|\$[@*]/g, args);
+        inside = script.length > scripts.left ? [] : ((scripts.left -= script.length), pieces(script, dir, deep - 1, scripts));
+        scripts.read.set(key, inside);
+      }
+      found.push({ dir, words, bg, check: check && inside.length === 0, other: other && inside.length === 0, times, inside: inside.length }, ...inside.map((p) => ({ ...p, bg: bg || p.bg, times: times * p.times })));
+    } else if (check || other) found.push({ ...unknown, dir: dir ?? cwd });
+    if (doubt === null && (op === '||' || (op === '&&' && /^(\[|test\s)/.test(raw)))) doubt = depth;
+    else if (doubt !== null && depth <= doubt && whole.trim() !== '' && /^[;&\n]?$/.test(op as string)) doubt = null;
     for (const _ of whole.matchAll(/\)/g)) if (around.length > 0) dir = around.pop() as string | null;
   }
   return found;
@@ -172,7 +201,7 @@ export type FullRules = { fullRun: string; test: string };
 function known(rules: FullRules, top: string, dir: string): (Form & { name: string })[] {
   // a build in front of the one check is no part of it
   const one = (c: string, from: string): Form[] => {
-    const all = pieces(c, from, 0), own = all.length === 1 ? all : all.filter((p) => p.check);
+    const all = pieces(c, from, 0).filter((p) => p.check || p.words.length > 0), own = all.length === 1 ? all : all.filter((p) => p.check);
     return own.length === 1 ? own.map((p) => form(p, top)).filter((f) => f.where !== '') : [];
   };
   if (rules.fullRun !== '') return rules.fullRun.split(';').flatMap((c) => one(c, top)).map((f) => ({ ...f, name: label(f) }));

@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -x '<TMP>/bin/gsdt-worktree-guard' ] || { p=$(cat); c=${p#*'\"tool_input\"'}; c=${c%%'\"tool_response\"'*}; case \"${c%%'\"error\":'*}\" in *test*|*e2e*|*jest*|*cypress*|*verify*|*npm*|*yarn*|*bun*|*make*|*just*|*check*|*spec*|*gradle*|*mvn*|*tox*|*.sh*|*bash*|*zsh*|*'\"sh '*|*' sh '*) printf %s \"$p\" | '<TMP>/bin/gsdt-worktree-guard' --full-run --global ;; esac; }",
+            "command": "[ ! -x '<TMP>/bin/gsdt-worktree-guard' ] || { LC_ALL=C; p=$(cat); c=${p#*'\"tool_input\"'}; [ ${#c} -gt 60000 ] || for m in '\"tool_response\"' '\"error\":'; do case \"$c\" in *\"$m\"*) c=${c%%\"$m\"*} ;; esac; done; case \"$c\" in *test*|*e2e*|*jest*|*cypress*|*verify*|*npm*|*yarn*|*bun*|*make*|*just*|*check*|*spec*|*gradle*|*mvn*|*tox*|*.sh*|*bash*|*zsh*|*'\"sh '*|*' sh '*) printf %s \"$p\" | '<TMP>/bin/gsdt-worktree-guard' --full-run --global ;; esac; }",
             "timeout": 10
           }
         ]
@@ -108,7 +108,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -x '<TMP>/bin/gsdt-worktree-guard' ] || { p=$(cat); c=${p#*'\"tool_input\"'}; c=${c%%'\"tool_response\"'*}; case \"${c%%'\"error\":'*}\" in *test*|*e2e*|*jest*|*cypress*|*verify*|*npm*|*yarn*|*bun*|*make*|*just*|*check*|*spec*|*gradle*|*mvn*|*tox*|*.sh*|*bash*|*zsh*|*'\"sh '*|*' sh '*) printf %s \"$p\" | '<TMP>/bin/gsdt-worktree-guard' --full-run --global ;; esac; }",
+            "command": "[ ! -x '<TMP>/bin/gsdt-worktree-guard' ] || { LC_ALL=C; p=$(cat); c=${p#*'\"tool_input\"'}; [ ${#c} -gt 60000 ] || for m in '\"tool_response\"' '\"error\":'; do case \"$c\" in *\"$m\"*) c=${c%%\"$m\"*} ;; esac; done; case \"$c\" in *test*|*e2e*|*jest*|*cypress*|*verify*|*npm*|*yarn*|*bun*|*make*|*just*|*check*|*spec*|*gradle*|*mvn*|*tox*|*.sh*|*bash*|*zsh*|*'\"sh '*|*' sh '*) printf %s \"$p\" | '<TMP>/bin/gsdt-worktree-guard' --full-run --global ;; esac; }",
             "timeout": 10
           }
         ]
@@ -120,7 +120,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -x '<TMP>/bin/gsdt-worktree-guard' ] || { p=$(cat); c=${p#*'\"tool_input\"'}; c=${c%%'\"tool_response\"'*}; case \"${c%%'\"error\":'*}\" in *test*|*e2e*|*jest*|*cypress*|*verify*|*npm*|*yarn*|*bun*|*make*|*just*|*check*|*spec*|*gradle*|*mvn*|*tox*|*.sh*|*bash*|*zsh*|*'\"sh '*|*' sh '*) printf %s \"$p\" | '<TMP>/bin/gsdt-worktree-guard' --full-run --global ;; esac; }",
+            "command": "[ ! -x '<TMP>/bin/gsdt-worktree-guard' ] || { LC_ALL=C; p=$(cat); c=${p#*'\"tool_input\"'}; [ ${#c} -gt 60000 ] || for m in '\"tool_response\"' '\"error\":'; do case \"$c\" in *\"$m\"*) c=${c%%\"$m\"*} ;; esac; done; case \"$c\" in *test*|*e2e*|*jest*|*cypress*|*verify*|*npm*|*yarn*|*bun*|*make*|*just*|*check*|*spec*|*gradle*|*mvn*|*tox*|*.sh*|*bash*|*zsh*|*'\"sh '*|*' sh '*) printf %s \"$p\" | '<TMP>/bin/gsdt-worktree-guard' --full-run --global ;; esac; }",
             "timeout": 10
           }
         ]
