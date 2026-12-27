@@ -7,15 +7,15 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { ChildProcess } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
-import { cli as gsdCli, planOpen } from '../../src/common.ts';
+import { cli as gsdCli, planOpen, wordCount } from '../../src/common.ts';
 
 // ── a small project in no particular language ───────────────────────────────
 
@@ -251,6 +251,40 @@ test('checkPlan: sizes are sane, no placeholder, no code block, a requirement pe
   one(good({ plans: [plan(), plan()] }), /twice/);
 });
 
+test('checkPlan: a plan has no more words than its builder can hold, counted in the file it reads', () => {
+  const two = good({ plans: [plan(), plan({ id: '2', title: 'Second', depends_on: ['1'], tasks: [task({ id: '2.1', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], test_first: 'none: words' })] })] });
+  const n = wordCount(renderPlans(arrange(two).data, items(), META).get('02-01-PLAN.md')!);
+  const size = (most: number, over: string[] = []): Any => ({ size: { most, over, meta: META } });
+  const big = (o: Any): string[] => problems(two, o).filter((x) => /words/.test(x));
+  const most = Math.ceil(n / 1.25);
+  assert.deepEqual(big(size(n)), [], 'at the limit');
+  assert.deepEqual(big(size(most)), [], 'up to a quarter over it: another round of the planner costs more than one squeeze');
+  const p = big(size(most - 1));
+  assert.match(p[0]!, new RegExp(`^plan 01: ${n} words[^\n]*${most - 1}[^\n]*(another plan|split)`), 'it names the limit, not the margin');
+  assert.match(p[0]!, /no id/);
+  assert.deepEqual(big({}), [], 'no compact point known: no limit');
+  assert.ok(!big(size(most - 1, ['02-01-PLAN.md'])).some((x) => /plan 01/.test(x)), 'a plan that was over it before the replan does not stop the phase');
+  assert.deepEqual(overWords(arrange(two).data, ctx(size(n - 1)), 1).map((x) => [x.file, x.words]).slice(0, 1), [['02-01-PLAN.md', n]], 'over the limit at all: for the warning');
+  // an answer of the wrong shape is a problem, never a crash
+  for (const d of [{}, { plans: 'x' }, { plans: [{}] }, { plans: [{ tasks: [{}] }] }]) checkPlan(arrange(d as Any).data, ctx(size(1)));
+});
+
+test('longFiles: the words of the files as they are saved, with what the last look left open in them', () => {
+  const d = arrange(good()).data, without = renderPlans(d, items(), META), left = renderPlans(d, items(), { ...META, open: [{ id: 'F9', text: 'ten is left out '.repeat(20) }] });
+  const words = wordCount(without.get('02-01-PLAN.md')!);
+  assert.deepEqual(longFiles(without, words), []);
+  assert.deepEqual(longFiles(left, words).map((x) => x.file), ['02-01-PLAN.md']);
+});
+
+test('checkPlan: more plans than one run may have: the message names the way out, and no dead end', () => {
+  const many = good({ plans: Array.from({ length: MAX.plans + 1 }, (_x, i) => plan({ id: String(i + 1), tasks: [task({ id: `${i + 1}.1` })] })) });
+  const p = problems(many).find((x) => /^10 plans/.test(x))!;
+  assert.match(p, /the most is 9/);
+  assert.match(p, /too big for one plan run/);
+  assert.match(p, /gsdt-start --insert/);
+  assert.doesNotMatch(p, /assumptions/, 'an id that is only in the assumptions is refused all the same');
+});
+
 test('checkPlan: tests first needs a test file of the runner: gsd-core stops the build of a tdd task without one', () => {
   const only = (t: Any, c: Any = {}): string[] => checkPlan(arrange(good({ plans: [plan({ tasks: [task(t)] })] })).data, ctx(c)).filter((x) => /test file/.test(x));
   const files = [{ path: 'app/prices.py', change: 'modify', what: 'the discount' }];
@@ -374,14 +408,63 @@ test('renderPlans: a check only a person can do is a human-check of the last tas
   assert.ok(a.indexOf('<human-check>look at the till</human-check>') > a.indexOf('type="auto"'));
 });
 
-test('renderPlans: a replan keeps the older ledger and adds a round', () => {
+const ROUND1 = '### Round 1 — aaaaaaa\n\n### Review Feedback Addressed\n| Concern | Severity | How Addressed |\n|---|---|---|\n| old | HIGH | x |';
+const LEDGER = '## Review Dispositions Ledger';
+test('the ledger of a replan: the rounds in a file of its own, in the plan only which reviews are folded in', () => {
   const d = arrange(good({ answers: [{ finding: 'F1', real: true, how: 'a test for zero', task: '1.1' }, { finding: 'F2', real: false, how: 'the report never writes', task: '' }] })).data;
-  const old = '## Review Dispositions Ledger\n\n### Round 1 — aaaaaaa\n\n### Review Feedback Addressed\n| Concern | Severity | How Addressed |\n|---|---|---|\n| old | HIGH | x |\n';
-  const a = renderPlans(d, items(), { ...META, ledger: { sha: 'bbbbbbb', findings: [{ id: 'F1', severity: 'HIGH', text: 'zero | nothing' }, { id: 'F2', severity: '', text: 'the report breaks' }] }, oldLedgers: { '02-01-PLAN.md': old } }).get('02-01-PLAN.md')!;
-  assert.match(a, /### Round 1 — aaaaaaa[\s\S]*\| old \| HIGH[\s\S]*### Round 2 — bbbbbbb/);
-  assert.match(a, /\| F1: zero \\\| nothing \| HIGH \| Plan 01, Task 1: a test for zero \|/);
-  assert.match(a, /### Review Feedback Deferred[\s\S]*\| F2: the report breaks \| the report never writes \|/);
-  assert.equal(a.match(/## Review Dispositions Ledger/g)!.length, 1);
+  const meta = { ...META, ledger: { sha: 'bbbbbbb', findings: [{ id: 'F1', severity: 'HIGH', text: 'zero | nothing' }, { id: 'F2', severity: '', text: 'the report breaks' }] }, oldLedgers: { '02-01-PLAN.md': ROUND1, '02-02-PLAN.md': ROUND1 } };
+  const files = renderPlans(d, items(), meta), a = files.get('02-01-PLAN.md')!, l = renderLedgerFile(d, meta);
+  assert.match(l, /^# [^\n]+\n[\s\S]*\n## 02-01-PLAN\.md\n\n### Round 1 — aaaaaaa[\s\S]*\| old \| HIGH[\s\S]*### Round 2 — bbbbbbb/);
+  assert.match(l, /\| F1: zero \\\| nothing \| HIGH \| Plan 01, Task 1: a test for zero \|/);
+  assert.match(l, /### Review Feedback Deferred[\s\S]*\| F2: the report breaks \| the report never writes \|/);
+  assert.match(l, /\n## 02-02-PLAN\.md\n\n### Round 1 — aaaaaaa/, 'a plan that is gone keeps its answers');
+  assert.equal(a.split(LEDGER).length, 2);
+  assert.match(a, /\.planning\/phases\/02-discounts\/02-PLAN-LEDGER\.md/);
+  // gsdt-plan and the foreman take "is this review folded in" from these lines of the plan
+  assert.match(ledgerOf(a), /^### Round 1 — aaaaaaa\n### Round 2 — bbbbbbb$/m);
+  assert.doesNotMatch(a, /Review Feedback|\| old \||the report never writes/);
+  // the readers of gsdt-plan see the answers where they saw them before
+  const seen = forCritic(files, ledgerRounds(d, meta));
+  assert.match(seen, /## Review Dispositions Ledger\n\n### Round 1 — aaaaaaa[\s\S]*\| old \| HIGH[\s\S]*### Round 2 — bbbbbbb[\s\S]*the report never writes[\s\S]*<threat_model>/);
+  assert.equal(seen.split(LEDGER).length, 2);
+  // no review yet: the plan has no word of it, and there is no file
+  assert.ok(!renderPlans(d, items(), META).get('02-01-PLAN.md')!.includes(LEDGER));
+  assert.equal(renderLedgerFile(d, META), '');
+});
+
+test('the older rounds: from the ledger file, from an old plan that holds them itself, or from both; no word is lost', () => {
+  const inside = (body: string): string => `---\nphase: x\n---\n\n## Artifacts\n\n${LEDGER}\n\n${body}\n\n<threat_model>\n## Trust Boundaries\n</threat_model>\n`;
+  const read = (plans: Record<string, string>, file = ''): Any => oldLedger(plans, file);
+  assert.deepEqual(read({ 'a-PLAN.md': inside(ROUND1) }).oldLedgers, { 'a-PLAN.md': ROUND1 });
+  assert.deepEqual(read({ 'a-PLAN.md': '# no ledger\n' }).oldLedgers, {});
+  const d = arrange(good({ answers: [{ finding: 'F1', real: true, how: 'a test for zero', task: '1.1' }] })).data;
+  const meta = { ...META, ledger: { sha: 'bbbbbbb', findings: [{ id: 'F1', severity: 'HIGH', text: 'zero' }] }, oldLedgers: { '02-01-PLAN.md': ROUND1 } };
+  const plan1 = renderPlans(d, items(), meta).get('02-01-PLAN.md')!, file1 = renderLedgerFile(d, meta);
+  const again = read({ '02-01-PLAN.md': plan1 }, file1);
+  assert.equal(renderLedgerFile(d, { ...META, ...again }), file1, 'read and written again: the same bytes');
+  // gsd-core folded the next review in: it writes into the plan
+  const byCore = plan1.replace('### Round 2 — bbbbbbb', '### Round 2 — bbbbbbb\n\n### Round 3 — ccccccc\n\n| by gsd-core | LOW | y |');
+  const both = read({ '02-01-PLAN.md': byCore }, file1).oldLedgers['02-01-PLAN.md'];
+  assert.match(both, /Round 1 — aaaaaaa[\s\S]*Round 2 — bbbbbbb[\s\S]*a test for zero[\s\S]*Round 3 — ccccccc\n\n\| by gsd-core \| LOW \| y \|$/);
+  assert.equal(both.match(/^### Round/gm).length, 3);
+  // what a person wrote in the file stays, also above the first plan
+  const own = file1.replace('\n## 02-01-PLAN.md', '\nA note of mine.\n\n## 02-01-PLAN.md');
+  assert.equal(renderLedgerFile(d, { ...META, ...read({ '02-01-PLAN.md': plan1 }, own) }), own);
+  // the file is lost: the plan still says which reviews were folded in
+  assert.match(read({ '02-01-PLAN.md': plan1 }).oldLedgers['02-01-PLAN.md'], /^### Round 1 — aaaaaaa\n+### Round 2 — bbbbbbb$/);
+  // no threat model (security is off): the parts below the ledger are no part of it
+  const off = { ...meta, security: false }, bare = renderPlans(d, items(), off).get('02-01-PLAN.md')!;
+  assert.doesNotMatch(ledgerOf(bare), /<verification>|<output>/);
+  assert.equal(renderLedgerFile(d, { ...off, ledger: null, ...read({ '02-01-PLAN.md': bare }, renderLedgerFile(d, off)) }), renderLedgerFile(d, off), 'no round twice');
+  assert.match(forCritic(new Map([['02-01-PLAN.md', bare]]), { '02-01-PLAN.md': ROUND1 }), /<verification>/, 'the reader sees the whole plan');
+  // a tag in an example is a word of the answer; a tag set in by hand is still the end
+  const fenced = `${ROUND1}\n\n\`\`\`xml\n<verification>\nnpm test\n</verification>\n\`\`\`\n\n### Round 2 — bbbbbbb\n\nlater`;
+  assert.deepEqual(read({ 'a-PLAN.md': inside(fenced) }).oldLedgers, { 'a-PLAN.md': fenced });
+  assert.deepEqual(read({ 'a-PLAN.md': inside(ROUND1).replace('<threat_model>', '  <threat_model>') }).oldLedgers, { 'a-PLAN.md': ROUND1 });
+  // the same words under two rounds are two answers
+  const twoRounds = '## 02-01-PLAN.md\n\n### Round 1 — aaaaaaa\n\nsaid so\n\n### Round 2 — bbbbbbb\n\nsomething else\n';
+  const same = read({ '02-01-PLAN.md': inside('### Round 2 — bbbbbbb\n\nsaid so') }, twoRounds).oldLedgers['02-01-PLAN.md'];
+  assert.equal(same.match(/said so/g).length, 2);
 });
 
 test('roadmapWithPlans: only the Plans of that phase change, and a second run replaces the list', () => {
@@ -1372,7 +1455,7 @@ test('gsdt-plan --replan: the review is folded in, a plan that goes away is remo
   assert.match(r.calls[0].stdin, /02-02-PLAN\.md/);
   assert.match(r.calls[0].stdin, /F2[\s\S]*the second plan is not needed/);
   assert.equal(existsSync(path.join(w.pd, '02-02-PLAN.md')), false);
-  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /### Round 1 — [0-9a-f]{7,}[\s\S]*F1: zero is not tested/);
+  assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /### Round 1 — [0-9a-f]{7,}[\s\S]*F1: zero is not tested/);
   assert.equal(clean(w), '');
   assert.doesNotMatch(w.flow(), /^step=(plan|review|replan)$/m);
   assert.match(r.out, /execute|step=/);
@@ -1547,14 +1630,14 @@ test('gsdt-plan --replan: kept data that was edited, or an agreement that says s
   whole(v, 'another spec');
 });
 
-test('gsdt-plan --replan: a review that found nothing is noted in the plan, and the flow moves on', () => {
+test('gsdt-plan --replan: a review that found nothing is noted once, and the flow moves on', () => {
   const w = reviewedTwo(), file = path.join(w.pd, '02-REVIEWS.md');
   writeFileSync(file, readFileSync(file, 'utf8').replace('- **HIGH**: zero is not tested', 'No findings.'));
   sh(w.wt, 'git', ['add', '-A']);
   spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review 2'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T10:00:00Z' } });
   const r = w.run(['2', '--replan'], [{ out: rev({}) }], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
-  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /### Round 1 — [0-9a-f]{7,}\n\nThe review found nothing to change/);
+  assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /### Round 1 — [0-9a-f]{7,}\n\nThe review found nothing to change/);
 });
 
 test('gsdt-plan --replan: a plan file that changes while Claude works is not written over', async () => {
@@ -1616,6 +1699,141 @@ test('gsdt-plan --replan: a finding that is not real changes nothing: no reader 
   assert.deepEqual(r.record.runs.filter((x: Any) => x.role === 'critic'), []);
 });
 
+const commitAll = (w: World, m: string, date: string): void => {
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', m], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: date } });
+};
+test('gsdt-plan --replan: the answers go to <P>-PLAN-LEDGER.md, committed with the plans; the next round finds them there', () => {
+  const w = reviewedTwo(), file = path.join(w.pd, '02-01-PLAN.md'), ledger = path.join(w.pd, '02-PLAN-LEDGER.md');
+  assert.ok(!existsSync(ledger), 'a first plan has none');
+  assert.equal(w.run(['2', '--replan'], [mend(), noFinding], LATER).rc, 0);
+  assert.equal(clean(w), '');
+  const sha = sh(w.wt, 'git', ['log', '-1', '--abbrev=7', '--format=%h', '--', '.planning/phases/02-discounts/02-REVIEWS.md']).trim();
+  assert.match(readFileSync(ledger, 'utf8'), new RegExp(`## 02-01-PLAN\\.md\\n\\n### Round 1 — ${sha}[\\s\\S]*F1: zero is not tested \\| HIGH \\| Plan 01, Task 1: zero is tested`));
+  assert.match(readFileSync(file, 'utf8'), new RegExp(`^### Round 1 — ${sha}$`, 'm'));
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /Review Feedback/);
+  // a second review: its reviewer is given the answers to the first
+  rmSync(path.join(w.pd, '02-REVIEWS.md'));
+  assert.match(w.flow(), /^step=review$[\s\S]*02-PLAN-LEDGER\.md/m);
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **HIGH**: a hundred is not tested\n\n${'The review reads the code and says what it found in it. '.repeat(20)}\n`);
+  commitAll(w, 'review 2', '2030-01-03T00:00:00Z');
+  const second = mend({ answers: [{ finding: 'F1', real: true, how: 'a hundred is tested', task: '1.1' }], changes: [{ task: '1.1', edits: [], done: ['a hundred gives nothing to pay'] }] });
+  const r = w.run(['2', '--replan'], [second, noFinding], { GIT_COMMITTER_DATE: '2030-01-04T00:00:00Z' });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /02-PLAN-LEDGER\.md/);
+  assert.match(readFileSync(ledger, 'utf8'), /### Round 1 — [\s\S]*zero is tested[\s\S]*### Round 2 — [\s\S]*a hundred is tested/);
+  assert.equal(readFileSync(file, 'utf8').match(/^### Round/gm)!.length, 2);
+  // a change nobody committed is not written over
+  rmSync(path.join(w.pd, '02-REVIEWS.md'));
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **LOW**: a name\n\n${'The review reads the code and says what it found in it. '.repeat(20)}\n`);
+  commitAll(w, 'review 3', '2030-01-05T00:00:00Z');
+  appendFileSync(ledger, '\nby hand\n');
+  const no = w.run(['2', '--replan'], []);
+  assert.equal(no.rc, 1);
+  assert.match(no.err, /uncommitted[\s\S]*02-PLAN-LEDGER\.md/);
+  assert.match(readFileSync(ledger, 'utf8'), /by hand\n$/);
+});
+
+test('gsdt-plan --replan: a plan from before, with the ledger inside, gives it to the file', () => {
+  const w = reviewedTwo(), file = path.join(w.pd, '02-01-PLAN.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('<threat_model>', () => `${LEDGER}\n\n${ROUND1}\n\n<threat_model>`));
+  commitAll(w, 'an older round', '2029-12-31T00:00:00Z');
+  const r = w.run(['2', '--replan'], [{ out: good({ answers: [{ finding: 'F1', real: true, how: 'EX-2 tests zero', task: '1.1' }] }) }, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /### Round 1 — aaaaaaa[\s\S]*\| old \| HIGH \| x \|[\s\S]*### Round 2 — [\s\S]*EX-2 tests zero/);
+  assert.match(readFileSync(file, 'utf8'), /^### Round 1 — aaaaaaa\n### Round 2 — /m);
+  for (const k of KINDS) assert.match(r.readers[k][0].stdin, /\| old \| HIGH \| x \|/, 'the readers still see the answers');
+});
+
+test('gsdt-plan --replan: killed when the first plan is written: the answers that stood in it are in the ledger', { skip: process.platform === 'win32' }, () => {
+  const w = reviewedTwo(), file = path.join(w.pd, '02-01-PLAN.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('<threat_model>', () => `${LEDGER}\n\n${ROUND1}\n\n<threat_model>`));
+  commitAll(w, 'an older round', '2029-12-31T00:00:00Z');
+  const kill = path.join(path.dirname(w.wt), 'kill.cjs');
+  writeFileSync(kill, `const fs = require('node:fs'), write = fs.writeFileSync;
+fs.writeFileSync = (f, ...a) => { write(f, ...a); if (String(f).startsWith(process.cwd()) && /-PLAN\\.md$/.test(String(f))) process.kill(process.pid, 'SIGKILL'); };
+require('node:module').syncBuiltinESMExports();
+`);
+  const r = w.run(['2', '--replan'], [{ out: good({ answers: [{ finding: 'F1', real: true, how: 'EX-2 tests zero', task: '1.1' }] }) }, noFinding], { ...LATER, NODE_OPTIONS: `--require ${kill}` });
+  assert.notEqual(r.rc, 0);
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /\| old \| HIGH \| x \|/, 'the old plan is gone');
+  assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /\| old \| HIGH \| x \|/);
+});
+
+test('gsdt-plan --replan: a ledger that git ignores or nobody can read stops it before Claude is asked', () => {
+  const w = reviewedTwo();
+  appendFileSync(path.join(w.wt, '.gitignore'), '\n*-LEDGER.md\n*-REVIEWS.md\n');
+  commitAll(w, 'ignore', '2030-01-01T12:00:00Z');
+  const r = w.run(['2', '--replan'], [mend(), noFinding], LATER);
+  assert.equal(r.rc, 1);
+  assert.equal(r.calls.length, 0);
+  assert.match(r.err, /02-PLAN-LEDGER\.md[\s\S]*ignore/);
+  if (process.platform === 'win32' || process.getuid?.() === 0) return;
+  const x = reviewedTwo(), ledger = path.join(x.pd, '02-PLAN-LEDGER.md');
+  write(ledger, `## 02-01-PLAN.md\n\n${ROUND1}\n`);
+  commitAll(x, 'a ledger', '2029-12-31T00:00:00Z');
+  chmodSync(ledger, 0o000);
+  const q = x.run(['2', '--replan', '--dry-run'], [mend(), noFinding], LATER); // without it git's own check stops it first
+  chmodSync(ledger, 0o644);
+  assert.equal(q.rc, 1);
+  assert.equal(q.calls.length, 0);
+  assert.match(q.err, /02-PLAN-LEDGER\.md[\s\S]*cannot be read/);
+});
+
+/** a plan of four tasks whose file has about this many words */
+const wordy = (words: number): { whole: Any; split: Any } => {
+  const long = (id: string, o: Any = {}): Any => task({ id, action: `${task().action} ${'a '.repeat(Math.round(words / 4) - 150)}`.trim(), ...o });
+  const more = (id: string): Any => long(id, { files: [{ path: 'app/prices.py', change: 'modify', what: 'x' }], test_first: 'none: the first task tests it', creates: [] });
+  return {
+    whole: { out: good({ plans: [plan({ tasks: [long('1.1'), more('1.2'), more('1.3'), more('1.4')] })] }) },
+    split: { out: { ...good({ plans: [plan({ tasks: [long('1.1'), more('1.2')] }), plan({ id: '2', title: 'The rest', depends_on: ['1'], tasks: [more('2.1'), more('2.2')] })] }), tasks: [], drop_plans: [], drop_tasks: [] } },
+  };
+};
+/** no compact point from the session these tests run in */
+const AT = (e: Record<string, string> = {}): Record<string, string> => ({ CLAUDECODE: '', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '', GSD_COMPACT_AT: '', ...e });
+
+test('gsdt-plan: a plan far over the words its builder can hold goes back to be split; without a known or a workable limit it does not', () => {
+  const { whole, split } = wordy(11_500);
+  const a = world(), r = a.run(['2'], [whole, split, noFinding], AT());
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[1].stdin, /plan 01: 1[01]\d{3} words[^\n]*8000/);
+  assert.deepEqual(readdirSync(a.pd).filter((f) => f.endsWith('-PLAN.md')).sort(), ['02-01-PLAN.md', '02-02-PLAN.md']);
+  assert.doesNotMatch(r.out, /words/, 'split: nothing to warn of');
+  for (const e of [{ GSD_COMPACT_AT: 'default' }, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' }]) {
+    const w = world(), one = w.run(['2'], [whole, noFinding], AT(e));
+    assert.equal(one.rc, 0, JSON.stringify(e) + one.err + one.out);
+    assert.equal(one.calls.length, 1, JSON.stringify(e));
+  }
+});
+
+test('gsdt-plan: a plan a little over the limit is saved at once with a warning', () => {
+  const w = world(), r = w.run(['2'], [wordy(9_200).whole, noFinding], AT());
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.length, 1, 'it does not go back');
+  assert.match(r.out, /⚠ 02-01-PLAN\.md has [89]\d{3} words, 8000 is the most/);
+  assert.deepEqual(r.record.too_long.map((x: Any) => x.file), ['02-01-PLAN.md']);
+});
+
+test('gsdt-plan: a paid plan is never thrown away for its size; any other fault that is left stops as before', () => {
+  const { whole } = wordy(11_500), same = { out: { ...whole.out, tasks: [], drop_plans: [], drop_tasks: [] } };
+  const w = world(), r = w.run(['2'], [whole, same, same, { readers: { rules: [found('rules', 'ten is left out')] } }, answer(['F1'], ['ten counts as well'], 0.6)], AT());
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.length, 4, 'two tries for the size, then not asked again after the answer');
+  assert.match(r.out, /⚠ 02-01-PLAN\.md has/);
+  assert.match(w.flow(), /^step=review$/m);
+  // another fault beside the size, never mended
+  const x = world(), h = head(x), bad = wordy(11_500).whole;
+  bad.out.plans[0].tasks[0].done = [];
+  const q = x.run(['2'], [bad, bad, bad], AT());
+  assert.equal(q.rc, 1);
+  assert.match(q.err, /done is empty/);
+  assert.equal(head(x), h);
+  // what the files say is found beside the size, not after its last try
+  const y = world(), z = y.run(['2'], [whole, same, same], AT({ STUB_GSD_FAIL: 'structure' }));
+  assert.equal(z.rc, 1);
+  assert.match(z.calls[1].stdin, /words[\s\S]*Task 1 is odd/);
+});
+
 test('gsdt-plan --findings: the review findings with their ids, and no Claude', () => {
   const w = reviewed();
   const r = w.run(['2', '--findings'], []);
@@ -1646,7 +1864,7 @@ test('gsdt-plan --replan: the owner\'s no and the owner\'s way win over the revi
   assert.equal(r.rc, 0, r.err + r.out);
   assert.match(r.calls[0].stdin, /The owner decided[\s\S]*F2: no, leave it out\. "leave the currency for later"[\s\S]*F3: "call it "unit price""/);
   assert.match(r.calls[1].stdin, /F2[^\n]*owner declined/);
-  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /Review Feedback Deferred[\s\S]*F2: [^\n]*Owner: leave the currency for later/);
+  assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /Review Feedback Deferred[\s\S]*F2: [^\n]*Owner: leave the currency for later/);
   // each answer is a line of the findings file, committed with the plans, under the review's commit
   const answers = readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8');
   assert.match(answers, /^## Plan review — [0-9a-f]{7,}\n\n- plan F1: fixed — task 01\.1: EX-2 tests zero\n- plan F2: declined — owner: "leave the currency for later"\n- plan F3: fixed — task 01\.1: /m);
@@ -1980,7 +2198,7 @@ test('gsdt-plan --replan: "not real" does not close an open fault by itself: the
   const said = v.run(['2', '--replan', '--decline', 'F105: we live with it'], [no('F105')], at(3));
   assert.equal(said.rc, 0, said.err + said.out);
   assert.equal(said.last.length, 0);
-  assert.match(readFileSync(path.join(v.pd, '02-01-PLAN.md'), 'utf8'), /Owner: we live with it/);
+  assert.match(readFileSync(path.join(v.pd, '02-PLAN-LEDGER.md'), 'utf8'), /Owner: we live with it/);
 });
 
 test('gsdt-plan: a look at the last answer that is cut, unreadable or compared nothing is asked once more; twice is a failed run', () => {

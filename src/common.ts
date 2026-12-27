@@ -130,6 +130,9 @@ export function isFile(p: string): boolean {
   }
 }
 
+/** The words of a text, as the size rule of a plan counts them (docs/plan-big-phases.md, step 1). */
+export const wordCount = (t: string): number => t.split(/\s+/).filter((w) => w !== '').length;
+
 /** Read file types with the listing. Only symlinks need a separate stat. */
 export function phaseFileNames(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true })

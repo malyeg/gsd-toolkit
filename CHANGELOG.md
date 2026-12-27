@@ -74,6 +74,18 @@ becomes its release notes.
   could not see leaves "not tested" only when every UAT check that names it passed, none is about a part, and the code is still the same; else it stays, with
   what the UAT says beside it.
 
+**`gsdt-plan` (experimental)**
+
+- **The answers to a plan review no longer stand in the plan** but in `<P>-PLAN-LEDGER.md`: each builder read them for nothing (up to 1,100 words in the
+  saved plans). The plan names the file and the reviews that are folded in. The flow tells you to give the file to the next reviewer. An older plan with
+  the answers inside is read as before; the next replan moves them, word for word.
+- **A plan with far more words than one builder can hold goes back to be split.** The limit is 8,000 at the default compact point of 300,000. Up to a
+  quarter over it the plan is saved with a warning, and also when it is still too long after two tries: a paid plan is never thrown away for its size.
+  No limit with a compact point under 260,000 (one task alone is often bigger there), with none known, or where Claude does not build. A plan that was
+  already bigger does not stop its replan.
+- More than 9 plans: the message no longer says to write in the assumptions what does not fit, which was refused as well. It says that the phase is too big
+  for one plan run, and how to make two of it.
+
 **The foreman (still for a fake project only)**
 
 - **Only the planner changes a plan.** Any other job that does is stopped, and its question is held back. In a real run the job at the screens rewrote the
